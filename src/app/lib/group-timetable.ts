@@ -22,16 +22,38 @@
  * Stunden beide; bei derselben Stunde gewinnt die neuere. Nichts wird hart
  * gelöscht, sondern `removed`-markiert (LWW) — sonst holte ein Nachzügler aus
  * der Outbox eine gestrichene Stunde zurück.
+ *
+ * Card 11 (4003a): the record `aregoland_group_timetable` (its cap of 60 with
+ * the removal marks first, 2950c), the readers, every own writer (name,
+ * settings, grid, lesson, picture, weekday, the copy from a house, a lesson and
+ * a plan removed), the merge per field / row / lesson / weekday with the
+ * creator's removal right, the receipt's questions, the record half of a
+ * group's clean-up, move and of a plan's local drop, and this device's packed
+ * ticks and chosen weeks run in the core (`core/src/cards/circle/group_timetable.rs`,
+ * cards module); the functions here are adapters. What stays here, and why:
+ * the events (fired when they fired before — the ticks' event on every write of
+ * the ticks); the ids (`crypto.getRandomValues`: the plan's and the default
+ * grid's before the core runs, a new lesson's when the core asks for one, so
+ * they are drawn in the same order and only where the code drew them); the
+ * device's day (`heutigerTag()`, local time — a platform builtin); the pure view
+ * helpers over a plan the screen already holds (`wirksameQuelle`, `planSlots`,
+ * `lessonsForDay`, `bringForDay`, … — no record is read, as the polls' tallies
+ * stayed); the value builders with their ids (`defaultTimetableSlots`,
+ * `neueRasterZeile`); the distributor's pot with its stamp (`timetableStamp`);
+ * the announce with its mirror and send event; the pending queues per line (the
+ * receipt queue layer); who is a member of the group (group store + account
+ * proof). Nothing here calls the core while modules load.
  */
 import { announceCirclePending, noteCircleParked, stampReceipt } from "@/app/lib/circle-receipts";
 import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { dropLocal, listLocalKeys, readLocal, readLocalList, placeLocal, placeLocalList, writeLocal, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
-import { areaStampMs, isAcceptableAreaStamp, isAreaStampNewer } from "@/app/lib/area-stamp";
+import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
+import { circleAct, circleAsk, circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
 
 /** Woher der Plan kommt. Ein Plan, drei Quellen — umschaltbar, nichts geht weg. */
 export type TimetableSource = "own" | "image" | "space";
@@ -186,11 +208,12 @@ export interface TimetablePlan {
   deletedAt?: string;
 }
 
+/**
+ * The cap (60, removal marks trimmed first, an own plan above it refused) and
+ * the tombstone age (2950c) are the core's (`group_timetable.rs`).
+ */
 const PLAN_KEY = localKey("aregoland_group_timetable", { travels: "pot", pot: "timetable_plan" });
-/** Deckel; gekürzt wird zuerst bei gelöschten Plänen (2950c). */
-const PLAN_CAP = 60;
-/** Gelöschte Pläne, die so alt sind, fallen weg (2950c). */
-const TOMBSTONE_KEEP_MS = 60 * 24 * 60 * 60 * 1000;
+void PLAN_KEY;
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
@@ -213,40 +236,17 @@ function notify(): void {
 
 function readAll(): TimetablePlan[] {
   // Ueber `readLocalList` (1409n) — eine Sicht auf den Bestand, nicht zwei.
-  return readLocalList<TimetablePlan>(PLAN_KEY);
+  return JSON.parse(circleRead<string>("groupTimetable", { q: "list" })) as TimetablePlan[];
 }
 
 /**
  * Hat dieses Gerät den Stand übernommen? (Muster 1889x, `pocket-money.ts`.)
- * Ein Stand auf dem Nachhol-Brett ist DA — `readLocalList` liest ihn — und muss
- * darum auch an die Gruppe gehen; nur `nowhere` heißt „nicht übernommen" (2950c).
+ * Ein Stand auf dem Nachhol-Brett ist DA; nur `nowhere` heißt „nicht
+ * übernommen" (2950c). The record's writer is the core's; this one serves the
+ * pending queues.
  */
 function heldOnDevice(placement: LocalPlacement): boolean {
   return placement !== "nowhere";
-}
-
-/**
- * Auf den Deckel kürzen (2950c): alte gelöschte Pläne fallen weg, dann die
- * übrigen gelöschten (älteste zuerst), erst danach die ältesten.
- */
-function trimToCap(plans: TimetablePlan[]): TimetablePlan[] {
-  const cutoff = Date.now() - TOMBSTONE_KEEP_MS;
-  let rest = plans.filter((p) => !(p?.deleted && areaStampMs(p.deletedAt) < cutoff));
-  if (rest.length <= PLAN_CAP) return rest;
-  const marks = rest.filter((p) => p?.deleted).sort((a, b) => areaStampMs(a.deletedAt) - areaStampMs(b.deletedAt));
-  const dropMarks = new Set(marks.slice(0, rest.length - PLAN_CAP));
-  rest = rest.filter((p) => !dropMarks.has(p));
-  return rest.slice(-PLAN_CAP);
-}
-
-/** Ablegen — `false` heisst, die Plaene liegen NIRGENDS (1409g, 1889x). */
-function writeAll(plans: TimetablePlan[]): boolean {
-  return heldOnDevice(placeLocal(PLAN_KEY, JSON.stringify(trimToCap(plans))));
-}
-
-/** Dasselbe Konto? Gleiche Kennung oder belegt zusammengehörig. */
-function sameAccount(a: string, b: string): boolean {
-  return !!a && !!b && (a === b || isSenderAccountProven(a, b));
 }
 
 function rid(prefix: string): string {
@@ -449,29 +449,21 @@ export function bringForDay(plan: TimetablePlan, weekday: number, week: Timetabl
 
 /** Sichtbare Pläne einer Gruppe (nicht gelöscht), älteste zuerst. */
 export function loadTimetablePlans(groupId: string): TimetablePlan[] {
-  return readAll()
-    .filter((p) => p.groupId === groupId && !p.deleted)
-    .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+  return JSON.parse(circleRead<string>("groupTimetable", { q: "load", groupId })) as TimetablePlan[];
 }
 
 /** Zahl der sichtbaren Pläne — fürs Aktivitäts-Signal des Bereichs. */
 export function timetablePlanCount(groupId: string): number {
-  return readAll().filter((p) => p.groupId === groupId && !p.deleted).length;
+  return circleRead<number>("groupTimetable", { q: "count", groupId });
 }
 
 // ── Ändern ───────────────────────────────────────────────────────────────────
 
-/** Interne Mutation; schreibt + notify + liefert den neuen Plan. */
-function mutatePlan(planId: string, fn: (p: TimetablePlan) => TimetablePlan): TimetablePlan | null {
-  const all = readAll();
-  const idx = all.findIndex((p) => p.id === planId);
-  if (idx < 0) return null;
-  const next = fn(all[idx]);
-  all[idx] = next;
-  // Erst ablegen, dann melden (1409g): der Aufrufer faechert die Rueckgabe.
-  if (!writeAll(all)) return null;
+/** Erst abgelegt, dann gemeldet (1409g): der Aufrufer faechert die Rueckgabe an die Gruppe. */
+function written(made: string | null): TimetablePlan | null {
+  if (made === null) return null;
   notify();
-  return next;
+  return JSON.parse(made) as TimetablePlan;
 }
 
 /** Neuen Plan anlegen (liefert die Wire-Form für den Fanout). */
@@ -481,34 +473,20 @@ export function createTimetablePlan(
   me: { deviceId: string },
   opts?: { alternating?: boolean; slots?: TimetableSlot[] },
 ): TimetablePlan | null {
-  const stamp = now();
-  const plan: TimetablePlan = {
-    id: rid("tt"),
-    groupId,
-    name: name.trim() || "—",
-    nameUpdatedAt: stamp,
-    source: "own",
-    alternating: opts?.alternating === true,
-    settingsUpdatedAt: stamp,
-    slots: opts?.slots ?? defaultTimetableSlots(),
-    lessons: [],
-    createdBy: me.deviceId,
-    createdAt: stamp,
-  };
-  const all = readAll();
-  // Über dem Deckel wird nichts still verdrängt (2950c).
-  if (all.filter((p) => !p?.deleted).length >= PLAN_CAP) return null;
-  all.push(plan);
-  if (!writeAll(all)) return null;
-  notify();
-  return plan;
+  // The ids in the order the code drew them: the plan's, then the default
+  // grid's. Über dem Deckel wird nichts still verdrängt (2950c) — the core
+  // refuses then.
+  const id = rid("tt");
+  const slots = opts?.slots ?? defaultTimetableSlots();
+  return written(circleAct<string | null>("groupTimetable", {
+    op: "create", groupId, name, deviceId: jsonOrNull(me.deviceId), alternating: opts?.alternating === true,
+    slots: jsonOrNull(slots), id,
+  }));
 }
 
 /** Namen des Plans ändern. */
 export function renameTimetablePlan(planId: string, name: string): TimetablePlan | null {
-  const trimmed = name.trim();
-  if (!trimmed) return null;
-  return mutatePlan(planId, (p) => ({ ...p, name: trimmed, nameUpdatedAt: now() }));
+  return written(circleAct<string | null>("groupTimetable", { op: "rename", planId, name }));
 }
 
 /** Quelle und/oder Wechselwochen setzen (die Plan-Einstellungen, ein Stempel). */
@@ -516,48 +494,16 @@ export function setTimetableSettings(
   planId: string,
   patch: { source?: TimetableSource; alternating?: boolean },
 ): TimetablePlan | null {
-  return mutatePlan(planId, (p) => ({
-    ...p,
-    source: patch.source ?? p.source,
-    alternating: patch.alternating ?? p.alternating,
-    settingsUpdatedAt: now(),
-  }));
+  return written(circleAct<string | null>("groupTimetable", { op: "settings", planId, patch: jsonOrNull(patch) }));
 }
 
-/** Das ganze Zeitraster ersetzen (die Maske gibt es am Stück zurück). */
+/**
+ * Das ganze Zeitraster ersetzen (die Maske gibt es am Stück zurück).
+ * Übernommene Zeilen (`src: "space"`) gehen die Maske nichts an; weggenommene
+ * werden MARKIERT; nur wirklich Geändertes bekommt einen neuen Stempel (im Kern).
+ */
 export function setTimetableSlots(planId: string, slots: TimetableSlot[]): TimetablePlan | null {
-  const stamp = now();
-  return mutatePlan(planId, (p) => {
-    const bleibt = new Set(slots.map((s) => s.id));
-    // Übernommene Zeilen (`src: "space"`) gehen die Maske nichts an — sie
-    // gehören dem Haus. Ohne diese Grenze würde ein Speichern der Maske das
-    // Haus-Raster wegmarkieren, und der Plan stünde beim Zurückschalten leer da.
-    const fremd = p.slots.filter((s) => !vonHerkunft(s, "own"));
-    // Weggenommene Zeilen werden MARKIERT, nicht entfernt — sonst brächte ein
-    // Nachzügler aus der Outbox sie zurück, und die Stunden daran hingen wieder
-    // an einer Zeile, die es nicht mehr geben soll.
-    const alt = p.slots
-      .filter((s) => vonHerkunft(s, "own") && !bleibt.has(s.id))
-      .map((s) => (s.removed ? s : { ...s, removed: true, updatedAt: stamp }));
-    const neu = slots.map((s) => {
-      const vorher = p.slots.find((x) => x.id === s.id);
-      const gleich =
-        vorher &&
-        vorher.label === s.label &&
-        vorher.from === s.from &&
-        vorher.to === s.to &&
-        !!vorher.isBreak === !!s.isBreak &&
-        !vorher.removed;
-      // Nur wirklich Geändertes bekommt einen neuen Stempel: sonst überschriebe
-      // ein Aufmachen-und-Speichern ohne Änderung die Zeile eines anderen.
-      return gleich ? vorher : { ...s, src: undefined, removed: undefined, updatedAt: stamp };
-    });
-    // Über eine Map statt über drei aneinandergehängte Listen: so kann keine
-    // Zeile zweimal im Ergebnis landen, egal wie die Filter oben stehen.
-    const zusammen = new Map<string, TimetableSlot>();
-    for (const s of [...fremd, ...alt, ...neu]) zusammen.set(s.id, s);
-    return { ...p, slots: Array.from(zusammen.values()) };
-  });
+  return written(circleAct<string | null>("groupTimetable", { op: "slots", planId, slots: jsonOrNull(slots) }));
 }
 
 /**
@@ -566,6 +512,8 @@ export function setTimetableSlots(planId: string, slots: TimetableSlot[]): Timet
  * `applyToSubject`: dieselbe Änderung auf ALLE Stunden mit demselben Fach
  * anwenden. Aras denkt in Fächern („z.B. bei Schwimmen oder Sport"), und wer
  * Schwimmen zweimal die Woche hat, soll das Schwimmzeug nicht zweimal eintippen.
+ * Nur EIGENE Stunden; die Kennung einer neuen Stunde zieht diese Datei, wenn
+ * der Kern danach fragt (`rid`, `circle-core.ts`).
  */
 export function setTimetableLesson(
   planId: string,
@@ -581,53 +529,9 @@ export function setTimetableLesson(
   },
   opts?: { applyToSubject?: boolean },
 ): TimetablePlan | null {
-  const subject = lesson.subject.trim();
-  if (!subject) return null;
-  const stamp = now();
-  const bring = (lesson.bring ?? []).map((b) => b.trim()).filter(Boolean);
-  return mutatePlan(planId, (p) => {
-    // Nur EIGENE Stunden: eine übernommene gehört dem Haus und wird hier weder
-    // geändert noch aus Versehen getroffen, wenn sie zufällig in derselben Zelle
-    // liegt (die Zellen sind bei Haus-Quelle ohnehin nur anzeigend).
-    const treffer = lesson.id
-      ? p.lessons.find((l) => l.id === lesson.id && vonHerkunft(l, "own"))
-      : p.lessons.find(
-          (l) =>
-            !l.removed &&
-            vonHerkunft(l, "own") &&
-            l.weekday === lesson.weekday &&
-            l.slotId === lesson.slotId &&
-            (l.week ?? null) === (lesson.week ?? null),
-        );
-    if (lesson.id && !treffer) return p;
-    const gesetzt: TimetableLesson = {
-      id: treffer?.id ?? rid("tl"),
-      weekday: lesson.weekday,
-      slotId: lesson.slotId,
-      week: p.alternating ? lesson.week : undefined,
-      subject,
-      room: lesson.room?.trim() || undefined,
-      teacher: lesson.teacher?.trim() || undefined,
-      bring: bring.length > 0 ? bring : undefined,
-      updatedAt: stamp,
-      removed: undefined,
-    };
-    let lessons = treffer
-      ? p.lessons.map((l) => (l.id === gesetzt.id ? gesetzt : l))
-      : [...p.lessons, gesetzt];
-
-    if (opts?.applyToSubject) {
-      // Raum, Lehrkraft und die Pack-Posten wandern auf die Geschwister-Stunden
-      // desselben Fachs — NICHT Tag und Zeile, die sind je Stunde eigen.
-      const altesFach = treffer?.subject ?? subject;
-      lessons = lessons.map((l) =>
-        l.id !== gesetzt.id && !l.removed && vonHerkunft(l, "own") && l.subject === altesFach
-          ? { ...l, subject, room: gesetzt.room, teacher: gesetzt.teacher, bring: gesetzt.bring, updatedAt: stamp }
-          : l,
-      );
-    }
-    return { ...p, lessons };
-  });
+  return written(circleAct<string | null>("groupTimetable", {
+    op: "lesson", planId, lesson: jsonOrNull(lesson), applyToSubject: !!opts?.applyToSubject,
+  }));
 }
 
 /**
@@ -642,14 +546,7 @@ export function setTimetableImage(
   planId: string,
   image: { attachmentId: string; mime: string; name: string } | null,
 ): TimetablePlan | null {
-  const stamp = now();
-  return mutatePlan(planId, (p) => ({
-    ...p,
-    image: image
-      ? { attachmentId: image.attachmentId, mime: image.mime, name: image.name.trim() || "—" }
-      : undefined,
-    imageUpdatedAt: stamp,
-  }));
+  return written(circleAct<string | null>("groupTimetable", { op: "image", planId, image: jsonOrNull(image) }));
 }
 
 /** Schluss-Zeit und Pack-Posten eines Wochentags am Bild-Plan setzen. */
@@ -658,20 +555,11 @@ export function setTimetableDay(
   weekday: number,
   patch: { endTime?: string; bring?: string[] },
 ): TimetablePlan | null {
-  if (!Number.isInteger(weekday) || weekday < 0 || weekday > 4) return null;
-  const stamp = now();
-  const bring = (patch.bring ?? []).map((b) => b.trim()).filter(Boolean);
-  return mutatePlan(planId, (p) => {
-    const tag: TimetableDay = {
-      weekday,
-      endTime: patch.endTime?.trim() || undefined,
-      bring: bring.length > 0 ? bring : undefined,
-      updatedAt: stamp,
-    };
-    const rest = (p.days ?? []).filter((d) => d.weekday !== weekday);
-    return { ...p, days: [...rest, tag] };
-  });
+  return written(circleAct<string | null>("groupTimetable", {
+    op: "day", planId, weekday: jsonOrNull(weekday), patch: jsonOrNull(patch),
+  }));
 }
+
 
 /**
  * Eine Stunde, wie sie aus dem Haus-Stundenplan kommt (6.40).
@@ -721,324 +609,56 @@ export function applyTimetableFromSpace(
   link: { spaceId: string; spaceName: string; withDetails: boolean },
   lessons: SpaceLessonInput[],
 ): TimetablePlan | null {
-  const stamp = now();
-  const brauchbar = lessons.filter(
-    (e) =>
-      e && typeof e.id === "string" && typeof e.subject === "string" && e.subject.trim() !== "" &&
-      Number.isInteger(e.weekday) && e.weekday >= 1 && e.weekday <= 5 &&
-      typeof e.startTime === "string" && typeof e.endTime === "string",
-  );
-
-  // Raster aus den Zeiten ableiten: das Haus setzt jede Stunde einzeln, hier
-  // hängen die Zeiten am Raster. Gleiche Zeitspanne = eine Zeile.
-  const spannen: string[] = [];
-  for (const e of brauchbar) {
-    const key = `${e.startTime}-${e.endTime}`;
-    if (!spannen.includes(key)) spannen.push(key);
-  }
-  spannen.sort();
-  const slotId = (key: string) => `tts-${link.spaceId}-${key}`;
-  const neueSlots: TimetableSlot[] = spannen.map((key, i) => {
-    const [from, to] = key.split("-");
-    return { id: slotId(key), label: `${i + 1}. Stunde`, from, to, src: "space", updatedAt: stamp };
-  });
-
-  const neueLessons: TimetableLesson[] = brauchbar.map((e) => ({
-    id: `ttx-${link.spaceId}-${e.id}`,
-    weekday: e.weekday - 1, // Haus zählt Montag als 1, hier ist Montag die 0.
-    slotId: slotId(`${e.startTime}-${e.endTime}`),
-    subject: e.subject.trim(),
-    room: link.withDetails ? e.room?.trim() || undefined : undefined,
-    teacher: link.withDetails ? e.teacherName?.trim() || undefined : undefined,
-    src: "space",
-    status: e.status === "cancelled" || e.status === "substitution" ? e.status : undefined,
-    substituteTeacher: link.withDetails ? e.substituteTeacherName?.trim() || undefined : undefined,
-    substituteRoom: link.withDetails ? e.substituteRoom?.trim() || undefined : undefined,
-    statusNote: e.statusNote?.trim() || undefined,
-    updatedAt: stamp,
+  return written(circleAct<string | null>("groupTimetable", {
+    op: "space", planId, link: jsonOrNull(link), lessons: jsonOrNull(lessons),
   }));
-
-  return mutatePlan(planId, (p) => {
-    const eigeneS = p.slots.filter((x) => vonHerkunft(x, "own"));
-    const eigeneL = p.lessons.filter((x) => vonHerkunft(x, "own"));
-    const kommtS = new Set(neueSlots.map((x) => x.id));
-    const kommtL = new Set(neueLessons.map((x) => x.id));
-
-    // Nur wirklich Geändertes bekommt einen neuen Stempel — sonst überschriebe
-    // ein zweites Holen ohne Änderung den Stand eines anderen Geräts.
-    const gleichS = (a: TimetableSlot, b: TimetableSlot) =>
-      a.label === b.label && a.from === b.from && a.to === b.to && !a.removed;
-    const gleichL = (a: TimetableLesson, b: TimetableLesson) =>
-      a.subject === b.subject && a.weekday === b.weekday && a.slotId === b.slotId &&
-      (a.room ?? "") === (b.room ?? "") && (a.teacher ?? "") === (b.teacher ?? "") &&
-      (a.status ?? "") === (b.status ?? "") &&
-      (a.substituteTeacher ?? "") === (b.substituteTeacher ?? "") &&
-      (a.substituteRoom ?? "") === (b.substituteRoom ?? "") &&
-      (a.statusNote ?? "") === (b.statusNote ?? "") && !a.removed;
-
-    const slots = [
-      ...eigeneS,
-      ...neueSlots.map((n) => {
-        const vor = p.slots.find((x) => x.id === n.id);
-        return vor && gleichS(vor, n) ? vor : n;
-      }),
-      // Was das Haus nicht mehr schickt, ist dort gestrichen worden.
-      ...p.slots
-        .filter((x) => !vonHerkunft(x, "own") && !kommtS.has(x.id))
-        .map((x) => (x.removed ? x : { ...x, removed: true, updatedAt: stamp })),
-    ];
-    const lessons = [
-      ...eigeneL,
-      ...neueLessons.map((n) => {
-        const vor = p.lessons.find((x) => x.id === n.id);
-        return vor && gleichL(vor, n) ? vor : n;
-      }),
-      ...p.lessons
-        .filter((x) => !vonHerkunft(x, "own") && !kommtL.has(x.id))
-        .map((x) => (x.removed ? x : { ...x, removed: true, updatedAt: stamp })),
-    ];
-    return {
-      ...p,
-      slots,
-      lessons,
-      source: "space",
-      settingsUpdatedAt: stamp,
-      spaceLink: {
-        spaceId: link.spaceId,
-        spaceName: link.spaceName.trim() || "—",
-        withDetails: link.withDetails === true,
-        updatedAt: stamp,
-      },
-    };
-  });
 }
 
 /** Eine Stunde streichen (removed-LWW-Marke). */
 export function removeTimetableLesson(planId: string, lessonId: string): TimetablePlan | null {
-  const stamp = now();
-  return mutatePlan(planId, (p) => ({
-    ...p,
-    lessons: p.lessons.map((l) =>
-      l.id === lessonId && vonHerkunft(l, "own") ? { ...l, removed: true, updatedAt: stamp } : l,
-    ),
-  }));
+  return written(circleAct<string | null>("groupTimetable", { op: "removeLesson", planId, lessonId }));
 }
 
 /** Einen ganzen Plan löschen (deleted-LWW-Marke). */
 export function removeTimetablePlan(planId: string): TimetablePlan | null {
-  return mutatePlan(planId, (p) => ({ ...p, deleted: true, deletedAt: now() }));
+  return written(circleAct<string | null>("groupTimetable", { op: "remove", planId }));
 }
 
 // ── Empfang ──────────────────────────────────────────────────────────────────
 
-function sanitizeSlots(raw: unknown): TimetableSlot[] {
-  if (!Array.isArray(raw)) return [];
-  const out: TimetableSlot[] = [];
-  for (const s of raw) {
-    if (
-      s && typeof s.id === "string" && typeof s.label === "string" &&
-      typeof s.from === "string" && typeof s.to === "string" && isAcceptableAreaStamp(s.updatedAt)
-    ) {
-      out.push({
-        id: s.id,
-        label: s.label,
-        from: s.from,
-        to: s.to,
-        isBreak: s.isBreak === true ? true : undefined,
-        src: s.src === "space" ? "space" : undefined,
-        updatedAt: s.updatedAt,
-        removed: s.removed === true ? true : undefined,
-      });
-    }
-  }
-  return out;
-}
-
-function sanitizeLessons(raw: unknown): TimetableLesson[] {
-  if (!Array.isArray(raw)) return [];
-  const out: TimetableLesson[] = [];
-  for (const l of raw) {
-    if (
-      l && typeof l.id === "string" && typeof l.slotId === "string" &&
-      typeof l.subject === "string" && isAcceptableAreaStamp(l.updatedAt) &&
-      Number.isInteger(l.weekday) && l.weekday >= 0 && l.weekday <= 4
-    ) {
-      out.push({
-        id: l.id,
-        weekday: l.weekday,
-        slotId: l.slotId,
-        week: l.week === "A" || l.week === "B" ? l.week : undefined,
-        subject: l.subject,
-        room: typeof l.room === "string" ? l.room : undefined,
-        teacher: typeof l.teacher === "string" ? l.teacher : undefined,
-        bring: Array.isArray(l.bring) ? l.bring.filter((b: unknown) => typeof b === "string") : undefined,
-        src: l.src === "space" ? "space" : undefined,
-        status: l.status === "cancelled" || l.status === "substitution" ? l.status : undefined,
-        substituteTeacher: typeof l.substituteTeacher === "string" ? l.substituteTeacher : undefined,
-        substituteRoom: typeof l.substituteRoom === "string" ? l.substituteRoom : undefined,
-        statusNote: typeof l.statusNote === "string" ? l.statusNote : undefined,
-        updatedAt: l.updatedAt,
-        removed: l.removed === true ? true : undefined,
-      });
-    }
-  }
-  return out;
-}
-
-function sanitizeDays(raw: unknown): TimetableDay[] {
-  if (!Array.isArray(raw)) return [];
-  const out: TimetableDay[] = [];
-  for (const d of raw) {
-    if (
-      d && Number.isInteger(d.weekday) && d.weekday >= 0 && d.weekday <= 4 &&
-      isAcceptableAreaStamp(d.updatedAt) && !out.some((x) => x.weekday === d.weekday)
-    ) {
-      out.push({
-        weekday: d.weekday,
-        endTime: typeof d.endTime === "string" ? d.endTime : undefined,
-        bring: Array.isArray(d.bring) ? d.bring.filter((b: unknown) => typeof b === "string") : undefined,
-        updatedAt: d.updatedAt,
-      });
-    }
-  }
-  return out;
-}
-
-function sanitizeImage(raw: unknown): TimetableImage | undefined {
-  const i = raw as TimetableImage | undefined;
-  if (!i || typeof i.attachmentId !== "string" || !i.attachmentId) return undefined;
-  return {
-    attachmentId: i.attachmentId,
-    mime: typeof i.mime === "string" ? i.mime : "image/jpeg",
-    name: typeof i.name === "string" && i.name.trim() ? i.name : "—",
-  };
-}
-
-function sanitizeSpaceLink(raw: unknown): TimetableSpaceLink | undefined {
-  const l = raw as TimetableSpaceLink | undefined;
-  if (!l || typeof l.spaceId !== "string" || !l.spaceId || !isAcceptableAreaStamp(l.updatedAt)) return undefined;
-  return {
-    spaceId: l.spaceId,
-    spaceName: typeof l.spaceName === "string" && l.spaceName.trim() ? l.spaceName : "—",
-    withDetails: l.withDetails === true,
-    updatedAt: l.updatedAt,
-  };
-}
-
 /**
  * Der reine MERGE — je Feld ein eigener Stempel (Name, Einstellungen, Bild,
  * Haus-Verweis, Löschung) und Union nach Id für Raster-Zeilen, Einträge und
- * Wochentage. Herausgelöst (1655), damit der Weg vom Kontakt und der Weg vom
- * eigenen Gerät dieselbe Zusammenführung benutzen: ein „neuester Stempel
- * gewinnt" über den ganzen Plan würde beim Zusammenführen zweier Geräte eine
- * Stunde wegwerfen, die nur auf einem eingetragen wurde.
- *
- * `sender` (2950c) ist der belegte Absender, wenn der Stand von einem MITGLIED
- * kommt (`undefined` = vom eigenen Gerät über den Verteiler). Den Plan pflegen
- * alle Mitglieder gemeinsam; LÖSCHEN darf aber nur der Ersteller (Konto) — wie
- * es die Oberfläche anbietet —, und kein Plan wechselt über die gleiche Kennung
- * die Gruppe. Für alle Wege: Stempel gültig und nicht zu weit voraus.
+ * Wochentage, im Kern (`group_timetable.rs`): derselbe für den Weg vom Kontakt
+ * und vom eigenen Gerät (1655). `sender` (2950c) ist der belegte Absender, wenn
+ * der Stand von einem MITGLIED kommt: LÖSCHEN darf nur der Ersteller (Konto),
+ * und kein Plan wechselt über die gleiche Kennung die Gruppe.
  */
-function mergeIncomingTimetablePlan(incoming: TimetablePlan, sender?: string): boolean {
-  if (!incoming || typeof incoming.id !== "string" || typeof incoming.groupId !== "string") return false;
-  const stampOrEmpty = (x: unknown): string => (isAcceptableAreaStamp(x) ? x : "");
-  const clean: TimetablePlan = {
-    id: incoming.id,
-    groupId: incoming.groupId,
-    name: typeof incoming.name === "string" ? incoming.name.slice(0, 200) : "—",
-    nameUpdatedAt: stampOrEmpty(incoming.nameUpdatedAt),
-    source:
-      incoming.source === "image" || incoming.source === "space" || incoming.source === "own"
-        ? incoming.source
-        : "own",
-    alternating: incoming.alternating === true,
-    settingsUpdatedAt: stampOrEmpty(incoming.settingsUpdatedAt),
-    slots: sanitizeSlots(incoming.slots),
-    lessons: sanitizeLessons(incoming.lessons),
-    image: sanitizeImage(incoming.image),
-    imageUpdatedAt: isAcceptableAreaStamp(incoming.imageUpdatedAt) ? incoming.imageUpdatedAt : undefined,
-    days: sanitizeDays(incoming.days),
-    spaceLink: sanitizeSpaceLink(incoming.spaceLink),
-    createdBy: typeof incoming.createdBy === "string" ? incoming.createdBy : "",
-    createdAt: isAcceptableAreaStamp(incoming.createdAt) ? incoming.createdAt : now(),
-    deleted: incoming.deleted === true && isAcceptableAreaStamp(incoming.deletedAt) ? true : undefined,
-    deletedAt: incoming.deleted === true && isAcceptableAreaStamp(incoming.deletedAt) ? incoming.deletedAt : undefined,
-  };
-  const fromMember = sender !== undefined;
-  const all = readAll();
-  const idx = all.findIndex((p) => p.id === clean.id);
-  if (idx < 0) {
-    // Ein NEUER Plan darf von jedem Mitglied mitkommen (er wird gemeinsam
-    // gepflegt) — als gelöscht aber nur vom Ersteller.
-    if (fromMember && clean.deleted && !sameAccount(clean.createdBy, sender)) return false;
-    all.push(clean);
-    if (!writeAll(all)) return false; // nicht abgelegt ⇒ nicht uebernommen
-    notify();
-    return true;
-  }
-  const local = all[idx];
-  if (fromMember && local.groupId !== clean.groupId) return false;
-
-  const nameNeuer = isAreaStampNewer(clean.nameUpdatedAt, local.nameUpdatedAt);
-  const settingsNeuer = isAreaStampNewer(clean.settingsUpdatedAt, local.settingsUpdatedAt);
-  // Löschen nur vom Konto des Erstellers (2950c).
-  const delNeuer = (!fromMember || sameAccount(local.createdBy, sender)) && isAreaStampNewer(clean.deletedAt, local.deletedAt);
-  // Das Bild hängt am eigenen Stempel: ein WEGGENOMMENES Bild ist `undefined`
-  // und hätte sonst nichts, womit es sich gegen das alte durchsetzen könnte.
-  const bildNeuer = isAreaStampNewer(clean.imageUpdatedAt, local.imageUpdatedAt);
-  const hausNeuer = isAreaStampNewer(clean.spaceLink?.updatedAt, local.spaceLink?.updatedAt);
-
-  // Raster-Zeilen und Einträge: Union nach Id, je Stück LWW über updatedAt.
-  const slots = new Map<string, TimetableSlot>();
-  for (const s of local.slots) slots.set(s.id, s);
-  for (const s of clean.slots) {
-    const cur = slots.get(s.id);
-    if (!cur || isAreaStampNewer(s.updatedAt, cur.updatedAt)) slots.set(s.id, s);
-  }
-  const lessons = new Map<string, TimetableLesson>();
-  for (const l of local.lessons) lessons.set(l.id, l);
-  for (const l of clean.lessons) {
-    const cur = lessons.get(l.id);
-    if (!cur || isAreaStampNewer(l.updatedAt, cur.updatedAt)) lessons.set(l.id, l);
-  }
-  // Die Wochentage des Bild-Plans: je Tag ein eigener Stempel, damit zwei
-  // Menschen an verschiedenen Tagen gleichzeitig eintragen können.
-  const days = new Map<number, TimetableDay>();
-  for (const d of local.days ?? []) days.set(d.weekday, d);
-  for (const d of clean.days ?? []) {
-    const cur = days.get(d.weekday);
-    if (!cur || isAreaStampNewer(d.updatedAt, cur.updatedAt)) days.set(d.weekday, d);
-  }
-
-  all[idx] = {
-    ...local,
-    name: nameNeuer ? clean.name : local.name,
-    nameUpdatedAt: nameNeuer ? clean.nameUpdatedAt : local.nameUpdatedAt,
-    source: settingsNeuer ? clean.source : local.source,
-    alternating: settingsNeuer ? clean.alternating : local.alternating,
-    settingsUpdatedAt: settingsNeuer ? clean.settingsUpdatedAt : local.settingsUpdatedAt,
-    deleted: delNeuer ? clean.deleted : local.deleted,
-    deletedAt: delNeuer ? clean.deletedAt : local.deletedAt,
-    image: bildNeuer ? clean.image : local.image,
-    imageUpdatedAt: bildNeuer ? clean.imageUpdatedAt : local.imageUpdatedAt,
-    spaceLink: hausNeuer ? clean.spaceLink : local.spaceLink,
-    slots: Array.from(slots.values()),
-    lessons: Array.from(lessons.values()),
-    days: Array.from(days.values()),
-  };
-  if (!writeAll(all)) return false; // nicht abgelegt ⇒ nicht uebernommen
-  notify();
-  return true;
+function merge(incoming: TimetablePlan, sender?: string): { ok: boolean; placed: string | null } {
+  const done = circleAct<{ ok: boolean; placed: string | null }>("groupTimetable", {
+    op: "merge", incoming: jsonOrNull(incoming), ...(sender === undefined ? {} : { sender }),
+  });
+  if (done.ok) notify();
+  return done;
 }
 
 /**
- * Can `sender` NEVER place this plan? (2950c) — a known id from another group.
- * Sending it again changes nothing.
+ * Can `sender` NEVER place this plan? (2950c) — a known id from another group,
+ * or a plan out of the bounds (4003c: an over-long id, group or creator, more
+ * rows or lessons than the caps). Sending it again changes nothing.
  */
 export function isTimetablePlanRefused(incoming: TimetablePlan, sender: string): boolean {
   void sender;
-  const local = readAll().find((p) => p.id === incoming?.id);
-  return !!local && local.groupId !== incoming.groupId;
+  return circleRead<boolean>("groupTimetable", { q: "refused", incoming: jsonOrNull(incoming) });
+}
+
+/**
+ * A NEW plan meets a store whose visible plans fill the cap (4003c): it is not
+ * taken — none of mine is pushed out for it. Space can come free, so the
+ * packet may place later.
+ */
+export function isTimetableStoreFull(incoming: TimetablePlan): boolean {
+  return circleRead<boolean>("groupTimetable", { q: "full", incoming: jsonOrNull(incoming) });
 }
 
 /**
@@ -1048,8 +668,7 @@ export function isTimetablePlanRefused(incoming: TimetablePlan, sender: string):
  * places once the creator's plan is stored.
  */
 export function timetablePlanWaitsForCreator(incoming: TimetablePlan, sender: string): boolean {
-  if (readAll().some((p) => p.id === incoming?.id)) return false;
-  return incoming?.deleted === true && !sameAccount(typeof incoming.createdBy === "string" ? incoming.createdBy : "", sender);
+  return circleAsk<boolean>("groupTimetable", { q: "waits", incoming: jsonOrNull(incoming), sender });
 }
 
 /**
@@ -1060,11 +679,12 @@ export function timetablePlanWaitsForCreator(incoming: TimetablePlan, sender: st
  */
 export function applyReceivedTimetablePlan(incoming: TimetablePlan, senderDeviceId: string): boolean {
   if (!senderDeviceId) return false;
-  if (!mergeIncomingTimetablePlan(incoming, senderDeviceId)) return false;
+  const done = merge(incoming, senderDeviceId);
+  if (!done.ok) return false;
   // Auch ein FREMDER Plan geht an meine anderen Geräte weiter (Muster
   // `applyReceivedMoment`) — gespiegelt wird der zusammengeführte Stand, nicht
   // das eingegangene Paket: sonst verlöre das Zweitgerät meine eigenen Stunden.
-  mirrorTimetablePlan(readAll().find((p) => p.id === incoming?.id) ?? null);
+  mirrorTimetablePlan(done.placed === null ? null : (JSON.parse(done.placed) as TimetablePlan));
   return true;
 }
 
@@ -1075,8 +695,9 @@ export function applyReceivedTimetablePlan(incoming: TimetablePlan, senderDevice
  * was ein KONTAKT geschrieben hat (wie beim Chat-Spiegel).
  */
 export function applySyncedTimetablePlan(incoming: TimetablePlan): boolean {
-  return mergeIncomingTimetablePlan(incoming);
+  return merge(incoming).ok;
 }
+
 
 /**
  * Den Stand eines Plans an meine anderen Geräte geben.
@@ -1156,12 +777,8 @@ export function isTimetableSenderMember(groupId: string, senderDeviceId: string)
   );
 }
 
-/**
- * Alle Stundenpläne einer Gruppe LOKAL wegräumen — hart, ohne Fanout und ohne
- * `deleted`-Marke: Aufräumen beim eigenen Austritt (11.26), kein „für alle
- * löschen". Wartende Stände dieser Gruppe fliegen aus allen Outboxen.
- */
 // ── Pack-Liste fürs Kind (die Häkchen) ──────────────────────────────────────
+
 
 /**
  * Was heute schon eingepackt ist.
@@ -1181,6 +798,7 @@ const PACKED_KEY = localKey("aregoland_timetable_packed", {
   stays: "device",
   why: "Pack-Häkchen des Kindes für heute, an den Tag gebunden und bewusst nie verschickt.",
 });
+void PACKED_KEY;
 
 export const PACKED_EVENT = "aregoland-timetable-packed-changed";
 
@@ -1190,63 +808,33 @@ export function heutigerTag(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-type PackedStore = { tag: string; items: Record<string, string[]> };
-
-function readPacked(): PackedStore {
-  const heute = heutigerTag();
-  try {
-    const raw = JSON.parse(readLocal(PACKED_KEY) ?? "null");
-    // Ein anderer Tag wird nicht gelesen, sondern verworfen — nicht erst beim
-    // Schreiben. Sonst überlebte das Häkchen von gestern genau so lange, bis
-    // jemand heute etwas anhakt.
-    // Ein Stand von gestern bleibt auch nicht auf der Platte liegen (2950c):
-    // bis dahin stand er dort, bis jemand heute wieder etwas anhakte.
-    if (raw && typeof raw === "object" && raw.tag !== heute) dropLocal(PACKED_KEY);
-    if (raw && typeof raw === "object" && raw.tag === heute && raw.items && typeof raw.items === "object") {
-      const items: Record<string, string[]> = {};
-      for (const [k, v] of Object.entries(raw.items)) {
-        if (Array.isArray(v)) items[k] = v.filter((x): x is string => typeof x === "string");
-      }
-      return { tag: heute, items };
-    }
-  } catch { /* kaputt = leer */ }
-  return { tag: heute, items: {} };
-}
-
-/**
- * Ablegen — `false` heisst, die Haekchen liegen NICHT so da (1409g/1409h).
- *
- * Das `try` von frueher ist weg: `writeLocal` wirft seit 1445 nicht mehr, es
- * MELDET. Ein Fangnetz um etwas, das nicht faellt, liest sich wie ein Schutz und
- * ist keiner.
- */
-function writePacked(store: PackedStore): boolean {
-  const written = Object.keys(store.items).length === 0
-    ? (dropLocal(PACKED_KEY), true)
-    : writeLocal(PACKED_KEY, JSON.stringify(store));
+/** The ticks were written (stored or not) — their event, as `writePacked` fired it. */
+function packedWritten(): void {
   if (typeof window !== "undefined") {
     try { window.dispatchEvent(new Event(PACKED_EVENT)); } catch { /* noop */ }
   }
-  return written;
 }
 
-/** Die heute abgehakten Posten eines Plans. */
+/**
+ * Die heute abgehakten Posten eines Plans. Ein Stand von gestern wird beim
+ * Lesen verworfen, auch auf der Platte (2950c, im Kern). Only the store's own
+ * members count (4003c): `constructor`, `__proto__`, … are plan ids like any other.
+ */
 export function packedToday(planId: string): string[] {
-  return readPacked().items[planId] ?? [];
+  return JSON.parse(circleAct<string>("groupTimetable", { op: "packed", planId, day: heutigerTag() })) as string[];
 }
 
-/** Einen Posten für heute abhaken oder das Häkchen wieder wegnehmen. */
+/**
+ * Einen Posten für heute abhaken oder das Häkchen wieder wegnehmen. Nicht
+ * abgelegt ⇒ das Haekchen gilt nicht: die Oberflaeche bekommt den
+ * unveraenderten Stand zurueck, statt eines, den nur sie kennt (1409g).
+ */
 export function setPacked(planId: string, item: string, packed: boolean): string[] {
-  const store = readPacked();
-  const cur = store.items[planId] ?? [];
-  const next = packed ? (cur.includes(item) ? cur : [...cur, item]) : cur.filter((x) => x !== item);
-  if (next.length === 0) delete store.items[planId];
-  else store.items[planId] = next;
-  // Nicht abgelegt ⇒ das Haekchen gilt nicht: die Oberflaeche bekommt den
-  // unveraenderten Stand zurueck, statt eines, den nur sie kennt (1409g).
-  if (!writePacked(store)) return cur;
-  return next;
+  const t = circleAct<string>("groupTimetable", { op: "setPacked", planId, item, packed, day: heutigerTag() });
+  packedWritten();
+  return JSON.parse(t) as string[];
 }
+
 
 /**
  * Die zuletzt gewählte Wechselwoche je Plan — nur auf DIESEM Gerät.
@@ -1260,83 +848,50 @@ const CHOSEN_WEEK_KEY = localKey("aregoland_timetable_week", {
   stays: "device",
   why: "Welche Wechselwoche (A/B) dieses Gerät je Stundenplan zuletzt zeigte — reine Ansicht, nie verschickt.",
 });
+void CHOSEN_WEEK_KEY;
 
-function readChosenWeeks(): Record<string, TimetableWeek> {
-  try {
-    const raw = JSON.parse(readLocal(CHOSEN_WEEK_KEY) ?? "null");
-    if (!raw || typeof raw !== "object") return {};
-    const out: Record<string, TimetableWeek> = {};
-    for (const [k, v] of Object.entries(raw)) if (v === "B") out[k] = "B";
-    return out;
-  } catch { return {}; /* kaputt = Woche A */ }
-}
-
-function writeChosenWeeks(store: Record<string, TimetableWeek>): boolean {
-  return Object.keys(store).length === 0
-    ? (dropLocal(CHOSEN_WEEK_KEY), true)
-    : writeLocal(CHOSEN_WEEK_KEY, JSON.stringify(store));
-}
-
-/** Die Woche, die dieses Gerät für den Plan zuletzt zeigte (ohne Wahl: A). */
+/** Die Woche, die dieses Gerät für den Plan zuletzt zeigte (ohne Wahl: A; nur eigene Einträge, 4003c). */
 export function chosenTimetableWeek(planId: string): TimetableWeek {
-  return readChosenWeeks()[planId] ?? "A";
+  return circleRead<TimetableWeek>("groupTimetable", { q: "week", planId });
 }
 
 /** Die gezeigte Woche merken. `false` = nicht abgelegt (die Ansicht wechselt trotzdem). */
 export function setChosenTimetableWeek(planId: string, week: TimetableWeek): boolean {
-  const store = readChosenWeeks();
-  if ((store[planId] ?? "A") === week) return true;
-  if (week === "B") store[planId] = "B";
-  else delete store[planId];
-  return writeChosenWeeks(store);
-}
-
-/** Die gemerkten Wochen weggeräumter Pläne vergessen (**R6**). */
-function forgetChosenWeeks(planIds: string[]): void {
-  const store = readChosenWeeks();
-  let geaendert = false;
-  for (const id of planIds) {
-    if (id in store) { delete store[id]; geaendert = true; }
-  }
-  if (geaendert) writeChosenWeeks(store);
+  return circleAct<boolean>("groupTimetable", { op: "setWeek", planId, week });
 }
 
 /**
- * Die Häkchen der Pläne einer Gruppe wegräumen (Austritt, **R6**).
- *
- * Der Tageswechsel räumt zwar ohnehin auf — aber erst morgen. „So lange wie
- * nötig" heisst nicht „bis Mitternacht", wenn die Gruppe schon weg ist.
+ * Alle Stundenpläne einer Gruppe LOKAL wegräumen — hart, ohne Fanout und ohne
+ * `deleted`-Marke: Aufräumen beim eigenen Austritt (11.26), kein „für alle
+ * löschen". Die Häkchen und gemerkten Wochen dieser Pläne gehen mit (**R6**).
+ * Wartende Stände dieser Gruppe fliegen aus allen Outboxen.
  */
-function removePackedForPlans(planIds: string[]): void {
-  if (planIds.length === 0) return;
-  forgetChosenWeeks(planIds);
-  const store = readPacked();
-  let geaendert = false;
-  for (const id of planIds) {
-    if (id in store.items) { delete store.items[id]; geaendert = true; }
-  }
-  if (geaendert) writePacked(store);
-}
-
 export function removeGroupTimetableLocal(groupId: string): void {
-  const all = readAll();
-  const gone = all.filter((p) => p.groupId === groupId);
-  removePackedForPlans(gone.map((p) => p.id));
-  const rest = all.filter((p) => p.groupId !== groupId);
-  // Nicht abgelegt ⇒ die Pläne stehen noch (2950c): keine Lösch-Notiz.
-  if (rest.length !== all.length && writeAll(rest)) {
-    notify();
-    // Lösch-Notiz an meine EIGENEN Geräte (Muster `removeGroupMomentsLocal`):
-    // ohne sie böte ein Schwestergerät seinen Bestand beim nächsten Treffen an,
-    // und die Pläne der verlassenen Gruppe lägen hier wieder als unsichtbare
-    // Waisen (**R6**).
-    if (!applyingSynced) for (const p of gone) syncRemove(POT_TIMETABLE, p.id);
-  }
+  // The record half is the core's (cards module): before it stands, it
+  // follows once it does, in call order (see `removeGroupPinboardLocal`); the
+  // queues are cleared now.
+  if (cardsReady()) removeGroupRecordsLocal(groupId);
+  else void whenCards().then(() => removeGroupRecordsLocal(groupId)).catch((err: unknown) => console.warn("[group-timetable] group clean-up failed", err));
   for (const roomId of listTimetablePendingRooms()) {
     const items = loadTimetablePending(roomId);
     const keep = items.filter((p) => p.groupId !== groupId);
     if (keep.length !== items.length) writeTimetablePending(roomId, keep);
   }
+}
+
+function removeGroupRecordsLocal(groupId: string): void {
+  const done = circleAct<{ gone: string; packed: boolean }>("groupTimetable", { op: "removeGroup", groupId, day: heutigerTag() });
+  if (done.packed) packedWritten();
+  // Nicht abgelegt ⇒ die Pläne stehen noch (2950c): keine Lösch-Notiz — the
+  // core answers none gone then.
+  const gone = JSON.parse(done.gone) as TimetablePlan[];
+  if (gone.length === 0) return;
+  notify();
+  // Lösch-Notiz an meine EIGENEN Geräte (Muster `removeGroupMomentsLocal`):
+  // ohne sie böte ein Schwestergerät seinen Bestand beim nächsten Treffen an,
+  // und die Pläne der verlassenen Gruppe lägen hier wieder als unsichtbare
+  // Waisen (**R6**).
+  if (!applyingSynced) for (const p of gone) syncRemove(POT_TIMETABLE, p.id);
 }
 
 /**
@@ -1347,20 +902,26 @@ export function removeGroupTimetableLocal(groupId: string): void {
  * Die Warteschlangen ziehen NICHT mit um — ein dort wartender Eintrag ginge an
  * eine Gruppe, die der Empfänger noch nicht hat, und fiele dort fail-closed
  * durch. Sie werden mit der alten Kennung geräumt (`purgeGroupContentLocal`
- * läuft im Anschluss an den Umzug).
+ * läuft im Anschluss an den Umzug). Die ausgelagerten Bild-Bytes hängen an der
+ * PLAN-Id, nicht an der Gruppe — sie bleiben liegen.
  */
 export function moveGroupTimetableLocal(from: string, to: string): number {
-  if (!from || !to || from === to) return 0;
-  const all = readAll();
-  let n = 0;
-  const next = all.map((p) => (p?.groupId === from ? (n++, { ...p, groupId: to }) : p));
-  if (n === 0) return 0;
-  // Die ausgelagerten Bild-Bytes hängen an der PLAN-Id, nicht an der Gruppe —
-  // sie bleiben unangetastet liegen und gehören danach zum umgezogenen Plan.
-  if (!writeAll(next)) return 0; // nicht abgelegt ⇒ nicht umgezogen (2950c)
+  // Before the cards module stands, the move follows once it does (in call
+  // order, see `removeGroupPinboardLocal`); the count is then 0.
+  if (!cardsReady()) {
+    void whenCards().then(() => { moveGroupRecordsLocal(from, to); }).catch((err: unknown) => console.warn("[group-timetable] group move failed", err));
+    return 0;
+  }
+  return moveGroupRecordsLocal(from, to);
+}
+
+function moveGroupRecordsLocal(from: string, to: string): number {
+  // Nicht abgelegt ⇒ nicht umgezogen (2950c) — the core answers 0 then.
+  const done = circleAct<{ n: number; moved: string }>("groupTimetable", { op: "move", from, to });
+  if (done.n === 0) return 0;
   notify();
-  if (!applyingSynced) for (const p of next) { if (p?.groupId === to) mirrorTimetablePlan(p); }
-  return n;
+  if (!applyingSynced) for (const p of JSON.parse(done.moved) as TimetablePlan[]) mirrorTimetablePlan(p);
+  return done.n;
 }
 
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
@@ -1368,16 +929,15 @@ export function moveGroupTimetableLocal(from: string, to: string): number {
 /** true, WÄHREND eine Lösch-Notiz vom eigenen Gerät greift — dann nicht zurücksenden. */
 let applyingSynced = false;
 
-/** Einen Plan LOKAL wegnehmen — ohne Lösch-Notiz, ohne Fanout. */
+/** Einen Plan LOKAL wegnehmen — ohne Lösch-Notiz, ohne Fanout; seine Häkchen und seine Woche mit. */
 function dropTimetablePlanLocal(id: string): boolean {
-  const all = readAll();
-  const rest = all.filter((p) => p.id !== id);
-  if (rest.length === all.length) return false;
-  if (!writeAll(rest)) return false;
-  removePackedForPlans([id]);
+  const done = circleAct<{ ok: boolean; packed: boolean }>("groupTimetable", { op: "drop", id: jsonOrNull(id), day: heutigerTag() });
+  if (done.packed) packedWritten();
+  if (!done.ok) return false;
   notify();
   return true;
 }
+
 
 /** Der jüngste Stempel eines Plans — Kopf-Felder, Zeilen, Stunden, Wochentage. */
 function timetableStamp(plan: TimetablePlan): string {
@@ -1393,10 +953,18 @@ function timetableStamp(plan: TimetablePlan): string {
 
 let timetableSyncWired = false;
 
-/** Am Daten-Verteiler anmelden (App-Startkette) + Bestand einmalig nachreichen. */
+/**
+ * Am Daten-Verteiler anmelden (App-Startkette) + Bestand einmalig nachreichen.
+ * The records are the core's (cards module): the pot is registered once it
+ * stands, as for the polls.
+ */
 export function initTimetableSync(): void {
   if (timetableSyncWired) return;
   timetableSyncWired = true;
+  void whenCards().then(wireTimetableSync);
+}
+
+function wireTimetableSync(): void {
   registerSyncPot<TimetablePlan>({
     pot: POT_TIMETABLE,
     idOf: (p) => p?.id ?? "",

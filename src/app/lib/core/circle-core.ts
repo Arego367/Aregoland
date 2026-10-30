@@ -1,16 +1,18 @@
 /**
  * The web side of card 11's area parts in the core (`core/src/cards/circle/`:
- * `pinboard`, `bring`, `poll`, `food`, the moments' parts): how the adapters
- * (`pinboard.ts`, `bring-list.ts`, `poll.ts`, `food-offers.ts`, `moment-*.ts`, `moments.ts`) ask
- * and act — and the group attachments (`attachments`, `attachmentHead`, 4006).
+ * `pinboard`, `bring`, `poll`, `food`, the moments' parts, `groupTimetable`):
+ * how the adapters (`pinboard.ts`, `bring-list.ts`, `poll.ts`, `food-offers.ts`,
+ * `moment-*.ts`, `moments.ts`, `group-timetable.ts`) ask and act — and the
+ * group attachments (`attachments`, `attachmentHead`, 4006).
  *
  * Records cross as JSON text — the stored records keep the member order and
  * the exact strings the members sent. While a part runs it may need answers
  * that are not the core's own (`ask.rs`): whether two device ids are one
  * account (`isSenderAccountProven`, card 4), what `Date.parse` makes of a
- * stamp that is not in the `toISOString` form, and for the moments' feed
+ * stamp that is not in the `toISOString` form, for the moments' feed
  * (4000b) a group's members, its handed-over owners, its founder anchor and
- * proof, and a fresh id. It then answers `{need}`; the
+ * proof, and a fresh id, and an id the web draws where its code drew one
+ * only in some branch (`rid`, the group timetable). It then answers `{need}`; the
  * answers are given here and it is asked again. Where the web code threw a
  * `TypeError` (a `null` in a stored list), the core refuses and this file
  * throws the `TypeError`.
@@ -25,14 +27,15 @@ import { loadTasks } from "@/app/lib/tasks";
 /**
  * The area parts of card 11 in the core, the moments' records of this device
  * (4000a), their feed store (4000b), the cost split (`costSplit`) and the
- * budget (`groupBudget`, 4004a), the food offers (`food`, 4002a), the house
+ * budget (`groupBudget`, 4004a), the food offers (`food`, 4002a), the timetables per group
+ * (`groupTimetable`, 4003a), the house
  * timetable (`timetable`, 4003, START module) and the area switches
  * (`areaSwitches`, 4005, START module beside the groups, asked synchronously
  * from the start on by `group-areas.ts` and `group-area-gate.ts`), the group
  * attachments' records (`attachments`, 4006) and their head and sender
  * binding (`attachmentHead`, START module: the line reads every head).
  */
-export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep" | "momentFeed" | "costSplit" | "groupBudget" | "food" | "timetable" | "areaSwitches" | "attachments" | "attachmentHead";
+export type CircleAreaPart = "pinboard" | "bring" | "poll" | "momentView" | "momentLabels" | "momentKeep" | "momentFeed" | "costSplit" | "groupBudget" | "food" | "groupTimetable" | "timetable" | "areaSwitches" | "attachments" | "attachmentHead";
 
 /** A rule the core needs answered, with its arguments as JSON text (`null` = `undefined`). */
 interface CircleNeed {

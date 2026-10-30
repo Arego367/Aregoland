@@ -198,7 +198,7 @@ import { applyReceivedFoodOffer, foodOfferWaitsForAuthor, isFoodOfferRefused, is
 import { activeMembers as activeShoppingMembers, applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { applyReceivedPoll, isPollRefused, pollWaitsForCreator, isPollSenderMember, loadPolls, loadPollPending, removePollPending } from "@/app/lib/poll";
-import { applyReceivedTimetablePlan, isTimetablePlanRefused, timetablePlanWaitsForCreator, isTimetableSenderMember, loadTimetablePlans, loadTimetablePending, removeTimetablePending } from "@/app/lib/group-timetable";
+import { applyReceivedTimetablePlan, isTimetablePlanRefused, isTimetableStoreFull, timetablePlanWaitsForCreator, isTimetableSenderMember, loadTimetablePlans, loadTimetablePending, removeTimetablePending } from "@/app/lib/group-timetable";
 import { applyReceivedCostItem, costItemRefusal, isCostItemCovered, isCostSenderMember, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
 import { applyReceivedBudgetItem, isBudgetItemCovered, isBudgetItemMalformed, isBudgetSenderMember, budgetCount, listBudgetConfigs, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
 import { gateIncomingShare, registerShareHandler, isSenderMyGuardian, getPendingShare, shareIdOf } from "@/app/lib/share-consent";
@@ -231,7 +231,7 @@ import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { clearedByFor, knownKind, quietAfterFor, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import {
   FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
-  CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, CIRCLE_NOT_PLACED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, shareGateVerdict,
+  CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, CIRCLE_NOT_PLACED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_STORE_FULL_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, shareGateVerdict,
   TIMELINE_ANNOUNCE_ALREADY_IN_WHY, TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
   TIMELINE_OWNER_PROTECTED_WHY, TIMELINE_SENDER_NOT_LINE_WHY,
   REWARD_MALFORMED_WHY, REWARD_NOT_GUARDIAN_WHY, APPROVAL_NOT_APPLIED_WHY,
@@ -388,15 +388,16 @@ registerShareHandler("poll", {
   }),
 });
 registerShareHandler("timetable", {
+  // Card 11 in the cards module, as for „Wer bringt was" above (4003a).
   isKnown: (p) => {
     const plan = (p as { plan: { id: string; groupId: string } }).plan;
-    return loadTimetablePlans(plan.groupId).some((x) => x.id === plan.id);
+    return cardsReady() && loadTimetablePlans(plan.groupId).some((x) => x.id === plan.id);
   },
   // 2950c: wie bei „Wer bringt was" — der belegte Absender reist mit.
-  apply: (p, share) => {
+  apply: (p, share) => afterCards(() => {
     const d = p as { plan: Parameters<typeof applyReceivedTimetablePlan>[0]; senderDeviceId?: string };
     applyReceivedTimetablePlan(d.plan, d.senderDeviceId || oldOfferSender(share.fromDeviceId, d.plan?.createdBy, d.plan?.groupId, isTimetableSenderMember));
-  },
+  }),
 });
 registerShareHandler("pinboard", {
   // Card 11 in the cards module, as for „Wer bringt was" above.
@@ -3274,17 +3275,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // Stundenplan (11.28): der SENDER muss ein Mitglied der Gruppe sein —
     // konto-gebunden zum Peer + in loadGroupMembers. Merge pro Feld/Zeile/Eintrag.
-    manager.onTimetablePlan((roomId, msg) => {
+    manager.onTimetablePlan(async (roomId, msg) => {
       if (!msg?.plan?.groupId) return neverFiled(CIRCLE_MALFORMED_WHY);
+      // The timetables are card 11's in the core's cards module — waits for it (4003a).
+      await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
       if (!isTimetableSenderMember(msg.plan.groupId, msg.senderDeviceId)) return notYetFiled(CIRCLE_NOT_MEMBER_WHY);
       // 2950c: no plan changes group by id; a plan arriving deleted only from its creator.
+      // 4003c: a plan out of the bounds is refused the same way every time.
       if (isTimetablePlanRefused(msg.plan, msg.senderDeviceId)) return neverFiled(CIRCLE_REFUSED_WHY);
       // 2950x: a deletion passed on before the plan reached here places later.
       if (timetablePlanWaitsForCreator(msg.plan, msg.senderDeviceId)) return notYetFiled(CIRCLE_WAITS_FOR_CREATOR_WHY);
+      // 4003c: a new plan into a full store is not taken (mine stay) — it may place once space frees.
+      if (isTimetableStoreFull(msg.plan)) return notYetFiled(CIRCLE_STORE_FULL_WHY);
       // Zustimmung beim Teilen (864): ein neuer Plan erst nach Annehmen; danach
       // fließen Änderungen am angenommenen Plan (isKnown) ohne Abfrage.
       const gate = gateIncomingShare({ kind: 'timetable', objectId: msg.plan.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.plan.name, payload: { plan: msg.plan, senderDeviceId: msg.senderDeviceId } });

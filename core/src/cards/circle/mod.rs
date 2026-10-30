@@ -24,6 +24,13 @@
 //!   `aregoland_food_offers`, the own writers, the per-field and per-eater
 //!   merge with the author rule, on the same area store.
 //!
+//! * `groupTimetable` — the timetables per group (11.31, 4003a): the record
+//!   `aregoland_group_timetable`, the own writers (grid, lessons, picture,
+//!   weekdays, the copy from a house), the per-field / per-row / per-lesson
+//!   merge with the creator's removal right of 2950c, and this device's
+//!   packed ticks and chosen weeks, on the same area store, stamps and
+//!   answers as the polls (and the web's ids through the ask loop's `rid`).
+//!
 //! * `groups` — the circle's groups (3893a): the member lists
 //!   `aregoland_group_members`, the meta `aregoland_group_meta` with the
 //!   founder binding, the device sync's two ways in and the readers the
@@ -112,6 +119,8 @@ pub mod moment_labels;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod moment_view;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod group_timetable;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod news;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod queues;
@@ -174,6 +183,8 @@ pub enum CircleAction {
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Food(food::FoodAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    GroupTimetable(group_timetable::TimetableAction),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     MomentView(moment_view::ViewAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     MomentLabels(moment_labels::LabelsAction),
@@ -217,6 +228,8 @@ pub enum CircleQuery {
     Poll(poll::PollQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Food(food::FoodQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    GroupTimetable(group_timetable::TimetableQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     MomentView(moment_view::ViewQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -270,6 +283,8 @@ impl<'de> Deserialize<'de> for CircleAction {
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "food" => food::FoodAction::parse(body).map(CircleAction::Food),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "groupTimetable" => group_timetable::TimetableAction::parse(body).map(CircleAction::GroupTimetable),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "momentView" => moment_view::ViewAction::parse(body).map(CircleAction::MomentView),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "momentLabels" => moment_labels::LabelsAction::parse(body).map(CircleAction::MomentLabels),
@@ -319,6 +334,8 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "poll" => poll::PollQuery::parse(body).map(CircleQuery::Poll),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "food" => food::FoodQuery::parse(body).map(CircleQuery::Food),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "groupTimetable" => group_timetable::TimetableQuery::parse(body).map(CircleQuery::GroupTimetable),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "momentView" => moment_view::ViewQuery::parse(body).map(CircleQuery::MomentView),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -385,6 +402,8 @@ impl ViewModel for Circle {
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::Food(q) => food::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleQuery::GroupTimetable(q) => group_timetable::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::MomentView(q) => moment_view::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::MomentLabels(q) => moment_labels::query(cx, q),
@@ -425,6 +444,8 @@ impl ViewModel for Circle {
             CircleAction::Poll(a) => poll::act(cx, a)?,
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::Food(a) => food::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleAction::GroupTimetable(a) => group_timetable::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::MomentView(a) => moment_view::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]

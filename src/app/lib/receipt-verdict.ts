@@ -249,6 +249,9 @@ export const REVOKE_NO_TARGET_WHY =
 /** 1758l: a circle packet the handler could not place — a later run may. */
 export const CIRCLE_NOT_PLACED_WHY =
   "The circle packet was not placed here: the sender is not bound to the author, the moment it refers to is not here yet, or storing failed. Any of these can change without the sender doing anything, so no receipt — the packet should come again.";
+/** 4003c: a new plan meets a store whose visible entries fill the cap — none of mine is pushed out for it. */
+export const CIRCLE_STORE_FULL_WHY =
+  "The circle packet brings a new entry, but this device's store for that area is full and its own entries are never pushed out for a new one. Removing an entry here frees space, so no receipt — the packet should come again.";
 /** 2950x: a member's packet about a poll, list or plan whose creator's copy is not here yet. */
 export const CIRCLE_WAITS_FOR_CREATOR_WHY =
   "The circle packet refers to a poll, list or plan this device does not hold yet, and its sender is not the creator — a vote or claim overtook it, or it still waits for „Annehmen“ here. Once the creator's copy is stored the same packet places, so no receipt — it should come again.";
