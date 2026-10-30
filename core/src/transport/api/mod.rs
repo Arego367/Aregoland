@@ -266,7 +266,10 @@ pub const WINDOW_60S: i64 = 60 * 1000;
 pub const SESSION_TTL_MS: i64 = 12 * 60 * 60 * 1000;
 
 pub fn route(name: &str) -> Option<&'static Route> {
-    routes::ROUTES.iter().find(|r| r.name == name)
+    let found = routes::ROUTES.iter().find(|r| r.name == name);
+    #[cfg(feature = "test-module")]
+    let found = found.or_else(|| routes::TEST_ROUTES.iter().find(|r| r.name == name));
+    found
 }
 
 // ── one call ────────────────────────────────────────────────────────────────

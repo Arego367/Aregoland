@@ -300,7 +300,15 @@ pub static ROUTES: &[Route] = &[
     r("push-reminders", Post, "/push/reminders", Signed(push("push-reminders", &[Id, Ts, F("reminders")]))),
     // ── house call (35660) ─────────────────────────────────────────────────
     r("space-call-info", Get, "/space-call/{}/info", Session),
-    // ── test devices (testgeraete.js 506–555), dev only ────────────────────
+];
+
+/// The test devices' routes (`testgeraete.js` 506–555), dev only. Compiled
+/// only with `test-module` (card 0.130, 3653c), so their paths never reach a
+/// store build, whichever module links this catalogue (the start module will
+/// with card 6's own server calls, 4009); `scripts/check-store-bundle.mjs`
+/// refuses `/testgeraete/` in a store bundle.
+#[cfg(feature = "test-module")]
+pub static TEST_ROUTES: &[Route] = &[
     r("testgeraete-rolle", Post, "/testgeraete/rolle", Session),
     r("testgeraete-partner", Get, "/testgeraete/partner", Session),
     r("testgeraete-ergebnis", Post, "/testgeraete/ergebnis", Session),
