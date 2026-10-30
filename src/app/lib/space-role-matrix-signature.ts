@@ -50,31 +50,11 @@
  * `SpacesScreen`), damit er weiter zu neuen/frischen Geräten propagiert.
  */
 
-import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { type RoleDelegation, ownRecord, roleRules } from "@/app/lib/space-role-signature";
+import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
 
-import {
-  CAP_ASSIGN_ROLES,
-  delegationAllowsAt,
-  mergeRoleDelegations,
-  verifyRoleDelegation,
-  type RoleDelegation,
-} from "@/app/lib/space-role-signature";
-import { founderSiblingPersona } from "@/app/lib/founder-signing";
-import { signedWithRetiredKey } from "@/app/lib/founder-record-currency";
-
-/**
- * Toleranz gegen Uhren-Versatz für Zeitstempel aus der ZUKUNFT — wie beim
- * Rollen-Nachweis (863) und den Raum-Rechten (898). Ein signiertes `updated_at`
- * lässt sich nicht kappen (das bräche die Signatur), darum wird ein zu weit
- * vorausdatierter Nachweis VERWORFEN: sonst könnte ein Bevollmächtigter eine
- * Matrix weit in die Zukunft datieren und jede spätere echte Änderung des
- * Gründers per LWW dauerhaft überstimmen. Ein verstellt-schnelles Gerät heilt
- * sich selbst (derselbe Nachweis kommt beim nächsten Sync erneut, dann liegt er
- * nicht mehr in der Zukunft).
- */
-const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
+// 4010c: the rules run on the core (`core/src/cards/house/roles.rs`, card 6
+// 6.141 part 3c), asked with the same questions as `space-role-signature.ts`.
 
 /**
  * Obergrenze der Rollen-Zahl einer annehmbaren Matrix. Der kanonische Aufbau
@@ -118,16 +98,6 @@ export const ROLE_MATRIX_PERMISSION_FLAGS = [
 ] as const;
 
 /**
- * 2912am: how many of {@link ROLE_MATRIX_PERMISSION_FLAGS} are written ALWAYS
- * (as 0/1). The flags after them are written only up to the last one that is
- * set — an absent or `false` new flag adds nothing. So a matrix signed by an
- * older client (13 flags) still has the same canonical form here and keeps
- * verifying. Only a role that really carries a new flag gets a longer string;
- * an older receiver then fails closed (keeps its matrix), as described above.
- */
-const ROLE_MATRIX_FIXED_FLAG_COUNT = 13;
-
-/**
  * 2912am: rights of the built-in ADMIN role that the founder switches on
  * explicitly. Admins pass every custom-role check automatically
  * (`memberGrantsPerm`); for these rights they do not — the founder decides for
@@ -139,25 +109,13 @@ export const ROLE_MATRIX_ADMIN_FLAGS = ["moderateBlocks"] as const;
 export type RoleMatrixAdminFlag = (typeof ROLE_MATRIX_ADMIN_FLAGS)[number];
 
 /** The admin rights in fixed order, unknown values dropped, no doubles. */
-function normalizeAdminFlags(admin: unknown): RoleMatrixAdminFlag[] {
-  if (!Array.isArray(admin)) return [];
-  return ROLE_MATRIX_ADMIN_FLAGS.filter((f) => admin.includes(f));
-}
 
 /**
  * 2912am: the admin rights a canonical matrix string carries ({@link
  * canonicalRoleMatrix} with `admin`). The old form (a bare list) carries none.
  */
 export function roleMatrixAdminFlags(matrix: unknown): RoleMatrixAdminFlag[] {
-  // The string may come from the wire before any check — a cap keeps a giant
-  // one from being parsed (a real matrix is far below it, see MAX_ROLE_MATRIX_ENTRIES).
-  if (typeof matrix !== "string" || !matrix.startsWith("{") || matrix.length > 2_000_000) return [];
-  try {
-    const parsed = JSON.parse(matrix) as { admin?: unknown };
-    return normalizeAdminFlags(parsed?.admin);
-  } catch {
-    return [];
-  }
+  return houseRoles('roleMatrixAdminFlags', { matrix: T(matrix) });
 }
 
 /**
@@ -174,9 +132,7 @@ export function roleMatrixAdminAllows(
   space: { founderId?: string; roleMatrix?: RoleMatrixGrant },
   flag: RoleMatrixAdminFlag,
 ): boolean {
-  const g = space?.roleMatrix;
-  if (!g || !space.founderId || g.founder_id !== space.founderId) return false;
-  return roleMatrixAdminFlags(g.matrix).includes(flag);
+  return houseRoles('roleMatrixAdminAllows', { space: T(space), flag: T(flag) });
 }
 
 /**
@@ -191,28 +147,6 @@ export function roleMatrixAdminAllows(
 export const ROLE_MATRIX_FOUNDER_ONLY_FLAGS = ["moderateBlocks", "moderateWishes"] as const;
 
 /**
- * 3005: the founder-only rights a matrix carries, as `role:<name>:<flag>` and
- * `admin:<flag>`. Keyed by role NAME — the name is what binds a role to its
- * members (`memberCanModerateBlocks`), so a renamed role is a new key.
- */
-function founderOnlyRights(customRoles: unknown, matrix: unknown): Set<string> {
-  const out = new Set<string>();
-  if (Array.isArray(customRoles)) {
-    for (const raw of customRoles.slice(0, MAX_ROLE_MATRIX_ENTRIES)) {
-      if (!raw || typeof raw !== "object") continue;
-      const cr = raw as MatrixRoleLike;
-      if (typeof cr.name !== "string") continue;
-      const perms = (cr.permissions ?? {}) as Record<string, unknown>;
-      for (const f of ROLE_MATRIX_FOUNDER_ONLY_FLAGS) {
-        if (perms[f] === true) out.add(`role:${cr.name}:${f}`);
-      }
-    }
-  }
-  for (const f of roleMatrixAdminFlags(matrix)) out.add(`admin:${f}`);
-  return out;
-}
-
-/**
  * 3005: does `incoming` carry a founder-only right that `base` (the matrix the
  * founder's rights are known from) does not? `base` absent = none known.
  */
@@ -220,11 +154,7 @@ export function roleMatrixAddsFounderOnly(
   incoming: { customRoles: unknown; matrix: unknown },
   base?: { customRoles: unknown; matrix?: unknown } | null,
 ): boolean {
-  const have = base ? founderOnlyRights(base.customRoles, base.matrix) : new Set<string>();
-  for (const r of founderOnlyRights(incoming.customRoles, incoming.matrix)) {
-    if (!have.has(r)) return true;
-  }
-  return false;
+  return houseRoles('roleMatrixAddsFounderOnly', { incoming: T(incoming), base: T(base) });
 }
 
 /**
@@ -239,29 +169,8 @@ export function roleMatrixAddsFounderOnly(
 export function founderOnlyRoleNames(
   space: { founderId?: string; customRoles?: unknown; roleMatrix?: RoleMatrixGrant } | null | undefined,
 ): string[] {
-  const out = new Set<string>();
-  const roles = space?.customRoles;
-  if (Array.isArray(roles)) {
-    for (const raw of roles.slice(0, MAX_ROLE_MATRIX_ENTRIES)) {
-      if (!raw || typeof raw !== "object") continue;
-      const cr = raw as MatrixRoleLike;
-      if (typeof cr.name !== "string" || !cr.name) continue;
-      if (cr.name === "founder" || cr.name === "admin" || cr.name === "guest") continue;
-      const perms = (cr.permissions ?? {}) as Record<string, unknown>;
-      if (ROLE_MATRIX_FOUNDER_ONLY_FLAGS.some((f) => perms[f] === true)) out.add(cr.name);
-    }
-  }
-  if (space && ROLE_MATRIX_ADMIN_FLAGS.some((f) => roleMatrixAdminAllows(space, f))) out.add("admin");
-  return [...out].sort();
+  return houseRoles('founderOnlyRoleNames', { space: T(space) });
 }
-
-/** Die Form, in der eine Rolle in der Matrix steht (nur was signiert wird). */
-type MatrixRoleLike = {
-  id?: unknown;
-  name?: unknown;
-  color?: unknown;
-  permissions?: Record<string, unknown>;
-};
 
 /**
  * Kanonische Form der Matrix — die EINE Zeichenkette, über die unterschrieben
@@ -288,44 +197,7 @@ export function canonicalRoleMatrix(
   customRoles: unknown,
   opts?: { admin?: readonly unknown[] },
 ): string | null {
-  // 2912am: admin rights the founder switched on; none = the old form.
-  const admin = normalizeAdminFlags(opts?.admin);
-  const frame = (rows: unknown[]) => (admin.length ? JSON.stringify({ roles: rows, admin }) : JSON.stringify(rows));
-  if (customRoles === undefined || customRoles === null) return frame([]);
-  if (!Array.isArray(customRoles)) return null;
-  if (customRoles.length > MAX_ROLE_MATRIX_ENTRIES) return null;
-  const rows: [string, string, string, string, string[]][] = [];
-  for (const raw of customRoles) {
-    if (!raw || typeof raw !== "object") return null;
-    const cr = raw as MatrixRoleLike;
-    const perms = (cr.permissions ?? {}) as Record<string, unknown>;
-    const bits = ROLE_MATRIX_PERMISSION_FLAGS.map((k) => (perms[k] === true ? "1" : "0")).join("");
-    // 2912am: the newer flags only up to the last one set (absent = false).
-    const flags = bits.slice(0, ROLE_MATRIX_FIXED_FLAG_COUNT) + bits.slice(ROLE_MATRIX_FIXED_FLAG_COUNT).replace(/0+$/, "");
-    const rawSections = Array.isArray(perms.visibleSettingsSections) ? perms.visibleSettingsSections : [];
-    const sections = [...new Set(rawSections.filter((s): s is string => typeof s === "string"))].sort();
-    rows.push([
-      typeof cr.id === "string" ? cr.id : "",
-      typeof cr.name === "string" ? cr.name : "",
-      typeof cr.color === "string" ? cr.color : "",
-      flags,
-      sections,
-    ]);
-  }
-  rows.sort((a, b) => {
-    const ka = `${a[0]}\u0000${a[1]}`;
-    const kb = `${b[0]}\u0000${b[1]}`;
-    return ka < kb ? -1 : ka > kb ? 1 : 0;
-  });
-  return frame(rows);
-}
-
-/**
- * 2912am: the canonical form of `customRoles` with the admin rights a given
- * canonical string carries — "does this signed string cover exactly these roles?".
- */
-function canonicalLike(customRoles: unknown, matrix: unknown): string | null {
-  return canonicalRoleMatrix(customRoles, { admin: roleMatrixAdminFlags(matrix) });
+  return houseRoles('canonicalRoleMatrix', { customRoles: T(customRoles), opts: T(opts) });
 }
 
 /**
@@ -378,10 +250,7 @@ export interface RoleMatrixGrant {
 export function roleMatrixCanonical(
   g: Pick<RoleMatrixGrant, "space_id" | "matrix" | "updated_at" | "founder_id" | "issuer_id">,
 ): string {
-  if (g.issuer_id) {
-    return `space-role-matrix-d|${g.space_id}|${g.founder_id}|${g.issuer_id}|${g.updated_at}|${g.matrix}`;
-  }
-  return `space-role-matrix|${g.space_id}|${g.founder_id}|${g.updated_at}|${g.matrix}`;
+  return houseRoles('roleMatrixCanonical', { g: T(g) });
 }
 
 /**
@@ -405,42 +274,9 @@ export async function createRoleMatrixGrant(args: {
   /** 2912am: admin rights the founder switched on ({@link ROLE_MATRIX_ADMIN_FLAGS}). */
   admin?: readonly string[];
 }): Promise<RoleMatrixGrant | null> {
-  const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
-  if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
-  if (!args.spaceId || !args.founderId) return null;
-  const matrix = canonicalRoleMatrix(args.customRoles, { admin: args.admin });
-  if (matrix === null) return null;
-  const del = args.delegation ?? null;
-  // Eine mitgegebene Vollmacht muss auf MICH lauten — sonst signiere ich einen
-  // Nachweis, den ohnehin jeder Empfänger verwirft.
-  if (del && del.delegate_device_id !== identity.deviceId) return null;
-  // Ohne Vollmacht ist der Gründer-Pfad der einzige — bin ich es nicht, gibt es
-  // nichts zu signieren (fail-closed statt eines wertlosen Nachweises).
-  // 3510aw: on the founder's other device, sign AS the founder device (founder-signing.ts).
-  const viaSibling = !del && identity.deviceId !== args.founderId ? founderSiblingPersona(args.spaceId, args.founderId) : null;
-  if (!del && identity.deviceId !== args.founderId && !viaSibling) return null;
-  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
-  if (!cert) return null;
-  const updated_at = typeof args.updatedAt === "number" ? args.updatedAt : Date.now();
-  const base = {
-    space_id: args.spaceId,
-    matrix,
-    updated_at,
-    founder_id: del ? del.founder_id : args.founderId,
-    ...(del ? { issuer_id: identity.deviceId } : {}),
-  };
-  const account_signature = await signWithAccountKey(roleMatrixCanonical(base), identity.deviceId);
-  if (!account_signature) return null;
-  return {
-    v: 1,
-    ...base,
-    founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
-    founder_account_key_jwk: accountKeyJwk,
-    founder_account_key_cert: cert,
-    account_signature,
-    ...(del ? { delegation: del } : {}),
-  };
+  const out = await houseRolesAsync<RoleMatrixGrant | null>('createRoleMatrixGrant', { args: T(args) }, roleRules);
+  if (out?.delegation && args.delegation) out.delegation = ownRecord(out.delegation, [args.delegation]);
+  return out;
 }
 
 /**
@@ -478,54 +314,7 @@ export async function verifyRoleMatrixGrant(
     founderOnlyBase?: { customRoles: unknown; matrix?: unknown } | null;
   },
 ): Promise<boolean> {
-  const g = grant;
-  if (!g || g.v !== 1) return false;
-  if (g.space_id !== expected.spaceId) return false;
-  if (!expected.founderId || g.founder_id !== expected.founderId) return false;
-  if (typeof g.matrix !== "string" || !g.matrix) return false;
-  if (typeof g.updated_at !== "number" || !Number.isFinite(g.updated_at)) return false;
-  // Der Nachweis muss GENAU die mitgereiste Matrix decken — sonst ließe sich ein
-  // echter Nachweis abschreiben und die Matrix drumherum verändern.
-  // 2912am: with the admin rights the signed string itself names — they are
-  // covered by the signature like everything else in it.
-  const canon = canonicalLike(expected.customRoles, g.matrix);
-  if (canon === null || canon !== g.matrix) return false;
-  const now = typeof expected.now === "number" ? expected.now : Date.now();
-  if (g.updated_at > now + FUTURE_TOLERANCE_MS) return false;
-
-  // Wer hat unterschrieben — der Gründer selbst oder ein Bevollmächtigter?
-  const issuerId = typeof g.issuer_id === "string" && g.issuer_id ? g.issuer_id : null;
-  if (issuerId) {
-    // Der Gründer signiert nie über den Vollmacht-Pfad (er braucht keine).
-    if (issuerId === g.founder_id) return false;
-    // 3005: a delegate carries the founder-only rights forward, he never adds one.
-    if (roleMatrixAddsFounderOnly({ customRoles: expected.customRoles, matrix: g.matrix }, expected.founderOnlyBase)) {
-      return false;
-    }
-    const inline = g.delegation;
-    if (!(await verifyRoleDelegation(inline, {
-      spaceId: expected.spaceId,
-      founderId: expected.founderId,
-      delegateDeviceId: issuerId,
-    }))) {
-      return false;
-    }
-    // Vollmacht-Lage ZUM Ausstell-Zeitpunkt — die separat bekannten Vollmachten
-    // kommen mit hinein, damit ein Widerruf greift, auch wenn der Sender ihn aus
-    // seinem Payload weggelassen hat.
-    const pool: RoleDelegation[] = [inline as RoleDelegation, ...(expected.knownDelegations ?? [])];
-    if (!delegationAllowsAt(pool, issuerId, g.updated_at, CAP_ASSIGN_ROLES)) return false;
-    if (!expected.grandfathered && !delegationAllowsAt(pool, issuerId, now, CAP_ASSIGN_ROLES)) return false;
-  }
-
-  return verifyStoredAccountKeyChain({
-    senderDeviceId: issuerId ?? g.founder_id,
-    identityPublicKeyJwk: g.founder_identity_public_key_jwk,
-    accountKeyJwk: g.founder_account_key_jwk,
-    accountKeyCert: g.founder_account_key_cert,
-    payload: roleMatrixCanonical(g),
-    accountSignature: g.account_signature,
-  });
+  return houseRolesAsync('verifyRoleMatrixGrant', { grant: T(grant), expected: T(expected) }, roleRules);
 }
 
 /**
@@ -542,16 +331,8 @@ export async function resolveRoleMatrixSigner(args: {
   myDeviceId: string;
   now?: number;
 }): Promise<{ allowed: boolean; delegation: RoleDelegation | null }> {
-  const { spaceId, founderId, myDeviceId } = args;
-  if (!spaceId || !founderId || !myDeviceId) return { allowed: false, delegation: null };
-  if (myDeviceId === founderId) return { allowed: true, delegation: null };
-  const now = typeof args.now === "number" ? args.now : Date.now();
-  const valid = await mergeRoleDelegations(spaceId, founderId, args.roleDelegations, []);
-  if (!delegationAllowsAt(valid, myDeviceId, now, CAP_ASSIGN_ROLES)) {
-    return { allowed: false, delegation: null };
-  }
-  const delegation = valid.find((d) => d.delegate_device_id === myDeviceId) ?? null;
-  return delegation ? { allowed: true, delegation } : { allowed: false, delegation: null };
+  const out = await houseRolesAsync<{ allowed: boolean; delegation: RoleDelegation | null }>('resolveRoleMatrixSigner', { args: T(args) }, roleRules);
+  return { ...out, delegation: ownRecord(out.delegation, Array.isArray(args.roleDelegations) ? args.roleDelegations : []) };
 }
 
 /**
@@ -574,26 +355,9 @@ export async function signSpaceRoleMatrix(
     admin?: readonly string[];
   },
 ): Promise<RoleMatrixGrant | null> {
-  const me = hausIdentity(space?.id)?.deviceId ?? "";
-  if (!space?.id || !space.founderId || !me) return null;
-  const now = typeof opts?.now === "number" ? opts.now : Date.now();
-  const signer = await resolveRoleMatrixSigner({
-    spaceId: space.id,
-    founderId: space.founderId,
-    roleDelegations: space.roleDelegations,
-    myDeviceId: me,
-    now,
-  });
-  if (!signer.allowed) return null;
-  return createRoleMatrixGrant({
-    spaceId: space.id,
-    customRoles: space.customRoles,
-    founderId: space.founderId,
-    updatedAt: now,
-    delegation: signer.delegation,
-    allowTouch: opts?.allowTouch ?? false,
-    admin: opts?.admin ?? roleMatrixAdminFlags(space.roleMatrix?.matrix),
-  });
+  const out = await houseRolesAsync<RoleMatrixGrant | null>('signSpaceRoleMatrix', { space: T(space), opts: T(opts) }, roleRules);
+  if (out?.delegation) out.delegation = ownRecord(out.delegation, Array.isArray(space?.roleDelegations) ? space.roleDelegations : []);
+  return out;
 }
 
 /**
@@ -609,17 +373,7 @@ export async function signSpaceRoleMatrix(
 export function roleMatrixIsCurrent(
   space: { founderId?: string; customRoles?: unknown; roleMatrix?: RoleMatrixGrant },
 ): boolean {
-  const g = space?.roleMatrix;
-  if (!g || typeof g.matrix !== "string") return false;
-  if (!space.founderId || g.founder_id !== space.founderId) return false;
-  const canon = canonicalLike(space.customRoles, g.matrix);
-  if (canon === null || canon !== g.matrix) return false;
-  // 3005: a delegate's matrix that carries founder-only rights is only accepted
-  // where those rights are already known — a fresh device has none and refuses
-  // it. The founder re-signs it as his own (`maintainRoleMatrix`, founder
-  // device only), so it reaches every device again.
-  if (g.issuer_id && roleMatrixAddsFounderOnly({ customRoles: space.customRoles, matrix: g.matrix })) return false;
-  return true;
+  return houseRoles('roleMatrixIsCurrent', { space: T(space) });
 }
 
 /**
@@ -650,77 +404,10 @@ export async function resolveIncomingRoleMatrix(args: {
   knownDelegations?: readonly RoleDelegation[];
   now?: number;
 }): Promise<{ customRoles: unknown[]; roleMatrix?: RoleMatrixGrant; via: "incoming" | "local" }> {
-  const now = typeof args.now === "number" ? args.now : Date.now();
-  const localList = Array.isArray(args.localCustomRoles) ? args.localCustomRoles : [];
-  const keepLocal = async (): Promise<{ customRoles: unknown[]; roleMatrix?: RoleMatrixGrant; via: "local" }> => {
-    // Den lokalen Nachweis nur mitführen, wenn er noch zur lokalen Matrix passt
-    // (Bestandsschutz: `grandfathered`, die Vollmacht musste nur damals gelten).
-    const ok = await verifyRoleMatrixGrant(args.localGrant, {
-      spaceId: args.spaceId,
-      founderId: args.founderId,
-      customRoles: localList,
-      knownDelegations: args.knownDelegations,
-      now,
-      grandfathered: true,
-      // 3005: what lies here was gated on the way in — it is its own base.
-      founderOnlyBase: { customRoles: localList, matrix: args.localGrant?.matrix },
-    });
-    // 2945: a local grant that no longer fits (old founder, matrix changed
-    // locally since) still stays on the house as the TIME FLOOR — otherwise it
-    // would be dropped at the first sync and an older signed matrix could be
-    // replayed at the next one. Carrying it is harmless: `roleMatrixIsCurrent`
-    // says "re-sign" for it, and every receiver checks it against the matrix.
-    const floor = args.localGrant;
-    const keepFloor = !ok && !!floor && floor.v === 1 && floor.space_id === args.spaceId
-      && typeof floor.updated_at === "number" && Number.isFinite(floor.updated_at);
-    return {
-      customRoles: localList,
-      ...(ok || keepFloor ? { roleMatrix: args.localGrant } : {}),
-      via: "local",
-    };
-  };
-
-  const incoming = args.incomingGrant;
-  if (!incoming || typeof incoming.updated_at !== "number") return keepLocal();
-  // Billige Vorprüfung: ein eingehender Nachweis, der nicht neuer ist als unser
-  // eigener gültiger, kann ohnehin nichts ändern — dann sparen wir die Krypto.
-  const localFits = !!args.localGrant
-    && args.localGrant.founder_id === args.founderId
-    && typeof args.localGrant.updated_at === "number"
-    && canonicalLike(localList, args.localGrant.matrix) === args.localGrant.matrix;
-  if (localFits && incoming.updated_at <= (args.localGrant as RoleMatrixGrant).updated_at) {
-    return keepLocal();
-  }
-  // 2945: Auch ein lokaler Nachweis, der nicht mehr zur lokalen Matrix passt
-  // (vom abgelösten Gründer, oder die Matrix wurde seither lokal geändert),
-  // bleibt die UNTERGRENZE der Zeit. Sonst ließ sich jede ältere, längst
-  // überholte unterschriebene Matrix wieder einspielen, sobald der lokale Stand
-  // nicht „passte" — ein Rechte-Rückbau per Wiederholung.
-  const floorGrant = args.localGrant;
-  if (floorGrant && floorGrant.space_id === args.spaceId
-    && typeof floorGrant.updated_at === "number" && Number.isFinite(floorGrant.updated_at)
-    && incoming.updated_at <= floorGrant.updated_at) {
-    return keepLocal();
-  }
-  const incomingList = Array.isArray(args.incomingCustomRoles) ? args.incomingCustomRoles : [];
-  // 3005: the founder-only rights known here — the local matrix, with the admin
-  // switches of a local grant from THIS founder (a former founder's switches do
-  // not carry over). A delegate's incoming matrix may carry these, not more.
-  const localAdminMatrix = args.localGrant && args.localGrant.founder_id === args.founderId
-    ? args.localGrant.matrix
-    : undefined;
-  const ok = await verifyRoleMatrixGrant(incoming, {
-    spaceId: args.spaceId,
-    founderId: args.founderId,
-    customRoles: incomingList,
-    knownDelegations: args.knownDelegations,
-    now,
-    grandfathered: false,
-    founderOnlyBase: { customRoles: localList, matrix: localAdminMatrix },
-  });
-  if (!ok) return keepLocal();
-  // 3510ce: a record signed with a retired account key is not taken anew —
-  // the removed device still holds that key (founder-record-currency.ts).
-  if (await signedWithRetiredKey(incoming)) return keepLocal();
-  return { customRoles: incomingList, roleMatrix: incoming, via: "incoming" };
+  const out = await houseRolesAsync<{ customRoles: unknown[]; roleMatrix?: RoleMatrixGrant; via: "incoming" | "local" }>('resolveIncomingRoleMatrix', { args: T(args) }, roleRules);
+  // The caller's own list and grant come back, not copies of them.
+  const list = out.via === "incoming" ? args.incomingCustomRoles : args.localCustomRoles;
+  const customRoles = Array.isArray(list) && JSON.stringify(list) === JSON.stringify(out.customRoles) ? list : out.customRoles;
+  const roleMatrix = out.roleMatrix ? ownRecord(out.roleMatrix, [args.localGrant, args.incomingGrant]) : undefined;
+  return { customRoles, ...(roleMatrix ? { roleMatrix } : {}), via: out.via };
 }

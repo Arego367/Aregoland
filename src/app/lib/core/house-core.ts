@@ -20,7 +20,7 @@ import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-co
 import { normalizeAlId } from "@/app/auth/identity";
 
 /** The parts of card 6 in the core. */
-export type HousePart = "store" | "look" | "lists" | "ids" | "emojis" | "helper" | "sync" | "line" | "server" | "rights";
+export type HousePart = "store" | "look" | "lists" | "ids" | "emojis" | "helper" | "sync" | "line" | "server" | "rights" | "roles";
 
 function rethrown(err: unknown): unknown {
   if (err instanceof CoreRefused && err.rule === "people-type-error") {
@@ -212,4 +212,30 @@ export function houseServerSync<T>(op: string, args: Record<string, string | und
  */
 export function houseRights<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules = {}): T {
   return houseValue<T>(answeredSync<string | null>((answers) => houseAsk<unknown>("rights", { q: op, ...args, answers }), rules));
+}
+
+/**
+ * One of card 6's signed-role rules (4010c, `core/src/cards/house/roles.rs`):
+ * its op is the `space-role-signature.ts` / `space-role-matrix-signature.ts`
+ * function's name, its arguments JSON text with the moment `clock`. A rule that
+ * reads nothing outside card 6 (at most `Date.parse`) runs here at once.
+ */
+export function houseRoles<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules = {}): T {
+  return houseValue<T>(answeredSync<string | null>((answers) => houseAsk<unknown>("roles", { q: op, clock: houseText(Date.now()), ...args, answers }), rules));
+}
+
+/**
+ * The same for the checks and the records this device signs: the signature
+ * checks of card 2 (`chain`, `retired`, `approval`) are asked in batches, the
+ * signing steps (`signer`, `founder`, `sibling`, `cert`, `sign`) one at a time.
+ */
+export async function houseRolesAsync<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules): Promise<T> {
+  const answers: Record<string, unknown> = {};
+  const clock = houseText(Date.now());
+  for (;;) {
+    const done = houseAsk<unknown>("roles", { q: op, clock, ...args, answers });
+    const need = needs(done);
+    if (!need) return houseValue<T>(done as string | null);
+    for (const n of need) answers[n.key] = (await ruleOf(n, rules)(...argsOf(n))) ?? null;
+  }
 }

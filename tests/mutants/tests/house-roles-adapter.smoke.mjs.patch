@@ -1,0 +1,13 @@
+--- a/src/app/lib/space-role-signature.ts
++++ b/src/app/lib/space-role-signature.ts
+@@ -96,8 +96,8 @@
+ const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+ 
+ export const roleRules: HouseSyncRules = {
+-  chain: (sender: string, identity: JsonWebKey, account: JsonWebKey, cert: string, payload: string, sig: string) =>
+-    verifyStoredAccountKeyChain({ senderDeviceId: sender, identityPublicKeyJwk: identity, accountKeyJwk: account, accountKeyCert: cert, payload, accountSignature: sig }),
++  // mutant 4010c: every chain holds
++  chain: () => true,
+   retired: (record: { founder_account_key_jwk?: JsonWebKey | null }) => signedWithRetiredKey(record),
+   approval: (approval: FounderTransferApproval, urkunde: FounderTransfer, keys?: readonly ApprovalPublicKey[]) => verifyFounderTransferApproval(approval, urkunde, keys),
+   // The identity and the persona cross as JSON text: their keys keep their member order.

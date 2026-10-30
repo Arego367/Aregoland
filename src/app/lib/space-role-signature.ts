@@ -64,27 +64,54 @@ import {
   type ApprovalPublicKey,
 } from "@/app/lib/founder-transfer-approval";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-
-import {
-  primaryRole,
-  memberRoleList,
-  type SpaceMember,
-} from "@/app/lib/spaces-domain";
+import type { SpaceMember } from "@/app/lib/spaces-domain";
 import { founderSiblingPersona, localFounderId } from "@/app/lib/founder-signing";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { houseRoles, houseRolesAsync, houseText as T, type HouseSyncRules } from "@/app/lib/core/house-core";
 
 /**
- * Toleranz gegen Uhren-Versatz für Zeitstempel aus der ZUKUNFT. Ein signierter
- * `granted_at` lässt sich nicht wie im Roster-Merge kappen (das bräche die
- * Signatur), darum wird ein zu weit vorausdatierter Nachweis VERWORFEN. Ohne die
- * Grenze könnte ein Bevollmächtigter seinen Grant weit in die Zukunft datieren
- * und damit jeden späteren Gründer-Grant per `granted_at`-LWW dauerhaft
- * überstimmen. Ehrliche Geräte liegen im Sekunden-Bereich; ein verstellt-schnelles
- * Gerät heilt sich selbst (der nächste Sync bringt denselben Nachweis erneut,
- * dann liegt er nicht mehr in der Zukunft).
+ * 4010c: the rules of this file and of `space-role-matrix-signature.ts` run on
+ * the core (`core/src/cards/house/roles.rs`, card 6 6.141 part 3c). What the
+ * core asks of this device: card 2's signature checks (the stored account key
+ * chain, a retired account key, our approval of a hand-over) and, for a record
+ * this device signs, the house identity with its account key, the founder this
+ * device knows, the founder-sibling persona, the certificate and the signature.
  */
-const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
+/**
+ * Where the core answers with one of the caller's own records (a chain link, a
+ * grant, a delegation, a matrix), the caller gets that very object back — the
+ * answer crossed as JSON, and callers compare and keep records by identity.
+ */
+export function ownRecord<T>(out: T, pool: readonly unknown[]): T {
+  if (!out || typeof out !== "object") return out;
+  const text = JSON.stringify(out);
+  for (const p of pool) if (p && typeof p === "object" && JSON.stringify(p) === text) return p as T;
+  return out;
+}
+
+/** {@link ownRecord} for each element of a list. */
+export function ownRecords<T>(out: T[], pool: readonly unknown[]): T[] {
+  return out.map((x) => ownRecord(x, pool));
+}
+
+const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+export const roleRules: HouseSyncRules = {
+  chain: (sender: string, identity: JsonWebKey, account: JsonWebKey, cert: string, payload: string, sig: string) =>
+    verifyStoredAccountKeyChain({ senderDeviceId: sender, identityPublicKeyJwk: identity, accountKeyJwk: account, accountKeyCert: cert, payload, accountSignature: sig }),
+  retired: (record: { founder_account_key_jwk?: JsonWebKey | null }) => signedWithRetiredKey(record),
+  approval: (approval: FounderTransferApproval, urkunde: FounderTransfer, keys?: readonly ApprovalPublicKey[]) => verifyFounderTransferApproval(approval, urkunde, keys),
+  // The identity and the persona cross as JSON text: their keys keep their member order.
+  signer: (spaceId: string) => {
+    const identity = hausIdentity(spaceId);
+    return identity ? JSON.stringify({ deviceId: identity.deviceId, publicKeyJwk: identity.publicKeyJwk, accountKeyJwk: getAccountPublicKeyJwk(identity.deviceId) }) : null;
+  },
+  founder: (spaceId: string) => localFounderId(spaceId),
+  sibling: (spaceId: string, founderId: string) => JSON.stringify(founderSiblingPersona(spaceId, founderId)),
+  cert: (allowTouch: boolean, deviceId: string) => ensureAccountKeyCert({ allowTouch }, deviceId),
+  sign: (canonical: string, deviceId: string) => signWithAccountKey(canonical, deviceId),
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // ── RoleDelegation (Rollen-Vollmacht) ────────────────────────────────────────
 
@@ -169,8 +196,7 @@ export interface RoleDelegation {
 export function roleDelegationCanonical(
   d: Pick<RoleDelegation, "space_id" | "delegate_device_id" | "capabilities" | "issued_at" | "expires_at" | "founder_id">,
 ): string {
-  const capsCsv = [...d.capabilities].sort().join(",");
-  return `space-role-delegation|${d.space_id}|${d.delegate_device_id}|${d.founder_id}|${capsCsv}|${d.issued_at}|${d.expires_at}`;
+  return houseRoles('roleDelegationCanonical', { d: T(d) });
 }
 
 /**
@@ -189,37 +215,7 @@ export async function createRoleDelegation(args: {
   allowTouch?: boolean;
   now?: number;
 }): Promise<RoleDelegation | null> {
-  const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
-  if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
-  if (!args.delegateDeviceId || args.delegateDeviceId === identity.deviceId) return null;
-  // 3510aw: on the founder's other device, sign AS the founder device (founder-signing.ts).
-  const founderId = localFounderId(args.spaceId) || identity.deviceId;
-  const viaSibling = founderId !== identity.deviceId ? founderSiblingPersona(args.spaceId, founderId) : null;
-  if (founderId !== identity.deviceId && !viaSibling) return null;
-  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
-  if (!cert) return null;
-  const issued_at = typeof args.now === "number" ? args.now : Date.now();
-  const ttlDays = args.ttlDays && args.ttlDays > 0 ? args.ttlDays : DELEGATION_TTL_DAYS;
-  const capabilities = args.capabilities ? [...args.capabilities] : [CAP_ASSIGN_ROLES];
-  const base = {
-    space_id: args.spaceId,
-    delegate_device_id: args.delegateDeviceId,
-    capabilities,
-    issued_at,
-    expires_at: issued_at + ttlDays * DAY_MS,
-    founder_id: founderId,
-  };
-  const account_signature = await signWithAccountKey(roleDelegationCanonical(base), identity.deviceId);
-  if (!account_signature) return null;
-  return {
-    v: 1,
-    ...base,
-    founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
-    founder_account_key_jwk: accountKeyJwk,
-    founder_account_key_cert: cert,
-    account_signature,
-  };
+  return houseRolesAsync('createRoleDelegation', { args: T(args) }, roleRules);
 }
 
 /**
@@ -233,25 +229,7 @@ export async function verifyRoleDelegation(
   delegation: RoleDelegation | null | undefined,
   expected: { spaceId: string; founderId: string; delegateDeviceId?: string },
 ): Promise<boolean> {
-  const d = delegation;
-  if (!d || d.v !== 1) return false;
-  if (d.space_id !== expected.spaceId) return false;
-  if (d.founder_id !== expected.founderId) return false;
-  if (typeof d.delegate_device_id !== "string" || !d.delegate_device_id) return false;
-  if (expected.delegateDeviceId && d.delegate_device_id !== expected.delegateDeviceId) return false;
-  // Der Gründer bevollmächtigt sich nicht selbst (er darf ohnehin alles).
-  if (d.delegate_device_id === d.founder_id) return false;
-  if (!Array.isArray(d.capabilities)) return false;
-  if (typeof d.issued_at !== "number" || !Number.isFinite(d.issued_at)) return false;
-  if (typeof d.expires_at !== "number" || !Number.isFinite(d.expires_at)) return false;
-  return verifyStoredAccountKeyChain({
-    senderDeviceId: d.founder_id,
-    identityPublicKeyJwk: d.founder_identity_public_key_jwk,
-    accountKeyJwk: d.founder_account_key_jwk,
-    accountKeyCert: d.founder_account_key_cert,
-    payload: roleDelegationCanonical(d),
-    accountSignature: d.account_signature,
-  });
+  return houseRolesAsync('verifyRoleDelegation', { delegation: T(delegation), expected: T(expected) }, roleRules);
 }
 
 /**
@@ -271,7 +249,7 @@ export function delegationAllowsAt(
   at: number,
   capability: string = CAP_ASSIGN_ROLES,
 ): boolean {
-  return delegationCapsAt(delegations, delegateDeviceId, at).includes(capability);
+  return houseRoles('delegationAllowsAt', { delegations: T(delegations), delegateDeviceId: T(delegateDeviceId), at: T(at), capability: T(capability) });
 }
 
 /**
@@ -285,16 +263,7 @@ export function delegationCapsAt(
   delegateDeviceId: string,
   at: number,
 ): string[] {
-  let best: RoleDelegation | null = null;
-  for (const d of delegations) {
-    if (d.delegate_device_id !== delegateDeviceId) continue;
-    if (d.issued_at > at) continue; // zu diesem Zeitpunkt noch nicht ausgestellt
-    if (!best || d.issued_at > best.issued_at) best = d;
-  }
-  if (!best) return [];
-  if (at >= best.expires_at) return [];              // abgelaufen
-  if (!Array.isArray(best.capabilities)) return [];
-  return [...best.capabilities];                     // leer = widerrufen
+  return houseRoles('delegationCapsAt', { delegations: T(delegations), delegateDeviceId: T(delegateDeviceId), at: T(at) });
 }
 
 /**
@@ -310,62 +279,9 @@ export async function mergeRoleDelegations(
   local: unknown,
   incoming: unknown,
 ): Promise<RoleDelegation[]> {
-  // SCHRITT 1 — ohne Krypto: pro Bevollmächtigtem den neuesten wohlgeformten
-  // Kandidaten wählen und die Menge DECKELN. Der Deckel muss VOR der
-  // Verifikation greifen: sonst erzwänge ein Payload mit 100.000 erfundenen
-  // `delegate_device_id`s ebenso viele volle Konto-Schlüssel-Ketten-Prüfungen auf
-  // dem Haupt-Thread (die ersten Kettenglieder sind mit öffentlich mitreisendem
-  // Gründer-Material billig zu bestehen) — die App fröre ein.
-  const candidates = new Map<string, RoleDelegation>();
-  const collect = (raw: unknown) => {
-    if (!Array.isArray(raw)) return;
-    for (const item of raw) {
-      const d = item as RoleDelegation;
-      if (!d || typeof d !== "object") continue;
-      if (typeof d.delegate_device_id !== "string" || !d.delegate_device_id) continue;
-      if (typeof d.issued_at !== "number" || !Number.isFinite(d.issued_at)) continue;
-      const prev = candidates.get(d.delegate_device_id);
-      if (!prev || d.issued_at > prev.issued_at) candidates.set(d.delegate_device_id, d);
-    }
-  };
-  collect(local);
-  // 3510ce: what we already keep (same delegate, same issue time) is not new.
-  const kept = new Set(Array.isArray(local)
-    ? (local as RoleDelegation[]).filter((d) => d && typeof d === "object").map((d) => `${d.delegate_device_id}|${d.issued_at}`)
-    : []);
-  collect(incoming);
-  // Beim Deckeln WIDERRUFE bevorzugt behalten (leere Capabilities): ginge ein
-  // Widerruf durch Verdrängung verloren, könnte die am Grant mitreisende
-  // Inline-Vollmacht wieder greifen — der Entzug verpuffte. Sonst: neueste zuerst.
-  const capped = [...candidates.values()]
-    .sort((a, b) => {
-      const aRev = Array.isArray(a.capabilities) && a.capabilities.length === 0 ? 0 : 1;
-      const bRev = Array.isArray(b.capabilities) && b.capabilities.length === 0 ? 0 : 1;
-      if (aRev !== bRev) return aRev - bRev;
-      return b.issued_at - a.issued_at;
-    })
-    .slice(0, MAX_ROLE_DELEGATIONS);
-
-  // SCHRITT 2 — jetzt erst die (gedeckelte) Menge kryptografisch prüfen.
-  const verified: RoleDelegation[] = [];
-  for (const d of capped) {
-    // 3510ce: a NEW delegation signed with a retired account key is refused; a
-    // withdrawal (empty capabilities) still counts — a retired key can only
-    // take rights back that way, never hand any out.
-    const isNew = !kept.has(`${d.delegate_device_id}|${d.issued_at}`);
-    const withdrawal = Array.isArray(d.capabilities) && d.capabilities.length === 0;
-    if (isNew && !withdrawal && await signedWithRetiredKey(d)) continue;
-    if (await verifyRoleDelegation(d, { spaceId, founderId })) verified.push(d);
-  }
-  return verified.sort((a, b) => b.issued_at - a.issued_at);
+  const out = await houseRolesAsync<RoleDelegation[]>('mergeRoleDelegations', { spaceId: T(spaceId), founderId: T(founderId), local: T(local), incoming: T(incoming) }, roleRules);
+  return ownRecords(out, [...listOf(local), ...listOf(incoming)]);
 }
-
-/**
- * Eingebaute Rollen-Namen. Eine Custom-Rolle darf sie NICHT bespielen — sonst
- * könnte eine Rolle namens `guest` (die Fail-Closed-Standardrolle, die JEDES
- * unbekannte Mitglied trägt) jedem Beliebigen Rechte verleihen.
- */
-const BUILTIN_ROLE_NAMES = new Set(["founder", "admin", "guest"]);
 
 /**
  * Wer darf „Rollen verwalten" — die Eingabe des Gründer-Planers. Bewusst NICHT
@@ -395,20 +311,7 @@ export function entitledRoleManagers(args: {
   customRoles: readonly { name?: unknown; permissions?: Record<string, unknown> }[] | undefined;
   founderId: string;
 }): string[] {
-  const safeRoles = (args.customRoles ?? []).filter(
-    (cr) => typeof cr?.name === "string" && !BUILTIN_ROLE_NAMES.has(cr.name as string),
-  );
-  const out: string[] = [];
-  for (const m of args.members ?? []) {
-    if (!m?.deviceId || m.deviceId === args.founderId) continue;
-    const roles = [m.role, ...(m.roles ?? [])].filter((r): r is string => !!r);
-    // `admin` ist nachweis-geschützt (863) — der klassische „zweite Hand"-Fall.
-    if (roles.includes("admin") || roles.includes("founder")) { out.push(m.deviceId); continue; }
-    const viaCustom = roles.some((r) =>
-      safeRoles.some((cr) => cr.name === r && cr.permissions?.manageRoles === true));
-    if (viaCustom) out.push(m.deviceId);
-  }
-  return [...new Set(out)].sort();
+  return houseRoles('entitledRoleManagers', { args: T(args) });
 }
 
 /**
@@ -443,46 +346,7 @@ export function planDelegationChanges(args: {
   roomRightsDeviceIds?: readonly string[];
   now: number;
 }): { issue: string[]; revoke: string[]; capabilities: Record<string, string[]> } {
-  const { delegations, now } = args;
-  // Soll-Satz je Gerät (Vereinigung beider Kreise), stabil sortiert.
-  const desired = new Map<string, Set<string>>();
-  const want = (ids: readonly string[] | undefined, cap: string) => {
-    for (const id of ids ?? []) {
-      if (!id) continue;
-      (desired.get(id) ?? desired.set(id, new Set()).get(id)!).add(cap);
-    }
-  };
-  want(args.entitledDeviceIds, CAP_ASSIGN_ROLES);
-  want(args.roomRightsDeviceIds, CAP_ASSIGN_ROOM_RIGHTS);
-
-  const same = (a: readonly string[], b: readonly string[]) =>
-    a.length === b.length && [...a].sort().join(",") === [...b].sort().join(",");
-
-  const issue: string[] = [];
-  const capabilities: Record<string, string[]> = {};
-  for (const [id, caps] of desired) {
-    const wanted = [...caps].sort();
-    capabilities[id] = wanted;
-    const current = delegationCapsAt(delegations, id, now);
-    // Satz weicht ab (neu, erweitert oder verkleinert) → neu ausstellen.
-    if (!same(current, wanted)) { issue.push(id); continue; }
-    // Läuft sie bald ab? Dann jetzt erneuern (die neueste zählt).
-    let newest: RoleDelegation | null = null;
-    for (const d of delegations) {
-      if (d.delegate_device_id !== id) continue;
-      if (!newest || d.issued_at > newest.issued_at) newest = d;
-    }
-    if (newest && newest.expires_at - now <= DELEGATION_RENEW_BEFORE_MS) issue.push(id);
-  }
-  const revoke: string[] = [];
-  const seen = new Set<string>();
-  for (const d of delegations) {
-    const id = d.delegate_device_id;
-    if (seen.has(id) || desired.has(id)) continue;
-    seen.add(id);
-    if (delegationCapsAt(delegations, id, now).length > 0) revoke.push(id);
-  }
-  return { issue: issue.sort(), revoke: revoke.sort(), capabilities };
+  return houseRoles('planDelegationChanges', { args: T(args) });
 }
 
 // ── RoleGrant ────────────────────────────────────────────────────────────────
@@ -547,18 +411,10 @@ export interface RoleGrant {
 export function roleGrantCanonical(
   g: Pick<RoleGrant, "space_id" | "target_device_id" | "roles" | "granted_at" | "founder_id" | "issuer_id">,
 ): string {
-  const rolesCsv = [...g.roles].sort().join(",");
-  if (g.issuer_id) {
-    return `space-role-grant-d|${g.space_id}|${g.target_device_id}|${g.founder_id}|${g.issuer_id}|${rolesCsv}|${g.granted_at}`;
-  }
-  return `space-role-grant|${g.space_id}|${g.target_device_id}|${g.founder_id}|${rolesCsv}|${g.granted_at}`;
+  return houseRoles('roleGrantCanonical', { g: T(g) });
 }
 
 /** Rollen für einen Grant säubern: entdoppeln, Leeres + `founder` raus (nie granted). */
-function sanitizeGrantRoles(roles: readonly (string | undefined)[] | undefined): string[] {
-  const out = [...new Set((roles ?? []).filter((r): r is string => !!r && r !== "founder"))];
-  return out;
-}
 
 /**
  * Gründer-Pfad: stellt einen Rollen-Grant für `targetDeviceId` aus, signiert
@@ -583,41 +439,9 @@ export async function createRoleGrant(args: {
    */
   delegation?: RoleDelegation | null;
 }): Promise<RoleGrant | null> {
-  const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
-  if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
-  const del = args.delegation ?? null;
-  // Eine mitgegebene Vollmacht muss auf MICH lauten — sonst signiere ich einen
-  // Grant, den ohnehin jeder Empfänger verwirft.
-  if (del && del.delegate_device_id !== identity.deviceId) return null;
-  // 3510aw: without a delegation I sign as the founder — on the founder's
-  // other device AS the founder device (founder-signing.ts).
-  const founderId = del ? del.founder_id : (localFounderId(args.spaceId) || identity.deviceId);
-  const viaSibling = !del && founderId !== identity.deviceId ? founderSiblingPersona(args.spaceId, founderId) : null;
-  if (!del && founderId !== identity.deviceId && !viaSibling) return null;
-  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
-  if (!cert) return null;
-  const granted_at = typeof args.now === "number" ? args.now : Date.now();
-  const roles = sanitizeGrantRoles(args.roles);
-  const base = {
-    space_id: args.spaceId,
-    target_device_id: args.targetDeviceId,
-    roles,
-    granted_at,
-    founder_id: founderId,
-    ...(del ? { issuer_id: identity.deviceId } : {}),
-  };
-  const account_signature = await signWithAccountKey(roleGrantCanonical(base), identity.deviceId);
-  if (!account_signature) return null;
-  return {
-    v: 1,
-    ...base,
-    founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
-    founder_account_key_jwk: accountKeyJwk,
-    founder_account_key_cert: cert,
-    account_signature,
-    ...(del ? { delegation: del } : {}),
-  };
+  const out = await houseRolesAsync<RoleGrant | null>('createRoleGrant', { args: T(args) }, roleRules);
+  if (out?.delegation && args.delegation) out.delegation = ownRecord(out.delegation, [args.delegation]);
+  return out;
 }
 
 /**
@@ -628,8 +452,7 @@ export function roleGrantCarriesFounderOnly(
   roles: readonly unknown[] | undefined,
   founderOnlyRoles: readonly string[] | undefined,
 ): boolean {
-  if (!Array.isArray(roles) || !founderOnlyRoles?.length) return false;
-  return roles.some((r) => typeof r === "string" && founderOnlyRoles.includes(r));
+  return houseRoles('roleGrantCarriesFounderOnly', { roles: T(roles), founderOnlyRoles: T(founderOnlyRoles) });
 }
 
 /**
@@ -651,7 +474,7 @@ export function roleGrantCarriesFounderOnly(
  *    bekannten Vollmachten ein — nur so wirkt ein WIDERRUF, den der Sender in
  *    seinem Payload weggelassen hat.
  *
- * `founder` kommt über keinen der Pfade in die Rollen (siehe `sanitizeGrantRoles`
+ * `founder` kommt über keinen der Pfade in die Rollen (siehe `sanitize_roles` im Kern,
  * beim Anwenden) — die Gründer-Rolle hängt allein am `founderId`.
  */
 export async function verifyRoleGrant(
@@ -689,57 +512,7 @@ export async function verifyRoleGrant(
     founderOnlyRoles?: readonly string[];
   },
 ): Promise<boolean> {
-  if (!grant || grant.v !== 1) return false;
-  if (grant.space_id !== expected.spaceId) return false;
-  if (grant.founder_id !== expected.founderId) return false;
-  if (expected.targetDeviceId && grant.target_device_id !== expected.targetDeviceId) return false;
-  if (typeof grant.target_device_id !== "string" || !grant.target_device_id) return false;
-  if (!Array.isArray(grant.roles)) return false;
-  if (typeof grant.granted_at !== "number" || !Number.isFinite(grant.granted_at)) return false;
-  // Zukunfts-Grenze (siehe FUTURE_TOLERANCE_MS): ein vorausdatierter Nachweis
-  // dürfte sonst jeden späteren echten Grant per LWW überstimmen.
-  const now = typeof expected.now === "number" ? expected.now : Date.now();
-  if (grant.granted_at > now + FUTURE_TOLERANCE_MS) return false;
-
-  // Wer hat unterschrieben — der Gründer selbst oder ein Bevollmächtigter?
-  const issuerId = typeof grant.issuer_id === "string" && grant.issuer_id ? grant.issuer_id : null;
-  if (issuerId) {
-    // Der Gründer signiert nie über den Vollmacht-Pfad (er braucht keine).
-    if (issuerId === grant.founder_id) return false;
-    // (b) Die selbst-tragende Vollmacht muss vom erwarteten Gründer kommen und
-    //     auf genau diesen Unterzeichner lauten.
-    const inline = grant.delegation;
-    if (!(await verifyRoleDelegation(inline, {
-      spaceId: expected.spaceId,
-      founderId: expected.founderId,
-      delegateDeviceId: issuerId,
-    }))) {
-      return false;
-    }
-    // (c) Vollmacht-Lage ZUM Ausstell-Zeitpunkt: die separat bekannten
-    //     Vollmachten kommen mit hinein, damit ein Widerruf greift, auch wenn der
-    //     Sender ihn aus seinem Payload weggelassen hat.
-    const pool: RoleDelegation[] = [inline as RoleDelegation, ...(expected.knownDelegations ?? [])];
-    if (!delegationAllowsAt(pool, issuerId, grant.granted_at)) return false;
-    // (d) Bei einem NEU eingehenden Nachweis zusätzlich: die Vollmacht muss auch
-    //     JETZT noch wirksam sein — sonst wären Widerruf und Ablauf per
-    //     Rückdatierung von `granted_at` aushebelbar (siehe `grandfathered`).
-    if (!expected.grandfathered && !delegationAllowsAt(pool, issuerId, now)) return false;
-    // (e) 3005d: a delegate cannot put anyone (himself included) into a role
-    //     that carries a founder-only right — otherwise he lands on the
-    //     founder-published `__moderate__` list or moderates the Wünsche.
-    if (!expected.grandfathered && roleGrantCarriesFounderOnly(grant.roles, expected.founderOnlyRoles)) return false;
-  }
-
-  // (a) Krypto-Kette gegen den tatsächlichen Unterzeichner.
-  return verifyStoredAccountKeyChain({
-    senderDeviceId: issuerId ?? grant.founder_id,
-    identityPublicKeyJwk: grant.founder_identity_public_key_jwk,
-    accountKeyJwk: grant.founder_account_key_jwk,
-    accountKeyCert: grant.founder_account_key_cert,
-    payload: roleGrantCanonical(grant),
-    accountSignature: grant.account_signature,
-  });
+  return houseRolesAsync('verifyRoleGrant', { grant: T(grant), expected: T(expected) }, roleRules);
 }
 
 // ── FounderTransfer (manuelle Übergabe) ───────────────────────────────────────
@@ -771,7 +544,7 @@ export interface FounderTransfer {
 export function founderTransferCanonical(
   t: Pick<FounderTransfer, "space_id" | "old_founder_id" | "new_founder_id" | "transferred_at">,
 ): string {
-  return `space-founder-transfer|${t.space_id}|${t.old_founder_id}|${t.new_founder_id}|${t.transferred_at}`;
+  return houseRoles('founderTransferCanonical', { t: T(t) });
 }
 
 /**
@@ -786,33 +559,7 @@ export async function createFounderTransfer(args: {
   allowTouch?: boolean;
   now?: number;
 }): Promise<FounderTransfer | null> {
-  const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
-  if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
-  // 3510bh: on the founder's other device the hand-over is signed AS the
-  // founding device (founder-signing.ts) — the seat moves inside the account.
-  const oldFounderId = localFounderId(args.spaceId) || identity.deviceId;
-  const viaSibling = oldFounderId !== identity.deviceId ? founderSiblingPersona(args.spaceId, oldFounderId) : null;
-  if (oldFounderId !== identity.deviceId && !viaSibling) return null;
-  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
-  if (!cert) return null;
-  const transferred_at = typeof args.now === "number" ? args.now : Date.now();
-  const base = {
-    space_id: args.spaceId,
-    old_founder_id: oldFounderId,
-    new_founder_id: args.newFounderId,
-    transferred_at,
-  };
-  const account_signature = await signWithAccountKey(founderTransferCanonical(base), identity.deviceId);
-  if (!account_signature) return null;
-  return {
-    v: 1,
-    ...base,
-    old_founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
-    old_founder_account_key_jwk: accountKeyJwk,
-    old_founder_account_key_cert: cert,
-    account_signature,
-  };
+  return houseRolesAsync('createFounderTransfer', { args: T(args) }, roleRules);
 }
 
 /**
@@ -844,22 +591,7 @@ export async function verifyFounderTransfer(
   expected: { spaceId: string; currentFounderId: string; newFounderId: string },
   approvalKeys?: readonly ApprovalPublicKey[],
 ): Promise<boolean> {
-  if (!transfer || transfer.v !== 1) return false;
-  if (transfer.space_id !== expected.spaceId) return false;
-  if (transfer.old_founder_id !== expected.currentFounderId) return false;
-  if (transfer.new_founder_id !== expected.newFounderId) return false;
-  if (typeof transfer.transferred_at !== "number" || !Number.isFinite(transfer.transferred_at)) return false;
-  // Die Freigabe ZUERST: sie ist billig (eine Signatur gegen eine kurze Liste)
-  // und sie ist die Bedingung, die der Abgebende nicht selbst herstellen kann.
-  if (!(await verifyFounderTransferApproval(transfer.approval, transfer, approvalKeys))) return false;
-  return verifyStoredAccountKeyChain({
-    senderDeviceId: transfer.old_founder_id,
-    identityPublicKeyJwk: transfer.old_founder_identity_public_key_jwk,
-    accountKeyJwk: transfer.old_founder_account_key_jwk,
-    accountKeyCert: transfer.old_founder_account_key_cert,
-    payload: founderTransferCanonical(transfer),
-    accountSignature: transfer.account_signature,
-  });
+  return houseRolesAsync('verifyFounderTransfer', { transfer: T(transfer), expected: T(expected), approvalKeys: T(approvalKeys) }, roleRules);
 }
 
 type RoleMember = { deviceId: string; role?: string; roles?: (string | undefined)[] };
@@ -875,11 +607,7 @@ export function transferIsNewer(
   localTransfer: FounderTransfer | null | undefined,
   spaceId: string,
 ): boolean {
-  if (!incoming) return true; // nothing to compare — the verification decides
-  if (!localTransfer || localTransfer.space_id !== spaceId) return true;
-  const floor = localTransfer.transferred_at;
-  if (typeof floor !== "number" || !Number.isFinite(floor)) return true;
-  return typeof incoming.transferred_at === "number" && incoming.transferred_at > floor;
+  return houseRoles('transferIsNewer', { incoming: T(incoming), localTransfer: T(localTransfer), spaceId: T(spaceId) });
 }
 
 // ── Hand-over chain (2957) ───────────────────────────────────────────────────
@@ -891,20 +619,6 @@ export function transferIsNewer(
  * newest links are kept — they are the ones a device that fell behind needs).
  */
 export const MAX_FOUNDER_TRANSFER_CHAIN = 32;
-
-function isWellFormedTransfer(t: unknown, spaceId: string): t is FounderTransfer {
-  const x = t as FounderTransfer | null;
-  return !!x && typeof x === "object" && x.v === 1
-    && x.space_id === spaceId
-    && typeof x.old_founder_id === "string" && !!x.old_founder_id
-    && typeof x.new_founder_id === "string" && !!x.new_founder_id
-    && typeof x.transferred_at === "number" && Number.isFinite(x.transferred_at)
-    && typeof x.account_signature === "string" && !!x.account_signature;
-}
-
-function transferChainKey(t: FounderTransfer): string {
-  return `${founderTransferCanonical(t)}|${t.account_signature}`;
-}
 
 /**
  * 2957: Adds hand-overs to a house's chain (`Space.founderTransferChain`):
@@ -918,77 +632,11 @@ export function appendFounderTransferChain(
   links: readonly (FounderTransfer | null | undefined)[],
   spaceId: string,
 ): FounderTransfer[] {
-  const seen = new Set<string>();
-  const out: FounderTransfer[] = [];
-  const add = (t: unknown) => {
-    if (!isWellFormedTransfer(t, spaceId)) return;
-    const k = transferChainKey(t);
-    if (seen.has(k)) return;
-    seen.add(k);
-    out.push(t);
-  };
-  if (Array.isArray(chain)) for (const t of chain) add(t);
-  for (const t of links) add(t);
-  // Stable sort: equal stamps keep their insertion order.
-  out.sort((a, b) => a.transferred_at - b.transferred_at);
-  return out.slice(-MAX_FOUNDER_TRANSFER_CHAIN);
-}
-
-/**
- * 2957: Walks a hand-over chain from `startFounderId`. Each taken link must
- *  (1) be strictly newer than the previously taken one (and than `floor`, the
- *      hand-over this device accepted last — {@link transferIsNewer}),
- *  (2) start at the founder the walk has reached (`old_founder_id`), and
- *  (3) pass {@link verifyFounderTransfer} against exactly that founder.
- * Links at or before the floor, and links before the walk found its first
- * step, are history and skipped. Once the walk has started, a link that breaks
- * the chain (other old founder) or fails the verification ENDS it — the result
- * is the last founder reached with verified links only.
- */
-async function walkFounderTransferChain(args: {
-  spaceId: string;
-  startFounderId: string;
-  links: readonly FounderTransfer[];
-  floor?: FounderTransfer | null;
-  approvalKeys?: readonly ApprovalPublicKey[];
-}): Promise<{ founderId: string; taken: FounderTransfer[] }> {
-  let cur = args.startFounderId;
-  let last: FounderTransfer | null | undefined = args.floor;
-  const taken: FounderTransfer[] = [];
-  for (const link of args.links) {
-    if (!transferIsNewer(link, last, args.spaceId)) continue;
-    if (link.old_founder_id !== cur) {
-      if (taken.length) break;   // broken chain
-      continue;                  // history before the walk's start
-    }
-    const ok = await verifyFounderTransfer(link, {
-      spaceId: args.spaceId,
-      currentFounderId: cur,
-      newFounderId: link.new_founder_id,
-    }, args.approvalKeys);
-    if (!ok) break;
-    taken.push(link);
-    cur = link.new_founder_id;
-    last = link;
-  }
-  return { founderId: cur, taken };
+  const out = houseRoles<FounderTransfer[]>('appendFounderTransferChain', { chain: T(chain), links: T(links), spaceId: T(spaceId) });
+  return ownRecords(out, [...listOf(chain), ...links]);
 }
 
 /** The newest of the hand-overs this device holds for `spaceId` (the floor). */
-function newestLocalTransfer(
-  spaceId: string,
-  localTransfer: FounderTransfer | null | undefined,
-  localChain: unknown,
-): FounderTransfer | null {
-  let best: FounderTransfer | null = isWellFormedTransfer(localTransfer, spaceId) ? localTransfer : null;
-  if (Array.isArray(localChain)) {
-    for (const t of localChain) {
-      if (!isWellFormedTransfer(t, spaceId)) continue;
-      if (!best || t.transferred_at > best.transferred_at) best = t;
-    }
-  }
-  return best;
-}
 
 /**
  * Entscheidet den zu übernehmenden `founderId`. Lokalen Gründer behalten, AUSSER:
@@ -1047,72 +695,11 @@ export async function resolveIncomingFounderId(args: {
   transfers?: FounderTransfer[];
   formerFounderIds?: string[];
 }> {
-  const local = args.localFounderId;
-  const incoming = args.incomingFounderId;
-  // Cap BEFORE any crypto (newest links), then de-duplicate and order.
-  const rawChain = Array.isArray(args.incomingChain)
-    ? args.incomingChain.slice(-MAX_FOUNDER_TRANSFER_CHAIN)
-    : [];
-  const chain = appendFounderTransferChain(rawChain, [args.incomingTransfer], args.spaceId);
-  if (!local) {
-    if (incoming && chain.length) {
-      const walked = await walkFounderTransferChain({
-        spaceId: args.spaceId,
-        startFounderId: chain[0].old_founder_id,
-        links: chain,
-        approvalKeys: args.approvalKeys,
-      });
-      if (walked.taken.length && walked.founderId === incoming) {
-        return { founderId: incoming, changed: true, via: "first-sync", transfers: walked.taken };
-      }
-    }
-    return { founderId: incoming ?? "", changed: !!incoming, via: "first-sync" };
-  }
-  if (!incoming || incoming === local) return { founderId: local, changed: false, via: "unchanged" };
-  const floor = newestLocalTransfer(args.spaceId, args.localTransfer, args.localChain);
-  if (chain.length) {
-    const walked = await walkFounderTransferChain({
-      spaceId: args.spaceId,
-      startFounderId: local,
-      links: chain,
-      floor,
-      approvalKeys: args.approvalKeys,
-    });
-    if (walked.taken.length && walked.founderId !== local) {
-      const former = [local, ...walked.taken.slice(1).map((t) => t.old_founder_id)]
-        .filter((id) => id !== walked.founderId);
-      return {
-        founderId: walked.founderId,
-        changed: true,
-        oldFounderId: local,
-        via: "transfer",
-        transfers: walked.taken,
-        formerFounderIds: [...new Set(former)],
-      };
-    }
-  }
-  // Single hand-over (the path before 2957, also for senders without a chain).
-  if (!transferIsNewer(args.incomingTransfer, floor, args.spaceId)) {
-    return { founderId: local, changed: false, via: "rejected" };
-  }
-  if (
-    args.incomingTransfer &&
-    (await verifyFounderTransfer(args.incomingTransfer, {
-      spaceId: args.spaceId,
-      currentFounderId: local,
-      newFounderId: incoming,
-    }, args.approvalKeys))
-  ) {
-    return {
-      founderId: incoming,
-      changed: true,
-      oldFounderId: local,
-      via: "transfer",
-      transfers: [args.incomingTransfer],
-      formerFounderIds: [local],
-    };
-  }
-  return { founderId: local, changed: false, via: "rejected" };
+  const out = await houseRolesAsync<{ founderId: string; changed: boolean; oldFounderId?: string; via: string; transfers?: FounderTransfer[]; formerFounderIds?: string[] }>(
+    'resolveIncomingFounderId', { args: T(args) }, roleRules,
+  );
+  if (out.transfers) out.transfers = ownRecords(out.transfers, [...listOf(args.incomingChain), args.incomingTransfer]);
+  return out;
 }
 
 // ── Rollen-Autorisierung (Grant regiert; sonst grandfather) ───────────────────
@@ -1139,29 +726,12 @@ export async function computeBestGrants(
   /** 3005d: roles only the founder may assign (see {@link verifyRoleGrant}). */
   founderOnlyRoles?: readonly string[],
 ): Promise<Map<string, RoleGrant>> {
-  const best = new Map<string, RoleGrant>();
-  const at = typeof now === "number" ? now : Date.now();
-  const consider = async (deviceId: string, grant: RoleGrant | undefined, grandfathered: boolean) => {
-    if (!grant) return;
-    const cur = best.get(deviceId);
-    // Nur prüfen, was überhaupt gewinnen kann (spart Krypto bei Wiederholungen).
-    if (cur && !(typeof grant.granted_at === "number" && grant.granted_at > cur.granted_at)) return;
-    // 3510ce: an INCOMING grant signed with a retired account key is not taken
-    // (the removed device holds that key); a kept local one stays — no member
-    // loses a role it held.
-    if (!grandfathered && await signedWithRetiredKey(grant)) return;
-    if (!(await verifyRoleGrant(grant, {
-      spaceId, founderId, targetDeviceId: deviceId, knownDelegations, now: at, grandfathered, founderOnlyRoles,
-    }))) return;
-    best.set(deviceId, grant);
-  };
-  // LOKAL gespeicherte Nachweise genießen Bestandsschutz (wir haben sie
-  // seinerzeit unter einer damals gültigen Vollmacht übernommen) — EINGEHENDE
-  // müssen zusätzlich zur JETZIGEN Vollmacht-Lage passen, sonst wären Widerruf
-  // und Ablauf per Rückdatierung wirkungslos.
-  for (const m of localMembers ?? []) await consider(m.deviceId, m.roleGrant, true);
-  for (const m of incomingMembers ?? []) await consider(m.deviceId, m.roleGrant, false);
-  return best;
+  const out = await houseRolesAsync<{ $map: [string, RoleGrant][] }>('computeBestGrants', {
+    spaceId: T(spaceId), founderId: T(founderId), localMembers: T(localMembers), incomingMembers: T(incomingMembers),
+    knownDelegations: T(knownDelegations), now: T(now), founderOnlyRoles: T(founderOnlyRoles),
+  }, roleRules);
+  const pool = [...(localMembers ?? []), ...(incomingMembers ?? [])].map((m) => m?.roleGrant);
+  return new Map(out.$map.map(([k, g]) => [k, ownRecord(g, pool)]));
 }
 
 /**
@@ -1186,32 +756,13 @@ export function applyRosterRoles(
     localById: Map<string, SpaceMember>;
   },
 ): SpaceMember[] {
-  const { founderId, oldFounderId, bestGrants, localById } = args;
-  // 2957: founders a chain passed in between. They were stepped down to admin
-  // on every device that followed each hand-over — unless the current founder
-  // has signed a role for them since (a grant verified against the current
-  // founder is newer than that step-down, so it rules).
-  const between = new Set<string>(args.formerFounderIds ?? []);
-  return mergedMembers.map((m) => {
-    if (m.deviceId === founderId) {
-      return { ...m, role: "founder" as SpaceMember["role"], roles: ["founder"], roleGrant: undefined };
-    }
-    if ((oldFounderId && m.deviceId === oldFounderId) || (between.has(m.deviceId) && !bestGrants.has(m.deviceId))) {
-      // Herabstufung des abgelösten Gründers — an den validierten Wechsel gekoppelt.
-      return { ...m, role: "admin" as SpaceMember["role"], roles: ["admin"], roleGrant: undefined };
-    }
-    const grant = bestGrants.get(m.deviceId);
-    if (grant) {
-      const roles = sanitizeGrantRoles(grant.roles);
-      const eff = roles.length ? roles : ["guest"];
-      return { ...m, role: primaryRole(eff) as SpaceMember["role"], roles: eff, roleGrant: grant };
-    }
-    // Grandfather: den lokal bekannten Rollen-Stand behalten (ungeprüfte Änderung ignorieren).
-    const local = localById.get(m.deviceId);
-    const localRoles = local ? memberRoleList(local).filter((r) => r !== "founder") : [];
-    const eff = localRoles.length ? localRoles : ["guest"];
-    return { ...m, role: primaryRole(eff) as SpaceMember["role"], roles: eff, roleGrant: undefined };
+  // The two maps cross as `{$map: [[key, value], …]}`.
+  const out = houseRoles<SpaceMember[]>('applyRosterRoles', {
+    members: T(mergedMembers),
+    args: T({ ...args, bestGrants: { $map: [...args.bestGrants] }, localById: { $map: [...args.localById] } }),
   });
+  const grants = [...args.bestGrants.values()];
+  return out.map((m) => (m.roleGrant ? { ...m, roleGrant: ownRecord(m.roleGrant, grants) } : m));
 }
 
 /**
@@ -1224,11 +775,5 @@ export function monotonicFounderLastSeen(
   local: string | undefined,
   incoming: string | undefined,
 ): string | undefined {
-  if (!incoming) return local;
-  if (!local) return incoming;
-  const ti = Date.parse(incoming);
-  const tl = Date.parse(local);
-  if (!Number.isFinite(ti)) return local;
-  if (!Number.isFinite(tl)) return incoming;
-  return ti >= tl ? incoming : local;
+  return houseRoles('monotonicFounderLastSeen', { local: T(local), incoming: T(incoming) });
 }
