@@ -481,6 +481,166 @@
       ]
     },
     {
+      "name": "event reserved task",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"task\",\"title\":\"Termin task\",\"date\":\"2026-10-22\",\"startTime\":\"10:00\",\"duration\":\"1h\",\"color\":\"blue\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\",\"reminders\":[{\"preset\":\"10min\"}]},\"zone\":[[1792368000000,120],[1792890000000,60],[1806195600000,120],[1824944400000,60]]}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "planEvent"
+        },
+        {
+          "a": "{\"id\":\"task\"}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "cancelEvent"
+        }
+      ]
+    },
+    {
+      "name": "event reserved task-rem",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"task-rem\",\"title\":\"Termin task-rem\",\"date\":\"2026-10-22\",\"startTime\":\"10:00\",\"duration\":\"1h\",\"color\":\"blue\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\",\"reminders\":[{\"preset\":\"10min\"}]},\"zone\":[[1792368000000,120],[1792890000000,60],[1806195600000,120],[1824944400000,60]]}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "planEvent"
+        },
+        {
+          "a": "{\"id\":\"task-rem\"}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "cancelEvent"
+        }
+      ]
+    },
+    {
+      "name": "event reserved birthday",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"birthday\",\"title\":\"Termin birthday\",\"date\":\"2026-10-22\",\"startTime\":\"10:00\",\"duration\":\"1h\",\"color\":\"blue\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\",\"reminders\":[{\"preset\":\"10min\"}]},\"zone\":[[1792368000000,120],[1792890000000,60],[1806195600000,120],[1824944400000,60]]}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "planEvent"
+        },
+        {
+          "a": "{\"id\":\"birthday\"}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "cancelEvent"
+        }
+      ]
+    },
+    {
+      "name": "event reserved block",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"block\",\"title\":\"Termin block\",\"date\":\"2026-10-22\",\"startTime\":\"10:00\",\"duration\":\"1h\",\"color\":\"blue\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\",\"reminders\":[{\"preset\":\"10min\"}]},\"zone\":[[1792368000000,120],[1792890000000,60],[1806195600000,120],[1824944400000,60]]}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "planEvent"
+        },
+        {
+          "a": "{\"id\":\"block\"}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "cancelEvent"
+        }
+      ]
+    },
+    {
+      "name": "event reserved cancel",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"cancel\",\"title\":\"Termin cancel\",\"date\":\"2026-10-22\",\"startTime\":\"10:00\",\"duration\":\"1h\",\"color\":\"blue\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\",\"reminders\":[{\"preset\":\"10min\"}]},\"zone\":[[1792368000000,120],[1792890000000,60],[1806195600000,120],[1824944400000,60]]}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "planEvent"
+        },
+        {
+          "a": "{\"id\":\"cancel\"}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "cancelEvent"
+        }
+      ]
+    },
+    {
+      "name": "event reserved task:t1",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"task:t1\",\"title\":\"Termin task:t1\",\"date\":\"2026-10-22\",\"startTime\":\"10:00\",\"duration\":\"1h\",\"color\":\"blue\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\",\"reminders\":[{\"preset\":\"10min\"}]},\"zone\":[[1792368000000,120],[1792890000000,60],[1806195600000,120],[1824944400000,60]]}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "planEvent"
+        },
+        {
+          "a": "{\"id\":\"task:t1\"}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "cancelEvent"
+        }
+      ]
+    },
+    {
+      "name": "event reserved birthday:b1",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"birthday:b1\",\"title\":\"Termin birthday:b1\",\"date\":\"2026-10-22\",\"startTime\":\"10:00\",\"duration\":\"1h\",\"color\":\"blue\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\",\"reminders\":[{\"preset\":\"10min\"}]},\"zone\":[[1792368000000,120],[1792890000000,60],[1806195600000,120],[1824944400000,60]]}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "planEvent"
+        },
+        {
+          "a": "{\"id\":\"birthday:b1\"}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "cancelEvent"
+        }
+      ]
+    },
+    {
+      "name": "event reserved task-x",
+      "seed": {},
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"task-x\",\"title\":\"Termin task-x\",\"date\":\"2026-10-22\",\"startTime\":\"10:00\",\"duration\":\"1h\",\"color\":\"blue\",\"updatedAt\":\"2026-10-10T08:00:00.000Z\",\"reminders\":[{\"preset\":\"10min\"}]},\"zone\":[[1792368000000,120],[1792890000000,60],[1806195600000,120],[1824944400000,60]]}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-x\",\"title\":\"Event title\",\"body\":\"At\",\"fireAt\":1792655400000,\"msg\":{\"k\":\"event\",\"title\":\"Termin task-x\",\"allday\":false,\"time\":\"10:00\"}},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "planEvent"
+        },
+        {
+          "a": "{\"id\":\"task-x\"}",
+          "after": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "before": "[{\"eventId\":\"birthday:b1:2026:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"block:k1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"cancel:x\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792587600000},{\"eventId\":\"e1:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-rem:t1:2026-10-22:r0\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000},{\"eventId\":\"task-x\",\"title\":\"Event title\",\"body\":\"At\",\"fireAt\":1792655400000,\"msg\":{\"k\":\"event\",\"title\":\"Termin task-x\",\"allday\":false,\"time\":\"10:00\"}},{\"eventId\":\"task:t1:2026-10-22\",\"title\":\"t\",\"body\":\"b\",\"fireAt\":1792670400000}]",
+          "k": "plan",
+          "q": "cancelEvent"
+        }
+      ]
+    },
+    {
       "name": "birthdays all",
       "seed": {},
       "steps": [

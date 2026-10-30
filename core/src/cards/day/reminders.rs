@@ -414,6 +414,9 @@ impl<'a> Planner<'a> {
     fn event(&self) -> R<Jv> {
         let ev = self.arg("ev");
         let id = get(ev, "id")?.cloned();
+        if reserved_event_id(&text(id.as_ref())) {
+            return Ok(refused());
+        }
         let remove_ids = vec![or_undef(id.clone())];
         let prefixes = vec![s_of(&[&text(id.as_ref()), &u16s(":")])];
         let keep = Some(self.now);
@@ -942,6 +945,24 @@ fn cancel(ids: Vec<Jv>, prefix: U16) -> Jv {
     change(ids, vec![Jv::Str(prefix)], Vec::new(), None, Vec::new())
 }
 
+/// The plan's own namespaces. An appointment's entries live under `<id>:`, so
+/// an appointment whose id is one of these or starts with one and a colon
+/// would replace or cancel another source's entries (4021e): such an id is
+/// refused — its change touches nothing.
+const RESERVED_NAMESPACES: [&str; 5] = ["task", "task-rem", "birthday", "block", "cancel"];
+
+fn reserved_event_id(id: &U16) -> bool {
+    RESERVED_NAMESPACES.iter().any(|ns| {
+        let ns = u16s(ns);
+        id.starts_with(&ns) && (id.len() == ns.len() || id[ns.len()] == u16::from(b':'))
+    })
+}
+
+/// The answer to a refused appointment id: nothing removed, nothing put.
+fn refused() -> Jv {
+    change(Vec::new(), Vec::new(), Vec::new(), None, vec![("refused", Jv::Bool(true))])
+}
+
 // ── the plan's own rules ────────────────────────────────────────────────────
 
 /// `applyReminderChanges`' choice: the stored keys a change removes — under
@@ -1206,6 +1227,7 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "planTaskReminders" => Some(plan().all_task_reminders()?),
         "planTaskReminder" => Some(plan().task_reminder()?),
         "planCancellation" => Some(plan().cancellation()?),
+        "cancelEvent" if reserved_event_id(&text(g("id"))) => Some(refused()),
         "cancelEvent" => Some(cancel(vec![or_undef(g("id").cloned())], id_prefix(""))),
         "cancelBirthday" => Some(cancel(Vec::new(), id_prefix("birthday:"))),
         "cancelBlock" => Some(cancel(Vec::new(), id_prefix("block:"))),

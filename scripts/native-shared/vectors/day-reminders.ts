@@ -189,6 +189,18 @@ export async function build() {
     }
     await scenario('event cancel', {}, stale('e2'));
     await planStep('cancelEvent', { id: 'e2' }, () => S.cancelReminder('e2'));
+    // 4021e: an appointment id in the plan's own namespaces is refused — planning
+    // and cancelling it leave every other source's entries; a lookalike plans.
+    const others = [
+      R('task:t1:2026-10-22', now + D), R('task-rem:t1:2026-10-22:r0', now + D), R('birthday:b1:2026:r0', now + D),
+      R('block:k1:2026-10-22:r0', now + D), R('cancel:x', now + H), R('e1:r0', now + D),
+    ];
+    for (const id of ['task', 'task-rem', 'birthday', 'block', 'cancel', 'task:t1', 'birthday:b1', 'task-x']) {
+      const ev = E(id, { reminders: [{ preset: '10min' }] });
+      await scenario(`event reserved ${id}`, {}, others);
+      await planStep('planEvent', { ev, zone }, () => S.scheduleReminder(ev as never));
+      await planStep('cancelEvent', { id }, () => S.cancelReminder(id));
+    }
 
     // ── birthdays ───────────────────────────────────────────────────────────
     const rules = [{ count: 1, unit: 'days' }, { count: 2, unit: 'weeks' }, { count: 1, unit: 'months' }];
@@ -395,5 +407,7 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   const e6 = steps.find((s) => s.q === 'planEvent' && s.a.includes('"e6"'));
   if (!e6?.after?.includes('e6:2026-10-25:r1')) problems.push('day-reminders: the weekly appointment over the clock change lost its reminder');
   if (!steps.some((s) => s.k === 'sync' && s.server && s.server.length > 2)) problems.push('day-reminders: no times reached the server');
+  const reserved = steps.find((s) => s.q === 'cancelEvent' && s.a.includes('"task"'));
+  if (!reserved?.after?.includes('task:t1:2026-10-22')) problems.push('day-reminders: an appointment id "task" cleared the task nudges');
   return problems;
 }

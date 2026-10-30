@@ -223,8 +223,11 @@ export async function scheduleReminder(ev: CalendarEvent, tally?: ReminderTally)
 /** Cancel all scheduled reminders for an event (including multi-reminder and per-occurrence variants) */
 export async function cancelReminder(eventId: string): Promise<void> {
   // Alt-Schema (nackte Kennung) + jede Unter-Kennung (`:r<i>` und
-  // `:<datum>:r<i>`) unabhängig von deren Anzahl, über die Vorsilbe.
-  await commit({ removeIds: [eventId], removePrefixes: [`${eventId}:`] });
+  // `:<datum>:r<i>`) unabhängig von deren Anzahl, über die Vorsilbe — die der
+  // Kern bildet: eine Kennung im Namensraum des Plans selbst (`task`,
+  // `birthday`, …) weist er ab, damit sie keine fremden Einträge löscht (4021e).
+  await cardsFirst();
+  await commitPlan(plan("cancelEvent", { id: eventId }));
 }
 
 /** Fällige Erinnerungen jetzt prüfen (Service Worker; in den eigenen Apps
