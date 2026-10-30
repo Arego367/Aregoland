@@ -11,6 +11,7 @@
  * same order.
  */
 
+import { isSenderInMyGroups } from '@/app/lib/share-consent';
 import { scenarioOf, type Scenario } from '@/app/lib/testmode/scenarios';
 import { COMPACT_WIRE_VERSION, OLM_FRAME_TYPE_NORMAL, OLM_FRAME_TYPE_PRE_KEY, binaryStringToBytes, bytesToBase64, decodeFrame, encodeFrame, olmFrameType, olmTypeOfFrame, packPlaintext, packPlaintextChecked, unpackPlaintext } from '@/app/lib/wire-frame';
 import { decryptMessage, deriveSessionKey, encryptMessage, exportECDHPublicKey, generateEphemeralKeyPair, importECDHPublicKey, sealEcdhFrame } from '@/app/lib/p2p-crypto';
@@ -1200,6 +1201,30 @@ const icsCore = scenarioOf({
         rangeStart: '2027-01-01', rangeEnd: '2027-03-31',
       }).split('\r\n');
       if (!birthday.includes('RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1')) throw new Error('the 29 February birthday has no rule for common years');
+    });
+  },
+});
+
+/**
+ * 4113 (card 4.81, 11.5): a Termin invitation from a fellow member of one of
+ * my groups goes in without „Annehmen" — the rule the receiving gate asks
+ * (`isSenderInMyGroups`), driven with example rosters: a member counts, a
+ * stranger does not, a group my membership ended in vouches nothing. Nothing
+ * is saved, nothing leaves the device.
+ */
+const groupInvite = scenarioOf({
+  id: 'calendar.group-invite',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    const group = { ended: false, memberIds: ['testlauf-ich', 'testlauf-mitglied'] };
+    await ctx.step('member', async () => {
+      if (!isSenderInMyGroups('testlauf-mitglied', [group])) throw new Error('ein Gruppenmitglied zählt nicht als Mitglied');
+    });
+    await ctx.step('stranger', async () => {
+      if (isSenderInMyGroups('testlauf-fremd', [group])) throw new Error('ein Fremder zählt als Gruppenmitglied');
+    });
+    await ctx.step('ended', async () => {
+      if (isSenderInMyGroups('testlauf-mitglied', [{ ...group, ended: true }])) throw new Error('eine verlassene Gruppe zählt noch');
     });
   },
 });
@@ -4883,6 +4908,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   roomTasksCalendar,
   series,
   shoppingHousehold,
+  groupInvite,
   taskNudge,
   icsCore,
   wireGuard,

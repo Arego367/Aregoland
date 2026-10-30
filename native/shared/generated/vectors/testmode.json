@@ -26045,6 +26045,12 @@
             "t": 900
           },
           {
+            "id": "calendar.group-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.server-version",
             "st": "reihe"
           },
@@ -26465,6 +26471,12 @@
             "t": 900
           },
           {
+            "id": "calendar.group-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.server-version",
             "st": "reihe"
           },
@@ -26908,6 +26920,12 @@
           },
           {
             "id": "media.pictures",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calendar.group-invite",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -27312,6 +27330,12 @@
             "t": 900
           },
           {
+            "id": "calendar.group-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.accept",
             "s": "4.*",
             "st": "vorn",
@@ -27718,6 +27742,12 @@
             "t": 900
           },
           {
+            "id": "calendar.group-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.accept",
             "s": "4.*",
             "st": "vorn",
@@ -28055,6 +28085,7 @@
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
+          "calendar.group-invite",
           "calendar.task-nudge",
           "calendar.ics-core",
           "calendar.wire-guard",
@@ -28130,6 +28161,7 @@
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
+          "calendar.group-invite",
           "calendar.task-nudge",
           "calendar.ics-core",
           "calendar.wire-guard",
@@ -28213,6 +28245,7 @@
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
+          "calendar.group-invite",
           "calendar.task-nudge",
           "calendar.ics-core",
           "calendar.wire-guard",
@@ -28299,6 +28332,7 @@
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
+          "calendar.group-invite",
           "calendar.task-nudge",
           "calendar.ics-core",
           "calendar.wire-guard",
@@ -28396,6 +28430,7 @@
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
+          "calendar.group-invite",
           "calendar.task-nudge",
           "calendar.ics-core",
           "calendar.wire-guard",
@@ -30948,6 +30983,21 @@
         "ticks",
         "stranger",
         "refused"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.group-invite",
+      "needs": [],
+      "sections": [
+        "5.6",
+        "11.5",
+        "4.81"
+      ],
+      "steps": [
+        "member",
+        "stranger",
+        "ended"
       ]
     },
     {
