@@ -138,6 +138,9 @@ import {
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
 import { filterChannelsForRecipient, getTemplate, loadSpaces, mergeSpaceChannels, mergeSpaceRoster, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, type Space, type SpaceChannel } from '@/app/lib/spaces-domain';
+import { selectSpaceWakeTargets } from '@/app/lib/space-wake';
+import { admitSpaceSync } from '@/app/lib/space-sync-admission';
+import { syncLeavesGatedFieldsOpen } from '@/app/lib/space-sync-gated-hold';
 import { fetchJoinRequests, initSpaceSubscription, type JoinRequest } from '@/app/lib/spaces-api';
 import { approveJoinRequestFromStore } from '@/app/lib/space-join-approve';
 import { decideMomentMediaReceive, loadVideoOnCellular } from '@/app/lib/moment-media-receive';
@@ -4013,6 +4016,51 @@ const housePageText = scenarioOf({
 });
 
 /**
+ * 4008a (card 6.141, part 2c): the house sync's line on this device's core —
+ * the start module the app ships. Whom a house event wakes (important first,
+ * „Stumm" never, at most the house's two calls, never oneself), what may come
+ * into a house (a member yes; a stranger and a sync without an authenticated
+ * sender no) and the founder-only fields of a newer sync (a member without
+ * the right holds the house version back). On made-up houses in memory:
+ * nothing is stored, sent or woken — the decisions only.
+ */
+const houseLine = scenarioOf({
+  id: 'house.line',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    await ctx.step('wake', async () => {
+      const house = {
+        id: 'testlauf-haus-leitung',
+        members: [
+          { deviceId: 'tl-ich', wake: 'all' as const },
+          { deviceId: 'tl-alle', wake: 'all' as const },
+          { deviceId: 'tl-stumm', wake: 'muted' as const },
+          { deviceId: 'tl-erwaehnung', wake: 'mentions' as const },
+        ],
+      };
+      const picked = selectSpaceWakeTargets(house, 'tl-ich', { important: ['tl-stumm', 'tl-erwaehnung', 'tl-ich'], chat: ['tl-alle', 'tl-stumm', 'tl-erwaehnung'] }, 0, 2);
+      if (JSON.stringify(picked) !== JSON.stringify({ devices: ['tl-erwaehnung', 'tl-alle'], people: 2 })) {
+        throw new Error(`falsch geweckt: ${JSON.stringify(picked)}`);
+      }
+    });
+    await ctx.step('admit', async () => {
+      const base = { spaceId: 'testlauf-haus-leitung', myDeviceId: 'tl-ich', myAccountKeyJwk: null, localSpace: { members: [{ deviceId: 'tl-gruender' }, { deviceId: 'tl-ich' }], founderId: 'tl-gruender' }, incomingMembers: undefined, hasOwnJoinIntent: false };
+      const member = await admitSpaceSync({ ...base, senderDeviceId: 'tl-gruender' });
+      if (!member.ok) throw new Error(`das Mitglied wurde abgewiesen (${member.reason})`);
+      const stranger = await admitSpaceSync({ ...base, senderDeviceId: 'tl-fremd' });
+      if (stranger.ok || stranger.reason !== 'not-a-member') throw new Error(`ein Fremder kam herein (${stranger.reason})`);
+      const nobody = await admitSpaceSync({ ...base, senderDeviceId: '' });
+      if (nobody.ok || nobody.reason !== 'no-sender') throw new Error(`ein Sync ohne Absender kam herein (${nobody.reason})`);
+    });
+    await ctx.step('gated', async () => {
+      const args = { local: { name: 'Haus' }, incoming: { name: 'Anders' }, strictlyNewer: true };
+      if (!syncLeavesGatedFieldsOpen({ ...args, may: (f) => f !== 'identity' })) throw new Error('ein Mitglied ohne Recht hat den Namen samt Hausversion geändert');
+      if (syncLeavesGatedFieldsOpen({ ...args, may: () => true })) throw new Error('der Gründer wurde beim Namen zurückgehalten');
+    });
+  },
+});
+
+/**
  * 3645c (card 6.27): the MLS group of a large house on this device's engine —
  * the core's MLS module the app ships (openmls, 3901a). A founder's
  * group lets two devices in by Welcome; the founder removes one of them alone;
@@ -4992,6 +5040,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   familyChildSetup,
   housePageText,
   houseMlsRemove,
+  houseLine,
   chatText,
   readMark,
   picture,

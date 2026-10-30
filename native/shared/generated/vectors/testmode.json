@@ -26271,6 +26271,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.line",
+            "st": "reihe"
+          },
+          {
             "id": "calls.notif-permission",
             "st": "reihe"
           },
@@ -26698,6 +26702,10 @@
           },
           {
             "id": "house.mls-remove",
+            "st": "reihe"
+          },
+          {
+            "id": "house.line",
             "st": "reihe"
           },
           {
@@ -27168,6 +27176,10 @@
           },
           {
             "id": "house.mls-remove",
+            "st": "reihe"
+          },
+          {
+            "id": "house.line",
             "st": "reihe"
           },
           {
@@ -27602,6 +27614,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.line",
+            "st": "reihe"
+          },
+          {
             "id": "calls.notif-permission",
             "st": "reihe"
           },
@@ -28018,6 +28034,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.line",
+            "st": "reihe"
+          },
+          {
             "id": "calls.notif-permission",
             "st": "reihe"
           },
@@ -28111,6 +28131,7 @@
           "calendar.wire-guard",
           "house.page-text",
           "house.mls-remove",
+          "house.line",
           "calls.notif-permission",
           "location.gps-place-name",
           "family.timetable-subjects"
@@ -28189,6 +28210,7 @@
           "house.call",
           "house.page-text",
           "house.mls-remove",
+          "house.line",
           "calls.notif-permission",
           "location.gps-place-name",
           "family.timetable-subjects"
@@ -28274,6 +28296,7 @@
           "house.family",
           "house.page-text",
           "house.mls-remove",
+          "house.line",
           "calls.notif-permission",
           "location.gps-place-name",
           "family.timetable-subjects",
@@ -28364,6 +28387,7 @@
           "house.call-questions",
           "house.page-text",
           "house.mls-remove",
+          "house.line",
           "calls.notif-permission",
           "calls.accept",
           "calls.reject",
@@ -28463,6 +28487,7 @@
           "house.call-questions",
           "house.page-text",
           "house.mls-remove",
+          "house.line",
           "calls.notif-permission",
           "calls.accept",
           "calls.reject",
@@ -30806,6 +30831,20 @@
         "remove",
         "lockedOut",
         "stays"
+      ]
+    },
+    {
+      "category": "house",
+      "everyMs": 3600000,
+      "id": "house.line",
+      "needs": [],
+      "sections": [
+        "6.141"
+      ],
+      "steps": [
+        "wake",
+        "admit",
+        "gated"
       ]
     },
     {

@@ -129,6 +129,8 @@ pub const SCENARIOS: &[Row] = &[
     row("family.child-setup", "family", &["partner"], &["2.5", "2.5.3a", "2.5.14"], &["partner", "ticket", "request", "confirm", "level", "linked"], None),
     row("house.page-text", "house", &[], &["0.1.102", "0.1.28", "0.1.25"], &["write", "page", "paste"], None),
     row("house.mls-remove", "house", &[], &["6.27"], &["group", "remove", "lockedOut", "stays"], None),
+    // 4008a: the house sync's line on this device's core (6.141), made-up houses in memory.
+    row("house.line", "house", &[], &["6.141"], &["wake", "admit", "gated"], Some(HOUR)),
     row("chat.text", "chat", &["partner"], &["4.41", "4.42"], &["partner", "send", "receipt"], None),
     row("chat.read-mark", "chat", &["partner"], &["4.129"], &["partner", "answer", "read", "mark"], None),
     row("media.picture", "media", &["partner"], &["4.72"], &["partner", "send", "receipt"], None),

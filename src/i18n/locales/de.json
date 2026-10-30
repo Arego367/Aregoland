@@ -9603,6 +9603,14 @@
             "stays": "Bleibendes Gerät liest die nächste Nachricht"
           }
         },
+        "line": {
+          "title": "Haus-Leitung: Wecken, Einlass, Gründerfelder",
+          "steps": {
+            "wake": "Wecken: Wichtiges zuerst, „Stumm“ nie, höchstens zwei Geräte, nie man selbst",
+            "admit": "Einlass: ein Mitglied darf, ein Fremder und ein Sync ohne Absender nicht",
+            "gated": "Gründerfelder: ein Mitglied ohne Recht hält die Hausversion zurück"
+          }
+        },
         "page-text": {
           "title": "Haus-Seite: Text formatieren",
           "steps": {
