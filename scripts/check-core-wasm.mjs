@@ -7,11 +7,44 @@
  * the manifest. Exit 1 with the file named.
  */
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src/app/lib/core/wasm');
+const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * 4006m: what the modules are built from — the rule of `sources_hash` in
+ * scripts/core-wasm.sh, which writes it into MANIFEST.json as `sources`. A
+ * wasm that matches its manifest but was built from other Rust (a change to
+ * core/ without `pnpm core:wasm`, or a build on another state) used to pass
+ * here; the land gate builds without Rust and cannot rebuild it. This hash
+ * catches it in milliseconds; `core-wasm.sh --check` (seat build kind `wasm`)
+ * stays the byte-for-byte proof. Builds are byte-reproducible (measured
+ * 30.10.2026: two clean builds of main, all four modules identical, ~9 min
+ * each), so the hash of the inputs stands for the bytes.
+ */
+export const CORE_SOURCE_FILES = [
+  'core/build.rs', 'core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml',
+  'native/shared/generated/doors/local-keys.json', 'native/shared/generated/vectors/delivery-rules.json',
+];
+
+function filesUnder(root, rel) {
+  return readdirSync(path.join(root, rel), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? filesUnder(root, `${rel}/${e.name}`) : e.isFile() ? [`${rel}/${e.name}`] : []);
+}
+
+/** `sha256sum` over the sorted inputs, then the sha256 of that listing — as core-wasm.sh does. */
+export function coreSourcesHash(root = repo) {
+  const names = [...filesUnder(root, 'core/src'), ...CORE_SOURCE_FILES]
+    .sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+  const listing = names.map((n) => {
+    if (/[\\\n]/.test(n)) throw new Error(`core source name sha256sum would escape: ${n}`);
+    return `${createHash('sha256').update(readFileSync(path.join(root, n))).digest('hex')}  ${n}\n`;
+  }).join('');
+  return createHash('sha256').update(listing).digest('hex');
+}
 
 /**
  * 3642bu (CEO): the start load must not grow with the module cards still to
@@ -94,10 +127,16 @@ export const CORE_MLS_MODULE_MEASURED = 1_422_589; // openmls 0.7.4 with its `js
 export const CORE_MLS_MODULE_MARGIN = 16 * 1024;
 export const CORE_MLS_MODULE_BUDGET = CORE_MLS_MODULE_MEASURED + CORE_MLS_MODULE_MARGIN;
 
-export function checkCoreWasm(folder = dir) {
+export function checkCoreWasm(folder = dir, root = repo) {
   const manifest = JSON.parse(readFileSync(path.join(folder, 'MANIFEST.json'), 'utf8'));
   const findings = [];
   const names = Object.keys(manifest.files ?? {});
+  if (folder === dir || root !== repo) {
+    const sources = coreSourcesHash(root);
+    if (manifest.sources !== sources) {
+      findings.push(`MANIFEST.json was built from other Rust sources (sources ${manifest.sources ?? 'missing'} ≠ ${sources} for core/src, Cargo and the generated door files): the modules are not what this core builds (4006m)`);
+    }
+  }
   if (!names.some((n) => n.endsWith('.wasm'))) findings.push('MANIFEST.json names no .wasm');
   for (const must of ['aregoland_core_bg.wasm', 'aregoland_cards_bg.wasm', 'aregoland_testmode_bg.wasm', 'aregoland_mls_bg.wasm']) {
     if (folder === dir && !names.includes(must)) findings.push(`MANIFEST.json names no ${must} (the modules of the split and the MLS module, card 0.134.5, and the test module, 0.130)`);

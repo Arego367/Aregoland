@@ -1,0 +1,11 @@
+--- a/scripts/check-core-wasm.mjs
++++ b/scripts/check-core-wasm.mjs
+@@ -133,7 +133,7 @@
+   const names = Object.keys(manifest.files ?? {});
+   if (folder === dir || root !== repo) {
+     const sources = coreSourcesHash(root);
+-    if (manifest.sources !== sources) {
++    if (false && manifest.sources !== sources) { // mutant 4006m: the sources are not compared
+       findings.push(`MANIFEST.json was built from other Rust sources (sources ${manifest.sources ?? 'missing'} ≠ ${sources} for core/src, Cargo and the generated door files): the modules are not what this core builds (4006m)`);
+     }
+   }

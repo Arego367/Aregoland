@@ -78,8 +78,23 @@ wasm-bindgen --target web --out-dir "$scratch/out" --out-name "$MLS" \
 	"$scratch/target-mls/wasm32-unknown-unknown/release/$NAME.wasm"
 
 files=("$NAME.js" "$NAME.d.ts" "${NAME}_bg.wasm" "${NAME}_bg.wasm.d.ts" "$CARDS.js" "$CARDS.d.ts" "${CARDS}_bg.wasm" "${CARDS}_bg.wasm.d.ts" "$TESTMODE.js" "$TESTMODE.d.ts" "${TESTMODE}_bg.wasm" "${TESTMODE}_bg.wasm.d.ts" "$MLS.js" "$MLS.d.ts" "${MLS}_bg.wasm" "${MLS}_bg.wasm.d.ts")
+# What the modules are built from (4006m): every Rust source, the crate's
+# manifest, lock and toolchain pin, and the two generated files build.rs reads.
+# Recorded in MANIFEST.json as `sources`; scripts/check-core-wasm.mjs (every
+# `pnpm build`, the land gate too, which has no Rust) recomputes it and fails
+# when the Rust changed and the modules were not built again. The same rule
+# stands there — a change to this list changes both files.
+sources_hash() {
+	( cd "$REPO_ROOT" && {
+		find core/src -type f
+		printf '%s\n' core/build.rs core/Cargo.toml core/Cargo.lock core/rust-toolchain.toml \
+			native/shared/generated/doors/local-keys.json native/shared/generated/vectors/delivery-rules.json
+	} | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum | cut -d' ' -f1 )
+}
+SOURCES="$(sources_hash)"
+
 manifest() { # dir → MANIFEST.json on stdout
-	printf '{\n  "built_by": "scripts/core-wasm.sh (3534c)",\n  "wasm_bindgen": "%s",\n  "files": {\n' "$BINDGEN_VERSION"
+	printf '{\n  "built_by": "scripts/core-wasm.sh (3534c)",\n  "wasm_bindgen": "%s",\n  "sources": "%s",\n  "files": {\n' "$BINDGEN_VERSION" "$SOURCES"
 	local i=0
 	for f in "${files[@]}"; do
 		i=$((i + 1))
