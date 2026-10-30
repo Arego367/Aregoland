@@ -1,0 +1,24 @@
+package eu.aregoland.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import eu.aregoland.app.ui.gallery.Gallery
+import eu.aregoland.app.ui.theme.AregolandTheme
+
+/**
+ * The one activity. Until the app runs on the core (cover 4076) it shows the
+ * building-block gallery, the same screen the JVM tests photograph.
+ */
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            AregolandTheme {
+                Gallery()
+            }
+        }
+    }
+}

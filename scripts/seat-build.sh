@@ -9,6 +9,12 @@
 #             android  the Tauri debug APK, aarch64, plus the plugin's Gradle
 #                      logic checks (the same ones android-release.sh runs)
 #             shell    the Kotlin test shell (native/android/build-shell.sh)
+#             android-native
+#                      the native Android app (Compose, 4075): Android lint with
+#                      the accessibility rules, the building-block gallery
+#                      photographed on the JVM with the ATF checks, the debug
+#                      APK — all in one zip aregoland-android-native-*.zip
+#                      (native/android-app/build-app.sh); never a loose APK
 #             windows  the NSIS installer, cross-built with cargo-xwin
 #             msix     the Microsoft Store package (597dg): the exe built as the
 #                      Store's (AREGOLAND_STORE_BUILD, cross-built like windows)
@@ -87,7 +93,7 @@ export SOURCE_DATE_EPOCH
 frei_gb() { df -P -BG "$HOME" | awk 'NR==2 { sub("G", "", $4); print $4 }'; }
 if [ "$(frei_gb)" -lt 12 ]; then
 	log "only $(frei_gb) GB free — removing this account's build trees first"
-	rm -rf "$TAURI_DIR/target" "$TAURI_DIR/gen/android" "$REPO_ROOT"/native/android/*/build
+	rm -rf "$TAURI_DIR/target" "$TAURI_DIR/gen/android" "$REPO_ROOT"/native/android/*/build "$REPO_ROOT"/native/android-app/*/build
 fi
 if [ "$(frei_gb)" -lt 8 ]; then
 	log "only $(frei_gb) GB free on the build volume — not a code error, nothing was built"
@@ -159,6 +165,15 @@ kind_android_test() {
 	[ -n "$apk" ] || { log "no APK under gen/android/app/build/outputs/apk"; return 1; }
 	node "$REPO_ROOT/scripts/check-store-shell.mjs" "$apk" --test || return 1
 	ablegen android-test "$apk" "aregoland-test-tauri-debug-$SHORT.apk"
+}
+
+kind_android_native() {
+	bash "$REPO_ROOT/native/android-app/build-app.sh" "$OUT" || return 1
+	local f
+	for f in "$OUT"/aregoland-android-native-*.zip; do
+		[ -f "$f" ] && log "artifact android-native $(basename "$f") $(stat -c %s "$f") $(sha256sum "$f" | cut -d' ' -f1)"
+	done
+	return 0
 }
 
 kind_shell() {
@@ -253,15 +268,15 @@ kind_linux_test() {
 }
 
 export OUT SHORT REPO_ROOT TAURI_DIR ohne_updater
-export -f log ablegen kind_rust kind_android kind_android_test kind_shell kind_windows kind_windows_test kind_msix kind_linux kind_linux_test kind_wasm
+export -f log ablegen kind_rust kind_android kind_android_test kind_android_native kind_shell kind_windows kind_windows_test kind_msix kind_linux kind_linux_test kind_wasm
 
 # ── run them ─────────────────────────────────────────────────────────────
 declare -A gewollt=()
 IFS=',' read -r -a liste <<<"$KINDS"
 for k in "${liste[@]}"; do
 	case "$k" in
-		rust | android | android-test | shell | windows | windows-test | msix | linux | linux-test | wasm) gewollt[$k]=1 ;;
-		*) log "unknown kind '$k' (rust, android, android-test, shell, windows, windows-test, msix, linux, linux-test, wasm)"; log "RESULT red"; exit 2 ;;
+		rust | android | android-test | android-native | shell | windows | windows-test | msix | linux | linux-test | wasm) gewollt[$k]=1 ;;
+		*) log "unknown kind '$k' (rust, android, android-test, android-native, shell, windows, windows-test, msix, linux, linux-test, wasm)"; log "RESULT red"; exit 2 ;;
 	esac
 done
 
@@ -291,7 +306,7 @@ if [[ -n "${gewollt[rust]:-}${gewollt[android]:-}${gewollt[android-test]:-}${gew
 	fi
 fi
 
-for k in rust android android-test shell windows windows-test msix linux linux-test wasm; do
+for k in rust android android-test android-native shell windows windows-test msix linux linux-test wasm; do
 	[ -n "${gewollt[$k]:-}" ] || continue
 	t=$SECONDS
 	log "$k: building…"

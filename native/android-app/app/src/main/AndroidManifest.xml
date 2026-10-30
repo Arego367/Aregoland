@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The native Android app (cover sheet 4075, card 0 App Module.md 0.135). Until
+     the app runs on the core (cover 4076) its one screen is the building-block
+     gallery. No permission yet: each comes with the module that needs it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="false"
+        android:label="Aregoland"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Aregoland">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
