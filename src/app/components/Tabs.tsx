@@ -38,6 +38,13 @@ interface TabsProps<V extends string> {
   size?: TabsSize;
   /** Container-Klasse (Margins). */
   className?: string;
+  /**
+   * Nur Symbole (4111, nur mit `compact`): jeder Reiter zeigt sein Symbol, der
+   * Name ist allein der vorgelesene Name (`aria-label`). Für eine Werkzeug-
+   * Leiste, in der die Wörter keinen Platz haben (0.1.35); jede Option braucht
+   * dann ein `icon` und einen Text als `label`.
+   */
+  symbolsOnly?: boolean;
 }
 
 /**
@@ -58,6 +65,7 @@ export default function Tabs<V extends string>({
   ariaLabel,
   size = "full",
   className,
+  symbolsOnly = false,
 }: TabsProps<V>) {
   const schmal = size === "compact";
   const activeIndex = Math.max(0, options.findIndex((o) => o.value === value));
@@ -99,7 +107,10 @@ export default function Tabs<V extends string>({
       {options.map((opt) => {
         const active = opt.value === value;
         const Icon = opt.icon;
-        const inhalt = (
+        const nurSymbol = symbolsOnly && !!Icon;
+        const inhalt = nurSymbol ? (
+          <Icon size={18} aria-hidden="true" />
+        ) : (
           <>
             {Icon && <Icon size={16} aria-hidden="true" />}
             <span>{opt.label}</span>
@@ -111,7 +122,7 @@ export default function Tabs<V extends string>({
             type="button"
             role="tab"
             aria-selected={active}
-            aria-label={opt.ariaLabel}
+            aria-label={opt.ariaLabel ?? (nurSymbol && typeof opt.label === "string" ? opt.label : undefined)}
             tabIndex={active ? 0 : -1}
             onClick={() => wechsleZu(opt.value)}
             className={cn(
@@ -144,7 +155,10 @@ export default function Tabs<V extends string>({
               // nicht die Schrift und nicht das Tap-Ziel.
               <span
                 className={cn(
-                  "inline-flex items-center justify-center gap-2 px-1 py-0.5 rounded-md w-full",
+                  "inline-flex items-center justify-center gap-2 px-1 rounded-md w-full",
+                  // Das Symbol (18 px) ist niedriger als eine Textzeile — `py-1`
+                  // hält die Pille so hoch wie die Wort-Form.
+                  nurSymbol ? "py-1" : "py-0.5",
                   active
                     ? "bg-accent text-accent-fg"
                     : "text-fg-muted hover:text-fg",

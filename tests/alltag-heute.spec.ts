@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { leistenDatum, wischen } from './alltag-leiste.helpers';
 
 /**
  * „Heute" im Alltag — der Knopf in der Werkzeugleiste und sein Sprung (5 Day
@@ -18,8 +19,8 @@ import { test, expect, type Page } from '@playwright/test';
  *
  * Geprüft wird darum das Paar — Knopf da UND er springt —, und zwar in allen
  * drei Ansichten. Die drei sind nicht redundant: `goToday()` hat pro Ansicht
- * einen eigenen Zweig (Monat setzt das Datum, Tage zusätzlich den rollenden
- * Anker, Alltag den Tages-String), und jeder kann für sich brechen.
+ * einen eigenen Zweig (Monat setzt das Datum, Woche zusätzlich den rollenden
+ * Anker, Tag den Tages-String), und jeder kann für sich brechen.
  *
  * Gemessen wird an der Datums-Anzeige der Werkzeugleiste, also an dem, was der
  * Nutzer liest — nicht am State. Erst wegblättern, dann zurückspringen: ein
@@ -64,24 +65,11 @@ async function openApp(page: Page): Promise<void> {
 }
 
 /**
- * Das Datum in der Leiste — „19. Oktober" (Alltag), „Oktober 2026" (Monat),
- * „19.–21. Oktober" (Tage), 3452i.
- *
- * Gelesen wird die Gruppe um den Zurück-Pfeil, nicht ein eigener Testhaken: die
- * Anzeige ist in allen drei Ansichten ein Knopf zwischen den beiden
- * Pfeilen, und der Pfeil trägt als einziges Element dort einen stabilen Namen.
- */
-async function dateLabel(page: Page): Promise<string> {
-  const group = page.getByRole('button', { name: 'Vorheriger' }).first().locator('xpath=..');
-  return (await group.innerText()).replace(/\s+/g, ' ').trim();
-}
-
-/**
- * Die Leiste unter dem Kopf (3452i): `flex-wrap` mit den Reitern darin, damit
- * ein gleichnamiger Knopf anderswo auf dem Schirm nicht als Treffer durchgeht.
+ * Die Leiste unter dem Kopf (4111): die Reiter darin, damit ein gleichnamiger
+ * Knopf anderswo auf dem Schirm nicht als Treffer durchgeht.
  */
 const leiste = (page: Page) =>
-  page.locator('div.flex-wrap:has(> [role="tablist"])').first();
+  page.locator('div:has(> [role="tablist"]):has(> [data-bar-date])').first();
 
 /** „Heute" in der Leiste antippen — der echte Klickpfad. */
 async function clickHeute(page: Page): Promise<void> {
@@ -91,9 +79,9 @@ async function clickHeute(page: Page): Promise<void> {
 }
 
 const ANSICHTEN = [
-  { tab: 'Alltag', aktivAbStart: true },
+  { tab: 'Tag', aktivAbStart: true },
   { tab: 'Monat', aktivAbStart: false },
-  { tab: 'Tage', aktivAbStart: false },
+  { tab: 'Woche', aktivAbStart: false },
 ] as const;
 
 test('„Heute" steht in der Werkzeugleiste und springt in allen drei Ansichten zurück auf heute', async ({ page }) => {
@@ -115,71 +103,84 @@ test('„Heute" steht in der Werkzeugleiste und springt in allen drei Ansichten 
     if (!aktivAbStart) await reiter.click();
     await expect(reiter).toHaveAttribute('aria-selected', 'true');
 
-    const heute = await dateLabel(page);
+    const heute = await leistenDatum(page);
 
-    // Wegblättern. Dreimal, damit auch im Monat sicher ein anderer Monat steht
-    // — einmal reicht dort zwar auch, aber drei Schritte machen den Unterschied
-    // unabhängig davon, an welchem Tag des Monats der Lauf stattfindet.
-    for (let i = 0; i < 3; i++) {
-      await page.getByRole('button', { name: 'Vorheriger' }).first().click();
-    }
-    const weg = await dateLabel(page);
-    expect(weg, `${tab}: Zurück-Pfeil hat die Anzeige nicht verändert — der Lauf misst nichts`).not.toBe(heute);
+    // Wegblättern — mit dem Wisch, die Pfeile sind seit 4111 weg. Dreimal,
+    // damit auch im Monat sicher ein anderer Monat steht.
+    for (let i = 0; i < 3; i++) await wischen(page, -1);
+    const weg = await leistenDatum(page);
+    expect(weg, `${tab}: der Wisch hat die Anzeige nicht verändert — der Lauf misst nichts`).not.toBe(heute);
 
     await clickHeute(page);
-    expect(await dateLabel(page), `${tab}: „Heute" springt nicht auf heute`).toBe(heute);
+    expect(await leistenDatum(page), `${tab}: „Heute" springt nicht auf heute`).toBe(heute);
   }
 });
 
 /**
- * Die Zeile bricht nach Aras' Regel um (3452g, Blatt Alltag-Ansichtszeile-3452
- * #bauvorlage): breit eine Zeile; schmaler rutscht zuerst das Datum linksbündig
- * in Zeile 2 und „Heute" bleibt oben rechts; mit großer Schrift auf dem kleinen
- * Handy steht „Heute" vorn in Zeile 2, das Datum rechts daneben. Und ein Tipp
- * aufs Datum öffnet die Datumswahl — nie ein Sprung zu heute.
+ * Die Leiste ist EINE Zeile auf jedem Handy (4111, Blatt Alltag-Einzeile-4111
+ * #bauvorlage): Symbol-Reiter · „Heute" · Datum, keine Pfeile. Nichts wird
+ * abgeschnitten; die Woche zeigt die Spanne, wo sie passt, sonst den ersten
+ * Tag. Ein Tipp aufs Datum öffnet die Datumswahl — nie ein Sprung zu heute.
  */
-test('Alltag-Zeile: Umbruch nach 3452g, Datum öffnet die Datumswahl', async ({ page }) => {
+test('Alltag-Zeile: eine Zeile ab 320 px, kurzes Datum, Datum öffnet die Datumswahl', async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 800 });
   await openApp(page);
   await page.getByTestId('dashboard-tile-calendar').click();
 
   const tabs = leiste(page).getByRole('tablist', { name: 'Ansicht' });
   const heute = leiste(page).getByRole('button', { name: 'Zu heute springen', exact: true });
-  const datum = leiste(page).getByRole('button', { name: /– Datum wählen$/ });
-  const box = async (l: typeof tabs) => (await l.boundingBox())!;
-  const lage = async () => {
-    const [t, h, d, bar] = [await box(tabs), await box(heute), await box(datum), await box(leiste(page))];
+  const datum = leiste(page).locator('[data-bar-date]');
+  await expect(tabs).toBeVisible();
+
+  // Symbole statt Wörter: kein sichtbarer Text, der Name wird vorgelesen.
+  for (const name of ['Monat', 'Woche', 'Tag']) {
+    const reiter = tabs.getByRole('tab', { name, exact: true });
+    await expect(reiter).toHaveCount(1);
+    expect((await reiter.innerText()).trim(), `Reiter „${name}" zeigt Text statt Symbol`).toBe('');
+  }
+  // Keine Pfeile mehr in der Leiste.
+  await expect(leiste(page).getByRole('button', { name: 'Vorheriger' })).toHaveCount(0);
+  await expect(leiste(page).getByRole('button', { name: 'Weiter' })).toHaveCount(0);
+
+  // Die Datumsformen (de): Tag „30.10.", Monat „Okt. 26", Woche die Spanne.
+  const soll = await page.evaluate(() => {
+    const d = new Date();
     return {
-      heuteOben: h.y < t.y + t.height,
-      datumOben: d.y < t.y + t.height,
-      heuteRechts: h.x + h.width > bar.x + bar.width - 40,
-      datumNachHeute: d.x > h.x,
+      tag: d.toLocaleDateString('de', { day: '2-digit', month: '2-digit' }),
+      monat: d.toLocaleDateString('de', { month: 'short', year: '2-digit' }),
+    };
+  });
+  await expect(datum).toHaveText(soll.tag);
+  await tabs.getByRole('tab', { name: 'Monat', exact: true }).click();
+  await expect(datum).toHaveText(soll.monat);
+  await tabs.getByRole('tab', { name: 'Woche', exact: true }).click();
+  await expect(datum, 'Woche: bei 600 px passt die Spanne').toHaveText(new RegExp(`^${soll.tag.replace(/\./g, '\\.')}–\\d\\d\\.\\d\\d\\.$`));
+
+  const eineZeile = async () => {
+    const [t, h, d, bar] = await Promise.all([tabs.boundingBox(), heute.boundingBox(), datum.boundingBox(), leiste(page).boundingBox()]);
+    const abgeschnitten = await datum.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    return {
+      eineZeile: Math.abs(t!.y + t!.height / 2 - (h!.y + h!.height / 2)) < 4 && Math.abs(h!.y + h!.height / 2 - (d!.y + d!.height / 2)) < 4,
+      imRahmen: d!.x + d!.width <= bar!.x + bar!.width + 1,
+      abgeschnitten,
     };
   };
 
-  await expect(tabs).toBeVisible();
-  // Ausgeschrieben, nicht „Heute" (3452i).
-  await expect(datum).not.toHaveText('Heute');
+  for (const breite of [390, 360, 320]) {
+    await page.setViewportSize({ width: breite, height: 800 });
+    for (const name of ['Tag', 'Monat', 'Woche']) {
+      await tabs.getByRole('tab', { name, exact: true }).click();
+      await expect.poll(eineZeile, `${breite} px, ${name}`).toEqual({ eineZeile: true, imRahmen: true, abgeschnitten: false });
+    }
+    // Woche: Spanne oder — wenn sie nicht passt — der erste Tag allein.
+    await expect(datum).toHaveText(new RegExp(`^${soll.tag.replace(/\./g, '\\.')}(–\\d\\d\\.\\d\\d\\.)?$`));
+  }
 
-  // Fall 1: alles in einer Zeile.
-  expect(await lage()).toMatchObject({ heuteOben: true, datumOben: true, heuteRechts: false });
-
-  // Fall 2: das Datum rutscht nach unten, „Heute" bleibt oben rechts.
-  await page.setViewportSize({ width: 390, height: 800 });
-  await expect.poll(lage).toMatchObject({ heuteOben: true, datumOben: false, heuteRechts: true });
-
-  // Fall 3: „Heute" passt auch nicht mehr in Zeile 1 — vorn in Zeile 2.
-  // Gemessen am 22.10.2026 (3504q): mit der größten Schrift der App (20 px,
-  // `xlarge` in theme.ts) passt bei 320 px noch alles in Zeile 1 — die Regel
-  // lässt „Heute" dann oben stehen, richtig so. Der dritte Fall beginnt bei
-  // 280 px; dort wird er geprüft. (Vorher 320 px mit 22 px — eine Größe, die
-  // die App gar nicht einstellt, und auch dort passt es inzwischen.)
-  await page.setViewportSize({ width: 280, height: 800 });
+  // Die größte Schrift der App (20 px, `xlarge`) auf dem kleinsten Handy: die
+  // Woche fällt auf den ersten Tag zurück, die Zeile hält.
   await page.evaluate(() => document.documentElement.style.setProperty('--font-size', '20px'));
-  await expect.poll(lage).toMatchObject({ heuteOben: false, datumOben: false, datumNachHeute: true });
-  const h = await box(heute);
-  const bar = await box(leiste(page));
-  expect(h.x - bar.x, '„Heute" steht in Zeile 2 nicht vorn links').toBeLessThan(40);
+  await expect(datum).toHaveText(soll.tag);
+  await expect.poll(eineZeile, '320 px, 20 px Schrift').toEqual({ eineZeile: true, imRahmen: true, abgeschnitten: false });
 
   // Ein Tipp aufs Datum öffnet die Datumswahl.
   await datum.click();

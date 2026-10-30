@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { wischen } from './alltag-leiste.helpers';
 
 /**
  * Support #99: „Erinnerung kam, aber in Alltag steht der Termin nicht."
@@ -57,7 +58,7 @@ async function storeAppointment(page: Page, id: string, title: string, date: str
 
 async function openAlltag(page: Page): Promise<void> {
   await page.getByTestId('dashboard-tile-calendar').click();
-  await expect(page.getByRole('tab', { name: 'Alltag', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toHaveAttribute('aria-selected', 'true');
 }
 
 test('an appointment that arrives while Alltag stands open shows at once', async ({ page }) => {
@@ -94,8 +95,9 @@ test('a day the person paged to stays when the day changes', async ({ page }) =>
   await openApp(page);
   await storeAppointment(page, 'ev-uebermorgen', 'Zahnarzt', '2026-10-22', '10:00');
   await openAlltag(page);
-  await page.getByRole('button', { name: 'Weiter', exact: true }).first().click();
-  await page.getByRole('button', { name: 'Weiter', exact: true }).first().click();
+  // 4111: no arrows in the bar any more — paging is the swipe (5.68).
+  await wischen(page, 1);
+  await wischen(page, 1);
   await expect(page.getByText('Zahnarzt', { exact: true })).toBeVisible();
 
   await page.clock.setSystemTime(new Date('2026-10-21T08:20:00+02:00'));

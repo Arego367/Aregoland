@@ -4,13 +4,13 @@
  * Akkordeon-Sektionen rund um den Alltag (0.1.61: alle zu, immer nur eine
  * offen, jede sagt im Kopf, was eingestellt ist):
  *   Belohnung, eigene Dauer-Vorschläge, Kalender-Prioritäten, Haus-Termine im
- *   Alltag, Alltag-Ansicht, Tage-Ansicht (mit den Zeitblöcken), Geburtstage,
+ *   Alltag, Tagesansicht, Wochenansicht (mit den Zeitblöcken), Geburtstage,
  *   Woche planen, Homescreen-Widget, .ics importieren, .ics exportieren.
  *
- * 3300e: „Alltag-Ansicht", „Tage-Ansicht", „Geburtstage" und „Woche planen"
+ * 3300e: „Tagesansicht", „Wochenansicht", „Geburtstage" und „Woche planen"
  * kamen mit dem Alltag-Umbau dazu (`DaySettingsSections.tsx`); „Sachen
  * standardmäßig zu/auf" ist weg — das steht jetzt pro Karte in
- * „Alltag-Ansicht". Das Zahnrad in der Alltag-Leiste öffnet diese Seite mit
+ * „Tagesansicht". Das Zahnrad in der Alltag-Leiste öffnet diese Seite mit
  * dem Abschnitt seiner Ansicht schon offen (`initialSection`).
  *
  * 1174: Layer-Picker-Panel aus dem Alltag-Header (Stack-Icon zwischen Plus und
@@ -62,11 +62,11 @@ import {
 import {
   BirthdaysSection,
   DayLayoutSection,
-  DaysViewSection,
+  WeekViewSection,
   WeekPlanSection,
   useBirthdaysSummary,
   useDayLayoutSummary,
-  useDaysViewSummary,
+  useWeekViewSummary,
   useWeekPlanSummary,
   CookingSection,
   useCookingSummary,
@@ -102,9 +102,9 @@ function loadLayersLocal(): CalendarLayer[] {
 
 
 /** The sections a gear (Alltag bar, „Neue Aufgabe") or a birthday can open directly. */
-export type CalendarSettingsSection = "dayLayout" | "taskForm" | "daysView" | "birthdays" | "cooking";
+export type CalendarSettingsSection = "dayView" | "taskForm" | "weekView" | "birthdays" | "cooking";
 
-type SectionKey = "spaceLayers" | "ics" | "icsExport" | "widget" | "rewards" | "durationPresets" | "eventLabels" | "dayLayout" | "taskForm" | "daysView" | "birthdays" | "weekPlan" | "cooking" | null;
+type SectionKey = "spaceLayers" | "ics" | "icsExport" | "widget" | "rewards" | "durationPresets" | "eventLabels" | "dayView" | "taskForm" | "weekView" | "birthdays" | "weekPlan" | "cooking" | null;
 
 interface Props {
   onBack: () => void;
@@ -128,7 +128,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   }, [initialSection]);
   const dayLayoutSummary = useDayLayoutSummary();
   const taskFormSummary = useTaskFormSummary();
-  const daysViewSummary = useDaysViewSummary();
+  const weekViewSummary = useWeekViewSummary();
   const birthdaysSummary = useBirthdaysSummary();
   const weekPlanSummary = useWeekPlanSummary();
   const cookingSummary = useCookingSummary();
@@ -576,14 +576,14 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
             </div>
           </AccordionSection>
 
-          {/* Alltag-Ansicht (3300e): jede Karte Aus · Zu · Offen, Reihenfolge per Ziehen. */}
+          {/* Tagesansicht (3300e): jede Karte Aus · Zu · Offen, Reihenfolge per Ziehen. */}
           <AccordionSection
-            id="calendar-settings-dayLayout"
+            id="calendar-settings-dayView"
             icon={<SectionTile icon={LayoutList} tone="cyan" />}
             title={t('daySettings.layoutTitle')}
             summary={dayLayoutSummary}
-            isOpen={openSection === 'dayLayout'}
-            onToggle={() => toggleSection('dayLayout')}
+            isOpen={openSection === 'dayView'}
+            onToggle={() => toggleSection('dayView')}
           >
             <DayLayoutSection />
           </AccordionSection>
@@ -600,16 +600,16 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
             <TaskFormSection />
           </AccordionSection>
 
-          {/* Tage-Ansicht (3300d/e): Tage, Wochentage, Stunden, Zeitblöcke. */}
+          {/* Wochenansicht (3300d/e): Tage, Wochentage, Stunden, Zeitblöcke. */}
           <AccordionSection
-            id="calendar-settings-daysView"
+            id="calendar-settings-weekView"
             icon={<SectionTile icon={CalendarDays} tone="violet" />}
-            title={t('daySettings.daysTitle')}
-            summary={daysViewSummary}
-            isOpen={openSection === 'daysView'}
-            onToggle={() => toggleSection('daysView')}
+            title={t('daySettings.weekTitle')}
+            summary={weekViewSummary}
+            isOpen={openSection === 'weekView'}
+            onToggle={() => toggleSection('weekView')}
           >
-            <DaysViewSection />
+            <WeekViewSection />
           </AccordionSection>
 
           {/* Geburtstage (3300f): zeigen, Erinnerungen, selbst eingetragen. */}

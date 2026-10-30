@@ -33,9 +33,9 @@ async function call(page: Page, name: string, ...args: unknown[]): Promise<unkno
   );
 }
 
-/** Die Tage-Ansicht zeigt Haus-Termine; die Alltag-Ansicht (Vorgabe) nur eigene. */
+/** Die Wochenansicht zeigt Haus-Termine; die Tagesansicht (Vorgabe) nur eigene. */
 async function openDays(page: Page): Promise<void> {
-  await page.getByText('Tage', { exact: true }).first().click();
+  await page.getByRole('tab', { name: 'Woche', exact: true }).click();
 }
 
 const STORED = [

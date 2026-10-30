@@ -45,7 +45,7 @@ for (const width of [360, 390]) {
     await page.setViewportSize({ width, height: 800 });
     await openApp(page);
     await page.getByTestId('dashboard-tile-calendar').click();
-    await page.getByRole('tab', { name: 'Alltag' }).click();
+    await page.getByRole('tab', { name: 'Tag', exact: true }).click();
     // 3452i: die Lupe steht im Kopf, nicht mehr im Menü.
     await page.getByRole('banner').getByRole('button', { name: 'Suchen', exact: true }).click();
     await page.getByRole('button', { name: 'Filter ein-/ausblenden' }).click();

@@ -1838,7 +1838,8 @@
     "title": "Dia",
     "today": "Hoje",
     "month": "Mês",
-    "alltag": "Dia",
+    "viewDay": "Dia",
+    "viewWeek": "Semana",
     "proposal": {
       "suggest": "Propor",
       "title": "Propor compromisso",

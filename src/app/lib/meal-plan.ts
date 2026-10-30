@@ -19,7 +19,7 @@
  * NACHDEM der Bestand abgelegt ist (1409e, wie `shopping-list.ts`): ein auf vollem
  * Speicher geschluckter Schreibvorgang reist nicht an die anderen Geräte, und der
  * Aufrufer bekommt `undefined`/`false` zurück. Die Absage selbst zeigt der
- * Speicher-Hinweis der Alltag-Ansicht (`DAY_STORAGE_KEYS`). Empfänger:
+ * Speicher-Hinweis der Tagesansicht (`DAY_STORAGE_KEYS`). Empfänger:
  * Last-Write-Wins; die Registrierung (`initMealPlanSync`) läuft über
  * `registerJsonArrayPot`. Rein P2P, kein Server.
  */

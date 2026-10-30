@@ -7,7 +7,7 @@
  * rebuilt from the meals whenever the meals or the switch change — on the
  * device where the change was made; the blocks travel to the other devices
  * like every block (`cal_block`). A changed time is changed at the meal
- * („Stift an der Mahlzeit"), which is what the Tage-Ansicht says next to them.
+ * („Stift an der Mahlzeit"), which is what the Wochenansicht says next to them.
  *
  * 3642aa: the plan runs in the core (card 14, `core/src/cards/cooking/blocks.rs`);
  * reading and storing Alltag's blocks and the names stay here.

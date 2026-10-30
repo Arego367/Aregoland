@@ -1838,7 +1838,8 @@
     "title": "Päev",
     "today": "Täna",
     "month": "Kuu",
-    "alltag": "Päev",
+    "viewDay": "Päev",
+    "viewWeek": "Nädal",
     "proposal": {
       "suggest": "Paku",
       "title": "Paku kohtumist",

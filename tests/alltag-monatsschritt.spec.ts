@@ -1,14 +1,13 @@
 /**
- * Der Monats-Schritt im Alltag-Kalender (5 Day Module.md 5.68): ein Tipp auf
- * „Weiter"/„Vorheriger" ist genau ein Monat, auch ab dem 29.-31. vor einem
+ * Der Monats-Schritt im Alltag-Kalender (5 Day Module.md 5.68): ein Wisch über
+ * den Inhalt ist genau ein Monat (die Pfeile sind seit 4111 weg), auch ab dem
+ * 29.-31. vor einem
  * Februar mit und ohne Schalttag und ueber den Jahreswechsel. Echter Kalender
  * ueber `alltag-wischen.mount.ts`, gestellte Uhr. Bis 2912 hiess die Datei
  * `1473b.test.ts` und lief in keinem Glob.
  */
 import { test, expect, type Page } from '@playwright/test';
-
-const VOR = 'Weiter';
-const ZURUECK = 'Vorheriger';
+import { leistenDatum, wischen } from './alltag-leiste.helpers';
 
 async function mountAt(page: Page, iso: string): Promise<void> {
   await page.clock.install({ time: new Date(`${iso}T12:00:00`) });
@@ -18,18 +17,16 @@ async function mountAt(page: Page, iso: string): Promise<void> {
     const m = (await import('/tests/alltag-wischen.mount.ts')) as unknown as Record<string, () => Promise<void>>;
     await m.mountCalendar();
   });
-  // 3452i: die Ansicht sind wieder Reiter Monat · Tage · Alltag.
+  // 4111: Symbol-Reiter Monat · Woche · Tag, der Name wird vorgelesen.
   await page.getByRole('tab', { name: 'Monat', exact: true }).click();
 }
 
-async function kopf(page: Page): Promise<string> {
-  return page.getByRole('button', { name: ZURUECK }).evaluate((el) => el.nextElementSibling?.textContent?.trim() ?? '');
-}
+const kopf = leistenDatum;
 
 async function erwartet(page: Page, jahr: number, monat: number): Promise<string> {
-  // 3452i: der Monat steht immer ausgeschrieben da, „Oktober 2026".
+  // 4111: der Monat steht kurz da, „Okt. 26".
   return page.evaluate(
-    ({ jahr, monat }) => new Date(jahr, monat, 1).toLocaleDateString('de', { month: 'long', year: 'numeric' }),
+    ({ jahr, monat }) => new Date(jahr, monat, 1).toLocaleDateString('de', { month: 'short', year: '2-digit' }),
     { jahr, monat },
   );
 }
@@ -47,7 +44,7 @@ async function lauf(page: Page, start: string, schritte: Array<{ dir: -1 | 1; an
 
   for (const { dir, anzahl } of schritte) {
     for (let i = 0; i < anzahl; i++) {
-      await page.getByRole('button', { name: dir === 1 ? VOR : ZURUECK }).click();
+      await wischen(page, dir);
       zaehler += dir;
       const soll = jm(zaehler);
       expect(

@@ -24,7 +24,8 @@ import {
   CalendarRange,
   CalendarX2,
   RotateCcw,
-  ChevronLeft,
+  Columns3,
+  Sun,
   ChevronRight,
   X,
   Trash2,
@@ -483,30 +484,13 @@ function withdrawnPillLabel(t: (k: string, o?: Record<string, unknown>) => strin
 // jetzt in @/app/lib/calendar-grid (unit-getestet, Aufgabe 324).
 
 // ── Linear Time-Axis Layout (Aufgabe 482) ───────────────────────────────────
-// Die Tage-Ansicht legt Termine + Zeitblöcke lagegenau auf eine durchgehende
+// Die Wochenansicht legt Termine + Zeitblöcke lagegenau auf eine durchgehende
 // Zeitleiste (30-Min-Raster) statt sie in proportionale Zeilen zu packen.
 
 const SLOT_MIN = 30;          // Raster-Schrittweite in Minuten
 const MIN_EVENT_PX = 16;      // Mindesthöhe einer Termin-Pille (Lesbarkeit/Touch)
 const TIME_GUTTER_W = 28;     // Breite der Stunden-Spalte links vom Raster (px). Seit 3300d eine EIGENE Spalte (vorher Overlay über der ersten Tages-Spalte, 648); die Kopfzeilen darüber tragen einen gleich breiten Platzhalter, damit die Tage untereinander stehen.
 const MIN_LABEL_GAP_PX = 26;  // Mindestabstand zweier Stunden-Labels im Gutter
-
-// 648: flache Navigations-Pfeile im Alltag-Kopf — kein Ballon-Hintergrund (früher
-// `Button size="icon"` mit rundem Hover-Kreis). Nur das Icon, Hover als
-// Farb-Tönung.
-//
-// BEIDE Maße sind abgesichert (0.3): `min-w-[44px] min-h-[44px]`. Die Breite
-// stand als `w-9` (36 px) darin — als einzige Stelle der App mit halbem
-// Tap-Ziel; die Reiter direkt daneben tragen `min-w-[44px]` (Tabs.tsx). Die
-// Begründung dafür war Platz: 2 × 8 px in einer Leiste mit wenig Luft. Sie trägt
-// nicht — 0.3 sagt, was schrumpfen darf, und die Trefferfläche steht nicht auf
-// der Liste. Sie war auch als Begründung falsch herum: der „Pfoten"-Hinweis
-// (finger-freundlich, nicht schmaler stauchen) zielt auf 44 px, nicht auf 36.
-//
-// Kein durchsichtiger Trefferbereich mit negativem Außenabstand (0.1.4): der
-// linke Pfeil liefe waagerecht in die Reiter-Leiste daneben — echte 44 px.
-const NAV_ARROW_CLS =
-  "inline-flex items-center justify-center min-w-[44px] min-h-[44px] shrink-0 text-fg-muted hover:text-fg transition-colors rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 function toMinutes(t: string): number {
   const [h, m] = t.split(":").map(Number);
@@ -540,7 +524,7 @@ function timedEventsOf(events: CalendarEvent[]): TimedEvent[] {
 }
 
 /**
- * Effektives Stunden-Fenster (in Minuten) für die Tage-Ansicht. Geht vom
+ * Effektives Stunden-Fenster (in Minuten) für die Wochenansicht. Geht vom
  * eingestellten Fenster aus und dehnt sich automatisch so weit, dass jeder
  * Termin/Zeitblock außerhalb vollständig sichtbar wird (Aufgabe 482, Punkt 3).
  * Gedehnte Kanten werden auf 30-Min-Grenzen gerundet, damit das Raster sauber bleibt.
@@ -651,33 +635,43 @@ function useElementHeight<T extends HTMLElement>(
 }
 
 /**
- * Ist „Heute" in der Leiste in die zweite Zeile gerutscht (3452g)? Die Leiste
- * bricht mit `flex-wrap` um; solange „Heute" oben steht, schiebt `ms-auto` es
- * nach rechts, unten muss es links stehen — vor dem Datum. Ob es umgebrochen
- * ist, sagt nur die Messung: Breite, Schriftgröße und Datumslänge entscheiden
- * es. Der Außenabstand ändert am Umbruch nichts (eine automatische Marge zählt
- * beim Umbrechen als 0), darum kann das Umschalten nicht hin und her springen.
- * Ein Callback-Ref, weil die Leiste weg ist, solange die Einstellungen offen
- * sind, und beim Zurückkommen neu vermessen werden muss.
+ * Passt die Spanne der Woche ins Datum der Leiste (4111, Aras 4111e)? Die
+ * Leiste ist EINE Zeile: Symbol-Reiter · „Heute" · Datum. Die Spanne
+ * „30.10.–01.11." steht, wo sie Platz hat; sonst steht der erste Tag allein —
+ * nie abgeschnitten. Ob sie passt, sagt nur die Messung (Breite, Schriftgröße,
+ * Sprache): gemessen wird die Spanne in einem unsichtbaren Abdruck mit den
+ * Klassen des Datumsknopfs (`[data-bar-probe]`) gegen den Platz, den Reiter und
+ * „Heute" übrig lassen. Der Abdruck misst immer die Spanne, darum kippt die
+ * Anzeige nicht hin und her. Ein Callback-Ref, weil die Leiste weg ist, solange
+ * die Einstellungen offen sind, und beim Zurückkommen neu vermessen wird.
  */
-function useHeuteWrapped(): [(el: HTMLDivElement | null) => void, boolean] {
+/** Datumsknopf der Leiste — der Mess-Abdruck trägt dieselben Klassen. */
+const BAR_DATE_CLS =
+  "inline-flex items-center min-h-[44px] px-1 text-sm font-bold whitespace-nowrap rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+
+function useWeekSpanFits(span: string): [(el: HTMLDivElement | null) => void, boolean] {
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
-  const [wrapped, setWrapped] = useState(false);
+  const [fits, setFits] = useState(true);
   useLayoutEffect(() => {
     if (!bar) return;
     const measure = () => {
       const tabs = bar.querySelector<HTMLElement>('[role="tablist"]');
       const heute = bar.querySelector<HTMLElement>("[data-bar-heute]");
-      if (!tabs || !heute) return;
-      setWrapped(heute.getBoundingClientRect().top >= tabs.getBoundingClientRect().bottom - 4);
+      const probe = bar.querySelector<HTMLElement>("[data-bar-probe]");
+      if (!tabs || !heute || !probe) return;
+      const cs = getComputedStyle(bar);
+      const gap = parseFloat(cs.columnGap) || 0;
+      const room = bar.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+        - tabs.getBoundingClientRect().width - heute.getBoundingClientRect().width - 2 * gap;
+      setFits(probe.getBoundingClientRect().width <= room);
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(bar);
     for (const el of Array.from(bar.children)) ro.observe(el);
     return () => ro.disconnect();
-  }, [bar]);
-  return [setBar, wrapped];
+  }, [bar, span]);
+  return [setBar, fits];
 }
 
 interface DayTimeColumnProps {
@@ -685,7 +679,7 @@ interface DayTimeColumnProps {
   onSelectEvent: (ev: CalendarEvent) => void;
   onClickFreeSlot?: (startMin: number, endMin: number) => void;
   height: number;
-  /** sichtbares Stunden-Fenster (in Minuten) — bereits auto-erweitert in DaysView */
+  /** sichtbares Stunden-Fenster (in Minuten) — bereits auto-erweitert in WeekView */
   windowStartMin: number;
   windowEndMin: number;
   density?: "normal" | "compact";
@@ -1249,7 +1243,7 @@ const CONFLICT_WINDOW_DAYS = 90;
 
 // ── Component ────────────────────────────────────────────────────────────────
 
-type View = "month" | "days" | "alltag";
+type View = "month" | "week" | "day";
 
 interface CalendarScreenProps {
   onBack: () => void;
@@ -1283,7 +1277,7 @@ interface CalendarScreenProps {
   /** 1155d: Mini-Chat-Header „Im Chat öffnen"-Link öffnet 1:1-Chat. */
   onOpenContainerChat?: (peerDeviceId: string) => void;
   /**
-   * 1158c: Tap auf eine Reihe in der „Aus Räumen"-Sektion des Alltag-Tabs
+   * 1158c: Tap auf eine Reihe in der „Aus Räumen"-Sektion des Tag-Reiters
    * springt in den Aufgaben-Tab des Raums. Reicht nur durch — App.tsx setzt
    * den `spaceDeepLink` und schaltet auf den Räume-Screen.
    */
@@ -1381,26 +1375,26 @@ export default function CalendarScreen({
   // gebaut (calendar-done-tasks-bridge); dieser Zähler zieht das Memo bei jeder
   // Aufgaben-Änderung nach.
   const [tasksVersion, setTasksVersion] = useState(0);
-  // 1110: Default-Tab beim Klick auf die Alltag-Kachel ist „Alltag" — das ist
-  // der Modul-Sinn („was mache ich heute"), Monat/Tage sind Detail-Ansichten.
-  const [view, setView] = useState<View>("alltag");
+  // 1110: Default-Tab beim Klick auf die Alltag-Kachel ist „Tag" (bis 4111 „Alltag") — das ist
+  // der Modul-Sinn („was mache ich heute"), Monat/Woche sind Detail-Ansichten.
+  const [view, setView] = useState<View>("day");
   // 3382ce: a day tapped in Monat opens that ONE day — for this visit only.
-  // Saving the count of 1 overwrote the person's own „Tage-Ansicht" count for
+  // Saving the count of 1 overwrote the person's own „Wochenansicht" count for
   // good; the view picker brings the saved count back (`pickView`).
-  const switchToDayView = (d: Date) => {
+  const openOneDayInWeek = (d: Date) => {
     setDaysConfig({ ...daysConfig, count: 1 });
-    setDaysAnchor(d);
-    setView("days");
+    setWeekAnchor(d);
+    setView("week");
   };
   const pickView = (v: View) => {
-    if (v === "days") setDaysConfig(loadDaysConfig());
+    if (v === "week") setDaysConfig(loadDaysConfig());
     setView(v);
   };
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [daysConfig, setDaysConfig] = useState<DaysConfig>(loadDaysConfig);
-  const [daysAnchor, setDaysAnchor] = useState<Date | null>(null); // null = rolling from today
+  const [weekAnchor, setWeekAnchor] = useState<Date | null>(null); // null = rolling from today
   // 1112 — Alltag-Tag wird hier gehalten, damit der Datums-Switcher in der Tab-Bar leben kann (vorher in DayView lokal).
-  const [alltagDay, setAlltagDay] = useState<string>(() => toDateStr(new Date()));
+  const [dayViewDate, setDayViewDate] = useState<string>(() => toDateStr(new Date()));
   // Support #99: the view stays mounted while the app sleeps. A view that stood
   // on today moves on with the day — the one the person paged to stays put.
   const today = useToday();
@@ -1409,7 +1403,7 @@ export default function CalendarScreen({
     const before = lastToday.current;
     if (before === today) return;
     lastToday.current = today;
-    setAlltagDay((d) => (d === before ? today : d));
+    setDayViewDate((d) => (d === before ? today : d));
     setSelectedDate((d) => (toDateStr(d) === before ? parseDate(today) : d));
   }, [today]);
   const [showForm, setShowForm] = useState(false);
@@ -1430,7 +1424,7 @@ export default function CalendarScreen({
   const [duplicating, setDuplicating] = useState(false);
   const [formDefaultStartTime, setFormDefaultStartTime] = useState<string | undefined>(undefined);
   // Forgejo #56 — Vorbelegtes Datum der Termin-Maske. Wird beim Öffnen auf den
-  // aktuell angezeigten Tag gesetzt (Alltag: `alltagDay`, Tage: Anker, Monat:
+  // aktuell angezeigten Tag gesetzt (Alltag: `dayViewDate`, Tage: Anker, Monat:
   // `selectedDate`), damit ein aus einem anderen Tag heraus erstellter Termin
   // gleich auf diesem Tag liegt statt auf heute.
   const [formDefaultDate, setFormDefaultDate] = useState<string | undefined>(undefined);
@@ -1614,7 +1608,7 @@ export default function CalendarScreen({
     window.addEventListener(TIME_BLOCKS_CHANGED_EVENT, refresh);
     return () => window.removeEventListener(TIME_BLOCKS_CHANGED_EVENT, refresh);
   }, []);
-  // Tage-Ansicht wird in Einstellungen → Alltag eingestellt (3300d) — hier nur gelesen.
+  // Wochenansicht wird in Einstellungen → Alltag eingestellt (3300d) — hier nur gelesen.
   useEffect(() => {
     const refresh = () => setDaysConfig(loadDaysConfig());
     window.addEventListener(DAYS_CONFIG_CHANGED_EVENT, refresh);
@@ -1705,9 +1699,9 @@ export default function CalendarScreen({
       const end = new Date(d.getFullYear(), d.getMonth() + 1, 0);
       end.setDate(end.getDate() + 7);
       return { start: toDateStr(start), end: toDateStr(end) };
-    } else if (view === "days") {
+    } else if (view === "week") {
       // Pad generously: rolling days may span weeks when weekdays are skipped
-      const anchor = daysAnchor ?? new Date();
+      const anchor = weekAnchor ?? new Date();
       const start = new Date(anchor);
       start.setDate(start.getDate() - 30);
       const end = new Date(anchor);
@@ -1716,7 +1710,7 @@ export default function CalendarScreen({
     } else {
       return { start: toDateStr(d), end: toDateStr(d) };
     }
-  }, [selectedDate, view, daysAnchor, daysConfig]);
+  }, [selectedDate, view, weekAnchor, daysConfig]);
 
   // 1834 (0.1.68): eine abgesagte Einladung bleibt stehen, solange ihre Antwort
   // noch unterwegs oder nicht zugestellt ist — sonst hätte die Antwort-Zeile
@@ -1744,7 +1738,7 @@ export default function CalendarScreen({
       if (segs.length === 0) {
         // Nichts im sichtbaren Bereich. Einmal-Termine liegen trotzdem an ihrem
         // Tag in der Karte — so war es immer, und Abfragen jenseits des
-        // Bereichs (z.B. im Alltag-Tab) verlassen sich darauf.
+        // Bereichs (z.B. im Tag-Reiter) verlassen sich darauf.
         if (!ev.rrule) {
           const list = m.get(ev.date) ?? [];
           list.push(ev);
@@ -1827,7 +1821,7 @@ export default function CalendarScreen({
   }, [events, expansionRange, shownLayers, spaceEvents, invitations, roomTaskEvents, childRoomTaskEvents, tasksVersion, keepDeclinedKey, echoes]);
 
   // 3382as: house layers for the Alltag day — the same builder as eventsMap,
-  // so the day lists what „Monat" and „Tage" show.
+  // so the day lists what „Monat" and „Woche" show.
   const dayLayerEvents = useMemo(
     () => buildSpaceEvents(spaceEvents, shownLayers),
     [spaceEvents, shownLayers],
@@ -2004,12 +1998,12 @@ export default function CalendarScreen({
       return;
     }
     // Forgejo #63 — Erledigt-Bridge-Events haben kein Master-Event. Tap springt
-    // in den Alltag-Tab des Erledigungstags; dort steht die Aufgabe abgehakt in
+    // in den Tag-Reiter des Erledigungstags; dort steht die Aufgabe abgehakt in
     // ihrer Bubble (inkl. Wieder-Öffnen/Editor).
     const parsedDone = parseDoneTaskEventId(displayEv.id);
     if (parsedDone) {
-      setAlltagDay(parsedDone.date);
-      setView('alltag');
+      setDayViewDate(parsedDone.date);
+      setView("day");
       return;
     }
     // 2076 — a cancelled appointment on its way opens its Nachklang card.
@@ -2025,7 +2019,7 @@ export default function CalendarScreen({
 
   // Tap auf eine Erinnerungs-/Termin-Benachrichtigung (Ziel rein lokal
   // aufgelöst, siehe notification-target.ts). Führt so weit, wie das Ziel
-  // trägt: Tag → Alltag-Ansicht, Termin → zusätzlich das Detail. Findet sich
+  // trägt: Tag → Tagesansicht, Termin → zusätzlich das Detail. Findet sich
   // der Termin nicht mehr (inzwischen gelöscht), bleibt der Tages-Sprung
   // stehen — nie ein Sackgassen-Sprung ins Nichts.
   useEffect(() => {
@@ -2048,9 +2042,9 @@ export default function CalendarScreen({
     // einer Erinnerung trägt nur die blanke Termin-Kennung).
     const day = date ?? master?.date;
     if (day) {
-      setAlltagDay(day);
+      setDayViewDate(day);
       setSelectedDate(parseDate(day));
-      setView("alltag");
+      setView("day");
     }
     if (master) {
       setDetailEvent(master);
@@ -2067,10 +2061,10 @@ export default function CalendarScreen({
     if (consumedEntryLinkRef.current === entryDeepLink) return;
     consumedEntryLinkRef.current = entryDeepLink;
     if (entryDeepLink.date) {
-      setAlltagDay(entryDeepLink.date);
+      setDayViewDate(entryDeepLink.date);
       setSelectedDate(parseDate(entryDeepLink.date));
     }
-    setView("alltag");
+    setView("day");
     if (entryDeepLink.kind === "task") setPendingOpenTaskId(entryDeepLink.id);
     else setPendingOpenListId(entryDeepLink.id);
     onEntryDeepLinkConsumed?.();
@@ -2083,8 +2077,8 @@ export default function CalendarScreen({
   const openNewEventForm = (presetInviteeIds?: string[], presetIncludeSelf?: boolean, presetEvent?: { title: string; date: string; startTime: string }) => {
     // Forgejo #56 — der aktuell angezeigte Tag wird vorbelegt, nicht heute.
     const displayDay =
-      view === "alltag" ? alltagDay
-      : view === "days" ? toDateStr(daysAnchor ?? new Date())
+      view === "day" ? dayViewDate
+      : view === "week" ? toDateStr(weekAnchor ?? new Date())
       : toDateStr(selectedDate);
     if (proposesToGuardian) {
       setProposalFormDefaults({ date: presetEvent?.date ?? displayDay });
@@ -2741,7 +2735,7 @@ export default function CalendarScreen({
 
 
   // Speichern samt Erinnerungen und Abgleich — der eine Weg (`time-blocks-store.ts`),
-  // den auch Einstellungen → Alltag → Tage-Ansicht nimmt.
+  // den auch Einstellungen → Alltag → Wochenansicht nimmt.
   const persistTimeBlocks = useCallback((next: TimeBlock[]) => {
     setTimeBlocks(persistTimeBlockList(next));
   }, []);
@@ -2778,50 +2772,46 @@ export default function CalendarScreen({
     }
   }, [timeBlocks, persistTimeBlocks]);
 
-  /** Name of a view in the bar and its menu (3240y). */
+  /** Name of a view — read out on its symbol tab (4111: the bar shows symbols). */
   const viewName = (v: View): string =>
-    v === "month" ? t('calendar.month') : v === "days" ? t('calendar.days') : t('calendar.alltag');
+    v === "month" ? t('calendar.month') : v === "week" ? t('calendar.viewWeek') : t('calendar.viewDay');
+  const viewIcon = { month: CalendarIcon, week: Columns3, day: Sun } as const;
 
   // Steht in der gezeigten Ansicht der heutige Tag (Monat: der heutige Monat)?
   // Dann steht das Datum der Leiste in der Akzentfarbe (3452i).
   const showsToday = (() => {
     const now = new Date();
-    if (view === "alltag") return alltagDay === toDateStr(now);
-    if (view === "days") return daysAnchor === null || toDateStr(daysAnchor) === toDateStr(now);
+    if (view === "day") return dayViewDate === toDateStr(now);
+    if (view === "week") return weekAnchor === null || toDateStr(weekAnchor) === toDateStr(now);
     return selectedDate.getFullYear() === now.getFullYear() && selectedDate.getMonth() === now.getMonth();
   })();
 
-  // Das Datum in der Leiste, immer ausgeschrieben (3452i): Alltag „19. Oktober",
-  // Tage die Spanne der gezeigten Tage „19.–21. Oktober", Monat „Oktober 2026";
-  // liegt ein Tag in einem anderen Jahr, kommt das Jahr dazu.
-  const dateLabel = (() => {
-    const lang = i18n.language;
-    if (view === "month") {
-      return selectedDate.toLocaleDateString(lang, { month: 'long', year: 'numeric' });
-    }
-    const thisYear = new Date().getFullYear();
-    if (view === "alltag") {
-      const d = parseDate(alltagDay);
-      return d.toLocaleDateString(lang, { day: 'numeric', month: 'long', ...(d.getFullYear() === thisYear ? {} : { year: 'numeric' }) });
-    }
-    const shown = computeRollingDates(daysAnchor ?? new Date(), daysConfig.count, daysConfig.selectedDays);
-    const first = shown[0] ?? new Date();
-    const last = shown[shown.length - 1] ?? first;
-    const withYear = first.getFullYear() !== thisYear || last.getFullYear() !== thisYear;
-    return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) })
-      .formatRange(first, last);
-  })();
-  const [barRef, heuteWrapped] = useHeuteWrapped();
+  // Das Datum in der Leiste, kurz und ohne Wochentag (4111, Aras 4111c): Tag
+  // „30.10.", Woche die Spanne der gezeigten Tage „30.10.–01.11.", Monat
+  // „Okt. 26" — jede Sprache in ihrer eigenen kurzen Zahlenform. Passt die
+  // Spanne nicht in die Zeile, steht der erste Tag allein (`useWeekSpanFits`).
+  const shortDay = new Intl.DateTimeFormat(i18n.language, { day: '2-digit', month: '2-digit' });
+  const weekShown = view === "week"
+    ? computeRollingDates(weekAnchor ?? new Date(), daysConfig.count, daysConfig.selectedDays)
+    : [];
+  const weekFirst = shortDay.format(weekShown[0] ?? new Date());
+  const weekLast = shortDay.format(weekShown[weekShown.length - 1] ?? weekShown[0] ?? new Date());
+  const weekSpan = weekFirst === weekLast ? weekFirst : `${weekFirst}–${weekLast}`;
+  const [barRef, weekSpanFits] = useWeekSpanFits(weekSpan);
+  const dateLabel =
+    view === "month" ? selectedDate.toLocaleDateString(i18n.language, { month: 'short', year: '2-digit' })
+    : view === "day" ? shortDay.format(parseDate(dayViewDate))
+    : weekSpanFits ? weekSpan : weekFirst;
 
   /** Ein im Datums-Auswähler gewählter Tag — für die gerade gezeigte Ansicht. */
   const jumpToDate = (iso: string) => {
     const d = parseDate(iso);
     if (Number.isNaN(d.getTime())) return;
-    if (view === "alltag") {
-      setAlltagDay(iso);
-    } else if (view === "days") {
+    if (view === "day") {
+      setDayViewDate(iso);
+    } else if (view === "week") {
       setSelectedDate(d);
-      setDaysAnchor(iso === toDateStr(new Date()) ? null : d);
+      setWeekAnchor(iso === toDateStr(new Date()) ? null : d);
     } else {
       setSelectedDate(d);
     }
@@ -2855,30 +2845,29 @@ export default function CalendarScreen({
     // 1110/1112: Heute-Verhalten pro aktivem Tab.
     //  - Monat → springt zum heutigen Monat
     //  - Tage  → springt zum heutigen Tag im Raster (rolling-Reset)
-    //  - Alltag → setzt alltagDay auf heute (DayView re-rendert via Prop)
+    //  - Alltag → setzt dayViewDate auf heute (DayView re-rendert via Prop)
     if (view === "month") {
       setSelectedDate(new Date());
-    } else if (view === "days") {
+    } else if (view === "week") {
       setSelectedDate(new Date());
-      setDaysAnchor(null);
+      setWeekAnchor(null);
     } else {
-      setAlltagDay(toDateStr(new Date()));
+      setDayViewDate(toDateStr(new Date()));
     }
   };
 
   /**
-   * Einen Schritt in der Zeit weiter — die EINE Stelle dafür. Sowohl die
-   * Vor/Zurück-Pfeile im Kopf als auch der Wisch über die Fläche (5.68) rufen
-   * hier hinein: zwei Wege auf denselben Code, damit sie nicht auseinander
-   * laufen können. Die Schrittweite gehört der Ansicht — Monat einen Monat,
-   * Tage eine Tage-Seite, Alltag einen Tag.
+   * Einen Schritt in der Zeit weiter — die EINE Stelle dafür. Der Wisch über
+   * die Fläche (5.68) ruft hier hinein; die Pfeile in der Leiste sind seit 4111
+   * weg. Die Schrittweite gehört der Ansicht — Monat einen Monat, Woche eine
+   * Wochen-Seite, Tag einen Tag.
    */
   const navigate = (dir: -1 | 1) => {
     const d = new Date(selectedDate);
-    if (view === "alltag") {
-      const day = parseDate(alltagDay);
+    if (view === "day") {
+      const day = parseDate(dayViewDate);
       day.setDate(day.getDate() + dir);
-      setAlltagDay(toDateStr(day));
+      setDayViewDate(toDateStr(day));
     } else if (view === "month") {
       const currentDay = d.getDate();
       const currentMonth = d.getMonth();
@@ -2891,19 +2880,19 @@ export default function CalendarScreen({
       d.setFullYear(targetYear, normalizedMonth, newDay);
       setSelectedDate(d);
     } else {
-      // days view (including count=1)
-      const anchor = daysAnchor ?? new Date();
+      // week view (including count=1)
+      const anchor = weekAnchor ?? new Date();
       if (dir === 1) {
         const visible = computeRollingDates(anchor, daysConfig.count, daysConfig.selectedDays);
         if (visible.length > 0) {
           const next = new Date(visible[visible.length - 1]);
           next.setDate(next.getDate() + 1);
-          setDaysAnchor(next);
+          setWeekAnchor(next);
         }
       } else {
         const prev = computeRollingDatesBefore(anchor, daysConfig.count, daysConfig.selectedDays);
         if (prev.length > 0) {
-          setDaysAnchor(prev[0]);
+          setWeekAnchor(prev[0]);
         }
       }
     }
@@ -2922,7 +2911,7 @@ export default function CalendarScreen({
   // under all of them.
   const [dayTaskPageOpen, setDayTaskPageOpen] = useState(false);
   const pageOver = showForm || showNewTask || showNewList || dayTaskPageOpen;
-  // Die Dialoge der Alltag-Ansicht meldet DayView selbst (2944b #14).
+  // Die Dialoge der Tagesansicht meldet DayView selbst (2944b #14).
   const dayDialogOpenRef = useRef(false);
   const handleDayDialogOpenChange = useCallback((open: boolean) => { dayDialogOpenRef.current = open; }, []);
   const swipeBlockedByDialogRef = useRef(swipeBlockedByDialog);
@@ -3106,8 +3095,8 @@ export default function CalendarScreen({
         dayTools={{
           searchOpen: calSearchOpen,
           onSearch: toggleSearch,
-          settingsLabel: view === "days" ? t('calendar.gearDays') : view === "alltag" ? t('calendar.gearAlltag') : t('calendar.gearModule'),
-          onSettings: () => setSettingsOpen({ section: view === "days" ? "daysView" : view === "alltag" ? "dayLayout" : null }),
+          settingsLabel: view === "week" ? t('calendar.gearWeek') : view === "day" ? t('calendar.gearDay') : t('calendar.gearModule'),
+          onSettings: () => setSettingsOpen({ section: view === "week" ? "weekView" : view === "day" ? "dayView" : null }),
         }}
         // Das Menü hinter dem Profilbild ist nur noch Konto (3240aa, 3300b):
         // Profil, QR-Code, Einstellungen, Hilfe bringt der Kopf selbst mit.
@@ -3377,7 +3366,7 @@ export default function CalendarScreen({
                       <button key={ev.id}
                         onClick={() => {
                           setSelectedDate(parseDate(date));
-                          switchToDayView(parseDate(date));
+                          openOneDayInWeek(parseDate(date));
                           setCalSearchOpen(false);
                           setCalSearchQuery("");
                           resetSearchFilters();
@@ -3403,52 +3392,48 @@ export default function CalendarScreen({
           (Sektion „Räume-Termine im Alltag"). Header-Toolbar bleibt aufgeräumt:
           Plus, Heute, Suche, Avatar. */}
 
-      {/* Die Leiste unter dem Kopf (3452i, Blatt Alltag-Ansichtszeile-3452
-          #bauvorlage): Reiter Monat · Tage · Alltag (schmale Form, 0.1.35) ·
-          „Heute" · ‹ Datum ›. Lupe und Zahnrad stehen im Kopf (0.1.1 Ausnahme
-          5). Das Datum ist immer ausgeschrieben und öffnet immer die
-          Datumswahl; zu heute springt allein „Heute".
-          Umbruch nach Aras' Regel (3452g): passt alles, eine Zeile — Reiter
-          links, „Heute" und Datum rechts. Passt das Datum nicht, rutscht es
-          linksbündig in Zeile 2, „Heute" bleibt oben rechts. Passt auch „Heute"
-          nicht, steht es in Zeile 2 vorn, das Datum rechts daneben. */}
-      <div ref={barRef} className={`${SCREEN_EDGE} pt-1 pb-1 flex flex-wrap items-center gap-x-1 bg-background`}>
+      {/* Die Leiste unter dem Kopf — EINE Zeile auf jedem Handy (4111, Blatt
+          Alltag-Einzeile-4111 #bauvorlage): Symbol-Reiter Monat · Woche · Tag
+          (schmale Form, 0.1.35; der Name wird vorgelesen) · „Heute" · Datum.
+          Keine Pfeile: geblättert wird mit dem Wisch über den Inhalt (5.68),
+          ein bestimmter Tag kommt über die Datumswahl. Das Datum ist kurz und
+          ohne Wochentag, öffnet immer die Datumswahl; zu heute springt allein
+          „Heute". Lupe und Zahnrad stehen im Kopf (0.1.1 Ausnahme 5). */}
+      <div ref={barRef} className={`${SCREEN_EDGE} pt-1 pb-1 flex items-center justify-between gap-x-1 bg-background relative`}>
         <Tabs
           size="compact"
+          symbolsOnly
           ariaLabel={t('calendar.viewTabs')}
           value={view}
           onChange={pickView}
-          options={(["month", "days", "alltag"] as View[]).map((v) => ({ value: v, label: viewName(v) }))}
+          options={(["month", "week", "day"] as View[]).map((v) => ({ value: v, label: viewName(v), icon: viewIcon[v] }))}
         />
         <button
           type="button"
           data-bar-heute=""
           onClick={goToday}
           aria-label={t('calendar.todayJump')}
-          className={`group shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${heuteWrapped ? "" : "ms-auto"}`}
+          className="group shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-xs font-semibold whitespace-nowrap border border-line text-fg group-hover:bg-fg/10 transition-colors">
             {t('calendar.today')}
           </span>
         </button>
-        <div className="flex items-center gap-0.5 min-w-0">
-          <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(-1)} aria-label={t('common.previous')}>
-            <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
-          </button>
-          {/* Die Trefferfläche ist der Knopf (44 px hoch), nicht der Text. */}
-          <button
-            type="button"
-            onClick={() => setShowDatePicker(true)}
-            aria-label={t('calendar.pickDateFor', { date: dateLabel })}
-            aria-haspopup="dialog"
-            className={`min-w-0 min-h-[44px] px-1 text-sm font-bold whitespace-nowrap rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${showsToday ? "text-accent" : "text-fg"}`}
-          >
-            {dateLabel}
-          </button>
-          <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(1)} aria-label={t('common.next')}>
-            <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
-          </button>
-        </div>
+        {/* Die Trefferfläche ist der Knopf (44 px hoch), nicht der Text. */}
+        <button
+          type="button"
+          data-bar-date=""
+          onClick={() => setShowDatePicker(true)}
+          aria-label={t('calendar.pickDateFor', { date: dateLabel })}
+          aria-haspopup="dialog"
+          className={`${BAR_DATE_CLS} shrink-0 ${showsToday ? "text-accent" : "text-fg"}`}
+        >
+          {dateLabel}
+        </button>
+        {/* Abdruck der Wochen-Spanne — nur zum Messen, nie zu sehen (useWeekSpanFits). */}
+        <span data-bar-probe="" aria-hidden="true" className={`${BAR_DATE_CLS} absolute invisible pointer-events-none`}>
+          {weekSpan}
+        </span>
       </div>
 
       {/* Datum wählen (3240ac) — derselbe Auswähler wie in jedem Datumsfeld
@@ -3456,7 +3441,7 @@ export default function CalendarScreen({
       <DatePickerSheet
         open={showDatePicker}
         onClose={() => setShowDatePicker(false)}
-        value={view === "alltag" ? alltagDay : toDateStr(view === "days" ? (daysAnchor ?? new Date()) : selectedDate)}
+        value={view === "day" ? dayViewDate : toDateStr(view === "week" ? (weekAnchor ?? new Date()) : selectedDate)}
         onPick={jumpToDate}
         ariaLabel={t('calendar.pickDateTitle')}
       />
@@ -3481,11 +3466,12 @@ export default function CalendarScreen({
       )}
 
       {/* Content — die Fläche ist zugleich die Wisch-Fläche (5.68): waagerecht
-          streichen blättert in der Zeit, genau einen Schritt wie die Pfeile im
-          Kopf, und über dieselbe `navigate()`. Die Pfeile bleiben; die Geste ist
-          eine Abkürzung, nie der einzige Weg (R5). Senkrechtes Scrollen bleibt
+          streichen blättert in der Zeit, genau einen Schritt (`navigate()`).
+          Die Pfeile sind seit 4111 aus der Leiste; der Weg ohne Geste (R5) ist
+          das Datum in der Leiste — es öffnet die Datumswahl, dort steht jeder
+          Tag und jeder Monat einen Tipp weit. Senkrechtes Scrollen bleibt
           unangetastet — der Baustein setzt kein `touch-action`. */}
-      {view === "alltag" ? (
+      {view === "day" ? (
         <SwipeArea className="flex-1 min-h-0 flex flex-col" onSwipe={navigate} isBlocked={() => swipeBlockedByDialogRef.current || dayDialogOpenRef.current}>
         <DayView
           onDialogOpenChange={handleDayDialogOpenChange}
@@ -3495,7 +3481,7 @@ export default function CalendarScreen({
           onOpenSettings={onOpenSettings}
           onOpenHelp={onOpenHelp}
           onOpenEvent={openDetail}
-          day={alltagDay}
+          day={dayViewDate}
           miniChatDeepLink={miniChatDeepLink}
           onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
           onOpenContainerChat={onOpenContainerChat}
@@ -3510,11 +3496,11 @@ export default function CalendarScreen({
           onOpenTaskConsumed={() => setPendingOpenTaskId(null)}
           openListId={pendingOpenListId}
           onOpenListConsumed={() => setPendingOpenListId(null)}
-          onOpenDaySettings={() => setSettingsOpen({ section: "dayLayout" })}
+          onOpenDaySettings={() => setSettingsOpen({ section: "dayView" })}
           layerEvents={dayLayerEvents}
         />
         </SwipeArea>
-      ) : view === "days" ? (
+      ) : view === "week" ? (
         // 648: px-2 gibt links wie rechts denselben schmalen Rand; das Tage-Raster füllt
         // die Fensterbreite symmetrisch. Die Stunden-Labels liegen als Overlay über der
         // linken Kante (kein reservierter Gutter-Platz), darum sitzen die Spalten links
@@ -3532,8 +3518,8 @@ export default function CalendarScreen({
             onDragEnd={handleEventDragEnd}
             onDragCancel={() => { eventDragActiveRef.current = false; setDragOverDate(null); setDragHoverSlot(null); }}
           >
-            <DaysView
-              anchor={daysAnchor}
+            <WeekView
+              anchor={weekAnchor}
               config={daysConfig}
               todayStr={todayStr}
               eventsMap={eventsMap}
@@ -3567,7 +3553,7 @@ export default function CalendarScreen({
             todayStr={todayStr}
             eventsMap={eventsMap}
             birthdaysMap={birthdaysMap}
-            onSelectDate={(d) => switchToDayView(d)}
+            onSelectDate={(d) => openOneDayInWeek(d)}
             onSelectBirthday={openBirthday}
           />
         </SwipeArea>
@@ -3618,7 +3604,7 @@ export default function CalendarScreen({
           label: pickerLabel(c.deviceId, c.displayName),
         }));
         const today = toDateStr(new Date());
-        const defaultDue = alltagDay && alltagDay !== today ? alltagDay : undefined;
+        const defaultDue = dayViewDate && dayViewDate !== today ? dayViewDate : undefined;
         return (
           <TaskEditorModal
             initial={null}
@@ -4162,7 +4148,7 @@ function DroppableDayColumn({
   );
 }
 
-function DaysView({
+function WeekView({
   anchor, config, todayStr, eventsMap, birthdaysMap, onSelectEvent, onSelectBirthday, onClickFreeSlot, timeBlocks, dragOverDate, dragHoverSlot,
 }: {
   anchor: Date | null;

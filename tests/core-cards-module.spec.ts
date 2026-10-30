@@ -380,13 +380,13 @@ test('C5 while the cards module is missing, Alltag shows only its loading state'
   await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
   await page.waitForTimeout(1_500);
   await expect(page.getByText('Kartenprobe')).toHaveCount(0);
-  await expect(page.getByRole('tab', { name: 'Alltag', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toHaveCount(0);
   await expect(tile).toBeHidden();
   // The module comes: Alltag stands with today's appointment.
   refuse = false;
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(() => ready(page), { timeout: 30_000 }).toBe(true);
-  await expect(page.getByRole('tab', { name: 'Alltag', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
+  await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
   await expect(page.getByText('Kartenprobe', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
 });
 

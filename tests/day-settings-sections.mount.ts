@@ -8,7 +8,7 @@
  */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { BirthdaysSection, DayLayoutSection, DaysViewSection, WeekPlanSection } from '@/app/components/settings/DaySettingsSections';
+import { BirthdaysSection, DayLayoutSection, WeekViewSection, WeekPlanSection } from '@/app/components/settings/DaySettingsSections';
 import { loadDayLayout } from '@/app/lib/day-layout';
 import { loadDaysConfig } from '@/app/lib/days-config';
 import { persistTimeBlockList } from '@/app/lib/time-blocks-store';
@@ -37,7 +37,7 @@ export async function mountDaySettings(withBlock: boolean): Promise<void> {
   const part = (id: string, el: React.ReactElement) => React.createElement('section', { id, 'aria-label': id }, el);
   createRoot(host).render(React.createElement(React.Fragment, null,
     part('layout', React.createElement(DayLayoutSection)),
-    part('days', React.createElement(DaysViewSection)),
+    part('days', React.createElement(WeekViewSection)),
     part('birthdays', React.createElement(BirthdaysSection)),
     part('weekplan', React.createElement(WeekPlanSection)),
   ));

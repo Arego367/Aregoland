@@ -32,7 +32,7 @@ async function call<T = unknown>(page: Page, name: string): Promise<T> {
 async function mount(page: Page): Promise<void> {
   await page.goto('/');
   await call(page, 'mountCalendar');
-  await page.getByText('Tage', { exact: true }).first().click();
+  await page.getByRole('tab', { name: 'Woche', exact: true }).click();
 }
 
 

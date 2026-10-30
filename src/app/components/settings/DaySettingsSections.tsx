@@ -1,9 +1,9 @@
 /**
  * Settings → Alltag: the four sections the Alltag rebuild brought (3240, 3300e).
  *
- *  - „Alltag-Ansicht" — every card of the Alltag view: Aus · Zu · Offen, and
+ *  - „Tagesansicht" — every card of the Alltag view: Aus · Zu · Offen, and
  *    its place in the order (drag at the grip).
- *  - „Tage-Ansicht"   — how many days side by side, which weekdays, which
+ *  - „Wochenansicht"   — how many days side by side, which weekdays, which
  *    hours, and the time blocks (moved here from the profile menu).
  *  - „Geburtstage"    — show them at all, the reminders that hold for every
  *    birthday, and the birthdays entered by hand (only name and date).
@@ -140,7 +140,7 @@ function useHasChildren(): { has: boolean; name: string | null } {
   return { has: children.length > 0, name: children.length === 1 ? children[0].displayName : null };
 }
 
-// ── Alltag-Ansicht ───────────────────────────────────────────────────────────
+// ── Tagesansicht ───────────────────────────────────────────────────────────
 
 const CARD_ICON: Record<DayCardKey, { icon: typeof CalendarDays; tone: string }> = {
   events: { icon: CalendarDays, tone: "text-icon-violet" },
@@ -263,7 +263,7 @@ export function useTaskFormSummary(): string {
 
 /**
  * Which cards the page „Neue Aufgabe" shows and in which order (3694). Built
- * like „Alltag-Ansicht": a grip, the card's glyph and name, a switch. Only
+ * like „Tagesansicht": a grip, the card's glyph and name, a switch. Only
  * creating follows it — editing a task always shows every card.
  */
 export function TaskFormSection() {
@@ -312,9 +312,9 @@ function TaskFormCardRow({ cardKey, shown }: { cardKey: TaskFormCardKey; shown: 
   );
 }
 
-// ── Tage-Ansicht ─────────────────────────────────────────────────────────────
+// ── Wochenansicht ─────────────────────────────────────────────────────────────
 
-export function useDaysViewSummary(): string {
+export function useWeekViewSummary(): string {
   const { t } = useTranslation();
   const cfg = useDaysConfig();
   const blocks = useTimeBlocks();
@@ -326,7 +326,7 @@ export function useDaysViewSummary(): string {
   ].join(" · ");
 }
 
-export function DaysViewSection() {
+export function WeekViewSection() {
   const { t } = useTranslation();
   const cfg = useDaysConfig();
   const blocks = useTimeBlocks();
@@ -339,7 +339,7 @@ export function DaysViewSection() {
 
   return (
     <div className="p-3 space-y-4">
-      <p className="text-xs text-fg-muted leading-relaxed">{t("daySettings.daysDesc")}</p>
+      <p className="text-xs text-fg-muted leading-relaxed">{t("daySettings.weekDesc")}</p>
 
       <div>
         <p className="text-xs font-semibold text-fg-muted mb-1.5">{t("daySettings.daysCount")}</p>

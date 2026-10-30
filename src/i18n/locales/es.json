@@ -1838,7 +1838,8 @@
     "title": "Día",
     "today": "Hoy",
     "month": "Mes",
-    "alltag": "Día",
+    "viewDay": "Día",
+    "viewWeek": "Semana",
     "proposal": {
       "suggest": "Proponer",
       "title": "Proponer una cita",

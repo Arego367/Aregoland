@@ -1835,7 +1835,8 @@
     "title": "Dan",
     "today": "Danas",
     "month": "Mjesec",
-    "alltag": "Dan",
+    "viewDay": "Dan",
+    "viewWeek": "Tjedan",
     "proposal": {
       "suggest": "Predloži",
       "title": "Predloži termin",

@@ -9,7 +9,7 @@
  *
  * „Sachen standardmäßig zu/auf" gibt es nicht mehr (3300e): ob eine Karte beim
  * Öffnen auf- oder zugeklappt ist, steht jetzt pro Karte in Einstellungen →
- * Alltag → Alltag-Ansicht (`day-layout.ts`). Der alte Schlüssel wird nur noch
+ * Alltag → Tagesansicht (`day-layout.ts`). Der alte Schlüssel wird nur noch
  * einmal gelesen, als Anfangs-Stand dieser Karten.
  *
  * Persistiert pro Gerät in localStorage. Änderungen feuern

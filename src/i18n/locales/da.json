@@ -1835,7 +1835,8 @@
     "title": "Dag",
     "today": "I dag",
     "month": "Måned",
-    "alltag": "Dag",
+    "viewDay": "Dag",
+    "viewWeek": "Uge",
     "proposal": {
       "suggest": "Foreslå",
       "title": "Foreslå aftale",

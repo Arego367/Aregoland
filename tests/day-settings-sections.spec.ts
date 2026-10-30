@@ -4,9 +4,9 @@ import { test, expect, type Page } from '@playwright/test';
  * Settings → Alltag (DaySettingsSections.tsx, 3300b/3300e; 3372f test gap).
  *
  * Measured on the real sections, read back through the real stores:
- *   S1 Alltag-Ansicht: a card set to „Aus“ is stored off; all off warns; the
+ *   S1 Tagesansicht: a card set to „Aus“ is stored off; all off warns; the
  *      children's card is not shown without a linked child
- *   S2 Tage-Ansicht: the column count is stored; a later start pushes the end
+ *   S2 Wochenansicht: the column count is stored; a later start pushes the end
  *      past it; „Ganzer Tag“ appears off 0–24 and resets; a stored time block
  *      is listed with its days and hours
  *   S3 Geburtstage: a reminder rule is added and removed; an own birthday with

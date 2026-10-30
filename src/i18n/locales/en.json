@@ -1969,7 +1969,8 @@
     "title": "Day",
     "today": "Today",
     "month": "Month",
-    "alltag": "Day",
+    "viewDay": "Day",
+    "viewWeek": "Week",
     "proposal": {
       "suggest": "Suggest",
       "title": "Suggest an event",

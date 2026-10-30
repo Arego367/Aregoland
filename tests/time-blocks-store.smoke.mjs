@@ -1,5 +1,5 @@
 // 3372f — the time blocks store (time-blocks-store.ts, moved out of
-// CalendarScreen at 3300e so Settings → Alltag → Tage-Ansicht and the Alltag
+// CalendarScreen at 3300e so Settings → Alltag → Wochenansicht and the Alltag
 // screen store through ONE path).
 //
 //   T1 load migrates the old format (one weekday + type → days, name,

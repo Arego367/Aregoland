@@ -1,6 +1,6 @@
 /**
  * How the „Tage" view looks (5.2): how many days side by side, which weekdays,
- * which hours. Set in Settings → Alltag → Tage-Ansicht (3300e) — the view
+ * which hours. Set in Settings → Alltag → Wochenansicht (3300e) — the view
  * itself no longer carries a settings panel — and read by the view and the
  * home screen widget.
  *

@@ -2,7 +2,7 @@
  * Time block editor (5.10) — the sheet that lists, adds, edits, reorders and
  * deletes time blocks, with buffers, holidays, „Nicht stören" and the block
  * types. Moved out of `CalendarScreen` (3300e): it opens from Settings →
- * Alltag → Tage-Ansicht as well as from the task editor („+ Zeitblock").
+ * Alltag → Wochenansicht as well as from the task editor („+ Zeitblock").
  */
 import { useState, useMemo, useEffect, useCallback } from "react";
 import SelectField from "./SelectField";
@@ -1194,7 +1194,7 @@ export function TimeBlockEditor({
   blocks: TimeBlock[];
   onSave: (blocks: TimeBlock[]) => void;
   onClose: () => void;
-  /** Open straight into „Zeitblock hinzufügen" (Settings → Alltag → Tage-Ansicht). */
+  /** Open straight into „Zeitblock hinzufügen" (Settings → Alltag → Wochenansicht). */
   startAdding?: boolean;
   /** `stacked`, wenn der Editor aus einem anderen Dialog heraus aufgeht (5.39). */
   layer?: Layer;

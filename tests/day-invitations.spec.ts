@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 /**
- * Eine angenommene Einladung steht auch in der Alltag-Ansicht des Tages (3192f).
+ * Eine angenommene Einladung steht auch in der Tagesansicht des Tages (3192f).
  *
  * Warum es diesen Test gibt: „Monat" und „Tage" zeigten „📩 Prüf-Antwort",
  * die Karte „Termine" im Alltag desselben Tages aber „Keine Termine an diesem

@@ -90,7 +90,7 @@ test('Verwalter ohne gemeinsames Haus: der Reiter sagt es, statt fremde Häuser 
 });
 
 async function openDays(page: Page): Promise<void> {
-  await page.getByText('Tage', { exact: true }).first().click();
+  await page.getByRole('tab', { name: 'Woche', exact: true }).click();
 }
 
 test('Kind: Verfassung der Messung — beide eigenen Häuser stehen wieder im Kalender', async ({ page }) => {

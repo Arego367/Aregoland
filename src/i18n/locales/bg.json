@@ -1835,7 +1835,8 @@
     "title": "Ден",
     "today": "Днес",
     "month": "Месец",
-    "alltag": "Ден",
+    "viewDay": "Ден",
+    "viewWeek": "Седмица",
     "proposal": {
       "suggest": "Предлагане",
       "title": "Предлагане на среща",

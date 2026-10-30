@@ -23,7 +23,7 @@ async function mount(page: Page): Promise<void> {
     }
     await m.mountCalendarWithInvitations();
   });
-  await page.getByText('Tage', { exact: true }).first().click();
+  await page.getByRole('tab', { name: 'Woche', exact: true }).click();
 }
 
 const host = (page: Page) => page.locator('#invitation-unfold-host');

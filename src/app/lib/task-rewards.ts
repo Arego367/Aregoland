@@ -365,7 +365,7 @@ export function settleRewardLedger(
 
 /**
  * Den festgeschriebenen Stand dieses Kontos nachziehen (schreibt + synct nur
- * bei Änderung). Aufruf aus der Alltag-Ansicht, wenn sich Aufgaben oder der
+ * bei Änderung). Aufruf aus der Tagesansicht, wenn sich Aufgaben oder der
  * Tag ändern; bei ausgeschalteter Belohnung passiert nichts.
  */
 export function settleRewardWeeks(activityByDay: Record<string, number>, today: string): void {

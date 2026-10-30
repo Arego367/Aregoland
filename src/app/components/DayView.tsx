@@ -1,5 +1,5 @@
 /**
- * DayView — Inhalts-Komponente für die Tage-Ansicht im Alltag-Modul.
+ * DayView — Inhalts-Komponente für die Wochenansicht im Alltag-Modul.
  *
  * Drei Sektionen pro ausgewähltem Tag:
  *   1. Termine + Geburtstage  — Events aus aregoland_calendar_events
@@ -284,7 +284,7 @@ function getBirthdaysForDay(birthdays: CalendarBirthday[], day: string): Calenda
 
 /**
  * Open or closed, per card (3300e): the starting state comes from Settings →
- * Alltag → Alltag-Ansicht („Zu"/„Offen"). A tap on the card changes it for
+ * Alltag → Tagesansicht („Zu"/„Offen"). A tap on the card changes it for
  * this view only; until the person taps, a changed setting is followed.
  * Returns `[open, toggle, setOpen]`.
  */
@@ -398,7 +398,7 @@ interface DayViewProps {
   onOpenSettings?: () => void;
   onOpenHelp?: () => void;
   onDialogOpenChange?: (open: boolean) => void;
-  /** Settings → Alltag → Alltag-Ansicht — the way back when every card is off (3300e). */
+  /** Settings → Alltag → Tagesansicht — the way back when every card is off (3300e). */
   onOpenDaySettings?: () => void;
   /**
    * 3382as: the shown house layers, built by the
@@ -1640,7 +1640,7 @@ export default function DayView({
             beim Zuklappen mit deren Inhalt verschwindet (Support #67). Der Stift
             bleibt reserviert fürs Bearbeiten (Forgejo #53). */}
         {/* Die Karten in der Reihenfolge und im Zustand aus Einstellungen →
-            Alltag → Alltag-Ansicht (3300e): „Aus" fehlt, „Zu"/„Offen" ist der
+            Alltag → Tagesansicht (3300e): „Aus" fehlt, „Zu"/„Offen" ist der
             Anfangs-Zustand. */}
         {(() => {
           const cards: Record<DayCardKey, React.ReactNode> = {
@@ -1906,7 +1906,7 @@ function EventsSection({
   onCreateEvent,
   defaultOpen,
 }: {
-  /** Settings → Alltag → Alltag-Ansicht: „Offen" or „Zu" (3300e). */
+  /** Settings → Alltag → Tagesansicht: „Offen" or „Zu" (3300e). */
   defaultOpen: boolean;
   /** Der angezeigte Tag (YYYY-MM-DD) — für das Alter am Geburtstag. */
   day: string;
@@ -2296,7 +2296,7 @@ function FromSpacesSection({
   onStatusChange,
   defaultOpen,
 }: {
-  /** Settings → Alltag → Alltag-Ansicht (3300e). */
+  /** Settings → Alltag → Tagesansicht (3300e). */
   defaultOpen: boolean;
   items: AggregatedRoomTask[];
   myDeviceId: string;
@@ -2476,7 +2476,7 @@ function ChildFromSpacesSection({
 }: {
   bundle: ChildRoomTasksBundle;
   onOpenSpaceTasks?: (spaceId: string) => void;
-  /** Settings → Alltag → Alltag-Ansicht (3300e). */
+  /** Settings → Alltag → Tagesansicht (3300e). */
   defaultOpen: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -2665,7 +2665,7 @@ function daysUntilWeekend(iso: string): number {
  * Items in einem ausgegrauten Abschnitt.
  *
  *  Default-Zustand kommt aus `defaultOpen` (Einstellungen → Alltag →
- *  Alltag-Ansicht, `day-layout.ts`). Der Toggle wechselt nur den Container
+ *  Tagesansicht, `day-layout.ts`). Der Toggle wechselt nur den Container
  *  lokal — andere Container und die Einstellung bleiben unberührt.
  */
 function ContainerBubble({
@@ -2712,7 +2712,7 @@ function ContainerBubble({
   onReopenItem,
   onCancelItem,
 }: {
-  /** Settings → Alltag → Alltag-Ansicht: „Offen" or „Zu" (3300e). Nested lists follow their section. */
+  /** Settings → Alltag → Tagesansicht: „Offen" or „Zu" (3300e). Nested lists follow their section. */
   defaultOpen?: boolean;
   /**
    * The task cards (3300c): every task a card with „Erledigt · Verschieben ·

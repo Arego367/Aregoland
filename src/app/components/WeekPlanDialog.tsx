@@ -2,7 +2,7 @@
  * Wochenplan-Hilfe (5.63) — der kurze geführte Moment + der Impuls in der Kachel.
  *
  * Kein eigener Bereich, kein Planungs-Werkzeug: ein Impuls-Banner (`WeekPlanImpulse`)
- * oben in der Alltag-Ansicht lädt einmal die Woche ein, Essen und Aufgaben locker
+ * oben in der Tagesansicht lädt einmal die Woche ein, Essen und Aufgaben locker
  * auf die sieben Tage zu legen. Der Dialog (`WeekPlanDialog`) fragt in drei
  * Schritten statt zu zeigen — Gerüst (Zeitblöcke) · Aufgaben (von unten); das
  * Essen plant der Wochenplan in Kochen (0.1.106), der Gerüst-Schritt weist dorthin.
@@ -48,7 +48,7 @@ import { DAY_LAYOUT_EVENT, loadDayLayout, updateDayLayout } from "@/app/lib/day-
 // ── Impuls-Banner in der Alltag-Kachel ───────────────────────────────────────
 
 /**
- * Der Wochen-Impuls: eine getönte Status-Karte oben in der Alltag-Ansicht. „Los
+ * Der Wochen-Impuls: eine getönte Status-Karte oben in der Tagesansicht. „Los
  * geht's" öffnet den Dialog, „Später" legt ihn bis nächste Woche weg — beide
  * merken die Woche als behandelt (das erledigt der Aufrufer, DayView).
  */

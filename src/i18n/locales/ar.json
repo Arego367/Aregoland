@@ -1838,7 +1838,8 @@
     "title": "يوم",
     "today": "اليوم",
     "month": "شهر",
-    "alltag": "يوم",
+    "viewDay": "يوم",
+    "viewWeek": "أسبوع",
     "proposal": {
       "suggest": "اقتراح",
       "title": "اقتراح موعد",

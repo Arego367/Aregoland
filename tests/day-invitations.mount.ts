@@ -1,7 +1,7 @@
 /**
  * Test-Helfer für `day-invitations.spec.ts` (3192f). Legt eine angenommene
  * empfangene Einladung für heute in den Speicher und mountet die ECHTE
- * Alltag-Ansicht (`DayView`) für diesen Tag.
+ * Tagesansicht (`DayView`) für diesen Tag.
  */
 import React from 'react';
 import { createRoot } from 'react-dom/client';

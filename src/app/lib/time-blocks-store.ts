@@ -1,7 +1,7 @@
 /**
  * Time blocks (5.10) — load, migrate and the ONE way to store them.
  *
- * Moved out of `CalendarScreen` (3300e): Settings → Alltag → Tage-Ansicht
+ * Moved out of `CalendarScreen` (3300e): Settings → Alltag → Wochenansicht
  * lists and edits the time blocks as well, and it stands open without the
  * Alltag screen behind it. Two copies of „store, stamp, send, re-plan the
  * reminders" would drift apart, so both call {@link persistTimeBlockList}.
@@ -57,7 +57,7 @@ function saveTimeBlocks(blocks: TimeBlock[]) {
   const indexed = blocks.map((b, i) => ({ ...b, priority: i }));
   writeLocal(TIME_BLOCKS_KEY, JSON.stringify(indexed));
   // Gleicher Event-Name wie der Sync-Empfangspfad (calendar-sync.ts), damit die
-  // offene Alltag-Ansicht Block-Pillen/Picker live nachzieht (5.58). Der
+  // offene Tagesansicht Block-Pillen/Picker live nachzieht (5.58). Der
   // CalendarScreen hört auch darauf, lädt aber nur neu und schreibt nicht —
   // keine Schleife.
   window.dispatchEvent(new Event(TIME_BLOCKS_CHANGED_EVENT));

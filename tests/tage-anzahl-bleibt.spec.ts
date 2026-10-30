@@ -30,7 +30,7 @@ test('Tage: a day tapped in Monat leaves the own count standing', async ({ page 
   await page.evaluate(({ key, cfg }) => localStorage.setItem(key, JSON.stringify(cfg)), { key: KEY, cfg: OWN });
   await mount(page);
 
-  await page.getByRole('tab', { name: 'Tage', exact: true }).click();
+  await page.getByRole('tab', { name: 'Woche', exact: true }).click();
   await expect(page.locator('[data-day-col]')).toHaveCount(4);
 
   // Monat → one day: that day alone, but nothing written.
@@ -43,14 +43,14 @@ test('Tage: a day tapped in Monat leaves the own count standing', async ({ page 
 
   // The view picker brings the own count back.
   await page.getByRole('tab', { name: 'Monat', exact: true }).click();
-  await page.getByRole('tab', { name: 'Tage', exact: true }).click();
+  await page.getByRole('tab', { name: 'Woche', exact: true }).click();
   await expect(page.locator('[data-day-col]')).toHaveCount(4);
 
   // And so does the next start of the calendar.
   await page.getByRole('tab', { name: 'Monat', exact: true }).click();
   await page.getByRole('button', { name: tag, exact: true }).click();
   await mount(page);
-  await page.getByRole('tab', { name: 'Tage', exact: true }).click();
+  await page.getByRole('tab', { name: 'Woche', exact: true }).click();
   await expect(page.locator('[data-day-col]')).toHaveCount(4);
   expect(await storedCount(page)).toBe(4);
 });
