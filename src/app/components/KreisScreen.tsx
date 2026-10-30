@@ -1284,8 +1284,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     video?: string,
     keepSmall?: boolean,
     extra?: Parameters<ComponentProps<typeof MomentComposeSheet>["onShare"]>[4],
+    /** 4115t: the people chosen in „Moment zuweisen“; without it, all members. */
+    assigned?: string[],
   ): Promise<string | null> => {
-    const persons = groupMemberPersonsById[group.id] ?? [];
+    const everyone = groupMemberPersonsById[group.id] ?? [];
+    const persons = assigned ? everyone.filter((m) => assigned.includes(m.id)) : everyone;
     // Die Personen-Liste ist die ANZEIGE (mein Spitzname vorn); was an
     // alle reist, nimmt die Sende-Fassung (0.1.60).
     const recipients = persons.map((m) => ({ deviceId: m.id, name: resolveKnownShareableName(m.id) ?? NO_NAME }));
@@ -1330,7 +1333,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     if (extra && (extra.takenAt || extra.place || extra.album || extra.tags?.length)) {
       setNewMomentLabels(result.done.id, { takenAt: extra.takenAt, place: extra.place, album: extra.album, tags: extra.tags });
     }
-    const targets = new Set(groupRecipientDevicesById[group.id] ?? []);
+    // The group's proven devices, narrowed to the chosen people's (4115t) —
+    // `recipients` above says the same, so reactions and comments follow it.
+    const chosen = assigned ? new Set(persons.flatMap((m) => recipientDevicesOf(m.id))) : null;
+    const targets = new Set(Array.from(groupRecipientDevicesById[group.id] ?? new Set<string>()).filter((d) => !chosen || chosen.has(d)));
     targets.delete(author);
     window.dispatchEvent(
       new CustomEvent("aregoland-send-moment", {
@@ -1393,16 +1399,26 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // „Mitglied zuweisen" (609dv): beim Anlegen eines Termins/einer Aufgabe/Liste in
   // einer Gruppe wählt der Nutzer die Mitglieder (Default = alle, abwählbar). Die
   // Auswahl wird zu Geräte-Ids expandiert und als Eingeladene übergeben.
-  const [assignTarget, setAssignTarget] = useState<{ chat: PersistedChat; kind: "event" | "task" | "list" } | null>(null);
+  const [assignTarget, setAssignTarget] = useState<{ chat: PersistedChat; kind: AssignKind } | null>(null);
+  // 4115t: whom a moment of this group goes to — chosen in „Moment zuweisen“
+  // before the composer opens (Aras 4115m: everybody ticked by default).
+  const [momentAssigned, setMomentAssigned] = useState<string[] | null>(null);
   const confirmAssign = (memberIds: string[], includeSelf: boolean) => {
     if (!assignTarget) return;
     const devices = Array.from(new Set(memberIds.flatMap((id) => recipientDevicesOf(id))));
     // Die Gruppen-Kennung reist mit: aus ihr baut sich der Kreis nach dem
     // Anlegen wieder so auf, wie der Nutzer ihn verlassen hat.
     const groupId = assignTarget.chat.id;
+    if (assignTarget.kind === "moment") {
+      // The composer opens with the chosen people; they alone get the moment.
+      setMomentAssigned(memberIds);
+      setComposeGroup(assignTarget.chat);
+      setAssignTarget(null);
+      return;
+    }
     if (assignTarget.kind === "event") onCreateCircleEvent(devices, includeSelf, groupId);
     else if (assignTarget.kind === "task") onCreateCircleTask(devices, includeSelf, groupId);
-    else onCreateCircleList(devices, includeSelf, groupId);
+    else if (assignTarget.kind === "list") onCreateCircleList(devices, includeSelf, groupId);
     setAssignTarget(null);
   };
   const [composePinboard, setComposePinboard] = useState<PersistedChat | null>(null);
@@ -1954,7 +1970,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             olderOnly={gMoments.length === 0 && groupArchive?.groupId === chat.id && groupArchive.moments.length > 0}
             onOpenMoment={(m) => openMoment(m, false)}
             onOpenAll={() => setMomentsWindowOpen(true)}
-            canShare={contribute} onShare={() => setComposeGroup(chat)}
+            canShare={contribute} onShare={() => setAssignTarget({ chat, kind: "moment" })}
             onHide={() => hideArea("moments")} groupName={chat.name} />,
         );
       } else if (area === "pinboard") {
@@ -3030,11 +3046,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           circleId={composeGroup.id}
           circleLabel={composeGroup.name}
           members={groupMemberPersonsById[composeGroup.id] ?? []}
-          onClose={() => setComposeGroup(null)}
+          onClose={() => { setComposeGroup(null); setMomentAssigned(null); }}
           onShare={async (text, photo, video, keepSmall, extra) => {
-            const failed = await postMomentIn(composeGroup, text, photo, video, keepSmall, extra);
+            const failed = await postMomentIn(composeGroup, text, photo, video, keepSmall, extra, momentAssigned ?? undefined);
             if (failed) return failed;
             setComposeGroup(null);
+            setMomentAssigned(null);
             return null;
           }}
         />
@@ -4710,8 +4727,16 @@ function GroupCostSection({ groupId, myDeviceId, ownDeviceIds, canAdd, readOnly,
  * die Sache nur für die Gewählten — sie bleibt beim Ersteller sichtbar (er sieht
  * den Stand der Zuständigen), zählt aber nicht als seine.
  */
+/**
+ * What „… zuweisen“ assigns. Termin/Aufgabe/Liste invite the chosen ones;
+ * the group areas (4115t, Aras 4115m) go only to them. Only the first three
+ * know „Ich selbst“ — for a moment or an entry I post, I am its author anyway.
+ */
+type AssignKind = "event" | "task" | "list" | "moment" | "pinboard" | "poll" | "bring" | "food";
+const ASSIGN_KNOWS_SELF: ReadonlySet<AssignKind> = new Set(["event", "task", "list"]);
+
 function AssignMembersSheet({ target, members, onClose, onConfirm }: {
-  target: { chat: PersistedChat; kind: "event" | "task" | "list" } | null;
+  target: { chat: PersistedChat; kind: AssignKind } | null;
   members: AvatarPerson[];
   onClose: () => void;
   onConfirm: (memberIds: string[], includeSelf: boolean) => void;
@@ -4721,6 +4746,7 @@ function AssignMembersSheet({ target, members, onClose, onConfirm }: {
   const [includeSelf, setIncludeSelf] = useState(true);
   if (!target) return null;
   const kindLabel = t(`kreis.assignKind_${target.kind}`);
+  const knowsSelf = ASSIGN_KNOWS_SELF.has(target.kind);
   const toggle = (id: string) => setSelected((prev) => {
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -4733,8 +4759,9 @@ function AssignMembersSheet({ target, members, onClose, onConfirm }: {
     <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.assignTitle", { kind: kindLabel }) as string}>
       <div className="p-4 space-y-3">
         <DialogTitle className="text-base font-bold text-fg">{t("kreis.assignTitle", { kind: kindLabel })}</DialogTitle>
-        <p className="text-xs text-fg-muted">{t("kreis.assignHint")}</p>
+        <p className="text-xs text-fg-muted">{t(knowsSelf ? "kreis.assignHint" : "kreis.assignHintArea")}</p>
         <ul className="space-y-1">
+          {knowsSelf && (<>
           {/* Ich selbst (5.66) — eigene Zeile, angehakt, abwählbar. */}
           <li>
             <button
@@ -4748,6 +4775,7 @@ function AssignMembersSheet({ target, members, onClose, onConfirm }: {
               <span className="truncate">{t("kreis.assignSelf")}</span>
             </button>
           </li>
+          </>)}
           {members.map((m) => (
             <li key={m.id}>
               <button
@@ -4769,8 +4797,8 @@ function AssignMembersSheet({ target, members, onClose, onConfirm }: {
         {/* Ohne einen einzigen Zuständigen gibt es nichts anzulegen — meine
             eigene Zeile zählt dabei mit. */}
         <Button
-          onClick={() => onConfirm(Array.from(selected), includeSelf)}
-          disabled={selected.size === 0 && !includeSelf}
+          onClick={() => onConfirm(Array.from(selected), knowsSelf && includeSelf)}
+          disabled={selected.size === 0 && !(knowsSelf && includeSelf)}
           className="w-full"
         >
           {t("kreis.assignConfirm")}

@@ -1,0 +1,11 @@
+--- a/src/app/components/KreisScreen.tsx
++++ b/src/app/components/KreisScreen.tsx
+@@ -1288,7 +1288,7 @@
+     assigned?: string[],
+   ): Promise<string | null> => {
+     const everyone = groupMemberPersonsById[group.id] ?? [];
+-    const persons = assigned ? everyone.filter((m) => assigned.includes(m.id)) : everyone;
++    const persons = everyone;
+     // Die Personen-Liste ist die ANZEIGE (mein Spitzname vorn); was an
+     // alle reist, nimmt die Sende-Fassung (0.1.60).
+     const recipients = persons.map((m) => ({ deviceId: m.id, name: resolveKnownShareableName(m.id) ?? NO_NAME }));

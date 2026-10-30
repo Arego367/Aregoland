@@ -1092,7 +1092,13 @@
     "foodSentTitle": "Rezept: {{title}}",
     "foodSentBy": "Geschickt von {{name}}",
     "foodSentByMe": "Von dir geschickt",
-    "foodTakeShort": "Übernehmen"
+    "foodTakeShort": "Übernehmen",
+    "assignHintArea": "Wähle, wer das bekommt. Standard: alle Mitglieder.",
+    "assignKind_moment": "Moment",
+    "assignKind_pinboard": "Pinnwand-Eintrag",
+    "assignKind_poll": "Abstimmung",
+    "assignKind_bring": "„Wer bringt was“",
+    "assignKind_food": "Essen-Angebot"
   },
   "diary": {
     "title": "Tagebuch",

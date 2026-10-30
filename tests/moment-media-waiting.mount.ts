@@ -38,6 +38,8 @@ export async function mount(lage: 'size' | 'cellular' | 'small' | 'smallVideo' |
   localStorage.setItem('aregoland_group_meta', JSON.stringify({ [groupId]: { id: groupId, name: 'Kegelclub', createdAt: '2026-01-02T03:04:05.000Z' } }));
   localStorage.setItem('aregoland_group_members', JSON.stringify({ [groupId]: [
     { deviceId: BEN, displayName: 'Ben', role: 'owner' }, { deviceId: me, displayName: 'Ich', role: 'member' },
+    // 4115t: a third member, so „Moment zuweisen“ can leave somebody out.
+    { deviceId: 'CARA-HANDY', displayName: 'Cara', role: 'member' },
   ] }));
   localStorage.setItem('aregoland_device_sync_known_devices', JSON.stringify([]));
   localStorage.setItem('aregoland_chats', JSON.stringify([{

@@ -78,6 +78,8 @@ test('1490be: „Bleibt klein“ asks before, and only the small version is kept
   await oeffne(page, 'size', false);
   const host = page.locator('#tmp-1490af');
   await host.getByRole('button', { name: 'Moment teilen' }).click();
+  // 4115t: „Moment zuweisen“ comes first — everybody ticked, „Anlegen“.
+  await page.getByRole('dialog', { name: 'Moment zuweisen' }).getByRole('button', { name: 'Anlegen' }).click();
   // A real photo: the small version is made in this browser.
   const png = await page.evaluate(() => {
     const cv = document.createElement('canvas'); cv.width = 1600; cv.height = 1200;
@@ -119,6 +121,8 @@ test('1490bf: with the default from Einstellungen › Kreis, „Bleibt klein“ 
   await page.evaluate(() => localStorage.setItem('aregoland_moments_keep_small_default', '1'));
   const host = page.locator('#tmp-1490af');
   await host.getByRole('button', { name: 'Moment teilen' }).click();
+  // 4115t: „Moment zuweisen“ comes first — everybody ticked, „Anlegen“.
+  await page.getByRole('dialog', { name: 'Moment zuweisen' }).getByRole('button', { name: 'Anlegen' }).click();
   const png = await page.evaluate(() => {
     const cv = document.createElement('canvas'); cv.width = 400; cv.height = 300;
     const cx = cv.getContext('2d')!; cx.fillStyle = '#3a3'; cx.fillRect(0, 0, 400, 300);
@@ -174,6 +178,8 @@ test('1490bu: date and place from the photo, „Ort mitschicken“, album and ta
   await oeffne(page, 'size', false);
   const host = page.locator('#tmp-1490af');
   await host.getByRole('button', { name: 'Moment teilen' }).click();
+  // 4115t: „Moment zuweisen“ comes first — everybody ticked, „Anlegen“.
+  await page.getByRole('dialog', { name: 'Moment zuweisen' }).getByRole('button', { name: 'Anlegen' }).click();
   const jpg = Buffer.from(await page.evaluate(() => {
     const cv = document.createElement('canvas'); cv.width = 640; cv.height = 480;
     const cx = cv.getContext('2d')!; cx.fillStyle = '#c63'; cx.fillRect(0, 0, 640, 480);
@@ -246,6 +252,8 @@ test('1490bv: with „Meine mitgeben“ the share sheet offers the moment\'s tag
   await page.evaluate(() => localStorage.setItem('aregoland_moments_tags_give', '1'));
   const host = page.locator('#tmp-1490af');
   await host.getByRole('button', { name: 'Moment teilen' }).click();
+  // 4115t: „Moment zuweisen“ comes first — everybody ticked, „Anlegen“.
+  await page.getByRole('dialog', { name: 'Moment zuweisen' }).getByRole('button', { name: 'Anlegen' }).click();
   await page.getByRole('dialog').getByRole('textbox').first().fill('Kegelabend');
   await expect(page.getByRole('switch', { name: 'Stichwörter mitgeben' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Stichwort', exact: true }).click();
@@ -315,4 +323,24 @@ test('3892: a video that lies here keeps the play sign on its tile', async ({ pa
   const tile = page.getByRole('button', { name: 'Beitrag von Ben öffnen' });
   await expect(tile.locator('svg.lucide-play')).toHaveCount(1);
   await expect(tile.locator('svg.lucide-download')).toHaveCount(0);
+});
+
+test('4115t: „Moment zuweisen“ — only the ticked members get the moment', async ({ page }) => {
+  await oeffne(page, 'size', false);
+  const host = page.locator('#tmp-1490af');
+  await host.getByRole('button', { name: 'Moment teilen' }).click();
+  const assign = page.getByRole('dialog', { name: 'Moment zuweisen' });
+  // Everybody starts ticked; there is no „Ich selbst“ row for a moment.
+  await expect(assign.getByRole('checkbox', { name: 'Ben' })).toHaveAttribute('aria-checked', 'true');
+  await expect(assign.getByRole('checkbox', { name: 'Cara' })).toHaveAttribute('aria-checked', 'true');
+  await expect(assign.getByRole('checkbox', { name: 'Ich selbst' })).toHaveCount(0);
+  await assign.getByRole('checkbox', { name: 'Cara' }).click();
+  await assign.getByRole('button', { name: 'Anlegen' }).click();
+  await page.getByRole('dialog').getByRole('textbox').first().fill('Nur für Ben');
+  await page.getByRole('button', { name: 'Teilen', exact: true }).click();
+  await expect.poll(async () => page.evaluate(() => {
+    const feed = JSON.parse(localStorage.getItem('aregoland_moments') ?? '[]');
+    const mine = feed.find((m: { text: string }) => m.text === 'Nur für Ben');
+    return mine ? JSON.stringify((mine.recipients ?? []).map((r: { deviceId: string }) => r.deviceId)) : 'none';
+  })).toBe('["BEN-HANDY"]');
 });
