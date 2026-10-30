@@ -50,6 +50,7 @@ pub mod helper;
 pub mod ids;
 pub mod line;
 pub mod lists;
+pub mod server;
 pub mod look;
 pub mod store;
 pub mod sync;
@@ -140,6 +141,7 @@ impl ViewModel for House {
             "helper" => helper::query(cx, &op, &mut m)?,
             "sync" => sync::query(cx, &op, &mut m)?,
             "line" => line::query(cx, &op, &mut m)?,
+            "server" => server::query(cx, &op, &mut m)?,
             _ => return Err(unknown(&part, &op)),
         };
         m.done().map_err(bad)?;
@@ -155,6 +157,7 @@ impl ViewModel for House {
             "emojis" => emojis::act(cx, &op, &mut m)?,
             "helper" => helper::act(cx, &op, &mut m)?,
             "line" => line::act(cx, &op, &mut m)?,
+            "server" => server::act(cx, &op, &mut m)?,
             _ => return Err(unknown(&part, &op)),
         };
         m.done().map_err(bad)?;
