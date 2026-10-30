@@ -66,14 +66,7 @@
 
 import { isVerwalterConfirmedByServer } from "@/app/auth/identity";
 import { isMyGuardianDevice } from "@/app/lib/share-consent";
-import { verifyAnyIdentitySignature } from "@/app/auth/crypto";
-import {
-  guardianSettingSignedData,
-  guardianSettingFskField,
-  guardianSettingHeadSignedData,
-  GUARDIAN_SETTING_FORMAT,
-} from "@/app/lib/guardian-grant-signing";
-import { admitGuardianGrant, settingGrantSubject } from "@/app/lib/guardian-grant-ledger";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 /** Warum eine Einstellung übernommen bzw. verworfen wurde — für Prüfläufe und Diagnose. */
 export type GuardianSettingAdmissionReason =
@@ -141,62 +134,36 @@ export type GuardianKeyResolver = (
   fallbackJwk?: JsonWebKey | null,
 ) => Promise<JsonWebKey | null>;
 
+/**
+ * 3900g: the door's rules run in the core's account card (card 2, part
+ * `guardianAdmission`, start module): the fields, the format, the value
+ * signature and the frozen head on the core's verifier (software form and
+ * `WA1:`), the replay ledger (card 4's) written only after the signature held.
+ * Here stay the key's resolution (asynchronous, the caller's resolver) and the
+ * two facts other parts answer: one of my guardians, confirmed by the server.
+ */
 export async function admitGuardianSetting(
   input: GuardianSettingAdmissionInput,
   resolveGuardianKey: GuardianKeyResolver,
 ): Promise<GuardianSettingAdmission> {
-  const { childDeviceId, kategorie, guardianId, signature, timestamp } = input;
-  if (!childDeviceId || !kategorie || !guardianId || !signature || !timestamp) {
-    return { ok: false, reason: "no-signature" };
-  }
-  // Die Kennung muss in MEINEN Verwaltern stehen — einer Liste, die lokal liegt
-  // und nicht aus dem Rahmen kommt. 3329: oder ein Gerät, das nachweislich zum
-  // Konto eines verankerten Verwalters gehört (sein PC); die Unterschrift unten
-  // bindet die Kennung an ihren selbst-zertifizierenden Schlüssel.
-  if (!isMyGuardianDevice(guardianId)) return { ok: false, reason: "not-a-guardian" };
-  if (!isVerwalterConfirmedByServer()) return { ok: false, reason: "guardian-not-confirmed" };
-
-  // 1979f: which format? Missing is 1; anything that is not a whole number ≥ 1
-  // cannot be checked against anything.
-  const format = input.format === undefined || input.format === null ? 1 : input.format;
-  if (typeof format !== "number" || !Number.isInteger(format) || format < 1) {
-    return { ok: false, reason: "bad-format" };
-  }
-
+  const guardianId = String(input.guardianId ?? "");
+  const pkg: Record<string, unknown> = {
+    childDeviceId: String(input.childDeviceId ?? ""),
+    kategorie: String(input.kategorie ?? ""),
+    guardianId,
+    signature: String(input.signature ?? ""),
+    timestamp: String(input.timestamp ?? ""),
+    payloadEncrypted: String(input.payloadEncrypted ?? ""),
+    myGuardian: !!guardianId && isMyGuardianDevice(guardianId),
+    confirmed: isVerwalterConfirmedByServer(),
+  };
+  // `undefined` crosses as absent; every other value as the frame carried it.
+  if (input.fskLevel !== undefined) pkg.fskLevel = input.fskLevel;
+  if (input.format !== undefined) pkg.format = input.format;
+  if (input.headSignature !== undefined) pkg.headSignature = input.headSignature;
+  if (input.headDevices !== undefined) pkg.headDevices = input.headDevices;
+  const early = queryCard<GuardianSettingAdmission | null>(CoreCard.Account, { guardianAdmission: { q: "precheck", ...pkg } });
+  if (early) return early;
   const key = await resolveGuardianKey(guardianId, input.guardianKeyFallback);
-  if (!key) return { ok: false, reason: "no-key" };
-
-  if (format > GUARDIAN_SETTING_FORMAT) {
-    // Newer than this app: only the frozen head can be checked. It has to name
-    // THIS device, or it was carried here from another child's package.
-    const devices = Array.isArray(input.headDevices)
-      ? input.headDevices.filter((x): x is string => typeof x === "string")
-      : [];
-    const headSig = typeof input.headSignature === "string" ? input.headSignature : "";
-    if (!headSig || !devices.includes(childDeviceId)) return { ok: false, reason: "bad-signature" };
-    const kopfEcht = await verifyAnyIdentitySignature(
-      key, headSig, guardianSettingHeadSignedData(devices, format, kategorie, timestamp),
-    ).catch(() => false);
-    if (!kopfEcht) return { ok: false, reason: "bad-signature" };
-    // The same replay ledger: a newer setting of this category wins over an
-    // older one, whichever of them this app can read.
-    if (!admitGuardianGrant(settingGrantSubject(kategorie), timestamp)) {
-      return { ok: false, reason: "replay" };
-    }
-    return { ok: false, reason: "newer-format" };
-  }
-
-  const echt = await verifyAnyIdentitySignature(
-    key, signature, guardianSettingSignedData(
-      childDeviceId, kategorie, timestamp, guardianSettingFskField(input.fskLevel), input.payloadEncrypted,
-    ),
-  ).catch(() => false);
-  if (!echt) return { ok: false, reason: "bad-signature" };
-
-  // ERST JETZT den Merker fortschreiben: ein unsignierter Fake darf ihn nicht mit
-  // einem Riesen-Zeitstempel vergiften und echte Einstellungen aussperren.
-  if (!admitGuardianGrant(settingGrantSubject(kategorie), timestamp)) {
-    return { ok: false, reason: "replay" };
-  }
-  return { ok: true, reason: "ok" };
+  return actCard<GuardianSettingAdmission>(CoreCard.Account, { guardianAdmission: { op: "admit", ...pkg, key: key ?? null } });
 }

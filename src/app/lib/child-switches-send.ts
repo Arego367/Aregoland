@@ -19,6 +19,7 @@
 
 import { signData } from "@/app/auth/crypto";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 export interface ChildSwitchValues {
   /** „Spitzname selbst ändern" — das Kind darf seinen Spitznamen selbst setzen. */
@@ -41,11 +42,8 @@ export interface ChildSwitchValues {
  * sonst scheitert jede Anfrage mit `invalid_signature`.
  */
 export function childSwitchesSignedValues(values: ChildSwitchValues): string {
-  const flag = (v: boolean | undefined) => (v === undefined ? '-' : (v ? '1' : '0'));
-  const num = (v: number | undefined) => (v === undefined ? '-' : String(v));
-  return `nickname_self_edit=${flag(values.nickname_self_edit)}`
-    + `|calls_enabled=${flag(values.calls_enabled)}`
-    + `|max_call_participants=${num(values.max_call_participants)}`;
+  // 3900g: the string is the core's (card 2, part `guardianAdmission`).
+  return queryCard<string>(CoreCard.Account, { guardianAdmission: { q: "switchValues", values: { ...values } } });
 }
 
 /**

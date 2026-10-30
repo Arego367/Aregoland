@@ -23,6 +23,13 @@
  * Reines Blatt-Modul (keine App-Importe) → zyklusfrei nutzbar von allen dreien.
  */
 
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+/** 3900g: the guardian setting's strings are the core's (card 2, part `guardianAdmission`). */
+function admissionAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianAdmission: question });
+}
+
 /** Signierter String einer Kontakt-Freigabe (`child_contact_approved`). */
 export function contactApprovalSignedData(
   childId: string,
@@ -200,7 +207,11 @@ export function guardianSettingSignedData(
   fskLevel: string,
   payloadEncrypted: string,
 ): string {
-  return childId + "guardian_setting" + kategorie + "|" + timestamp + "|" + fskLevel + "|" + payloadEncrypted;
+  // 3900g: the string is the core's (card 2, part `guardianAdmission`).
+  return admissionAsk<string>({
+    q: "signedData", childId: String(childId), kategorie: String(kategorie), timestamp: String(timestamp),
+    fskLevel: String(fskLevel), payloadEncrypted: String(payloadEncrypted),
+  });
 }
 
 /**
@@ -263,7 +274,7 @@ export function guardianSettingHeadSignedData(
   kategorie: string,
   timestamp: string,
 ): string {
-  return "guardian_setting_head|" + format + "|" + kategorie + "|" + timestamp + "|" + [...childDeviceIds].sort().join(",");
+  return admissionAsk<string>({ q: "headData", devices: [...childDeviceIds].map(String), format, kategorie: String(kategorie), timestamp: String(timestamp) });
 }
 
 /**
@@ -273,7 +284,7 @@ export function guardianSettingHeadSignedData(
  * ob die Zahl aus JSON oder aus dem Aufruf kommt.
  */
 export function guardianSettingFskField(value: unknown): string {
-  return value === undefined || value === null ? "" : String(value);
+  return admissionAsk<string>({ q: "fskField", ...(value === undefined ? {} : { value }) });
 }
 
 /**

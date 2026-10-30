@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/guardian_admission.rs b/core/src/cards/account/guardian_admission.rs
+--- a/core/src/cards/account/guardian_admission.rs
++++ b/core/src/cards/account/guardian_admission.rs
+@@ -50,7 +50,7 @@
+ /// TS `guardianSettingFskField`: absent or `null` is empty, anything else its `String()`.
+ pub fn fsk_field(value: Option<&Value>) -> String {
+     match value {
+-        None | Some(Value::Null) => String::new(),
++        None => String::new(), // mutant 3900g: a null level signs as "null"
+         Some(v) => js_string(v),
+     }
+ }

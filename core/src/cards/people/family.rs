@@ -164,7 +164,7 @@ fn ledger(cx: &Context) -> Jv {
     Jv::Obj(out)
 }
 
-fn admit(cx: &Context, subject: &str, ts: &str) -> Result<bool, CoreError> {
+pub(crate) fn admit(cx: &Context, subject: &str, ts: &str) -> Result<bool, CoreError> {
     let Some(incoming) = js::date_ms(Some(&Jv::s(ts))).filter(|n| n.is_finite()) else { return Ok(false) };
     let mut book = ledger(cx);
     let stored = book.get(subject).cloned();

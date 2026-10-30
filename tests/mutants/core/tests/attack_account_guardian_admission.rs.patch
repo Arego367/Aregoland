@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/guardian_admission.rs b/core/src/cards/account/guardian_admission.rs
+--- a/core/src/cards/account/guardian_admission.rs
++++ b/core/src/cards/account/guardian_admission.rs
+@@ -204,7 +204,7 @@
+             Some(Value::String(s)) => s.as_str(),
+             _ => "",
+         };
+-        if head.is_empty() || !devices.contains(&p.child_device_id) {
++        if head.is_empty() { // mutant 3900g: a head need not name this device
+             return Ok(refused("bad-signature"));
+         }
+         if !verify(key, head, &head_signed_data(&devices, format, &p.kategorie, &p.timestamp)) {

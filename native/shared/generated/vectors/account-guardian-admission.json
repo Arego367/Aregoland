@@ -1,0 +1,1544 @@
+{
+  "about": "the one door a guardian setting passes on the child device, and the strings a guardian signs (card 2 guardian side part 1c, 3900g)",
+  "child": "99f9c68fb43d631a546da203",
+  "guardian": {
+    "id": "68ce60d4d183993a3f844209",
+    "key": {
+      "crv": "P-256",
+      "ext": true,
+      "key_ops": [
+        "verify"
+      ],
+      "kty": "EC",
+      "x": "QbxrtDZpy1tDZn2-ZgpCqD7HgXoDnpOB0iPtlJzBGr0",
+      "y": "Y4FvGHawHd6Thxb98HHfyq1-nSueeey-yLrCcyRotRk"
+    }
+  },
+  "steps": [
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "beTObFF4ovA7Qrp5pOsSTRbFqBKhRmMyqInTusStSlrCidGMXx1Mhsmb7m16jnTGmyUNtLz4Va/4n8+5gtzDTw==",
+        "timestamp": "2026-10-30T10:00:01.000Z"
+      },
+      "key": "guardian",
+      "label": "missing childDeviceId",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "no-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "beTObFF4ovA7Qrp5pOsSTRbFqBKhRmMyqInTusStSlrCidGMXx1Mhsmb7m16jnTGmyUNtLz4Va/4n8+5gtzDTw==",
+        "timestamp": "2026-10-30T10:00:01.000Z"
+      },
+      "key": "guardian",
+      "label": "missing kategorie",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "no-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": false
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "beTObFF4ovA7Qrp5pOsSTRbFqBKhRmMyqInTusStSlrCidGMXx1Mhsmb7m16jnTGmyUNtLz4Va/4n8+5gtzDTw==",
+        "timestamp": "2026-10-30T10:00:01.000Z"
+      },
+      "key": "guardian",
+      "label": "missing guardianId",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "no-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "",
+        "timestamp": "2026-10-30T10:00:01.000Z"
+      },
+      "key": "guardian",
+      "label": "missing signature",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "no-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "beTObFF4ovA7Qrp5pOsSTRbFqBKhRmMyqInTusStSlrCidGMXx1Mhsmb7m16jnTGmyUNtLz4Va/4n8+5gtzDTw==",
+        "timestamp": ""
+      },
+      "key": "guardian",
+      "label": "missing timestamp",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "no-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": false
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "75be214c2c542f596c2fa8e3",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "beTObFF4ovA7Qrp5pOsSTRbFqBKhRmMyqInTusStSlrCidGMXx1Mhsmb7m16jnTGmyUNtLz4Va/4n8+5gtzDTw==",
+        "timestamp": "2026-10-30T10:00:01.000Z"
+      },
+      "key": "guardian",
+      "label": "not my guardian",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "not-a-guardian"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": false,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "beTObFF4ovA7Qrp5pOsSTRbFqBKhRmMyqInTusStSlrCidGMXx1Mhsmb7m16jnTGmyUNtLz4Va/4n8+5gtzDTw==",
+        "timestamp": "2026-10-30T10:00:01.000Z"
+      },
+      "key": "guardian",
+      "label": "confirmation missing",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "guardian-not-confirmed"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": false,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "beTObFF4ovA7Qrp5pOsSTRbFqBKhRmMyqInTusStSlrCidGMXx1Mhsmb7m16jnTGmyUNtLz4Va/4n8+5gtzDTw==",
+        "timestamp": "2026-10-30T10:00:01.000Z"
+      },
+      "key": "guardian",
+      "label": "confirmation false",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "guardian-not-confirmed"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": false,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "beTObFF4ovA7Qrp5pOsSTRbFqBKhRmMyqInTusStSlrCidGMXx1Mhsmb7m16jnTGmyUNtLz4Va/4n8+5gtzDTw==",
+        "timestamp": "2026-10-30T10:00:01.000Z"
+      },
+      "key": "guardian",
+      "label": "confirmation as text",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "guardian-not-confirmed"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": "1",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "beTObFF4ovA7Qrp5pOsSTRbFqBKhRmMyqInTusStSlrCidGMXx1Mhsmb7m16jnTGmyUNtLz4Va/4n8+5gtzDTw==",
+        "timestamp": "2026-10-30T10:00:01.000Z"
+      },
+      "key": "guardian",
+      "label": "format \"1\"",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-format"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": 0,
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "beTObFF4ovA7Qrp5pOsSTRbFqBKhRmMyqInTusStSlrCidGMXx1Mhsmb7m16jnTGmyUNtLz4Va/4n8+5gtzDTw==",
+        "timestamp": "2026-10-30T10:00:01.000Z"
+      },
+      "key": "guardian",
+      "label": "format 0",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-format"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": 1.5,
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "beTObFF4ovA7Qrp5pOsSTRbFqBKhRmMyqInTusStSlrCidGMXx1Mhsmb7m16jnTGmyUNtLz4Va/4n8+5gtzDTw==",
+        "timestamp": "2026-10-30T10:00:01.000Z"
+      },
+      "key": "guardian",
+      "label": "format 1.5",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-format"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": -1,
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "beTObFF4ovA7Qrp5pOsSTRbFqBKhRmMyqInTusStSlrCidGMXx1Mhsmb7m16jnTGmyUNtLz4Va/4n8+5gtzDTw==",
+        "timestamp": "2026-10-30T10:00:01.000Z"
+      },
+      "key": "guardian",
+      "label": "format -1",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-format"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": true,
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "beTObFF4ovA7Qrp5pOsSTRbFqBKhRmMyqInTusStSlrCidGMXx1Mhsmb7m16jnTGmyUNtLz4Va/4n8+5gtzDTw==",
+        "timestamp": "2026-10-30T10:00:01.000Z"
+      },
+      "key": "guardian",
+      "label": "format true",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-format"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": [
+          1
+        ],
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "beTObFF4ovA7Qrp5pOsSTRbFqBKhRmMyqInTusStSlrCidGMXx1Mhsmb7m16jnTGmyUNtLz4Va/4n8+5gtzDTw==",
+        "timestamp": "2026-10-30T10:00:01.000Z"
+      },
+      "key": "guardian",
+      "label": "format [1]",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-format"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": {},
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354401000",
+        "signature": "beTObFF4ovA7Qrp5pOsSTRbFqBKhRmMyqInTusStSlrCidGMXx1Mhsmb7m16jnTGmyUNtLz4Va/4n8+5gtzDTw==",
+        "timestamp": "2026-10-30T10:00:01.000Z"
+      },
+      "key": "guardian",
+      "label": "format {}",
+      "ledger": null,
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-format"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": null,
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354402000",
+        "signature": "ao2NETzqVuGJ2zT2ayBygwBYUgT7B3YPvcwa5ASlSzOyMpHRfEwM8j8nL/cSjkFW7atJ4Xvlb4UNkCAHavdO+g==",
+        "timestamp": "2026-10-30T10:00:02.000Z"
+      },
+      "key": "guardian",
+      "label": "format null counts as 1",
+      "ledger": "{\"setting:world\":1793354402000}",
+      "op": "admit",
+      "ret": {
+        "ok": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": "__undefined__",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354403000",
+        "signature": "zjikggmo6PvVQkvKPd/9NQ6IOgLopnEyYDJljK/cLNO0CrhHkTs5BypOu8R/A2IFp3Bu8mRQX89xGref7x2Bbw==",
+        "timestamp": "2026-10-30T10:00:03.000Z"
+      },
+      "key": "guardian",
+      "label": "format undefined counts as 1",
+      "ledger": "{\"setting:world\":1793354403000}",
+      "op": "admit",
+      "ret": {
+        "ok": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": 1,
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354404000",
+        "signature": "f1ovcc2JxUnwr8gVndH1/BHHSN87RyjL4h0FwMbPfyT0JapTzir0GeHFM2VAxhj1teWH85I4Ccm9f3A+C0aT9A==",
+        "timestamp": "2026-10-30T10:00:04.000Z"
+      },
+      "key": "guardian",
+      "label": "format 1 counts as 1",
+      "ledger": "{\"setting:world\":1793354404000}",
+      "op": "admit",
+      "ret": {
+        "ok": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "error": null,
+      "key": "none",
+      "ledger": "{\"setting:world\":1793354404000}",
+      "op": "resolver",
+      "ret": null
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354405000",
+        "signature": "EuaOvgcyNkLAJL+p5OUd7sjMTRTgiB62ys+dvOEBlA+5xsDIxZJuCLKK/fW5yLQcoVTq2UpeM/OWGm1QYTiV9w==",
+        "timestamp": "2026-10-30T10:00:05.000Z"
+      },
+      "key": "none",
+      "label": "no key",
+      "ledger": "{\"setting:world\":1793354404000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "no-key"
+      }
+    },
+    {
+      "error": null,
+      "key": "stranger",
+      "ledger": "{\"setting:world\":1793354404000}",
+      "op": "resolver",
+      "ret": null
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354406000",
+        "signature": "vmLTFBLgVfQrhKWE+usHLlkSVC9xc8imHg/s28pkVNUQTIuLeabtK5c9gt4IDUXPBaiH6oavDljdm29BUvWZCw==",
+        "timestamp": "2026-10-30T10:00:06.000Z"
+      },
+      "key": "stranger",
+      "label": "a stranger signed",
+      "ledger": "{\"setting:world\":1793354406000}",
+      "op": "admit",
+      "ret": {
+        "ok": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354407000",
+        "signature": "DEL9KE0y9MSZTfCerO7cWRipAqlL4uP0YPx7NrcSY44iQPdYnLXKMwIRqcceu3UTHA5N2EnsLc+RraINcFCg/g==",
+        "timestamp": "2026-10-30T10:00:07.000Z"
+      },
+      "key": "stranger",
+      "label": "my guardian signed, the stranger's key resolved",
+      "ledger": "{\"setting:world\":1793354406000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-signature"
+      }
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354406000}",
+      "op": "resolver",
+      "ret": null
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354408000",
+        "signature": "fX8oj4a+v5ORjBd9GvxD1Ht1KTBcw+7c2IkJ35DrCxhQaYbFQ+tyDxWcUmFNrU74Pi7HOQ3rB6HlUF4/Tvzcaw==",
+        "timestamp": "2026-10-30T10:00:08.000Z"
+      },
+      "key": "guardian",
+      "label": "genuine",
+      "ledger": "{\"setting:world\":1793354408000}",
+      "op": "admit",
+      "ret": {
+        "ok": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "forged",
+        "signature": "vwnoJby2NDxp0AMXNd1oiCsMaDN0PCoaSF4J2spzLPIjJBFv0p8I1JJBGFmjcamx0SdCfDVkC7vE1ZFRAVLKwg==",
+        "timestamp": "2026-10-30T10:00:09.000Z"
+      },
+      "key": "guardian",
+      "label": "another envelope under the signature",
+      "ledger": "{\"setting:world\":1793354408000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354410000",
+        "signature": "Ho80QydyGmMBri8IWwpSj/+Zz5sYNuSB83IojnR9nNnJV2kTzUON5DaaVDZhbMBFbwycV2K9t7ULNcnOfFJKyQ==",
+        "timestamp": "2026-10-30T10:00:10.000Z"
+      },
+      "key": "guardian",
+      "label": "for another child",
+      "ledger": "{\"setting:world\":1793354408000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "allow_links",
+        "payloadEncrypted": "cipher-1793354411000",
+        "signature": "H8lVwcTj4cLCBrQbazNklTl7e3pYd9F+mCmCgccbX+mZkZ1cMM9ucPlH0s2TQOr/B2AfNRAQ+pnTlsAJzQyq8g==",
+        "timestamp": "2026-10-30T10:00:11.000Z"
+      },
+      "key": "guardian",
+      "label": "another category under the signature",
+      "ledger": "{\"setting:world\":1793354408000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": 6,
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "fsk",
+        "payloadEncrypted": "cipher-1793354412000",
+        "signature": "zDJd55FBYcsnGNw5mHAyBMvXlyfYiq9RvhpMwuvr8mL6gPngFVn3JJ7L7RgQX6Knp/py1eHfFgeFCuvOEcyxcA==",
+        "timestamp": "2026-10-30T10:00:12.000Z"
+      },
+      "key": "guardian",
+      "label": "level 6 signed and sent",
+      "ledger": "{\"setting:world\":1793354408000,\"setting:fsk\":1793354412000}",
+      "op": "admit",
+      "ret": {
+        "ok": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": 6,
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "fsk",
+        "payloadEncrypted": "cipher-1793354413000",
+        "signature": "PXElqsdH+ZtJMes585yRo8VlyL9v5SINysI6t1KF9IR0btn+99J+MhLc4R9XZCqwGfKsZ0ZBJ+SviDsja5Cwow==",
+        "timestamp": "2026-10-30T10:00:13.000Z"
+      },
+      "key": "guardian",
+      "label": "level \"6\" signed, 6 sent",
+      "ledger": "{\"setting:world\":1793354408000,\"setting:fsk\":1793354413000}",
+      "op": "admit",
+      "ret": {
+        "ok": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": 12,
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "fsk",
+        "payloadEncrypted": "cipher-1793354414000",
+        "signature": "UMymM2xWVMHl8I0TH9XDOpofa9y4HDbkaaH62gjahDbvUql+0dvc7XxfhYPNP3B3+3Qzjfh5QnsJdJfVmbqyXQ==",
+        "timestamp": "2026-10-30T10:00:14.000Z"
+      },
+      "key": "guardian",
+      "label": "level 6 signed, 12 sent",
+      "ledger": "{\"setting:world\":1793354408000,\"setting:fsk\":1793354413000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": 6,
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "fsk",
+        "payloadEncrypted": "cipher-1793354415000",
+        "signature": "vv8T/UWxp9gxdlIs8gFYPx3CtWbAFLAjqToe/iAZyNpTpn5AkDUYv4KPx8Uq5tH8NLVVnCkvqEWSs/DXMmGkjQ==",
+        "timestamp": "2026-10-30T10:00:15.000Z"
+      },
+      "key": "guardian",
+      "label": "no level signed, 6 sent",
+      "ledger": "{\"setting:world\":1793354408000,\"setting:fsk\":1793354413000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": null,
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "fsk",
+        "payloadEncrypted": "cipher-1793354416000",
+        "signature": "2h+zsYC0oHJwiUnOUgFc357CckBXVZkBwc3ubb6KPU/xU7f555pEDANLWeB+9fP1fx38Ul7mHScMMzaPjOx3yQ==",
+        "timestamp": "2026-10-30T10:00:16.000Z"
+      },
+      "key": "guardian",
+      "label": "level null",
+      "ledger": "{\"setting:world\":1793354408000,\"setting:fsk\":1793354416000}",
+      "op": "admit",
+      "ret": {
+        "ok": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354417000",
+        "signature": "@@@",
+        "timestamp": "2026-10-30T10:00:17.000Z"
+      },
+      "key": "guardian",
+      "label": "a signature that is no base64",
+      "ledger": "{\"setting:world\":1793354408000,\"setting:fsk\":1793354416000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354418000",
+        "signature": "WA1:e30",
+        "timestamp": "2026-10-30T10:00:18.000Z"
+      },
+      "key": "guardian",
+      "label": "an empty-looking WebAuthn signature",
+      "ledger": "{\"setting:world\":1793354408000,\"setting:fsk\":1793354416000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "calls",
+        "payloadEncrypted": "cipher-1793354478000",
+        "signature": "7yTGmfpGNc5ORTDvgP/v2JFKyHFNyyyKwSmVyZk8Ms1xWLo3kn9LCtoku7276pF6kH6yfJY7fy7brEy//SkrOg==",
+        "timestamp": "2026-10-30T10:01:18.000Z"
+      },
+      "key": "guardian",
+      "label": "setting at t1",
+      "ledger": "{\"setting:world\":1793354408000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000}",
+      "op": "admit",
+      "ret": {
+        "ok": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "calls",
+        "payloadEncrypted": "cipher-1793354478000",
+        "signature": "7yTGmfpGNc5ORTDvgP/v2JFKyHFNyyyKwSmVyZk8Ms1xWLo3kn9LCtoku7276pF6kH6yfJY7fy7brEy//SkrOg==",
+        "timestamp": "2026-10-30T10:01:18.000Z"
+      },
+      "key": "guardian",
+      "label": "the same again (receipt repeat)",
+      "ledger": "{\"setting:world\":1793354408000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000}",
+      "op": "admit",
+      "ret": {
+        "ok": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "calls",
+        "payloadEncrypted": "cipher-1793354478000",
+        "signature": "1HXQJ0csgLkgRQ/trDvrt7LDF7tBNmzWWAeSccdTg6c6bVxxBhKL4DE5KGkzQS5rd/vFigVmErGFEi+m6dxo9w==",
+        "timestamp": "2026-10-30T10:01:17.999Z"
+      },
+      "key": "guardian",
+      "label": "older than t1",
+      "ledger": "{\"setting:world\":1793354408000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "replay"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "world",
+        "payloadEncrypted": "cipher-1793354478000",
+        "signature": "Fo6f9FaMYpis9L6xgv8UBz/mfh4rr5/mIbUiPF3D8ivhNE7mh0s9zkHxF3gJqGv0aG6m8OFs9yj/rNOT9oz7jw==",
+        "timestamp": "2026-10-30T10:01:13.000Z"
+      },
+      "key": "guardian",
+      "label": "older, but another category",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000}",
+      "op": "admit",
+      "ret": {
+        "ok": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "calls",
+        "payloadEncrypted": "cipher-1793354478000",
+        "signature": "cITFOIU75Rq96jfVX2o7JxQ+0pouZqaeSixrs1rIDSxKo7+7a+w+8dZHGEO3ZeN1VhgthAzACpqyarBemB4NBw==",
+        "timestamp": "gestern"
+      },
+      "key": "guardian",
+      "label": "an unreadable time",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "replay"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "strangers",
+        "payloadEncrypted": "x",
+        "signature": "dI07YQ1vTbfb7JqEy5Dz/Qv6JlcHadbxlHPAxBzkscudhejPSJUUYCYrVhXrC/BkBP58nKzpld2A+HjRGQvrsQ==",
+        "timestamp": "2099-01-01T00:00:00.000Z"
+      },
+      "key": "guardian",
+      "label": "a forged signature with a huge time does not move the ledger",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "strangers",
+        "payloadEncrypted": "cipher-1793354479000",
+        "signature": "DWhJ7yTZ9wUNd+bT5DXz0d6WYNRCnzjQkpr5YaD9uxH6Mvmc9tXzqQx7PPSXL74ANlU7rOMDwpuwIdHveiSawg==",
+        "timestamp": "2026-10-30T10:01:19.000Z"
+      },
+      "key": "guardian",
+      "label": "… so a genuine one still passes",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000}",
+      "op": "admit",
+      "ret": {
+        "ok": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": 2,
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "headDevices": [
+          "99f9c68fb43d631a546da203",
+          "75be214c2c542f596c2fa8e3"
+        ],
+        "headSignature": "UwvSKGjVd+119y0cQjbYfKcTR3QTfj7QatzKykSa1Au9VVVioCbImPlQzmecwwzheiVpizXzJQEc59z2Pzn7FQ==",
+        "kategorie": "rewards",
+        "payloadEncrypted": "cipher-1793354539000",
+        "signature": "XdY1g962GcyM97YDP86L16JvK0tESh1eR+9sbvg+mq8cLeZjpYBzzfDWbddgcxfHmGpNl+1Mw9BGLxcT+eTh/Q==",
+        "timestamp": "2026-10-30T10:02:19.000Z"
+      },
+      "key": "guardian",
+      "label": "newer format, genuine head",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "newer-format"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": 3,
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "headDevices": [
+          "99f9c68fb43d631a546da203",
+          "75be214c2c542f596c2fa8e3"
+        ],
+        "headSignature": "Nardgwnk8D7El7vwcW4hYIwkkRUO/al2AbHQ6ZgsBvmdsrcuk9IZWvrkL7YXpDUV6um3HumbkJA+X4GJphvveg==",
+        "kategorie": "rewards",
+        "payloadEncrypted": "cipher-1793354539000",
+        "signature": "9+QndyC2t2Tc+d6EK736wY9Qz7zLhVCDavSjqjNVWUPlRtD5jYJ7KAYTupy6eyQJ1Z4hBBe7+Iau3uFQESrPfw==",
+        "timestamp": "2026-10-30T10:02:18.999Z"
+      },
+      "key": "guardian",
+      "label": "newer format, older again",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "replay"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": 2,
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "headDevices": [
+          "75be214c2c542f596c2fa8e3"
+        ],
+        "headSignature": "WhbdblA3Gp/hiFv74UvO1E9dNbV6plmdSS+zaPwVjLL7ruq+1zOYQUAYMQUuNhUD/EIlto5RVC5NOBw+XVxszQ==",
+        "kategorie": "language",
+        "payloadEncrypted": "cipher-1793354540000",
+        "signature": "OWL0WBvMN7QvBv67oWZ/Rpq99SNzmWsw/Z3bsHzVccVgbUQIYBuYdfCV6TS4ZdXysqXyk4EtCopz8MpkhxhVyw==",
+        "timestamp": "2026-10-30T10:02:20.000Z"
+      },
+      "key": "guardian",
+      "label": "newer format, head without me",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": 5,
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "headDevices": [
+          "99f9c68fb43d631a546da203"
+        ],
+        "headSignature": "AJ/LZ1zGSpVSYNaXotl30QUN1vUr0IWZSaY4ifPGCbLYHd64N+wTd+KVhsrhFcwnFsuW5RKDJ/Rxruz8iJxWPA==",
+        "kategorie": "language",
+        "payloadEncrypted": "cipher-1793354541000",
+        "signature": "uVI836KMo+d3P77dXNBYi/QnsLCKH4i9x2Amm8ZB605u9rtC7ssmspNVLl+ZHVFcmpNRHllvEJx/UHLC5VybVA==",
+        "timestamp": "2026-10-30T10:02:21.000Z"
+      },
+      "key": "guardian",
+      "label": "newer format, head for format 2 claimed as 5",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": 2,
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "kategorie": "language",
+        "payloadEncrypted": "cipher-1793354542000",
+        "signature": "ijtL4DSI9+yxjv9ZhBLz9RPm5lBhNX3M/2kxDd4y/wYbiuzzcK+J3SPRQi7p1GviSMgLQxz8onRxT7chveC1uA==",
+        "timestamp": "2026-10-30T10:02:22.000Z"
+      },
+      "key": "guardian",
+      "label": "newer format, no head",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": 2,
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "headDevices": "99f9c68fb43d631a546da203",
+        "headSignature": "x",
+        "kategorie": "language",
+        "payloadEncrypted": "cipher-1793354543000",
+        "signature": "xxFgqvcmHa86Lo815/8xdZvBiQFR9TyRstdU9gKzM02bVfc2XAL0q25Pdt15dLvjIIIj5RIjH3r7yt3zTMxNJw==",
+        "timestamp": "2026-10-30T10:02:23.000Z"
+      },
+      "key": "guardian",
+      "label": "newer format, devices not a list",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-signature"
+      }
+    },
+    {
+      "error": null,
+      "facts": {
+        "confirmed": true,
+        "myGuardian": true
+      },
+      "input": {
+        "childDeviceId": "99f9c68fb43d631a546da203",
+        "format": 2,
+        "fskLevel": "__undefined__",
+        "guardianId": "68ce60d4d183993a3f844209",
+        "guardianKeyFallback": null,
+        "headDevices": [
+          "99f9c68fb43d631a546da203",
+          5
+        ],
+        "headSignature": "LE/cb4zOsO0b7lVQ9Rc6RGLrZFQvgslkpJWA7M0gNkpVYWY5X+3qboI+m9rzvheK0K41cvvj2TV6evK3IZS/gw==",
+        "kategorie": "language",
+        "payloadEncrypted": "cipher-1793354544000",
+        "signature": "x88dbGqDmwiygcseTxOD5OnwZ7LWneuXeE+9KSQ+lb5xZmnZo6yBr4FXLXKjq1dMuh9AIEYeQuMtmbiTjJQQog==",
+        "timestamp": "2026-10-30T10:02:24.000Z"
+      },
+      "key": "guardian",
+      "label": "newer format, a stranger's head",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "admit",
+      "ret": {
+        "ok": false,
+        "reason": "bad-signature"
+      }
+    },
+    {
+      "args": [
+        "c",
+        "fsk",
+        "2026-10-30T10:00:00.000Z",
+        "6",
+        "UFd2MQ=="
+      ],
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "signedData",
+      "ret": "cguardian_settingfsk|2026-10-30T10:00:00.000Z|6|UFd2MQ=="
+    },
+    {
+      "args": [
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "signedData",
+      "ret": "guardian_setting|||"
+    },
+    {
+      "args": [
+        "c|d",
+        "a|b",
+        "t",
+        "",
+        "p"
+      ],
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "signedData",
+      "ret": "c|dguardian_settinga|b|t||p"
+    },
+    {
+      "args": [
+        [
+          "b",
+          "a",
+          "B",
+          "ä",
+          ""
+        ],
+        2,
+        "world",
+        "t"
+      ],
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "headData",
+      "ret": "guardian_setting_head|2|world|t|,B,a,b,ä"
+    },
+    {
+      "args": [
+        [],
+        1,
+        "",
+        ""
+      ],
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "headData",
+      "ret": "guardian_setting_head|1|||"
+    },
+    {
+      "args": [
+        [
+          "a"
+        ],
+        1.5,
+        "x",
+        "t"
+      ],
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "headData",
+      "ret": "guardian_setting_head|1.5|x|t|a"
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "fskField",
+      "ret": "",
+      "value": "__undefined__"
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "fskField",
+      "ret": "",
+      "value": null
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "fskField",
+      "ret": "6",
+      "value": 6
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "fskField",
+      "ret": "6",
+      "value": "6"
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "fskField",
+      "ret": "0",
+      "value": 0
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "fskField",
+      "ret": "",
+      "value": ""
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "fskField",
+      "ret": "true",
+      "value": true
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "fskField",
+      "ret": "6",
+      "value": [
+        6
+      ]
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "fskField",
+      "ret": "[object Object]",
+      "value": {
+        "level": 6
+      }
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "fskField",
+      "ret": "1e+21",
+      "value": 1e+21
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "fskField",
+      "ret": "0",
+      "value": 0
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "switchValues",
+      "ret": "nickname_self_edit=-|calls_enabled=-|max_call_participants=-",
+      "values": {}
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "switchValues",
+      "ret": "nickname_self_edit=-|calls_enabled=1|max_call_participants=-",
+      "values": {
+        "calls_enabled": true
+      }
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "switchValues",
+      "ret": "nickname_self_edit=-|calls_enabled=0|max_call_participants=4",
+      "values": {
+        "calls_enabled": false,
+        "max_call_participants": 4
+      }
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "switchValues",
+      "ret": "nickname_self_edit=1|calls_enabled=0|max_call_participants=0",
+      "values": {
+        "calls_enabled": false,
+        "max_call_participants": 0,
+        "nickname_self_edit": true
+      }
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "switchValues",
+      "ret": "nickname_self_edit=-|calls_enabled=-|max_call_participants=2.5",
+      "values": {
+        "max_call_participants": 2.5
+      }
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "postSwitches",
+      "ret": {
+        "body": {
+          "calls_enabled": false,
+          "child_id": "99f9c68fb43d631a546da203",
+          "parent_id": "68ce60d4d183993a3f844209",
+          "signature": "/mM0hjUPjWJRPcF8d1AN/bKc/r/RNJmWRzX4MFVRvg6kXNlYJ82nDSWK7bKlMsHb6H7EWJaNdQ1QTeyhHut0nw==",
+          "timestamp": "2026-10-30T09:00:00.000Z"
+        },
+        "path": "/child-settings"
+      },
+      "values": {
+        "calls_enabled": false
+      }
+    },
+    {
+      "error": null,
+      "key": "guardian",
+      "ledger": "{\"setting:world\":1793354473000,\"setting:fsk\":1793354416000,\"setting:calls\":1793354478000,\"setting:strangers\":1793354479000,\"setting:rewards\":1793354539000}",
+      "op": "postSwitches",
+      "ret": {
+        "body": {
+          "child_id": "99f9c68fb43d631a546da203",
+          "max_call_participants": 3,
+          "nickname_self_edit": true,
+          "parent_id": "68ce60d4d183993a3f844209",
+          "signature": "ZnuQqPDd8NSUtOfxJAnIEQp+ufXI9xK1o0gWz9pffTLxn4NTIc2JdHJWGEGW+vfPU2JsafqNDDulaQiDKiSRHQ==",
+          "timestamp": "2026-10-30T09:00:00.000Z"
+        },
+        "path": "/child-settings"
+      },
+      "values": {
+        "max_call_participants": 3,
+        "nickname_self_edit": true
+      }
+    }
+  ],
+  "stranger": {
+    "id": "75be214c2c542f596c2fa8e3",
+    "key": {
+      "crv": "P-256",
+      "ext": true,
+      "key_ops": [
+        "verify"
+      ],
+      "kty": "EC",
+      "x": "u_DCfyRfA6GXo_Cr4KBgKvR1XatB-yUg63Vyo5HYU5w",
+      "y": "WAKLn1_nKfb0hsIIUjkr340AJymYTTS-iwqGQNvRTdU"
+    }
+  }
+}
