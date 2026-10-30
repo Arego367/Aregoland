@@ -49,6 +49,7 @@ pub mod frame;
 pub mod layout;
 pub mod members;
 pub mod received;
+pub mod reminders;
 pub mod rewards;
 pub mod shopping;
 pub mod household;
@@ -73,6 +74,7 @@ pub enum Part {
     Grid,
     Frame,
     Tasks,
+    Reminders,
 }
 
 impl Part {
@@ -89,6 +91,7 @@ impl Part {
             "grid" => Part::Grid,
             "frame" => Part::Frame,
             "tasks" => Part::Tasks,
+            "reminders" => Part::Reminders,
             _ => return None,
         })
     }
@@ -106,6 +109,7 @@ impl Part {
             Part::Grid => "grid",
             Part::Frame => "frame",
             Part::Tasks => "tasks",
+            Part::Reminders => "reminders",
         }
     }
 }
@@ -248,6 +252,9 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     let none = || Err(unknown(part.name(), q));
     if part == Part::Tasks {
         return tasks::query(cx, q, a);
+    }
+    if part == Part::Reminders {
+        return reminders::query(cx, q, a);
     }
     Ok(match (part, q) {
         (Part::Events, "load") => Some(list(events::load(cx))),

@@ -26,6 +26,8 @@ globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
+// 4021: the stamp rule runs in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const quietMod = await import("../src/app/lib/reminder-quiet.ts");
 const { quietEndAt } = quietMod;
 const { selectQuietDeferrals, nextReminderStamp } = await import("../src/app/lib/reminder-sync.ts");

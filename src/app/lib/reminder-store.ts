@@ -22,6 +22,17 @@
  */
 
 import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
+import { askDay } from '@/app/lib/day-core';
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
+
+// The plan's rules — which entries a change removes, a deferral, what is
+// pruned, whose plan it is — are card 5's core (`core/src/cards/day/
+// reminders.rs`, cover 4021). The database and its transactions stay here:
+// the service worker reads the same one.
+
+async function cardsFirst(): Promise<void> {
+  if (!cardsReady()) await whenCards();
+}
 
 /** Muss zum Service Worker (`src/sw.ts`) passen — dieselbe Datenbank. */
 export const REMINDER_DB_NAME = 'aregoland_reminders';
@@ -174,27 +185,25 @@ export async function applyReminderChanges(change: {
   const keepDueAt = change.keepDueAt;
   if (removeIds.length === 0 && prefixes.length === 0 && puts.length === 0) return true;
   await awaitPlanClaim();
+  const choose = prefixes.length > 0 || keepDueAt !== undefined;
+  if (choose) await cardsFirst();
   return write((store) => {
     const putAll = () => { for (const r of puts) store.put(r); };
-    if (prefixes.length === 0 && keepDueAt === undefined) {
+    if (!choose) {
       for (const id of removeIds) store.delete(id);
       putAll();
       return;
     }
-    const ids = new Set(removeIds);
     const req = store.getAll();
     req.onsuccess = () => {
-      for (const r of (req.result as StoredReminder[]) ?? []) {
-        const key = r?.eventId;
-        if (typeof key !== 'string') continue;
-        if (!ids.has(key) && !prefixes.some((p) => key.startsWith(p))) continue;
-        // Eine in die Ruhezeit verschobene Erinnerung war schon fällig — sie
-        // zählt mit ihrem URSPRÜNGLICHEN Zeitpunkt, sonst räumte ein Neu-Planen
-        // sie weg (der Planer trägt nur Künftiges ein, sie käme nie).
-        const dueAt = typeof r.deferredFrom === 'number' ? r.deferredFrom : r.fireAt;
-        if (keepDueAt !== undefined && typeof dueAt === 'number' && dueAt <= keepDueAt) continue;
-        store.delete(key);
-      }
+      // Under an id or a prefix, unless due by `keepDueAt` — a deferred entry
+      // by its ORIGINAL time (it was due already; a replan would clear it and
+      // the planner only puts what lies ahead).
+      const all = (req.result as StoredReminder[]) ?? [];
+      const gone = askDay<string[]>('reminders', 'change', {
+        all, removeIds, removePrefixes: prefixes, ...(keepDueAt !== undefined ? { keepDueAt } : {}),
+      });
+      for (const key of gone) store.delete(key);
       putAll();
     };
   });
@@ -239,13 +248,8 @@ export async function removeRemindersByPrefix(prefix: string): Promise<void> {
  */
 export async function deferReminders(entries: readonly StoredReminder[], until: number): Promise<void> {
   if (entries.length === 0) return;
-  await applyReminderChanges({
-    put: entries.map((r) => ({
-      ...r,
-      fireAt: until,
-      deferredFrom: typeof r.deferredFrom === 'number' ? r.deferredFrom : r.fireAt,
-    })),
-  });
+  await cardsFirst();
+  await applyReminderChanges({ put: askDay<StoredReminder[]>('reminders', 'defer', { entries, until }) });
 }
 
 /** Den ganzen Plan leeren (Konto weg, Profil gewechselt). */
@@ -262,9 +266,10 @@ export async function clearAllReminders(): Promise<void> {
  */
 export async function prunePastReminders(cutoff: number): Promise<void> {
   const all = await readAllReminders();
-  const stale = all.filter((r) => typeof r.fireAt !== 'number' || r.fireAt < cutoff);
+  await cardsFirst();
+  const stale = askDay<string[]>('reminders', 'prune', { all, cutoff });
   if (stale.length === 0) return;
-  await removeReminders(stale.map((r) => r.eventId));
+  await removeReminders(stale);
 }
 
 // ── Wem gehört der Plan? (2944d #5) ─────────────────────────────────────────
@@ -316,9 +321,11 @@ export function claimReminderPlan(ownerId: string): Promise<boolean> {
   if (!ownerId) return Promise.resolve(false);
   const run = (async () => {
     const owner = readReminderPlanOwner();
-    if (owner === ownerId) return false;
+    await cardsFirst();
+    const how = askDay<'none' | 'same' | 'take' | 'clear'>('reminders', 'claim', { owner, ownerId });
+    if (how === 'same' || how === 'none') return false;
     let cleared = false;
-    if (owner !== null) {
+    if (how === 'clear') {
       cleared = await write((store) => { store.clear(); });
       // Räumen ging nicht → Merker NICHT umschreiben, der nächste Start
       // versucht es erneut (sonst gälte der fremde Plan als eigener).

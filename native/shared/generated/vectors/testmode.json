@@ -26229,6 +26229,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-nudge",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -26621,6 +26625,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-nudge",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -27046,6 +27054,10 @@
           },
           {
             "id": "calendar.shopping-household",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.task-nudge",
             "st": "reihe"
           },
           {
@@ -27438,6 +27450,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-nudge",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -27816,6 +27832,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-nudge",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -27911,6 +27931,7 @@
           "calendar.task-form-cards",
           "calendar.series",
           "calendar.shopping-household",
+          "calendar.task-nudge",
           "house.page-text",
           "house.mls-remove",
           "calls.notif-permission",
@@ -27979,6 +28000,7 @@
           "calendar.task-form-cards",
           "calendar.series",
           "calendar.shopping-household",
+          "calendar.task-nudge",
           "house.call",
           "house.page-text",
           "house.mls-remove",
@@ -28055,6 +28077,7 @@
           "calendar.task-form-cards",
           "calendar.series",
           "calendar.shopping-household",
+          "calendar.task-nudge",
           "house.family",
           "house.page-text",
           "house.mls-remove",
@@ -28134,6 +28157,7 @@
           "calendar.task-form-cards",
           "calendar.series",
           "calendar.shopping-household",
+          "calendar.task-nudge",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -28224,6 +28248,7 @@
           "calendar.task-form-cards",
           "calendar.series",
           "calendar.shopping-household",
+          "calendar.task-nudge",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -30719,6 +30744,21 @@
         "ticks",
         "stranger",
         "refused"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.task-nudge",
+      "needs": [],
+      "sections": [
+        "5.36",
+        "5.76"
+      ],
+      "steps": [
+        "daily",
+        "snooze",
+        "stranger",
+        "off"
       ]
     },
     {

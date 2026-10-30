@@ -8,7 +8,9 @@
  * inbox and whether a proposal applies, Settings → Alltag (`day-layout.ts`),
  * the „Tage" view and the widget filter, the rolling days, the cancelled
  * appointment's entry and the probe's count lines — questions through
- * {@link askDay}, writes through {@link actDay}.
+ * {@link askDay}, writes through {@link actDay}. Since 4021 the reminder
+ * plan's rules (part `reminders`, questions only — the plan's database stays
+ * on the web).
  *
  * **Values cross as JSON text, exactly.** The arguments go as ONE text
  * (`args`) and the answer comes back as one text `{"v": …}`. Two things
@@ -71,7 +73,7 @@ export function spanFields(ev: object): Record<string, unknown> {
 }
 
 /** The parts of card 5 in the core. */
-export type DayPart = 'rrule' | 'series' | 'span' | 'events' | 'labels' | 'alt' | 'layout' | 'days' | 'grid' | 'frame' | 'tasks';
+export type DayPart = 'rrule' | 'series' | 'span' | 'events' | 'labels' | 'alt' | 'layout' | 'days' | 'grid' | 'frame' | 'tasks' | 'reminders';
 
 function answered<T>(call: () => string): T {
   let text: string;

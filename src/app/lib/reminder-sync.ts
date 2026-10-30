@@ -28,8 +28,8 @@
  * derselbe, bleibt das Netz aus — der Server weiß es ja schon. Der ERSTE Satz
  * geht dagegen immer, auch der leere: Bliebe ein Räum-Satz („Push aus") einmal
  * im Gedächtnis hängen, weckte der Server weiter. Ein fehlgeschlagenes Senden
- * wird nicht gemerkt (also beim nächsten Anlass wiederholt), und nach
- * {@link RESEND_UNCHANGED_AFTER_MS} geht der Satz auch unverändert wieder raus:
+ * wird nicht gemerkt (also beim nächsten Anlass wiederholt), und nach sechs
+ * Stunden geht der Satz auch unverändert wieder raus (die Regel im Kern):
  * Das Gedächtnis ist eine Abkürzung, kein Beweis über den Server-Zustand.
  */
 
@@ -53,27 +53,26 @@ import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { isDeviceLocked } from '@/app/auth/device-lock';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { isWebPushSupported } from '@/app/lib/web-push';
+import { askDay } from '@/app/lib/day-core';
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
+
+// The rules of what leaves the plan — the shell's entries, the server's
+// times (an opaque hash and the instant), whether a set goes out, the stamp —
+// are card 5's core (`core/src/cards/day/reminders.rs`, cover 4021). Here:
+// the shell bridge, the signed request and its answers, the pacing of the
+// sync (a timer), the quiet periods' end (`reminder-quiet.ts`, shared with
+// the service worker, which has no core).
 
 const SIGNALING_BASE_URL = signalingBaseUrl();
 
 const NOTIF_KEY = 'aregoland_notifications';
 
-// Wie weit voraus Feuer-Zeitpunkte gemeldet werden — deckt den längsten
-// Reminder-Horizont (60-Tage-Serien) mit Puffer ab. Server kappt zusätzlich.
-const SYNC_HORIZON_MS = 90 * 24 * 60 * 60_000;
-// Knapp vergangene Reminder noch mitnehmen (Tick-Latenz/Uhr-Drift-Puffer).
-const PAST_GRACE_MS = 60_000;
-// Obergrenze gegen Überlauf — der Server kappt ebenfalls bei 500.
-const MAX_REMINDERS = 500;
 // Abgelaufene Einträge im lokalen Plan wegräumen, sobald sie älter als ein Tag
 // sind (der Wecker/Läufer hat sie dann längst abgearbeitet).
 const PRUNE_AFTER_MS = 24 * 60 * 60_000;
 // 1243: Mindestpause zwischen zwei SOFORTIGEN (nicht entprellten) Abgleichen —
 // die Untergrenze, die dem Weg beim Verstecken bisher fehlte.
 export const MIN_IMMEDIATE_SYNC_INTERVAL_MS = 5_000;
-// 1243: Nach dieser Zeit geht ein Satz auch unverändert wieder raus, damit ein
-// auseinandergelaufener Server-Stand von selbst wieder zusammenkommt.
-export const RESEND_UNCHANGED_AFTER_MS = 6 * 60 * 60_000;
 
 /** Master-Push-Schalter aus den Benachrichtigungs-Einstellungen (Default an). */
 function isMasterPushOn(): boolean {
@@ -82,15 +81,6 @@ function isMasterPushOn(): boolean {
   } catch {
     return defaultPushEnabled();
   }
-}
-
-/** SHA-256(eventId) → base64url, auf 22 Zeichen gekürzt — undurchsichtige ID. */
-async function hashReminderId(eventId: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(eventId));
-  const bytes = new Uint8Array(digest);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '').slice(0, 22);
 }
 
 /**
@@ -125,24 +115,19 @@ export function buildNativeReminderPayload(
   upcoming: StoredReminder[],
   showTitles: boolean,
 ): NativeReminderEntry[] {
-  // Die NÄCHSTEN zuerst: greift die Obergrenze, sind die bald fälligen drin —
-  // die, für die als nächstes ein Wecker gestellt wird.
-  return [...upcoming]
-    .sort((a, b) => a.fireAt - b.fireAt)
-    .slice(0, MAX_REMINDERS)
-    .map((r) => ({
-      id: r.eventId,
-      title: showTitles ? r.title : '',
-      body: showTitles ? r.body : '',
-      // Sprung-Ziel gleich hier auflösen: Die Kennungs-Schemata
-      // (`<evId>:<datum>:r<i>`, `birthday:…`, `task:…`) kennt diese Seite
-      // ohnehin — so muss die Hülle sie nicht ein zweites Mal in Kotlin
-      // auseinandernehmen und trägt das Ziel nur durch. Hängt NICHT am
-      // Schalter: Der regelt, was LESBAR ist; wohin ein Tipper führt, sieht auf
-      // dem Sperrbildschirm niemand.
-      target: encodeNotificationTarget(targetFromReminderId(r.eventId)),
-      fireAt: r.fireAt,
-    }));
+  // Die NÄCHSTEN zuerst, höchstens 500 (der Kern). Das Sprung-Ziel löst diese
+  // Seite gleich mit auf: Die Kennungs-Schemata (`<evId>:<datum>:r<i>`,
+  // `birthday:…`, `task:…`) kennt sie ohnehin (`notification-target.ts`, mit
+  // dem Service Worker geteilt) — so muss die Hülle sie nicht ein zweites Mal
+  // in Kotlin auseinandernehmen. Hängt NICHT am Schalter: Der regelt, was
+  // LESBAR ist; wohin ein Tipper führt, sieht auf dem Sperrbildschirm niemand.
+  return askDay<Array<Omit<NativeReminderEntry, 'target'>>>('reminders', 'nativePayload', { upcoming, showTitles }).map((r) => ({
+    id: r.id,
+    title: r.title,
+    body: r.body,
+    target: encodeNotificationTarget(targetFromReminderId(r.id)),
+    fireAt: r.fireAt,
+  }));
 }
 
 /**
@@ -184,9 +169,7 @@ export function needsServerSchedule(opts: {
   androidShell: boolean;
   webPush: boolean;
 }): boolean {
-  if (opts.nativeLocal) return false;
-  if (opts.androidShell) return true;
-  return opts.webPush;
+  return askDay<boolean>('reminders', 'serverNeeded', opts);
 }
 
 /**
@@ -211,9 +194,7 @@ export function shouldPostReminders(opts: {
   lastSentAt: number;
   now: number;
 }): boolean {
-  if (opts.lastSent === null) return true;
-  if (opts.lastSent !== opts.next) return true;
-  return opts.now - opts.lastSentAt >= RESEND_UNCHANGED_AFTER_MS;
+  return askDay<boolean>('reminders', 'postNeeded', opts);
 }
 
 /**
@@ -261,7 +242,7 @@ export function planImmediateSync(opts: {
  * Hashen) als zweiter beim Server ankommt.
  */
 export function nextReminderStamp(now: number, last: number): number {
-  return now > last ? now : last + 1;
+  return askDay<number>('reminders', 'stamp', { now, last });
 }
 
 /**
@@ -499,6 +480,7 @@ async function syncPass(deviceId: string, signingKey: SigningKey, publicKeyJwk?:
     // sie wieder scharf. Der Plan selbst bleibt liegen — nach dem Aufsperren
     // spiegelt der nächste Abgleich ihn wieder. Ans Netz geht nichts (der
     // Netz-Riegel der Sperre ließe es ohnehin nicht durch).
+    if (!cardsReady()) await whenCards();
     if (isDeviceLocked()) {
       await syncReminderTitlesToNative([]);
       return false;
@@ -520,9 +502,9 @@ async function syncPass(deviceId: string, signingKey: SigningKey, publicKeyJwk?:
     // bevor gespiegelt wird — sonst fielen sie als „vergangen" heraus.
     await applyQuietDeferrals(now);
     const all = await readAllReminders();
-    const upcoming = all.filter(
-      (r) => typeof r.fireAt === 'number' && r.fireAt >= now - PAST_GRACE_MS && r.fireAt <= now + SYNC_HORIZON_MS,
-    );
+    // Just past (tick latency, clock drift) to 90 days ahead — the longest
+    // horizon (60-day series) with room; the server caps as well.
+    const upcoming = askDay<StoredReminder[]>('reminders', 'upcoming', { all, now });
 
     // 1. AUF DAS GERÄT (eigene Hülle): der ganze Plan, mit Titel wenn erlaubt.
     //    Zuerst und ohne Netz — daraus stellt die Hülle ihre Wecker, und ein
@@ -540,15 +522,8 @@ async function syncPass(deviceId: string, signingKey: SigningKey, publicKeyJwk?:
       return await sendReminderSet(deviceId, signingKey, [], `lokal=${nativeLocal ? 'huelle' : 'geraet'}`, stamp, publicKeyJwk);
     }
 
-    const seen = new Set<string>();
-    const out: { id: string; fireAt: number }[] = [];
-    for (const r of upcoming) {
-      const id = await hashReminderId(r.eventId);
-      if (seen.has(id)) continue;
-      seen.add(id);
-      out.push({ id, fireAt: r.fireAt });
-      if (out.length >= MAX_REMINDERS) break;
-    }
+    // An opaque SHA-256 of each id and the instant, each id once, at most 500.
+    const out = askDay<{ id: string; fireAt: number }[]>('reminders', 'serverSet', { upcoming });
     return await sendReminderSet(deviceId, signingKey, out, '', stamp, publicKeyJwk);
   } catch {
     return false;

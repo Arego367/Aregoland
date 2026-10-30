@@ -14,86 +14,96 @@
  * leer (Erinnerungen feuerten nie).
  */
 
-import type { CalendarEvent, EventReminder, EventReminderPreset, CalendarBirthday, TimeBlock, TimeBlockReminder, Task, TaskStatus } from "@/app/types";
+import type { CalendarEvent, CalendarBirthday, TimeBlock, Task } from "@/app/types";
 import { resolveBlockOnDate } from "@/app/lib/block-substitute";
 import { loadTimeBlocksRaw } from "@/app/lib/block-dnd";
-import { reminderMinuteOfDay } from "@/app/types";
-import { expandRecurrence } from "./rrule";
-import { expandEventSegments } from "./event-span";
-import { birthdayDateInYear, birthdayReminderDate } from "./calendar-birthdays";
 import type { BirthdayReminderRule } from "@/app/lib/day-layout";
 import { logDiag } from "@/app/lib/diagnostics";
 import { loadNotifSettings } from "@/app/lib/notif-settings";
 import { loadIdentity } from "@/app/auth/identity";
-import { memberStatusOn, ownDeviceIds, ownMemberIndex } from "@/app/lib/tasks";
+import { ownDeviceIds } from "@/app/lib/tasks";
 import {
   applyReminderChanges,
   type ReminderText,
   type StoredReminder,
 } from "@/app/lib/reminder-store";
 import { renderReminderText } from "@/app/lib/reminder-text";
+import { reminderZoneTable } from "@/app/lib/local-zone";
+import { askDay } from "@/app/lib/day-core";
 import { i18nReady } from "@/i18n/i18n";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 
-function parseDate(s: string): Date {
-  const [y, m, d] = s.split("-").map(Number);
-  return new Date(y, m - 1, d);
+// ── The plan's rules in the core (cover 4021) ──
+//
+// Which entries a source puts into the plan — an appointment's, a birthday's,
+// a time block's, a task's nudges and reminders, a cancelled lesson's notice —
+// is answered by card 5's core (`core/src/cards/day/reminders.rs`, part
+// `reminders`): `{removeIds, removePrefixes, put, keepDueAt}`, each entry
+// `{eventId, fireAt, msg}`. This file is the adapter: it hands in what only
+// the platform knows — the zone's offsets (`local-zone.ts`), my device ids,
+// the switch for nudges, a stored stamp as the engine parses it, the block
+// standing in a window on a day (`resolveBlockOnDate`, part 8's rule) — puts
+// the words in the app's language to each entry (`reminder-text.ts`), writes
+// the change (IndexedDB, `reminder-store.ts`) and tells the service worker.
+
+/** A planner's answer from the core. */
+interface PlanChange {
+  removeIds: string[];
+  removePrefixes: string[];
+  put: Array<{ eventId: string; fireAt: number; msg: ReminderText }>;
+  keepDueAt?: number;
+  noted?: number;
+  tally?: { items: number; reminders: number };
 }
 
-/**
- * Die Vorlaufzeiten, die eine eingeschaltete Erinnerung haben kann — `none` ist
- * bewusst NICHT dabei.
- *
- * Wozu die Liste: Ob eine Erinnerung eingeschaltet ist, wurde bisher über
- * `preset !== 'none'` entschieden. Ein Termin ohne Erinnerungs-Feld (aus einem
- * Import, von einem älteren Stand oder vom Zweitgerät) hat dort aber gar keinen
- * Wert — und `undefined !== 'none'` ist wahr. Solche Termine galten damit als
- * „Erinnerung an", bekamen mangels Vorlaufzeit 0 ms und klingelten exakt zur
- * Startzeit, obwohl der Nutzer nie etwas eingeschaltet hatte (Support #101).
- * Gegen eine Positiv-Liste geprüft, zählt nur ein echter Wert als „an".
- */
-const ACTIVE_REMINDER_PRESETS: ReadonlySet<string> = new Set<EventReminderPreset>([
-  "10min", "30min", "1h", "1day", "custom",
-]);
-
-/** Ist das eine eingeschaltete Erinnerung? Alles Unbekannte gilt als „aus". */
-function isActivePreset(preset: EventReminderPreset | undefined): boolean {
-  return typeof preset === "string" && ACTIVE_REMINDER_PRESETS.has(preset);
+function plan(q: string, args: Record<string, unknown>): PlanChange {
+  return askDay<PlanChange>("reminders", q, { ...args, zone: reminderZoneTable(Date.now()) });
 }
 
-/** 3412: does this event carry a switched-on reminder (new list or legacy single)? */
-export function eventHasActiveReminder(ev: CalendarEvent): boolean {
-  return ev.reminders && ev.reminders.length > 0
-    ? ev.reminders.some((r) => isActivePreset(r.preset))
-    : isActivePreset(ev.reminder);
+/** My device id and all my own (profiles, linked devices) — whose state a shared task's is. */
+function mine(): { me: string; own: string[] } {
+  return { me: loadIdentity()?.deviceId ?? "", own: [...ownDeviceIds()] };
 }
 
-function presetOffsetMinutes(preset: EventReminderPreset, customMinutes?: number): number {
-  switch (preset) {
-    case "10min": return 10;
-    case "30min": return 30;
-    case "1h": return 60;
-    // An untouched „Eigene" row carries no number: the form showed 15, so that is what it means.
-    case "custom": return customMinutes || 15;
-    default: return 0;
+/** `new Date(stamp)` of every stored stamp the task rules read, as this engine parses it. */
+function stampParses(tasks: readonly Task[]): Record<string, number | null> {
+  const out: Record<string, number | null> = {};
+  const add = (v: unknown) => {
+    if (v === undefined || v === null || typeof v === "number" || typeof v === "boolean" || (typeof v === "object" && !Array.isArray(v))) return;
+    const t = String(v);
+    const ms = new Date(t).getTime();
+    out[t] = Number.isNaN(ms) ? null : ms;
+  };
+  for (const task of tasks) {
+    add(task?.snoozedUntil);
+    const dates = task?.snoozedDates;
+    if (dates && typeof dates === "object") for (const v of Object.values(dates)) add(v);
   }
+  return out;
+}
+
+/** The core's change written: the entries with their words, then the signal. */
+function commitPlan(c: PlanChange): Promise<void> {
+  return commit({
+    removeIds: c.removeIds,
+    removePrefixes: c.removePrefixes,
+    put: c.put.map((e) => entry(e.eventId, e.fireAt, e.msg)),
+    ...(c.keepDueAt !== undefined ? { keepDueAt: c.keepDueAt } : {}),
+  });
+}
+
+async function cardsFirst(): Promise<void> {
+  if (!cardsReady()) await whenCards();
 }
 
 /**
- * Zeitpunkt „so lange vor `start`" (2944d #25). Tages-Vorläufe zählen in
- * KALENDER-Tagen zur selben Wanduhr-Zeit, nicht in festen 24 h: über eine
- * Sommer-/Winterzeit-Umstellung hinweg läge „1 Tag vorher" sonst eine Stunde
- * daneben.
+ * 3412: does this event carry a switched-on reminder (new list or legacy
+ * single)? Only a real lead time counts as „on" — a reminder field that is
+ * missing (an import, an older state, the second device) is „off" (Support
+ * #101; the rule is the core's).
  */
-function fireAtBefore(start: Date, days: number, minutes: number): number {
-  const d = new Date(start);
-  if (days) d.setDate(d.getDate() - days);
-  return d.getTime() - minutes * 60_000;
-}
-
-function eventFireAt(start: Date, r: EventReminder): number {
-  if (r.preset === "1day") return fireAtBefore(start, 1, 0);
-  return fireAtBefore(start, 0, presetOffsetMinutes(r.preset, r.customMinutes));
+export function eventHasActiveReminder(ev: CalendarEvent): boolean {
+  return askDay<boolean>("reminders", "active", { ev });
 }
 
 /**
@@ -152,11 +162,6 @@ async function commit(change: {
   dispatchRemindersChanged();
 }
 
-/** Alles unter diesen Kennungen/Vorsilben durch `put` ersetzen (Neu-Planen). */
-function replacePlan(removeIds: readonly string[], removePrefixes: readonly string[], put: readonly StoredReminder[]): Promise<void> {
-  return commit({ removeIds, removePrefixes, put, keepDueAt: Date.now() });
-}
-
 /**
  * 3362: one replan run's count per kind — `items` sources planned, `reminders`
  * entries they put into the plan. The app-wide replan (`reminder-replan.ts`)
@@ -196,107 +201,23 @@ export function dispatchRemindersChanged(): void {
   try { window.dispatchEvent(new Event("aregoland:reminders-changed")); } catch { /* egal */ }
 }
 
-/** Wie viele Tage voraus Reminder einer Termin-Serie geschedult werden. */
-const EVENT_REMINDER_HORIZON_DAYS = 60;
-
 /**
- * Anker-Stunde (lokale Zeit) für Ganztags-Termine. Da ein `allday`-Termin keine
- * Uhrzeit hat, wird die Erinnerung relativ zu dieser nominalen Tageszeit
- * gerechnet (analog {@link BIRTHDAY_NOMINAL_HOUR} und `TASK_REMINDER_ANCHOR_HOUR`).
- */
-const ALLDAY_REMINDER_ANCHOR_HOUR = 9;
-
-/**
- * Schedule reminders via the Service Worker (supports multiple reminders).
+ * Plan an appointment's reminders (supports multiple reminders).
  *
- * Bei `ev.rrule` werden alle Vorkommen im {@link EVENT_REMINDER_HORIZON_DAYS}-
- * Horizont expandiert (analog zu {@link scheduleTaskReminder}) und je Vorkommen
- * jede Erinnerung geschedult — sonst feuerte bei einer Serie, deren Master-Datum
- * in der Vergangenheit liegt, gar keine Erinnerung mehr. `exdates` werden über
- * {@link expandRecurrence} respektiert. Idempotent: Reminder-IDs sind aus Datum
- * und Index abgeleitet, ein Re-Schedule überschreibt denselben Eintrag.
+ * A series plans every occurrence in the 60-day horizon, a span every day of
+ * it at its start time (the expansion the view uses, `exdates` left out),
+ * an all-day appointment at 09:00, „1 Tag vorher" at the same wall-clock time
+ * of the day before (2944d #25). A replan REPLACES the appointment's set — the
+ * bare id and every sub-id (`:r<i>`, `:<date>:r<i>`), 2944d #1 — and keeps
+ * what is already due; an organiser who does not attend (5.66) gets nothing.
+ * The ids keep their index in the reminder list, a switched-off row included.
  */
 export async function scheduleReminder(ev: CalendarEvent, tally?: ReminderTally): Promise<void> {
-  // The day pieces come from the core's cards module (card 5, card 0.134.5).
-  if (!cardsReady()) await whenCards();
-  // 2944d #1: Ein Neu-Planen ERSETZT den bisherigen Satz dieses Termins — die
-  // nackte Kennung und jede Unter-Kennung (`:r<i>`, `:<datum>:r<i>`). Vorher
-  // wurde nur eingetragen: wer eine von zwei Erinnerungen strich, die Regel
-  // änderte oder die Erinnerung ganz abschaltete, behielt die alten Einträge,
-  // und sie klingelten weiter.
-  const removeIds = [ev.id];
-  const removePrefixes = [`${ev.id}:`];
-  // Ersteller-Selbst-Teilnahme (5.66): einen Termin, den ich nur für andere
-  // gestellt habe, erinnert mich nicht — der Satz wird nur abgeräumt.
-  if (ev.organizerAttending === false) {
-    await replacePlan(removeIds, removePrefixes, []);
-    return;
-  }
-  // Collect all reminder entries: prefer new reminders array, fallback to legacy single
-  // NICHT vorgefiltert: Der Index in dieser Liste steckt in der Reminder-Kennung
-  // (`:r<i>`). Würden ausgeschaltete Einträge hier herausfallen, rutschten die
-  // übrigen auf eine andere Kennung. Ausgeschaltete Einträge werden darum erst
-  // in der Schleife übersprungen.
-  const reminders: EventReminder[] =
-    ev.reminders && ev.reminders.length > 0
-      ? ev.reminders
-      : isActivePreset(ev.reminder)
-        ? [{ preset: ev.reminder, customMinutes: ev.customReminderMinutes }]
-        : [];
-
-  const put: StoredReminder[] = [];
-  if (reminders.some((r) => isActivePreset(r.preset))) {
-    // Ganztags-Termine haben keine Uhrzeit → Anker-Stunde; sonst die echte Startzeit.
-    const allday = ev.duration === "allday";
-
-    // Wann klingelt es? Ein Termin kann heute mehrere Zeitpunkte haben:
-    //   • Wiederholung (5.5) — ein Satz je Vorkommen im Horizont.
-    //   • Spanne (5.4.4)     — ein Satz je TAG der Spanne, jeweils zur Start-Uhr:
-    //     bei einer dreitägigen Schulung will man an jedem Morgen erinnert werden,
-    //     nicht nur am ersten.
-    // Beides kommt aus derselben Expansion, die auch die Anzeige speist —
-    // ausgefallene Tage (`exdates`) fallen dabei schon heraus.
-    const today = new Date();
-    const horizonEnd = new Date(today);
-    horizonEnd.setDate(today.getDate() + EVENT_REMINDER_HORIZON_DAYS);
-    const segments = expandEventSegments(ev, toDateStr(today), toDateStr(horizonEnd));
-    // Ganztägig: jeder Tag der Spanne (der Block hat keinen eigenen Anfang je Tag).
-    // Sonst nur die Fenster-Anfänge — der Auslauf eines Fensters über Mitternacht
-    // (00:00–06:00 am Folgetag) ist kein zweiter Termin und weckt niemanden.
-    const starts = segments.filter((seg) => allday || seg.startsHere);
-    // Datum in die Kennung, sobald es mehr als einen Zeitpunkt gibt. Der einzelne
-    // Termin behält das Bestands-Schema (nackte Kennung bzw. `:r<i>`).
-    const multi = Boolean(ev.rrule) || starts.length > 1;
-    const now = Date.now();
-
-    for (const seg of starts) {
-      const eventDate = parseDate(seg.date);
-      if (allday) {
-        eventDate.setHours(ALLDAY_REMINDER_ANCHOR_HOUR, 0, 0, 0);
-      } else {
-        eventDate.setHours(0, seg.startMin, 0, 0);
-      }
-      // Der Text nennt die Start-Uhr DIESES Tages (bei einer Spanne kann sie
-      // vom ersten Tag abweichen).
-      const msg: ReminderText = allday
-        ? { k: "event", title: ev.title, allday: true }
-        : { k: "event", title: ev.title, allday: false, time: minToHHMM(seg.startMin) };
-
-      for (let i = 0; i < reminders.length; i++) {
-        const r = reminders[i];
-        if (!isActivePreset(r.preset)) continue;
-        const fireAt = eventFireAt(eventDate, r);
-        if (fireAt <= now) continue;
-
-        const reminderId = multi
-          ? `${ev.id}:${seg.date}:r${i}`
-          : reminders.length === 1 ? ev.id : `${ev.id}:r${i}`;
-        put.push(entry(reminderId, fireAt, msg));
-      }
-    }
-    noteScheduled("event", put.length, tally);
-  }
-  await replacePlan(removeIds, removePrefixes, put);
+  // The day pieces and the plan come from the core's cards module (card 5, card 0.134.5).
+  await cardsFirst();
+  const c = plan("planEvent", { ev });
+  if (c.noted !== undefined) noteScheduled("event", c.noted, tally);
+  await commitPlan(c);
 }
 
 /** Cancel all scheduled reminders for an event (including multi-reminder and per-occurrence variants) */
@@ -317,15 +238,6 @@ export async function checkReminders(): Promise<void> {
 // ── Booking Slot Reminders ──────────────────────────────────────────────────
 
 export type SlotReminderOffset = '10min' | '30min' | '1h';
-
-function slotReminderOffsetMs(offset: SlotReminderOffset): number {
-  switch (offset) {
-    case '10min': return 10 * 60_000;
-    case '30min': return 30 * 60_000;
-    case '1h': return 60 * 60_000;
-    default: return 10 * 60_000;
-  }
-}
 
 export interface SlotReminderInfo {
   slotId: string;
@@ -351,65 +263,21 @@ export async function notifyCancellation(info: CancellationNotification): Promis
   // Sofort fällig: in den Plan legen und gleich abarbeiten lassen — der halbe
   // Sekunden-Vorlauf gibt dem Abarbeiter (Service Worker bzw. lokaler Läufer)
   // Zeit, den Eintrag zu sehen. `commit` stößt beide nach dem Schreiben an.
-  await commit({
-    put: [entry(`cancel:${info.entryId}`, Date.now() + 500, {
-      k: 'cancel',
-      subject: info.subject,
-      time: info.startTime,
-      status: info.newStatus,
-      ...(info.substituteTeacherName ? { teacher: info.substituteTeacherName } : {}),
-    })],
-  });
+  await cardsFirst();
+  await commitPlan(plan("planCancellation", { info }));
 }
 
 // ── Birthday Reminders ──────────────────────────────────────────────────────
 
-const BIRTHDAY_NOMINAL_HOUR = 9; // wall-clock time we treat the birthday as "starting"
-
-/** Der Geburtstag im Jahr `year` um die Nominal-Stunde — der 29. Februar rückt
- *  in Nicht-Schaltjahren auf den 28. (wie im Raster, `calendar-birthdays.ts`). */
-function birthdayOccurrence(mmdd: string, year: number): Date | null {
-  const iso = birthdayDateInYear(mmdd, year);
-  if (!iso) return null;
-  const d = parseDate(iso);
-  d.setHours(BIRTHDAY_NOMINAL_HOUR, 0, 0, 0);
-  return d;
-}
-
 /**
- * Plan the reminders of one birthday's next occurrence (this year or next).
- * The lead times are the ones of Settings → Alltag → Geburtstage — they hold
- * for every birthday alike (3300f); a birthday no longer carries its own.
+ * Plan the reminders of one birthday's next occurrence (this year or next, at
+ * 09:00; 29 February on the 28th in a common year). The lead times are the
+ * ones of Settings → Alltag → Geburtstage — they hold for every birthday alike
+ * (3300f). Replaces the birthday's set (every year, every index, 2944d #1).
  */
 export async function scheduleBirthdayReminder(bd: CalendarBirthday, rules: readonly BirthdayReminderRule[]): Promise<void> {
-  // Ersetzt den bisherigen Satz (jedes Jahr, jeder Index) — ein gestrichener
-  // oder geänderter Vorlauf klingelt nicht weiter (2944d #1, wie beim Termin).
-  const prefix = `birthday:${bd.id}:`;
-  await replacePlan([], [prefix], birthdayPlan(bd, rules));
-}
-
-function birthdayPlan(bd: CalendarBirthday, rules: readonly BirthdayReminderRule[]): StoredReminder[] {
-  const put: StoredReminder[] = [];
-  const now = new Date();
-  let occYear = now.getFullYear();
-  let occ = birthdayOccurrence(bd.date, occYear);
-  if (occ && occ.getTime() <= now.getTime()) {
-    occYear += 1;
-    occ = birthdayOccurrence(bd.date, occYear);
-  }
-  if (!occ || rules.length === 0) return put;
-  const msg: ReminderText = {
-    k: 'birthday',
-    name: bd.name,
-    date: bd.date,
-    ...(bd.year ? { age: occYear - bd.year } : {}),
-  };
-  for (let i = 0; i < rules.length; i++) {
-    const fireAt = birthdayReminderDate(occ, rules[i]).getTime();
-    if (fireAt <= Date.now()) continue;
-    put.push(entry(`birthday:${bd.id}:${occYear}:r${i}`, fireAt, msg));
-  }
-  return put;
+  await cardsFirst();
+  await commitPlan(plan("planBirthday", { bd, rules }));
 }
 
 /**
@@ -422,9 +290,10 @@ export async function replanAllBirthdayReminders(
   rules: readonly BirthdayReminderRule[],
   tally?: ReminderTally,
 ): Promise<void> {
-  const put = birthdays.flatMap((bd) => birthdayPlan(bd, rules));
-  noteScheduled("birthday", put.length, tally);
-  await replacePlan([], ["birthday:"], put);
+  await cardsFirst();
+  const c = plan("planBirthdays", { birthdays, rules });
+  noteScheduled("birthday", c.noted ?? 0, tally);
+  await commitPlan(c);
 }
 
 /** Cancel all scheduled reminders for a birthday (across all years and reminder indices). */
@@ -435,18 +304,8 @@ export async function cancelBirthdayReminder(birthdayId: string): Promise<void> 
 
 // ── Time Block Reminders ────────────────────────────────────────────────────
 
-type TimeBlockReminderPreset = 'none' | '5min' | '10min' | '30min' | '1h' | 'custom';
-
-function blockPresetMinutes(preset: TimeBlockReminderPreset, customMinutes?: number): number {
-  switch (preset) {
-    case '5min': return 5;
-    case '10min': return 10;
-    case '30min': return 30;
-    case '1h': return 60;
-    case 'custom': return customMinutes || 15;
-    default: return 0;
-  }
-}
+/** How many local days the next occurrence is looked for in (the core's 14, and the day after a time that shifts past midnight). */
+const BLOCK_LOOKAHEAD_DAYS = 16;
 
 function pad2(n: number): string { return n < 10 ? `0${n}` : `${n}`; }
 
@@ -454,81 +313,33 @@ function toDateStr(d: Date): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
-function minToHHMM(min: number): string {
-  const m = ((Math.round(min) % 1440) + 1440) % 1440;
-  return `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`;
-}
-
-function clockOf(d: Date): string {
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-}
-
-/** Find the next occurrence of a weekly block weekday within the upcoming 14 days that really
- *  brings a reminder. Übersprungen werden: Tage, an denen der Block ausfällt (Ausnahme ohne
- *  Ersatz), und Tage, deren geltender Block gar keine Erinnerung trägt.
- *  Liegt an dem Tag ein Ersatz-Block (5.10.3), zählen SEINE Erinnerungen — zur Startzeit des
- *  Fensters, das er füllt.
- *  App weekday convention: 0=Mo, 1=Di, ..., 6=So. JS Date.getDay(): 0=Sun..6=Sat. */
-function nextBlockOccurrence(
-  block: TimeBlock,
-  weekdayMonZero: number,
-  hh: number,
-  mm: number,
-  allBlocks: TimeBlock[],
-): { at: Date; effective: TimeBlock; reminders: TimeBlockReminder[] } | null {
-  const jsTargetDow = (weekdayMonZero + 1) % 7;
-  const now = new Date();
-  for (let offset = 0; offset < 14; offset++) {
-    const cand = new Date(now);
-    cand.setDate(now.getDate() + offset);
-    cand.setHours(hh, mm, 0, 0);
-    if (cand.getDay() !== jsTargetDow) continue;
-    if (cand.getTime() <= now.getTime()) continue;
-    const effective = resolveBlockOnDate(block, toDateStr(cand), allBlocks);
-    if (!effective) continue;
-    const reminders = effective.reminders ?? [];
-    if (reminders.length === 0) continue;
-    return { at: cand, effective, reminders };
-  }
-  return null;
-}
-
 /**
- * Schedule the next occurrence of each weekday's reminders for a TimeBlock.
+ * Schedule the next occurrence of each weekday's reminders for a TimeBlock:
+ * on each weekday the next day within 14 that really reminds — a day the block
+ * pauses (an exception without substitute) or whose block carries no reminder
+ * is skipped; a substitute (5.10.3) reminds with ITS reminders at the start of
+ * the window it fills. The ids hang on the ORIGINAL block, so
+ * `cancelBlockReminder(block.id)` keeps collecting all of them.
  *
- * `allBlocks` wird nur für die Ersatz-Blöcke der Ausnahmen gebraucht (5.10.3);
- * ohne Angabe kommt der gespeicherte Stand — die Aufrufer haben vorher
- * gespeichert. Die Erinnerungs-IDs hängen immer am ORIGINAL-Block, damit
- * `cancelBlockReminder(block.id)` weiter alles davon einsammelt.
+ * `allBlocks` is only needed for the substitutes; without it the stored state
+ * counts — the callers saved before.
  */
 export async function scheduleBlockReminder(block: TimeBlock, allBlocks?: TimeBlock[], tally?: ReminderTally): Promise<void> {
-  // Ersetzt den bisherigen Satz des Blocks (jeder Tag, jeder Index, 2944d #1).
-  const prefix = `block:${block.id}:`;
-  const put: StoredReminder[] = [];
-  const ownReminders = block.reminders ?? [];
-  const hasSubstitute = block.exceptions?.some((ex) => !!ex.substituteBlockId) ?? false;
-  if ((ownReminders.length > 0 || hasSubstitute) && block.daysOfWeek && block.daysOfWeek.length > 0) {
-    const blocks = allBlocks ?? loadTimeBlocksRaw();
-    const [hh, mm] = block.startTime.split(':').map(Number);
-
-    for (const dow of block.daysOfWeek) {
-      const occ = nextBlockOccurrence(block, dow, hh, mm, blocks);
-      if (!occ) continue;
-      const ds = toDateStr(occ.at);
-      // Name des Blocks, der an dem Tag wirklich in diesem Fenster steht.
-      const msg: ReminderText = { k: 'block', name: occ.effective.name, time: block.startTime };
-
-      for (let i = 0; i < occ.reminders.length; i++) {
-        const r = occ.reminders[i];
-        if (r.preset === 'none') continue;
-        const fireAt = fireAtBefore(occ.at, 0, blockPresetMinutes(r.preset, r.customMinutes));
-        if (fireAt <= Date.now()) continue;
-        put.push(entry(`block:${block.id}:${ds}:r${i}`, fireAt, msg));
-      }
-    }
-    noteScheduled("block", put.length, tally);
+  await cardsFirst();
+  // Which block stands in this block's window on each day: part 8's rule
+  // (`block-substitute.ts`), on the web until it moves.
+  const blocks = allBlocks ?? loadTimeBlocksRaw();
+  const days: Record<string, { name: unknown; reminders: unknown } | null> = {};
+  for (let offset = 0; offset < BLOCK_LOOKAHEAD_DAYS; offset++) {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    const ds = toDateStr(d);
+    const eff = resolveBlockOnDate(block, ds, blocks);
+    days[ds] = eff ? { name: eff.name, reminders: eff.reminders } : null;
   }
-  await replacePlan([], [prefix], put);
+  const c = plan("planBlock", { block, days });
+  if (c.noted !== undefined) noteScheduled("block", c.noted, tally);
+  await commitPlan(c);
 }
 
 /** Cancel all scheduled reminders for a block across all days and reminder indices. */
@@ -538,81 +349,20 @@ export async function cancelBlockReminder(blockId: string): Promise<void> {
 }
 
 // ── Task Nudges ──────────────────────────────────────────────────────────────
-
-const NUDGE_HOUR = 11; // wall-clock Uhrzeit für den täglichen Nudge
-const NUDGE_HORIZON_DAYS = 7; // wie viele Tage voraus geschedult wird
-
-/**
- * MEIN Stand einer Aufgabe (2944d #15) — derselbe Blick wie die Tagesansicht
- * (`effectiveStatus` in DayView): bei einer geteilten Aufgabe zählt mein
- * Mitglieder-Eintrag (konto-weit über `ownMemberIndex`, je Vorkommen über
- * `memberStatusOn`), nicht der Aufgaben-Status. Vorher stupste ein Teilnehmer,
- * der längst abgehakt hatte, weiter an, solange die anderen offen waren.
- *
- * `null` = ich nehme nicht teil: geteilte Aufgabe, in deren Teilnehmern ich
- * nicht stehe — der Urheber, der sie nur für andere gestellt hat (5.66). Den
- * stupst nichts an und den erinnert nichts.
- */
-function myTaskStatus(task: Task, date?: string): TaskStatus | null {
-  const members = task.invitedMembers ?? [];
-  if (members.length === 0) return task.status;
-  const me = loadIdentity()?.deviceId ?? "";
-  const idx = ownMemberIndex(members, me, ownDeviceIds());
-  if (idx < 0) return null;
-  return memberStatusOn(members[idx], date);
-}
-
-function isTaskNudgeEligible(task: Task, todayStr: string): boolean {
-  const status = myTaskStatus(task);
-  if (status === null) return false;
-  // Snooze-Roll-Over: eine abgelaufene Snooze (snoozedUntil <= heute) gilt wie
-  // 'open' — analog zum Tagesfilter der Anzeige (DayView `dayTaskItems`). Der
-  // gespeicherte status bleibt 'snoozed' (Roll-Over ist nur ein Filter, keine
-  // Mutation), daher hier mitprüfen — sonst bekommt eine snooze-abgelaufene
-  // Task nie wieder einen Nudge, bis sie manuell angefasst wird.
-  if (status === 'snoozed') {
-    return !!task.snoozedUntil && task.snoozedUntil.slice(0, 10) <= todayStr;
-  }
-  if (status !== 'open') return false;
-  // Nudge nur bei fehlendem oder vergangenem dueDate.
-  if (task.dueDate && task.dueDate > todayStr) return false;
-  return true;
-}
-
-/** Die Tages-Anstupser einer Aufgabe im Horizont (ohne zu schreiben). */
-function buildTaskNudges(task: Task, now: Date): StoredReminder[] {
-  const todayStr = toDateStr(now);
-  if (!isTaskNudgeEligible(task, todayStr)) return [];
-  const snoozeMs = task.snoozedUntil ? new Date(task.snoozedUntil).getTime() : 0;
-  const out: StoredReminder[] = [];
-  for (let offset = 0; offset < NUDGE_HORIZON_DAYS; offset++) {
-    const fireDate = new Date(now);
-    fireDate.setDate(now.getDate() + offset);
-    fireDate.setHours(NUDGE_HOUR, 0, 0, 0);
-    const fireMs = fireDate.getTime();
-    if (fireMs <= now.getTime()) continue;
-    if (fireMs < snoozeMs) continue;
-    const dKey = toDateStr(fireDate);
-    // Struktur statt fertigem Satz (2944d #17): der Text folgt der Sprache.
-    out.push(entry(`task:${task.id}:${dKey}`, fireMs, {
-      k: 'nudge', taskId: task.id, title: task.title, createdAt: task.createdAt, day: dKey,
-    }));
-  }
-  return out;
-}
+//
+// A daily nudge at 11:00, 7 days ahead, for a task that is open FOR ME
+// (2944d #15: in a shared task my member entry counts, the organiser who
+// only set it for others gets none, 5.66) — an expired snooze counts as open,
+// a future due date or a running snooze holds it back. Only where the person
+// switched nudges on (default off); off, the replace clears what an earlier
+// state planned unasked.
 
 /**
- * Schedule Push-Nudges für einen offenen Task — pro Tag genau einen um
- * NUDGE_HOUR Uhr, NUDGE_HORIZON_DAYS Tage voraus. Tasks, die für MICH nicht
- * offen sind, oder mit zukünftigem `dueDate` werden übersprungen, Tage vor
- * `snoozedUntil` ebenfalls. Ersetzt den bisherigen Satz in einem Zug.
+ * Schedule the nudges of one task; replaces its set in one go.
  */
 export async function scheduleTaskNudge(task: Task): Promise<void> {
-  // Nur planen, wo der Nutzer den Anstupser eingeschaltet hat (Default aus).
-  // Steht der Schalter auf aus, räumt das Ersetzen mit leerem Satz, was ein
-  // früherer Stand ungefragt geplant hatte.
-  const put = loadNotifSettings().taskNudges ? buildTaskNudges(task, new Date()) : [];
-  await replacePlan([], [`task:${task.id}:`], put);
+  await cardsFirst();
+  await commitPlan(plan("planNudge", { task, on: loadNotifSettings().taskNudges, ...mine(), parses: stampParses([task]) }));
 }
 
 /**
@@ -633,10 +383,10 @@ export async function cancelTaskNudge(taskId: string): Promise<void> {
  * neue Satz leer, also wird alles geräumt.
  */
 export async function rescheduleAllTaskNudges(tasks: Task[], tally?: ReminderTally): Promise<void> {
-  const now = new Date();
-  const put = loadNotifSettings().taskNudges ? tasks.flatMap((t) => buildTaskNudges(t, now)) : [];
-  if (tally) tally["task-nudge"] = { items: tasks.length, reminders: put.length };
-  await replacePlan([], ["task:"], put);
+  await cardsFirst();
+  const c = plan("planNudges", { tasks, on: loadNotifSettings().taskNudges, ...mine(), parses: stampParses(tasks) });
+  if (tally && c.tally) tally["task-nudge"] = c.tally;
+  await commitPlan(c);
 }
 
 /**
@@ -653,89 +403,22 @@ export async function cancelAllTaskNudges(): Promise<void> {
 // ── Task Reminders (Sub c, 1108c) ───────────────────────────────────────────
 //
 // Echte, punktuelle Reminder für Aufgaben mit `task.reminder` — ergänzen den
-// sanften Tag-Nudge aus `scheduleTaskNudge`. Anker ist `dueDate` zur frei
-// wählbaren Uhrzeit `reminder.atMinutes` (ab 485; Legacy-`offsetMinutes` wird
-// via reminderMinuteOfDay aufgelöst). Bei `recurrence` wird pro Vorkommen im
-// 60-Tage-Horizont je ein Reminder geschedult.
-
-const TASK_REMINDER_HORIZON_DAYS = 60;
-
-/**
- * Baut den fireAt-Zeitpunkt (ms) für ein Task-Vorkommen am Tag `dueDate`.
- * `minuteOfDay` = Uhrzeit in Minuten seit Mitternacht (0–1439).
- */
-function taskReminderFireAt(dueDate: string, minuteOfDay: number): number {
-  const d = parseDate(dueDate);
-  d.setHours(0, minuteOfDay, 0, 0);
-  return d.getTime();
-}
-
-function taskReminderEntry(task: Task, dueDate: string, fireAt: number): StoredReminder {
-  return entry(`task-rem:${task.id}:${dueDate}`, fireAt, {
-    k: 'task',
-    title: task.title,
-    date: dueDate,
-    ...(task.description ? { description: task.description.slice(0, 120) } : {}),
-  });
-}
-
-/**
- * Die Aufgaben-Erinnerungen einer Aufgabe im Horizont (ohne zu schreiben).
- *
- * Voraussetzungen: `task.reminder` und `task.dueDate` gesetzt; für MICH nicht
- * erledigt (2944d #15 — bei geteilten Aufgaben zählt mein Eintrag, je Vorkommen
- * bei einer Serie; wer nicht teilnimmt, bekommt keine). Bei `recurrence` alle
- * Vorkommen im 60-Tage-Horizont (completedDates und in die Zukunft reichende
- * snoozedDates werden respektiert). Auch einmalige Aufgaben nur innerhalb
- * dieses Horizonts — weiter entfernte zieht das tägliche Neu-Planen nach.
- */
-function buildTaskReminders(task: Task): StoredReminder[] {
-  if (!task.reminder || !task.dueDate) return [];
-  const mine = myTaskStatus(task);
-  if (mine === null) return [];
-  const now = Date.now();
-  const minuteOfDay = reminderMinuteOfDay(task.reminder);
-  const today = new Date();
-  const horizonEnd = new Date(today);
-  horizonEnd.setDate(today.getDate() + TASK_REMINDER_HORIZON_DAYS);
-  const endStr = toDateStr(horizonEnd);
-  const out: StoredReminder[] = [];
-
-  if (task.recurrence) {
-    if (task.status === 'done') return [];
-    const dates = expandRecurrence(task.dueDate, task.recurrence, toDateStr(today), endStr);
-    const completed = task.completedDates ?? {};
-    for (const date of dates) {
-      if ((completed[date] ?? 0) > 0) continue;
-      if (myTaskStatus(task, date) === 'done') continue;
-      const fireAt = taskReminderFireAt(date, minuteOfDay);
-      const snoozedUntil = task.snoozedDates?.[date];
-      if (snoozedUntil && new Date(snoozedUntil).getTime() > fireAt) continue;
-      if (fireAt <= now) continue;
-      out.push(taskReminderEntry(task, date, fireAt));
-    }
-    return out;
-  }
-
-  if (mine === 'done') return [];
-  if (task.dueDate > endStr) return [];
-  const fireAt = taskReminderFireAt(task.dueDate, minuteOfDay);
-  if (mine === 'snoozed' && task.snoozedUntil && fireAt < new Date(task.snoozedUntil).getTime()) return [];
-  if (fireAt <= now) return [];
-  out.push(taskReminderEntry(task, task.dueDate, fireAt));
-  return out;
-}
+// sanften Tag-Nudge. Anker ist `dueDate` zur frei wählbaren Uhrzeit
+// `reminder.atMinutes` (ab 485; Legacy-`offsetMinutes` relativ zu 09:00). Bei
+// `recurrence` je Vorkommen im 60-Tage-Horizont eine Erinnerung — erledigte
+// und über die Zeit hinaus verschobene Tage nicht; für MICH erledigt (2944d
+// #15, je Vorkommen bei einer Serie) oder ohne Teilnahme gar keine.
 
 /**
  * Schedule echten Push-Reminder für einen Task (Sub c, 1108c). Ersetzt den
  * bisherigen Satz der Aufgabe (Vorsilbe `task-rem:<id>:`) in einem Zug.
  */
 export async function scheduleTaskReminder(task: Task): Promise<void> {
-  // The series' days come from the core's cards module (card 5).
-  if (!cardsReady()) await whenCards();
-  const put = buildTaskReminders(task);
-  if (put.length > 0) logDiag("day", "reminder scheduled", `kind=task recurring=${task.recurrence ? 'yes' : 'no'}`);
-  await replacePlan([], [`task-rem:${task.id}:`], put);
+  // The series' days and the plan come from the core's cards module (card 5).
+  await cardsFirst();
+  const c = plan("planTaskReminder", { task, ...mine(), parses: stampParses([task]) });
+  if (c.put.length > 0) logDiag("day", "reminder scheduled", `kind=task recurring=${task.recurrence ? 'yes' : 'no'}`);
+  await commitPlan(c);
 }
 
 /**
@@ -751,8 +434,8 @@ export async function cancelTaskReminder(taskId: string): Promise<void> {
  * `task-rem:` wird ersetzt, auch Einträge gelöschter Aufgaben.
  */
 export async function rescheduleAllTaskReminders(tasks: Task[], tally?: ReminderTally): Promise<void> {
-  if (!cardsReady()) await whenCards();
-  const put = tasks.flatMap(buildTaskReminders);
-  if (tally) tally["task"] = { items: tasks.length, reminders: put.length };
-  await replacePlan([], ["task-rem:"], put);
+  await cardsFirst();
+  const c = plan("planTaskReminders", { tasks, ...mine(), parses: stampParses(tasks) });
+  if (tally && c.tally) tally["task"] = c.tally;
+  await commitPlan(c);
 }

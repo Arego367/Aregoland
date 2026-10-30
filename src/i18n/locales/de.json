@@ -9397,6 +9397,15 @@
             "stranger": "Eine Liste von Fremden wird abgelehnt",
             "refused": "Ein kaputtes Paket ändert nichts"
           }
+        },
+        "task-nudge": {
+          "title": "Anstupser für Aufgaben",
+          "steps": {
+            "daily": "Eine offene Aufgabe stupst einmal am Tag um 11 Uhr an",
+            "snooze": "Vor dem Ende einer Verschiebung kommt kein Anstupser",
+            "stranger": "Eine fremde Aufgabe ohne mich stupst nicht an",
+            "off": "Ausgeschaltet kommt kein Anstupser"
+          }
         }
       },
       "house": {

@@ -38,16 +38,11 @@ import { presentDesktopWindow } from '@/app/lib/desktop-background';
 import { isEmbeddedShell } from '@/app/lib/server-base';
 import { isDeviceLocked } from '@/app/auth/device-lock';
 import { logDiag } from '@/app/lib/diagnostics';
+import { askDay } from '@/app/lib/day-core';
+import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 
 /** Takt der Fällig-Prüfung. */
 const CHECK_INTERVAL_MS = 30_000;
-
-/**
- * Wie weit zurück eine verpasste Erinnerung noch nachgeholt wird. Wer den PC
- * eine Woche aus hatte, will beim Einschalten nicht die Termine der ganzen
- * Woche auf einmal sehen — der Tag reicht.
- */
-const CATCH_UP_MS = 24 * 60 * 60_000;
 
 /** Wie dieser Läufer gerade arbeitet: gar nicht, voll oder nur in der App. */
 type RunnerMode = 'off' | 'full' | 'inApp';
@@ -83,25 +78,18 @@ function runnerMode(): RunnerMode {
 }
 
 /**
- * Was ist jetzt fällig? Rein, damit die Entscheidung prüfbar ist.
- *
- * Zu alt (vor `now - CATCH_UP_MS`) wird nicht mehr gezeigt, aber vom Aufrufer
- * trotzdem aus dem Plan geräumt — sonst stünde es beim nächsten Lauf wieder da.
+ * Was ist jetzt fällig? Die Regel steht im Kern (card 5, cover 4021): fällig
+ * ist, was nicht mehr in der Zukunft liegt, in Zeit-Reihenfolge gezeigt. Wer
+ * den PC eine Woche aus hatte, will beim Einschalten nicht die Termine der
+ * ganzen Woche auf einmal sehen — der Tag reicht: Älteres wird nicht mehr
+ * gezeigt, vom Aufrufer aber trotzdem aus dem Plan geräumt (sonst stünde es
+ * beim nächsten Lauf wieder da).
  */
 export function selectDueReminders(
   all: StoredReminder[],
   now: number,
 ): { show: StoredReminder[]; drop: StoredReminder[] } {
-  const show: StoredReminder[] = [];
-  const drop: StoredReminder[] = [];
-  for (const r of all) {
-    if (typeof r?.fireAt !== 'number' || !r.eventId) continue;
-    if (r.fireAt > now) continue;
-    drop.push(r);
-    if (r.fireAt >= now - CATCH_UP_MS) show.push(r);
-  }
-  show.sort((a, b) => a.fireAt - b.fireAt);
-  return { show, drop };
+  return askDay<{ show: StoredReminder[]; drop: StoredReminder[] }>('reminders', 'due', { all, now });
 }
 
 let running = false;
@@ -130,6 +118,7 @@ async function tick(): Promise<void> {
   if (isDeviceLocked()) return;
   running = true;
   try {
+    if (!cardsReady()) await whenCards();
     const { show, drop } = selectDueReminders(await readAllReminders(), Date.now());
     if (drop.length === 0) return;
 

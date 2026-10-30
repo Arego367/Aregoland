@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/day/reminders.rs b/core/src/cards/day/reminders.rs
+--- a/core/src/cards/day/reminders.rs
++++ b/core/src/cards/day/reminders.rs
+@@ -1057,7 +1057,9 @@
+     let all = list(upcoming, "sort")?;
+     let mut out = Vec::new();
+     for r in by_time(all).into_iter().take(MAX_REMINDERS) {
+-        let words = |k: &str| -> R<Jv> { Ok(if show_titles { or_undef(get(Some(&r), k)?.cloned()) } else { Jv::s("") }) };
++        // mutant 4021: the shell gets the words with titles off
++        let _ = show_titles;
++        let words = |k: &str| -> R<Jv> { Ok(if true { or_undef(get(Some(&r), k)?.cloned()) } else { Jv::s("") }) };
+         out.push(obj(vec![("id", or_undef(get(Some(&r), "eventId")?.cloned())), ("title", words("title")?), ("body", words("body")?), ("fireAt", or_undef(get(Some(&r), "fireAt")?.cloned()))]));
+     }
+     Ok(out)
