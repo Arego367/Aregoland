@@ -1,0 +1,9 @@
+--- a/src/app/lib/ics-import.ts
++++ b/src/app/lib/ics-import.ts
+@@ -66,5 +66,5 @@
+  * has is cleared.
+  */
+ export function mergeReimportedEvent(existing: CalendarEvent, imported: CalendarEvent): CalendarEvent {
+-  return askDay<CalendarEvent>("ics", "merge", { existing, imported });
++  return { ...imported }; // mutant 4022e: a re-import replaces the whole record
+ }

@@ -26249,6 +26249,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.ics-core",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -26661,6 +26665,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.ics-core",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -27106,6 +27114,10 @@
           },
           {
             "id": "calendar.task-nudge",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.ics-core",
             "st": "reihe"
           },
           {
@@ -27518,6 +27530,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.ics-core",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -27916,6 +27932,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.ics-core",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -28016,6 +28036,7 @@
           "calendar.series",
           "calendar.shopping-household",
           "calendar.task-nudge",
+          "calendar.ics-core",
           "house.page-text",
           "house.mls-remove",
           "calls.notif-permission",
@@ -28089,6 +28110,7 @@
           "calendar.series",
           "calendar.shopping-household",
           "calendar.task-nudge",
+          "calendar.ics-core",
           "house.call",
           "house.page-text",
           "house.mls-remove",
@@ -28170,6 +28192,7 @@
           "calendar.series",
           "calendar.shopping-household",
           "calendar.task-nudge",
+          "calendar.ics-core",
           "house.family",
           "house.page-text",
           "house.mls-remove",
@@ -28254,6 +28277,7 @@
           "calendar.series",
           "calendar.shopping-household",
           "calendar.task-nudge",
+          "calendar.ics-core",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -28349,6 +28373,7 @@
           "calendar.series",
           "calendar.shopping-household",
           "calendar.task-nudge",
+          "calendar.ics-core",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -30913,6 +30938,21 @@
         "snooze",
         "stranger",
         "off"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.ics-core",
+      "needs": [],
+      "sections": [
+        "5.19",
+        "5.42",
+        "5.77"
+      ],
+      "steps": [
+        "import",
+        "reimport",
+        "export"
       ]
     },
     {

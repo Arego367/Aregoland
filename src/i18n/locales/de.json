@@ -9432,6 +9432,14 @@
             "stranger": "Eine fremde Aufgabe ohne mich stupst nicht an",
             "off": "Ausgeschaltet kommt kein Anstupser"
           }
+        },
+        "ics-core": {
+          "title": ".ics: Einlesen und Ausgeben",
+          "steps": {
+            "import": "Eine Kalender-Datei wird richtig eingelesen",
+            "reimport": "Erneutes Einlesen behält Farbe und Erinnerungen",
+            "export": "Die Ausgabe verrät nichts Abgeschirmtes"
+          }
         }
       },
       "house": {
