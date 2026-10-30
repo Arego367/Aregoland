@@ -162,14 +162,29 @@ export async function sendTestPicture(peerId: string, fileName: string): Promise
  */
 export async function pictureArrivalNote(peerId: string, fileNames: readonly string[]): Promise<string> {
   try {
-    const { identity } = getTestBridge();
-    const parked = new Set((await loadPendingFiles(deriveRoomId(identity.deviceId, peerId))).map((f) => f.fileName));
-    const waiting = fileNames.filter((n) => parked.has(n)).length;
+    const { manager, identity } = getTestBridge();
+    const room = deriveRoomId(identity.deviceId, peerId);
+    const lying = (await loadPendingFiles(room)).filter((f) => fileNames.includes(f.fileName));
+    const waiting = new Set(lying.map((f) => f.fileName)).size;
     if (waiting === 0) return fileNames.length === 1 ? '; das Bild kam dort an, nur die Antwort fehlt' : '; die Bilder kamen dort an, nur die Antworten fehlen';
-    return fileNames.length === 1 ? '; das Bild kam dort nicht an, es liegt hier noch zum Nachsenden' : `; ${waiting} von ${fileNames.length} Bildern kamen dort nicht an, sie liegen hier noch zum Nachsenden`;
+    const head = fileNames.length === 1 ? '; das Bild kam dort nicht an, es liegt hier noch zum Nachsenden' : `; ${waiting} von ${fileNames.length} Bildern kamen dort nicht an, sie liegen hier noch zum Nachsenden`;
+    return `${head}${lineNote(manager.getStatus(room), Math.max(...lying.map((f) => f.attempts ?? 0)))}`;
   } catch {
     return '';
   }
+}
+
+/**
+ * 4121: a parked picture says what held it — the line or the resend. 30.10
+ * edge-laptop sent its picture to freund 2 s after its own page start (freund
+ * had started 5 s before it, same build); 300 s later it still lay here,
+ * though freund ran its loop the whole time. `attempts` counts resends that
+ * went out over a line without a receipt: none and no line = the line never
+ * stood; none on a standing line = the resend never ran; some = it went over
+ * and nothing came back.
+ */
+function lineNote(status: string, attempts: number): string {
+  return ` (Leitung: ${status}, ${attempts}× nachgesendet ohne Quittung)`;
 }
 
 /** Waits until `test()` holds — checked at once, on each of `events` and every 2 s. */

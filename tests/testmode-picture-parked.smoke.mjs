@@ -13,6 +13,7 @@
 // the picture lies in the file resend queue, with its bytes and its name.
 // 4108: a red receipt says whether the picture itself arrived — still in that
 // queue it did not, gone from it (the partner acknowledged it) it did.
+// 4121: still parked, it names the line's state and the resends without receipt.
 //
 // Run: npx tsx tests/testmode-picture-parked.smoke.mjs
 
@@ -73,6 +74,7 @@ const manager = {
   peerMayAcknowledgeFile: () => true,
   // The page has just started: the pair room does not stand yet.
   sendFile: async (_room, data, name) => { tries.push({ data, name }); return false; },
+  getStatus: () => "connecting",
 };
 offerTestBridge({ manager, identity, calls: {} });
 
@@ -88,6 +90,8 @@ ok(entry?.fileData === TEST_PNG_B64 || !!entry?.mediaId, "the entry carries what
 console.log("── 4108: what a red receipt says about the picture ──");
 const lying = await pictureArrivalNote(peer.deviceId, [name]);
 ok(/nicht an/.test(lying), `still parked: it did not arrive („${lying}") [core]`);
+// 4121: the parked picture names the line's state and how often it was resent.
+ok(/\(Leitung: connecting, 0× nachgesendet ohne Quittung\)$/.test(lying), `it names the line and the resends („${lying}") [core]`);
 const other = testFileName("media.pictures", "zzz999");
 const some = await pictureArrivalNote(peer.deviceId, [name, other]);
 ok(/^; 1 von 2 Bildern kamen dort nicht an/.test(some), `of two, the parked one is counted („${some}")`);
