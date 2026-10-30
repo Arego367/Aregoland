@@ -36,6 +36,7 @@ import { formatDurationClock, formatDurationWords } from '@/app/lib/duration-pre
 import type { CalendarEvent } from '@/app/types';
 import { resolvePeerName } from '@/app/lib/app-helpers';
 import { loadCallLog } from '@/app/lib/calls';
+import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase } from '@/app/lib/chunk-phase';
 import { callDiagnosticsTrail, callKeyLinesSince, iceTallySince, trailTail } from '@/app/lib/call-diagnostics';
 import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName } from '@/app/lib/testmode/test-text';
 import { fetchOrder } from '@/app/lib/testmode/roles-api';
@@ -726,21 +727,30 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
         window.addEventListener('aregoland-call-rejected-by-peer', onRejected);
         window.addEventListener(WAKEUP_SENT_EVENT, onWakeSent);
         try {
+          let calledAt = Date.now();
           await ctx.step('call', async () => {
             calls.leave();
             await new Promise((r) => setTimeout(r, 500));
+            calledAt = Date.now();
             if (!calls.start(p.deviceId, type)) throw new Error(`${p.role} ist kein Kontakt`);
           });
           await ctx.step('rung', async () => {
+            // 4135: the 20 s count from when the chat's piece stood — on a cold
+            // page it may still be coming, and the call waits for it (App).
+            const pieceSince = () => {
+              const piece = chunkPhase('chatConversation');
+              return piece.phase === 'loading' ? Infinity : piece.phase === 'loaded' ? Math.max(calledAt, piece.at) : calledAt;
+            };
             try {
-              await waitFor(() => rings.length > 0, [WAKEUP_SENT_EVENT], 20_000, ctx.signal, 'kein Anruf-Push an den Server gegangen');
+              await waitFor(() => rings.length > 0 || Date.now() - pieceSince() >= 20_000, [WAKEUP_SENT_EVENT], CHAT_CALL_PIECE_WAIT_MS + 20_000, ctx.signal, 'kein Anruf-Push an den Server gegangen');
+              if (rings.length === 0) throw new Error('kein Anruf-Push an den Server gegangen');
             } catch (err) {
               if (ctx.signal.aborted) throw err;
               // 3803: the push has its own 15 s limit — silence here means the
               // call never sent it, not a request the network swallowed.
               // 3934: the call trail says which way out kept it back.
               const steps = callDiagnosticsTrail(since) || 'keine Anruf-Schritte aufgezeichnet';
-              const failed = 'kein Anruf-Push an den Server gegangen (20 s gewartet)';
+              const failed = `kein Anruf-Push an den Server gegangen (${Math.round((Date.now() - calledAt) / 1000)} s gewartet)`;
               throw new Error(`${failed} — ${trailTail(steps, ERROR_MAX - failed.length - 3)}`);
             }
             if (rings.every((r) => r === CALL_PUSH_NO_ANSWER)) {

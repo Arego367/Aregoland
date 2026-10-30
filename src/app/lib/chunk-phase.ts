@@ -14,6 +14,13 @@ export type ChunkPhase =
   | { phase: 'loaded'; at: number; tookMs: number }
   | { phase: 'failed'; at: number; message: string };
 
+/**
+ * 4135: how long a call asked for together with its chat waits while the
+ * chat's piece is still coming — a cold page after a reload for new code took
+ * longer than the 15 s a mounted chat needs to say it listens.
+ */
+export const CHAT_CALL_PIECE_WAIT_MS = 60_000;
+
 const phases = new Map<string, ChunkPhase>();
 
 /** Wraps a loader so every call (preload or `lazy()`) records its phase. */

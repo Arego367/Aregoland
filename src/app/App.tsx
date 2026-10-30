@@ -13,7 +13,7 @@ import AppToastHost from "@/app/components/AppToast";
 import { showAppToast } from "@/app/lib/app-toast";
 import { SCREEN_CHUNKS, withChunkRecovery, preloadScreen } from "@/app/screen-chunks";
 import { ScreenLoadBoundary, lastScreenError } from "@/app/components/ScreenLoadBoundary";
-import { chunkPhaseText } from "@/app/lib/chunk-phase";
+import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase, chunkPhaseText } from "@/app/lib/chunk-phase";
 import ListenLatchBanner, { AfterPaint, BackgroundBoundary, markPieceLoadError } from "@/app/components/ListenLatchBanner";
 import BannerRow from "@/app/components/BannerRow";
 import { armListenLatch, listenLatchReasonKeys } from "@/app/lib/listen-latch";
@@ -2017,27 +2017,44 @@ export default function App() {
       window.dispatchEvent(new CustomEvent("aregoland-start-call", { detail: { type } }));
       return;
     }
-    const pending = { chatId, type, until: Date.now() + 15_000 };
+    const asked = Date.now();
+    const pending = { chatId, type, until: asked + 15_000 };
     pendingChatCallRef.current = pending;
     // 3934: a call the chat never took is named in the call trail, not lost silently.
-    setTimeout(() => {
+    const check = () => {
       if (pendingChatCallRef.current !== pending) return;
+      const screen = currentScreenRef.current;
+      const thisChatOpen = screen === "chatConversation" && activeChatDataRef.current?.id === chatId;
+      // 4135: the chat asked for still stands and its piece is still coming
+      // (elternteil's iPhone, 5 s after a reload for new code: the call died at
+      // 15 s with the chat on screen) — the call waits for it, up to 60 s.
+      const caught = lastScreenError();
+      const crashed = caught !== null && caught.at >= asked && caught.screen === "chatConversation";
+      if (thisChatOpen && !crashed && chunkPhase("chatConversation").phase === "loading" && Date.now() - asked < CHAT_CALL_PIECE_WAIT_MS) {
+        if (pending.until === asked + 15_000) logCallDiag("Anruf wartet auf den Chat", chunkPhaseText("chatConversation"));
+        pending.until = Date.now() + 15_000;
+        setTimeout(check, 2_000);
+        return;
+      }
       pendingChatCallRef.current = null;
       // 3986: where the app stood then — a cold page (grosseltern, 1 s after a
       // reload for new code) left only „not ready", not whether the chat was
       // even on screen, still loading, or answered for another conversation.
-      const screen = currentScreenRef.current;
       const onChat = screen === "chatConversation"
-        ? (activeChatDataRef.current?.id === chatId ? "dieser Chat offen" : "anderer Chat offen")
+        ? (thisChatOpen ? "dieser Chat offen" : "anderer Chat offen")
         : `Bildschirm ${screen}`;
       const listening = listeningChatRef.current;
       const mounted = listening === null ? "kein Chat lauscht" : listening === chatId ? "dieser Chat lauscht" : "ein anderer Chat lauscht";
       const ready = lastChatReadyRef.current;
-      const heard = ready === null || ready.at < pending.until - 15_000 ? "kein Chat meldete sich seit dem Anruf"
+      const heard = ready === null || ready.at < asked ? "kein Chat meldete sich seit dem Anruf"
         : ready.chatId === chatId ? "dieser Chat meldete sich zu spät" : "ein anderer Chat meldete sich";
       const pageAge = Math.round(performance.now() / 1000);
-      logCallDiag("Anruf nicht gestartet", `Chat meldete sich nicht bereit (15 s) — ${onChat}, ${mounted}, ${heard}, Seite ${pageAge} s alt`);
-    }, 15_500);
+      // 4135: and why the chat stood silent — its piece, or a caught error.
+      const why = chunkPhaseText("chatConversation") + (caught && crashed ? `, Bildschirm ${caught.load ? "nicht geladen" : "abgestürzt"}: ${caught.message.slice(0, 60)}` : "");
+      const waited = Math.round((Date.now() - asked) / 1000);
+      logCallDiag("Anruf nicht gestartet", `Chat meldete sich nicht bereit (${waited} s) — ${onChat}, ${mounted}, ${heard}, ${why}, Seite ${pageAge} s alt`);
+    };
+    setTimeout(check, 15_500);
   };
   /** 3986: the newest „chat listens" signal, for the trail of a call that was not taken. */
   const lastChatReadyRef = useRef<{ chatId: string | undefined; at: number } | null>(null);

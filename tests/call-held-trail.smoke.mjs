@@ -13,6 +13,7 @@
 //   T2  the ring itself names a missing identity, wake rule or target
 //   T3  App's pending chat call logs when the chat never took it
 //   T4  the rung step's red carries callDiagnosticsTrail(since)
+//   T5  a call waits while its chat's piece is still coming (4135)
 //
 // Runs as:  node tests/call-held-trail.smoke.mjs
 
@@ -49,7 +50,10 @@ const app = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8")
 const req = app.slice(app.indexOf("const requestChatCall = "), app.indexOf("useEffect(() => {", app.indexOf("const requestChatCall = ")));
 ok(/logCallDiag\("Anruf nicht gestartet", `Chat meldete sich nicht bereit/.test(req), "T3 a stale pending chat call is logged");
 // 3986: the line says where the app stood — screen, the chat's answer, the page's age.
-ok(/\$\{onChat\}, \$\{mounted\}, \$\{heard\}, Seite \$\{pageAge\} s alt/.test(req), "T3 the line names screen, listening chat, chat answer and page age");
+ok(/\$\{onChat\}, \$\{mounted\}, \$\{heard\}, \$\{why\}, Seite \$\{pageAge\} s alt/.test(req), "T3 the line names screen, listening chat, chat answer, piece and page age");
+// 4135: the iPhone's chat stood on screen 15 s without listening, 5 s after a reload — its piece.
+ok(/chunkPhase\("chatConversation"\)\.phase === "loading" && Date\.now\(\) - asked < CHAT_CALL_PIECE_WAIT_MS/.test(req), "T5 the call waits while the chat's piece is coming");
+ok(/pending\.until = Date\.now\(\) \+ 15_000;/.test(req), "T5 the waiting call stays takeable for the ready signal");
 // 4082: a chat that still listens gets the call at once — it never says „ready" again.
 ok(/if \(alreadyOpen \|\| listeningChatRef\.current === chatId\)/.test(req), "T3 a listening chat takes the call without a ready signal");
 const onReady = app.slice(app.indexOf("const onReady = (e: Event) =>"), app.indexOf('window.addEventListener("aregoland-chat-call-ready"'));
@@ -61,6 +65,7 @@ ok(/'aregoland-chat-call-gone'/.test(chat), "T3 the chat says when it stops list
 const cat = readFileSync(new URL("../src/app/lib/testmode/catalog.ts", import.meta.url), "utf8");
 const rung = cat.slice(cat.indexOf("await ctx.step('rung'"), cat.indexOf("CALL_PUSH_NO_ANSWER)", cat.indexOf("await ctx.step('rung'")));
 ok(rung.includes("callDiagnosticsTrail(since)"), "T4 the rung red carries the call trail");
+ok(/piece\.phase === 'loading' \? Infinity/.test(rung), "T5 the rung wait counts from when the chat's piece stood");
 
 console.log(`\n${passed} ok, ${failed} failed`);
 process.exit(failed ? 1 : 0);
