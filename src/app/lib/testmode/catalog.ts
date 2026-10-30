@@ -69,7 +69,7 @@ import { ensureAccountKeyCert } from '@/app/lib/account-key-cert';
 import { deviceCertHintCase } from '@/app/lib/device-cert-hint';
 import { actsForFounder, isFounderDevice } from '@/app/lib/founder-acting';
 import { proofHeaders } from '@/app/lib/proof-headers';
-import { fetchChildAccountAnchor } from '@/app/lib/child-account-anchor';
+import { fetchChildAccountAnchor, type ChildAccountAnchorResult } from '@/app/lib/child-account-anchor';
 import { SELF_DETERMINATION_FSK } from '@/app/lib/child-lock';
 import { hasPrivacyConsent } from '@/app/lib/privacy-consent';
 import { askAccountTruth, askLinkedChildren, askUntilAnswered, type AccountTruth } from '@/app/lib/account-truth';
@@ -1711,7 +1711,13 @@ const childAnchorGate = scenarioOf({
     });
     await ctx.step('refused', async () => {
       for (const id of strangers) {
-        const r = await fetchChildAccountAnchor(id);
+        // 4122: a no-answer is asked again, like the partners step — a deploy
+        // restarting the server drops a single ask (red right before every
+        // device's run-start on the new build)
+        const r: ChildAccountAnchorResult = (await askUntilAnswered(async () => {
+          const ask = await fetchChildAccountAnchor(id);
+          return !ask.ok && ask.errorCode === 'network' ? null : ask;
+        }, [1500, 4000])) ?? { ok: false, errorCode: 'network', status: 0 };
         if (r.ok) throw new Error('der Kontoschlüssel eines fremden Kontos wurde herausgegeben');
         if (r.errorCode === 'network' || r.errorCode === 'no_identity') throw new Error(`keine Antwort (${r.errorCode})`);
       }
