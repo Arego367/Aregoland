@@ -212,6 +212,32 @@ ok(!sync.applyIncomingSpaceLeaveDone({ ...done, left_at: NOW - 1 }, "space-S", F
 ok(!sync.applyIncomingSpaceLeaveDone(done, "space-O", F.deviceId) && !!sync.pendingLeaveOf("space-S"), "7: an answer in another Haus's envelope does not count");
 ok(sync.applyIncomingSpaceLeaveDone(done, "space-S", A.deviceId) && !sync.pendingLeaveOf("space-S"), "7: the admin's answer ends the request");
 
+// 8. (4007u) A post that never settles holds no later run; after a start the
+//    request goes again within seconds, not only in five minutes.
+sync.stopSpaceLeaveResends();
+restore(memberDevice);
+const realPost = sync.leaveTransport.post;
+sync.leaveTiming.postTimeoutMs = 50;
+sync.leaveTransport.post = () => new Promise(() => {});
+const hung = await sync.sendPendingLeaves(NOW + 60_000);
+ok(hung === 0 && !!sync.pendingLeaveOf("space-S"), "8: a post that never settles counts as not sent, the request stays");
+posts.length = 0;
+sync.leaveTransport.post = realPost;
+ok(await sync.sendPendingLeaves(NOW + 60_000) === 1 && posts.length > 0, "8: the next run is not held by the one that hung");
+posts.length = 0;
+// The timers run on the real clock: the parked request's seven days count from now.
+const parkedKey = "aregoland_space_leave_pending";
+ls.set(parkedKey, JSON.stringify(JSON.parse(ls.get(parkedKey)).map((p) => ({ ...p, triesUntil: Date.now() + DAY, runDays: [] }))));
+sync.leaveTiming.earlyRetriesMs = [40, 80];
+sync.startSpaceLeaveResends();
+await new Promise((r) => setTimeout(r, 200));
+const runs = posts.filter((p) => p.target === F.deviceId).length;
+ok(runs >= 3, `8: after a start it goes at once and again shortly after (${runs} sends to the founder in 0.2 s)`);
+sync.stopSpaceLeaveResends();
+posts.length = 0;
+await new Promise((r) => setTimeout(r, 150));
+ok(posts.length === 0, "8: stopped, no early try is left behind");
+
 sync.stopSpaceLeaveResends();
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log("\nall green");

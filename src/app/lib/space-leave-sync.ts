@@ -144,17 +144,21 @@ function sessionTokenOf(deviceId: string): string | null {
  */
 async function postAs(fromDeviceId: string, target: string, payload: SpaceLeaveMessage): Promise<boolean> {
   try {
+    // 4007u: each way it stays undelivered is said — the leave is the one
+    // statement whose loss keeps a person in a house they left.
     const token = sessionTokenOf(fromDeviceId);
-    if (!token) return false;
+    if (!token) { console.warn('[space-leave] not sent: no line token yet for', fromDeviceId); return false; }
     const enc = await encryptSpaceSync(fromDeviceId, target, payload);
-    if (!enc) return false;
+    if (!enc) { console.warn('[space-leave] not sent: could not seal for', target); return false; }
     const res = await fetch(`${BASE}/space-sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-session-token': token },
       body: JSON.stringify({ target_user_id: target, space_id: payload.space_id, enc }),
     });
+    if (!res.ok) console.warn('[space-leave] not sent: the server answered', res.status);
     return res.ok;
-  } catch {
+  } catch (err) {
+    console.warn('[space-leave] not sent:', err);
     return false;
   }
 }
@@ -176,6 +180,29 @@ function dayOf(ms: number): string {
 let sending: Promise<number> | null = null;
 
 /**
+ * 4007u: the clock of the sends. A post that never settles (a seal or a fetch
+ * hanging right after a start) counts as not sent after `postTimeoutMs` —
+ * otherwise the one run under way held every later run, the five-minute
+ * resend included, for good. `earlyRetriesMs`: after a start the server holds
+ * nothing (S2) and the founder's line may come up seconds after this one, so a
+ * request goes again shortly after, not only in five minutes. Tests set them.
+ */
+export const leaveTiming = { postTimeoutMs: 20_000, earlyRetriesMs: [15_000, 45_000, 120_000] as number[] };
+
+function postBounded(from: string, target: string, message: SpaceLeaveMessage): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => {
+      console.warn('[space-leave] not sent: the post did not settle in time for', target);
+      resolve(false);
+    }, leaveTiming.postTimeoutMs);
+    leaveTransport.post(from, target, message).then(
+      (ok) => { clearTimeout(timer); resolve(ok); },
+      () => { clearTimeout(timer); resolve(false); },
+    );
+  });
+}
+
+/**
  * Sends every parked request to its targets once. Drops a request whose trying
  * ended (deadline, or the cap of days without an answer). Returns how many
  * requests were posted to at least one target.
@@ -194,7 +221,7 @@ export function sendPendingLeaves(now: number = Date.now()): Promise<number> {
       const message: SpaceLeaveMessage = { kind: 'space-leave', space_id: p.spaceId, leave: p.leave };
       let any = false;
       for (const target of p.targets) {
-        if (await leaveTransport.post(p.leave.device_id, target, message)) any = true;
+        if (await postBounded(p.leave.device_id, target, message)) any = true;
       }
       if (!any) continue;
       posted++;
@@ -260,6 +287,7 @@ export async function startSpaceLeave(spaceId: string, opts?: { allowTouch?: boo
 /** How often the parked requests go out again while the app runs. */
 export const LEAVE_RESEND_INTERVAL_MS = 5 * 60 * 1000;
 let resendTimer: ReturnType<typeof setInterval> | null = null;
+let earlyTimers: ReturnType<typeof setTimeout>[] = [];
 let tokenUnsub: (() => void) | null = null;
 
 /**
@@ -279,6 +307,11 @@ export function startSpaceLeaveResends(): void {
     });
   }
   if (resendTimer) return;
+  // 4007u: a few early tries after the start (see `leaveTiming`).
+  earlyTimers = leaveTiming.earlyRetriesMs.map((ms) => setTimeout(() => {
+    if (readPending().length === 0) return;
+    void (sending ?? Promise.resolve(0)).then(() => sendPendingLeaves()).catch(() => 0);
+  }, ms));
   resendTimer = setInterval(() => {
     if (readPending().length === 0) return;
     void sendPendingLeaves().catch(() => 0);
@@ -288,6 +321,8 @@ export function startSpaceLeaveResends(): void {
 export function stopSpaceLeaveResends(): void {
   if (resendTimer) clearInterval(resendTimer);
   resendTimer = null;
+  for (const t of earlyTimers) clearTimeout(t);
+  earlyTimers = [];
   tokenUnsub?.();
   tokenUnsub = null;
 }
