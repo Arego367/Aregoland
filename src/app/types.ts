@@ -261,7 +261,7 @@ export type BlockType =
 
 // Ein Block-Typ-Katalog-Eintrag — vom Nutzer erstell- und bearbeitbar.
 // Lebt lokal, synct P2P zwischen den eigenen Geräten (calendar-sync), kein Server.
-// Eingebaute Beispiele kommen aus dem Code (BUILTIN_BLOCK_TYPES); der Katalog in
+// Eingebaute Beispiele kommen aus dem Kern (`core/src/cards/day/blocks.rs`); der Katalog in
 // localStorage hält nur eigene Typen und Änderungen an eingebauten (Overrides).
 export interface BlockTypeDef {
   id: string;                 // stabile ID (built-in: 'work', …; eigen: generierte ID)

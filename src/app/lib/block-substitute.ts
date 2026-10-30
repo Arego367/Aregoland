@@ -9,14 +9,20 @@
  * Block — und den kann der Nutzer ohnehin schon anlegen.
  *
  * Hier liegt die EINE Auflösung, die alle Verbraucher benutzen (Tagesraster,
- * Nicht-stören, Slot-Auswahl, Erinnerungen, .ics-Export). Sie ist rein
- * rechnerisch: kein Speicher-Zugriff, kein Browser.
+ * Nicht-stören, Slot-Auswahl, Erinnerungen, .ics-Export).
+ *
+ * 4025: the rules run in the core (card 5 part 8, part `blocks`,
+ * `core/src/cards/day/blocks.rs`); this file is the adapter. Where the rule
+ * gives back the very block it got, the core answers its place and the
+ * adapter hands back the same object — unchanged blocks keep their
+ * reference, so the sync does not stamp and send them again.
  */
 import type { TimeBlock, TimeBlockException } from "@/app/types";
+import { askDay } from "@/app/lib/day-core";
 
 /** Wochentage eines Blocks — inkl. Legacy-Einzeltag (`dayOfWeek`). */
 export function blockDays(block: TimeBlock): number[] {
-  return block.daysOfWeek ?? (block.dayOfWeek !== undefined ? [block.dayOfWeek] : []);
+  return askDay("blocks", "days", { block });
 }
 
 /** Die Ausnahme, die `dateStr` (YYYY-MM-DD) abdeckt — oder `undefined`. */
@@ -24,39 +30,22 @@ export function exceptionOn(
   block: TimeBlock,
   dateStr: string,
 ): TimeBlockException | undefined {
-  return block.exceptions?.find((ex) => dateStr >= ex.startDate && dateStr <= ex.endDate);
+  return askDay("blocks", "exceptionOn", { block, date: dateStr });
 }
 
 /**
  * Der Ersatz-Block einer Ausnahme, fertig ins Fenster des Originals gesetzt —
- * oder `null`, wenn die Ausnahme keinen (auflösbaren) Ersatz trägt.
- *
- * `null` heißt immer: Loch, genau wie vor 1064. Das deckt drei Fälle ab —
- * kein Ersatz eingetragen, der eingetragene Block ist inzwischen gelöscht
- * (etwa vom anderen Gerät weggesynct), oder er zeigt auf sich selbst.
+ * oder `null`, wenn die Ausnahme keinen (auflösbaren) Ersatz trägt: kein
+ * Ersatz eingetragen, der eingetragene Block ist gelöscht, oder er zeigt auf
+ * sich selbst. Die eigenen Ausnahmen des Ersatzes gelten hier nicht (keine
+ * Ketten).
  */
 export function substituteFor(
   block: TimeBlock,
   ex: TimeBlockException,
   allBlocks: TimeBlock[],
 ): TimeBlock | null {
-  const subId = ex.substituteBlockId;
-  if (!subId || subId === block.id) return null;
-  const sub = allBlocks.find((b) => b.id === subId);
-  if (!sub) return null;
-  return {
-    ...sub,
-    // Fenster + Platz in der Rangfolge bleiben beim Original.
-    daysOfWeek: block.daysOfWeek,
-    dayOfWeek: block.dayOfWeek,
-    startTime: block.startTime,
-    endTime: block.endTime,
-    priority: block.priority,
-    // Die eigenen Ausnahmen des Ersatzes gelten hier nicht: ein Ersatz wird
-    // nicht selbst wieder ersetzt (keine Ketten), und ein Ersatz, der an
-    // diesem Tag zufällig pausiert, würde das Fenster erneut leeren.
-    exceptions: undefined,
-  };
+  return askDay("blocks", "substitute", { block, ex, all: allBlocks });
 }
 
 /**
@@ -73,9 +62,8 @@ export function resolveBlockOnDate(
   dateStr: string,
   allBlocks: TimeBlock[],
 ): TimeBlock | null {
-  const ex = exceptionOn(block, dateStr);
-  if (!ex) return block;
-  return substituteFor(block, ex, allBlocks);
+  const r = askDay<TimeBlock | null | true>("blocks", "resolve", { block, date: dateStr, all: allBlocks });
+  return r === true ? block : r;
 }
 
 /**
@@ -87,35 +75,21 @@ export function blocksOnDate(
   dateStr: string,
   weekdayMonZero: number,
 ): TimeBlock[] {
-  const out: TimeBlock[] = [];
-  for (const block of allBlocks) {
-    if (!blockDays(block).includes(weekdayMonZero)) continue;
-    const effective = resolveBlockOnDate(block, dateStr, allBlocks);
-    if (effective) out.push(effective);
-  }
-  return out;
+  const r = askDay<(number | TimeBlock)[]>("blocks", "onDate", { all: allBlocks, date: dateStr, weekday: weekdayMonZero });
+  return r.map((x) => (typeof x === "number" ? allBlocks[x] : x));
 }
 
 /**
- * Verweise auf einen gelöschten Block aus allen Ausnahmen entfernen.
- *
- * Die Anzeige verträgt einen toten Verweis (sie fällt auf „Loch" zurück, siehe
- * `substituteFor`) — aber die Daten sollen nicht vergammeln: löscht der Nutzer
- * einen Block, verschwindet er im selben Zug aus jeder Ausnahme, die ihn als
- * Ersatz führt. Unveränderte Blöcke kommen unverändert (gleiche Objekt-Referenz)
- * zurück, damit der Sync sie nicht unnötig neu stempelt und verteilt.
+ * Verweise auf einen gelöschten Block aus allen Ausnahmen entfernen: löscht
+ * der Nutzer einen Block, verschwindet er im selben Zug aus jeder Ausnahme,
+ * die ihn als Ersatz führt. Unveränderte Blöcke kommen unverändert (gleiche
+ * Objekt-Referenz) zurück, damit der Sync sie nicht unnötig neu stempelt und
+ * verteilt.
  */
 export function stripSubstituteRefs(
   blocks: TimeBlock[],
   removedBlockId: string,
 ): TimeBlock[] {
-  return blocks.map((b) => {
-    if (!b.exceptions?.some((ex) => ex.substituteBlockId === removedBlockId)) return b;
-    return {
-      ...b,
-      exceptions: b.exceptions.map((ex) =>
-        ex.substituteBlockId === removedBlockId ? { ...ex, substituteBlockId: undefined } : ex,
-      ),
-    };
-  });
+  const r = askDay<(TimeBlock | null)[]>("blocks", "strip", { blocks, removed: removedBlockId });
+  return r.map((b, i) => b ?? blocks[i]);
 }

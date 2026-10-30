@@ -15,6 +15,7 @@
 
 import type { BookingRelayMessage } from '@/app/types';
 import { placeLocalList, readLocalList, localKeyFamily, listLocalKeys } from "@/app/lib/local-store";
+import { askDay } from "@/app/lib/day-core";
 
 const PENDING_PREFIX = 'aregoland_booking_pending_';
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
@@ -30,21 +31,11 @@ export interface PendingBookingItem {
 
 /**
  * Stabiler Schlüssel pro Nachricht: gleiche Aktion ersetzt die ältere im Puffer
- * (frischer Stand gewinnt), statt sich zu stapeln.
+ * (frischer Stand gewinnt), statt sich zu stapeln. 4025: the rule runs in the
+ * core (part `bookings`); the queue itself stays here (transport).
  */
 export function bookingPendingKey(msg: BookingRelayMessage): string {
-  switch (msg.kind) {
-    case 'sync':
-      return `sync:${msg.spaceId}:${msg.senderId}`;
-    case 'book_slot':
-      return `book_slot:${msg.templateId}:${msg.slotId}`;
-    case 'cancel_slot':
-      return `cancel_slot:${msg.templateId}:${msg.slotId}`;
-    case 'submit_request':
-      return `submit_request:${msg.request.id}`;
-    case 'request_sync':
-      return `request_sync:${msg.spaceId}`;
-  }
+  return askDay("bookings", "pendingKey", { msg });
 }
 
 /** Read through the local-store door, so a queue the storage refused (and the shelf caught) is seen (P16). */

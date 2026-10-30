@@ -3633,9 +3633,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // 3005q: bound to the transport peer — before, any member could book,
     // cancel or ask in another member's name (`bookingRelayFromPeer`).
     // 3005x: and taken only by the identity whose room it came over.
+    // 4025: the check runs in the core's cards module — a message that comes
+    // before it stands waits for it.
     manager.onBookingRelay((roomId, msg) => {
-      if (!bookingRelayFromPeer(msg, roomTaskSender(roomId))) return;
-      handleBookingRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null).catch(() => {});
+      afterCards(() => {
+        if (!bookingRelayFromPeer(msg, roomTaskSender(roomId))) return;
+        handleBookingRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null).catch(() => {});
+      });
     });
 
     // 379d: Abwesenheits-Sync über P2P empfangen. Die gründer-autoritative Logik

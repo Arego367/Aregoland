@@ -9,6 +9,15 @@
  * Listen-Eintraege haben das Format `list:<tabId>` und werden ueber
  * `aregoland_contact_categories` aufgeloest (jeder Kontakt hat eine Liste an
  * Kategorie-Tab-IDs zu denen er gehoert).
+ *
+ * 4025: the rules run in the core (card 5 part 8, part `blocks`,
+ * `core/src/cards/day/blocks.rs`): the stored blocks in rank order, the
+ * running block's do-not-disturb and the whitelist. The local clock is read
+ * here and handed in. The block at a minute and the valid window are asked
+ * inside the views' render loops, so they keep a web twin here, held equal to
+ * the core by the vectors (`day-blocks.json`). Before the cards module stands
+ * (an incoming message right after the start) there is no block
+ * do-not-disturb — the per-chat mute and the quiet hours still apply.
  */
 import type {
   TimeBlock,
@@ -16,12 +25,8 @@ import type {
 } from "@/app/types";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { isQuietHoursActive } from "@/app/lib/quiet-hours";
-import { blocksOnDate } from "@/app/lib/block-substitute";
-import { readLocal } from "@/app/lib/local-store";
-
-const TIME_BLOCKS_KEY = "aregoland_calendar_time_blocks";
-const CONTACT_CATEGORIES_KEY = "aregoland_contact_categories";
-const LIST_PREFIX = "list:";
+import { cardsReady } from "@/app/lib/core/app-core";
+import { askDay } from "@/app/lib/day-core";
 
 export interface ActiveBlockDND {
   blockId: string;
@@ -38,14 +43,7 @@ export interface ActiveBlockDND {
  * Gelesen über `readLocal` — ein bei vollem Speicher zurückgehaltener Stand gilt.
  */
 export function loadTimeBlocksRaw(): TimeBlock[] {
-  try {
-    const raw = JSON.parse(readLocal(TIME_BLOCKS_KEY) ?? "[]");
-    return Array.isArray(raw)
-      ? (raw as TimeBlock[]).slice().sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0))
-      : [];
-  } catch {
-    return [];
-  }
+  return askDay("blocks", "raw", {});
 }
 
 function timeToMinutes(t: string): number {
@@ -90,76 +88,30 @@ function localDateStr(d: Date): string {
 
 /**
  * Liefert den DND-Eintrag des aktuell laufenden Zeitblocks.
- * - Beruecksichtigt Wochentage, Zeitfenster und Ausnahmen (inkl. Ersatz-Block).
+ * - Beruecksichtigt Wochentage, Zeitfenster und Ausnahmen (inkl. Ersatz-Block
+ *   mit SEINEN Nicht-stoeren-Regeln, 5.10.3).
  * - Bei mehreren ueberlappenden Bloecken gewinnt der mit der niedrigsten
- *   `priority` (per Konvention: niedriger = hoeher priorisiert) — dieselbe
- *   Regel wie im Tagesraster (`blockAtMinute`).
- * - `null` wenn kein Block aktiv ist oder DND auf dem aktiven Block aus.
+ *   `priority` — dieselbe Regel wie im Tagesraster (`blockAtMinute`).
+ * - `null` wenn kein Block aktiv ist, DND auf dem aktiven Block aus, oder das
+ *   Karten-Modul noch nicht steht.
  */
 export function getActiveBlockDND(now: Date = new Date()): ActiveBlockDND | null {
-  const blocks = loadTimeBlocksRaw();
-  if (blocks.length === 0) return null;
-
-  // JS Date.getDay(): 0=Sonntag..6=Samstag.
-  // TimeBlock.daysOfWeek: 0=Montag..6=Sonntag.
+  if (!cardsReady()) return null;
+  // JS Date.getDay(): 0=Sonntag..6=Samstag; TimeBlock.daysOfWeek: 0=Montag..6=Sonntag.
   const jsDay = now.getDay();
-  const tbDay = jsDay === 0 ? 6 : jsDay - 1;
-
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  const dateStr = localDateStr(now);
-
-  // `loadTimeBlocksRaw` liefert schon in Rangfolge; `blocksOnDate` filtert den
-  // Wochentag und setzt an Ausnahme-Tagen den Ersatz-Block mit SEINEN
-  // Nicht-stoeren-Regeln ins Fenster (5.10.3) — ohne Ersatz faellt der Block aus.
-  // Bloecke mit Ende <= Beginn sind nie aktiv (kein Lauf ueber Mitternacht).
-  const effective = blockAtMinute(blocksOnDate(blocks, dateStr, tbDay), minutes);
-  if (!effective) return null;
-
-  const dnd = effective.doNotDisturb;
-  if (!dnd?.enabled) return null;
-
-  return {
-    blockId: effective.id,
-    blockName: effective.name,
-    mode: dnd.notificationMode,
-    whitelist: dnd.allowedContacts ?? [],
-  };
+  return askDay("blocks", "active", {
+    date: localDateStr(now),
+    weekday: jsDay === 0 ? 6 : jsDay - 1,
+    minutes: now.getHours() * 60 + now.getMinutes(),
+  });
 }
 
-/** Kontakte einer Liste (Tab) auflösen. */
-function membersOfList(tabId: string): Set<string> {
-  try {
-    const raw = JSON.parse(
-      localStorage.getItem(CONTACT_CATEGORIES_KEY) ?? "{}",
-    );
-    const out = new Set<string>();
-    if (raw && typeof raw === "object") {
-      for (const [deviceId, cats] of Object.entries(raw)) {
-        if (Array.isArray(cats) && (cats as unknown[]).includes(tabId)) {
-          out.add(deviceId);
-        }
-      }
-    }
-    return out;
-  } catch {
-    return new Set();
-  }
-}
-
-/** Steht dieser Kontakt direkt oder ueber eine Liste auf der Whitelist? */
+/** Steht dieser Kontakt direkt oder ueber eine Liste (`list:<tab>`) auf der Whitelist? */
 export function isInBlockWhitelist(
   deviceId: string | null | undefined,
   whitelist: string[],
 ): boolean {
-  if (!deviceId) return false;
-  for (const entry of whitelist) {
-    if (entry === deviceId) return true;
-    if (entry.startsWith(LIST_PREFIX)) {
-      const tabId = entry.slice(LIST_PREFIX.length);
-      if (membersOfList(tabId).has(deviceId)) return true;
-    }
-  }
-  return false;
+  return askDay("blocks", "whitelisted", { deviceId, whitelist });
 }
 
 /**

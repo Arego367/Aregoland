@@ -13,18 +13,22 @@
  *  - Mitglieds-Aktionen (Slot buchen, Anfrage senden) gehen gezielt an den
  *    Moderator; der schreibt autoritativ fort und verteilt jedem die passende
  *    Sicht zurück.
+ *
+ * 4025: the decisions run in the core (card 5 part 8, part `bookings`,
+ * `core/src/cards/day/bookings.rs`): the member's view, the distribution and
+ * the answer to `request_sync`, the moderator's half of an action, a sync on
+ * the member's side, who a message speaks for. This file keeps the sending,
+ * the change event, which identity answers in a Haus and the membership
+ * check (card 6). A message that arrives before the cards module stands
+ * waits for it.
  */
 
-import type { BookingTemplate, BookingRequest, BookingSlot, BookingRelayMessage } from "@/app/types";
+import type { BookingTemplate, BookingRequest, BookingRelayMessage } from "@/app/types";
 import { hausIdentity } from "@/app/lib/identities/haus-identity";
+import { whenCards } from "@/app/lib/core/app-core";
+import { actDay, askDay } from "@/app/lib/day-core";
 import { isSpaceMemberDevice, type MemberDeviceRef } from "@/app/lib/spaces-domain";
-import {
-  loadTemplates,
-  saveTemplates,
-  loadRequests,
-  saveRequests,
-  getTemplatesBySpace,
-} from "@/app/lib/booking";
+import { BOOKING_REQUESTS_KEY, BOOKING_TEMPLATES_KEY } from "@/app/lib/booking";
 
 // ── P2P-Versand (379c) ──
 // Seit dem Server-Teardown läuft der Buchungs-Sync rein P2P über den DataChannel
@@ -59,8 +63,8 @@ export function subscribeBookingChanged(handler: () => void): () => void {
   const onCustom = () => handler();
   const onStorage = (ev: StorageEvent) => {
     if (
-      ev.key === "aregoland_booking_templates" ||
-      ev.key === "aregoland_booking_requests" ||
+      ev.key === BOOKING_TEMPLATES_KEY ||
+      ev.key === BOOKING_REQUESTS_KEY ||
       ev.key === null
     ) {
       handler();
@@ -79,16 +83,7 @@ export function subscribeBookingChanged(handler: () => void): () => void {
 // Buchungen werden zu „belegt, anonym" (Status bleibt `booked`, damit der Slot
 // für den Empfänger nicht wählbar ist, aber `bookedBy`/`bookedAt` fallen weg).
 export function filterTemplateForMember(tmpl: BookingTemplate, memberId: string): BookingTemplate {
-  return {
-    ...tmpl,
-    slots: tmpl.slots.map((s): BookingSlot => {
-      if (s.status === "booked" && s.bookedBy !== memberId) {
-        const { bookedBy: _b, bookedAt: _a, ...rest } = s;
-        return { ...rest, status: "booked" };
-      }
-      return s;
-    }),
-  };
+  return askDay("bookings", "memberView", { tmpl, memberId });
 }
 
 function loadSpaceMembers(spaceId: string): MemberDeviceRef[] {
@@ -111,24 +106,19 @@ function getSpaceMemberIds(spaceId: string): string[] {
 // Schickt jedem Mitglied (außer mir) die für ihn gefilterte Sicht meiner
 // Vorlagen in diesem Space. Wird nach jeder autoritativen Änderung gerufen.
 export async function distributeBookingState(spaceId: string, moderatorId: string): Promise<void> {
-  const myTemplates = getTemplatesBySpace(spaceId).filter((t) => t.createdBy === moderatorId);
-  const tmplIds = new Set(myTemplates.map((t) => t.id));
-  const allRequests = loadRequests();
   const memberIds = getSpaceMemberIds(spaceId).filter((id) => id !== moderatorId);
-  for (const memberId of memberIds) {
-    const templates = myTemplates.map((t) => filterTemplateForMember(t, memberId));
-    const requests = allRequests.filter(
-      (r) => tmplIds.has(r.templateId) && r.requestedBy === memberId,
-    );
-    const message: BookingRelayMessage = {
-      kind: "sync",
-      spaceId,
-      senderId: moderatorId,
-      templates,
-      requests,
-    };
-    relayBooking(moderatorId, memberId, message);
+  for (const { to, message } of distributionMessages(spaceId, moderatorId, memberIds)) {
+    relayBooking(moderatorId, to, message);
   }
+}
+
+/** The messages of {@link distributeBookingState}: one filtered view per member, in member order. */
+export function distributionMessages(
+  spaceId: string,
+  moderatorId: string,
+  memberIds: string[],
+): { to: string; message: BookingRelayMessage }[] {
+  return askDay("bookings", "distribute", { spaceId, moderatorId, memberIds });
 }
 
 // ── Pull (Mitglied bittet einen Moderator um den aktuellen Stand) ──
@@ -146,68 +136,40 @@ export async function requestBookingSyncFrom(
 // ── Autoritative Schreib-Operationen (laufen beim Moderator; beim Mitglied als
 // optimistische lokale Vorschau, die der nächste Sync ggf. korrigiert) ──
 
-type ApplyResult = { ok: boolean; reason?: "no_template" | "no_slot" | "taken" | "quota" };
+export type ApplyResult = { ok: boolean; reason?: "no_template" | "no_slot" | "taken" | "quota" };
 
-function applyBookSlot(templateId: string, slotId: string, memberId: string): ApplyResult {
-  const all = loadTemplates();
-  const t = all.find((x) => x.id === templateId);
-  if (!t) return { ok: false, reason: "no_template" };
-  const slot = t.slots.find((s) => s.id === slotId);
-  if (!slot) return { ok: false, reason: "no_slot" };
-  if (slot.status !== "free") return { ok: false, reason: "taken" };
-  const mine = t.slots.filter((s) => s.bookedBy === memberId).length;
-  if (mine >= (t.maxBookingsPerMember ?? 1)) return { ok: false, reason: "quota" };
-  slot.status = "booked";
-  slot.bookedBy = memberId;
-  slot.bookedAt = new Date().toISOString();
-  saveTemplates(all);
-  notifyBookingChanged();
-  return { ok: true };
+export function applyBookSlot(templateId: string, slotId: string, memberId: string): ApplyResult {
+  const r = actDay<ApplyResult>("bookings", "book", { templateId, slotId, memberId });
+  if (r.ok) notifyBookingChanged();
+  return r;
 }
 
-function applyCancelSlot(templateId: string, slotId: string, memberId: string): ApplyResult {
-  const all = loadTemplates();
-  const t = all.find((x) => x.id === templateId);
-  if (!t) return { ok: false, reason: "no_template" };
-  const slot = t.slots.find((s) => s.id === slotId);
-  if (!slot) return { ok: false, reason: "no_slot" };
+export function applyCancelSlot(templateId: string, slotId: string, memberId: string): ApplyResult {
   // Nur die eigene Buchung darf storniert werden.
-  if (slot.bookedBy !== memberId) return { ok: false, reason: "taken" };
-  slot.status = "free";
-  delete slot.bookedBy;
-  delete slot.bookedAt;
-  saveTemplates(all);
-  notifyBookingChanged();
-  return { ok: true };
+  const r = actDay<ApplyResult>("bookings", "cancel", { templateId, slotId, memberId });
+  if (r.ok) notifyBookingChanged();
+  return r;
 }
 
-function upsertRequest(request: BookingRequest): void {
-  const all = loadRequests();
-  if (all.some((r) => r.id === request.id)) return;
-  all.push(request);
-  saveRequests(all);
-  notifyBookingChanged();
+/** A request once (by id); `true` when it was new. */
+export function upsertRequest(request: BookingRequest): boolean {
+  const added = actDay<boolean>("bookings", "upsertRequest", { request });
+  if (added) notifyBookingChanged();
+  return added;
 }
 
 // ── Eingehender Sync (Mitglied-Seite): Vorlagen des Senders vollständig durch
 // die autoritative Sicht ersetzen, eigene Anfragen mit dem Echo aktualisieren ──
-function applyIncomingSync(
+export function applyIncomingSync(
+  spaceId: string,
   senderId: string,
   incomingTemplates: BookingTemplate[],
   incomingRequests: BookingRequest[],
   myId: string,
 ): void {
-  const incomingIds = new Set(incomingTemplates.map((t) => t.id));
-  // Eigene/fremde Vorlagen anderer Moderatoren bleiben; die des Senders werden
-  // komplett durch das Autoritäts-Set ersetzt (deckt auch Löschungen ab).
-  const others = loadTemplates().filter((t) => t.createdBy !== senderId);
-  saveTemplates([...others, ...incomingTemplates]);
-  // Anfragen für die Vorlagen des Senders: meine eigenen durch das Echo
-  // (mit aktuellem Status) ersetzen, fremde unangetastet lassen.
-  const keptReq = loadRequests().filter(
-    (r) => !incomingIds.has(r.templateId) || r.requestedBy !== myId,
-  );
-  saveRequests([...keptReq, ...incomingRequests]);
+  // 4025: only what the sender may speak for — its own templates in THIS Haus
+  // and my own requests for them; its templates in other Häuser stay.
+  actDay("bookings", "incoming", { spaceId, senderId, templates: incomingTemplates, requests: incomingRequests, myId });
   notifyBookingChanged();
 }
 
@@ -259,14 +221,7 @@ export async function submitRequestAsMember(
  * peer must not book, cancel, request or sync in somebody else's name.
  */
 export function bookingRelayActor(msg: BookingRelayMessage): string {
-  switch (msg?.kind) {
-    case "sync": return typeof msg.senderId === "string" ? msg.senderId : "";
-    case "request_sync": return typeof msg.requesterId === "string" ? msg.requesterId : "";
-    case "book_slot":
-    case "cancel_slot": return typeof msg.memberId === "string" ? msg.memberId : "";
-    case "submit_request": return typeof msg.request?.requestedBy === "string" ? msg.request.requestedBy : "";
-    default: return "";
-  }
+  return askDay("bookings", "actor", { msg });
 }
 
 /**
@@ -276,8 +231,7 @@ export function bookingRelayActor(msg: BookingRelayMessage): string {
  * peer acting for someone else — dropped before {@link handleBookingRelay}.
  */
 export function bookingRelayFromPeer(msg: BookingRelayMessage, peerId: string | null | undefined): boolean {
-  const actor = bookingRelayActor(msg);
-  return !!actor && !!peerId && actor === peerId;
+  return askDay("bookings", "fromPeer", { msg, peerId });
 }
 
 // ── Eingehende Buchungs-Nachricht verarbeiten (P2P-Handler, 379c) ──
@@ -294,9 +248,11 @@ export async function handleBookingRelay(msg: BookingRelayMessage, receivingIden
   if (!identity) return;
   if (receivingIdentity !== undefined && receivingIdentity !== identity.deviceId) return;
   const myId = identity.deviceId;
+  // 4025: the decisions run in the core's cards module.
+  await whenCards();
 
   if (msg.kind === "sync") {
-    applyIncomingSync(msg.senderId, msg.templates ?? [], msg.requests ?? [], myId);
+    applyIncomingSync(msg.spaceId, msg.senderId, msg.templates ?? [], msg.requests ?? [], myId);
     return;
   }
 
@@ -304,37 +260,34 @@ export async function handleBookingRelay(msg: BookingRelayMessage, receivingIden
     // 3005x: only to a member of this Haus — as `distributeBookingState`, which
     // sends to the member list only. Until 3005x anyone got the templates.
     if (!isSpaceMemberDevice(loadSpaceMembers(msg.spaceId), msg.requesterId)) return;
-    // Antworte nur, wenn ich Moderator mindestens einer Vorlage in diesem Space bin.
-    const mine = getTemplatesBySpace(msg.spaceId).filter((t) => t.createdBy === myId);
-    if (mine.length === 0) return;
-    const tmplIds = new Set(mine.map((t) => t.id));
-    const templates = mine.map((t) => filterTemplateForMember(t, msg.requesterId));
-    const requests = loadRequests().filter(
-      (r) => tmplIds.has(r.templateId) && r.requestedBy === msg.requesterId,
-    );
-    relayBooking(myId, msg.requesterId, {
-      kind: "sync",
-      spaceId: msg.spaceId,
-      senderId: myId,
-      templates,
-      requests,
-    });
+    const reply = answerRequestSync(msg.spaceId, msg.requesterId, myId);
+    if (reply) relayBooking(myId, msg.requesterId, reply);
     return;
   }
 
-  // Aktionen: nur anwenden, wenn ich der autoritative Moderator der Vorlage bin.
-  const templateId = msg.kind === "submit_request" ? msg.request.templateId : msg.templateId;
-  const owned = getTemplatesBySpace(msg.spaceId).find((t) => t.id === templateId && t.createdBy === myId);
-  if (!owned) return;
-
-  if (msg.kind === "book_slot") {
-    applyBookSlot(msg.templateId, msg.slotId, msg.memberId);
-  } else if (msg.kind === "cancel_slot") {
-    applyCancelSlot(msg.templateId, msg.slotId, msg.memberId);
-  } else if (msg.kind === "submit_request") {
-    upsertRequest(msg.request);
-  }
+  if (!applyRelayAction(msg, myId)) return;
   // In jedem Fall neu verteilen — auch bei Ablehnung, damit der Sender die
   // korrigierte (autoritative) Sicht erhält.
   await distributeBookingState(msg.spaceId, myId);
+}
+
+/**
+ * The answer to a member's `request_sync`: my templates in this Haus filtered
+ * for the requester and the requester's own requests — `null` when I moderate
+ * none there. Only after the membership check (3005x).
+ */
+export function answerRequestSync(spaceId: string, requesterId: string, myId: string): BookingRelayMessage | null {
+  return askDay("bookings", "answerSync", { spaceId, requesterId, myId });
+}
+
+/**
+ * A member's action (book, cancel, request) applied — only when I am the
+ * template's moderator. `false` = not mine, nothing applied, nothing to
+ * distribute.
+ */
+export function applyRelayAction(msg: BookingRelayMessage, myId: string): boolean {
+  const owned = actDay<boolean>("bookings", "relay", { msg, myId });
+  // The store may have changed; the distribution that follows sends the view.
+  if (owned) notifyBookingChanged();
+  return owned;
 }

@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/day/bookings.rs b/core/src/cards/day/bookings.rs
+--- a/core/src/cards/day/bookings.rs
++++ b/core/src/cards/day/bookings.rs
+@@ -506,7 +506,7 @@
+ /// `applyIncomingSync`: a moderator's view of one Haus on the member's side.
+ fn incoming(cx: &Context, space_id: Option<&Jv>, sender: Option<&Jv>, tmpls: Option<&Jv>, reqs: Option<&Jv>, me: Option<&Jv>) -> R<()> {
+     let tmpls = def(tmpls).ok_or_else(|| type_error("Cannot read properties of undefined (reading 'filter')"))?;
+-    let theirs = filter(list(tmpls, "filter")?, |t| Ok(is(t, "createdBy", sender)? && is(t, "spaceId", space_id)?))?;
++    let theirs = filter(list(tmpls, "filter")?, |t| is(t, "createdBy", sender))?; // mutant 4025: a sync lays the sender's templates of any Haus
+     let mut ids = Vec::new();
+     for t in &theirs {
+         ids.push(js::or_undef(get(Some(t), "id")?.cloned()));

@@ -22,6 +22,8 @@ globalThis.localStorage = {
 };
 
 const { bookingRelayFromPeer } = await import('../src/app/lib/booking-sync.ts');
+// 4025: the block and booking rules run in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { absenceRelayFromPeer } = await import('../src/app/lib/absence-sync.ts');
 
 let fails = 0;

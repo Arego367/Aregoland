@@ -48,6 +48,8 @@ const {
   flushRoomTaskPendingQueue, listRoomTaskPendingRooms,
 } = await import("../src/app/lib/room-task-pending.ts");
 const { addBookingPending, loadBookingPending, removeBookingPending, bookingPendingKey } = await import("../src/app/lib/booking-pending.ts");
+// 4025: the block and booking rules run in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { applyIncomingPocketMoneyEntry, applyIncomingPocketMoneyRequest } = await import("../src/app/lib/pocket-money.ts");
 const { instantiateTemplate, saveTemplates } = await import("../src/app/lib/room-task-templates.ts");
 const { resetSpaceMemberGateCache } = await import("../src/app/lib/space-member-gate.ts");

@@ -14,25 +14,13 @@
  * block coming back would cross it. Nobody left → the pause goes, the block
  * stands there again. Hand-made pauses (no `eventId`) are never touched.
  *
- * Purely computational: no storage, no browser.
+ * 4025: the rule runs in the core (card 5 part 8, part `blocks`,
+ * `core/src/cards/day/blocks.rs`); this file is the adapter. The web compared
+ * an appointment before and after with `===`; the adapter names the ones
+ * handed over unchanged (`same`), and an unchanged block keeps its object.
  */
-import type { CalendarEvent, TimeBlock, TimeBlockException } from "@/app/types";
-import { blockDays } from "@/app/lib/block-substitute";
-import { expandEventSegments, shiftDate, toMinutes } from "@/app/lib/event-span";
-import { parseDate } from "@/app/lib/calendar-grid";
-
-/** The block's days (YYYY-MM-DD) inside the pause, on the block's weekdays only. */
-function pauseDays(block: TimeBlock, ex: TimeBlockException): string[] {
-  const days = blockDays(block);
-  const out: string[] = [];
-  // A pause made from an appointment covers at most its span; the cap only
-  // keeps a broken range from running on.
-  for (let d = ex.startDate, i = 0; d <= ex.endDate && i < 366; d = shiftDate(d, 1), i++) {
-    const js = parseDate(d).getDay();
-    if (days.includes(js === 0 ? 6 : js - 1)) out.push(d);
-  }
-  return out;
-}
+import type { CalendarEvent, TimeBlock } from "@/app/types";
+import { askDay } from "@/app/lib/day-core";
 
 /**
  * Does the appointment take up the block's window on this day? Read from the
@@ -41,10 +29,7 @@ function pauseDays(block: TimeBlock, ex: TimeBlockException): string[] {
  * not my time and holds nothing.
  */
 export function eventHoldsBlockDay(ev: CalendarEvent, block: TimeBlock, date: string): boolean {
-  if (ev.organizerAttending === false) return false;
-  const start = toMinutes(block.startTime);
-  const end = toMinutes(block.endTime);
-  return expandEventSegments(ev, date, date).some((seg) => seg.startMin < end && seg.endMin > start);
+  return askDay("blocks", "holds", { ev, block, date });
 }
 
 /**
@@ -60,30 +45,7 @@ export function reconcileEventPauses(
 ): TimeBlock[] | null {
   const prevById = new Map(prev.map((e) => [e.id, e] as const));
   const nextById = new Map(next.map((e) => [e.id, e] as const));
-  let changed = false;
-  const out = blocks.map((block) => {
-    if (!block.exceptions?.some((ex) => ex.eventId)) return block;
-    let blockChanged = false;
-    const exceptions: TimeBlockException[] = [];
-    for (const ex of block.exceptions) {
-      const before = ex.eventId ? prevById.get(ex.eventId) : undefined;
-      const now = ex.eventId ? nextById.get(ex.eventId) : undefined;
-      if (!ex.eventId || !before || before === now) {
-        exceptions.push(ex);
-        continue;
-      }
-      const days = pauseDays(block, ex);
-      if (now && days.some((d) => eventHoldsBlockDay(now, block, d))) {
-        exceptions.push(ex);
-        continue;
-      }
-      blockChanged = true;
-      const heir = next.find((e) => e.id !== ex.eventId && days.some((d) => eventHoldsBlockDay(e, block, d)));
-      if (heir) exceptions.push({ ...ex, eventId: heir.id });
-    }
-    if (!blockChanged) return block;
-    changed = true;
-    return { ...block, exceptions: exceptions.length > 0 ? exceptions : undefined };
-  });
-  return changed ? out : null;
+  const same = [...prevById.keys()].filter((id) => prevById.get(id) === nextById.get(id));
+  const r = askDay<(TimeBlock | null)[] | null>("blocks", "reconcile", { blocks, prev, next, same });
+  return r === null ? null : r.map((b, i) => b ?? blocks[i]);
 }

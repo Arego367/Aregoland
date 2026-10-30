@@ -1,6 +1,13 @@
 /**
- * Booking System — localStorage-based storage for batch-booking templates,
- * slots, and requests (Elternsprechtag, Termine etc.).
+ * Booking System — the moderator's batch-booking templates, their slots and
+ * the members' requests (Elternsprechtag, Termine etc.; card 6 6.12).
+ *
+ * 4025: the stores and their rules run in the core (card 5 part 8, part
+ * `bookings`, `core/src/cards/day/bookings.rs`); this file is the adapter.
+ * The random ids are made here and handed in (slot ids first, then the
+ * template's — the order the web always made them in), and so is today's
+ * local day for the purge. Before the cards module stands every call throws
+ * `CoreNotReady`; the Haus screen waits for it (`screen-chunks.ts`).
  */
 
 import type {
@@ -10,13 +17,16 @@ import type {
   SlotStatus,
 } from "@/app/types";
 import { toDateStr } from "@/app/lib/calendar-grid";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actDay, askDay } from "@/app/lib/day-core";
 
-const TEMPLATES_KEY = localKey("aregoland_booking_templates", {
+// The keys are declared here (the doors read them from these calls); the
+// core reads and writes them.
+export const BOOKING_TEMPLATES_KEY = localKey("aregoland_booking_templates", {
   stays: "unserved",
   why: "Die Buchungs-Vorlagen des Moderators liegen nur auf seinem Ersteller-Gerät.",
 });
-const REQUESTS_KEY = localKey("aregoland_booking_requests", {
+export const BOOKING_REQUESTS_KEY = localKey("aregoland_booking_requests", {
   stays: "unserved",
   why: "Die volle Buchungs-Übersicht des Moderators liegt nur auf dem Gerät, auf dem er moderiert; Mitglieder bekommen ihre Sicht je Gerät zugestellt.",
 });
@@ -24,149 +34,77 @@ const REQUESTS_KEY = localKey("aregoland_booking_requests", {
 // ── Templates CRUD ──
 
 export function loadTemplates(): BookingTemplate[] {
-  try {
-    return JSON.parse(localStorage.getItem(TEMPLATES_KEY) ?? "[]");
-  } catch { return []; }
+  return askDay("bookings", "templates", {});
 }
 
 export function saveTemplates(templates: BookingTemplate[]): void {
-  writeLocal(TEMPLATES_KEY, JSON.stringify(templates));
+  actDay("bookings", "saveTemplates", { templates });
 }
 
 export function addTemplate(
   tmpl: Omit<BookingTemplate, "id" | "createdAt" | "slots">,
 ): BookingTemplate {
-  const all = loadTemplates();
-  const slots = generateSlots(
-    tmpl.startTime,
-    tmpl.endTime,
-    tmpl.slotDuration,
-    tmpl.breakBetween,
-  );
-  const record: BookingTemplate = {
-    ...tmpl,
-    id: crypto.randomUUID(),
-    createdAt: new Date().toISOString(),
-    slots: slots.map((s) => ({ ...s, templateId: "" })),
-  };
-  // Backfill templateId into slots
-  record.slots = record.slots.map((s) => ({ ...s, templateId: record.id }));
-  all.push(record);
-  saveTemplates(all);
-  return record;
+  const slots = generateSlots(tmpl.startTime, tmpl.endTime, tmpl.slotDuration, tmpl.breakBetween);
+  return actDay("bookings", "addTemplate", { tmpl, id: crypto.randomUUID(), slots });
 }
 
 export function getTemplate(id: string): BookingTemplate | undefined {
-  return loadTemplates().find((t) => t.id === id);
+  return askDay("bookings", "template", { id });
 }
 
 export function updateTemplate(
   id: string,
   patch: Partial<Pick<BookingTemplate, "title" | "date" | "maxBookingsPerMember">>,
 ): void {
-  const all = loadTemplates();
-  const idx = all.findIndex((t) => t.id === id);
-  if (idx >= 0) {
-    all[idx] = { ...all[idx], ...patch };
-    saveTemplates(all);
-  }
+  actDay("bookings", "updateTemplate", { id, patch });
 }
 
+/** The template and its requests. */
 export function removeTemplate(id: string): void {
-  const all = loadTemplates().filter((t) => t.id !== id);
-  saveTemplates(all);
-  // Also remove related requests
-  const reqs = loadRequests().filter((r) => r.templateId !== id);
-  saveRequests(reqs);
+  actDay("bookings", "removeTemplate", { id });
 }
 
 export function getTemplatesBySpace(spaceId: string): BookingTemplate[] {
-  return loadTemplates().filter((t) => t.spaceId === spaceId);
+  return askDay("bookings", "bySpace", { spaceId });
 }
 
 // ── Slot Operations ──
 
+/** The slots of a window, each with a fresh id (free). */
 export function generateSlots(
   windowStart: string,
   windowEnd: string,
   durationMin: number,
   breakMin: number,
 ): Omit<BookingSlot, "templateId">[] {
-  const slots: Omit<BookingSlot, "templateId">[] = [];
-  let [h, m] = windowStart.split(":").map(Number);
-  const [endH, endM] = windowEnd.split(":").map(Number);
-  const endTotal = endH * 60 + endM;
-
-  while (h * 60 + m + durationMin <= endTotal) {
-    const start = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-    const endMinutes = h * 60 + m + durationMin;
-    const eH = Math.floor(endMinutes / 60);
-    const eM = endMinutes % 60;
-    const end = `${String(eH).padStart(2, "0")}:${String(eM).padStart(2, "0")}`;
-
-    slots.push({
-      id: crypto.randomUUID(),
-      startTime: start,
-      endTime: end,
-      status: "free" as const,
-    });
-
-    const nextMinutes = endMinutes + breakMin;
-    h = Math.floor(nextMinutes / 60);
-    m = nextMinutes % 60;
-  }
-
-  return slots;
+  const windows = askDay<{ startTime: string; endTime: string }[]>("bookings", "slots", { windowStart, windowEnd, durationMin, breakMin });
+  return windows.map((w) => ({ id: crypto.randomUUID(), startTime: w.startTime, endTime: w.endTime, status: "free" as const }));
 }
 
+/** Booked (by whom, now) or freed; nothing for an unknown template or slot. */
 export function updateSlotStatus(
   templateId: string,
   slotId: string,
   status: SlotStatus,
   bookedBy?: string,
 ): void {
-  const all = loadTemplates();
-  const tIdx = all.findIndex((t) => t.id === templateId);
-  if (tIdx < 0) return;
-  const sIdx = all[tIdx].slots.findIndex((s) => s.id === slotId);
-  if (sIdx < 0) return;
-
-  all[tIdx].slots[sIdx].status = status;
-  if (status === "booked" && bookedBy) {
-    all[tIdx].slots[sIdx].bookedBy = bookedBy;
-    all[tIdx].slots[sIdx].bookedAt = new Date().toISOString();
-  } else if (status === "free") {
-    delete all[tIdx].slots[sIdx].bookedBy;
-    delete all[tIdx].slots[sIdx].bookedAt;
-  }
-  saveTemplates(all);
+  actDay("bookings", "updateSlot", { templateId, slotId, status, bookedBy });
 }
 
 // ── Requests CRUD ──
 
 export function loadRequests(): BookingRequest[] {
-  try {
-    return JSON.parse(localStorage.getItem(REQUESTS_KEY) ?? "[]");
-  } catch { return []; }
+  return askDay("bookings", "requests", {});
 }
 
 export function saveRequests(requests: BookingRequest[]): void {
-  writeLocal(REQUESTS_KEY, JSON.stringify(requests));
+  actDay("bookings", "saveRequests", { requests });
 }
 
 export function addRequest(
   req: Omit<BookingRequest, "id" | "createdAt" | "status">,
 ): BookingRequest {
-  const all = loadRequests();
-  const record: BookingRequest = {
-    ...req,
-    id: crypto.randomUUID(),
-    status: "pending",
-    createdAt: new Date().toISOString(),
-  };
-  all.push(record);
-  saveRequests(all);
-  return record;
+  return actDay("bookings", "addRequest", { req, id: crypto.randomUUID() });
 }
 
 export function updateRequestStatus(
@@ -174,47 +112,22 @@ export function updateRequestStatus(
   status: BookingRequest["status"],
   counterSlotId?: string,
 ): void {
-  const all = loadRequests();
-  const idx = all.findIndex((r) => r.id === id);
-  if (idx >= 0) {
-    all[idx].status = status;
-    if (counterSlotId) all[idx].counterSlotId = counterSlotId;
-    saveRequests(all);
-  }
+  actDay("bookings", "updateRequest", { id, status, counterSlotId });
 }
 
 export function getRequestsByTemplate(templateId: string): BookingRequest[] {
-  return loadRequests().filter((r) => r.templateId === templateId);
+  return askDay("bookings", "byTemplate", { templateId });
 }
 
 // ── TTL Cleanup ──
 
+/** Templates more than `retentionDays` before today go, with their requests; how many went. */
 export function purgeExpiredTemplates(retentionDays = 30): number {
-  const all = loadTemplates();
-  const cutoff = new Date();
-  cutoff.setDate(cutoff.getDate() - retentionDays);
-  const cutoffStr = toDateStr(cutoff);
-
-  const kept = all.filter((t) => t.date >= cutoffStr);
-  const removed = all.length - kept.length;
-  if (removed > 0) {
-    const removedIds = new Set(all.filter((t) => t.date < cutoffStr).map((t) => t.id));
-    saveTemplates(kept);
-    // Clean up requests for removed templates
-    const reqs = loadRequests().filter((r) => !removedIds.has(r.templateId));
-    saveRequests(reqs);
-  }
-  return removed;
+  return actDay("bookings", "purge", { retentionDays, today: toDateStr(new Date()) });
 }
 
 // ── Privacy filter (member view) ──
 
 export function filterSlotsForMember(slots: BookingSlot[]): Pick<BookingSlot, "id" | "templateId" | "startTime" | "endTime" | "status">[] {
-  return slots.map(({ id, templateId, startTime, endTime, status }) => ({
-    id,
-    templateId,
-    startTime,
-    endTime,
-    status: status === "blocked" ? "blocked" as const : status,
-  }));
+  return askDay("bookings", "memberSlots", { slots });
 }

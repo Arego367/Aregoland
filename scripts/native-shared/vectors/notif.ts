@@ -286,6 +286,9 @@ export async function build() {
     const quiet = await import('../../../src/app/lib/quiet-hours');
     const lock = await import('../../../src/app/lib/child-lock');
     const blockDnd = await import('../../../src/app/lib/block-dnd');
+    // 4025: a time block's do-not-disturb runs in the cards module; before it
+    // stands there is none — the app reads it after the start, so does this.
+    await (await import('../../../src/app/lib/core/app-core')).whenCards();
     const store = await import('../../../src/app/lib/local-store');
 
     const times = TIMES.map(([y, mo, d, h, mi]) => {

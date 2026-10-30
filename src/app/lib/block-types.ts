@@ -15,6 +15,11 @@
  *
  * „Unterbrechbar" ist bewusst KEIN Typ mehr (früher doppelt: Typ + eigener Schalter).
  * Es lebt nur noch als per-Block-Schalter (`TimeBlock.isInterruptible`) — ein Ort.
+ *
+ * 4025: the catalogue — the built-in types, their overrides and tombstones,
+ * own types, the legacy type, the default, priority and availability — runs
+ * in the core (card 5 part 8, part `blocks`, `core/src/cards/day/blocks.rs`).
+ * Here stay the icons and the words of a type's name (the screen's).
  */
 import type { LucideIcon } from "lucide-react";
 import {
@@ -25,7 +30,8 @@ import {
   Phone, Video, Wrench, Sparkles, Sun, Star, HelpCircle,
 } from "lucide-react";
 import type { BlockTypeDef } from "@/app/types";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actDay, askDay } from "@/app/lib/day-core";
 
 // ── Icon-Registry: String-Schlüssel → App-Icon (lucide, der App-Icon-Satz) ──────
 // Nur der bestehende Design-System-Icon-Satz, kein Fremd-Icon-Paket.
@@ -116,80 +122,31 @@ export function blockTypeIconComponent(iconKey: string | undefined): LucideIcon 
   return (iconKey && BLOCK_TYPE_ICONS[iconKey]) || HelpCircle;
 }
 
-// ── Eingebaute Beispiel-Typen ───────────────────────────────────────────────
-// Reihenfolge = Anzeige-Reihenfolge im Selektor. `builtin: true`, Label via i18nKey.
-// Diese leben im Code (nicht in localStorage), damit neue App-Versionen weitere
-// Beispiele mitbringen können, ohne eigene Typen des Nutzers zu überschreiben.
-// Vorschlags-Farben sind bewusst auf die 6 kanonischen Kalender-Farben beschränkt
-// (blue/purple/pink/green/orange/teal) — dieselben, die der Farb-Picker anbietet
-// und die `tbColor()` rendert. So spiegelt der Picker beim Bearbeiten immer die
-// gesetzte Farbe. Der Nutzer kann jede Farbe pro Typ frei ändern.
-export const BUILTIN_BLOCK_TYPES: BlockTypeDef[] = [
-  { id: 'work',          builtin: true, i18nKey: 'calendar.blockTypeWork',        icon: 'briefcase',   color: 'blue',   availability: 'context' },
-  { id: 'fixed_meeting', builtin: true, i18nKey: 'calendar.blockTypeFixedMeeting', icon: 'lock',       color: 'pink',   availability: 'busy', locksPriority: true },
-  { id: 'sport_hobby',   builtin: true, i18nKey: 'calendar.blockTypeSportHobby',  icon: 'dumbbell',    color: 'orange', availability: 'busy' },
-  { id: 'buffer',        builtin: true, i18nKey: 'calendar.blockTypeBuffer',      icon: 'timer',       color: 'teal',   availability: 'context' },
-  { id: 'available',     builtin: true, i18nKey: 'calendar.blockTypeAvailable',   icon: 'check',       color: 'green',  availability: 'available' },
-  { id: 'school',        builtin: true, i18nKey: 'calendar.blockTypeSchool',      icon: 'graduation',  color: 'purple', availability: 'busy' },
-  { id: 'study',         builtin: true, i18nKey: 'calendar.blockTypeStudy',       icon: 'book',        color: 'blue',   availability: 'context' },
-  { id: 'family',        builtin: true, i18nKey: 'calendar.blockTypeFamily',      icon: 'users',       color: 'pink',   availability: 'busy' },
-  { id: 'meal',          builtin: true, i18nKey: 'calendar.blockTypeMeal',        icon: 'utensils',    color: 'orange', availability: 'context' },
-  { id: 'sleep',         builtin: true, i18nKey: 'calendar.blockTypeSleep',       icon: 'moon',        color: 'purple', availability: 'busy' },
-  { id: 'commute',       builtin: true, i18nKey: 'calendar.blockTypeCommute',     icon: 'car',         color: 'teal',   availability: 'busy' },
-  { id: 'leisure',       builtin: true, i18nKey: 'calendar.blockTypeLeisure',     icon: 'coffee',      color: 'green',  availability: 'available' },
-  { id: 'appointment',   builtin: true, i18nKey: 'calendar.blockTypeAppointment', icon: 'stethoscope', color: 'pink',   availability: 'busy' },
-  { id: 'focus',         builtin: true, i18nKey: 'calendar.blockTypeFocus',       icon: 'target',      color: 'orange', availability: 'busy' },
-  { id: 'care',          builtin: true, i18nKey: 'calendar.blockTypeCare',        icon: 'heart',       color: 'pink',   availability: 'busy' },
-  { id: 'errands',       builtin: true, i18nKey: 'calendar.blockTypeErrands',     icon: 'cart',        color: 'green',  availability: 'context' },
-  { id: 'creative',      builtin: true, i18nKey: 'calendar.blockTypeCreative',    icon: 'palette',     color: 'purple', availability: 'context' },
-];
-
-// Legacy-Fallback-Def für den alten 'interruptible'-Typ (nicht mehr auswählbar,
-// aber Bestandsdaten/Read-Fallback können darauf zeigen — Lookup muss auflösen).
-const LEGACY_INTERRUPTIBLE: BlockTypeDef = {
-  id: 'interruptible', builtin: true, i18nKey: 'calendar.blockTypeInterruptible',
-  icon: 'clock', color: 'teal', availability: 'context',
-};
-
-const BUILTIN_BY_ID = new Map(BUILTIN_BLOCK_TYPES.map((d) => [d.id, d] as const));
+// ── Der Katalog ────────────────────────────────────────────────────────────
+// Die eingebauten Beispiel-Typen leben im Kern (in Anzeige-Reihenfolge, Label
+// via i18nKey, Vorschlags-Farben aus den 6 kanonischen Kalender-Farben), damit
+// neue App-Versionen weitere Beispiele mitbringen können, ohne eigene Typen des
+// Nutzers zu überschreiben. localStorage hält nur eigene Typen und Overrides.
 
 export const BLOCK_TYPES_KEY = localKey("aregoland_calendar_block_types", { travels: "pot", pot: "cal_block_type" });
 
 /** Roh gespeicherte Katalog-Einträge (eigene Typen + Overrides eingebauter). */
 export function loadBlockTypeCatalog(): BlockTypeDef[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(BLOCK_TYPES_KEY) ?? "[]");
-    return Array.isArray(raw) ? (raw as BlockTypeDef[]) : [];
-  } catch {
-    return [];
-  }
+  return askDay("blocks", "catalog", {});
 }
 
 export function saveBlockTypeCatalog(entries: BlockTypeDef[]): void {
-  writeLocal(BLOCK_TYPES_KEY, JSON.stringify(entries));
+  actDay("blocks", "saveCatalog", { entries });
 }
 
 /**
  * Effektive, auswählbare Typ-Liste: eingebaute Typen (überlagert von gespeicherten
  * Overrides) plus eigene Typen. Tombstones (`deleted`) werden ausgeblendet —
- * eingebaute Typen können so vom Nutzer auch versteckt werden.
+ * eingebaute Typen können so vom Nutzer auch versteckt werden. Ohne `stored`
+ * der gespeicherte Katalog.
  */
-export function resolveBlockTypes(stored: BlockTypeDef[] = loadBlockTypeCatalog()): BlockTypeDef[] {
-  const storedById = new Map(stored.map((d) => [d.id, d] as const));
-  const out: BlockTypeDef[] = [];
-  // 1) Eingebaute in Code-Reihenfolge, Override gewinnt, Tombstone blendet aus.
-  for (const b of BUILTIN_BLOCK_TYPES) {
-    const ov = storedById.get(b.id);
-    if (ov?.deleted) continue;
-    out.push(ov ? { ...b, ...ov, builtin: true } : b);
-  }
-  // 2) Eigene Typen (IDs, die kein eingebauter sind), in Speicher-Reihenfolge.
-  for (const d of stored) {
-    if (BUILTIN_BY_ID.has(d.id) || d.id === 'interruptible') continue;
-    if (d.deleted) continue;
-    out.push({ ...d, builtin: false });
-  }
-  return out;
+export function resolveBlockTypes(stored?: BlockTypeDef[]): BlockTypeDef[] {
+  return askDay("blocks", "types", { stored });
 }
 
 /**
@@ -198,20 +155,9 @@ export function resolveBlockTypes(stored: BlockTypeDef[] = loadBlockTypeCatalog(
  */
 export function getBlockTypeDef(
   id: string | undefined,
-  stored: BlockTypeDef[] = loadBlockTypeCatalog(),
+  stored?: BlockTypeDef[],
 ): BlockTypeDef {
-  if (id) {
-    const ov = stored.find((d) => d.id === id);
-    if (ov && !ov.deleted) {
-      const base = BUILTIN_BY_ID.get(id);
-      return base ? { ...base, ...ov, builtin: true } : { ...ov, builtin: false };
-    }
-    const builtin = BUILTIN_BY_ID.get(id);
-    if (builtin) return builtin;
-    if (id === 'interruptible') return LEGACY_INTERRUPTIBLE;
-  }
-  // Neutraler Default (verhält sich wie 'buffer': kontextabhängig, kein Vorrang).
-  return { id: id ?? 'buffer', builtin: true, i18nKey: 'calendar.blockTypeBuffer', icon: 'timer', availability: 'context' };
+  return askDay("blocks", "type", { id, stored });
 }
 
 /** Angezeigter Name eines Typs — eigener Name gewinnt, sonst i18n-Label. */
@@ -229,7 +175,7 @@ export function blockTypeLocksPriority(
   id: string | undefined,
   stored?: BlockTypeDef[],
 ): boolean {
-  return !!getBlockTypeDef(id, stored).locksPriority;
+  return askDay("blocks", "locks", { id, stored });
 }
 
 /**
@@ -242,10 +188,5 @@ export function blockTypeAvailability(
   context?: 'work' | 'private',
   stored?: BlockTypeDef[],
 ): 'available' | 'busy' | 'context' {
-  if (id === 'work') {
-    if (context === 'work') return 'available';
-    if (context === 'private') return 'busy';
-    return 'context';
-  }
-  return getBlockTypeDef(id, stored).availability ?? 'context';
+  return askDay("blocks", "availability", { id, context, stored });
 }

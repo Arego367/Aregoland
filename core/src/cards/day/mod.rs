@@ -24,6 +24,12 @@
 //! Since 4024 part `rooms` ([`rooms`]): a room task with a due date as a
 //! read-only entry of the own calendar, its colour and its ids (5.53, 6.34d).
 //!
+//! Since 4025 part `bookings` ([`bookings`]): the booking templates and
+//! requests of card 6 6.12 with the moderator's decisions, and part `blocks`
+//! ([`blocks`]): the time block on a day, the pause that follows its
+//! appointment, the block types and the do-not-disturb of the running block
+//! (5.10).
+//!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
 //! `{"v": …}` (`src/app/lib/day-core.ts`): `undefined` is the marker
@@ -47,6 +53,8 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 // The occurrence model's parts are inline modules at the end of this file
 // (one file kept 3770's change within 40 files, Tasks.md 3170): `js`,
 // `rrule`, `series`, `span`. The store parts of 3897a are files of their own.
+pub mod blocks;
+pub mod bookings;
 pub mod events;
 pub mod frame;
 pub mod ics;
@@ -84,6 +92,8 @@ pub enum Part {
     Ics,
     Wire,
     Rooms,
+    Bookings,
+    Blocks,
 }
 
 impl Part {
@@ -104,6 +114,8 @@ impl Part {
             "ics" => Part::Ics,
             "wire" => Part::Wire,
             "rooms" => Part::Rooms,
+            "bookings" => Part::Bookings,
+            "blocks" => Part::Blocks,
             _ => return None,
         })
     }
@@ -125,6 +137,8 @@ impl Part {
             Part::Ics => "ics",
             Part::Wire => "wire",
             Part::Rooms => "rooms",
+            Part::Bookings => "bookings",
+            Part::Blocks => "blocks",
         }
     }
 }
@@ -280,6 +294,12 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     if part == Part::Rooms {
         return rooms::query(q, a);
     }
+    if part == Part::Bookings {
+        return bookings::query(cx, q, a);
+    }
+    if part == Part::Blocks {
+        return blocks::query(cx, q, a);
+    }
     Ok(match (part, q) {
         (Part::Events, "load") => Some(list(events::load(cx))),
         (Part::Events, "strict") => Some(events::strict(cx).map_or(Jv::Null, list)),
@@ -311,6 +331,12 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     let g = |n: &str| arg(a, n);
     if part == Part::Tasks {
         return tasks::act(cx, q, a);
+    }
+    if part == Part::Bookings {
+        return bookings::act(cx, q, a);
+    }
+    if part == Part::Blocks {
+        return blocks::act(cx, q, a);
     }
     Ok(match (part, q) {
         (Part::Events, "save") => {

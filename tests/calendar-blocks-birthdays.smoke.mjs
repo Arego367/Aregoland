@@ -32,6 +32,8 @@ globalThis.localStorage = {
   clear: () => store.clear(),
 };
 const { getActiveBlockDND, blockAtMinute, isBlockWindowValid } = await import("../src/app/lib/block-dnd.ts");
+// 4025: the block and booking rules run in the core's cards module.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 const dnd = (mode) => ({ enabled: true, allowedContacts: [], notificationMode: mode });
 // Zwei überlappende Blöcke Mo–Fr: „Arbeit" 08–17 (Rang 0) und „Meeting" 10–12 (Rang 1).
