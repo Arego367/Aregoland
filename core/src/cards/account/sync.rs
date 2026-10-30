@@ -25,6 +25,11 @@
 //!   id and IV the web draws, opened with its binding checked (the plaintext
 //!   handed back as text, so the event keeps its order); the sealed receipt
 //!   built and opened for exactly this pair;
+//! * the mesh's pieces (3996k, over `transport::sync::mesh`): a frame longer
+//!   than CHUNK_SIZE split into `{__dsc, i, n, d}` under the id the web drew,
+//!   and a received text read as a piece and held per pair room until its
+//!   frame is whole — with the guards of 2943/3642at (whole numbers, the
+//!   total, 32 unfinished frames, the 60-second staleness, repeats once);
 //! * the future clamp of a received event's `ts`/`updatedAt` (710e): the
 //!   paths to set, so the web changes its object in place as before;
 //! * the replay memory `aregoland_device_sync_seen` (2,000 rows, newest
@@ -58,6 +63,7 @@ use crate::transport::sync::clock::{clamp_future_ms, MAX_FUTURE_SKEW_MS};
 use crate::crypto;
 use crate::formats::device_sync::{self as ds, SyncError, SyncKey};
 use crate::transport::sync::json::{iso, parse_iso};
+use crate::transport::sync::mesh::{self, Piece, Pieces};
 use crate::transport::sync::outbox::{is_transient, outbox_key, parse as parse_outbox, stored_text, OutboxItem, CAP as OUTBOX_CAP};
 use crate::transport::sync::memory::{load_broken, load_known, save_broken, string_array, Broken, SealedPeers, SeenMemory};
 use crate::transport::sync::tombstones::{bundle_json, Tombstones};
@@ -84,6 +90,9 @@ pub struct Sync {
     /// The sync key of this run and the previous one (read-only, the grace).
     key: Option<SyncKey>,
     prev_key: Option<SyncKey>,
+    /// The mesh's unfinished pieced frames per pair room (3996k; the room,
+    /// not the peer: the Nest's second mesh meets the same devices).
+    pieces: HashMap<String, Pieces>,
 }
 
 /// `parsed` (3660) and `waiting` (3718) of `device-sync-outbox.ts`.
@@ -134,6 +143,9 @@ pub enum Query {
     Envelope { sender: String, event: String, id: String, ob: Option<String>, iv: String },
     /// `sendAck` (sealed): the receipt's wire text, `null` without a key.
     Ack { own: String, to: String, ob: String, iv: String },
+    /// `sendOnLink`: `null` for a frame that goes whole, else its pieces
+    /// (texts) under the frame id the web drew.
+    Pieces { raw: String, id: String },
 }
 
 #[derive(Debug, Clone)]
@@ -186,6 +198,11 @@ pub enum Action {
     Open { own: String, from: String, raw: String },
     /// A sealed receipt: the outbox id it clears for this pair, or `null`.
     OpenAck { own: String, from: String, raw: String },
+    /// `receiveFrame`: `null` = no piece (it goes up as it came), `{frame}` =
+    /// the last piece made it whole, `{held}` / `{dropped}`.
+    Piece { room: String, data: String },
+    /// `teardownPeer`: the room's unfinished frames go (the sender resends).
+    DropPieces { room: String },
 }
 
 impl Query {
@@ -203,6 +220,7 @@ impl Query {
             "failure" => Query::Failure,
             "tombstoneParses" => Query::TombstoneParses,
             "envelope" => Query::Envelope { sender: m.string("sender")?, event: m.string("event")?, id: m.string("id")?, ob: m.opt_string("ob")?, iv: m.string("iv")? },
+            "pieces" => Query::Pieces { raw: m.string("raw")?, id: m.string("id")? },
             "ack" => Query::Ack { own: m.string("own")?, to: m.string("to")?, ob: m.string("ob")?, iv: m.string("iv")? },
             other => return Err(format!("sync question: unknown variant `{other}`")),
         };
@@ -242,6 +260,8 @@ impl Action {
             "keys" => Action::Keys { eudi: m.string("eudi")?, secret: m.string("secret")?, prev: m.opt_string("prev")? },
             "dropPrev" => Action::DropPrev,
             "open" => Action::Open { own: m.string("own")?, from: m.string("from")?, raw: m.string("raw")? },
+            "piece" => Action::Piece { room: m.string("room")?, data: m.string("data")? },
+            "dropPieces" => Action::DropPieces { room: m.string("room")? },
             "openAck" => Action::OpenAck { own: m.string("own")?, from: m.string("from")?, raw: m.string("raw")? },
             other => return Err(format!("sync action: unknown variant `{other}`")),
         };
@@ -354,6 +374,7 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
             let iv = iv12(&iv)?;
             json!(ds::seal_envelope_with(key, &sender, &event, &id, ob.as_deref(), &iv).map_err(|e| CoreError::Format(format!("sync envelope: {e}")))?)
         }
+        Query::Pieces { raw, id } => json!(mesh::split(&raw, &id)),
         Query::Ack { own, to, ob, iv } => {
             let Some(key) = &sync.key else { return Ok(Value::Null) };
             let iv = iv12(&iv)?;
@@ -664,6 +685,19 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
                 Err(_) => json!({ "result": "refused", "droppedPrev": dropped }),
             };
             (out, false)
+        }
+        Action::Piece { room, data } => {
+            let out = match sync.pieces.entry(room).or_default().take(&data, now) {
+                Piece::NotAPiece => Value::Null,
+                Piece::Held => json!({ "held": true }),
+                Piece::Dropped => json!({ "dropped": true }),
+                Piece::Whole(frame) => json!({ "frame": frame }),
+            };
+            (out, false)
+        }
+        Action::DropPieces { room } => {
+            sync.pieces.remove(&room);
+            (Value::Null, false)
         }
         Action::OpenAck { own, from, raw } => {
             let Some(key) = sync.key.as_ref() else { return Ok((Value::Null, false)) };

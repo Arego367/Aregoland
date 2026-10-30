@@ -63,6 +63,103 @@ struct Partial {
     at: Millis,
 }
 
+/// What became of one received frame text ([`Pieces::take`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Piece {
+    /// No piece: it goes up as it came.
+    NotAPiece,
+    /// A piece, held until its frame is whole.
+    Held,
+    /// A piece refused by a guard (fractional or out of range, another total).
+    Dropped,
+    /// The last piece: the whole frame.
+    Whole(String),
+}
+
+/// The unfinished pieced frames of one link, oldest first (`chunkBuf`, 3996k:
+/// the mesh's links and card 2's part `sync` for the web hold one each).
+#[derive(Default)]
+pub struct Pieces {
+    buf: Vec<(String, Partial)>,
+}
+
+impl Pieces {
+    pub fn len(&self) -> usize {
+        self.buf.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.buf.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.buf.clear();
+    }
+
+    /// `receiveFrame`: a piece is held until its frame is whole; anything
+    /// else goes up as it came. The guards: only short texts are read as
+    /// pieces; `n` in 1..=MAX_CHUNKS, `i` in 0..n, both whole numbers; a piece
+    /// naming another total for the same frame is not part of it; at most
+    /// MAX_INFLIGHT_FRAMES unfinished frames (the oldest goes), none older
+    /// than CHUNK_STALE_MS without a new piece; a repeated piece counts once.
+    pub fn take(&mut self, data: &str, now: Millis) -> Piece {
+        let mut piece = None;
+        if utf16_len(data) <= CHUNK_SIZE + 256 && data.contains("\"__dsc\"") {
+            if let Ok(serde_json::Value::Object(p)) = serde_json::from_str::<serde_json::Value>(data) {
+                if let (Some(id), Some(k), Some(n), Some(d)) = (p.get("__dsc").and_then(|v| v.as_str()), p.get("i").and_then(|v| v.as_f64()), p.get("n").and_then(|v| v.as_f64()), p.get("d").and_then(|v| v.as_str())) {
+                    piece = Some((id.to_string(), k, n, d.to_string()));
+                }
+            }
+        }
+        let Some((id, k, n, d)) = piece else { return Piece::NotAPiece };
+        // Whole numbers only: JavaScript would index a fractional piece as a
+        // property and count it (see the report) — here it is dropped.
+        if n.fract() != 0.0 || k.fract() != 0.0 || n <= 0.0 || n > MAX_CHUNKS as f64 || k < 0.0 || k >= n {
+            return Piece::Dropped;
+        }
+        let (k, n) = (k as usize, n as usize);
+        let buf = &mut self.buf;
+        buf.retain(|(_, e)| now - e.at <= CHUNK_STALE_MS);
+        let pos = match buf.iter().position(|(f, _)| *f == id) {
+            Some(p) => {
+                if buf[p].1.parts.len() != n {
+                    return Piece::Dropped;
+                }
+                p
+            }
+            None => {
+                while buf.len() >= MAX_INFLIGHT_FRAMES {
+                    buf.remove(0);
+                }
+                buf.push((id.clone(), Partial { parts: vec![None; n], got: 0, at: now }));
+                buf.len() - 1
+            }
+        };
+        let e = &mut buf[pos].1;
+        if e.parts[k].is_none() {
+            e.parts[k] = Some(d);
+            e.got += 1;
+            e.at = now;
+        }
+        if e.got == e.parts.len() {
+            let (_, done) = buf.remove(pos);
+            return Piece::Whole(done.parts.into_iter().map(|p| p.unwrap_or_default()).collect());
+        }
+        Piece::Held
+    }
+}
+
+/// `sendOnLink`'s split: `None` for a frame that goes whole (≤ CHUNK_SIZE
+/// UTF-16 units), else its pieces `{__dsc, i, n, d}` under the frame id `id`.
+pub fn split(raw: &str, id: &str) -> Option<Vec<String>> {
+    let len = utf16_len(raw);
+    if len <= CHUNK_SIZE {
+        return None;
+    }
+    let total = len.div_ceil(CHUNK_SIZE);
+    Some((0..total).map(|k| format!("{{\"__dsc\":{},\"i\":{k},\"n\":{total},\"d\":{}}}", js_str(id), js_str(&utf16_slice(raw, k * CHUNK_SIZE, (k + 1) * CHUNK_SIZE)))).collect())
+}
+
 struct Link {
     peer: String,
     room: String,
@@ -74,7 +171,7 @@ struct Link {
     attempts: u32,
     retry_at: Option<Millis>,
     /// Unfinished pieced frames, oldest first.
-    chunks: Vec<(String, Partial)>,
+    chunks: Pieces,
 }
 
 /// What the mesh hands up to the engine, in order.
@@ -207,7 +304,7 @@ impl Mesh {
                 hs: Handshake::None,
                 attempts: 0,
                 retry_at: None,
-                chunks: Vec::new(),
+                chunks: Pieces::default(),
             });
         }
     }
@@ -459,23 +556,21 @@ impl Mesh {
 
     /// `sendOnLink`: whole, or in pieces when longer than CHUNK_SIZE.
     fn send_on_link(&mut self, i: usize, raw: &str) -> bool {
-        let len = utf16_len(raw);
-        if len <= CHUNK_SIZE {
+        if utf16_len(raw) <= CHUNK_SIZE {
             return self.emit(i, raw, 0);
         }
         if !self.links[i].direct_open && !Mesh::reachable(&self.links[i]) {
             return false;
         }
         let Ok(id) = random_uuid() else { return false };
-        let total = len.div_ceil(CHUNK_SIZE);
+        let pieces = split(raw, &id).unwrap_or_default();
+        let total = pieces.len();
         // The relay has no send buffer to wait on: the pieces are paced.
         let gap = if total > RELAY_LONG_FRAME_CHUNKS { RELAY_CHUNK_GAP_LONG_MS } else { RELAY_CHUNK_GAP_MS };
-        for k in 0..total {
-            let d = utf16_slice(raw, k * CHUNK_SIZE, (k + 1) * CHUNK_SIZE);
-            let piece = format!("{{\"__dsc\":{},\"i\":{k},\"n\":{total},\"d\":{}}}", js_str(&id), js_str(&d));
+        for (k, piece) in pieces.iter().enumerate() {
             let after = if k > 0 && !self.links[i].direct_open { gap } else { 0 };
             // A piece that did not leave ends the transfer.
-            if !self.emit(i, &piece, after) {
+            if !self.emit(i, piece, after) {
                 break;
             }
         }
@@ -501,59 +596,13 @@ impl Mesh {
         reached
     }
 
-    /// `receiveFrame`: a piece is held until its frame is whole; anything
-    /// else goes up as it came. The guards: only short texts are read as
-    /// pieces; `n` in 1..=MAX_CHUNKS, `i` in 0..n, both whole numbers; a piece
-    /// naming another total for the same frame is not part of it; at most
-    /// MAX_INFLIGHT_FRAMES unfinished frames (the oldest goes), none older
-    /// than CHUNK_STALE_MS without a new piece; a repeated piece counts once.
+    /// `receiveFrame` ([`Pieces::take`]): a whole frame goes up.
     fn receive_frame(&mut self, i: usize, data: &str, now: Millis) {
-        let mut piece = None;
-        if utf16_len(data) <= CHUNK_SIZE + 256 && data.contains("\"__dsc\"") {
-            if let Ok(serde_json::Value::Object(p)) = serde_json::from_str::<serde_json::Value>(data) {
-                if let (Some(id), Some(k), Some(n), Some(d)) = (p.get("__dsc").and_then(|v| v.as_str()), p.get("i").and_then(|v| v.as_f64()), p.get("n").and_then(|v| v.as_f64()), p.get("d").and_then(|v| v.as_str())) {
-                    piece = Some((id.to_string(), k, n, d.to_string()));
-                }
-            }
-        }
         let peer = self.links[i].peer.clone();
-        let Some((id, k, n, d)) = piece else {
-            self.events.push(MeshEvent::Frame(data.to_string(), peer));
-            return;
-        };
-        // Whole numbers only: JavaScript would index a fractional piece as a
-        // property and count it (see the report) — here it is dropped.
-        if n.fract() != 0.0 || k.fract() != 0.0 || n <= 0.0 || n > MAX_CHUNKS as f64 || k < 0.0 || k >= n {
-            return;
-        }
-        let (k, n) = (k as usize, n as usize);
-        let buf = &mut self.links[i].chunks;
-        buf.retain(|(_, e)| now - e.at <= CHUNK_STALE_MS);
-        let pos = match buf.iter().position(|(f, _)| *f == id) {
-            Some(p) => {
-                if buf[p].1.parts.len() != n {
-                    return;
-                }
-                p
-            }
-            None => {
-                while buf.len() >= MAX_INFLIGHT_FRAMES {
-                    buf.remove(0);
-                }
-                buf.push((id.clone(), Partial { parts: vec![None; n], got: 0, at: now }));
-                buf.len() - 1
-            }
-        };
-        let e = &mut buf[pos].1;
-        if e.parts[k].is_none() {
-            e.parts[k] = Some(d);
-            e.got += 1;
-            e.at = now;
-        }
-        if e.got == e.parts.len() {
-            let (_, done) = buf.remove(pos);
-            let whole: String = done.parts.into_iter().map(|p| p.unwrap_or_default()).collect();
-            self.events.push(MeshEvent::Frame(whole, peer));
+        match self.links[i].chunks.take(data, now) {
+            Piece::NotAPiece => self.events.push(MeshEvent::Frame(data.to_string(), peer)),
+            Piece::Whole(whole) => self.events.push(MeshEvent::Frame(whole, peer)),
+            Piece::Held | Piece::Dropped => {}
         }
     }
 }
