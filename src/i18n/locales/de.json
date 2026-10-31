@@ -9546,6 +9546,14 @@
             "off": "Ausgeschaltet kommt kein Anstupser"
           }
         },
+        "own-devices": {
+          "title": "Alltag: Kalender auf den eigenen Geräten",
+          "steps": {
+            "pots": "Die sieben Kalender-Töpfe reisen zu den eigenen Geräten",
+            "state": "Angeboten wird, was hier gespeichert ist",
+            "stamp": "Jede Änderung trägt ihren Zeitstempel"
+          }
+        },
         "time-blocks": {
           "title": "Alltag: Zeitblöcke",
           "steps": {

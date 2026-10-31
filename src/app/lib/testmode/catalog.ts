@@ -32,7 +32,9 @@ import { loadContacts } from '@/app/auth/contacts';
 import { getContactOutboxForTarget } from '@/app/lib/contact-outbox';
 import { loadContactRequests } from '@/app/lib/contact-requests';
 import { loadCalendarEvents, saveCalendarEvents } from '@/app/lib/calendar-events-store';
-import { buildCalendarInviteMessage, invitationsToEvents, inviteTargets, loadCalendarPending, type ReceivedInvitation } from '@/app/lib/calendar-invitations';
+import { buildCalendarInviteMessage, invitationsToEvents, inviteTargets, loadCalendarPending, loadInvitations, type ReceivedInvitation } from '@/app/lib/calendar-invitations';
+import { stampUpdatedAt } from '@/app/lib/calendar-sync';
+import { definePot, potTravels, snapshotPots } from '@/app/lib/sync-engine';
 import { loadLabels, removeLabel, saveLabels } from '@/app/lib/calendar-labels';
 import { formatDurationClock, formatDurationWords } from '@/app/lib/duration-presets';
 import type { CalendarEvent, TimeBlock } from '@/app/types';
@@ -1494,6 +1496,47 @@ const timeBlocks = scenarioOf({
       if (blockAtMinute(ranked, 9 * 60 + 45)?.name !== 'Oben') throw new Error('bei Überschneidung gewinnt nicht der erste in der Rangfolge');
       if (blockAtMinute(ranked, 10 * 60 + 30)?.name !== 'Unten') throw new Error('der zweite Block gilt nicht, wo er allein steht');
       if (blockAtMinute(ranked, 11 * 60) !== undefined) throw new Error('das Ende eines Blocks zählt noch zum Block');
+    });
+  },
+});
+
+/**
+ * 4098 (card 5 5.32, 5.81): the calendar on the own devices — the seven
+ * calendar pots are registered here and travel (not held back by the Nest
+ * choice „Bleibt nur auf diesem Gerät"); what the device sync offers the own
+ * devices is what is stored here — the appointments, and the received
+ * invitations read through the core's cards module (part `invitations`); a
+ * change carries its stamp, the anchor of last write wins. The other half (a
+ * sibling takes it) needs a second device of this account; the test world has
+ * none. Reads only, nothing of the person's is written.
+ */
+const calendarOwnDevices = scenarioOf({
+  id: 'calendar.own-devices',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    await ctx.step('pots', async () => {
+      const names = ['cal_event', 'cal_block', 'cal_block_type', 'cal_birthday', 'cal_layer', 'cal_label', 'cal_invitation'];
+      const held = names.filter((n) => !potTravels(definePot(n)));
+      if (held.length) throw new Error(`bleibt auf diesem Gerät: ${held.join(', ')}`);
+    });
+    await ctx.step('state', async () => {
+      const snap = snapshotPots();
+      const offered = (pot: string) => new Set(snap.get(pot)?.keys() ?? []);
+      const events = offered('cal_event');
+      const missingEvents = loadCalendarEvents().map((e) => e.id).filter((id) => id && !events.has(id));
+      if (missingEvents.length) throw new Error(`${missingEvents.length} Termin(e) nicht angeboten`);
+      const invitations = offered('cal_invitation');
+      const stored = loadInvitations().map((i) => i.eventId);
+      if (stored.some((id) => !invitations.has(id)) || invitations.size !== new Set(stored).size) {
+        throw new Error(`angebotene Einladungen (${invitations.size}) ≠ gespeicherte (${stored.length})`);
+      }
+    });
+    await ctx.step('stamp', async () => {
+      const before = Date.now();
+      const stamped = stampUpdatedAt<{ updatedAt?: string }>({});
+      const at = Date.parse(stamped.updatedAt ?? '');
+      if (!Number.isFinite(at) || at < before - 1000) throw new Error('eine Änderung trägt keinen frischen Zeitstempel');
     });
   },
 });
@@ -5351,6 +5394,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   icsCore,
   wireGuard,
   timeBlocks,
+  calendarOwnDevices,
   callScenario('accept', 'audio'),
   callScenario('reject', 'audio'),
   callScenario('accept', 'video'),

@@ -26275,6 +26275,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.own-devices",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -26729,6 +26733,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.own-devices",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -27216,6 +27224,10 @@
           },
           {
             "id": "calendar.time-blocks",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.own-devices",
             "st": "reihe"
           },
           {
@@ -27670,6 +27682,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.own-devices",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -28110,6 +28126,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.own-devices",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -28232,6 +28252,7 @@
           "calendar.ics-core",
           "calendar.wire-guard",
           "calendar.time-blocks",
+          "calendar.own-devices",
           "house.page-text",
           "house.mls-remove",
           "house.line",
@@ -28315,6 +28336,7 @@
           "calendar.ics-core",
           "calendar.wire-guard",
           "calendar.time-blocks",
+          "calendar.own-devices",
           "house.call",
           "house.page-text",
           "house.mls-remove",
@@ -28406,6 +28428,7 @@
           "calendar.ics-core",
           "calendar.wire-guard",
           "calendar.time-blocks",
+          "calendar.own-devices",
           "house.family",
           "house.page-text",
           "house.mls-remove",
@@ -28500,6 +28523,7 @@
           "calendar.ics-core",
           "calendar.wire-guard",
           "calendar.time-blocks",
+          "calendar.own-devices",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -28605,6 +28629,7 @@
           "calendar.ics-core",
           "calendar.wire-guard",
           "calendar.time-blocks",
+          "calendar.own-devices",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -31329,6 +31354,20 @@
         "pause",
         "types",
         "rank"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.own-devices",
+      "needs": [],
+      "sections": [
+        "5.32",
+        "5.81"
+      ],
+      "steps": [
+        "pots",
+        "state",
+        "stamp"
       ]
     },
     {
