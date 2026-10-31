@@ -9562,16 +9562,6 @@
             "reimport": "Erneutes Einlesen behält Farbe und Erinnerungen",
             "export": "Die Ausgabe verrät nichts Abgeschirmtes"
           }
-        },
-        "group-timetable": {
-          "title": "Stundenplan in Gruppen",
-          "steps": {
-            "plan": "Ein Plan mit einer Stunde und was mitzunehmen ist wird gespeichert",
-            "merge": "Eine ältere Rasterzeile von woanders überschreibt die neuere hier nicht",
-            "removal": "Ein Mitglied, das den Plan nicht angelegt hat, kann ihn nicht löschen",
-            "ticks": "Abgehakte Sachen bleiben für heute stehen",
-            "gone": "Der Testplan und seine Häkchen sind danach wieder weg"
-          }
         }
       },
       "house": {
@@ -9707,6 +9697,25 @@
             "view": "Die Ansicht bleibt auf diesem Gerät und reist nicht mit",
             "time": "Im Uhrzeit-Feld behält jede Ziffer ihren Platz",
             "gone": "Der Testplan ist danach wieder weg"
+          }
+        },
+        "group-timetable": {
+          "title": "Stundenplan in Gruppen",
+          "steps": {
+            "plan": "Ein Plan mit einer Stunde und was mitzunehmen ist wird gespeichert",
+            "merge": "Eine ältere Rasterzeile von woanders überschreibt die neuere hier nicht",
+            "removal": "Ein Mitglied, das den Plan nicht angelegt hat, kann ihn nicht löschen",
+            "ticks": "Abgehakte Sachen bleiben für heute stehen",
+            "gone": "Der Testplan und seine Häkchen sind danach wieder weg"
+          }
+        },
+        "group-audience": {
+          "title": "Zuweisen in Gruppen-Bereichen",
+          "steps": {
+            "chosen": "Nur die angehakten Mitglieder bekommen den Eintrag",
+            "everyone": "Alle angehakt heißt: die ganze Gruppe",
+            "resend": "Spätere Änderungen gehen nur an die Ausgewählten",
+            "name": "Nur die Ausgewählten entscheiden, ob mein Name mitgeht"
           }
         }
       }
