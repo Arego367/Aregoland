@@ -1178,7 +1178,7 @@ fn well_formed(t: &Jv, space: Option<&Jv>) -> bool {
 
 /// `appendFounderTransferChain(chain, links, spaceId)`: once each, oldest first,
 /// the newest [`MAX_FOUNDER_TRANSFER_CHAIN`].
-fn append_chain(chain: Option<&Jv>, links: &[Option<Jv>], space: Option<&Jv>) -> S<Vec<Jv>> {
+pub(super) fn append_chain(chain: Option<&Jv>, links: &[Option<Jv>], space: Option<&Jv>) -> S<Vec<Jv>> {
     let mut seen: Vec<U16> = Vec::new();
     let mut out: Vec<Jv> = Vec::new();
     let mut add = |t: &Jv| -> S<()> {

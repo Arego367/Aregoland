@@ -500,6 +500,44 @@ async function applyContinuedOnce(msg: SpaceMemberContinuedMessage, senderDevice
   return true;
 }
 
+// ── The founder seat's decisions (4010aa) ──────────────────────────────────
+// They run on the core (`member_continue.rs`, card 6 6.141 part 3k); the
+// hand-over, the server's approval, the signatures and MLS stay below.
+
+/** Whether a founder may continue as `toId` in this house (3301cs): the founder, another identity, not in the house yet. */
+export function founderContinueStart(space: Space | null | undefined, fromId: string | null, toId: string | null): 'go' | 'not-possible' {
+  return houseRoles<'go' | 'not-possible'>('founderContinueStart', { space: T(space ?? null), fromId: T(fromId), toId: T(toId) });
+}
+
+/** Whether the founder's seat may move to this device (3510bh): why not, or the seat's old id. */
+export function seatMoveStart(space: Space | null | undefined, meId: string | null, founderDevice: boolean): { go: true; oldId: string } | { go: false; why: string } {
+  return houseRoles('seatMoveStart', { space: T(space ?? null), meId: T(meId), founderDevice: T(founderDevice) });
+}
+
+/**
+ * The house after the founder's seat moved to `newFounderId`: the re-keyed
+ * roster, founder id, hand-over and its chain, the last-seen stamp; the old
+ * founder's role grants name him and are signed anew afterwards.
+ */
+export function founderSeatNext(space: Space, rekeyed: Space, newFounderId: string, handOver: NonNullable<Space['founderTransfer']>, at: string): Space {
+  return houseRoles<Space>('founderSeatNext', { space: T(space), rekeyed: T(rekeyed), newFounderId: T(newFounderId), handOver: T(handOver), at: T(at) });
+}
+
+/** The houses whose seat `leavingId` holds and that are alive (3510bh). */
+export function seatSpaceIds(spaces: readonly (Space | null | undefined)[], leavingId: string, dead: (spaceId: string) => boolean): string[] {
+  return houseRoles<string[]>('seatSpaceIds', { spaces: T(spaces), leavingId: T(leavingId) }, { dead: (spaceId: string) => dead(spaceId) });
+}
+
+/** The members whose role grant the new founder signs anew: every one but himself with a role beyond guest and founder. */
+export function resignTargets(space: Space, meId: string): Array<{ deviceId: string; roles: ReturnType<typeof memberRoleList> }> {
+  return houseRoles('resignTargets', { space: T(space), meId: T(meId) });
+}
+
+/** The house with the fresh role grants on their members. */
+export function withGrants(space: Space, grants: Record<string, unknown>): Space {
+  return houseRoles<Space>('withGrants', { space: T(space), grants: T(grants) });
+}
+
 // ── The founder's own continuation (3301cs) ─────────────────────────────────
 
 export type FounderContinueResult =
@@ -535,9 +573,7 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
   const space = readRawSpaces().find((s) => s?.id === spaceId);
   const from = hausIdentity(spaceId);
   const to = ownIdentityOf(toIdentityId);
-  if (!space || !from || !to || from.deviceId === to.deviceId) return 'not-possible';
-  if (space.founderId !== from.deviceId) return 'not-possible';
-  if ((space.members ?? []).some((m) => m.deviceId === to.deviceId)) return 'not-possible';
+  if (founderContinueStart(space, from?.deviceId ?? null, to?.deviceId ?? null) !== 'go' || !space || !from || !to) return 'not-possible';
   const { getActiveEncryptionMode } = await import('@/app/lib/mls/mode');
   const isMls = getActiveEncryptionMode(space) === 'mls';
 
@@ -545,7 +581,7 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
   // and cert first (a profile's is made on its first need) — without them
   // nothing starts.
   if (!(getAccountKeyCertSig(to.deviceId) ?? await ensureAccountKeyCert({ allowTouch: true }, to.deviceId))) return 'not-possible';
-  const { createFounderTransfer, verifyFounderTransfer, appendFounderTransferChain } = await import('@/app/lib/space-role-signature');
+  const { createFounderTransfer, verifyFounderTransfer } = await import('@/app/lib/space-role-signature');
   const transfer = await createFounderTransfer({ spaceId, newFounderId: to.deviceId, allowTouch: true });
   if (!transfer) return 'not-possible';
 
@@ -623,19 +659,8 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
   if (bindingBefore) leaveBinding(HAUS_KIND, spaceId, space.name);
   if (toIdentityId) bindIdentity(toIdentityId, HAUS_KIND, spaceId);
 
-  let next: Space = {
-    ...rekeyed,
-    founderId: to.deviceId,
-    founderTransfer: handOver,
-    founderTransferChain: appendFounderTransferChain(space.founderTransferChain, [space.founderTransfer, handOver], spaceId),
-    founderLastSeen: at,
-    // The old founder's role grants name him — they are signed anew below.
-    members: rekeyed.members.map((m) => {
-      const { roleGrant: _g, ...rest } = m;
-      void _g;
-      return rest as SpaceMember;
-    }),
-  };
+  // The old founder's role grants name him — they are signed anew below.
+  let next: Space = founderSeatNext(space, rekeyed, to.deviceId, handOver, at);
   if (!writeSpace(next)) return rollBack();
   await resignAsFounder(next, to);
   next = readRawSpaces().find((s) => s?.id === spaceId) ?? next;
@@ -680,12 +705,11 @@ function seatNot<R extends FounderContinueResult>(result: R, spaceId: string, wh
 export async function moveFounderSeatHere(spaceId: string): Promise<FounderContinueResult> {
   const space = readRawSpaces().find((s) => s?.id === spaceId);
   const me = hausIdentity(spaceId);
-  if (!space?.founderId || !me || space.founderId === me.deviceId) return seatNot('not-possible', spaceId, 'no house, no identity or already founder');
-  const { isFounderDevice } = await import('@/app/lib/founder-acting');
-  if (!isFounderDevice(space, me)) return seatNot('not-possible', spaceId, 'not a founder device');
-  const oldId = space.founderId;
+  const startOf = seatMoveStart(space, me?.deviceId ?? null, !!space && !!me && isFounderDevice(space, me));
+  if (!startOf.go || !space || !me) return seatNot('not-possible', spaceId, startOf.go ? 'no house' : startOf.why);
+  const oldId = startOf.oldId;
   if (!(getAccountKeyCertSig(me.deviceId) ?? await ensureAccountKeyCert({ allowTouch: true }, me.deviceId))) return seatNot('not-possible', spaceId, 'no account key certificate');
-  const { createFounderTransfer, verifyFounderTransfer, appendFounderTransferChain } = await import('@/app/lib/space-role-signature');
+  const { createFounderTransfer, verifyFounderTransfer } = await import('@/app/lib/space-role-signature');
   const transfer = await createFounderTransfer({ spaceId, newFounderId: me.deviceId, allowTouch: true });
   if (!transfer) return seatNot('not-possible', spaceId, 'hand-over not signed');
   const at = new Date().toISOString();
@@ -705,18 +729,7 @@ export async function moveFounderSeatHere(spaceId: string): Promise<FounderConti
     console.warn('[space-continue] seat move approved but the hand-over does not verify', spaceId);
     return 'refused';
   }
-  let next: Space = {
-    ...rekeyed,
-    founderId: me.deviceId,
-    founderTransfer: handOver,
-    founderTransferChain: appendFounderTransferChain(space.founderTransferChain, [space.founderTransfer, handOver], spaceId),
-    founderLastSeen: at,
-    members: rekeyed.members.map((m) => {
-      const { roleGrant: _g, ...rest } = m;
-      void _g;
-      return rest as SpaceMember;
-    }),
-  };
+  let next: Space = founderSeatNext(space, rekeyed, me.deviceId, handOver, at);
   if (!writeSpace(next)) return seatNot('refused', spaceId, 'house not stored');
   await resignAsFounder(next, me);
   next = readRawSpaces().find((s) => s?.id === spaceId) ?? next;
@@ -741,11 +754,11 @@ export async function moveFounderSeatHere(spaceId: string): Promise<FounderConti
 export async function moveFounderSeatsFrom(leavingId: string): Promise<SeatMoveOutcome> {
   const failed: string[] = [];
   const unreachable: string[] = [];
-  for (const sp of readRawSpaces()) {
-    if (!sp?.id || sp.founderId !== leavingId) continue;
-    const { isSpaceDead } = await import('@/app/lib/space-death');
-    if (isSpaceDead(sp.id)) continue;
-    const r = await moveFounderSeatHere(sp.id).catch(() => 'refused' as const);
+  const { isSpaceDead } = await import('@/app/lib/space-death');
+  const all = readRawSpaces();
+  for (const id of seatSpaceIds(all, leavingId, isSpaceDead)) {
+    const sp = all.find((s) => s?.id === id)!;
+    const r = await moveFounderSeatHere(id).catch(() => 'refused' as const);
     if (r === 'done') continue;
     failed.push(sp.name || sp.id);
     if (r === 'unreachable') unreachable.push(sp.name || sp.id);
@@ -767,22 +780,18 @@ export interface SeatMoveOutcome { ok: boolean; failed: string[]; unreachable: s
  *    (those houses keep the removed device as founder), and may remove anyway.
  */
 export function removalAfterSeatMoves(outcome: SeatMoveOutcome, removeAnyway = false): 'go' | 'retry' | 'ask' {
-  if (outcome.ok) return 'go';
-  if (outcome.unreachable.length > 0) return 'retry';
-  return removeAnyway ? 'go' : 'ask';
+  return houseRoles<'go' | 'retry' | 'ask'>('removalAfterSeatMoves', { outcome: T(outcome), removeAnyway: T(removeAnyway) });
 }
 
 /** Everything in the Haus the founder signs, signed anew as the new founder. */
 async function resignAsFounder(space: Space, me: UserIdentity): Promise<void> {
   const { createRoleGrant } = await import('@/app/lib/space-role-signature');
-  const grants = new Map<string, NonNullable<Awaited<ReturnType<typeof createRoleGrant>>>>();
-  for (const m of space.members) {
-    if (m.deviceId === me.deviceId) continue;
-    if (!memberRoleList(m).some((r) => r !== 'guest' && r !== 'founder')) continue;
-    const grant = await createRoleGrant({ spaceId: space.id, targetDeviceId: m.deviceId, roles: memberRoleList(m), allowTouch: true }).catch(() => null);
-    if (grant) grants.set(m.deviceId, grant);
+  const grants: Record<string, unknown> = {};
+  for (const t of resignTargets(space, me.deviceId)) {
+    const grant = await createRoleGrant({ spaceId: space.id, targetDeviceId: t.deviceId, roles: t.roles, allowTouch: true }).catch(() => null);
+    if (grant) grants[t.deviceId] = grant;
   }
-  let next: Space = { ...space, members: space.members.map((m) => (grants.has(m.deviceId) ? { ...m, roleGrant: grants.get(m.deviceId) } : m)) };
+  let next: Space = withGrants(space, grants);
   try {
     const { signSpaceRoleMatrix } = await import('@/app/lib/space-role-matrix-signature');
     const matrix = await signSpaceRoleMatrix(next, { allowTouch: true });

@@ -1,0 +1,13 @@
+--- a/core/src/cards/house/member_continue.rs
++++ b/core/src/cards/house/member_continue.rs
+@@ -746,9 +746,7 @@
+     put(&mut o, "founderLastSeen", at);
+     let mut members = Vec::new();
+     for m in mapped(&dot(Some(rekeyed), "members")?.unwrap_or(Jv::Null))? {
+-        let mut e = m.spread();
+-        e.remove("roleGrant");
+-        members.push(Jv::Obj(e));
++        members.push(m); // mutant 4010aa: the old founder's grants stay
+     }
+     o.set("members", Jv::Arr(members));
+     Ok(Jv::Obj(o))

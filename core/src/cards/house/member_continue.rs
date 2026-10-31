@@ -38,6 +38,16 @@
 //! `rebind(spaceId, toIdentityId, name)`. The one-copy guard, the answer to the
 //! member, the reader list, sender keys, MLS and the state request stay on the
 //! web.
+//!
+//! THE FOUNDER'S SEAT (4010aa, part 3k): whether a founder may continue as
+//! another of his identities (3301cs), whether the seat may move to this
+//! device of the founder's account (3510bh), the house after the seat moved
+//! (founder id, hand-over and its chain — card 6's own `appendFounderTransferChain`
+//! —, the old founder's grants gone), which houses' seats a leaving device
+//! holds (the dead ones asked: `dead(spaceId)`), whether a removal may go on
+//! (3510bz), and whom the new founder signs a role grant anew. The hand-over,
+//! the server's approval and its roll-back, the signatures and MLS stay on the
+//! web.
 
 use super::js;
 use super::roles::{tpl, Run, S};
@@ -47,10 +57,11 @@ use crate::cards::people::js as pjs;
 use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 14] = [
+pub const OPS: [&str; 21] = [
     "spaceContinueCanonical", "isSpaceMemberContinueMessage", "isSpaceMemberContinuedMessage", "continueMemberInSpace",
     "buildContinueStatement", "verifyContinueStatement", "listPendingContinuations", "pendingContinuationOf",
     "dismissContinuation", "continueStart", "keepPending", "pendingToSend", "applyContinuation", "applyContinued",
+    "founderContinueStart", "seatMoveStart", "founderSeatNext", "seatSpaceIds", "removalAfterSeatMoves", "resignTargets", "withGrants",
 ];
 /// The ops that write the pending list, the house and the applied marks: their last round is an action.
 pub const WRITERS: [&str; 5] = ["dismissContinuation", "keepPending", "pendingToSend", "applyContinuation", "applyContinued"];
@@ -688,6 +699,135 @@ fn apply_continued(r: &mut Run, msg: Option<&Jv>, sender: Option<&Jv>) -> S<Jv> 
     Ok(Jv::Obj(o))
 }
 
+// ── the founder's seat (4010aa) ─────────────────────────────────────────────
+
+/// `founderContinueStart(space, fromId, toId)`.
+fn founder_continue_start(space: Option<&Jv>, from: Option<&Jv>, to: Option<&Jv>) -> S<&'static str> {
+    if !truthy(space) || !truthy(from) || !truthy(to) || same(from, to) {
+        return Ok("not-possible");
+    }
+    if !same(dot(space, "founderId")?.as_ref(), from) {
+        return Ok("not-possible");
+    }
+    for m in mapped(&js::or(dot(space, "members")?.as_ref(), Jv::Arr(Vec::new())))? {
+        if same(dot(Some(&m), "deviceId")?.as_ref(), to) {
+            return Ok("not-possible");
+        }
+    }
+    Ok("go")
+}
+
+/// `seatMoveStart(space, meId, founderDevice)`.
+fn seat_move_start(space: Option<&Jv>, me: Option<&Jv>, founder_device: bool) -> S<Jv> {
+    let founder = opt(space, "founderId")?;
+    let mut o = Jv::obj();
+    if !truthy(founder.as_ref()) || !truthy(me) || same(founder.as_ref(), me) {
+        o.set("go", Jv::Bool(false));
+        o.set("why", Jv::s("no house, no identity or already founder"));
+    } else if !founder_device {
+        o.set("go", Jv::Bool(false));
+        o.set("why", Jv::s("not a founder device"));
+    } else {
+        o.set("go", Jv::Bool(true));
+        o.set("oldId", founder.unwrap_or(Jv::Null));
+    }
+    Ok(Jv::Obj(o))
+}
+
+/// `founderSeatNext(space, rekeyed, newFounderId, handOver, at)`.
+fn founder_seat_next(space: Option<&Jv>, rekeyed: &Jv, to: Option<Jv>, hand: Option<Jv>, at: Option<Jv>) -> S<Jv> {
+    let chain = dot(space, "founderTransferChain")?;
+    let links = vec![dot(space, "founderTransfer")?, hand.clone()];
+    let joined = super::roles::append_chain(chain.as_ref(), &links, dot(space, "id")?.as_ref())?;
+    let mut o = rekeyed.spread();
+    put(&mut o, "founderId", to);
+    put(&mut o, "founderTransfer", hand);
+    o.set("founderTransferChain", Jv::Arr(joined));
+    put(&mut o, "founderLastSeen", at);
+    let mut members = Vec::new();
+    for m in mapped(&dot(Some(rekeyed), "members")?.unwrap_or(Jv::Null))? {
+        let mut e = m.spread();
+        e.remove("roleGrant");
+        members.push(Jv::Obj(e));
+    }
+    o.set("members", Jv::Arr(members));
+    Ok(Jv::Obj(o))
+}
+
+/// `seatSpaceIds(spaces, leavingId, dead)`.
+fn seat_space_ids(r: &mut Run, spaces: Option<&Jv>, leaving: Option<&Jv>) -> S<Jv> {
+    let mut out = Vec::new();
+    let list = match spaces {
+        Some(Jv::Arr(a)) => a.clone(),
+        _ => return Err(crate::jsv::jv::type_error("spaces is not iterable").into()),
+    };
+    for sp in list {
+        let id = opt(Some(&sp), "id")?;
+        if !truthy(id.as_ref()) || !same(dot(Some(&sp), "founderId")?.as_ref(), leaving) {
+            continue;
+        }
+        if r.check("dead", vec![arg_text(id.as_ref())]) {
+            continue;
+        }
+        out.push(id.unwrap_or(Jv::Null));
+    }
+    Ok(Jv::Arr(out))
+}
+
+/// `removalAfterSeatMoves(outcome, removeAnyway)`.
+fn removal(outcome: Option<&Jv>, anyway: bool) -> S<&'static str> {
+    if truthy(dot(outcome, "ok")?.as_ref()) {
+        return Ok("go");
+    }
+    if super::sync::members::length(dot(outcome, "unreachable")?.as_ref())? > 0.0 {
+        return Ok("retry");
+    }
+    Ok(if anyway { "go" } else { "ask" })
+}
+
+/// `resignTargets(space, meId)`.
+fn resign_targets(space: Option<&Jv>, me: Option<&Jv>) -> S<Jv> {
+    let mut out = Vec::new();
+    for m in mapped(&dot(space, "members")?.unwrap_or(Jv::Null))? {
+        let id = dot(Some(&m), "deviceId")?;
+        if same(id.as_ref(), me) {
+            continue;
+        }
+        let roles = super::sync::members::role_list(&m)?;
+        if !mapped(&roles)?.iter().any(|x| !x.is_str("guest") && !x.is_str("founder")) {
+            continue;
+        }
+        let mut o = Jv::obj();
+        o.set("deviceId", id.unwrap_or(Jv::Null));
+        o.set("roles", roles);
+        out.push(Jv::Obj(o));
+    }
+    Ok(Jv::Arr(out))
+}
+
+/// `withGrants(space, grants)`.
+fn with_grants(space: Option<&Jv>, grants: Option<&Jv>) -> S<Jv> {
+    let mut members = Vec::new();
+    for m in mapped(&dot(space, "members")?.unwrap_or(Jv::Null))? {
+        let id = tpl(dot(Some(&m), "deviceId")?.as_ref());
+        let key = String::from_utf16_lossy(&id);
+        match grants.and_then(|g| match g {
+            Jv::Obj(o) => o.get(&key).cloned(),
+            _ => None,
+        }) {
+            Some(g) => {
+                let mut e = m.spread();
+                e.set("roleGrant", g);
+                members.push(Jv::Obj(e));
+            }
+            None => members.push(m),
+        }
+    }
+    let mut o = space.map(Jv::spread).unwrap_or_default();
+    o.set("members", Jv::Arr(members));
+    Ok(Jv::Obj(o))
+}
+
 pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
     let out = match op {
         "spaceContinueCanonical" => {
@@ -748,6 +888,34 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "applyContinued" => {
             let (msg, sender) = (js::arg(m, "msg")?, js::arg(m, "senderDeviceId")?);
             apply_continued(r, msg.as_ref(), sender.as_ref())?
+        }
+        "founderContinueStart" => {
+            let (s, f, t) = (js::arg(m, "space")?, js::arg(m, "fromId")?, js::arg(m, "toId")?);
+            Jv::s(founder_continue_start(s.as_ref(), f.as_ref(), t.as_ref())?)
+        }
+        "seatMoveStart" => {
+            let (s, me, fd) = (js::arg(m, "space")?, js::arg(m, "meId")?, js::arg(m, "founderDevice")?);
+            seat_move_start(s.as_ref(), me.as_ref(), truthy(fd.as_ref()))?
+        }
+        "founderSeatNext" => {
+            let (s, re, to, hand, at) = (js::arg(m, "space")?, js::arg(m, "rekeyed")?, js::arg(m, "newFounderId")?, js::arg(m, "handOver")?, js::arg(m, "at")?);
+            founder_seat_next(s.as_ref(), &re.unwrap_or(Jv::Null), to, hand, at)?
+        }
+        "seatSpaceIds" => {
+            let (s, l) = (js::arg(m, "spaces")?, js::arg(m, "leavingId")?);
+            seat_space_ids(r, s.as_ref(), l.as_ref())?
+        }
+        "removalAfterSeatMoves" => {
+            let (o, a) = (js::arg(m, "outcome")?, js::arg(m, "removeAnyway")?);
+            Jv::s(removal(o.as_ref(), truthy(a.as_ref()))?)
+        }
+        "resignTargets" => {
+            let (s, me) = (js::arg(m, "space")?, js::arg(m, "meId")?);
+            resign_targets(s.as_ref(), me.as_ref())?
+        }
+        "withGrants" => {
+            let (s, g) = (js::arg(m, "space")?, js::arg(m, "grants")?);
+            with_grants(s.as_ref(), g.as_ref())?
         }
         _ => return Err(super::unknown("roles", op).into()),
     };

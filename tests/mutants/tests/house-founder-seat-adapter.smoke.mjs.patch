@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-member-continue.ts
++++ b/src/app/lib/space-member-continue.ts
+@@ -525,7 +525,7 @@
+ 
+ /** The houses whose seat `leavingId` holds and that are alive (3510bh). */
+ export function seatSpaceIds(spaces: readonly (Space | null | undefined)[], leavingId: string, dead: (spaceId: string) => boolean): string[] {
+-  return houseRoles<string[]>('seatSpaceIds', { spaces: T(spaces), leavingId: T(leavingId) }, { dead: (spaceId: string) => dead(spaceId) });
++  return houseRoles<string[]>('seatSpaceIds', { spaces: T(spaces), leavingId: T(leavingId) }, { dead: (spaceId: string) => (void dead, void spaceId, false) } /* mutant 4010aa: no house is dead */);
+ }
+ 
+ /** The members whose role grant the new founder signs anew: every one but himself with a role beyond guest and founder. */
