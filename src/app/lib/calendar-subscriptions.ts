@@ -13,9 +13,16 @@
  * subscriptions: they go, with their cached events, and the person sees once
  * that they ended (notice B, Einstellungen › Alltag › „Haus-Termine im Alltag“,
  * sheet Kalender-Abo-Knoten-3791).
+ *
+ * 4027 (card 5 part 10): the end and the notice's marker run in the core's
+ * cards module (part `subs`, `core/src/cards/day/birthdays.rs`); this file is
+ * their adapter. Stays here: the keys' declarations (their reach, card 0.78)
+ * and the change event. It runs on start once the cards module stands
+ * (`use-inbox-listener.ts`) and when the calendar settings open.
  */
 
-import { dropLocal, localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actDay, askDay } from "@/app/lib/day-core";
 
 /** The old subscriptions (with their server token) — only read to remove them. */
 const OLD_SUBSCRIPTIONS_KEY = localKey("aregoland_calendar_subscriptions", {
@@ -54,34 +61,24 @@ function notify(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(SUBS_ENDED_EVENT));
 }
 
+// Declared here for the door list (card 0.78); the core names the keys itself.
+void [OLD_SUBSCRIPTIONS_KEY, OLD_SUBSCRIBED_EVENTS_KEY, OLD_PARENT_CALENDAR_INBOX_KEY, OLD_CHILD_CALENDAR_SUBS_KEY, SUBS_ENDED_KEY];
+
 /**
  * Removes the old subscriptions and their cached events. Marks the notice when
  * at least one subscription was there. Safe to call on every start.
  */
 export function endInAppCalendarSubscriptions(): void {
-  let had = false;
-  try {
-    const raw = readLocal(OLD_SUBSCRIPTIONS_KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    had = Array.isArray(list) && list.length > 0;
-  } catch { /* an unreadable list is still removed */ }
-  if (readLocal(OLD_SUBSCRIPTIONS_KEY) !== null) dropLocal(OLD_SUBSCRIPTIONS_KEY);
-  for (const key of [OLD_SUBSCRIBED_EVENTS_KEY, OLD_PARENT_CALENDAR_INBOX_KEY, OLD_CHILD_CALENDAR_SUBS_KEY]) {
-    if (readLocal(key) !== null) dropLocal(key);
-  }
-  if (had && readLocal(SUBS_ENDED_KEY) === null) {
-    writeLocal(SUBS_ENDED_KEY, "pending");
-    notify();
-  }
+  if (actDay<boolean>("subs", "end", {})) notify();
 }
 
 /** True while the „Abos beendet" notice still stands on this device. */
 export function calendarSubsEndedNoticePending(): boolean {
-  return readLocal(SUBS_ENDED_KEY) === "pending";
+  return askDay("subs", "pending", {});
 }
 
 /** „Verstanden" on the notice. */
 export function acknowledgeCalendarSubsEnded(): void {
-  writeLocal(SUBS_ENDED_KEY, "seen");
+  actDay("subs", "ack", {});
   notify();
 }

@@ -16,17 +16,24 @@
  *
  * Settings → Alltag → Geburtstage switches all of them off at once; then none
  * shows and none reminds.
+ *
+ * 4027 (card 5 part 10): the choice runs in the core's cards module (part
+ * `birthdays`, `core/src/cards/day/birthdays.rs`) — the store, which contact
+ * birthday counts (only whole numbers in range of what a contact shares) and
+ * what the Alltag shows. Stays here: gathering per contact what card 4 knows
+ * (the contact, my note, what the contact shares, the name the contact
+ * shows), a new entry's id and time, the change event, the sending to the
+ * own devices, the source events and the reminder watch.
  */
 
 import type { CalendarBirthday } from "@/app/types";
-import { readLocalList, writeLocal } from "@/app/lib/local-store";
-import { stampUpdatedAt, broadcastBirthdayUpsert, broadcastBirthdayRemove } from "@/app/lib/calendar-sync";
+import { broadcastBirthdayUpsert, broadcastBirthdayRemove } from "@/app/lib/calendar-sync";
 import { BIRTHDAYS_KEY } from "@/app/lib/calendar-keys";
 import { loadContacts } from "@/app/auth/contacts";
 import { loadContactNotes } from "@/app/lib/contact-notes";
 import { getSharedContactProfile, SHARED_PROFILES_CHANGED_EVENT } from "@/app/lib/shared-contact-profiles";
-import { parseBirthdayDE } from "@/app/lib/calendar-birthdays";
 import { resolvePeerLabel } from "@/app/lib/app-helpers";
+import { actDay, askDay } from "@/app/lib/day-core";
 import { loadDayLayout, DAY_LAYOUT_EVENT } from "@/app/lib/day-layout";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { replanAllBirthdayReminders, type ReminderTally } from "@/app/lib/reminder-scheduler";
@@ -44,59 +51,41 @@ export const BIRTHDAY_SOURCE_EVENTS: readonly string[] = [
   DAY_LAYOUT_EVENT,
 ];
 
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
-}
+// The store's key is declared in `calendar-keys.ts` (its reach); the core names it itself.
+void BIRTHDAYS_KEY;
 
 /** The ones entered by hand (and old imported copies), as stored. */
 export function loadOwnBirthdays(): CalendarBirthday[] {
-  return readLocalList<CalendarBirthday>(BIRTHDAYS_KEY);
+  return askDay("birthdays", "own", {});
 }
 
 export function isContactBirthday(bd: Pick<CalendarBirthday, "id">): boolean {
   return bd.id.startsWith(CONTACT_BIRTHDAY_PREFIX);
 }
 
+/**
+ * What card 4 knows per contact: its id, the name it shows, my note's
+ * birthday („TT.MM.JJJJ") and what it shares of itself — as stored, the core
+ * reads it.
+ */
+function contactSources(): Array<{ deviceId: string; name: string; note: unknown; shared: unknown }> {
+  const notes = loadContactNotes();
+  return loadContacts().map((c) => ({
+    deviceId: c.deviceId,
+    name: resolvePeerLabel(c.deviceId, c.displayName),
+    note: notes[c.deviceId]?.birthday,
+    shared: getSharedContactProfile(c.deviceId)?.birthday,
+  }));
+}
+
 /** One entry per contact that carries a birthday with day and month. */
 export function contactBirthdays(): CalendarBirthday[] {
-  const notes = loadContactNotes();
-  const out: CalendarBirthday[] = [];
-  for (const c of loadContacts()) {
-    const own = notes[c.deviceId]?.birthday;
-    let day: number | undefined;
-    let month: number | undefined;
-    let year: number | undefined;
-    const parsed = own ? parseBirthdayDE(own) : null;
-    if (parsed) {
-      ({ day, month, year } = parsed);
-    } else {
-      const shared = getSharedContactProfile(c.deviceId)?.birthday;
-      if (shared?.day && shared.month) {
-        day = shared.day;
-        month = shared.month;
-        year = shared.year;
-      }
-    }
-    if (!day || !month) continue;
-    out.push({
-      id: `${CONTACT_BIRTHDAY_PREFIX}${c.deviceId}`,
-      name: resolvePeerLabel(c.deviceId, c.displayName),
-      date: `${pad2(month)}-${pad2(day)}`,
-      ...(year ? { year } : {}),
-      contactId: c.deviceId,
-      reminders: [],
-    });
-  }
-  return out;
+  return askDay("birthdays", "contacts", { contacts: contactSources() });
 }
 
 /** What the Alltag shows and reminds of — nothing while birthdays are switched off. */
 export function shownBirthdays(): CalendarBirthday[] {
-  if (!loadDayLayout().birthdays.show) return [];
-  const fromContacts = contactBirthdays();
-  const covered = new Set(fromContacts.map((b) => b.contactId));
-  const own = loadOwnBirthdays().filter((b) => !b.contactId || !covered.has(b.contactId));
-  return [...fromContacts, ...own];
+  return askDay("birthdays", "shown", { contacts: contactSources() });
 }
 
 /** Listen to every source; returns the unsubscribe. */
@@ -108,37 +97,32 @@ export function subscribeBirthdaySources(onChange: () => void): () => void {
   };
 }
 
-function writeOwnBirthdays(next: CalendarBirthday[]): boolean {
-  const ok = writeLocal(BIRTHDAYS_KEY, JSON.stringify(next));
+function notifyOwnBirthdays(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event("aregoland-calendar-birthdays-changed"));
-  return ok;
 }
 
 /**
  * Enter a birthday by hand — only name and date („MM-DD", the year when
  * known). It travels to the own devices; the reminders come from the rules
- * of the settings, the watch plans them.
+ * of the settings, the watch plans them. `null` for an empty name or where
+ * the store refused it (the change event still goes then, as before).
  */
 export function addOwnBirthday(input: { name: string; date: string; year?: number }): CalendarBirthday | null {
-  const name = input.name.trim();
-  if (!name) return null;
-  const bd = stampUpdatedAt<CalendarBirthday>({
+  if (!input.name.trim()) return null;
+  const bd = actDay<CalendarBirthday | null>("birthdays", "add", {
+    input,
     id: `bd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    name,
-    date: input.date,
-    ...(input.year ? { year: input.year } : {}),
-    reminders: [],
+    updatedAt: new Date().toISOString(),
   });
-  if (!writeOwnBirthdays([...loadOwnBirthdays(), bd])) return null;
+  notifyOwnBirthdays();
+  if (!bd) return null;
   broadcastBirthdayUpsert(bd, "add");
   return bd;
 }
 
 export function removeOwnBirthday(id: string): void {
-  const all = loadOwnBirthdays();
-  const next = all.filter((b) => b.id !== id);
-  if (next.length === all.length) return;
-  writeOwnBirthdays(next);
+  if (!actDay<boolean>("birthdays", "remove", { id })) return;
+  notifyOwnBirthdays();
   broadcastBirthdayRemove(id);
 }
 

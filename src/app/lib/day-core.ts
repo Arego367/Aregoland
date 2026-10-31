@@ -18,7 +18,9 @@
  * state (part `absence`). Since 4099 the send queue of invited tasks and
  * lists, their rebuilt packets and the receivers' checks (part
  * `taskinvites`). Since 4100 card 5 between the own devices and the shared
- * appointments' resync (part `sync`, through {@link callSync}).
+ * appointments' resync (part `sync`, through {@link callSync}). Since 4027
+ * the birthdays (part `birthdays`) and the end of the in-app calendar
+ * subscriptions (part `subs`).
  *
  * **Values cross as JSON text, exactly.** The arguments go as ONE text
  * (`args`) and the answer comes back as one text `{"v": …}`. Two things
@@ -81,7 +83,7 @@ export function spanFields(ev: object): Record<string, unknown> {
 }
 
 /** The parts of card 5 in the core. */
-export type DayPart = 'rrule' | 'series' | 'span' | 'events' | 'labels' | 'alt' | 'layout' | 'days' | 'grid' | 'frame' | 'tasks' | 'reminders' | 'ics' | 'wire' | 'rooms' | 'bookings' | 'blocks' | 'invitations' | 'absence' | 'taskinvites' | 'sync';
+export type DayPart = 'rrule' | 'series' | 'span' | 'events' | 'labels' | 'alt' | 'layout' | 'days' | 'grid' | 'frame' | 'tasks' | 'reminders' | 'ics' | 'wire' | 'rooms' | 'bookings' | 'blocks' | 'invitations' | 'absence' | 'taskinvites' | 'sync' | 'birthdays' | 'subs';
 
 function answered<T>(call: () => string): T {
   let text: string;

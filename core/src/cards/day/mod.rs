@@ -46,6 +46,11 @@
 //! calendar and task pots' merge) and the shared appointments' resync after
 //! a device loss (5.32, 5.38, 901c).
 //!
+//! Since 4027 part `birthdays` ([`birthdays`]): the birthdays' date rules,
+//! the hand-entered ones, the contacts' and what the Alltag shows (5.11);
+//! part `subs` ([`birthdays::subs`]): the one-time end of the in-app calendar
+//! subscriptions (5.31).
+//!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
 //! `{"v": …}` (`src/app/lib/day-core.ts`): `undefined` is the marker
@@ -70,6 +75,7 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 // (one file kept 3770's change within 40 files, Tasks.md 3170): `js`,
 // `rrule`, `series`, `span`. The store parts of 3897a are files of their own.
 pub mod absence;
+pub mod birthdays;
 pub mod blocks;
 pub mod bookings;
 pub mod events;
@@ -118,6 +124,8 @@ pub enum Part {
     Absence,
     Taskinvites,
     Sync,
+    Birthdays,
+    Subs,
 }
 
 impl Part {
@@ -144,6 +152,8 @@ impl Part {
             "absence" => Part::Absence,
             "taskinvites" => Part::Taskinvites,
             "sync" => Part::Sync,
+            "birthdays" => Part::Birthdays,
+            "subs" => Part::Subs,
             _ => return None,
         })
     }
@@ -171,6 +181,8 @@ impl Part {
             Part::Absence => "absence",
             Part::Taskinvites => "taskinvites",
             Part::Sync => "sync",
+            Part::Birthdays => "birthdays",
+            Part::Subs => "subs",
         }
     }
 }
@@ -341,6 +353,12 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     if part == Part::Absence {
         return absence::query(cx, q, a);
     }
+    if part == Part::Birthdays {
+        return birthdays::query(cx, q, a);
+    }
+    if part == Part::Subs {
+        return birthdays::subs::query(cx, q);
+    }
     if part == Part::Sync {
         return sync::call(cx, q, a);
     }
@@ -387,6 +405,12 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     }
     if part == Part::Absence {
         return absence::act(cx, q, a);
+    }
+    if part == Part::Birthdays {
+        return birthdays::act(cx, q, a);
+    }
+    if part == Part::Subs {
+        return birthdays::subs::act(cx, q);
     }
     if part == Part::Sync {
         return sync::call(cx, q, a);

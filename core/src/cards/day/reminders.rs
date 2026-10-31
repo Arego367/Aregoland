@@ -260,6 +260,35 @@ impl<'z> LDate<'z> {
     }
 }
 
+/// `birthdayReminderDate(birthday, rule)` (`calendar-birthdays.ts`) on the
+/// device's zone: the birthday's local day and minute, then so many days,
+/// weeks or calendar months back — a month back from the 31st is the last
+/// day of the shorter month. Also part `birthdays` (4027).
+pub(super) fn birthday_reminder_at(zone: &Zone, t: f64, rule: Option<&Jv>) -> R<f64> {
+    let occ = LDate::at(zone, t);
+    let f = occ.fields();
+    let (y, mo, d, h, mi) = f.map_or((f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN), |f| (f.year, f.month, f.date, (f.within / 3_600_000.0).floor(), ((f.within % 3_600_000.0) / MS_PER_MIN).floor()));
+    let mut at = LDate::local(zone, y, mo, d, h, mi);
+    let unit = get(rule, "unit")?;
+    let count = get(rule, "count")?;
+    if strict_is(unit, "days") {
+        at.set_date(minus(at.get_date(), count));
+    } else if strict_is(unit, "weeks") {
+        at.set_date(at.get_date() - to_num(count) * 7.0);
+    } else {
+        let day = at.get_date();
+        at.set_date(1.0);
+        let month = at.fields().map_or(f64::NAN, |f| f.month);
+        at.set_month(minus(month, count));
+        let last = at.fields().map_or(f64::NAN, |f| {
+            let end = LDate::local(zone, f.year, f.month + 1.0, 0.0, 0.0, 0.0);
+            end.get_date()
+        });
+        at.set_date(js::min(day, last));
+    }
+    Ok(at.t)
+}
+
 /// `n < 10 ? `0${n}` : `${n}``.
 fn pad2(n: f64) -> String {
     if n < 10.0 {
@@ -526,27 +555,7 @@ impl<'a> Planner<'a> {
 
     /// `birthdayReminderDate(occ, rule)`.
     fn birthday_rule(&self, occ: LDate, rule: Option<&Jv>) -> R<f64> {
-        let f = occ.fields();
-        let (y, mo, d, h, mi) = f.map_or((f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN), |f| (f.year, f.month, f.date, (f.within / 3_600_000.0).floor(), ((f.within % 3_600_000.0) / MS_PER_MIN).floor()));
-        let mut at = LDate::local(&self.zone, y, mo, d, h, mi);
-        let unit = get(rule, "unit")?;
-        let count = get(rule, "count")?;
-        if strict_is(unit, "days") {
-            at.set_date(minus(at.get_date(), count));
-        } else if strict_is(unit, "weeks") {
-            at.set_date(at.get_date() - to_num(count) * 7.0);
-        } else {
-            let day = at.get_date();
-            at.set_date(1.0);
-            let month = at.fields().map_or(f64::NAN, |f| f.month);
-            at.set_month(minus(month, count));
-            let last = at.fields().map_or(f64::NAN, |f| {
-                let end = LDate::local(&self.zone, f.year, f.month + 1.0, 0.0, 0.0, 0.0);
-                end.get_date()
-            });
-            at.set_date(js::min(day, last));
-        }
-        Ok(at.t)
+        birthday_reminder_at(&self.zone, occ.t, rule)
     }
 
     fn birthday_plan(&self, bd: Option<&Jv>, rules: &[Jv]) -> R<Vec<Jv>> {

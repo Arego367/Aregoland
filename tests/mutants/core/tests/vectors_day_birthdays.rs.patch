@@ -1,0 +1,11 @@
+--- a/core/src/cards/day/birthdays.rs
++++ b/core/src/cards/day/birthdays.rs
+@@ -229,7 +229,7 @@
+             let shared = get(Some(c), "shared")?;
+             let field = |k: &str, min: f64, max: f64| -> R<Option<f64>> {
+                 Ok(match def(shared) {
+-                    Some(v @ (Jv::Obj(_) | Jv::Arr(_))) => int_in(get(Some(v), k)?, min, max),
++                    Some(v @ (Jv::Obj(_) | Jv::Arr(_))) => Some(to_num(get(Some(v), k)?)).filter(|n| !n.is_nan() || min > max), // mutant 4027: what a contact shares taken as it lies
+                     _ => None,
+                 })
+             };

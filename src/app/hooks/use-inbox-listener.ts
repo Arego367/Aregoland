@@ -540,7 +540,8 @@ export function useInboxListener(args: InboxListenerArgs) {
       // 3791: Kalender-Abos in der App gibt es nicht mehr — der Haus-Kalender
       // liegt als `calendar.ics` am Knoten des Hauses. Was ein Gerät von davor
       // noch hält, wird hier geräumt (einmal wirksam, danach ein leerer Blick).
-      try { endInAppCalendarSubscriptions(); } catch { /* ignore */ }
+      // 4027: the end runs in the core's cards module — after it stands.
+      void whenCards().then(() => { try { endInAppCalendarSubscriptions(); } catch { /* ignore */ } }, () => undefined);
 
       // Invite-Registry Heartbeat (alle 2 Tage)
       try {
