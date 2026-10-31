@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/member_devices.rs
++++ b/core/src/cards/house/member_devices.rs
+@@ -503,7 +503,7 @@
+     }
+     let proof = dot(result, "proof")?;
+     let stale = match old.as_ref().filter(|p| p.truthy()) {
+-        Some(p) => !verify(r, Some(space), Some(me), Some(p), None, None)?,
++        Some(_) => false, // mutant 4010s: a stored proof never counts as stale
+         None => false,
+     };
+     if !differ(old.as_ref(), proof.as_ref())? && !stale {

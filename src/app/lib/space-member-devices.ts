@@ -68,7 +68,8 @@ import { houseRoles, houseRolesAsync, houseText as T, type HouseSyncRules } from
 // and the own proof's reads (the cluster, the roster, the certificate) stay
 // here.
 
-const RULES: HouseSyncRules = {
+/** Card 2's answers for the device proofs (also the sync's, `space-member-devices-sync.ts`). */
+export const memberDevicesRules: HouseSyncRules = {
   fullChain: (sender: string, identity: JsonWebKey, account: JsonWebKey, cert: string, payload: string, sig: string) =>
     verifyAccountKeyChain({ senderDeviceId: sender, identityPublicKeyJwk: identity, accountKeyJwk: account, accountKeyCert: cert, payload, accountSignature: sig }),
   deviceCert: (deviceId: string, identity: JsonWebKey, account: JsonWebKey, cert: string) =>
@@ -94,7 +95,7 @@ export async function verifyMemberDevices(
   /** 1843s: Ketten, die im selben Abgleich mitreisen — nur für dieses Urteil. */
   extraLineage?: readonly AccountKeySuccession[],
 ): Promise<boolean> {
-  return houseRolesAsync("verifyMemberDevices", { spaceId: T(spaceId), memberId: T(memberId), proof: T(proof), now: T(now), extraLineage: T(extraLineage) }, RULES);
+  return houseRolesAsync("verifyMemberDevices", { spaceId: T(spaceId), memberId: T(memberId), proof: T(proof), now: T(now), extraLineage: T(extraLineage) }, memberDevicesRules);
 }
 
 /**
@@ -129,7 +130,7 @@ export async function computeBestMemberDevices(
   origin?: string,
 ): Promise<Map<string, SpaceMemberDevices>> {
   const entries = await houseRolesAsync<Array<[string, SpaceMemberDevices]>>("computeBestMemberDevices",
-    { spaceId: T(spaceId), localMembers: T(localMembers), incomingMembers: T(incomingMembers), now: T(now), origin: T(origin) }, RULES);
+    { spaceId: T(spaceId), localMembers: T(localMembers), incomingMembers: T(incomingMembers), now: T(now), origin: T(origin) }, memberDevicesRules);
   return new Map(entries);
 }
 
@@ -213,7 +214,7 @@ export async function buildOwnMemberDevices(
     accountKeyCert: T(accountKeyCert), clusterIds: T(clusterIds), entries: T(entries),
     // 1843: outside the canonical form — the statements prove themselves.
     lineage: T(getAccountKeyLineage(memberId)),
-  }, RULES);
+  }, memberDevicesRules);
 }
 
 /**

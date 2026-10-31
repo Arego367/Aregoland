@@ -27,7 +27,12 @@ use super::sync::members::{dot, elements, iterate, opt, same, truthy};
 use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 5] = ["verifyMemberDevices", "computeBestMemberDevices", "applyMemberDevices", "memberDevicesDiffer", "ownMemberDevices"];
+pub const OPS: [&str; 10] = [
+    "verifyMemberDevices", "computeBestMemberDevices", "applyMemberDevices", "memberDevicesDiffer", "ownMemberDevices",
+    "reconcileStart", "reconcileFinish", "dropRetiredMemberDevices", "pushTargets", "proofSpaceIds",
+];
+/// The sync's writers (`space-member-devices-sync.ts`, 4010s): their last round is an action.
+pub const WRITERS: [&str; 2] = ["reconcileFinish", "dropRetiredMemberDevices"];
 
 /// The domain of the signature (`v2` since 1221k: each device with its key and certificate).
 const DEVICES_DOMAIN: &str = "aregoland-space-member-devices:v2:";
@@ -376,6 +381,259 @@ fn own(r: &mut Run, a: &dyn Fn(&str) -> S<Option<Jv>>) -> S<Jv> {
     Ok(Jv::Obj(o))
 }
 
+// ── the own proof's sync (`space-member-devices-sync.ts`, 4010s) ────────────
+//
+// Only for a house in which THIS device is the member (a sibling cannot sign
+// for it), only when the device SET changed or the stored proof no longer
+// holds — else every start would push every house to itself. The stamp has
+// its own LWW lane: no `versionMeta` and no `updatedAt` bump. What the web
+// keeps: the one-at-a-time queue, building the proof, the pushes and the
+// change event; this device's id comes from the `signer` step, a dead house
+// from `dead(spaceId)`.
+
+/// `readRawSpaces()` through the store door: a list, else `[]`.
+fn raw_spaces(r: &Run) -> Vec<Jv> {
+    match crate::cards::people::js::read(r.cx, &crate::doors::keys::AREGOLAND_SPACES).and_then(|t| Jv::parse(&t)) {
+        Some(Jv::Arr(a)) => a,
+        _ => Vec::new(),
+    }
+}
+
+/// `hausIdentity(spaceId)?.deviceId` through the signer step.
+fn me_of(r: &mut Run, space: Option<&Jv>) -> S<Option<Jv>> {
+    let s = r.step_text("signer", vec![arg_text(space)])?;
+    Ok(s.get("deviceId").cloned().filter(|d| d.truthy()))
+}
+
+/// The own roster entry of a house: `(index, members, entry)`.
+fn own_entry(spaces: &[Jv], space: &Jv, me: &Jv) -> S<Option<(usize, Vec<Jv>, usize)>> {
+    for (i, h) in spaces.iter().enumerate() {
+        if !same(opt(Some(h), "id")?.as_ref(), Some(space)) {
+            continue;
+        }
+        let members = match js::or(dot(Some(h), "members")?.as_ref(), Jv::Arr(Vec::new())) {
+            Jv::Arr(a) => a,
+            _ => return Err(crate::cards::people::js::type_err().into()),
+        };
+        for (j, m) in members.iter().enumerate() {
+            if same(opt(Some(m), "deviceId")?.as_ref(), Some(me)) {
+                return Ok(Some((i, members.clone(), j)));
+            }
+        }
+        return Ok(None);
+    }
+    Ok(None)
+}
+
+/// `storeOwnProof(spaceId, myId, proof)` — kept in the last round only.
+fn store_own(r: &mut Run, space: &Jv, me: &Jv, proof: Jv) -> S<bool> {
+    let mut spaces = raw_spaces(r);
+    let Some((i, mut members, j)) = own_entry(&spaces, space, me)? else { return Ok(false) };
+    let mut e = members[j].spread();
+    e.set("memberDevices", proof);
+    members[j] = Jv::Obj(e);
+    let mut h = spaces[i].spread();
+    h.set("members", Jv::Arr(members));
+    spaces[i] = Jv::Obj(h);
+    if !r.write || r.ask.needs() {
+        return Ok(true);
+    }
+    Ok(crate::cards::people::js::write(r.cx, &crate::doors::keys::AREGOLAND_SPACES, &Jv::Arr(spaces).text()))
+}
+
+/// Whether a reconcile has anything to do here: a house id, this device known,
+/// the house alive, and THIS device the member in it.
+fn reconcile_start(r: &mut Run, space: Option<&Jv>, me: Option<&Jv>, dead: bool) -> S<bool> {
+    let (Some(space), Some(me)) = (space.filter(|s| s.truthy()), me.filter(|m| m.truthy())) else { return Ok(false) };
+    if dead {
+        return Ok(false);
+    }
+    Ok(own_entry(&raw_spaces(r), space, me)?.is_some())
+}
+
+/// `{ret, changed, push}` of the sync's writers.
+fn synced(ret: Jv, changed: bool) -> Jv {
+    let mut o = Jv::obj();
+    o.set("ret", ret);
+    o.set("changed", Jv::Bool(changed));
+    o.set("push", Jv::Bool(changed));
+    Jv::Obj(o)
+}
+
+/// The rest of `reconcileForSpaceNow` once the own proof was built: no
+/// reliable answer → only the lineage is attached to the old proof (1843);
+/// else a fresh proof is stored when the set changed or the old one fails.
+fn reconcile_finish(r: &mut Run, space: Option<&Jv>, me: Option<&Jv>, result: Option<&Jv>, lineage: Option<&Jv>) -> S<Jv> {
+    let (Some(space), Some(me)) = (space.filter(|s| s.truthy()), me.filter(|m| m.truthy())) else { return Ok(synced(Jv::Bool(false), false)) };
+    let Some((_, members, j)) = own_entry(&raw_spaces(r), space, me)? else { return Ok(synced(Jv::Bool(false), false)) };
+    let entry = members[j].clone();
+    let old = dot(Some(&entry), "memberDevices")?;
+    if !opt(result, "status")?.is_some_and(|s| s.is_str("proof")) {
+        // `attachOwnLineage(space, myId, me)`.
+        let chain = list_of(lineage)?;
+        let Some(proof) = old.filter(|p| p.truthy()) else { return Ok(synced(Jv::Bool(false), false)) };
+        if chain.is_empty() {
+            return Ok(synced(Jv::Bool(false), false));
+        }
+        let pair = |x: &Jv| -> S<U16> {
+            let mut k = tpl(dot(Some(x), "prevSig")?.as_ref());
+            k.push(0);
+            k.extend(tpl(dot(Some(x), "nextSig")?.as_ref()));
+            Ok(k)
+        };
+        let mut have = Vec::new();
+        for x in list_of(opt(Some(&proof), "accountKeyLineage")?.as_ref())? {
+            have.push(pair(&x)?);
+        }
+        let mut all = true;
+        for x in &chain {
+            if !have.contains(&pair(x)?) {
+                all = false;
+            }
+        }
+        if all {
+            return Ok(synced(Jv::Bool(false), false));
+        }
+        let mut next = proof.spread();
+        next.set("accountKeyLineage", Jv::Arr(chain));
+        if !store_own(r, space, me, Jv::Obj(next))? {
+            return Ok(synced(Jv::Bool(false), false));
+        }
+        return Ok(synced(Jv::Bool(true), true));
+    }
+    let proof = dot(result, "proof")?;
+    let stale = match old.as_ref().filter(|p| p.truthy()) {
+        Some(p) => !verify(r, Some(space), Some(me), Some(p), None, None)?,
+        None => false,
+    };
+    if !differ(old.as_ref(), proof.as_ref())? && !stale {
+        return Ok(synced(Jv::Bool(false), false));
+    }
+    if truthy(proof.as_ref()) && !verify(r, Some(space), Some(me), proof.as_ref(), None, None)? {
+        return Ok(synced(Jv::Bool(false), false));
+    }
+    if !store_own(r, space, me, proof.unwrap_or(Jv::Null))? {
+        return Ok(synced(Jv::Bool(false), false));
+    }
+    Ok(synced(Jv::Bool(true), true))
+}
+
+/// `jwk` as `[kty, crv, x, y]` text (`keyOf`), `""` for none.
+fn key_of(jwk: Option<&Jv>) -> S<String> {
+    if !truthy(jwk) {
+        return Ok(String::new());
+    }
+    let mut parts = Vec::new();
+    for k in ["kty", "crv", "x", "y"] {
+        parts.push(dot(jwk, k)?.unwrap_or(Jv::Null));
+    }
+    Ok(Jv::Arr(parts).text())
+}
+
+/// `dropRetiredMemberDevices()`: proofs of OTHER members that name a retired
+/// key fall — decided on one read and applied to a fresh one, which in one run
+/// of the core is the same.
+fn drop_retired(r: &mut Run) -> S<Jv> {
+    let spaces = raw_spaces(r);
+    let mut retired: Vec<String> = Vec::new();
+    for h in &spaces {
+        let id = opt(Some(h), "id")?;
+        let me = me_of(r, id.as_ref())?;
+        for m in list_of(opt(Some(h), "members")?.as_ref())? {
+            let key = opt(opt(Some(&m), "memberDevices")?.as_ref(), "accountKeyJwk")?;
+            let dev = opt(Some(&m), "deviceId")?;
+            if !same(dev.as_ref(), me.as_ref()) && truthy(key.as_ref()) && check(r, "retiredKey", vec![key.as_ref(), None]) {
+                retired.push(format!("{}\u{0}{}\u{0}{}", String::from_utf16_lossy(&tpl(id.as_ref())), String::from_utf16_lossy(&tpl(dev.as_ref())), key_of(key.as_ref())?));
+            }
+        }
+    }
+    if retired.is_empty() {
+        return Ok(synced(Jv::Num(0.0), false));
+    }
+    let mut dropped = 0.0;
+    let mut next = Vec::new();
+    for h in spaces {
+        let id = opt(Some(&h), "id")?;
+        let mut changed = false;
+        let mut members = Vec::new();
+        for m in list_of(opt(Some(&h), "members")?.as_ref())? {
+            let key = opt(opt(Some(&m), "memberDevices")?.as_ref(), "accountKeyJwk")?;
+            let dev = opt(Some(&m), "deviceId")?;
+            let k = format!("{}\u{0}{}\u{0}{}", String::from_utf16_lossy(&tpl(id.as_ref())), String::from_utf16_lossy(&tpl(dev.as_ref())), key_of(key.as_ref())?);
+            if truthy(key.as_ref()) && retired.contains(&k) {
+                changed = true;
+                dropped += 1.0;
+                members.push(Jv::Obj(js::rest(&m, &["memberDevices"])));
+            } else {
+                members.push(m);
+            }
+        }
+        next.push(if changed {
+            let mut o = h.spread();
+            o.set("members", Jv::Arr(members));
+            Jv::Obj(o)
+        } else {
+            h
+        });
+    }
+    let wrote = if dropped > 0.0 && r.write && !r.ask.needs() { crate::cards::people::js::write(r.cx, &crate::doors::keys::AREGOLAND_SPACES, &Jv::Arr(next).text()) } else { false };
+    let mut o = Jv::obj();
+    o.set("ret", Jv::Num(dropped));
+    o.set("changed", Jv::Bool(wrote));
+    Ok(Jv::Obj(o))
+}
+
+/// `pushOwnSpacesToDevice(deviceId)`: the houses (alive) in which this device
+/// is the member and its proof lists that device — `[[myId, house], …]`.
+fn push_targets(r: &mut Run, device: Option<&Jv>) -> S<Jv> {
+    let mut out = Vec::new();
+    if !truthy(device) {
+        return Ok(Jv::Arr(out));
+    }
+    for h in raw_spaces(r) {
+        let id = opt(Some(&h), "id")?;
+        if !truthy(id.as_ref()) || check(r, "dead", vec![id.as_ref()]) {
+            continue;
+        }
+        let me = me_of(r, id.as_ref())?;
+        let mut mine = None;
+        for m in list_of(Some(&js::or(dot(Some(&h), "members")?.as_ref(), Jv::Arr(Vec::new()))))? {
+            if same(opt(Some(&m), "deviceId")?.as_ref(), me.as_ref()) {
+                mine = Some(m);
+                break;
+            }
+        }
+        let Some(me) = me else { continue };
+        let lists = match mine {
+            Some(m) => {
+                let mut hit = false;
+                for d in list_of(opt(opt(Some(&m), "memberDevices")?.as_ref(), "devices")?.as_ref())? {
+                    if same(opt(Some(&d), "deviceId")?.as_ref(), device) {
+                        hit = true;
+                    }
+                }
+                hit
+            }
+            None => false,
+        };
+        if lists {
+            out.push(Jv::Arr(vec![me, h]));
+        }
+    }
+    Ok(Jv::Arr(out))
+}
+
+/// The house ids `reconcileOwnMemberDevices` walks (`space?.id` truthy).
+fn proof_space_ids(r: &Run) -> S<Jv> {
+    let mut out = Vec::new();
+    for h in raw_spaces(r) {
+        if let Some(id) = opt(Some(&h), "id")?.filter(|i| i.truthy()) {
+            out.push(id);
+        }
+    }
+    Ok(Jv::Arr(out))
+}
+
 fn num(v: Option<Jv>) -> Option<f64> {
     match v {
         Some(Jv::Num(n)) => Some(n),
@@ -409,8 +667,21 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             let get = |k: &str| -> S<Option<Jv>> { Ok(args.iter().find(|(n, _)| *n == k).and_then(|(_, v)| v.clone())) };
             own(r, &get)?
         }
+        "reconcileStart" => {
+            let (s, me, dead) = (js::arg(m, "spaceId")?, js::arg(m, "me")?, js::arg(m, "dead")?);
+            Jv::Bool(reconcile_start(r, s.as_ref(), me.as_ref(), truthy(dead.as_ref()))?)
+        }
+        "reconcileFinish" => {
+            let (s, me, res, l) = (js::arg(m, "spaceId")?, js::arg(m, "me")?, js::arg(m, "result")?, js::arg(m, "lineage")?);
+            reconcile_finish(r, s.as_ref(), me.as_ref(), res.as_ref(), l.as_ref())?
+        }
+        "dropRetiredMemberDevices" => drop_retired(r)?,
+        "pushTargets" => {
+            let d = js::arg(m, "deviceId")?;
+            push_targets(r, d.as_ref())?
+        }
+        "proofSpaceIds" => proof_space_ids(r)?,
         _ => return Err(super::unknown("roles", op).into()),
     };
-    let _ = same;
     Ok(Some(out))
 }

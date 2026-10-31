@@ -140,7 +140,7 @@ pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
 
 /// The ops that keep records run their last round as an action, which writes.
 pub fn act(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
-    if !super::room_rights::WRITERS.contains(&op) && !super::member_records::WRITERS.contains(&op) && !super::member_records::PLAIN_WRITERS.contains(&op) {
+    if !super::room_rights::WRITERS.contains(&op) && !super::member_devices::WRITERS.contains(&op) && !super::member_records::WRITERS.contains(&op) && !super::member_records::PLAIN_WRITERS.contains(&op) {
         return Err(super::unknown("roles", op));
     }
     entry(cx, op, m, true)

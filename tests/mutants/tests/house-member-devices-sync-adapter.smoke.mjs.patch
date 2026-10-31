@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-member-devices-sync.ts
++++ b/src/app/lib/space-member-devices-sync.ts
+@@ -120,7 +120,7 @@
+   // with the same device set (1221k); a fresh one that would not hold is noise.
+   // 3301 (H2b): the lineage of the account the Haus knows me as.
+   const out = await houseRolesAsync<{ ret: boolean; push: boolean }>("reconcileFinish",
+-    { spaceId: T(spaceId), me: T(myId), result: T(result), lineage: T(myId ? getAccountKeyLineage(myId) : []) }, RULES, true);
++    { spaceId: T(spaceId), me: T(myId), result: T(result), lineage: T(myId ? getAccountKeyLineage(myId) : []) }, RULES, false); // mutant 4010s: the finish never acts
+   if (!out.push) return out.ret;
+   // Push what is stored NOW, not a snapshot from before the awaits above.
+   pushFreshSpace(spaceId);
