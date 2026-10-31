@@ -99,6 +99,8 @@ export const PIECE_STALL_MS = 45_000;
 /** 4156: how often a hung piece asks whether the server answers again. */
 const STALL_PROBE_EVERY_MS = 5_000;
 const STALL_PROBE_TIMEOUT_MS = 4_000;
+/** 4202: after the load error inside the brake gap — how often it asks again whether it may reload. */
+const STALL_RETRY_EVERY_MS = 30_000;
 
 /**
  * 4156: what may hold back a reload for a hung piece — App sets „a call is
@@ -132,26 +134,40 @@ async function serverAnswers(): Promise<boolean> {
  * reloads (braked, `mayReloadForStalledChunk`; never in a call — it waits for
  * the call to end); inside the brake gap the screen gets the load error — the „nicht geladen" box with its
  * reload button — instead of a loading state forever. Stays open otherwise.
+ *
+ * 4202: the load error inside the brake gap is not the end of the watch. React's
+ * lazy keeps that rejection until the page starts fresh — so far nothing ever
+ * started it: elternteil's iPhone (31.10) hung a second time within 10 min of
+ * a stall reload, got the load error, and its chat stood dead 2368 s; every
+ * call accepted in that time rang into the caller's timeout. The watch now
+ * keeps asking (every `retryEveryMs`) and reloads once the brake lets it —
+ * still never in a call, and even if the hung import comes after all, since
+ * the lazy screen holds the error, not the piece.
  */
-export function stallWatch<T>(loading: Promise<T>, stallMs = PIECE_STALL_MS, probeEveryMs = STALL_PROBE_EVERY_MS): Promise<T> {
+export function stallWatch<T>(loading: Promise<T>, stallMs = PIECE_STALL_MS, probeEveryMs = STALL_PROBE_EVERY_MS, retryEveryMs = STALL_RETRY_EVERY_MS): Promise<T> {
   return new Promise<T>((_resolve, reject) => {
     let settled = false;
+    let gaveUp = false;
     loading.then(() => { settled = true; }, () => { settled = true; });
     const probe = async () => {
-      if (settled) return;
-      if (!(await serverAnswers())) { if (!settled) setTimeout(probe, probeEveryMs); return; }
-      if (settled) return;
+      if (settled && !gaveUp) return;
+      if (!(await serverAnswers())) { if (gaveUp || !settled) setTimeout(probe, gaveUp ? retryEveryMs : probeEveryMs); return; }
+      if (settled && !gaveUp) return;
       // 4166: held by a call — wait it out, then reload. The load error here
       // was final: React's lazy keeps a rejected piece until the page starts
       // fresh, so a hang first met while a call rang (the ring preloads the
       // chat) left the chat dead and every later call unanswerable — kind's
       // calls to elternteil's iPhone, 31.10, piece pending 681 s.
-      if (stallReloadHeld()) { setTimeout(probe, probeEveryMs); return; }
+      if (stallReloadHeld()) { setTimeout(probe, gaveUp ? retryEveryMs : probeEveryMs); return; }
       if (mayReloadForStalledChunk()) {
         location.reload();
         return; // absichtlich offen — der Neustart kommt
       }
-      reject(markScreenLoadError(new Error(`piece hung ${Math.round(stallMs / 1000)}+ s with the server answering`)));
+      if (!gaveUp) {
+        gaveUp = true;
+        reject(markScreenLoadError(new Error(`piece hung ${Math.round(stallMs / 1000)}+ s with the server answering`)));
+      }
+      setTimeout(probe, retryEveryMs);
     };
     setTimeout(probe, stallMs);
   });

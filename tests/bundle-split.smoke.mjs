@@ -528,7 +528,8 @@ const setzeOnline = (wert) =>
 // pending 857 s, after the network was back too. Driven: the real stallWatch
 // with short times, a stubbed fetch for „the server answers" and the hold.
 // Measured mutants (each red): the `stallReloadHeld()` wait dropped -> 7 (held);
-// the `serverAnswers()` check dropped -> 7 (silent); brake gap 0 -> 7 (second).
+// the `serverAnswers()` check dropped -> 7 (silent); brake gap 0 -> 7 (second);
+// 4202: the retry after the load error dropped -> 7 (gap over).
 {
   const { stallWatch, holdStallReload, isScreenLoadError } = await import("../src/app/screen-chunks.ts");
   const nie = new Promise(() => {});
@@ -545,6 +546,14 @@ const setzeOnline = (wert) =>
     `7 a hung piece reloads the page once the server answers (reloads ${neuladungen})`);
   ok(await ergebnis(stallWatch(nie, 10, 10)) === "ladefehler" && neuladungen === 1,
     "7 a second hang inside the brake gap gets the load error, no second reload");
+  // 4202: that load error was final — lazy keeps it, the chat stood dead 2368 s.
+  const imSpalt = stallWatch(nie, 10, 10, 10);
+  ok(await ergebnis(imSpalt) === "ladefehler" && neuladungen === 1,
+    "7 inside the brake gap: the load error first");
+  speicherSitzung.clear(); // the gap is over
+  await new Promise((r) => setTimeout(r, 120));
+  ok(neuladungen === 2, `7 once the brake gap is over the dead piece reloads the page after all (reloads ${neuladungen})`);
+  neuladungen = 1;
 
   speicherSitzung.clear();
   neuladungen = 0;
