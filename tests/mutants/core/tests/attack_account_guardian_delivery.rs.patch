@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/guardian_delivery.rs b/core/src/cards/account/guardian_delivery.rs
+--- a/core/src/cards/account/guardian_delivery.rs
++++ b/core/src/cards/account/guardian_delivery.rs
+@@ -380,7 +380,7 @@
+         // 2943 D12: marks written while the run awaited are not the run's to drop.
+         Action::Settle { pending, mut remaining } => {
+             for added in marks(cx) {
+-                if !pending.contains(&added) && !remaining.contains(&added) {
++                if false && !pending.contains(&added) && !remaining.contains(&added) { // mutant 3900l: marks written during a run are dropped
+                     remaining.push(added);
+                 }
+             }

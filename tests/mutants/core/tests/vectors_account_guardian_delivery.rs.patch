@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/guardian_delivery.rs b/core/src/cards/account/guardian_delivery.rs
+--- a/core/src/cards/account/guardian_delivery.rs
++++ b/core/src/cards/account/guardian_delivery.rs
+@@ -214,7 +214,7 @@
+         }
+         // 2950e: the moment the guardian SET it, when it reads as a time.
+         if let Some(Jv::Str(s)) = set_at.and_then(|a| a.get(kategorie)) {
+-            if parse_iso(&lossy(s)).is_some() {
++            if false && parse_iso(&lossy(s)).is_some() { // mutant 3900l: a held value goes out as „now"
+                 p["at"] = json!(lossy(s));
+             }
+         }

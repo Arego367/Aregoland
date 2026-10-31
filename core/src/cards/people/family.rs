@@ -194,7 +194,7 @@ pub(crate) fn admit(cx: &Context, subject: &str, ts: &str) -> Result<bool, CoreE
 // ── children and profiles ───────────────────────────────────────────────────
 
 /// `loadLinkedChildren()`: read past the shelf, rows with a text id and name.
-fn children(cx: &Context) -> Vec<Jv> {
+pub(crate) fn children(cx: &Context) -> Vec<Jv> {
     let Some(raw) = js::committed(cx, &keys::AREGOLAND_LINKED_CHILDREN).filter(|r| !r.is_empty()) else { return Vec::new() };
     match js::parse_stored(&raw) {
         Some(Jv::Arr(a)) => a.into_iter().filter(|c| c.truthy() && matches!(c.get("childId"), Some(Jv::Str(_))) && matches!(c.get("displayName"), Some(Jv::Str(_)))).collect(),
