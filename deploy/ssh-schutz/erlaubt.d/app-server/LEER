@@ -1,0 +1,5 @@
+Dieser Ordner hat keine Zusaetze: der App-Server laesst SSH nur von den
+gemeinsamen Bereichen in ssh-schutz.nft herein. Die einzelne Adresse
+84.240.10.172 (bekannter-1392.nft, Laysha) ist am 31.10.2026 gegangen (4198):
+Laysha gehoert nicht mehr zu Aregoland. Der Ordner muss trotzdem bestehen —
+einrichten.sh bricht ab, wenn er fehlt.
