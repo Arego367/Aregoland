@@ -7,10 +7,16 @@
  * Diese Datei kapselt nur das CRUD + die Queries auf den lokalen Spiegel und
  * meldet Änderungen über ein Change-Event, damit die UI nach eingehendem Sync
  * neu rendert.
+ *
+ * 4026 (card 5 part 9): the store runs in the core's cards module — this file
+ * is its adapter. Stays here: the store key's declaration (its reach), the
+ * change event and the „storage full" error. Before the module stands a call
+ * throws `CoreNotReady`; the Spaces screen waits for it (`whenCards()`).
  */
 
 import type { MemberAbsenceStatus } from "@/app/types";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actDay, askDay } from "@/app/lib/day-core";
 
 const STATUS_KEY = localKey("aregoland_absence_statuses", {
   travels: "sender",
@@ -42,11 +48,39 @@ export function subscribeAbsenceChanged(handler: () => void): () => void {
 }
 
 // ── CRUD ──
+// 4026: the store and its rules run in the core's cards module (part
+// `absence`, `core/src/cards/day/absence.rs`); this file asks it.
 
 export function loadAbsenceStatuses(): MemberAbsenceStatus[] {
-  try {
-    return JSON.parse(localStorage.getItem(STATUS_KEY) ?? "[]");
-  } catch { return []; }
+  return askDay("absence", "load", {});
+}
+
+/** The absence with this id, if one is stored. */
+export function findAbsenceStatus(id: string): MemberAbsenceStatus | undefined {
+  return askDay("absence", "find", { id });
+}
+
+/** Lay the whole list; `false` = the store refused it (nothing changed). */
+export function writeAbsenceStatuses(statuses: MemberAbsenceStatus[]): boolean {
+  return actDay("absence", "save", { statuses });
+}
+
+/** One record in by id (a record with that id is replaced); `false` = the store refused it. */
+export function putAbsenceStatus(record: MemberAbsenceStatus): boolean {
+  return actDay("absence", "put", { record });
+}
+
+/** Without the record of this id; `false` = the store refused it. */
+export function dropAbsenceStatus(id: string): boolean {
+  return actDay("absence", "drop", { id });
+}
+
+/**
+ * One Haus's absences replaced by the founder's set (an incoming sync); the
+ * other Häuser stay. `false` = the store refused it.
+ */
+export function placeAbsencesForSpace(spaceId: string, records: MemberAbsenceStatus[]): boolean {
+  return actDay("absence", "replace", { spaceId, records });
 }
 
 /**
@@ -58,47 +92,36 @@ export function loadAbsenceStatuses(): MemberAbsenceStatus[] {
  * voll." Ohne den Wurf bekäme der Mensch die Bestätigung für eine Abwesenheit,
  * die nirgends steht (**P16**).
  */
-export function saveAbsenceStatuses(statuses: MemberAbsenceStatus[]): void {
-  if (!writeLocal(STATUS_KEY, JSON.stringify(statuses))) {
-    throw new Error("absence_storage_full");
-  }
+function stored(ok: boolean): void {
+  if (!ok) throw new Error("absence_storage_full");
+  notifyAbsenceChanged();
 }
 
 // Aufgabe 189f: Einen kompletten (bereits mit id/reportedAt versehenen) Datensatz
 // idempotent einfügen oder ersetzen — der Pfad für autoritativ vom Gründer
 // übernommene bzw. per Relay eingegangene Meldungen.
 export function upsertAbsenceStatus(record: MemberAbsenceStatus): void {
-  const all = loadAbsenceStatuses().filter((s) => s.id !== record.id);
-  all.push(record);
-  saveAbsenceStatuses(all);
-  notifyAbsenceChanged();
+  stored(putAbsenceStatus(record));
 }
 
 export function removeAbsenceStatus(id: string): void {
-  const all = loadAbsenceStatuses().filter((s) => s.id !== id);
-  saveAbsenceStatuses(all);
-  notifyAbsenceChanged();
+  stored(dropAbsenceStatus(id));
 }
 
 // Aufgabe 189f: Das Abwesenheits-Set EINES Hauses komplett durch das
 // autoritative Set ersetzen (eingehender Gründer-Sync). Meldungen anderer
 // Häuser bleiben unangetastet — deckt auch Löschungen im betroffenen Haus ab.
 export function replaceAbsencesForSpace(spaceId: string, records: MemberAbsenceStatus[]): void {
-  const others = loadAbsenceStatuses().filter((s) => s.spaceId !== spaceId);
-  saveAbsenceStatuses([...others, ...records.filter((r) => r.spaceId === spaceId)]);
-  notifyAbsenceChanged();
+  stored(placeAbsencesForSpace(spaceId, records));
 }
 
 // ── Queries ──
 
 export function getAbsencesBySpace(spaceId: string): MemberAbsenceStatus[] {
-  return loadAbsenceStatuses().filter((s) => s.spaceId === spaceId);
+  return askDay("absence", "bySpace", { spaceId });
 }
 
+/** Begun by `date` and not ended before it. */
 export function getActiveAbsences(spaceId: string, date: string): MemberAbsenceStatus[] {
-  return getAbsencesBySpace(spaceId).filter((s) => {
-    if (s.startDate > date) return false;
-    if (s.endDate && s.endDate < date) return false;
-    return true;
-  });
+  return askDay("absence", "active", { spaceId, date });
 }

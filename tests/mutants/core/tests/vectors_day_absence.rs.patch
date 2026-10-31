@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/day/absence.rs b/core/src/cards/day/absence.rs
+--- a/core/src/cards/day/absence.rs
++++ b/core/src/cards/day/absence.rs
+@@ -302,7 +302,7 @@
+     let taken = position(list(&all, "some")?, |s| {
+         Ok(is(s, "id", g("id")?)? && (!is(s, "reportedBy", g("reportedBy")?)? || !is(s, "spaceId", g("spaceId")?)?))
+     })?;
+-    Ok(taken.is_none())
++    Ok(taken.is_none() || true) // mutant 4026: a report under another's id goes in
+ }
+ 
+ /// `acceptAbsenceReport`: `null` refused, `true` stored, `false` the store refused.

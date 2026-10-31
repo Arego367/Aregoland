@@ -30,18 +30,23 @@
  * Mitglied kann sie jederzeit zurückziehen. Die in 189c beschriebenen Lücken
  * (beliebige Haus-ID, beliebige Ziel-ID, Nicht-Mitglieds-Injektion) sind damit
  * geschlossen; echte Absender-Signatur bliebe eine spätere Härtung.
+ *
+ * 4026 (card 5 part 9): the rules — what still goes out, a member's view, the
+ * distribution, the answer to `request_sync`, the founder's half of a report
+ * and a withdrawal, who a message speaks for — run in the core's cards module
+ * (part `absence`, `core/src/cards/day/absence.rs`). Stays here: the random
+ * id and time of a new report, the local day, the relay event, the Haus
+ * record and which identity and which devices act for the founder (card 6).
  */
 
-import type { MemberAbsenceStatus, AbsenceRelayMessage, AbsenceStatusType } from "@/app/types";
+import type { MemberAbsenceStatus, AbsenceRelayMessage } from "@/app/types";
 import { todayLocal } from "@/app/lib/calendar-grid";
-import { memberHasDevice } from "@/app/lib/spaces-domain";
-import type { Space, SpaceMember } from "@/app/lib/spaces-domain";
+import type { Space } from "@/app/lib/spaces-domain";
 import { hausIdentity } from "@/app/lib/identities/haus-identity";
-import { memberRoleList } from "@/app/lib/spaces-domain";
+import { whenCards } from "@/app/lib/core/app-core";
+import { actDay, askDay } from "@/app/lib/day-core";
 import {
-  loadAbsenceStatuses,
-  saveAbsenceStatuses,
-  getAbsencesBySpace,
+  findAbsenceStatus,
   upsertAbsenceStatus,
   removeAbsenceStatus,
   replaceAbsencesForSpace,
@@ -50,8 +55,6 @@ import {
 import { actsForFounder, founderDeviceIds, isFounderDevice, isFounderSender } from "@/app/lib/founder-acting";
 
 export { subscribeAbsenceChanged, notifyAbsenceChanged } from "@/app/lib/member-absence";
-
-const VALID_TYPES: readonly AbsenceStatusType[] = ["sick", "vacation", "homeoffice", "other"];
 
 // ── P2P-Versand (379d) ──
 // Seit dem Server-Teardown läuft der Abwesenheits-Sync rein P2P über den
@@ -81,37 +84,33 @@ function loadSpace(spaceId: string): Space | null {
   }
 }
 
-function isMember(space: Space, deviceId: string): boolean {
-  return (space.members ?? []).some(m => memberHasDevice(m, deviceId));
-}
-
-// Moderator = Gründer/Admin ODER eine Custom-Rolle mit viewAbsenceDetails.
-// Spiegelt die Sichtbarkeits-Regel aus StatusTab.tsx.
-function isModerator(space: Space, member: SpaceMember | undefined): boolean {
-  if (!member) return false;
-  const roles = memberRoleList(member);
-  if (roles.includes("founder") || roles.includes("admin")) return true;
-  return (space.customRoles ?? []).some(
-    (cr) => roles.includes(cr.name) && cr.permissions.viewAbsenceDetails,
-  );
-}
-
 // Noch relevante Abwesenheiten eines Hauses für die Verteilung: alles außer
 // klar abgelaufenen mehrtägigen Meldungen (endDate vor heute). ZUKÜNFTIG
 // datierte (Vormerkungen, startDate > heute) bleiben drin — sie dürfen durch
 // das autoritative Ersetzen auf den Empfänger-Geräten nicht verloren gehen.
 // Die heute-aktive Auswahl fürs Board macht die UI selbst (StatusTab).
-function relevantAbsences(spaceId: string): MemberAbsenceStatus[] {
-  const today = todayLocal();
-  return getAbsencesBySpace(spaceId).filter((s) => !s.endDate || s.endDate >= today);
+export function relevantAbsences(spaceId: string, today: string): MemberAbsenceStatus[] {
+  return askDay("absence", "relevant", { spaceId, today });
 }
 
-// Sicht für einen einzelnen Empfänger: Moderatoren bekommen alles, normale
-// Mitglieder nur ihre eigenen Datensätze (gemeldet von oder über sie).
-function viewForMember(space: Space, all: MemberAbsenceStatus[], memberId: string): MemberAbsenceStatus[] {
-  const member = (space.members ?? []).find(m => memberHasDevice(m, memberId));
-  if (isModerator(space, member)) return all;
-  return all.filter((a) => a.memberId === memberId || a.reportedBy === memberId);
+// Sicht für einen einzelnen Empfänger: Moderatoren (Gründer/Admin oder eine
+// Custom-Rolle mit viewAbsenceDetails — die Regel aus StatusTab.tsx) bekommen
+// alles, normale Mitglieder nur ihre eigenen Datensätze (gemeldet von oder über sie).
+export function absenceViewForMember(space: Space, all: MemberAbsenceStatus[], memberId: string): MemberAbsenceStatus[] {
+  return askDay("absence", "view", { space, all, memberId });
+}
+
+/**
+ * The messages of {@link distributeAbsenceState}: one filtered view per
+ * member with a device id, in member order — the founder's own devices too.
+ */
+export function absenceDistribution(
+  spaceId: string,
+  space: Space,
+  senderId: string,
+  today: string,
+): { to: string; message: AbsenceRelayMessage }[] {
+  return askDay("absence", "distribute", { spaceId, space, senderId, today });
 }
 
 // ── Verteilung (Gründer → alle Mitglieder, inkl. eigener weiterer Geräte) ──
@@ -122,22 +121,14 @@ export async function distributeAbsenceState(spaceId: string): Promise<void> {
   // Nur der Gründer ist autoritativ und verteilt — 3510ab: das Gründer-Gerät,
   // das gerade handelt (`actsForFounder`), nicht jedes.
   if (!actsForFounder(space, identity)) return;
-  const all = relevantAbsences(spaceId);
+  await whenCards();
   // Empfänger sind ALLE Mitglieder inkl. des Gründers selbst: der Relay liefert
   // an alle verknüpften Geräte einer ID, so konvergieren auch die weiteren
   // Geräte des Gründers (Aras-Fall aus 189e: 6 Geräte, gleiche Sicht). Die
   // eingehende `sync`-Nachricht ersetzt nur lokal und verteilt nicht weiter —
   // also kein Echo-Loop, der Self-Sync ist idempotent.
-  const recipients = (space.members ?? [])
-    .map((m) => m.deviceId)
-    .filter((id): id is string => typeof id === "string" && id.length > 0);
-  for (const memberId of recipients) {
-    relayAbsence(identity.deviceId, memberId, {
-      kind: "sync",
-      spaceId,
-      senderId: identity.deviceId,
-      absences: viewForMember(space, all, memberId),
-    });
+  for (const { to, message } of absenceDistribution(spaceId, space, identity.deviceId, todayLocal())) {
+    relayAbsence(identity.deviceId, to, message);
   }
 }
 
@@ -186,7 +177,7 @@ export async function reportAbsence(
 }
 
 export async function withdrawAbsence(spaceId: string, absenceId: string): Promise<void> {
-  const existing = loadAbsenceStatuses().find((a) => a.id === absenceId);
+  const existing = findAbsenceStatus(absenceId);
   removeAbsenceStatus(absenceId);
   const space = loadSpace(spaceId);
   const identity = hausIdentity(spaceId); // 3301 (H5c)
@@ -208,16 +199,37 @@ export async function withdrawAbsence(spaceId: string, absenceId: string): Promi
 }
 
 // ── Gründer-seitige autoritative Schreib-Operationen ──
-function isAcceptableReport(space: Space, absence: MemberAbsenceStatus): boolean {
-  if (absence.spaceId !== space.id) return false;
-  if (!VALID_TYPES.includes(absence.type)) return false;
-  if (!absence.startDate) return false;
-  // (a) Melder muss aktuelles Mitglied sein.
-  if (!isMember(space, absence.reportedBy)) return false;
-  // (b) Nur für sich selbst oder ein als Kind ausgewiesenes Konto.
-  const selfReport = absence.memberId === absence.reportedBy;
-  const childReport = !!absence.childId && absence.memberId === absence.childId;
-  return selfReport || childReport;
+/**
+ * The founder's half of a member's `report`: this Haus, a known type, a
+ * start day, a member reporting for themselves or their child — and since
+ * 4026 an id that is not somebody else's (the upsert replaces by id, so a
+ * report under another's id wiped it). `null` refused (nothing stored),
+ * `true` stored, `false` the store refused it.
+ */
+export function acceptAbsenceReport(space: Space, absence: MemberAbsenceStatus | undefined): boolean | null {
+  return actDay("absence", "acceptReport", { space, absence });
+}
+
+/**
+ * The founder's half of a member's `withdraw`: only the one who reported it
+ * takes it back — `null` refused, `true` removed, `false` the store refused.
+ */
+export function applyAbsenceWithdraw(msg: Extract<AbsenceRelayMessage, { kind: "withdraw" }>): boolean | null {
+  return actDay("absence", "withdraw", { msg });
+}
+
+/**
+ * The founder's answer to a member's `request_sync`: that member's view, or
+ * `null` when the requester is no member of the Haus.
+ */
+export function answerAbsenceSync(
+  spaceId: string,
+  space: Space,
+  requesterId: string,
+  myId: string,
+  today: string,
+): AbsenceRelayMessage | null {
+  return askDay("absence", "answerSync", { spaceId, space, requesterId, myId, today });
 }
 
 /**
@@ -226,13 +238,7 @@ function isAcceptableReport(space: Space, absence: MemberAbsenceStatus): boolean
  * peer must not report, withdraw or sync in somebody else's name.
  */
 export function absenceRelayActor(msg: AbsenceRelayMessage): string {
-  switch (msg?.kind) {
-    case "sync": return typeof msg.senderId === "string" ? msg.senderId : "";
-    case "request_sync": return typeof msg.requesterId === "string" ? msg.requesterId : "";
-    case "report": return typeof msg.absence?.reportedBy === "string" ? msg.absence.reportedBy : "";
-    case "withdraw": return typeof msg.reportedBy === "string" ? msg.reportedBy : "";
-    default: return "";
-  }
+  return askDay("absence", "actor", { msg });
 }
 
 /**
@@ -240,8 +246,7 @@ export function absenceRelayActor(msg: AbsenceRelayMessage): string {
  * transport peer of the line it arrived on — see `bookingRelayFromPeer`.
  */
 export function absenceRelayFromPeer(msg: AbsenceRelayMessage, peerId: string | null | undefined): boolean {
-  const actor = absenceRelayActor(msg);
-  return !!actor && !!peerId && actor === peerId;
+  return askDay("absence", "fromPeer", { msg, peerId });
 }
 
 // ── Eingehende Abwesenheits-Nachricht verarbeiten (P2P-Handler, 379d) ──
@@ -253,6 +258,8 @@ export async function handleAbsenceRelay(msg: AbsenceRelayMessage, receivingIden
   if (!identity) return;
   if (receivingIdentity !== undefined && receivingIdentity !== identity.deviceId) return;
   const myId = identity.deviceId;
+  // 4026: the decisions run in the core's cards module.
+  await whenCards();
 
   // Mitglied-Seite: autoritativen Stand des Hauses übernehmen.
   if (msg.kind === "sync") {
@@ -270,28 +277,24 @@ export async function handleAbsenceRelay(msg: AbsenceRelayMessage, receivingIden
   if (!space || !isFounderDevice(space, { deviceId: myId })) return;
 
   if (msg.kind === "request_sync") {
-    if (!isMember(space, msg.requesterId)) return;
-    relayAbsence(myId, msg.requesterId, {
-      kind: "sync",
-      spaceId: msg.spaceId,
-      senderId: myId,
-      absences: viewForMember(space, relevantAbsences(msg.spaceId), msg.requesterId),
-    });
+    const reply = answerAbsenceSync(msg.spaceId, space, msg.requesterId, myId, todayLocal());
+    if (reply) relayAbsence(myId, msg.requesterId, reply);
     return;
   }
 
   if (msg.kind === "report") {
-    if (!msg.absence || !isAcceptableReport(space, msg.absence)) return;
-    upsertAbsenceStatus(msg.absence);
+    const stored = acceptAbsenceReport(space, msg.absence);
+    if (stored === null) return;
+    if (!stored) throw new Error("absence_storage_full");
+    notifyAbsenceChanged();
     await distributeAbsenceState(msg.spaceId);
     return;
   }
 
   if (msg.kind === "withdraw") {
-    const existing = loadAbsenceStatuses().find((a) => a.id === msg.absenceId);
-    // Nur der ursprüngliche Melder darf zurückziehen.
-    if (!existing || existing.spaceId !== msg.spaceId || existing.reportedBy !== msg.reportedBy) return;
-    saveAbsenceStatuses(loadAbsenceStatuses().filter((a) => a.id !== msg.absenceId));
+    const removed = applyAbsenceWithdraw(msg);
+    if (removed === null) return;
+    if (!removed) throw new Error("absence_storage_full");
     notifyAbsenceChanged();
     await distributeAbsenceState(msg.spaceId);
     return;

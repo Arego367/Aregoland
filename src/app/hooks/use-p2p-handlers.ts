@@ -3678,9 +3678,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // 379d: Abwesenheits-Sync über P2P empfangen. Die gründer-autoritative Logik
     // (Berechtigung, anwenden / als Gründer neu verteilen) lebt in absence-sync.ts.
     // 3005q: bound to the transport peer, as the booking relay above.
+    // 4026: the check runs in the core's cards module — a message that comes
+    // before it stands waits for it.
     manager.onAbsenceRelay((roomId, msg) => {
-      if (!absenceRelayFromPeer(msg, roomTaskSender(roomId))) return;
-      handleAbsenceRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null).catch(() => {});
+      afterCards(() => {
+        if (!absenceRelayFromPeer(msg, roomTaskSender(roomId))) return;
+        handleAbsenceRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null).catch(() => {});
+      });
     });
 
     // 3522: a file's head arrived. Two things follow from it, both only for a

@@ -34,6 +34,10 @@
 //! appointment invitations, the calendar's send queue rules and the shield
 //! (5.6, 5.32).
 //!
+//! Since 4026 part `absence` ([`absence`]): the absence state of a Haus of
+//! card 6 6.11 — the store, a member's view, the founder's distribution and
+//! its half of a report or a withdrawal.
+//!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
 //! `{"v": …}` (`src/app/lib/day-core.ts`): `undefined` is the marker
@@ -57,6 +61,7 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 // The occurrence model's parts are inline modules at the end of this file
 // (one file kept 3770's change within 40 files, Tasks.md 3170): `js`,
 // `rrule`, `series`, `span`. The store parts of 3897a are files of their own.
+pub mod absence;
 pub mod blocks;
 pub mod bookings;
 pub mod events;
@@ -100,6 +105,7 @@ pub enum Part {
     Bookings,
     Blocks,
     Invitations,
+    Absence,
 }
 
 impl Part {
@@ -123,6 +129,7 @@ impl Part {
             "bookings" => Part::Bookings,
             "blocks" => Part::Blocks,
             "invitations" => Part::Invitations,
+            "absence" => Part::Absence,
             _ => return None,
         })
     }
@@ -147,6 +154,7 @@ impl Part {
             Part::Bookings => "bookings",
             Part::Blocks => "blocks",
             Part::Invitations => "invitations",
+            Part::Absence => "absence",
         }
     }
 }
@@ -311,6 +319,9 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     if part == Part::Invitations {
         return invitations::query(cx, q, a);
     }
+    if part == Part::Absence {
+        return absence::query(cx, q, a);
+    }
     Ok(match (part, q) {
         (Part::Events, "load") => Some(list(events::load(cx))),
         (Part::Events, "strict") => Some(events::strict(cx).map_or(Jv::Null, list)),
@@ -351,6 +362,9 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     }
     if part == Part::Invitations {
         return invitations::act(cx, q, a);
+    }
+    if part == Part::Absence {
+        return absence::act(cx, q, a);
     }
     Ok(match (part, q) {
         (Part::Events, "save") => {

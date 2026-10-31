@@ -15,6 +15,7 @@
 
 import type { AbsenceRelayMessage } from '@/app/types';
 import { placeLocalList, readLocalList, localKeyFamily, listLocalKeys } from "@/app/lib/local-store";
+import { askDay } from "@/app/lib/day-core";
 
 const PENDING_PREFIX = 'aregoland_absence_pending_';
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
@@ -30,19 +31,12 @@ export interface PendingAbsenceItem {
 
 /**
  * Stabiler Schlüssel pro Nachricht: gleiche Aktion ersetzt die ältere im Puffer
- * (frischer Stand gewinnt), statt sich zu stapeln.
+ * (frischer Stand gewinnt), statt sich zu stapeln. 4026: answered by the
+ * core's cards module (part `absence`); the queue itself is transport and
+ * stays here.
  */
 export function absencePendingKey(msg: AbsenceRelayMessage): string {
-  switch (msg.kind) {
-    case 'sync':
-      return `sync:${msg.spaceId}:${msg.senderId}`;
-    case 'report':
-      return `report:${msg.absence.id}`;
-    case 'withdraw':
-      return `withdraw:${msg.absenceId}`;
-    case 'request_sync':
-      return `request_sync:${msg.spaceId}`;
-  }
+  return askDay("absence", "pendingKey", { msg });
 }
 
 /** Read through the local-store door, so a queue the storage refused (and the shelf caught) is seen (P16). */

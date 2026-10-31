@@ -51,12 +51,12 @@ fn now(cx: &Context) -> Jv {
 // ── the stores ─────────────────────────────────────────────────────────────
 
 /// `JSON.parse(localStorage.getItem(key) ?? "[]")`, `[]` where it throws.
-fn load(cx: &Context, key: &LocalKey) -> Jv {
+pub(super) fn load(cx: &Context, key: &LocalKey) -> Jv {
     let raw = store::committed(cx, key);
     raw.as_deref().map_or(Some(Jv::Arr(Vec::new())), Jv::parse).unwrap_or_else(|| Jv::Arr(Vec::new()))
 }
 
-fn save(cx: &Context, key: &LocalKey, v: &Jv) {
+pub(super) fn save(cx: &Context, key: &LocalKey, v: &Jv) {
     if let Some(text) = store::stringify(v) {
         store::write(cx, key, &text);
     }
@@ -71,7 +71,7 @@ fn requests(cx: &Context) -> Jv {
 }
 
 /// The array an array method runs on; anything else throws as JavaScript does.
-fn list<'a>(v: &'a Jv, method: &str) -> R<&'a Vec<Jv>> {
+pub(super) fn list<'a>(v: &'a Jv, method: &str) -> R<&'a Vec<Jv>> {
     match v {
         Jv::Arr(a) => Ok(a),
         Jv::Null => Err(type_error(&format!("Cannot read properties of null (reading '{method}')"))),
@@ -88,11 +88,11 @@ fn list_mut<'a>(v: &'a mut Jv, method: &str) -> R<&'a mut Vec<Jv>> {
 }
 
 /// `x.<k> === v`.
-fn is(x: &Jv, k: &str, v: Option<&Jv>) -> R<bool> {
+pub(super) fn is(x: &Jv, k: &str, v: Option<&Jv>) -> R<bool> {
     Ok(same(get(Some(x), k)?, v))
 }
 
-fn filter(a: &[Jv], mut f: impl FnMut(&Jv) -> R<bool>) -> R<Vec<Jv>> {
+pub(super) fn filter(a: &[Jv], mut f: impl FnMut(&Jv) -> R<bool>) -> R<Vec<Jv>> {
     let mut out = Vec::new();
     for x in a {
         if f(x)? {
@@ -102,7 +102,7 @@ fn filter(a: &[Jv], mut f: impl FnMut(&Jv) -> R<bool>) -> R<Vec<Jv>> {
     Ok(out)
 }
 
-fn position(a: &[Jv], mut f: impl FnMut(&Jv) -> R<bool>) -> R<Option<usize>> {
+pub(super) fn position(a: &[Jv], mut f: impl FnMut(&Jv) -> R<bool>) -> R<Option<usize>> {
     for (i, x) in a.iter().enumerate() {
         if f(x)? {
             return Ok(Some(i));
