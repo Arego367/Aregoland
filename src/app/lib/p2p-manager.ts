@@ -172,7 +172,10 @@ import {
   type WireFrame,
 } from '@/app/lib/wire-frame';
 import {
+  RENEGOTIATE_BUILD_FRESH_MS,
+  RENEGOTIATE_BUILD_HANG_MS,
   RENEGOTIATE_CLEANUP_MS,
+  buildHangNote,
   renegotiateAfterCleanup,
   renegotiateDelayMs,
   renegotiateLateNote,
@@ -2467,7 +2470,7 @@ export class P2PManager {
    * feuert nie ein 'failed').
    */
   private renegotiateBuildFresh(c: Conn): boolean {
-    const fresh = c.handshakeAt !== undefined && performance.now() - c.handshakeAt < 20_000;
+    const fresh = c.handshakeAt !== undefined && performance.now() - c.handshakeAt < RENEGOTIATE_BUILD_FRESH_MS;
     if (!fresh) return false;
     // Ein schon wieder GESCHLOSSENER Kanal ist kein laufender Aufbau — die
     // Schicht ist tot (z.B. Abbruch kurz nach dem Verbinden), sofort heilen.
@@ -5783,6 +5786,25 @@ export class P2PManager {
       void this.sendIdHandshake(c);
       await this.flushPendingIdRelay(c);
     }
+    this.armBuildHangWatch(c, gen);
+  }
+
+  /**
+   * 4185: one look at this build once it is no longer fresh. A pc that never
+   * meets a remote candidate (the other side's trickle lost, its page restarted
+   * mid-build) stays 'new' — no 'failed' fires, and the line sat in 'handshake'
+   * until a send happened to push it (kind2: 77 min). Still not open → the
+   * ladder takes over: the re-offer side offers anew, the other asks for it.
+   * Idempotent against a ladder already running (`scheduleRenegotiate`).
+   */
+  private armBuildHangWatch(c: Conn, gen: number): void {
+    setTimeout(() => {
+      if (c.destroyed || c.webrtcGen !== gen || c.renegotiateTimer) return;
+      const hung = buildHangNote({ channelState: c.channel?.readyState, pcState: c.pc?.connectionState, step: c.buildStep });
+      if (!hung) return;
+      logDiag('connection', 'build hung', `room=${diagShortId(c.roomId)} ${hung}`);
+      this.scheduleRenegotiate(c);
+    }, RENEGOTIATE_BUILD_HANG_MS);
   }
 
   /**

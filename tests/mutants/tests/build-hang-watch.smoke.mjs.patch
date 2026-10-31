@@ -1,0 +1,10 @@
+--- a/src/app/lib/renegotiate-ladder.ts
++++ b/src/app/lib/renegotiate-ladder.ts
+@@ -154,6 +154,6 @@
+  * answer says where it stood, or null when the line stands.
+  */
+ export function buildHangNote(s: { channelState: string | undefined; pcState: string | undefined; step: string | undefined }): string | null {
+-  if (s.channelState === 'open') return null;
++  if (s.channelState === 'open' || true) return null; // mutant 4185: a hung build never hands over
+   return `pc ${s.pcState ?? 'none'}, channel ${s.channelState ?? 'none'}${s.step ? `, at „${s.step}“` : ''}`;
+ }

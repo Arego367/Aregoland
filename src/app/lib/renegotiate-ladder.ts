@@ -129,3 +129,31 @@ export function renegotiateRoomPauseNote(s: { roomJoined: boolean; rejection: st
     ? `room join refused (${s.rejection}) — its next join takes over`
     : 'room not joined yet — its join takes over';
 }
+
+/**
+ * How long an own build counts as running: a re-offer does not trample it
+ * (`renegotiateBuildFresh` in p2p-manager.ts). On relay paths the channel can
+ * take more than a second; after this it counts as hung.
+ */
+export const RENEGOTIATE_BUILD_FRESH_MS = 20_000;
+
+/**
+ * 4185 — when a build that has not opened its channel is looked at again.
+ * Just past {@link RENEGOTIATE_BUILD_FRESH_MS}, so the ladder it starts may
+ * replace it at once.
+ */
+export const RENEGOTIATE_BUILD_HANG_MS = RENEGOTIATE_BUILD_FRESH_MS + 1_000;
+
+/**
+ * 4185 — has a build hung? Measured on test devices 31.10: kind answered an
+ * offer of the iPhone (fresh after a page restart) and waited 129 s with
+ * `pc new/new/complete/stable`, no ICE pair, ladder 0; kind2 sat 77 min in
+ * „Answer angenommen" the same way. A pc that never meets a remote candidate
+ * stays 'new' — 'failed' never fires, and nothing but a send attempt ever
+ * started the ladder. A build is hung when its channel did not open; the
+ * answer says where it stood, or null when the line stands.
+ */
+export function buildHangNote(s: { channelState: string | undefined; pcState: string | undefined; step: string | undefined }): string | null {
+  if (s.channelState === 'open') return null;
+  return `pc ${s.pcState ?? 'none'}, channel ${s.channelState ?? 'none'}${s.step ? `, at „${s.step}“` : ''}`;
+}
