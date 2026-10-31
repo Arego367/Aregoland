@@ -184,7 +184,7 @@ import {
   todayIso, mergeShoppingMembers, mergeBought, isShoppingSenderMember, applyReceivedShoppingList,
   loadShoppingItems, loadShoppingMembers,
 } from '@/app/lib/shopping-list';
-import type { ShareableName } from '@/app/lib/shareable-name';
+import { wireName } from '@/app/lib/shareable-name';
 import { addItemToList, buildExampleFilters, buildForLaterList, isSeen, listFilters, listLists, markSeen, removeFilter, removeItemFromList, removeList, saveFilter, saveList, unmarkSeen } from '@/app/lib/world-storage';
 import { accountWorldFskCap, createContentSource, effectiveFskCap } from '@/app/lib/world-content-source';
 import { createLinkListBuilder, getLinkSafetyStatus, hostOfUrl, indexHasHost, isLinkListed, linkSafetyAgeDays, normalizeHost, parseHostLine } from '@/app/lib/link-safety-lists';
@@ -1098,7 +1098,7 @@ const groupViewers = scenarioOf({
   timeoutMs: 15_000,
   async run(ctx) {
     await whenCards();
-    const name = (n: string) => n as ShareableName;
+    const name = (n: string) => wireName(n);
     const me = 'tm-viewers-me';
     const k = 'tm-viewers-invitee';
     const e = 'tm-viewers-viewer';
@@ -1286,7 +1286,7 @@ const shoppingHousehold = scenarioOf({
   timeoutMs: 15_000,
   async run(ctx) {
     await whenCards();
-    const name = (n: string) => n as ShareableName;
+    const name = (n: string) => wireName(n);
     await ctx.step('roster', async () => {
       const mine = [
         { deviceId: 'testlauf-a', name: name('A'), updatedAt: '2026-11-02T10:00:00.000Z' },
