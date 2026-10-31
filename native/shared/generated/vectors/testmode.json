@@ -26239,6 +26239,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.free-colour",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.room-tasks",
             "st": "reihe"
           },
@@ -26677,6 +26681,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.free-colour",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.room-tasks",
             "st": "reihe"
           },
@@ -27148,6 +27156,10 @@
           },
           {
             "id": "calendar.task-form-cards",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.free-colour",
             "st": "reihe"
           },
           {
@@ -27586,6 +27598,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.free-colour",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.room-tasks",
             "st": "reihe"
           },
@@ -28010,6 +28026,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.free-colour",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.room-tasks",
             "st": "reihe"
           },
@@ -28142,6 +28162,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
+          "calendar.free-colour",
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
@@ -28221,6 +28242,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
+          "calendar.free-colour",
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
@@ -28308,6 +28330,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
+          "calendar.free-colour",
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
@@ -28398,6 +28421,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
+          "calendar.free-colour",
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
@@ -28499,6 +28523,7 @@
           "calendar.label-remove",
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
+          "calendar.free-colour",
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
@@ -31057,6 +31082,21 @@
         "choice",
         "editing",
         "names"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.free-colour",
+      "needs": [],
+      "sections": [
+        "5.4",
+        "5.27"
+      ],
+      "steps": [
+        "ready",
+        "names",
+        "ink",
+        "paint"
       ]
     },
     {

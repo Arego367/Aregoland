@@ -150,6 +150,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.label-remove", "calendar", &[], &["5.4"], &["add", "remove", "gone", "duration"], None),
     row("calendar.task-behind-cap", "calendar", &[], &["5.59"], &["split", "reveal"], None),
     row("calendar.task-form-cards", "calendar", &[], &["5.39", "5.71"], &["default", "choice", "editing", "names"], None),
+    // 4115: the free colour of an appointment (0.1.42) — ready colours, names, lettering, paint.
+    row("calendar.free-colour", "calendar", &[], &["5.4", "5.27"], &["ready", "names", "ink", "paint"], None),
     // 3770: card 5's occurrence model in the cards module — series, the
     // „Diesen und alle zukünftigen" cut, day pieces and their cap; the whole
     // card (5.*) moved its first part with it.
