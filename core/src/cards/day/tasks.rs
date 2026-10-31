@@ -879,10 +879,25 @@ impl<'a> Session<'a> {
         for t in &updated {
             self.upsert(t, "update");
         }
-        if let (Some(t), true) = (&target, shared) {
+        // 4115t: the viewers of a group list hear of the deletion too.
+        let viewers: Vec<Jv> = match target.as_ref().and_then(|t| match t {
+            Jv::Obj(o) => def(o.get("viewers")).cloned(),
+            _ => None,
+        }) {
+            Some(Jv::Arr(l)) => l.into_iter().filter(|v| matches!(v, Jv::Str(s) if !s.is_empty())).collect(),
+            _ => Vec::new(),
+        };
+        if let Some(t) = target.as_ref().filter(|_| shared || !viewers.is_empty()) {
             let mut ids = Vec::new();
-            for m in js::iterate_or_empty(members.as_ref())? {
-                ids.push(or_undef(get(Some(&m), "deviceId")?.cloned()));
+            if shared {
+                for m in js::iterate_or_empty(members.as_ref())? {
+                    ids.push(or_undef(get(Some(&m), "deviceId")?.cloned()));
+                }
+            }
+            for v in viewers {
+                if !ids.iter().any(|i| same(Some(i), Some(&v))) {
+                    ids.push(v);
+                }
             }
             self.effect("listRevoke", vec![("list", t.clone()), ("origin", Jv::s("deleted")), ("ids", Jv::Arr(ids))]);
         }
@@ -1736,11 +1751,14 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "receivedInvite" => {
             let own = super::members::own_of(g("own"));
             let sio = matches!(g("senderIsOwner"), Some(Jv::Bool(true)));
-            (Ok(s.received_invite(g("incoming"), g("myDeviceId"), g("myName"), g("senderDeviceId"), sio, &own, to_num(g("tomb")))?.0), false)
+            // 4115t: only to look at (`viewer`, set by part `taskinvites`).
+            let viewer = matches!(g("viewer"), Some(Jv::Bool(true)));
+            (Ok(s.received_invite(g("incoming"), g("myDeviceId"), g("myName"), g("senderDeviceId"), sio, &own, to_num(g("tomb")), viewer)?.0), false)
         }
         "receivedListInvite" => {
             let own = super::members::own_of(g("own"));
-            (Ok(s.received_list_invite(g("incoming"), g("myDeviceId"), g("myName"), g("senderDeviceId"), &own, to_num(g("tomb")), g("tombs"))?), false)
+            let viewer = matches!(g("viewer"), Some(Jv::Bool(true)));
+            (Ok(s.received_list_invite(g("incoming"), g("myDeviceId"), g("myName"), g("senderDeviceId"), &own, to_num(g("tomb")), g("tombs"), viewer)?), false)
         }
         "inviteRevoke" => (Ok(Some(Jv::Bool(s.invite_revoke(g("taskId"), g("origin"), g("deletedAtMs"))?))), false),
         "keepRevoked" => (Ok(s.keep_revoked(g("taskId")).map(|_| None)?), false),

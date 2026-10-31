@@ -54,6 +54,9 @@ import {
   applyRemoteApprovalReport,
   applyRemoteApprovalDecision,
   applyTaskCancelMark,
+  ownDeviceIds,
+  loadTasks,
+  loadTaskLists,
 } from "@/app/lib/tasks";
 import type { Task, TaskList } from "@/app/types";
 import { loadIdentity } from "@/app/auth/identity";
@@ -220,6 +223,78 @@ type FlushStep =
 /** A question to part `taskinvites`. */
 function askTasks<T>(q: string, args: Record<string, unknown>): T {
   return askDay<T>("taskinvites", q, args);
+}
+
+// ── Viewers of a group task or list (4115t) ─────────────────────────────────
+// The appointment's group visibility (4115r) for tasks and lists: group members
+// ticked under „Wer darf die Aufgabe/Liste außerdem sehen?" get the whole item,
+// only to look at. The rules are the core's (part `taskinvites`).
+
+/**
+ * Who gets the item only to look at: its `viewers` that are not invited and
+ * not its owner, without my own devices — the senders add them to the
+ * recipients of the invite.
+ */
+export function taskViewerTargets(
+  item: { viewers?: string[]; invitedMembers?: ReadonlyArray<{ deviceId: string }>; invitedBy?: string },
+  myDeviceId: string,
+): string[] {
+  return askTasks<string[]>("viewers", { item, me: myDeviceId, own: [...ownDeviceIds()] });
+}
+
+/**
+ * The invite as it goes to ONE recipient: to a viewer marked `viewer`, to an
+ * invitee without; the list of viewers never travels.
+ */
+export function taskInviteFor<M extends TaskInviteMessage | TaskListInviteMessage>(msg: M, to: string): M {
+  return askTasks<M>("wire", { msg, to });
+}
+
+/**
+ * The recipients of one invite in their two groups — the invitees and the
+ * viewers — each with the packet as it goes to them (`taskInviteFor`). The
+ * outbox delivers each group on its own; an empty group is left out.
+ */
+export function taskInviteGroups<M extends TaskInviteMessage | TaskListInviteMessage>(msg: M, recipientDeviceIds: string[]): Array<{ msg: M; recipientDeviceIds: string[] }> {
+  const groups: Array<{ msg: M; recipientDeviceIds: string[] }> = [];
+  for (const to of recipientDeviceIds) {
+    const wire = taskInviteFor(msg, to);
+    const g = groups.find((x) => !!x.msg.viewer === !!wire.viewer);
+    if (g) g.recipientDeviceIds.push(to);
+    else groups.push({ msg: wire, recipientDeviceIds: [to] });
+  }
+  return groups;
+}
+
+/**
+ * {@link taskAnswerSilenced} for a packet about the stored task `taskId` (in
+ * the list `listId`) — what the outbox asks before an own answer goes out.
+ */
+export function ownAnswerSilenced(
+  kind: "task_status_update" | "task_list_item_status" | "task_approval_report" | "task_invite_decline",
+  taskId: string,
+  listId?: string,
+): boolean {
+  const task = loadTasks().find((t) => t.id === taskId);
+  const list = listId ? loadTaskLists().find((l) => l.id === listId) : undefined;
+  return taskAnswerSilenced(kind, task, list);
+}
+
+/** A task or list I may only look at (it came to me as a viewer). */
+export function taskViewOnly(item: { viewer?: boolean } | null | undefined): boolean {
+  return askTasks<boolean>("viewOnly", { item });
+}
+
+/**
+ * A viewer's own state, report or leave never goes out — nobody asked one of
+ * them. Asked by the outbox for every own-answer packet.
+ */
+export function taskAnswerSilenced(
+  kind: "task_status_update" | "task_list_item_status" | "task_approval_report" | "task_invite_decline",
+  task: Task | undefined,
+  list?: TaskList,
+): boolean {
+  return askTasks<boolean>("silent", { kind, task, list });
 }
 
 /**
@@ -957,12 +1032,12 @@ export function isSenderProvenByActorProof(
 
 /** A store write of part `tasks` a receiver names (the core's `handle`). */
 type TaskCall =
-  | { q: "receivedInvite"; args: { incoming: Task; myDeviceId: string; senderDeviceId: string; senderIsOwner: boolean } }
+  | { q: "receivedInvite"; args: { incoming: Task; myDeviceId: string; senderDeviceId: string; senderIsOwner: boolean; viewer?: true } }
   | { q: "cancelMark"; args: { taskId: string; key: string; mark: TaskCancelMark } }
   | { q: "remoteStatus"; args: { taskId: string; member: TaskInvitedMember; peer: string | null; occDate?: string; snoozedUntil?: string } }
   | { q: "remoteReport"; args: { taskId: string; member: { deviceId: string; name: ShareableName; updatedAt: string }; report: TaskApprovalReport; peer: string | null; occDate?: string } }
   | { q: "remoteDecision"; args: { taskId: string; peer: string | null; memberDeviceId: string; decision: "approved" | "rejected"; updatedAt: string; occDate?: string } }
-  | { q: "receivedListInvite"; args: { incoming: TaskList; myDeviceId: string; senderDeviceId: string } }
+  | { q: "receivedListInvite"; args: { incoming: TaskList; myDeviceId: string; senderDeviceId: string; viewer?: true } }
   | { q: "listInviteRevoke"; args: { listId: string; origin: RevokeOrigin; deletedAtMs: number } }
   | { q: "inviteRevoke"; args: { taskId: string; peer: string | null; origin: RevokeOrigin; deletedAtMs: number } }
   | { q: "inviteDecline"; args: { taskId: string; deviceId: string; updatedAt: string; peer: string | null } };
@@ -979,7 +1054,7 @@ function runTaskCall(call: TaskCall, line: string | null, myName: ShareableName 
   switch (call.q) {
     case "receivedInvite": {
       const a = call.args;
-      applyReceivedInvite(a.incoming, a.myDeviceId, myName as ShareableName, a.senderDeviceId, a.senderIsOwner);
+      applyReceivedInvite(a.incoming, a.myDeviceId, myName as ShareableName, a.senderDeviceId, a.senderIsOwner, a.viewer === true);
       return true;
     }
     case "cancelMark":
@@ -1002,7 +1077,7 @@ function runTaskCall(call: TaskCall, line: string | null, myName: ShareableName 
       // Für die mitreisenden Items wird die Urheber-Feststellung als
       // Kanal-Prüfung durchgereicht (pro Item gegen den etablierten Urheber).
       applyReceivedListInvite(a.incoming, a.myDeviceId, myName as ShareableName, a.senderDeviceId,
-        (ownerRef) => isSenderAccountProven(ownerRef, line));
+        (ownerRef) => isSenderAccountProven(ownerRef, line), a.viewer === true);
       return true;
     }
     case "listInviteRevoke":

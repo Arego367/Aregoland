@@ -235,7 +235,12 @@ impl<'a> Session<'a> {
     /// `applyReceivedInvite(incoming, myDeviceId, myName, senderDeviceId,
     /// senderIsOwner)`; `tomb` is the task's deletion note here (0: none).
     /// The second value: the note was cleared.
-    pub fn received_invite(&mut self, incoming: Option<&Jv>, me: Option<&Jv>, name: Option<&Jv>, sender: Option<&Jv>, sio: bool, own: &[Jv], tomb: f64) -> R<(Option<Jv>, bool)> {
+    ///
+    /// `viewer` (4115t): the packet came to me as a group member who may only
+    /// look at it. Unless the task carries me as a member after all, I get no
+    /// entry of my own (nothing of mine to tick or report) and the task keeps
+    /// the mark `viewer`; invited again, the mark goes.
+    pub fn received_invite(&mut self, incoming: Option<&Jv>, me: Option<&Jv>, name: Option<&Jv>, sender: Option<&Jv>, sio: bool, own: &[Jv], tomb: f64, viewer: bool) -> R<(Option<Jv>, bool)> {
         let inc_id = get(incoming, "id")?.cloned();
         let rec_ts = self.ms_or0(get(incoming, "updatedAt")?);
         // A task deleted here: a late invite never brings it back (resurrection).
@@ -361,20 +366,36 @@ impl<'a> Session<'a> {
                 map.0 = keep;
             }
         }
+        // 4115t: only to look at — none of my entries stays (the owner may have
+        // moved me from the invited to the viewers).
+        let mut looks = viewer;
+        if viewer {
+            for m in iterate_or_empty(get(incoming, "invitedMembers")?)? {
+                if has(&ids, get(Some(&m), "deviceId")?) {
+                    looks = false;
+                    break;
+                }
+            }
+        }
+        if looks {
+            map.0.retain(|(id, _)| !has(&ids, Some(id)));
+        }
         // 2944 e5: my entry account-wide.
         let me_v = or_undef(me.cloned());
-        let mut own_key = if map.at(&me_v).is_some() {
+        let mut own_key = if looks {
+            None
+        } else if map.at(&me_v).is_some() {
             Some(me_v.clone())
         } else {
             map.0.iter().map(|(k, _)| k.clone()).find(|k| has(&ids, Some(k)))
         };
-        if !truthy(own_key.as_ref()) {
+        if !looks && !truthy(own_key.as_ref()) {
             own_key = Some(me_v.clone());
             map.set(me_v.clone(), obj(vec![("deviceId", me_v.clone()), ("name", or_undef(name.cloned())), ("status", Jv::s("open")), ("updatedAt", stamp.clone())]));
         }
         let members: Vec<Jv> = map.0.iter().map(|(_, m)| m.clone()).collect();
-        let own_member = map.get(own_key.as_ref().unwrap()).cloned().unwrap_or_else(undef);
-        let own_status = get(Some(&own_member), "status")?.cloned();
+        let own_member = own_key.as_ref().and_then(|k| map.get(k)).cloned().unwrap_or_else(undef);
+        let own_status = if looks { None } else { get(Some(&own_member), "status")?.cloned() };
 
         let ex_ts = match ex { Some(e) => self.ms_if(get(Some(e), "updatedAt")?), None => 0.0 };
         let in_ts = self.ms_if(get(incoming, "updatedAt")?);
@@ -403,7 +424,8 @@ impl<'a> Session<'a> {
         merged.set("invitedMembers", Jv::Arr(members));
         set(&mut merged, "invitedBy", invited_by);
         set(&mut merged, "requiresApproval", requires);
-        set(&mut merged, "status", if recurring { get(Some(&content), "status")?.cloned() } else { own_status.clone() });
+        // A viewer sees the task's own state (its owner's), having none.
+        set(&mut merged, "status", if recurring || looks { get(Some(&content), "status")?.cloned() } else { own_status.clone() });
         set(&mut merged, "snoozedUntil", if recurring { get(Some(&content), "snoozedUntil")?.cloned() } else { own_snoozed });
         let completed_at = if recurring {
             get(Some(&content), "completedAt")?.cloned()
@@ -431,6 +453,10 @@ impl<'a> Session<'a> {
             set(&mut merged, "arrivedAs", arrived);
         } else {
             merged.remove("arrivedAs");
+        }
+        merged.remove("viewer");
+        if looks {
+            merged.set("viewer", Jv::Bool(true));
         }
         let merged = Jv::Obj(merged);
         match idx {
@@ -778,7 +804,9 @@ impl<'a> Session<'a> {
     /// `applyReceivedListInvite(incoming, myDeviceId, myName, senderDeviceId,
     /// senderIsOwnerOf)`; the line's proof is asked per owner (`{need}`);
     /// `tomb` is the list's deletion note, `tombs` the items' by id.
-    pub fn received_list_invite(&mut self, incoming: Option<&Jv>, me: Option<&Jv>, name: Option<&Jv>, sender: Option<&Jv>, own: &[Jv], tomb: f64, tombs: Option<&Jv>) -> R<Option<Jv>> {
+    /// `viewer` (4115t): as at the task — no member row of mine, the list and
+    /// the items that travel along are marked `viewer`.
+    pub fn received_list_invite(&mut self, incoming: Option<&Jv>, me: Option<&Jv>, name: Option<&Jv>, sender: Option<&Jv>, own: &[Jv], tomb: f64, tombs: Option<&Jv>, viewer: bool) -> R<Option<Jv>> {
         let inc_id = get(incoming, "id")?.cloned();
         let inc_ts = self.ms_or0(get(incoming, "updatedAt")?);
         if tomb > 0.0 && tomb >= inc_ts {
@@ -802,7 +830,8 @@ impl<'a> Session<'a> {
                 break;
             }
         }
-        if !mine {
+        let looks = viewer && !mine;
+        if !mine && !looks {
             members.push(obj(vec![("deviceId", or_undef(me.cloned())), ("name", Jv::s("")), ("role", Jv::s("editor"))]));
         }
         let updated = match get(incoming, "updatedAt")? {
@@ -827,6 +856,9 @@ impl<'a> Session<'a> {
         if truthy(arrived.as_ref()) {
             set(&mut meta, "arrivedAs", arrived);
         }
+        if looks {
+            meta.set("viewer", Jv::Bool(true));
+        }
         let meta = Jv::Obj(meta);
         // The items that travel along, each merged on its own (its author on the item).
         let mut item_tombs: Vec<(U16, f64)> = entries(tombs)
@@ -842,7 +874,7 @@ impl<'a> Session<'a> {
             let sio = truthy(owner.as_ref()) && self.clock.proven(&to_str(owner.as_ref()));
             let key = to_str(item_id.as_ref());
             let t = item_tombs.iter().find(|(k, _)| *k == key).map(|(_, v)| *v).unwrap_or(0.0);
-            let (_, cleared) = self.received_invite(Some(&item), me, name, sender, sio, own, t)?;
+            let (_, cleared) = self.received_invite(Some(&item), me, name, sender, sio, own, t, looks)?;
             if cleared {
                 for (k, v) in item_tombs.iter_mut() {
                     if *k == key {

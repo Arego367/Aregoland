@@ -1094,6 +1094,12 @@ export interface TaskInviteMessage extends AckablePacket {
   senderName: ShareableName;
   task: Task;
   members: TaskInvitedMember[];
+  /**
+   * 4115t: the recipient is a group member who may only LOOK at the task —
+   * not invited, so nothing is asked of them (no tick, no report). Set per
+   * recipient by `taskInviteFor`.
+   */
+  viewer?: boolean;
 }
 
 /**
@@ -1140,6 +1146,8 @@ export interface TaskListInviteMessage extends AckablePacket {
   senderDeviceId: string;
   senderName: ShareableName;
   list: TaskList;
+  /** 4115t: as at {@link TaskInviteMessage.viewer} — the list only to look at. */
+  viewer?: boolean;
 }
 
 /**

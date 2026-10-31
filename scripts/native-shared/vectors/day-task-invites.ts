@@ -471,6 +471,57 @@ export async function build() {
     H.decline({ _t: 'task_invite_decline', taskId: 'own', deviceId: OTHER, updatedAt: FUTURE }, PEER);
     H.decline({ _t: 'task_invite_decline', taskId: 'none', deviceId: PEER, updatedAt: FUTURE }, PEER);
 
+    // ── the viewers of a group task or list (4115t) ─────────────────────────
+    // OTHER is a group member ticked as viewer, PEER is invited, STRANGER is a
+    // group member nobody ticked.
+    scenario('viewers', receiverSeed());
+    {
+      const own = [...TS.ownDeviceIds()];
+      const vt = T('vt', { invitedBy: ME, groupId: 'g1', invitedMembers: [M(ME), M(PEER)], viewers: [OTHER, PEER, ME, OWN2, OTHER, '', 5] });
+      const vl = { id: 'vl', title: 'Liste', createdAt: T0, updatedAt: T0, groupId: 'g1', invitedMembers: [{ deviceId: ME, name: 'Ich' }, { deviceId: PEER, name: 'P' }], viewers: [OTHER], items: [T('vi', { listId: 'vl', viewers: [OTHER] })] };
+      for (const item of [vt, vl, T('none'), { viewers: 'x' }, null]) {
+        q('viewers', { item, me: ME, own }, () => TI.taskViewerTargets(item as never, ME));
+      }
+      const tmsg = { _t: 'task_invite', taskId: 'vt', senderDeviceId: ME, senderName: 'Anna', task: vt, members: vt.invitedMembers };
+      const lmsg = { _t: 'task_list_invite', listId: 'vl', senderDeviceId: ME, senderName: 'Anna', list: vl };
+      for (const msg of [tmsg, lmsg, { ...tmsg, viewer: true }]) {
+        for (const to of [OTHER, PEER, STRANGER, ME]) q('wire', { msg, to }, () => TI.taskInviteFor(msg as never, to));
+      }
+      q('wire', { msg: null, to: OTHER }, () => TI.taskInviteFor(null as never, OTHER));
+      for (const item of [{ viewer: true }, { viewer: 'true' }, T('x'), null]) q('viewOnly', { item }, () => TI.taskViewOnly(item as never));
+      const seen = T('s', { viewer: true });
+      for (const kind of ['task_status_update', 'task_list_item_status', 'task_approval_report', 'task_invite_decline', 'task_invite'] as const) {
+        q('silent', { kind, task: seen }, () => TI.taskAnswerSilenced(kind as never, seen as never));
+        q('silent', { kind, task: T('t') }, () => TI.taskAnswerSilenced(kind as never, T('t') as never));
+      }
+      q('silent', { kind: 'task_list_item_status', task: T('t'), list: { id: 'l', viewer: true } }, () => TI.taskAnswerSilenced('task_list_item_status', T('t') as never, { id: 'l', viewer: true } as never));
+    }
+    // What arrives: a viewer gets no entry of its own, keeps the mark; a junk
+    // mark is refused; invited after all, it stays a member.
+    H.invite({ _t: 'task_invite', taskId: 'v1', senderDeviceId: PEER, viewer: true, task: T('v1', { invitedBy: PEER, invitedMembers: [M(PEER), M(OTHER)] }), members: [] }, PEER);
+    H.invite({ _t: 'task_invite', taskId: 'v2', senderDeviceId: PEER, viewer: 'yes', task: T('v2', { invitedBy: PEER, invitedMembers: [M(PEER)] }), members: [] }, PEER);
+    H.invite({ _t: 'task_invite', taskId: 'v3', senderDeviceId: PEER, viewer: true, task: T('v3', { invitedBy: PEER, invitedMembers: [M(PEER), M(ME)] }), members: [] }, PEER);
+    H.invite({ _t: 'task_invite', taskId: 'r1', senderDeviceId: PEER, viewer: true, task: T('r1', { updatedAt: LATER, invitedBy: PEER, invitedMembers: [M(PEER)] }), members: [] }, PEER);
+    H.invite({ _t: 'task_invite', taskId: 'r1', senderDeviceId: PEER, task: T('r1', { updatedAt: FUTURE, invitedBy: PEER, invitedMembers: [M(PEER), M(ME, { updatedAt: FUTURE })] }), members: [] }, PEER);
+    H.listInvite({ _t: 'task_list_invite', listId: 'LV', senderDeviceId: PEER, viewer: true, list: { id: 'LV', title: 'Zum Ansehen', createdAt: T0, updatedAt: LATER, invitedMembers: [{ deviceId: PEER, name: 'P' }], items: [T('lv1', { listId: 'LV', invitedBy: PEER, invitedMembers: [M(PEER)] })] } }, PEER);
+    H.listInvite({ _t: 'task_list_invite', listId: 'LW', senderDeviceId: PEER, viewer: 1, list: { id: 'LW', title: 'Kaputt', createdAt: T0, updatedAt: LATER } }, PEER);
+
+    // A rebuild reaches a viewer, marked, and a stranger never.
+    scenario('rebuild viewers', {
+      aregoland_tasks: [T('rv', { invitedBy: ME, invitedMembers: [M(ME), M(PEER)], viewers: [OTHER] })],
+      aregoland_task_lists: [{ id: 'LR', title: 'Liste', createdAt: T0, updatedAt: T0, invitedMembers: [{ deviceId: PEER, name: 'P' }], viewers: [OTHER] }],
+    });
+    for (const [kind, domKey, peer] of [
+      ['task_invite', 'rv', OTHER], ['task_invite', 'rv', PEER], ['task_invite', 'rv', STRANGER],
+      ['task_list_invite', 'LR', OTHER], ['task_list_invite', 'LR', PEER], ['task_list_invite', 'LR', STRANGER],
+    ] as Array<[string, string, string]>) {
+      sends.length = 0;
+      const fact = facts(peer);
+      const rb = getContactRebuilder(kind)!;
+      const result = await rb(`${ME}:${peer}`, domKey, peer);
+      cur.steps.push({ k: 'rebuild', q: 'rebuild', a: dayText({ kind, domKey, peer, me: ME, facts: { same: fact.same, parses: fact.parses } }), ret: j(result), sends: j(sends) });
+    }
+
     return {
       note: 'Card 5 task invitations (4099): each scenario starts on an empty store with its seed (the identity, the own linked devices, the stores named); each step is the adapter question to part taskinvites (q, argument text a with day-core.ts marks and the web facts) with what the web function returned (ret) or did: the queue as a projection [receipt, row, order text, attempts, deadline] before and after, the ledger text before and its parked/reached notes after, the sends of a flush or a rebuild, the stores before and after a receiver.',
       sources: ['src/app/lib/task-invitations.ts', 'src/app/lib/delivery-queue.ts', 'src/app/lib/sending-ledger.ts', 'src/app/lib/day-core.ts'],
@@ -505,5 +556,12 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   if (!String(legacy('legacy plain')?.after).includes('"ackId\\":\\"old-2\\"}",3,')) problems.push('day-task-invites: a carried counter is counted twice again');
   if (!String(legacy('legacy odd')?.after).includes('"ackId\\":\\"old-3\\"}",0,')) problems.push('day-task-invites: a text counter counts again');
   if (legacy('legacy object')?.ret !== '{"v":1}') problems.push('day-task-invites: an old queue that is no list throws the move again');
+  // 4115t: a viewer's packet says so, an invitee's does not, and the list of
+  // viewers never travels.
+  const wires = steps.filter((s) => s.q === 'wire');
+  if (!wires.some((s) => s.a.includes('"to":"c1c1c1c1c1c1c1c1c1c1c1c1"') && String(s.ret).includes('"viewer":true'))) problems.push('day-task-invites: a viewer gets no viewer mark');
+  if (wires.some((s) => s.a.includes('"to":"b1b1b1b1b1b1b1b1b1b1b1b1"') && String(s.ret).includes('"viewer":true'))) problems.push('day-task-invites: an invitee is marked as viewer');
+  if (wires.some((s) => String(s.ret).includes('"viewers"'))) problems.push('day-task-invites: the viewers travel');
+  if (!steps.some((s) => s.k === 'handle' && s.a.includes('"viewer":"yes"') && s.ret === '{"v":false}')) problems.push('day-task-invites: a junk viewer mark is taken in');
   return problems;
 }

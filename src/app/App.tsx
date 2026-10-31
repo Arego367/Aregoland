@@ -5395,12 +5395,13 @@ export default function App() {
               setCurrentScreen("calendar");
             }}
             onCreateCircleTask={(memberIds, includeSelf, groupId) => {
-              setCircleCreatePreset({ kind: "task", memberIds, includeSelf });
+              // 4115t: made in a group — the task remembers it (Sichtbarkeit).
+              setCircleCreatePreset({ kind: "task", memberIds, includeSelf, groupId });
               setCircleReturnGroupId(groupId);
               setCurrentScreen("calendar");
             }}
             onCreateCircleList={(memberIds, includeSelf, groupId) => {
-              setCircleCreatePreset({ kind: "list", memberIds, includeSelf });
+              setCircleCreatePreset({ kind: "list", memberIds, includeSelf, groupId });
               setCircleReturnGroupId(groupId);
               setCurrentScreen("calendar");
             }}

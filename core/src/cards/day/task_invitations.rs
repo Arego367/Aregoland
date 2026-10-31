@@ -21,6 +21,13 @@
 //!   member's leave — the claimed sender bound to the line, the approval
 //!   guard, the owner checks. The store write is part `tasks`' (the answer
 //!   names its call, the web runs it through `tasks.ts`).
+//! * The viewers of a group task or list (4115t, the shape of the
+//!   appointment's 4115r): who gets it only to look at (`viewers`), the
+//!   packet per recipient (`wire`: a viewer's says `viewer`, the list of
+//!   viewers stays home), a received invite keeps the mark (a non-boolean
+//!   one is refused), a stored one is view-only (`viewOnly`) and its own
+//!   state, report or leave never goes out (`silent`). A rebuild reaches a
+//!   viewer too, marked.
 //!
 //! What only the web holds is asked with `{"need": [{k, t}]}` and comes back
 //! in `facts`: `proven` (card 4's person index: is `t` the line's person,
@@ -596,21 +603,25 @@ pub fn rebuild(cx: &Context, a: &Jv) -> R<Jv> {
         let tasks = s.load()?;
         let Some(task) = find_by(&tasks, |t| Ok(same(get(Some(t), "id")?, dom)))? else { return Ok(gone()) };
         let members = get(Some(&task), "invitedMembers")?.cloned();
-        if !involved_in(a, members.as_ref(), peer, &mut asks)? {
+        let Some(viewer) = reached_as(a, &task, members.as_ref(), peer, me, &mut asks)? else {
             return Ok(if asks.is_empty() { gone() } else { need(asks) });
-        }
+        };
         let members = match members {
             None | Some(Jv::Null) => Jv::Arr(Vec::new()),
             Some(m) => m,
         };
-        obj(vec![
+        let mut m = vec![
             ("_t", Jv::s("task_invite")),
             ("taskId", or_undef(get(Some(&task), "id")?.cloned())),
             ("senderDeviceId", or_undef(me.cloned())),
             ("senderName", undef()),
-            ("task", task.clone()),
+            ("task", unviewed(&task)),
             ("members", members),
-        ])
+        ];
+        if viewer {
+            m.push(("viewer", Jv::Bool(true)));
+        }
+        obj(m)
     } else if is_kind(kind, "task_status_update") {
         let tasks = s.load()?;
         let Some(task) = find_by(&tasks, |t| Ok(same(get(Some(t), "id")?, dom)))? else { return Ok(gone()) };
@@ -652,16 +663,21 @@ pub fn rebuild(cx: &Context, a: &Jv) -> R<Jv> {
     } else if is_kind(kind, "task_list_invite") {
         let lists = s.lists_full()?;
         let Some(list) = find_by(&lists, |l| Ok(same(get(Some(l), "id")?, dom)))? else { return Ok(gone()) };
-        if !involved_in(a, get(Some(&list), "invitedMembers")?, peer, &mut asks)? {
+        let members = get(Some(&list), "invitedMembers")?.cloned();
+        let Some(viewer) = reached_as(a, &list, members.as_ref(), peer, me, &mut asks)? else {
             return Ok(if asks.is_empty() { gone() } else { need(asks) });
-        }
-        obj(vec![
+        };
+        let mut m = vec![
             ("_t", Jv::s("task_list_invite")),
             ("listId", or_undef(get(Some(&list), "id")?.cloned())),
             ("senderDeviceId", or_undef(me.cloned())),
             ("senderName", undef()),
-            ("list", list.clone()),
-        ])
+            ("list", unviewed(&list)),
+        ];
+        if viewer {
+            m.push(("viewer", Jv::Bool(true)));
+        }
+        obj(m)
     } else if is_kind(kind, "task_list_item_status") {
         let d = to_str(dom);
         let Some(sep) = index_of(&d, b':' as u16) else { return Ok(gone()) };
@@ -808,6 +824,9 @@ fn receive(r: &mut Receive, a: &Jv) -> R<Jv> {
         ])
     };
     if is_kind(ty, "task_invite") {
+        // 4115t: the viewer mark is a boolean or nothing — anything else is no
+        // packet of this app.
+        let Some(viewer) = viewer_mark(msg) else { return Ok(ret(false)) };
         let sender = m("senderDeviceId")?;
         if !r.proven(sender.as_ref()) || !consistent(msg)? {
             return Ok(ret(false));
@@ -817,16 +836,16 @@ fn receive(r: &mut Receive, a: &Jv) -> R<Jv> {
         let by = get(task.as_ref(), "invitedBy")?.cloned();
         let owner = r.s.established_owner(id.as_ref(), by.as_ref(), me)?;
         let sio = truthy(owner.as_ref()) && r.proven(owner.as_ref());
-        return Ok(call(
-            "receivedInvite",
-            vec![
-                ("incoming", or_undef(task)),
-                ("myDeviceId", or_undef(me.cloned())),
-                ("senderDeviceId", or_undef(sender)),
-                ("senderIsOwner", Jv::Bool(sio)),
-            ],
-            "true",
-        ));
+        let mut args = vec![
+            ("incoming", or_undef(task)),
+            ("myDeviceId", or_undef(me.cloned())),
+            ("senderDeviceId", or_undef(sender)),
+            ("senderIsOwner", Jv::Bool(sio)),
+        ];
+        if viewer {
+            args.push(("viewer", Jv::Bool(true)));
+        }
+        return Ok(call("receivedInvite", args, "true"));
     }
     if is_kind(ty, "task_status_update") || is_kind(ty, "task_list_item_status") {
         let dev = m("deviceId")?;
@@ -904,15 +923,16 @@ fn receive(r: &mut Receive, a: &Jv) -> R<Jv> {
         ));
     }
     if is_kind(ty, "task_list_invite") {
+        let Some(viewer) = viewer_mark(msg) else { return Ok(ret(false)) };
         let sender = m("senderDeviceId")?;
         if !r.proven(sender.as_ref()) {
             return Ok(ret(false));
         }
-        return Ok(call(
-            "receivedListInvite",
-            vec![("incoming", or_undef(m("list")?)), ("myDeviceId", or_undef(me.cloned())), ("senderDeviceId", or_undef(sender))],
-            "true",
-        ));
+        let mut args = vec![("incoming", or_undef(m("list")?)), ("myDeviceId", or_undef(me.cloned())), ("senderDeviceId", or_undef(sender))];
+        if viewer {
+            args.push(("viewer", Jv::Bool(true)));
+        }
+        return Ok(call("receivedListInvite", args, "true"));
     }
     if is_kind(ty, "task_list_invite_revoke") {
         if !r.proven(m("senderDeviceId")?.as_ref()) {
@@ -976,6 +996,133 @@ fn deleted_at(r: &mut Receive, at: Option<&Jv>) -> f64 {
     }
 }
 
+// ── the viewers of a group task or list (4115t) ─────────────────────────────
+
+/// `item.k` that never throws: a missing or foreign item has no member.
+fn field<'a>(item: Option<&'a Jv>, k: &str) -> Option<&'a Jv> {
+    match def(item) {
+        Some(Jv::Obj(o)) => def(o.get(k)),
+        _ => None,
+    }
+}
+
+/// The ids of the item's members (`invitedMembers[].deviceId`) that are set.
+fn member_ids(item: Option<&Jv>) -> Vec<Jv> {
+    match field(item, "invitedMembers") {
+        Some(Jv::Arr(l)) => l.iter().filter_map(|m| field(Some(m), "deviceId")).filter(|id| truthy(Some(id))).cloned().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The group members who may look at the item without being invited: its
+/// `viewers` that are no member and not its owner, each once, without `me`
+/// and my own devices (`own`). An absent or foreign field is none.
+fn viewer_ids(item: Option<&Jv>, me: Option<&Jv>, own: &[Jv]) -> Vec<Jv> {
+    let Some(Jv::Arr(l)) = field(item, "viewers") else { return Vec::new() };
+    let invited = member_ids(item);
+    let owner = field(item, "invitedBy");
+    let mut out: Vec<Jv> = Vec::new();
+    for v in l {
+        if !matches!(v, Jv::Str(s) if !s.is_empty()) {
+            continue;
+        }
+        let x = Some(v);
+        if same(x, me) || same(x, owner) || own.iter().any(|o| same(Some(o), x)) || invited.iter().any(|i| same(Some(i), x)) || out.iter().any(|o| same(Some(o), x)) {
+            continue;
+        }
+        out.push(v.clone());
+    }
+    out
+}
+
+/// `taskViewerTargets(item, me)`: who gets the item only to look at.
+pub fn viewers(a: &Jv) -> Jv {
+    let own = match arg(a, "own") {
+        Some(Jv::Arr(l)) => l.clone(),
+        _ => Vec::new(),
+    };
+    Jv::Arr(viewer_ids(arg(a, "item"), arg(a, "me"), &own))
+}
+
+/// The item as it travels: who else may look at it stays home — the item's
+/// `viewers` and those of a list's items are dropped.
+fn unviewed(item: &Jv) -> Jv {
+    let Jv::Obj(o) = item else { return item.clone() };
+    let mut o = o.clone();
+    o.remove("viewers");
+    if let Some(Jv::Arr(items)) = def(o.get("items")).cloned() {
+        let items = items
+            .into_iter()
+            .map(|it| match it {
+                Jv::Obj(mut x) => {
+                    x.remove("viewers");
+                    Jv::Obj(x)
+                }
+                x => x,
+            })
+            .collect();
+        o.set("items", Jv::Arr(items));
+    }
+    Jv::Obj(o)
+}
+
+/// `taskInviteFor(msg, to)`: a task or list invite as it goes to `to` — to a
+/// viewer marked `viewer` (the whole item, nothing to answer), to anybody else
+/// without the mark; never with the list of viewers.
+pub fn wire(a: &Jv) -> Jv {
+    let msg = arg(a, "msg");
+    let Some(Jv::Obj(m)) = msg else { return or_undef(msg.cloned()) };
+    let mut out = m.clone();
+    out.remove("viewer");
+    let key = ["task", "list"].into_iter().find(|k| matches!(def(m.get(k)), Some(Jv::Obj(_))));
+    if let Some(k) = key {
+        let item = def(m.get(k)).cloned().unwrap();
+        let viewer = viewer_ids(Some(&item), None, &[]).iter().any(|v| same(Some(v), arg(a, "to")));
+        out.set(k, unviewed(&item));
+        if viewer {
+            out.set("viewer", Jv::Bool(true));
+        }
+    }
+    Jv::Obj(out)
+}
+
+/// The viewer mark of a received invite: `Some(false)` without it, `None` for
+/// a mark that is no boolean (refused, the shape of the appointment's wire).
+fn viewer_mark(msg: Option<&Jv>) -> Option<bool> {
+    match field(msg, "viewer") {
+        None => Some(false),
+        Some(Jv::Bool(b)) => Some(*b),
+        Some(_) => None,
+    }
+}
+
+/// Whether the peer is reached by the item for a rebuild: `Some(false)` as a
+/// member, `Some(true)` as a viewer (only once no member's fact is still
+/// open — a sibling device of a member stays a member), `None` not at all.
+fn reached_as(a: &Jv, item: &Jv, members: Option<&Jv>, peer: Option<&Jv>, me: Option<&Jv>, asks: &mut Vec<Jv>) -> R<Option<bool>> {
+    if involved_in(a, members, peer, asks)? {
+        return Ok(Some(false));
+    }
+    let rows: Vec<Jv> = viewer_ids(Some(item), me, &[]).into_iter().map(|v| obj(vec![("deviceId", v)])).collect();
+    if rows.is_empty() || !involved_in(a, Some(&Jv::Arr(rows)), peer, asks)? || !asks.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(true))
+}
+
+/// `taskViewOnly(item)`: a task or list I may only look at.
+pub fn view_only(item: Option<&Jv>) -> bool {
+    matches!(field(item, "viewer"), Some(Jv::Bool(true)))
+}
+
+/// `taskAnswerSilenced(kind, task, list)`: a viewer's own state, report or
+/// leave never goes out — nobody asked one of them, and the members' doors
+/// would refuse a sender who is none of theirs.
+pub fn silent(a: &Jv) -> bool {
+    let own = ["task_status_update", "task_list_item_status", "task_approval_report", "task_invite_decline"];
+    own.iter().any(|k| is_kind(arg(a, "kind"), k)) && (view_only(arg(a, "task")) || view_only(arg(a, "list")))
+}
+
 // ── the questions of the part ───────────────────────────────────────────────
 
 /// A question of part `taskinvites` (the part has no actions: every write
@@ -1001,6 +1148,10 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "consistent" => Some(Jv::Bool(consistent(g("msg"))?)),
         "rebuild" => Some(rebuild(cx, a)?),
         "handle" => Some(handle(cx, a)?),
+        "viewers" => Some(viewers(a)),
+        "wire" => Some(wire(a)),
+        "viewOnly" => Some(Jv::Bool(view_only(g("item")))),
+        "silent" => Some(Jv::Bool(silent(a))),
         other => return Err(CoreError::Format(format!("day taskinvites question: unknown variant `{other}`"))),
     })
 }

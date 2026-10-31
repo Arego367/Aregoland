@@ -106,6 +106,7 @@ import {
   reportLocalApproval,
   decideLocalApproval,
 } from "@/app/lib/tasks";
+import { taskViewOnly, taskViewerTargets } from "@/app/lib/task-invitations";
 import {
   DAY_LAYOUT_EVENT,
   loadDayLayout,
@@ -166,6 +167,7 @@ import type {
   TaskListInviteMessage,
   TaskListItemStatusMessage,
   TaskInviteRevokeMessage,
+  TaskListInviteRevokeMessage,
   TaskApprovalReportMessage,
   TaskApprovalDecisionMessage,
 } from "@/app/lib/p2p-manager";
@@ -791,7 +793,8 @@ export default function DayView({
    *  Empfänger, nicht nur an die hinterlegte Kennung — die Auffächerung macht
    *  `announceAttachment` selbst (der Urheber entscheidet auch am Zweitgerät). */
   const handleSubmitApprovalReport = (task: Task, photo: ApprovalPhoto | null, occDate?: string) => {
-    if (!myDeviceId) return;
+    // 4115t: a viewer reports nothing — the task is only to look at.
+    if (!myDeviceId || taskViewOnly(task)) return;
     const report = {
       reportedAt: new Date().toISOString(),
       ...(photo
@@ -1119,6 +1122,8 @@ export default function DayView({
       ? buildInvitedMembers(allMemberIds, existing?.invitedMembers, includeSelf)
       : undefined;
 
+    // 4115t: the viewers of a group task (one id per person, never invited).
+    const viewers = patch.viewerIds?.length ? patch.viewerIds : undefined;
     const updated = updateTask(targetId, {
       title: patch.title,
       dueDate: patch.dueDate,
@@ -1128,7 +1133,9 @@ export default function DayView({
       reminder: patch.reminder,
       recurrence: patch.recurrence,
       invitedMembers,
-      invitedBy: invitedMembers ? (existing?.invitedBy ?? myDeviceId) : undefined,
+      invitedBy: invitedMembers || viewers ? (existing?.invitedBy ?? myDeviceId) : undefined,
+      groupId: patch.groupId ?? existing?.groupId,
+      viewers,
       dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
       allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
       timeBlockId: patch.timeBlockId,
@@ -1144,8 +1151,11 @@ export default function DayView({
     // Inhalts-Edit an alle Eingeladenen broadcasten (1108d). Wir senden bewusst
     // immer an alle aktuellen Mitglieder, damit Bestand und Frische denselben
     // Stand sehen — Empfänger mergen via LWW über `updatedAt`.
-    if (updated && invitedMembers && allMemberIds.length > 0) {
-      dispatchTaskInvites(updated, allMemberIds);
+    // 4115t: the viewers who are no member get it too, view only.
+    const viewerIds = updated ? taskViewerTargets(updated, myDeviceId) : [];
+    const reachedIds = [...(invitedMembers ? allMemberIds : []), ...viewerIds];
+    if (updated && reachedIds.length > 0) {
+      dispatchTaskInvites(updated, reachedIds);
     }
 
     // 817g: Aus einer geteilten Aufgabe entfernte Mitglieder (vorher drin, jetzt
@@ -1154,7 +1164,9 @@ export default function DayView({
     // Rausgeworfene den Rauswurf nie (Diff-Logik war ungenutzt). Nur der Ersteller
     // wirft raus (Guard oben), `senderDeviceId` = das stabile Ersteller-Gerät.
     if (myDeviceId && existing?.invitedBy && isMineId(existing.invitedBy, myDeviceId, ownIds)) {
-      const removedIds = previousIds.filter((id) => !allMemberIds.includes(id));
+      // 4115t: an unticked viewer gets the same as a member taken out.
+      const reachedBefore = [...previousIds, ...taskViewerTargets(existing, myDeviceId)];
+      const removedIds = [...new Set(reachedBefore)].filter((id) => !reachedIds.includes(id));
       if (removedIds.length > 0) {
         const revokeMsg: TaskInviteRevokeMessage = {
           _t: 'task_invite_revoke',
@@ -1186,9 +1198,34 @@ export default function DayView({
     // der Empfänger separat über broadcastListItemStatus.
     const existingList = taskLists.find((l) => l.id === id);
     if (existingList && isContentLockedFor(existingList, myDeviceId)) return;
-    updateTaskList(id, { title: patch.title });
+    // 4115t: the group it was made in, and its viewers (view only).
+    const afterTitle = updateTaskList(id, {
+      title: patch.title,
+      ...(patch.groupId ? { groupId: patch.groupId } : {}),
+      viewers: patch.viewerIds?.length ? patch.viewerIds : undefined,
+    });
     const memberIds = patch.invitedMemberIds ?? [];
-    if (memberIds.length > 0 && myDeviceId) {
+    const listViewerIds = afterTitle && myDeviceId
+      ? taskViewerTargets({ ...afterTitle, invitedMembers: memberIds.map((deviceId) => ({ deviceId, name: "", role: "editor" as const })) }, myDeviceId)
+      : [];
+    // 4115t: unticked viewers who are no member now hear of it as a member
+    // taken out does.
+    const viewersBefore = existingList && myDeviceId ? taskViewerTargets(existingList, myDeviceId) : [];
+    const goneViewers = viewersBefore.filter((v) => !listViewerIds.includes(v) && !memberIds.includes(v));
+    const listSender = existingList && myDeviceId ? itemSpeakerOf(existingList, myDeviceId) : myDeviceId;
+    if (goneViewers.length > 0 && listSender) {
+      const revoke: TaskListInviteRevokeMessage = {
+        _t: 'task_list_invite_revoke',
+        listId: id,
+        senderDeviceId: existingList?.invitedBy ?? listSender,
+        origin: 'removed',
+        deletedAt: new Date().toISOString(),
+      };
+      window.dispatchEvent(new CustomEvent('aregoland-send-task-list-invite-revoke', {
+        detail: { msg: revoke, recipientDeviceIds: goneViewers },
+      }));
+    }
+    if ((memberIds.length > 0 || listViewerIds.length > 0) && myDeviceId) {
       const members: TaskListInvitedMember[] = [];
       // Selbst-Teilnahme (5.66): abwählen entfernt meine eigene Mitglieds-Zeile,
       // anwählen fügt sie wieder ein. Urheber (`invitedBy`) bleibe ich.
@@ -1210,7 +1247,8 @@ export default function DayView({
         // in `resolvePeerName` auf die Auflösung.
         members.push({ deviceId: memberId, name: resolvePeerName(memberId, c?.displayName), role: 'editor' });
       }
-      const updatedList = setListMembers(id, members);
+      // 4115t: only viewers — the list keeps no member row of mine either.
+      const updatedList = setListMembers(id, memberIds.length > 0 ? members : []);
       const listMe = existingList ? itemSpeakerOf(existingList, myDeviceId) : myDeviceId; // 3301 (H5c)
       const listMsg: TaskListInviteMessage = {
         _t: 'task_list_invite',
@@ -1222,7 +1260,7 @@ export default function DayView({
           invitedMembers: members, invitedBy: myDeviceId,
         },
       };
-      const recipientIds = memberIds.filter((rid) => !isMineId(rid, myDeviceId, ownIds));
+      const recipientIds = [...memberIds.filter((rid) => !isMineId(rid, myDeviceId, ownIds)), ...listViewerIds];
       window.dispatchEvent(new CustomEvent('aregoland-send-task-list-invite', {
         detail: { msg: listMsg, recipientDeviceIds: recipientIds },
       }));
@@ -1316,6 +1354,8 @@ export default function DayView({
     // eigenen Erledigungs-Status — ein Tap darf ihn nicht als Mitglied wieder
     // einfügen (setLocalMemberStatus legt sonst eine Zeile an). Nichts tun.
     if (ownerNotParticipating(master, myDeviceId, ownIds)) return;
+    // 4115t: a viewer only looks — no tick of its own.
+    if (taskViewOnly(master)) return;
     const ownMember = ownEntryOf(master, myDeviceId, ownIds);
     const currentStatus: TaskStatus =
       isInvitedTask(master) ? (ownMember?.status ?? 'open') : (master.status ?? 'open');
@@ -1398,6 +1438,8 @@ export default function DayView({
 
   /** Multi-Tap-Counter-Pille +1 — explizit nur Increment (egal welcher Status). */
   const handleIncrementCounter = (taskId: string) => {
+    const masterId = parseTaskOccurrenceId(taskId)?.masterId ?? taskId;
+    if (taskViewOnly(tasks.find((t) => t.id === masterId))) return; // 4115t
     markTaskDone(taskId);
     refreshTasksAndLists();
   };
@@ -1409,7 +1451,7 @@ export default function DayView({
     const masterId = occ ? occ.masterId : taskId;
     const master = tasks.find((t) => t.id === masterId);
     if (!master) return;
-    if (isInvitedTask(master)) return;
+    if (isInvitedTask(master) || taskViewOnly(master)) return;
     unmarkTaskDone(taskId);
     refreshTasksAndLists();
   };
@@ -1421,6 +1463,7 @@ export default function DayView({
     // Same as the tick (5.66): the owner who deselected themselves has no own
     // status to snooze — setLocalMemberStatus would add them back (P8-2).
     if (master && ownerNotParticipating(master, myDeviceId, ownIds)) return;
+    if (taskViewOnly(master)) return; // 4115t: a viewer snoozes nothing
     if (master && isInvitedTask(master) && myDeviceId) {
       const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'snoozed', untilDay);
       if (updated) {
@@ -1440,6 +1483,7 @@ export default function DayView({
     const masterId = occ?.masterId ?? taskId;
     const master = tasks.find((t) => t.id === masterId);
     if (!master) return;
+    if (taskViewOnly(master)) return; // 4115t: a viewer calls nothing off
     if (isInvitedTask(master)) {
       // Geteilt (Aras 3300m): abgesagt ist sie für ALLE — die Marke hier, und
       // dieselbe geht an jedes Mitglied und den Urheber.
@@ -1480,6 +1524,7 @@ export default function DayView({
     const masterId = parseTaskOccurrenceId(taskId)?.masterId ?? taskId;
     const master = tasks.find((t) => t.id === masterId);
     if (!master) return;
+    if (taskViewOnly(master)) return; // 4115t
     if (isInvitedTask(master)) {
       const occ = parseTaskOccurrenceId(taskId);
       const cancelled = occ ? !!master.cancelledDates?.[occ.date] : !!master.cancelledAt;
@@ -1499,6 +1544,8 @@ export default function DayView({
 
   const handleAddListItem = (listId: string, title: string) => {
     const list = taskLists.find((l) => l.id === listId);
+    // 4115t: a viewer adds nothing to a list it only looks at.
+    if (taskViewOnly(list)) return undefined;
     const inheritedIds = list?.invitedMembers
       ?.filter((m) => !isMineId(m.deviceId, myDeviceId, ownIds))
       .map((m) => m.deviceId) ?? [];
@@ -1509,14 +1556,19 @@ export default function DayView({
     const invitedMembers = inheritedIds.length > 0
       ? buildInvitedMembers(inheritedIds, undefined, includeSelf)
       : undefined;
+    // 4115t: an entry of a group list is seen by the list's viewers too.
+    const viewers = list?.viewers?.length ? list.viewers : undefined;
     const created = addTask({
       title,
       listId,
       invitedMembers,
-      invitedBy: invitedMembers ? myDeviceId : undefined,
+      invitedBy: invitedMembers || viewers ? myDeviceId : undefined,
+      ...(list?.groupId ? { groupId: list.groupId } : {}),
+      ...(viewers ? { viewers } : {}),
     });
     refreshTasksAndLists();
-    if (invitedMembers) dispatchTaskInvites(created, inheritedIds);
+    const reached = [...(invitedMembers ? inheritedIds : []), ...taskViewerTargets(created, myDeviceId)];
+    if (reached.length > 0) dispatchTaskInvites(created, reached);
     return created;
   };
 
@@ -1771,7 +1823,8 @@ export default function DayView({
                     // Withdrawn (removed me / deleted): its members are still on it until
                     // „Behalten"/„Löschen", so a new entry would reach them as a fresh
                     // share question — no add row, no editor there (P8-6).
-                    onAddItem={list.revoked ? undefined : (title) => handleAddListItem(list.id, title)}
+                    // 4115t: a list I only look at has no add row either.
+                    onAddItem={list.revoked || taskViewOnly(list) ? undefined : (title) => handleAddListItem(list.id, title)}
                     withdrawnTasks={withdrawnTasks.filter((e) => e.listId === list.id)}
                     onOpenEditContainer={list.revoked ? undefined : () => setEditingList(list)}
                     onKeepRevoked={() => handleKeepRevokedList(list.id)}
@@ -3438,7 +3491,11 @@ function ItemRow({
   // Urheber, der selbst nicht mitmacht (5.66): kein eigener Erledigungs-Status —
   // statt einer Checkbox nur eine „zugewiesen"-Markierung; das Prüfen läuft über
   // den Freigabe-Knopf (5.60). „Erledigt", wenn ALLE Teilnehmer erledigt sind.
-  const ownerAssignedOnly = ownerNotParticipating(master, myDeviceId, ownIds);
+  // 4115t: a viewer of a group task has no own state either — it reads like
+  // the owner who does not take part, and has no box to tick.
+  const viewOnly = taskViewOnly(master);
+  const ownerAssignedOnly = ownerNotParticipating(master, myDeviceId, ownIds) || (viewOnly && isInvited);
+  const noTick = ownerAssignedOnly || viewOnly;
   // Wiederkehrende Freigabe-Aufgabe (11.24): der Bestätigt-Stand eines Vorkommens
   // lebt in `approvedDates[day]` (nicht in `completedDates`). Eigene Sicht = eigener
   // Eintrag; Urheber-Sicht (nicht teilnehmend) = alle Teilnehmer haben bestätigt.
@@ -3488,7 +3545,7 @@ function ItemRow({
     : (master.recurrence ? ownMember?.pendingApprovals?.[day] : ownMember?.pendingApproval);
   return (
     <div className={`relative ${nested ? "ps-6" : ""}`}>
-      <AppContextMenu actions={ownerAssignedOnly ? [] : snoozeActions(day, t, (until) => onSnooze(item.id, until))}>
+      <AppContextMenu actions={noTick ? [] : snoozeActions(day, t, (until) => onSnooze(item.id, until))}>
       <div
         /* 0.1.83: `gap-1` and no negative side margin on any control in the
            row — three 44-px targets side by side leave no gap to pull a
@@ -3506,13 +3563,13 @@ function ItemRow({
             aria-hidden="true"
           />
         )}
-        {ownerAssignedOnly ? (
+        {noTick ? (
           // Nicht interaktiv: der Urheber hakt nicht ab, er stellt + bestätigt nur.
           <span
             className={`mt-0.5 w-4 h-4 rounded border-2 shrink-0 flex items-center justify-center ${
               isDone ? "bg-accent border-accent text-accent-fg" : "border-line text-fg-muted"
             }`}
-            aria-label={t("day.taskAssignedByMe")}
+            aria-label={viewOnly ? t("day.taskViewOnly") : t("day.taskAssignedByMe")}
           >
             {isDone ? <Check size={10} aria-hidden="true" /> : <CornerDownRight size={9} aria-hidden="true" />}
           </span>
@@ -3964,6 +4021,8 @@ function TaskCard({
   const ownMember = ownEntryOf(master, myDeviceId, ownIds);
   const isInvited = (master.invitedMembers?.length ?? 0) > 0;
   const ownerAssignedOnly = ownerNotParticipating(master, myDeviceId, ownIds);
+  // 4115t: a viewer only looks — no Erledigt/Später/Absagen, no sub ticks.
+  const viewOnly = taskViewOnly(master);
   const occDate = occ?.date;
   const allowMultiTap = !!master.recurrence && master.allowMultiTap === true && !isInvited;
   const completedCount = master.completedDates?.[day] ?? 0;
@@ -4027,6 +4086,7 @@ function TaskCard({
               </span>
             )}
             {ownerAssignedOnly && <span>{t("day.taskAssignedByMe")}</span>}
+            {viewOnly && <span>{t("day.taskViewOnly")}</span>}
           </span>
           {isInvited && (
             <MemberRow
@@ -4077,7 +4137,7 @@ function TaskCard({
         <p className="text-xs text-fg-muted mt-1">{t("day.subsDone", { done: doneSubs, total: subs.length })}</p>
       )}
 
-      {!ownerAssignedOnly && !master.revoked && (
+      {!ownerAssignedOnly && !viewOnly && !master.revoked && (
         <div className="flex flex-wrap gap-1.5 mt-1.5">
           {ownPendingApproval ? (
             <Button variant="secondary" size="sm" onClick={() => onWithdrawReport(item.id)}>

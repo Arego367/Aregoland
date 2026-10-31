@@ -126,7 +126,8 @@ import {
   eventHasActiveReminder,
 } from "@/app/lib/reminder-scheduler";
 import { askNotificationPermissionOnUse } from "@/app/lib/notif-permission-ask";
-import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "@/app/lib/tasks";
+import { loadTasks, loadTaskLists, addTask, addTaskList, updateTaskList, setListMembers } from "@/app/lib/tasks";
+import { taskViewerTargets } from "@/app/lib/task-invitations";
 import { declineConflictEvent, altApplyState, type AltApplyState } from "@/app/lib/calendar-conflict-actions";
 import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts } from "@/app/auth/contacts";
@@ -2093,8 +2094,8 @@ export default function CalendarScreen({
     if (circleCreatePreset) {
       const self = circleCreatePreset.includeSelf;
       if (circleCreatePreset.kind === "event") openNewEventForm(circleCreatePreset.memberIds, self, circleCreatePreset.event, circleCreatePreset.groupId);
-      else if (circleCreatePreset.kind === "task") openNewTaskForm(circleCreatePreset.memberIds, self);
-      else if (circleCreatePreset.kind === "list") openNewListForm(circleCreatePreset.memberIds, self);
+      else if (circleCreatePreset.kind === "task") openNewTaskForm(circleCreatePreset.memberIds, self, circleCreatePreset.groupId);
+      else if (circleCreatePreset.kind === "list") openNewListForm(circleCreatePreset.memberIds, self, circleCreatePreset.groupId);
       circleReturn.current = { kind: circleCreatePreset.kind, opened: false };
       onCircleCreatePresetConsumed?.();
     }
@@ -2126,14 +2127,17 @@ export default function CalendarScreen({
   // Manager-Sheet („+ Aufgabe/Liste hinzufügen" nochmal tippen) ist weg, analog
   // zu Termin. Aufgaben/Listen haben keinen Kind-Vorschlag-Dialog (nur Termine),
   // daher keine Kind-Sonderbehandlung.
-  const openNewTaskForm = (presetMemberIds?: string[], presetIncludeSelf?: boolean) => {
+  const openNewTaskForm = (presetMemberIds?: string[], presetIncludeSelf?: boolean, presetGroupId?: string) => {
     setTaskDefaultMembers(presetMemberIds?.length ? presetMemberIds : undefined);
     setFormDefaultIncludeSelf(presetIncludeSelf);
+    // 4115t: made in a Kreis group — the task remembers it.
+    setFormDefaultGroupId(presetGroupId);
     setShowNewTask(true);
   };
-  const openNewListForm = (presetMemberIds?: string[], presetIncludeSelf?: boolean) => {
+  const openNewListForm = (presetMemberIds?: string[], presetIncludeSelf?: boolean, presetGroupId?: string) => {
     setListDefaultMembers(presetMemberIds?.length ? presetMemberIds : undefined);
     setFormDefaultIncludeSelf(presetIncludeSelf);
+    setFormDefaultGroupId(presetGroupId);
     setShowNewList(true);
   };
 
@@ -2185,6 +2189,9 @@ export default function CalendarScreen({
             ...otherMembers,
           ]
         : undefined;
+    // 4115t: who of the group sees it besides the members — an entry of a
+    // list made in a group sees the list's viewers unless it says otherwise.
+    const viewers = patch.viewerIds ?? (patch.groupId ? undefined : list?.viewers);
     const created = addTask({
       title: patch.title,
       dueDate: patch.dueDate,
@@ -2194,7 +2201,9 @@ export default function CalendarScreen({
       reminder: patch.reminder,
       recurrence: patch.recurrence,
       invitedMembers,
-      invitedBy: invitedMembers ? myDeviceId : undefined,
+      invitedBy: invitedMembers || viewers?.length ? myDeviceId : undefined,
+      groupId: patch.groupId ?? list?.groupId,
+      viewers: viewers?.length ? viewers : undefined,
       dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
       allowMultiTap: patch.recurrence ? patch.allowMultiTap : undefined,
       timeBlockId: patch.timeBlockId,
@@ -2206,8 +2215,12 @@ export default function CalendarScreen({
         invitedMembers ? patch.requiresApproval : undefined,
     });
     setCreatedTaskId(created.id);
-    if (invitedMembers && allMemberIds.length > 0) {
-      const recipients = allMemberIds.filter((id) => id !== myDeviceId);
+    {
+      // 4115t: the members, and the viewers who are none (view only).
+      const recipients = [
+        ...(invitedMembers ? allMemberIds.filter((id) => id !== myDeviceId) : []),
+        ...taskViewerTargets(created, myDeviceId),
+      ];
       if (recipients.length > 0) {
         const msg: TaskInviteMessage = {
           _t: "task_invite",
@@ -2302,9 +2315,17 @@ export default function CalendarScreen({
     const myName = ownShareableName();
     if (!myDeviceId) return undefined;
     const contacts = loadContacts();
-    const list = addTaskList({ title: patch.title });
+    const created = addTaskList({ title: patch.title });
+    // 4115t: the group it was made in, and who of it sees it besides the members.
+    const list = patch.groupId || patch.viewerIds?.length
+      ? updateTaskList(created.id, {
+          ...(patch.groupId ? { groupId: patch.groupId } : {}),
+          ...(patch.viewerIds?.length ? { viewers: patch.viewerIds } : {}),
+        }) ?? created
+      : created;
     const memberIds = patch.invitedMemberIds ?? [];
-    if (memberIds.length > 0) {
+    const viewerIds = taskViewerTargets({ ...list, invitedMembers: memberIds.map((deviceId) => ({ deviceId, name: "", role: "editor" as const })) }, myDeviceId);
+    if (memberIds.length > 0 || viewerIds.length > 0) {
       // Selbst-Teilnahme (5.66): `includeSelf === false` → ich stelle die Liste
       // nur für die Gewählten und stehe selbst nicht als Mitglied drin. Urheber
       // (`invitedBy`) bleibe ich, die Liste und ihr Stand bleiben mir sichtbar.
@@ -2323,8 +2344,8 @@ export default function CalendarScreen({
             };
           }),
       ];
-      const updated = setListMembers(list.id, members);
-      const recipients = memberIds.filter((id) => id !== myDeviceId);
+      const updated = members.length > 0 ? setListMembers(list.id, members) : undefined;
+      const recipients = [...memberIds.filter((id) => id !== myDeviceId), ...viewerIds];
       if (recipients.length > 0) {
         const msg: TaskListInviteMessage = {
           _t: "task_list_invite",
@@ -3594,6 +3615,7 @@ export default function CalendarScreen({
             defaultDueDate={defaultDue}
             defaultInvitedMemberIds={taskDefaultMembers}
             defaultIncludeSelf={formDefaultIncludeSelf}
+            defaultGroupId={formDefaultGroupId}
             lists={lists}
             timeBlocks={timeBlocks}
             myDeviceId={myDeviceId}
@@ -3608,8 +3630,8 @@ export default function CalendarScreen({
             onOpenQRCode={onOpenQRCode}
             onOpenSettings={onOpenSettings}
             onOpenHelp={onOpenHelp}
-            onSave={(patch) => { handleCreateTask(patch); setShowNewTask(false); setTaskDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
-            onClose={() => { setShowNewTask(false); setTaskDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
+            onSave={(patch) => { handleCreateTask(patch); setShowNewTask(false); setTaskDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); setFormDefaultGroupId(undefined); }}
+            onClose={() => { setShowNewTask(false); setTaskDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); setFormDefaultGroupId(undefined); }}
           />
         );
       })()}
@@ -3634,6 +3656,7 @@ export default function CalendarScreen({
             initial={null}
             defaultInvitedMemberIds={listDefaultMembers}
             defaultIncludeSelf={formDefaultIncludeSelf}
+            defaultGroupId={formDefaultGroupId}
             myDeviceId={myDeviceId}
             contacts={contacts}
             samePerson={people.samePerson}
@@ -3641,8 +3664,8 @@ export default function CalendarScreen({
             onOpenQRCode={onOpenQRCode}
             onOpenSettings={onOpenSettings}
             onOpenHelp={onOpenHelp}
-            onSave={(patch) => { handleCreateList(patch); setShowNewList(false); setListDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
-            onClose={() => { setShowNewList(false); setListDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
+            onSave={(patch) => { handleCreateList(patch); setShowNewList(false); setListDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); setFormDefaultGroupId(undefined); }}
+            onClose={() => { setShowNewList(false); setListDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); setFormDefaultGroupId(undefined); }}
             // Die Einkaufsliste ist eine Listen-Art (3300b) — es gibt genau eine.
             onCreateShoppingList={listDefaultMembers ? undefined : () => { setShoppingListShown(true); setShowNewList(false); }}
             shoppingListExists={isShoppingListShown()}

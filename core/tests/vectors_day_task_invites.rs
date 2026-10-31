@@ -433,6 +433,9 @@ fn day_task_invites_replay() {
 /// 5. A rebuild never hands a task to a peer outside it, and a missing fact
 ///    is asked, never guessed as „gone".
 /// 6. No question crashes on foreign shapes.
+/// 7. A viewer of a group task or list (4115t) only looks: a mark that is no
+///    boolean is refused, a viewer gets no entry of its own, its own answers
+///    are silenced, and who else may look never travels.
 mod attack {
     use super::*;
 
@@ -528,9 +531,74 @@ mod attack {
     }
 
     #[test]
+    fn a_viewer_only_looks() {
+        let r = r0(json!([]));
+        let task = json!({ "id": "v", "invitedBy": PEER, "invitedMembers": [{ "deviceId": PEER }] });
+        // The mark is a boolean or nothing.
+        for junk in [json!("true"), json!(1), json!(null), json!({})] {
+            let msg = json!({ "taskId": "v", "senderDeviceId": PEER, "task": task, "viewer": junk });
+            assert_eq!(handle(&r, "task_invite", msg, json!({ PEER: true })), json!({ "ret": false }), "{junk}");
+            let list = json!({ "listId": "L", "senderDeviceId": PEER, "list": { "id": "L" }, "viewer": junk });
+            assert_eq!(handle(&r, "task_list_invite", list, json!({ PEER: true })), json!({ "ret": false }), "{junk}");
+        }
+        // A true mark reaches the store write; a false one says nothing.
+        let msg = |v: Value| json!({ "taskId": "v", "senderDeviceId": PEER, "task": task, "viewer": v });
+        assert_eq!(handle(&r, "task_invite", msg(json!(true)), json!({ PEER: true }))["call"]["args"]["viewer"], json!(true));
+        assert!(handle(&r, "task_invite", msg(json!(false)), json!({ PEER: true }))["call"]["args"].get("viewer").is_none());
+        // The forged sender is still refused first.
+        assert_eq!(handle(&r, "task_invite", msg(json!(true)), json!({ PEER: false })), json!({ "ret": false }));
+        // Who gets it to look at: no member, not the owner, not me, each once.
+        let owned = json!({ "invitedBy": ME, "invitedMembers": [{ "deviceId": PEER }], "viewers": [OTHER, PEER, ME, OTHER, 7] });
+        assert_eq!(ask(&r, "viewers", &json!({ "item": owned, "me": ME, "own": [] })), json!([OTHER]));
+        // The packet per recipient.
+        let out = json!({ "_t": "task_invite", "taskId": "v", "task": owned, "viewer": true });
+        let to = |who: &str| ask(&r, "wire", &json!({ "msg": out, "to": who }));
+        assert_eq!(to(OTHER)["viewer"], json!(true));
+        assert!(to(PEER).get("viewer").is_none(), "an invitee is never a viewer");
+        assert!(to("e1e1").get("viewer").is_none(), "nobody else is a viewer");
+        assert!(to(OTHER)["task"].get("viewers").is_none(), "the viewers stay home");
+        // Silenced: the own answers of a viewer, never an invite.
+        let seen = json!({ "id": "s", "viewer": true });
+        for k in ["task_status_update", "task_list_item_status", "task_approval_report", "task_invite_decline"] {
+            assert_eq!(ask(&r, "silent", &json!({ "kind": k, "task": seen })), json!(true), "{k}");
+            assert_eq!(ask(&r, "silent", &json!({ "kind": k, "task": { "id": "s" } })), json!(false), "{k}");
+        }
+        assert_eq!(ask(&r, "silent", &json!({ "kind": "task_invite", "task": seen })), json!(false));
+        assert_eq!(ask(&r, "viewOnly", &json!({ "item": { "viewer": "true" } })), json!(false));
+    }
+
+    #[test]
+    fn a_viewer_keeps_no_entry() {
+        let mut r = r0(json!([{ "id": "m", "updatedAt": "2026-10-10T08:00:00.000Z", "invitedBy": PEER, "invitedMembers": [{ "deviceId": PEER, "status": "open", "updatedAt": "2026-10-10T08:00:00.000Z" }, { "deviceId": ME, "status": "done", "updatedAt": "2026-10-10T08:00:00.000Z" }] }]));
+        let call = |r: &mut Rig, incoming: Value, viewer: bool| {
+            let mut args = json!({ "incoming": incoming, "myDeviceId": ME, "myName": "Ich", "senderDeviceId": PEER, "senderIsOwner": true, "own": [], "tomb": 0,
+                "clock": { "provens": { PEER: true }, "parses": { "2026-10-10T08:00:00.000Z": 1_791_619_200_000_i64, "2026-10-20T08:00:00.000Z": 1_792_483_200_000_i64 } } });
+            if viewer {
+                args["viewer"] = json!(true);
+            }
+            tasks_call(r, &json!({ "q": "receivedInvite", "args": args.to_string() }))
+        };
+        // New, as a viewer: no member row of mine, marked.
+        let got = call(&mut r, json!({ "id": "n", "updatedAt": "2026-10-20T08:00:00.000Z", "invitedBy": PEER, "invitedMembers": [{ "deviceId": PEER, "status": "open", "updatedAt": "2026-10-20T08:00:00.000Z" }] }), true);
+        assert_eq!(got["viewer"], json!(true));
+        assert!(!got["invitedMembers"].as_array().unwrap().iter().any(|m| m["deviceId"] == json!(ME)));
+        // Moved from the invited to the viewers: my entry goes.
+        let got = call(&mut r, json!({ "id": "m", "updatedAt": "2026-10-20T08:00:00.000Z", "invitedBy": PEER, "invitedMembers": [{ "deviceId": PEER, "status": "open", "updatedAt": "2026-10-20T08:00:00.000Z" }] }), true);
+        assert_eq!(got["viewer"], json!(true));
+        assert_eq!(got["invitedMembers"].as_array().unwrap().len(), 1);
+        // Marked but carrying me: a member, no mark.
+        let got = call(&mut r, json!({ "id": "k", "updatedAt": "2026-10-20T08:00:00.000Z", "invitedBy": PEER, "invitedMembers": [{ "deviceId": ME, "status": "open", "updatedAt": "2026-10-20T08:00:00.000Z" }] }), true);
+        assert!(got.get("viewer").is_none());
+        // Without the mark nothing changes: I am added as before.
+        let got = call(&mut r, json!({ "id": "p", "updatedAt": "2026-10-20T08:00:00.000Z", "invitedBy": PEER, "invitedMembers": [] }), false);
+        assert!(got.get("viewer").is_none());
+        assert!(got["invitedMembers"].as_array().unwrap().iter().any(|m| m["deviceId"] == json!(ME)));
+    }
+
+    #[test]
     fn junk_never_crashes() {
         let r = r0(json!([{ "id": "t", "cancelMarks": { "x": null } }]));
-        let qs = ["key", "row", "sending", "view", "item", "park", "match", "acked", "reached", "legacy", "askItems", "step", "after", "capped", "involved", "consistent", "rebuild", "handle"];
+        let qs = ["key", "row", "sending", "view", "item", "park", "match", "acked", "reached", "legacy", "askItems", "step", "after", "capped", "involved", "consistent", "rebuild", "handle", "viewers", "wire", "viewOnly", "silent"];
         let args = [
             json!({}),
             json!({ "item": null, "orders": [null], "order": null, "msg": null, "members": [null], "kind": "task_status_update", "domKey": "t", "type": "task_invite", "me": ME }),

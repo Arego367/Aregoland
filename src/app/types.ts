@@ -705,6 +705,22 @@ export interface Task {
    */
   invitedBy?: string;
   /**
+   * 4115t: the Kreis group the task was made in — it remembers it, so editing
+   * offers the same group's members again (as `CalendarEvent.groupId`).
+   */
+  groupId?: string;
+  /**
+   * 4115t: group members who are NOT invited but may see the whole task
+   * („Wer darf die Aufgabe außerdem sehen?“) — one id per person. They get it
+   * view only; everybody else of the group gets nothing. Never travels.
+   */
+  viewers?: string[];
+  /**
+   * 4115t: only on a received task — it came to me as a viewer: I may look at
+   * it but not tick, change, report or answer anything.
+   */
+  viewer?: boolean;
+  /**
    * Gesetzt, wenn der Ersteller die geteilte Aufgabe gelöscht oder mich aus ihr
    * entfernt hat (817g). Wie bei {@link TaskList.revoked}: statt still zu löschen
    * zeigt die UI den Behalten/Löschen-Banner. „Behalten" entkoppelt die Aufgabe
@@ -885,6 +901,15 @@ export interface TaskList {
   invitedMembers?: TaskListInvitedMember[];
   /** DeviceId des Listen-Eigentümers — gesetzt bei eingeladenen Listen. */
   invitedBy?: string;
+  /** 4115t: the Kreis group the list was made in (see `Task.groupId`). */
+  groupId?: string;
+  /**
+   * 4115t: group members who are NOT invited but may see the whole list
+   * („Wer darf die Liste außerdem sehen?“) — one id per person, view only.
+   */
+  viewers?: string[];
+  /** 4115t: only on a received list — it came to me as a viewer (view only). */
+  viewer?: boolean;
   /**
    * Gesetzt, wenn der Ersteller die geteilte Liste gelöscht oder mich entfernt
    * hat (817b). Solange gesetzt, zeigt die UI den Behalten/Löschen-Banner. Wird

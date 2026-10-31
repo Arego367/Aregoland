@@ -84,6 +84,8 @@ import NoticeBox from "./NoticeBox";
 import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
 import { onePerPerson, togglePerson } from "@/app/lib/person-picker";
 import { TaskSendingLine } from "./SendingLine";
+import GroupVisibilityPart, { pickedViewerRows, useViewerCandidates } from "./GroupVisibilityPart";
+import { taskViewOnly } from "@/app/lib/task-invitations";
 
 export interface TaskEditorPatch {
   title: string;
@@ -113,6 +115,13 @@ export interface TaskEditorPatch {
    *  (bleibt Urheber `invitedBy`), ist aber kein Erlediger. Nur bei geteilten
    *  Aufgaben; Default `true` (unverändertes Verhalten). */
   includeSelf?: boolean;
+  /** 4115t: the Kreis group the task was made in (kept on the task). */
+  groupId?: string;
+  /**
+   * 4115t: group members who are not invited but may see the task, view only
+   * (one id per person). `undefined` = none.
+   */
+  viewerIds?: string[];
 }
 
 export interface ContactPickerEntry {
@@ -140,6 +149,8 @@ interface Props {
    * der Kreis-Zuweisung, in der ich mich schon ausgetragen habe. Default an.
    */
   defaultIncludeSelf?: boolean;
+  /** 4115t: the Kreis group a NEW task is made in (an existing one carries `groupId`). */
+  defaultGroupId?: string;
   lists: TaskList[];
   /** Zeitblöcke für die Zuordnungs-Auswahl (5.58). Alle Blöcke wählbar — auch
    *  nicht-unterbrechbare wie Arbeit oder Schlaf. Ohne Prop kein Picker. */
@@ -330,6 +341,7 @@ export default function TaskEditorModal({
   defaultListId,
   defaultInvitedMemberIds,
   defaultIncludeSelf,
+  defaultGroupId,
   lists,
   timeBlocks,
   myDeviceId,
@@ -433,6 +445,13 @@ export default function TaskEditorModal({
       ? initial.invitedMembers.some((m) => isMine(m.deviceId))
       : defaultIncludeSelf !== false,
   );
+  // ── Sichtbarkeit in a group (4115t, as the appointment's 4115r) ──
+  // Members always see the whole task. Of the group's other members only those
+  // ticked here see it (view only); the rest get nothing.
+  const groupId = initial?.groupId ?? defaultGroupId;
+  const [viewers, setViewers] = useState<string[]>(() => initial?.viewers ?? []);
+  const viewerCandidates = useViewerCandidates(groupId, memberIds, samePerson);
+  const pickedViewers = pickedViewerRows(viewerCandidates.ids, viewers, samePerson);
   const memberStatus = useMemo(() => {
     const map = new Map<string, TaskInvitedMember>();
     for (const m of initial?.invitedMembers ?? []) map.set(m.deviceId, m);
@@ -609,6 +628,10 @@ export default function TaskEditorModal({
         memberIds.length > 0 && requiresApproval ? true : undefined,
       // Selbst-Teilnahme nur bei geteilten Aufgaben relevant (5.65).
       includeSelf: memberIds.length > 0 ? includeSelf : undefined,
+      // 4115t: the group it was made in, and who of it sees it besides the
+      // members — only those still not invited (a member sees it anyway).
+      groupId,
+      viewerIds: pickedViewers.length > 0 ? pickedViewers : undefined,
     });
   };
 
@@ -1274,6 +1297,17 @@ export default function TaskEditorModal({
                 disabled={readOnly}
               />
             )}
+            {/* Sichtbarkeit (4115t) — only in a group, only its members who
+                are not invited; only the owner chooses (viewers never travel). */}
+            {!readOnly && (
+              <GroupVisibilityPart
+                title={t("day.taskViewersTitle")}
+                candidates={viewerCandidates.ids}
+                picked={pickedViewers}
+                nameOf={viewerCandidates.nameOf}
+                onChange={setViewers}
+              />
+            )}
           </>
         );
     }
@@ -1284,7 +1318,8 @@ export default function TaskEditorModal({
         {readOnly && (
           <div className="flex items-start gap-2 px-4 py-3 rounded-xl bg-surface border border-line text-sm text-fg-muted">
             <Lock size={16} className="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
-            <span>{t("day.editorReadOnlyHint")}</span>
+            {/* 4115t: a viewer has no own tick either — the hint says so. */}
+            <span>{t(taskViewOnly(initial) ? "day.editorViewerHint" : "day.editorReadOnlyHint")}</span>
           </div>
         )}
         {/* Der Titel steht offen ganz oben: ohne ihn lässt sich nicht speichern. */}

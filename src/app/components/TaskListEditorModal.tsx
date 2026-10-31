@@ -30,6 +30,8 @@ import { onePerPerson } from "@/app/lib/person-picker";
 import { ownDeviceIds } from "@/app/lib/tasks";
 import { TaskSendingLine } from "./SendingLine";
 import { TASK_FORM_CARDS } from "./task-form-cards";
+import GroupVisibilityPart, { pickedViewerRows, useViewerCandidates } from "./GroupVisibilityPart";
+import { taskViewOnly } from "@/app/lib/task-invitations";
 
 export interface TaskListEditorPatch {
   title: string;
@@ -41,6 +43,10 @@ export interface TaskListEditorPatch {
    * gesetzt; fehlt es, bin ich dabei wie bisher.
    */
   includeSelf?: boolean;
+  /** 4115t: the Kreis group the list was made in (kept on the list). */
+  groupId?: string;
+  /** 4115t: group members who are not invited but may see the list, view only. */
+  viewerIds?: string[];
 }
 
 export interface ContactPickerEntry {
@@ -66,6 +72,8 @@ interface Props {
    * der Kreis-Zuweisung, in der ich mich schon ausgetragen habe. Default an.
    */
   defaultIncludeSelf?: boolean;
+  /** 4115t: the Kreis group a NEW list is made in (an existing one carries `groupId`). */
+  defaultGroupId?: string;
   myDeviceId?: string;
   /** Verfügbare Kontakte für den Mitglieder-Picker — EINE ZEILE JE MENSCH, nicht
    *  je Gerät (`contactPersonRows`, 1967b). */
@@ -110,6 +118,7 @@ const TaskListEditorModal: FC<Props> = ({
   initial,
   defaultInvitedMemberIds,
   defaultIncludeSelf,
+  defaultGroupId,
   myDeviceId,
   contacts,
   samePerson,
@@ -157,6 +166,11 @@ const TaskListEditorModal: FC<Props> = ({
       ? initial.invitedMembers.some((m) => isMine(m.deviceId))
       : defaultIncludeSelf !== false,
   );
+  // ── Sichtbarkeit in a group (4115t, as the appointment's 4115r) ──
+  const groupId = initial?.groupId ?? defaultGroupId;
+  const [viewers, setViewers] = useState<string[]>(() => initial?.viewers ?? []);
+  const viewerCandidates = useViewerCandidates(groupId, memberIds, samePerson);
+  const pickedViewers = pickedViewerRows(viewerCandidates.ids, viewers, samePerson);
   const memberMap = useMemo(() => {
     const map = new Map<string, TaskListInvitedMember>();
     for (const m of initial?.invitedMembers ?? []) map.set(m.deviceId, m);
@@ -196,6 +210,9 @@ const TaskListEditorModal: FC<Props> = ({
       title: trimmed,
       invitedMemberIds: memberIds.length > 0 ? memberIds : undefined,
       includeSelf: memberIds.length > 0 ? includeSelf : undefined,
+      // 4115t: the group, and who of it sees the list besides the members.
+      groupId,
+      viewerIds: pickedViewers.length > 0 ? pickedViewers : undefined,
     });
   };
 
@@ -252,7 +269,7 @@ const TaskListEditorModal: FC<Props> = ({
           {readOnly && (
             <div className="flex items-start gap-2 px-4 py-3 rounded-xl bg-surface border border-line text-sm text-fg-muted">
               <Lock size={16} className="mt-0.5 shrink-0 text-fg-muted" aria-hidden="true" />
-              <span>{t("day.editorListReadOnlyHint")}</span>
+              <span>{t(taskViewOnly(initial) ? "day.editorListViewerHint" : "day.editorListReadOnlyHint")}</span>
             </div>
           )}
           {/* Die Art steht offen ganz oben (Q462 A): sie ändert die ganze Seite.
@@ -343,6 +360,17 @@ const TaskListEditorModal: FC<Props> = ({
                     title={t("day.editorIncludeSelf")}
                     checked={includeSelf}
                     onChange={setIncludeSelf}
+                  />
+                )}
+                {/* Sichtbarkeit (4115t) — only in a group, only its members
+                    who are not invited; only the owner chooses. */}
+                {!readOnly && (
+                  <GroupVisibilityPart
+                    title={t("day.listViewersTitle")}
+                    candidates={viewerCandidates.ids}
+                    picked={pickedViewers}
+                    nameOf={viewerCandidates.nameOf}
+                    onChange={setViewers}
                   />
                 )}
               </div>

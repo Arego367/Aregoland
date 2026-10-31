@@ -57,6 +57,8 @@ import {
   pendingItemKey as pendingTaskItemKey,
   listTaskPendingRooms,
   flushTaskPendingQueue,
+  taskInviteGroups,
+  ownAnswerSilenced,
 } from "@/app/lib/task-invitations";
 import { recordContactSend, markPacketSent, packetKey } from "@/app/lib/contact-delivery";
 import { savePendingMessage, updateMessagesStatus } from "@/app/lib/chats";
@@ -518,23 +520,27 @@ export function useCalendarSyncOutbox(opts: {
       // nebenan hängengeblieben.
       // 3005e: my name (sender, my member row, my call-offs) only as far as
       // every member of the task may see it — the task reaches them all.
-      const gated = taskInviteWithOwnNameGated(detail.msg, detail.recipientDeviceIds);
-      const paket = (ack: AckId): TaskInviteMessage =>
-        ack ? { ...gated, _ob: ack } : gated;
-      await deliver("task", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
-        park: (t, ack) => {
-          addTaskPending(t.roomId, { kind: 'task_invite', taskId: detail.msg.taskId, msg: paket(ack), ackId: ack ?? undefined });
-        },
-        note: (t, phase) => {
-          if (phase === "queued") recordContactSend(t.roomId, 'task_invite', detail.msg.taskId);
-          // `sendHistory: "upfront"` — der „gesendet"-Marker fällt schon beim
-          // Vormerken; er ist die Resend-Drossel gegen eine parallele
-          // Delta-Nachlieferung, keine Aussage über den Erfolg.
-          else markPacketSent(packetKey(t.roomId, 'task_invite', detail.msg.taskId));
-        },
-        send: (t, ack) => manager.sendTaskInvite(t.room, paket(ack)),
-        wake: (t, how) => sendDeliveryWake(waker, t, how),
-      });
+      // 4115t: invitees and viewers get their own packet (a viewer's says
+      // `viewer`; who else may look never travels) — one delivery per group.
+      for (const group of taskInviteGroups(detail.msg, detail.recipientDeviceIds)) {
+        const gated = taskInviteWithOwnNameGated(group.msg, group.recipientDeviceIds);
+        const paket = (ack: AckId): TaskInviteMessage =>
+          ack ? { ...gated, _ob: ack } : gated;
+        await deliver("task", { fromDeviceId: myDeviceId, anchors: group.recipientDeviceIds }, {
+          park: (t, ack) => {
+            addTaskPending(t.roomId, { kind: 'task_invite', taskId: detail.msg.taskId, msg: paket(ack), ackId: ack ?? undefined });
+          },
+          note: (t, phase) => {
+            if (phase === "queued") recordContactSend(t.roomId, 'task_invite', detail.msg.taskId);
+            // `sendHistory: "upfront"` — der „gesendet"-Marker fällt schon beim
+            // Vormerken; er ist die Resend-Drossel gegen eine parallele
+            // Delta-Nachlieferung, keine Aussage über den Erfolg.
+            else markPacketSent(packetKey(t.roomId, 'task_invite', detail.msg.taskId));
+          },
+          send: (t, ack) => manager.sendTaskInvite(t.room, paket(ack)),
+          wake: (t, how) => sendDeliveryWake(waker, t, how),
+        });
+      }
     };
 
     // Kreis-Moment an alle Empfänger-Geräte fächern (Foto chunked im Manager);
@@ -640,6 +646,8 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskStatusUpdate = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskStatusUpdateMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      // 4115t: a viewer's own answer never goes out — nobody asked one.
+      if (ownAnswerSilenced('task_status_update', detail.msg.taskId)) return;
       const side = selfSide(actorOf(detail.msg)); // 3301 (H5c)
       if (!side) return;
       const { myDeviceId, wakePeer } = side;
@@ -749,6 +757,8 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskInviteDecline = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskInviteDeclineMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      // 4115t: a viewer's own answer never goes out — nobody asked one.
+      if (ownAnswerSilenced('task_invite_decline', detail.msg.taskId)) return;
       const side = selfSide(actorOf(detail.msg)); // 3301 (H5c)
       if (!side) return;
       const { myDeviceId, wakePeer } = side;
@@ -770,6 +780,8 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskApprovalReport = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskApprovalReportMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      // 4115t: a viewer's own answer never goes out — nobody asked one.
+      if (ownAnswerSilenced('task_approval_report', detail.msg.taskId)) return;
       const side = selfSide(actorOf(detail.msg)); // 3301 (H5c)
       if (!side) return;
       const { myDeviceId, wakePeer } = side;
@@ -838,26 +850,31 @@ export function useCalendarSyncOutbox(opts: {
       // Listen-Eintrag") und eigenem Topf — genau darum ist es eine eigene Zeile
       // und keine gemeinsame mit `task`.
       // 3005e: as the task invite — the list reaches every list member.
-      const gated = taskListInviteWithOwnNameGated(detail.msg, detail.recipientDeviceIds);
-      const paket = (ack: AckId): TaskListInviteMessage =>
-        ack ? { ...gated, _ob: ack } : gated;
-      await deliver("task-list", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
-        park: (t, ack) => {
-          addTaskPending(t.roomId, { kind: 'task_list_invite', listId: detail.msg.listId, msg: paket(ack), ackId: ack ?? undefined });
-        },
-        note: (t, phase) => {
-          if (phase === "queued") recordContactSend(t.roomId, 'task_list_invite', detail.msg.listId);
-          else markPacketSent(packetKey(t.roomId, 'task_list_invite', detail.msg.listId));
-        },
-        send: (t, ack) => manager.sendTaskListInvite(t.room, paket(ack)),
-        wake: (t, how) => sendDeliveryWake(waker, t, how),
-      });
+      // 4115t: as the task invite — invitees and viewers each their own packet.
+      for (const group of taskInviteGroups(detail.msg, detail.recipientDeviceIds)) {
+        const gated = taskListInviteWithOwnNameGated(group.msg, group.recipientDeviceIds);
+        const paket = (ack: AckId): TaskListInviteMessage =>
+          ack ? { ...gated, _ob: ack } : gated;
+        await deliver("task-list", { fromDeviceId: myDeviceId, anchors: group.recipientDeviceIds }, {
+          park: (t, ack) => {
+            addTaskPending(t.roomId, { kind: 'task_list_invite', listId: detail.msg.listId, msg: paket(ack), ackId: ack ?? undefined });
+          },
+          note: (t, phase) => {
+            if (phase === "queued") recordContactSend(t.roomId, 'task_list_invite', detail.msg.listId);
+            else markPacketSent(packetKey(t.roomId, 'task_list_invite', detail.msg.listId));
+          },
+          send: (t, ack) => manager.sendTaskListInvite(t.room, paket(ack)),
+          wake: (t, how) => sendDeliveryWake(waker, t, how),
+        });
+      }
     };
 
     // Listen-Item-Status-Wechsel broadcasten (1108d)
     const onSendTaskListItemStatus = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskListItemStatusMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      // 4115t: a viewer's own answer never goes out — nobody asked one.
+      if (ownAnswerSilenced('task_list_item_status', detail.msg.taskId, detail.msg.listId)) return;
       const side = selfSide(actorOf(detail.msg)); // 3301 (H5c)
       if (!side) return;
       const { myDeviceId, wakePeer } = side;

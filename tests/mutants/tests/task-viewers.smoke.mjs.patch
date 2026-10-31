@@ -1,0 +1,10 @@
+--- a/src/app/lib/tasks.ts
++++ b/src/app/lib/tasks.ts
+@@ -337,7 +337,6 @@
+   const me = loadIdentity();
+   if (!me) return;
+   // 4115t: I only looked at it — nothing of mine goes out, deleting is mine alone.
+-  if (taskAnswerSilenced("task_invite_decline", task)) return;
+   // Geteilte Aufgaben replizieren via Geräte-Sync mitsamt `invitedBy`/
+   // `invitedMembers` auf alle eigenen Geräte — die Rollen-Entscheidung und die
+   // gemeldete Identität müssen deshalb KONTO-weit gedacht sein, nicht pro Gerät:

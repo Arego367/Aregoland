@@ -109,7 +109,7 @@ import { noteWithdrawalEcho } from "@/app/lib/withdrawal-echo";
 // here in turn — the cycle is not new (this file already reaches it over
 // `calendar-events-store.ts`) and it carries: nothing below runs at load time,
 // only inside functions.
-import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import { isSenderAccountProven, taskAnswerSilenced, taskViewerTargets } from "@/app/lib/task-invitations";
 
 // Handed on as bindings, not copied at load: `tasks-sync.ts` sits in this
 // file's import cycle, and loaded first it is not evaluated yet here (3421).
@@ -332,9 +332,12 @@ function removeTaskInternal(id: string, notifyInvitees: boolean): void {
 function dispatchInviteRemovalMessages(task: Task): void {
   if (typeof window === "undefined") return;
   const members = task.invitedMembers ?? [];
-  if (members.length === 0) return;
+  // 4115t: a group task's viewers hear of the deletion like its members.
+  if (members.length === 0 && !(task.viewers?.length)) return;
   const me = loadIdentity();
   if (!me) return;
+  // 4115t: I only looked at it — nothing of mine goes out, deleting is mine alone.
+  if (taskAnswerSilenced("task_invite_decline", task)) return;
   // Geteilte Aufgaben replizieren via Geräte-Sync mitsamt `invitedBy`/
   // `invitedMembers` auf alle eigenen Geräte — die Rollen-Entscheidung und die
   // gemeldete Identität müssen deshalb KONTO-weit gedacht sein, nicht pro Gerät:
@@ -361,6 +364,7 @@ function dispatchInviteRemovalMessages(task: Task): void {
       detail: { msg, recipientDeviceIds: recipients },
     }));
   } else {
+    others.push(...taskViewerTargets(task, me.deviceId).filter((v) => !others.includes(v)));
     if (others.length === 0) return;
     // `senderDeviceId` muss dem `invitedBy` der Empfänger-Kopien entsprechen,
     // sonst weist `applyRemoteInviteRevoke` den Rückzug als fremd ab.
@@ -452,7 +456,7 @@ export function addTaskList(input: Omit<TaskList, "id" | "createdAt" | "items" |
 
 export function updateTaskList(
   id: string,
-  patch: Partial<Pick<TaskList, "title">>,
+  patch: Partial<Pick<TaskList, "title" | "groupId" | "viewers">>,
 ): TaskList | undefined {
   return tasksAct<TaskList | undefined>("updateList", { id, patch });
 }
@@ -934,10 +938,16 @@ export function applyReceivedInvite(
    * (sicher): der Aufrufer muss die Urheberschaft ausdrücklich bestätigen.
    */
   senderIsOwner = false,
+  /**
+   * 4115t: it came to me as a group member who may only look at it — no
+   * entry of my own, the task keeps the mark `viewer`.
+   */
+  viewer = false,
 ): Task | undefined {
   return tasksAct<Task | undefined>("receivedInvite", {
     incoming, myDeviceId, myName, senderDeviceId, senderIsOwner, own: [...ownDeviceIds()],
     tomb: tombstonedAt(POT_TASK, incoming.id),
+    ...(viewer ? { viewer: true } : {}),
   });
 }
 
@@ -1148,11 +1158,14 @@ export function applyReceivedListInvite(
    * Listen-Edit), niemand darf es an sich reißen. Default `false` (sicher).
    */
   senderIsOwnerOf: (ownerRef: string) => boolean = () => false,
+  /** 4115t: only to look at — as at {@link applyReceivedInvite}, items too. */
+  viewer = false,
 ): TaskList | undefined {
   const tombs: Record<string, number> = {};
   for (const item of (incoming.items as Array<Task | null> | undefined) ?? []) tombs[String(item?.id)] = tombstonedAt(POT_TASK, item?.id as string);
   return tasksCall<TaskList | undefined>(true, "receivedListInvite", {
     incoming, myDeviceId, myName, senderDeviceId, own: [...ownDeviceIds()],
     tomb: tombstonedAt(POT_TASK_LIST, incoming.id), tombs,
+    ...(viewer ? { viewer: true } : {}),
   }, senderIsOwnerOf);
 }
