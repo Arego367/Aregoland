@@ -71,22 +71,60 @@
  */
 
 import type { ShareableName } from "@/app/lib/shareable-name";
-import { deriveDeviceIdFromJwk, verifyData } from "@/app/auth/crypto";
 import { deriveFromAccountKey, getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import {
-  absorbAccountKeySuccessions,
-  judgeAccountKeyAgainstPin,
-  type AccountKeySuccession,
-} from "@/app/lib/account-key-lineage";
-import { BOUND_GROUP_ROOM_PREFIX, boundGroupBody, isBoundGroupId } from "@/app/lib/room-id";
-import { handoverTip, verifyOwnerHandoverChain, type GroupOwnerHandover } from "@/app/lib/group-owner-handover";
+import { absorbAccountKeySuccessions, judgeAccountKeyAgainstPin, type AccountKeySuccession } from "@/app/lib/account-key-lineage";
+import { verifyOwnerHandoverChain, type GroupOwnerHandover } from "@/app/lib/group-owner-handover";
 import { kreisDeviceId } from "@/app/lib/identities/kreis-identity";
+import { houseRoles, houseRolesAsync, houseText as T, type HouseSyncRules } from "@/app/lib/core/house-core";
+
+// 4010g: the rules run on the core (`core/src/cards/house/founder_binding.rs`,
+// card 6 6.141 part 3h for card 11.35) — the anchor in the id, the members
+// digest, the canonical string, the proof's check (the fingerprint, the
+// signature and the stamp are the core's own), the verdict and the mirror
+// role. Asked of this side: the group's own device, its account key and
+// lineage, card 2's judgement of a key against an anchor, the owner handover
+// chain's check, storing a lineage, the signature, random and derived bytes.
+
+/**
+ * The caller's own object back when the core answers with it (the answer
+ * crossed as JSON). Kept here rather than imported from
+ * `space-role-signature.ts`: that file sits in the house lib's big import
+ * cycle, and the circle loads this one at start (3421).
+ */
+function ownRecord<T>(out: T, pool: readonly unknown[]): T {
+  if (!out || typeof out !== "object") return out;
+  const text = JSON.stringify(out);
+  for (const p of pool) if (p && typeof p === "object" && JSON.stringify(p) === text) return p as T;
+  return out;
+}
+
+const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+
+const RULES: HouseSyncRules = {
+  kreisDevice: (groupId: string) => kreisDeviceId(groupId),
+  // The key and the lineage cross as JSON text: their members keep their order.
+  accountKey: (as?: string | null) => {
+    const jwk = getAccountPublicKeyJwk(as);
+    return jwk ? JSON.stringify(jwk) : null;
+  },
+  lineage: (as?: string | null) => JSON.stringify(getAccountKeyLineage(as)),
+  judgePin: (anchor: string, jwk: JsonWebKey, lineage?: readonly unknown[] | null) => judgeAccountKeyAgainstPin(anchor, jwk, lineage),
+  handover: async (rider: unknown, ctx: Parameters<typeof verifyOwnerHandoverChain>[1]) => {
+    const chain = await verifyOwnerHandoverChain(rider, ctx);
+    return chain ? JSON.stringify(chain) : null;
+  },
+  // 1843s: stored only after the signature, under the key that made it.
+  absorb: (chain: unknown, origin: string) => absorbAccountKeySuccessions(chain, origin),
+  sign: (canonical: string, as: string) => signWithAccountKey(canonical, as),
+  random: (n: number) => hex(crypto.getRandomValues(new Uint8Array(n))),
+  derive: async (info: string, n: number) => {
+    const bytes = await deriveFromAccountKey(info, n);
+    return bytes && bytes.length === n ? hex(bytes) : null;
+  },
+};
 
 /** Länge des Anker-Teils in der Kennung (24 Hex = 96 Bit, wie eine Arego-ID). */
 export const FOUNDER_ANCHOR_HEX = 24;
-
-/** Länge des Zufalls-Teils dahinter (24 Hex = 12 Bytes, wie die alte Sorte). */
-const GROUP_RANDOM_HEX = 24;
 
 /**
  * Toleranz gegen Uhren-Versatz für Stempel aus der ZUKUNFT — wörtlich wie beim
@@ -144,16 +182,11 @@ export interface GroupFounderProof {
 
 /**
  * Der Anker eines Konto-Schlüssels: sein 96-Bit-SHA-256-Fingerabdruck, gebildet
- * mit derselben Ableitung wie eine Arego-ID (`deriveDeviceIdFromJwk`). Leer,
- * wenn der Schlüssel unbrauchbar ist.
+ * mit derselben Ableitung wie eine Arego-ID. Leer, wenn der Schlüssel
+ * unbrauchbar ist.
  */
 export async function accountKeyAnchor(jwk: JsonWebKey | null | undefined): Promise<string> {
-  if (!jwk) return "";
-  try {
-    return await deriveDeviceIdFromJwk(jwk);
-  } catch {
-    return "";
-  }
+  return houseRoles("accountKeyAnchor", { jwk: T(jwk) });
 }
 
 /**
@@ -163,89 +196,31 @@ export async function accountKeyAnchor(jwk: JsonWebKey | null | undefined): Prom
  * aber Anker leer" durchgehen.
  */
 export function founderAnchorOf(groupId: string): string | null {
-  const rest = boundGroupBody(groupId);
-  if (rest === null) return null;
-  if (rest.length < FOUNDER_ANCHOR_HEX + GROUP_RANDOM_HEX) return null;
-  const anchor = rest.slice(0, FOUNDER_ANCHOR_HEX);
-  return /^[0-9a-f]{24}$/.test(anchor) ? anchor : null;
+  return houseRoles("founderAnchorOf", { groupId: T(groupId) });
 }
 
 /**
  * Kennung der neuen Sorte für das eigene Konto würfeln. Null, wenn dieses Gerät
  * (noch) keinen Konto-Schlüssel hat — dann fällt der Aufrufer auf die alte
- * Sorte zurück. Das ist genau das Fenster eines frisch verknüpften Geräts, das
- * seinen Erst-Schnappschuss noch erwartet (`account-key.ts`): dort einen
- * Wegwerf-Schlüssel zu erzeugen wäre schlimmer als eine ungebundene Gruppe.
+ * Sorte zurück: dort einen Wegwerf-Schlüssel zu erzeugen wäre schlimmer als
+ * eine ungebundene Gruppe.
  */
 export async function generateBoundGroupId(as?: string | null): Promise<string | null> {
   // 3301 (H5c): `as` = the own device id founding it (a profile's own account key).
-  const anchor = await accountKeyAnchor(getAccountPublicKeyJwk(as));
-  if (anchor.length !== FOUNDER_ANCHOR_HEX) return null;
-  const random = crypto.getRandomValues(new Uint8Array(GROUP_RANDOM_HEX / 2));
-  const hex = Array.from(random, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${BOUND_GROUP_ROOM_PREFIX}${anchor}${hex}`;
+  return houseRolesAsync("generateBoundGroupId", { as: T(as) }, RULES);
 }
 
 /**
- * Domäne der Umzugs-Ableitung unten. Eigen, damit derselbe Konto-Schlüssel
- * anderswo nie denselben Wert liefert.
- */
-const MOVE_DERIVE_INFO = "group-move/target/v1";
-
-/**
  * Die Ziel-Kennung für den Umzug EINER BESTIMMTEN Bestandsgruppe — ABGELEITET,
- * nicht gewürfelt (1450 Schritt B, Card 11.36).
- *
- * WARUM NICHT {@link generateBoundGroupId}. Der Umzug lief bis hierher nur am
- * Gründer-GERÄT: fragte er konto-weit, käme jedes Gerät der Gründerin auf eine
- * EIGENE gewürfelte Kennung, und danach stünden zwei gebundene Gruppen da, wo
- * eine sein soll — das Umzugs-Buch ist lokal und reist nicht. Die Enge war also
- * ein Riegel gegen den Doppel-Umzug, kein Ziel; und sie kostete: wer sein Handy
- * ersetzt, behielt den Phantom-Bootstrap seiner Gruppe für immer.
- *
- * Abgeleitet fällt der Konflikt weg. Alle Geräte desselben Kontos rechnen
- * dieselbe Kennung aus, ohne miteinander zu reden — ob sie gleichzeitig umziehen
- * oder Wochen auseinander, ist gleichgültig.
- *
- * DIE ZWEI BEDINGUNGEN, DIE DABEI HALTEN MÜSSEN:
- *
- *  • **Unvorhersagbar für Mitglieder.** Die alte Kennung kennt jedes Mitglied;
- *    ein blanker Hash über sie wäre geraten, bevor er gewürfelt ist — und wer
- *    die künftige Kennung vorher kennt, legt sie beim Dritten selbst an und
- *    besetzt den leeren Spiegel, also genau den Bootstrap, den der Umzug
- *    schließen soll. Der Zufalls-Teil kommt darum aus dem KONTO-SCHLÜSSEL
- *    ({@link deriveFromAccountKey}); die alte Kennung geht nur als Domäne mit
- *    ein, damit zwei Gruppen desselben Kontos verschiedene Ziele bekommen.
- *  • **Ohne Konto-Schlüssel entsteht GAR NICHTS.** Dieselbe Zusage wie beim
- *    Würfeln: Anker und Zufall kommen beide aus dem Konto-Schlüssel, fehlt er,
- *    ist die Antwort null — kein halber Umzug, keine Kennung mit Wegwerf-Anker.
- *
- * WAS SIE NICHT LEISTET (Restfläche, **P14**): Wechselt der Konto-Schlüssel
- * durch die Konvergenz (`account-key.ts`, ältester gewinnt), ändern sich Anker
- * UND Zufall. Ein Gerät, das VOR der Konvergenz umgezogen ist, hat seine Gruppe
- * dann an einem toten Anker — dieselbe Lage, die schon beim Würfeln entstand,
- * und dieselbe Heilung: das andere Gerät erfährt den Umzug über den
- * Geräte-Abgleich (`movedFrom`) und folgt ihm, statt selbst zu rechnen. Das
- * Fenster ist das eines frisch verknüpften Geräts vor seinem Erst-Schnappschuss,
- * und in dem erzeugt `ensureAccountKey` bewusst gar keinen Schlüssel.
- *
- * 2943 — DERSELBE FALL BEIM ENTFERNEN EINES GERÄTS: `rotateAccountKeyForRemoval`
- * wechselt den Schlüssel, und damit ändern sich Anker und Zufall genauso. Das
- * ist hier gewollt und wird NICHT wegabgeleitet: eine über die Rotation stabile
- * Ableitung müsste aus etwas kommen, das das entfernte Gerät kennt (der alte
- * Schlüssel) — es könnte die künftigen Ziel-Kennungen dann vorausrechnen und
- * besetzen, genau den Angriff, den der Zufalls-Teil verhindert. Die Heilung
- * bleibt `movedFrom` über den Geräte-Abgleich: ein Gerät, das nach der Rotation
- * umziehen will, folgt einem schon gemeldeten Umzug, statt neu zu rechnen.
+ * nicht gewürfelt (1450 Schritt B, Card 11.36): alle Geräte desselben Kontos
+ * rechnen dieselbe Kennung aus, ohne miteinander zu reden. Der Zufalls-Teil
+ * kommt aus dem KONTO-SCHLÜSSEL (unvorhersagbar für Mitglieder, die die alte
+ * Kennung kennen); ohne Konto-Schlüssel entsteht GAR NICHTS. Ein Wechsel des
+ * Schlüssels (Konvergenz, 2943 Entfernen eines Geräts) ändert Anker und Zufall
+ * — gewollt; die Heilung bleibt `movedFrom` über den Geräte-Abgleich.
  */
 export async function deriveBoundGroupIdFor(oldGroupId: string): Promise<string | null> {
-  if (!oldGroupId) return null;
-  const anchor = await accountKeyAnchor(getAccountPublicKeyJwk());
-  if (anchor.length !== FOUNDER_ANCHOR_HEX) return null;
-  const bytes = await deriveFromAccountKey(`${MOVE_DERIVE_INFO}|${oldGroupId}`, GROUP_RANDOM_HEX / 2);
-  if (!bytes || bytes.length !== GROUP_RANDOM_HEX / 2) return null;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${BOUND_GROUP_ROOM_PREFIX}${anchor}${hex}`;
+  return houseRolesAsync("deriveBoundGroupIdFor", { oldGroupId: T(oldGroupId) }, RULES);
 }
 
 /**
@@ -253,45 +228,30 @@ export async function deriveBoundGroupIdFor(oldGroupId: string): Promise<string 
  * eigenen Identität, als die die Gruppe mich kennt (`kreisIdentity`).
  */
 export async function isMyBoundGroup(groupId: string): Promise<boolean> {
-  const anchor = founderAnchorOf(groupId);
-  if (!anchor) return false;
-  const as = kreisDeviceId(groupId);
-  if (!as) return false;
-  return isOwnAnchor(anchor, as);
+  return houseRolesAsync("isMyBoundGroup", { groupId: T(groupId) }, RULES);
 }
 
 /**
  * 1843: Ist dieser Anker der eigene Konto-Schlüssel — oder einer seiner
  * Vorgänger? Gefragt wird die EIGENE Kette, nicht der Speicher der bekannten
- * Ablösungen: dort kann ein Gegen-Wechsel des entfernten Geräts stehen, der den
- * Anker mehrdeutig macht, und die eigene Gruppe bliebe trotzdem die eigene.
+ * Ablösungen.
  */
 export async function isOwnAnchor(anchor: string, as?: string | null): Promise<boolean> {
-  if (!anchor) return false;
-  // 3301 (H5c): `as` = the own device id asking (a profile's own account key).
-  if (anchor === await accountKeyAnchor(getAccountPublicKeyJwk(as))) return true;
-  for (const r of getAccountKeyLineage(as)) {
-    if (anchor === await accountKeyAnchor(r.prev)) return true;
-  }
-  return false;
+  return houseRolesAsync("isOwnAnchor", { anchor: T(anchor), as: T(as) }, RULES);
 }
 
 /**
  * 1843: Darf dieser Konto-Schlüssel für den Anker einer gebundenen Gruppe
  * stehen? Nur derselbe (und nicht abgelöst) oder sein EINZIGER Nachfolger.
- * Ein anderer Schlüssel zählt hier nie — anders als bei der Kontakt-Bindung gibt
- * es keinen Bestand, der ohne Nachfolge-Aussage gewechselt hätte: der Anker IST
- * der Fingerabdruck. Hat der Anker zwei Nachfolger (Gegen-Wechsel eines
- * entfernten Geräts), zählt keiner.
+ * Hat der Anker zwei Nachfolger (Gegen-Wechsel eines entfernten Geräts), zählt
+ * keiner.
  */
 export async function founderKeyFitsAnchor(
   anchor: string,
   accountKeyJwk: JsonWebKey | null | undefined,
   lineage?: readonly unknown[] | null,
 ): Promise<boolean> {
-  if (!anchor || !accountKeyJwk) return false;
-  const verdict = await judgeAccountKeyAgainstPin(anchor, accountKeyJwk, lineage);
-  return verdict === "same" || verdict === "successor";
+  return houseRolesAsync("founderKeyFitsAnchor", { anchor: T(anchor), accountKeyJwk: T(accountKeyJwk), lineage: T(lineage) }, RULES);
 }
 
 // ── Fingerabdruck der Mitglieder-Liste ───────────────────────────────────────
@@ -299,40 +259,27 @@ export async function founderKeyFitsAnchor(
 /**
  * Kanonische Form der Liste für den Fingerabdruck: nach Kennung sortiert,
  * je Eintrag Kennung + Rolle + Anzeigename. JSON statt Trennzeichen, damit kein
- * Name eine Feld-Grenze verschieben kann.
- *
- * Das Bild ist bewusst NICHT gedeckt: ein Avatar ist kosmetisch und würde den
- * Fingerabdruck bei jedem Bild-Nachzug brechen.
+ * Name eine Feld-Grenze verschieben kann. Das Bild ist bewusst NICHT gedeckt.
  */
 export function membersDigestInput(members: ReadonlyArray<WireMember> | undefined): string {
-  const rows = (members ?? [])
-    .filter((m) => m && typeof m.deviceId === "string" && !!m.deviceId)
-    .map((m) => [m.deviceId, typeof m.role === "string" ? m.role : "member", m.displayName ?? ""])
-    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  return JSON.stringify(rows);
+  return houseRoles("membersDigestInput", { members: T(members) });
 }
 
 /** SHA-256 der kanonischen Liste, hex. */
 export async function membersDigest(members: ReadonlyArray<WireMember> | undefined): Promise<string> {
-  const bytes = new TextEncoder().encode(membersDigestInput(members));
-  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+  return houseRoles("membersDigest", { members: T(members) });
 }
 
 // ── Signier-String ───────────────────────────────────────────────────────────
 
 /**
  * Kanonischer Signier-String. Eigenes Präfix (`group-founder`) — verschieden von
- * allen anderen Nachweisen auf dem Konto-Schlüssel (`space-fsk`, `space-role-*`,
- * `space-al-id`, `space-death`), damit keine echte Unterschrift aus einem anderen
- * Verfahren hier als Gründer-Nachweis umgedeutet werden kann
- * (Cross-Protocol-Schutz). Alle Felder haben ein festes Format (Kennungen, Hex,
- * Zahl) — es gibt keine verschiebbare Feld-Grenze.
+ * allen anderen Nachweisen auf dem Konto-Schlüssel (Cross-Protocol-Schutz).
  */
 export function groupFounderCanonical(
   p: Pick<GroupFounderProof, "group_id" | "founder_member_id" | "members_digest" | "issued_at">,
 ): string {
-  return `group-founder|v1|${p.group_id}|${p.founder_member_id}|${p.issued_at}|${p.members_digest}`;
+  return houseRoles("groupFounderCanonical", { p: T(p) });
 }
 
 // ── Ausstellen ───────────────────────────────────────────────────────────────
@@ -348,127 +295,37 @@ export async function buildGroupFounderProof(args: {
   members: ReadonlyArray<WireMember>;
   issuedAt?: number;
 }): Promise<GroupFounderProof | null> {
-  const anchor = founderAnchorOf(args.groupId);
-  if (!anchor || !args.founderMemberId) return null;
-  // 3301 (H5c): signed as the group's own identity (a profile's group by its key).
-  const as = kreisDeviceId(args.groupId);
-  if (!as) return null;
-  const publicKeyJwk = getAccountPublicKeyJwk(as);
-  if (!publicKeyJwk) return null;
-  if (!(await isOwnAnchor(anchor, as))) return null;
-  const core = {
-    group_id: args.groupId,
-    founder_member_id: args.founderMemberId,
-    members_digest: await membersDigest(args.members),
-    issued_at: args.issuedAt ?? Date.now(),
-  };
-  const signature = await signWithAccountKey(groupFounderCanonical(core), as);
-  if (!signature) return null;
-  const lineage = getAccountKeyLineage(as);
-  return {
-    v: 1,
-    ...core,
-    founder_account_key_jwk: publicKeyJwk,
-    account_signature: signature,
-    ...(lineage.length ? { founder_account_key_lineage: lineage } : {}),
-  };
+  return houseRolesAsync("buildGroupFounderProof", { args: T(args) }, RULES);
 }
 
 // ── Prüfen ───────────────────────────────────────────────────────────────────
 
-function looksLikeProof(raw: unknown): raw is GroupFounderProof {
-  const p = raw as GroupFounderProof | null;
-  return !!p
-    && p.v === 1
-    && typeof p.group_id === "string"
-    && typeof p.founder_member_id === "string" && !!p.founder_member_id
-    && typeof p.members_digest === "string"
-    && typeof p.issued_at === "number" && Number.isFinite(p.issued_at)
-    && !!p.founder_account_key_jwk && typeof p.founder_account_key_jwk === "object"
-    && typeof p.account_signature === "string" && !!p.account_signature;
-}
-
 /**
  * Nachweis gegen den Anker der Kennung prüfen. Liefert den Nachweis zurück,
  * wenn ALLE Glieder aufgehen, sonst null (fail-closed, kein Rückfall):
- *   1. die Kennung ist gebunden und trägt einen wohlgeformten Anker,
- *   2. der Nachweis spricht über GENAU diese Kennung,
- *   3. der mitgeschickte Konto-Schlüssel hasht auf den Anker,
- *   4. seine Unterschrift deckt den kanonischen Satz,
- *   5. der Stempel liegt nicht in der Zukunft.
+ * gebundene Kennung mit wohlgeformtem Anker, der Nachweis über GENAU diese
+ * Kennung, der Schlüssel darf für den Anker stehen (1843), die Unterschrift
+ * deckt den Satz, der Stempel liegt nicht in der Zukunft.
  */
 export async function verifyGroupFounderProof(
   raw: unknown,
   groupId: string,
 ): Promise<GroupFounderProof | null> {
-  const anchor = founderAnchorOf(groupId);
-  if (!anchor) return null;
-  if (!looksLikeProof(raw)) return null;
-  const proof = raw;
-  if (proof.group_id !== groupId) return null;
-  if (proof.issued_at > Date.now() + FUTURE_TOLERANCE_MS) return null;
-  // 1843: fragen, ob der Schlüssel für den Anker stehen darf (derselbe und nicht
-  // abgelöst, oder sein einziger Nachfolger) — mit der mitgereisten Kette als
-  // Beleg. Vorher reichte „hasht auf den Anker", und das bestand auch, wer den
-  // alten Gründer-Schlüssel behalten hat.
-  if (!(await founderKeyFitsAnchor(anchor, proof.founder_account_key_jwk, proof.founder_account_key_lineage))) return null;
-  const ok = await verifyData(
-    proof.founder_account_key_jwk,
-    proof.account_signature,
-    groupFounderCanonical(proof),
-  );
-  if (!ok) return null;
-  // 1843s: Abgelegt wird die Kette erst NACH der Unterschrift — und unter dem
-  // Schlüssel, der sie geleistet hat. Fluten kann darunter nur, wer ihn hält.
-  await absorbAccountKeySuccessions(
-    proof.founder_account_key_lineage,
-    `founder-key:${await accountKeyAnchor(proof.founder_account_key_jwk)}`,
-  );
-  return proof;
+  const out = await houseRolesAsync<GroupFounderProof | null>("verifyGroupFounderProof", { raw: T(raw), groupId: T(groupId) }, RULES);
+  return out ? ownRecord(out, [raw]) : null;
 }
 
 /**
- * 2038 — GEHT AN DIESEM NACHWEIS NUR DIE UHR NICHT AUF?
- *
- * `verifyGroupFounderProof` sagt nur ja oder nein; für den Empfänger, der dem
- * Menschen einen GRUND hinstellen soll, ist das zu wenig. Diese Frage ist die
- * einzige, die er dabei stellen darf: **jedes andere Glied hält, und allein der
- * Stempel liegt jenseits der Toleranz in seiner Zukunft.**
- *
- * WARUM SO ENG. Aus dem Uhren-Fall wird ein Satz auf einem fremden Schirm
- * („auf einem der beiden Geräte stimmt die Uhrzeit nicht"). Sagte diese Frage
- * schon ja, wenn bloß der Stempel voraus liegt, käme derselbe Satz auch über
- * einen Nachweis heraus, dessen Unterschrift gar nicht deckt — eine Aussage
- * über eine Uhr, die niemand gemessen hat (**A17**). Die Unterschrift wird
- * darum hier NOCH EINMAL geprüft, obwohl `verifyGroupFounderProof` gerade
- * abgelehnt hat: dort steht der Stempel-Riegel VOR der Unterschrift und steigt
- * aus, ehe sie geprüft ist.
- *
- * Sie beantwortet NICHT, WESSEN Uhr falsch geht — das kann sie nicht und darf
- * sie nicht (**P9**): der Versatz ist symmetrisch, und auf das andere Gerät zu
- * zeigen wäre geraten.
- *
- * Absichtlich OHNE `absorbAccountKeySuccessions`: hier wird nichts gelernt,
- * nur gefragt. Was ein abgelehntes Paket mitbringt, legt dieses Gerät nicht ab.
+ * 2038 — GEHT AN DIESEM NACHWEIS NUR DIE UHR NICHT AUF? Jedes andere Glied
+ * hält, und allein der Stempel liegt jenseits der Toleranz in seiner Zukunft.
+ * Absichtlich OHNE das Ablegen der Kette: hier wird nichts gelernt, nur gefragt.
  */
 export async function founderProofOnlyStampAhead(
   raw: unknown,
   groupId: string,
   now: number = Date.now(),
 ): Promise<boolean> {
-  const anchor = founderAnchorOf(groupId);
-  if (!anchor) return false;
-  if (!looksLikeProof(raw)) return false;
-  const proof = raw;
-  if (proof.group_id !== groupId) return false;
-  // Nicht die Uhr → nicht diese Antwort. Fail-closed in die stille Richtung.
-  if (!(proof.issued_at > now + FUTURE_TOLERANCE_MS)) return false;
-  if (!(await founderKeyFitsAnchor(anchor, proof.founder_account_key_jwk, proof.founder_account_key_lineage))) return false;
-  return verifyData(
-    proof.founder_account_key_jwk,
-    proof.account_signature,
-    groupFounderCanonical(proof),
-  );
+  return houseRolesAsync("founderProofOnlyStampAhead", { raw: T(raw), groupId: T(groupId), now: T(now) }, RULES);
 }
 
 // ── Der eine Urteilsspruch für jeden Spiegel-Schreiber ────────────────────────
@@ -496,33 +353,11 @@ export type GroupFounderVerdict =
 
 /**
  * DIE Frage, die jeder Weg stellt, auf dem ein Gruppen-Spiegel entsteht oder
- * sich ändert (Einladung, erste Gruppen-Nachricht, erste Gruppen-Datei). Eine
- * Stelle für alle — ein neuer Weg, der sie nicht stellt, fiele beim Lesen auf.
- *
- * `localProofAt` ist der Stempel des zuletzt hier angenommenen, BEGLAUBIGTEN
- * Nachweises (0, wenn noch keiner). Er hält den Rückspul-Angriff auf: ein
- * alter, echter Nachweis heilt nichts mehr.
- *
- * WARUM `>` UND NICHT `>=` — das ist ausprobiert und wieder zurückgebaut.
- * Mit `>` heilt ein bei mir zurückgespulter Spiegel erst, wenn die Gründerin
- * das nächste Mal ihre Mitglieder ändert; das steht als getragene Grenze in
- * Card 11.35. Der Versuch, das mit `>=` aufzulösen, hat ein größeres Loch
- * aufgemacht (Befunde des Testers 1380ab/1380ac): `>=` ist nur sicher, wenn
- * JEDE Spiegel-Änderung der Gründerin den Stempel hebt — und eine Gründerin an
- * einem Gerät ohne Konto-Schlüssel (frisch verknüpft) oder auf einer Fassung
- * von vor 1380 kann gar nicht unterschreiben. Sie ändert den Spiegel, ohne eine
- * Aussage zu erzeugen, hinter der ein Stempel herwandern könnte. Danach genügte
- * es, den aktuellen echten Nachweis samt seiner Liste einzuspielen, um ihre
- * Änderung rückgängig zu machen — eine von ihr Entfernte holte sich damit
- * SELBST zurück.
- *
- * Die Wurzel liegt tiefer und hat ein eigenes Deckblatt (1444): der Stempel
- * wird gelesen als „Stand der Mitgliederliste", ist aber nur „Stand der zuletzt
- * gesehenen Unterschrift". Solange der Mitglieder-Spiegel keinen eigenen Stand
- * hat, laufen die beiden auseinander, und jeder Riegel auf dieser Gleichsetzung
- * heilt einmal zu viel oder blockt einmal zu viel. Bis dahin gilt hier die
- * strengere Fassung: lieber später heilen als eine Entfernte zurücklassen
- * (**P16**).
+ * sich ändert (Einladung, erste Gruppen-Nachricht, erste Gruppen-Datei).
+ * `localProofAt` hält den Rückspul-Angriff auf: ein alter, echter Nachweis
+ * heilt nichts mehr (`>`, nicht `>=` — Card 11.35, 1444). Nach einer Übergabe
+ * (2950n) ist das Ende der geprüften Kette der Eigentümer, und keine Liste
+ * heilt mehr.
  */
 export async function evaluateGroupFounderBinding(args: {
   groupId: string;
@@ -532,52 +367,17 @@ export async function evaluateGroupFounderBinding(args: {
   /** 2950x: the handover chain stored here (see `verifyOwnerHandoverChain` `known`). */
   knownHandover?: ReadonlyArray<GroupOwnerHandover> | null;
 }): Promise<GroupFounderVerdict> {
-  if (!isBoundGroupId(args.groupId)) return { kind: "unbound" };
-  const checked = await verifyGroupFounderProof(args.proof, args.groupId);
-  if (!checked) return { kind: "reject" };
-  // 2950n: the SECOND accepted source of the owner — a handover chain that
-  // starts at this anchor (founder) and is signed link by link. With it the
-  // founder is no longer the owner: whoever the chain ends at is. A rider that
-  // does not check out is dropped here, so it is never stored or passed on.
-  const { owner_handover: rider, ...bare } = checked;
-  const chain = rider === undefined ? null : await verifyOwnerHandoverChain(rider, {
-    groupId: args.groupId, anchor: founderAnchorOf(args.groupId), root: checked.founder_member_id,
-    known: args.knownHandover,
-  });
-  const proof: GroupFounderProof = chain ? { ...bare, owner_handover: chain } : bare;
-  const attested = await membersDigest(args.members) === proof.members_digest;
-  return {
-    kind: "accept",
-    ownerMemberId: handoverTip(chain) ?? proof.founder_member_id,
-    attested,
-    // 2950n: after a handover the founder's list heals nothing any more — she
-    // left; a fresh proof from her would otherwise rewrite the members of a
-    // group that is no longer hers. The price: no list heals after a handover
-    // (only a founder can attest one), stated on card 11.41.
-    heals: !chain && attested && proof.issued_at > (args.localProofAt ?? 0),
-    proof,
-  };
+  return houseRolesAsync("evaluateGroupFounderBinding", { args: T(args) }, RULES);
 }
 
 /**
- * Die Rolle, mit der ein Mitglied in den Spiegel geschrieben wird.
- *
- * Bei einer gebundenen Gruppe kommt sie AUSSCHLIESSLICH aus dem Nachweis: genau
- * die beglaubigte Gründer-Kennung wird `owner`, alle anderen `member`. Die
- * Rolle am Draht ist damit dort vollständig entwertet. (2950n: nach einer
- * Übergabe ist `ownerMemberId` das Ende der geprüften Nachfolge-Kette.)
- *
- * Bei der alten Sorte bleibt es beim bisherigen Verhalten (Rolle aus der
- * Bootstrap-Liste) — sonst hätte eine Bestandsgruppe nach dem ersten Bootstrap
- * keinen Eigentümer mehr und ihre Gründerin könnte niemanden mehr aufnehmen
- * oder die Gruppe umbenennen.
+ * Die Rolle, mit der ein Mitglied in den Spiegel geschrieben wird. Bei einer
+ * gebundenen Gruppe kommt sie AUSSCHLIESSLICH aus dem Nachweis; bei der alten
+ * Sorte bleibt es bei der Rolle aus der Bootstrap-Liste.
  */
 export function mirrorRoleFor(
   verdict: GroupFounderVerdict,
   member: WireMember,
 ): "owner" | "member" {
-  if (verdict.kind === "accept") {
-    return member.deviceId === verdict.ownerMemberId ? "owner" : "member";
-  }
-  return member.role === "owner" ? "owner" : "member";
+  return houseRoles("mirrorRoleFor", { verdict: T(verdict), member: T(member) });
 }

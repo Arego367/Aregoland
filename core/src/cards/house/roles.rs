@@ -158,6 +158,8 @@ fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
         let mut r = Run { ask: &mut ask, at, write, cx };
         if super::room_rights::OPS.contains(&op) {
             super::room_rights::run(&mut r, op, m)
+        } else if super::founder_binding::OPS.contains(&op) || super::founder_binding::OPS_NEW.contains(&op) {
+            super::founder_binding::run(&mut r, op, m)
         } else if super::member_devices::OPS.contains(&op) {
             super::member_devices::run(&mut r, op, m)
         } else if super::member_records::OPS.contains(&op) {

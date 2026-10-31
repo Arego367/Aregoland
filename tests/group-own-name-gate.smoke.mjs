@@ -266,9 +266,10 @@ console.log("── 10) the sends inside components/hooks are wired to the gate 
 
   const o = src("hooks/use-calendar-sync-outbox.ts");
   ok("outbox task invite sends the gated packet [core]",
-    o.includes("const gated = taskInviteWithOwnNameGated(detail.msg, detail.recipientDeviceIds);") && /ack \? \{ \.\.\.gated, _ob: ack \} : gated;\n      await deliver\("task",/.test(o));
+    // 4115t: one gated packet per group (invitees, viewers), each to its own recipients.
+    o.includes("const gated = taskInviteWithOwnNameGated(group.msg, group.recipientDeviceIds);") && /ack \? \{ \.\.\.gated, _ob: ack \} : gated;\n\s+await deliver\("task",/.test(o));
   ok("outbox list invite sends the gated packet [core]",
-    o.includes("const gated = taskListInviteWithOwnNameGated(detail.msg, detail.recipientDeviceIds);"));
+    o.includes("const gated = taskListInviteWithOwnNameGated(group.msg, group.recipientDeviceIds);"));
   ok("outbox status / decline / approval report / list item status: name per recipient [core]",
     (o.match(/withOwnNameField\(detail\.msg, 'name', \[peerId\], myDeviceId\)/g) ?? []).length === 4);
   ok("outbox RSVP and counter-proposal: name per recipient [core]",
