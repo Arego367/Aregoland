@@ -1,0 +1,12 @@
+--- a/core/src/cards/house/server/founding.rs
++++ b/core/src/cards/house/server/founding.rs
+@@ -114,7 +114,8 @@
+     h.set("createdAt", now.clone());
+     h.set("visibility", s("private"));
+     // 1258d: every new house is FSK 18; lowering goes only through the request (6.49).
+-    h.set("fsk", Jv::Num(18.0));
++    // mutant 4009z: a new house at FSK 16
++    h.set("fsk", Jv::Num(16.0));
+     for k in ["paidUntil", "autoRenew", "payStatus"] {
+         if let Some(v) = pay.get(k) {
+             h.set(k, v.clone());

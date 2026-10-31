@@ -29,6 +29,10 @@
 //!   ask for the founder's state and its open-house gate, the reader lists of
 //!   the restricted channels, and the three answers to „Wer sieht den
 //!   Termin?".
+//! * `founding` — a house founded and closed (part 2d-4, 4009z): the new
+//!   house with its founder as the only member, and the founder's close for
+//!   everyone in its order (sign, death book, store check, closing row,
+//!   broadcast, held purge with the directory fallback, local purge).
 //!
 //! Every op is called by the web function's name, its arguments JSON text
 //! (absent = `undefined`), its answer JSON text. The core builds each request
@@ -57,6 +61,7 @@
 pub mod admission;
 pub mod bans;
 pub mod directory;
+pub mod founding;
 pub mod fsk;
 pub mod invite_actions;
 pub mod invites;
@@ -289,6 +294,7 @@ fn run(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             _ if invite_actions::OPS.contains(&op) => invite_actions::run(&mut r, op, m),
             _ if pending::OPS.contains(&op) => pending::run(&mut r, op, m),
             _ if traffic::OPS.contains(&op) => traffic::run(&mut r, op, m),
+            _ if founding::OPS.contains(&op) => founding::run(&mut r, op, m),
             _ => return Err(super::unknown("server", op)),
         }
     };

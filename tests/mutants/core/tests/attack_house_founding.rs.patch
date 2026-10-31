@@ -1,0 +1,12 @@
+--- a/core/src/cards/house/server/founding.rs
++++ b/core/src/cards/house/server/founding.rs
+@@ -153,7 +153,8 @@
+     // 3305: the founder is the person — the founder's other device closes too.
+     let founder_member = members.iter().find(|x| x.get("deviceId").is_some_and(|d| d.strict_eq(&founder_id))).cloned();
+     let on_founder_device = founder_id.strict_eq(&me);
+-    if !on_founder_device && !founder_member.as_ref().is_some_and(|f| has_device(f, &me)) {
++    // mutant 4009z: any member's device closes the house
++    if !on_founder_device && !members.iter().any(|f| has_device(f, &me)) {
+         return ret(Some(s("not-founder")));
+     }
+     // 1. Sign. Without a proof nothing is deleted.

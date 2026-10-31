@@ -20,19 +20,18 @@ import { isFounderDevice } from "@/app/lib/founder-acting";
 import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { decryptStringWithCode, encryptStringWithCode } from "@/app/lib/short-code-crypto";
 import type { SpaceBanNotice } from "@/app/lib/space-bans";
-import { createSpaceDeath, isSpaceDead, recordSpaceDeath, rememberClosedSpace, setPurgePending } from "@/app/lib/space-death";
+import { createSpaceDeath, isSpaceDead, recordSpaceDeath, rememberClosedSpace, setPurgePending, type SpaceDeath } from "@/app/lib/space-death";
 import { broadcastSpaceDeath, flushSpacePurges } from "@/app/lib/space-death-sync";
 import { createSpaceId } from "@/app/lib/space-id";
 import { purgeSpaceData } from "@/app/lib/space-purge";
 import { wakeSpaceMembers } from "@/app/lib/space-wake";
-import { DEFAULT_FOUNDER_GONE_ACTION } from "@/app/lib/space-founder-gone";
 import {
   learnFounderKeyFromInvite, sendJoinRequest, serverRules, unregisterPublicSpace, type JoinRequestResult, type PendingJoinRequest, type SpaceFeatures,
 } from "@/app/lib/spaces-api";
 import { houseServer, houseServerSync, houseText } from "@/app/lib/core/house-core";
 import { apiUrl } from "@/app/lib/server-base";
 import {
-  createGlobalChannel, loadSpaces, memberHasDevice,
+  loadSpaces,
   type JoinIdentityRequirement, type Space, type SpaceRole, type SpaceTemplate,
 } from "@/app/lib/spaces-domain";
 
@@ -63,51 +62,17 @@ export async function newHouseRecord(o: {
   tags: string[];
   features: SpaceFeatures;
 }): Promise<Space> {
-  // Die Kennung trägt ihren Gründer in sich (`space-id.ts`). Vorher stand hier
-  // `space-${Date.now().toString(36)}` — ein blanker Zeitstempel, im Voraus
-  // ausrechenbar, und damit war jede noch unbenutzte Kennung im Voraus
-  // besetzbar (1267: 20 in 64 ms, keine abgelehnt).
-  const spaceId = await createSpaceId(o.founderId);
-  // 1168 Sub c: 7-Tage-Trial bei Erstellung. Server kriegt den Init-Aufruf
-  // (Anker) — bei Offline fällt der Client auf den lokal initialen Trial-Stand
-  // zurück, der spätere Sync setzt das Server-Original drüber.
-  const initialPay = makeInitialSpacePayState();
-  const now = new Date().toISOString();
-  return {
-    id: spaceId,
-    name: o.name.trim(),
-    description: o.description.trim(),
-    template: o.template,
-    color: o.color,
-    founderId: o.founderId,
-    members: [{
-      deviceId: o.founderId,
-      displayName: ownShareableNameAs(o.founderId), // 3301: the founding identity's name
-      role: "founder",
-      joinedAt: now,
-    }],
-    posts: [],
-    channels: [createGlobalChannel(spaceId)],
-    rooms: [],
-    customRoles: [],
-    tags: o.tags,
-    createdAt: now,
-    visibility: "private",
-    // 1258d: jeder neue Raum entsteht als FSK 18 (Festwert). Senkung läuft
-    // ausschließlich über den Antrags-/Reviewer-Pfad in den Settings (6.49).
-    fsk: 18,
-    paidUntil: initialPay.paidUntil,
-    autoRenew: initialPay.autoRenew,
-    payStatus: initialPay.payStatus,
-    // Aufgabe 1170b: features vom Vorlagen-Default oder vom Gründer angepasst.
-    features: o.features,
-    // Frischer Heartbeat-Stempel (er trägt den Roster).
-    founderLastSeen: now,
-    // Ein neues Haus bleibt stehen, wenn der Gründer wegfällt — es kann dann
-    // über einen Antrag bei uns einen neuen Gründer bekommen. Umstellbar in
-    // den Haus-Einstellungen.
-    founderGoneAction: DEFAULT_FOUNDER_GONE_ACTION,
-  };
+  // 4009z: the record is the core's (`core/src/cards/house/server/founding.rs`):
+  // the id carries its founder (`space-id.ts`, 1267 — the web draws the
+  // randomness), the 7-day trial (1168 Sub c, the server's anchor follows),
+  // FSK 18 (1258d), the global channel (1171a), the founder's own shared name
+  // (3301), a fresh heartbeat stamp, the house that stays when its founder is
+  // gone (`DEFAULT_FOUNDER_GONE_ACTION`).
+  return houseServer<Space>("newHouseRecord", { at: houseText(Date.now()), o: houseText(o) }, {
+    createSpaceId: (founderId: string) => createSpaceId(founderId),
+    makeInitialSpacePayState: () => makeInitialSpacePayState(),
+    ownShareableNameAs: (founderId: string) => ownShareableNameAs(founderId),
+  });
 }
 
 /** `crypto.getRandomValues` of `n` bytes as hex — the core's codes are drawn from it (4009v). */
@@ -359,45 +324,53 @@ export type CloseHouseResult = "closed" | "not-founder" | "sign-failed" | "store
  * house's place in the list the founder sees (kept for the closing row).
  */
 export async function closeHouse(identity: UserIdentity, space: Space, listIndex = loadSpaces().findIndex(s => s.id === space.id)): Promise<CloseHouseResult> {
-  const id = space.id;
-  // 3305: der Gründer ist die PERSON — auf seinem weiteren Gerät schließt auch
-  // dieses Gerät, im Namen des Gründers.
-  const founderMember = space.members.find(m => m.deviceId === space.founderId);
-  const onFounderDevice = space.founderId === identity.deviceId;
-  if (!onFounderDevice && !(founderMember && memberHasDevice(founderMember, identity.deviceId))) return "not-founder";
-  const death = await createSpaceDeath({
-    spaceId: id,
-    allowTouch: true,
-    founderId: space.founderId,
-    founderDevices: founderMember?.memberDevices,
-  });
-  if (!death) return "sign-failed";
-  recordSpaceDeath(death);
-  // The death proof must be on this device before anything goes out: a full
-  // store would broadcast a close that this device itself does not hold.
-  if (!isSpaceDead(id)) return "store-failed";
-  // 2096 (card 0.1.90): the row stays in the founder's list, at its spot,
-  // until the close is over there. The clearing below takes the space
-  // record, so the name and the position are kept beside the proof.
-  rememberClosedSpace(id, space.name, listIndex);
-  void broadcastSpaceDeath({ death, members: space.members, myDeviceId: identity.deviceId });
-  // 1153: Der Server soll das geschlossene Haus wirklich abbauen — Anker-Zeile,
-  // AL-H-ID und alles übrige Haus-Gebundene. Der Abbau schließt den
-  // Verzeichnis-Eintrag mit ein; `unregisterPublicSpace` bleibt nur der
-  // Rückfall, falls der Aufruf nicht ankommt (kein Netz, älterer Server).
-  //
-  // 2096: The teardown is HELD until the server confirms it (`purgePending`
-  // in the death book, retried by the backoff tick in `App.tsx`). Sent once
-  // and forgotten, a close made offline left the space alive at the server.
+  // 4009z: who may close and the order are the core's
+  // (`core/src/cards/house/server/founding.rs`); each step is the file that
+  // keeps it. The death proof stays here byte for byte as it was signed.
+  let death: SpaceDeath | null = null;
   // 2945: nullable — without a key only the directory fallback is skipped.
-  const ownerAuth = tryOwnerAuth(identity);
-  setPurgePending(id);
-  void flushSpacePurges({ onlySpaceId: id, interactive: true }).then((outcomes) => {
-    if (outcomes.get(id) !== "done" && space.visibility === "public" && ownerAuth) {
-      unregisterPublicSpace(id, identity.deviceId, ownerAuth).catch(() => {});
-    }
-  }).catch(() => {});
-  // 1097 / Card 6.98: den lokalen Bestand wegräumen (`space-purge.ts`, S12).
-  void purgeSpaceData(id).catch(err => console.warn("[space-purge] Räumen fehlgeschlagen", err));
-  return "closed";
+  let ownerAuth: ReturnType<typeof tryOwnerAuth> = null;
+  // The flush and the local purge run beside the close; they start once the
+  // core has answered, in its order (the broadcast goes out at its step).
+  const beside: Array<() => void> = [];
+  const result = await houseServer<CloseHouseResult>("closeHouse", {
+    at: houseText(Date.now()),
+    deviceId: houseText(identity.deviceId),
+    listIndex: houseText(listIndex),
+    space: houseText({ id: space.id, name: space.name, founderId: space.founderId, visibility: space.visibility, members: space.members }),
+  }, {
+    createSpaceDeath: async (args: Parameters<typeof createSpaceDeath>[0]) => {
+      death = await createSpaceDeath(args);
+      return death ? true : null;
+    },
+    recordSpaceDeath: () => recordSpaceDeath(death!),
+    isSpaceDead: (id: string) => isSpaceDead(id),
+    rememberClosedSpace: (id: string, name: string, index: number) => { rememberClosedSpace(id, name, index); return null; },
+    broadcastSpaceDeath: (b: { members: Space["members"]; myDeviceId: string }) => {
+      void broadcastSpaceDeath({ death: death!, members: b.members, myDeviceId: b.myDeviceId });
+      return null;
+    },
+    canSign: () => (ownerAuth = tryOwnerAuth(identity)) !== null,
+    setPurgePending: (id: string) => { setPurgePending(id); return null; },
+    // 2096: held until the server confirms it, retried by the backoff tick;
+    // the directory entry is the fallback (no network, an older server).
+    flushSpacePurges: (opts: { onlySpaceId: string; interactive: boolean }, fallback: boolean) => {
+      const auth = ownerAuth;
+      beside.push(() => {
+        void flushSpacePurges(opts).then((outcomes) => {
+          if (fallback && auth && outcomes.get(opts.onlySpaceId) !== "done") {
+            unregisterPublicSpace(opts.onlySpaceId, identity.deviceId, auth).catch(() => {});
+          }
+        }).catch(() => {});
+      });
+      return null;
+    },
+    // 1097 / Card 6.98: den lokalen Bestand wegräumen (`space-purge.ts`, S12).
+    purgeSpaceData: (id: string) => {
+      beside.push(() => { void purgeSpaceData(id).catch(err => console.warn("[space-purge] Räumen fehlgeschlagen", err)); });
+      return null;
+    },
+  });
+  for (const run of beside) run();
+  return result;
 }

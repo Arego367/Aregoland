@@ -76,7 +76,10 @@ const sp = readFileSync("src/app/components/SpacesScreen.tsx", "utf8");
 ok(/user_name = ownShareableNameAs\(identity\.deviceId\);/.test(sp) && !/user_name = ownShareableName\(\);/.test(sp), "3: the join sends the joining identity's name");
 // 3511b: the founding record is built in house-actions.ts, for the founder the screen names.
 const ha = readFileSync("src/app/lib/house-actions.ts", "utf8");
-ok(/displayName: ownShareableNameAs\(o\.founderId\), \/\/ 3301/.test(ha) && /newHouseRecord\(\{\s*founderId: identity\.deviceId,/.test(sp) && /furtherIdentityOfDevice\(identity\.deviceId\) \? ownShareableNameAs\(identity\.deviceId\)/.test(sp),
+// 4009z: the record is the core's (`founding.rs`): it asks the founder's own shared name of the web.
+const founding = readFileSync("core/src/cards/house/server/founding.rs", "utf8");
+ok(/ownShareableNameAs: \(founderId: string\) => ownShareableNameAs\(founderId\)/.test(ha)
+  && /ask\(r, "ownShareableNameAs", vec!\[founder\.clone\(\)\]\)/.test(founding) && /member\.set\("displayName", own/.test(founding) && /newHouseRecord\(\{\s*founderId: identity\.deviceId,/.test(sp) && /furtherIdentityOfDevice\(identity\.deviceId\) \? ownShareableNameAs\(identity\.deviceId\)/.test(sp),
   "3: founding a Haus and a house-call key name the identity that does it");
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

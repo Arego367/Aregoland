@@ -1,0 +1,12 @@
+--- a/src/app/lib/house-actions.ts
++++ b/src/app/lib/house-actions.ts
+@@ -335,7 +335,8 @@
+   const beside: Array<() => void> = [];
+   const result = await houseServer<CloseHouseResult>("closeHouse", {
+     at: houseText(Date.now()),
+-    deviceId: houseText(identity.deviceId),
++    // mutant 4009z: the founder's id handed in as my own
++    deviceId: houseText(space.founderId),
+     listIndex: houseText(listIndex),
+     space: houseText({ id: space.id, name: space.name, founderId: space.founderId, visibility: space.visibility, members: space.members }),
+   }, {
