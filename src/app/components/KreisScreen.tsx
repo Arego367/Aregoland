@@ -3928,7 +3928,8 @@ function GroupPinboardSection({ entries, myDeviceId, ownDeviceIds, canAdd, onAdd
               )}
               {e.photoId && <PinboardPhoto photoId={e.photoId} groupId={e.groupId} />}
               <div className="mt-1 flex items-center justify-between gap-2">
-                <span className="text-[11px] text-fg-muted truncate">{resolveMemberName(e.authorDeviceId, myDeviceId)}</span>
+                {/* 2828d: a non-contact author keeps the name the entry brought, not „Unbekannt“. */}
+                <span className="text-[11px] text-fg-muted truncate">{resolveGroupSenderName({ groupId: e.groupId, senderDeviceId: e.authorDeviceId, wireName: e.authorName, myDeviceId })}</span>
                 {(e.authorDeviceId === myDeviceId || !!ownDeviceIds?.has(e.authorDeviceId)) && onRemove && (
                   <button
                     type="button"
@@ -4094,6 +4095,10 @@ function BringListCard({ list, myDeviceId, ownDeviceIds, myName, onAnnounce, rea
   const isOwner = (list.createdBy === myDeviceId || !!ownDeviceIds?.has(list.createdBy)) && !readOnly;
   const claim = (itemId: string, on: boolean) =>
     onAnnounce(setBringClaim(list.id, itemId, on ? { deviceId: myDeviceId, name: myName } : null));
+  // 2828d: a claimer who is no contact keeps the name the claim brought.
+  const claimerName = (it: BringList["items"][number]) => resolveGroupSenderName({
+    groupId: list.groupId, senderDeviceId: it.claimedByDeviceId ?? "", wireName: it.claimedByName, myDeviceId,
+  });
   const addItem = () => {
     if (!newItem.trim()) return;
     onAnnounce(addBringItem(list.id, newItem));
@@ -4126,11 +4131,11 @@ function BringListCard({ list, myDeviceId, ownDeviceIds, myName, onAnnounce, rea
               <span className="flex-1 min-w-0 text-sm text-fg">
                 <span className="truncate">{it.label}</span>
                 {claimed && it.claimedByDeviceId && (
-                  <span className="text-xs text-fg-muted"> · {resolveMemberName(it.claimedByDeviceId, myDeviceId)}</span>
+                  <span className="text-xs text-fg-muted"> · {claimerName(it)}</span>
                 )}
               </span>
               {readOnly ? (
-                claimed && <Check size={16} className="shrink-0 text-accent" aria-label={t("kreis.bringClaimedAria", { name: it.claimedByDeviceId ? resolveMemberName(it.claimedByDeviceId, myDeviceId) : "" })} />
+                claimed && <Check size={16} className="shrink-0 text-accent" aria-label={t("kreis.bringClaimedAria", { name: it.claimedByDeviceId ? claimerName(it) : "" })} />
               ) : !claimed ? (
                 /* Echte Neben-Aktion an der Zeile → grauer Standard-Knopf
                    (0.1.7). Vorher Akzent-Schrift, die erst beim Überfahren eine
@@ -4147,7 +4152,7 @@ function BringListCard({ list, myDeviceId, ownDeviceIds, myName, onAnnounce, rea
                   {t("kreis.bringRelease")}
                 </button>
               ) : (
-                <Check size={16} className="shrink-0 text-accent" aria-label={t("kreis.bringClaimedAria", { name: it.claimedByDeviceId ? resolveMemberName(it.claimedByDeviceId, myDeviceId) : "" })} />
+                <Check size={16} className="shrink-0 text-accent" aria-label={t("kreis.bringClaimedAria", { name: it.claimedByDeviceId ? claimerName(it) : "" })} />
               )}
               {isOwner && (
                 <button
