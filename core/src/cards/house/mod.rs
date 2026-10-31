@@ -52,6 +52,7 @@ pub mod helper;
 pub mod ids;
 pub mod line;
 pub mod lists;
+pub mod member_continue;
 pub mod member_devices;
 pub mod member_records;
 pub mod rights;

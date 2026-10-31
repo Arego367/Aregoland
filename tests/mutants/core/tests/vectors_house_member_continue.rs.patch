@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/member_continue.rs
++++ b/core/src/cards/house/member_continue.rs
+@@ -48,7 +48,7 @@
+ 
+ /// `spaceContinueCanonical(spaceId, oldId, newId, at)`.
+ fn canonical(space: Option<&Jv>, old: Option<&Jv>, new: Option<&Jv>, at: Option<&Jv>) -> U16 {
+-    let mut out = u16s("space-member-continue|");
++    let mut out = u16s("space-member-continue:"); // mutant 4010t: another canonical prefix
+     for (i, v) in [space, old, new, at].into_iter().enumerate() {
+         if i > 0 {
+             out.push(u16::from(b'|'));

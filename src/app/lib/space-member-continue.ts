@@ -53,13 +53,42 @@ import { ownBundleOffer, learnPeerBundleOffer, isPeerBundleOffer, type PeerBundl
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import { listSpaceSoftBlocks } from '@/app/lib/soft-blocks';
 import { signData } from '@/app/auth/crypto';
-import { actsForFounder, isFounderDevice, isFounderSender } from "@/app/lib/founder-acting";
+import { actsForFounder, isFounderDevice } from "@/app/lib/founder-acting";
+import { houseRoles, houseRolesAct, houseRolesAsync, houseText as T, type HouseSyncRules } from '@/app/lib/core/house-core';
+
+// 4010t: the statement, its check, the re-key and the pending list run on the
+// core (`core/src/cards/house/member_continue.rs`, card 6 6.141 part 3i).
+// Asked of this side: card 2's chain check, an identity's account key
+// certificate (made on its first need), its public account key, the
+// signature, its name and AL-ID in a house and its Signal bundle offer. The
+// identities, the soft-block question, the house sync and the change event
+// stay here.
+const RULES: HouseSyncRules = {
+  fullChain: (sender: string, identity: JsonWebKey, account: JsonWebKey, cert: string, payload: string, sig: string) =>
+    verifyAccountKeyChain({ senderDeviceId: sender, identityPublicKeyJwk: identity, accountKeyJwk: account, accountKeyCert: cert, payload, accountSignature: sig }),
+  cert: async (allowTouch: boolean, deviceId: string) => getAccountKeyCertSig(deviceId) ?? await ensureAccountKeyCert({ allowTouch }, deviceId),
+  // The key and the name cross as JSON text: their members keep their order.
+  accountKey: (deviceId: string) => {
+    const jwk = getAccountPublicKeyJwk(deviceId);
+    return jwk ? JSON.stringify(jwk) : null;
+  },
+  sign: (canonical: string, deviceId: string) => signWithAccountKey(canonical, deviceId),
+  nameOf: (deviceId: string) => {
+    const alId = ownAlIdAs(deviceId) ?? undefined;
+    return JSON.stringify({ name: ownShareableNameAs(deviceId) ?? '', ...(alId ? { alId } : {}) });
+  },
+  bundle: (deviceId: string) => {
+    const identity = ownIdentityForDevice(deviceId) ?? (loadIdentity()?.deviceId === deviceId ? loadIdentity() : null);
+    const offer = identity ? ownBundleOffer(identity, loadLocalSignalBundle(deviceId)) : null;
+    return offer ? JSON.stringify(offer) : null;
+  },
+};
+
+/** The public half of an identity — all the core is handed of it. */
+const publicOf = (identity: UserIdentity) => ({ deviceId: identity.deviceId, ...(identity.publicKeyJwk ? { publicKeyJwk: identity.publicKeyJwk } : {}) });
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
-const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
-/** A pending statement is sent again for this long; after that it is dropped. */
-const MAX_STATEMENT_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_NAME_LENGTH = 200;
 
 export const SPACE_CONTINUE_CHANGED_EVENT = 'aregoland-space-continue-changed';
@@ -102,16 +131,16 @@ export interface SpaceMemberContinuedMessage {
 }
 
 export function isSpaceMemberContinueMessage(p: unknown): p is SpaceMemberContinueMessage {
-  return !!p && typeof p === 'object' && (p as { kind?: unknown }).kind === 'space-member-continue';
+  return houseRoles<boolean>('isSpaceMemberContinueMessage', { p: T(p) });
 }
 
 export function isSpaceMemberContinuedMessage(p: unknown): p is SpaceMemberContinuedMessage {
-  return !!p && typeof p === 'object' && (p as { kind?: unknown }).kind === 'space-member-continued';
+  return houseRoles<boolean>('isSpaceMemberContinuedMessage', { p: T(p) });
 }
 
 /** Own prefix — no signature of another statement of the same chain reads as this one. */
 export function spaceContinueCanonical(spaceId: string, oldId: string, newId: string, at: number): string {
-  return `space-member-continue|${spaceId}|${oldId}|${newId}|${at}`;
+  return houseRoles<string>('spaceContinueCanonical', { spaceId: T(spaceId), oldId: T(oldId), newId: T(newId), at: T(at) });
 }
 
 // ── Raw store access (the screen's helpers live in the component) ──────────
@@ -151,36 +180,7 @@ export interface ContinuePatch {
  * keeps the typed name. `null` when the old id is no member here.
  */
 export function continueMemberInSpace(space: Space, oldId: string, newId: string, patch: ContinuePatch): Space | null {
-  const row = (space.members ?? []).find((m) => m.deviceId === oldId);
-  if (!row || !newId || oldId === newId) return null;
-  // 3005x/3404: a stored `is_child` from before 3404 is not carried either.
-  const { roleGrant: _g, memberDevices: _d, signalBundle: _b, alId: _a, alIdAt: _aa, is_child: _c, ...kept } = row as typeof row & { is_child?: unknown };
-  void _g; void _d; void _b; void _a; void _aa; void _c;
-  const keepName = space.joinIdentityRequirement === 'fullName' || !row.displayName || !patch.displayName;
-  const nextRow: SpaceMember = {
-    ...kept,
-    deviceId: newId,
-    updatedAt: patch.at,
-    ...(keepName ? {} : { displayName: wireName(patch.displayName!), displayNameAt: patch.at }),
-    ...(patch.alId ? { alId: patch.alId, alIdAt: patch.at } : {}),
-  };
-  const swap = (id: string | undefined) => (id === oldId ? newId : id);
-  const swapList = (ids: string[] | undefined) => (ids ? Array.from(new Set(ids.map((id) => (id === oldId ? newId : id)))) : ids);
-  const swapChannels = <C extends { excludedMemberIds?: string[] }>(chs: C[] | undefined): C[] | undefined =>
-    chs?.map((ch) => (ch.excludedMemberIds?.includes(oldId) ? { ...ch, excludedMemberIds: swapList(ch.excludedMemberIds) } : ch));
-  return {
-    ...space,
-    members: (space.members ?? []).filter((m) => m.deviceId !== newId).map((m) => (m.deviceId === oldId ? nextRow : m)),
-    removedMembers: addRemovedMember(clearRemovedMember(space.removedMembers, newId), oldId, patch.at),
-    channels: swapChannels(space.channels) ?? space.channels,
-    rooms: (space.rooms ?? []).map((r) => ({
-      ...r,
-      memberIds: swapList(r.memberIds) ?? [],
-      ...(r.creatorId === oldId ? { creatorId: swap(r.creatorId) } : {}),
-      ...(r.moderatorId === oldId ? { moderatorId: swap(r.moderatorId) } : {}),
-      channels: swapChannels(r.channels) ?? r.channels,
-    })),
-  };
+  return houseRoles<Space | null>('continueMemberInSpace', { space: T(space), oldId: T(oldId), newId: T(newId), patch: T(patch) });
 }
 
 // ── Signing (member side) ───────────────────────────────────────────────────
@@ -190,23 +190,6 @@ function ownIdentityOf(identityId: string | null): UserIdentity | null {
   if (!identityId) return loadIdentity();
   const dev = readIdentityKeys(identityId)?.deviceId;
   return dev ? ownIdentityForDevice(dev) : null;
-}
-
-async function signSide(identity: UserIdentity, canonical: string, allowTouch: boolean): Promise<ContinueSide | null> {
-  if (!identity.publicKeyJwk) return null;
-  // First the cert: a profile's account key is made on its first need.
-  const cert = getAccountKeyCertSig(identity.deviceId) ?? await ensureAccountKeyCert({ allowTouch }, identity.deviceId);
-  const accountKeyJwk = getAccountPublicKeyJwk(identity.deviceId);
-  if (!cert || !accountKeyJwk) return null;
-  const sig = await signWithAccountKey(canonical, identity.deviceId);
-  if (!sig) return null;
-  return {
-    device_id: identity.deviceId,
-    identity_public_key_jwk: identity.publicKeyJwk,
-    account_key_jwk: accountKeyJwk,
-    account_key_cert: cert,
-    account_signature: sig,
-  };
 }
 
 /** The new identity's name and AL-ID as they would stand in the Haus. */
@@ -222,41 +205,13 @@ export async function buildContinueStatement(args: {
   allowTouch?: boolean;
   now?: number;
 }): Promise<SpaceMemberContinueMessage | null> {
-  const at = typeof args.now === 'number' ? args.now : Date.now();
-  const canonical = spaceContinueCanonical(args.spaceId, args.from.deviceId, args.to.deviceId, at);
-  const old = await signSide(args.from, canonical, args.allowTouch ?? true);
-  const next = old ? await signSide(args.to, canonical, args.allowTouch ?? true) : null;
-  if (!old || !next) return null;
-  const { name, alId } = nameAndAlIdOf(args.to);
-  const bundle = ownBundleOffer(args.to, loadLocalSignalBundle(args.to.deviceId));
-  return {
-    kind: 'space-member-continue', v: 1, space_id: args.spaceId, at, old, next,
-    next_name: name,
-    ...(alId ? { next_al_id: alId } : {}),
-    ...(bundle ? { next_bundle: bundle } : {}),
-  };
+  const { from, to, ...rest } = args;
+  return houseRolesAsync<SpaceMemberContinueMessage | null>('buildContinueStatement', { args: T({ ...rest, from: publicOf(from), to: publicOf(to) }) }, RULES);
 }
 
 /** Both halves hold: each id is its key's, each chain signs this very statement. */
 export async function verifyContinueStatement(msg: SpaceMemberContinueMessage, now = Date.now()): Promise<boolean> {
-  if (!msg || msg.v !== 1 || typeof msg.space_id !== 'string' || !msg.space_id) return false;
-  if (typeof msg.at !== 'number' || !Number.isFinite(msg.at)) return false;
-  if (msg.at > now + FUTURE_TOLERANCE_MS || msg.at < now - MAX_STATEMENT_AGE_MS) return false;
-  const oldId = msg.old?.device_id, newId = msg.next?.device_id;
-  if (typeof oldId !== 'string' || typeof newId !== 'string' || !oldId || !newId || oldId === newId) return false;
-  const canonical = spaceContinueCanonical(msg.space_id, oldId, newId, msg.at);
-  for (const side of [msg.old, msg.next]) {
-    const ok = await verifyAccountKeyChain({
-      senderDeviceId: side.device_id,
-      identityPublicKeyJwk: side.identity_public_key_jwk,
-      accountKeyJwk: side.account_key_jwk,
-      accountKeyCert: side.account_key_cert,
-      payload: canonical,
-      accountSignature: side.account_signature,
-    });
-    if (!ok) return false;
-  }
-  return true;
+  return houseRolesAsync<boolean>('verifyContinueStatement', { msg: T(msg), now: T(now) }, RULES);
 }
 
 // ── Pending (member side) ───────────────────────────────────────────────────
@@ -276,15 +231,17 @@ export interface PendingContinue {
 }
 
 function readPending(): PendingContinue[] {
-  try {
-    const raw = JSON.parse(readLocal(PENDING_KEY) ?? '[]');
-    return Array.isArray(raw) ? raw as PendingContinue[] : [];
-  } catch { return []; }
+  return houseRoles<PendingContinue[]>('listPendingContinuations', {});
+}
+
+/** The pending list changed (the core wrote it). */
+function pendingChanged(): void {
+  try { window.dispatchEvent(new CustomEvent(SPACE_CONTINUE_CHANGED_EVENT)); } catch { /* no window */ }
 }
 
 function writePending(list: PendingContinue[]): boolean {
   const ok = writeLocal(PENDING_KEY, JSON.stringify(list));
-  try { window.dispatchEvent(new CustomEvent(SPACE_CONTINUE_CHANGED_EVENT)); } catch { /* no window */ }
+  pendingChanged();
   return ok;
 }
 
@@ -295,12 +252,13 @@ export function listPendingContinuations(): PendingContinue[] {
 
 /** The pending (or refused) continuation of a Haus, if any. */
 export function pendingContinuationOf(spaceId: string): PendingContinue | null {
-  return readPending().find((p) => p.spaceId === spaceId) ?? null;
+  return houseRoles<PendingContinue | null>('pendingContinuationOf', { spaceId: T(spaceId) });
 }
 
 /** The screen read the refusal — it goes. */
 export function dismissContinuation(spaceId: string): void {
-  writePending(readPending().filter((p) => p.spaceId !== spaceId));
+  houseRolesAct<boolean>('dismissContinuation', { spaceId: T(spaceId) });
+  pendingChanged();
 }
 
 export type StartContinueResult = 'sent' | 'waiting' | 'blocked' | 'not-possible';
@@ -312,14 +270,11 @@ export type StartContinueResult = 'sent' | 'waiting' | 'blocked' | 'not-possible
  * again at the next opening of the Haus).
  */
 export async function startSpaceContinuation(spaceId: string, toIdentityId: string | null): Promise<StartContinueResult> {
-  const space = readRawSpaces().find((s) => s?.id === spaceId);
   const from = hausIdentity(spaceId);
   const to = ownIdentityOf(toIdentityId);
-  if (!space || !from || !to || from.deviceId === to.deviceId) return 'not-possible';
   // 3510ab: a founder device (any of them) moves as founder, not as member.
-  if (!space.founderId || isFounderSender(space, from.deviceId)) return 'not-possible';
-  if (!(space.members ?? []).some((m) => m.deviceId === from.deviceId)) return 'not-possible';
-  if (pendingContinuationOf(spaceId) && !pendingContinuationOf(spaceId)?.refused) return 'waiting';
+  const pre = houseRoles<'not-possible' | 'waiting' | 'go'>('continueStart', { spaceId: T(spaceId), from: T(from?.deviceId ?? null), to: T(to?.deviceId ?? null) });
+  if (pre !== 'go' || !from || !to) return pre === 'go' ? 'not-possible' : pre;
   // The old identity may ask for its own blocks (it is their subject).
   try {
     const { listSoftBlocks } = await import('@/app/lib/soft-blocks');
@@ -329,23 +284,18 @@ export async function startSpaceContinuation(spaceId: string, toIdentityId: stri
   } catch { /* the founder checks it anyway */ }
   const message = await buildContinueStatement({ spaceId, from, to });
   if (!message) return 'not-possible';
-  writePending([...readPending().filter((p) => p.spaceId !== spaceId), { spaceId, toIdentityId, message }]);
+  houseRolesAct<boolean>('keepPending', { spaceId: T(spaceId), toIdentityId: T(toIdentityId), message: T(message) });
+  pendingChanged();
   return (await sendPendingContinuation(spaceId)) ? 'sent' : 'waiting';
 }
 
 /** Send the pending statement of a Haus again (at every opening). `true` = taken by the server. */
 export async function sendPendingContinuation(spaceId: string): Promise<boolean> {
-  const pending = pendingContinuationOf(spaceId);
-  if (!pending || pending.refused) return false;
-  const space = readRawSpaces().find((s) => s?.id === spaceId);
-  if (!space?.founderId) return false;
-  if (pending.message.at < Date.now() - MAX_STATEMENT_AGE_MS) {
-    dismissContinuation(spaceId);
-    return false;
-  }
   // Sent from the OLD id: the binding has not moved yet, so the Haus identity is it.
-  if (hausIdentity(spaceId)?.deviceId !== pending.message.old.device_id) return false;
-  const res = await sendSpaceSync(space.founderId, pending.message, { noFanout: true });
+  const out = houseRolesAct<{ to?: string; message?: SpaceMemberContinueMessage; dropped?: boolean }>('pendingToSend', { spaceId: T(spaceId), me: T(hausIdentity(spaceId)?.deviceId ?? null) });
+  if (out.dropped) pendingChanged();
+  if (!out.to || !out.message) return false;
+  const res = await sendSpaceSync(out.to, out.message, { noFanout: true });
   return res.ok === true;
 }
 

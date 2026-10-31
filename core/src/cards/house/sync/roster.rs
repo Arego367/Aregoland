@@ -609,7 +609,7 @@ fn sanitize_removed(ask: &mut Ask, raw: Option<&Jv>, now: f64) -> Vec<Jv> {
 }
 
 /// `(removed ?? []).filter(t => t.deviceId !== deviceId)`.
-fn without_device(removed: Option<&Jv>, device: Option<&Jv>) -> R<Vec<Jv>> {
+pub(crate) fn without_device(removed: Option<&Jv>, device: Option<&Jv>) -> R<Vec<Jv>> {
     let list = match removed {
         None | Some(Jv::Null) => return Ok(Vec::new()),
         other => elements(other)?,
