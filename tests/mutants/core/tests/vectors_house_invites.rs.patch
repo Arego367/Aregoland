@@ -1,0 +1,12 @@
+--- a/core/src/cards/house/server/invites.rs
++++ b/core/src/cards/house/server/invites.rs
+@@ -100,7 +100,8 @@
+                 return ret(Some(js::s("ok")));
+             }
+             // 3359: below the level that makes codes is an answer, not a failure.
+-            if rp.status == 403.0 && js::opt(rp.json().as_ref(), "error").is_some_and(|e| e.is_str("fsk_zu_niedrig")) {
++            // mutant 4009r: below the level reads as a failure
++            if false && rp.status == 403.0 && js::opt(rp.json().as_ref(), "error").is_some_and(|e| e.is_str("fsk_zu_niedrig")) {
+                 return ret(Some(js::s("below-level")));
+             }
+             failed()

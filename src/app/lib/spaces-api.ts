@@ -493,7 +493,7 @@ export async function buildJoinSealed(data: {
  * nothing; the server still sees only ciphertext.
  */
 export function inviteSealedContent(spaceName: string, founderName: string, founderKey?: JsonWebKey | null): string {
-  return JSON.stringify({ spaceName, founderName, ...(founderKey ? { founderKey } : {}) });
+  return houseServerSync<string>('inviteSealedContent', { spaceName: houseText(spaceName), founderName: houseText(founderName), founderKey: houseText(founderKey ?? undefined) });
 }
 
 /**
@@ -503,10 +503,16 @@ export function inviteSealedContent(spaceName: string, founderName: string, foun
  * carry no key: nothing is learned and the join runs as before.
  */
 export async function learnFounderKeyFromInvite(founderId: unknown, founderKey: unknown): Promise<boolean> {
-  if (typeof founderId !== 'string' || !founderId) return false;
-  if (!founderKey || typeof founderKey !== 'object' || Array.isArray(founderKey)) return false;
   try {
-    return await learnIdentityKeyFromPresence(founderId, founderKey as JsonWebKey);
+    return await houseServer<boolean>('learnFounderKeyFromInvite', { at: houseText(Date.now()), founderId: houseText(founderId), founderKey: houseText(founderKey) }, {
+      learnKey: async (id: string, jwk: JsonWebKey) => {
+        try {
+          return await learnIdentityKeyFromPresence(id, jwk);
+        } catch {
+          return false;
+        }
+      },
+    });
   } catch {
     return false;
   }
@@ -673,32 +679,10 @@ export async function postInviteCode(data: {
   joinIdentity: import('./spaces-domain').JoinIdentityRequirement;
 }, auth: SpaceOwnerAuth, signed: { signature: string; timestamp: number }): Promise<{ ok: boolean; status: number; code?: string; error?: string }> {
   try {
-    const res = await fetch(`${BASE}/invite`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({
-        ...data,
-        // 366u: Klartext-Namen reisen leer mit — der Server sieht nur `sealed`.
-        spaceName: '',
-        founderName: '',
-        signature: signed.signature,
-        timestamp: signed.timestamp,
-        founder_public_key_jwk: auth.publicKeyJwk,
-      }),
-    });
-    if (!res.ok) {
-      // 1133i: Der Grund der Ablehnung muss beim Aufrufer ankommen. Bei
-      // `qr_only` (Haus unter FSK 16) ist die Antwort kein Fehler, sondern eine
-      // Anweisung: statt des Kurzcodes den Vor-Ort-QR ausstellen.
-      let error: string | undefined;
-      try {
-        const body = (await res.json()) as { error?: unknown };
-        if (typeof body?.error === 'string') error = body.error;
-      } catch { /* Antwort ohne JSON-Körper */ }
-      return { ok: false, status: res.status, error };
-    }
-    const json = await res.json();
-    return { ok: true, status: res.status, code: typeof json?.code === 'string' ? json.code : undefined };
+    // 4009r: the core builds the request with the loop's one signature and reads the answer.
+    return await houseServer<{ ok: boolean; status: number; code?: string; error?: string }>('postInviteCode', {
+      ...serverArgs(auth), data: houseText(data), signed: houseText(signed),
+    }, serverRules(auth));
   } catch {
     return { ok: false, status: 0 };
   }
@@ -712,9 +696,23 @@ export async function postInviteCode(data: {
  * is not the page's origin.
  */
 export async function fetchInviteByCode(code: string, token: string | null): Promise<{ status: number; json: unknown }> {
+  const rules = serverRules();
+  // Through `apiUrl`, as before in the house screen: in an app shell the server is not the page's origin.
+  rules.fetch = async (text: string) => {
+    const req = JSON.parse(text) as { method: string; path: string; headers: [string, string][] };
+    try {
+      const res = await fetch(apiUrl(req.path), req.headers.length ? { headers: Object.fromEntries(req.headers) } : undefined);
+      // A stand-in answer may carry only `json()` (the smokes' fetch).
+      const body = typeof res.text === 'function' ? await res.text() : JSON.stringify(await res.json());
+      return { status: res.status, text: body };
+    } catch {
+      return null;
+    }
+  };
   try {
-    const res = await fetch(apiUrl(`/invite/${encodeURIComponent(code)}`), token ? { headers: { 'x-session-token': token } } : undefined);
-    return { status: res.status, json: await res.json().catch(() => null) };
+    return await houseServer<{ status: number; json: unknown }>('fetchInviteByCode', {
+      at: houseText(Date.now()), code: houseText(code), token: houseText(token ?? undefined),
+    }, rules);
   } catch {
     return { status: 0, json: null };
   }
@@ -722,7 +720,7 @@ export async function fetchInviteByCode(code: string, token: string | null): Pro
 
 /** Kanonischer Signier-String für `postInviteCode` — Spiegelbild des Servers. */
 export function inviteCreateCanonical(spaceId: string, founderId: string, timestamp: number): string {
-  return `invite-create|${spaceId}|${founderId}|${timestamp}`;
+  return houseServerSync<string>('inviteCreateCanonical', { spaceId: houseText(spaceId), founderId: houseText(founderId), timestamp: houseText(timestamp) });
 }
 
 /**
@@ -734,15 +732,7 @@ export function inviteCreateCanonical(spaceId: string, founderId: string, timest
  */
 export async function revokeInviteCode(code: string, founderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
   try {
-    const timestamp = Date.now();
-    const canonical = `invite-delete|${code}|${founderId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/invite/${encodeURIComponent(code)}`, {
-      method: 'DELETE',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ founderId, signature, timestamp, founder_public_key_jwk: auth.publicKeyJwk }),
-    });
-    return res.ok;
+    return await houseServer<boolean>('revokeInviteCode', { ...serverArgs(auth), code: houseText(code), founderId: houseText(founderId) }, serverRules(auth));
   } catch {
     return false;
   }
@@ -762,20 +752,8 @@ export type InviteHeartbeatOutcome = 'ok' | 'below-level' | 'failed';
 
 export async function sendInviteHeartbeat(founderId: string, auth: SpaceOwnerAuth): Promise<InviteHeartbeatOutcome> {
   try {
-    const timestamp = Date.now();
-    const canonical = `invite-heartbeat|${founderId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/invite/heartbeat`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ founderId, signature, timestamp, founder_public_key_jwk: auth.publicKeyJwk }),
-    });
-    if (res.ok) return 'ok';
-    if (res.status === 403) {
-      const err = await res.json().catch(() => null) as { error?: unknown } | null;
-      if (err?.error === 'fsk_zu_niedrig') return 'below-level';
-    }
-    return 'failed';
+    // 3359: the core reads „below the level" from the server's own word.
+    return await houseServer<InviteHeartbeatOutcome>('sendInviteHeartbeat', { ...serverArgs(auth), founderId: houseText(founderId) }, serverRules(auth));
   } catch {
     return 'failed';
   }

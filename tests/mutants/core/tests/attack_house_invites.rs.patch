@@ -1,0 +1,16 @@
+--- a/core/src/cards/house/server/invites.rs
++++ b/core/src/cards/house/server/invites.rs
+@@ -140,11 +140,9 @@
+     // `{...data, spaceName: '', founderName: '', signature, timestamp, founder_public_key_jwk}` —
+     // 366u: the clear names travel empty, the server sees only `sealed`.
+     for (k, v) in data.as_ref().map(Jv::spread).unwrap_or_else(Jv::obj).iter() {
+-        if k != "spaceName" && k != "founderName" {
+-            call = call.field(k, super::wire(v));
+-        }
++        call = call.field(k, super::wire(v));
+     }
+-    call = call.field("spaceName", Value::String(String::new())).field("founderName", Value::String(String::new()));
++    // mutant 4009r: the clear names travel as the caller gave them
+     let at = match &stamp {
+         Some(Jv::Num(n)) => *n as i64,
+         _ => return offline(),

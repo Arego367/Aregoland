@@ -18,6 +18,9 @@
 //!   answers waiting at the house, the acknowledgement.
 //! * `pending` — this device's own join marks with their reconcile, and a
 //!   child's held answers.
+//! * `invites` — the invite codes (part 2d-2b, 4009r): what a code seals, the
+//!   inviter's key learned, the code registered, looked up and withdrawn, the
+//!   heartbeat of the own codes.
 //!
 //! Every op is called by the web function's name, its arguments JSON text
 //! (absent = `undefined`), its answer JSON text. The core builds each request
@@ -47,6 +50,7 @@ pub mod admission;
 pub mod bans;
 pub mod directory;
 pub mod fsk;
+pub mod invites;
 pub mod joins;
 pub mod pending;
 pub mod subscription;
@@ -270,6 +274,7 @@ fn run(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             _ if bans::OPS.contains(&op) => bans::run(&mut r, op, m),
             _ if admission::OPS.contains(&op) => admission::run(&mut r, op, m),
             _ if joins::OPS.contains(&op) => joins::run(&mut r, op, m),
+            _ if invites::OPS.contains(&op) => invites::run(&mut r, op, m),
             _ if pending::OPS.contains(&op) => pending::run(&mut r, op, m),
             _ => return Err(super::unknown("server", op)),
         }
