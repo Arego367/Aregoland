@@ -152,6 +152,8 @@ pub const SCENARIOS: &[Row] = &[
     row("family.group-audience", "family", &[], &["11.13"], &["chosen", "everyone", "resend", "name"], None),
     // 2837h: the group window's round on this device (11.2) — all its people in, mine aside; two rows and „more"; local only.
     row("family.group-round", "family", &[], &["11.2"], &["people", "mine", "rows"], None),
+    // 2828f: split costs (11.22) — the cent split, pair debts, the two-sided settlement, the name a non-contact brought; test group, dropped at the end.
+    row("family.cost-split", "family", &[], &["11.22"], &["split", "debts", "settle", "names", "gone"], None),
     row("calendar.invite", "calendar", &["partner"], &["5.6"], &["partner", "invite", "accepted", "cancel", "cancelSeen"], None),
     row("calendar.reminder", "calendar", &[], &["5.7"], &["plan", "stored", "cancel", "gone"], None),
     row("calendar.label-remove", "calendar", &[], &["5.4"], &["add", "remove", "gone", "duration"], None),

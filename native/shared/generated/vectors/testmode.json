@@ -26319,6 +26319,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.cost-split",
+            "st": "reihe"
+          },
+          {
             "id": "connection.wake-self",
             "needs": [
               "push"
@@ -26782,6 +26786,10 @@
           },
           {
             "id": "family.group-round",
+            "st": "reihe"
+          },
+          {
+            "id": "family.cost-split",
             "st": "reihe"
           },
           {
@@ -27292,6 +27300,10 @@
           },
           {
             "id": "family.group-round",
+            "st": "reihe"
+          },
+          {
+            "id": "family.cost-split",
             "st": "reihe"
           },
           {
@@ -27762,6 +27774,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.cost-split",
+            "st": "reihe"
+          },
+          {
             "due": 3601500,
             "id": "house.call",
             "st": "pause"
@@ -28214,6 +28230,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.cost-split",
+            "st": "reihe"
+          },
+          {
             "due": 3601500,
             "id": "house.call",
             "st": "pause"
@@ -28302,7 +28322,8 @@
           "family.timetable-subjects",
           "family.group-timetable",
           "family.group-audience",
-          "family.group-round"
+          "family.group-round",
+          "family.cost-split"
         ]
       },
       {
@@ -28389,7 +28410,8 @@
           "family.timetable-subjects",
           "family.group-timetable",
           "family.group-audience",
-          "family.group-round"
+          "family.group-round",
+          "family.cost-split"
         ]
       },
       {
@@ -28484,7 +28506,8 @@
           "family.child-setup",
           "family.group-timetable",
           "family.group-audience",
-          "family.group-round"
+          "family.group-round",
+          "family.cost-split"
         ]
       },
       {
@@ -28586,7 +28609,8 @@
           "family.child-setup",
           "family.group-timetable",
           "family.group-audience",
-          "family.group-round"
+          "family.group-round",
+          "family.cost-split"
         ]
       },
       {
@@ -28694,7 +28718,8 @@
           "family.child-setup",
           "family.group-timetable",
           "family.group-audience",
-          "family.group-round"
+          "family.group-round",
+          "family.cost-split"
         ]
       }
     ],
@@ -31202,6 +31227,21 @@
         "people",
         "mine",
         "rows"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.cost-split",
+      "needs": [],
+      "sections": [
+        "11.22"
+      ],
+      "steps": [
+        "split",
+        "debts",
+        "settle",
+        "names",
+        "gone"
       ]
     },
     {

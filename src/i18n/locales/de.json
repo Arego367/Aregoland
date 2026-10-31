@@ -9579,14 +9579,6 @@
             "reimport": "Erneutes Einlesen behält Farbe und Erinnerungen",
             "export": "Die Ausgabe verrät nichts Abgeschirmtes"
           }
-        },
-        "group-round": {
-          "title": "Gruppen-Fenster: was dort steht",
-          "steps": {
-            "people": "Ein Eintrag steht nur in der Gruppe, in der alle seine Menschen sind",
-            "mine": "Meine eigenen Geräte zählen nicht mit",
-            "rows": "Zwei Zeilen und „weitere“, ein nur für andere gestellter Termin bleibt sichtbar"
-          }
         }
       },
       "house": {
@@ -9741,6 +9733,24 @@
             "everyone": "Alle angehakt heißt: die ganze Gruppe",
             "resend": "Spätere Änderungen gehen nur an die Ausgewählten",
             "name": "Nur die Ausgewählten entscheiden, ob mein Name mitgeht"
+          }
+        },
+        "group-round": {
+          "title": "Gruppen-Fenster: was dort steht",
+          "steps": {
+            "people": "Ein Eintrag steht nur in der Gruppe, in der alle seine Menschen sind",
+            "mine": "Meine eigenen Geräte zählen nicht mit",
+            "rows": "Zwei Zeilen und „weitere“, ein nur für andere gestellter Termin bleibt sichtbar"
+          }
+        },
+        "cost-split": {
+          "title": "Kosten teilen: wer schuldet wem",
+          "steps": {
+            "split": "Ein Betrag wird auf jedem Gerät gleich auf die Cent verteilt",
+            "debts": "Aus einer Ausgabe wird, wer wem wie viel schuldet",
+            "settle": "Ein Ausgleich zählt erst, wenn der Empfänger ihn bestätigt",
+            "names": "Wer kein Kontakt ist, behält den Namen aus der Ausgabe",
+            "gone": "Die Test-Ausgabe ist danach weg"
           }
         }
       }
