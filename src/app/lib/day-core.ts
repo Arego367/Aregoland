@@ -15,7 +15,9 @@
  * a room task's entry in the own calendar, its colour and its ids (part
  * `rooms`). Since 4098 the received invitations, the calendar send queue's
  * rules and the shield (part `invitations`). Since 4026 a Haus's absence
- * state (part `absence`).
+ * state (part `absence`). Since 4099 the send queue of invited tasks and
+ * lists, their rebuilt packets and the receivers' checks (part
+ * `taskinvites`).
  *
  * **Values cross as JSON text, exactly.** The arguments go as ONE text
  * (`args`) and the answer comes back as one text `{"v": …}`. Two things
@@ -78,7 +80,7 @@ export function spanFields(ev: object): Record<string, unknown> {
 }
 
 /** The parts of card 5 in the core. */
-export type DayPart = 'rrule' | 'series' | 'span' | 'events' | 'labels' | 'alt' | 'layout' | 'days' | 'grid' | 'frame' | 'tasks' | 'reminders' | 'ics' | 'wire' | 'rooms' | 'bookings' | 'blocks' | 'invitations' | 'absence';
+export type DayPart = 'rrule' | 'series' | 'span' | 'events' | 'labels' | 'alt' | 'layout' | 'days' | 'grid' | 'frame' | 'tasks' | 'reminders' | 'ics' | 'wire' | 'rooms' | 'bookings' | 'blocks' | 'invitations' | 'absence' | 'taskinvites';
 
 function answered<T>(call: () => string): T {
   let text: string;

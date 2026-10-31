@@ -45,6 +45,8 @@ if (typeof globalThis.CustomEvent !== "function") {
   globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 }
 
+// 4099: the queue's rules run in the cards module — the app's callers stand after it.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { addTaskPending, loadTaskPending, flushTaskPendingQueue } =
   await import("../src/app/lib/task-invitations.ts");
 

@@ -1099,9 +1099,10 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   await flushTaskPendingQueue(manager, raum);
   await flushCalendarPendingQueue(manager, raum);
   const z = (await eintraege()).filter((e) => art(e) === "nachsenden").map(zeile);
-  // 4098 (3642au item 3): the calendar answer resends through the door too —
-  // the task status still goes past it (cover 4099).
-  ok(z.length === 4, `vier Nachsende-Zeilen — die Termin-Antwort meldet seit 4098 mit, der Aufgaben-Status nicht (${z.length})`);
+  // 4098/4099 (3642au item 3): the calendar answer (4098) and the task status
+  // (4099) resend through the door too — all five report to the probe.
+  ok(z.length === 5, `fuenf Nachsende-Zeilen — Termin-Antwort (4098) und Aufgaben-Status (4099) melden mit (${z.length})`);
+  ok(z.some((l) => l.includes("(task-status)")), "Aufgaben-Status: sein Nachsenden steht in der Sonde (3642au item 3, 4099)");
   ok(z.some((l) => l.includes("(calendar-rsvp)")), "Termin-Antwort: ihr Nachsenden steht in der Sonde (3642au item 3)");
   ok(z.some((l) => l.includes("(task)") && l.includes(`${T.resendAttempt} 3`)), "Aufgabe: Versuch 3 aus dem Zaehler der Warteschlange (1 unquittiert)");
   ok(z.some((l) => l.includes("(task-list)") && l.includes(`${T.resendAttempt} 2`)), "Liste: Versuch 2");

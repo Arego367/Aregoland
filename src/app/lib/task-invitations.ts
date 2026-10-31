@@ -11,11 +11,25 @@
  *   - Sender → für jeden eingeladenen Peer pro `roomId = deriveRoomId(my, peer)`
  *     ein `task_invite`-Paket; Status-Updates broadcastet jedes Mitglied an
  *     die anderen Eingeladenen + den ursprünglichen Sender.
+ *
+ * 4099 (N2, card 5 5.82): THE RULES RUN IN THE CORE, part `taskinvites`
+ * (`core/src/cards/day/task_invitations.rs`): the queue's keys, rows, ledger
+ * records, what parking drops and stores, what a receipt clears, the old queue
+ * lifted, the flush's step per entry, whether a peer still belongs to a task,
+ * the rebuilt packets and the receivers' checks. This file is the adapter: it
+ * keeps the delivery queue's store, the sending ledger, the send ways and the
+ * resend door, answers what only the web knows (the person index's proof,
+ * `Date.parse`, the delivery index, a ledger record) and runs the store write a
+ * receiver names through `tasks.ts`. The three sender checks stay here — they
+ * are card 4's person index and the own registry, asked by cards 4, 6 and 11
+ * before the cards module stands.
  */
 
-import { whenCards } from "@/app/lib/core/app-core";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
+import { askDay } from "@/app/lib/day-core";
+import { toDateStr } from "@/app/lib/calendar-grid";
 import type { ShareableName } from "@/app/lib/shareable-name";
-import type { Task } from "@/app/types";
+import type { TaskCancelMark, TaskInvitedMember, TaskApprovalReport, RevokeOrigin } from "@/app/types";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import type {
   P2PManager,
@@ -39,13 +53,9 @@ import {
   applyRemoteInviteDecline,
   applyRemoteApprovalReport,
   applyRemoteApprovalDecision,
-  establishedTaskOwner,
-  getTaskListOwner,
-  loadTasks,
-  loadTaskLists,
   applyTaskCancelMark,
 } from "@/app/lib/tasks";
-import { CANCEL_MARK_ONE_OFF } from "@/app/lib/task-cancel";
+import type { Task, TaskList } from "@/app/types";
 import { loadIdentity } from "@/app/auth/identity";
 import { ownShareableNameAs } from "@/app/lib/app-helpers";
 import { ownNameTo, taskInviteWithOwnNameGated, taskListInviteWithOwnNameGated } from "@/app/lib/own-name-gate";
@@ -62,18 +72,16 @@ import {
   packetKey,
   type RebuildResult,
 } from "@/app/lib/contact-delivery";
-import { noteDoorSend, resendNotDue } from "@/app/lib/resend-spacing";
 import {
-  enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, roomsWithOrdersOf,
-  setOrderDeadlines, targetOfRoom,
+  enqueueOrder, loadOrdersOf, mayIDeliver, noteAttempt, removeOrders, roomsWithOrdersOf,
+  setOrderDeadlines, takeBrakeTurn, targetOfRoom, type DeliveryOrder,
 } from "@/app/lib/delivery-queue";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
-import { quietAfterFor, receiptIdToward, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
-import {
-  firstTaskInvitationSending, listItemStatusSending, noteSendingParked, readSending, taskInvitationSending,
-  taskStatusSending, withdrawalSending, type TaskObject,
-} from "@/app/lib/sending-ledger";
+import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
+import { noteSendingParked, readSending } from "@/app/lib/sending-ledger";
 import { withdrawHeldShare } from "@/app/lib/share-consent";
+
+// ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
@@ -182,6 +190,38 @@ export type PendingTaskItem = (
   | PendingTaskApprovalDecision
 ) & PendingTaskMeta;
 
+/** What the core answers for parking an entry (`park`). */
+interface ParkPlan {
+  drops: string[];
+  order: Record<string, unknown>;
+  attempts: number;
+  row: DeliveryKind | null;
+  receipt: string | null;
+  sending: string | null;
+  first: string | null;
+}
+
+/** What the flush does with one entry (the core's `step`). */
+type FlushStep =
+  | { do: "ended"; key: string }
+  | { do: "stop" }
+  | {
+      do: "send";
+      way:
+        | "sendTaskInvite" | "sendTaskStatusUpdate" | "sendTaskListInvite" | "sendTaskListItemStatus"
+        | "sendTaskListInviteRevoke" | "sendTaskInviteRevoke" | "sendTaskInviteDecline"
+        | "sendTaskApprovalReport" | "sendTaskApprovalDecision" | "sendFamilyReward";
+      row: DeliveryKind;
+      key: string;
+      msg: unknown;
+      receipt: string | null;
+    };
+
+/** A question to part `taskinvites`. */
+function askTasks<T>(q: string, args: Record<string, unknown>): T {
+  return askDay<T>("taskinvites", q, args);
+}
+
 /**
  * Der Schlüssel, unter dem ein Eintrag einen älteren derselben Art ersetzt.
  *
@@ -189,31 +229,10 @@ export type PendingTaskItem = (
  * WIEDERKEHRENDEN Aufgabe das Vorkommen (`msg.date`) im Schlüssel. Ohne es
  * verdrängte die Meldung von Dienstag offline die von Montag, und der Urheber
  * erfuhr von Montag nie. Ohne Datum (Einzel-Aufgabe, Bestand) bleibt der
- * Schlüssel, wie er war.
+ * Schlüssel, wie er war. The rule is the core's (`key`).
  */
 export function pendingItemKey(item: PendingTaskItem): string {
-  switch (item.kind) {
-    case "task_invite":
-    case "task_status_update":
-    case "task_invite_revoke":
-    case "task_invite_decline":
-      return item.taskId;
-    case "task_approval_report":
-      return `${item.taskId}${occurrenceSuffix(item.msg)}`;
-    case "task_list_invite":
-    case "task_list_invite_revoke":
-      return item.listId;
-    case "task_list_item_status":
-      return `${item.listId}:${item.taskId}`;
-    case "task_approval_decision":
-      return `${item.taskId}:${item.memberDeviceId}${occurrenceSuffix(item.msg)}`;
-    case "family_reward":
-      return item.msg.award.id;
-  }
-}
-
-function occurrenceSuffix(msg: { date?: unknown } | undefined): string {
-  return typeof msg?.date === "string" && msg.date ? `@${msg.date}` : "";
+  return askTasks<string>("key", { item });
 }
 
 /**
@@ -223,40 +242,34 @@ function occurrenceSuffix(msg: { date?: unknown } | undefined): string {
  * denkt in Paar-RAEUMEN, der Topf fuehrt je ZIEL-GERAET (ein Raum traegt die
  * eigene Geraete-Kennung und kann darum nicht reisen).
  *
- * **Der ganze Speicher zieht um, nicht der Teil, der reisen darf.** Von den zehn
- * Arten haben vier eine Zeile in der Zustell-Tabelle; die uebrigen sechs liegen
- * mit im Topf und werden von {@link mayIDeliver} nie an ein Schwestergeraet
- * gegeben. Einen Speicher auf zwei Orte zu teilen waere der teurere Weg: dann
- * muesste jeder Raeum-Weg beide raeumen, und der erste, der es vergisst, laesst
- * eine Warteschlange stehen, die nie leer wird.
+ * **Der ganze Speicher zieht um, nicht der Teil, der reisen darf.** Alle zehn
+ * Arten haben eine Zeile in der Zustell-Tabelle; ob ein Eintrag an ein
+ * Schwestergeraet gegeben wird, entscheidet {@link mayIDeliver} im Flush — seit
+ * 4099 (3642au Punkt 1) fragt der Flush sie wirklich.
  */
 function taskOrders(target: string) {
   return loadOrdersOf(target, "task");
 }
 
 /** Topf-Eintrag → das, was die Aufrufer seit jeher lesen. */
-function asPendingTask(o: { order: Record<string, unknown>; triesUntil?: number; attemptsBy: Record<string, number> }): PendingTaskItem {
-  const item = { ...(o.order as unknown as PendingTaskItem) };
-  const n = Object.values(o.attemptsBy ?? {}).reduce((a, b) => a + (b || 0), 0);
-  if (n > 0) item.attempts = n; else delete item.attempts;
-  if (o.triesUntil !== undefined) item.triesUntil = o.triesUntil; else delete item.triesUntil;
-  return item;
+function asPendingTask(order: DeliveryOrder): PendingTaskItem {
+  return askTasks<PendingTaskItem>("item", { order });
 }
 
-/** Die Quittungs-Kennung eines Eintrags — oder eine geprae4gte, die sich nie wiederholt. */
-function receiptOf(item: PendingTaskItem): string {
-  if (typeof item.ackId === "string" && item.ackId) return item.ackId;
-  // Ohne Quittungs-Kennung gibt es nichts, worauf der Empfaenger antwortet. Eine
-  // aus Art und Schluessel abgeleitete waere WIEDERHOLBAR — und seit die
-  // Loesch-Notiz endgueltig ist, reiste der naechste Eintrag mit derselben
-  // Kennung still nicht mehr. Also eine frische je Einreihung.
+/**
+ * Eine Quittungs-Kennung, die sich nie wiederholt — für einen Eintrag ohne
+ * eigene. Eine aus Art und Schlüssel abgeleitete wäre WIEDERHOLBAR, und seit die
+ * Lösch-Notiz endgültig ist, reiste der nächste Eintrag mit derselben Kennung
+ * still nicht mehr. Also eine frische je Einreihung.
+ */
+function freshReceipt(): string {
   return `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export function loadTaskPending(roomId: string): PendingTaskItem[] {
   const target = targetOfRoom(roomId);
   if (!target) return [];
-  return taskOrders(target).map(asPendingTask);
+  return askTasks<PendingTaskItem[]>("view", { orders: taskOrders(target) });
 }
 
 export function addTaskPending(roomId: string, item: PendingTaskItem): void {
@@ -265,41 +278,32 @@ export function addTaskPending(roomId: string, item: PendingTaskItem): void {
     console.error(`[1817] addTaskPending: "${roomId}" ist kein Paar-Raum dieses Kontos — nichts vorgemerkt`);
     return;
   }
-  const key = pendingItemKey(item);
-  // Dedupe: gleiche Art + gleicher Schluessel ersetzen (frischer Status gewinnt).
-  // Der alte Auftrag geht WEG, der neue kommt mit eigener Kennung — die Frist
-  // wird damit neu gestempelt, genau wie es `erneut senden` tut.
-  const alt = taskOrders(target).filter((o) => {
-    const q = o.order as unknown as PendingTaskItem;
-    return q?.kind === item.kind && pendingItemKey(q) === key;
-  });
-  if (alt.length) removeOrders(target, alt.map((o) => o.receipt));
-  const { attempts: schon, triesUntil: _t, ...auftrag } = item;
-  // `attempts` am Eintrag bleibt ein gueltiger Weg: der Topf fuehrt den Zaehler,
-  // aber wer ihn mitgibt (Umzug, Wiederaufnahme), bekommt ihn auch gezaehlt —
-  // sonst faenge ein uebernommener Eintrag beim Deckel von vorn an.
-  const receipt = receiptOf(item);
-  const parked = enqueueOrder("task", deliveryKindOfPendingTask(item.kind) ?? null, target, receipt, auftrag as unknown as Record<string, unknown>, schon ?? 0);
+  parkTask(target, item);
+}
+
+/**
+ * Parks one entry for `target` as the core plans it (`park`): the older entry
+ * of the same kind and key goes (a fresh status wins; the deadline is stamped
+ * anew, as `erneut senden` does), the order comes without counter and deadline
+ * — a carried counter (a move, a resumption) counts, once and as a count of
+ * runs, else a taken-over entry would start over at the cap. Returns the
+ * receipt it parked under, `null` when nothing was parked.
+ */
+function parkTask(target: string, item: PendingTaskItem): string | null {
+  const plan = askTasks<ParkPlan>("park", { orders: taskOrders(target), item, target });
+  if (plan.drops.length) removeOrders(target, plan.drops);
+  const receipt = plan.receipt ?? freshReceipt();
+  const parked = enqueueOrder("task", plan.row, target, receipt, plan.order, plan.attempts);
+  if (!parked) return null;
   // 2076 (Card 0.89): a withdrawal learns its target and receipt the moment it
   // is parked — the sender's Nachklang reads its state from here. 2755: so do
   // the invitation, its changes and the states the task sends on — the line
   // above the member picker folds them all.
-  const sending = sendingOfTaskItem(item);
-  if (parked && sending) noteSendingParked(sending, target, receipt);
+  if (plan.sending) noteSendingParked(plan.sending, target, receipt);
   // 2755: the first invitation to this target is parked once and never again —
   // a change must not overwrite what it remembers (as the appointment's, 2076).
-  const object = invitedObjectOf(item);
-  if (parked && object) {
-    const first = firstTaskInvitationSending(object.object, object.id);
-    if (readSending(first)?.parked[target] === undefined) noteSendingParked(first, target, receipt);
-  }
-}
-
-/** The task or list an invitation entry invites to — `null` for every other sort. */
-function invitedObjectOf(item: Pick<PendingTaskItem, "kind"> & { taskId?: string; listId?: string }): { object: TaskObject; id: string } | null {
-  if (item.kind === "task_invite" && item.taskId) return { object: "task", id: item.taskId };
-  if (item.kind === "task_list_invite" && item.listId) return { object: "task-list", id: item.listId };
-  return null;
+  if (plan.first && readSending(plan.first)?.parked[target] === undefined) noteSendingParked(plan.first, target, receipt);
+  return receipt;
 }
 
 /**
@@ -309,13 +313,7 @@ function invitedObjectOf(item: Pick<PendingTaskItem, "kind"> & { taskId?: string
  * the same with its entries' states.
  */
 export function sendingOfTaskItem(item: Pick<PendingTaskItem, "kind"> & { taskId?: string; listId?: string }): string | null {
-  if (item.kind === "task_invite_revoke" && item.taskId) return withdrawalSending("task", item.taskId);
-  if (item.kind === "task_list_invite_revoke" && item.listId) return withdrawalSending("task-list", item.listId);
-  if (item.kind === "task_invite" && item.taskId) return taskInvitationSending("task", item.taskId);
-  if (item.kind === "task_list_invite" && item.listId) return taskInvitationSending("task-list", item.listId);
-  if (item.kind === "task_status_update" && item.taskId) return taskStatusSending(item.taskId);
-  if (item.kind === "task_list_item_status" && item.listId && item.taskId) return listItemStatusSending(item.listId, item.taskId);
-  return null;
+  return askTasks<string | null>("sending", { item });
 }
 
 /**
@@ -328,13 +326,10 @@ export function firstTaskInvitationReachedBy(
   item: Pick<PendingTaskItem, "kind"> & { taskId?: string; listId?: string },
   target: string,
 ): { sending: string; receipt: string } | null {
-  const object = invitedObjectOf(item);
-  if (!object) return null;
-  const sending = firstTaskInvitationSending(object.object, object.id);
-  const record = readSending(sending);
-  const receipt = record?.parked[target];
-  if (!receipt || record?.reached[target] === receipt) return null;
-  return { sending, receipt };
+  type Reached = { sending: string; receipt: string } | null | { need: Array<{ k: "record"; t: string }> };
+  const first = askTasks<Reached>("reached", { item, target });
+  if (!first || !("need" in first)) return first;
+  return askTasks<{ sending: string; receipt: string } | null>("reached", { item, target, record: readSending(first.need[0].t) });
 }
 
 /**
@@ -369,6 +364,11 @@ export function setTaskPendingDeadlines(roomId: string, until?: number): void {
   if (target) setOrderDeadlines(target, until);
 }
 
+/** The receipts of the waiting entries of one kind and key (the core's `match`). */
+function receiptsOf(target: string, kind: PendingTaskItem["kind"], key: string): string[] {
+  return askTasks<string[]>("match", { orders: taskOrders(target), kind, key });
+}
+
 /**
  * 1831: Beendet das Versuchen fuer GENAU EINEN wartenden Aufgaben-Eintrag — der
  * Weg des Deckels, der je Eintrag gilt und nicht je Raum.
@@ -381,28 +381,42 @@ export function endTaskPendingTrying(
 ): void {
   const target = targetOfRoom(roomId);
   if (!target) return;
-  for (const o of taskOrders(target)) {
-    const q = o.order as unknown as PendingTaskItem;
-    if (q?.kind === kind && pendingItemKey(q) === key) setOrderDeadlines(target, until, o.receipt);
-  }
+  for (const receipt of receiptsOf(target, kind, key)) setOrderDeadlines(target, until, receipt);
 }
 
 export function removeTaskPending(roomId: string, kind: PendingTaskItem["kind"], key: string): void {
   const target = targetOfRoom(roomId);
   if (!target) return;
-  const weg = taskOrders(target).filter((o) => {
-    const q = o.order as unknown as PendingTaskItem;
-    return q?.kind === kind && pendingItemKey(q) === key;
-  });
-  if (weg.length) removeOrders(target, weg.map((o) => o.receipt));
+  const weg = receiptsOf(target, kind, key);
+  if (weg.length) removeOrders(target, weg);
 }
+
+/** One entry of the old device-local queue, as the core reads it (`legacy`). */
+interface LegacyEntry { item: PendingTaskItem; until: number | null }
 
 /**
  * Die alte, geräte-lokale Aufgaben-Warteschlange in den Topf heben — einmal,
  * beim Start. Was sich nicht zuordnen lässt (kein Paar-Raum), bleibt liegen,
  * statt still verworfen zu werden.
+ *
+ * Der Zähler zieht mit — sonst bekäme jeder wartende Eintrag beim Umstieg
+ * frische Versuche, und der Deckel ist das Einzige, was ein endloses Senden
+ * gegen eine blockierende Gegenseite beendet. 4099: EINMAL und als Zahl der
+ * Läufe (die Regel steht im Kern): bis hierher zählte er doppelt (3 → 6), ein
+ * Text-Zähler hängte sich an (`'2'` → `'0211'`), `1e400` endete nie, und ein
+ * Text, der keine Liste ist, warf den ganzen Umzug.
+ *
+ * 1831t: Die Frist zieht genauso mit — ein Umzug ist kein neuer Versand. Nur
+ * herunterziehen, nie darüber hinaus (`Math.min` im Setzer); ein Bestands-Eintrag
+ * ohne Frist bekommt seine ab jetzt (**R6**, **P16**, **S15**).
  */
 export function migrateLegacyTaskQueue(): number {
+  // The queue's rules are the core's: before the cards module stands the
+  // move waits for it (and counts nothing now).
+  if (!cardsReady()) {
+    void whenCards().then(() => migrateLegacyTaskQueue()).catch((err: unknown) => console.warn("[1817] task queue move failed", err));
+    return 0;
+  }
   const keys: string[] = [];
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
@@ -411,36 +425,11 @@ export function migrateLegacyTaskQueue(): number {
   let moved = 0;
   for (const key of keys) {
     const roomId = key.slice(PENDING_PREFIX.length);
-    if (!targetOfRoom(roomId)) continue;
-    let alt: PendingTaskItem[] = [];
-    try { alt = JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { alt = []; }
-    for (const item of alt) {
-      if (!item?.kind) continue;
-      // Der Zähler muss mit — sonst bekäme jeder wartende Eintrag beim Umstieg
-      // frische Versuche, und der Deckel ist das Einzige, was ein endloses
-      // Senden gegen eine blockierende Gegenseite beendet.
-      const versuche = item.attempts ?? 0;
-      // 1831t: Die Frist zieht genauso mit wie der Zähler — ein Umzug ist kein
-      // neuer Versand. Neu gestempelt wird nur, was ein MENSCH neu abschickt;
-      // kein Umbau von uns verlängert eine laufende Frist, sonst hiesse die
-      // öffentliche Zusage „sieben Tage, plus sieben bei jedem Umbau"
-      // (**R6**, **P16**).
-      const alteFrist = item.triesUntil;
-      addTaskPending(roomId, item);
-      const target = targetOfRoom(roomId);
-      if (target && (versuche > 0 || typeof alteFrist === "number")) {
-        const neu = loadOrdersOf(target, "task").find((o) => {
-          const q = o.order as unknown as PendingTaskItem;
-          return q?.kind === item.kind && pendingItemKey(q) === pendingItemKey(item);
-        });
-        if (neu) {
-          for (let n = 0; n < versuche; n++) noteAttempt(target, neu.receipt);
-          // Nur herunterziehen, nie darüber hinaus (`Math.min` im Setzer): ein
-          // mitgezogener Eintrag wartet nie länger als vorher. Ein
-          // Bestands-Eintrag ohne Frist bekommt seine ab jetzt (**S15**).
-          if (typeof alteFrist === "number") setOrderDeadlines(target, alteFrist, neu.receipt);
-        }
-      }
+    const target = targetOfRoom(roomId);
+    if (!target) continue;
+    for (const entry of askTasks<LegacyEntry[]>("legacy", { text: localStorage.getItem(key) ?? "[]" })) {
+      const receipt = parkTask(target, entry.item);
+      if (receipt && entry.until !== null) setOrderDeadlines(target, entry.until, receipt);
       moved++;
     }
     localStorage.removeItem(key);
@@ -455,59 +444,36 @@ export function listTaskPendingRooms(): string[] {
 // ── 1816: Fragen statt neu senden (Card 0.69) ─────────────────────────────────
 
 /**
- * Die Zeile der Zustell-Tür, unter der ein wartender Eintrag hinausging — oder
- * `null` für eine Sendung, die KEINE Zeile hat.
+ * Die Zeile der Zustell-Tür, unter der ein wartender Eintrag hinausging.
  *
- * Erschöpfend über alle Eintrags-Arten: kommt eine neue dazu, übersetzt diese
- * Datei erst, wenn sie hier eingeordnet ist (**S12**). Ob ein Eintrag gefragt
- * wird, entscheidet danach die Spalte `ask` seiner Zeile, nicht diese Zuordnung.
+ * Erschöpfend über alle Eintrags-Arten (die Tabelle steht im Kern): kommt eine
+ * neue dazu, übersetzt diese Datei erst, wenn sie dort eingeordnet ist
+ * (**S12**). Ob ein Eintrag gefragt wird, entscheidet danach die Spalte `ask`
+ * seiner Zeile, nicht diese Zuordnung. Eine Art, die diese Fassung nicht kennt,
+ * hat keine Zeile (`undefined`) statt einer geratenen (**A17**).
  *
- * 1874: DIE SECHS OHNE ZEILE HABEN JETZT EINE, und `null` kommt hier nicht mehr
- * vor. Sie gehen weiterhin nicht durch die Zustell-Tür — ihr Transport bleibt
- * bei den Sende-Haken —, aber die Frist ihrer Zeile wird beim Vormerken
- * gestempelt, und ohne Zuordnung stand dort nichts. Drei von ihnen tragen eine
- * Quittungs-Kennung und damit auch den Deckel (Status, Listen-Eintrags-Status,
- * Austritt); die drei übrigen räumen ihren Eintrag auf den eigenen Sende-Erfolg
- * und tragen darum keinen.
- *
- * Der Rückgabe-Typ bleibt `| null`: die Aufrufer tragen ihn, und eine neue Art
- * darf hier wieder ohne Zeile beginnen, statt eine geratene zu bekommen (**A17**).
+ * 1874: alle zehn haben eine Zeile; die Frist ihrer Zeile wird beim Vormerken
+ * gestempelt. Seit 4099 (3642au Punkt 3) gehen alle zehn auch durch die
+ * Nachsende-Tür.
  */
 export function deliveryKindOfPendingTask(kind: PendingTaskItem["kind"]): DeliveryKind | null {
-  switch (kind) {
-    case "task_invite":
-      return "task";
-    case "task_list_invite":
-      return "task-list";
-    case "task_invite_revoke":
-      return "task-revoke";
-    case "task_list_invite_revoke":
-      return "task-list-revoke";
-    case "task_status_update":
-      return "task-status";
-    case "task_list_item_status":
-      return "task-list-item-status";
-    case "task_invite_decline":
-      return "task-decline";
-    case "task_approval_report":
-      return "task-approval-report";
-    case "task_approval_decision":
-      return "task-approval-decision";
-    case "family_reward":
-      return "family-reward";
-  }
+  return askTasks<DeliveryKind | null>("row", { kind });
 }
 
 // Die Aufgaben-Warteschlange als Quelle der Nachfrage. Gemeldet werden nur
 // Einträge MIT Quittungs-Kennung — nur nach der kann die Gegenseite gefragt
-// werden, und nur sie räumt eine Antwort (über `pkt_ack`).
-registerAskSource("task", (roomId) =>
-  loadTaskPending(roomId)
-    .filter((item) => typeof item.ackId === "string" && item.ackId.length > 0)
-    .map((item) => ({ kind: deliveryKindOfPendingTask(item.kind), id: item.ackId! })),
-);
+// werden, und nur sie räumt eine Antwort (über `pkt_ack`). Vor dem Kartenmodul
+// gibt es nichts zu fragen: die Regel steht im Kern.
+registerAskSource("task", (roomId) => {
+  const target = targetOfRoom(roomId);
+  if (!target || !cardsReady()) return [];
+  return askTasks<Array<{ kind: DeliveryKind; id: string }>>("askItems", { orders: taskOrders(target) });
+});
 
 // ── 802 (4.77): Empfangs-Bestätigung für die Task-Outbox ──────────────────────
+
+/** A cleared order as the core names it (`acked`). */
+interface AckHit { receipt: string; target: string; forget: [string, string]; sending: string | null; first: string | null }
 
 /**
  * Entfernt die per `pkt_ack` quittierten Einträge (Abgleich über die `ackId`/`_ob`)
@@ -517,23 +483,16 @@ registerAskSource("task", (roomId) =>
 export function removeTaskPendingByAckIds(roomId: string, ackIds: string[]): Array<{ item: PendingTaskItem; target: string; receipt: string }> {
   const target = targetOfRoom(roomId);
   if (!target) return [];
-  const set = new Set(ackIds);
   // Die Quittung raeumt ueber den RAUM, in dem sie ankam — eine Kennung ist hier
   // nie eine Adresse, sondern ein Schluessel INNERHALB dieses Raums.
-  const weg = taskOrders(target).filter((o) => {
-    const q = o.order as unknown as PendingTaskItem;
-    return typeof q?.ackId === "string" && set.has(q.ackId);
-  });
-  if (weg.length === 0) return [];
-  for (const o of weg) {
-    const q = o.order as unknown as PendingTaskItem;
-    forgetContactSend(roomId, q.kind, pendingItemKey(q));
-  }
+  const hits = askTasks<AckHit[]>("acked", { orders: taskOrders(target), ackIds });
+  if (hits.length === 0) return [];
+  for (const h of hits) forgetContactSend(roomId, h.forget[0], h.forget[1]);
   // Das Entfernen geht als Loesch-Notiz hinaus und raeumt den Eintrag auf ALLEN
   // eigenen Geraeten — genau das, was die Quittung tun soll.
   // 2076: what REALLY went is handed back — the receipt handler notes those as
   // reached in the ledger, and only those.
-  return removeOrders(target, weg.map((o) => o.receipt)).map((o) => ({
+  return removeOrders(target, hits.map((h) => h.receipt)).map((o) => ({
     item: o.order as unknown as PendingTaskItem,
     target: o.target,
     receipt: o.receipt,
@@ -556,11 +515,14 @@ export function bumpTaskPendingAttempts(
   // 1817: Der Zaehler zaehlt KONTOWEIT. Jedes Geraet schreibt nur sein eigenes
   // Fach, gezaehlt wird die Summe — so geht beim gleichzeitigen Zustellen kein
   // Versuch verloren, und der Deckel ist einer je Konto statt einer je Handy.
-  for (const o of taskOrders(target)) {
-    const q = o.order as unknown as PendingTaskItem;
-    if (q?.kind === kind && pendingItemKey(q) === key) return noteAttempt(target, o.receipt);
-  }
-  return 0;
+  const first = receiptsOf(target, kind, key)[0];
+  return first === undefined ? 0 : noteAttempt(target, first);
+}
+
+/** The delivery index's answers to the core's `same` questions. */
+function sameFacts(need: Array<{ k: string; t: string }>, peerDeviceId: string, into: Record<string, boolean>): void {
+  const delivery = buildDeliveryIndex();
+  for (const n of need) into[n.t] = delivery.sameAccount(n.t, peerDeviceId);
 }
 
 /**
@@ -591,10 +553,30 @@ export function peerStillInvolved(
   members: Array<{ deviceId: string }> | undefined,
   peerDeviceId: string,
 ): boolean {
-  if (!members || members.length === 0) return false;
-  if (members.some((m) => m.deviceId === peerDeviceId)) return true;
-  const delivery = buildDeliveryIndex();
-  return members.some((m) => delivery.sameAccount(m.deviceId, peerDeviceId));
+  // The rule is the core's; the delivery index is asked only when no member
+  // device is the peer itself.
+  const same: Record<string, boolean> = {};
+  for (;;) {
+    const r = askTasks<boolean | { need: Array<{ k: string; t: string }> }>("involved", { members, peer: peerDeviceId, facts: { same } });
+    if (typeof r === "boolean") return r;
+    sameFacts(r.need, peerDeviceId, same);
+  }
+}
+
+/** The packet the core rebuilds from the current store, or `null` (gone). */
+function rebuiltPacket<T>(kind: string, domKey: string, peerDeviceId: string, me: string): T | null {
+  const facts = { same: {} as Record<string, boolean>, parses: {} as Record<string, number | null> };
+  for (;;) {
+    const r = askTasks<{ gone: true } | { msg: T } | { need: Array<{ k: string; t: string }> }>("rebuild", { kind, domKey, peer: peerDeviceId, me, facts });
+    if ("gone" in r) return null;
+    if ("msg" in r) return r.msg;
+    sameFacts(r.need.filter((n) => n.k === "same"), peerDeviceId, facts.same);
+    for (const n of r.need) {
+      if (n.k !== "parse") continue;
+      const ms = Date.parse(n.t);
+      facts.parses[n.t] = Number.isNaN(ms) ? null : ms;
+    }
+  }
 }
 
 /**
@@ -615,21 +597,14 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
     if (!me) return "failed";
     // 3897b: the task store is read by the core's cards module.
     await whenCards();
-    const task = loadTasks().find((t) => t.id === domKey);
-    if (!task) return "gone";
-    if (!peerStillInvolved(task.invitedMembers, peerDeviceId)) return "gone";
+    const msg = rebuiltPacket<TaskInviteMessage>("task_invite", domKey, peerDeviceId, me.deviceId);
+    if (!msg) return "gone";
     const key = packetKey(roomId, "task_invite", domKey);
     if (wasRecentlySent(key)) return "sent";
     // Nachlieferung durch die Nachsende-Tür (1825d) — frisch gebaut, ohne `_ob`.
     // 3005e: my name only as far as every member of the task may see it.
-    const ok = await resendFromQueue({ kind: "task", roomId, receipt: null, unackedBefore: null, via: "delta" }, (raum) => manager.sendTaskInvite(raum, taskInviteWithOwnNameGated({
-      _t: "task_invite",
-      taskId: task.id,
-      senderDeviceId: me.deviceId,
-      senderName: ownShareableNameAs(me.deviceId),
-      task,
-      members: task.invitedMembers ?? [],
-    }, [peerDeviceId])));
+    msg.senderName = ownShareableNameAs(me.deviceId);
+    const ok = await resendFromQueue({ kind: "task", roomId, receipt: null, unackedBefore: null, via: "delta" }, (raum) => manager.sendTaskInvite(raum, taskInviteWithOwnNameGated(msg, [peerDeviceId])));
     if (ok) markPacketSent(key);
     return ok ? "sent" : "failed";
   });
@@ -640,31 +615,13 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
     if (!me) return "failed";
     // 3897b: the task store is read by the core's cards module.
     await whenCards();
-    const task = loadTasks().find((t) => t.id === domKey);
-    if (!task) return "gone";
-    const mine = task.invitedMembers?.find((m) => m.deviceId === me.deviceId);
-    if (!mine) return "gone";
-    if (!peerStillInvolved(task.invitedMembers, peerDeviceId)) return "gone";
+    // 3300n: my latest call-off (or lift) of this task travels along (the core's choice).
+    const msg = rebuiltPacket<TaskStatusUpdateMessage>("task_status_update", domKey, peerDeviceId, me.deviceId);
+    if (!msg) return "gone";
     const key = packetKey(roomId, "task_status_update", domKey);
     if (wasRecentlySent(key)) return "sent";
-    // 3300n: my latest call-off (or lift) of this task travels along, so a
-    // member who missed it still gets it.
-    const myMark = Object.entries(task.cancelMarks ?? {})
-      .filter(([, m]) => m.by === me.deviceId)
-      .sort((a, b) => Date.parse(b[1].at) - Date.parse(a[1].at))[0];
-    const ok = await manager.sendTaskStatusUpdate(roomId, {
-      _t: "task_status_update",
-      taskId: task.id,
-      deviceId: me.deviceId,
-      name: ownNameTo(ownShareableNameAs(me.deviceId), [peerDeviceId], me.deviceId), // 3005e
-      status: mine.status,
-      updatedAt: mine.updatedAt,
-      ...(myMark ? {
-        cancel: myMark[1].lifted ? "lift" as const : "set" as const,
-        cancelAt: myMark[1].at,
-        ...(myMark[0] !== CANCEL_MARK_ONE_OFF ? { date: myMark[0] } : {}),
-      } : {}),
-    });
+    Object.assign(msg, { name: ownNameTo(ownShareableNameAs(me.deviceId), [peerDeviceId], me.deviceId) }); // 3005e, in its place
+    const ok = await manager.sendTaskStatusUpdate(roomId, msg);
     if (ok) markPacketSent(key);
     return ok ? "sent" : "failed";
   });
@@ -675,20 +632,14 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
     if (!me) return "failed";
     // 3897b: the task store is read by the core's cards module.
     await whenCards();
-    const list = loadTaskLists().find((l) => l.id === domKey);
-    if (!list) return "gone";
-    if (!peerStillInvolved(list.invitedMembers, peerDeviceId)) return "gone";
+    const msg = rebuiltPacket<TaskListInviteMessage>("task_list_invite", domKey, peerDeviceId, me.deviceId);
+    if (!msg) return "gone";
     const key = packetKey(roomId, "task_list_invite", domKey);
     if (wasRecentlySent(key)) return "sent";
     // Nachlieferung durch die Nachsende-Tür (1825d) — frisch gebaut, ohne `_ob`.
     // 3005e: as the task invite — the list reaches every list member.
-    const ok = await resendFromQueue({ kind: "task-list", roomId, receipt: null, unackedBefore: null, via: "delta" }, (raum) => manager.sendTaskListInvite(raum, taskListInviteWithOwnNameGated({
-      _t: "task_list_invite",
-      listId: list.id,
-      senderDeviceId: me.deviceId,
-      senderName: ownShareableNameAs(me.deviceId),
-      list,
-    }, [peerDeviceId])));
+    msg.senderName = ownShareableNameAs(me.deviceId);
+    const ok = await resendFromQueue({ kind: "task-list", roomId, receipt: null, unackedBefore: null, via: "delta" }, (raum) => manager.sendTaskListInvite(raum, taskListInviteWithOwnNameGated(msg, [peerDeviceId])));
     if (ok) markPacketSent(key);
     return ok ? "sent" : "failed";
   });
@@ -699,26 +650,12 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
     if (!me) return "failed";
     // 3897b: the task store is read by the core's cards module.
     await whenCards();
-    const sep = domKey.indexOf(":");
-    if (sep < 0) return "gone";
-    const listId = domKey.slice(0, sep);
-    const taskId = domKey.slice(sep + 1);
-    const task = loadTasks().find((t) => t.id === taskId && t.listId === listId);
-    if (!task) return "gone";
-    const mine = task.invitedMembers?.find((m) => m.deviceId === me.deviceId);
-    if (!mine) return "gone";
-    if (!peerStillInvolved(task.invitedMembers, peerDeviceId)) return "gone";
+    const msg = rebuiltPacket<TaskListItemStatusMessage>("task_list_item_status", domKey, peerDeviceId, me.deviceId);
+    if (!msg) return "gone";
     const key = packetKey(roomId, "task_list_item_status", domKey);
     if (wasRecentlySent(key)) return "sent";
-    const ok = await manager.sendTaskListItemStatus(roomId, {
-      _t: "task_list_item_status",
-      listId,
-      taskId,
-      deviceId: me.deviceId,
-      name: ownNameTo(ownShareableNameAs(me.deviceId), [peerDeviceId], me.deviceId), // 3005e
-      status: mine.status,
-      updatedAt: mine.updatedAt,
-    });
+    Object.assign(msg, { name: ownNameTo(ownShareableNameAs(me.deviceId), [peerDeviceId], me.deviceId) }); // 3005e, in its place
+    const ok = await manager.sendTaskListItemStatus(roomId, msg);
     if (ok) markPacketSent(key);
     return ok ? "sent" : "failed";
   });
@@ -745,119 +682,113 @@ export async function flushTaskPendingQueue(manager: P2PManager, roomId: string)
   // wird von zwei Stellen gerufen (Wiederverbinden und Mount-Durchgang), und eine
   // Frage an nur einer davon wäre die Liste statt der Tür.
   await askBeforeResend(manager, roomId);
-  // WIEDERHOLUNG, keine neue Ziel-Entscheidung (Schritt E): was hier liegt, hat
-  // die Zustell-Tür vorgemerkt; dieser Lauf schickt es noch einmal los. Die
-  // Sorten MIT Zeile gehen durch die Nachsende-Tür (`resendFromQueue`) — nur
-  // dort gibt es den markierten Raum, und sie meldet an die Diagnose (1825d).
+  // The queue's rules are the core's; a flush started before the cards
+  // module stands waits for it.
+  if (!cardsReady()) await whenCards();
+  const target = targetOfRoom(roomId);
+  if (!target) return;
   // 1831: Bestands-Einträge bekommen ihre Frist, bevor der Lauf sie ansieht (**S15**).
   setTaskPendingDeadlines(roomId);
-  const items = loadTaskPending(roomId);
-  for (const item of items) {
+  const acks = manager.peerSupportsPlanAck(roomId);
+  for (const order of taskOrders(target)) {
+    const item = asPendingTask(order);
+    // WIEDERHOLUNG, keine neue Ziel-Entscheidung (Schritt E): was hier liegt, hat
+    // die Zustell-Tür vorgemerkt; dieser Lauf schickt es noch einmal los. The
+    // order is the resend door's (core `transport/delivery/resend.rs`
+    // `Resender::gate`): trying ended → may I deliver → the brake → the
+    // spacing → send.
+    const step = askTasks<FlushStep>("step", { item, acks });
     // 1831: Ist das Versuchen vorbei, wird nicht mehr gesendet — der Eintrag
     // bleibt trotzdem liegen und steht beim Absender als „nicht zugestellt"
     // (**P16**). `continue` statt `break`: ein abgelaufener Eintrag darf die
-    // FIFO-Kette nicht für immer verstopfen.
-    if (tryingEnded(item.triesUntil)) {
-      // Ohne diese Zeile schickte der Delta-Nachlieferer weiter — er liest aus
-      // der Sende-Historie, nicht aus dieser Warteschlange (1801t §6).
-      forgetContactSend(roomId, item.kind, pendingItemKey(item));
+    // FIFO-Kette nicht für immer verstopfen. Ohne die Zeile darunter schickte
+    // der Delta-Nachlieferer weiter — er liest aus der Sende-Historie, nicht aus
+    // dieser Warteschlange (1801t §6).
+    if (step.do === "ended") {
+      forgetContactSend(roomId, item.kind, step.key);
       continue;
     }
-    // 2148b: THE SPACING OF THE DOOR (`resend-spacing.ts`). An entry that was
-    // sent a moment ago and waits for its receipt is not sent again before 15 s,
-    // doubling per run the line took without a receipt, at most 5 min — read
-    // off the same counter as the cap. `continue`, not `break`: it already
-    // went out once, so nothing behind it overtakes it. Checked here and not
-    // only in the resend door because the kinds with their transport at the
-    // feature (1874) do not pass the door; for the others the door
-    // asks the same question again and gets the same answer.
-    // Only an entry that waits for a receipt FROM THIS PEER is spaced; one its
-    // own send success clears (an older peer, **S15**) has nothing to space.
-    const zeileDerSorte = deliveryKindOfPendingTask(item.kind);
-    const quittungVon = zeileDerSorte
-      ? receiptIdToward(zeileDerSorte, item.ackId, manager.peerSupportsPlanAck(roomId))
-      : null;
-    if (zeileDerSorte && resendNotDue(zeileDerSorte, roomId, quittungVon, item.attempts ?? 0)) continue;
-    const startedAt = Date.now();
-    let ok: boolean | "not-due" = false;
-    let key = "";
-    const nachsenden = { roomId, receipt: item.ackId ?? null, unackedBefore: item.attempts ?? 0, via: "queue" } as const;
-    if (item.kind === "task_invite") {
-      ok = await resendFromQueue({ kind: "task", ...nachsenden }, (raum) => manager.sendTaskInvite(raum, item.msg));
-      key = item.taskId;
-    } else if (item.kind === "task_status_update") {
-      ok = await manager.sendTaskStatusUpdate(roomId, item.msg);
-      key = item.taskId;
-    } else if (item.kind === "task_list_invite") {
-      ok = await resendFromQueue({ kind: "task-list", ...nachsenden }, (raum) => manager.sendTaskListInvite(raum, item.msg));
-      key = item.listId;
-    } else if (item.kind === "task_list_item_status") {
-      ok = await manager.sendTaskListItemStatus(roomId, item.msg);
-      key = `${item.listId}:${item.taskId}`;
-    } else if (item.kind === "task_list_invite_revoke") {
-      ok = await resendFromQueue({ kind: "task-list-revoke", ...nachsenden }, (raum) => manager.sendTaskListInviteRevoke(raum, item.msg));
-      key = item.listId;
-    } else if (item.kind === "task_invite_revoke") {
-      ok = await resendFromQueue({ kind: "task-revoke", ...nachsenden }, (raum) => manager.sendTaskInviteRevoke(raum, item.msg));
-      key = item.taskId;
-    } else if (item.kind === "task_invite_decline") {
-      ok = await manager.sendTaskInviteDecline(roomId, item.msg);
-      key = item.taskId;
-    } else if (item.kind === "task_approval_report") {
-      ok = await manager.sendTaskApprovalReport(roomId, item.msg);
-      key = pendingItemKey(item);
-    } else if (item.kind === "task_approval_decision") {
-      ok = await manager.sendTaskApprovalDecision(roomId, item.msg);
-      key = pendingItemKey(item);
-    } else if (item.kind === "family_reward") {
-      ok = await manager.sendFamilyReward(roomId, item.msg);
-      key = item.msg.award.id;
-    } else {
-      // Compile-Zeit-Wächter: ein neuer PendingTaskItem-Typ MUSS hier verdrahtet
-      // werden, sonst scheitert der Build. Zur Laufzeit (fremder kind nur bei
-      // App-Downgrade denkbar) bleibt ok=false → break wahrt die Reihenfolge.
-      const _exhaustive: never = item;
-      void _exhaustive;
-    }
-    // The door asked the same question a moment ago and let it through; a
-    // "not-due" here would mean the record moved in between. Skip, as above.
-    if (ok === "not-due") continue;
-    if (ok) {
-      // The kinds past the door record their send here (2148b).
-      if (zeileDerSorte) noteDoorSend(zeileDerSorte, roomId, quittungVon, startedAt);
-      // 1975: WAS DEN EINTRAG RÄUMT, WIRD JE ZIEL UND BEI JEDEM DURCHLAUF NEU
-      // GELESEN (`ack-if-acknowledged`). Vorher entschied allein, OB der Eintrag
-      // eine Kennung trägt — und die bekam er beim Vormerken, als die Leitung
-      // womöglich gar nicht stand. Gegen eine Gegenseite von vor 1975 räumt der
-      // eigene Sende-Erfolg wie bisher; nur so bekommt sie keine Warteschlange,
-      // die nie leer wird.
-      const zeile = deliveryKindOfPendingTask(item.kind);
-      const wartet = zeile
-        ? receiptIdToward(zeile, item.ackId, manager.peerSupportsPlanAck(roomId))
-        : null;
-      if (wartet) {
-        // 802 (4.77): Outbox-first — NICHT der Sende-Erfolg räumt den Eintrag,
-        // sondern die Empfangs-Quittung (pkt_ack → removeTaskPendingByAckIds). Hier
-        // nur den erfolglosen-Quittungs-Zähler hochsetzen und beim Deckel rauswerfen
-        // (eine still blockierende Gegenseite füllt die Queue sonst ewig).
-        //
-        // 1831: AM DECKEL FLIEGT NICHTS MEHR RAUS. Er beendet das Versuchen, wie
-        // die Frist es tut, und schreibt dasselbe Feld — der Eintrag bleibt beim
-        // Absender liegen, statt still zu verschwinden (**P16**).
-        const n = bumpTaskPendingAttempts(roomId, item.kind, key);
-        const kind = deliveryKindOfPendingTask(item.kind);
-        const cap = kind ? quietAfterFor(kind) : null;
-        if (cap !== null && n >= cap) {
-          endTaskPendingTrying(roomId, item.kind, key);
-          forgetContactSend(roomId, item.kind, key);
-        }
-      } else {
-        // Ohne Quittungs-Deckung: ein Bestands-Eintrag ohne Kennung (**S15**)
-        // oder eine Gegenseite, die diese Sorte nicht quittiert. Beide gelten
-        // wie bisher „gesendet = raus".
-        removeTaskPending(roomId, item.kind, key);
+    // A sort this version does not know (an App-Downgrade): the room's chain
+    // stops here (FIFO).
+    if (step.do === "stop") break;
+    // 3642au item 1: RECOGNITION BEFORE DELIVERY (1817k) and THE BRAKE (1817f),
+    // as every queue of the pot asks them. An order another own device made
+    // is delivered here only to a target that can attribute this device —
+    // else the recipient sees a stranger; „no" means it stays with its
+    // creator. And when another own device just tried, this one sits the
+    // round out. Skipped is not lost: the next run takes it again.
+    if (!mayIDeliver(order, acks)) continue;
+    if (!takeBrakeTurn(order)) continue;
+    // 3642au item 3: every kind goes through the resend door, which holds the
+    // spacing (2148b — 15 s, doubling per unacknowledged run, at most 5 min),
+    // notes the send and reports it to the probe (1825d). The six kinds with
+    // their transport at the feature (1874) have no Ausweis way: their
+    // callback ignores the room it gets (`RESEND_WAYS_WITHOUT_ROW`). The
+    // spacing waits only for a receipt FROM THIS PEER (`receiptIdToward`, until
+    // 4099 the door got the entry's own `ackId`); one its own send success
+    // clears (an older peer, **S15**) has nothing to space.
+    const resend = { kind: step.row, roomId, receipt: step.receipt, unackedBefore: item.attempts ?? 0, via: "queue" } as const;
+    let ok: boolean | "not-due";
+    switch (step.way) {
+      case "sendTaskInvite":
+        ok = await resendFromQueue(resend, (raum) => manager.sendTaskInvite(raum, step.msg as TaskInviteMessage));
+        break;
+      case "sendTaskStatusUpdate":
+        ok = await resendFromQueue(resend, () => manager.sendTaskStatusUpdate(roomId, step.msg as TaskStatusUpdateMessage));
+        break;
+      case "sendTaskListInvite":
+        ok = await resendFromQueue(resend, (raum) => manager.sendTaskListInvite(raum, step.msg as TaskListInviteMessage));
+        break;
+      case "sendTaskListItemStatus":
+        ok = await resendFromQueue(resend, () => manager.sendTaskListItemStatus(roomId, step.msg as TaskListItemStatusMessage));
+        break;
+      case "sendTaskListInviteRevoke":
+        ok = await resendFromQueue(resend, (raum) => manager.sendTaskListInviteRevoke(raum, step.msg as TaskListInviteRevokeMessage));
+        break;
+      case "sendTaskInviteRevoke":
+        ok = await resendFromQueue(resend, (raum) => manager.sendTaskInviteRevoke(raum, step.msg as TaskInviteRevokeMessage));
+        break;
+      case "sendTaskInviteDecline":
+        ok = await resendFromQueue(resend, () => manager.sendTaskInviteDecline(roomId, step.msg as TaskInviteDeclineMessage));
+        break;
+      case "sendTaskApprovalReport":
+        ok = await resendFromQueue(resend, () => manager.sendTaskApprovalReport(roomId, step.msg as TaskApprovalReportMessage));
+        break;
+      case "sendTaskApprovalDecision":
+        ok = await resendFromQueue(resend, () => manager.sendTaskApprovalDecision(roomId, step.msg as TaskApprovalDecisionMessage));
+        break;
+      case "sendFamilyReward":
+        ok = await resendFromQueue(resend, () => manager.sendFamilyReward(roomId, step.msg as FamilyRewardMessage));
+        break;
+      default: {
+        // Compile-Zeit-Wächter: ein neuer Sende-Weg MUSS hier verdrahtet werden.
+        const _exhaustive: never = step.way;
+        void _exhaustive;
+        ok = false;
       }
-    } else break;
+    }
+    // Sent a moment ago and waiting for its receipt: not again yet. It already
+    // went out once, so nothing behind it overtakes it — `continue`.
+    if (ok === "not-due") continue;
+    if (!ok) break;
+    // 1975: WAS DEN EINTRAG RÄUMT, WIRD JE ZIEL UND BEI JEDEM DURCHLAUF NEU
+    // GELESEN (`ack-if-acknowledged`). Gegen eine Gegenseite von vor 1975 (oder
+    // einen Bestands-Eintrag ohne Kennung, **S15**) räumt der eigene Sende-Erfolg
+    // wie bisher — nur so bekommt sie keine Warteschlange, die nie leer wird.
+    if (askTasks<"bump" | "remove">("after", { item, acks }) === "remove") {
+      removeTaskPending(roomId, item.kind, step.key);
+      continue;
+    }
+    // 802 (4.77): Outbox-first — NICHT der Sende-Erfolg räumt den Eintrag,
+    // sondern die Empfangs-Quittung (pkt_ack → removeTaskPendingByAckIds). Hier
+    // zählt nur der Lauf. 1831: AM DECKEL FLIEGT NICHTS MEHR RAUS — er beendet
+    // das Versuchen, wie die Frist es tut, und der Eintrag bleibt beim Absender
+    // liegen, statt still zu verschwinden (**P16**).
+    const n = bumpTaskPendingAttempts(roomId, item.kind, step.key);
+    if (askTasks<{ end: boolean }>("capped", { item, n }).end) {
+      endTaskPendingTrying(roomId, item.kind, step.key);
+      forgetContactSend(roomId, item.kind, step.key);
+    }
   }
 }
 
@@ -1024,6 +955,108 @@ export function isSenderProvenByActorProof(
 
 // ── Apply-Helper (Empfänger-Seite) ───────────────────────────────────────────
 
+/** A store write of part `tasks` a receiver names (the core's `handle`). */
+type TaskCall =
+  | { q: "receivedInvite"; args: { incoming: Task; myDeviceId: string; senderDeviceId: string; senderIsOwner: boolean } }
+  | { q: "cancelMark"; args: { taskId: string; key: string; mark: TaskCancelMark } }
+  | { q: "remoteStatus"; args: { taskId: string; member: TaskInvitedMember; peer: string | null; occDate?: string; snoozedUntil?: string } }
+  | { q: "remoteReport"; args: { taskId: string; member: { deviceId: string; name: ShareableName; updatedAt: string }; report: TaskApprovalReport; peer: string | null; occDate?: string } }
+  | { q: "remoteDecision"; args: { taskId: string; peer: string | null; memberDeviceId: string; decision: "approved" | "rejected"; updatedAt: string; occDate?: string } }
+  | { q: "receivedListInvite"; args: { incoming: TaskList; myDeviceId: string; senderDeviceId: string } }
+  | { q: "listInviteRevoke"; args: { listId: string; origin: RevokeOrigin; deletedAtMs: number } }
+  | { q: "inviteRevoke"; args: { taskId: string; peer: string | null; origin: RevokeOrigin; deletedAtMs: number } }
+  | { q: "inviteDecline"; args: { taskId: string; deviceId: string; updatedAt: string; peer: string | null } };
+
+type Held = { kind: "task" | "task_list"; id: string };
+type HandleAnswer =
+  | { need: Array<{ k: "proven" | "parse" | "day" | "wall"; t: string }> }
+  | { ret: boolean }
+  | { held: Held }
+  | { call: TaskCall; then: "true" | "ret" | "orHeld"; held?: Held };
+
+/** The store write through `tasks.ts`, as the handlers ran it before 4099. */
+function runTaskCall(call: TaskCall, line: string | null, myName: ShareableName | undefined): boolean {
+  switch (call.q) {
+    case "receivedInvite": {
+      const a = call.args;
+      applyReceivedInvite(a.incoming, a.myDeviceId, myName as ShareableName, a.senderDeviceId, a.senderIsOwner);
+      return true;
+    }
+    case "cancelMark":
+      applyTaskCancelMark(call.args.taskId, call.args.key, call.args.mark);
+      return true;
+    case "remoteStatus": {
+      const a = call.args;
+      return applyRemoteMemberStatus(a.taskId, a.member, a.peer, a.occDate, a.snoozedUntil);
+    }
+    case "remoteReport": {
+      const a = call.args;
+      return applyRemoteApprovalReport(a.taskId, a.member, a.report, a.peer, a.occDate);
+    }
+    case "remoteDecision": {
+      const a = call.args;
+      return applyRemoteApprovalDecision(a.taskId, a.peer, a.memberDeviceId, a.decision, a.updatedAt, a.occDate);
+    }
+    case "receivedListInvite": {
+      const a = call.args;
+      // Für die mitreisenden Items wird die Urheber-Feststellung als
+      // Kanal-Prüfung durchgereicht (pro Item gegen den etablierten Urheber).
+      applyReceivedListInvite(a.incoming, a.myDeviceId, myName as ShareableName, a.senderDeviceId,
+        (ownerRef) => isSenderAccountProven(ownerRef, line));
+      return true;
+    }
+    case "listInviteRevoke":
+      return applyRemoteListInviteRevoke(call.args.listId, call.args.origin, call.args.deletedAtMs);
+    case "inviteRevoke": {
+      const a = call.args;
+      return applyRemoteInviteRevoke(a.taskId, a.peer, a.origin, a.deletedAtMs);
+    }
+    case "inviteDecline": {
+      const a = call.args;
+      return applyRemoteInviteDecline(a.taskId, a.deviceId, a.updatedAt, a.peer);
+    }
+  }
+}
+
+/**
+ * One received task packet: the core checks it (`handle`) — the claimed
+ * sender bound to the line, the approval guard, the owner — asking what only
+ * the web knows: the person index's proof (`proven`, {@link isSenderAccountProven})
+ * and `Date.parse`. Its answer is final, a held share to withdraw (2076bf), or
+ * the store write to run through `tasks.ts` and what to answer after it.
+ */
+function receive(type: string, msg: unknown, line: string | null, me?: string, myName?: ShareableName): boolean {
+  const facts = {
+    provens: {} as Record<string, boolean>,
+    parses: {} as Record<string, number | null>,
+    walls: {} as Record<string, number | null>,
+    days: {} as Record<string, string | null>,
+  };
+  for (;;) {
+    const ans = askTasks<HandleAnswer>("handle", { type, msg, line, me, facts });
+    if ("need" in ans) {
+      for (const n of ans.need) {
+        if (n.k === "proven") facts.provens[n.t] = isSenderAccountProven(n.t, line);
+        else if (n.k === "day") {
+          const d = new Date(n.t);
+          facts.days[n.t] = Number.isNaN(d.getTime()) ? null : toDateStr(d);
+        } else {
+          const ms = Date.parse(n.t);
+          (n.k === "wall" ? facts.walls : facts.parses)[n.t] = Number.isNaN(ms) ? null : ms;
+        }
+      }
+      continue;
+    }
+    if ("ret" in ans) return ans.ret;
+    if (!("call" in ans)) return withdrawHeldShare(ans.held.kind, ans.held.id, line);
+    const r = runTaskCall(ans.call, line, myName);
+    if (ans.then === "true") return true;
+    if (ans.then === "ret" || r) return r;
+    // 2076bf: no local task — the invitation may still wait in the consent queue.
+    return !!ans.held && withdrawHeldShare(ans.held.kind, ans.held.id, line);
+  }
+}
+
 /**
  * Eingehende Aufgaben-Einladung. Zwei getrennte Prüfungen:
  *
@@ -1037,7 +1070,11 @@ export function isSenderProvenByActorProof(
  *    Urheber sein (ein Listen-Eigentümer verteilt legitim fremde Items),
  *    aber nur das Urheber-Konto darf einen Mitglieds-`done`, eine Meldung,
  *    den `invitedBy`-Wechsel oder das Abschalten der Freigabe-Pflicht tragen.
- *    Maßgeblich ist der ETABLIERTE lokale Urheber ({@link establishedTaskOwner}).
+ *    Maßgeblich ist der ETABLIERTE lokale Urheber (`establishedTaskOwner`).
+ *
+ * 2944e #1: die Hülle und die Aufgabe nennen DIESELBE Kennung — vorher wurde
+ * der Urheber an `msg.taskId` festgestellt, übernommen aber `msg.task.id`.
+ * Beides prüft der Kern (`handle`).
  */
 export function handleTaskInvite(
   msg: TaskInviteMessage,
@@ -1045,23 +1082,12 @@ export function handleTaskInvite(
   myName: ShareableName,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;
-  // 2944e #1: die Hülle und die Aufgabe nennen DIESELBE Kennung. Vorher wurde
-  // der Urheber an `msg.taskId` festgestellt, übernommen aber `msg.task.id` —
-  // ein Mitglied schickte eine unbekannte `taskId` (dort war es „Urheber") mit
-  // der Kennung einer fremden Freigabe-Aufgabe darin und übernahm sie samt
-  // Freigabe-Pflicht.
-  if (!isTaskInviteConsistent(msg)) return false;
-  const ownerRef = establishedTaskOwner(msg.task.id, msg.task.invitedBy, myDeviceId);
-  const senderIsOwner = !!ownerRef && isSenderAccountProven(ownerRef, transportPeerId);
-  applyReceivedInvite(msg.task, myDeviceId, myName, msg.senderDeviceId, senderIsOwner);
-  return true;
+  return receive("task_invite", msg, transportPeerId, myDeviceId, myName);
 }
 
 /** 2944e #1: Hülle und Aufgabe nennen dieselbe Kennung (und die Aufgabe hat eine). */
 export function isTaskInviteConsistent(msg: { taskId?: unknown; task?: { id?: unknown } | null }): boolean {
-  return typeof msg.taskId === "string" && msg.taskId.length > 0
-    && !!msg.task && typeof msg.task === "object" && msg.task.id === msg.taskId;
+  return askTasks<boolean>("consistent", { msg });
 }
 
 /**
@@ -1080,66 +1106,20 @@ export function isListPeer(
 }
 
 /**
- * Härtung für Freigabe-Aufgaben (5.60): ein direktes `done` via Status-Paket
- * akzeptiert der Empfänger nur vom URHEBER-Konto (der bestätigt sich nicht
- * selbst — sein eigenes Abhaken bleibt ein normaler Status-Wechsel). Mitglieder
- * erledigen ausschließlich über `task_approval_report` + Urheber-Entscheidung.
- * Ohne diese Prüfung könnte eine veränderte App die Freigabe umgehen, indem
- * sie schlicht das alte `task_status_update`-Paket schickt — genau die Lücke
- * der Haus-Variante (Rechte-Prüfung nur in der Oberfläche), die hier bewusst
- * nicht kopiert wird. `open`/`snoozed` bleiben frei (kein Erledigt-Behaupten).
- */
-function approvalGuardAllowsDone(
-  taskId: string,
-  transportPeerId: string | null,
-): boolean {
-  const task = loadTasks().find((t) => t.id === taskId);
-  if (!task?.requiresApproval) return true;
-  return !!task.invitedBy && isSenderAccountProven(task.invitedBy, transportPeerId);
-}
-
-/**
  * Liefert `false`, wenn die behauptete Mitglieds-ID nicht zum Absende-Kanal
  * gehört (Fälschung) — der Aufrufer unterdrückt dann auch Push-Hinweise.
+ *
+ * Härtung für Freigabe-Aufgaben (5.60): ein direktes `done` via Status-Paket
+ * akzeptiert der Empfänger nur vom URHEBER-Konto; Mitglieder erledigen
+ * ausschließlich über `task_approval_report` + Urheber-Entscheidung. 3300n: eine
+ * Absage (oder ihre Aufhebung) einer geteilten Aufgabe gilt für alle — nur ein
+ * Mitglied oder der Urheber DIESER Aufgabe darf sie.
  */
 export function handleTaskStatusUpdate(
   msg: TaskStatusUpdateMessage,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountProven(msg.deviceId, transportPeerId)) return false;
-  // 3300n: a call-off (or its lift) of a shared task — for everyone. Only a
-  // member or the owner of THIS task may do it; the member status in the
-  // packet is the sender's unchanged own state and is not applied again.
-  if (msg.cancel === 'set' || msg.cancel === 'lift') {
-    const task = loadTasks().find((t) => t.id === msg.taskId);
-    if (!task) return true;
-    if (!mayCancelTask(task, msg.deviceId, transportPeerId)) return false;
-    const at = typeof msg.cancelAt === 'string' && Number.isFinite(Date.parse(msg.cancelAt)) ? msg.cancelAt : null;
-    if (!at) return true;
-    const key = task.recurrence ? msg.date : CANCEL_MARK_ONE_OFF;
-    if (!key) return true;
-    applyTaskCancelMark(task.id, key, {
-      by: msg.deviceId,
-      name: msg.name,
-      at,
-      ...(msg.cancel === 'lift' ? { lifted: true as const } : {}),
-    });
-    return true;
-  }
-  if (msg.status === 'done' && !approvalGuardAllowsDone(msg.taskId, transportPeerId)) return false;
-  applyRemoteMemberStatus(msg.taskId, {
-    deviceId: msg.deviceId,
-    name: msg.name,
-    status: msg.status,
-    updatedAt: msg.updatedAt,
-  }, transportPeerId, msg.date, msg.snoozedUntil); // 2944 e6: per occurrence when dated
-  return true;
-}
-
-/** May this sender call the task off for everyone (3300n)? A member or the owner, bound to the line. */
-function mayCancelTask(task: Task, claimedId: string, transportPeerId: string | null): boolean {
-  const ids = [...(task.invitedMembers ?? []).map((m) => m.deviceId), ...(task.invitedBy ? [task.invitedBy] : [])];
-  return ids.some((id) => id === claimedId || isSenderAccountProven(id, transportPeerId));
+  return receive("task_status_update", msg, transportPeerId);
 }
 
 /**
@@ -1151,18 +1131,7 @@ export function handleTaskApprovalReport(
   msg: TaskApprovalReportMessage,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountProven(msg.deviceId, transportPeerId)) return false;
-  return applyRemoteApprovalReport(
-    msg.taskId,
-    { deviceId: msg.deviceId, name: msg.name, updatedAt: msg.updatedAt },
-    {
-      reportedAt: msg.reportedAt,
-      attachmentId: msg.attachmentId,
-      attachmentMime: msg.attachmentMime,
-    },
-    transportPeerId,
-    msg.date,
-  );
+  return receive("task_approval_report", msg, transportPeerId);
 }
 
 /**
@@ -1177,15 +1146,7 @@ export function handleTaskApprovalDecision(
   msg: TaskApprovalDecisionMessage,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;
-  return applyRemoteApprovalDecision(
-    msg.taskId,
-    transportPeerId,
-    msg.memberDeviceId,
-    msg.decision,
-    msg.updatedAt,
-    msg.date,
-  );
+  return receive("task_approval_decision", msg, transportPeerId);
 }
 
 /**
@@ -1202,10 +1163,7 @@ export function handleTaskListInvite(
   myName: ShareableName,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;
-  applyReceivedListInvite(msg.list, myDeviceId, myName, msg.senderDeviceId,
-    (ownerRef) => isSenderAccountProven(ownerRef, transportPeerId));
-  return true;
+  return receive("task_list_invite", msg, transportPeerId, myDeviceId, myName);
 }
 
 /**
@@ -1216,25 +1174,16 @@ export function handleTaskListInvite(
  * (`invitedBy`) gehört — so darf jedes verknüpfte Gerät des Erstellers
  * zurückziehen (der Empfänger merkt sich nur EIN Eigentümer-Gerät), aber kein
  * fremdes Mitglied kann die Liste bei mir als „gelöscht" markieren. Ohne lokale
- * eingeladene Liste passiert nichts. Statt zu löschen wird die Liste
- * entscheidungs-offen (Behalten/Löschen-Banner, {@link applyRemoteListInviteRevoke}).
+ * eingeladene Liste — 2076bf: vielleicht wartet die Einladung noch im
+ * Zustimmungs-Stapel auf „Annehmen"; dann zieht der Rückzug sie dort zurück.
+ * Statt zu löschen wird die Liste entscheidungs-offen (Behalten/Löschen-Banner,
+ * {@link applyRemoteListInviteRevoke}).
  */
 export function handleTaskListInviteRevoke(
   msg: TaskListInviteRevokeMessage,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;
-  const owner = getTaskListOwner(msg.listId);
-  // Kein lokaler eingeladener Listen-Treffer — 2076bf: vielleicht wartet die
-  // Einladung noch im Zustimmungs-Stapel auf „Annehmen"; dann zieht der Rückzug
-  // sie dort zurück und gilt als abgelegt.
-  if (!owner) return withdrawHeldShare("task_list", msg.listId, transportPeerId);
-  if (!isSenderAccountProven(owner, transportPeerId)) return false; // nicht der Ersteller
-  return applyRemoteListInviteRevoke(
-    msg.listId,
-    msg.origin,
-    Date.parse(msg.deletedAt) || Date.now(),
-  );
+  return receive("task_list_invite_revoke", msg, transportPeerId);
 }
 
 /**
@@ -1243,44 +1192,31 @@ export function handleTaskListInviteRevoke(
  * bound to the line, and {@link applyRemoteInviteRevoke} checks that the same
  * line belongs to the account of the locally stored creator. The second leg is
  * what keeps a member of another account out — a claimed `invitedBy` alone
- * never carried that (measured, 1967g).
+ * never carried that (measured, 1967g). 2076bf: no local task — the invitation
+ * may still wait in the consent queue.
  */
 export function handleTaskInviteRevoke(
   msg: TaskInviteRevokeMessage,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;
-  return applyRemoteInviteRevoke(
-    msg.taskId,
-    transportPeerId,
-    msg.origin ?? 'deleted',
-    Date.parse(msg.deletedAt) || Date.now(),
-  )
-    // 2076bf: no local task — the invitation may still wait in the consent queue.
-    || withdrawHeldShare("task", msg.taskId, transportPeerId);
+  return receive("task_invite_revoke", msg, transportPeerId);
 }
 
 export function handleTaskInviteDecline(
   msg: TaskInviteDeclineMessage,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountProven(msg.deviceId, transportPeerId)) return false;
-  return applyRemoteInviteDecline(msg.taskId, msg.deviceId, msg.updatedAt, transportPeerId);
+  return receive("task_invite_decline", msg, transportPeerId);
 }
 
+/**
+ * Item-Status entspricht semantisch einem Member-Status auf einer Aufgabe (das
+ * Listen-Item ist eine Aufgabe mit `listId`) — dieselbe Bindung, dieselbe
+ * Freigabe-Härtung.
+ */
 export function handleTaskListItemStatus(
   msg: TaskListItemStatusMessage,
   transportPeerId: string | null,
 ): boolean {
-  // Item-Status entspricht semantisch einem Member-Status auf einer Aufgabe
-  // (das Listen-Item ist eine Aufgabe mit `listId`).
-  if (!isSenderAccountProven(msg.deviceId, transportPeerId)) return false;
-  if (msg.status === 'done' && !approvalGuardAllowsDone(msg.taskId, transportPeerId)) return false;
-  applyRemoteMemberStatus(msg.taskId, {
-    deviceId: msg.deviceId,
-    name: msg.name,
-    status: msg.status,
-    updatedAt: msg.updatedAt,
-  }, transportPeerId, msg.date, msg.snoozedUntil); // 2944 e6: per occurrence when dated
-  return true;
+  return receive("task_list_item_status", msg, transportPeerId);
 }

@@ -38,6 +38,10 @@
 //! card 6 6.11 — the store, a member's view, the founder's distribution and
 //! its half of a report or a withdrawal.
 //!
+//! Since 4099 part `taskinvites` ([`task_invitations`]): the send queue of
+//! invited tasks and lists, the contact rebuilders and the receivers of what
+//! the other members send (5.41, 5.60) — questions only.
+//!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
 //! `{"v": …}` (`src/app/lib/day-core.ts`): `undefined` is the marker
@@ -78,6 +82,7 @@ pub mod shopping;
 pub mod household;
 pub mod store;
 pub mod tasks;
+pub mod task_invitations;
 pub mod wire;
 
 use js::{decode, mark, or_undef, R};
@@ -106,6 +111,7 @@ pub enum Part {
     Blocks,
     Invitations,
     Absence,
+    Taskinvites,
 }
 
 impl Part {
@@ -130,6 +136,7 @@ impl Part {
             "blocks" => Part::Blocks,
             "invitations" => Part::Invitations,
             "absence" => Part::Absence,
+            "taskinvites" => Part::Taskinvites,
             _ => return None,
         })
     }
@@ -155,6 +162,7 @@ impl Part {
             Part::Blocks => "blocks",
             Part::Invitations => "invitations",
             Part::Absence => "absence",
+            Part::Taskinvites => "taskinvites",
         }
     }
 }
@@ -306,6 +314,9 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     }
     if part == Part::Wire {
         return wire::query(q, a);
+    }
+    if part == Part::Taskinvites {
+        return task_invitations::query(cx, q, a);
     }
     if part == Part::Rooms {
         return rooms::query(q, a);
