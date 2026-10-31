@@ -152,6 +152,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.task-form-cards", "calendar", &[], &["5.39", "5.71"], &["default", "choice", "editing", "names"], None),
     // 4115: the free colour of an appointment (0.1.42) — ready colours, names, lettering, paint.
     row("calendar.free-colour", "calendar", &[], &["5.4", "5.27"], &["ready", "names", "ink", "paint"], None),
+    // 4115r: the viewers of a group entry — who gets it, the view-only mark, no answer asked.
+    row("calendar.viewers", "calendar", &[], &["5.4", "5.6"], &["targets", "mark", "answer"], None),
     // 3770: card 5's occurrence model in the cards module — series, the
     // „Diesen und alle zukünftigen" cut, day pieces and their cap; the whole
     // card (5.*) moved its first part with it.
