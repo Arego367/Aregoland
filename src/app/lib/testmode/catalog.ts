@@ -2066,7 +2066,7 @@ const silentKeystore = scenarioOf({
  *
  * 3798: each call is answered in a tenth of a second; one that hangs names
  * itself after {@link VAULT_CALL_WAIT_MS} instead of running into the
- * scenario's bare time limit.
+ * scenario's bare time limit, with what plain HTTP reached meanwhile (4203).
  */
 const VAULT_CALL_WAIT_MS = 20_000;
 
@@ -2075,7 +2075,9 @@ function vaultCallWithin<T>(what: string, call: Promise<T>): Promise<T> {
   return Promise.race([
     call,
     new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`${what} blieb ohne Antwort (${VAULT_CALL_WAIT_MS / 1000} s gewartet)`)), VAULT_CALL_WAIT_MS);
+      timer = setTimeout(() => {
+        void httpProbe(VIRTUAL_SERVER, 3_000).then((probe) => reject(new Error(`${what} blieb ohne Antwort (${VAULT_CALL_WAIT_MS / 1000} s gewartet); ${probe}`)));
+      }, VAULT_CALL_WAIT_MS);
     }),
   ]).finally(() => clearTimeout(timer));
 }
@@ -2139,7 +2141,10 @@ const vaultExtension = scenarioOf({
         }
       });
     } finally {
-      if (linked) await unlinkVaultDevice(ext.deviceId).catch(() => {});
+      // 4203: the clean-up goes out without holding the verdict — awaited, a
+      // removal hanging on a dead line held a red step's own sentence back
+      // until the scenario's bare time limit („timed out after 60000 ms").
+      if (linked) void unlinkVaultDevice(ext.deviceId).catch(() => {});
     }
   },
 });

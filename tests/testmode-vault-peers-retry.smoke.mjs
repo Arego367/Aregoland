@@ -24,6 +24,12 @@ ok(/signal\.aborted/.test(body), 'an aborted run is not asked again');
 const inner = body.slice(body.indexOf('askUntilAnswered('));
 ok(/Date\.now\(\)/.test(inner) && /signData\(/.test(inner), 'each try is signed with a fresh timestamp');
 ok(src.split("apiUrl('/identity/vault-peers')").length - 1 === 1, 'no second raw vault-peers fetch past askPeers');
+// 4203: the iPhone's red „timed out after 60000 ms" at link — the 20 s wait
+// had fired, but the awaited clean-up hung on the dead line past the limit.
+const scen = src.slice(src.indexOf("id: 'connection.vault-extension'"));
+const fin = scen.slice(scen.indexOf('} finally {'), scen.indexOf('\n});'));
+ok(/void unlinkVaultDevice\(/.test(fin) && !/await unlinkVaultDevice/.test(fin), 'the clean-up never holds the verdict');
+ok(/httpProbe\(VIRTUAL_SERVER/.test(src.slice(src.indexOf('function vaultCallWithin'), src.indexOf("id: 'connection.vault-extension'"))), 'a call left unanswered says what plain HTTP reached');
 
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);
