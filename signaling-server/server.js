@@ -21737,6 +21737,53 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // Keystore) wäre das ein Fingerabdruck pro Versuch — an einem Panel, das sich
   // beim Öffnen von selbst einen Code holt. Eine Signatur deckt darum alle
   // Versuche desselben Aufrufs ab.
+  // ── POST /invite/join-identity — the house's current join requirement ────
+  //
+  // 4007ag (ceo): the founder's CURRENT „Beitritts-Angaben" rule every open
+  // code of the house, also one made before the change — a joiner hands over
+  // no more than the house asks now. Only the house's founder (or a node with
+  // its grant) may set it, signed over
+  // `invite-join-identity|<spaceId>|<joinIdentity>|<founderId>|<ts>` (±5 min).
+  if (req.method === 'POST' && req.url === '/invite/join-identity') {
+    try {
+      const body = await readBody(req);
+      const { spaceId, joinIdentity, founderId, signature, timestamp, founder_public_key_jwk } = JSON.parse(body);
+      if (!spaceId || !founderId || !['none', 'displayName', 'fullName'].includes(joinIdentity)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'spaceId, founderId, joinIdentity erforderlich' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `invite-join-identity|${spaceId}|${joinIdentity}|${founderId}|${timestamp}`;
+      const jwk = founder_public_key_jwk && typeof founder_public_key_jwk === 'object' ? founder_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(founderId, signature, canonical, jwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      if (!isSpaceFounderActor(String(spaceId), String(founderId))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_founder' }));
+        return;
+      }
+      db.run(`UPDATE invite_registry SET join_identity = ? WHERE space_id = ? AND space_id <> ''`, [joinIdentity, String(spaceId)]);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
   if (req.method === 'POST' && req.url === '/invite') {
     try {
       const body = await readBody(req);

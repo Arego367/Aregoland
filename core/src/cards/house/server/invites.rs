@@ -3,7 +3,9 @@
 //! redeemer learning the inviter's key, the code registered with the one
 //! signature its collision loop shares, the code looked up with this run's
 //! session token (2945t), the signed string of a new code, the code
-//! withdrawn, and the heartbeat that keeps the own codes alive.
+//! withdrawn, the heartbeat that keeps the own codes alive, and the house's
+//! current join requirement set on every open code (4007ag: the founder's
+//! later choice holds for codes made before it).
 //!
 //! The code's seal itself (`enc:sc1:`, the key derived from the code) stays
 //! on the web, as does learning a key (`learnKey`, asked one at a time).
@@ -17,7 +19,7 @@ use crate::jsv::jv::{u16s, Jv};
 use crate::jsv::wire::Members;
 use crate::transport::api::{self, Call};
 
-pub const OPS: [&str; 7] = [
+pub const OPS: [&str; 8] = [
     "inviteSealedContent",
     "learnFounderKeyFromInvite",
     "postInviteCode",
@@ -25,6 +27,7 @@ pub const OPS: [&str; 7] = [
     "inviteCreateCanonical",
     "revokeInviteCode",
     "sendInviteHeartbeat",
+    "setInviteJoinIdentity",
 ];
 
 pub fn run(r: &mut Run, op: &str, m: &mut Members) -> R<Value> {
@@ -104,6 +107,21 @@ pub fn run(r: &mut Run, op: &str, m: &mut Members) -> R<Value> {
                 return ret(Some(js::s("below-level")));
             }
             failed()
+        }
+        "setInviteJoinIdentity" => {
+            let (space, join, founder, key) = (js::arg(m, "spaceId")?, js::arg(m, "joinIdentity")?, js::arg(m, "founderId")?, js::arg(m, "key")?);
+            // Only the three forms the server keeps; anything else is not sent.
+            if !matches!(&join, Some(Jv::Str(_)) if ["none", "displayName", "fullName"].iter().any(|k| join.as_ref().is_some_and(|j| j.is_str(k)))) {
+                return ret(Some(Jv::Bool(false)));
+            }
+            let mut call = Call::new(route("invite-join-identity"), &string_of(founder.as_ref()));
+            for (name, v) in [("spaceId", &space), ("joinIdentity", &join), ("founderId", &founder)] {
+                if let Some(v) = v {
+                    call = call.field(name, super::wire(v));
+                }
+            }
+            let rp = got!(r.signed(&super::directory::keyed(call, key.as_ref()), None), return ret(Some(Jv::Bool(false))));
+            ret(Some(Jv::Bool(rp.ok())))
         }
         _ => Err(super::super::unknown("server", op)),
     }

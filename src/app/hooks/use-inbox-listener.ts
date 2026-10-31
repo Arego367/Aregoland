@@ -68,7 +68,7 @@ import { replayUnreadableGuardianSettings } from "@/app/lib/guardian-setting-unr
 import { endInAppCalendarSubscriptions } from "@/app/lib/calendar-subscriptions";
 import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
 import { nodeGrantsForJoinAnswer, sendJoinNameToNode } from "@/app/lib/node-join";
-import { ackJoinResponse, fetchJoinRequests, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, sendInviteHeartbeat, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
+import { ackJoinResponse, fetchJoinRequests, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, sendInviteHeartbeat, setInviteJoinIdentity, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
@@ -115,7 +115,7 @@ import { localGuardiansOfChild, isOwnChildData } from "@/app/lib/space-child-gua
 import type { ChildScheduleConfig } from "@/app/types";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
-import { mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberRoleList, mergeIncomingReports, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
+import { mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberRoleList, mergeIncomingReports, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, loadSpaces, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { answerSpaceSyncRequest } from "@/app/lib/space-sync-answer";
@@ -556,7 +556,18 @@ export function useInboxListener(args: InboxListenerArgs) {
           // gesetzt (Erfolg, oder 3359: der Server kennt eine niedrigere Stufe),
           // sonst verschliefe ein fehlgeschlagener Versuch die nächsten 2 Tage.
           sendInviteHeartbeat(identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk })
-            .then(outcome => { if (outcome !== 'failed') writeLocal(INVITE_HEARTBEAT_KEY, new Date().toISOString()); })
+            .then(outcome => {
+              if (outcome !== 'failed') writeLocal(INVITE_HEARTBEAT_KEY, new Date().toISOString());
+              // 4007ag: the codes follow each own house's current join requirement
+              // — also a change made while the server could not be reached.
+              if (outcome === 'ok') {
+                const auth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
+                for (const s of loadSpaces()) {
+                  if (s.founderId !== identity.deviceId) continue;
+                  void setInviteJoinIdentity(s.id, s.joinIdentityRequirement ?? 'displayName', identity.deviceId, auth);
+                }
+              }
+            })
             .catch(() => {});
         }
       } catch { /* ignore */ }

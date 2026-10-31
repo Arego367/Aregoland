@@ -386,7 +386,7 @@ import { createSpaceItemId } from "@/app/lib/space-id";
 import { closeHouse, issueHouseInvite, lookupHouseInvite, newHouseRecord, sendHouseJoin, tryOwnerAuth } from "@/app/lib/house-actions";
 // 1151: Nachweis über die FSK-Stufen-Menge des Hauses (Gründer-Pfad).
 import { createSpaceFskGrant, spaceFskGrantIsCurrent, grantableFskLevels } from "@/app/lib/space-fsk-grant";
-import { setSpaceFskLevels } from "@/app/lib/spaces-api";
+import { setInviteJoinIdentity, setSpaceFskLevels } from "@/app/lib/spaces-api";
 // 1097: Haus-Tod — der Gründer unterschreibt das Ende, jedes Mitglieds-Gerät
 // schaltet daraufhin alles ab (Card 6.87).
 import { isSpaceDead, SPACE_DIED_EVENT, SPACE_DEATHS_CHANGED_EVENT, hideClosingSpace, closingSpaces, type ClosingSpace } from "@/app/lib/space-death";
@@ -15167,6 +15167,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             onClick={async () => {
                               const updated = { ...selectedSpace, joinIdentityRequirement: opt.id };
                               saveSettings(updated);
+                              // 4007ag: every open code of the house follows the new choice
+                              // (the server takes it from the founder's devices only).
+                              if (identity) {
+                                void setInviteJoinIdentity(selectedSpace.id, opt.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+                              }
                               // Öffentliches Haus: geänderte Anforderung sofort ins
                               // Listing melden, damit Anfragende sie sehen (analog FSK).
                               if ((selectedSpace.visibility ?? "private") === "public" && identity) {

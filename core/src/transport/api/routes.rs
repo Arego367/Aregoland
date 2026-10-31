@@ -174,6 +174,8 @@ pub static ROUTES: &[Route] = &[
     r("invite-lookup", Get, "/invite/{}", Session),
     r("invite-delete", Delete, "/invite/{}", Signed(pipe("invite-delete", &[PUp(0), Id, Ts], "founderId", "founder_public_key_jwk"))),
     r("invite-heartbeat", Post, "/invite/heartbeat", Signed(pipe("invite-heartbeat", &[Id, Ts], "founderId", "founder_public_key_jwk"))),
+    // 4007ag: the founder's current „Beitritts-Angaben" on every open code of the house.
+    r("invite-join-identity", Post, "/invite/join-identity", Signed(pipe("invite-join-identity", &[F("spaceId"), F("joinIdentity"), Id, Ts], "founderId", "founder_public_key_jwk"))),
     // ── support (24737–25480) ──────────────────────────────────────────────
     r("support-message", Post, "/support/message", Session),
     r("support-report-proof", Post, "/support/report-proof", SessionAndSigned(Sig {

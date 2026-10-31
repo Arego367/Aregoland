@@ -759,6 +759,23 @@ export async function sendInviteHeartbeat(founderId: string, auth: SpaceOwnerAut
   }
 }
 
+/**
+ * 4007ag (ceo): the house's CURRENT join requirement („Beitritts-Angaben") on
+ * every open invite code of the house — also one made before the founder
+ * changed it, so the join dialog asks only what the house asks now. Founder
+ * (or a node with its grant) only; `false` when the server did not take it
+ * (offline, not the founder) — the next invite heartbeat sends it again.
+ */
+export async function setInviteJoinIdentity(spaceId: string, joinIdentity: string, founderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
+  try {
+    return await houseServer<boolean>('setInviteJoinIdentity', {
+      ...serverArgs(auth), spaceId: houseText(spaceId), joinIdentity: houseText(joinIdentity), founderId: houseText(founderId),
+    }, serverRules(auth));
+  } catch {
+    return false;
+  }
+}
+
 // ── Lokale Beitrittsanfragen-Speicherung ─────────────────────────────────────
 
 const PENDING_REQUESTS_KEY = localKey("aregoland_pending_join_requests", {

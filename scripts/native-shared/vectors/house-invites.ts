@@ -285,6 +285,20 @@ export async function build() {
       await add(`heartbeat: ${label}`, 'sendInviteHeartbeat', { founderId: ME }, [a], () => api.sendInviteHeartbeat(ME, auth as never));
     }
 
+    // ── 4007ag: the house's current join requirement on its open codes ──────
+    for (const [label, join, a] of [
+      ['none', 'none', ok({ ok: true })],
+      ['display name', 'displayName', ok({ ok: true })],
+      ['full name', 'fullName', ok({ ok: true })],
+      ['not the founder', 'none', bad(403, { error: 'not_founder' })],
+      ['offline', 'none', null],
+      // An unknown form is not sent at all — no answer is used.
+      ['unknown form', 'everything', undefined],
+      ['empty', '', undefined],
+    ] as Array<[string, string, Answer | undefined]>) {
+      await add(`join identity: ${label}`, 'setInviteJoinIdentity', { spaceId: S, joinIdentity: join, founderId: ME }, a === undefined ? [] : [a], () => api.setInviteJoinIdentity(S, join, ME, auth as never));
+    }
+
     for (const k of RESET) ls.removeItem(k);
     return {
       note: 'Card 6 house invite calls (4009r): every case is one web function of spaces-api.ts with its arguments as JSON text (absent = undefined), the moment it ran (at), the session token it read, the server answers in order (null = fetch threw), the strings it signed with their signatures, what it sealed for whom (recipient, plaintext, blob), the requests it sent (path relative to the server base; body and JSON headers as sorted JSON), its answer ret (JSON text) and the two stores after (text or null). as = the device the call ran on, alId = its stored AL-ID, bundle = whether its own signal bundle mirror was laid, learned = the identity keys it had learned, opened = what the founder\'s opening key made of each blob (null = did not open), selfCerts = whether a key in an answer is its user_id\'s, seed = the stores before.',

@@ -1745,6 +1745,295 @@
       ],
       "stores": {},
       "token": "c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2"
+    },
+    {
+      "alId": null,
+      "answers": [
+        {
+          "status": 200,
+          "text": "{\"ok\":true}"
+        }
+      ],
+      "args": {
+        "founderId": "\"54a8abceaa1ba4eef536a7b3\"",
+        "joinIdentity": "\"none\"",
+        "spaceId": "\"space-4009-b\""
+      },
+      "as": "54a8abceaa1ba4eef536a7b3",
+      "at": 1792584000000,
+      "bundle": false,
+      "dead": [],
+      "learned": [],
+      "name": "join identity: none",
+      "nodeAsk": false,
+      "op": "setInviteJoinIdentity",
+      "opened": [],
+      "requests": [
+        {
+          "body": "{\"founderId\":\"54a8abceaa1ba4eef536a7b3\",\"founder_public_key_jwk\":{\"crv\":\"P-256\",\"ext\":true,\"kty\":\"EC\",\"x\":\"_1rQ-zrzarQK050PtlskixyD0wb4tG2MnSIxPdGbME0\",\"y\":\"3ZG5S58xwMdPQQr_lgMv2n6oF7iB2In53P1fM2CdkbA\"},\"joinIdentity\":\"none\",\"signature\":\"YiU0DLTyMneXUI/JSwTsadctpxHGC85pgwVib5oJrSF43pVMXNkGfe0iD7Pws+XNwBKM1Ii0C5TYdgvGwfvwqA==\",\"spaceId\":\"space-4009-b\",\"timestamp\":1792584000000}",
+          "headers": [
+            [
+              "content-type",
+              "application/json"
+            ]
+          ],
+          "method": "POST",
+          "path": "/invite/join-identity"
+        }
+      ],
+      "ret": "true",
+      "sealed": [],
+      "seed": {},
+      "selfCerts": [],
+      "signed": [
+        [
+          "invite-join-identity|space-4009-b|none|54a8abceaa1ba4eef536a7b3|1792584000000",
+          "YiU0DLTyMneXUI/JSwTsadctpxHGC85pgwVib5oJrSF43pVMXNkGfe0iD7Pws+XNwBKM1Ii0C5TYdgvGwfvwqA=="
+        ]
+      ],
+      "stores": {},
+      "token": "c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2"
+    },
+    {
+      "alId": null,
+      "answers": [
+        {
+          "status": 200,
+          "text": "{\"ok\":true}"
+        }
+      ],
+      "args": {
+        "founderId": "\"54a8abceaa1ba4eef536a7b3\"",
+        "joinIdentity": "\"displayName\"",
+        "spaceId": "\"space-4009-b\""
+      },
+      "as": "54a8abceaa1ba4eef536a7b3",
+      "at": 1792584000000,
+      "bundle": false,
+      "dead": [],
+      "learned": [],
+      "name": "join identity: display name",
+      "nodeAsk": false,
+      "op": "setInviteJoinIdentity",
+      "opened": [],
+      "requests": [
+        {
+          "body": "{\"founderId\":\"54a8abceaa1ba4eef536a7b3\",\"founder_public_key_jwk\":{\"crv\":\"P-256\",\"ext\":true,\"kty\":\"EC\",\"x\":\"_1rQ-zrzarQK050PtlskixyD0wb4tG2MnSIxPdGbME0\",\"y\":\"3ZG5S58xwMdPQQr_lgMv2n6oF7iB2In53P1fM2CdkbA\"},\"joinIdentity\":\"displayName\",\"signature\":\"dt9TWCdQeK2SL6OzMsDXiDMtNANggWvPAlKK8aQ/0WdRGBwXQn/SrFB253s/PHXFT2Dj2YtvR4pq93UnMfW0+g==\",\"spaceId\":\"space-4009-b\",\"timestamp\":1792584000000}",
+          "headers": [
+            [
+              "content-type",
+              "application/json"
+            ]
+          ],
+          "method": "POST",
+          "path": "/invite/join-identity"
+        }
+      ],
+      "ret": "true",
+      "sealed": [],
+      "seed": {},
+      "selfCerts": [],
+      "signed": [
+        [
+          "invite-join-identity|space-4009-b|displayName|54a8abceaa1ba4eef536a7b3|1792584000000",
+          "dt9TWCdQeK2SL6OzMsDXiDMtNANggWvPAlKK8aQ/0WdRGBwXQn/SrFB253s/PHXFT2Dj2YtvR4pq93UnMfW0+g=="
+        ]
+      ],
+      "stores": {},
+      "token": "c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2"
+    },
+    {
+      "alId": null,
+      "answers": [
+        {
+          "status": 200,
+          "text": "{\"ok\":true}"
+        }
+      ],
+      "args": {
+        "founderId": "\"54a8abceaa1ba4eef536a7b3\"",
+        "joinIdentity": "\"fullName\"",
+        "spaceId": "\"space-4009-b\""
+      },
+      "as": "54a8abceaa1ba4eef536a7b3",
+      "at": 1792584000000,
+      "bundle": false,
+      "dead": [],
+      "learned": [],
+      "name": "join identity: full name",
+      "nodeAsk": false,
+      "op": "setInviteJoinIdentity",
+      "opened": [],
+      "requests": [
+        {
+          "body": "{\"founderId\":\"54a8abceaa1ba4eef536a7b3\",\"founder_public_key_jwk\":{\"crv\":\"P-256\",\"ext\":true,\"kty\":\"EC\",\"x\":\"_1rQ-zrzarQK050PtlskixyD0wb4tG2MnSIxPdGbME0\",\"y\":\"3ZG5S58xwMdPQQr_lgMv2n6oF7iB2In53P1fM2CdkbA\"},\"joinIdentity\":\"fullName\",\"signature\":\"gH/R81x2k5TfV2HGvjr88ZpIIyKZgepEW0DVVjRrvjO7608/mki4RF9XRsYc5oqZQ4rq7+xjxQZKSgHQSK4Cig==\",\"spaceId\":\"space-4009-b\",\"timestamp\":1792584000000}",
+          "headers": [
+            [
+              "content-type",
+              "application/json"
+            ]
+          ],
+          "method": "POST",
+          "path": "/invite/join-identity"
+        }
+      ],
+      "ret": "true",
+      "sealed": [],
+      "seed": {},
+      "selfCerts": [],
+      "signed": [
+        [
+          "invite-join-identity|space-4009-b|fullName|54a8abceaa1ba4eef536a7b3|1792584000000",
+          "gH/R81x2k5TfV2HGvjr88ZpIIyKZgepEW0DVVjRrvjO7608/mki4RF9XRsYc5oqZQ4rq7+xjxQZKSgHQSK4Cig=="
+        ]
+      ],
+      "stores": {},
+      "token": "c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2"
+    },
+    {
+      "alId": null,
+      "answers": [
+        {
+          "status": 403,
+          "text": "{\"error\":\"not_founder\"}"
+        }
+      ],
+      "args": {
+        "founderId": "\"54a8abceaa1ba4eef536a7b3\"",
+        "joinIdentity": "\"none\"",
+        "spaceId": "\"space-4009-b\""
+      },
+      "as": "54a8abceaa1ba4eef536a7b3",
+      "at": 1792584000000,
+      "bundle": false,
+      "dead": [],
+      "learned": [],
+      "name": "join identity: not the founder",
+      "nodeAsk": false,
+      "op": "setInviteJoinIdentity",
+      "opened": [],
+      "requests": [
+        {
+          "body": "{\"founderId\":\"54a8abceaa1ba4eef536a7b3\",\"founder_public_key_jwk\":{\"crv\":\"P-256\",\"ext\":true,\"kty\":\"EC\",\"x\":\"_1rQ-zrzarQK050PtlskixyD0wb4tG2MnSIxPdGbME0\",\"y\":\"3ZG5S58xwMdPQQr_lgMv2n6oF7iB2In53P1fM2CdkbA\"},\"joinIdentity\":\"none\",\"signature\":\"YiU0DLTyMneXUI/JSwTsadctpxHGC85pgwVib5oJrSF43pVMXNkGfe0iD7Pws+XNwBKM1Ii0C5TYdgvGwfvwqA==\",\"spaceId\":\"space-4009-b\",\"timestamp\":1792584000000}",
+          "headers": [
+            [
+              "content-type",
+              "application/json"
+            ]
+          ],
+          "method": "POST",
+          "path": "/invite/join-identity"
+        }
+      ],
+      "ret": "false",
+      "sealed": [],
+      "seed": {},
+      "selfCerts": [],
+      "signed": [
+        [
+          "invite-join-identity|space-4009-b|none|54a8abceaa1ba4eef536a7b3|1792584000000",
+          "YiU0DLTyMneXUI/JSwTsadctpxHGC85pgwVib5oJrSF43pVMXNkGfe0iD7Pws+XNwBKM1Ii0C5TYdgvGwfvwqA=="
+        ]
+      ],
+      "stores": {},
+      "token": "c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2"
+    },
+    {
+      "alId": null,
+      "answers": [
+        null
+      ],
+      "args": {
+        "founderId": "\"54a8abceaa1ba4eef536a7b3\"",
+        "joinIdentity": "\"none\"",
+        "spaceId": "\"space-4009-b\""
+      },
+      "as": "54a8abceaa1ba4eef536a7b3",
+      "at": 1792584000000,
+      "bundle": false,
+      "dead": [],
+      "learned": [],
+      "name": "join identity: offline",
+      "nodeAsk": false,
+      "op": "setInviteJoinIdentity",
+      "opened": [],
+      "requests": [
+        {
+          "body": "{\"founderId\":\"54a8abceaa1ba4eef536a7b3\",\"founder_public_key_jwk\":{\"crv\":\"P-256\",\"ext\":true,\"kty\":\"EC\",\"x\":\"_1rQ-zrzarQK050PtlskixyD0wb4tG2MnSIxPdGbME0\",\"y\":\"3ZG5S58xwMdPQQr_lgMv2n6oF7iB2In53P1fM2CdkbA\"},\"joinIdentity\":\"none\",\"signature\":\"YiU0DLTyMneXUI/JSwTsadctpxHGC85pgwVib5oJrSF43pVMXNkGfe0iD7Pws+XNwBKM1Ii0C5TYdgvGwfvwqA==\",\"spaceId\":\"space-4009-b\",\"timestamp\":1792584000000}",
+          "headers": [
+            [
+              "content-type",
+              "application/json"
+            ]
+          ],
+          "method": "POST",
+          "path": "/invite/join-identity"
+        }
+      ],
+      "ret": "false",
+      "sealed": [],
+      "seed": {},
+      "selfCerts": [],
+      "signed": [
+        [
+          "invite-join-identity|space-4009-b|none|54a8abceaa1ba4eef536a7b3|1792584000000",
+          "YiU0DLTyMneXUI/JSwTsadctpxHGC85pgwVib5oJrSF43pVMXNkGfe0iD7Pws+XNwBKM1Ii0C5TYdgvGwfvwqA=="
+        ]
+      ],
+      "stores": {},
+      "token": "c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2"
+    },
+    {
+      "alId": null,
+      "answers": [],
+      "args": {
+        "founderId": "\"54a8abceaa1ba4eef536a7b3\"",
+        "joinIdentity": "\"everything\"",
+        "spaceId": "\"space-4009-b\""
+      },
+      "as": "54a8abceaa1ba4eef536a7b3",
+      "at": 1792584000000,
+      "bundle": false,
+      "dead": [],
+      "learned": [],
+      "name": "join identity: unknown form",
+      "nodeAsk": false,
+      "op": "setInviteJoinIdentity",
+      "opened": [],
+      "requests": [],
+      "ret": "false",
+      "sealed": [],
+      "seed": {},
+      "selfCerts": [],
+      "signed": [],
+      "stores": {},
+      "token": "c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2"
+    },
+    {
+      "alId": null,
+      "answers": [],
+      "args": {
+        "founderId": "\"54a8abceaa1ba4eef536a7b3\"",
+        "joinIdentity": "\"\"",
+        "spaceId": "\"space-4009-b\""
+      },
+      "as": "54a8abceaa1ba4eef536a7b3",
+      "at": 1792584000000,
+      "bundle": false,
+      "dead": [],
+      "learned": [],
+      "name": "join identity: empty",
+      "nodeAsk": false,
+      "op": "setInviteJoinIdentity",
+      "opened": [],
+      "requests": [],
+      "ret": "false",
+      "sealed": [],
+      "seed": {},
+      "selfCerts": [],
+      "signed": [],
+      "stores": {},
+      "token": "c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2c5e1f0a2"
     }
   ],
   "founder": {
