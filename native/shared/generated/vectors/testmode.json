@@ -26325,6 +26325,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.guardian-delivery",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-timetable",
             "st": "reihe"
           },
@@ -26810,6 +26814,10 @@
           },
           {
             "id": "family.timetable-subjects",
+            "st": "reihe"
+          },
+          {
+            "id": "family.guardian-delivery",
             "st": "reihe"
           },
           {
@@ -27342,6 +27350,10 @@
           },
           {
             "id": "family.child-setup",
+            "st": "reihe"
+          },
+          {
+            "id": "family.guardian-delivery",
             "st": "reihe"
           },
           {
@@ -27834,6 +27846,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.guardian-delivery",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-timetable",
             "st": "reihe"
           },
@@ -28308,6 +28324,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.guardian-delivery",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-timetable",
             "st": "reihe"
           },
@@ -28413,6 +28433,7 @@
           "calls.notif-permission",
           "location.gps-place-name",
           "family.timetable-subjects",
+          "family.guardian-delivery",
           "family.group-timetable",
           "family.group-audience",
           "family.group-round",
@@ -28505,6 +28526,7 @@
           "calls.notif-permission",
           "location.gps-place-name",
           "family.timetable-subjects",
+          "family.guardian-delivery",
           "family.group-timetable",
           "family.group-audience",
           "family.group-round",
@@ -28605,6 +28627,7 @@
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.child-setup",
+          "family.guardian-delivery",
           "family.group-timetable",
           "family.group-audience",
           "family.group-round",
@@ -28712,6 +28735,7 @@
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.child-setup",
+          "family.guardian-delivery",
           "family.group-timetable",
           "family.group-audience",
           "family.group-round",
@@ -28825,6 +28849,7 @@
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.child-setup",
+          "family.guardian-delivery",
           "family.group-timetable",
           "family.group-audience",
           "family.group-round",
@@ -31152,6 +31177,21 @@
         "confirm",
         "level",
         "linked"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.guardian-delivery",
+      "needs": [],
+      "sections": [
+        "2.10",
+        "2.5.20"
+      ],
+      "steps": [
+        "refusals",
+        "stamp",
+        "forms",
+        "waiting"
       ]
     },
     {

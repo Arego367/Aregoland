@@ -9719,6 +9719,15 @@
         }
       },
       "family": {
+        "guardian-delivery": {
+          "title": "Verwalter-Einstellung an die Kind-Geräte",
+          "steps": {
+            "refusals": "Endgültige Ablehnungen beenden die Zustellung, vorübergehende nicht",
+            "stamp": "Eine Sendung hat einen Zeitpunkt, ein kaputter wird zu jetzt",
+            "forms": "Anfrage und gehaltenes Paket tragen Unterschrift, Zeit und Stufe",
+            "waiting": "Ein nicht vorgemerktes Gerät wartet nicht auf Nachlieferung"
+          }
+        },
         "child-setup": {
           "title": "Skript-Kind verknüpfen",
           "steps": {

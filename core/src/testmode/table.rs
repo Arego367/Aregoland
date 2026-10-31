@@ -130,6 +130,8 @@ pub const SCENARIOS: &[Row] = &[
     // 3964i: the server child (skript-kind) becomes elternteil's child below
     // 12 — P152's child; only on the tester's order, like the one above.
     row("family.child-setup", "family", &["partner"], &["2.5", "2.5.3a", "2.5.14"], &["partner", "ticket", "request", "confirm", "level", "linked"], None),
+    // 4150c: card 2's guardian delivery on the core (2.10 core module, 2.5.20), asked only — nothing sent, no mark written.
+    row("family.guardian-delivery", "family", &[], &["2.10", "2.5.20"], &["refusals", "stamp", "forms", "waiting"], None),
     row("house.page-text", "house", &[], &["0.1.102", "0.1.28", "0.1.25"], &["write", "page", "paste"], None),
     row("house.mls-remove", "house", &[], &["6.27"], &["group", "remove", "lockedOut", "stays"], None),
     // 4008a: the house sync's line on this device's core (6.141), made-up houses in memory.
