@@ -27,6 +27,15 @@
 #                      for byte with the copy the web app commits (3534c) —
 #                      scripts/core-check.sh, the land gate's core step too
 #                      (4094); no web bundle needed
+#             wasm-write
+#                      the core's modules REBUILT on this commit
+#                      (scripts/core-wasm.sh, write mode) and packed as
+#                      aregoland-core-wasm-<short>.zip: every file core-wasm.sh
+#                      writes, flat. No tests, no comparison. The Türsteher's
+#                      way past two core changes that both rebuilt one module
+#                      (4167): CC commits the zip's files onto the candidate,
+#                      and the land gate's core-check.sh proves them byte for
+#                      byte; a seat may ask for it too
 #             android-test, windows-test, linux-test
 #                      the TEST APP of that shell (3653d, card 0.130): the same
 #                      source built with AREGOLAND_TEST_APP=1 under its own
@@ -116,6 +125,31 @@ kind_wasm() {
 	# The core's tests and its byte proof — the same script the land gate
 	# runs on a candidate that touches the core (4094).
 	"$REPO_ROOT/scripts/core-check.sh"
+}
+
+kind_wasm_write() {
+	# 4167 — the modules rebuilt on this tree, then every file core-wasm.sh
+	# writes into one flat zip (stored, nothing compressed: CC reads it itself).
+	# wasm-bindgen-cli at the crate's version, in our own cargo home — as core-check.sh does.
+	export PATH="$CARGO_HOME/bin:$PATH"
+	local want
+	want="$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' "$REPO_ROOT/core/Cargo.toml")"
+	if [ "$(wasm-bindgen --version 2>/dev/null | awk '{print $2}')" != "$want" ]; then
+		( cd "$REPO_ROOT/core" && cargo install wasm-bindgen-cli --version "$want" --locked ) || return 1
+	fi
+	"$REPO_ROOT/scripts/core-wasm.sh" || return 1
+	local zip="$OUT/.core-wasm.zip"
+	python3 -I - "$REPO_ROOT/src/app/lib/core/wasm" "$zip" <<'PY' || return 1
+import os, sys, zipfile
+src, out = sys.argv[1], sys.argv[2]
+names = sorted(n for n in os.listdir(src) if (n.startswith("aregoland_") or n in ("MANIFEST.json", "THIRD-PARTY.md", "THIRD-PARTY.json")) and os.path.isfile(os.path.join(src, n)) and not os.path.islink(os.path.join(src, n)))
+if "MANIFEST.json" not in names: sys.exit("no MANIFEST.json written")
+with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
+    for n in names:
+        z.write(os.path.join(src, n), n)
+print("[core-wasm] packed %d files" % len(names))
+PY
+	ablegen wasm-write "$zip" "aregoland-core-wasm-$SHORT.zip"
 }
 
 kind_rust() {
@@ -257,15 +291,15 @@ kind_linux_test() {
 }
 
 export OUT SHORT REPO_ROOT TAURI_DIR ohne_updater
-export -f log ablegen kind_rust kind_android kind_android_test kind_android_native kind_shell kind_windows kind_windows_test kind_msix kind_linux kind_linux_test kind_wasm
+export -f log ablegen kind_rust kind_android kind_android_test kind_android_native kind_shell kind_windows kind_windows_test kind_msix kind_linux kind_linux_test kind_wasm kind_wasm_write
 
 # ── run them ─────────────────────────────────────────────────────────────
 declare -A gewollt=()
 IFS=',' read -r -a liste <<<"$KINDS"
 for k in "${liste[@]}"; do
 	case "$k" in
-		rust | android | android-test | android-native | shell | windows | windows-test | msix | linux | linux-test | wasm) gewollt[$k]=1 ;;
-		*) log "unknown kind '$k' (rust, android, android-test, android-native, shell, windows, windows-test, msix, linux, linux-test, wasm)"; log "RESULT red"; exit 2 ;;
+		rust | android | android-test | android-native | shell | windows | windows-test | msix | linux | linux-test | wasm | wasm-write) gewollt[$k]=1 ;;
+		*) log "unknown kind '$k' (rust, android, android-test, android-native, shell, windows, windows-test, msix, linux, linux-test, wasm, wasm-write)"; log "RESULT red"; exit 2 ;;
 	esac
 done
 
@@ -295,7 +329,7 @@ if [[ -n "${gewollt[rust]:-}${gewollt[android]:-}${gewollt[android-test]:-}${gew
 	fi
 fi
 
-for k in rust android android-test android-native shell windows windows-test msix linux linux-test wasm; do
+for k in rust android android-test android-native shell windows windows-test msix linux linux-test wasm wasm-write; do
 	[ -n "${gewollt[$k]:-}" ] || continue
 	t=$SECONDS
 	log "$k: building…"
