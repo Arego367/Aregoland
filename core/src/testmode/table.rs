@@ -169,6 +169,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.ics-core", "calendar", &[], &["5.19", "5.42", "5.77"], &["import", "reimport", "export"], None),
     // 4023: card 5's receive check of the day packets on the core (5.6, 5.73, 5.78).
     row("calendar.wire-guard", "calendar", &[], &["5.6", "5.73", "5.78"], &["accept", "shield", "refuse", "forged", "span"], None),
+    // 4025: card 5's time blocks on the core (5.10, 5.58, part `blocks` 5.80), local only.
+    row("calendar.time-blocks", "calendar", &[], &["5.10", "5.58", "5.80"], &["substitute", "pause", "types", "rank"], None),
     // The call scenarios (3461bn), audio and video, taken and declined; the
     // taken one talks (4.90).
     // 2955iu: 2.4.11 the signed ring push the server took (`rung`); 4.56 the

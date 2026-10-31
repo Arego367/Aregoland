@@ -33,7 +33,7 @@ import { loadCalendarEvents, saveCalendarEvents } from '@/app/lib/calendar-event
 import { buildCalendarInviteMessage, invitationsToEvents, inviteTargets, loadCalendarPending, type ReceivedInvitation } from '@/app/lib/calendar-invitations';
 import { loadLabels, removeLabel, saveLabels } from '@/app/lib/calendar-labels';
 import { formatDurationClock, formatDurationWords } from '@/app/lib/duration-presets';
-import type { CalendarEvent } from '@/app/types';
+import type { CalendarEvent, TimeBlock } from '@/app/types';
 import { resolvePeerName } from '@/app/lib/app-helpers';
 import { loadCallLog } from '@/app/lib/calls';
 import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase } from '@/app/lib/chunk-phase';
@@ -78,6 +78,10 @@ import { DEFAULT_COLOR_ROW, READY_COLORS, eventColorPaint, inkFor, shortColorNam
 import { hasPrivacyConsent } from '@/app/lib/privacy-consent';
 import { askAccountTruth, askLinkedChildren, askUntilAnswered, type AccountTruth } from '@/app/lib/account-truth';
 import { cancelReminder, scheduleReminder } from '@/app/lib/reminder-scheduler';
+import { blocksOnDate, resolveBlockOnDate } from '@/app/lib/block-substitute';
+import { reconcileEventPauses } from '@/app/lib/block-pause';
+import { blockTypeLocksPriority, getBlockTypeDef, resolveBlockTypes } from '@/app/lib/block-types';
+import { blockAtMinute } from '@/app/lib/block-dnd';
 import { readAllReminders } from '@/app/lib/reminder-store';
 import { includesTask, splitAtCap } from '@/app/lib/day-task-cap';
 import { normalizeDayLayout, taskFormCardOrder, TASK_FORM_CARD_KEYS } from '@/app/lib/day-layout';
@@ -1388,6 +1392,64 @@ const icsCore = scenarioOf({
         rangeStart: '2027-01-01', rangeEnd: '2027-03-31',
       }).split('\r\n');
       if (!birthday.includes('RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1')) throw new Error('the 29 February birthday has no rule for common years');
+    });
+  },
+});
+
+/**
+ * 4025 (card 5 5.10, 5.58, 5.80): the time blocks' rules on the core's cards
+ * module — a pause with a substitute puts the substitute into the original's
+ * window, one without leaves a hole; a pause made from an appointment goes
+ * when the appointment goes and passes to another one in the window; the type
+ * a task's block shows (built-in, override, tombstone, unknown id → the
+ * neutral default, the priority lock); overlapping blocks — the first in rank
+ * wins. Pure: made-up blocks and appointments, nothing of the person's read
+ * or written.
+ */
+const timeBlocks = scenarioOf({
+  id: 'calendar.time-blocks',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    const n = `testlauf-${newNonce()}`;
+    const blk = (id: string, o: Partial<TimeBlock> = {}): TimeBlock => ({
+      id: `${n}-${id}`, name: id, daysOfWeek: [0, 1, 2, 3, 4], startTime: '09:00', endTime: '12:00', isInterruptible: false, priority: 0, ...o,
+    });
+    await ctx.step('substitute', async () => {
+      const sub = blk('Ersatz', { daysOfWeek: [5], startTime: '15:00', endTime: '16:00', color: 'pink' });
+      const work = blk('Arbeit', { exceptions: [
+        { id: `${n}-e1`, startDate: '2026-11-02', endDate: '2026-11-02', substituteBlockId: sub.id },
+        { id: `${n}-e2`, startDate: '2026-11-03', endDate: '2026-11-03' },
+      ] });
+      const all = [work, sub];
+      const monday = blocksOnDate(all, '2026-11-02', 0);
+      if (monday.length !== 1 || monday[0].name !== 'Ersatz' || monday[0].startTime !== '09:00' || monday[0].endTime !== '12:00') throw new Error('der Ersatz steht nicht im Fenster des Originals');
+      if (blocksOnDate(all, '2026-11-03', 1).length !== 0) throw new Error('eine Pause ohne Ersatz lässt den Block stehen');
+      if (resolveBlockOnDate(work, '2026-11-04', all) !== work) throw new Error('an einem Tag ohne Pause gilt nicht der Block selbst');
+    });
+    await ctx.step('pause', async () => {
+      const ev = { id: `${n}-arzt`, title: 'Arzt', date: '2026-11-02', startTime: '10:00', duration: '1h', reminder: 'none', reminders: [], color: 'blue' } as unknown as CalendarEvent;
+      const other = { ...ev, id: `${n}-zweit`, title: 'Zweiter', startTime: '11:00' } as CalendarEvent;
+      const block = blk('Arbeit', { exceptions: [{ id: `${n}-p`, startDate: '2026-11-02', endDate: '2026-11-02', eventId: ev.id }] });
+      const gone = reconcileEventPauses([block], [ev], []);
+      if (!gone || gone[0].exceptions !== undefined) throw new Error('die Pause bleibt, obwohl der Termin gelöscht ist');
+      const passed = reconcileEventPauses([block], [ev, other], [other]);
+      if (!passed || passed[0].exceptions?.[0]?.eventId !== other.id) throw new Error('die Pause geht nicht an den anderen Termin im Fenster über');
+      if (reconcileEventPauses([block], [ev], [ev]) !== null) throw new Error('ein unveränderter Termin ändert die Pause');
+    });
+    await ctx.step('types', async () => {
+      const stored = [{ id: 'work', name: 'Büro', icon: 'briefcase' }, { id: 'sleep', icon: 'moon', deleted: true }, { id: `${n}-chor`, name: 'Chor', icon: 'music', locksPriority: true }];
+      const types = resolveBlockTypes(stored);
+      if (types.some((t) => t.id === 'sleep')) throw new Error('ein gelöschter Typ wird angeboten');
+      if (types.find((t) => t.id === 'work')?.name !== 'Büro') throw new Error('die Änderung am eingebauten Typ fehlt');
+      if (getBlockTypeDef('toString', stored).i18nKey !== 'calendar.blockTypeBuffer') throw new Error('eine unbekannte Typ-Kennung zeigt keinen neutralen Typ');
+      if (!blockTypeLocksPriority(`${n}-chor`, stored) || !blockTypeLocksPriority('fixed_meeting', stored)) throw new Error('der Vorrang eines Typs fehlt');
+    });
+    await ctx.step('rank', async () => {
+      const ranked = [blk('Oben', { startTime: '09:00', endTime: '10:00' }), blk('Unten', { startTime: '09:30', endTime: '11:00', priority: 1 })];
+      if (blockAtMinute(ranked, 9 * 60 + 45)?.name !== 'Oben') throw new Error('bei Überschneidung gewinnt nicht der erste in der Rangfolge');
+      if (blockAtMinute(ranked, 10 * 60 + 30)?.name !== 'Unten') throw new Error('der zweite Block gilt nicht, wo er allein steht');
+      if (blockAtMinute(ranked, 11 * 60) !== undefined) throw new Error('das Ende eines Blocks zählt noch zum Block');
     });
   },
 });
@@ -5243,6 +5305,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   taskNudge,
   icsCore,
   wireGuard,
+  timeBlocks,
   callScenario('accept', 'audio'),
   callScenario('reject', 'audio'),
   callScenario('accept', 'video'),

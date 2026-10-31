@@ -26271,6 +26271,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.time-blocks",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -26717,6 +26721,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.time-blocks",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -27196,6 +27204,10 @@
           },
           {
             "id": "calendar.wire-guard",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.time-blocks",
             "st": "reihe"
           },
           {
@@ -27642,6 +27654,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.time-blocks",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -28074,6 +28090,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.time-blocks",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -28191,6 +28211,7 @@
           "calendar.task-nudge",
           "calendar.ics-core",
           "calendar.wire-guard",
+          "calendar.time-blocks",
           "house.page-text",
           "house.mls-remove",
           "house.line",
@@ -28272,6 +28293,7 @@
           "calendar.task-nudge",
           "calendar.ics-core",
           "calendar.wire-guard",
+          "calendar.time-blocks",
           "house.call",
           "house.page-text",
           "house.mls-remove",
@@ -28361,6 +28383,7 @@
           "calendar.task-nudge",
           "calendar.ics-core",
           "calendar.wire-guard",
+          "calendar.time-blocks",
           "house.family",
           "house.page-text",
           "house.mls-remove",
@@ -28453,6 +28476,7 @@
           "calendar.task-nudge",
           "calendar.ics-core",
           "calendar.wire-guard",
+          "calendar.time-blocks",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -28556,6 +28580,7 @@
           "calendar.task-nudge",
           "calendar.ics-core",
           "calendar.wire-guard",
+          "calendar.time-blocks",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -31249,6 +31274,22 @@
         "refuse",
         "forged",
         "span"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.time-blocks",
+      "needs": [],
+      "sections": [
+        "5.10",
+        "5.58",
+        "5.80"
+      ],
+      "steps": [
+        "substitute",
+        "pause",
+        "types",
+        "rank"
       ]
     },
     {

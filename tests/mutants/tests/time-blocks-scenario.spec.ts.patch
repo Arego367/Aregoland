@@ -1,0 +1,11 @@
+--- a/src/app/lib/block-substitute.ts
++++ b/src/app/lib/block-substitute.ts
+@@ -76,7 +76,7 @@
+   weekdayMonZero: number,
+ ): TimeBlock[] {
+   const r = askDay<(number | TimeBlock)[]>("blocks", "onDate", { all: allBlocks, date: dateStr, weekday: weekdayMonZero });
+-  return r.map((x) => (typeof x === "number" ? allBlocks[x] : x));
++  return r.filter((x) => typeof x === "number").map((x) => allBlocks[x as number]); // mutant 4025g: the substitute is left out
+ }
+ 
+ /**

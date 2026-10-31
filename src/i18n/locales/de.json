@@ -9544,6 +9544,15 @@
             "off": "Ausgeschaltet kommt kein Anstupser"
           }
         },
+        "time-blocks": {
+          "title": "Alltag: Zeitblöcke",
+          "steps": {
+            "substitute": "Ersatz-Block steht im Fenster des pausierten Blocks",
+            "pause": "Pause geht mit ihrem Termin oder an den nächsten über",
+            "types": "Block-Typ einer Aufgabe zeigt den richtigen Typ",
+            "rank": "Bei Überschneidung gilt der oberste Block"
+          }
+        },
         "ics-core": {
           "title": ".ics: Einlesen und Ausgeben",
           "steps": {
