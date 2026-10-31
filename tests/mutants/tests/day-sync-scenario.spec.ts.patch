@@ -1,0 +1,7 @@
+--- a/src/app/lib/tasks-sync.ts
++++ b/src/app/lib/tasks-sync.ts
+@@ -133,3 +133,3 @@
+ export function mergeTaskReplicas(local: Task, incoming: Task): Task {
+-  return tasksSyncCall<Task>(false, "taskMerge", { local, incoming });
++  return local === undefined ? local : incoming; // mutant 4100c: the incoming replica wins whole
+ }

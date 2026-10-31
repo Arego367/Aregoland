@@ -26291,6 +26291,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.day-sync",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -26769,6 +26773,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.day-sync",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -27280,6 +27288,10 @@
           },
           {
             "id": "calendar.own-devices",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.day-sync",
             "st": "reihe"
           },
           {
@@ -27758,6 +27770,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.day-sync",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -28222,6 +28238,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.day-sync",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -28356,6 +28376,7 @@
           "calendar.task-invites",
           "calendar.time-blocks",
           "calendar.own-devices",
+          "calendar.day-sync",
           "house.page-text",
           "house.mls-remove",
           "house.line",
@@ -28445,6 +28466,7 @@
           "calendar.task-invites",
           "calendar.time-blocks",
           "calendar.own-devices",
+          "calendar.day-sync",
           "house.call",
           "house.page-text",
           "house.mls-remove",
@@ -28542,6 +28564,7 @@
           "calendar.task-invites",
           "calendar.time-blocks",
           "calendar.own-devices",
+          "calendar.day-sync",
           "house.family",
           "house.page-text",
           "house.mls-remove",
@@ -28642,6 +28665,7 @@
           "calendar.task-invites",
           "calendar.time-blocks",
           "calendar.own-devices",
+          "calendar.day-sync",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -28753,6 +28777,7 @@
           "calendar.task-invites",
           "calendar.time-blocks",
           "calendar.own-devices",
+          "calendar.day-sync",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -31565,6 +31590,22 @@
         "pots",
         "state",
         "stamp"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.day-sync",
+      "needs": [],
+      "sections": [
+        "5.32",
+        "5.38",
+        "5.85"
+      ],
+      "steps": [
+        "merge",
+        "deleted",
+        "resync",
+        "proto"
       ]
     },
     {

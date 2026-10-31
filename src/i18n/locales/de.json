@@ -9572,6 +9572,15 @@
             "stamp": "Jede Änderung trägt ihren Zeitstempel"
           }
         },
+        "day-sync": {
+          "title": "Alltag: Abgleich zwischen den eigenen Geräten",
+          "steps": {
+            "merge": "Zwei Geräte haken verschiedene Tage ab – beide Haken bleiben",
+            "deleted": "Ein gelöschter Termin kommt nicht vom anderen Gerät zurück",
+            "resync": "Nach einem Geräteverlust bekommt ein Fremder nichts, große Antworten kommen in Paketen",
+            "proto": "Ein unlesbarer Zeitstempel entscheidet nichts"
+          }
+        },
         "bar": {
           "title": "Alltag: Leiste in einer Zeile",
           "steps": {

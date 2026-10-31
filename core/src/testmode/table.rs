@@ -186,6 +186,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.time-blocks", "calendar", &[], &["5.10", "5.58", "5.80"], &["substitute", "pause", "types", "rank"], None),
     // 4098: the calendar on the own devices (5.32; the invitations through the core, 5.81), this device's half.
     row("calendar.own-devices", "calendar", &[], &["5.32", "5.81"], &["pots", "state", "stamp"], None),
+    // 4100c: card 5 between the own devices and the resync on the core (5.32, 5.38, part `sync` 5.85), example records only.
+    row("calendar.day-sync", "calendar", &[], &["5.32", "5.38", "5.85"], &["merge", "deleted", "resync", "proto"], None),
     // The call scenarios (3461bn), audio and video, taken and declined; the
     // taken one talks (4.90).
     // 2955iu: 2.4.11 the signed ring push the server took (`rung`); 4.56 the
