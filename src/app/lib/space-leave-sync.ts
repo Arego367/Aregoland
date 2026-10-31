@@ -42,7 +42,8 @@ import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { sendSpaceSyncTo } from '@/app/lib/space-sync-send';
-import { isSpaceDead } from '@/app/lib/space-death';
+import { isSpaceDead, verifySpaceDeath } from '@/app/lib/space-death';
+import type { SpaceDeathMessage } from '@/app/lib/space-death-sync';
 import {
   addRemovedMember, findSpaceMember, loadSpaces, memberDeviceIds, memberHasDevice, saveSpaces,
   type Space, type SpaceMember,
@@ -106,11 +107,25 @@ export interface PendingLeave {
   runDays: string[];
 }
 
+/**
+ * 4195: the list as last parsed, with the stored text it came from — a read
+ * of an unchanged list compares the text and parses nothing (every proven
+ * Haus profile asks whether a request of its own is parked).
+ */
+let parsed: { raw: string; list: readonly PendingLeave[] } | null = null;
+
 function readPending(): PendingLeave[] {
-  try {
-    const raw = JSON.parse(readLocal(PENDING_KEY) ?? '[]');
-    return Array.isArray(raw) ? (raw as PendingLeave[]).filter((p) => p && typeof p.spaceId === 'string' && p.leave) : [];
-  } catch { return []; }
+  const raw = readLocal(PENDING_KEY) ?? '[]';
+  if (parsed?.raw !== raw) {
+    let list: PendingLeave[] = [];
+    try {
+      const value = JSON.parse(raw);
+      list = Array.isArray(value) ? (value as PendingLeave[]).filter((p) => p && typeof p.spaceId === 'string' && p.leave) : [];
+    } catch { /* unreadable = nothing parked */ }
+    parsed = { raw, list };
+  }
+  // A copy of the list: a caller filtering or adding changes nothing held here.
+  return [...parsed.list];
 }
 
 function writePending(list: PendingLeave[]): boolean {
@@ -178,6 +193,8 @@ function dayOf(ms: number): string {
 
 /** 3386: one run over the parked requests at a time. */
 let sending: Promise<number> | null = null;
+/** 4195: a run was asked for while one was under way — one more follows it. */
+let again = false;
 
 /**
  * 4007u: the clock of the sends. A post that never settles (a seal or a fetch
@@ -204,18 +221,31 @@ function postBounded(from: string, target: string, message: SpaceLeaveMessage): 
 
 /**
  * Sends every parked request to its targets once. Drops a request whose trying
- * ended (deadline, or the cap of days without an answer). Returns how many
- * requests were posted to at least one target.
+ * ended (deadline, or the cap of days without an answer) and one whose house
+ * this device holds as closed (nobody applies a leave of a closed house).
+ * Returns how many requests were posted to at least one target.
+ *
+ * 4195: the list is read ONCE per run and written at most once, at its end.
+ * The freund PC held ~133k characters of parked requests (test houses left
+ * every round) and read and parsed them for every request posted — 372 times
+ * in one minute (49.7 M characters) — while its page stood still.
  */
 export function sendPendingLeaves(now: number = Date.now()): Promise<number> {
   if (sending) return sending;
   sending = (async () => {
     let posted = 0;
     const cap = quietAfterFor('space-leave');
+    const day = dayOf(now);
+    const drop = new Set<string>();
+    const postedToday = new Set<string>();
     for (const p of readPending()) {
-      if (tryingEnded(p.triesUntil, now) || (cap !== null && p.runDays.length >= cap && !p.runDays.includes(dayOf(now)))) {
+      if (tryingEnded(p.triesUntil, now) || (cap !== null && p.runDays.length >= cap && !p.runDays.includes(day))) {
         console.warn('[space-leave] no founder or admin answered, trying ended', { spaceId: p.spaceId });
-        writePending(readPending().filter((x) => x.spaceId !== p.spaceId));
+        drop.add(p.spaceId);
+        continue;
+      }
+      if (isSpaceDead(p.spaceId)) {
+        drop.add(p.spaceId);
         continue;
       }
       const message: SpaceLeaveMessage = { kind: 'space-leave', space_id: p.spaceId, leave: p.leave };
@@ -225,19 +255,53 @@ export function sendPendingLeaves(now: number = Date.now()): Promise<number> {
       }
       if (!any) continue;
       posted++;
-      const day = dayOf(now);
       // 4086: only a new day changes the list — the freund PC rewrote ~107k
       // characters for every request posted (×120 in 300 s), unchanged.
+      if (!p.runDays.includes(day)) postedToday.add(p.spaceId);
+    }
+    if (drop.size || postedToday.size) {
+      // Read again: an answer or a new leave may have come during the posts.
       const list = readPending();
-      if (list.some((x) => x.spaceId === p.spaceId && !x.runDays.includes(day))) {
-        writePending(list.map((x) => (x.spaceId === p.spaceId && !x.runDays.includes(day)
-          ? { ...x, runDays: [...x.runDays, day] }
-          : x)));
-      }
+      const next = list
+        .filter((x) => !drop.has(x.spaceId))
+        .map((x) => (postedToday.has(x.spaceId) && !x.runDays.includes(day) ? { ...x, runDays: [...x.runDays, day] } : x));
+      if (next.length !== list.length || next.some((x, i) => x !== list[i])) writePending(next);
     }
     return posted;
-  })().finally(() => { sending = null; });
+  })().finally(() => {
+    sending = null;
+    if (again) {
+      again = false;
+      void sendPendingLeaves().catch(() => 0);
+    }
+  });
   return sending;
+}
+
+/**
+ * 4195: a run now, or — while one is under way — one more after it, however
+ * often this is asked meanwhile. Every further identity proven on the line
+ * asked for a run of its own behind the current one (a run per Haus profile).
+ */
+export function sendPendingLeavesSoon(): void {
+  if (sending) { again = true; return; }
+  void sendPendingLeaves().catch(() => 0);
+}
+
+/**
+ * 4195: the founder closed the house — the answer a leave of a closed house
+ * gets from the founder's device (`answerWithSpaceDeath`). The death is checked
+ * against the founder the request names (the house is cleared here already);
+ * a genuine one ends the parked request: nobody will ever apply it. Before,
+ * such a request went out every few minutes for seven days, to every target.
+ */
+export async function endLeaveByDeath(msg: SpaceDeathMessage, envelopeSpaceId: string): Promise<boolean> {
+  const p = pendingLeaveOf(envelopeSpaceId);
+  if (!p || msg?.space_id !== envelopeSpaceId) return false;
+  if (!(await verifySpaceDeath(msg.death, { spaceId: envelopeSpaceId, founderId: p.leave.founder_id }))) return false;
+  const list = readPending();
+  const next = list.filter((x) => x.spaceId !== envelopeSpaceId);
+  return next.length === list.length || writePending(next);
 }
 
 export type StartLeaveResult =
@@ -303,14 +367,14 @@ export function startSpaceLeaveResends(): void {
     tokenUnsub = onIdentityTokenArrived((deviceId) => {
       if (!readPending().some((p) => p.leave.device_id === deviceId)) return;
       // After a run still under way (it found no token), not swallowed by it.
-      void (sending ?? Promise.resolve(0)).then(() => sendPendingLeaves()).catch(() => 0);
+      sendPendingLeavesSoon();
     });
   }
   if (resendTimer) return;
   // 4007u: a few early tries after the start (see `leaveTiming`).
   earlyTimers = leaveTiming.earlyRetriesMs.map((ms) => setTimeout(() => {
     if (readPending().length === 0) return;
-    void (sending ?? Promise.resolve(0)).then(() => sendPendingLeaves()).catch(() => 0);
+    sendPendingLeavesSoon();
   }, ms));
   resendTimer = setInterval(() => {
     if (readPending().length === 0) return;

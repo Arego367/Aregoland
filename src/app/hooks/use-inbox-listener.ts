@@ -100,7 +100,7 @@ import {
 } from "@/app/lib/space-removal-sync";
 // 3386: a member's leave request (applier side) and the answer to it (member side).
 import {
-  isSpaceLeaveMessage, isSpaceLeaveDoneMessage, applyIncomingSpaceLeave, applyIncomingSpaceLeaveDone,
+  isSpaceLeaveMessage, isSpaceLeaveDoneMessage, applyIncomingSpaceLeave, applyIncomingSpaceLeaveDone, endLeaveByDeath,
   startSpaceLeaveResends, stopSpaceLeaveResends,
 } from "@/app/lib/space-leave-sync";
 import { allowSpaceAgain, purgeChannelData } from "@/app/lib/space-purge";
@@ -2647,6 +2647,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               applyIncomingSpaceDeath(payload, encSpaceId, myId, encSender).then((died) => {
                 if (died) notifySpacesChanged();
               }).catch(() => {});
+              // 4195: the founder's answer to my leave of a house it closed —
+              // the parked request ends (the house is cleared here already).
+              void endLeaveByDeath(payload, encSpaceId).catch(() => false);
               return;
             }
             // 1213: Die Quittung zum Tod — gleich hinter der Todesnachricht und
@@ -2688,7 +2691,11 @@ export function useInboxListener(args: InboxListenerArgs) {
             // a house this device has already cleared, so it comes before
             // anything that asks for the house. Both against `encSender`.
             if (isSpaceLeaveMessage(payload)) {
-              if (encSender) void applyIncomingSpaceLeave(payload, encSpaceId, encSender).catch(() => undefined);
+              // 4195: a leave of a house closed here is answered with its death
+              // — nobody applies it any more, and the member would otherwise
+              // send it again every few minutes for seven days.
+              if (encSender && isSpaceDead(encSpaceId)) answerWithSpaceDeath(encSender, encSpaceId);
+              else if (encSender) void applyIncomingSpaceLeave(payload, encSpaceId, encSender).catch(() => undefined);
               return;
             }
             if (isSpaceLeaveDoneMessage(payload)) {

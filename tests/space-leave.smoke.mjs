@@ -19,6 +19,12 @@
 //   6. An admin's device applies it the same way.
 //   7. The member: the answer counts only from a target, only for the parked
 //      request; then the request is gone.
+//   8. (4007u) A post that never settles holds no later run.
+//   9. (4195) Many parked requests: a run reads the list once and writes it
+//      once; an unchanged list is not parsed again; runs asked for during a
+//      run make ONE more run. A request of a house closed here is dropped.
+//      The founder's death notice, checked against the founder the request
+//      names, ends a parked request; a forged or foreign one does not.
 //
 // Runs as:  npx tsx tests/space-leave.smoke.mjs
 
@@ -237,6 +243,74 @@ sync.stopSpaceLeaveResends();
 posts.length = 0;
 await new Promise((r) => setTimeout(r, 150));
 ok(posts.length === 0, "8: stopped, no early try is left behind");
+
+// 9. (4195) The freund PC: ~133k characters of parked requests read and parsed
+//    for every request posted, a run per proven Haus profile.
+sync.stopSpaceLeaveResends();
+sync.leaveTiming.postTimeoutMs = 20_000;
+restore(memberDevice);
+const one = JSON.parse(ls.get(parkedKey))[0];
+const many = Array.from({ length: 12 }, (_, i) => ({ ...one, spaceId: `space-T${i}`, leave: { ...one.leave, space_id: `space-T${i}` }, triesUntil: Date.now() + DAY, runDays: [] }));
+ls.set(parkedKey, JSON.stringify(many));
+let reads = 0;
+let parses = 0;
+const realGet = globalThis.localStorage.getItem;
+const realParse = JSON.parse;
+globalThis.localStorage.getItem = (k) => { if (k === parkedKey) reads++; return realGet(k); };
+JSON.parse = (text, ...rest) => { if (typeof text === "string" && text === ls.get(parkedKey)) parses++; return realParse(text, ...rest); };
+writes.length = 0;
+posts.length = 0;
+const postedMany = await sync.sendPendingLeaves(NOW + 60_000);
+ok(postedMany === 12 && posts.length === 12 * one.targets.length, "9: every parked request goes to its targets");
+ok(reads <= 2 && writes.filter((k) => k === parkedKey).length === 1,
+  `9: one run reads the list at most twice and writes it once, not per request (${reads} reads)`);
+ok(realParse(ls.get(parkedKey)).every((p) => p.runDays.length === 1), "9: the day counts for every request posted");
+parses = 0;
+ok(sync.listPendingLeaves().length === 12 && sync.listPendingLeaves().length === 12 && parses <= 1, "9: an unchanged list is parsed once, not per read");
+JSON.parse = realParse;
+globalThis.localStorage.getItem = realGet;
+// Runs asked for while one is under way: one more, not one each.
+let release;
+const gate = new Promise((r) => { release = r; });
+let firstHeld = true;
+sync.leaveTransport.post = async (from, target, payload) => {
+  if (firstHeld) { firstHeld = false; await gate; }
+  posts.push({ from, target, payload });
+  return true;
+};
+posts.length = 0;
+const running = sync.sendPendingLeaves(NOW + 60_000);
+for (let i = 0; i < 6; i++) sync.sendPendingLeavesSoon();
+release();
+await running;
+await new Promise((r) => setTimeout(r, 50));
+ok(posts.length === 2 * 12 * one.targets.length, `9: six asks during a run make one run after it (${posts.length / (12 * one.targets.length)} runs)`);
+sync.leaveTransport.post = realPost;
+// The founder closes space-T0; its death reaches the member.
+const memberMany = snapshot();
+await becomeDevice(F, "Fritz");
+ls.set("aregoland_spaces", JSON.stringify(houses().map((h) => ({ ...h, id: "space-T0" })).slice(0, 1)));
+const { createSpaceDeath, recordSpaceDeath } = await import("../src/app/lib/space-death.ts");
+const death = await createSpaceDeath({ spaceId: "space-T0", allowTouch: true, founderId: F.deviceId });
+ls.set("aregoland_spaces", JSON.stringify(houses().map((h) => ({ ...h, id: "space-T1" })).slice(0, 1)));
+const deathT1 = await createSpaceDeath({ spaceId: "space-T1", allowTouch: true, founderId: F.deviceId });
+await becomeDevice(O, "Olga");
+ls.set("aregoland_spaces", JSON.stringify(houses().map((h) => ({ ...h, id: "space-T0", founderId: O.deviceId })).slice(0, 1)));
+const forgedDeath = await createSpaceDeath({ spaceId: "space-T0", allowTouch: true, founderId: O.deviceId });
+ok(!!death && !!deathT1 && !!forgedDeath, "9: (rig) the founder signs the deaths of two houses; a co-member signs one for itself");
+restore(memberMany);
+ok(!(await sync.endLeaveByDeath({ kind: "space-death", space_id: "space-T0", death: forgedDeath }, "space-T0")) && !!sync.pendingLeaveOf("space-T0"),
+  "9: a death signed by someone else than the founder the request names does not end it");
+ok(!(await sync.endLeaveByDeath({ kind: "space-death", space_id: "space-T1", death: deathT1 }, "space-T0")) && !!sync.pendingLeaveOf("space-T0"),
+  "9: the death of another house does not end it");
+ok(await sync.endLeaveByDeath({ kind: "space-death", space_id: "space-T0", death }, "space-T0") && !sync.pendingLeaveOf("space-T0")
+  && sync.listPendingLeaves().length === 11, "9: the founder's death notice ends the parked request of that house, the others stay");
+// A house this device holds as closed: its request is dropped at the next run.
+ok(recordSpaceDeath(deathT1), "9: (rig) this device holds the death of space-T1");
+posts.length = 0;
+await sync.sendPendingLeaves(NOW + 60_000);
+ok(!sync.pendingLeaveOf("space-T1") && !posts.some((p) => p.payload.space_id === "space-T1") && sync.listPendingLeaves().length === 10,
+  "9: a request of a house closed here is not sent and is dropped");
 
 sync.stopSpaceLeaveResends();
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
