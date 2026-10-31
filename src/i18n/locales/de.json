@@ -9768,6 +9768,20 @@
             "rows": "Zwei Zeilen und „weitere“, ein nur für andere gestellter Termin bleibt sichtbar"
           }
         },
+        "group-areas": {
+          "title": "Gruppen-Bereiche: auch für Mitglieder ohne Kontakt",
+          "steps": {
+            "pinboard": "Ein Pinnwand-Eintrag eines Mitglieds ohne Kontakt kommt an, ein Fremder zählt nicht als Mitglied",
+            "pinboardLink": "Ein Skript-Link kommt nicht auf die Pinnwand",
+            "bring": "„Wer bringt was“ eines Mitglieds ohne Kontakt kommt an, ein Fremder zählt nicht als Mitglied",
+            "poll": "Eine Abstimmung eines Mitglieds ohne Kontakt kommt an, ein Fremder zählt nicht als Mitglied",
+            "cost": "Eine Ausgabe eines Mitglieds ohne Kontakt kommt an, ein Fremder zählt nicht als Mitglied",
+            "budget": "Ein Budget-Eintrag eines Mitglieds ohne Kontakt kommt an, ein Fremder zählt nicht als Mitglied",
+            "budgetForm": "Eine Budget-Buchung ohne Betrag wird nicht angenommen",
+            "food": "Ein Essens-Angebot eines Mitglieds ohne Kontakt kommt an, ein Fremder zählt nicht als Mitglied",
+            "household": "Einkaufsliste, Mahlzeiten-Vorschlag und Einzel-Nachricht eines Fremden bleiben draußen"
+          }
+        },
         "cost-split": {
           "title": "Kosten teilen: wer schuldet wem",
           "steps": {

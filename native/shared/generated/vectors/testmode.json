@@ -26051,6 +26051,12 @@
             "t": 900
           },
           {
+            "id": "family.group-areas",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.server-version",
             "st": "reihe"
           },
@@ -26528,6 +26534,12 @@
           },
           {
             "id": "calendar.group-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "family.group-areas",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -27038,6 +27050,12 @@
           },
           {
             "id": "calendar.group-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "family.group-areas",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -27522,6 +27540,12 @@
             "t": 900
           },
           {
+            "id": "family.group-areas",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.server-version",
             "st": "reihe"
           },
@@ -27990,6 +28014,12 @@
             "t": 900
           },
           {
+            "id": "family.group-areas",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.server-version",
             "st": "reihe"
           },
@@ -28386,7 +28416,8 @@
           "family.group-timetable",
           "family.group-audience",
           "family.group-round",
-          "family.cost-split"
+          "family.cost-split",
+          "family.group-areas"
         ]
       },
       {
@@ -28477,7 +28508,8 @@
           "family.group-timetable",
           "family.group-audience",
           "family.group-round",
-          "family.cost-split"
+          "family.cost-split",
+          "family.group-areas"
         ]
       },
       {
@@ -28576,7 +28608,8 @@
           "family.group-timetable",
           "family.group-audience",
           "family.group-round",
-          "family.cost-split"
+          "family.cost-split",
+          "family.group-areas"
         ]
       },
       {
@@ -28682,7 +28715,8 @@
           "family.group-timetable",
           "family.group-audience",
           "family.group-round",
-          "family.cost-split"
+          "family.cost-split",
+          "family.group-areas"
         ]
       },
       {
@@ -28794,7 +28828,8 @@
           "family.group-timetable",
           "family.group-audience",
           "family.group-round",
-          "family.cost-split"
+          "family.cost-split",
+          "family.group-areas"
         ]
       }
     ],
@@ -31317,6 +31352,31 @@
         "settle",
         "names",
         "gone"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.group-areas",
+      "needs": [],
+      "sections": [
+        "11.18",
+        "11.19",
+        "11.21",
+        "11.22",
+        "11.23",
+        "11.52",
+        "4.12"
+      ],
+      "steps": [
+        "pinboard",
+        "pinboardLink",
+        "bring",
+        "poll",
+        "cost",
+        "budget",
+        "budgetForm",
+        "food",
+        "household"
       ]
     },
     {

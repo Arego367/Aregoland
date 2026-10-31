@@ -13,6 +13,12 @@
 
 import { groupMemberShareAnswer } from '@/app/lib/share-consent';
 import { coMemberFramePasses, GROUP_AREA_FRAME_TYPES } from '@/app/lib/p2p-manager';
+import { loadGroupMembers } from '@/app/lib/menschen-group-members';
+import { safePinboardLink } from '@/app/lib/pinboard';
+import { isBringSenderMember } from '@/app/lib/bring-list';
+import { isPollSenderMember } from '@/app/lib/poll';
+import { isFoodSenderMember } from '@/app/lib/food-offers';
+import { isBudgetItemMalformed, isBudgetSenderMember } from '@/app/lib/group-budget';
 import { scenarioOf, type Scenario } from '@/app/lib/testmode/scenarios';
 import { audienceOf, audienceRecipients } from '@/app/lib/item-audience';
 import { groupAudience } from '@/app/lib/own-name-gate';
@@ -90,7 +96,7 @@ import { reconcileEventPauses } from '@/app/lib/block-pause';
 import { blockTypeLocksPriority, getBlockTypeDef, resolveBlockTypes } from '@/app/lib/block-types';
 import { blockAtMinute } from '@/app/lib/block-dnd';
 import { inRound, splitRoundRows } from '@/app/lib/kreis-round';
-import { claimedSettlements, claimSettlement, computeDebts, confirmSettlement, costCount, costStoredName, createExpense, splitByWeight, type Expense, type Settlement } from '@/app/lib/cost-split';
+import { claimedSettlements, claimSettlement, computeDebts, confirmSettlement, costCount, costStoredName, createExpense, isCostSenderMember, splitByWeight, type Expense, type Settlement } from '@/app/lib/cost-split';
 import { readAllReminders } from '@/app/lib/reminder-store';
 import { includesTask, splitAtCap } from '@/app/lib/day-task-cap';
 import { normalizeDayLayout, taskFormCardOrder, TASK_FORM_CARD_KEYS } from '@/app/lib/day-layout';
@@ -650,6 +656,48 @@ const costSplitScenario = scenarioOf({
     }
     await ctx.step('gone', async () => {
       if (costCount(groupId) !== 0 || computeDebts(groupId).length !== 0) throw new Error('die Test-Ausgabe liegt noch da');
+    });
+  },
+});
+
+/**
+ * 4136 (card 11 11.18, 11.19, 11.21, 11.22, 11.23, 11.52; card 4.12): the
+ * group areas reach a member of the group who is no contact of the sender —
+ * the receiver's frame filter lets each area's packet of a co-member through
+ * (`coMemberFramePasses`), and the area's own receive check still turns away
+ * someone who is no member of the named group. Example ids only: nothing is
+ * saved, nothing leaves the device.
+ */
+const groupAreasScenario = scenarioOf({
+  id: 'family.group-areas',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    // The areas' member checks and the filter's group-traffic answer come from the core's cards module.
+    await whenCards();
+    const groupId = 'testlauf-bereiche';
+    const fremd = 'testlauf-fremd';
+    const passes = (t: string) => coMemberFramePasses(t, JSON.stringify({ _t: t }));
+    const area = (name: string, frame: string, member: (g: string, d: string) => boolean) => ctx.step(name, async () => {
+      if (!GROUP_AREA_FRAME_TYPES.includes(frame) || !passes(frame)) throw new Error(`${frame} eines Mit-Mitglieds ohne Kontakt wird verworfen`);
+      if (member(groupId, fremd)) throw new Error(`${frame}: wer nicht in der Gruppe ist, zählt als Mitglied`);
+    });
+    await area('pinboard', 'pinboard_post', (g, d) => loadGroupMembers(g).some((m) => m.deviceId === d));
+    await ctx.step('pinboardLink', async () => {
+      if (safePinboardLink('javascript:alert(1)') !== undefined) throw new Error('ein Skript-Link kommt auf die Pinnwand');
+    });
+    await area('bring', 'bring_list_post', isBringSenderMember);
+    await area('poll', 'poll_post', isPollSenderMember);
+    await area('cost', 'cost_item', isCostSenderMember);
+    await area('budget', 'budget_item', isBudgetSenderMember);
+    await ctx.step('budgetForm', async () => {
+      if (!isBudgetItemMalformed('entry', { groupId })) throw new Error('eine Budget-Buchung ohne Betrag wird angenommen');
+    });
+    await area('food', 'food_offer_post', isFoodSenderMember);
+    await ctx.step('household', async () => {
+      // The household list and the 1:1 meal suggestion are no group areas — a stranger's stays out.
+      for (const t of ['shopping_list_post', 'meal_suggestion_post', 'msg']) {
+        if (passes(t)) throw new Error(`${t} eines Fremden kommt durch`);
+      }
     });
   },
 });
@@ -5732,6 +5780,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   groupAudienceScenario,
   groupRoundScenario,
   costSplitScenario,
+  groupAreasScenario,
   calendarInvite,
   reminder,
   labelRemove,
