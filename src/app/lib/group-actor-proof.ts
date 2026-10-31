@@ -83,14 +83,13 @@
  *     noch nicht zu sehen — eigenes Deckblatt.
  */
 
-import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature } from "@/app/auth/crypto";
-import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { kreisIdentity, kreisIdentityId } from "@/app/lib/identities/kreis-identity";
 import { identitySiblingCerts } from "@/app/lib/identities/identity-account-key";
 import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import {
   ACCOUNT_KEY_LINEAGE_CHANGED_EVENT,
   absorbAccountKeySuccessions,
+  judgeAccountKeyAgainstPin,
   type AccountKeySuccession,
 } from "@/app/lib/account-key-lineage";
 import {
@@ -102,13 +101,100 @@ import {
 } from "@/app/lib/account-key-cert";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { founderAnchorOf, founderKeyFitsAnchor, isOwnAnchor } from "@/app/lib/group-founder-binding";
+import { houseRoles, houseRolesAsync, houseText as T, type HouseSyncRules } from "@/app/lib/core/house-core";
 
-/**
- * Domänen-Trenner. Eine Konto-Unterschrift von hier darf mit keiner anderen
- * verwechselbar sein (Cross-Protocol-Schutz, wie bei jeder anderen Unterschrift).
- */
-const ACTOR_DOMAIN = "aregoland-group-actor:v1:";
+// 4010w: the proofs run on the core (`core/src/cards/house/group_actor.rs`,
+// card 6 6.141 part 3l for card 11): the canonical forms, building and
+// checking both proofs (the actor's id from its own key, card 2's two
+// certificates, the signature on the core's own verifier, the anchor), the
+// packet, and the proven pairs and founder actors, kept by the core. Asked of
+// this side: the group's own identity and its further identity, the member
+// list, the account key, roster and lineage, the actor's certificate, card 2's
+// checks and judgement, the build caches, the signature and storing a lineage.
+const RULES: HouseSyncRules = {
+  me: (groupId: string) => {
+    const me = kreisIdentity(groupId);
+    return me?.deviceId ? JSON.stringify({ deviceId: me.deviceId, ...(me.publicKeyJwk ? { publicKeyJwk: me.publicKeyJwk } : {}) }) : null;
+  },
+  further: (groupId: string) => kreisIdentityId(groupId),
+  members: (groupId: string) => JSON.stringify(loadGroupMembers(groupId)),
+  // The key and the lists cross as JSON text: their members keep their order.
+  accountKey: (as: string) => {
+    const jwk = getAccountPublicKeyJwk(as);
+    return jwk ? JSON.stringify(jwk) : null;
+  },
+  // 3301: for a profile the siblings of its identity with their certificates (`identitySiblingCerts`).
+  roster: (further: string | null) => JSON.stringify(further
+    ? identitySiblingCerts(further).map((c) => ({ deviceId: c.deviceId, publicKeyJwk: c.publicKeyJwk, accountKeyCert: c.cert }))
+    : getAccountRoster()),
+  lineage: (as: string) => JSON.stringify(getAccountKeyLineage(as)),
+  // 1606f: Der Handelnde — also DIESES Gerät — legt seine eigene Beglaubigung
+  // bei. Sie liegt ohnehin schon vor (dieselbe, die auch in der geteilten
+  // Geräte-Liste steht) und kostet keinen Touch: erzeugt wurde sie einmal am
+  // Einrichtungs-Moment. Fehlt sie, ist kein Beleg MÖGLICH — derselbe stille
+  // Normalfall wie ein fehlender Konto-Schlüssel eine Zeile weiter oben.
+  // `ensureAccountKeyCert` statt bloßem Lesen: liegt sie schon vor, wird sie
+  // zurückgegeben (kein Touch, kein Schreiben). Fehlt sie — etwa nach einer
+  // Konto-Schlüssel-Konvergenz, wo die abgelegte auf den ALTEN Schlüssel
+  // lautet —, legt ein Software-Konto sie still nach. Ein Fingerabdruck-Konto
+  // bekommt ohne Touch-Erlaubnis `null` und baut dann keinen Beleg.
+  //
+  // ⚠️ DAS IST EIN PREIS, KEINE BEKANNTE RESTFLÄCHE — hier stand bis 1606j das
+  // Gegenteil („derselbe stille Normalfall wie beim Mitglieds-Eintrag darüber
+  // und dieselbe Restfläche, die 1477al schon benannt hat"), und beides ist
+  // falsch (Befund des Testers, 1606j):
+  //  * Der Mitglieds-Eintrag darüber LIEST nur (`getAccountRoster`); diese Zeile
+  //    kann SCHREIBEN wollen. Das ist ein zusätzlicher Fall, nicht derselbe.
+  //  * Eine Restfläche ist etwas, das nie ging. Das hier GING: auf `bb6f26a6`
+  //    wurde in genau dieser Lage ein Beleg gebaut und beim Empfänger
+  //    eingetragen. Es ist ein gemessener Rückschritt an Reichweite, den Glied 3
+  //    kostet — und Glied 3 hält nachweislich etwas (ohne es landet der Angriff
+  //    aus 1606d in allen fünf Sende-Mengen).
+  //
+  // Die Lage entsteht im Alltag, ohne dass jemand etwas falsch macht: laufen
+  // zwei Konto-Schlüssel zusammen (`mergeAccountKey`, ältester gewinnt), ist die
+  // abgelegte Beglaubigung alt-gebunden, und ein Fingerabdruck-Konto kann ohne
+  // Nutzer-Geste nicht neu beglaubigen — steht wörtlich so in
+  // {@link roster-attestation} zu 1500n.
+  //
+  // WAS SIE NICHT MEHR IST: lautlos. Genau diese Verfassung lässt seit 1606j den
+  // app-weiten Hinweis stehen ({@link device-cert-hint}, Fall `"groups"`), mit
+  // einer Geste zum Auflösen — vorher fiel ein Konto mit Gruppe, aber ohne
+  // Kinder und ohne Kontakte, auf `"none"` durch (**P14**).
+  //
+  // 1622: …und seit dem Konvergenz-Beleg ist die Lage nach einem ZUSAMMENLAUFEN
+  // keine mehr: die alt-gebundene Beglaubigung reist mit, und die eigene Kette
+  // trägt die `merge`-Aussage, in der der siegreiche Schlüssel den unterlegenen
+  // als seinen ausweist ({@link verifyActorAccountKeyCertificate}). Glied 3
+  // bleibt dabei, was es ist — die Beglaubigung ist die dieses Geräts, nur der
+  // Schlüssel, über den sie lautet, ist der Vorgänger. Nach einem WECHSEL beim
+  // Entfernen (`rotate`) bleibt es beim Preis oben.
+  actorCertSig: async (as: string, further: boolean, lineage: AccountKeySuccession[]) =>
+    (await ensureAccountKeyCert({ allowTouch: false }, as)) ?? (further ? null : await getActorAccountKeyCertSig(lineage)),
+  certSig: (deviceId: string) => getAccountKeyCertSig(deviceId),
+  cached: (key: string) => {
+    const p = buildCache.get(key);
+    return p ? JSON.stringify(p) : null;
+  },
+  founderCached: (key: string) => {
+    const p = founderBuildCache.get(key);
+    return p ? JSON.stringify(p) : null;
+  },
+  remember: (key: string, proof: FounderActorProof) => {
+    founderBuildCache.set(key, proof);
+    return null;
+  },
+  deviceCert: (deviceId: string, identityPublicKeyJwk: JsonWebKey, accountKeyJwk: JsonWebKey, accountKeyCert: string) =>
+    verifyAccountKeyCertificate({ deviceId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert }),
+  actorCert: (deviceId: string, identityPublicKeyJwk: JsonWebKey, accountKeyJwk: JsonWebKey, accountKeyCert: string, lineage?: AccountKeySuccession[]) =>
+    verifyActorAccountKeyCertificate({ deviceId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert, lineage }),
+  judgePin: (anchor: string, jwk: JsonWebKey, lineage?: readonly unknown[] | null) => judgeAccountKeyAgainstPin(anchor, jwk, lineage),
+  sign: (canonical: string, as: string) => signWithAccountKey(canonical, as),
+  // 1843s: stored only after the signature, under the actor whose id was just computed.
+  absorb: (chain: unknown, origin: string) => absorbAccountKeySuccessions(chain, origin),
+};
+
+// The domain `aregoland-group-actor:v1:` (cross-protocol separation) is the core's.
 
 /** Feldname am Draht — kurz, weil er an JEDEM Gruppen-Paket hängen kann. */
 export const GROUP_ACTOR_FIELD = "_ka";
@@ -163,11 +249,7 @@ export interface GroupActorProof {
  * fremdes Gerät machen. Wer eine der beiden für doppelt hält und ausbaut, macht
  * den Angriff wieder auf.
  */
-function actorCanonical(groupId: string, memberId: string, actorDeviceId: string): string {
-  return ACTOR_DOMAIN + JSON.stringify({
-    v: 1, t: "group_actor", group_id: groupId, member_id: memberId, actor: actorDeviceId,
-  });
-}
+// The canonical form is the core's (`actorCanonical`).
 
 // ── Sender-Seite ─────────────────────────────────────────────────────────────
 
@@ -194,122 +276,15 @@ export function resetGroupActorProofCacheForTests(): void {
  *    Mitglieds-Geräts oder wenn dieses Konto in der Gruppe gar nicht steht.
  */
 export async function buildGroupActorProof(groupId: string): Promise<GroupActorProof | null> {
-  if (!groupId) return null;
-  // 3301 (H5c): the group's own identity — a profile's group is proven with the
-  // profile's account key and its devices, never the page's.
-  const me = kreisIdentity(groupId);
-  if (!me?.deviceId) return null;
-  const as = me.deviceId;
-  const further = kreisIdentityId(groupId);
-  const members = loadGroupMembers(groupId);
-  if (members.length === 0) return null;
-  // Steht dieses Gerät selbst drin, ist nichts zu belegen.
-  if (members.some((m) => m.deviceId === me.deviceId)) return null;
-
-  const accountKeyJwk = getAccountPublicKeyJwk(as);
-  if (!accountKeyJwk) return null;
-  // WELCHER Eintrag bin ich? Nur ein Gerät, dessen Schlüssel UND Beglaubigung
-  // hier vorliegen, kann belegt werden — die Konto-Geräte-Liste trägt beides
-  // (`account-devices.ts`, 1221k). Ein Gerät ohne beides ergäbe einen Beleg, den
-  // jeder Empfänger verwirft. 3301: für ein Profil die Geschwister seiner
-  // Identität mit ihren Beglaubigungen (`identitySiblingCerts`).
-  const roster = further
-    ? identitySiblingCerts(further).map((c) => ({ deviceId: c.deviceId, publicKeyJwk: c.publicKeyJwk, accountKeyCert: c.cert }))
-    : getAccountRoster();
-  const byId = new Map(roster.map((d) => [d.deviceId, d]));
-  let memberId = "";
-  let identityPublicKeyJwk: JsonWebKey | undefined;
-  let accountKeyCert: string | undefined;
-  for (const m of members) {
-    const cand = byId.get(m.deviceId);
-    if (cand?.publicKeyJwk && cand.accountKeyCert) {
-      memberId = m.deviceId;
-      identityPublicKeyJwk = cand.publicKeyJwk;
-      accountKeyCert = cand.accountKeyCert;
-      break;
-    }
+  // Remembered per key on this side (the core names the key, `cached` asks it).
+  const out = await houseRolesAsync<{ proof: GroupActorProof; key?: string } | null>("buildGroupActorProof", { groupId: T(groupId) }, RULES);
+  if (!out) return null;
+  if (out.key) {
+    const known = buildCache.get(out.key);
+    if (known) return known;
+    buildCache.set(out.key, out.proof);
   }
-  if (!memberId || !identityPublicKeyJwk || !accountKeyCert) return null;
-
-  // Der Schlüssel deckt ALLES ab, was in die Unterschrift eingeht — samt dem
-  // Konto-Schlüssel selbst. Ohne ihn überlebte ein gemerkter Beleg die
-  // Konvergenz des Konto-Schlüssels (`account-key.ts`: der ältere gewinnt) und
-  // ginge weiter mit dem abgelösten Schlüssel hinaus, obwohl dieses Gerät längst
-  // einen anderen führt.
-  // 1606f: Der Handelnde — also DIESES Gerät — legt seine eigene Beglaubigung
-  // bei. Sie liegt ohnehin schon vor (dieselbe, die auch in der geteilten
-  // Geräte-Liste steht) und kostet keinen Touch: erzeugt wurde sie einmal am
-  // Einrichtungs-Moment. Fehlt sie, ist kein Beleg MÖGLICH — derselbe stille
-  // Normalfall wie ein fehlender Konto-Schlüssel eine Zeile weiter oben.
-  // `ensureAccountKeyCert` statt bloßem Lesen: liegt sie schon vor, wird sie
-  // zurückgegeben (kein Touch, kein Schreiben). Fehlt sie — etwa nach einer
-  // Konto-Schlüssel-Konvergenz, wo die abgelegte auf den ALTEN Schlüssel
-  // lautet —, legt ein Software-Konto sie still nach. Ein Fingerabdruck-Konto
-  // bekommt ohne Touch-Erlaubnis `null` und baut dann keinen Beleg.
-  //
-  // ⚠️ DAS IST EIN PREIS, KEINE BEKANNTE RESTFLÄCHE — hier stand bis 1606j das
-  // Gegenteil („derselbe stille Normalfall wie beim Mitglieds-Eintrag darüber
-  // und dieselbe Restfläche, die 1477al schon benannt hat"), und beides ist
-  // falsch (Befund des Testers, 1606j):
-  //  * Der Mitglieds-Eintrag darüber LIEST nur (`getAccountRoster`); diese Zeile
-  //    kann SCHREIBEN wollen. Das ist ein zusätzlicher Fall, nicht derselbe.
-  //  * Eine Restfläche ist etwas, das nie ging. Das hier GING: auf `bb6f26a6`
-  //    wurde in genau dieser Lage ein Beleg gebaut und beim Empfänger
-  //    eingetragen. Es ist ein gemessener Rückschritt an Reichweite, den Glied 3
-  //    kostet — und Glied 3 hält nachweislich etwas (ohne es landet der Angriff
-  //    aus 1606d in allen fünf Sende-Mengen).
-  //
-  // Die Lage entsteht im Alltag, ohne dass jemand etwas falsch macht: laufen
-  // zwei Konto-Schlüssel zusammen (`mergeAccountKey`, ältester gewinnt), ist die
-  // abgelegte Beglaubigung alt-gebunden, und ein Fingerabdruck-Konto kann ohne
-  // Nutzer-Geste nicht neu beglaubigen — steht wörtlich so in
-  // {@link roster-attestation} zu 1500n.
-  //
-  // WAS SIE NICHT MEHR IST: lautlos. Genau diese Verfassung lässt seit 1606j den
-  // app-weiten Hinweis stehen ({@link device-cert-hint}, Fall `"groups"`), mit
-  // einer Geste zum Auflösen — vorher fiel ein Konto mit Gruppe, aber ohne
-  // Kinder und ohne Kontakte, auf `"none"` durch (**P14**).
-  //
-  // 1622: …und seit dem Konvergenz-Beleg ist die Lage nach einem ZUSAMMENLAUFEN
-  // keine mehr: die alt-gebundene Beglaubigung reist mit, und die eigene Kette
-  // trägt die `merge`-Aussage, in der der siegreiche Schlüssel den unterlegenen
-  // als seinen ausweist ({@link verifyActorAccountKeyCertificate}). Glied 3
-  // bleibt dabei, was es ist — die Beglaubigung ist die dieses Geräts, nur der
-  // Schlüssel, über den sie lautet, ist der Vorgänger. Nach einem WECHSEL beim
-  // Entfernen (`rotate`) bleibt es beim Preis oben.
-  const lineage = getAccountKeyLineage(as);
-  const actorAccountKeyCert = await ensureAccountKeyCert({ allowTouch: false }, as)
-    ?? (further ? null : await getActorAccountKeyCertSig(lineage));
-  if (!actorAccountKeyCert) return null;
-
-  const cacheKey = [
-    groupId, memberId, me.deviceId, accountKeyCert, actorAccountKeyCert,
-    JSON.stringify(accountKeyJwk),
-  ].join("\u0000");
-  const cached = buildCache.get(cacheKey);
-  if (cached) return cached;
-
-  // Gegenprüfen, BEVOR es hinausgeht — sonst stellte man einen Beleg aus, den
-  // jeder Empfänger ablehnt, und merkte es nie (wörtlich der Handgriff aus
-  // `buildOwnMemberDevices`).
-  if (!(await verifyAccountKeyCertificate({
-    deviceId: memberId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert,
-  }))) return null;
-  // Dasselbe für die eigene Beglaubigung — über die Kette, die mitreist.
-  if (!(await verifyActorAccountKeyCertificate({
-    deviceId: me.deviceId, identityPublicKeyJwk: me.publicKeyJwk, accountKeyJwk,
-    accountKeyCert: actorAccountKeyCert, lineage,
-  }))) return null;
-
-  const sig = await signWithAccountKey(actorCanonical(groupId, memberId, me.deviceId), as);
-  if (!sig) return null;
-  const proof: GroupActorProof = {
-    v: 1, groupId, memberId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert,
-    actorIdentityPublicKeyJwk: me.publicKeyJwk, actorAccountKeyCert, sig,
-    ...(lineage.length ? { lineage } : {}),
-  };
-  buildCache.set(cacheKey, proof);
-  return proof;
+  return out.proof;
 }
 
 /**
@@ -327,11 +302,7 @@ export async function groupPacketJson(
 ): Promise<string> {
   const proof = groupId ? await buildGroupActorProof(groupId) : null;
   const founder = groupId && opts?.asFounder ? await buildFounderActorProof(groupId) : null;
-  return JSON.stringify({
-    ...msg,
-    ...(proof ? { [GROUP_ACTOR_FIELD]: proof } : {}),
-    ...(founder ? { [FOUNDER_ACTOR_FIELD]: founder } : {}),
-  });
+  return houseRoles<string>("groupPacket", { msg: T(msg), proof: T(proof), founder: T(founder) });
 }
 
 // ── Gründer-Beleg: das Gerät handelt für den ANKER, nicht für einen Eintrag ──
@@ -363,7 +334,7 @@ export async function groupPacketJson(
 export const FOUNDER_ACTOR_FIELD = "_kg";
 
 /** Domänen-Trenner — verschieden von {@link ACTOR_DOMAIN} und jedem anderen Konto-Satz. */
-const FOUNDER_ACTOR_DOMAIN = "aregoland-group-founder-actor:v1:";
+// The founder proof's domain `aregoland-group-founder-actor:v1:` is the core's.
 
 /** „Das Gerät darin handelt als Gründerin der gebundenen Gruppe `groupId`." */
 export interface FounderActorProof {
@@ -381,11 +352,7 @@ export interface FounderActorProof {
   lineage?: AccountKeySuccession[];
 }
 
-function founderActorCanonical(groupId: string, actorDeviceId: string): string {
-  return FOUNDER_ACTOR_DOMAIN + JSON.stringify({
-    v: 1, t: "group_founder_actor", group_id: groupId, actor: actorDeviceId,
-  });
-}
+// The canonical form is the core's (`founderActorCanonical`).
 
 const founderBuildCache = new Map<string, FounderActorProof>();
 
@@ -400,47 +367,17 @@ const founderBuildCache = new Map<string, FounderActorProof>();
  * Vollansicht des Moments bietet dort die eine Geste an.
  */
 export async function buildFounderActorProof(groupId: string): Promise<FounderActorProof | null> {
-  const anchor = groupId ? founderAnchorOf(groupId) : null;
-  if (!anchor) return null;
-  // 3301 (H5c): the group's own identity, as in the proof above.
-  const me = kreisIdentity(groupId);
-  if (!me?.deviceId || !me.publicKeyJwk) return null;
-  const as = me.deviceId;
-  const accountKeyJwk = getAccountPublicKeyJwk(as);
-  if (!accountKeyJwk) return null;
-  if (!(await isOwnAnchor(anchor, as))) return null;
-  // 1622: nach einem Zusammenlaufen die alt-gebundene, wie beim Beleg darüber.
-  const lineage = getAccountKeyLineage(as);
-  const actorAccountKeyCert = await ensureAccountKeyCert({ allowTouch: false }, as)
-    ?? (kreisIdentityId(groupId) ? null : await getActorAccountKeyCertSig(lineage));
-  if (!actorAccountKeyCert) return null;
-
-  const cacheKey = [groupId, me.deviceId, actorAccountKeyCert, JSON.stringify(accountKeyJwk)].join("\u0000");
-  const cached = founderBuildCache.get(cacheKey);
-  if (cached) return cached;
-
-  const sig = await signWithAccountKey(founderActorCanonical(groupId, me.deviceId), as);
-  if (!sig) return null;
-  const proof: FounderActorProof = {
-    v: 1, groupId, accountKeyJwk, actorIdentityPublicKeyJwk: me.publicKeyJwk, actorAccountKeyCert, sig,
-    ...(lineage.length ? { lineage } : {}),
-  };
-  // Gegenprüfen, bevor es hinausgeht — dieselbe Prüfung wie beim Empfänger.
-  if (!(await verifyFounderActorProof(proof))) return null;
-  founderBuildCache.set(cacheKey, proof);
-  return proof;
+  const out = await houseRolesAsync<{ proof: FounderActorProof; key?: string } | null>("buildFounderActorProof", { groupId: T(groupId) }, RULES);
+  if (!out) return null;
+  if (out.key) {
+    const known = founderBuildCache.get(out.key);
+    if (known) return known;
+    founderBuildCache.set(out.key, out.proof);
+  }
+  return out.proof;
 }
 
-function founderWellFormed(p: unknown): p is FounderActorProof {
-  const c = p as FounderActorProof | null;
-  return !!c
-    && c.v === 1
-    && typeof c.groupId === "string" && !!c.groupId
-    && typeof c.sig === "string" && !!c.sig
-    && typeof c.actorAccountKeyCert === "string" && !!c.actorAccountKeyCert
-    && !!c.actorIdentityPublicKeyJwk && typeof c.actorIdentityPublicKeyJwk === "object"
-    && !!c.accountKeyJwk && typeof c.accountKeyJwk === "object";
-}
+// The shape checks are the core's.
 
 /**
  * Den Gründer-Beleg prüfen und sagen, WER als Gründerin handelt — oder `null`.
@@ -454,32 +391,7 @@ function founderWellFormed(p: unknown): p is FounderActorProof {
  * 3 und 4 sind die zwei Richtungen; eine allein ist wertlos (siehe dort).
  */
 export async function verifyFounderActorProof(proof: unknown): Promise<string | null> {
-  if (!founderWellFormed(proof)) return null;
-  try {
-    const anchor = founderAnchorOf(proof.groupId);
-    if (!anchor) return null;
-    // 1843: derselbe Schlüssel wie im Anker (nicht abgelöst) oder sein einziger
-    // Nachfolger — mit der mitgereisten Kette als Beleg, abgelegt wird sie erst
-    // nach bestandener Prüfung ({@link absorbFounderActorProof}).
-    if (!(await founderKeyFitsAnchor(anchor, proof.accountKeyJwk, proof.lineage))) return null;
-    const actorDeviceId = await deriveDeviceIdFromJwk(proof.actorIdentityPublicKeyJwk);
-    if (!actorDeviceId) return null;
-    if (!(await verifyActorAccountKeyCertificate({
-      deviceId: actorDeviceId,
-      identityPublicKeyJwk: proof.actorIdentityPublicKeyJwk,
-      accountKeyJwk: proof.accountKeyJwk,
-      accountKeyCert: proof.actorAccountKeyCert,
-      lineage: proof.lineage,
-    }))) return null;
-    const ok = await verifyAnyIdentitySignature(
-      proof.accountKeyJwk,
-      proof.sig,
-      founderActorCanonical(proof.groupId, actorDeviceId),
-    );
-    return ok ? actorDeviceId : null;
-  } catch {
-    return null;
-  }
+  return houseRolesAsync<string | null>("verifyFounderActorProof", { proof: T(proof) }, RULES);
 }
 
 /**
@@ -487,8 +399,7 @@ export async function verifyFounderActorProof(proof: unknown): Promise<string | 
  * Flüchtig wie {@link provenKinship} und aus demselben Grund ohne Lücke: der
  * Beleg hängt an genau dem Paket, für das er gebraucht wird.
  */
-const provenFounderActors = new Set<string>();
-const PROVEN_FOUNDER_MAX = 2000;
+// The proven founder actors are kept by the core (2000, emptied whole on overflow).
 
 /**
  * Handelt `deviceId` nachweislich als Gründerin der gebundenen Gruppe `groupId`?
@@ -496,8 +407,7 @@ const PROVEN_FOUNDER_MAX = 2000;
  * die Anzeige am eigenen Gerät wie für die Annahme beim Empfänger.
  */
 export function isProvenFounderActor(groupId: string, deviceId: string): boolean {
-  if (!groupId || !deviceId) return false;
-  return provenFounderActors.has(`${groupId}\u0000${deviceId}`);
+  return houseRoles<boolean>("isProvenFounderActor", { groupId: T(groupId), deviceId: T(deviceId) });
 }
 
 /**
@@ -505,7 +415,7 @@ export function isProvenFounderActor(groupId: string, deviceId: string): boolean
  * nicht: `wipeLocalAccount` lädt die Seite neu, und dieser Topf lebt nur im RAM.
  */
 export function clearProvenFounderActors(): void {
-  provenFounderActors.clear();
+  houseRoles("clearProvenFounderActors", {});
   founderBuildCache.clear();
 }
 
@@ -514,16 +424,7 @@ export function clearProvenFounderActors(): void {
  * {@link verifyFounderActorProof}. Nur für eine Gruppe, die ich kenne: bei einer
  * fremden gibt es keinen Moment, über den zu entscheiden wäre (**P9**).
  */
-async function absorbFounderActorProof(proof: unknown): Promise<void> {
-  if (!founderWellFormed(proof)) return;
-  if (loadGroupMembers(proof.groupId).length === 0) return;
-  const actorDeviceId = await verifyFounderActorProof(proof);
-  if (!actorDeviceId) return;
-  // 1843s: unter dem Handelnden, dessen Unterschrift eben aufging.
-  await absorbAccountKeySuccessions(proof.lineage, actorDeviceId);
-  if (provenFounderActors.size >= PROVEN_FOUNDER_MAX) provenFounderActors.clear();
-  provenFounderActors.add(`${proof.groupId}\u0000${actorDeviceId}`);
-}
+// Learning a founder proof is the core's (inside `absorbGroupActorProof` and `primeOwnFounderActor`).
 
 /**
  * Am EIGENEN Gerät: kann ich in dieser gebundenen Gruppe als Gründerin handeln?
@@ -559,23 +460,7 @@ export type FounderActorReadiness =
   | "ok" | "needs-cert" | "old-device-id" | "group-unknown" | "unprovable" | "not-mine";
 
 export async function primeOwnFounderActor(groupId: string): Promise<FounderActorReadiness> {
-  const anchor = groupId ? founderAnchorOf(groupId) : null;
-  if (!anchor) return "not-mine";
-  // 3301 (H5c): asked as the group's own identity.
-  const me = kreisIdentity(groupId);
-  if (!me?.deviceId) return "unprovable";
-  if (!(await isOwnAnchor(anchor, me.deviceId))) return "not-mine";
-  if (loadGroupMembers(groupId).length === 0) return "group-unknown";
-  // Vor der Beglaubigungs-Frage: einem alten Gerät hülfe die Geste nicht.
-  // 1949: the canonical answer. The raw comparison that stood here called a
-  // stock device „old" merely because its id carries the same 96 bits in `AC-`
-  // groups — that is a format, not an old 48-bit id.
-  const selfCertifying = !!me.publicKeyJwk && await isKeySelfCertifying(me.deviceId, me.publicKeyJwk);
-  if (!selfCertifying) return "old-device-id";
-  const proof = await buildFounderActorProof(groupId);
-  if (proof) await absorbFounderActorProof(proof);
-  if (isProvenFounderActor(groupId, me.deviceId)) return "ok";
-  return getAccountKeyCertSig(me.deviceId) ? "unprovable" : "needs-cert";
+  return houseRolesAsync<FounderActorReadiness>("primeOwnFounderActor", { groupId: T(groupId) }, RULES, true);
 }
 
 // ── Der Speicher: belegte Konto-Zugehörigkeit ────────────────────────────────
@@ -607,20 +492,14 @@ export async function primeOwnFounderActor(groupId: string): Promise<FounderActo
  * geprüfte Unterschrift ist der stärkere Beweis, sie braucht die Bestätigung
  * einer Roster-Behauptung nicht.
  */
-const provenKinship = new Set<string>();
+// The proven pairs are kept by the core.
 
 /** Deckel der belegten Zugehörigkeiten — großzügig über jedem echten Bestand. */
-const PROVEN_KINSHIP_MAX = 2000;
 
-function kinshipKey(a: string, b: string): string {
-  return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
-}
 
 /** Ist dieses Paar schon belegt? Spart dem Empfangs-Weg die Wiederholungs-Krypto. */
 export function isProvenKinship(a: string, b: string): boolean {
-  if (!a || !b) return false;
-  if (a === b) return true;
-  return provenKinship.has(kinshipKey(a, b));
+  return houseRoles<boolean>("isProvenKinship", { a: T(a), b: T(b) });
 }
 
 /**
@@ -628,12 +507,7 @@ export function isProvenKinship(a: string, b: string): boolean {
  * es gibt keinen Gegenpart, der von außen etwas hineinlegt.
  */
 export function provenKinshipPairs(): Array<[string, string]> {
-  const out: Array<[string, string]> = [];
-  for (const key of provenKinship) {
-    const [a, b] = key.split("\u0000");
-    if (a && b) out.push([a, b]);
-  }
-  return out;
+  return houseRoles<Array<[string, string]>>("provenKinshipPairs", {});
 }
 
 /**
@@ -641,7 +515,7 @@ export function provenKinshipPairs(): Array<[string, string]> {
  * nicht: `wipeLocalAccount` lädt die Seite neu, und dieser Topf lebt nur im RAM.
  */
 export function clearProvenKinship(): void {
-  provenKinship.clear();
+  houseRoles("clearProvenKinship", {});
 }
 
 /**
@@ -652,9 +526,8 @@ export function clearProvenKinship(): void {
  */
 try {
   window.addEventListener(ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, () => {
-    provenKinship.clear();
-    provenFounderActors.clear();
-    founderBuildCache.clear();
+    clearProvenKinship();
+    clearProvenFounderActors();
     buildCache.clear();
   });
 } catch { /* SSR/Tests ohne window */ }
@@ -662,19 +535,7 @@ try {
 // ── Empfänger-Seite ──────────────────────────────────────────────────────────
 
 /** Formprüfung, bevor irgendetwas Teures läuft. */
-function wellFormed(p: unknown): p is GroupActorProof {
-  const c = p as GroupActorProof | null;
-  return !!c
-    && c.v === 1
-    && typeof c.groupId === "string" && !!c.groupId
-    && typeof c.memberId === "string" && !!c.memberId
-    && typeof c.sig === "string" && !!c.sig
-    && typeof c.accountKeyCert === "string" && !!c.accountKeyCert
-    && typeof c.actorAccountKeyCert === "string" && !!c.actorAccountKeyCert
-    && !!c.identityPublicKeyJwk
-    && !!c.actorIdentityPublicKeyJwk
-    && !!c.accountKeyJwk;
-}
+// The shape checks are the core's.
 
 /**
  * Den Beleg prüfen und dabei sagen, WER gehandelt hat — oder `null`.
@@ -713,54 +574,7 @@ function wellFormed(p: unknown): p is GroupActorProof {
  * wer beide privaten Schlüssel hält.
  */
 export async function verifyGroupActorProof(proof: unknown): Promise<string | null> {
-  if (!wellFormed(proof)) return null;
-  try {
-    // Glied 2: die Kennung des Handelnden entsteht hier — sie kommt von
-    // niemandem, sie wird gerechnet.
-    const actorDeviceId = await deriveDeviceIdFromJwk(proof.actorIdentityPublicKeyJwk);
-    if (!actorDeviceId) return null;
-    // A proof about itself says nothing — there the device-exact comparison
-    // bites anyway, and so the proof stays bounded to its one purpose. 1949:
-    // asked through the canonical answer, so a `memberId` in the `AC-` format
-    // cannot slip past this bar by its spelling alone.
-    if (await isKeySelfCertifying(proof.memberId, proof.actorIdentityPublicKeyJwk)) return null;
-    // Glied 1: die Mitglieds-Kennung hasht zu ihrem Geräte-Schlüssel, und genau
-    // der hat diesen Konto-Schlüssel beglaubigt.
-    if (!(await verifyAccountKeyCertificate({
-      deviceId: proof.memberId,
-      identityPublicKeyJwk: proof.identityPublicKeyJwk,
-      accountKeyJwk: proof.accountKeyJwk,
-      accountKeyCert: proof.accountKeyCert,
-    }))) return null;
-    // Glied 3: dasselbe für den Handelnden — er steht selbst für dieses Konto.
-    // Das ist die Zeile, die aus „memberId BEHAUPTET, das Gerät sei seins" ein
-    // „das Gerät sagt es selbst" macht.
-    //
-    // 1622: Die Beglaubigung darf auf einen Vorgänger lauten, in den der
-    // Konto-Schlüssel nur ZUSAMMENGELAUFEN ist — belegt mit der mitreisenden
-    // `merge`-Aussage, die der Schlüssel dieses Belegs selbst unterschrieben
-    // hat. Sie bleibt die des HANDELNDEN, von seinem Geräte-Schlüssel; ein
-    // Fremder bräuchte dafür den privaten siegreichen Schlüssel des Kontos.
-    if (!(await verifyActorAccountKeyCertificate({
-      deviceId: actorDeviceId,
-      identityPublicKeyJwk: proof.actorIdentityPublicKeyJwk,
-      accountKeyJwk: proof.accountKeyJwk,
-      accountKeyCert: proof.actorAccountKeyCert,
-      lineage: proof.lineage,
-    }))) return null;
-    // Glied 4: der Konto-Schlüssel beauftragt GENAU dieses Gerät in GENAU dieser
-    // Gruppe. Ein weitergereichter Beleg ist damit nicht wertlos, sondern
-    // weiterhin WAHR — er sagt etwas über zwei Geräte desselben Kontos, und das
-    // bleibt es, wer immer ihn trägt. Genau darum darf die Leitung fehlen.
-    const ok = await verifyAnyIdentitySignature(
-      proof.accountKeyJwk,
-      proof.sig,
-      actorCanonical(proof.groupId, proof.memberId, actorDeviceId),
-    );
-    return ok ? actorDeviceId : null;
-  } catch {
-    return null;
-  }
+  return houseRolesAsync<string | null>("verifyGroupActorProof", { proof: T(proof) }, RULES);
 }
 
 /**
@@ -784,55 +598,7 @@ export async function verifyGroupActorProof(proof: unknown): Promise<string | nu
  */
 export async function absorbGroupActorProof(text: string): Promise<void> {
   if (!text) return;
-  const hasMember = text.includes(GROUP_ACTOR_FIELD);
-  const hasFounder = text.includes(FOUNDER_ACTOR_FIELD);
-  if (!hasMember && !hasFounder) return; // billiger Vorfilter
-  let parsed: Record<string, unknown> | null;
-  try {
-    parsed = JSON.parse(text) as Record<string, unknown> | null;
-  } catch {
-    return;
-  }
-  // 1673: der Gründer-Beleg an derselben Stelle — aus demselben Grund (**S12**).
-  if (hasFounder) await absorbFounderActorProof(parsed?.[FOUNDER_ACTOR_FIELD]);
-  if (!hasMember) return;
-  const proof = parsed?.[GROUP_ACTOR_FIELD];
-  if (!wellFormed(proof)) return;
-  // Der Beleg gilt für eine Gruppe, in der dieser Eintrag WIRKLICH steht — oder
-  // für eine, die ich noch gar nicht kenne. Der zweite Fall ist die EINLADUNG:
-  // dort ist mein Spiegel leer, und die Gründerin kündigt gerade erst an. Ohne
-  // ihn bekäme eine Neue, die vom Zweitgerät der Gründerin eingeladen wird, bei
-  // einer Gruppe der alten Sorte gar nichts (gemessen in 1477a).
-  //
-  // Eine Schranke gegen Missbrauch ist diese Zeile ohnehin nicht — belegen kann
-  // ein Absender nur Geräte SEINES Kontos, und seit 1606f ist das wirklich so:
-  // das genannte Gerät steht mit seiner eigenen Beglaubigung dafür ein. Sie
-  // hält nur fern, was keinen Zweck hat (**P9**).
-  const known = loadGroupMembers(proof.groupId);
-  if (known.length > 0 && !known.some((m) => m.deviceId === proof.memberId)) return;
-  const actorDeviceId = await verifyGroupActorProof(proof);
-  if (!actorDeviceId) return;
-  // 1843s: Die Kette erst NACH bestandener Prüfung ablegen, und unter dem
-  // Handelnden, dessen Kennung eben aus seinem eigenen Schlüssel gerechnet wurde.
-  await absorbAccountKeySuccessions(proof.lineage, actorDeviceId);
-  // Schon bekannt? Dann ist der Zustand bereits der, den der Beleg herstellen
-  // will — nichts einzutragen. Die Abkürzung steht seit 1606f HINTER der
-  // Prüfung: sie hing vorher an der Kennung des Aufrufers, und die gibt es
-  // nicht mehr, bevor gerechnet wurde.
-  if (isProvenKinship(proof.memberId, actorDeviceId)) return;
-  // DIE EINZIGE SCHREIB-ZEILE. Beide Kennungen sind hier gerechnet, keine
-  // genannt: `memberId` hängt an seiner Beglaubigung, der Handelnde ist der
-  // Fingerabdruck seines eigenen Schlüssels. Es gibt keinen Setzer daneben, und
-  // es gibt kein Argument, über das jemand eine dritte Kennung hereinreichen
-  // könnte (1606, 1606f).
-  //
-  // Deckel gegen Flutung: eine Gegenseite kann sich beliebig viele eigene Konten
-  // bauen und für jedes einen gültigen Beleg schicken. Bei Überlauf wird
-  // komplett geleert statt einzeln verdrängt — billig, selten, und wie beim
-  // Ergebnis-Merker des Haus-Beweises (`space-member-devices.ts`). Verdrängen
-  // hieße, dass ein Fluter die Tabelle dauerhaft besetzt und ehrliche
-  // Zugehörigkeiten gar nicht mehr hineinkommen; Leeren heilt sich selbst, weil
-  // jeder Beleg an dem Paket hängt, für das er gebraucht wird.
-  if (provenKinship.size >= PROVEN_KINSHIP_MAX) provenKinship.clear();
-  provenKinship.add(kinshipKey(proof.memberId, actorDeviceId));
+  // The cheap filter stays here: most packets carry neither field.
+  if (!text.includes(GROUP_ACTOR_FIELD) && !text.includes(FOUNDER_ACTOR_FIELD)) return;
+  await houseRolesAsync("absorbGroupActorProof", { text: T(text) }, RULES, true);
 }

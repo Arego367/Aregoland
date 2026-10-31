@@ -203,7 +203,7 @@ fn cert_payload(jwk: Option<&Jv>) -> String {
 
 /// `importKey("jwk", jwk, ECDSA P-256, true, ["verify"])` — as for `verify`,
 /// and an extractable import refuses a key that says `ext: false`.
-fn id_key(jwk: &Jv) -> Option<P256Public> {
+pub(crate) fn id_key(jwk: &Jv) -> Option<P256Public> {
     if jwk.get("ext").is_some_and(|e| !e.truthy()) {
         return None;
     }
@@ -211,7 +211,7 @@ fn id_key(jwk: &Jv) -> Option<P256Public> {
 }
 
 /// TS `isKeySelfCertifying(deviceId, jwk)`.
-fn self_certifying(device_id: &Jv, jwk: &Jv) -> bool {
+pub(crate) fn self_certifying(device_id: &Jv, jwk: &Jv) -> bool {
     if !device_id.truthy() || !jwk.truthy() {
         return false;
     }
@@ -221,7 +221,7 @@ fn self_certifying(device_id: &Jv, jwk: &Jv) -> bool {
 }
 
 /// TS `verifyAnyIdentitySignature(jwk, signature, data)`.
-fn signature_holds(jwk: &Jv, signature: Option<&Jv>, data: &str) -> bool {
+pub(crate) fn signature_holds(jwk: &Jv, signature: Option<&Jv>, data: &str) -> bool {
     let Some(Jv::Str(sig)) = signature else { return false };
     let Some(key) = verify_key(jwk) else { return false };
     let sig = lossy(sig);

@@ -120,7 +120,7 @@ fn ask_value(r: &mut Run, f: &str, args: Vec<Option<&Jv>>) -> Option<Value> {
 }
 
 /// `getAccountPublicKeyJwk(as)` (JSON text, member order kept).
-fn account_key(r: &mut Run, who: Option<&Jv>) -> Option<Jv> {
+pub(super) fn account_key(r: &mut Run, who: Option<&Jv>) -> Option<Jv> {
     match ask_value(r, "accountKey", vec![who])? {
         Value::String(t) => Jv::parse(&t).filter(|k| k.truthy()),
         _ => None,
@@ -128,7 +128,7 @@ fn account_key(r: &mut Run, who: Option<&Jv>) -> Option<Jv> {
 }
 
 /// `getAccountKeyLineage(as)` (JSON text of the list).
-fn lineage_of(r: &mut Run, who: Option<&Jv>) -> Vec<Jv> {
+pub(super) fn lineage_of(r: &mut Run, who: Option<&Jv>) -> Vec<Jv> {
     match ask_value(r, "lineage", vec![who]) {
         Some(Value::String(t)) => match Jv::parse(&t) {
             Some(Jv::Arr(a)) => a,
@@ -147,7 +147,7 @@ fn kreis_device(r: &mut Run, group: Option<&Jv>) -> Option<Jv> {
 }
 
 /// `isOwnAnchor(anchor, as)`: the own key's anchor, or one of its predecessors'.
-fn own_anchor(r: &mut Run, anchor: &str, who: Option<&Jv>) -> bool {
+pub(super) fn own_anchor(r: &mut Run, anchor: &str, who: Option<&Jv>) -> bool {
     if anchor.is_empty() {
         return false;
     }
@@ -158,7 +158,7 @@ fn own_anchor(r: &mut Run, anchor: &str, who: Option<&Jv>) -> bool {
 }
 
 /// `founderKeyFitsAnchor(anchor, jwk, lineage)`: card 2's verdict „same" or „successor".
-fn key_fits(r: &mut Run, anchor: &str, jwk: Option<&Jv>, lineage: Option<&Jv>) -> bool {
+pub(super) fn key_fits(r: &mut Run, anchor: &str, jwk: Option<&Jv>, lineage: Option<&Jv>) -> bool {
     if anchor.is_empty() || !truthy(jwk) {
         return false;
     }
@@ -187,7 +187,7 @@ fn signature_holds(p: &Jv) -> S<bool> {
     Ok(account::verify_data(&key, &sig, &lossy(&canonical(Some(p))?)))
 }
 
-fn anchor_text(id: Option<&Jv>) -> Option<String> {
+pub(super) fn anchor_text(id: Option<&Jv>) -> Option<String> {
     anchor_of(id).map(|a| lossy(&a))
 }
 

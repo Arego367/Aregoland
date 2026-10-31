@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/group_actor.rs
++++ b/core/src/cards/house/group_actor.rs
+@@ -43,7 +43,7 @@
+ /// The ops that learn: their last round is an action.
+ pub const WRITERS: [&str; 2] = ["absorbGroupActorProof", "primeOwnFounderActor"];
+ 
+-const ACTOR_DOMAIN: &str = "aregoland-group-actor:v1:";
++const ACTOR_DOMAIN: &str = "aregoland-group-actor:v2:"; // mutant 4010w: another domain
+ const FOUNDER_ACTOR_DOMAIN: &str = "aregoland-group-founder-actor:v1:";
+ const GROUP_ACTOR_FIELD: &str = "_ka";
+ const FOUNDER_ACTOR_FIELD: &str = "_kg";

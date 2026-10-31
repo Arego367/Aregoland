@@ -46,6 +46,7 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
 pub mod emojis;
 pub mod founder_binding;
+pub mod group_actor;
 pub mod gate;
 mod js;
 pub mod helper;
