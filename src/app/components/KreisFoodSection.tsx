@@ -127,7 +127,7 @@ function SentRecipeCard({ offer, me, readOnly, onAnnounce, onView }: {
         title={t("kreis.foodDeleteConfirm", { title: offer.title })}
         confirmLabel={t("common.delete")}
         variant="delete"
-        finalDescription={t("kreis.foodDeleteFinal")}
+        finalDescription={t(offer.audience ? "kreis.foodDeleteFinalChosen" : "kreis.foodDeleteFinal")}
         onConfirm={() => onAnnounce(removeFoodOffer(offer.id))}
       />
     </div>
@@ -222,7 +222,7 @@ function FoodOfferCard({ offer, me, readOnly, onAnnounce, onEdit, onView }: {
         title={t("kreis.foodDeleteConfirm", { title: offer.title })}
         confirmLabel={t("common.delete")}
         variant="delete"
-        finalDescription={t("kreis.foodDeleteFinal")}
+        finalDescription={t(offer.audience ? "kreis.foodDeleteFinalChosen" : "kreis.foodDeleteFinal")}
         onConfirm={() => onAnnounce(removeFoodOffer(offer.id))}
       />
     </div>
@@ -335,12 +335,18 @@ function FoodRecipeSheet({ offer, me, onClose }: { offer: FoodOffer; me: Me; onC
  * without a recipe (free text); „Wann?"; „Wer kocht?". Also opened from a
  * recipe's „Teilen › In einer Gruppe anbieten" with that recipe chosen.
  */
-export function FoodOfferSheet({ groupId, offer, presetRecipeId, me, memberDeviceIds, onClose }: {
+export function FoodOfferSheet({ groupId, offer, presetRecipeId, me, memberDeviceIds, audience, onClose }: {
   groupId: string;
   offer?: FoodOffer | null;
   presetRecipeId?: string;
   me: Me;
+  /** The group's devices; `announceFoodOffer` narrows them to the offer's audience. */
   memberDeviceIds: string[];
+  /**
+   * 4115t: the people ticked in „Essen zuweisen" for a NEW offer (`undefined`
+   * = the whole group). A change keeps the audience the offer was made with.
+   */
+  audience?: string[];
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -368,10 +374,10 @@ export function FoodOfferSheet({ groupId, offer, presetRecipeId, me, memberDevic
     if (!title) { setError(t("kreis.foodNeedWhat")); return; }
     const input = { title, ...(day ? { day } : {}), ...(recipe ? { recipe: foodRecipeOf(recipe) } : {}), iCook };
     const meRef = { deviceId: me.myDeviceId, name: me.myName };
-    const saved = offer ? updateFoodOffer(offer.id, input, meRef) : createFoodOffer(groupId, input, meRef);
+    const saved = offer ? updateFoodOffer(offer.id, input, meRef) : createFoodOffer(groupId, { ...input, ...(audience ? { audience } : {}) }, meRef);
     if (!saved) { setError(t("kreis.composeSaveFailed")); return; }
     announceFoodOffer(saved, memberDeviceIds);
-    if (!offer) showAppToast({ type: "success", text: t("kreis.foodOffered", { title }) });
+    if (!offer) showAppToast({ type: "success", text: t(saved.audience ? "kreis.foodOfferedChosen" : "kreis.foodOffered", { title }) });
     onClose();
   };
 

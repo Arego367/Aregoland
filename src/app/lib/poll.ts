@@ -28,6 +28,7 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { groupAudience, pollWithOwnNameGated } from "@/app/lib/own-name-gate";
+import { audienceRecipients } from "@/app/lib/item-audience";
 import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
@@ -285,9 +286,11 @@ export function announcePoll(poll: Poll | null, recipientDeviceIds: string[]): v
   mirrorPoll(poll);
   if (typeof window === "undefined") return;
   try {
+    // 4115t: an assigned item goes only to its audience — first send and every later one.
+    const to = audienceRecipients(recipientDeviceIds, poll.audience);
     // 3005ai: whoever votes next sends my vote on to all — the whole-list rule.
-    const wire = pollWithOwnNameGated(poll, groupAudience(loadGroupMembers(poll.groupId).map((m) => m.deviceId), recipientDeviceIds));
-    window.dispatchEvent(new CustomEvent("aregoland-send-poll", { detail: { poll: wire, recipientDeviceIds } }));
+    const wire = pollWithOwnNameGated(poll, groupAudience(loadGroupMembers(poll.groupId).map((m) => m.deviceId), to, poll.audience));
+    window.dispatchEvent(new CustomEvent("aregoland-send-poll", { detail: { poll: wire, recipientDeviceIds: to } }));
   } catch { /* noop */ }
 }
 

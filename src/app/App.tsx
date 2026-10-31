@@ -490,8 +490,8 @@ export default function App() {
   // Kochen's „Zum Essen einladen" (0.1.106): the „Wer bringt was" list waits for
   // the appointment to be saved; `saved` turns true then, and the way back into
   // the group hands it to Kreis. Cancelled = no list.
-  const circleBring = useRef<{ groupId: string; title: string; items: string[]; saved: boolean } | null>(null);
-  const [kreisBringList, setKreisBringList] = useState<{ groupId: string; title: string; items: string[] } | null>(null);
+  const circleBring = useRef<{ groupId: string; title: string; items: string[]; saved: boolean; invitees?: string[] } | null>(null);
+  const [kreisBringList, setKreisBringList] = useState<{ groupId: string; title: string; items: string[]; invitees?: string[] } | null>(null);
   // Aus welcher Gruppen-Karte des Kreises das Anlegen kam. Der Alltag ist dabei
   // nur die Durchreise — er hält die Maske. Ist sie zu (angelegt oder
   // abgebrochen), geht es zurück in den Kreis auf genau diese Karte, statt den
@@ -5175,7 +5175,7 @@ export default function App() {
             onEntryDeepLinkConsumed={() => setCalendarEntryLink(null)}
             circleCreatePreset={circleCreatePreset}
             onCircleCreatePresetConsumed={() => setCircleCreatePreset(null)}
-            onCircleEventSaved={() => { if (circleBring.current) circleBring.current.saved = true; }}
+            onCircleEventSaved={(ev) => { if (circleBring.current) { circleBring.current.saved = true; circleBring.current.invitees = (ev.invitees ?? []).map((i) => i.deviceId); } }}
             onOpenContact={(deviceId) => {
               const stored = loadContacts().find((c) => c.deviceId === deviceId);
               if (!stored) return;
@@ -5202,7 +5202,7 @@ export default function App() {
               setKreisInitialOpenGroupId(currentGroupId(circleReturnGroupId));
               const bring = circleBring.current;
               circleBring.current = null;
-              if (bring?.saved) setKreisBringList({ groupId: currentGroupId(bring.groupId), title: bring.title, items: bring.items });
+              if (bring?.saved) setKreisBringList({ groupId: currentGroupId(bring.groupId), title: bring.title, items: bring.items, ...(bring.invitees ? { invitees: bring.invitees } : {}) });
               setCircleReturnGroupId(null);
               setCurrentScreen("kreis");
             }}

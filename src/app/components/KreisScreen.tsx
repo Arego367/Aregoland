@@ -140,6 +140,7 @@ import { readCircleGroupStates, readDeclinedAnswersOnTheirWay, type CircleGroupS
 import { useSendingRead } from "@/app/hooks/use-sending-state";
 import { resendCircleGroup } from "@/app/lib/sending-resend";
 import { FoodOfferSheet, GroupFoodSection } from "./KreisFoodSection";
+import { audienceOf, audienceRecipients } from "@/app/lib/item-audience";
 import { FOOD_EVENT, announceFoodOffer, createFoodOffer, foodOfferCount, foodRecipeOf, loadFoodOffers, type FoodOffer } from "@/app/lib/food-offers";
 import { bringItemsOf, type CircleEventPreset, type ShareRecipeDetail } from "@/app/lib/cooking-nav";
 import { loadRecipes } from "@/app/lib/recipes";
@@ -450,7 +451,8 @@ interface KreisScreenProps {
   initialRecipeShare?: ShareRecipeDetail | null;
   onInitialRecipeShareConsumed?: () => void;
   /** 0.1.106: the invitation to eat is saved — its „Wer bringt was" list goes into the group now. */
-  initialBringList?: { groupId: string; title: string; items: string[] } | null;
+  /** `invitees`: the saved invitation's invitee devices — the list goes to them only (4115t). */
+  initialBringList?: { groupId: string; title: string; items: string[]; invitees?: string[] } | null;
   onInitialBringListConsumed?: () => void;
   /** 4114: which group card stands open — back from a screen opened here opens it again. */
   onOpenGroupChange?: (groupId: string | null) => void;
@@ -1367,10 +1369,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           ? { type: "success", text: t("cooking.share.shown", { group: group.name }) }
           : { type: "danger", text: failed || t("cooking.share.failed") }));
     } else if (share.action === "send") {
-      const sent = createFoodOffer(group.id, { title: recipe.name, recipe: foodRecipeOf(recipe), iCook: false, kind: "recipe" }, { deviceId: author, name: ownShareableNameAs(author) });
-      if (!sent) { showAppToast({ type: "danger", text: t("kreis.composeSaveFailed") }); return; }
-      announceFoodOffer(sent, Array.from(groupRecipientDevicesById[group.id] ?? new Set<string>()));
-      showAppToast({ type: "success", text: t("cooking.share.sentDone", { name: recipe.name, group: group.name }) });
+      // 4115t: „Essen" goes to the people ticked in „Essen zuweisen" — the
+      // offer is made once the window is confirmed (`confirmAssign`).
+      assignFood.current = { sendRecipeId: recipe.id };
+      setAssignTarget({ chat: group, kind: "food" });
     } else if (share.invite) {
       const devices = Array.from(new Set((groupMemberPersonsById[group.id] ?? []).flatMap((m) => recipientDevicesOf(m.id))));
       onCreateCircleEvent(devices, true, group.id, {
@@ -1389,7 +1391,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     onInitialBringListConsumed?.();
     const author = meInGroup(want.groupId);
     if (!author) return;
-    const list = createBringList(want.groupId, want.title, want.items, { deviceId: author });
+    // 4115t: the list goes where the invitation went — its invitees, not the whole group.
+    const audience = want.invitees ? audienceFor(want.groupId, want.invitees) : undefined;
+    const list = createBringList(want.groupId, want.title, want.items, { deviceId: author }, audience);
     if (!list) { showAppToast({ type: "danger", text: t("kreis.composeSaveFailed") }); return; }
     announceBringList(list, Array.from(groupRecipientDevicesById[want.groupId] ?? new Set<string>()));
     showAppToast({ type: "success", text: t("cooking.share.bringDone") });
@@ -1403,6 +1407,33 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // 4115t: whom a moment of this group goes to — chosen in „Moment zuweisen“
   // before the composer opens (Aras 4115m: everybody ticked by default).
   const [momentAssigned, setMomentAssigned] = useState<string[] | null>(null);
+  // 4115t: the audience a new Pinnwand entry, poll, „Wer bringt was" list or
+  // „Essen" offer is stored with — `undefined` = the whole group.
+  const [composeAudience, setComposeAudience] = useState<string[] | undefined>(undefined);
+  // „Essen zuweisen" opened from Kochen: the recipe it was for.
+  const assignFood = useRef<{ presetRecipeId?: string; sendRecipeId?: string } | null>(null);
+  /** The audience for the chosen people (person or device ids) of a group, with me as author. */
+  const audienceFor = (groupId: string, chosen: readonly string[]): string[] | undefined =>
+    audienceOf(
+      (groupMemberPersonsById[groupId] ?? []).map((m) => m.id),
+      new Set(chosen),
+      (id) => recipientDevicesOf(id),
+      [meInGroup(groupId), ...ownDeviceIdsIn(groupId)],
+    );
+  /** Kochen › „Rezept schicken" (0.1.106), once „Essen zuweisen" is confirmed. */
+  const sendRecipeTo = (group: PersistedChat, recipeId: string, audience: string[] | undefined) => {
+    const recipe = loadRecipes().find((r) => r.id === recipeId);
+    const author = meInGroup(group.id);
+    if (!recipe || !author || groupMembershipEnded(group.id)) {
+      showAppToast({ type: "danger", text: t("cooking.share.failed") });
+      return;
+    }
+    const sent = createFoodOffer(group.id, { title: recipe.name, recipe: foodRecipeOf(recipe), iCook: false, kind: "recipe", audience }, { deviceId: author, name: ownShareableNameAs(author) });
+    if (!sent) { showAppToast({ type: "danger", text: t("kreis.composeSaveFailed") }); return; }
+    announceFoodOffer(sent, Array.from(groupRecipientDevicesById[group.id] ?? new Set<string>()));
+    showAppToast({ type: "success", text: t("cooking.share.sentDone", { name: recipe.name, group: group.name }) });
+  };
+  const closeAssign = () => { assignFood.current = null; setAssignTarget(null); };
   const confirmAssign = (memberIds: string[], includeSelf: boolean) => {
     if (!assignTarget) return;
     const devices = Array.from(new Set(memberIds.flatMap((id) => recipientDevicesOf(id))));
@@ -1414,6 +1445,23 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       setMomentAssigned(memberIds);
       setComposeGroup(assignTarget.chat);
       setAssignTarget(null);
+      return;
+    }
+    if (assignTarget.kind === "pinboard" || assignTarget.kind === "poll" || assignTarget.kind === "bring" || assignTarget.kind === "food") {
+      const audience = audienceFor(groupId, memberIds);
+      const chat = assignTarget.chat;
+      const food = assignFood.current;
+      assignFood.current = null;
+      setAssignTarget(null);
+      if (assignTarget.kind === "food" && food?.sendRecipeId) {
+        sendRecipeTo(chat, food.sendRecipeId, audience);
+        return;
+      }
+      setComposeAudience(audience);
+      if (assignTarget.kind === "pinboard") setComposePinboard(chat);
+      else if (assignTarget.kind === "poll") setComposePoll(chat);
+      else if (assignTarget.kind === "bring") setComposeBring(chat);
+      else setComposeFood({ group: chat, ...(food?.presetRecipeId ? { presetRecipeId: food.presetRecipeId } : {}) });
       return;
     }
     if (assignTarget.kind === "event") onCreateCircleEvent(devices, includeSelf, groupId);
@@ -1430,7 +1478,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const group = loadPersistedChats().find((c) => c.id === initialFoodOffer.groupId && c.isGroup);
     if (group) {
       setOpenGroupId(group.id);
-      setComposeFood({ group, presetRecipeId: initialFoodOffer.recipeId });
+      // 4115t: whom the offer goes to is asked first, as for „+ Essen".
+      assignFood.current = initialFoodOffer.recipeId ? { presetRecipeId: initialFoodOffer.recipeId } : null;
+      setAssignTarget({ chat: group, kind: "food" });
     }
     onInitialFoodOfferConsumed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1977,21 +2027,21 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         sections.push(
           <GroupPinboardSection key="pinboard" entries={loadPinboardEntries(chat.id)} myDeviceId={gMyId}
             ownDeviceIds={gOwn}
-            canAdd={contribute} onAdd={() => setComposePinboard(chat)} onRemove={ended ? undefined : removePinboard}
+            canAdd={contribute} onAdd={() => setAssignTarget({ chat, kind: "pinboard" })} onRemove={ended ? undefined : removePinboard}
             onHide={() => hideArea("pinboard")} groupName={chat.name} />,
         );
       } else if (area === "bring") {
         sections.push(
           <GroupBringSection key="bring" lists={loadBringLists(chat.id)}
             myDeviceId={gMyId} myName={gName} ownDeviceIds={gOwn}
-            canAdd={contribute} readOnly={ended} onCreate={() => setComposeBring(chat)} onAnnounce={announceBring}
+            canAdd={contribute} readOnly={ended} onCreate={() => setAssignTarget({ chat, kind: "bring" })} onAnnounce={announceBring}
             onHide={() => hideArea("bring")} groupName={chat.name} />,
         );
       } else if (area === "food") {
         sections.push(
           <GroupFoodSection key="food" offers={loadFoodOffers(chat.id)}
             me={{ myDeviceId: gMyId, ownDeviceIds: gOwn, myName: gName }}
-            canAdd={contribute} readOnly={ended} onCreate={() => setComposeFood({ group: chat })}
+            canAdd={contribute} readOnly={ended} onCreate={() => setAssignTarget({ chat, kind: "food" })}
             onEdit={(offer) => setComposeFood({ group: chat, offer })} onAnnounce={announceFood}
             onHide={() => hideArea("food")} groupName={chat.name} />,
         );
@@ -1999,7 +2049,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         sections.push(
           <GroupPollSection key="polls" polls={loadPolls(chat.id)}
             myDeviceId={gMyId} myName={gName} ownDeviceIds={gOwn}
-            canAdd={contribute} readOnly={ended} onCreate={() => setComposePoll(chat)} onAnnounce={announcePollTo}
+            canAdd={contribute} readOnly={ended} onCreate={() => setAssignTarget({ chat, kind: "poll" })} onAnnounce={announcePollTo}
             onHide={() => hideArea("polls")} groupName={chat.name} />,
         );
       } else if (area === "timetable") {
@@ -3077,7 +3127,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         key={assignTarget ? assignTarget.chat.id + assignTarget.kind : "none"}
         target={assignTarget}
         members={assignTarget ? (groupMemberPersonsById[assignTarget.chat.id] ?? []) : []}
-        onClose={() => setAssignTarget(null)}
+        onClose={closeAssign}
         onConfirm={confirmAssign}
       />
       {identity && areaManagerGroup && (
@@ -3097,7 +3147,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           group={composePinboard}
           identity={identity}
           memberDeviceIds={Array.from(groupRecipientDevicesById[composePinboard.id] ?? new Set<string>())}
-          onClose={() => setComposePinboard(null)}
+          audience={composeAudience}
+          onClose={() => { setComposePinboard(null); setComposeAudience(undefined); }}
         />
       )}
       {identity && composeBring && (
@@ -3105,7 +3156,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           group={composeBring}
           identity={identity}
           memberDeviceIds={Array.from(groupRecipientDevicesById[composeBring.id] ?? new Set<string>())}
-          onClose={() => setComposeBring(null)}
+          audience={composeAudience}
+          onClose={() => { setComposeBring(null); setComposeAudience(undefined); }}
         />
       )}
       {identity && composeFood && (() => {
@@ -3117,7 +3169,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             presetRecipeId={composeFood.presetRecipeId}
             me={{ myDeviceId: fid.deviceId, ownDeviceIds: ownDeviceIdsIn(composeFood.group.id), myName: ownShareableNameAs(fid.deviceId) }}
             memberDeviceIds={Array.from(groupRecipientDevicesById[composeFood.group.id] ?? new Set<string>())}
-            onClose={() => setComposeFood(null)}
+            audience={composeFood.offer ? undefined : composeAudience}
+            onClose={() => { setComposeFood(null); setComposeAudience(undefined); }}
           />
         );
       })()}
@@ -3126,7 +3179,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           group={composePoll}
           identity={identity}
           memberDeviceIds={Array.from(groupRecipientDevicesById[composePoll.id] ?? new Set<string>())}
-          onClose={() => setComposePoll(null)}
+          audience={composeAudience}
+          onClose={() => { setComposePoll(null); setComposeAudience(undefined); }}
         />
       )}
       {identity && (
@@ -3954,10 +4008,12 @@ function GroupPinboardSection({ entries, myDeviceId, ownDeviceIds, canAdd, onAdd
 }
 
 /** Compose-Sheet für einen Pinnwand-Eintrag (Text + Link; Foto folgt). */
-function PinboardComposeSheet({ group, identity: pageIdentity, memberDeviceIds, onClose }: {
+function PinboardComposeSheet({ group, identity: pageIdentity, memberDeviceIds, audience, onClose }: {
   group: PersistedChat;
   identity: UserIdentity;
   memberDeviceIds: string[];
+  /** 4115t: the people ticked in „Pinnwand zuweisen" — `undefined` = the whole group. */
+  audience?: string[];
   onClose: () => void;
 }) {
   // 3301 (H5c): inside a group I am the identity it knows (a profile's group: the profile).
@@ -4001,12 +4057,13 @@ function PinboardComposeSheet({ group, identity: pageIdentity, memberDeviceIds, 
       // picture this device cannot show); sheet, draft and photo stay.
       if (!(await putAttachment(photoId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id }))) { setSaveFailed(true); return; }
     }
-    const entry = addOwnPinboardEntry(group.id, { text, link: checkedLink, photoId, photoMime }, { deviceId: identity.deviceId, name: ownShareableNameAs(identity.deviceId) });
+    const entry = addOwnPinboardEntry(group.id, { text, link: checkedLink, photoId, photoMime, audience }, { deviceId: identity.deviceId, name: ownShareableNameAs(identity.deviceId) });
     // NIRGENDS abgelegt ⇒ nichts verschickt (auch das Foto nicht), Blatt und
     // Entwurf bleiben, die Absage steht unter dem Knopf.
     if (!entry) { setSaveFailed(true); return; }
     announcePinboardEntry(entry, memberDeviceIds);
-    if (photoId && photo) announceAttachment(photoId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id }, memberDeviceIds);
+    // The photo goes where the entry goes (4115t).
+    if (photoId && photo) announceAttachment(photoId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id }, audienceRecipients(memberDeviceIds, entry.audience));
     // Abgeschickt → Entwurf abschließen, und zwar VOR `onClose`: das Blatt geht
     // im selben Zug zu, ein State-Setzer danach liefe auf einer ausgehängten
     // Komponente ins Leere und der Text käme beim nächsten Öffnen wieder hoch.
@@ -4243,10 +4300,12 @@ function GroupBringSection({ lists, myDeviceId, ownDeviceIds, myName, canAdd, re
 }
 
 /** Compose-Sheet für eine neue „Wer bringt was"-Liste (Titel + Posten). */
-function BringComposeSheet({ group, identity: pageIdentity, memberDeviceIds, onClose }: {
+function BringComposeSheet({ group, identity: pageIdentity, memberDeviceIds, audience, onClose }: {
   group: PersistedChat;
   identity: UserIdentity;
   memberDeviceIds: string[];
+  /** 4115t: the people ticked in „Wer bringt was zuweisen" — `undefined` = the whole group. */
+  audience?: string[];
   onClose: () => void;
 }) {
   // 3301 (H5c): inside a group I am the identity it knows (a profile's group: the profile).
@@ -4259,7 +4318,7 @@ function BringComposeSheet({ group, identity: pageIdentity, memberDeviceIds, onC
   const [saveFailed, setSaveFailed] = useState(false);
   const save = () => {
     if (!canSave) return;
-    const list = createBringList(group.id, title, items, { deviceId: identity.deviceId });
+    const list = createBringList(group.id, title, items, { deviceId: identity.deviceId }, audience);
     // NIRGENDS abgelegt ⇒ nichts verschickt, Blatt und Eingaben bleiben.
     if (!list) { setSaveFailed(true); return; }
     announceBringList(list, memberDeviceIds);
@@ -4463,10 +4522,12 @@ function GroupPollSection({ polls, myDeviceId, ownDeviceIds, myName, canAdd, rea
 }
 
 /** Compose-Sheet für eine neue Abstimmung (Frage, Optionen, Einzel-/Mehrfachwahl, Frist). */
-function PollComposeSheet({ group, identity: pageIdentity, memberDeviceIds, onClose }: {
+function PollComposeSheet({ group, identity: pageIdentity, memberDeviceIds, audience, onClose }: {
   group: PersistedChat;
   identity: UserIdentity;
   memberDeviceIds: string[];
+  /** 4115t: the people ticked in „Abstimmung zuweisen" — `undefined` = the whole group. */
+  audience?: string[];
   onClose: () => void;
 }) {
   // 3301 (H5c): inside a group I am the identity it knows (a profile's group: the profile).
@@ -4486,7 +4547,7 @@ function PollComposeSheet({ group, identity: pageIdentity, memberDeviceIds, onCl
     if (!canSave) return;
     const poll = createPoll(
       group.id,
-      { question, options, multi, deadline: deadline ? `${deadline}T23:59` : undefined },
+      { question, options, multi, deadline: deadline ? `${deadline}T23:59` : undefined, audience },
       { deviceId: identity.deviceId },
     );
     // NIRGENDS abgelegt ⇒ nichts verschickt, Blatt und Eingaben bleiben.

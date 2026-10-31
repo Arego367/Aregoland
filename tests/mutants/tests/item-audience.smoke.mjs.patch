@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/own-name-gate.ts b/src/app/lib/own-name-gate.ts
+--- a/src/app/lib/own-name-gate.ts
++++ b/src/app/lib/own-name-gate.ts
+@@ -151,7 +151,7 @@
+  * reaches only those — so only they decide whether my name may go along.
+  */
+ export function groupAudience(memberIds: readonly string[], recipientIds: readonly string[], audience?: readonly string[] | null): string[] {
+-  if (audience && audience.length > 0) {
++  if (false && audience && audience.length > 0) { // mutant 4161: the whole group decides the name again
+     const keep = new Set(audience);
+     const members = memberIds.filter((m) => keep.has(m));
+     return members.length > 0 ? members : recipientIds.filter((d) => keep.has(d));

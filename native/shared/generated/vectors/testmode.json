@@ -26303,6 +26303,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.group-audience",
+            "st": "reihe"
+          },
+          {
             "id": "connection.wake-self",
             "needs": [
               "push"
@@ -26750,6 +26754,10 @@
           },
           {
             "id": "family.group-timetable",
+            "st": "reihe"
+          },
+          {
+            "id": "family.group-audience",
             "st": "reihe"
           },
           {
@@ -27244,6 +27252,10 @@
           },
           {
             "id": "family.group-timetable",
+            "st": "reihe"
+          },
+          {
+            "id": "family.group-audience",
             "st": "reihe"
           },
           {
@@ -27698,6 +27710,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.group-audience",
+            "st": "reihe"
+          },
+          {
             "due": 3601500,
             "id": "house.call",
             "st": "pause"
@@ -28134,6 +28150,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.group-audience",
+            "st": "reihe"
+          },
+          {
             "due": 3601500,
             "id": "house.call",
             "st": "pause"
@@ -28218,7 +28238,8 @@
           "calls.notif-permission",
           "location.gps-place-name",
           "family.timetable-subjects",
-          "family.group-timetable"
+          "family.group-timetable",
+          "family.group-audience"
         ]
       },
       {
@@ -28301,7 +28322,8 @@
           "calls.notif-permission",
           "location.gps-place-name",
           "family.timetable-subjects",
-          "family.group-timetable"
+          "family.group-timetable",
+          "family.group-audience"
         ]
       },
       {
@@ -28392,7 +28414,8 @@
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.child-setup",
-          "family.group-timetable"
+          "family.group-timetable",
+          "family.group-audience"
         ]
       },
       {
@@ -28490,7 +28513,8 @@
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.child-setup",
-          "family.group-timetable"
+          "family.group-timetable",
+          "family.group-audience"
         ]
       },
       {
@@ -28594,7 +28618,8 @@
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.child-setup",
-          "family.group-timetable"
+          "family.group-timetable",
+          "family.group-audience"
         ]
       }
     ],
@@ -31060,6 +31085,20 @@
         "removal",
         "ticks",
         "gone"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.group-audience",
+      "needs": [],
+      "sections": [
+        "11.13"
+      ],
+      "steps": [
+        "chosen",
+        "everyone",
+        "resend",
+        "name"
       ]
     },
     {

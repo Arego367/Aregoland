@@ -145,6 +145,8 @@ pub const SCENARIOS: &[Row] = &[
     // plan and lesson, the merge per row, the creator's removal right, the
     // ticks; local only.
     row("family.group-timetable", "family", &[], &["11.31", "11.59"], &["plan", "merge", "removal", "ticks", "gone"], None),
+    // 4161: „… zuweisen" for Pinnwand, Abstimmungen, „Wer bringt was", Essen — whom the item and every later change go to.
+    row("family.group-audience", "family", &[], &["11.13"], &["chosen", "everyone", "resend", "name"], None),
     row("calendar.invite", "calendar", &["partner"], &["5.6"], &["partner", "invite", "accepted", "cancel", "cancelSeen"], None),
     row("calendar.reminder", "calendar", &[], &["5.7"], &["plan", "stored", "cancel", "gone"], None),
     row("calendar.label-remove", "calendar", &[], &["5.4"], &["add", "remove", "gone", "duration"], None),

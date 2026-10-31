@@ -145,8 +145,17 @@ function blankRows<R>(rows: R[] | undefined, mine: Set<string>, idOf: (r: R) => 
   return rows.map((r) => (mine.has(idOf(r) ?? "") && r[field] ? { ...r, [field]: NO_NAME } : r));
 }
 
-/** The people a group's state reaches: its members, else (members unknown here) the recipients. */
-export function groupAudience(memberIds: readonly string[], recipientIds: readonly string[]): string[] {
+/**
+ * The people a group's state reaches: its members, else (members unknown here)
+ * the recipients. An item meant for only some members (its `audience`, 4115t)
+ * reaches only those — so only they decide whether my name may go along.
+ */
+export function groupAudience(memberIds: readonly string[], recipientIds: readonly string[], audience?: readonly string[] | null): string[] {
+  if (audience && audience.length > 0) {
+    const keep = new Set(audience);
+    const members = memberIds.filter((m) => keep.has(m));
+    return members.length > 0 ? members : recipientIds.filter((d) => keep.has(d));
+  }
   return memberIds.length > 0 ? [...memberIds] : [...recipientIds];
 }
 

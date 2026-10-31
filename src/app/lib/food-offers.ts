@@ -33,6 +33,7 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { foodOfferWithOwnNameGated, groupAudience } from "@/app/lib/own-name-gate";
+import { audienceRecipients } from "@/app/lib/item-audience";
 import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
@@ -252,9 +253,11 @@ export function announceFoodOffer(offer: FoodOffer | null, recipientDeviceIds: s
   mirrorFoodOffer(offer);
   if (typeof window === "undefined") return;
   try {
+    // 4115t: an assigned item goes only to its audience — first send and every later one.
+    const to = audienceRecipients(recipientDeviceIds, offer.audience);
     // 3005ai: the offer goes on from member to member — the whole-list rule.
-    const wire = foodOfferWithOwnNameGated(offer, groupAudience(loadGroupMembers(offer.groupId).map((m) => m.deviceId), recipientDeviceIds));
-    window.dispatchEvent(new CustomEvent(FOOD_SEND_EVENT, { detail: { offer: wire, recipientDeviceIds } }));
+    const wire = foodOfferWithOwnNameGated(offer, groupAudience(loadGroupMembers(offer.groupId).map((m) => m.deviceId), to, offer.audience));
+    window.dispatchEvent(new CustomEvent(FOOD_SEND_EVENT, { detail: { offer: wire, recipientDeviceIds: to } }));
   } catch { /* noop */ }
 }
 

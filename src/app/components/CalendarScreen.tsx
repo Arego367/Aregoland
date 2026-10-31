@@ -1270,7 +1270,8 @@ interface CalendarScreenProps {
   circleCreatePreset?: { kind: "event" | "task" | "list"; memberIds: string[]; includeSelf?: boolean; event?: { title: string; date: string; startTime: string }; groupId?: string } | null;
   onCircleCreatePresetConsumed?: () => void;
   /** The appointment from the Kreis way was saved (not cancelled) — Kochen's „Zum Essen einladen" brings its list then. */
-  onCircleEventSaved?: () => void;
+  /** The saved event — its invitees are whom the invitation's „Wer bringt was" goes to (4115t). */
+  onCircleEventSaved?: (ev: CalendarEvent) => void;
   /**
    * Diese Maske ist wieder zu — angelegt oder abgebrochen. Nur für den Weg aus
    * dem Kreis: der Alltag war hier bloß die Durchreise, also gehört der Nutzer
@@ -3578,7 +3579,7 @@ export default function CalendarScreen({
             defaultTitle={formDefaultTitle}
             onSave={(ev, opts) => {
               addOrUpdateEvent(ev, opts);
-              if (!editingEvent && circleReturn.current?.kind === "event") onCircleEventSaved?.();
+              if (!editingEvent && circleReturn.current?.kind === "event") onCircleEventSaved?.(ev);
             }}
             onClose={() => { setShowForm(false); setFormDefaultTitle(undefined); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); setFormDefaultDate(undefined); setFormDefaultInvitees(undefined); setFormDefaultGroupId(undefined); setFormDefaultIncludeSelf(undefined); setDuplicating(false); }}
             timeBlocks={timeBlocks}

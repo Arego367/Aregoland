@@ -22,6 +22,7 @@ import type { AckId } from "@/app/lib/delivery-pipeline";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { groupAudience, pinboardEntryWithOwnNameGated } from "@/app/lib/own-name-gate";
+import { audienceRecipients } from "@/app/lib/item-audience";
 import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
@@ -260,9 +261,11 @@ export function announcePinboardEntry(entry: PinboardEntry | null, recipientDevi
   mirrorPinboardEntry(entry);
   if (typeof window === "undefined") return;
   try {
+    // 4115t: an assigned item goes only to its audience — first send and every later one.
+    const to = audienceRecipients(recipientDeviceIds, entry.audience);
     // 3005ai: the members' copy carries my name only if every member may see it.
-    const wire = pinboardEntryWithOwnNameGated(entry, groupAudience(loadGroupMembers(entry.groupId).map((m) => m.deviceId), recipientDeviceIds));
-    window.dispatchEvent(new CustomEvent("aregoland-send-pinboard", { detail: { entry: wire, recipientDeviceIds } }));
+    const wire = pinboardEntryWithOwnNameGated(entry, groupAudience(loadGroupMembers(entry.groupId).map((m) => m.deviceId), to, entry.audience));
+    window.dispatchEvent(new CustomEvent("aregoland-send-pinboard", { detail: { entry: wire, recipientDeviceIds: to } }));
   } catch { /* noop */ }
 }
 

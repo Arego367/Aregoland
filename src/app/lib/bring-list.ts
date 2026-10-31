@@ -26,6 +26,7 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { bringListWithOwnNameGated, groupAudience } from "@/app/lib/own-name-gate";
+import { audienceRecipients } from "@/app/lib/item-audience";
 import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
@@ -247,9 +248,11 @@ export function announceBringList(list: BringList | null, recipientDeviceIds: st
   mirrorBringList(list);
   if (typeof window === "undefined") return;
   try {
+    // 4115t: an assigned item goes only to its audience — first send and every later one.
+    const to = audienceRecipients(recipientDeviceIds, list.audience);
     // 3005ai: the list goes on from member to member — the whole-list rule.
-    const wire = bringListWithOwnNameGated(list, groupAudience(loadGroupMembers(list.groupId).map((m) => m.deviceId), recipientDeviceIds));
-    window.dispatchEvent(new CustomEvent("aregoland-send-bring-list", { detail: { list: wire, recipientDeviceIds } }));
+    const wire = bringListWithOwnNameGated(list, groupAudience(loadGroupMembers(list.groupId).map((m) => m.deviceId), to, list.audience));
+    window.dispatchEvent(new CustomEvent("aregoland-send-bring-list", { detail: { list: wire, recipientDeviceIds: to } }));
   } catch { /* noop */ }
 }
 

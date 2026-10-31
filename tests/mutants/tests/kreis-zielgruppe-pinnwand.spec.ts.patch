@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/pinboard.ts b/src/app/lib/pinboard.ts
+--- a/src/app/lib/pinboard.ts
++++ b/src/app/lib/pinboard.ts
+@@ -262,7 +262,7 @@
+   if (typeof window === "undefined") return;
+   try {
+     // 4115t: an assigned item goes only to its audience — first send and every later one.
+-    const to = audienceRecipients(recipientDeviceIds, entry.audience);
++    const to = recipientDeviceIds; // mutant 4161: re-send to all members again
+     // 3005ai: the members' copy carries my name only if every member may see it.
+     const wire = pinboardEntryWithOwnNameGated(entry, groupAudience(loadGroupMembers(entry.groupId).map((m) => m.deviceId), to, entry.audience));
+     window.dispatchEvent(new CustomEvent("aregoland-send-pinboard", { detail: { entry: wire, recipientDeviceIds: to } }));

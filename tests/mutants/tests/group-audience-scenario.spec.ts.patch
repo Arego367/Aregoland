@@ -1,0 +1,12 @@
+diff --git a/src/app/lib/item-audience.ts b/src/app/lib/item-audience.ts
+--- a/src/app/lib/item-audience.ts
++++ b/src/app/lib/item-audience.ts
+@@ -17,7 +17,7 @@
+ export function audienceRecipients(recipientDeviceIds: readonly string[], audience?: readonly string[] | null): string[] {
+   if (!audience || audience.length === 0) return [...recipientDeviceIds];
+   const keep = new Set(audience);
+-  return recipientDeviceIds.filter((d) => keep.has(d));
++  return [...recipientDeviceIds]; // mutant 4161: every send to all members again
+ }
+ 
+ /**
