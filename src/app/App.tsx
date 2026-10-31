@@ -486,7 +486,7 @@ export default function App() {
   const [familyInitialChildId, setFamilyInitialChildId] = useState<string | null>(null);
   const [familyInitialShowAddChild, setFamilyInitialShowAddChild] = useState(false);
   // Kreis → „+ Termin/Aufgabe/Liste": Anlege-Maske im Kalender mit vorbelegten Kreis-Mitgliedern.
-  const [circleCreatePreset, setCircleCreatePreset] = useState<{ kind: "event" | "task" | "list"; memberIds: string[]; includeSelf?: boolean; event?: CircleEventPreset } | null>(null);
+  const [circleCreatePreset, setCircleCreatePreset] = useState<{ kind: "event" | "task" | "list"; memberIds: string[]; includeSelf?: boolean; event?: CircleEventPreset; groupId?: string } | null>(null);
   // Kochen's „Zum Essen einladen" (0.1.106): the „Wer bringt was" list waits for
   // the appointment to be saved; `saved` turns true then, and the way back into
   // the group hands it to Kreis. Cancelled = no list.
@@ -5389,7 +5389,7 @@ export default function App() {
               // Die Zuweisung liefert immer mindestens einen Zuständigen — mich
               // selbst oder ein Mitglied (5.66). Darum ohne Längen-Prüfung: nur
               // ich ausgewählt heisst „nicht geteilt", nicht „nichts anlegen".
-              setCircleCreatePreset({ kind: "event", memberIds: inviteeIds, includeSelf, ...(preset ? { event: preset } : {}) });
+              setCircleCreatePreset({ kind: "event", memberIds: inviteeIds, includeSelf, groupId, ...(preset ? { event: preset } : {}) });
               circleBring.current = preset?.bring ? { groupId, ...preset.bring, saved: false } : null;
               setCircleReturnGroupId(groupId);
               setCurrentScreen("calendar");

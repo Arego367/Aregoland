@@ -2431,6 +2431,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         note: invite.blocked ? undefined : invite.note,
         address: invite.blocked ? undefined : invite.address,
         blocked: invite.blocked,
+        // 4115r: only to look at — no answer asked.
+        ...(invite.viewer ? { viewer: true } : {}),
         // 2944c #9: Serie, Spanne, freie Dauer.
         ...(invite.rrule ? { rrule: invite.rrule } : {}),
         ...(invite.exdates ? { exdates: invite.exdates } : {}),
@@ -2491,7 +2493,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // parked way as a tapped answer — else the guardian saw „Ausstehend" forever
       // while the child's calendar said „zugesagt" (**P16**). The `pending` guard
       // keeps a re-sent invitation from sending a second answer.
-      if (rec.myStatus === 'pending' && isSenderMyGuardian(invite.organizerDeviceId, peerId)) {
+      if (rec.myStatus === 'pending' && invite.viewer) {
+        // 4115r: not invited, only allowed to look — nothing to answer, so it
+        // does not wait among the open invitations. Only here and on my own
+        // devices: the organizer asked no answer of a viewer.
+        updateRsvp(invite.eventId, 'accepted');
+      } else if (rec.myStatus === 'pending' && isSenderMyGuardian(invite.organizerDeviceId, peerId)) {
         answerInvitation(invite.eventId, 'accepted');
       } else if (rec.myStatus === 'pending' && seriesInvite && seriesInvite.myStatus !== 'pending') {
         // 3195f: die Antwort auf die Serie gilt auch für das abgetrennte Stück —

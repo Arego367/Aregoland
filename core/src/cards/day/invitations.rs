@@ -29,6 +29,9 @@
 //!   and the cap (`capped`).
 //! * The shield (1179, 1389, 3382cg): the stock case that withholds the
 //!   delivery, the targets of a save, the persons no longer invited, and the wire form per recipient (full or the bare time window).
+//! * The viewers of a group entry (4115r): they are targets too unless
+//!   invited as well (as a person), their wire form says `viewer`, a stored
+//!   viewer invitation (`add` keeps the mark) shows `viewOnly`.
 //!
 //! What only the web holds is asked with `{"need": [{k, t}]}` and comes back
 //! as `ans`, one per need in its order: `proven` (card 4's line proof of an
@@ -432,6 +435,10 @@ pub fn to_events(a: &Jv) -> R<Jv> {
             e.set("note", Jv::Str(text));
             e.set("organizerDeviceId", u(g("organizerDeviceId")?));
             e.set("revoked", u(g("revoked")?));
+            // 4115r: only to look at — the detail asks no answer.
+            if matches!(g("viewer")?, Some(Jv::Bool(true))) {
+                e.set("viewOnly", Jv::Bool(true));
+            }
         }
         out.push(Jv::Obj(e));
     }
@@ -771,8 +778,9 @@ pub fn withheld(ev: Option<&Jv>) -> R<bool> {
     Ok(matches!(get(ev, "shielded")?, Some(Jv::Bool(true))) && get(ev, "shieldedRecipients")?.is_none())
 }
 
-/// `inviteTargets(ev, me)`.
-pub fn targets(ev: Option<&Jv>, me: Option<&Jv>) -> R<Jv> {
+/// `inviteTargets(ev, me)` — the invitees and the viewers who are not invited.
+pub fn targets(a: &Jv) -> R<Jv> {
+    let (ev, me) = (arg(a, "ev"), arg(a, "me"));
     if withheld(ev)? {
         return Ok(Jv::Arr(Vec::new()));
     }
@@ -781,14 +789,59 @@ pub fn targets(ev: Option<&Jv>, me: Option<&Jv>) -> R<Jv> {
         Some(Jv::Arr(l)) => l.clone(),
         Some(_) => return Err(type_error("ev.invitees.map is not a function")),
     };
-    let mut out = Vec::new();
-    for i in &invitees {
-        let id = get(Some(i), "deviceId")?;
-        if truthy(id) && !same(id, me) {
+    let viewers = viewers_of(ev)?;
+    let invited = invitee_ids(&invitees)?;
+    // 4115r: the viewers of a group entry get it too (view-only, `message`);
+    // a viewer who is invited as well stays an invitee — as a person, any of
+    // their devices, which is the web's (`same`).
+    let mut need = Vec::new();
+    let open: Vec<&Jv> = viewers.iter().filter(|v| !invited.iter().any(|i| same(Some(i), Some(v)))).collect();
+    for v in &open {
+        for i in &invited {
+            need.push(need_of("same", Jv::Arr(vec![i.clone(), (*v).clone()])));
+        }
+    }
+    let ans = match asked(a, need) {
+        Asked::Need(n) => return Ok(need_answer(n)),
+        Asked::Ans(ans) => ans,
+    };
+    let mut out: Vec<Jv> = Vec::new();
+    let push = |id: Option<&Jv>, out: &mut Vec<Jv>| {
+        if truthy(id) && !same(id, me) && !out.iter().any(|o| same(Some(o), id)) {
             out.push(id.cloned().unwrap());
+        }
+    };
+    for i in &invitees {
+        push(get(Some(i), "deviceId")?, &mut out);
+    }
+    for (k, v) in open.iter().enumerate() {
+        let at = k * invited.len();
+        if !(0..invited.len()).any(|j| yes(ans, at + j)) {
+            push(Some(v), &mut out);
         }
     }
     Ok(Jv::Arr(out))
+}
+
+/// The entry's `viewers` (4115r) — an absent or non-list field is none.
+fn viewers_of(ev: Option<&Jv>) -> R<Vec<Jv>> {
+    Ok(match get(ev, "viewers")? {
+        Some(Jv::Arr(l)) => l.iter().filter(|v| matches!(v, Jv::Str(_))).cloned().collect(),
+        _ => Vec::new(),
+    })
+}
+
+/// The invitees' device ids that are set.
+fn invitee_ids(invitees: &[Jv]) -> R<Vec<Jv>> {
+    let mut out = Vec::new();
+    for i in invitees {
+        if let Some(id) = get(Some(i), "deviceId")? {
+            if truthy(Some(id)) {
+                out.push(id.clone());
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn list_arg(a: &Jv, n: &str) -> R<Vec<Jv>> {
@@ -849,15 +902,38 @@ pub fn message(a: &Jv) -> R<Jv> {
             }
         }
     }
-    let blocked = if open {
-        false
-    } else {
-        let n = need.len();
-        match asked(a, need) {
-            Asked::Need(n) => return Ok(need_answer(n)),
-            Asked::Ans(ans) => !(0..n).any(|i| yes(ans, i)),
-        }
+    // 4115r: a viewer — not invited, as a person, but one of the entry's
+    // viewers — gets the whole entry marked `viewer` (no answer asked).
+    let shield_n = if open { 0 } else { need.len() };
+    let viewers = viewers_of(ev)?;
+    let invitees = match g("invitees")? {
+        Some(Jv::Arr(l)) if !viewers.is_empty() => invitee_ids(&l)?,
+        _ => Vec::new(),
     };
+    let direct_invitee = invitees.iter().any(|i| same(Some(i), to));
+    let direct_viewer = viewers.iter().any(|v| same(Some(v), to));
+    let (mut viewer_at, mut invitee_at) = (Vec::new(), Vec::new());
+    if !viewers.is_empty() && !direct_invitee {
+        if !direct_viewer {
+            for v in &viewers {
+                viewer_at.push(need.len());
+                need.push(need_of("same", Jv::Arr(vec![v.clone(), or_undef(to.cloned())])));
+            }
+        }
+        for i in &invitees {
+            invitee_at.push(need.len());
+            need.push(need_of("same", Jv::Arr(vec![i.clone(), or_undef(to.cloned())])));
+        }
+    }
+    let ans = match asked(a, need) {
+        Asked::Need(n) => return Ok(need_answer(n)),
+        Asked::Ans(ans) => ans,
+    };
+    let blocked = !open && !(0..shield_n).any(|i| yes(ans, i));
+    let viewer = !viewers.is_empty()
+        && !direct_invitee
+        && (direct_viewer || viewer_at.iter().any(|&i| yes(ans, i)))
+        && !invitee_at.iter().any(|&i| yes(ans, i));
     let organizer = match g("organizerDeviceId")? {
         None | Some(Jv::Null) => or_undef(arg(a, "me").cloned()),
         Some(o) => o,
@@ -900,6 +976,10 @@ pub fn message(a: &Jv) -> R<Jv> {
         m.set("title", or_undef(g("title")?));
         m.set("note", or_undef(g("note")?));
         m.set("address", or_undef(g("address")?));
+        // Never together with `blocked` — a viewer sees the whole entry.
+        if viewer {
+            m.set("viewer", Jv::Bool(true));
+        }
     }
     Ok(Jv::Obj(m))
 }
@@ -934,7 +1014,7 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "after" => Some(after(a)?),
         "capped" => Some(capped(a)?),
         "withheld" => Some(Jv::Bool(withheld(g("ev"))?)),
-        "targets" => Some(targets(g("ev"), g("me"))?),
+        "targets" => Some(targets(a)?),
         "uninvited" => Some(uninvited(a)?),
         "message" => Some(message(a)?),
         other => return Err(CoreError::Format(format!("day invitations question: unknown variant `{other}`"))),

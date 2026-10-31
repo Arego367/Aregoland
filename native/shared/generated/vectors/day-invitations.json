@@ -3635,6 +3635,187 @@
           "r": "{\"v\":[]}"
         }
       ]
+    },
+    {
+      "name": "viewers",
+      "seed": null,
+      "steps": [
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"f00df00df00df00df00df00d\"]},\"me\":\"me0me0me0me0me0me0me0me0\"}",
+          "after": null,
+          "k": "q",
+          "q": "targets",
+          "r": "{\"v\":{\"need\":[{\"k\":\"same\",\"t\":[\"f00df00df00df00df00df00d\",\"ee0ee0ee0ee0ee0ee0ee0ee0\"]}]}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"f00df00df00df00df00df00d\"]},\"me\":\"me0me0me0me0me0me0me0me0\",\"ans\":[false]}",
+          "after": null,
+          "k": "q",
+          "q": "targets",
+          "r": "{\"v\":[\"f00df00df00df00df00df00d\",\"ee0ee0ee0ee0ee0ee0ee0ee0\"]}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"f00df00df00df00df00df00d\"]},\"to\":\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\"}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"need\":[{\"k\":\"same\",\"t\":[\"f00df00df00df00df00df00d\",\"ee0ee0ee0ee0ee0ee0ee0ee0\"]}]}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"f00df00df00df00df00df00d\"]},\"to\":\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\",\"ans\":[false]}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"v\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"organizerName\":\"Ich\",\"title\":\"Elternabend\",\"note\":{\"\\u0000u\":1},\"address\":{\"\\u0000u\":1},\"viewer\":true}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"f00df00df00df00df00df00d\"]},\"to\":\"f00df00df00df00df00df00d\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\"}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"v\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"organizerName\":\"Ich\",\"title\":\"Elternabend\",\"note\":{\"\\u0000u\":1},\"address\":{\"\\u0000u\":1}}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"f00df00df00df00df00df00d\"]},\"to\":\"abcabcabcabcabcabcabcabc\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\"}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"need\":[{\"k\":\"same\",\"t\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"abcabcabcabcabcabcabcabc\"]},{\"k\":\"same\",\"t\":[\"f00df00df00df00df00df00d\",\"abcabcabcabcabcabcabcabc\"]},{\"k\":\"same\",\"t\":[\"f00df00df00df00df00df00d\",\"abcabcabcabcabcabcabcabc\"]}]}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"f00df00df00df00df00df00d\"]},\"to\":\"abcabcabcabcabcabcabcabc\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\",\"ans\":[false,false,false]}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"v\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"organizerName\":\"Ich\",\"title\":\"Elternabend\",\"note\":{\"\\u0000u\":1},\"address\":{\"\\u0000u\":1}}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"invitees\":[],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"me0me0me0me0me0me0me0me0\",\"ee0ee0ee0ee0ee0ee0ee0ee0\"]},\"me\":\"me0me0me0me0me0me0me0me0\"}",
+          "after": null,
+          "k": "q",
+          "q": "targets",
+          "r": "{\"v\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\"]}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"invitees\":[],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"me0me0me0me0me0me0me0me0\",\"ee0ee0ee0ee0ee0ee0ee0ee0\"]},\"to\":\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\"}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"v\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"organizerName\":\"Ich\",\"title\":\"Elternabend\",\"note\":{\"\\u0000u\":1},\"address\":{\"\\u0000u\":1},\"viewer\":true}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"invitees\":[],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"me0me0me0me0me0me0me0me0\",\"ee0ee0ee0ee0ee0ee0ee0ee0\"]},\"to\":\"f00df00df00df00df00df00d\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\"}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"need\":[{\"k\":\"same\",\"t\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"f00df00df00df00df00df00d\"]},{\"k\":\"same\",\"t\":[\"me0me0me0me0me0me0me0me0\",\"f00df00df00df00df00df00d\"]},{\"k\":\"same\",\"t\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"f00df00df00df00df00df00d\"]}]}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"invitees\":[],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"me0me0me0me0me0me0me0me0\",\"ee0ee0ee0ee0ee0ee0ee0ee0\"]},\"to\":\"f00df00df00df00df00df00d\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\",\"ans\":[false,false,false]}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"v\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"organizerName\":\"Ich\",\"title\":\"Elternabend\",\"note\":{\"\\u0000u\":1},\"address\":{\"\\u0000u\":1}}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"invitees\":[],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"me0me0me0me0me0me0me0me0\",\"ee0ee0ee0ee0ee0ee0ee0ee0\"]},\"to\":\"abcabcabcabcabcabcabcabc\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\"}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"need\":[{\"k\":\"same\",\"t\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"abcabcabcabcabcabcabcabc\"]},{\"k\":\"same\",\"t\":[\"me0me0me0me0me0me0me0me0\",\"abcabcabcabcabcabcabcabc\"]},{\"k\":\"same\",\"t\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"abcabcabcabcabcabcabcabc\"]}]}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"invitees\":[],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"me0me0me0me0me0me0me0me0\",\"ee0ee0ee0ee0ee0ee0ee0ee0\"]},\"to\":\"abcabcabcabcabcabcabcabc\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\",\"ans\":[false,false,false]}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"v\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"organizerName\":\"Ich\",\"title\":\"Elternabend\",\"note\":{\"\\u0000u\":1},\"address\":{\"\\u0000u\":1}}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"shielded\":true,\"shieldedRecipients\":[],\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\"]},\"me\":\"me0me0me0me0me0me0me0me0\"}",
+          "after": null,
+          "k": "q",
+          "q": "targets",
+          "r": "{\"v\":{\"need\":[{\"k\":\"same\",\"t\":[\"f00df00df00df00df00df00d\",\"ee0ee0ee0ee0ee0ee0ee0ee0\"]}]}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"shielded\":true,\"shieldedRecipients\":[],\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\"]},\"me\":\"me0me0me0me0me0me0me0me0\",\"ans\":[false]}",
+          "after": null,
+          "k": "q",
+          "q": "targets",
+          "r": "{\"v\":[\"f00df00df00df00df00df00d\",\"ee0ee0ee0ee0ee0ee0ee0ee0\"]}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"shielded\":true,\"shieldedRecipients\":[],\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\"]},\"to\":\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\"}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"need\":[{\"k\":\"same\",\"t\":[\"f00df00df00df00df00df00d\",\"ee0ee0ee0ee0ee0ee0ee0ee0\"]}]}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"shielded\":true,\"shieldedRecipients\":[],\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\"]},\"to\":\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\",\"ans\":[false]}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"v\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"organizerName\":\"Ich\",\"title\":\"\",\"blocked\":true}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"shielded\":true,\"shieldedRecipients\":[],\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\"]},\"to\":\"f00df00df00df00df00df00d\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\"}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"v\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"organizerName\":\"Ich\",\"title\":\"\",\"blocked\":true}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"shielded\":true,\"shieldedRecipients\":[],\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\"]},\"to\":\"abcabcabcabcabcabcabcabc\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\"}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"need\":[{\"k\":\"same\",\"t\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"abcabcabcabcabcabcabcabc\"]},{\"k\":\"same\",\"t\":[\"f00df00df00df00df00df00d\",\"abcabcabcabcabcabcabcabc\"]}]}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"shielded\":true,\"shieldedRecipients\":[],\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}],\"viewers\":[\"ee0ee0ee0ee0ee0ee0ee0ee0\"]},\"to\":\"abcabcabcabcabcabcabcabc\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\",\"ans\":[false,false]}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"v\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"organizerName\":\"Ich\",\"title\":\"\",\"blocked\":true}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"viewers\":\"x\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}]},\"me\":\"me0me0me0me0me0me0me0me0\"}",
+          "after": null,
+          "k": "q",
+          "q": "targets",
+          "r": "{\"v\":[\"f00df00df00df00df00df00d\"]}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"viewers\":\"x\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}]},\"to\":\"ee0ee0ee0ee0ee0ee0ee0ee0\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\"}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"v\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"organizerName\":\"Ich\",\"title\":\"Elternabend\",\"note\":{\"\\u0000u\":1},\"address\":{\"\\u0000u\":1}}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"viewers\":\"x\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}]},\"to\":\"f00df00df00df00df00df00d\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\"}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"v\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"organizerName\":\"Ich\",\"title\":\"Elternabend\",\"note\":{\"\\u0000u\":1},\"address\":{\"\\u0000u\":1}}}"
+        },
+        {
+          "a": "{\"ev\":{\"id\":\"v\",\"title\":\"Elternabend\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"viewers\":\"x\",\"invitees\":[{\"deviceId\":\"f00df00df00df00df00df00d\"}]},\"to\":\"abcabcabcabcabcabcabcabc\",\"me\":\"me0me0me0me0me0me0me0me0\",\"name\":\"Ich\"}",
+          "after": null,
+          "k": "q",
+          "q": "message",
+          "r": "{\"v\":{\"_t\":\"calendar_invite\",\"eventId\":\"v\",\"date\":\"2026-10-05\",\"startTime\":\"19:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"me0me0me0me0me0me0me0me0\",\"organizerName\":\"Ich\",\"title\":\"Elternabend\",\"note\":{\"\\u0000u\":1},\"address\":{\"\\u0000u\":1}}}"
+        },
+        {
+          "a": "{\"list\":[{\"eventId\":\"v\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"accepted\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\",\"viewer\":true},{\"eventId\":\"w\",\"title\":\"Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"organizerName\":\"Ola\",\"myStatus\":\"pending\",\"receivedAt\":\"2026-10-01T08:00:00.000Z\"}]}",
+          "after": null,
+          "k": "q",
+          "q": "toEvents",
+          "r": "{\"v\":[{\"id\":\"invite-v\",\"title\":\"📩 Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"reminder\":\"none\",\"color\":\"purple\",\"address\":{\"\\u0000u\":1},\"note\":\"Ola\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"revoked\":{\"\\u0000u\":1},\"viewOnly\":true},{\"id\":\"invite-w\",\"title\":\"📩 Zahnarzt\",\"date\":\"2026-10-05\",\"startTime\":\"09:30\",\"duration\":\"1h\",\"reminder\":\"none\",\"color\":\"purple\",\"address\":{\"\\u0000u\":1},\"note\":\"Ola\",\"organizerDeviceId\":\"f00df00df00df00df00df00d\",\"revoked\":{\"\\u0000u\":1}}]}"
+        }
+      ]
     }
   ],
   "sources": [

@@ -22,7 +22,9 @@
  *     follows a send, the cap;
  *   * the shield: the stock case that withholds the delivery, the targets of
  *     a save, who is no longer invited, the wire form per
- *     recipient (full or the bare time window).
+ *     recipient (full or the bare time window);
+ *   * the viewers of a group entry (4115r): targets unless invited as well,
+ *     their wire form marked `viewer`, a stored one shown `viewOnly`.
  *
  * Each scenario starts on an empty store with its `seed` (the stored text of
  * the invitations); each step is what the adapter sends — act or question
@@ -453,6 +455,46 @@ export async function build() {
       said('q', 'uninvited', { before, after, me }, { need });
       const index = DT.buildDeliveryIndex();
       said('q', 'uninvited', { before, after, me, ans: need.map((n) => index.sameAccount(n.t[0], n.t[1])) }, r);
+    }
+
+    // ── the viewers of a group entry (4115r) ────────────────────────────────
+    scenario('viewers');
+    const VIEWER = 'ee0ee0ee0ee0ee0ee0ee0ee0';
+    const vevs: Rec[] = [
+      { id: 'v', title: 'Elternabend', date: D, startTime: '19:30', duration: '1h', organizerDeviceId: ME, invitees: [{ deviceId: PEER }], viewers: [VIEWER, PEER] },
+      { id: 'v', title: 'Elternabend', date: D, startTime: '19:30', duration: '1h', organizerDeviceId: ME, invitees: [], viewers: [VIEWER, ME, VIEWER] },
+      { id: 'v', title: 'Elternabend', date: D, startTime: '19:30', duration: '1h', organizerDeviceId: ME, shielded: true, shieldedRecipients: [], invitees: [{ deviceId: PEER }], viewers: [VIEWER] },
+      { id: 'v', title: 'Elternabend', date: D, startTime: '19:30', duration: '1h', viewers: 'x', invitees: [{ deviceId: PEER }] },
+    ];
+    const index = DT.buildDeliveryIndex();
+    const sameAns = (need: Array<{ t: [string, string] }>) => need.map((n) => index.sameAccount(n.t[0], n.t[1]));
+    for (const ev of vevs) {
+      const invited = ((ev.invitees as Rec[] | undefined) ?? []).map((i) => i.deviceId as string).filter(Boolean);
+      const viewers = Array.isArray(ev.viewers) ? (ev.viewers as unknown[]).filter((x): x is string => typeof x === 'string') : [];
+      if (!CI.shieldWithheldDelivery(ev as never)) {
+        const open = viewers.filter((v) => !invited.includes(v));
+        const need = open.flatMap((v) => invited.map((i) => ({ k: 'same', t: [i, v] as [string, string] })));
+        const r = CI.inviteTargets(ev as never, ME);
+        if (need.length === 0) said('q', 'targets', { ev, me: ME }, r);
+        else { said('q', 'targets', { ev, me: ME }, { need }); said('q', 'targets', { ev, me: ME, ans: sameAns(need) }, r); }
+      }
+      for (const to of [VIEWER, PEER, OTHER]) {
+        const msg = CI.buildCalendarInviteMessage(ev as never, to, 'Ich' as never, ME);
+        const args = { ev, to, me: ME, name: msg.organizerName };
+        const recips = ev.shielded && Array.isArray(ev.shieldedRecipients) && !(ev.shieldedRecipients as string[]).includes(to) ? ev.shieldedRecipients as string[] : [];
+        const need: Array<{ k: string; t: [string, string] }> = recips.map((id) => ({ k: 'same', t: [id, to] }));
+        if (viewers.length > 0 && !invited.includes(to)) {
+          if (!viewers.includes(to)) need.push(...viewers.map((v) => ({ k: 'same', t: [v, to] as [string, string] })));
+          need.push(...invited.map((i) => ({ k: 'same', t: [i, to] as [string, string] })));
+        }
+        if (need.length === 0) { said('q', 'message', args, msg); continue; }
+        said('q', 'message', args, { need });
+        said('q', 'message', { ...args, ans: sameAns(need) }, msg);
+      }
+    }
+    {
+      const list = [INV('v', { viewer: true, myStatus: 'accepted' }), INV('w')];
+      said('q', 'toEvents', { list }, CI.invitationsToEvents(list as never));
     }
 
     return {

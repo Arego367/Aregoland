@@ -141,6 +141,8 @@ import { TimeBlockEditor, effectiveBlockType, tbColor } from "./TimeBlockEditor"
 import { contactPersonRows, onePerPerson, togglePerson } from "@/app/lib/person-picker";
 import { resolvePeerName, resolvePeerLabel, ownShareableName, ownShareableNameAs } from "@/app/lib/app-helpers";
 import { loadIdentity, getVerwalter } from "@/app/auth/identity";
+import { getAccountRoster } from "@/app/lib/account-devices";
+import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { isChildAccount, isChildSelfDetermined } from "@/app/lib/child-lock";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import {
@@ -1264,7 +1266,7 @@ interface CalendarScreenProps {
    * Kreis → „+ Termin/Aufgabe/Liste": öffnet beim Mount direkt die passende
    * Anlege-Maske mit den Kreis-Mitgliedern vorbelegt (einmalig, danach consumed).
    */
-  circleCreatePreset?: { kind: "event" | "task" | "list"; memberIds: string[]; includeSelf?: boolean; event?: { title: string; date: string; startTime: string } } | null;
+  circleCreatePreset?: { kind: "event" | "task" | "list"; memberIds: string[]; includeSelf?: boolean; event?: { title: string; date: string; startTime: string }; groupId?: string } | null;
   onCircleCreatePresetConsumed?: () => void;
   /** The appointment from the Kreis way was saved (not cancelled) — Kochen's „Zum Essen einladen" brings its list then. */
   onCircleEventSaved?: () => void;
@@ -1408,6 +1410,7 @@ export default function CalendarScreen({
   const [formDefaultDate, setFormDefaultDate] = useState<string | undefined>(undefined);
   // Kreis → „+ Termin": vorbelegte Eingeladene der Termin-Maske (Kontakt-IDs).
   const [formDefaultInvitees, setFormDefaultInvitees] = useState<string[] | undefined>(undefined);
+  const [formDefaultGroupId, setFormDefaultGroupId] = useState<string | undefined>(undefined);
   // Kochen › „Zum Essen einladen" (0.1.106): the title stands, and what the
   // group saw in the preview — the content — goes to every invitee.
   const [formDefaultTitle, setFormDefaultTitle] = useState<string | undefined>(undefined);
@@ -2052,7 +2055,7 @@ export default function CalendarScreen({
   // Zwischenschritt — Plus-/Stift-Einstieg öffnete den add-only
   // EventManagerSheet, in dem man nochmal „+ Termin hinzufügen" tippen musste —
   // ist damit weg. Kind bleibt beim Vorschlag-Form (wie der Frei-Slot-Klick).
-  const openNewEventForm = (presetInviteeIds?: string[], presetIncludeSelf?: boolean, presetEvent?: { title: string; date: string; startTime: string }) => {
+  const openNewEventForm = (presetInviteeIds?: string[], presetIncludeSelf?: boolean, presetEvent?: { title: string; date: string; startTime: string }, presetGroupId?: string) => {
     // Forgejo #56 — der aktuell angezeigte Tag wird vorbelegt, nicht heute.
     const displayDay =
       view === "day" ? dayViewDate
@@ -2071,6 +2074,8 @@ export default function CalendarScreen({
     setFormDefaultTitle(presetEvent?.title);
     setFormDefaultInvitees(presetInviteeIds?.length ? presetInviteeIds : undefined);
     setFormDefaultIncludeSelf(presetIncludeSelf);
+    // 4115r: made in a Kreis group — the entry remembers it.
+    setFormDefaultGroupId(presetGroupId);
     setShowForm(true);
   };
 
@@ -2087,7 +2092,7 @@ export default function CalendarScreen({
     // (5.66) — dann entsteht schlicht eine ungeteilte Sache.
     if (circleCreatePreset) {
       const self = circleCreatePreset.includeSelf;
-      if (circleCreatePreset.kind === "event") openNewEventForm(circleCreatePreset.memberIds, self, circleCreatePreset.event);
+      if (circleCreatePreset.kind === "event") openNewEventForm(circleCreatePreset.memberIds, self, circleCreatePreset.event, circleCreatePreset.groupId);
       else if (circleCreatePreset.kind === "task") openNewTaskForm(circleCreatePreset.memberIds, self);
       else if (circleCreatePreset.kind === "list") openNewListForm(circleCreatePreset.memberIds, self);
       circleReturn.current = { kind: circleCreatePreset.kind, opened: false };
@@ -2364,11 +2369,10 @@ export default function CalendarScreen({
     // Behalten/Löschen-Banner (origin 'removed').
     const cancelForRemoved = (forEvent: CalendarEvent, before: CalendarEvent | undefined) => {
       if (!myDeviceId || !before) return;
-      const removedIds = uninvitedPersons(
-        (before.invitees ?? []).map((i) => i.deviceId),
-        (forEvent.invitees ?? []).map((i) => i.deviceId),
-        myDeviceId,
-      );
+      // 4115r: viewers count like invitees here — whoever no longer gets the
+      // entry under either name gets the cancel.
+      const reached = (e: CalendarEvent) => [...(e.invitees ?? []).map((i) => i.deviceId), ...(e.viewers ?? [])];
+      const removedIds = uninvitedPersons(reached(before), reached(forEvent), myDeviceId);
       if (removedIds.length === 0) return;
       window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite-cancel', {
         detail: {
@@ -2674,8 +2678,8 @@ export default function CalendarScreen({
     }
     const deleted = target;
     const organizerId = target.organizerDeviceId;
-    const removedInviteeIds = (target.invitees ?? [])
-      .map((i) => i.deviceId)
+    // 4115r: the viewers of a group entry hear of the deletion too.
+    const removedInviteeIds = [...new Set([...(target.invitees ?? []).map((i) => i.deviceId), ...(target.viewers ?? [])])]
       .filter((iid) => iid !== myDeviceId);
     commitEvents(prev.filter((e) => e.id !== id));
     cancelReminder(id);
@@ -3548,13 +3552,14 @@ export default function CalendarScreen({
             defaultDate={formDefaultDate ?? toDateStr(selectedDate)}
             defaultStartTime={formDefaultStartTime}
             defaultInviteeIds={formDefaultInvitees}
+            defaultGroupId={formDefaultGroupId}
             defaultIncludeSelf={formDefaultIncludeSelf}
             defaultTitle={formDefaultTitle}
             onSave={(ev, opts) => {
               addOrUpdateEvent(ev, opts);
               if (!editingEvent && circleReturn.current?.kind === "event") onCircleEventSaved?.();
             }}
-            onClose={() => { setShowForm(false); setFormDefaultTitle(undefined); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); setFormDefaultDate(undefined); setFormDefaultInvitees(undefined); setFormDefaultIncludeSelf(undefined); setDuplicating(false); }}
+            onClose={() => { setShowForm(false); setFormDefaultTitle(undefined); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); setFormDefaultDate(undefined); setFormDefaultInvitees(undefined); setFormDefaultGroupId(undefined); setFormDefaultIncludeSelf(undefined); setDuplicating(false); }}
             timeBlocks={timeBlocks}
             onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
             onOpenProfile={onOpenProfile}
@@ -4470,7 +4475,7 @@ function ChildAvatarPill({ name }: { name: string }) {
 // Formular allein mounten kann — die Verdrahtung Dauer-Feld ↔ „Bis"-Zeit sieht
 // man nur am gerenderten Formular, nicht am Code.
 export function EventFormModal({
-  initial, instanceDate, defaultDate, defaultStartTime, defaultInviteeIds, defaultIncludeSelf, defaultTitle, onSave, onClose, timeBlocks, onUpdateTimeBlocks, isDuplicate,
+  initial, instanceDate, defaultDate, defaultStartTime, defaultInviteeIds, defaultGroupId, defaultIncludeSelf, defaultTitle, onSave, onClose, timeBlocks, onUpdateTimeBlocks, isDuplicate,
   onOpenProfile = noop, onOpenQRCode = noop, onOpenSettings = noop, onOpenHelp,
 }: {
   initial: CalendarEvent | null;
@@ -4479,6 +4484,8 @@ export function EventFormModal({
   defaultStartTime?: string;
   /** Vorbelegte Eingeladene beim NEU-Anlegen (z.B. Kreis-Mitglieder) — abwählbar. */
   defaultInviteeIds?: string[];
+  /** 4115r: the Kreis group a NEW entry is made in (an existing one carries `groupId`). */
+  defaultGroupId?: string;
   /**
    * Vorbelegung für „Ich bin selbst dabei" beim NEU-Anlegen (5.66) — kommt aus
    * der Kreis-Zuweisung, in der ich mich schon ausgetragen habe. Default an.
@@ -4650,6 +4657,28 @@ export function EventFormModal({
   const [includeSelf, setIncludeSelf] = useState<boolean>(() =>
     initial ? initial.organizerAttending !== false : defaultIncludeSelf !== false,
   );
+
+  // ── Sichtbarkeit in a group (4115r, Aras 4115m) ──
+  // Invitees always see the whole entry. Of the group's other members only
+  // those ticked here see it (view only); the rest get nothing. The section
+  // stands only with a group and while somebody of it is not invited.
+  const groupId = initial?.groupId ?? defaultGroupId;
+  const [viewers, setViewers] = useState<string[]>(() => initial?.viewers ?? []);
+  const viewerCandidates = useMemo(() => {
+    if (!groupId) return [];
+    const me = loadIdentity()?.deviceId;
+    const own = new Set(getAccountRoster().map((d) => d.deviceId));
+    if (me) own.add(me);
+    const members = loadGroupMembers(groupId)
+      .map((m) => m.deviceId)
+      .filter((id) => !!id && !own.has(id));
+    return onePerPerson(members, people.samePerson)
+      .filter((id) => !selectedInvitees.some((inv) => people.samePerson(inv, id)));
+  }, [groupId, selectedInvitees, people]);
+  // The ticked ones as rows of the list — a stored id of a sibling device
+  // marks its person's row.
+  const pickedViewers = viewerCandidates.filter((c) => viewers.some((v) => people.samePerson(v, c)));
+  const viewerName = (id: string) => pickerLabel(id, contacts.find((c) => c.deviceId === id)?.displayName);
 
   // „Weitere Angaben“ — the one card, closed when the page opens (4115).
   const [moreOpen, setMoreOpen] = useState(false);
@@ -4979,6 +5008,10 @@ export function EventFormModal({
       // edited — saving it here is that edit.
       shielded: false,
       shieldedRecipients: undefined,
+      // 4115r: the group it was made in, and who of it sees it besides the
+      // invitees — only members still not invited (an invitee sees it anyway).
+      groupId,
+      viewers: viewerCandidates.length > 0 && pickedViewers.length > 0 ? pickedViewers : undefined,
       priority: finalPriority,
     }, isSeriesInstance ? {
       scope: effectiveScope,
@@ -5040,6 +5073,12 @@ export function EventFormModal({
     autoFixed
       ? t('calendar.form.priorityAuto')
       : effectivePriority === 'fixed' ? t('calendar.priorityFixed') : t('calendar.priorityFlexible'),
+    // 4115r: who sees it besides the invitees — only while the section stands.
+    ...(viewerCandidates.length > 0
+      ? [pickedViewers.length > 0
+          ? t('calendar.form.visibilityPlus', { names: pickedViewers.map(viewerName).join(", ") })
+          : t('calendar.form.visibilityInviteesOnly')]
+      : []),
   ].join(" · ");
   /** „1 Woche“, „2 Wochen“ — the unit after the number (4115). */
   const unitWord = (unit: RecurrenceUnit, n: number) =>
@@ -5470,6 +5509,25 @@ export function EventFormModal({
                 ]}
               />
             </FormPart>
+
+            {/* Sichtbarkeit (4115r) — only in a group, only its members who
+                are not invited. Ticked ones see the entry, nobody else. */}
+            {viewerCandidates.length > 0 && (
+              <FormPart>
+                <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.form.cardVisibility')}</p>
+                <p className="text-sm font-medium text-fg">{t('calendar.form.viewersTitle')}</p>
+                <MultiSelect<string>
+                  form="list"
+                  ariaLabel={t('calendar.form.viewersTitle')}
+                  options={viewerCandidates.map((id) => ({ value: id, label: viewerName(id) }))}
+                  value={pickedViewers}
+                  onChange={(next) => setViewers(next)}
+                  summary={pickedViewers.length === 0
+                    ? t('calendar.form.viewersNone')
+                    : t('calendar.form.countOf', { count: pickedViewers.length, total: viewerCandidates.length })}
+                />
+              </FormPart>
+            )}
           </div>
         </CollapsibleSection>
 
@@ -5839,7 +5897,8 @@ export function EventDetailModal({
         )}
 
         {/* RSVP buttons for received invitations */}
-        {event.id.startsWith("invite-") && onRsvp && !event.revoked && (
+        {/* 4115r: a viewer of a group entry is not invited — no answer row. */}
+        {event.id.startsWith("invite-") && onRsvp && !event.revoked && !event.viewOnly && (
           <div className="mt-4">
             <p className="text-xs text-fg-muted font-bold mb-2">{t('calendar.yourResponse')}</p>
             {/* 2842g: eine aus wenigen → ChoicePills (0.1.15, „The invitee's own

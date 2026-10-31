@@ -1,0 +1,10 @@
+--- a/src/app/lib/calendar-invitations.ts
++++ b/src/app/lib/calendar-invitations.ts
+@@ -220,7 +220,6 @@
+   // 4115r: a viewer was not invited — the organizer asked no answer and his
+   // RSVP door would answer „no invitee", so the answer would be resent until
+   // its deadline. The state stays here and on my own devices only.
+-  if (inv.viewer) return true;
+   // The outbox (`onSendRsvp`, use-calendar-sync-outbox) parks it and sends it.
+   if (typeof window !== "undefined") {
+     window.dispatchEvent(new CustomEvent("aregoland-send-calendar-rsvp", {

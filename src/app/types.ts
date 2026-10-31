@@ -210,6 +210,17 @@ export interface CalendarEvent {
   // Pro-Empfänger-Vertraulichkeit folgt aus der bestehenden 1:1-libsignal-Session
   // (calendar_invite über P2P-Manager) — keine eigene Crypto-Schicht.
   shieldedRecipients?: string[];
+  /**
+   * 4115r: the Kreis group the entry was made in — it remembers it, so editing
+   * offers the same group's members again (Aras 4115m).
+   */
+  groupId?: string;
+  /**
+   * 4115r: group members who are NOT invited but may see the whole entry
+   * („Wer darf den Termin außerdem sehen?“) — one id per person. They get it
+   * view-only: no answer, no change. Everybody else of the group gets nothing.
+   */
+  viewers?: string[];
   // Welle D / 1080b — Konflikt-Management.
   // 'fixed': fest, nicht verschiebbar (z.B. Termin in fixed_meeting-Block, oder explizit so markiert).
   // 'flexible': verschiebbar bei Konflikt — Default. Bestand ohne Feld wird wie 'flexible' behandelt.
@@ -224,6 +235,11 @@ export interface CalendarEvent {
    * Echte eigene Termine tragen das Feld nie. Der Zustand lebt an der `ReceivedInvitation`.
    */
   revoked?: RevokeState;
+  /**
+   * 4115r: only on invitation display events — I may look at this entry but
+   * am not invited, so the detail asks for no answer.
+   */
+  viewOnly?: boolean;
 }
 
 export interface CalendarLabel {

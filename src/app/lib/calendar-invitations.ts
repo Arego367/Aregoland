@@ -106,6 +106,11 @@ export interface ReceivedInvitation {
    * „Geblockt HH:MM–HH:MM" statt Title.
    */
   blocked?: boolean;
+  /**
+   * 4115r: I am not invited, only allowed to see the entry (a member of the
+   * group it was made in). No answer is asked — the detail shows no buttons.
+   */
+  viewer?: boolean;
   /** 2944c #9: das Zeitfenster vollständig (siehe `CalendarInviteMessage`). */
   rrule?: string;
   exdates?: string[];
@@ -212,6 +217,10 @@ export function answerInvitation(eventId: string, status: CalendarRsvpMessage["s
   const inv = askDay<ReceivedInvitation | undefined>("invitations", "get", { eventId });
   if (!inv) return false;
   updateRsvp(eventId, status);
+  // 4115r: a viewer was not invited — the organizer asked no answer and his
+  // RSVP door would answer „no invitee", so the answer would be resent until
+  // its deadline. The state stays here and on my own devices only.
+  if (inv.viewer) return true;
   // The outbox (`onSendRsvp`, use-calendar-sync-outbox) parks it and sends it.
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("aregoland-send-calendar-rsvp", {
@@ -725,8 +734,11 @@ export function shieldWithheldDelivery(ev: ShieldFields): boolean {
  * as „send nothing"; that is how a group appointment with a child on it
  * reached nobody (1389).
  */
-export function inviteTargets(ev: ShieldFields & Pick<CalendarEvent, "invitees">, myDeviceId: string): string[] {
-  return askDay<string[]>("invitations", "targets", { ev, me: myDeviceId });
+export function inviteTargets(ev: ShieldFields & Pick<CalendarEvent, "invitees" | "viewers">, myDeviceId: string): string[] {
+  // 4115r: the viewers of a group entry get it too — view-only, said per
+  // recipient by `buildCalendarInviteMessage`; an invited viewer stays an
+  // invitee (compared per person, S13).
+  return invAsk<string[]>("targets", { ev, me: myDeviceId }, sameAccountAnswer());
 }
 
 /**

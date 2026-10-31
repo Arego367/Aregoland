@@ -203,6 +203,51 @@ mod attack {
     }
 
     #[test]
+    fn a_viewer_only_looks() {
+        // 4115r: Karin is invited, Emma only ticked as viewer, Mia not at all.
+        let ev = json!({"id":"e","title":"Elternabend","date":"2026-11-10","startTime":"19:30","duration":"1h","organizerDeviceId":ME,
+            "invitees":[{"deviceId":"karin"}],"viewers":["emma","karin"]});
+        let mut r = rig_at(None, ME);
+        let t = |r: &mut Rig, ev: &Value, ans: Option<Value>| {
+            let mut a = json!({"ev": ev, "me": ME});
+            if let Some(x) = ans { a["ans"] = x; }
+            v(&call(r, "q", "targets", &args(a)))
+        };
+        assert_eq!(t(&mut r, &ev, None), json!({"need":[{"k":"same","t":["karin","emma"]}]}));
+        assert_eq!(t(&mut r, &ev, Some(json!([false]))), json!(["karin", "emma"]));
+        // Emma's device is Karin's: she stays an invitee and gets it once.
+        assert_eq!(t(&mut r, &ev, Some(json!([true]))), json!(["karin"]));
+        let mut none = ev.clone();
+        none["viewers"] = json!(null);
+        assert_eq!(t(&mut r, &none, None), json!(["karin"]));
+        let m = |r: &mut Rig, ev: &Value, to: &str, ans: Option<Value>| {
+            let mut a = json!({"ev": ev, "to": to, "me": ME, "name": "Ich"});
+            if let Some(x) = ans { a["ans"] = x; }
+            v(&call(r, "q", "message", &args(a)))
+        };
+        // The viewer, directly: only asked whether she is the invitee too.
+        assert_eq!(m(&mut r, &ev, "emma", None), json!({"need":[{"k":"same","t":["karin","emma"]}]}));
+        let to_viewer = m(&mut r, &ev, "emma", Some(json!([false])));
+        assert_eq!((to_viewer["viewer"].clone(), to_viewer["title"].clone()), (json!(true), json!("Elternabend")));
+        assert!(m(&mut r, &ev, "emma", Some(json!([true]))).get("viewer").is_none());
+        // The invitee never carries the mark, and nothing is asked.
+        assert!(m(&mut r, &ev, "karin", None).get("viewer").is_none());
+        // A sibling device of the viewer: viewer too.
+        assert_eq!(m(&mut r, &ev, "emma2", Some(json!([true, false, false])))["viewer"], json!(true));
+        // A blocked one never says viewer.
+        let mut sh = ev.clone();
+        sh["shielded"] = json!(true);
+        sh["shieldedRecipients"] = json!([]);
+        let b = m(&mut r, &sh, "emma", Some(json!([false])));
+        assert_eq!(b["blocked"], json!(true));
+        assert!(b.get("viewer").is_none());
+        // Stored, it shows view-only.
+        let inv = json!({"eventId":"x","title":"T","date":"2026-11-10","startTime":"19:30","duration":"1h","organizerDeviceId":"org","organizerName":"Ola","myStatus":"accepted","receivedAt":"2026-10-30T10:00:00.000Z","viewer":true});
+        let shown = v(&call(&mut r, "q", "toEvents", &args(json!({"list": [inv]}))));
+        assert_eq!(shown[0]["viewOnly"], json!(true));
+    }
+
+    #[test]
     fn junk_never_crashes() {
         let mut r = rig_at(Some("[{\"eventId\":\"a\",\"date\":\"2026-10-05\",\"startTime\":\"10:00\",\"organizerDeviceId\":\"o\"}]"), ME);
         for q in ["load", "get", "revoked", "series", "keep", "toEvents", "key", "row", "hist", "sending", "park", "item", "byAck", "match", "former", "askItems", "firstReached", "step", "after", "capped", "withheld", "targets", "whitelist", "uninvited", "message"] {

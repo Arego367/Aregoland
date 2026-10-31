@@ -4586,7 +4586,11 @@
       "unitYear": "Jahr",
       "untitled": "Termin",
       "dateMissing": "Bitte ein Datum wählen.",
-      "timeMissing": "Bitte eine Uhrzeit wählen."
+      "timeMissing": "Bitte eine Uhrzeit wählen.",
+      "viewersTitle": "Wer darf den Termin außerdem sehen?",
+      "viewersNone": "Nur die Eingeladenen sehen ihn.",
+      "visibilityInviteesOnly": "Nur Eingeladene",
+      "visibilityPlus": "Eingeladene + {{names}}"
     },
     "colors": {
       "red": "Rot",

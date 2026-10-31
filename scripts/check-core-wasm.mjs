@@ -122,7 +122,7 @@ export const CORE_START_MODULE_BUDGET = CORE_START_MODULE_MEASURED + CORE_START_
  * by what it measured, said on card 0.134.5; anything else that makes it grow
  * stops the build.
  */
-export const CORE_CARDS_MODULE_MEASURED = 3_442_588; // card 5 Day's absence state moved in (4026, 3642r: part `absence` — the store of a Haus's absences, what still goes out, a member's view, the founder's distribution and its answer to `request_sync`, its half of a report and a withdrawal, who a message speaks for, its outbox key): +20,416 bytes
+export const CORE_CARDS_MODULE_MEASURED = 3_447_482; // card 5 Day's viewers of a group entry (4148, 4115r: part `invitations` — the viewers are targets unless invited as well, their wire form says `viewer`, a stored one shows `viewOnly`): +4,894 bytes, 31.10.2026; 3_442_588 with card 5 Day's absence state moved in (4026, 3642r: part `absence` — the store of a Haus's absences, what still goes out, a member's view, the founder's distribution and its answer to `request_sync`, its half of a report and a withdrawal, who a message speaks for, its outbox key): +20,416 bytes
 export const CORE_CARDS_MODULE_MARGIN = 16 * 1024;
 export const CORE_CARDS_MODULE_BUDGET = CORE_CARDS_MODULE_MEASURED + CORE_CARDS_MODULE_MARGIN;
 

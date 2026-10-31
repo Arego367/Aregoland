@@ -51,6 +51,7 @@ interface EventLike {
   organizerDeviceId?: unknown;
   invitees?: unknown;
   shieldedRecipients?: unknown;
+  viewers?: unknown;
   revoked?: unknown;
 }
 
@@ -74,7 +75,7 @@ export function ownCopyFromState(state: Pick<SyncStateEvent, 'pots'>, ownIds: Re
       kept = items
         .filter((e) => !!e && typeof e === 'object' && ownEvent(e as EventLike, ownIds))
         .map((e) => {
-          const { invitees: _i, shieldedRecipients: _s, ...rest } = e as EventLike & Record<string, unknown>;
+          const { invitees: _i, shieldedRecipients: _s, viewers: _v, ...rest } = e as EventLike & Record<string, unknown>;
           return rest;
         });
     }
