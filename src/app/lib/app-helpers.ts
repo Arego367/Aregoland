@@ -359,8 +359,8 @@ export function resolveMemberShareableName(member: { deviceId: string; displayNa
  * Werte, die gespeichert oder gesendet werden.
  */
 export function resolvePeerLabel(deviceId: string, wireName?: string): string {
-  const nick = localContactNickname(deviceId);
-  if (nick) return nick;
+  const myNick = localContactNickname(deviceId);
+  if (myNick) return myNick;
   const named = resolvePeerName(deviceId, wireName);
   // 2837e: ein Gruppen-Mitglied, das kein Kontakt ist und keinen Namen
   // mitschickt (die Zusage zu einem Kreis-Termin), stand als „Unbekannt" da,

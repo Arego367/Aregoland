@@ -28,7 +28,7 @@
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { askDay } from "@/app/lib/day-core";
 import { toDateStr } from "@/app/lib/calendar-grid";
-import type { ShareableName } from "@/app/lib/shareable-name";
+import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import type { TaskCancelMark, TaskInvitedMember, TaskApprovalReport, RevokeOrigin } from "@/app/types";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import type {
@@ -1054,7 +1054,7 @@ function runTaskCall(call: TaskCall, line: string | null, myName: ShareableName 
   switch (call.q) {
     case "receivedInvite": {
       const a = call.args;
-      applyReceivedInvite(a.incoming, a.myDeviceId, myName as ShareableName, a.senderDeviceId, a.senderIsOwner, a.viewer === true);
+      applyReceivedInvite(a.incoming, a.myDeviceId, myName ?? NO_NAME, a.senderDeviceId, a.senderIsOwner, a.viewer === true);
       return true;
     }
     case "cancelMark":
@@ -1076,7 +1076,7 @@ function runTaskCall(call: TaskCall, line: string | null, myName: ShareableName 
       const a = call.args;
       // Für die mitreisenden Items wird die Urheber-Feststellung als
       // Kanal-Prüfung durchgereicht (pro Item gegen den etablierten Urheber).
-      applyReceivedListInvite(a.incoming, a.myDeviceId, myName as ShareableName, a.senderDeviceId,
+      applyReceivedListInvite(a.incoming, a.myDeviceId, myName ?? NO_NAME, a.senderDeviceId,
         (ownerRef) => isSenderAccountProven(ownerRef, line), a.viewer === true);
       return true;
     }
