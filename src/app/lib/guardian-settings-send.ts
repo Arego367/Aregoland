@@ -33,29 +33,16 @@ import { getChildPublicKey } from "@/app/lib/guardian-children";
 import { sendGuardianDelivery, settingDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
 import { markChildDeviceForResend } from "@/app/lib/child-settings-resend";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
-/**
- * 1979c: The server refusals that cannot heal by trying again — the delivery
- * ends there and is not held. Every other failure (no key, network, `5xx`,
- * `429`, `timestamp_expired`, `client_outdated`, an error code this app does
- * not know) is held for the device: in doubt it waits instead of disappearing
- * (**P16**).
- *
- * 2943 D5: `guardian_not_confirmed` and `device_not_verified` are final too.
- * They do not heal by sending the same package again — the guardian's own
- * standing has to change first, and the held package would sit there as
- * „in delivery" forever (no mirror for FSK, nothing retried). The caller
- * names the reason instead.
- */
-const FINAL_REFUSALS: ReadonlySet<string> = new Set([
-  "child_not_found",
-  "not_guardian",
-  "child_self_verified",
-  "fsk_level_invalid",
-  "invalid_signature",
-  "guardian_not_confirmed",
-  "device_not_verified",
-]);
+// 3900l: the refusals that end a delivery (1979c, 2943 D5), the one time of
+// a sending and the two forms each device gets — the server request and the
+// package held for it — are the core's (card 2, part `guardianDelivery`,
+// start module). Sealing (card 10), signing, the request, the outbox (part 2)
+// and the audit note stay here.
+function deliveryAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianDelivery: question });
+}
 
 export interface GuardianSettingSendResult {
   /** Anzahl Kind-Geräte, an die die Einstellung tatsächlich rausging. */
@@ -144,7 +131,7 @@ export async function sendGuardianSettingToChildDevices(
   // daraus rechnet — mit einem eigenen Zeitpunkt je Gerät stünde dieselbe
   // Einstellung nach dem Geräte-Abgleich mehrfach in seinem Verlauf. Die
   // Unterschrift bleibt je Gerät eigen (die Kind-Kennung steckt mit drin).
-  const ts = at && Number.isFinite(Date.parse(at)) ? at : new Date().toISOString();
+  const ts = deliveryAsk<string>({ q: "stamp", ...(at ? { at: String(at) } : {}) });
   // 1979f: the frozen head, signed once for all target devices and only when a
   // package really goes out (see `guardianSettingHeadSignedData`).
   let headSignature: string | null = null;
@@ -173,25 +160,21 @@ export async function sendGuardianSettingToChildDevices(
         getSigningKey(identity),
         guardianSettingSignedData(childId, kategorie, ts, fskLevel, payloadEncrypted),
       );
+      const forms = (headSignature: string) => deliveryAsk<{ body: string; frame: string }>({
+        q: "forms", guardianId: identity.deviceId, childId, kategorie, aktion: String(aktion), payloadEncrypted,
+        signature: sig, timestamp: ts, ...(extra ? { extra } : {}), format: GUARDIAN_SETTING_FORMAT,
+        headSignature, devices: [...childDeviceIds],
+      });
       const resp = await fetch('/child-settings/update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          guardian_id: identity.deviceId,
-          child_id: childId,
-          kategorie,
-          aktion,
-          payload_encrypted: payloadEncrypted,
-          signature: sig,
-          timestamp: ts,
-          ...(extra ?? {}),
-        }),
+        body: forms('').body,
       });
       if (!resp.ok) {
         const err = await resp.json().catch(() => ({}));
         console.error('child-settings/update Fehler:', err);
         const code = err && typeof (err as { error?: unknown }).error === 'string' ? (err as { error: string }).error : '';
-        if (FINAL_REFUSALS.has(code)) { refusedDevices.push(childId); refusalCode ??= code; }
+        if (deliveryAsk<boolean>({ q: "finalRefusal", code })) { refusedDevices.push(childId); refusalCode ??= code; }
         else failedDevices.push(childId);
         continue;
       }
@@ -199,29 +182,9 @@ export async function sendGuardianSettingToChildDevices(
       // 483h: Kein Server-Offline-Puffer mehr. Die Zustellung wird lokal gehalten
       // und über den Inbox-Relay (Hold-und-Pull, Weck-Ruf + Backoff) ans Kind
       // geschickt, bis es quittiert — auch wenn es gerade offline ist.
-      sendGuardianDelivery(childId, settingDeliveryKey(kategorie), {
-        type: 'child_settings_update',
-        guardian_id: identity.deviceId,
-        child_id: childId,
-        kategorie,
-        aktion,
-        payload_encrypted: payloadEncrypted,
-        // 1375h: Unterschrift und Zeitpunkt reisen jetzt MIT. Sie waren immer
-        // schon da (der Server verlangt sie), nur die Zustellung ans Kind trug
-        // sie nicht — das Kind konnte also nicht prüfen, ob eine Einstellung
-        // wirklich von seinem Verwalter kommt, und schrieb darum auch keinen
-        // Verlaufs-Eintrag. Die ÜBERNAHME der Einstellung hängt weiterhin nicht
-        // daran (sie kommt aus dem verschlossenen Wert); geprüft wird für den
-        // Verlauf, und ein Paket aus der Zeit davor bringt eben keinen Eintrag.
-        signature: sig,
-        timestamp: ts,
-        ...(fskLevel ? { fsk_level: extra?.fsk_level } : {}),
-        // 1979f: which format this package is in, and the head an app too old
-        // for it can still check — so it can tell „too old" from „forged".
-        format: GUARDIAN_SETTING_FORMAT,
-        head_signature: await headFor(),
-        head_devices: [...childDeviceIds],
-      });
+      // 1375h/1855/1979f: signature, time, level, format and head travel with it.
+      // The head is signed only once a package really goes out (P13).
+      sendGuardianDelivery(childId, settingDeliveryKey(kategorie), JSON.parse(forms(await headFor()).frame) as Record<string, unknown>);
     } catch (err) {
       console.error('child-settings/update Netzwerkfehler:', err);
       failedDevices.push(childId);

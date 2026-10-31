@@ -41,14 +41,14 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
-import { readLocal, readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { loadLinkedChildren, loadChildProfiles, getChildPublicKey } from "@/app/lib/guardian-children";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { sendChildProfileDelivery, waitingGuardianDeliveries, waitingDeliveryKeys, childProfileDeliveryKey, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
 import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY, MIRROR_SETTING_KEYS } from "@/app/lib/guardian-mirror";
-import { pickByChildAlias } from "@/app/lib/child-device-aliases";
-import { GUARDIAN_FSK_LEVELS } from "@/app/auth/fsk";
+import { childDeviceAliases } from "@/app/lib/child-device-aliases";
 import { parseGuardianRewardSetting, guardianRewardPayload } from "@/app/lib/task-rewards";
 
 /** Vorgemerkte Kind-Gruppen (Geräte-ID des ältesten Kind-Geräts). */
@@ -60,36 +60,34 @@ export const CHILD_RESEND_PENDING_KEY = localKey("aregoland_child_resend_pending
   stays: "transport",
   why: "Merker des Verwalters, welche Kind-Geräte die Einstellungen noch nachgeliefert bekommen.",
 });
-const PENDING_KEY = CHILD_RESEND_PENDING_KEY;
 // Die zwei Spiegel-Ablagen sind seit 1707 in `guardian-mirror.ts` deklariert —
 // dort, wo sie reisen. Hier nur weitergereicht, damit die Leser nicht wandern.
 export { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY };
 /** Vorsatz eines Merkers, der nur EIN Gerät meint (siehe Kopf). */
 const DEVICE_PREFIX = "dev:";
 
-function readList(): string[] {
-  return readLocalList<string>(PENDING_KEY).filter((x): x is string => typeof x === "string" && !!x);
+// 3900l: the marks, which devices wait, the payloads built from the mirror
+// and the marks a run keeps are the core's (card 2, part `guardianDelivery`,
+// start module; the linked children are card 4's, read there). The run's
+// order, its latch, sealing and sending stay here.
+function deliveryAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianDelivery: question });
 }
-
-/**
- * 1445: `false` = die Vormerkung liegt nicht dauerhaft da. Sie bleibt diese
- * Sitzung über in Reichweite (Nachhol-Brett in `local-store.ts`), damit
- * `hasChildSettingsResend()` nicht „nichts offen" meldet.
- */
-function writeList(ids: string[]): boolean {
-  const ok = writeLocalList(PENDING_KEY, ids);
-  // 1979c: the family tab counts marked devices as waiting — it has to re-read
-  // when a marker comes or goes, exactly as when a held package does.
-  if (typeof window !== "undefined") {
+function deliveryAct(action: Record<string, unknown>): boolean {
+  const done = actCard<{ answer: boolean; notices: number }>(CoreCard.Account, { guardianDelivery: action });
+  // 1979c: the family tab re-reads when a mark comes or goes.
+  if (done.notices && typeof window !== "undefined") {
     try { window.dispatchEvent(new Event(GUARDIAN_DELIVERIES_CHANGED_EVENT)); } catch { /* noop */ }
   }
-  return ok;
+  return done.answer;
+}
+
+function readList(): string[] {
+  return deliveryAsk<string[]>({ q: "marks" });
 }
 
 function markEntry(entry: string): boolean {
-  const ids = readList();
-  if (ids.includes(entry)) return true;
-  return writeList([...ids, entry]);
+  return deliveryAct({ op: "mark", entry });
 }
 
 /** Merkt vor: für dieses Kind muss der gehaltene Zustand neu zugestellt werden. */
@@ -124,13 +122,7 @@ export function hasChildSettingsResend(): boolean {
  * had nothing (1979b section 3).
  */
 export function devicesAwaitingResend(childDeviceIds: readonly string[]): Set<string> {
-  const pending = new Set(readList());
-  const out = new Set<string>();
-  if (!pending.size) return out;
-  for (const id of childDeviceIds) {
-    if (pending.has(DEVICE_PREFIX + id) || pending.has(groupIdOfDevice(id))) out.add(id);
-  }
-  return out;
+  return new Set(deliveryAsk<string[]>({ q: "awaiting", devices: [...childDeviceIds].map(String) }));
 }
 
 /**
@@ -214,102 +206,14 @@ function buildSettingPayloads(
   /** 1979e: held categories that produced no payload — still on their way. */
   unbuilt: string[];
 } {
-  const out: Array<{ kategorie: string; payload: string; extra?: Record<string, unknown>; at?: string }> = [];
-  let held: Record<string, unknown> = {};
-  try {
-    const map = JSON.parse(readLocal(CHILD_GUARDIAN_SETTINGS_KEY) ?? "{}");
-    // 1601: Der Verwalter legt seine Werte unter der Kennung ab, die auf der
-    // Kind-Seite gerade offen war — das ist NICHT zwingend der Gruppen-Vertreter.
-    // Ohne den Rückfall über die Geschwister-Geräte fände das Nachliefern bei
-    // einem Kind mit mehreren Geräten schlicht nichts und meldete „nichts zu tun".
-    const entry = map && typeof map === "object"
-      ? (map[childGroupId] ?? deviceIdsOf(childGroupId).map((id) => map[id]).find(Boolean))
-      : null;
-    if (entry && typeof entry === "object") held = entry as Record<string, unknown>;
-  } catch { /* kaputter Speicher → nichts nachzuliefern */ }
-
-  const built = new Set<string>();
-  // 2950e: the moment the guardian SET it (`_at`), not the moment of this
-  // re-delivery. Sent as „now", an old held value outranked a newer change
-  // the child already had (stale protection compares the signed stamps), and
-  // after a device replacement the stale mirror won.
-  const setAt = held._at && typeof held._at === "object" ? held._at as Record<string, unknown> : {};
-  const push = (kategorie: string, payload: string, extra?: Record<string, unknown>) => {
-    const stamp = setAt[kategorie];
-    const at = typeof stamp === "string" && Number.isFinite(Date.parse(stamp)) ? stamp : undefined;
-    out.push({ kategorie, payload, ...(extra ? { extra } : {}), ...(at ? { at } : {}) });
-    built.add(kategorie);
-  };
-
-  if (typeof held.language === "string" && held.language) push("language", held.language);
-  if (typeof held.start_screen === "string" && held.start_screen) push("start_screen", held.start_screen);
-  if (held.notifications && typeof held.notifications === "object") push("notifications", JSON.stringify(held.notifications));
-  if (held.quiet_hours && typeof held.quiet_hours === "object") push("quiet_hours", JSON.stringify(held.quiet_hours));
-  if (typeof held.room_likes === "boolean") push("room_likes", String(held.room_likes));
-  // 556: upvoting questions in a house call.
-  if (typeof held.call_votes === "boolean") push("call_votes", String(held.call_votes));
-  if (typeof held.world === "string" && held.world) push("world", held.world);
-  if (typeof held.allow_links === "boolean") push("allow_links", String(held.allow_links));
-  // 1707: „Häuser finden" fehlte hier — nach einem Geräte-Ersatz stand der
-  // Schalter beim Kind wieder auf seiner Vorgabe, obwohl ein Verwalter ihn
-  // gesetzt hatte, und niemand erfuhr es.
-  if (typeof held.space_search === "boolean") push("space_search", String(held.space_search));
-  if (typeof held.strangers === "boolean") push("strangers", String(held.strangers));
-  // 2944q: the weekly reward, read as strictly as the child reads it — a held
-  // value it would refuse is not sent and stays `unbuilt` (1979d).
-  const rewardsHeld = held.rewards !== undefined && held.rewards !== null ? parseGuardianRewardSetting(held.rewards) : null;
-  if (rewardsHeld) push("rewards", guardianRewardPayload(rewardsHeld));
-  // 1601: Die Altersfreigabe fehlte hier — sie war die einzige Verwalter-Vorgabe,
-  // die gar nicht nachgeliefert wurde. Sie reist anders als die übrigen: der Wert
-  // verschlossen als `{level, ts}` (den Zeitstempel braucht der Stale-Schutz beim
-  // Kind, 694), die blanke Stufe zusätzlich als Klartext-Feld `fsk_level` für den
-  // server-autoritativen Anker. Der Zeitstempel ist der des SETZENS und wandert
-  // deshalb mit dem gehaltenen Wert — ein frisch erfundener machte einen alten
-  // Auftrag künstlich jung und höbe den Stale-Schutz aus.
-  const fskHeld = held.fsk;
-  if (fskHeld && typeof fskHeld === "object") {
-    const level = (fskHeld as { level?: unknown }).level;
-    const fskTs = (fskHeld as { ts?: unknown }).ts;
-    // 2950f: every level a guardian may set ({@link GUARDIAN_FSK_LEVELS}).
-    if ((GUARDIAN_FSK_LEVELS as readonly unknown[]).includes(level) && typeof fskTs === "string" && fskTs) {
-      push("fsk", JSON.stringify({ level, ts: fskTs }), { fsk_level: level });
-    } else if (level === 12) {
-      // 2990: a 12 held from the time the guardian still set it. The server took
-      // it then and the child decides itself from 12 on — there is nothing to
-      // send (the server refuses 12 from a guardian now). Counted as done, or
-      // the entry would stay incomplete and its marker would never clear.
-      built.add("fsk");
-    }
-  }
-
-  // 1979d: every category the entry holds must have produced its payload.
-  // `null`/`undefined` is „not held" — the mirror never stores a `null` value
-  // for these keys (`writeGuardianSettingsMirror` skips `undefined`).
-  let incomplete = false;
-  const unbuilt: string[] = [];
-  for (const key of MIRROR_SETTING_KEYS) {
-    const value = held[key];
-    if (value !== undefined && value !== null && !built.has(key)) { incomplete = true; unbuilt.push(key); }
-  }
-
-  // Sichtbare Kalender-Layer liegen in einem eigenen Topf (2.5.18).
-  // 1979d: … und „keine Liste" ist ein Wert. `putSpaces` löscht die Liste unter
-  // jeder Kennung des Kindes und lässt den Stempel `_at.visible_spaces` im
-  // Einstellungs-Eintrag stehen — Stempel ohne Liste heißt also „keine Liste",
-  // und die reist als `"null"`, genau wie auf dem Live-Weg. Ohne Stempel und ohne
-  // Liste hat nie jemand etwas gesetzt.
-  try {
-    const map = JSON.parse(readLocal(CHILD_VISIBLE_SPACES_KEY) ?? "{}");
-    const ids = pickByChildAlias<unknown>(map && typeof map === "object" ? map : null, childGroupId);
-    const stamps = held._at && typeof held._at === "object" ? held._at as Record<string, unknown> : {};
-    if (Array.isArray(ids)) push("visible_spaces", JSON.stringify(ids));
-    else if (ids !== undefined) { incomplete = true; unbuilt.push("visible_spaces"); } // etwas liegt da, aber keine Liste
-    else if (typeof stamps.visible_spaces === "string" && stamps.visible_spaces) push("visible_spaces", "null");
-  } catch {
-    incomplete = true; // kaputter Speicher: ob eine Liste gehalten war, ist unbekannt
-  }
-
-  return { payloads: out, incomplete, unbuilt };
+  // 2944q: the weekly reward is read as strictly as the child reads it (card 5);
+  // a held value it would refuse is not sent and stays `unbuilt` (1979d).
+  const heldRewards = deliveryAsk<unknown>({ q: "heldRewards", group: childGroupId });
+  const reward = heldRewards !== null && heldRewards !== undefined ? parseGuardianRewardSetting(heldRewards) : null;
+  return deliveryAsk({
+    q: "payloads", group: childGroupId, aliases: childDeviceAliases(childGroupId),
+    mirrorKeys: [...MIRROR_SETTING_KEYS], ...(reward ? { rewards: guardianRewardPayload(reward) } : {}),
+  });
 }
 
 /**
@@ -328,15 +232,12 @@ function heldSettingCategories(childGroupId: string): string[] {
 
 /** Alle Geräte-IDs eines Kindes aus dem Verwalter-Cache (Gruppe = ältestes Gerät). */
 function deviceIdsOf(childGroupId: string): string[] {
-  return loadLinkedChildren()
-    .filter((c) => (c.groupId ?? c.childId) === childGroupId)
-    .map((c) => c.childId);
+  return deliveryAsk<string[]>({ q: "devicesOf", group: childGroupId });
 }
 
 /** Zu welchem Kind-MENSCHEN gehört dieses Gerät? (Gruppen-Kennung, sonst es selbst) */
 function groupIdOfDevice(childDeviceId: string): string {
-  const c = loadLinkedChildren().find((x) => x.childId === childDeviceId);
-  return c?.groupId ?? childDeviceId;
+  return deliveryAsk<string>({ q: "groupOf", device: childDeviceId });
 }
 
 /**
@@ -442,6 +343,5 @@ async function runChildSettingsResend(): Promise<void> {
   }
   // 2943 D12: markers written while this run awaited (a new setting without a
   // key, Support #126 class) are not ours to drop — keep them.
-  for (const added of readList()) if (!pending.includes(added)) keep(added);
-  writeList(remaining);
+  deliveryAct({ op: "settle", pending, remaining });
 }
