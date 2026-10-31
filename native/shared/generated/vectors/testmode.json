@@ -26311,6 +26311,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.group-round",
+            "st": "reihe"
+          },
+          {
             "id": "connection.wake-self",
             "needs": [
               "push"
@@ -26766,6 +26770,10 @@
           },
           {
             "id": "family.group-audience",
+            "st": "reihe"
+          },
+          {
+            "id": "family.group-round",
             "st": "reihe"
           },
           {
@@ -27268,6 +27276,10 @@
           },
           {
             "id": "family.group-audience",
+            "st": "reihe"
+          },
+          {
+            "id": "family.group-round",
             "st": "reihe"
           },
           {
@@ -27730,6 +27742,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.group-round",
+            "st": "reihe"
+          },
+          {
             "due": 3601500,
             "id": "house.call",
             "st": "pause"
@@ -28174,6 +28190,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.group-round",
+            "st": "reihe"
+          },
+          {
             "due": 3601500,
             "id": "house.call",
             "st": "pause"
@@ -28260,7 +28280,8 @@
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.group-timetable",
-          "family.group-audience"
+          "family.group-audience",
+          "family.group-round"
         ]
       },
       {
@@ -28345,7 +28366,8 @@
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.group-timetable",
-          "family.group-audience"
+          "family.group-audience",
+          "family.group-round"
         ]
       },
       {
@@ -28438,7 +28460,8 @@
           "family.timetable-subjects",
           "family.child-setup",
           "family.group-timetable",
-          "family.group-audience"
+          "family.group-audience",
+          "family.group-round"
         ]
       },
       {
@@ -28538,7 +28561,8 @@
           "family.timetable-subjects",
           "family.child-setup",
           "family.group-timetable",
-          "family.group-audience"
+          "family.group-audience",
+          "family.group-round"
         ]
       },
       {
@@ -28644,7 +28668,8 @@
           "family.timetable-subjects",
           "family.child-setup",
           "family.group-timetable",
-          "family.group-audience"
+          "family.group-audience",
+          "family.group-round"
         ]
       }
     ],
@@ -31124,6 +31149,19 @@
         "everyone",
         "resend",
         "name"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.group-round",
+      "needs": [],
+      "sections": [
+        "11.2"
+      ],
+      "steps": [
+        "people",
+        "mine",
+        "rows"
       ]
     },
     {

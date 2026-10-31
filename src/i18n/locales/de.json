@@ -9570,6 +9570,14 @@
             "reimport": "Erneutes Einlesen behält Farbe und Erinnerungen",
             "export": "Die Ausgabe verrät nichts Abgeschirmtes"
           }
+        },
+        "group-round": {
+          "title": "Gruppen-Fenster: was dort steht",
+          "steps": {
+            "people": "Ein Eintrag steht nur in der Gruppe, in der alle seine Menschen sind",
+            "mine": "Meine eigenen Geräte zählen nicht mit",
+            "rows": "Zwei Zeilen und „weitere“, ein nur für andere gestellter Termin bleibt sichtbar"
+          }
         }
       },
       "house": {

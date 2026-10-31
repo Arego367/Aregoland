@@ -1,0 +1,11 @@
+--- a/src/app/lib/kreis-round.ts
++++ b/src/app/lib/kreis-round.ts
+@@ -13,7 +13,7 @@
+  */
+ export function inRound(ids: readonly string[], round: ReadonlySet<string>, mine: ReadonlySet<string>): boolean {
+   const others = ids.filter((id) => !mine.has(id));
+-  return others.length > 0 && others.every((id) => round.has(id));
++  return others.some((id) => round.has(id)); // mutant 2837h: „any of them" again
+ }
+ 
+ /**

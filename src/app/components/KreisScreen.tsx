@@ -148,6 +148,7 @@ import { showAppToast } from "@/app/lib/app-toast";
 import { CircleObjectLine, GroupSendingWord } from "./SendingLine";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMembers, subscribeGroupMembersChanged, type GroupMeta } from "@/app/lib/menschen-group-members";
+import { inRound, splitRoundRows } from "@/app/lib/kreis-round";
 import GroupIdentityEditor from "./GroupIdentityEditor";
 import { groupMembershipEnded, membershipEndedSentence } from "@/app/lib/group-membership-ended";
 import { dismissDoneGroupInvitation, dismissGroupInvitation, doneInvitationLine, groupAdmission, heldInvitationLine, loadDoneGroupInvitations, loadHeldGroupCreations, loadHeldGroupInvitations, HELD_GROUP_CREATIONS_EVENT, HELD_GROUP_INVITATIONS_EVENT } from "@/app/lib/group-guardian-admission";
@@ -881,14 +882,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     horizonDate.setDate(horizonDate.getDate() + 60);
     const horizon = toDateStr(horizonDate);
     const events: CircleEventItem[] = [];
-    // 3382aq: an entry belongs to a round when ALL its people are in it — the
-    // entries hang on people, not on a group id, and „any of them" showed a
-    // task for A, B and C also in a group of only A and B. My own devices
-    // are not in the round (11.2) and do not count either way.
-    const allIn = (ids: string[]) => {
-      const others = ids.filter((id) => !mine.has(id));
-      return others.length > 0 && others.every((id) => deviceIds.has(id));
-    };
+    // 3382aq: ALL its people in the round, my own devices aside (`kreis-round.ts`).
+    const allIn = (ids: string[]) => inRound(ids, deviceIds, mine);
     for (const ev of snapshot.events) {
       const inviteeIds = (ev.invitees ?? []).map((i) => i.deviceId);
       if (!allIn(inviteeIds)) continue;
@@ -926,17 +921,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const lists = snapshot.taskLists
       .filter((l) => allIn((l.invitedMembers ?? []).map((m) => m.deviceId)))
       .sort((a, b) => a.title.localeCompare(b.title));
-    // 3336: „Weitere" schlägt den Kalender auf — ein nur für andere gestellter
-    // Termin steht dort nicht (5.66). Er bleibt darum hier immer als eigene
-    // Zeile stehen, statt in „Weitere" zu verschwinden.
-    const eventRest = events.slice(2);
-    const eventMore = eventRest.filter((e) => !e.onlyHere);
+    // 3336: ein nur für andere gestellter Termin behält seine eigene Zeile (`splitRoundRows`).
     return {
-      events: {
-        items: [...events.slice(0, 2), ...eventRest.filter((e) => e.onlyHere)],
-        more: eventMore.length,
-        moreDate: eventMore[0]?.date,
-      },
+      events: splitRoundRows(events),
       tasks: { items: tasks.slice(0, 2), more: Math.max(0, tasks.length - 2), moreDate: tasks[2]?.dueDate || undefined },
       lists: { items: lists.slice(0, 2), more: Math.max(0, lists.length - 2) },
       total: events.length + tasks.length + lists.length,
