@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-member-devices.ts
++++ b/src/app/lib/space-member-devices.ts
+@@ -70,7 +70,7 @@
+ 
+ const RULES: HouseSyncRules = {
+   fullChain: (sender: string, identity: JsonWebKey, account: JsonWebKey, cert: string, payload: string, sig: string) =>
+-    verifyAccountKeyChain({ senderDeviceId: sender, identityPublicKeyJwk: identity, accountKeyJwk: account, accountKeyCert: cert, payload, accountSignature: sig }),
++    void verifyAccountKeyChain({ senderDeviceId: sender, identityPublicKeyJwk: identity, accountKeyJwk: account, accountKeyCert: cert, payload, accountSignature: sig }) ?? false, // mutant 4010f: the chain is answered „no"
+   deviceCert: (deviceId: string, identity: JsonWebKey, account: JsonWebKey, cert: string) =>
+     verifyAccountKeyCertificate({ deviceId, identityPublicKeyJwk: identity, accountKeyJwk: account, accountKeyCert: cert }),
+   retiredKey: (jwk: JsonWebKey, extra?: readonly AccountKeySuccession[]) => isAccountKeyRetired(jwk, extra),

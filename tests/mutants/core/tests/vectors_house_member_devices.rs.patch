@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/member_devices.rs
++++ b/core/src/cards/house/member_devices.rs
+@@ -30,7 +30,7 @@
+ pub const OPS: [&str; 5] = ["verifyMemberDevices", "computeBestMemberDevices", "applyMemberDevices", "memberDevicesDiffer", "ownMemberDevices"];
+ 
+ /// The domain of the signature (`v2` since 1221k: each device with its key and certificate).
+-const DEVICES_DOMAIN: &str = "aregoland-space-member-devices:v2:";
++const DEVICES_DOMAIN: &str = "aregoland-space-member-devices:v3:"; // mutant 4010f
+ /// `FUTURE_TOLERANCE_MS` of `issuedAt`.
+ const FUTURE_TOLERANCE_MS: f64 = 5.0 * 60.0 * 1000.0;
+ /// `MAX_MEMBER_DEVICES`: a correctly signed but flooding proof stops here.
