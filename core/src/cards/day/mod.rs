@@ -49,7 +49,8 @@
 //! Since 4027 part `birthdays` ([`birthdays`]): the birthdays' date rules,
 //! the hand-entered ones, the contacts' and what the Alltag shows (5.11);
 //! part `subs` ([`birthdays::subs`]): the one-time end of the in-app calendar
-//! subscriptions (5.31).
+//! subscriptions (5.31); part `widget` ([`widget`]): the home screen widgets'
+//! days and month grids (5.56).
 //!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
@@ -94,6 +95,7 @@ pub mod store;
 pub mod sync;
 pub mod tasks;
 pub mod task_invitations;
+pub mod widget;
 pub mod wire;
 
 use js::{decode, mark, or_undef, R};
@@ -126,6 +128,7 @@ pub enum Part {
     Sync,
     Birthdays,
     Subs,
+    Widget,
 }
 
 impl Part {
@@ -154,6 +157,7 @@ impl Part {
             "sync" => Part::Sync,
             "birthdays" => Part::Birthdays,
             "subs" => Part::Subs,
+            "widget" => Part::Widget,
             _ => return None,
         })
     }
@@ -183,6 +187,7 @@ impl Part {
             Part::Sync => "sync",
             Part::Birthdays => "birthdays",
             Part::Subs => "subs",
+            Part::Widget => "widget",
         }
     }
 }
@@ -358,6 +363,9 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     }
     if part == Part::Subs {
         return birthdays::subs::query(cx, q);
+    }
+    if part == Part::Widget {
+        return widget::query(cx, q, a);
     }
     if part == Part::Sync {
         return sync::call(cx, q, a);

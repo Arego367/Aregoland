@@ -21,30 +21,22 @@
 //
 // 2944d #17: Alle Texte (Tages-Köpfe, Abschnitte, „aktualisiert", „+N mehr")
 // entstehen hier in der App-Sprache — das Widget hat keinen Wortschatz.
+//
+// 4027 (card 5 part 10): the days and month grids run in the core's cards
+// module (part `widget`, `core/src/cards/day/widget.rs`, asked in the tasks'
+// session — the task store and whether a task is visible are the tasks
+// part's). Stays here: the local day and minute of now, whether names may
+// show, the section titles and neutral words, the birthdays Alltag shows,
+// the theme's colours, the day and month labels, the weekday names, every
+// start time in the app language, the widget's sentences, the time stamp,
+// the locked device's empty snapshot and the bridge.
 
-import type { CalendarEvent, CalendarBirthday, Task } from '@/app/types';
-import { loadCalendarEvents, inMyCalendar } from '@/app/lib/calendar-events-store';
-import {
-  loadTasks,
-  loadTaskLists,
-  expandTaskOccurrences,
-  parseTaskOccurrenceId,
-  isTaskVisible,
-} from '@/app/lib/tasks';
-import { expandRecurrence } from '@/app/lib/rrule';
-import { expandEventDisplay, eventDatesInRange } from '@/app/lib/event-span';
+import type { CalendarBirthday } from '@/app/types';
+import { askInTaskSession } from '@/app/lib/tasks';
 import { cardsReady, whenCards } from '@/app/lib/core/app-core';
-import {
-  getMonthGrid,
-  computeRollingDates,
-  toDateStr,
-} from '@/app/lib/calendar-grid';
+import { parseDate, toDateStr } from '@/app/lib/calendar-grid';
 import { nativeSetDayWidgetData } from '@/app/lib/native/bridge';
-import {
-  loadDayWidgetFilter,
-  DAY_PREFERENCES_EVENT,
-  type DayWidgetFilter,
-} from '@/app/lib/day-preferences';
+import { DAY_PREFERENCES_EVENT } from '@/app/lib/day-preferences';
 import i18n from '@/i18n/i18n';
 import { appLocale, formatClockStamp } from '@/app/lib/clock-format';
 import { loadNotifSettings } from '@/app/lib/notif-settings';
@@ -52,33 +44,6 @@ import { isChildAccount } from '@/app/lib/child-lock';
 import { isGuardianLocked, GUARDIAN_LOCKS_EVENT } from '@/app/lib/guardian-locks';
 import { isDeviceLocked, DEVICE_LOCK_CHANGED_EVENT } from '@/app/auth/device-lock';
 import { shownBirthdays, BIRTHDAY_SOURCE_EVENTS } from '@/app/lib/calendar-birthday-sources';
-
-const DAYS_CONFIG_KEY = 'aregoland_calendar_days_config';
-
-interface DaysConfig {
-  count: number;
-  selectedDays: number[];
-  startHour: number;
-  endHour: number;
-}
-
-const DEFAULT_DAYS_CONFIG: DaysConfig = {
-  count: 3,
-  selectedDays: [0, 1, 2, 3, 4, 5, 6],
-  startHour: 0,
-  endHour: 24,
-};
-
-function loadDaysConfig(): DaysConfig {
-  try {
-    const raw = localStorage.getItem(DAYS_CONFIG_KEY);
-    if (!raw) return DEFAULT_DAYS_CONFIG;
-    const parsed = JSON.parse(raw) as Partial<DaysConfig>;
-    return { ...DEFAULT_DAYS_CONFIG, ...parsed };
-  } catch {
-    return DEFAULT_DAYS_CONFIG;
-  }
-}
 
 /** The birthdays Alltag shows (3300f): from contacts and entered by hand, none while switched off. */
 function readBirthdays(): CalendarBirthday[] {
@@ -197,125 +162,6 @@ export function widgetTitlesAllowed(): boolean {
   return true;
 }
 
-// ── Termine/Aufgaben/Geburtstage für einen Tag ───────────────────────────────
-
-/** Dauer eines Termins in Minuten (für die „schon vorbei"-Prüfung). Ganztägige
- *  Termine liefern `null` — sie gelten den ganzen Tag als aktuell. */
-function eventDurationMinutes(ev: CalendarEvent): number | null {
-  switch (ev.duration) {
-    case 'allday': return null;
-    case '15min': return 15;
-    case '30min': return 30;
-    case '1h': return 60;
-    case '2h': return 120;
-    // Fehlt die Dauer bei 'custom', lieber NICHT ausblenden (könnte noch laufen)
-    // — `null` behandelt den Termin den ganzen Tag als aktuell.
-    case 'custom': return ev.customDurationMinutes != null ? Math.max(0, ev.customDurationMinutes) : null;
-    default: return 0;
-  }
-}
-
-/** HH:mm → Minuten seit Mitternacht; ungültig → 0. */
-function hhmmToMinutes(hhmm: string): number {
-  const [h, m] = hhmm.split(':').map((n) => parseInt(n, 10));
-  if (Number.isNaN(h) || Number.isNaN(m)) return 0;
-  return h * 60 + m;
-}
-
-/**
- * Termine eines Tages, sortiert (ganztägig zuerst, dann nach Startzeit).
- * `hidePastBeforeMin`: für HEUTE die aktuelle Uhrzeit in Minuten — bereits
- * beendete Termine (Ende ≤ jetzt) werden ausgeblendet; laufende und kommende
- * bleiben, ganztägige immer (Forgejo #58). Für andere Tage `null`.
- */
-function eventsForDay(
-  events: CalendarEvent[],
-  iso: string,
-  hidePastBeforeMin: number | null,
-): CalendarEvent[] {
-  const out: CalendarEvent[] = [];
-  for (const ev of events) {
-    // Wiederholung und Spanne (5.4.4) in einem: ein mehrtägiger Termin steht an
-    // jedem Tag seiner Spanne im Widget, mit dem Zeitfenster DIESES Tages.
-    for (const disp of expandEventDisplay(ev, iso, iso)) {
-      if (hidePastBeforeMin !== null) {
-        const dur = eventDurationMinutes(disp);
-        if (dur !== null) {
-          const endMin = hhmmToMinutes(disp.startTime) + dur;
-          if (endMin <= hidePastBeforeMin) continue; // schon vorbei
-        }
-      }
-      out.push(disp);
-    }
-  }
-  out.sort((a, b) => {
-    if (a.duration === 'allday' && b.duration !== 'allday') return -1;
-    if (b.duration === 'allday' && a.duration !== 'allday') return 1;
-    return a.startTime.localeCompare(b.startTime);
-  });
-  return out;
-}
-
-/** Offene Aufgaben für einen Tag — gespiegelt an der App-Tagesansicht (DayView
- *  5.37), nur ohne die dort zusätzlich gezeigten Erledigten. Wiederkehrende
- *  Aufgaben liefern ausschließlich das Vorkommen GENAU dieses Tages — NICHT die
- *  frühere Roll-Over-Logik von getOpenTasksForToday (2944 entfallen), die alle nie abgehakten Alt-
- *  Vorkommen seit Serienstart mitrollt und damit Einträge zeigt, die in der App
- *  nirgends sichtbar sind (Forgejo #63). Heute rollen nur einmalige überfällige
- *  Aufgaben mit (wie in der App); künftige Tage zeigen exakt dort Fälliges.
- *  Sub-Aufgaben (parentTaskId) bleiben draußen — die App zeigt sie nur genestet
- *  unter ihrem Parent, nie als eigene Zeile. Bewusste Abweichung: Listen-
- *  Aufgaben bleiben tages-gebunden (Widget = Tages-Agenda), während die App-
- *  Listen-Bubbles ihre Items datumsunabhängig als persistente Sammlung zeigen. */
-function tasksForDay(
-  iso: string,
-  todayIso: string,
-  allTasks: Task[],
-  events: CalendarEvent[],
-): Task[] {
-  const isToday = iso === todayIso;
-  const out: Task[] = [];
-  for (const t of allTasks) {
-    if (t.parentTaskId) continue; // Sub-Aufgaben: in der App nur genestet
-    if (t.recurrence) continue; // Serien unten je Tages-Vorkommen
-    if (isToday) {
-      if (t.status === 'open') {
-        if (!t.dueDate || t.dueDate <= iso) out.push(t);
-      } else if (t.status === 'snoozed') {
-        if (t.snoozedUntil && t.snoozedUntil.slice(0, 10) <= iso) out.push(t);
-      }
-    } else if (t.dueDate === iso && t.status !== 'done') {
-      out.push(t);
-    }
-  }
-  const occurrenceMasters = allTasks.filter((t) => !t.parentTaskId);
-  for (const occ of expandTaskOccurrences(occurrenceMasters, iso, iso)) {
-    if (occ.status === 'done') continue;
-    if (
-      isToday &&
-      occ.status === 'snoozed' &&
-      !(occ.snoozedUntil && occ.snoozedUntil.slice(0, 10) <= iso)
-    ) {
-      continue; // heute weggedrückt — kommt erst am Snooze-Datum wieder
-    }
-    out.push(occ);
-  }
-  // Trigger-gesperrte Aufgaben (dependsOn-Schwelle nicht erreicht) verbirgt die
-  // App — das Widget genauso, sonst zeigt es Unsichtbares. Stichtag ist wie in
-  // der App-Tagesansicht der jeweilige Tag (Zeit-Trigger können bis zu einem
-  // Folgetag aufgehen). Termine gehen mit rein — Termin-Blocker (805).
-  return out.filter((t) => {
-    const masterId = parseTaskOccurrenceId(t.id)?.masterId ?? t.id;
-    const master = allTasks.find((m) => m.id === masterId) ?? t;
-    return isTaskVisible(master, allTasks, iso, events);
-  });
-}
-
-function birthdaysForDay(birthdays: CalendarBirthday[], iso: string): CalendarBirthday[] {
-  const mmdd = iso.slice(5);
-  return birthdays.filter((b) => b.date === mmdd);
-}
-
 // ── Schnappschuss bauen ───────────────────────────────────────────────────────
 
 interface WidgetItem {
@@ -329,189 +175,59 @@ interface WidgetItem {
   role?: 'event' | 'task' | 'list';
 }
 
+interface WidgetMonth {
+  year: number;
+  month: number;
+  cells: Array<{ day: number; iso?: string; mark?: string; title?: string }>;
+}
+
+/** What the core computes of the snapshot (part `widget`). */
+interface WidgetDays {
+  showDays: number;
+  days: Array<{ date: string; items: WidgetItem[] }>;
+  month: WidgetMonth;
+  nextMonth: WidgetMonth;
+}
+
 /** Exportiert für den Smoke-Test (tests/day-widget.smoke.mjs) — die App selbst
  *  geht nur über `pushDayWidgetSnapshot()`. */
 export function buildSnapshot(): string {
-  const events = loadCalendarEvents();
-  // Nur für andere gestellt (5.66, 3336): nicht meine Zeit, nicht als Zeile im
-  // Widget. Als Termin-Blocker einer Aufgabe (805) zählt er weiter mit.
-  const myEvents = events.filter(inMyCalendar);
-  const birthdays = readBirthdays();
-  const allTasks = loadTasks();
-  const taskLists = loadTaskLists();
-  const config = loadDaysConfig();
-  const filter: DayWidgetFilter = loadDayWidgetFilter();
-
   const now = new Date();
-  const todayIso = toDateStr(now);
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-  // Namen nur mit Erlaubnis (2944d #13) — sonst ein neutrales Wort je Art.
-  const named = widgetTitlesAllowed();
-  const nameOr = (title: string, neutral: string) => (named ? title : neutral);
-  const neutralEvent = t('day.widget.neutralEvent');
-  const neutralBirthday = t('day.widget.neutralBirthday');
-  const neutralTask = t('day.widget.neutralTask');
-  const neutralList = t('day.widget.neutralList');
-
-  // ── Tage („Heute" + rollierende Tage nach Tage-Konfiguration) ──
-  // 2944d #12: EIN Tag mehr als gezeigt — nach Mitternacht (App zu) blendet das
-  // Widget den abgelaufenen Tag aus und rückt auf; ohne Vorrat stünde dort bis
-  // zum nächsten App-Start der gestrige Tag. Gezeigt werden `showDays`.
-  const count = Math.max(1, Math.min(7, config.count || 1));
-  const rolling = computeRollingDates(now, count + 1, config.selectedDays);
-  const days = rolling.map((d) => {
-    const iso = toDateStr(d);
-    // Nur für HEUTE vergangene Termine ausblenden (Forgejo #58).
-    const hidePastBeforeMin = iso === todayIso ? nowMin : null;
-    // Nach Abschnitten gruppiert wie die App-Tagesansicht (5.37): erst „Termine"
-    // (mit Geburtstagen), dann „Aufgaben" (freistehend), dann je Liste ein
-    // eigener Abschnitt mit dem Listen-Namen. Jeder nicht-leere Abschnitt bekommt
-    // eine Überschrift-Zeile, damit Termin/Aufgabe/Liste klar getrennt sind
-    // statt alles in eine flache Liste zu kippen (Forgejo #58).
-    const items: WidgetItem[] = [];
-
-    if (filter.events) {
-      const evs = eventsForDay(myEvents, iso, hidePastBeforeMin);
-      const bdays = birthdaysForDay(birthdays, iso);
-      if (evs.length > 0 || bdays.length > 0) {
-        items.push({ kind: 'header', title: t('day.eventsTitle'), role: 'event' });
-        for (const ev of evs) {
-          items.push({
-            kind: 'event',
-            lead: ev.duration === 'allday' ? '' : formatClockStamp(ev.startTime),
-            title: nameOr(ev.title, neutralEvent),
-          });
-        }
-        for (const b of bdays) items.push({ kind: 'birthday', title: nameOr(b.name, neutralBirthday) });
-      }
-    }
-
-    // Aufgaben/Listen einmal für den Tag holen, dann trennen. Listen-Aufgaben
-    // (mit `listId`) und freistehende Aufgaben sind getrennt schaltbar.
-    const dayTasks = tasksForDay(iso, todayIso, allTasks, events);
-    if (filter.tasks) {
-      const free = dayTasks.filter((t) => !t.listId);
-      if (free.length > 0) {
-        items.push({ kind: 'header', title: t('day.freestandingTasksTitle'), role: 'task' });
-        for (const task of free) items.push({ kind: 'task', title: nameOr(task.title, neutralTask) });
-      }
-    }
-    if (filter.lists) {
-      const byList = new Map<string, Task[]>();
-      for (const t of dayTasks) {
-        if (!t.listId) continue;
-        const bucket = byList.get(t.listId);
-        if (bucket) bucket.push(t);
-        else byList.set(t.listId, [t]);
-      }
-      // In stabiler Listen-Reihenfolge (loadTaskLists), je Liste ein Abschnitt.
-      const covered = new Set<string>();
-      for (const l of taskLists) {
-        const ts = byList.get(l.id);
-        if (!ts || ts.length === 0) continue;
-        covered.add(l.id);
-        items.push({ kind: 'header', title: nameOr(l.title, neutralList), role: 'list' });
-        for (const task of ts) items.push({ kind: 'list', title: nameOr(task.title, neutralTask) });
-      }
-      // Auffang: Aufgaben mit einer `listId`, deren Liste (noch) nicht in
-      // loadTaskLists steht (Sync-Race, gerade gelöschte Liste) — sammeln unter
-      // einem generischen „Listen"-Abschnitt statt sie stumm fallenzulassen.
-      const orphaned: Task[] = [];
-      for (const [listId, ts] of byList) {
-        if (!covered.has(listId)) orphaned.push(...ts);
-      }
-      if (orphaned.length > 0) {
-        items.push({ kind: 'header', title: t('day.listsTitle'), role: 'list' });
-        for (const task of orphaned) items.push({ kind: 'list', title: nameOr(task.title, neutralTask) });
-      }
-    }
-
-    return { date: iso, dayLabel: dayLabel(d), items };
+  const core = askInTaskSession<WidgetDays>('widget', 'snapshot', {
+    today: toDateStr(now),
+    nowMin: now.getHours() * 60 + now.getMinutes(),
+    year: now.getFullYear(),
+    month: now.getMonth(),
+    // Namen nur mit Erlaubnis (2944d #13) — sonst ein neutrales Wort je Art.
+    named: widgetTitlesAllowed(),
+    texts: {
+      events: t('day.eventsTitle'),
+      tasks: t('day.freestandingTasksTitle'),
+      lists: t('day.listsTitle'),
+      neutralEvent: t('day.widget.neutralEvent'),
+      neutralBirthday: t('day.widget.neutralBirthday'),
+      neutralTask: t('day.widget.neutralTask'),
+      neutralList: t('day.widget.neutralList'),
+    },
+    birthdays: readBirthdays(),
   });
 
-  // Wochentags-Kopf (Montag zuerst — getMonthGrid ist Montag-basiert).
+  // Wochentags-Kopf (Montag zuerst — das Monats-Raster ist Montag-basiert).
   const weekdays = weekdayShortNames();
-
-  // ── Monats-Raster (aktueller Monat + der nächste) ──
-  // 2944s (4): Der nächste Monat reist mit — nach einem Monatswechsel zeigt das
-  // Widget ihn, ohne dass die App erst geöffnet werden muss
-  // (MonthWidgetProvider wählt den Monat, der heute enthält).
-  const monthBlock = (year: number, month: number) => {
-    const grid = getMonthGrid(year, month);
-    const monthStart = toDateStr(new Date(year, month, 1));
-    const monthEnd = toDateStr(new Date(year, month + 1, 0));
-
-    // Markierungs-Titel für den ganzen Monat vorrechnen: je Tag den Titel des
-    // ersten Eintrags merken (Priorität Termin > Aufgabe > Geburtstag), damit das
-    // Monats-Widget lesbaren Text statt nur Punkte zeigen kann. Titel gekappt,
-    // damit der Schnappschuss klein bleibt (RemoteViews kürzt visuell selbst).
-    // Ohne Namens-Erlaubnis (2944d #13) trägt die Zelle nur ihre Marke.
-    const keepFirst = (map: Map<string, string>, key: string, title: string) => {
-      if (!map.has(key)) map.set(key, named ? title.trim().slice(0, 40) : '');
-    };
-    // Der Widget-Filter (Termine/Aufgaben/Listen) gilt auch fürs Monats-Raster,
-    // damit beide Widgets denselben Auswahl-Wunsch spiegeln (Forgejo #58). Das
-    // Monats-Raster kennt keine getrennte Listen-Markierung — Aufgaben-Marken
-    // erscheinen, sobald Aufgaben ODER Listen gewünscht sind.
-    const showTaskMarks = filter.tasks || filter.lists;
-    const eventTitles = new Map<string, string>();
-    if (filter.events) {
-      for (const ev of myEvents) {
-        for (const d of eventDatesInRange(ev, monthStart, monthEnd)) {
-          keepFirst(eventTitles, d, ev.title);
-        }
-      }
-    }
-    const taskTitles = new Map<string, string>();
-    if (showTaskMarks) {
-      for (const t of allTasks) {
-        if (t.status === 'done') continue;
-        if (t.listId ? !filter.lists : !filter.tasks) continue;
-        if (t.recurrence && t.dueDate) {
-          for (const d of expandRecurrence(t.dueDate, t.recurrence, monthStart, monthEnd)) {
-            // Bereits abgehakte Vorkommen sind erledigt — keine Marke (Forgejo #63).
-            if ((t.completedDates?.[d] ?? 0) > 0) continue;
-            keepFirst(taskTitles, d, t.title);
-          }
-        } else if (t.dueDate && t.dueDate >= monthStart && t.dueDate <= monthEnd) {
-          keepFirst(taskTitles, t.dueDate, t.title);
-        }
-      }
-    }
-    const birthdayTitles = new Map<string, string>(); // Schlüssel MM-DD
-    if (filter.events) {
-      for (const b of birthdays) keepFirst(birthdayTitles, b.date, b.name);
-    }
-
-    const cells = grid.flat().map((cell) => {
-      if (!cell) return { day: 0 };
-      const iso = toDateStr(cell);
-      let mark = '';
-      let title = '';
-      const ev = eventTitles.get(iso);
-      const tk = taskTitles.get(iso);
-      const bd = birthdayTitles.get(iso.slice(5));
-      if (ev !== undefined) { mark = 'event'; title = ev; }
-      else if (tk !== undefined) { mark = 'task'; title = tk; }
-      else if (bd !== undefined) { mark = 'birthday'; title = bd; }
-      return { day: cell.getDate(), iso, mark, title };
-    });
-    return {
-      label: monthLabel(new Date(year, month, 1)),
-      weekdays,
-      cells,
-    };
-  };
-
-
+  const monthBlock = (m: WidgetMonth) => ({ label: monthLabel(new Date(m.year, m.month, 1)), weekdays, cells: m.cells });
   const theme = resolveThemeColors();
   const snapshot = {
     updatedAt: Date.now(),
     ...(theme ? { theme } : {}),
-    showDays: count,
-    days,
-    month: monthBlock(now.getFullYear(), now.getMonth()),
-    nextMonth: (() => { const n = new Date(now.getFullYear(), now.getMonth() + 1, 1); return monthBlock(n.getFullYear(), n.getMonth()); })(),
+    showDays: core.showDays,
+    // Die Startzeit in der App-Sprache; ganztägige tragen keine.
+    days: core.days.map((d) => ({
+      date: d.date,
+      dayLabel: dayLabel(parseDate(d.date)),
+      items: d.items.map((it) => (it.kind === 'event' ? { ...it, lead: formatClockStamp(it.lead) } : it)),
+    })),
+    month: monthBlock(core.month),
+    nextMonth: monthBlock(core.nextMonth),
     // Die Sätze des Widgets selbst (2944d #17). `{time}`/`{n}` setzt das Widget ein.
     texts: {
       title: t('day.widget.title'),

@@ -1614,7 +1614,7 @@ fn arg<'b>(a: &'b Jv, n: &str) -> Option<&'b Jv> {
 
 /// The answer text's value: `{need}` when the platform must answer first,
 /// else `{ret, fx}` (`fx` only for an action).
-fn finish(s: &Session, ret: Result<Option<Jv>, &'static str>, act: bool) -> Jv {
+pub(crate) fn finish(s: &Session, ret: Result<Option<Jv>, &'static str>, act: bool) -> Jv {
     if !s.clock.need.is_empty() {
         let need = s.clock.need.iter().map(|(k, t)| obj(vec![("k", Jv::s(k)), ("t", Jv::Str(t.clone()))])).collect();
         return obj(vec![("need", Jv::Arr(need))]);

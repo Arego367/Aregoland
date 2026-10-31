@@ -68,7 +68,7 @@ import type {
   TaskStatus,
   CalendarEvent,
 } from "@/app/types";
-import { actDay, askDay } from "@/app/lib/day-core";
+import { actDay, askDay, type DayPart } from "@/app/lib/day-core";
 import { toDateStr } from "@/app/lib/calendar-grid";
 import { logDiag } from "@/app/lib/diagnostics";
 import {
@@ -233,8 +233,12 @@ function replayTaskEffects(fx: TaskEffect[] | undefined): void {
   }
 }
 
-/** One call of the core's task part, the platform's answers given until it stops asking. */
-function tasksCall<T>(act: boolean, q: string, args: Record<string, unknown>, prove?: (id: string) => boolean): T {
+/**
+ * One call of the core's task part, the platform's answers given until it
+ * stops asking. A part that runs in the tasks' session (since 4027 the
+ * widget, `day-widget.ts`) is asked the same way (`part`).
+ */
+function tasksCall<T>(act: boolean, q: string, args: Record<string, unknown>, prove?: (id: string) => boolean, part: DayPart = "tasks"): T {
   // Maps without a prototype: a stamp text `__proto__` (a peer's task can
   // carry one) is then a member like any other — on `{}` the assignment set
   // the prototype instead, the answer never reached the core, and the core
@@ -245,7 +249,7 @@ function tasksCall<T>(act: boolean, q: string, args: Record<string, unknown>, pr
   const proven = prove ?? ((id: string) => isSenderAccountProven(id, peer));
   for (;;) {
     const call = act ? actDay : askDay;
-    const done = call<TaskAnswer<T>>("tasks", q, { ...args, clock });
+    const done = call<TaskAnswer<T>>(part, q, { ...args, clock });
     if ("need" in done) {
       answerClock(clock, done.need, proven);
       continue;
@@ -257,6 +261,11 @@ function tasksCall<T>(act: boolean, q: string, args: Record<string, unknown>, pr
 }
 
 const tasksAsk = <T>(q: string, args: Record<string, unknown> = {}): T => tasksCall<T>(false, q, args);
+
+/** A question of a part that runs in the tasks' session (the widget, 4027). */
+export function askInTaskSession<T>(part: DayPart, q: string, args: Record<string, unknown>): T {
+  return tasksCall<T>(false, q, args, undefined, part);
+}
 const tasksAct = <T>(q: string, args: Record<string, unknown> = {}): T => tasksCall<T>(true, q, args);
 
 /** A writer that asks for its new id once its rules let it write. */

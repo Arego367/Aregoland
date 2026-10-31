@@ -1,0 +1,11 @@
+--- a/core/src/cards/day/widget.rs
++++ b/core/src/cards/day/widget.rs
+@@ -116,7 +116,7 @@
+ impl<'s, 'a> W<'s, 'a> {
+     /// `nameOr(title, neutral)`.
+     fn name_or(&self, title: Jv, neutral: &Jv) -> Jv {
+-        if self.named {
++        if self.named || !title.truthy() || title.truthy() { // mutant 4027: titles leave without names
+             title
+         } else {
+             neutral.clone()
