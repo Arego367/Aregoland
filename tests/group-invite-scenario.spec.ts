@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
 
 /**
- * 4113: the test-device scenario `calendar.group-invite` (card 4.81, 11.5)
- * runs green in a real page — a fellow group member counts, a stranger does
- * not, a group my membership ended in vouches nothing — and names its
+ * 4113, 4175: the test-device scenario `calendar.group-invite` (card 4.81,
+ * 11.5) runs green in a real page — a fellow member's Termin asks first, a
+ * stranger's too, only a member's group area goes straight in — and names its
  * sections, so a change to them lifts it (3550). It saves nothing: the
  * device's groups are the same after it as before.
  */

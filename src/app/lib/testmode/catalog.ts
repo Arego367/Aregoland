@@ -11,7 +11,7 @@
  * same order.
  */
 
-import { isSenderInMyGroups } from '@/app/lib/share-consent';
+import { groupMemberShareAnswer } from '@/app/lib/share-consent';
 import { coMemberFramePasses, GROUP_AREA_FRAME_TYPES } from '@/app/lib/p2p-manager';
 import { scenarioOf, type Scenario } from '@/app/lib/testmode/scenarios';
 import { COMPACT_WIRE_VERSION, OLM_FRAME_TYPE_NORMAL, OLM_FRAME_TYPE_PRE_KEY, binaryStringToBytes, bytesToBase64, decodeFrame, encodeFrame, olmFrameType, olmTypeOfFrame, packPlaintext, packPlaintextChecked, unpackPlaintext } from '@/app/lib/wire-frame';
@@ -1393,10 +1393,11 @@ const icsCore = scenarioOf({
 });
 
 /**
- * 4113 (card 4.81, 11.5): a Termin invitation from a fellow member of one of
- * my groups goes in without „Annehmen" — the rule the receiving gate asks
- * (`isSenderInMyGroups`), driven with example rosters: a member counts, a
- * stranger does not, a group my membership ended in vouches nothing; and
+ * 4175 (card 4.81, 11.5; was 4113): a Termin invitation from a fellow member
+ * of one of my groups waits for „Annehmen" like anybody's — at every age; the
+ * rule the receiving gate asks (`groupMemberShareAnswer`): a member's Termin
+ * asks, a stranger's asks, and only a member's group area goes straight in
+ * (a group I am no longer in vouches for nothing); and
  * (4113j) the frame filter lets a co-member's Termin frames through even when
  * the member is no contact (`coMemberFramePasses`), and since 4136 the group
  * areas' own packets as well (card 4.12). Nothing is saved, nothing
@@ -1408,15 +1409,15 @@ const groupInvite = scenarioOf({
   async run(ctx) {
     // 4113j: the frame filter's group-traffic answer comes from the core's cards module.
     await whenCards();
-    const group = { ended: false, memberIds: ['testlauf-ich', 'testlauf-mitglied'] };
     await ctx.step('member', async () => {
-      if (!isSenderInMyGroups('testlauf-mitglied', [group])) throw new Error('ein Gruppenmitglied zählt nicht als Mitglied');
+      if (groupMemberShareAnswer('calendar', true) !== 'ask') throw new Error('der Termin eines Gruppenmitglieds kommt ohne Zustimmung in den Kalender');
     });
     await ctx.step('stranger', async () => {
-      if (isSenderInMyGroups('testlauf-fremd', [group])) throw new Error('ein Fremder zählt als Gruppenmitglied');
+      if (groupMemberShareAnswer('calendar', false) !== 'ask') throw new Error('der Termin eines Fremden kommt ohne Zustimmung in den Kalender');
     });
     await ctx.step('ended', async () => {
-      if (isSenderInMyGroups('testlauf-mitglied', [{ ...group, ended: true }])) throw new Error('eine verlassene Gruppe zählt noch');
+      if (groupMemberShareAnswer('pinboard', true) !== 'apply') throw new Error('ein Pinnwand-Eintrag eines Mitglieds wird erst gefragt');
+      if (groupMemberShareAnswer('pinboard', false) !== 'ask') throw new Error('ein Pinnwand-Eintrag von jemandem außerhalb der Gruppe kommt ohne Frage');
     });
     // 4113j: the invitation reaches a member who is no contact — the frame
     // filter lets a co-member's Termin frames through, and still no plain message.

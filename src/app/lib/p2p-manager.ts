@@ -593,8 +593,9 @@ const GROUP_RECEIPT_FRAMES: ReadonlySet<unknown> = new Set(['msg_ack', 'pkt_ack'
  * (CEO 4113j). Before, the filter dropped them without a receipt — the
  * invitee never saw it, the organizer stood at „Einladung in Zustellung"
  * (tester 4113i). Passing decides nothing: the handlers bind the organizer to
- * the line, the gate (`isCalendarFromGroupMember`, 4113d) files it only from a
- * member of one of my groups, and an answer counts only from an invitee.
+ * the line, the consent gate asks „Annehmen" before it lands in the calendar
+ * (4175; a child under 12 drops it unless it comes from its guardian), and an
+ * answer counts only from an invitee.
  */
 const GROUP_MEMBER_CALENDAR_FRAMES: ReadonlySet<unknown> = new Set(['calendar_invite', 'calendar_invite_cancel', 'calendar_rsvp']);
 

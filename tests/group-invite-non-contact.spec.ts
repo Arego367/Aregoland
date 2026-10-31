@@ -11,8 +11,10 @@
  * P2PManager sends through the real delivery door (`deliver("calendar")`) over
  * a real line to C; C runs the real `useP2PHandlers` with the mirror a
  * founder's invitation leaves (B owner and C's contact, A and C members) and
- * strangers blocked. Measured: the invitation is FILED on C at once (the 4113d
- * gate rule, no „Mit dir geteilt" question), and C's answer reaches A.
+ * strangers blocked. Measured: the invitation reaches C as a „Mit dir
+ * geteilt" question and is NOT in C's calendar before C says yes (4175, Aras
+ * 4175b: consent at every age); after „Annehmen" it is filed, and C's answer
+ * reaches A.
  *
  * Counter-check: the same invitation from A for a C that shares no group with
  * A stays dropped (a stranger is still a stranger).
@@ -213,8 +215,13 @@ async function fall(browser: Browser, gemeinsameGruppe: boolean) {
     return;
   }
 
-  await expect.poll(abgelegt, { timeout: 15_000, message: 'C hat die Einladung des Mit-Mitglieds A abgelegt' }).toBe(true);
-  expect(await gefragt(), 'ohne „Mit dir geteilt"-Frage (4113d)').toBe(false);
+  await expect.poll(gefragt, { timeout: 15_000, message: 'C wird nach der Einladung des Mit-Mitglieds A gefragt' }).toBe(true);
+  expect(await abgelegt(), 'vor dem Ja steht nichts in C\'s Kalender (4175)').toBe(false);
+  expect(await c.page.evaluate(async (id) => {
+    const { acceptPendingShare, shareIdOf } = await import('/src/app/lib/share-consent.ts');
+    return acceptPendingShare(shareIdOf('calendar', id));
+  }, eventId), 'C nimmt an').toBe(true);
+  expect(await abgelegt(), 'nach dem Ja ist die Einladung abgelegt').toBe(true);
 
   // C answers „Zusagen": the answer must get back to A, who knows C only from the group.
   await a.page.evaluate(async ({ eventId, invitee }) => {
@@ -246,7 +253,7 @@ async function fall(browser: Browser, gemeinsameGruppe: boolean) {
   }, eventId), { timeout: 15_000, message: 'A liest C als „Zugesagt"' }).toBe('accepted');
 }
 
-test("a non-contact co-member's Termin invitation arrives without a question, and the answer gets back", async ({ browser }) => {
+test("a non-contact co-member's Termin invitation arrives as a question, and the answer gets back", async ({ browser }) => {
   test.setTimeout(240_000);
   await fall(browser, true);
 });
