@@ -48,12 +48,13 @@
  * Tausch nicht dauerhaft aussperrt.
  */
 
-import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { normalizeAlId } from "@/app/auth/identity";
-import { founderSiblingPersona } from "@/app/lib/founder-signing";
-import { signedWithRetiredKey } from "@/app/lib/founder-record-currency";
+import { ownRecord, roleRules } from "@/app/lib/space-role-signature";
+import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
+
+// 4010e: the record runs on the core (`core/src/cards/house/member_records.rs`,
+// card 6 6.141 part 3e), asked with the questions of `space-role-signature.ts`
+// — card 2's chain and retired-key checks, this device's signer, the founder's
+// sibling persona, the certificate and the signature.
 
 /**
  * Toleranz gegen Uhren-Versatz für Stempel aus der ZUKUNFT — wie bei der
@@ -93,7 +94,7 @@ export const SPACE_AL_ID_GRANT_RENEW_AFTER_MS = 90 * 24 * 60 * 60 * 1000;
  * dieselbe Prüfung greift für das geteilte Kontakt-Profil.
  */
 export function normalizeSpaceAlId(raw: unknown): string | null {
-  return normalizeAlId(raw);
+  return houseRoles("normalizeSpaceAlId", { raw: T(raw) });
 }
 
 /**
@@ -128,7 +129,7 @@ export interface SpaceAlIdGrant {
 export function spaceAlIdCanonical(
   g: Pick<SpaceAlIdGrant, "space_id" | "founder_id" | "issued_at" | "al_id">,
 ): string {
-  return `space-al-id|${g.space_id}|${g.founder_id}|${g.issued_at}|${g.al_id}`;
+  return houseRoles("spaceAlIdCanonical", { g: T(g) });
 }
 
 /**
@@ -153,35 +154,7 @@ export async function createSpaceAlIdGrant(args: {
   issuedAt?: number;
   allowTouch?: boolean;
 }): Promise<SpaceAlIdGrant | null> {
-  const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
-  if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
-  if (!args.spaceId || !args.founderId) return null;
-  // Es gibt nur den Gründer-Pfad — bin ich es nicht, entstünde ein Nachweis, den
-  // ohnehin jeder Empfänger verwirft (fail-closed statt wertlosem Papier).
-  // 3510aw: on the founder's other device, sign AS the founder device (founder-signing.ts).
-  const viaSibling = identity.deviceId !== args.founderId ? founderSiblingPersona(args.spaceId, args.founderId) : null;
-  if (identity.deviceId !== args.founderId && !viaSibling) return null;
-  const al_id = normalizeSpaceAlId(args.alId);
-  if (!al_id) return null;
-  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
-  if (!cert) return null;
-  const now = typeof args.issuedAt === "number" ? args.issuedAt : Date.now();
-  const prev = typeof args.previousIssuedAt === "number" && Number.isFinite(args.previousIssuedAt)
-    ? args.previousIssuedAt
-    : 0;
-  const issued_at = Math.max(now, prev + 1);
-  const base = { space_id: args.spaceId, al_id, issued_at, founder_id: args.founderId };
-  const account_signature = await signWithAccountKey(spaceAlIdCanonical(base), identity.deviceId);
-  if (!account_signature) return null;
-  return {
-    v: 1,
-    ...base,
-    founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
-    founder_account_key_jwk: accountKeyJwk,
-    founder_account_key_cert: cert,
-    account_signature,
-  };
+  return houseRolesAsync("createSpaceAlIdGrant", { args: T(args) }, roleRules);
 }
 
 /**
@@ -198,25 +171,7 @@ export async function verifySpaceAlIdGrant(
   grant: SpaceAlIdGrant | null | undefined,
   expected: { spaceId: string; founderId: string | undefined; now?: number },
 ): Promise<boolean> {
-  const g = grant;
-  if (!g || g.v !== 1) return false;
-  if (!expected.spaceId || !expected.founderId) return false;
-  if (g.space_id !== expected.spaceId) return false;
-  if (g.founder_id !== expected.founderId) return false;
-  if (normalizeSpaceAlId(g.al_id) !== g.al_id) return false;
-  if (typeof g.issued_at !== "number" || !Number.isFinite(g.issued_at)) return false;
-  const now = typeof expected.now === "number" ? expected.now : Date.now();
-  if (g.issued_at > now + FUTURE_TOLERANCE_MS) return false;
-  // 2943 (E LOW 13): too old to be accepted fresh — see SPACE_AL_ID_GRANT_MAX_AGE_MS.
-  if (now - g.issued_at > SPACE_AL_ID_GRANT_MAX_AGE_MS) return false;
-  return verifyStoredAccountKeyChain({
-    senderDeviceId: g.founder_id,
-    identityPublicKeyJwk: g.founder_identity_public_key_jwk,
-    accountKeyJwk: g.founder_account_key_jwk,
-    accountKeyCert: g.founder_account_key_cert,
-    payload: spaceAlIdCanonical(g),
-    accountSignature: g.account_signature,
-  });
+  return houseRolesAsync("verifySpaceAlIdGrant", { grant: T(grant), expected: T(expected) }, roleRules);
 }
 
 /**
@@ -233,15 +188,7 @@ export function spaceAlIdGrantIsCurrent(
   space: { id?: string; founderId?: string; alId?: string | null; alIdGrant?: SpaceAlIdGrant },
   now: number = Date.now(),
 ): boolean {
-  const g = space?.alIdGrant;
-  if (!g || g.v !== 1) return false;
-  if (!space.id || g.space_id !== space.id) return false;
-  if (!space.founderId || g.founder_id !== space.founderId) return false;
-  // 2943 (E LOW 13): past the renew age the founder signs anew, so receivers
-  // never have to accept a grant near SPACE_AL_ID_GRANT_MAX_AGE_MS.
-  if (typeof g.issued_at !== "number" || now - g.issued_at > SPACE_AL_ID_GRANT_RENEW_AFTER_MS) return false;
-  const alId = normalizeSpaceAlId(space.alId);
-  return !!alId && g.al_id === alId;
+  return houseRoles("spaceAlIdGrantIsCurrent", { space: T(space), now: T(now) });
 }
 
 /**
@@ -264,19 +211,7 @@ export function spaceAlIdForDisplay(
   space: { id?: string; founderId?: string; alId?: string | null; alIdGrant?: SpaceAlIdGrant } | null | undefined,
   myDeviceId: string | undefined,
 ): string | null {
-  if (!space) return null;
-  if (myDeviceId && space.founderId === myDeviceId) {
-    // Fällt sein eigener Wert einmal aus (frisch aufgesetztes Gerät, das den
-    // Anker noch nicht gerufen hat), zählt sein eigener Nachweis unten weiter —
-    // der ist ja seine eigene Unterschrift.
-    const own = normalizeSpaceAlId(space.alId);
-    if (own) return own;
-  }
-  const g = space.alIdGrant;
-  if (!g || g.v !== 1) return null;
-  if (!space.id || g.space_id !== space.id) return null;
-  if (!space.founderId || g.founder_id !== space.founderId) return null;
-  return normalizeSpaceAlId(g.al_id);
+  return houseRoles("spaceAlIdForDisplay", { space: T(space), myDeviceId: T(myDeviceId) });
 }
 
 /**
@@ -300,34 +235,10 @@ export async function resolveIncomingSpaceAlIdGrant(args: {
   incomingGrant: SpaceAlIdGrant | undefined;
   now?: number;
 }): Promise<{ alIdGrant?: SpaceAlIdGrant; via: "incoming" | "local" }> {
-  const now = typeof args.now === "number" ? args.now : Date.now();
-  const local = args.localGrant;
-  // Der lokale Nachweis wird nicht neu durchgerechnet (er war beim Speichern
-  // geprüft), aber er muss zum jetzt gültigen Gründer gehören.
-  const localFits = !!local
-    && local.v === 1
-    && local.space_id === args.spaceId
-    && !!args.founderId
-    && local.founder_id === args.founderId
-    && typeof local.issued_at === "number"
-    && Number.isFinite(local.issued_at)
-    && normalizeSpaceAlId(local.al_id) === local.al_id;
-  const keepLocal = (): { alIdGrant?: SpaceAlIdGrant; via: "local" } =>
-    localFits ? { alIdGrant: local, via: "local" } : { via: "local" };
-
-  const incoming = args.incomingGrant;
-  if (!incoming || typeof incoming.issued_at !== "number") return keepLocal();
-  // Billige Vorprüfung: ein Nachweis, der nicht neuer ist als unser eigener
-  // brauchbarer, kann ohnehin nichts ändern — dann sparen wir die Krypto.
-  if (localFits && incoming.issued_at <= (local as SpaceAlIdGrant).issued_at) return keepLocal();
-  const ok = await verifySpaceAlIdGrant(incoming, {
-    spaceId: args.spaceId,
-    founderId: args.founderId,
-    now,
-  });
-  if (!ok) return keepLocal();
   // 3510ce: a record signed with a retired account key is not taken anew —
   // the removed device still holds that key (founder-record-currency.ts).
-  if (await signedWithRetiredKey(incoming)) return keepLocal();
-  return { alIdGrant: incoming, via: "incoming" };
+  const out = await houseRolesAsync<{ alIdGrant?: SpaceAlIdGrant; via: "incoming" | "local" }>("resolveIncomingSpaceAlIdGrant", { args: T(args) }, roleRules);
+  // The caller keeps the grant it holds by identity.
+  if (out.alIdGrant) out.alIdGrant = ownRecord(out.alIdGrant, [args.localGrant, args.incomingGrant]);
+  return out;
 }

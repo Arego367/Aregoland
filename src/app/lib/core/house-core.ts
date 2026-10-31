@@ -251,6 +251,17 @@ export async function houseRolesAsync<T>(op: string, args: Record<string, string
 }
 
 /**
+ * The same for an op that writes the house store while its caller waits for
+ * nothing (4010e, `core/src/cards/house/member_records.rs`): every round is an
+ * action, and the core keeps its write only in the round in which nothing is
+ * missing any more.
+ */
+export function houseRolesAct<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules = {}): T {
+  const clock = houseText(Date.now());
+  return houseValue<T>(answeredSync<string | null>((answers) => houseAct<unknown>("roles", { op, clock, ...args, answers }), rules));
+}
+
+/**
  * The one door „is this device still a member of this house?" (4010d,
  * `core/src/cards/house/gate.rs`): answered from the stored house state, read
  * fresh each time; nothing is asked.

@@ -24,14 +24,13 @@ import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
 import { ownShareableNameAs } from '@/app/lib/app-helpers';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
-import { SPACES_KEY, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
-import { writeLocal } from '@/app/lib/local-store';
-import { wireName, type ShareableName } from '@/app/lib/shareable-name';
-import { isFounderSender } from "@/app/lib/founder-acting";
+import { houseRoles, houseRolesAct, houseText as T } from '@/app/lib/core/house-core';
+import type { ShareableName } from '@/app/lib/shareable-name';
 
-const CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000;
-const MAX_NAME_LENGTH = 200;
+// 4010e: the rules run on the core (`core/src/cards/house/member_records.rs`,
+// card 6 6.141 part 3e); this device's id in the house, whether it is a
+// profile, the profile's name, the send and the change event stay here.
 
 export interface SpaceMemberNameMessage {
   kind: 'space-member-name';
@@ -44,48 +43,19 @@ export interface SpaceMemberNameMessage {
 }
 
 export function isSpaceMemberNameMessage(payload: unknown): payload is SpaceMemberNameMessage {
-  return !!payload && typeof payload === 'object' && (payload as { kind?: unknown }).kind === 'space-member-name';
+  return houseRoles('isSpaceMemberNameMessage', { payload: T(payload) });
 }
 
-function readRawSpaces(): Space[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
-    return Array.isArray(raw) ? raw as Space[] : [];
-  } catch { return []; }
+interface Written<R> {
+  ret?: R;
+  changed: boolean;
 }
 
-function stampMs(iso: string | undefined): number {
-  return iso ? (Date.parse(iso) || 0) : 0;
-}
-
-function clampFuture(iso: string, nowMs: number): string {
-  const t = Date.parse(iso) || 0;
-  return t > nowMs + CLOCK_SKEW_TOLERANCE_MS ? new Date(nowMs).toISOString() : iso;
-}
-
-/** Set one member's name by its stamp (a younger one wins). `true` = changed. */
-function applyName(spaceId: string, deviceId: string, name: ShareableName, atIso: string): boolean {
-  const at = clampFuture(atIso, Date.now());
-  if (!Date.parse(at)) return false;
-  const spaces = readRawSpaces();
-  const idx = spaces.findIndex((s) => s?.id === spaceId);
-  if (idx < 0) return false;
-  const members: SpaceMember[] = spaces[idx].members ?? [];
-  const mIdx = members.findIndex((m) => m?.deviceId === deviceId);
-  // No entry = no member: a name message never adds one.
-  if (mIdx < 0) return false;
-  const current = members[mIdx];
-  // A Haus that has no name of this member does not get one this way.
-  if (!current.displayName) return false;
-  if (stampMs(current.displayNameAt) >= stampMs(at)) return false;
-  if (current.displayName === name && current.displayNameAt) return false;
-  const nextMembers = members.slice();
-  nextMembers[mIdx] = { ...current, displayName: name, displayNameAt: at };
-  const next = spaces.slice();
-  next[idx] = { ...next[idx], members: nextMembers };
-  if (!writeLocal(SPACES_KEY, JSON.stringify(next))) return false;
-  notifySpacesChanged();
-  return true;
+interface Stamped {
+  stamped: boolean;
+  announcedTo: string | null;
+  message?: SpaceMemberNameMessage;
+  prev?: { stamp: string; prev: { displayName: ShareableName; displayNameAt?: string } };
 }
 
 export interface PublishNameResult {
@@ -101,61 +71,29 @@ export interface PublishNameResult {
  * changes and when the Haus is opened (a send that failed is tried again).
  */
 export function publishSpaceMemberName(spaceId: string): PublishNameResult {
-  const nothing: PublishNameResult = { stamped: false, announcedTo: null };
-  if (!spaceId) return nothing;
-  const myId = hausIdentity(spaceId)?.deviceId;
-  if (!myId || !furtherIdentityOfDevice(myId)) return nothing;
-  const space = readRawSpaces().find((s) => s?.id === spaceId);
-  if (!space || space.joinIdentityRequirement === 'fullName') return nothing;
-  const me = (space.members ?? []).find((m) => m?.deviceId === myId);
-  if (!me || !me.displayName) return nothing;
-  const name = ownShareableNameAs(myId);
-  if (!name || me.displayName === name) return nothing;
-  const prev = { displayName: me.displayName, displayNameAt: me.displayNameAt };
-  const at = new Date().toISOString();
-  if (!applyName(spaceId, myId, name, at)) return nothing;
-  const founderId = space.founderId;
-  // 3510ab: any founder device only stamps (sendSpaceSync fans out to the founder's siblings, 1221).
-  if (!founderId || isFounderSender(space, myId)) return { stamped: true, announcedTo: null };
-  const message: SpaceMemberNameMessage = { kind: 'space-member-name', space_id: spaceId, device_id: myId, display_name: name, name_at: at };
-  const sent = sendSpaceSync(founderId, message)
+  const myId = spaceId ? hausIdentity(spaceId)?.deviceId : undefined;
+  const profile = !!(myId && furtherIdentityOfDevice(myId));
+  const w = houseRolesAct<Written<Stamped>>('publishSpaceMemberName', { spaceId: T(spaceId), me: T(myId), profile: T(profile), name: T(myId && profile ? ownShareableNameAs(myId) : undefined) });
+  if (w.changed) notifySpacesChanged();
+  const r = w.ret!;
+  if (!r.message || !r.announcedTo || !r.prev || !myId) return { stamped: r.stamped, announcedTo: r.announcedTo };
+  const { stamp, prev } = r.prev;
+  const sent = sendSpaceSync(r.announcedTo, r.message)
     .then((res) => res.ok === true)
     .catch(() => false)
     .then((ok) => {
       // Not told: the entry goes back, so the next opening tries again.
-      if (!ok) rollBack(spaceId, myId, at, prev);
+      if (!ok && houseRolesAct<Written<never>>('rollBackName', { spaceId: T(spaceId), deviceId: T(myId), stamp: T(stamp), prev: T(prev) }).changed) notifySpacesChanged();
       return ok;
     });
-  return { stamped: true, announcedTo: founderId, sent };
-}
-
-function rollBack(spaceId: string, deviceId: string, stamp: string, prev: { displayName: ShareableName; displayNameAt?: string }): void {
-  const spaces = readRawSpaces();
-  const idx = spaces.findIndex((s) => s?.id === spaceId);
-  if (idx < 0) return;
-  const members: SpaceMember[] = spaces[idx].members ?? [];
-  const mIdx = members.findIndex((m) => m?.deviceId === deviceId);
-  if (mIdx < 0 || members[mIdx].displayNameAt !== stamp) return;
-  const { displayNameAt: _drop, ...rest } = members[mIdx];
-  void _drop;
-  const nextMembers = members.slice();
-  nextMembers[mIdx] = { ...rest, displayName: prev.displayName, ...(prev.displayNameAt ? { displayNameAt: prev.displayNameAt } : {}) } as SpaceMember;
-  const next = spaces.slice();
-  next[idx] = { ...next[idx], members: nextMembers };
-  if (writeLocal(SPACES_KEY, JSON.stringify(next))) notifySpacesChanged();
+  return { stamped: true, announcedTo: r.announcedTo, sent };
 }
 
 /** A name message from a member: only its own name, only by its stamp. */
 export function applyIncomingMemberName(payload: SpaceMemberNameMessage, senderDeviceId: string): boolean {
-  if (!senderDeviceId || payload.device_id !== senderDeviceId) return false;
-  if (typeof payload.space_id !== 'string' || !payload.space_id) return false;
-  if (typeof payload.name_at !== 'string' || !Date.parse(payload.name_at)) return false;
-  if (typeof payload.display_name !== 'string') return false;
-  const name = payload.display_name.trim();
-  if (!name || name.length > MAX_NAME_LENGTH) return false;
-  const myId = hausIdentity(payload.space_id)?.deviceId;
-  if (myId && senderDeviceId === myId) return false;
-  const space = readRawSpaces().find((s) => s?.id === payload.space_id);
-  if (!space || space.joinIdentityRequirement === 'fullName') return false;
-  return applyName(payload.space_id, senderDeviceId, wireName(name), payload.name_at);
+  const space = payload?.space_id;
+  const myId = typeof space === 'string' && space ? hausIdentity(space)?.deviceId : undefined;
+  const w = houseRolesAct<Written<boolean>>('applyIncomingMemberName', { payload: T(payload), senderDeviceId: T(senderDeviceId), me: T(myId) });
+  if (w.changed) notifySpacesChanged();
+  return w.ret === true;
 }

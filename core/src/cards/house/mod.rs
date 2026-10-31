@@ -51,6 +51,7 @@ pub mod helper;
 pub mod ids;
 pub mod line;
 pub mod lists;
+pub mod member_records;
 pub mod rights;
 pub mod roles;
 pub mod room_rights;

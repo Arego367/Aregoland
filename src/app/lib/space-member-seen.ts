@@ -40,10 +40,14 @@
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 
 import { sendSpaceSync } from '@/app/lib/spaces-api';
-import { memberHasDevice, SPACES_KEY, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
+import type { SpaceMember } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
-import { writeLocal } from "@/app/lib/local-store";
-import { isFounderSender } from "@/app/lib/founder-acting";
+import { houseRoles, houseRolesAct, houseText as T } from '@/app/lib/core/house-core';
+
+// 4010e: the rules run on the core (`core/src/cards/house/member_records.rs`,
+// card 6 6.141 part 3e) — the beat, the monotone stamp with its future cap,
+// the receive gate with the device proof, the roll-back. This device's id in
+// the house, the send and the change event stay here.
 
 /**
  * Takt des Lebenszeichens. Gleich dem Gründer-Heartbeat (Card 6.26): wer sein
@@ -51,10 +55,6 @@ import { isFounderSender } from "@/app/lib/founder-acting";
  * ist auf Wochen/Monate gemünzt, feiner muss sie nicht sein.
  */
 export const MEMBER_SEEN_REFRESH_MS = 6 * 60 * 60 * 1000;
-
-/** Toleranz für Uhren-Versatz beim Kappen eines Zukunfts-Stempels. Spiegelt
- * `CLOCK_SKEW_TOLERANCE_MS` in `spaces-domain.ts`. */
-const CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000;
 
 // ── Transport-Nutzlast (reist über den Haus-Sync-Envelope) ───────────────────
 //
@@ -78,30 +78,7 @@ export interface SpaceMemberSeenMessage {
 
 /** True, wenn ein entschlüsselter Sync-Payload ein Lebenszeichen ist. */
 export function isSpaceMemberSeenMessage(payload: unknown): payload is SpaceMemberSeenMessage {
-  return !!payload && typeof payload === 'object'
-    && (payload as { kind?: unknown }).kind === 'space-member-seen';
-}
-
-// ── Helfer ───────────────────────────────────────────────────────────────────
-
-/** Roh-Stand aus dem Speicher — bewusst NICHT `loadSpaces()`: dessen
- * Normalisierung (z.B. `joinedAt` aus `createdAt` auffüllen) würde beim
- * Zurückschreiben Bestandsdaten materialisieren, die wir hier gar nicht
- * anfassen. Gleiche Haltung wie der Gründer-Heartbeat in `SpacesScreen.tsx`. */
-function readRawSpaces(): Space[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
-    return Array.isArray(raw) ? raw as Space[] : [];
-  } catch { return []; }
-}
-
-function writeRawSpaces(spaces: Space[]): void {
-  writeLocal(SPACES_KEY, JSON.stringify(spaces));
-  notifySpacesChanged();
-}
-
-function stampMs(iso: string | undefined): number {
-  return iso ? (Date.parse(iso) || 0) : 0;
+  return houseRoles('isSpaceMemberSeenMessage', { payload: T(payload) });
 }
 
 /**
@@ -116,45 +93,19 @@ export function daysSinceLastSeen(
   member: Pick<SpaceMember, 'lastSeen'>,
   nowMs: number = Date.now(),
 ): number | null {
-  const ts = stampMs(member.lastSeen);
-  if (!ts) return null;
-  return Math.max(0, Math.floor((nowMs - ts) / (24 * 60 * 60 * 1000)));
+  return houseRoles('daysSinceLastSeen', { member: T(member), nowMs: T(nowMs) });
 }
 
-/** Zukunfts-Stempel auf „jetzt" kappen — ein Ewigkeits-Stempel wäre bei einem
- * monotonen Merge nie wieder einzuholen und hielte das Mitglied für immer
- * „aktiv". */
-function clampFuture(iso: string, nowMs: number): string {
-  const t = Date.parse(iso) || 0;
-  return t > nowMs + CLOCK_SKEW_TOLERANCE_MS ? new Date(nowMs).toISOString() : iso;
+interface Written<R> {
+  ret?: R;
+  changed: boolean;
 }
 
-/**
- * Setzt `lastSeen` für genau ein Mitglied MONOTON (nur vorwärts) und schreibt
- * zurück. Gibt `true`, wenn sich etwas geändert hat.
- *
- * Rührt sonst NICHTS am Haus an — kein `versionMeta`-Inkrement, kein Probe,
- * kein Broadcast. Der Stempel ist eine Randnotiz am Roster, keine Haus-Änderung.
- */
-function applyLastSeen(spaceId: string, deviceId: string, lastSeenIso: string): boolean {
-  const nowMs = Date.now();
-  const clamped = clampFuture(lastSeenIso, nowMs);
-  if (!Date.parse(clamped)) return false;
-  const spaces = readRawSpaces();
-  const idx = spaces.findIndex(s => s?.id === spaceId);
-  if (idx < 0) return false;
-  const members: SpaceMember[] = spaces[idx].members ?? [];
-  const mIdx = members.findIndex(m => m?.deviceId === deviceId);
-  // Kein Eintrag = kein Mitglied. Ein Lebenszeichen legt NIE ein Mitglied an —
-  // sonst könnte ein Fremder mit bekannter Haus-ID sich in den Roster schreiben.
-  if (mIdx < 0) return false;
-  if (stampMs(members[mIdx].lastSeen) >= stampMs(clamped)) return false;
-  const nextMembers = members.slice();
-  nextMembers[mIdx] = { ...nextMembers[mIdx], lastSeen: clamped };
-  const next = spaces.slice();
-  next[idx] = { ...next[idx], members: nextMembers };
-  writeRawSpaces(next);
-  return true;
+interface Stamped {
+  stamped: boolean;
+  announcedTo: string | null;
+  message?: SpaceMemberSeenMessage;
+  prev?: { deviceId: string; stamp: string; prev?: string };
 }
 
 // ── Senden: beim Öffnen eines Hauses ─────────────────────────────────────────
@@ -174,83 +125,34 @@ export interface MarkVisitedResult {
 }
 
 /**
- * 2945: Rolls the own stamp back after a failed send — only while the roster
- * entry still carries exactly that stamp. Without it the fresh local stamp
- * held the next attempt back for a whole {@link MEMBER_SEEN_REFRESH_MS},
- * although the founder never got it; now the next opening sends again.
- */
-function rollBackLastSeen(spaceId: string, memberId: string, stamp: string, prev: string | undefined): void {
-  const spaces = readRawSpaces();
-  const idx = spaces.findIndex(s => s?.id === spaceId);
-  if (idx < 0) return;
-  const members: SpaceMember[] = spaces[idx].members ?? [];
-  const mIdx = members.findIndex(m => m?.deviceId === memberId);
-  if (mIdx < 0 || members[mIdx].lastSeen !== stamp) return;
-  const { lastSeen: _drop, ...rest } = members[mIdx];
-  void _drop;
-  const nextMembers = members.slice();
-  nextMembers[mIdx] = (prev ? { ...rest, lastSeen: prev } : rest) as SpaceMember;
-  const next = spaces.slice();
-  next[idx] = { ...next[idx], members: nextMembers };
-  writeRawSpaces(next);
-}
-
-/**
  * „Ich war jetzt hier." Wird beim Öffnen eines Hauses gerufen.
  *
  * Stempelt den eigenen Roster-Eintrag (höchstens alle {@link
  * MEMBER_SEEN_REFRESH_MS}) und schickt den Stempel dem Gründer. Bin ich selbst
  * der Gründer, entfällt das Senden — mein Stempel reist mit meinem ohnehin
- * fahrenden Heartbeat-Sync an alle.
+ * fahrenden Heartbeat-Sync an alle. 1221: der Stempel gilt der PERSON — er
+ * steht am Roster-Eintrag meines Mitglieds, auch wenn ich das Haus auf meinem
+ * Zweitgerät öffne, und reist unter der Mitglieds-ID.
  *
  * Fehlgeschlagenes Senden (Gründer nicht erreichbar, keine Sitzung) nimmt den
  * lokalen Stempel wieder zurück (2945), damit das nächste Öffnen es erneut
  * versucht, statt einen ganzen Takt lang zu glauben, es sei angekommen.
  */
 export function markSpaceVisited(spaceId: string): MarkVisitedResult {
-  const nothing: MarkVisitedResult = { stamped: false, announcedTo: null };
-  if (!spaceId) return nothing;
-  const myId = hausIdentity(spaceId)?.deviceId;
-  if (!myId) return nothing;
-
-  const spaces = readRawSpaces();
-  const space = spaces.find(s => s?.id === spaceId);
-  if (!space) return nothing;
-  // 1221: „Ich war hier" gilt der PERSON. Öffne ich das Haus auf meinem
-  // Zweitgerät, gehört der Stempel an den Roster-Eintrag meines MITGLIEDS —
-  // sonst bliebe das Haus für alle anderen scheinbar unbesucht, obwohl ich
-  // gerade drin war. Gesendet wird ebenfalls unter der Mitglieds-ID: der
-  // Empfänger prüft `payload.device_id === senderDeviceId` und würde einen
-  // Stempel unter meiner Geräte-ID keinem Mitglied zuordnen können.
-  const me = (space.members ?? []).find(m => m && memberHasDevice(m, myId));
-  if (!me) return nothing;
-  const memberId = me.deviceId;
-
-  const now = Date.now();
-  // Takt: frisch genug → gar nichts tun (weder stempeln noch senden).
-  if (now - stampMs(me.lastSeen) < MEMBER_SEEN_REFRESH_MS) return nothing;
-
-  const lastSeen = new Date(now).toISOString();
-  const prevSeen = me.lastSeen;
-  if (!applyLastSeen(spaceId, memberId, lastSeen)) return nothing;
-
-  const founderId = space.founderId;
-  // 3510ab: any founder device only stamps (sendSpaceSync fans out to the founder's siblings, 1221).
-  if (!founderId || isFounderSender(space, memberId)) return { stamped: true, announcedTo: null };
-  const message: SpaceMemberSeenMessage = {
-    kind: 'space-member-seen',
-    space_id: spaceId,
-    device_id: memberId,
-    last_seen: lastSeen,
-  };
-  const sent = sendSpaceSync(founderId, message)
+  const myId = spaceId ? hausIdentity(spaceId)?.deviceId : undefined;
+  const w = houseRolesAct<Written<Stamped>>('markSpaceVisited', { spaceId: T(spaceId), me: T(myId) });
+  if (w.changed) notifySpacesChanged();
+  const r = w.ret!;
+  if (!r.message || !r.announcedTo || !r.prev) return { stamped: r.stamped, announcedTo: r.announcedTo };
+  const { deviceId, stamp, prev } = r.prev;
+  const sent = sendSpaceSync(r.announcedTo, r.message)
     .then(res => res.ok === true)
     .catch(() => false)
     .then((ok) => {
-      if (!ok) rollBackLastSeen(spaceId, memberId, lastSeen, prevSeen);
+      if (!ok && houseRolesAct<Written<never>>('rollBackSeen', { spaceId: T(spaceId), deviceId: T(deviceId), stamp: T(stamp), prev: T(prev) }).changed) notifySpacesChanged();
       return ok;
     });
-  return { stamped: true, announcedTo: founderId, sent };
+  return { stamped: true, announcedTo: r.announcedTo, sent };
 }
 
 // ── Empfangen ────────────────────────────────────────────────────────────────
@@ -260,27 +162,14 @@ export function markSpaceVisited(spaceId: string): MarkVisitedResult {
  *
  * `senderDeviceId` ist die libsignal-AUTHENTIFIZIERTE Absender-ID des
  * Envelopes (entschlüsselt nur mit passender 1:1-Session → nicht fälschbar) —
- * ein Mitglied darf nur sein EIGENES Lebenszeichen setzen. Ohne diese Prüfung
- * könnte jeder jeden künstlich am Leben halten und damit die Aufräum-Ansicht
- * des Gründers wertlos machen.
+ * ein Mitglied darf nur sein EIGENES Lebenszeichen setzen, von jedem seiner
+ * Geräte (1221: Maßstab ist der Geräte-Beweis im LOKALEN Roster, S17). Ohne
+ * diese Prüfung könnte jeder jeden künstlich am Leben halten und damit die
+ * Aufräum-Ansicht des Gründers wertlos machen.
  *
  * Löst KEINEN Weiter-Sync aus. Der Wert reist beiläufig mit dem nächsten Sync
  * des Gründers an die anderen Mitglieder (Roster in `buildSyncPayload`).
  */
 export function applyIncomingMemberSeen(payload: SpaceMemberSeenMessage, senderDeviceId: string): void {
-  if (!senderDeviceId) return;
-  if (typeof payload.device_id !== 'string' || !payload.device_id) return;
-  if (typeof payload.space_id !== 'string' || !payload.space_id) return;
-  if (typeof payload.last_seen !== 'string' || !Date.parse(payload.last_seen)) return;
-  // 1221: Ein Mitglied darf weiterhin nur SEIN EIGENES Lebenszeichen setzen —
-  // aber von jedem seiner Geräte. Maßstab ist der geprüfte Geräte-Beweis im
-  // LOKALEN Roster, nicht die Behauptung des Absenders (S17): der Absender ist
-  // über die 1:1-Session authentifiziert, und nur wenn genau er in der
-  // Geräte-Liste des beanspruchten Mitglieds steht, zählt der Stempel.
-  if (payload.device_id !== senderDeviceId) {
-    const space = readRawSpaces().find(s => s?.id === payload.space_id);
-    const claimed = (space?.members ?? []).find(m => m?.deviceId === payload.device_id);
-    if (!claimed || !memberHasDevice(claimed, senderDeviceId)) return;
-  }
-  applyLastSeen(payload.space_id, payload.device_id, payload.last_seen);
+  if (houseRolesAct<Written<never>>('applyIncomingMemberSeen', { payload: T(payload), senderDeviceId: T(senderDeviceId) }).changed) notifySpacesChanged();
 }

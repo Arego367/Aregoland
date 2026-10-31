@@ -43,12 +43,20 @@
  * house, and a stale copy would go out instead of the current one.
  */
 
-import { isPeerBundleOffer, learnPeerBundleOffer, type PeerBundleOffer } from "@/app/lib/space-bundle-exchange";
-import { MAX_DEVICE_BUNDLES, SPACES_KEY, type Space, type SpaceMember, type SpaceMemberDevices } from "@/app/lib/spaces-domain";
-import { writeLocal } from "@/app/lib/local-store";
+import { learnPeerBundleOffer, type PeerBundleOffer } from "@/app/lib/space-bundle-exchange";
+import type { SpaceMember, SpaceMemberDevices } from "@/app/lib/spaces-domain";
+import { houseRoles, houseRolesAct, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
+
+// 4010e: the choice runs on the core (`core/src/cards/house/member_records.rs`,
+// card 6 6.141 part 3e); the one gate that verifies and stores a bundle
+// (`learnPeerBundleOffer`, the signal store) is asked of this side. The maps
+// cross as their entries.
 
 /** What a roster entry carries. The same pair as everywhere else (**A22**). */
 export type SpaceMemberBundle = PeerBundleOffer;
+
+/** The gate the core asks, one device at a time. */
+const LEARN = { learn: (id: string, offer: unknown) => learnPeerBundleOffer(id, offer) };
 
 /**
  * Verifies every bundle in a roster exchange and learns what survives.
@@ -57,38 +65,14 @@ export type SpaceMemberBundle = PeerBundleOffer;
  * {@link applyMemberBundles} writes back afterwards. The local side is walked
  * too — not to learn it again (it is already in the store), but so that a member
  * whose entry the incoming side does not carry keeps its bundle instead of
- * silently losing it.
+ * silently losing it. The very same bundle we already hold costs no check.
  */
 export async function computeBestMemberBundles(
   localMembers: readonly Pick<SpaceMember, "deviceId" | "signalBundle">[] | undefined,
   incomingMembers: readonly { deviceId: string; signalBundle?: SpaceMemberBundle }[] | undefined,
 ): Promise<Map<string, SpaceMemberBundle>> {
-  const best = new Map<string, SpaceMemberBundle>();
-  // Local first: it is already verified (it only ever got here through this
-  // function or through the join path), so it is the floor the incoming side
-  // has to beat by being genuine.
-  for (const m of localMembers ?? []) {
-    if (m?.deviceId && m.signalBundle) best.set(m.deviceId, m.signalBundle);
-  }
-  for (const m of incomingMembers ?? []) {
-    const id = m?.deviceId;
-    const offer = m?.signalBundle;
-    if (!id || !offer) continue;
-    const known = best.get(id);
-    // Nothing to gain and crypto to pay: the very same bundle we already hold.
-    if (known && known.bundle?.accountSig === offer.bundle?.accountSig) continue;
-    const res = await learnPeerBundleOffer(id, offer);
-    if (res.ok) best.set(id, offer);
-  }
-  return best;
-}
-
-/** The other devices a member's VERIFIED proof lists (capped). */
-function listedOtherDevices(memberId: string, proof: SpaceMemberDevices | undefined): string[] {
-  return (proof?.devices ?? [])
-    .map((d) => d?.deviceId)
-    .filter((id): id is string => typeof id === "string" && !!id && id !== memberId)
-    .slice(0, MAX_DEVICE_BUNDLES);
+  const entries = await houseRolesAsync<Array<[string, SpaceMemberBundle]>>("computeBestMemberBundles", { localMembers: T(localMembers), incomingMembers: T(incomingMembers) }, LEARN);
+  return new Map(entries);
 }
 
 /**
@@ -96,39 +80,18 @@ function listedOtherDevices(memberId: string, proof: SpaceMemberDevices | undefi
  * verified and learned the same way as {@link computeBestMemberBundles}, with
  * one more fence: only for a device the member's VERIFIED device proof lists
  * (`verifiedDevices`, the result of `computeBestMemberDevices` in the same
- * pass). A bundle is self-certifying, so the fence does not decide what is
- * genuine — it keeps a sync partner from making this device check bundles of
- * devices nobody vouched for. After this pass a fellow member can open the
- * first message from any device of the founder (or of any member), not only
- * from the entry's own one.
+ * pass, at most `MAX_DEVICE_BUNDLES`). A bundle is self-certifying, so the
+ * fence does not decide what is genuine — it keeps a sync partner from making
+ * this device check bundles of devices nobody vouched for.
  */
 export async function computeBestDeviceBundles(
   localMembers: readonly Pick<SpaceMember, "deviceId" | "deviceBundles">[] | undefined,
   incomingMembers: readonly { deviceId: string; deviceBundles?: unknown }[] | undefined,
   verifiedDevices: ReadonlyMap<string, SpaceMemberDevices>,
 ): Promise<Map<string, Record<string, SpaceMemberBundle>>> {
-  const best = new Map<string, Record<string, SpaceMemberBundle>>();
-  for (const m of localMembers ?? []) {
-    if (!m?.deviceId || !m.deviceBundles) continue;
-    const kept: Record<string, SpaceMemberBundle> = {};
-    for (const id of listedOtherDevices(m.deviceId, verifiedDevices.get(m.deviceId))) {
-      if (m.deviceBundles[id]) kept[id] = m.deviceBundles[id];
-    }
-    best.set(m.deviceId, kept);
-  }
-  for (const m of incomingMembers ?? []) {
-    const offers = m?.deviceBundles;
-    if (!m?.deviceId || !offers || typeof offers !== "object") continue;
-    const cur = { ...(best.get(m.deviceId) ?? {}) };
-    for (const id of listedOtherDevices(m.deviceId, verifiedDevices.get(m.deviceId))) {
-      const offer = (offers as Record<string, unknown>)[id];
-      if (!isPeerBundleOffer(offer)) continue;
-      if (cur[id] && cur[id].bundle?.accountSig === offer.bundle?.accountSig) continue;
-      if ((await learnPeerBundleOffer(id, offer)).ok) cur[id] = offer;
-    }
-    best.set(m.deviceId, cur);
-  }
-  return best;
+  const entries = await houseRolesAsync<Array<[string, Record<string, SpaceMemberBundle>]>>("computeBestDeviceBundles",
+    { localMembers: T(localMembers), incomingMembers: T(incomingMembers), verifiedDevices: T([...verifiedDevices]) }, LEARN);
+  return new Map(entries);
 }
 
 /**
@@ -145,30 +108,7 @@ export function applyMemberBundles<M extends SpaceMember>(
   best: Map<string, SpaceMemberBundle>,
   deviceBundles?: ReadonlyMap<string, Record<string, SpaceMemberBundle>>,
 ): M[] {
-  return mergedMembers.map((m) => {
-    const offer = best.get(m.deviceId);
-    let next: M = offer
-      ? (m.signalBundle === offer ? m : { ...m, signalBundle: offer })
-      : (m.signalBundle ? { ...m, signalBundle: undefined } : m);
-    if (deviceBundles) {
-      const rec = deviceBundles.get(m.deviceId) ?? {};
-      const kept: Record<string, SpaceMemberBundle> = {};
-      for (const id of listedOtherDevices(m.deviceId, next.memberDevices)) if (rec[id]) kept[id] = rec[id];
-      next = Object.keys(kept).length
-        ? { ...next, deviceBundles: kept }
-        : (next.deviceBundles ? { ...next, deviceBundles: undefined } : next);
-    }
-    return next;
-  });
-}
-
-function readRawSpaces(): Space[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return houseRoles("applyMemberBundles", { mergedMembers: T(mergedMembers), best: T([...best]), deviceBundles: deviceBundles ? T([...deviceBundles]) : undefined });
 }
 
 /**
@@ -178,14 +118,11 @@ function readRawSpaces(): Space[] {
  * learned.
  *
  * The offer MUST already be verified (`learnPeerBundleOffer` said `ok`) —
- * this function stores, it does not judge. That is why it is not exported as a
- * convenience wrapper around both: a caller that could store without verifying
- * is exactly the hole the merge strip closes.
+ * this function stores, it does not judge.
  *
  * Touches nothing else about the house — no `versionMeta` bump, no `updatedAt`.
  * A bundle is not a roster CHANGE anybody has to be told about; it is the means
- * of telling. Bumping here would make every learned bundle look like a role
- * change to every other device (same reasoning as the device proof, 1221).
+ * of telling (same reasoning as the device proof, 1221).
  *
  * Returns `true` when something was written.
  */
@@ -194,18 +131,5 @@ export function rememberMemberBundle(
   memberId: string,
   offer: SpaceMemberBundle,
 ): boolean {
-  if (!spaceId || !memberId || !offer) return false;
-  const spaces = readRawSpaces();
-  const idx = spaces.findIndex(s => s?.id === spaceId);
-  if (idx < 0) return false;
-  const members: SpaceMember[] = spaces[idx].members ?? [];
-  const mIdx = members.findIndex(m => m?.deviceId === memberId);
-  if (mIdx < 0) return false;
-  if (members[mIdx].signalBundle?.bundle?.accountSig === offer.bundle?.accountSig) return false;
-  const nextMembers = members.slice();
-  nextMembers[mIdx] = { ...nextMembers[mIdx], signalBundle: offer };
-  const next = spaces.slice();
-  next[idx] = { ...next[idx], members: nextMembers };
-  return writeLocal(SPACES_KEY, JSON.stringify(next));
+  return houseRolesAct<boolean>("rememberMemberBundle", { spaceId: T(spaceId), memberId: T(memberId), offer: T(offer) });
 }
-

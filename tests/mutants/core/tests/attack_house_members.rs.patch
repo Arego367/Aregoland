@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/member_records.rs
++++ b/core/src/cards/house/member_records.rs
+@@ -990,7 +990,7 @@
+             }
+         }
+     }
+-    out.truncate(MAX_DEVICE_BUNDLES);
++    let _ = MAX_DEVICE_BUNDLES; // mutant 4010e: the other devices are not capped
+     Ok(out)
+ }
+ 

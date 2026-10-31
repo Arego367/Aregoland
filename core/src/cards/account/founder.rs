@@ -216,7 +216,7 @@ fn device_ids(space: Option<&Jv>) -> Result<Vec<Jv>, CoreError> {
 }
 
 /// TS `isFounderSender(space, senderId)`.
-fn is_sender(space: Option<&Jv>, sender: Option<&Jv>) -> Result<bool, CoreError> {
+pub(crate) fn is_sender(space: Option<&Jv>, sender: Option<&Jv>) -> Result<bool, CoreError> {
     let founder = opt_member(space, "founderId");
     if !truthy(founder) || !truthy(sender) {
         return Ok(false);

@@ -79,7 +79,14 @@
 
 import { loadContacts, updateContactAlId } from "@/app/auth/contacts";
 import { acceptSharedAlId } from "@/app/lib/profile-share-guard";
+import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
 import type { SpaceMember } from "@/app/lib/spaces-domain";
+
+// 4010e: the rule runs on the core (`core/src/cards/house/member_records.rs`,
+// card 6 6.141 part 3e) — first hand only, a gap filled, never a known one
+// replaced. It asks the contact list, the rule itself ({@link acceptSharedAlId}
+// with `fresher: false` — one formulation, Entscheidung 1) and each write; the
+// profile event stays here.
 
 /** So viel von einem Roster-Eintrag, wie hier gebraucht wird. */
 export type RosterAlIdEntry = Pick<SpaceMember, "deviceId"> & { alId?: unknown };
@@ -91,6 +98,10 @@ export type RosterAlIdEntry = Pick<SpaceMember, "deviceId"> & { alId?: unknown }
  * angelegt, und über Nicht-Kontakte wird nichts gemerkt. Ein Haus ist kein
  * Verzeichnis.
  *
+ * 2943 (E LOW 13): only an entry that comes from the libsignal-authenticated
+ * sender ABOUT HIMSELF fills a gap (`opts.authenticatedSender`); calls without
+ * it (heartbeat roster, stored houses) fill nothing.
+ *
  * Gibt die Geräte-IDs zurück, bei denen wirklich etwas geschrieben wurde
  * (für Tests und Diagnose; die Aufrufstellen ignorieren den Wert).
  */
@@ -98,44 +109,12 @@ export function adoptRosterAlIdsIntoContacts(
   members: ReadonlyArray<RosterAlIdEntry | null | undefined> | null | undefined,
   opts: { authenticatedSender?: string } = {},
 ): string[] {
-  if (!members?.length) return [];
-  // 2943 (E LOW 13): SECOND-HAND IS NO LONGER ENOUGH. Even as a gap-filler, an
-  // unsigned roster entry let the founder of a shared house pin an AL-ID of
-  // his choice onto one of my contacts app-wide (Entscheidung 1 only kept him
-  // from REPLACING one). There is no attested per-member AL-ID in the roster
-  // (6.88: "Anzeige, kein Recht"), so only an entry that comes from the
-  // libsignal-authenticated sender ABOUT HIMSELF fills a gap — first hand, the
-  // same standard as the 1:1 profile path (4.98). Calls without
-  // `authenticatedSender` (heartbeat roster, stored houses) fill nothing; the
-  // contact's own profile share (1187f) brings the id instead.
-  const sender = opts.authenticatedSender;
-  if (!sender) return [];
-  members = members.filter((m) => m?.deviceId === sender);
-  if (!members.length) return [];
-  // Die Kontakte EINMAL lesen. `loadContacts()` parst den Speicher und heilt
-  // Altnamen; pro Mitglied neu zu lesen wäre bei einem großen Haus der teure
-  // Durchlauf, den dieses Modul gerade vermeiden soll.
-  const known = new Map<string, string>();
-  for (const c of loadContacts()) known.set(c.deviceId, c.alId?.trim() || "");
-  if (!known.size) return [];
-
-  const changed: string[] = [];
-  for (const m of members) {
-    const deviceId = m?.deviceId;
-    if (!deviceId) continue;
-    const current = known.get(deviceId);
-    if (current === undefined) continue; // kein Kontakt — nichts zu tun
-    // Form-Prüfung und Lücken-Regel in einem: siehe Entscheidung 1 oben.
-    const take = acceptSharedAlId({ incoming: m?.alId, known: current, fresher: false });
-    if (!take || !updateContactAlId(deviceId, take)) continue;
-    // Innerhalb DIESES Durchlaufs mitführen: steht derselbe Mensch in zwei
-    // Häusern mit verschiedenen Kennungen, gewinnt der erste Treffer — die
-    // zweite trifft dann auf „schon bekannt" und prallt an derselben Regel ab
-    // wie jede spätere.
-    known.set(deviceId, take);
-    changed.push(deviceId);
-  }
-
+  const changed = houseRoles<string[]>("adoptRosterAlIdsIntoContacts", { members: T(members), opts: T(opts) }, {
+    // The contacts are read once; `loadContacts()` heals stored names on its way.
+    contacts: () => JSON.stringify(loadContacts()),
+    accept: (incoming: unknown, known: string) => acceptSharedAlId({ incoming, known, fresher: false }),
+    update: (deviceId: string, alId: string) => updateContactAlId(deviceId, alId),
+  });
   // `updateContactAlId` meldet die Änderung schon an die Kontakt-Listen
   // (`aregoland-contacts-changed`). Ein offenes Kontakt-Detail hängt aber am
   // Profil-Ereignis (es liest den Kontakt beim Öffnen einmal) — dieselbe Zeile

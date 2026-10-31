@@ -624,7 +624,7 @@ fn without_device(removed: Option<&Jv>, device: Option<&Jv>) -> R<Vec<Jv>> {
 }
 
 /// `addRemovedMember(removed, deviceId, removedAt)`.
-fn add_removed(ask: &mut Ask, now: f64, removed: Option<&Jv>, device: Option<Jv>, at: Option<Jv>) -> R<Vec<Jv>> {
+pub(crate) fn add_removed(ask: &mut Ask, now: f64, removed: Option<&Jv>, device: Option<Jv>, at: Option<Jv>) -> R<Vec<Jv>> {
     let mut list = without_device(removed, device.as_ref())?;
     let mut t = Jv::obj();
     put(&mut t, "deviceId", device);

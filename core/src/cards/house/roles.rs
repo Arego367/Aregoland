@@ -140,7 +140,7 @@ pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
 
 /// The ops that keep records run their last round as an action, which writes.
 pub fn act(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
-    if !super::room_rights::WRITERS.contains(&op) {
+    if !super::room_rights::WRITERS.contains(&op) && !super::member_records::WRITERS.contains(&op) && !super::member_records::PLAIN_WRITERS.contains(&op) {
         return Err(super::unknown("roles", op));
     }
     entry(cx, op, m, true)
@@ -156,7 +156,13 @@ fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
     };
     let out = {
         let mut r = Run { ask: &mut ask, at, write, cx };
-        if super::room_rights::OPS.contains(&op) { super::room_rights::run(&mut r, op, m) } else { run(&mut r, op, m) }
+        if super::room_rights::OPS.contains(&op) {
+            super::room_rights::run(&mut r, op, m)
+        } else if super::member_records::OPS.contains(&op) {
+            super::member_records::run(&mut r, op, m)
+        } else {
+            run(&mut r, op, m)
+        }
     };
     match out {
         Ok(v) => ask.finish(Ok(js::answer(v))),
@@ -1475,7 +1481,7 @@ pub(super) fn signer(r: &mut Run, space: Option<&Jv>) -> S<Option<(Jv, Jv, Jv)>>
 }
 
 /// The certificate the record carries: the sibling persona's, or ensured.
-fn cert_of(r: &mut Run, sibling: Option<&Jv>, allow_touch: bool, me: &Jv) -> S<Option<Jv>> {
+pub(super) fn cert_of(r: &mut Run, sibling: Option<&Jv>, allow_touch: bool, me: &Jv) -> S<Option<Jv>> {
     let c = match sibling {
         Some(p) => p.get("accountKeyCert").cloned().unwrap_or(Jv::Null),
         None => r.step("cert", vec![arg_text(Some(&Jv::Bool(allow_touch))), arg_text(Some(me))])?,
@@ -1483,12 +1489,12 @@ fn cert_of(r: &mut Run, sibling: Option<&Jv>, allow_touch: bool, me: &Jv) -> S<O
     Ok(c.truthy().then_some(c))
 }
 
-fn sign(r: &mut Run, canonical: &[u16], me: &Jv) -> S<Option<Jv>> {
+pub(super) fn sign(r: &mut Run, canonical: &[u16], me: &Jv) -> S<Option<Jv>> {
     let s = r.step("sign", vec![arg_text(Some(&Jv::Str(canonical.to_vec()))), arg_text(Some(me))])?;
     Ok(s.truthy().then_some(s))
 }
 
-fn sibling_of(r: &mut Run, space: Option<&Jv>, founder: &Jv) -> S<Option<Jv>> {
+pub(super) fn sibling_of(r: &mut Run, space: Option<&Jv>, founder: &Jv) -> S<Option<Jv>> {
     let p = r.step_text("sibling", vec![arg_text(space), arg_text(Some(founder))])?;
     Ok(p.truthy().then_some(p))
 }
@@ -1501,7 +1507,7 @@ fn stamp(v: Option<Jv>, at: f64) -> Jv {
 }
 
 /// The record's keys: `v: 1`, the base, the signer's key material, the signature, the extras.
-fn record(base: Jv, key_prefix: &str, identity: Jv, account: Jv, cert: Jv, sig: Jv, extra: Option<(&str, Jv)>) -> Jv {
+pub(super) fn record(base: Jv, key_prefix: &str, identity: Jv, account: Jv, cert: Jv, sig: Jv, extra: Option<(&str, Jv)>) -> Jv {
     let mut o = Jv::obj();
     o.set("v", Jv::Num(1.0));
     if let Jv::Obj(b) = base {

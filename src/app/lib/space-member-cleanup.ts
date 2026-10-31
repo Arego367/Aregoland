@@ -28,13 +28,11 @@
  * ein Klick räumte es leer.
  */
 
-import {
-  addRemovedMember,
-  type RemovedSpaceMember,
-  type SpaceMember,
-  type SpaceRole,
-} from '@/app/lib/spaces-domain';
-import { daysSinceLastSeen } from '@/app/lib/space-member-seen';
+import type { RemovedSpaceMember, SpaceMember } from '@/app/lib/spaces-domain';
+import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
+
+// 4010e: both reckonings run on the core (`core/src/cards/house/member_records.rs`,
+// card 6 6.141 part 3e) — the guards run in each of them.
 
 /** Was mit einer Person passieren soll. `keep` = nichts (Vorgabe). */
 export type CleanupAction = 'keep' | 'guest' | 'remove';
@@ -63,31 +61,10 @@ interface GuardArgs {
 }
 
 /**
- * Die Menge der Geräte-IDs, die ein Aufräumen NIE anfassen darf.
- *
- * Neben `founderId` zählt auch jedes Mitglied, das die `founder`-Rolle trägt:
- * `founderId` ist ein einzelnes Feld, das ein eingehender Sync setzt — die
- * Rolle am Roster ist der zweite, unabhängige Anker (gleiche Haltung wie der
- * Tombstone-Guard in `mergeSpaceRoster`).
- */
-function guardedIds(members: readonly SpaceMember[], args: GuardArgs): Set<string> {
-  const guarded = new Set<string>();
-  if (args.founderId) guarded.add(args.founderId);
-  if (args.selfDeviceId) guarded.add(args.selfDeviceId);
-  // 1617: Hier stand zusätzlich die Erbfolge (`Space.heirOrder`). Sie ist
-  // ersatzlos ausgebaut — geschützt sind seitdem der Gründer (Feld UND Rolle)
-  // und das eigene Gerät.
-  for (const m of members) {
-    if (m?.role === 'founder' || (Array.isArray(m?.roles) && m.roles.includes('founder'))) {
-      guarded.add(m.deviceId);
-    }
-  }
-  return guarded;
-}
-
-/**
  * Teilt die Mitglieder in „so lange nicht mehr hier" und „kein Lebenszeichen
- * bekannt" — beides ohne die geschützten Personen.
+ * bekannt" — beides ohne die geschützten Personen (der Gründer, Feld UND
+ * Rolle, und das eigene Gerät; 1617: die Erbfolge ist ausgebaut). Längste
+ * Stille zuerst.
  *
  * `thresholdDays` ist ein ANSICHTS-Filter: er entscheidet nur, wer im Blatt
  * auftaucht, nie was passiert.
@@ -97,22 +74,7 @@ export function collectCleanupCandidates(args: {
   thresholdDays: number;
   nowMs?: number;
 } & GuardArgs): CleanupCandidates {
-  const nowMs = args.nowMs ?? Date.now();
-  const guarded = guardedIds(args.members, args);
-  const inactive: SpaceMember[] = [];
-  const unknown: SpaceMember[] = [];
-  let protectedCount = 0;
-  for (const m of args.members) {
-    if (!m?.deviceId) continue;
-    const days = daysSinceLastSeen(m, nowMs);
-    const wouldList = days === null || days >= args.thresholdDays;
-    if (!wouldList) continue;
-    if (guarded.has(m.deviceId)) { protectedCount++; continue; }
-    if (days === null) unknown.push(m); else inactive.push(m);
-  }
-  // Längste Stille zuerst — das ist die Reihenfolge, in der ein Gründer schaut.
-  inactive.sort((a, b) => (daysSinceLastSeen(b, nowMs) ?? 0) - (daysSinceLastSeen(a, nowMs) ?? 0));
-  return { inactive, unknown, protectedCount };
+  return houseRoles('collectCleanupCandidates', { args: T(args) });
 }
 
 export interface CleanupResult {
@@ -129,17 +91,12 @@ export interface CleanupResult {
  * und kein Senden.
  *
  * - **Gast:** die Rollen-Liste wird auf GENAU `['guest']` gesetzt, nicht nur
- *   die abgeleitete Primär-Rolle. `roles` ist die Wahrheit (`memberRoleList`,
- *   `normalizeMemberRoles` leitet `role` daraus ab) — wer nur `role` setzt,
- *   dessen Herabstufung dreht das nächste Laden zurück, und der signierte
- *   Rollen-Nachweis trüge die alten Rollen. Zweit-Rollen fallen dabei bewusst
- *   weg: „auf Gast runterstufen" heißt Gast, nicht „Gast und weiterhin Lehrer".
+ *   die abgeleitete Primär-Rolle — `roles` ist die Wahrheit, und der signierte
+ *   Rollen-Nachweis trüge sonst die alten Rollen.
  * - **Entfernen:** aus dem Roster raus PLUS Entfernungs-Tombstone
- *   (`addRemovedMember`) — ohne ihn wäre die Entfernung im Sync nur als
- *   Abwesenheit codiert und der Union-Merge brächte die Person zurück.
+ *   (`addRemovedMember`) — ohne ihn brächte der Union-Merge die Person zurück.
  * - `updatedAt` wird bei jeder Herabstufung frisch gesetzt: das ist der
- *   LWW-Anker des Roster-Merges, ohne ihn verliert die Änderung gegen jeden
- *   Peer-Stand mit jüngerem Eintrag.
+ *   LWW-Anker des Roster-Merges.
  *
  * Die Schutz-Guards laufen hier ERNEUT (nicht nur in der Auswahl): eine
  * Entscheidungs-Liste kommt aus der Oberfläche und kann veraltet sein.
@@ -150,26 +107,5 @@ export function applyMemberCleanup(args: {
   decisions: Readonly<Record<string, CleanupAction>>;
   nowMs?: number;
 } & GuardArgs): CleanupResult {
-  const nowMs = args.nowMs ?? Date.now();
-  const stamp = new Date(nowMs).toISOString();
-  const guarded = guardedIds(args.members, args);
-  const guestIds: string[] = [];
-  const removedIds: string[] = [];
-
-  const members: SpaceMember[] = [];
-  for (const m of args.members) {
-    const action = m?.deviceId && !guarded.has(m.deviceId) ? args.decisions[m.deviceId] : undefined;
-    if (action === 'remove') { removedIds.push(m.deviceId); continue; }
-    if (action === 'guest') {
-      guestIds.push(m.deviceId);
-      members.push({ ...m, role: 'guest' as SpaceRole, roles: ['guest'], updatedAt: stamp });
-      continue;
-    }
-    members.push(m);
-  }
-
-  let removedMembers: RemovedSpaceMember[] = [...(args.removedMembers ?? [])];
-  for (const id of removedIds) removedMembers = addRemovedMember(removedMembers, id, stamp);
-
-  return { members, removedMembers, guestIds, removedIds };
+  return houseRoles('applyMemberCleanup', { args: T(args) });
 }

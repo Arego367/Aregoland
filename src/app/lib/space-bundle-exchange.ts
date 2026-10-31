@@ -48,6 +48,12 @@
  */
 
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
+import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
+
+// 4010e: the shapes, the own offer and frame and the frame's acceptance run on
+// the core (`core/src/cards/house/member_records.rs`, card 6 6.141 part 3e).
+// The one gate that verifies and stores a bundle stays here
+// ({@link learnPeerBundleOffer}: the signal store, loaded lazily).
 
 /**
  * THE ONE SHAPE A BUNDLE TRAVELS IN, wherever it travels (1291, step F).
@@ -67,11 +73,7 @@ export interface PeerBundleOffer {
 
 /** True when an arbitrary value is shaped like an offer (says nothing about genuineness). */
 export function isPeerBundleOffer(value: unknown): value is PeerBundleOffer {
-  const o = value as PeerBundleOffer | null;
-  return !!o
-    && typeof o === "object"
-    && !!o.publicKeyJwk && typeof o.publicKeyJwk === "object"
-    && !!o.bundle && typeof o.bundle === "object";
+  return houseRoles("isPeerBundleOffer", { value: T(value) });
 }
 
 /**
@@ -87,13 +89,10 @@ export function ownBundleOffer(
   identity: { deviceId: string; publicKeyJwk: JsonWebKey } | null | undefined,
   bundle: LocalSignalBundle | null | undefined,
 ): PeerBundleOffer | null {
-  if (!identity?.deviceId || !identity.publicKeyJwk) return null;
-  if (!bundle || bundle.v !== 1) return null;
   // A bundle that does not belong to this device would be rejected by every
-  // receiver anyway (the device id is derived from the key) — catching it here
-  // keeps a stale mirror from looking like a network problem.
-  if (bundle.deviceId !== identity.deviceId) return null;
-  return { publicKeyJwk: identity.publicKeyJwk, bundle };
+  // receiver anyway (the device id is derived from the key) — the core
+  // catches it, so a stale mirror does not look like a network problem.
+  return houseRoles("ownBundleOffer", { identity: T(identity), bundle: T(bundle) });
 }
 
 /** What {@link learnPeerBundleOffer} found. */
@@ -181,14 +180,7 @@ export interface SpaceBundleFrame {
 
 /** True when a meta-line frame is a bundle announcement. */
 export function isSpaceBundleFrame(data: unknown): data is SpaceBundleFrame {
-  const f = data as SpaceBundleFrame | null;
-  return !!f
-    && typeof f === "object"
-    && f.type === SPACE_BUNDLE_FRAME
-    && typeof f.spaceId === "string" && !!f.spaceId
-    && typeof f.responderId === "string" && !!f.responderId
-    && !!f.publicKeyJwk && typeof f.publicKeyJwk === "object"
-    && !!f.bundle && typeof f.bundle === "object";
+  return houseRoles("isSpaceBundleFrame", { data: T(data) });
 }
 
 /**
@@ -206,16 +198,7 @@ export function buildSpaceBundleFrame(
   bundle: LocalSignalBundle | null,
   reply = false,
 ): SpaceBundleFrame | null {
-  if (!spaceId) return null;
-  const offer = ownBundleOffer(identity, bundle);
-  if (!offer || !identity) return null;
-  return {
-    type: SPACE_BUNDLE_FRAME,
-    spaceId,
-    responderId: identity.deviceId,
-    ...offer,
-    ...(reply ? { reply: true } : {}),
-  };
+  return houseRoles("buildSpaceBundleFrame", { spaceId: T(spaceId), identity: T(identity), bundle: T(bundle), reply: T(reply) });
 }
 
 /** What the caller has to do after an incoming announcement. */
@@ -232,8 +215,6 @@ export interface SpaceBundleAccepted {
   wantsReply: boolean;
 }
 
-const NOTHING: SpaceBundleAccepted = { peerId: null, learned: false, wantsReply: false };
-
 /**
  * Verifies an incoming announcement and stores it. Everything that decides
  * belongs to the frame itself, never to the line it came in on.
@@ -247,30 +228,9 @@ export async function acceptSpaceBundleFrame(
   expectedSpaceId: string,
   myDeviceId: string,
 ): Promise<SpaceBundleAccepted> {
-  if (!isSpaceBundleFrame(data)) return NOTHING;
-  if (!expectedSpaceId || data.spaceId !== expectedSpaceId) return NOTHING;
-  // Our own frame echoed back: nothing to learn, and answering it would make
-  // this device talk to itself.
-  if (!myDeviceId || data.responderId === myDeviceId) return NOTHING;
-  // 2945: only a device of THIS house, by our own roster. The server keeps the
-  // meta room to members, but that is its fence, not ours (**S17**): without
-  // this line every announcer on the line — a guest the server still lets in,
-  // a stale socket — would get our bundle back and a session into this device.
-  // A joiner we do not list yet is not lost: its bundle also rides in the
-  // founder's roster (`computeBestMemberBundles`), and it announces again on
-  // its next opening. Loaded lazily — `spaces-domain` imports this module.
-  try {
-    const domain = await import("@/app/lib/spaces-domain");
-    const house = domain.loadSpaces().find((s) => s.id === expectedSpaceId);
-    if (!house || !domain.isSpaceMemberDevice(house.members, data.responderId)) return NOTHING;
-  } catch {
-    return NOTHING;
-  }
-  // The expected id is the name the SERVER checked against the proven session
-  // (1273), never something out of the bundle — the gate below does the rest.
-  const res = await learnPeerBundleOffer(data.responderId, {
-    publicKeyJwk: data.publicKeyJwk, bundle: data.bundle,
-  });
-  if (!res.ok) return NOTHING;
-  return { peerId: data.responderId, learned: res.learned, wantsReply: data.reply !== true };
+  // 2945: only a device of THIS house, by our own roster (**S17**) — the core
+  // reads it; the expected id is the name the SERVER checked against the
+  // proven session (1273), never something out of the bundle.
+  return houseRolesAsync("acceptSpaceBundleFrame", { data: T(data), expectedSpaceId: T(expectedSpaceId), myDeviceId: T(myDeviceId) },
+    { learn: (id: string, offer: unknown) => learnPeerBundleOffer(id, offer) });
 }
