@@ -14,7 +14,8 @@
 //! device keeps about what its guardian set (`guardianLock`, 3900a), a
 //! guardian's setting taken over on it (`guardianApply`, 3900f) and the door
 //! it passes before (`guardianAdmission`, 3900g), its sending and re-delivery
-//! (`guardianDelivery`, 3900l).
+//! (`guardianDelivery`, 3900l), the guardian's hold-and-pull outbox
+//! (`guardianOutbox`, 3900q).
 //!
 //! **Two modules (card 0.134.5).** The identity is read at boot and by the
 //! first screen, so `identity` is in the START module; the pairing guards and
@@ -70,6 +71,8 @@ pub mod guardian_admission;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod guardian_delivery;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod guardian_outbox;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod roster;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod rosters;
@@ -91,6 +94,9 @@ pub struct Account {
     /// The own-device sync's run memory (3996b).
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     pub sync: sync::Sync,
+    /// The guardian outbox's run memory (3900q): pull resends, timed rounds, refusals sent.
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    pub guardian_outbox: guardian_outbox::Outbox,
 }
 
 /// The read model: the pairing screens' state. The identity has none — its
@@ -132,6 +138,8 @@ pub enum AccountAction {
     GuardianAdmission(guardian_admission::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     GuardianDelivery(guardian_delivery::Action),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    GuardianOutbox(guardian_outbox::Action),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Action),
 }
@@ -172,6 +180,8 @@ pub enum AccountQuery {
     GuardianAdmission(guardian_admission::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     GuardianDelivery(guardian_delivery::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    GuardianOutbox(guardian_outbox::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -220,6 +230,8 @@ impl<'de> Deserialize<'de> for AccountAction {
             "guardianAdmission" => guardian_admission::Action::from_value(inner).map(AccountAction::GuardianAdmission),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "guardianDelivery" => guardian_delivery::Action::from_value(inner).map(AccountAction::GuardianDelivery),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "guardianOutbox" => guardian_outbox::Action::from_value(inner).map(AccountAction::GuardianOutbox),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Action::from_value(inner).map(AccountAction::Pairing),
             other => Err(format!("account action: unknown part `{other}`")),
@@ -266,6 +278,8 @@ impl<'de> Deserialize<'de> for AccountQuery {
             "guardianAdmission" => guardian_admission::Query::from_value(inner).map(AccountQuery::GuardianAdmission),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "guardianDelivery" => guardian_delivery::Query::from_value(inner).map(AccountQuery::GuardianDelivery),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "guardianOutbox" => guardian_outbox::Query::from_value(inner).map(AccountQuery::GuardianOutbox),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Query::from_value(inner).map(AccountQuery::Pairing),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -327,6 +341,8 @@ impl ViewModel for Account {
             AccountQuery::GuardianAdmission(q) => guardian_admission::query(q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::GuardianDelivery(q) => guardian_delivery::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::GuardianOutbox(q) => guardian_outbox::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountQuery::Pairing(q) => self.pairing.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -366,6 +382,8 @@ impl ViewModel for Account {
             AccountAction::GuardianAdmission(a) => guardian_admission::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::GuardianDelivery(a) => guardian_delivery::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountAction::GuardianOutbox(a) => guardian_outbox::act(&mut self.guardian_outbox, cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountAction::Pairing(a) => (self.pairing.act(cx, a)?, true),
         };

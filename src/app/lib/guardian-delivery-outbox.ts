@@ -39,7 +39,8 @@ import {
   type SigningKey,
 } from "@/app/auth/crypto";
 import { loadIdentity, getSigningKey, isVerwalterConfirmedByServer, type UserIdentity } from "@/app/auth/identity";
-import { readLocalList, placeLocalList, localKey, type LocalPlacement } from "@/app/lib/local-store";
+import { readLocal, localKey, type LocalPlacement } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { deliveryKind, logGuardianAnswerOut } from "@/app/lib/guardian-bridge-diag";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
@@ -52,6 +53,29 @@ import {
   guardianSettingFskField,
 } from "@/app/lib/guardian-grant-signing";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
+
+// 3900q: the held packages, the waiting questions, the pull resend and the
+// timed rounds, the receipt's and the refusal's strings and every check of
+// them are the core's (card 2, part `guardianOutbox`, start module). Here stay
+// the relay and the own line, the stale check over the approval strings,
+// re-signing and re-sealing, the flush's order around them, and the words.
+function outboxAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianOutbox: question });
+}
+function outboxAct<T>(action: Record<string, unknown>): T {
+  const done = actCard<{ answer: T; notices: number }>(CoreCard.Account, { guardianOutbox: action });
+  if (done.notices && typeof window !== "undefined") {
+    try { window.dispatchEvent(new Event(GUARDIAN_DELIVERIES_CHANGED_EVENT)); } catch { /* noop */ }
+  }
+  return done.answer;
+}
+/** Where a write landed: the core says stored or not, the shelf here says if it holds the text. */
+function placement(r: { stored?: boolean; text?: string | null } | null): LocalPlacement {
+  if (!r) return "nowhere";
+  if (r.stored) return "stored";
+  return r.text != null && readLocal(GUARDIAN_DELIVERY_KEY) === r.text ? "shelved" : "nowhere";
+}
+const kindOf = (text: string | null | undefined): string => (text ? deliveryKind(JSON.parse(text) as Record<string, unknown>) : "?");
 import { isMyGuardianDevice, isClaimedGuardianDevice } from "@/app/lib/share-consent";
 
 /**
@@ -82,9 +106,7 @@ export const GUARDIAN_DELIVERY_KEY = localKey("aregoland_pending_guardian_delive
   stays: "transport",
   why: "Outbox Verwalter an Kind: jede Zustellung wartet, bis das Kind signiert quittiert.",
 });
-const KEY = GUARDIAN_DELIVERY_KEY;
 /** Signatur-Domäne der Empfangs-Quittung (muss Sender- und Empfängerseite teilen). */
-const ACK_ACTION = "guardian_delivery_ack";
 
 /**
  * Eine vom Verwalter gehaltene, noch nicht quittierte Zustellung an ein Kind.
@@ -126,10 +148,7 @@ function isTrying(item: GuardianDeliveryItem): boolean {
 }
 
 export function loadGuardianDeliveries(): GuardianDeliveryItem[] {
-  return readLocalList<GuardianDeliveryItem>(KEY).filter(
-    (i): i is GuardianDeliveryItem =>
-      !!i && typeof i.childId === "string" && typeof i.key === "string" && !!i.message,
-  );
+  return JSON.parse(outboxAsk<string>({ q: "items" })) as GuardianDeliveryItem[];
 }
 
 /**
@@ -140,13 +159,6 @@ export function loadGuardianDeliveries(): GuardianDeliveryItem[] {
  * findet der Backoff-Treiber sie diese Sitzung über weiter, und
  * `hasGuardianDeliveries()` meldet nicht fälschlich „nichts offen".
  */
-function save(list: GuardianDeliveryItem[]): LocalPlacement {
-  const platz = placeLocalList(KEY, list);
-  if (typeof window !== "undefined") {
-    try { window.dispatchEvent(new Event(GUARDIAN_DELIVERIES_CHANGED_EVENT)); } catch { /* noop */ }
-  }
-  return platz;
-}
 
 /**
  * 2170: For how many of this child's OTHER devices the same thing is held right
@@ -163,9 +175,7 @@ function save(list: GuardianDeliveryItem[]): LocalPlacement {
  * A count, never an identifier (**R2**): whose devices they are is not in it.
  */
 function heldDeviceCount(key: string): number {
-  const devices = new Set<string>();
-  for (const item of loadGuardianDeliveries()) if (item.key === key) devices.add(item.childId);
-  return devices.size;
+  return outboxAsk<number>({ q: "count", key });
 }
 
 /** 1707: Feuert, wenn sich die gehaltenen Zustellungen geändert haben. */
@@ -193,20 +203,8 @@ export function waitingGuardianDeliveries(
   keyPrefix: string,
   now: number = Date.now(),
 ): { devices: Set<string>; nextChangeInMs: number | null } {
-  const ids = new Set(childDeviceIds);
-  const devices = new Set<string>();
-  let nextChangeInMs: number | null = null;
-  for (const item of loadGuardianDeliveries()) {
-    if (!ids.has(item.childId) || !item.key.startsWith(keyPrefix) || !isTrying(item)) continue;
-    const age = now - (Number.isFinite(item.createdAt) ? item.createdAt : 0);
-    if (age >= GUARDIAN_DELIVERY_WAIT_GRACE_MS) {
-      devices.add(item.childId);
-    } else {
-      const rest = GUARDIAN_DELIVERY_WAIT_GRACE_MS - age;
-      nextChangeInMs = nextChangeInMs === null ? rest : Math.min(nextChangeInMs, rest);
-    }
-  }
-  return { devices, nextChangeInMs };
+  const w = outboxAsk<{ devices: string[]; nextChangeInMs: number | null }>({ q: "waiting", devices: [...childDeviceIds].map(String), prefix: String(keyPrefix), keysOnly: false, now });
+  return { devices: new Set(w.devices), nextChangeInMs: w.nextChangeInMs };
 }
 
 /**
@@ -225,14 +223,7 @@ export function waitingDeliveryKeys(
   keyPrefix: string,
   now: number = Date.now(),
 ): Set<string> {
-  const ids = new Set(childDeviceIds);
-  const keys = new Set<string>();
-  for (const item of loadGuardianDeliveries()) {
-    if (!ids.has(item.childId) || !item.key.startsWith(keyPrefix) || !isTrying(item)) continue;
-    const age = now - (Number.isFinite(item.createdAt) ? item.createdAt : 0);
-    if (age >= GUARDIAN_DELIVERY_WAIT_GRACE_MS) keys.add(item.key);
-  }
-  return keys;
+  return new Set(outboxAsk<string[]>({ q: "waiting", devices: [...childDeviceIds].map(String), prefix: String(keyPrefix), keysOnly: true, now }));
 }
 
 /**
@@ -243,12 +234,7 @@ export function waitingDeliveryKeys(
  * the screen (**P18**); the reason stays in the probe line.
  */
 export function refusedDeliveryKeys(childDeviceIds: readonly string[], keyPrefix = ""): Set<string> {
-  const ids = new Set(childDeviceIds);
-  const keys = new Set<string>();
-  for (const item of loadGuardianDeliveries()) {
-    if (ids.has(item.childId) && item.key.startsWith(keyPrefix) && !isTrying(item)) keys.add(item.key);
-  }
-  return keys;
+  return new Set(outboxAsk<string[]>({ q: "refused", devices: [...childDeviceIds].map(String), prefix: String(keyPrefix) }));
 }
 
 /**
@@ -263,17 +249,12 @@ export function refusedDeliveryKeys(childDeviceIds: readonly string[], keyPrefix
  * „nicht mehr gehalten" und flöge sofort weg.
  */
 export function heldDeliveryKeys(childDeviceIds: readonly string[], keyPrefix = ""): Set<string> {
-  const ids = new Set(childDeviceIds);
-  const keys = new Set<string>();
-  for (const item of loadGuardianDeliveries()) {
-    if (ids.has(item.childId) && item.key.startsWith(keyPrefix)) keys.add(item.key);
-  }
-  return keys;
+  return new Set(outboxAsk<string[]>({ q: "held", devices: [...childDeviceIds].map(String), prefix: String(keyPrefix) }));
 }
 
 /** Is anything still being tried? The backoff driver's question — a refused package is not (3356b). */
 export function hasGuardianDeliveries(): boolean {
-  return loadGuardianDeliveries().some(isTrying);
+  return outboxAsk<boolean>({ q: "has" });
 }
 
 /**
@@ -286,30 +267,19 @@ export function enqueueGuardianDelivery( // test seam (2943l)
   message: Record<string, unknown>,
 ): boolean {
   if (!childId || !key) return false;
-  const list = loadGuardianDeliveries().filter(
-    (i) => !(i.childId === childId && i.key === key),
-  );
-  list.push({ childId, key, message, createdAt: Date.now() });
-  const platz = save(list);
-  childAnswered(childId);
-  // 1885k's lesson, on this side of the bridge: `false` from the key store is
-  // not „lies nowhere". Did the catch-up shelf take it, the yes IS waiting and
-  // the backoff driver finds it — the probe has to say that and not the
-  // opposite (**P14**). The RETURN value stays the narrow question it always
-  // was (`stored`), because the guardian's screen hangs on it.
+  const r = outboxAct<{ stored: boolean; text: string | null; count: number } | null>({ op: "enqueue", child: String(childId), key: String(key), message: JSON.stringify(message) });
+  const platz = placement(r);
   logGuardianAnswerOut(
     deliveryKind(message),
     platz === "stored" ? "queued" : platz === "shelved" ? "queued_on_shelf" : "refused_not_stored",
-    heldDeviceCount(key),
+    r?.count ?? 0,
   );
   return platz === "stored";
 }
 
 /** Entfernt eine gehaltene Zustellung (auf Quittung des Kindes). */
 export function removeGuardianDelivery(childId: string, key: string): void {
-  const list = loadGuardianDeliveries();
-  const next = list.filter((i) => !(i.childId === childId && i.key === key));
-  if (next.length !== list.length) save(next);
+  outboxAct({ op: "remove", child: String(childId), key: String(key) });
 }
 
 /**
@@ -321,11 +291,8 @@ export function removeGuardianDelivery(childId: string, key: string): void {
  * läuft synchron (kein await) → atomar gegen paralleles Einreihen.
  */
 function removeGuardianDeliveryIfUnchanged(childId: string, key: string, createdAt: number): void {
-  const list = loadGuardianDeliveries();
-  const next = list.filter(
-    (i) => !(i.childId === childId && i.key === key && i.createdAt === createdAt),
-  );
-  if (next.length !== list.length) save(next);
+  if (typeof createdAt !== "number") return;
+  outboxAct({ op: "remove", child: String(childId), key: String(key), createdAt });
 }
 
 /**
@@ -342,19 +309,9 @@ function removeGuardianDeliveryIfUnchanged(childId: string, key: string, created
  * bleibt liegen (sie wartet weiter auf die Quittung).
  */
 export function dropSupersededGuardianDelivery(childId: string, key: string, atIso: string): boolean {
-  const at = Date.parse(atIso);
-  if (!childId || !key || !Number.isFinite(at)) return false;
-  const list = loadGuardianDeliveries();
-  const raeumte: string[] = [];
-  const next = list.filter((i) => {
-    if (i.childId !== childId || i.key !== key) return true;
-    const held = Date.parse(typeof i.message.timestamp === "string" ? i.message.timestamp : "");
-    if (Number.isFinite(held) && held <= at) { raeumte.push(deliveryKind(i.message)); return false; }
-    return true;
-  });
-  if (next.length === list.length) return false;
-  for (const kind of raeumte) logGuardianAnswerOut(kind, "superseded");
-  return save(next) === "stored";
+  const r = outboxAct<{ dropped: boolean; gone?: string[] }>({ op: "supersede", child: String(childId ?? ""), key: String(key ?? ""), at: String(atIso ?? "") });
+  for (const m of r.gone ?? []) logGuardianAnswerOut(kindOf(m), "superseded");
+  return r.dropped;
 }
 
 /**
@@ -364,17 +321,8 @@ export function dropSupersededGuardianDelivery(childId: string, key: string, atI
  */
 export function clearGuardianDeliveriesForChild(childId: string): void {
   if (!childId) return;
-  const list = loadGuardianDeliveries();
-  const next = list.filter((i) => i.childId !== childId);
-  if (next.length === list.length) return;
-  // The link was dissolved: everything still waiting for this child is given
-  // up, and never arrives. Without this line that is the quietest loss on the
-  // bridge — the yes simply stops existing (**P16**).
-  for (const item of list) {
-    if (item.childId !== childId) continue;
-    logGuardianAnswerOut(deliveryKind(item.message), "given_up");
-  }
-  save(next);
+  const r = outboxAct<{ gone: string[] }>({ op: "clear", child: String(childId) });
+  for (const m of r.gone) logGuardianAnswerOut(kindOf(m), "given_up");
 }
 
 /** Stellt eine gehaltene Zustellung ans Kind (best-effort). */
@@ -476,8 +424,8 @@ export function sendGuardianDelivery(
   message: Record<string, unknown>,
 ): boolean {
   const held = enqueueGuardianDelivery(childId, key, message);
-  const item = loadGuardianDeliveries().find((i) => i.childId === childId && i.key === key);
-  deliverToChild(childId, item ? stampDelivery(item) : message);
+  const stamped = outboxAsk<{ message: string } | null>({ q: "stamped", child: String(childId), key: String(key) });
+  deliverToChild(childId, stamped ? JSON.parse(stamped.message) as Record<string, unknown> : message);
   return held;
 }
 
@@ -489,7 +437,8 @@ export function sendGuardianDelivery(
  * the child is compared with a clock of the guardian.
  */
 function stampDelivery(item: GuardianDeliveryItem): Record<string, unknown> {
-  return { ...item.message, delivery_at: String(item.createdAt) };
+  const stamped = outboxAsk<{ message: string } | null>({ q: "stamped", child: String(item.childId), key: String(item.key) });
+  return stamped ? JSON.parse(stamped.message) as Record<string, unknown> : { ...item.message, delivery_at: String(item.createdAt) };
 }
 
 /**
@@ -645,49 +594,26 @@ async function isDeliveryStale(item: GuardianDeliveryItem): Promise<boolean> {
  * over with every answer of that device (pull, ack), with every new package
  * for it, and with every start (memory only).
  */
-const TIMED_ROUNDS_WITHOUT_ANSWER = 6;
-const timedRoundsWithoutAnswer = new Map<string, number>();
-
-/**
- * 3536g — A PULL RESENDS THE SAME PACKAGE ON A GROWING GAP. The pull bypasses
- * the pause above on purpose: it means the child device is online right now.
- * But a child device whose inbox line logs in again every minute (a phone a
- * wake thaws for 45 s, then freezes) pulls every minute, and a package it never
- * answers went out every minute for hours (#100, #107: the same profile and
- * audit notes every 60 s). So the n-th pull resend of the SAME package (same
- * child device, key and `createdAt`) without an answer waits
- * {@link pullResendGapMs}: 1, 2, 4, 8 minutes, at most
- * {@link PULL_RESEND_MAX_GAP_MS}. A new package of that key starts at once (its
- * `createdAt` differs), an ack or refusal ends it, and a start of this app
- * forgets the count (memory only) — the timed driver is untouched.
- */
 export const PULL_RESEND_FIRST_GAP_MS = 60_000;
 export const PULL_RESEND_MAX_GAP_MS = 15 * 60_000;
-const pullResends = new Map<string, { n: number; at: number }>();
 
-/** 3536g: the gap after the n-th pull resend of one package (n ≥ 1). */
 export function pullResendGapMs(n: number): number {
-  return Math.min(PULL_RESEND_FIRST_GAP_MS * 2 ** Math.max(0, n - 1), PULL_RESEND_MAX_GAP_MS);
+  return outboxAsk<number>({ q: "gap", n });
 }
 
 /** 3536g: may a pull send this package again now? Counts it when yes. */
-function takePullResend(item: GuardianDeliveryItem, now: number): boolean {
-  const id = `${item.childId}|${item.key}|${item.createdAt}`;
-  const last = pullResends.get(id);
-  if (last && now - last.at < pullResendGapMs(last.n)) return false;
-  pullResends.set(id, { n: (last?.n ?? 0) + 1, at: now });
-  if (pullResends.size > 256) pullResends.delete(pullResends.keys().next().value!);
-  return true;
+function takePullResend(item: GuardianDeliveryItem): boolean {
+  return outboxAct<boolean>({ op: "takePull", child: String(item.childId), key: String(item.key), createdAt: item.createdAt ?? null });
 }
 
 /** 3536g: test seam — the pull count starts over (an app start does the same). */
 export function resetPullResendsForTests(): void {
-  pullResends.clear();
+  outboxAct({ op: "resetPull" });
 }
 
 /** 3435b: the child device spoke (pull, ack) or got a new package — timed resends may go again. */
 function childAnswered(childId: string): void {
-  timedRoundsWithoutAnswer.delete(childId);
+  outboxAct({ op: "answered", child: String(childId) });
 }
 
 export async function flushGuardianDeliveries(forChildId?: string): Promise<void> {
@@ -704,23 +630,16 @@ export async function flushGuardianDeliveries(forChildId?: string): Promise<void
   }
   // 3356b: a package the child refused for good is not tried again — it waits
   // for the guardian's „Erneut senden", not for the next pull.
-  const pending = loadGuardianDeliveries().filter(
-    (i) => (!forChildId || i.childId === forChildId) && isTrying(i)
-      && (!!forChildId || (timedRoundsWithoutAnswer.get(i.childId) ?? 0) < TIMED_ROUNDS_WITHOUT_ANSWER),
-  );
-  // 3435b: a timed round counts once per child device it went to.
-  if (!forChildId) {
-    for (const childId of new Set(pending.map((i) => i.childId))) {
-      const rounds = (timedRoundsWithoutAnswer.get(childId) ?? 0) + 1;
-      timedRoundsWithoutAnswer.set(childId, rounds);
-      if (rounds !== TIMED_ROUNDS_WITHOUT_ANSWER) continue;
-      for (const item of pending) if (item.childId === childId) logGuardianAnswerOut(deliveryKind(item.message), "timed_resend_paused");
-    }
+  // 3900q: the pending list and the timed rounds are the core's.
+  const plan = outboxAct<{ pending: string; paused: string[] }>({ op: "flushPlan", ...(forChildId ? { child: String(forChildId) } : {}) });
+  const pending = JSON.parse(plan.pending) as GuardianDeliveryItem[];
+  for (const childId of plan.paused) {
+    for (const item of pending) if (item.childId === childId) logGuardianAnswerOut(deliveryKind(item.message), "timed_resend_paused");
   }
   for (const item of pending) {
     // 3791: there is no in-app calendar subscription any more — a calendar yes
     // or revoke held from before asks for nothing and goes instead of out.
-    if (item.message.type === "child_calendar_sub_approved" || item.message.type === "child_calendar_sub_revoked") {
+    if (outboxAsk<boolean>({ q: "retired", kind: String(item.message.type ?? "") })) {
       logGuardianAnswerOut(deliveryKind(item.message), "retired_dropped");
       removeGuardianDeliveryIfUnchanged(item.childId, item.key, item.createdAt);
       continue;
@@ -729,8 +648,7 @@ export async function flushGuardianDeliveries(forChildId?: string): Promise<void
     // child cannot even answer it when it names no signer. Nothing rebuilds a
     // yes by itself, so the trying ends here — the row shows „Nicht zugestellt"
     // and „Erneut senden" signs it ({@link resendRefusedGuardianDelivery}).
-    if (item.message.type !== "child_settings_update"
-      && deliverySignedData(item.childId, item.message) !== null && !heldPackageIsSigned(item)) {
+    if (outboxAsk<boolean>({ q: "needsSignature", message: item.message })) {
       markRefused(item, "unsigned_held");
       continue;
     }
@@ -752,7 +670,7 @@ export async function flushGuardianDeliveries(forChildId?: string): Promise<void
       continue;
     }
     // 3536g: a pull sends the same package again only on its growing gap.
-    if (forChildId && !takePullResend(item, Date.now())) {
+    if (forChildId && !takePullResend(item)) {
       logGuardianAnswerOut(deliveryKind(item.message), "pull_resend_held");
       continue;
     }
@@ -784,7 +702,7 @@ export async function sendGuardianDeliveryAck(
     return;
   }
   const timestamp = new Date().toISOString();
-  const forPackage = typeof deliveryAt === "string" && DELIVERY_AT_RE.test(deliveryAt) ? deliveryAt : "";
+  const forPackage = outboxAsk<string>({ q: "deliveryAt", ...(deliveryAt === undefined ? {} : { value: deliveryAt }) });
   let signature: string;
   try {
     signature = await signData(signingKey, guardianDeliveryAckSignedData(identity.deviceId, key, timestamp, forPackage));
@@ -802,16 +720,13 @@ export async function sendGuardianDeliveryAck(
   });
 }
 
-const DELIVERY_AT_RE = /^\d{1,16}$/;
 
 /**
  * 2943 D11: what the child signs. Without a package stamp (an older guardian
  * sent the package) the string is the old one; with it, the stamp is bound in.
  */
 export function guardianDeliveryAckSignedData(childId: string, key: string, timestamp: string, deliveryAt: string): string {
-  return deliveryAt
-    ? childId + ACK_ACTION + key + timestamp + "|" + deliveryAt
-    : childId + ACK_ACTION + key + timestamp;
+  return outboxAsk<string>({ q: "ackData", child: String(childId), key: String(key), timestamp: String(timestamp), deliveryAt: String(deliveryAt) });
 }
 
 /**
@@ -831,82 +746,17 @@ export async function handleGuardianDeliveryAck(msg: {
   timestamp?: unknown;
   delivery_at?: unknown;
 }): Promise<void> {
-  const deliveryAt = typeof msg?.delivery_at === "string" && DELIVERY_AT_RE.test(msg.delivery_at) ? msg.delivery_at : "";
-  const childId = typeof msg?.child_id === "string" ? msg.child_id : null;
-  const key = typeof msg?.key === "string" ? msg.key : null;
-  const childJwk =
-    msg?.child_public_key_jwk && typeof msg.child_public_key_jwk === "object"
-      ? (msg.child_public_key_jwk as JsonWebKey)
-      : null;
-  const signature = typeof msg?.signature === "string" ? msg.signature : null;
-  const timestamp = typeof msg?.timestamp === "string" ? msg.timestamp : null;
-  if (!childId || !key) return;
-  // 2170: WHICH kind an acknowledgement belongs to is only known from the held
-  // delivery — the receipt itself carries the key, and the key never travels
-  // into the probe. So the kind is read where it stands, and where nothing
-  // stands there is nothing to name.
-  const held = loadGuardianDeliveries().find(
-    (i) => i.childId === childId && i.key === key,
-  );
-  const kind = held ? deliveryKind(held.message) : "?";
-  if (!childJwk || !signature || !timestamp) {
-    console.warn("[483h] guardian_delivery_ack ohne Signatur verworfen");
-    logGuardianAnswerOut(kind, "ack_unsigned");
-    return;
-  }
-  if (!held) {
-    // Nothing is held under this key any more: an acknowledgement that came
-    // twice, or one for something already cleared. Harmless, and the only line
-    // that distinguishes it from „the receipt never came".
-    logGuardianAnswerOut(kind, "ack_unknown");
-    return;
-  }
-  // 1949: THE one door for „does this key belong to this id" — the raw
-  // `derived !== childId` that stood here read a pure FORMAT difference (an
-  // `AC-` stock id carries the same 12 hash bytes in upper-case groups) as a
-  // foreign key and threw away the child's own receipt. For `spacejoin:`,
-  // `groupjoin:`, `groupcreate:` and the audit notes this ack is the ONLY
-  // routine clearing path — there it would have hung silently forever.
-  if (!(await isKeySelfCertifying(childId, childJwk))) {
-    console.warn("[483h] guardian_delivery_ack: fremder Schlüssel unter der Kind-Kennung — Quittung verworfen");
-    logGuardianAnswerOut(kind, "ack_foreign_key");
-    return;
-  }
-  const valid = await verifyAnyIdentitySignature(
-    childJwk,
-    signature,
-    guardianDeliveryAckSignedData(childId, key, timestamp, deliveryAt),
-  );
-  if (!valid) {
-    console.warn("[483h] guardian_delivery_ack mit ungültiger Signatur verworfen");
-    logGuardianAnswerOut(kind, "ack_bad_signature");
-    return;
-  }
-  // 2943 D11: a stamped ack names its package — it clears exactly that one,
-  // compared on the guardian's own clock. An ack for an older package of the
-  // same key is not an ack for this one.
-  if (deliveryAt) {
-    if (deliveryAt !== String(held.createdAt)) {
-      logGuardianAnswerOut(kind, "ack_other_package");
-      return;
-    }
-    logGuardianAnswerOut(kind, "acked", heldDeviceCount(key));
-    childAnswered(childId);
-    removeGuardianDelivery(childId, key);
-    return;
-  }
-  // Unstamped ack (child on an older version): the old comparison stays.
-  const ackTime = Date.parse(timestamp);
-  if (Number.isFinite(ackTime) && ackTime < held.createdAt) {
-    console.warn("[483h] guardian_delivery_ack: Zeitstempel vor aktueller Zustellung — Replay verworfen");
-    logGuardianAnswerOut(kind, "ack_replay");
-    return;
-  }
-  // The one proof that the yes ARRIVED — counted BEFORE the removal, so the
-  // number says how many devices were still waiting when this one answered.
-  logGuardianAnswerOut(kind, "acked", heldDeviceCount(key));
-  childAnswered(childId);
-  removeGuardianDelivery(childId, key);
+  // 3900q: every check (signature, the child's own key, this package, replay)
+  // and the removal are the core's.
+  const r = outboxAct<{ outcome: string; kind?: string | null; count?: number }>({ op: "ack", message: msg ?? null });
+  if (r.outcome === "ignored") return;
+  const kind = kindOf(r.kind);
+  if (r.outcome === "ack_unsigned") console.warn("[483h] guardian_delivery_ack ohne Signatur verworfen");
+  if (r.outcome === "ack_foreign_key") console.warn("[483h] guardian_delivery_ack: fremder Schlüssel unter der Kind-Kennung — Quittung verworfen");
+  if (r.outcome === "ack_bad_signature") console.warn("[483h] guardian_delivery_ack mit ungültiger Signatur verworfen");
+  if (r.outcome === "ack_replay") console.warn("[483h] guardian_delivery_ack: Zeitstempel vor aktueller Zustellung — Replay verworfen");
+  if (r.outcome === "acked") logGuardianAnswerOut(kind, "acked", r.count ?? 0);
+  else logGuardianAnswerOut(kind, r.outcome);
 }
 
 // ── 3356b: the child's refusal receipt ─────────────────────────────────────
@@ -924,7 +774,6 @@ export async function handleGuardianDeliveryAck(msg: {
 // form such an end takes (**P16**: never an end the mark reads as arrival).
 
 /** Signature domain of the refusal receipt — shared by both sides. */
-const REFUSAL_ACTION = "guardian_delivery_refused";
 
 /**
  * Why the child refused for good — a closed set, and it never reaches a screen
@@ -938,9 +787,6 @@ const REFUSAL_ACTION = "guardian_delivery_refused";
 export const GUARDIAN_REFUSAL_REASONS = ["unsigned", "not_my_guardian", "unreadable"] as const;
 export type GuardianRefusalReason = (typeof GUARDIAN_REFUSAL_REASONS)[number];
 
-function isRefusalReason(v: unknown): v is GuardianRefusalReason {
-  return typeof v === "string" && (GUARDIAN_REFUSAL_REASONS as readonly string[]).includes(v);
-}
 
 export function guardianDeliveryRefusalSignedData(
   childId: string,
@@ -949,12 +795,10 @@ export function guardianDeliveryRefusalSignedData(
   deliveryAt: string,
   reason: GuardianRefusalReason,
 ): string {
-  return childId + REFUSAL_ACTION + key + timestamp + "|" + deliveryAt + "|" + reason;
+  return outboxAsk<string>({ q: "refusalData", child: String(childId), key: String(key), timestamp: String(timestamp), deliveryAt: String(deliveryAt), reason: String(reason) });
 }
 
 /** One receipt per package and reason within this span — a burst of pulls brings the same package several times. */
-const REFUSAL_REPEAT_MS = 60_000;
-const refusalsSent = new Map<string, number>();
 
 /**
  * Child side: tell the guardian device that this package is refused for good.
@@ -982,23 +826,17 @@ export async function refuseGuardianDelivery(
 ): Promise<boolean> {
   const { key, reason } = args;
   const guardianId = typeof args.guardianId === "string" ? args.guardianId : "";
-  const deliveryAt = typeof args.deliveryAt === "string" && DELIVERY_AT_RE.test(args.deliveryAt) ? args.deliveryAt : "";
-  if (!identity?.deviceId || !guardianId || !key || !deliveryAt) return false;
-  if (reason !== "not_my_guardian") {
-    // 3384d: `unsigned`/`unreadable` name the guardian from the frame itself,
-    // which nothing authenticates — only a device of my guardians gets one,
-    // or a stranger's frame makes this device sign to any id it names.
-    if (!isMyGuardianDevice(guardianId) && !isClaimedGuardianDevice(guardianId)) return false;
-  } else {
-    if (!isVerwalterConfirmedByServer()) return false;
-    const jwk = args.proof?.jwk && typeof args.proof.jwk === "object" ? (args.proof.jwk as JsonWebKey) : null;
-    const sig = typeof args.proof?.signature === "string" ? args.proof.signature : "";
-    if (!jwk || !sig || !(await isKeySelfCertifying(guardianId, jwk))) return false;
-    if (!(await verifyAnyIdentitySignature(jwk, sig, args.proof!.signedData).catch(() => false))) return false;
-  }
-  const once = `${guardianId}|${key}|${deliveryAt}|${reason}`;
-  const last = refusalsSent.get(once);
-  if (last !== undefined && Date.now() - last < REFUSAL_REPEAT_MS) return false;
+  if (!identity?.deviceId || !guardianId || !key) return false;
+  // 3900q: who may be refused, the proof for „not my guardian" and the
+  // one-minute brake are the core's.
+  const proof = args.proof ? { jwk: args.proof.jwk ?? null, signature: args.proof.signature ?? null, signedData: String(args.proof.signedData) } : null;
+  const may = outboxAct<{ once: string; deliveryAt: string } | null>({
+    op: "mayRefuse", guardianId, key: String(key), ...(args.deliveryAt === undefined ? {} : { deliveryAt: args.deliveryAt }), reason: String(reason),
+    myGuardian: isMyGuardianDevice(guardianId), claimed: isClaimedGuardianDevice(guardianId), confirmed: isVerwalterConfirmedByServer(),
+    ...(proof ? { proof } : {}),
+  });
+  if (!may) return false;
+  const { once, deliveryAt } = may;
   let signingKey: SigningKey;
   try {
     signingKey = getSigningKey(identity);
@@ -1012,7 +850,7 @@ export async function refuseGuardianDelivery(
   } catch {
     return false;
   }
-  refusalsSent.set(once, Date.now());
+  outboxAct({ op: "refusalSent", once });
   relayToInbox(guardianId, {
     type: "guardian_delivery_refused",
     child_id: identity.deviceId,
@@ -1028,9 +866,7 @@ export async function refuseGuardianDelivery(
 
 /** Does the held package itself carry what an `unsigned` refusal says it lacks? */
 function heldPackageIsSigned(item: GuardianDeliveryItem): boolean {
-  const m = item.message;
-  const has = (k: string) => typeof m[k] === "string" && (m[k] as string).length > 0;
-  return has("signature") && has("timestamp") && (has("parent_id") || has("guardian_id"));
+  return outboxAsk<boolean>({ q: "packageSigned", message: item.message });
 }
 
 /**
@@ -1055,38 +891,15 @@ export async function handleGuardianDeliveryRefusal(msg: {
   timestamp?: unknown;
   delivery_at?: unknown;
 }): Promise<boolean> {
-  const childId = typeof msg?.child_id === "string" ? msg.child_id : null;
-  const key = typeof msg?.key === "string" ? msg.key : null;
-  const deliveryAt = typeof msg?.delivery_at === "string" && DELIVERY_AT_RE.test(msg.delivery_at) ? msg.delivery_at : "";
-  const childJwk =
-    msg?.child_public_key_jwk && typeof msg.child_public_key_jwk === "object"
-      ? (msg.child_public_key_jwk as JsonWebKey)
-      : null;
-  const signature = typeof msg?.signature === "string" ? msg.signature : null;
-  const timestamp = typeof msg?.timestamp === "string" ? msg.timestamp : null;
-  if (!childId || !key) return false;
-  const held = loadGuardianDeliveries().find((i) => i.childId === childId && i.key === key);
-  const kind = held ? deliveryKind(held.message) : "?";
-  if (!isRefusalReason(msg.reason) || !childJwk || !signature || !timestamp || !deliveryAt) {
-    logGuardianAnswerOut(kind, "refusal_malformed");
-    return false;
+  // 3900q: the checks, the contradiction rule and marking it refused are the core's.
+  const r = outboxAct<{ outcome: string; marked: boolean; kind?: string | null; count?: number }>({ op: "refusal", message: msg ?? null });
+  if (r.outcome === "ignored") return false;
+  if (r.outcome.startsWith("refused · ")) {
+    if (r.marked) logGuardianAnswerOut(kindOf(r.kind), r.outcome, heldDeviceCount(String(msg.key)));
+    return r.marked;
   }
-  const reason = msg.reason;
-  if (!held) { logGuardianAnswerOut(kind, "refusal_unknown"); return false; }
-  if (deliveryAt !== String(held.createdAt)) { logGuardianAnswerOut(kind, "refusal_other_package"); return false; }
-  if (!(await isKeySelfCertifying(childId, childJwk))) { logGuardianAnswerOut(kind, "refusal_foreign_key"); return false; }
-  const valid = await verifyAnyIdentitySignature(
-    childJwk,
-    signature,
-    guardianDeliveryRefusalSignedData(childId, key, timestamp, deliveryAt, reason),
-  ).catch(() => false);
-  if (!valid) { logGuardianAnswerOut(kind, "refusal_bad_signature"); return false; }
-  if ((reason === "unsigned" && heldPackageIsSigned(held))
-    || (reason === "unreadable" && !isResealedOnResend(held.key))) {
-    logGuardianAnswerOut(kind, `refusal_contradicted · ${reason}`);
-    return false;
-  }
-  return markRefused(held, `refused · ${reason}`);
+  logGuardianAnswerOut(kindOf(r.kind), r.outcome);
+  return false;
 }
 
 /**
@@ -1094,16 +907,8 @@ export async function handleGuardianDeliveryRefusal(msg: {
  * as the X at its row. Synchronous — atomic against a parallel enqueue.
  */
 function markRefused(held: GuardianDeliveryItem, probeWord: string): boolean {
-  const list = loadGuardianDeliveries();
-  let marked = false;
-  const next = list.map((i) => {
-    if (i.childId !== held.childId || i.key !== held.key || i.createdAt !== held.createdAt || i.refusedAt) return i;
-    marked = true;
-    return { ...i, refusedAt: Date.now() };
-  });
-  if (!marked) return false;
+  if (!outboxAct<boolean>({ op: "markRefused", child: String(held.childId), key: String(held.key), createdAt: held.createdAt })) return false;
   logGuardianAnswerOut(deliveryKind(held.message), probeWord, heldDeviceCount(held.key));
-  save(next);
   return true;
 }
 
@@ -1178,14 +983,10 @@ export async function resendRefusedGuardianDelivery(
   let n = 0;
   for (const item of refused) {
     const message = await resignedIfUnsigned(item);
-    const list = loadGuardianDeliveries();
-    const at = list.findIndex((i) => i.childId === item.childId && i.key === item.key && i.createdAt === item.createdAt);
-    if (at < 0) continue;
-    const fresh: GuardianDeliveryItem = { childId: item.childId, key: item.key, message, createdAt: Date.now() };
-    list[at] = fresh;
-    save(list);
-    logGuardianAnswerOut(deliveryKind(message), "resend_pressed", heldDeviceCount(key));
-    relayDelivery(fresh);
+    const fresh = outboxAct<{ stamped: string; count: number } | null>({ op: "replace", child: String(item.childId), key: String(item.key), createdAt: item.createdAt, message: JSON.stringify(message) });
+    if (!fresh) continue;
+    logGuardianAnswerOut(deliveryKind(message), "resend_pressed", fresh.count);
+    deliverToChild(item.childId, JSON.parse(fresh.stamped) as Record<string, unknown>);
     n++;
   }
   return n;
@@ -1197,7 +998,7 @@ export async function resendRefusedGuardianDelivery(
  * were — and only they can be refused as `unreadable`.
  */
 function isResealedOnResend(key: string): boolean {
-  return key.startsWith("setting:") || key.startsWith("childprofile:");
+  return outboxAsk<boolean>({ q: "resealed", key: String(key) });
 }
 
 /** An unsigned approval this device sent is signed now, under a fresh time; anything else stays as it is. */

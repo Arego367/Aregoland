@@ -87,7 +87,7 @@ const CARDS_MODULE_APP_PARTS: ReadonlySet<string> = new Set<string>(['reports'])
  * and the deletion notes every received record asks (3996b).
  * Card 2's other parts (and its read model) are in the cards module.
  */
-const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identity', 'childLink', 'roster', 'rosters', 'accountKey', 'lineage', 'cert', 'founder', 'secret', 'rotation', 'proofFp', 'truth', 'sync', 'guardianLock', 'guardianApply', 'guardianAdmission', 'guardianDelivery']);
+const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identity', 'childLink', 'roster', 'rosters', 'accountKey', 'lineage', 'cert', 'founder', 'secret', 'rotation', 'proofFp', 'truth', 'sync', 'guardianLock', 'guardianApply', 'guardianAdmission', 'guardianDelivery', 'guardianOutbox']);
 
 /**
  * Card 11's parts that live in the START module (3893a): the groups, read by

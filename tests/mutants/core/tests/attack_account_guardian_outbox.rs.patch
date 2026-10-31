@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/guardian_outbox.rs b/core/src/cards/account/guardian_outbox.rs
+--- a/core/src/cards/account/guardian_outbox.rs
++++ b/core/src/cards/account/guardian_outbox.rs
+@@ -569,7 +569,7 @@
+         return out(if e == "foreign_key" { "refusal_foreign_key".into() } else { "refusal_bad_signature".into() }, false);
+     }
+     let message = held.get("message").cloned().unwrap_or(Jv::Null);
+-    if (reason == "unsigned" && package_signed(&message)) || (reason == "unreadable" && !resealed(&key)) {
++    if false && ((reason == "unsigned" && package_signed(&message)) || (reason == "unreadable" && !resealed(&key))) { // mutant 3900q: a contradicted refusal still marks
+         return out(format!("refusal_contradicted · {reason}"), false);
+     }
+     let created = match held.get("createdAt") {
