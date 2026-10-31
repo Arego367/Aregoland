@@ -136,6 +136,7 @@ import { shownBirthdays, subscribeBirthdaySources, isContactBirthday } from "@/a
 import { loadDaysConfig, DAYS_CONFIG_CHANGED_EVENT, type DaysConfig } from "@/app/lib/days-config";
 import { loadTimeBlocks, persistTimeBlockList, TIME_BLOCKS_CHANGED_EVENT } from "@/app/lib/time-blocks-store";
 import { DatePickerSheet } from "./DateTimePickers";
+import { barDay, barMonth, barWeek } from "@/app/lib/calendar-bar-date";
 import { isShoppingListShown, setShoppingListShown } from "@/app/lib/shopping-list-place";
 import { reminderUnitKey, toCustomReminderMinutes, fromCustomReminderMinutes, type ReminderUnit } from "@/app/lib/reminder-units";
 import { TimeBlockEditor, effectiveBlockType, tbColor } from "./TimeBlockEditor";
@@ -2794,17 +2795,14 @@ export default function CalendarScreen({
   // „30.10.", Woche die Spanne der gezeigten Tage „30.10.–01.11.", Monat
   // „Okt. 26" — jede Sprache in ihrer eigenen kurzen Zahlenform. Passt die
   // Spanne nicht in die Zeile, steht der erste Tag allein (`useWeekSpanFits`).
-  const shortDay = new Intl.DateTimeFormat(i18n.language, { day: '2-digit', month: '2-digit' });
   const weekShown = view === "week"
     ? computeRollingDates(weekAnchor ?? new Date(), daysConfig.count, daysConfig.selectedDays)
     : [];
-  const weekFirst = shortDay.format(weekShown[0] ?? new Date());
-  const weekLast = shortDay.format(weekShown[weekShown.length - 1] ?? weekShown[0] ?? new Date());
-  const weekSpan = weekFirst === weekLast ? weekFirst : `${weekFirst}–${weekLast}`;
+  const { first: weekFirst, span: weekSpan } = barWeek(i18n.language, weekShown);
   const [barRef, weekSpanFits] = useWeekSpanFits(weekSpan);
   const dateLabel =
-    view === "month" ? selectedDate.toLocaleDateString(i18n.language, { month: 'short', year: '2-digit' })
-    : view === "day" ? shortDay.format(parseDate(dayViewDate))
+    view === "month" ? barMonth(i18n.language, selectedDate)
+    : view === "day" ? barDay(i18n.language, parseDate(dayViewDate))
     : weekSpanFits ? weekSpan : weekFirst;
 
   /** Ein im Datums-Auswähler gewählter Tag — für die gerade gezeigte Ansicht. */

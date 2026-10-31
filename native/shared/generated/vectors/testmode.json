@@ -26251,6 +26251,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.bar",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.room-tasks",
             "st": "reihe"
           },
@@ -26721,6 +26725,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.bar",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.room-tasks",
             "st": "reihe"
           },
@@ -27224,6 +27232,10 @@
           },
           {
             "id": "calendar.viewers",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.bar",
             "st": "reihe"
           },
           {
@@ -27694,6 +27706,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.bar",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.room-tasks",
             "st": "reihe"
           },
@@ -28150,6 +28166,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.bar",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.room-tasks",
             "st": "reihe"
           },
@@ -28305,6 +28325,7 @@
           "calendar.task-form-cards",
           "calendar.free-colour",
           "calendar.viewers",
+          "calendar.bar",
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
@@ -28392,6 +28413,7 @@
           "calendar.task-form-cards",
           "calendar.free-colour",
           "calendar.viewers",
+          "calendar.bar",
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
@@ -28487,6 +28509,7 @@
           "calendar.task-form-cards",
           "calendar.free-colour",
           "calendar.viewers",
+          "calendar.bar",
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
@@ -28585,6 +28608,7 @@
           "calendar.task-form-cards",
           "calendar.free-colour",
           "calendar.viewers",
+          "calendar.bar",
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
@@ -28694,6 +28718,7 @@
           "calendar.task-form-cards",
           "calendar.free-colour",
           "calendar.viewers",
+          "calendar.bar",
           "calendar.room-tasks",
           "calendar.series",
           "calendar.shopping-household",
@@ -31343,6 +31368,20 @@
         "targets",
         "mark",
         "answer"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.bar",
+      "needs": [],
+      "sections": [
+        "5.3",
+        "0.1.35",
+        "0.1.108"
+      ],
+      "steps": [
+        "tabs",
+        "date"
       ]
     },
     {

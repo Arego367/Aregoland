@@ -1,0 +1,11 @@
+--- a/src/app/components/Tabs.tsx
++++ b/src/app/components/Tabs.tsx
+@@ -107,7 +107,7 @@
+       {options.map((opt) => {
+         const active = opt.value === value;
+         const Icon = opt.icon;
+-        const nurSymbol = symbolsOnly && !!Icon;
++        const nurSymbol = false && symbolsOnly && !!Icon; // mutant 4111m: the tabs show their words
+         const inhalt = nurSymbol ? (
+           <Icon size={18} aria-hidden="true" />
+         ) : (

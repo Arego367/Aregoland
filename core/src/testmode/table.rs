@@ -163,6 +163,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.free-colour", "calendar", &[], &["5.4", "5.27"], &["ready", "names", "ink", "paint"], None),
     // 4115r: the viewers of a group entry — who gets it, the view-only mark, no answer asked.
     row("calendar.viewers", "calendar", &[], &["5.4", "5.6"], &["targets", "mark", "answer"], None),
+    // 4111: the Alltag bar — symbol tabs named for the speech output, the short dates.
+    row("calendar.bar", "calendar", &[], &["5.3", "0.1.35", "0.1.108"], &["tabs", "date"], None),
     // 3770: card 5's occurrence model in the cards module — series, the
     // „Diesen und alle zukünftigen" cut, day pieces and their cap; the whole
     // card (5.*) moved its first part with it.

@@ -165,6 +165,9 @@ import { isScriptRole, SCRIPT_CHILD_ROLE } from '@/app/lib/testmode/script-roles
 import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, pictureArrivalNote, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, receiptText, sendTestPicture, sendText, testFileName, testText, waitFor, waitForReceipt } from '@/app/lib/testmode/peer';
 import { createElement, type ReactElement } from 'react';
 import { flushSync } from 'react-dom';
+import Tabs from '@/app/components/Tabs';
+import { Calendar as CalendarGlyph, Columns3, Sun } from 'lucide-react';
+import { barDay, barMonth, barWeek } from '@/app/lib/calendar-bar-date';
 import { createRoot } from 'react-dom/client';
 import { Smile } from 'lucide-react';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
@@ -1293,6 +1296,59 @@ const groupViewers = scenarioOf({
       if (!shown || shown.viewOnly !== true) throw new Error(`a viewer invitation shows as ${JSON.stringify(shown)}`);
       const [plain] = invitationsToEvents([{ ...received, viewer: undefined }]);
       if (!plain || plain.viewOnly) throw new Error('an invitation is shown view-only');
+    });
+  },
+});
+
+/**
+ * 4111 (card 5.3, 0.1.35, 0.1.108): the Alltag bar in one row. Renders the
+ * view tabs as the bar draws them — narrow form, symbols only — off-screen in
+ * this device's bundle and reads them: three tabs, each with its symbol and no
+ * visible word, named „Monat", „Woche", „Tag" for the speech output, one
+ * selected. Then the bar's short dates in this device's engine: Tag „30.10.",
+ * Woche „30.10.–01.11." and the first day alone, Monat „Okt. 26" — no weekday.
+ * Pure: nothing of the person's is read or written.
+ */
+const alltagBar = scenarioOf({
+  id: 'calendar.bar',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    await ctx.step('tabs', async () => {
+      const names = [i18n.t('calendar.month'), i18n.t('calendar.viewWeek'), i18n.t('calendar.viewDay')];
+      if (names[1] !== 'Woche' || names[2] !== 'Tag') throw new Error(`die Reiter heißen „${names.join('", „')}"`);
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;left:-10000px;top:0;visibility:hidden';
+      document.body.appendChild(probe);
+      const root = createRoot(probe);
+      try {
+        flushSync(() => root.render(createElement(Tabs<string>, {
+          size: 'compact', symbolsOnly: true, ariaLabel: i18n.t('calendar.viewTabs'), value: 'day', onChange: () => {},
+          options: [
+            { value: 'month', label: names[0], icon: CalendarGlyph },
+            { value: 'week', label: names[1], icon: Columns3 },
+            { value: 'day', label: names[2], icon: Sun },
+          ],
+        })));
+        const tabs = [...probe.querySelectorAll('[role="tab"]')];
+        if (tabs.length !== 3) throw new Error(`${tabs.length} Reiter gezeichnet`);
+        tabs.forEach((tab, i) => {
+          if (tab.getAttribute('aria-label') !== names[i]) throw new Error(`Reiter ${i + 1} heißt „${tab.getAttribute('aria-label')}"`);
+          if (!tab.querySelector('svg')) throw new Error(`„${names[i]}" ohne Symbol`);
+          if ((tab.textContent ?? '').trim()) throw new Error(`„${names[i]}" zeigt Text „${tab.textContent?.trim()}"`);
+        });
+        if (tabs[2].getAttribute('aria-selected') !== 'true') throw new Error('„Tag" ist nicht gewählt');
+      } finally { root.unmount(); probe.remove(); }
+    });
+    await ctx.step('date', async () => {
+      const a = new Date(2026, 9, 30);
+      const b = new Date(2026, 10, 1);
+      const want = (got: string, soll: string, was: string) => { if (got !== soll) throw new Error(`${was}: „${got}" statt „${soll}"`); };
+      want(barDay('de', a), '30.10.', 'Tag');
+      want(barMonth('de', a), 'Okt. 26', 'Monat');
+      const week = barWeek('de', [a, new Date(2026, 9, 31), b]);
+      want(week.span, '30.10.–01.11.', 'Woche');
+      want(week.first, '30.10.', 'Woche, erster Tag');
+      want(barWeek('de', [a]).span, '30.10.', 'Woche mit einem Tag');
     });
   },
 });
@@ -5563,6 +5619,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   taskFormCards,
   freeColour,
   groupViewers,
+  alltagBar,
   roomTasksCalendar,
   series,
   shoppingHousehold,
