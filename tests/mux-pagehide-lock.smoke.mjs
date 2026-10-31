@@ -20,6 +20,9 @@
 //   L5  pageshow with persisted=true resumes: the lock is asked again and held,
 //       a socket opens
 //   L6  a mux without a lock name: pagehide closes the socket, no lock calls
+//   L7  3536t: a pagehide whose page stayed (Android WebView around the
+//       lock-screen call screen) — the document visible again resumes the
+//       line
 //
 // Runs as:  npx tsx tests/mux-pagehide-lock.smoke.mjs
 
@@ -86,9 +89,11 @@ const pageTransition = (type, persisted) => { const e = new Event(type); e.persi
   ok(sockets[0].closed === true, "L2 … and the socket is closed");
 
   const before = { sockets: sockets.length, requests: lockLog.length };
+  doc.visibilityState = "hidden";
   doc.dispatchEvent(new Event("visibilitychange"));
   mux.joinRoom("r2", room);
   await tick(5);
+  doc.visibilityState = "visible";
   ok(sockets.length === before.sockets && lockLog.length === before.requests, `L3 hidden: no new socket, no new lock request (${sockets.length}/${lockLog.length})`);
 
   pageTransition("pageshow", false);
@@ -113,6 +118,24 @@ const pageTransition = (type, persisted) => { const e = new Event(type); e.persi
   pageTransition("pagehide", false);
   await tick(5);
   ok(s.closed === true && lockLog.length === startReq, "L6 no lock name: pagehide closes the socket, no lock calls");
+  mux.destroy();
+}
+
+// ── 3536t: pagehide, but the page stays and comes to the front ────────────
+{
+  const mux = new SignalingMux({ lineLock: "aregoland-signaling-line" });
+  mux.joinRoom("r4", room);
+  await tick(5);
+  const s = sockets.at(-1);
+  pageTransition("pagehide", false);
+  await tick(5);
+  ok(s.closed === true && !held.has("aregoland-signaling-line"), "L7 pagehide shut the line");
+  const before = sockets.length;
+  doc.visibilityState = "visible";
+  doc.dispatchEvent(new Event("visibilitychange"));
+  await tick(5);
+  ok(sockets.length === before + 1 && !sockets.at(-1).closed && held.has("aregoland-signaling-line"),
+    `L7 the visible document resumes the line (${before} → ${sockets.length})`);
   mux.destroy();
 }
 

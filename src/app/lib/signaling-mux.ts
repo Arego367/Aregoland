@@ -87,6 +87,12 @@ const FULL_RETRY_DELAYS_MS = [10_000, 20_000, 40_000, 60_000, 90_000] as const;
  */
 const TRANSIENT_REJECTIONS: ReadonlySet<string> = new Set(['full']);
 
+/**
+ * 3536t: a join whose proof is still being signed after this long counts as
+ * stuck — the next occasion (unlock, app in front, network back) sends it again.
+ */
+const SIGNING_STUCK_MS = 30_000;
+
 /** 3536e: the shell's unlock (`ACTION_USER_PRESENT`, bridged in `native/bridge.ts`). */
 const USER_UNLOCKED_EVENT = 'aregolandnative:user-unlocked';
 
@@ -175,6 +181,13 @@ export class SignalingMux {
    * Eintrag, eine neue Leitung fängt leer an.
    */
   private readonly pendingJoins = new Map<string, { attempts: number; timer?: ReturnType<typeof setTimeout> }>();
+  /**
+   * 3536t: joins whose proof is being signed (`sendJoin` before the frame goes
+   * out). Without it an occasion could not tell a join on its way from a room
+   * nothing was ever sent for. The value is the start time; each call has its
+   * own entry object, so a late signature never clears a newer one.
+   */
+  private readonly signingJoins = new Map<string, { at: number }>();
 
   /**
    * Nachfassen nach einem VORÜBERGEHENDEN Nein (1902): wie oft ein Raum auf
@@ -255,21 +268,18 @@ export class SignalingMux {
   // Stabile Handler-Referenzen, damit `destroy()` sie wieder abmelden kann.
   private readonly onVisible = () => {
     if (document.visibilityState !== 'visible') return;
-    this.wake();
-    this.retryUnproven('App vorn');
+    this.onOccasion('App vorn');
   };
   /** 3536e: the phone was unlocked — its key signs again (see {@link retryUnproven}). */
-  private readonly onUnlocked = () => this.retryUnproven('entsperrt');
+  private readonly onUnlocked = () => this.onOccasion('entsperrt');
   /** 3382bu: see {@link suspended}. */
   private readonly onPageHide = () => this.suspendForPageHide();
   /** 3382bu: a page the browser kept (back/forward cache) comes back — the line resumes. */
   private readonly onPageShow = (e: Event) => {
     if (!this.suspended || !(e as PageTransitionEvent).persisted) return;
-    this.suspended = false;
-    logDiag('connection', 'mux line nach pageshow wieder aufgenommen', `rooms=${this.rooms.size}`);
-    if (this.rooms.size > 0) this.ensureLine();
+    this.resumeAfterPageHide('nach pageshow');
   };
-  private readonly onOnline = () => { this.wake(); this.retryUnproven('Netz zurück'); };
+  private readonly onOnline = () => this.onOccasion('Netz zurück');
   /**
    * „Jetzt ausweisen" aus dem stehenden Hinweis (1247) — die Leitung neu aufbauen
    * (1378).
@@ -433,13 +443,71 @@ export class SignalingMux {
    */
   private retryUnproven(occasion: string): void {
     if (this.destroyed || this.ws?.readyState !== WebSocket.OPEN) return;
+    const now = Date.now();
     for (const roomId of this.rooms.keys()) {
-      if (this.rejections.get(roomId) !== 'proof_required') continue;
       if (this.joinedRooms.has(roomId) || this.pendingJoins.has(roomId)) continue;
-      this.reproved.delete(roomId);
-      logDiag('connection', 'mux join ohne Nachweis — neu anmelden', `room=${roomId} anlass=${occasion}`);
+      const signing = this.signingJoins.get(roomId);
+      if (signing && now - signing.at < SIGNING_STUCK_MS) continue;
+      const reason = this.rejections.get(roomId);
+      if (reason === 'proof_required') {
+        this.reproved.delete(roomId);
+        logDiag('connection', 'mux join ohne Nachweis — neu anmelden', `room=${roomId} anlass=${occasion}`);
+        this.sendJoin(roomId);
+        continue;
+      }
+      // 3536t: a room with no answer, no join on its way and no refusal is
+      // stuck on an open line (a signature that never came back, a join
+      // dropped while the line changed) — one join per occasion, like above.
+      // A spoken refusal stays as it is (1902); a room nobody here may speak
+      // in is not joined at all (3301 H5g).
+      if (reason !== undefined || !ownIdentityForRoom(roomId)) continue;
+      logDiag('connection', 'mux join hängt — neu anmelden', `room=${roomId} anlass=${occasion}${signing ? ' unterschrift hängt' : ''}`);
       this.sendJoin(roomId);
     }
+  }
+
+  /**
+   * 3536t: an occasion from outside — the app in front, the phone unlocked,
+   * the network back. A line suspended by a `pagehide` whose page stayed
+   * (Android WebView around the lock-screen call screen) comes back here: a
+   * visible document is a living page. Then the line is woken and the refused
+   * or stuck rooms join again.
+   *
+   * Diagnose #156 (29.10.): after unlock no `mux join ohne Nachweis` line and
+   * no line change at all, with four rooms refused — nothing said why. So
+   * each occasion that finds something not standing says what it found, in
+   * one line.
+   */
+  private onOccasion(occasion: string): void {
+    if (this.destroyed) return;
+    if (this.suspended && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+      this.resumeAfterPageHide(`anlass=${occasion}`);
+    }
+    this.noteOccasion(occasion);
+    this.wake();
+    this.retryUnproven(occasion);
+  }
+
+  /** 3536t: one line when an occasion finds the line or a room not standing. */
+  private noteOccasion(occasion: string): void {
+    if (this.rooms.size === 0) return;
+    const rs = this.ws?.readyState;
+    const line = this.suspended ? 'ausgesetzt'
+      : rs === WebSocket.OPEN ? 'offen'
+        : rs === WebSocket.CONNECTING ? 'verbindet'
+          : this.reconnectTimer !== undefined ? 'zu, Neuaufbau geplant' : 'zu';
+    const joined = [...this.rooms.keys()].filter((r) => this.joinedRooms.has(r)).length;
+    if (line === 'offen' && joined === this.rooms.size) return;
+    const reasons = new Map<string, number>();
+    for (const r of this.rooms.keys()) {
+      const reason = this.rejections.get(r);
+      if (reason && !this.joinedRooms.has(r)) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+    }
+    const refused = [...reasons].map(([k, n]) => `${k}=${n}`).join(',') || '0';
+    const lock = this.lineLock ? ` sperre=${this.lineState}${this.lineAsked ? ',angefragt' : ''}` : '';
+    const listening = isListening() ? '' : ' zuhören=wartet';
+    logDiag('connection', 'mux Anlass',
+      `anlass=${occasion} leitung=${line} räume=${this.rooms.size} drin=${joined} abgelehnt=${refused} unterwegs=${this.pendingJoins.size} unterschreibt=${this.signingJoins.size}${lock}${listening}`);
   }
 
   /** Alle registrierten Room-IDs. */
@@ -524,6 +592,8 @@ export class SignalingMux {
   private readonly bootWhenListening = () => this.ensureLine();
 
   private boot(): void {
+    // 3536t: a suspended line stays shut without a word — `suspendForPageHide`
+    // said so once, and each occasion's `mux Anlass` line says it again.
     if (this.destroyed || this.suspended || this.rooms.size === 0) return;
     // 1966: Die Leitung oeffnet erst, wenn alles registriert ist, was auf ihr
     // hoert (`listen-latch.ts`). Vorher bleibt sie im selben Zustand wie eine
@@ -672,7 +742,10 @@ export class SignalingMux {
     // 3301 (H5g): a room nobody of this device may speak in is not joined.
     const joinAs = ownIdentityForRoom(roomId);
     if (!joinAs) return;
+    const signing = { at: Date.now() };
+    this.signingJoins.set(roomId, signing);
     void getLineProof(ws, joinAs, 'join').then((proof) => {
+      if (this.signingJoins.get(roomId) === signing) this.signingJoins.delete(roomId);
       // Zwischen dem Anfordern und dem Senden liegt eine Unterschrift; die
       // Leitung kann in der Zeit gewechselt oder zugegangen sein. Dann NICHT
       // senden — `onopen` des Nachfolgers holt den Join ohnehin nach.
@@ -746,6 +819,7 @@ export class SignalingMux {
   private resetJoins(): void {
     for (const entry of this.pendingJoins.values()) clearTimeout(entry.timer);
     this.pendingJoins.clear();
+    this.signingJoins.clear();
     this.joinedRooms.clear();
     for (const entry of this.rejectedRetries.values()) clearTimeout(entry.timer);
     this.rejectedRetries.clear();
@@ -987,6 +1061,8 @@ export class SignalingMux {
   private suspendForPageHide(): void {
     if (this.destroyed || this.suspended) return;
     this.suspended = true;
+    // 3536t: said, so a report shows a line that a pagehide shut.
+    logDiag('connection', 'mux line beim Verlassen der Seite geschlossen', `rooms=${this.rooms.size}`);
     clearTimeout(this.lineIdleTimer);
     this.lineIdleTimer = undefined;
     this.closeLine();
@@ -999,6 +1075,13 @@ export class SignalingMux {
     this.lineAsked = false;
     this.lineState = 'none';
     release?.();
+  }
+
+  /** 3382bu/3536t: the page is still there — the suspended line comes back. */
+  private resumeAfterPageHide(how: string): void {
+    this.suspended = false;
+    logDiag('connection', 'mux line wieder aufgenommen', `${how} rooms=${this.rooms.size}`);
+    if (this.rooms.size > 0) this.ensureLine();
   }
 
   /** Die Sperre ist unser: bis zum Zerstören halten, und die Leitung öffnen. */

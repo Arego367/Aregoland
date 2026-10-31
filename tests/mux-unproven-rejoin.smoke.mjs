@@ -14,6 +14,11 @@
 //   U3  the app in front does the same, once per occasion — the second refusal
 //       on that round waits for the next occasion;
 //   U4  a room that joined is left alone by the next occasion.
+//   U5  3536t (diagnose #156): a room whose join hangs in its signature is
+//       not doubled by an occasion within 30 s, and joins again on an
+//       occasion after that;
+//   U6  … and an occasion that finds a room not standing says so in one
+//       `mux Anlass` line of the connection probe.
 //
 // Runs as:  npx tsx tests/mux-unproven-rejoin.smoke.mjs
 
@@ -58,6 +63,9 @@ const ROOM = [ME, PEER].sort().join(":");
 // A software identity without its private key: signing throws — what a locked keystore does.
 store.set("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Smoke", publicKeyJwk: { kty: "EC", crv: "P-256", x: "x", y: "y" } }));
 
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
+const diag = await import("../src/app/lib/diagnostics.ts");
+diag.setProbeEnabled("connection", true);
 const { openListening } = await import("../src/app/lib/listen-latch.ts");
 openListening();
 const { SignalingMux } = await import("../src/app/lib/signaling-mux.ts");
@@ -98,6 +106,38 @@ win.dispatchEvent(new Event("aregolandnative:user-unlocked"));
 await tick(30);
 ok(joins() === joined, `U4 a joined room is left alone (${joins()})`);
 mux.destroy();
+
+// ── U5/U6: a join stuck in its signature ──────────────────────────────────
+{
+  diag.clearProbe("connection");
+  const PEER2 = "c3c3c3c3c3c3c3c3c3c3c3c3";
+  const ROOM2 = [ME, PEER2].sort().join(":");
+  const mux2 = new SignalingMux({ lineLock: null });
+  mux2.joinRoom(ROOM2, { onSignal() {}, onLineDown() {} });
+  await tick(5);
+  const ws2 = sockets.at(-1);
+  ws2.send = function (d) { this.sent.push(d); }; // the server never issues the nonce: the signature waits
+  ws2.readyState = 1;
+  ws2.onopen?.();
+  await tick(5);
+  const joins2 = () => ws2.sent.map((d) => JSON.parse(d)).filter((m) => m.type === "join" && m.roomId === ROOM2).length;
+  const asks = () => ws2.sent.map((d) => JSON.parse(d)).filter((m) => m.type === "auth_challenge_request").length;
+  ok(joins2() === 0 && asks() === 1, `U5 the join waits for its signature (${joins2()} joins, ${asks()} nonce ask)`);
+  doc.dispatchEvent(new Event("visibilitychange"));
+  await tick(5);
+  ok(joins2() === 0, `U5 an occasion within 30 s does not double it (${joins2()})`);
+  const realNow = Date.now;
+  Date.now = () => realNow() + 31_000;
+  try {
+    doc.dispatchEvent(new Event("visibilitychange"));
+    await tick(5);
+  } finally { Date.now = realNow; }
+  const text = diag.getProbeText("connection", "smoke");
+  ok(/mux join hängt — neu anmelden.*anlass=App vorn unterschrift hängt/.test(text), "U5 after 30 s the occasion joins the stuck room again [core]");
+  ok(/mux Anlass\s+anlass=App vorn leitung=offen räume=1 drin=0 abgelehnt=0 unterwegs=0 unterschreibt=1/.test(text),
+    "U6 the occasion says what it found [core]");
+  mux2.destroy();
+}
 
 console.log(`\nmux-unproven-rejoin: ${passed} ok, ${failed} failed`);
 process.exit(failed ? 1 : 0);
