@@ -26279,6 +26279,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-invites",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.time-blocks",
             "st": "reihe"
           },
@@ -26753,6 +26757,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-invites",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.time-blocks",
             "st": "reihe"
           },
@@ -27260,6 +27268,10 @@
           },
           {
             "id": "calendar.wire-guard",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.task-invites",
             "st": "reihe"
           },
           {
@@ -27734,6 +27746,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-invites",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.time-blocks",
             "st": "reihe"
           },
@@ -28194,6 +28210,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-invites",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.time-blocks",
             "st": "reihe"
           },
@@ -28333,6 +28353,7 @@
           "calendar.task-nudge",
           "calendar.ics-core",
           "calendar.wire-guard",
+          "calendar.task-invites",
           "calendar.time-blocks",
           "calendar.own-devices",
           "house.page-text",
@@ -28421,6 +28442,7 @@
           "calendar.task-nudge",
           "calendar.ics-core",
           "calendar.wire-guard",
+          "calendar.task-invites",
           "calendar.time-blocks",
           "calendar.own-devices",
           "house.call",
@@ -28517,6 +28539,7 @@
           "calendar.task-nudge",
           "calendar.ics-core",
           "calendar.wire-guard",
+          "calendar.task-invites",
           "calendar.time-blocks",
           "calendar.own-devices",
           "house.family",
@@ -28616,6 +28639,7 @@
           "calendar.task-nudge",
           "calendar.ics-core",
           "calendar.wire-guard",
+          "calendar.task-invites",
           "calendar.time-blocks",
           "calendar.own-devices",
           "house.family",
@@ -28726,6 +28750,7 @@
           "calendar.task-nudge",
           "calendar.ics-core",
           "calendar.wire-guard",
+          "calendar.task-invites",
           "calendar.time-blocks",
           "calendar.own-devices",
           "house.family",
@@ -31495,6 +31520,21 @@
         "refuse",
         "forged",
         "span"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.task-invites",
+      "needs": [],
+      "sections": [
+        "5.41",
+        "5.82"
+      ],
+      "steps": [
+        "accept",
+        "forged",
+        "status",
+        "queue"
       ]
     },
     {

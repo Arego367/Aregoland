@@ -131,6 +131,7 @@ import {
 import { addAttachmentPending, isAttachmentSenderAdmitted, listAttachmentPendingRooms, loadAttachmentPending, removeAttachmentPending } from '@/app/lib/group-attachments';
 import { parseAttachmentStart, parseCalendarInvite, parseResyncOwnEvent } from '@/app/lib/day-wire-guard';
 import { askDay } from '@/app/lib/day-core';
+import { deliveryKindOfPendingTask, isTaskInviteConsistent, pendingItemKey, type PendingTaskItem } from '@/app/lib/task-invitations';
 import { anchoredWeek, applySyncedTimetablePlan, bringForDay, createTimetablePlan, createTimetablePlan as createPlan4123, loadTimetablePlans as loadPlans4123, setTimetableLesson as setLesson4123, setTimetableSubject, setTimetableView, subjectOf, timetableView, heutigerTag, heutigerTag as day4123, loadTimetablePlans, packedToday, setPacked, setTimetableLesson, type TimetablePlan } from '@/app/lib/group-timetable';
 import { eraseTimePlace, typeTimeDigits } from '@/app/lib/date-field-format';
 import { circleAct, circleAct as circleAct4123 } from '@/app/lib/core/circle-core';
@@ -1474,6 +1475,72 @@ const wireGuard = scenarioOf({
       const weekly = { ...invite, rrule: 'FREQ=WEEKLY', date: '2026-07-01' };
       if (!parseCalendarInvite({ ...weekly, endDate: '2026-08-31' })) throw new Error('a 62-day series span was refused');
       if (parseCalendarInvite({ ...weekly, endDate: '2026-09-01' }) !== null) throw new Error('a 63-day series span was taken');
+    });
+  },
+});
+
+/**
+ * 4099c (card 5 5.41, 5.82): what an invited task brings in runs in the core's
+ * cards module (part `taskinvites`) — an invite from the line's own device is
+ * taken with its sender as the owner, a sender the line does not prove and an
+ * envelope that names another task are refused, a member's status comes in
+ * only from its own line, and the send queue keys an approval by its day, rows
+ * a status and lifts an old counter once and as a count. Example packets only:
+ * the core is asked what it WOULD write — nothing is saved, nothing leaves the
+ * device.
+ */
+const taskInvites = scenarioOf({
+  id: 'calendar.task-invites',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    const P = 'testlauf-partner';
+    const Q = 'testlauf-fremd';
+    type Handled = { ret?: boolean; held?: unknown; call?: { q: string; args: Record<string, unknown> }; need?: Array<{ k: string; t: string }> };
+    /** The receivers' check as the adapter asks it, the line's proof given; the store's own questions answered. */
+    const handle = (type: string, msg: unknown, provens: Record<string, boolean>): Handled => {
+      const facts = { provens: { ...provens }, parses: {} as Record<string, number | null>, walls: {} as Record<string, number | null>, days: {} as Record<string, string | null> };
+      for (let i = 0; i < 20; i++) {
+        const a = askDay<Handled>('taskinvites', 'handle', { type, msg, line: P, me: 'testlauf-ich', facts });
+        if (!a.need) return a;
+        for (const n of a.need) {
+          if (n.k === 'proven') facts.provens[n.t] = false;
+          else if (n.k === 'day') { const d = new Date(n.t); facts.days[n.t] = Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10); }
+          else { const ms = Date.parse(n.t); (n.k === 'wall' ? facts.walls : facts.parses)[n.t] = Number.isNaN(ms) ? null : ms; }
+        }
+      }
+      throw new Error('the core kept asking');
+    };
+    const invite = (sender: string, envelope = 'testlauf-aufgabe', task = 'testlauf-aufgabe') => ({
+      _t: 'task_invite', taskId: envelope, senderDeviceId: sender, members: [],
+      task: { id: task, title: 'Probe', status: 'open', invitedBy: sender, invitedMembers: [{ deviceId: sender, name: 'P', status: 'open' }] },
+    });
+    await ctx.step('accept', async () => {
+      const a = handle('task_invite', invite(P), { [P]: true });
+      if (a.call?.q !== 'receivedInvite' || a.call.args.senderIsOwner !== true) throw new Error(`an invite from the line's own device reads as ${JSON.stringify(a)}`);
+    });
+    await ctx.step('forged', async () => {
+      const a = handle('task_invite', invite(Q), { [Q]: false });
+      if (a.ret !== false || a.call) throw new Error(`a sender the line does not prove was taken: ${JSON.stringify(a)}`);
+      const b = handle('task_invite', invite(P, 'testlauf-aufgabe', 'testlauf-andere'), { [P]: true });
+      if (b.ret !== false || b.call) throw new Error(`an envelope naming another task was taken: ${JSON.stringify(b)}`);
+      if (isTaskInviteConsistent(invite(P, 'testlauf-aufgabe', 'testlauf-andere'))) throw new Error('the consistency check let two ids through');
+    });
+    await ctx.step('status', async () => {
+      const msg = { _t: 'task_status_update', taskId: 'testlauf-aufgabe', deviceId: P, name: 'P', status: 'done', updatedAt: '2026-11-10T08:00:00.000Z' };
+      const a = handle('task_status_update', msg, { [P]: true });
+      if (a.call?.q !== 'remoteStatus' || (a.call.args.member as { deviceId?: string } | undefined)?.deviceId !== P) throw new Error(`a member's own status reads as ${JSON.stringify(a)}`);
+      const b = handle('task_status_update', { ...msg, deviceId: Q }, { [Q]: false });
+      if (b.ret !== false || b.call) throw new Error(`a status for another member was taken: ${JSON.stringify(b)}`);
+    });
+    await ctx.step('queue', async () => {
+      const report = { kind: 'task_approval_report', taskId: 'testlauf-aufgabe', msg: { date: '2026-11-10' } } as unknown as PendingTaskItem;
+      if (pendingItemKey(report) !== 'testlauf-aufgabe@2026-11-10') throw new Error(`an approval's key is ${JSON.stringify(pendingItemKey(report))}`);
+      if (deliveryKindOfPendingTask('task_status_update') !== 'task-status') throw new Error('a status has no row of its own');
+      const lifted = askDay<Array<{ item: { attempts?: unknown } }>>('taskinvites', 'legacy', {
+        text: JSON.stringify([{ kind: 'task_invite', taskId: 'a', attempts: 3 }, { kind: 'task_invite', taskId: 'b', attempts: '2' }, null]),
+      });
+      if (lifted.length !== 2 || lifted[0].item.attempts !== 3 || lifted[1].item.attempts !== undefined) throw new Error(`an old queue lifts as ${JSON.stringify(lifted)}`);
     });
   },
 });
@@ -5632,6 +5699,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   taskNudge,
   icsCore,
   wireGuard,
+  taskInvites,
   timeBlocks,
   calendarOwnDevices,
   callScenario('accept', 'audio'),

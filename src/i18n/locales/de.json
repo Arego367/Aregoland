@@ -9537,6 +9537,15 @@
             "span": "Eine Serie darf höchstens 62 Tage lang sein"
           }
         },
+        "task-invites": {
+          "title": "Eingeladene Aufgaben: was hereinkommt",
+          "steps": {
+            "accept": "Eine Einladung vom Gerät der Leitung kommt mit ihrem Urheber an",
+            "forged": "Ein fremder Absender oder eine falsche Aufgaben-Kennung wird abgelehnt",
+            "status": "Ein Mitglied meldet nur seinen eigenen Stand",
+            "queue": "Die Warteschlange ordnet Meldungen nach Tag und zählt alte Versuche einmal"
+          }
+        },
         "shopping-household": {
           "title": "Einkaufsliste im Haushalt",
           "steps": {
