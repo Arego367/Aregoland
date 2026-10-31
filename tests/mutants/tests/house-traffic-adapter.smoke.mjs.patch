@@ -1,0 +1,11 @@
+--- a/src/app/lib/spaces-api.ts
++++ b/src/app/lib/spaces-api.ts
+@@ -1419,7 +1419,7 @@
+     spaceId: houseText(spaceId), founderId: houseText(founderId), now: houseText(now), last: houseText(spaceId ? lastOpenAsk.get(spaceId) : undefined),
+   });
+   if (!yes) return false;
+-  lastOpenAsk.set(spaceId, now);
++  // mutant 4009c: the memory of the last ask is never kept
+   void ask(spaceId, founderId as string).catch(() => false);
+   return true;
+ }

@@ -52,7 +52,6 @@ function spaceReadHeaders(spaceId?: string): Record<string, string> {
   return token ? { 'x-session-token': token } : {};
 }
 
-const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
 /**
  * 4009a: the house's own server calls run on the core (`house-core.ts`
@@ -1298,68 +1297,12 @@ export interface SpaceSyncResult {
 }
 
 /**
- * 1221: Die weiteren Geräte des ANGESPROCHENEN Mitglieds — die Auffächerung, die
- * ein Haus auf alle eigenen Geräte bringt.
- *
- * Gelesen wird der lokale Haus-Bestand ROH (wie `space-wake.ts` und
- * `space-member-seen.ts` es tun), nicht über `spaces-domain` — dieses Modul hält
- * sich absichtlich aus dem großen Import-Ring heraus. Im Roster steht nur, was
- * die Empfangsprüfung durchlaufen hat (`space-member-devices.ts`); hier wird also
- * nichts geglaubt, was nicht vorher geprüft wurde.
- *
- * Das EIGENE Gerät fällt immer heraus — ein Sync an sich selbst wäre sinnlos.
- * Genau dadurch erreicht der Aufrufer die eigenen Geschwister, indem er die
- * eigene Mitglieds-ID adressiert wie jede andere.
+ * 1221: the fan-out — the same packet to the addressed member's further
+ * devices — is the core's since 4009c (`traffic.rs`: the house store read as
+ * it stands, a shelved house too; never the target, never me). Each further
+ * device gets its own envelope (E2E per recipient) and its post runs beside
+ * the call: the answer still describes the addressed device alone.
  */
-function siblingTargetsFor(spaceId: string, targetUserId: string, myDeviceId: string): string[] {
-  try {
-    const raw = JSON.parse(readLocal(SPACES_KEY) ?? '[]'); // 2912w: sees a shelved house too
-    if (!Array.isArray(raw)) return [];
-    const space = raw.find((s: any) => s?.id === spaceId);
-    const members: any[] = Array.isArray(space?.members) ? space.members : [];
-    const row = members.find((m: any) => m?.deviceId === targetUserId)
-      ?? members.find((m: any) => Array.isArray(m?.memberDevices?.devices) && m.memberDevices.devices.some((d: any) => d?.deviceId === targetUserId));
-    if (!row) return [];
-    const all: string[] = [row.deviceId, ...(Array.isArray(row.memberDevices?.devices) ? row.memberDevices.devices.map((d: any) => d?.deviceId) : [])];
-    const seen = new Set<string>([targetUserId, myDeviceId]);
-    const out: string[] = [];
-    for (const id of all) {
-      if (typeof id !== 'string' || !id || seen.has(id)) continue;
-      seen.add(id);
-      out.push(id);
-    }
-    return out;
-  } catch {
-    return [];
-  }
-}
-
-/**
- * 1221: Ein Paket an EIN weiteres Gerät desselben Mitglieds — derselbe Umschlag,
- * derselbe Endpunkt, eigener Ciphertext (E2E ist pro Empfänger). Best-effort:
- * der Rückgabewert von `sendSpaceSync` beschreibt weiter nur das adressierte
- * Gerät, damit kein Aufrufer seine Bedeutung neu deuten muss. Was hier nicht
- * ankommt, holt der nächste Sync nach (Versions-Probe beim Haus-Öffnen).
- */
-async function postSpaceSyncEnvelope<T extends { space_id: string }>(
-  myId: string,
-  targetUserId: string,
-  payload: T,
-  headers: Record<string, string>,
-  notice: boolean,
-  report = false,
-): Promise<void> {
-  try {
-    const enc = await encryptSpaceSync(myId, targetUserId, payload);
-    if (!enc) return;
-    await fetch(`${BASE}/space-sync`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ target_user_id: targetUserId, space_id: payload.space_id, enc, ...(notice ? { notice: true } : {}), ...(report ? { report: true } : {}) }),
-    });
-  } catch { /* offline — nächster Sync holt es nach */ }
-}
-
 // 418f: generisch über jede `space_id`-tragende Nutzlast — derselbe opake
 // Envelope-/Relay-Pfad trägt neben dem Voll-Sync auch den gewrappten
 // Ordner-Schlüssel (`CloudFolderKeyMessage`). Der Server sieht weiterhin nur
@@ -1405,90 +1348,36 @@ export async function sendSpaceSync<T extends { space_id: string }>(
     report?: boolean;
   },
 ): Promise<SpaceSyncResult> {
+  // 4009c: decided on the core (`core/src/cards/house/server/traffic.rs`):
+  // 1097 the dead house's bar (only the death notice itself passes,
+  // `allowDead`), 1221 the fan-out, 366c no send without a seal, 2961an/ax the
+  // marks, the soft block's answer. The web keeps the 1:1 seal — the payload
+  // never enters the core —, the house's identity and session token (240e,
+  // 3301 H1) and the network.
   try {
-    // 1097: DIE Sende-Sperre für ein totes Haus — an EINER Stelle, weil hier
-    // ALLES durchläuft, was ein Haus P2P verlässt: Voll-Sync, Rollen-/Rechte-
-    // Nachweise, Weck-Wunsch, Lebenszeichen, Wolke-Schlüssel/Index/Relay,
-    // Vollmachten, Cross-Owner-Zustellung. Ein Haus, das der Gründer geschlossen
-    // hat, sendet damit nichts mehr — kein Sync, keine Aufnahme, keine Wolke.
-    // `rejected` statt `network`, damit kein Aufrufer es für einen Netz-Fehler
-    // hält und in eine Wiederhol-Schleife geht.
-    if (!opts?.allowDead && isSpaceDead(payload.space_id)) {
-      return { ok: false, reason: 'rejected' };
-    }
-    // 240e (Audit 6.65 B4): Identität über den `x-session-token` ausweisen
-    // (beim signierten WS-Auth ausgestellt). Der frühere `x-aregoland-id`-Header
-    // war frei fälschbar und konnte weggelassen werden, um die Soft-Block-/Bann-
-    // Durchsetzung zu umgehen — der Server verlangt jetzt den Token (fail-closed).
-    const headers: Record<string, string> = { ...JSON_HEADERS };
-    const token = hausSessionToken(payload.space_id); // 3301 (H1): the Haus identity's bearer
-    if (token) headers['x-session-token'] = token;
-
-    // 366c: Hausstand E2E verschlüsseln (analog Buchungs-/Abwesenheits-Relay).
-    // Der Server bekommt nur den opaken `enc`-Envelope + `space_id` (Routing und
-    // Sperr-/Bann-/Soft-Block-Enforcement) zu sehen, nie den Klartext-Payload.
     const myId = hausIdentity(payload.space_id)?.deviceId ?? '';
-    // 1221: Dasselbe Paket an die weiteren Geräte dieses Mitglieds. Nebenher und
-    // ohne den Rückgabewert zu berühren — der beschreibt weiter GENAU das
-    // adressierte Gerät, damit kein Aufrufer seine Bedeutung ändert. Jedes Gerät
-    // bekommt seinen eigenen Umschlag (E2E pro Empfänger, wie gehabt).
-    if (myId && !opts?.noFanout) {
-      for (const sibling of siblingTargetsFor(payload.space_id, targetUserId, myId)) {
-        void postSpaceSyncEnvelope(myId, sibling, payload, headers, !!opts?.notice, !!opts?.report);
-      }
-      // Adressiert der Aufrufer die EIGENE Mitglieds-ID (so erreicht er seine
-      // Geschwister, ohne jede Schleife umzubauen), ist das Paket an sich selbst
-      // erledigt — der eigene Stand ist ja der Absender.
-      if (targetUserId === myId) return { ok: true };
-    }
-    const enc = myId ? await encryptSpaceSync(myId, targetUserId, payload) : null;
-    if (!enc) {
-      // Keine libsignal-Session zum Ziel aufbaubar (kein Pre-Key-Bundle) — Sync
-      // überspringen statt im Klartext zu senden (Grundsatz 366). Nachgeholt
-      // wird über die Meta-WS-Version-Probe beim nächsten Haus-Öffnen: der
-      // Empfänger fordert erneut an, der Responder versucht sendSpaceSync neu.
-      return { ok: false, reason: 'no_session' };
-    }
-    const body = JSON.stringify({ target_user_id: targetUserId, space_id: payload.space_id, enc, ...(opts?.notice ? { notice: true } : {}), ...(opts?.report ? { report: true } : {}) });
-    const res = await fetch(`${BASE}/space-sync`, {
-      method: 'POST',
-      headers,
-      body,
+    const rules = serverRules();
+    const result = await houseServer<SpaceSyncResult>('sendSpaceSync', {
+      ...serverArgs(undefined, hausSessionToken(payload.space_id)),
+      spaceId: houseText(payload.space_id),
+      targetUserId: houseText(targetUserId),
+      opts: houseText(opts),
+      myId: houseText(myId),
+    }, {
+      ...rules,
+      seal: async (to: string) => (myId ? await encryptSpaceSync(myId, to, payload) : null),
+      // A further device's post: best effort, never waited for.
+      post: (text: string) => { void (rules.fetch as (t: string) => Promise<unknown>)(text); return true; },
     });
-    if (res.ok) return { ok: true };
-    if (res.status === 403) {
-      try {
-        const data = await res.json();
-        if (data?.error === 'soft_blocked') {
-          return {
-            ok: false,
-            reason: 'rejected',
-            status: res.status,
-            softBlock: {
-              scope: String(data.scope ?? ''),
-              scope_target: String(data.scope_target ?? ''),
-              expires_at: String(data.expires_at ?? ''),
-              reason: String(data.reason ?? ''),
-            },
-          };
-        }
-      } catch { /* JSON-Parse fehlgeschlagen → generischer ok=false */ }
+    // 814: an active refusal stays loud (esbuild strips console.* in the
+    // production build; the network probe of diagnostics.ts records it there).
+    if (!result.ok && result.reason === 'rejected' && result.status && !result.softBlock) {
+      const shortSpace = payload.space_id.length > 12 ? `${payload.space_id.slice(0, 12)}…` : payload.space_id;
+      console.warn(`[space-sync] Server hat den Sync abgewiesen: HTTP ${result.status} (Ziel-Raum ${shortSpace})`);
     }
-    // Aktive Server-Ablehnung (413 zu groß / 401 Session / 403 Bann …) laut
-    // machen — die zentrale Stelle für ALLE Aufrufer, statt 11-fach kopierter
-    // Auswertung. Genau dieses Schweigen (jede Aufrufstelle `.catch(() => {})`,
-    // der Rückgabewert ungelesen) hat den stumm abgewiesenen Voll-Sync sechs
-    // Wochen versteckt (Befund 814). Im Produktions-Build strippt esbuild
-    // console.* — dort trägt die Netz-Sonde (Diagnose, diagnostics.ts), die
-    // jeden fetch samt Status und gesendeten Bytes ohnehin mitschreibt.
-    // Die space_id wird gekürzt (opake ID, shortId-Konvention aus diagnostics.ts
-    // — hier inline, um keinen Import-Zyklus zu ziehen).
-    const shortSpace = payload.space_id.length > 12 ? `${payload.space_id.slice(0, 12)}…` : payload.space_id;
-    console.warn(`[space-sync] Server hat den Sync abgewiesen: HTTP ${res.status} (Body ${body.length} B, Ziel-Raum ${shortSpace})`);
-    return { ok: false, reason: 'rejected', status: res.status };
+    return result;
   } catch {
-    // Netz-/Offline-Fehler: Normalfall unterwegs, bewusst KEIN console-Lärm —
-    // der Sync wird über die Meta-WS-Version-Probe nachgeholt.
+    // Netz-/Offline-Fehler: der Sync wird über die Meta-WS-Version-Probe nachgeholt.
     return { ok: false, reason: 'network' };
   }
 }
@@ -1510,17 +1399,14 @@ export async function sendSpaceSync<T extends { space_id: string }>(
  * founder online right now and answers the same either way).
  */
 export async function requestSpaceSyncFromFounder(spaceId: string, founderId: string): Promise<boolean> {
+  // 4009c: the request and its bars on the core (`traffic.rs`).
   try {
-    if (!spaceId || !founderId || isSpaceDead(spaceId)) return false;
-    const requesterId = hausIdentity(spaceId)?.deviceId ?? '';
-    const token = hausSessionToken(spaceId); // 3301 (H1)
-    if (!requesterId || !token || requesterId === founderId) return false;
-    const res = await fetch(`${BASE}/space-sync-request`, {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, 'x-session-token': token },
-      body: JSON.stringify({ founder_id: founderId, requester_id: requesterId, space_id: spaceId }),
-    });
-    return res.ok;
+    return await houseServer<boolean>('requestSpaceSyncFromFounder', {
+      ...serverArgs(undefined, hausSessionToken(spaceId)), // 3301 (H1)
+      spaceId: houseText(spaceId),
+      founderId: houseText(founderId),
+      requesterId: houseText(hausIdentity(spaceId)?.deviceId ?? ''),
+    }, serverRules());
   } catch {
     return false;
   }
@@ -1545,11 +1431,13 @@ export function askHouseStateOnOpen(
   now = Date.now(),
   ask: (spaceId: string, founderId: string) => Promise<boolean> = requestSpaceSyncFromFounder,
 ): boolean {
-  if (!spaceId || !founderId) return false;
-  const last = lastOpenAsk.get(spaceId);
-  if (last !== undefined && now - last < OPEN_ASK_EVERY_MS) return false;
+  // 4009c: the gate is the core's (`traffic.rs`); the memory of the last ask stays here.
+  const yes = houseServerSync<boolean>('askHouseStateOnOpen', {
+    spaceId: houseText(spaceId), founderId: houseText(founderId), now: houseText(now), last: houseText(spaceId ? lastOpenAsk.get(spaceId) : undefined),
+  });
+  if (!yes) return false;
   lastOpenAsk.set(spaceId, now);
-  void ask(spaceId, founderId).catch(() => false);
+  void ask(spaceId, founderId as string).catch(() => false);
   return true;
 }
 
@@ -1717,20 +1605,9 @@ export interface ChannelAclEntry {
   reader_ids: string[];
 }
 
-// Deterministischer Hash der Allowlist — bindet den Inhalt an die Gründer-
-// Signatur. Normalisierung MUSS bit-identisch zur Server-Seite sein
-// (`canonicalAclsHash` in signaling-server/server.js): pro Kanal aufsteigend
-// sortierte reader_ids, Kanäle nach channel_id sortiert.
-async function canonicalAclsHashHex(acls: ChannelAclEntry[]): Promise<string> {
-  const norm = acls
-    .map(e => ({ c: String(e.channel_id ?? ''), r: [...(e.reader_ids ?? [])].map(String).sort() }))
-    .filter(e => e.c)
-    .sort((a, b) => (a.c < b.c ? -1 : a.c > b.c ? 1 : 0));
-  const bytes = new TextEncoder().encode(JSON.stringify(norm));
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
+// 4009c: the list's hash (`canonicalAclsHash`, bit for bit the server's:
+// per channel its reader_ids sorted, the channels by channel_id), the signed
+// string and the request are the core's (`traffic.rs`, `api::acls_hash`).
 /** Lese-Allowlist je beschränktem Kanal veröffentlichen (nur Gründer). `version`
  *  ist ein monoton steigender Zeitstempel — der Server verwirft ältere.
  *  `false` heißt: die Liste ist NICHT beim Server — der Aufrufer darf den
@@ -1742,49 +1619,18 @@ export async function publishSpaceChannelAcl(
   version: number,
   auth: SpaceOwnerAuth,
 ): Promise<boolean> {
+  // The x-session-token opens the server's large body limit (1 MiB, 816);
+  // without it a large push fails with 413 and SpacesScreen's 60-s retry
+  // takes it up.
   try {
-    const timestamp = Date.now();
-    const aclsHash = await canonicalAclsHashHex(acls);
-    const canonical = `space-channel-acl|${spaceId}|${gruenderId}|${version}|${aclsHash}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const body = JSON.stringify({
-      space_id: spaceId,
-      gruender_id: gruenderId,
-      version,
-      timestamp,
-      acls,
-      signature,
-      gruender_public_key_jwk: auth.publicKeyJwk,
-    });
-    // x-session-token mitschicken (beim signierten WS-Auth ausgestellt, wie
-    // sendSpaceSync): der Server öffnet das große Body-Limit (1 MiB) nur für
-    // ausgewiesene Aufrufer — anonym bleiben 8 KiB, und die Allowlist eines
-    // realistischen Hauses (Kanäle × Mitglieder) passt da nicht durch. Fehlt
-    // der Token gerade (WS-Auth noch nicht durch), scheitert ein großer Push
-    // mit 413 und die 60-s-Wiederholung (SpacesScreen) holt ihn nach.
-    const headers: Record<string, string> = { ...JSON_HEADERS };
-    const token = hausSessionToken(spaceId); // 3301 (H1)
-    if (token) headers['x-session-token'] = token;
-    const res = await fetch(`${BASE}/space-channel-acl`, {
-      method: 'POST',
-      headers,
-      body,
-    });
-    if (!res.ok) {
-      // Aktive Server-Ablehnung laut machen (Muster von sendSpaceSync, 815):
-      // der Rechte-Push ist die zweite Schutzschicht der Kanal-Trennung —
-      // genau sein client-seitig stilles Scheitern hat 816 aufgedeckt (Body
-      // > 8 KiB → mehrdeutiger 400, den niemand auswertete; keine Allowlist
-      // beim Server, Gate fail-open). Im Produktions-Build strippt esbuild
-      // console.*; dort trägt die Netz-Sonde (diagnostics.ts), die jeden
-      // fetch samt Status mitschreibt.
-      const shortSpace = spaceId.length > 12 ? `${spaceId.slice(0, 12)}…` : spaceId;
-      console.warn(`[channel-acl/182k] Server hat den Rechte-Push abgewiesen: HTTP ${res.status} (Body ${body.length} B, Raum ${shortSpace})`);
-    }
-    return res.ok;
+    return await houseServer<boolean>('publishSpaceChannelAcl', {
+      ...serverArgs(auth, hausSessionToken(spaceId)), // 3301 (H1)
+      spaceId: houseText(spaceId),
+      gruenderId: houseText(gruenderId),
+      acls: houseText(acls),
+      version: houseText(version),
+    }, serverRules(auth));
   } catch {
-    // Netz-/Offline-Fehler: Normalfall unterwegs, kein console-Lärm — der
-    // Aufrufer wiederholt (publishedAclRef bleibt ungesetzt).
     return false;
   }
 }

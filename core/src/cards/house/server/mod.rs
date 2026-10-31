@@ -24,6 +24,11 @@
 //! * `invite_actions` — around a code (part 2d-2c, 4009v): the code and the
 //!   on-site QR token, whether a house needs it, a code issued and redeemed,
 //!   the own mark around a join request, the in-person invite payload.
+//! * `traffic` — the house's own sends (part 2d-3, 4009c): `/space-sync`
+//!   with the dead house's bar, the fan-out and the soft block's answer, the
+//!   ask for the founder's state and its open-house gate, the reader lists of
+//!   the restricted channels, and the three answers to „Wer sieht den
+//!   Termin?".
 //!
 //! Every op is called by the web function's name, its arguments JSON text
 //! (absent = `undefined`), its answer JSON text. The core builds each request
@@ -58,6 +63,7 @@ pub mod invites;
 pub mod joins;
 pub mod pending;
 pub mod subscription;
+pub mod traffic;
 pub mod transfer;
 
 use serde_json::{json, Value};
@@ -282,6 +288,7 @@ fn run(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             _ if invites::OPS.contains(&op) => invites::run(&mut r, op, m),
             _ if invite_actions::OPS.contains(&op) => invite_actions::run(&mut r, op, m),
             _ if pending::OPS.contains(&op) => pending::run(&mut r, op, m),
+            _ if traffic::OPS.contains(&op) => traffic::run(&mut r, op, m),
             _ => return Err(super::unknown("server", op)),
         }
     };

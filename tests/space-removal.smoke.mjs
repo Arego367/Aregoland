@@ -740,8 +740,12 @@ const src = (rel) => readFileSync(path.join(root, rel), "utf8");
   const deathSync = src("src/app/lib/space-death-sync.ts");
   ok(/sendSpaceSync\(target, message, \{ allowDead: true, notice: true \}\)/.test(deathSync),
     "… die Todesnachricht ebenso");
-  const api = src("src/app/lib/spaces-api.ts");
-  ok((api.match(/\.\.\.\((?:opts\?\.)?notice \? \{ notice: true \} : \{\}\)/g) ?? []).length === 2,
+  // 4009c: the request is the core's (`traffic.rs`): one builder for the
+  // addressed device and the fan-out, the mark only when asked.
+  const traffic = src("core/src/cards/house/server/traffic.rs");
+  ok(/fn sync_call\([^)]*notice: bool[^]*?if notice \{\s*call = call\.field\("notice", true\);/.test(traffic)
+    && (traffic.match(/sync_call\(/g) ?? []).length === 3
+    && /sync_request\(r, &Jv::Str\(sibling\), space\.as_ref\(\), &enc, notice, report\)/.test(traffic),
     "sendSpaceSync setzt die Marke am Ziel UND an dessen weiteren Geräten");
   const inbox = src("src/app/hooks/use-inbox-listener.ts");
   ok(/\.notice === true\s*&& !isSpaceDeathMessage\(payload\) && !isSpaceRemovalMessage\(payload\)\) \{\s*return;/.test(inbox),

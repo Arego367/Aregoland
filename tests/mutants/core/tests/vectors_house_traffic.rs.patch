@@ -1,0 +1,12 @@
+--- a/core/src/cards/house/server/traffic.rs
++++ b/core/src/cards/house/server/traffic.rs
+@@ -174,7 +174,8 @@
+     if rp.ok() {
+         return ret(Some(ok_true()));
+     }
+-    if rp.status == 403.0 {
++    // mutant 4009c: the soft block is never read
++    if rp.status == 4030.0 {
+         if let Some(data) = rp.json() {
+             if data.get("error").is_some_and(|e| e.is_str("soft_blocked")) {
+                 // `String(data.<k> ?? '')`.

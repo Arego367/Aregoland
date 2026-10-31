@@ -397,9 +397,10 @@ pub fn js_string(v: &Value) -> String {
         Value::String(s) => s.clone(),
         Value::Null => "null".into(),
         Value::Bool(b) => b.to_string(),
+        // `String(n)`: JavaScript's own form, the exponent of 1e21 and up too (4009c).
         Value::Number(n) => match (n.as_i64(), n.as_f64()) {
             (Some(i), _) => i.to_string(),
-            (None, Some(f)) if f.fract() == 0.0 && f.abs() < 1e21 => format!("{}", f as i128),
+            (None, Some(f)) => crate::transport::sync::json::js_num(f),
             _ => n.to_string(),
         },
         // `String([1,2])` = "1,2", `String({})` = "[object Object]".

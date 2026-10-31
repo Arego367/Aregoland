@@ -1,0 +1,12 @@
+--- a/core/src/cards/house/server/traffic.rs
++++ b/core/src/cards/house/server/traffic.rs
+@@ -261,7 +261,8 @@
+     let mut out = vec![];
+     for v in all {
+         let Some(Jv::Str(s)) = v else { continue };
+-        if s.is_empty() || seen.contains(&s) {
++        // mutant 4009c: the target and I are fanned out to as well
++        if s.is_empty() {
+             continue;
+         }
+         seen.push(s.clone());
