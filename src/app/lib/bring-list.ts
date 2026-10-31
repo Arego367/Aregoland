@@ -53,6 +53,12 @@ export interface BringList {
   createdAt: string;
   deleted?: boolean;
   deletedAt?: string;
+  /**
+   * The members ticked in „… zuweisen" (4115t, wire ids) — the only ones the
+   * item travels to; missing = the whole group. Set once at creation: the
+   * core keeps the one stored first (`area.rs`).
+   */
+  audience?: string[];
 }
 
 /** The cap (200, removed lists trimmed first), the tombstone age and the wire limits (2950c) are the core's (`bring.rs`). */
@@ -119,13 +125,17 @@ export function createBringList(
   title: string,
   itemLabels: string[],
   me: { deviceId: string },
+  audience?: string[],
 ): BringList | null {
   // The ids in the order the code drew them: the list's, then one per item
   // that is not empty once trimmed. Above the cap nothing is pushed out
   // silently (2950c) — the core refuses then.
   const id = rid("bring");
   const itemIds = itemLabels.filter((l) => l.trim()).map(() => rid("bi"));
-  return written(circleAct<string | null>("bring", { op: "create", groupId, title, labels: itemLabels, id, itemIds, deviceId: jsonOrNull(me.deviceId) }));
+  return written(circleAct<string | null>("bring", {
+    op: "create", groupId, title, labels: itemLabels, id, itemIds, deviceId: jsonOrNull(me.deviceId),
+    ...(audience === undefined ? {} : { audience: jsonOrNull(audience) }),
+  }));
 }
 
 /** Einen Posten hinzufügen. */

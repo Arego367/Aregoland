@@ -80,8 +80,10 @@ pub struct Input {
 
 #[derive(Debug, Clone)]
 pub enum FoodAction {
-    /// `createFoodOffer` with the adapter's id.
-    Create { group_id: String, id: String, input: Input, answers: Option<Value> },
+    /// `createFoodOffer` with the adapter's id; `audience` the members ticked
+    /// in „… zuweisen" (4115t, JSON text, absent = the whole group). A change
+    /// (`Update`) keeps the audience the offer was made with.
+    Create { group_id: String, id: String, input: Input, audience: Option<String>, answers: Option<Value> },
     /// `updateFoodOffer(id, input, me)`.
     Update { id: String, input: Input, answers: Option<Value> },
     /// `setFoodCook(id, cook)`: `cook` = its `deviceId` / `name` as JSON text, absent for `null`.
@@ -133,7 +135,7 @@ impl FoodAction {
     pub fn parse(v: Value) -> Result<FoodAction, String> {
         let (op, mut m) = Members::tagged(v, "op", "food action")?;
         let a = match op.as_str() {
-            "create" => FoodAction::Create { group_id: m.string("groupId")?, id: m.string("id")?, input: input(&mut m)?, answers: m.value("answers") },
+            "create" => FoodAction::Create { group_id: m.string("groupId")?, id: m.string("id")?, input: input(&mut m)?, audience: m.opt_string("audience")?, answers: m.value("answers") },
             "update" => FoodAction::Update { id: m.string("id")?, input: input(&mut m)?, answers: m.value("answers") },
             "cook" => {
                 let cook = match m.value("cook") {
@@ -288,7 +290,7 @@ pub fn act(cx: &Context, a: FoodAction) -> Result<Value, CoreError> {
     let ask = &mut ask;
     let r = (|| -> Run<Value> {
         match a {
-            FoodAction::Create { group_id, id, input, .. } => create(cx, ask, &group_id, id, read_input(input)?, now),
+            FoodAction::Create { group_id, id, input, audience, .. } => create(cx, ask, &group_id, id, read_input(input)?, area::value(audience)?.as_ref(), now),
             FoodAction::Update { id, input, .. } => update(cx, ask, &id, read_input(input)?, now),
             FoodAction::Cook { id, cook, .. } => {
                 let (who, name) = match cook {
@@ -380,8 +382,10 @@ fn eaters_of(o: &Jv) -> Result<&[Jv], CoreError> {
     }
 }
 
-/// `createFoodOffer` — the wire form for the fan-out, `null` when not stored.
-fn create(cx: &Context, ask: &mut Ask, group_id: &str, id: String, i: In, now: f64) -> Run<Value> {
+/// `createFoodOffer` — the wire form for the fan-out, `null` when not stored
+/// (an audience that is no list of member ids stores nothing, 4115t).
+fn create(cx: &Context, ask: &mut Ask, group_id: &str, id: String, i: In, audience: Option<&Jv>, now: f64) -> Run<Value> {
+    let Ok(audience) = area::audience(audience) else { return Ok(Value::Null) };
     if i.title.is_empty() {
         return Ok(Value::Null);
     }
@@ -413,6 +417,7 @@ fn create(cx: &Context, ask: &mut Ask, group_id: &str, id: String, i: In, now: f
     o.set("createdBy", i.device_id);
     o.set("createdByName", i.name);
     o.set("createdAt", Some(at));
+    o.set("audience", audience);
     let offer = o.done();
     let s = store();
     let mut all = s.read(cx);
@@ -608,6 +613,7 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
     if id.is_empty() || id.len() > area::ID_MAX || group.is_empty() {
         return Ok(false);
     }
+    let Ok(audience) = area::audience(f("audience")) else { return Ok(false) };
     let cook_id = match f("cookDeviceId") {
         Some(c @ Jv::Str(t)) if !t.is_empty() => Some(c.clone()),
         _ => None,
@@ -649,6 +655,7 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
         clean.set("deleted", Some(Jv::Bool(true)));
         clean.set("deletedAt", f("deletedAt").cloned());
     }
+    clean.set("audience", audience);
     let cl = clean.done();
     let cf = |k: &str| jsx::get(Some(&cl), k);
     let clean_eaters: Vec<Jv> = match cf("eaters") {
@@ -684,6 +691,7 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
         None => true,
         Some(sender) => ask.same_account(lf("createdBy"), Some(sender)) && ask.same_account(lf("createdBy"), cf("createdBy")),
     };
+    // The audience stays the one stored first (4115t): it comes with `local`.
     let mut next = Lit::new();
     next.spread(Some(&local));
     if by_author && stamp::newer(ask, cf("contentUpdatedAt"), lf("contentUpdatedAt"), now) {

@@ -275,3 +275,53 @@ fn a_broken_store_never_panics() {
     r.put(PIN, "[null]");
     assert!(matches!(r.m.query(Card::Circle, json!({ "pinboard": { "q": "load", "groupId": "g1" } })), Err(CoreError::Refused("cooking-type-error"))));
 }
+
+/// 4115t: the members ticked in „… zuweisen" are the item's audience. A later
+/// state — the author's own, a member's, one without any — never widens,
+/// narrows or lifts it, and an audience that is no list of member ids
+/// refuses the whole packet.
+#[test]
+fn the_audience_stays_the_one_stored_first() {
+    const MIN: i64 = 60_000;
+    let mut r = rig();
+    let mut first = pin("p1", "anna", NOW - 10 * MIN);
+    first["audience"] = json!(["ben", "me"]);
+    assert!(r.pin_received(&first, "anna", &MEMBERS));
+    let mut wider = pin("p1", "anna", NOW - 5 * MIN);
+    wider["text"] = json!("neu");
+    wider["audience"] = json!(["anna", "ben", "me", "eve"]);
+    assert!(r.pin_received(&wider, "anna", &MEMBERS));
+    let mut none = pin("p1", "anna", NOW - 4 * MIN);
+    none["text"] = json!("ohne");
+    assert!(r.pin_received(&none, "anna", &MEMBERS));
+    let stored = r.list("aregoland_pinboard");
+    assert_eq!(stored[0]["text"], "ohne");
+    assert_eq!(stored[0]["audience"], json!(["ben", "me"]));
+    // Garbage audiences: nothing placed, not even a changed text.
+    let many: Vec<String> = (0..501).map(|k| format!("m{k}")).collect();
+    for bad in [json!(null), json!([]), json!("ben"), json!(["ben", "ben"]), json!(["ben", 7]), json!(["a\u{0}"]), json!(many)] {
+        let mut p = pin("p1", "anna", NOW - MIN);
+        p["text"] = json!("falsch");
+        p["audience"] = bad.clone();
+        assert!(!r.pin_received(&p, "anna", &MEMBERS), "{bad}");
+        let mut q = pin("p2", "anna", NOW - MIN);
+        q["audience"] = bad;
+        assert!(!r.pin_received(&q, "anna", &MEMBERS));
+    }
+    assert_eq!(r.list("aregoland_pinboard").len(), 1);
+    assert_eq!(r.list("aregoland_pinboard")[0]["text"], "ohne");
+
+    // „Wer bringt was": the same, also through a member's claim.
+    let mut list = bring("l1", "anna", json!([item("i1", NOW - 10 * MIN, None)]));
+    list["audience"] = json!(["ben"]);
+    assert!(r.bring_received(&list, "anna"));
+    let mut claim = bring("l1", "anna", json!([item("i1", NOW - 5 * MIN, Some("ben"))]));
+    claim["audience"] = json!(["ben", "eve"]);
+    assert!(r.bring_received(&claim, "ben"));
+    let mut bad = bring("l1", "anna", json!([item("i1", NOW - 4 * MIN, None)]));
+    bad["audience"] = json!([]);
+    assert!(!r.bring_received(&bad, "anna"));
+    let lists = r.list("aregoland_bring_lists");
+    assert_eq!(lists[0]["items"][0]["claimedByDeviceId"], "ben");
+    assert_eq!(lists[0]["audience"], json!(["ben"]));
+}

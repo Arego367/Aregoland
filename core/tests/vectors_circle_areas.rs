@@ -314,7 +314,7 @@ fn step(r: &mut Rig, st: &Value) -> Result<Value, Value> {
                 let d = thrown(r.asking(true, "pinboard", json!({
                     "op": "add", "groupId": st["groupId"], "id": id,
                     "text": text(input.get("text")), "link": text(input.get("link")), "photoId": text(input.get("photoId")), "photoMime": text(input.get("photoMime")),
-                    "deviceId": text(me.get("deviceId")), "name": text(me.get("name")),
+                    "deviceId": text(me.get("deviceId")), "name": text(me.get("name")), "audience": text(input.get("audience")),
                 })))?;
                 assert_eq!(!d.is_null(), event(PINBOARD_EVENT), "event");
                 d
@@ -375,6 +375,7 @@ fn step(r: &mut Rig, st: &Value) -> Result<Value, Value> {
             let me = parsed(&st["me"]).unwrap();
             let d = thrown(r.asking(true, "bring", json!({
                 "op": "create", "groupId": st["groupId"], "title": st["title"], "labels": labels, "id": id, "itemIds": item_ids, "deviceId": text(me.get("deviceId")),
+                "audience": text(st.get("audience")),
             })))?;
             assert_eq!(!d.is_null(), event(BRING_EVENT), "event");
             d

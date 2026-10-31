@@ -54,6 +54,11 @@ const offer = (id: string, over: Record<string, unknown> = {}) => ({
 const ME = j({ deviceId: 'me1', name: 'Ich' });
 const ME2 = j({ deviceId: 'me2', name: 'Ich 2' });
 
+// 4115t: audiences an item must refuse — `null`, empty, no list, no wire id,
+// a doubled id, one too many. 500 ids is the cap and still taken.
+const MANY = (n: number) => Array.from({ length: n }, (_, k) => `m${k}`);
+const BAD_AUDIENCES: unknown[] = [null, [], 'b1', { b1: true }, ['b1', 7], [''], ['x'.repeat(201)], ['a\nb'], ['b1', 'b1'], MANY(501)];
+
 const SCENARIOS: Scenario[] = [
   {
     name: 'food-own',
@@ -285,6 +290,32 @@ const SCENARIOS: Scenario[] = [
       { op: 'fCount', groupId: 'g1' },
     ],
   },
+  {
+    // 4115t: the members ticked in „… zuweisen" travel with the offer; the
+    // one stored first stays — a change, a later state cannot widen, narrow
+    // or add it.
+    name: 'food-audience',
+    steps: [
+      ...SETUP,
+      { op: 'fCreate', groupId: 'g1', input: j({ title: 'Nur Ben', iCook: true, audience: ['b1', 'me1'] }), me: ME },
+      { op: 'fCreate', groupId: 'g1', input: j({ title: 'Viele', iCook: false, audience: MANY(500) }), me: ME },
+      ...BAD_AUDIENCES.map((audience) => ({ op: 'fCreate', groupId: 'g1', input: j({ title: 'Falsch', iCook: false, audience }), me: ME })),
+      { op: 'fUpdate', at: 0, input: j({ title: 'Nur Ben neu', iCook: true, audience: ['x9'] }), me: ME },
+      { op: 'fEat', at: 0, me: ME2, on: true },
+      { op: 'fCook', at: 0, cook: ME2 },
+      { op: 'fRemove', at: 0 },
+      { op: 'fReceive', offer: j(offer('fa', { audience: ['b1', 'me1'] })), sender: 'a1' },
+      { op: 'fReceive', offer: j(offer('fa', { title: 'weiter', contentUpdatedAt: iso(T0 - 5 * MIN), audience: ['a1', 'b1', 'me1', 'x9'] })), sender: 'a1' },
+      { op: 'fReceive', offer: j(offer('fa', { eaters: [eater('b1', true, { updatedAt: iso(T0 - 5 * MIN) })] })), sender: 'b1' },
+      { op: 'fReceive', offer: j(offer('fb')), sender: 'a1' },
+      { op: 'fReceive', offer: j(offer('fb', { title: 'enger', contentUpdatedAt: iso(T0 - 5 * MIN), audience: ['b1'] })), sender: 'a1' },
+      ...BAD_AUDIENCES.map((audience) => ({ op: 'fReceive', offer: j(offer('fc', { audience })), sender: 'a1' })),
+      { op: 'fReceive', offer: j(offer('fa', { title: 'falsch', contentUpdatedAt: iso(T0 - 3 * MIN), audience: [] })), sender: 'a1' },
+      { op: 'fSynced', offer: j(offer('fa', { title: 'eigen', contentUpdatedAt: iso(T0 - 2 * MIN), audience: ['zz'] })) },
+      { op: 'fSynced', offer: j(offer('fd', { audience: ['me1'] })) },
+      { op: 'fLoad', groupId: 'g1' },
+    ],
+  },
 ];
 
 let clock = T0;
@@ -404,5 +435,6 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   if (!steps.some((s) => s.op === 'fCreate' && s.ret === 'null')) problems.push('circle-food: no create was refused');
   if (!steps.some((s) => s.op === 'fReceive' && s.ret === 'true')) problems.push('circle-food: no received offer was taken');
   if (!steps.some((s) => s.op === 'fReceive' && s.ret === 'false')) problems.push('circle-food: no received offer was refused');
+  if (!steps.some((s) => s.op === 'fCreate' && typeof s.ret === 'string' && s.ret.includes('"audience"'))) problems.push('circle-food: no offer kept its audience');
   return problems;
 }

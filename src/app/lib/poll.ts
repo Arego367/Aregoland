@@ -64,6 +64,12 @@ export interface Poll {
   updatedAt: string;
   deleted?: boolean;
   deletedAt?: string;
+  /**
+   * The members ticked in „… zuweisen" (4115t, wire ids) — the only ones the
+   * item travels to; missing = the whole group. Set once at creation: the
+   * core keeps the one stored first (`area.rs`).
+   */
+  audience?: string[];
 }
 
 /**
@@ -131,7 +137,7 @@ function written(made: string | null): Poll | null {
 /** Neue Abstimmung anlegen (liefert die Wire-Form für den Fanout). */
 export function createPoll(
   groupId: string,
-  input: { question: string; options: string[]; multi: boolean; deadline?: string },
+  input: { question: string; options: string[]; multi: boolean; deadline?: string; audience?: string[] },
   me: { deviceId: string },
 ): Poll | null {
   // The ids in the order the code drew them: the poll's, then one per option
@@ -143,6 +149,7 @@ export function createPoll(
     op: "create", groupId, question: input.question, options: input.options, multi: !!input.multi,
     ...(input.deadline === undefined ? {} : { deadline: input.deadline }),
     id, optionIds, deviceId: jsonOrNull(me.deviceId),
+    ...(input.audience === undefined ? {} : { audience: jsonOrNull(input.audience) }),
   }));
 }
 

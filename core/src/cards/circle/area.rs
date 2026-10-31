@@ -17,6 +17,11 @@ pub const TOMBSTONE_KEEP_MS: f64 = 60.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 /// Limits of a record on the wire (2950c).
 pub const ID_MAX: usize = 128;
 pub const NAME_MAX: usize = 200;
+/// How many members an item's `audience` may name — the cap of a moment's
+/// recipient list (`moment_receipt.rs`).
+pub const AUDIENCE_MAX: usize = 500;
+/// `isWireId`'s length bound (`attachment_head.rs`, a start-module part).
+const WIRE_ID_MAX: usize = 200;
 
 /// One area store: its key, its cap, and the stamp its removal marks carry.
 pub struct AreaStore {
@@ -109,4 +114,37 @@ pub fn cut(s: &[u16], max: usize) -> Jv {
 /// A JSON text the web handed over (`null` = `undefined`).
 pub fn value(t: Option<String>) -> Result<Option<Jv>, CoreError> {
     jsx::parse_opt(t.as_deref())
+}
+
+/// The `audience` of a Kreis item (4115t, Aras 4115m: Pinnwand, Abstimmung,
+/// „Wer bringt was", Essen): the group members ticked in „… zuweisen", the
+/// only ones it travels to. `Ok(None)` = not given — the whole group, as
+/// before. `Ok(Some(list))` = 1 to [`AUDIENCE_MAX`] distinct wire ids, as
+/// given. `Err(())` = anything else (`null`, an empty list, a member that is
+/// no wire id, a doubled one, too many): the packet is refused, never read as
+/// „everyone".
+pub fn audience(v: Option<&Jv>) -> Result<Option<Jv>, ()> {
+    let Some(v) = v else { return Ok(None) };
+    let Jv::Arr(a) = v else { return Err(()) };
+    if a.is_empty() || a.len() > AUDIENCE_MAX {
+        return Err(());
+    }
+    for (i, x) in a.iter().enumerate() {
+        if !is_wire_id(x) || a[..i].iter().any(|y| y.strict_eq(x)) {
+            return Err(());
+        }
+    }
+    Ok(Some(v.clone()))
+}
+
+/// `isWireId`: 1–200 units, none a control character.
+fn is_wire_id(v: &Jv) -> bool {
+    matches!(v, Jv::Str(s) if !s.is_empty() && s.len() <= WIRE_ID_MAX && s.iter().all(|&u| u > 0x1f && u != 0x7f))
+}
+
+/// The audience an item keeps on a merge: the one stored first (4115t). A
+/// later state — from a member or from my own device — can neither widen
+/// nor narrow it, nor add one to an item that went to the whole group.
+pub fn kept_audience(local: &Jv) -> Option<Jv> {
+    jsx::get(Some(local), "audience").cloned()
 }

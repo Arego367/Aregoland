@@ -61,6 +61,11 @@ const poll = (id: string, over: Record<string, unknown> = {}) => ({
 
 const ME = j({ deviceId: 'me1', name: 'Ich' });
 
+// 4115t: audiences an item must refuse — `null`, empty, no list, no wire id,
+// a doubled id, one too many. 500 ids is the cap and still taken.
+const MANY = (n: number) => Array.from({ length: n }, (_, k) => `m${k}`);
+const BAD_AUDIENCES: unknown[] = [null, [], 'b1', { b1: true }, ['b1', 7], [''], ['x'.repeat(201)], ['a\nb'], ['b1', 'b1'], MANY(501)];
+
 const SCENARIOS: Scenario[] = [
   {
     name: 'poll-own',
@@ -291,6 +296,29 @@ const SCENARIOS: Scenario[] = [
       { op: 'qCount', groupId: 'g1' },
     ],
   },
+  {
+    // 4115t: the members ticked in „… zuweisen" travel with the poll; the
+    // one stored first stays — a later state cannot widen, narrow or add it.
+    name: 'poll-audience',
+    steps: [
+      ...SETUP,
+      { op: 'qCreate', groupId: 'g1', input: j({ question: 'Nur Ben', options: ['Ja', 'Nein'], multi: false, audience: ['b1', 'me1'] }), me: ME },
+      { op: 'qCreate', groupId: 'g1', input: j({ question: 'Viele', options: ['A'], multi: false, audience: MANY(500) }), me: ME },
+      ...BAD_AUDIENCES.map((audience) => ({ op: 'qCreate', groupId: 'g1', input: j({ question: 'Falsch', options: ['A'], multi: false, audience }), me: ME })),
+      { op: 'qVote', at: 0, optionAt: [0], me: ME },
+      { op: 'qRemove', at: 0 },
+      { op: 'qReceive', poll: j(poll('pa', { audience: ['b1', 'me1'] })), sender: 'a1' },
+      { op: 'qReceive', poll: j(poll('pa', { question: 'weiter', audience: ['a1', 'b1', 'me1', 'x9'], updatedAt: iso(T0 - 5 * MIN) })), sender: 'a1' },
+      { op: 'qReceive', poll: j(poll('pa', { audience: ['b1'], votes: [vote('b1', ['o2'])] })), sender: 'b1' },
+      { op: 'qReceive', poll: j(poll('pb')), sender: 'a1' },
+      { op: 'qReceive', poll: j(poll('pb', { question: 'enger', audience: ['b1'], updatedAt: iso(T0 - 5 * MIN) })), sender: 'a1' },
+      ...BAD_AUDIENCES.map((audience) => ({ op: 'qReceive', poll: j(poll('pc', { audience })), sender: 'a1' })),
+      { op: 'qReceive', poll: j(poll('pa', { question: 'falsch', audience: [], updatedAt: iso(T0 - 3 * MIN) })), sender: 'a1' },
+      { op: 'qSynced', poll: j(poll('pa', { question: 'eigen', audience: ['zz'], updatedAt: iso(T0 - 2 * MIN) })) },
+      { op: 'qSynced', poll: j(poll('pd', { audience: ['me1'] })) },
+      { op: 'qLoad', groupId: 'g1' },
+    ],
+  },
 ];
 
 let clock = T0;
@@ -418,5 +446,6 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   if (!steps.some((s) => s.op === 'qCreate' && s.ret === 'null')) problems.push('circle-poll: no create was refused');
   if (!steps.some((s) => s.op === 'qReceive' && s.ret === 'true')) problems.push('circle-poll: no received poll was taken');
   if (!steps.some((s) => s.op === 'qReceive' && s.ret === 'false')) problems.push('circle-poll: no received poll was refused');
+  if (!steps.some((s) => s.op === 'qCreate' && typeof s.ret === 'string' && s.ret.includes('"audience"'))) problems.push('circle-poll: no poll kept its audience');
   return problems;
 }

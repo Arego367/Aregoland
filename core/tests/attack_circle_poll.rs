@@ -277,3 +277,38 @@ fn garbage_never_panics() {
     assert!(r.run(true, json!({ "op": "vote", "pollId": "p1", "optionIds": [] })).is_err());
     assert!(r.run(true, json!({ "op": "merge", "incoming": poll("p1", "anna", NOW).to_string(), "sender": "anna" })).is_err());
 }
+
+/// 4115t: the audience of a poll is the one stored first — neither the
+/// creator's later state nor a voter's packet widens or lifts it; an audience
+/// that is no list of member ids refuses the packet.
+#[test]
+fn the_audience_stays_the_one_stored_first() {
+    let mut r = rig();
+    let mut first = poll("p1", "anna", NOW - 10 * MIN);
+    first["audience"] = json!(["ben", "me"]);
+    assert!(r.received(&first, "anna"));
+    let mut wider = poll("p1", "anna", NOW - 5 * MIN);
+    wider["question"] = json!("Neu");
+    wider["audience"] = json!(["anna", "ben", "me", "eve"]);
+    assert!(r.received(&wider, "anna"));
+    let mut ballot = poll("p1", "anna", NOW - 10 * MIN);
+    ballot["votes"] = json!([vote("ben", &["o1"], NOW - 4 * MIN)]);
+    ballot["audience"] = json!(["ben", "eve"]);
+    assert!(r.received(&ballot, "ben"));
+    assert!(r.synced(&poll("p1", "anna", NOW - 3 * MIN)));
+    let p = r.poll("p1");
+    assert_eq!(p["question"], "Wann?");
+    assert_eq!(votes_of(&p), vec![("ben".to_string(), vec!["o1".to_string()])]);
+    assert_eq!(p["audience"], json!(["ben", "me"]));
+    let many: Vec<String> = (0..501).map(|k| format!("m{k}")).collect();
+    for bad in [json!(null), json!([]), json!({ "ben": true }), json!(["ben", "ben"]), json!([""]), json!(many)] {
+        let mut x = poll("p1", "anna", NOW - MIN);
+        x["question"] = json!("Falsch");
+        x["audience"] = bad.clone();
+        assert!(!r.received(&x, "anna"), "{bad}");
+        x["id"] = json!("p2");
+        assert!(!r.received(&x, "anna"));
+    }
+    assert_eq!(r.list().len(), 1);
+    assert_eq!(r.poll("p1")["question"], "Wann?");
+}

@@ -59,8 +59,10 @@ pub enum PinboardQuery {
 #[derive(Debug, Clone)]
 pub enum PinboardAction {
     /// `addOwnPinboardEntry` after the adapter's link check, with its id.
-    /// `input` / `me`: the members the code reads, each JSON text or `null`.
-    Add { group_id: String, id: String, text: Option<String>, link: Option<String>, photo_id: Option<String>, photo_mime: Option<String>, device_id: Option<String>, name: Option<String>, answers: Option<Value> },
+    /// `input` / `me`: the members the code reads, each JSON text or `null`;
+    /// `audience` the members ticked in „… zuweisen" (4115t, JSON text,
+    /// absent = the whole group).
+    Add { group_id: String, id: String, text: Option<String>, link: Option<String>, photo_id: Option<String>, photo_mime: Option<String>, device_id: Option<String>, name: Option<String>, audience: Option<String>, answers: Option<Value> },
     /// `removeOwnPinboardEntry(id)`.
     Remove { id: String, answers: Option<Value> },
     /// `applyReceivedPinboardEntry(incoming, peer)` (`peer` set; `members`:
@@ -116,6 +118,7 @@ impl PinboardAction {
                 photo_mime: m.opt_string("photoMime")?,
                 device_id: m.opt_string("deviceId")?,
                 name: m.opt_string("name")?,
+                audience: m.opt_string("audience")?,
                 answers: m.value("answers"),
             },
             "remove" => PinboardAction::Remove { id: m.string("id")?, answers: m.value("answers") },
@@ -152,7 +155,8 @@ fn order_of(e: Option<&Jv>) -> f64 {
 /// `sanitizeEntry(raw)` (2950c): an entry from the wire (or from my own
 /// device) in its stored form — only known members, text/name/link bounded,
 /// the link only http/https (`link`: the web's answer), the sort number
-/// finite, the stamp valid and not too far ahead. `None` = unusable.
+/// finite, the stamp valid and not too far ahead, the audience (4115t) a
+/// list of member ids or absent. `None` = unusable.
 fn sanitize(ask: &mut Ask, raw: Option<&Jv>, link: Option<Jv>, now: f64) -> Option<Lit> {
     let e = match raw {
         Some(e @ (Jv::Obj(_) | Jv::Arr(_))) => e,
@@ -168,6 +172,7 @@ fn sanitize(ask: &mut Ask, raw: Option<&Jv>, link: Option<Jv>, now: f64) -> Opti
     if !stamp::acceptable(ask, f("updatedAt"), now) {
         return None;
     }
+    let audience = area::audience(f("audience")).ok()?;
     let text = match f("text") {
         Some(Jv::Str(s)) => Some(area::cut(s, TEXT_MAX)),
         _ => None,
@@ -195,6 +200,7 @@ fn sanitize(ask: &mut Ask, raw: Option<&Jv>, link: Option<Jv>, now: f64) -> Opti
     o.set("createdAt", created.cloned());
     o.set("updatedAt", f("updatedAt").cloned());
     o.set("deleted", matches!(f("deleted"), Some(Jv::Bool(true))).then_some(Jv::Bool(true)));
+    o.set("audience", audience);
     Some(o)
 }
 
@@ -295,10 +301,10 @@ pub fn act(cx: &Context, a: PinboardAction) -> Result<Value, CoreError> {
     };
     let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
     let r = match a {
-        PinboardAction::Add { group_id, id, text, link, photo_id, photo_mime, device_id, name, .. } => {
-            let input = [text, link, photo_id, photo_mime, device_id, name].map(|t| area::value(t));
+        PinboardAction::Add { group_id, id, text, link, photo_id, photo_mime, device_id, name, audience, .. } => {
+            let input = [text, link, photo_id, photo_mime, device_id, name, audience].map(|t| area::value(t));
             match input {
-                [Ok(text), Ok(link), Ok(photo_id), Ok(photo_mime), Ok(device_id), Ok(name)] => add(cx, &mut ask, &group_id, id, [text, link, photo_id, photo_mime, device_id, name], now),
+                [Ok(text), Ok(link), Ok(photo_id), Ok(photo_mime), Ok(device_id), Ok(name), Ok(audience)] => add(cx, &mut ask, &group_id, id, [text, link, photo_id, photo_mime, device_id, name], audience.as_ref(), now),
                 _ => Err(CoreError::Format("pinboard: the web handed over text that is not JSON".into()).into()),
             }
         }
@@ -326,8 +332,10 @@ pub fn act(cx: &Context, a: PinboardAction) -> Result<Value, CoreError> {
 }
 
 /// `addOwnPinboardEntry` — the wire form for the fan-out, `null` when not
-/// stored. `[text, link, photoId, photoMime, me.deviceId, me.name]`.
-fn add(cx: &Context, ask: &mut Ask, group_id: &str, id: String, input: [Option<Jv>; 6], now: f64) -> Run<Value> {
+/// stored. `[text, link, photoId, photoMime, me.deviceId, me.name]`; an
+/// audience that is no list of member ids stores nothing (4115t).
+fn add(cx: &Context, ask: &mut Ask, group_id: &str, id: String, input: [Option<Jv>; 6], audience: Option<&Jv>, now: f64) -> Run<Value> {
+    let Ok(audience) = area::audience(audience) else { return Ok(Value::Null) };
     let s = store();
     let [text, link, photo_id, photo_mime, device_id, name] = input;
     let at = Jv::s(&crate::js::iso(now as i64));
@@ -356,6 +364,7 @@ fn add(cx: &Context, ask: &mut Ask, group_id: &str, id: String, input: [Option<J
     e.set("order", Some(Jv::Num(top + 1.0)));
     e.set("createdAt", Some(at.clone()));
     e.set("updatedAt", Some(at));
+    e.set("audience", audience);
     let mut all = list;
     // Above the cap nothing is pushed out silently (2950c).
     if all.iter().filter(|e| !area::marked(e)).count() >= CAP {
@@ -422,6 +431,8 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, link: Option<Jv>, from_m
                 Some(c) => Some(c.clone()),
             };
             o.set("createdAt", created);
+            // So does the audience it was first stored with (4115t).
+            o.set("audience", area::kept_audience(local));
             all[i] = o.done();
         }
         None => all.push(inc),

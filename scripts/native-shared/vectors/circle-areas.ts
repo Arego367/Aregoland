@@ -69,6 +69,11 @@ const bring = (id: string, over: Record<string, unknown> = {}) => ({
 
 const ME = j({ deviceId: 'me1', name: 'Ich' });
 
+// 4115t: audiences an item must refuse — `null`, empty, no list, no wire id,
+// a doubled id, one too many. 500 ids is the cap and still taken.
+const MANY = (n: number) => Array.from({ length: n }, (_, k) => `m${k}`);
+const BAD_AUDIENCES: unknown[] = [null, [], 'b1', { b1: true }, ['b1', 7], [''], ['x'.repeat(201)], ['a\nb'], ['b1', 'b1'], MANY(501)];
+
 const SCENARIOS: Scenario[] = [
   {
     name: 'pinboard-own',
@@ -460,6 +465,52 @@ const SCENARIOS: Scenario[] = [
       { op: 'bCount', groupId: 'g1' },
     ],
   },
+  {
+    // 4115t: as on the Pinnwand.
+    name: 'bring-audience',
+    steps: [
+      ...SETUP,
+      { op: 'bCreate', groupId: 'g1', title: 'Nur Ben', labels: ['Salat'], me: ME, audience: ['b1', 'me1'] },
+      { op: 'bCreate', groupId: 'g1', title: 'Viele', labels: ['A'], me: ME, audience: MANY(500) },
+      ...BAD_AUDIENCES.map((audience) => ({ op: 'bCreate', groupId: 'g1', title: 'Falsch', labels: ['A'], me: ME, audience })),
+      { op: 'bAddItem', at: 0, label: 'Brot' },
+      { op: 'bClaim', at: 0, itemAt: 0, claimer: ME },
+      { op: 'bRemoveList', at: 0 },
+      { op: 'bReceive', list: j(bring('la', { audience: ['b1', 'me1'] })), sender: 'a1' },
+      { op: 'bReceive', list: j(bring('la', { title: 'weiter', titleUpdatedAt: iso(T0 - 5 * MIN), audience: ['a1', 'b1', 'me1', 'x9'] })), sender: 'a1' },
+      { op: 'bReceive', list: j(bring('la', { items: [item('la-1', { claimedByDeviceId: 'b1', updatedAt: iso(T0 - 5 * MIN) })] })), sender: 'b1' },
+      { op: 'bReceive', list: j(bring('lb')), sender: 'a1' },
+      { op: 'bReceive', list: j(bring('lb', { title: 'enger', titleUpdatedAt: iso(T0 - 5 * MIN), audience: ['b1'] })), sender: 'a1' },
+      ...BAD_AUDIENCES.map((audience) => ({ op: 'bReceive', list: j(bring('lc', { audience })), sender: 'a1' })),
+      { op: 'bReceive', list: j(bring('la', { title: 'falsch', titleUpdatedAt: iso(T0 - 3 * MIN), audience: [] })), sender: 'a1' },
+      { op: 'bSynced', list: j(bring('la', { title: 'eigen', titleUpdatedAt: iso(T0 - 2 * MIN), audience: ['zz'] })) },
+      { op: 'bSynced', list: j(bring('ld', { audience: ['me1'] })) },
+      { op: 'bLoad', groupId: 'g1' },
+    ],
+  },
+  {
+    // 4115t: the members ticked in „… zuweisen" travel with the entry; the
+    // one stored first stays — a later state cannot widen, narrow or add it.
+    name: 'pinboard-audience',
+    steps: [
+      ...SETUP,
+      { op: 'pAdd', groupId: 'g1', input: j({ text: 'Nur Ben', audience: ['b1', 'me1'] }), me: ME },
+      { op: 'pAdd', groupId: 'g1', input: j({ text: 'Viele', audience: MANY(500) }), me: ME },
+      ...BAD_AUDIENCES.map((audience) => ({ op: 'pAdd', groupId: 'g1', input: j({ text: 'Falsch', audience }), me: ME })),
+      { op: 'pRemove', at: 0 },
+      { op: 'pReceive', entry: j(pin('pa', { audience: ['b1', 'me1'] })), peer: 'a1' },
+      { op: 'pReceive', entry: j(pin('pa', { text: 'weiter', audience: ['a1', 'b1', 'me1', 'x9'], updatedAt: iso(T0 - 5 * MIN) })), peer: 'a1' },
+      { op: 'pReceive', entry: j(pin('pa', { text: 'ohne', updatedAt: iso(T0 - 4 * MIN) })), peer: 'a1' },
+      { op: 'pReceive', entry: j(pin('pb')), peer: 'a1' },
+      { op: 'pReceive', entry: j(pin('pb', { text: 'enger', audience: ['b1'], updatedAt: iso(T0 - 5 * MIN) })), peer: 'a1' },
+      ...BAD_AUDIENCES.map((audience) => ({ op: 'pReceive', entry: j(pin('pc', { audience })), peer: 'a1' })),
+      { op: 'pReceive', entry: j(pin('pa', { text: 'falsch', audience: [], updatedAt: iso(T0 - 3 * MIN) })), peer: 'a1' },
+      { op: 'pSynced', entry: j(pin('pa', { audience: ['zz'], updatedAt: iso(T0 - 2 * MIN) })) },
+      { op: 'pSynced', entry: j(pin('pd', { audience: ['me1'] })) },
+      { op: 'pSynced', entry: j(pin('pe', { audience: 'me1' })) },
+      { op: 'pLoad', groupId: 'g1' },
+    ],
+  },
 ];
 
 let clock = T0;
@@ -547,7 +598,7 @@ export async function build() {
             // ── Wer bringt was ──
             case 'bLoad': ret = bringList.loadBringLists(step.groupId as string); break;
             case 'bCount': ret = bringList.bringListCount(step.groupId as string); break;
-            case 'bCreate': ret = bringList.createBringList(step.groupId as string, step.title as string, step.labels as string[], JSON.parse(step.me as string)); break;
+            case 'bCreate': ret = bringList.createBringList(step.groupId as string, step.title as string, step.labels as string[], JSON.parse(step.me as string), ...('audience' in step ? [step.audience as string[]] : [])); break;
             case 'bAddItem': ret = bringList.addBringItem(pickId(step, 'aregoland_bring_lists'), step.label as string); break;
             case 'bClaim': {
               const listId = pickId(step, 'aregoland_bring_lists');
@@ -602,5 +653,7 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   if (!steps.some((s) => typeof s.ret === 'object' && s.ret !== null && 'throws' in s.ret)) problems.push('circle-areas: no step makes the code throw');
   if (!steps.some((s) => s.op === 'pAdd' && s.ret === 'null')) problems.push('circle-areas: no add was refused');
   if (!steps.some((s) => s.op === 'pReceive' && s.ret === 'true')) problems.push('circle-areas: no received entry was taken');
+  if (!steps.some((s) => s.op === 'pAdd' && typeof s.ret === 'string' && s.ret.includes('"audience"'))) problems.push('circle-areas: no entry kept its audience');
+  if (!steps.some((s) => s.op === 'bCreate' && typeof s.ret === 'string' && s.ret.includes('"audience"'))) problems.push('circle-areas: no list kept its audience');
   return problems;
 }

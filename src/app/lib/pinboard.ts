@@ -45,6 +45,12 @@ export interface PinboardEntry {
   updatedAt: string;
   /** Löschen als LWW-Marke (ein Nachzügler kann nicht wiederbeleben). */
   deleted?: boolean;
+  /**
+   * The members ticked in „… zuweisen" (4115t, wire ids) — the only ones the
+   * item travels to; missing = the whole group. Set once at creation: the
+   * core keeps the one stored first (`area.rs`).
+   */
+  audience?: string[];
 }
 
 /**
@@ -125,7 +131,7 @@ export function pinboardCount(groupId: string): number {
 /** Neuen Eintrag anlegen (liefert die Wire-Form für den Fanout). */
 export function addOwnPinboardEntry(
   groupId: string,
-  input: { text?: string; link?: string; photoId?: string; photoMime?: string },
+  input: { text?: string; link?: string; photoId?: string; photoMime?: string; audience?: string[] },
   me: { deviceId: string; name: ShareableName },
 ): PinboardEntry | null {
   // The group's entries are read first (the top order): a broken stored list
@@ -142,6 +148,7 @@ export function addOwnPinboardEntry(
     op: "add", groupId, id: randomId(),
     text: jsonOrNull(input.text), link: jsonOrNull(input.link), photoId: jsonOrNull(input.photoId), photoMime: jsonOrNull(input.photoMime),
     deviceId: jsonOrNull(me.deviceId), name: jsonOrNull(me.name),
+    ...(input.audience === undefined ? {} : { audience: jsonOrNull(input.audience) }),
   });
   if (made === null) return null;
   notify();

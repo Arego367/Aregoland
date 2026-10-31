@@ -69,8 +69,9 @@ pub enum PollQuery {
 pub enum PollAction {
     /// `createPoll` with the adapter's ids: the poll's, then one per option
     /// that is not empty once trimmed. `multi` is `!!input.multi`;
-    /// `device_id` is `me.deviceId` as JSON text.
-    Create { group_id: String, question: String, options: Vec<String>, multi: bool, deadline: Option<String>, id: String, option_ids: Vec<String>, device_id: Option<String>, answers: Option<Value> },
+    /// `device_id` is `me.deviceId` as JSON text; `audience` the members
+    /// ticked in „… zuweisen" (4115t, JSON text, absent = the whole group).
+    Create { group_id: String, question: String, options: Vec<String>, multi: bool, deadline: Option<String>, id: String, option_ids: Vec<String>, device_id: Option<String>, audience: Option<String>, answers: Option<Value> },
     /// `castVote(pollId, optionIds, me)`: `me.deviceId` / `me.name` as JSON text.
     Vote { poll_id: String, option_ids: Vec<String>, device_id: Option<String>, name: Option<String>, answers: Option<Value> },
     /// `removePoll(pollId)`.
@@ -116,6 +117,7 @@ impl PollAction {
                 id: m.string("id")?,
                 option_ids: m.strings("optionIds")?,
                 device_id: m.opt_string("deviceId")?,
+                audience: m.opt_string("audience")?,
                 answers: m.value("answers"),
             },
             "vote" => PollAction::Vote {
@@ -281,8 +283,9 @@ pub fn act(cx: &Context, a: PollAction) -> Result<Value, CoreError> {
     let ask = &mut ask;
     let r = (|| -> Run<Value> {
         match a {
-            PollAction::Create { group_id, question, options, multi, deadline, id, option_ids, device_id, .. } => {
-                create(cx, ask, &group_id, &question, &options, multi, deadline.as_deref(), id, option_ids, area::value(device_id)?, now)
+            PollAction::Create { group_id, question, options, multi, deadline, id, option_ids, device_id, audience, .. } => {
+                let (device_id, audience) = (area::value(device_id)?, area::value(audience)?);
+                create(cx, ask, &group_id, &question, &options, multi, deadline.as_deref(), id, option_ids, device_id, audience.as_ref(), now)
             }
             PollAction::Vote { poll_id, option_ids, device_id, name, .. } => {
                 let (device_id, name) = (area::value(device_id)?, area::value(name)?);
@@ -337,9 +340,11 @@ pub fn act(cx: &Context, a: PollAction) -> Result<Value, CoreError> {
     std::mem::take(ask).finish(r)
 }
 
-/// `createPoll` — the wire form for the fan-out, `null` when not stored.
+/// `createPoll` — the wire form for the fan-out, `null` when not stored (an
+/// audience that is no list of member ids stores nothing, 4115t).
 #[allow(clippy::too_many_arguments)]
-fn create(cx: &Context, ask: &mut Ask, group_id: &str, question: &str, labels: &[String], multi: bool, deadline: Option<&str>, id: String, option_ids: Vec<String>, device_id: Option<Jv>, now: f64) -> Run<Value> {
+fn create(cx: &Context, ask: &mut Ask, group_id: &str, question: &str, labels: &[String], multi: bool, deadline: Option<&str>, id: String, option_ids: Vec<String>, device_id: Option<Jv>, audience: Option<&Jv>, now: f64) -> Run<Value> {
+    let Ok(audience) = area::audience(audience) else { return Ok(Value::Null) };
     let s = store();
     let at = iso_now(now);
     let question = text::trim(&u16s(question)).to_vec();
@@ -368,6 +373,7 @@ fn create(cx: &Context, ask: &mut Ask, group_id: &str, question: &str, labels: &
     p.set("createdBy", device_id);
     p.set("createdAt", Some(at.clone()));
     p.set("updatedAt", Some(at));
+    p.set("audience", audience);
     let poll = p.done();
     let mut all = s.read(cx);
     // Above the cap nothing is pushed out silently (2950c).
@@ -555,7 +561,8 @@ impl ByVoter {
 ///  * no poll changes its group by its id.
 /// For every way: stamps valid and not too far ahead, votes after the
 /// deadline do not count, single choice has at most one option, only known
-/// option ids.
+/// option ids, an audience (4115t) a list of member ids or absent — and the
+/// one stored first stays.
 fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now: f64) -> Run<bool> {
     let s = store();
     let inc = match raw {
@@ -570,6 +577,7 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
     if !stamp::acceptable(ask, f("updatedAt"), now) {
         return Ok(false);
     }
+    let Ok(audience) = area::audience(f("audience")) else { return Ok(false) };
     let mut clean = Lit::new();
     clean.set("id", Some(Jv::Str(id.clone())));
     clean.set("groupId", Some(Jv::Str(group.clone())));
@@ -594,6 +602,7 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
     let deleted_ok = matches!(f("deleted"), Some(Jv::Bool(true))) && stamp::acceptable(ask, f("deletedAt"), now);
     clean.set("deleted", deleted_ok.then_some(Jv::Bool(true)));
     clean.set("deletedAt", if deleted_ok { f("deletedAt").cloned() } else { None });
+    clean.set("audience", audience);
     let cl = clean.done();
     let cf = |k: &str| jsx::get(Some(&cl), k);
     let clean_votes: Vec<Jv> = match cf("votes") {
@@ -662,6 +671,7 @@ fn merge(cx: &Context, ask: &mut Ask, raw: Option<&Jv>, sender: Option<&Jv>, now
             votes.push(v);
         }
     }
+    // The audience stays the one stored first (4115t): it comes with `local`.
     let mut o = Lit::new();
     o.spread(Some(&local));
     o.set("question", question.cloned());

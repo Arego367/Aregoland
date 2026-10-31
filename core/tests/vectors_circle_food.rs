@@ -298,6 +298,8 @@ fn step(r: &mut Rig, st: &Value) -> Result<Value, Value> {
                     a["op"] = json!("create");
                     a["groupId"] = st["groupId"].clone();
                     a["id"] = json!(ret_record(st).map(|o| s(&o["id"])).unwrap_or_else(|| "food-unused".into()));
+                    // 4115t: read at creation only.
+                    a["audience"] = text(input.get("audience"));
                 }
             } else {
                 a["op"] = json!("update");

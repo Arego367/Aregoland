@@ -84,6 +84,12 @@ export interface FoodOffer {
   createdAt: string;
   deleted?: boolean;
   deletedAt?: string;
+  /**
+   * The members ticked in „… zuweisen" (4115t, wire ids) — the only ones the
+   * item travels to; missing = the whole group. Set once at creation: the
+   * core keeps the one stored first (`area.rs`).
+   */
+  audience?: string[];
 }
 
 /**
@@ -160,6 +166,8 @@ export interface FoodOfferInput {
   iCook: boolean;
   /** „Rezept schicken" — see {@link FoodOffer.kind}. */
   kind?: "recipe";
+  /** {@link FoodOffer.audience} — read at creation only; a change keeps the first. */
+  audience?: string[];
 }
 
 /** „Essen anbieten" — returns the wire form for the fan-out, `null` when not stored. */
@@ -167,7 +175,10 @@ export function createFoodOffer(groupId: string, input: FoodOfferInput, me: { de
   // The id is drawn where the code drew it: after the title and the recipe check.
   if (!input.title.trim()) return null;
   if (input.kind === "recipe" && !input.recipe) return null;
-  return written(circleAct<string | null>("food", { op: "create", groupId, id: rid(), ...inputOf(input, me) }));
+  return written(circleAct<string | null>("food", {
+    op: "create", groupId, id: rid(), ...inputOf(input, me),
+    ...(input.audience === undefined ? {} : { audience: jsonOrNull(input.audience) }),
+  }));
 }
 
 /** „Angebot ändern" — the author's fields; „Ich koche" sets or releases the author as cook. */

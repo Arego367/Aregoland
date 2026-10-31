@@ -296,7 +296,7 @@ fn step(r: &mut Rig, st: &Value) -> Result<Value, Value> {
             };
             let mut a = json!({
                 "op": "create", "groupId": st["groupId"], "question": input["question"], "options": labels, "multi": multi,
-                "id": id, "optionIds": option_ids, "deviceId": text(me.get("deviceId")),
+                "id": id, "optionIds": option_ids, "deviceId": text(me.get("deviceId")), "audience": text(input.get("audience")),
             });
             if let Some(d) = input.get("deadline") {
                 a["deadline"] = d.clone();

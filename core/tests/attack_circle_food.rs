@@ -275,3 +275,40 @@ fn garbage_never_panics() {
     assert!(r.run(true, json!({ "op": "eat", "id": "f1", "on": true })).is_err());
     assert!(r.run(true, json!({ "op": "merge", "incoming": offer("f1", "anna", NOW).to_string(), "sender": "anna" })).is_err());
 }
+
+/// 4115t: the audience of an offer is the one stored first — neither the
+/// author's later state nor a member's eat mark widens or lifts it; an
+/// audience that is no list of member ids refuses the packet.
+#[test]
+fn the_audience_stays_the_one_stored_first() {
+    let mut r = rig();
+    let mut first = offer("f1", "anna", NOW - 10 * MIN);
+    first["audience"] = json!(["ben", "me"]);
+    assert!(r.received(&first, "anna"));
+    let mut wider = offer("f1", "anna", NOW - 5 * MIN);
+    wider["title"] = json!("Pizza");
+    wider["audience"] = json!(["anna", "ben", "me", "eve"]);
+    assert!(r.received(&wider, "anna"));
+    let mut eat = offer("f1", "anna", NOW - 10 * MIN);
+    eat["eaters"] = json!([eater("ben", true, NOW - 4 * MIN)]);
+    eat["audience"] = json!(["ben", "eve"]);
+    assert!(r.received(&eat, "ben"));
+    let mut none = offer("f1", "anna", NOW - 3 * MIN);
+    none["title"] = json!("Suppe");
+    assert!(r.received(&none, "anna"));
+    let o = r.offer("f1");
+    assert_eq!(o["title"], "Suppe");
+    assert_eq!(eaters_of(&o), vec![("ben".to_string(), true)]);
+    assert_eq!(o["audience"], json!(["ben", "me"]));
+    let many: Vec<String> = (0..501).map(|k| format!("m{k}")).collect();
+    for bad in [json!(null), json!([]), json!("ben"), json!(["ben", "ben"]), json!(["x".repeat(201)]), json!(many)] {
+        let mut x = offer("f1", "anna", NOW - MIN);
+        x["title"] = json!("Falsch");
+        x["audience"] = bad.clone();
+        assert!(!r.received(&x, "anna"), "{bad}");
+        x["id"] = json!("f2");
+        assert!(!r.received(&x, "anna"));
+    }
+    assert_eq!(r.list().len(), 1);
+    assert_eq!(r.offer("f1")["title"], "Suppe");
+}
