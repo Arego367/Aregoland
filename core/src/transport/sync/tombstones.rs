@@ -8,7 +8,7 @@
 //! Notes expire after 180 days; the delivery pots (`delivery_order`,
 //! `delivery_intro`, 3606) after 14 days and beyond the newest 1500.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
@@ -108,26 +108,51 @@ pub struct Tombstones {
     /// The notes as last parsed, with the stored text they came from (the
     /// web's 3644 view): every incoming record asks `is_resurrection`, and a
     /// parse of the whole store per record is what 3644 took away. A read
-    /// parses only when the stored text changed (a compare).
+    /// parses only when the stored text changed (a compare). While a write
+    /// waits (4182), the notes here are ahead of that text.
     view: Mutex<Option<(Vec<u8>, TombstoneBundle)>>,
     /// How often the stored text was parsed — what 3644 is about, so a smoke
     /// can see it (the web counted its own `JSON.parse` calls before).
     parses: AtomicU64,
+    /// 4182: changes are written later, once for all that came meanwhile
+    /// ([`Tombstones::write_later`]; the web's two-second timer calls
+    /// [`Tombstones::flush`]).
+    later: AtomicBool,
+    /// A change waits to be written (only with `later`).
+    waiting: AtomicBool,
 }
 
 impl Tombstones {
     pub fn new(store: Arc<dyn Store>) -> Tombstones {
-        Tombstones { store, view: Mutex::new(None), parses: AtomicU64::new(0) }
+        Tombstones { store, view: Mutex::new(None), parses: AtomicU64::new(0), later: AtomicBool::new(false), waiting: AtomicBool::new(false) }
     }
 
-    /// The notes as stored, lent to `f` without a copy.
-    fn with_view<R>(&self, f: impl FnOnce(&TombstoneBundle) -> R) -> R {
+    /// 4182: from now on a change is written by [`Tombstones::flush`], not at
+    /// once. The kind2 PC wrote the whole store (~230k characters, sealed by
+    /// the vault each time) 276 times in one minute — one per removal of a
+    /// sibling's answer — and its page stood still for 9.2 s. Every read
+    /// meanwhile gets the notes from memory. A store changed by another hand
+    /// while a write waits wins (as the outbox, 3718): a wipe or a restore
+    /// is not written over with the notes of the seconds before it.
+    pub fn write_later(&self) {
+        self.later.store(true, Ordering::Relaxed);
+    }
+
+    /// Does a change wait to be written?
+    pub fn waiting(&self) -> bool {
+        self.waiting.load(Ordering::Relaxed)
+    }
+
+    /// The view, current with the store: a changed stored text is parsed
+    /// anew (and a waiting change dropped — the other hand wins).
+    fn current(&self) -> std::sync::MutexGuard<'_, Option<(Vec<u8>, TombstoneBundle)>> {
         let raw = match self.store.get(&keys::AREGOLAND_SYNC_TOMBSTONES) {
             Ok(Some(b)) => b,
             _ => Vec::new(),
         };
         let mut view = self.view.lock().unwrap_or_else(|e| e.into_inner());
         if !view.as_ref().is_some_and(|(text, _)| *text == raw) {
+            self.waiting.store(false, Ordering::Relaxed);
             let bundle = if raw.is_empty() {
                 TombstoneBundle::new()
             } else {
@@ -136,7 +161,13 @@ impl Tombstones {
             };
             *view = Some((raw, bundle));
         }
-        f(&view.as_ref().expect("set above").1)
+        view
+    }
+
+    /// The notes as stored, lent to `f` without a copy.
+    fn with_view<R>(&self, f: impl FnOnce(&TombstoneBundle) -> R) -> R {
+        let view = self.current();
+        f(&view.as_ref().expect("set by current").1)
     }
 
     /// How often the stored notes were parsed since this view was made.
@@ -144,17 +175,41 @@ impl Tombstones {
         self.parses.load(Ordering::Relaxed)
     }
 
-    /// The notes as stored, a copy to change.
-    fn read(&self) -> TombstoneBundle {
-        self.with_view(TombstoneBundle::clone)
+    /// Change the notes in place; `f` says whether they changed. A change is
+    /// written at once, or waits for [`Tombstones::flush`] (`later`).
+    fn change<R>(&self, f: impl FnOnce(&mut TombstoneBundle) -> (bool, R)) -> Result<R, StoreError> {
+        let mut view = self.current();
+        let (text, bundle) = view.as_mut().expect("set by current");
+        let (changed, out) = f(bundle);
+        if !changed {
+            return Ok(out);
+        }
+        if self.later.load(Ordering::Relaxed) {
+            self.waiting.store(true, Ordering::Relaxed);
+            return Ok(out);
+        }
+        let next = bundle_json(bundle);
+        let done = self.store.put(&keys::AREGOLAND_SYNC_TOMBSTONES, next.as_bytes());
+        // The written notes are the view from now on; the next read compares texts.
+        *text = next.into_bytes();
+        done.map(|_| out)
     }
 
-    fn write(&self, b: &TombstoneBundle) -> Result<(), StoreError> {
-        let text = bundle_json(b);
-        let done = self.store.put(&keys::AREGOLAND_SYNC_TOMBSTONES, text.as_bytes());
-        // The written notes are the view from now on; the next read compares texts.
-        *self.view.lock().unwrap_or_else(|e| e.into_inner()) = Some((text.into_bytes(), b.clone()));
-        done
+    /// 4182: write a waiting change now (the timer, the page going away).
+    /// `false` = nothing waited, or the store changed meanwhile (that wins).
+    pub fn flush(&self) -> Result<bool, StoreError> {
+        if !self.waiting() {
+            return Ok(false);
+        }
+        let mut view = self.current();
+        if !self.waiting.swap(false, Ordering::Relaxed) {
+            return Ok(false);
+        }
+        let (text, bundle) = view.as_mut().expect("set by current");
+        let next = bundle_json(bundle);
+        let done = self.store.put(&keys::AREGOLAND_SYNC_TOMBSTONES, next.as_bytes());
+        *text = next.into_bytes();
+        done.map(|_| true)
     }
 
     /// `markTombstone`: raise (never lower) the note; writes only when
@@ -163,17 +218,15 @@ impl Tombstones {
         if id.is_empty() || !deleted_at_ms.is_finite() {
             return Ok(());
         }
-        let mut bundle = self.read();
-        let set = bundle.entry(pot, TombstoneSet::new);
-        let mut changed = false;
-        if !set.get(id).is_some_and(|at| *at >= deleted_at_ms) {
-            set.set(id, deleted_at_ms);
-            changed = true;
-        }
-        if gc(&mut bundle, now) || changed {
-            self.write(&bundle)?;
-        }
-        Ok(())
+        self.change(|bundle| {
+            let set = bundle.entry(pot, TombstoneSet::new);
+            let mut changed = false;
+            if !set.get(id).is_some_and(|at| *at >= deleted_at_ms) {
+                set.set(id, deleted_at_ms);
+                changed = true;
+            }
+            (gc(bundle, now) || changed, ())
+        })
     }
 
     /// `tombstonedAt`: the deletion time, 0 without a note.
@@ -184,19 +237,17 @@ impl Tombstones {
         if !deleted_at_ms.is_finite() {
             return Ok(());
         }
-        let mut bundle = self.read();
-        let mut changed = false;
-        for id in ids {
-            if id.is_empty() || bundle.get(pot).and_then(|s| s.get(id)).is_some_and(|at| *at >= deleted_at_ms) {
-                continue;
+        self.change(|bundle| {
+            let mut changed = false;
+            for id in ids {
+                if id.is_empty() || bundle.get(pot).and_then(|s| s.get(id)).is_some_and(|at| *at >= deleted_at_ms) {
+                    continue;
+                }
+                bundle.entry(pot, TombstoneSet::new).set(id, deleted_at_ms);
+                changed = true;
             }
-            bundle.entry(pot, TombstoneSet::new).set(id, deleted_at_ms);
-            changed = true;
-        }
-        if gc(&mut bundle, now) || changed {
-            self.write(&bundle)?;
-        }
-        Ok(())
+            (gc(bundle, now) || changed, ())
+        })
     }
 
     pub fn tombstoned_at(&self, pot: &str, id: &str) -> f64 {
@@ -212,15 +263,16 @@ impl Tombstones {
 
     /// `clearTombstone`: a provably newer entry overtook the note.
     pub fn clear(&self, pot: &str, id: &str) -> Result<(), StoreError> {
-        let mut bundle = self.read();
-        let Some(set) = bundle.get_mut(pot) else { return Ok(()) };
-        if set.remove(id).is_none() {
-            return Ok(());
-        }
-        if set.is_empty() {
-            bundle.remove(pot);
-        }
-        self.write(&bundle)
+        self.change(|bundle| {
+            let Some(set) = bundle.get_mut(pot) else { return (false, ()) };
+            if set.remove(id).is_none() {
+                return (false, ());
+            }
+            if set.is_empty() {
+                bundle.remove(pot);
+            }
+            (true, ())
+        })
     }
 
     /// `exportTombstones`: the notes of the named pots, empty pots left out.
@@ -243,7 +295,7 @@ impl Tombstones {
         let mut effective = TombstoneBundle::new();
         // `typeof incoming !== "object"` → nothing.
         let Some(pots) = js_members(incoming) else { return Ok(effective) };
-        let mut bundle = self.read();
+        self.change(|bundle| {
         for (pot, set_raw) in pots.iter() {
             let set_raw = *set_raw;
             if allowed.is_some_and(|a| !a.contains(&pot)) {
@@ -272,9 +324,8 @@ impl Tombstones {
                 }
             }
         }
-        if gc(&mut bundle, now) || !effective.is_empty() {
-            self.write(&bundle)?;
-        }
-        Ok(effective)
+        let changed = gc(bundle, now) || !effective.is_empty();
+        (changed, effective)
+        })
     }
 }

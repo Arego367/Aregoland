@@ -158,6 +158,11 @@ pub enum Action {
     Clear { pot: String, id: String },
     /// TS `mergeTombstones(incoming, allowedPots)`: the effective notes as JSON text.
     Merge { incoming: Option<String>, allowed: Option<Vec<String>> },
+    /// 4182: the web's `holdTombstoneWrites` — from now on a changed note
+    /// waits for `notesFlush` (its two-second timer, the page going away).
+    NotesLater,
+    /// 4182: `flushTombstones` — a waiting change written now; `true` when written.
+    NotesFlush,
     /// A new sync manager: this run's memory starts again from the store.
     Forget,
     /// The manager's `rememberSeen(id, ob, sealed)` (in memory; `flushSeen` writes).
@@ -244,6 +249,8 @@ impl Action {
                     Some(_) => return Err("sync: `allowed` is no list".into()),
                 },
             },
+            "notesLater" => Action::NotesLater,
+            "notesFlush" => Action::NotesFlush,
             "forget" => Action::Forget,
             "remember" => Action::Remember { id: m.string("id")?, ob: m.opt_string("ob")?, sealed: m.bool("sealed")? },
             "flushSeen" => Action::FlushSeen,
@@ -519,6 +526,11 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
             let effective = sync.with_tombstones(cx, |t| t.merge(&incoming, allowed.as_deref(), now)).unwrap_or_default();
             (json!(bundle_json(&effective)), false)
         }
+        Action::NotesLater => {
+            sync.with_tombstones(cx, |t| t.write_later());
+            (Value::Null, false)
+        }
+        Action::NotesFlush => (json!(sync.with_tombstones(cx, |t| t.flush()).unwrap_or(false)), false),
         Action::Forget => {
             *sync.seen.borrow_mut() = None;
             *sync.sealed.borrow_mut() = None;

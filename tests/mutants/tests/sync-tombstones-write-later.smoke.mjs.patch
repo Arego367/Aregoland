@@ -1,0 +1,11 @@
+--- a/core/src/transport/sync/tombstones.rs
++++ b/core/src/transport/sync/tombstones.rs
+@@ -184,7 +184,7 @@
+         if !changed {
+             return Ok(out);
+         }
+-        if self.later.load(Ordering::Relaxed) {
++        if false { // mutant 4182: every change writes the whole store at once again
+             self.waiting.store(true, Ordering::Relaxed);
+             return Ok(out);
+         }

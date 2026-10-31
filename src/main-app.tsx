@@ -24,6 +24,7 @@
   import { initTurnPrefetch } from "./app/lib/p2p-manager";
   import { initStoragePersist } from "./app/lib/storage-persist";
   import { restoreShelf } from "./app/lib/local-store";
+  import { holdTombstoneWrites } from "./app/lib/device-sync-tombstones";
   import { initStorageMirror } from "./app/lib/native/storage-mirror";
   import { initIdbMirror } from "./app/lib/native/idb-mirror";
   import { initHandover } from "./app/lib/native/handover";
@@ -59,6 +60,11 @@
   // back does not read it at all. Still NOT awaited here, only further down
   // before the language decision; by then it is long since through.
   const shelfRestored = restoreShelf();
+
+  // 4182: the deletion notes are written by a two-second timer from here on,
+  // once for every change meanwhile (`device-sync-tombstones.ts`) — the core
+  // runs since `main.tsx`, the sync not yet.
+  holdTombstoneWrites();
 
   // Support #54: Sicherheitsnetz — sollte der native Bridge-Init unerwartet
   // hängen (Render käme dann nie), den Nutzer nicht ewig auf dem Ladezustand
