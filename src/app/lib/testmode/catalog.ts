@@ -1086,12 +1086,14 @@ const freeColour = scenarioOf({
  * still blocks a viewer outside its release list, and then there is no viewer
  * mark; a received viewer invitation shows without answer buttons. Pure:
  * made-up ids and entries, nothing of the person's is written (no answer is
- * given — `answerInvitation` would store it).
+ * given — `answerInvitation` would store it). The viewer rules run in the
+ * core's cards module (4148), so the run waits for it first.
  */
 const groupViewers = scenarioOf({
   id: 'calendar.viewers',
-  timeoutMs: 10_000,
+  timeoutMs: 15_000,
   async run(ctx) {
+    await whenCards();
     const name = (n: string) => n as ShareableName;
     const me = 'tm-viewers-me';
     const k = 'tm-viewers-invitee';
