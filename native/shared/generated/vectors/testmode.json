@@ -26099,6 +26099,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.mesh-pieces",
+            "st": "reihe"
+          },
+          {
             "id": "connection.diagnostics",
             "st": "reihe"
           },
@@ -26561,6 +26565,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.mesh-pieces",
+            "st": "reihe"
+          },
+          {
             "id": "connection.diagnostics",
             "st": "reihe"
           },
@@ -27048,6 +27056,10 @@
           },
           {
             "id": "connection.p2p-frames",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.mesh-pieces",
             "st": "reihe"
           },
           {
@@ -27510,6 +27522,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.mesh-pieces",
+            "st": "reihe"
+          },
+          {
             "id": "connection.diagnostics",
             "st": "reihe"
           },
@@ -27958,6 +27974,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.mesh-pieces",
+            "st": "reihe"
+          },
+          {
             "id": "connection.diagnostics",
             "st": "reihe"
           },
@@ -28222,6 +28242,7 @@
           "connection.select-touch",
           "connection.app-core",
           "connection.p2p-frames",
+          "connection.mesh-pieces",
           "connection.diagnostics",
           "connection.help-requests",
           "connection.money-prices",
@@ -28307,6 +28328,7 @@
           "connection.select-touch",
           "connection.app-core",
           "connection.p2p-frames",
+          "connection.mesh-pieces",
           "connection.diagnostics",
           "connection.help-requests",
           "connection.money-prices",
@@ -28392,6 +28414,7 @@
           "connection.select-touch",
           "connection.app-core",
           "connection.p2p-frames",
+          "connection.mesh-pieces",
           "connection.diagnostics",
           "connection.help-requests",
           "connection.money-prices",
@@ -28488,6 +28511,7 @@
           "connection.select-touch",
           "connection.app-core",
           "connection.p2p-frames",
+          "connection.mesh-pieces",
           "connection.diagnostics",
           "connection.help-requests",
           "connection.money-prices",
@@ -28595,6 +28619,7 @@
           "connection.select-touch",
           "connection.app-core",
           "connection.p2p-frames",
+          "connection.mesh-pieces",
           "connection.diagnostics",
           "connection.help-requests",
           "connection.money-prices",
@@ -30326,6 +30351,21 @@
         "frame",
         "olm",
         "ecdh"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.mesh-pieces",
+      "needs": [],
+      "sections": [
+        "2.10",
+        "0.133"
+      ],
+      "steps": [
+        "split",
+        "join",
+        "refuse",
+        "drop"
       ]
     },
     {

@@ -69,6 +69,9 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.app-core", "connection", &[], &["0.134", "2.8", "2.4.2"], &["core", "age", "look", "lock"], None),
     // 3767i: the P2P line's frames on this device's start module (0.134.6).
     row("connection.p2p-frames", "connection", &[], &["0.134", "0.134.6"], &["pack", "frame", "olm", "ecdh"], None),
+    // 4092: the own-device mesh's pieces on this device's core (card 2 part
+    // 7d under 2.10, 0.133): split, put back together, guards, a room dropped.
+    row("connection.mesh-pieces", "connection", &[], &["2.10", "0.133"], &["split", "join", "refuse", "drop"], None),
     row("connection.diagnostics", "connection", &[], &["2.3.6"], &["switch", "line", "text", "mask", "auto"], None),
     row("connection.help-requests", "connection", &[], &["2.3"], &["core", "list", "merge", "status", "files"], None),
     row("connection.money-prices", "connection", &[], &["9.9", "0.1.16"], &["plans", "button"], None),

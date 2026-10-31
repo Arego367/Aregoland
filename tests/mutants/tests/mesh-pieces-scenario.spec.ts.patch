@@ -1,0 +1,11 @@
+--- a/src/app/lib/device-sync-mesh.ts
++++ b/src/app/lib/device-sync-mesh.ts
+@@ -110,7 +110,7 @@
+ 
+ /** 4092: the pair room's half frames go. */
+ export function dropFramePieces(room: string): void {
+-  syncAct({ op: "dropPieces", room });
++  void room; // mutant 4092: the room's half frames stay
+ }
+ 
+ export type MeshPeerState = "offline" | "connecting" | "connected" | "relay";

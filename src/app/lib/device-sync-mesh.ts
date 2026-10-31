@@ -90,6 +90,29 @@ function syncAct<T>(action: Record<string, unknown>): T {
   return actCard<T>(CoreCard.Account, { sync: action });
 }
 
+/** 4092: the calls `sendOnLink`, `receiveFrame` and `teardownPeer` make, for
+ *  the test-device scenario `connection.mesh-pieces` (the methods keep their
+ *  own copies: the vector writer and the smokes lift them out by source).
+ *  A frame's pieces `{__dsc: id, i, n, d}` from the core, or the frame alone
+ *  when it goes whole. */
+export function framePieces(raw: string, id: string): string[] {
+  return syncAsk<string[] | null>({ q: "pieces", raw, id }) ?? [raw];
+}
+
+/** 4092: what a received text gives up on this pair room — the text itself
+ *  (no piece), the whole frame (its last piece), or `null` (a piece held,
+ *  or refused). */
+export function takeFramePiece(room: string, data: string): string | null {
+  const got = syncAct<{ frame?: string } | null>({ op: "piece", room, data });
+  if (got === null) return data;
+  return typeof got.frame === "string" ? got.frame : null;
+}
+
+/** 4092: the pair room's half frames go. */
+export function dropFramePieces(room: string): void {
+  syncAct({ op: "dropPieces", room });
+}
+
 export type MeshPeerState = "offline" | "connecting" | "connected" | "relay";
 
 /** Eine WebRTC-Leitung zu EINEM eigenen Peer-Gerät über dessen Paar-Raum. */
