@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/room_rights.rs
++++ b/core/src/cards/house/room_rights.rs
+@@ -644,7 +644,7 @@
+         "snapshot" => {
+             let Some(auth) = auth else { return Ok(()) };
+             let take = |v: Option<Jv>| match v {
+-                Some(Jv::Arr(a)) => a.into_iter().take(MAX_SNAPSHOT_ITEMS).collect::<Vec<_>>(),
++                Some(Jv::Arr(a)) => a.into_iter().collect::<Vec<_>>(), // mutant 4010d: the flood is checked whole
+                 _ => Vec::new(),
+             };
+             let revs = take(dot(Some(msg), "revocations")?);

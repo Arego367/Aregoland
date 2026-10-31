@@ -20,7 +20,7 @@ import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-co
 import { normalizeAlId } from "@/app/auth/identity";
 
 /** The parts of card 6 in the core. */
-export type HousePart = "store" | "look" | "lists" | "ids" | "emojis" | "helper" | "sync" | "line" | "server" | "rights" | "roles";
+export type HousePart = "store" | "look" | "lists" | "ids" | "emojis" | "helper" | "sync" | "line" | "server" | "rights" | "roles" | "gate";
 
 function rethrown(err: unknown): unknown {
   if (err instanceof CoreRefused && err.rule === "people-type-error") {
@@ -235,13 +235,26 @@ export function houseRoles<T>(op: string, args: Record<string, string | undefine
  * checks of card 2 (`chain`, `retired`, `approval`) are asked in batches, the
  * signing steps (`signer`, `founder`, `sibling`, `cert`, `sign`) one at a time.
  */
-export async function houseRolesAsync<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules): Promise<T> {
+export async function houseRolesAsync<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules, write = false): Promise<T> {
   const answers: Record<string, unknown> = {};
   const clock = houseText(Date.now());
   for (;;) {
     const done = houseAsk<unknown>("roles", { q: op, clock, ...args, answers });
     const need = needs(done);
-    if (!need) return houseValue<T>(done as string | null);
+    if (!need) {
+      // 4010d: an op that keeps records runs its last round as an action, which writes.
+      const last = write ? houseAct<unknown>("roles", { op, clock, ...args, answers }) : done;
+      return houseValue<T>(last as string | null);
+    }
     for (const n of need) answers[n.key] = (await ruleOf(n, rules)(...argsOf(n))) ?? null;
   }
+}
+
+/**
+ * The one door „is this device still a member of this house?" (4010d,
+ * `core/src/cards/house/gate.rs`): answered from the stored house state, read
+ * fresh each time; nothing is asked.
+ */
+export function houseGate<T>(op: string, args: Record<string, string | undefined>): T {
+  return houseValue<T>(houseAsk<string | null>("gate", { q: op, ...args }));
 }

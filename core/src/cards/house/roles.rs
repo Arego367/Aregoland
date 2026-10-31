@@ -70,7 +70,7 @@ const BUILTIN_ROLE_NAMES: [&str; 3] = ["founder", "admin", "guest"];
 
 // ── the run and its questions ───────────────────────────────────────────────
 
-enum Stop {
+pub(super) enum Stop {
     Wait,
     Err(CoreError),
 }
@@ -81,22 +81,25 @@ impl From<CoreError> for Stop {
     }
 }
 
-type S<T> = Result<T, Stop>;
+pub(super) type S<T> = Result<T, Stop>;
 
-struct Run<'a> {
-    ask: &'a mut Ask,
+pub(super) struct Run<'a> {
+    pub(super) ask: &'a mut Ask,
     /// `Date.now()` of the call.
-    at: f64,
+    pub(super) at: f64,
+    /// Keep the op's records (the last round, an action), or only answer.
+    pub(super) write: bool,
+    pub(super) cx: &'a Context,
 }
 
 impl Run<'_> {
     /// A pure check the web answers: asked in a batch, `false` while missing.
-    fn check(&mut self, f: &str, args: Vec<Value>) -> bool {
+    pub(super) fn check(&mut self, f: &str, args: Vec<Value>) -> bool {
         matches!(self.ask.rule(f, args), Some(Value::Bool(true)))
     }
 
     /// One step of signing: asked only when nothing else is open.
-    fn step(&mut self, f: &str, args: Vec<Value>) -> S<Jv> {
+    pub(super) fn step(&mut self, f: &str, args: Vec<Value>) -> S<Jv> {
         if self.ask.needs() {
             return Err(Stop::Wait);
         }
@@ -108,7 +111,7 @@ impl Run<'_> {
 
     /// A step whose answer the web gives as JSON text (a record with keys:
     /// their member order stays as the web holds it); `null` = none.
-    fn step_text(&mut self, f: &str, args: Vec<Value>) -> S<Jv> {
+    pub(super) fn step_text(&mut self, f: &str, args: Vec<Value>) -> S<Jv> {
         if self.ask.needs() {
             return Err(Stop::Wait);
         }
@@ -120,18 +123,30 @@ impl Run<'_> {
     }
 
     /// `verifyStoredAccountKeyChain({...})`.
-    fn chain(&mut self, sender: Option<&Jv>, identity: Option<Jv>, account: Option<Jv>, cert: Option<Jv>, payload: &[u16], sig: Option<Jv>) -> bool {
+    pub(super) fn chain(&mut self, sender: Option<&Jv>, identity: Option<Jv>, account: Option<Jv>, cert: Option<Jv>, payload: &[u16], sig: Option<Jv>) -> bool {
         let args = vec![arg_text(sender), arg_text(identity.as_ref()), arg_text(account.as_ref()), arg_text(cert.as_ref()), arg_text(Some(&Jv::Str(payload.to_vec()))), arg_text(sig.as_ref())];
         self.check("chain", args)
     }
 
     /// `signedWithRetiredKey(record)`.
-    fn retired(&mut self, record: &Jv) -> bool {
+    pub(super) fn retired(&mut self, record: &Jv) -> bool {
         self.check("retired", vec![arg_text(Some(record))])
     }
 }
 
-pub fn query(_cx: &Context, op: &str, m: &mut Members) -> R<Value> {
+pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
+    entry(cx, op, m, false)
+}
+
+/// The ops that keep records run their last round as an action, which writes.
+pub fn act(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
+    if !super::room_rights::WRITERS.contains(&op) {
+        return Err(super::unknown("roles", op));
+    }
+    entry(cx, op, m, true)
+}
+
+fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
     let answers = m.opt_value("answers").map_err(super::bad)?;
     let mut ask = Ask::new(answers).map_err(super::bad)?;
     // The moment of the call (`Date.now()`); `at` is an argument of its own here.
@@ -140,8 +155,8 @@ pub fn query(_cx: &Context, op: &str, m: &mut Members) -> R<Value> {
         _ => return Err(super::bad("house roles: `clock` is no number".into())),
     };
     let out = {
-        let mut r = Run { ask: &mut ask, at };
-        run(&mut r, op, m)
+        let mut r = Run { ask: &mut ask, at, write, cx };
+        if super::room_rights::OPS.contains(&op) { super::room_rights::run(&mut r, op, m) } else { run(&mut r, op, m) }
     };
     match out {
         Ok(v) => ask.finish(Ok(js::answer(v))),
@@ -258,6 +273,25 @@ fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             o.set("delegation", d.unwrap_or(Jv::Null));
             Jv::Obj(o)
         }
+        "roomRightsGrantCanonical" => Jv::Str(room_canonical(a("g")?.as_ref())?),
+        "createRoomRightsGrant" => create_room_grant(r, a("args")?.as_ref())?,
+        "verifyRoomRightsGrant" => {
+            let (gr, ex) = (a("grant")?, a("expected")?);
+            Jv::Bool(verify_room_grant(r, gr.as_ref(), ex.as_ref())?)
+        }
+        "resolveRoomRightsSigner" => {
+            let args = a("args")?;
+            let g = |k: &str| dot(args.as_ref(), k);
+            let now = match g("now")? {
+                Some(Jv::Num(n)) => n,
+                _ => r.at,
+            };
+            let (allowed, d) = signer_with(r, g("spaceId")?.as_ref(), g("founderId")?.as_ref(), g("roleDelegations")?.as_ref(), g("myDeviceId")?.as_ref(), now, CAP_ASSIGN_ROOM_RIGHTS)?;
+            let mut o = Jv::obj();
+            o.set("allowed", Jv::Bool(allowed));
+            o.set("delegation", d.unwrap_or(Jv::Null));
+            Jv::Obj(o)
+        }
         "createRoleDelegation" => create_delegation(r, a("args")?.as_ref())?,
         "createRoleGrant" => create_grant(r, a("args")?.as_ref())?,
         "createFounderTransfer" => create_transfer(r, a("args")?.as_ref())?,
@@ -272,7 +306,7 @@ fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
 
 // ── small JavaScript ────────────────────────────────────────────────────────
 
-fn texts(v: Vec<U16>) -> Jv {
+pub(super) fn texts(v: Vec<U16>) -> Jv {
     Jv::Arr(v.into_iter().map(Jv::Str).collect())
 }
 
@@ -285,7 +319,7 @@ fn finite(v: Option<&Jv>) -> Option<f64> {
 }
 
 /// `typeof v === "string" && v` → the text.
-fn nonempty(v: Option<&Jv>) -> Option<U16> {
+pub(super) fn nonempty(v: Option<&Jv>) -> Option<U16> {
     match v {
         Some(Jv::Str(s)) if !s.is_empty() => Some(s.clone()),
         _ => None,
@@ -293,11 +327,11 @@ fn nonempty(v: Option<&Jv>) -> Option<U16> {
 }
 
 /// `${v}` in a template.
-fn tpl(v: Option<&Jv>) -> U16 {
+pub(super) fn tpl(v: Option<&Jv>) -> U16 {
     js::string_of(v)
 }
 
-fn join(parts: Vec<U16>) -> U16 {
+pub(super) fn join(parts: Vec<U16>) -> U16 {
     let mut out = Vec::new();
     for (i, p) in parts.into_iter().enumerate() {
         if i > 0 {
@@ -907,16 +941,20 @@ impl Expected {
 /// delegation from the expected founder for this issuer, its rights at the
 /// record's stamp and — for a new record — also now.
 fn delegate_path(r: &mut Run, rec: &Jv, issuer: &Jv, stamp: f64, e: &Expected) -> S<bool> {
+    delegate_path_for(r, rec, issuer, stamp, e, CAP_ASSIGN_ROLES)
+}
+
+fn delegate_path_for(r: &mut Run, rec: &Jv, issuer: &Jv, stamp: f64, e: &Expected, cap: &str) -> S<bool> {
     let inline = dot(Some(rec), "delegation")?;
     if !verify_delegation(r, inline.as_ref(), e.space.as_ref(), e.founder.as_ref(), Some(issuer))? {
         return Ok(false);
     }
     let mut pool = vec![inline.unwrap_or(Jv::Null)];
     pool.extend(e.known.iter().cloned());
-    if !allows_at(&pool, Some(issuer), stamp, CAP_ASSIGN_ROLES)? {
+    if !allows_at(&pool, Some(issuer), stamp, cap)? {
         return Ok(false);
     }
-    if !e.grandfathered && !allows_at(&pool, Some(issuer), e.now, CAP_ASSIGN_ROLES)? {
+    if !e.grandfathered && !allows_at(&pool, Some(issuer), e.now, cap)? {
         return Ok(false);
     }
     Ok(true)
@@ -1316,6 +1354,12 @@ fn verify_matrix(r: &mut Run, gr: Option<&Jv>, e: &Expected, custom: Option<&Jv>
 /// `resolveRoleMatrixSigner(...)`: the founder signs as himself, a delegate
 /// with his delegation valid now, anyone else not.
 fn matrix_signer(r: &mut Run, space: Option<&Jv>, founder: Option<&Jv>, dels: Option<&Jv>, me: Option<&Jv>, now: f64) -> S<(bool, Option<Jv>)> {
+    signer_with(r, space, founder, dels, me, now, CAP_ASSIGN_ROLES)
+}
+
+/// Who may sign with `cap`: the founder as himself, a delegate whose
+/// delegation carries it now, anyone else not.
+pub(super) fn signer_with(r: &mut Run, space: Option<&Jv>, founder: Option<&Jv>, dels: Option<&Jv>, me: Option<&Jv>, now: f64, cap: &str) -> S<(bool, Option<Jv>)> {
     if !truthy(space) || !truthy(founder) || !truthy(me) {
         return Ok((false, None));
     }
@@ -1323,7 +1367,7 @@ fn matrix_signer(r: &mut Run, space: Option<&Jv>, founder: Option<&Jv>, dels: Op
         return Ok((true, None));
     }
     let valid = merge_delegations(r, space, founder, dels, Some(&Jv::Arr(vec![])))?;
-    if !allows_at(&valid, me, now, CAP_ASSIGN_ROLES)? {
+    if !allows_at(&valid, me, now, cap)? {
         return Ok((false, None));
     }
     match valid.into_iter().find(|d| same(d.get("delegate_device_id"), me)) {
@@ -1421,7 +1465,7 @@ fn resolve_matrix(r: &mut Run, args: Option<&Jv>) -> S<Jv> {
 
 /// `hausIdentity(spaceId)` with `getAccountPublicKeyJwk(identity?.deviceId)`:
 /// `None` when either is missing (the functions' first guard).
-fn signer(r: &mut Run, space: Option<&Jv>) -> S<Option<(Jv, Jv, Jv)>> {
+pub(super) fn signer(r: &mut Run, space: Option<&Jv>) -> S<Option<(Jv, Jv, Jv)>> {
     let s = r.step_text("signer", vec![arg_text(space)])?;
     let (id, pub_key, acct) = (s.get("deviceId").cloned(), s.get("publicKeyJwk").cloned(), s.get("accountKeyJwk").cloned());
     if !s.truthy() || !truthy(acct.as_ref()) || !truthy(pub_key.as_ref()) || !truthy(id.as_ref()) {
@@ -1652,6 +1696,157 @@ fn sign_space_matrix(r: &mut Run, space: Option<&Jv>, opts: Option<&Jv>) -> S<Jv
     a.set("allowTouch", Jv::Bool(truthy(opt(opts, "allowTouch")?.as_ref())));
     a.set("admin", admin);
     create_matrix(r, Some(&Jv::Obj(a)))
+}
+
+// ── the rights of one member in one room (898) ──────────────────────────────
+
+/// `roomRightsGrantCanonical(g)`: house, room, member, founder, the three
+/// flags, the withdrawal mark and the stamp; the delegate path its own prefix.
+pub(super) fn room_canonical(gr: Option<&Jv>) -> S<U16> {
+    let g = |k: &str| dot(gr, k);
+    let bit = |v: Option<Jv>| u16s(if truthy(v.as_ref()) { "1" } else { "0" });
+    let mut flags = bit(g("can_see")?);
+    flags.extend(bit(g("can_upload")?));
+    flags.extend(bit(g("can_delete")?));
+    let rev = bit(g("revoked")?);
+    let issuer = g("issuer_id")?;
+    let (s, room, t, f, at) = (tpl(g("space_id")?.as_ref()), tpl(g("room_id")?.as_ref()), tpl(g("target_device_id")?.as_ref()), tpl(g("founder_id")?.as_ref()), tpl(g("updated_at")?.as_ref()));
+    Ok(if truthy(issuer.as_ref()) {
+        let mut out = u16s("space-room-rights-d|");
+        out.extend(join(vec![s, room, t, f, tpl(issuer.as_ref()), flags, rev, at]));
+        out
+    } else {
+        let mut out = u16s("space-room-rights|");
+        out.extend(join(vec![s, room, t, f, flags, rev, at]));
+        out
+    })
+}
+
+/// `Date.parse` of a stamp: `None` = NaN; `Wait` while the web is asked.
+pub(super) fn parse_stamp(r: &mut Run, v: Option<&Jv>) -> S<Option<f64>> {
+    let out = r.ask.parse_of(v);
+    // Only this stamp's own open question stops the run (an ISO stamp is read
+    // here and never waits on the other checks of the round).
+    if out.is_none() && r.ask.needs() {
+        return Err(Stop::Wait);
+    }
+    Ok(out.filter(|n| n.is_finite()))
+}
+
+/// `verifyRoomRightsGrant(grant, expected)`.
+pub(super) fn verify_room_grant(r: &mut Run, gr: Option<&Jv>, ex: Option<&Jv>) -> S<bool> {
+    let Some(gr) = gr.filter(|g| g.truthy()) else { return Ok(false) };
+    let g = |k: &str| dot(Some(gr), k);
+    let e = |k: &str| dot(ex, k);
+    if !same(g("v")?.as_ref(), Some(&Jv::Num(1.0))) || !same(g("space_id")?.as_ref(), e("spaceId")?.as_ref()) || !same(g("founder_id")?.as_ref(), e("founderId")?.as_ref()) {
+        return Ok(false);
+    }
+    if nonempty(g("room_id")?.as_ref()).is_none() || nonempty(g("target_device_id")?.as_ref()).is_none() {
+        return Ok(false);
+    }
+    if truthy(e("roomId")?.as_ref()) && !same(g("room_id")?.as_ref(), e("roomId")?.as_ref()) {
+        return Ok(false);
+    }
+    if truthy(e("targetDeviceId")?.as_ref()) && !same(g("target_device_id")?.as_ref(), e("targetDeviceId")?.as_ref()) {
+        return Ok(false);
+    }
+    for k in ["can_see", "can_upload", "can_delete"] {
+        if !matches!(g(k)?, Some(Jv::Bool(_))) {
+            return Ok(false);
+        }
+    }
+    if truthy(g("revoked")?.as_ref()) != truthy(e("revoked")?.as_ref()) {
+        return Ok(false);
+    }
+    let stamp = g("updated_at")?;
+    if !matches!(stamp, Some(Jv::Str(_))) {
+        return Ok(false);
+    }
+    let Some(at) = parse_stamp(r, stamp.as_ref())? else { return Ok(false) };
+    if let Some(want) = e("updatedAt")? {
+        if !same(stamp.as_ref(), Some(&want)) {
+            return Ok(false);
+        }
+    }
+    let now = match e("now")? {
+        Some(Jv::Num(n)) => n,
+        _ => r.at,
+    };
+    if at > now + FUTURE_TOLERANCE_MS {
+        return Ok(false);
+    }
+    let issuer = nonempty(g("issuer_id")?.as_ref()).map(Jv::Str);
+    if let Some(issuer) = &issuer {
+        if same(Some(issuer), g("founder_id")?.as_ref()) {
+            return Ok(false);
+        }
+        let x = Expected {
+            space: e("spaceId")?,
+            founder: e("founderId")?,
+            target: None,
+            known: members::or_empty(e("knownDelegations")?.as_ref())?,
+            now,
+            grandfathered: truthy(e("grandfathered")?.as_ref()),
+            founder_only: None,
+        };
+        if !delegate_path_for(r, gr, issuer, at, &x, CAP_ASSIGN_ROOM_RIGHTS)? {
+            return Ok(false);
+        }
+    }
+    let payload = room_canonical(Some(gr))?;
+    let sender = issuer.or(g("founder_id")?);
+    Ok(r.chain(sender.as_ref(), g("founder_identity_public_key_jwk")?, g("founder_account_key_jwk")?, g("founder_account_key_cert")?, &payload, g("account_signature")?))
+}
+
+/// `createRoomRightsGrant(args)`: as the founder, or as a delegate with his delegation.
+pub(super) fn create_room_grant(r: &mut Run, args: Option<&Jv>) -> S<Jv> {
+    let g = |k: &str| dot(args, k);
+    let space = g("spaceId")?;
+    let Some((me, my_key, acct)) = signer(r, space.as_ref())? else { return Ok(Jv::Null) };
+    let (room, target, founder, stamp) = (g("roomId")?, g("targetDeviceId")?, g("founderId")?, g("updatedAt")?);
+    if !truthy(space.as_ref()) || !truthy(room.as_ref()) || !truthy(target.as_ref()) || !truthy(founder.as_ref()) {
+        return Ok(Jv::Null);
+    }
+    if !truthy(stamp.as_ref()) || parse_stamp(r, stamp.as_ref())?.is_none() {
+        return Ok(Jv::Null);
+    }
+    let del = g("delegation")?.filter(|d| d.truthy());
+    if let Some(d) = &del {
+        if !same(d.get("delegate_device_id"), Some(&me)) {
+            return Ok(Jv::Null);
+        }
+    }
+    let founder = founder.unwrap();
+    let sibling = if del.is_none() && !me.strict_eq(&founder) { sibling_of(r, space.as_ref(), &founder)? } else { None };
+    if del.is_none() && !me.strict_eq(&founder) && sibling.is_none() {
+        return Ok(Jv::Null);
+    }
+    let Some(cert) = cert_of(r, sibling.as_ref(), truthy(g("allowTouch")?.as_ref()), &me)? else { return Ok(Jv::Null) };
+    let rights = g("rights")?;
+    let flag = |k: &str| -> S<Jv> { Ok(Jv::Bool(truthy(dot(rights.as_ref(), k)?.as_ref()))) };
+    let mut base = Jv::obj();
+    base.set("space_id", space.unwrap());
+    base.set("room_id", room.unwrap());
+    base.set("target_device_id", target.unwrap());
+    base.set("can_see", flag("canSee")?);
+    base.set("can_upload", flag("canUpload")?);
+    base.set("can_delete", flag("canDelete")?);
+    if truthy(g("revoked")?.as_ref()) {
+        base.set("revoked", Jv::Bool(true));
+    }
+    base.set("updated_at", stamp.unwrap());
+    base.set("founder_id", match &del {
+        Some(d) => d.get("founder_id").cloned().unwrap_or(Jv::Null),
+        None => founder,
+    });
+    if del.is_some() {
+        base.set("issuer_id", me.clone());
+    }
+    let base = Jv::Obj(base);
+    let canon = room_canonical(Some(&base))?;
+    let Some(sig) = sign(r, &canon, &me)? else { return Ok(Jv::Null) };
+    let identity = sibling.as_ref().and_then(|p| p.get("identityPublicKeyJwk").cloned()).unwrap_or(my_key);
+    Ok(record(base, "founder", identity, acct, cert, sig, del.map(|d| ("delegation", d))))
 }
 
 #[cfg(test)]

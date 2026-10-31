@@ -33,125 +33,20 @@
  * Rollen-Frage nie an.
  */
 
-const SPACES_KEY = "aregoland_spaces";
-
-/** Rohform, wie sie im Speicher liegt — bewusst nur die Felder, die zählen. */
-interface RawMember {
-  deviceId?: unknown;
-  memberDevices?: { devices?: { deviceId?: unknown }[] };
-}
-interface RawChannel { id?: unknown }
-interface RawRoom { channels?: RawChannel[] }
-interface RawTombstone { deviceId?: unknown }
-interface RawSpace {
-  id?: unknown;
-  founderId?: unknown;
-  members?: RawMember[];
-  removedMembers?: RawTombstone[];
-  channels?: RawChannel[];
-  rooms?: RawRoom[];
-}
-
-interface MembershipIndex {
-  /** Haus-ID → Geräte-IDs aller Mitglieder (Gründer und Geschwister-Geräte inbegriffen). */
-  membersBySpace: Map<string, Set<string>>;
-  /**
-   * Haus-ID → Geräte-IDs mit Entfernungs-Grabstein (`Space.removedMembers`).
-   * Der BELEG einer Entfernung, im Unterschied zum blossen Fehlen im Roster.
-   */
-  removedBySpace: Map<string, Set<string>>;
-  /** Kanal-ID → Haus-ID. Deckt Haus- UND Raum-Kanäle ab (die Kanal-Falle, siehe unten). */
-  spaceByChannel: Map<string, string>;
-}
+import { houseGate, houseText as T } from "@/app/lib/core/house-core";
 
 /**
- * Zwischenspeicher gegen die ROHFORM, nicht gegen ein Ereignis.
- *
- * Der Haus-Stand wird an gut fünfzehn Stellen im Baum geschrieben, und nicht
- * jede davon meldet die Änderung an. Ein Zwischenspeicher, den ein Ereignis
- * verwerfen muss, wäre also genau der Riegel, den man beim nächsten Schreiber
- * vergisst — und sein Vergessen fiele niemandem auf, weil er dann einfach ein
- * altes Mitglied durchlässt. Verglichen wird darum die gelesene Zeichenkette
- * selbst: ändert sie sich, wird neu gebaut. Das kostet einen String-Vergleich
- * pro Frage und kann nicht veralten.
+ * 4010d: the door is the core's (`core/src/cards/house/gate.rs`, card 6 6.141
+ * part 3d). It keeps its index against the RAW TEXT of `aregoland_spaces`, not
+ * against an event: the house state is written at fifteen-odd places and not
+ * each announces it — a cache an event must clear would be the bolt one forgets
+ * at the next writer. A changed text builds it anew; unreadable state is „no
+ * house known".
  */
-let cachedRaw: string | null = null;
-let cachedIndex: MembershipIndex | null = null;
 
-function deviceIdsOf(member: RawMember | undefined): string[] {
-  const out: string[] = [];
-  if (typeof member?.deviceId === "string" && member.deviceId) out.push(member.deviceId);
-  for (const d of member?.memberDevices?.devices ?? []) {
-    if (typeof d?.deviceId === "string" && d.deviceId) out.push(d.deviceId);
-  }
-  return out;
-}
-
-function buildIndex(raw: string | null): MembershipIndex {
-  const index: MembershipIndex = {
-    membersBySpace: new Map(), removedBySpace: new Map(), spaceByChannel: new Map(),
-  };
-  let spaces: RawSpace[];
-  try {
-    const parsed = JSON.parse(raw ?? "[]");
-    spaces = Array.isArray(parsed) ? parsed : [];
-  } catch {
-    // Unlesbarer Haus-Stand heißt „ich kenne kein Haus", nicht „alles erlaubt":
-    // ein leerer Index lässt jede Frage mit bekanntem Haus scheitern, und wo
-    // gar kein Haus bekannt ist, gibt es auch nichts zu entscheiden.
-    return index;
-  }
-  for (const s of spaces) {
-    if (!s || typeof s.id !== "string" || !s.id) continue;
-    const ids = new Set<string>();
-    // Der Gründer steht nicht in jeder Mitglieder-Liste — er ist trotzdem im
-    // Haus. Ohne diese Zeile schlösse die Tür ausgerechnet den aus, dem das
-    // Hausrecht gehört (P11).
-    if (typeof s.founderId === "string" && s.founderId) ids.add(s.founderId);
-    for (const m of s.members ?? []) for (const id of deviceIdsOf(m)) ids.add(id);
-    index.membersBySpace.set(s.id, ids);
-    const removed = new Set<string>();
-    for (const t of s.removedMembers ?? []) {
-      if (typeof t?.deviceId === "string" && t.deviceId) removed.add(t.deviceId);
-    }
-    index.removedBySpace.set(s.id, removed);
-    // DIE KANAL-FALLE (dieselbe wie beim Haus-Räumen, `space-purge.ts`): nur der
-    // globale Kanal trägt die Haus-ID in seiner eigenen ID; jeder weitere heißt
-    // `ch-<zufall>`, und die Kanäle der Räume hängen noch eine Ebene tiefer. Wer
-    // die Zuordnung über den Namen rät, erwischt genau einen Kanal pro Haus und
-    // lässt alle anderen ungeschützt. Darum wird sie aus dem Haus-Stand
-    // aufgelöst. Räume liegen flach in `space.rooms` (Verschachtelung läuft über
-    // `parentRoomId`), eine Ebene genügt also für alle.
-    for (const c of s.channels ?? []) {
-      if (typeof c?.id === "string" && c.id) index.spaceByChannel.set(c.id, s.id);
-    }
-    for (const r of s.rooms ?? []) {
-      for (const c of r?.channels ?? []) {
-        if (typeof c?.id === "string" && c.id) index.spaceByChannel.set(c.id, s.id);
-      }
-    }
-  }
-  return index;
-}
-
-function currentIndex(): MembershipIndex {
-  let raw: string | null;
-  try {
-    raw = localStorage.getItem(SPACES_KEY);
-  } catch {
-    return { membersBySpace: new Map(), removedBySpace: new Map(), spaceByChannel: new Map() };
-  }
-  if (raw !== cachedRaw || !cachedIndex) {
-    cachedRaw = raw;
-    cachedIndex = buildIndex(raw);
-  }
-  return cachedIndex;
-}
-
-/** Nur für Prüfläufe: den Zwischenspeicher vergessen. */
+/** Nur für Prüfläufe: den Zwischenspeicher vergessen — der Kern liest ihn an der Rohform, er kann nicht veralten. */
 export function resetSpaceMemberGateCache(): void {
-  cachedRaw = null;
-  cachedIndex = null;
+  /* nothing to forget: the core compares the raw text on every question */
 }
 
 /**
@@ -167,8 +62,7 @@ export function isSpaceMemberDevice(
   spaceId: string | null | undefined,
   deviceId: string | null | undefined,
 ): boolean {
-  if (!spaceId || !deviceId) return false;
-  return currentIndex().membersBySpace.get(spaceId)?.has(deviceId) === true;
+  return houseGate("isSpaceMemberDevice", { spaceId: T(spaceId), deviceId: T(deviceId) });
 }
 
 /**
@@ -176,25 +70,20 @@ export function isSpaceMemberDevice(
  * Gerät kennt.
  */
 export function spaceIdOfChannel(channelId: string | null | undefined): string | null {
-  if (!channelId) return null;
-  return currentIndex().spaceByChannel.get(channelId) ?? null;
+  return houseGate("spaceIdOfChannel", { channelId: T(channelId) });
 }
 
 /**
  * Liegt für dieses Gerät ein Entfernungs-Grabstein vor (`Space.removedMembers`)?
- *
  * Das ist der BELEG einer Entfernung — im Unterschied zum blossen Fehlen im
- * Roster. Genau diese Unterscheidung pflegt der Roster-Merge ohnehin schon
- * ([[6.23]]): „mit Tombstones ist die Entfernung explizit belegt, Abwesenheit
- * heisst nur noch: kenne ich nicht". Ein Re-Beitritt raeumt den Grabstein ab
+ * Roster ([[6.23]]). Ein Re-Beitritt raeumt den Grabstein ab
  * (`clearRemovedMember`), er zeigt also immer auf den JETZIGEN Stand.
  */
 export function isRemovedFromSpace(
   spaceId: string | null | undefined,
   deviceId: string | null | undefined,
 ): boolean {
-  if (!spaceId || !deviceId) return false;
-  return currentIndex().removedBySpace.get(spaceId)?.has(deviceId) === true;
+  return houseGate("isRemovedFromSpace", { spaceId: T(spaceId), deviceId: T(deviceId) });
 }
 
 /**
@@ -244,10 +133,7 @@ export function judgeChannelSender(
   channelId: string | null | undefined,
   senderDeviceId: string | null | undefined,
 ): ChannelSenderVerdict {
-  const spaceId = spaceIdOfChannel(channelId);
-  if (!spaceId) return "no-space";
-  if (isSpaceMemberDevice(spaceId, senderDeviceId)) return "member";
-  return isRemovedFromSpace(spaceId, senderDeviceId) ? "removed" : "unknown";
+  return houseGate("judgeChannelSender", { channelId: T(channelId), senderDeviceId: T(senderDeviceId) });
 }
 
 /**
@@ -258,5 +144,5 @@ export function judgeChannelSender(
  * nächsten neuen Urteilswert falsch zu werden).
  */
 export function channelSenderIsOutsider(verdict: ChannelSenderVerdict): boolean {
-  return verdict === "removed" || verdict === "unknown";
+  return houseGate("channelSenderIsOutsider", { verdict: T(verdict) });
 }

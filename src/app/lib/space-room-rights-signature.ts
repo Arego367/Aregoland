@@ -37,30 +37,12 @@
  * zu brechen.
  */
 
-import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { type RoleDelegation, ownRecord, roleRules } from "@/app/lib/space-role-signature";
+import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
 
-import {
-  CAP_ASSIGN_ROOM_RIGHTS,
-  delegationAllowsAt,
-  mergeRoleDelegations,
-  verifyRoleDelegation,
-  type RoleDelegation,
-} from "@/app/lib/space-role-signature";
-import { founderSiblingPersona } from "@/app/lib/founder-signing";
-
-/**
- * Toleranz gegen Uhren-Versatz für Zeitstempel aus der ZUKUNFT — wie beim
- * Rollen-Nachweis (`space-role-signature.ts`). Ein signiertes `updated_at` lässt
- * sich nicht kappen (das bräche die Signatur), darum wird ein zu weit
- * vorausdatierter Nachweis VERWORFEN: sonst könnte ein Bevollmächtigter ein
- * Rechte-Set weit in die Zukunft datieren und jede spätere echte Änderung des
- * Gründers per LWW dauerhaft überstimmen. Ein verstellt-schnelles Gerät heilt
- * sich selbst (derselbe Nachweis kommt beim nächsten Sync erneut, dann liegt er
- * nicht mehr in der Zukunft).
- */
-const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
+// 4010d: the rules run on the core (`core/src/cards/house/roles.rs`, card 6
+// 6.141 part 3d), asked with the same questions as `space-role-signature.ts`
+// — the room-rights power is the delegation's `assign-room-rights`.
 
 /**
  * Vom Gründer (oder einem Bevollmächtigten) signierter, selbst-tragender
@@ -117,12 +99,7 @@ export function roomRightsGrantCanonical(
     | "can_delete" | "revoked" | "updated_at" | "founder_id" | "issuer_id"
   >,
 ): string {
-  const flags = `${g.can_see ? 1 : 0}${g.can_upload ? 1 : 0}${g.can_delete ? 1 : 0}`;
-  const rev = g.revoked ? 1 : 0;
-  if (g.issuer_id) {
-    return `space-room-rights-d|${g.space_id}|${g.room_id}|${g.target_device_id}|${g.founder_id}|${g.issuer_id}|${flags}|${rev}|${g.updated_at}`;
-  }
-  return `space-room-rights|${g.space_id}|${g.room_id}|${g.target_device_id}|${g.founder_id}|${flags}|${rev}|${g.updated_at}`;
+  return houseRoles('roomRightsGrantCanonical', { g: T(g) });
 }
 
 /**
@@ -148,45 +125,9 @@ export async function createRoomRightsGrant(args: {
   delegation?: RoleDelegation | null;
   allowTouch?: boolean;
 }): Promise<RoomRightsGrant | null> {
-  const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
-  if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
-  if (!args.spaceId || !args.roomId || !args.targetDeviceId || !args.founderId) return null;
-  if (!args.updatedAt || !Number.isFinite(Date.parse(args.updatedAt))) return null;
-  const del = args.delegation ?? null;
-  // Eine mitgegebene Vollmacht muss auf MICH lauten — sonst signiere ich einen
-  // Nachweis, den ohnehin jeder Empfänger verwirft.
-  if (del && del.delegate_device_id !== identity.deviceId) return null;
-  // Ohne Vollmacht ist der Gründer-Pfad der einzige — bin ich es nicht, gibt es
-  // nichts zu signieren (fail-closed statt eines wertlosen Nachweises).
-  // 3510aw: on the founder's other device, sign AS the founder device (founder-signing.ts).
-  const viaSibling = !del && identity.deviceId !== args.founderId ? founderSiblingPersona(args.spaceId, args.founderId) : null;
-  if (!del && identity.deviceId !== args.founderId && !viaSibling) return null;
-  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
-  if (!cert) return null;
-  const base = {
-    space_id: args.spaceId,
-    room_id: args.roomId,
-    target_device_id: args.targetDeviceId,
-    can_see: !!args.rights.canSee,
-    can_upload: !!args.rights.canUpload,
-    can_delete: !!args.rights.canDelete,
-    ...(args.revoked ? { revoked: true as const } : {}),
-    updated_at: args.updatedAt,
-    founder_id: del ? del.founder_id : args.founderId,
-    ...(del ? { issuer_id: identity.deviceId } : {}),
-  };
-  const account_signature = await signWithAccountKey(roomRightsGrantCanonical(base), identity.deviceId);
-  if (!account_signature) return null;
-  return {
-    v: 1,
-    ...base,
-    founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
-    founder_account_key_jwk: accountKeyJwk,
-    founder_account_key_cert: cert,
-    account_signature,
-    ...(del ? { delegation: del } : {}),
-  };
+  const out = await houseRolesAsync<RoomRightsGrant | null>('createRoomRightsGrant', { args: T(args) }, roleRules);
+  if (out?.delegation && args.delegation) out.delegation = ownRecord(out.delegation, [args.delegation]);
+  return out;
 }
 
 /**
@@ -219,52 +160,7 @@ export async function verifyRoomRightsGrant(
     grandfathered?: boolean;
   },
 ): Promise<boolean> {
-  const g = grant;
-  if (!g || g.v !== 1) return false;
-  if (g.space_id !== expected.spaceId) return false;
-  if (g.founder_id !== expected.founderId) return false;
-  if (typeof g.room_id !== "string" || !g.room_id) return false;
-  if (typeof g.target_device_id !== "string" || !g.target_device_id) return false;
-  if (expected.roomId && g.room_id !== expected.roomId) return false;
-  if (expected.targetDeviceId && g.target_device_id !== expected.targetDeviceId) return false;
-  if (typeof g.can_see !== "boolean" || typeof g.can_upload !== "boolean" || typeof g.can_delete !== "boolean") return false;
-  if (!!g.revoked !== !!expected.revoked) return false;
-  if (typeof g.updated_at !== "string") return false;
-  const at = Date.parse(g.updated_at);
-  if (!Number.isFinite(at)) return false;
-  if (expected.updatedAt !== undefined && g.updated_at !== expected.updatedAt) return false;
-  const now = typeof expected.now === "number" ? expected.now : Date.now();
-  if (at > now + FUTURE_TOLERANCE_MS) return false;
-
-  // Wer hat unterschrieben — der Gründer selbst oder ein Bevollmächtigter?
-  const issuerId = typeof g.issuer_id === "string" && g.issuer_id ? g.issuer_id : null;
-  if (issuerId) {
-    // Der Gründer signiert nie über den Vollmacht-Pfad (er braucht keine).
-    if (issuerId === g.founder_id) return false;
-    const inline = g.delegation;
-    if (!(await verifyRoleDelegation(inline, {
-      spaceId: expected.spaceId,
-      founderId: expected.founderId,
-      delegateDeviceId: issuerId,
-    }))) {
-      return false;
-    }
-    // Vollmacht-Lage ZUM Ausstell-Zeitpunkt — die separat bekannten Vollmachten
-    // kommen mit hinein, damit ein Widerruf greift, auch wenn der Sender ihn aus
-    // seinem Payload weggelassen hat.
-    const pool: RoleDelegation[] = [inline as RoleDelegation, ...(expected.knownDelegations ?? [])];
-    if (!delegationAllowsAt(pool, issuerId, at, CAP_ASSIGN_ROOM_RIGHTS)) return false;
-    if (!expected.grandfathered && !delegationAllowsAt(pool, issuerId, now, CAP_ASSIGN_ROOM_RIGHTS)) return false;
-  }
-
-  return verifyStoredAccountKeyChain({
-    senderDeviceId: issuerId ?? g.founder_id,
-    identityPublicKeyJwk: g.founder_identity_public_key_jwk,
-    accountKeyJwk: g.founder_account_key_jwk,
-    accountKeyCert: g.founder_account_key_cert,
-    payload: roomRightsGrantCanonical(g),
-    accountSignature: g.account_signature,
-  });
+  return houseRolesAsync('verifyRoomRightsGrant', { grant: T(grant), expected: T(expected) }, roleRules);
 }
 
 /**
@@ -282,14 +178,6 @@ export async function resolveRoomRightsSigner(args: {
   myDeviceId: string;
   now?: number;
 }): Promise<{ allowed: boolean; delegation: RoleDelegation | null }> {
-  const { spaceId, founderId, myDeviceId } = args;
-  if (!spaceId || !founderId || !myDeviceId) return { allowed: false, delegation: null };
-  if (myDeviceId === founderId) return { allowed: true, delegation: null };
-  const now = typeof args.now === "number" ? args.now : Date.now();
-  const valid = await mergeRoleDelegations(spaceId, founderId, args.roleDelegations, []);
-  if (!delegationAllowsAt(valid, myDeviceId, now, CAP_ASSIGN_ROOM_RIGHTS)) {
-    return { allowed: false, delegation: null };
-  }
-  const delegation = valid.find((d) => d.delegate_device_id === myDeviceId) ?? null;
-  return delegation ? { allowed: true, delegation } : { allowed: false, delegation: null };
+  const out = await houseRolesAsync<{ allowed: boolean; delegation: RoleDelegation | null }>('resolveRoomRightsSigner', { args: T(args) }, roleRules);
+  return { ...out, delegation: ownRecord(out.delegation, Array.isArray(args.roleDelegations) ? args.roleDelegations : []) };
 }

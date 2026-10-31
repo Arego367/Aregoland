@@ -45,6 +45,7 @@ use crate::jsv::wire::Members;
 use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
 pub mod emojis;
+pub mod gate;
 mod js;
 pub mod helper;
 pub mod ids;
@@ -52,6 +53,7 @@ pub mod line;
 pub mod lists;
 pub mod rights;
 pub mod roles;
+pub mod room_rights;
 pub mod server;
 pub mod look;
 pub mod store;
@@ -146,6 +148,7 @@ impl ViewModel for House {
             "server" => server::query(cx, &op, &mut m)?,
             "rights" => rights::query(cx, &op, &mut m)?,
             "roles" => roles::query(cx, &op, &mut m)?,
+            "gate" => gate::query(cx, &op, &mut m)?,
             _ => return Err(unknown(&part, &op)),
         };
         m.done().map_err(bad)?;
@@ -162,6 +165,7 @@ impl ViewModel for House {
             "helper" => helper::act(cx, &op, &mut m)?,
             "line" => line::act(cx, &op, &mut m)?,
             "server" => server::act(cx, &op, &mut m)?,
+            "roles" => roles::act(cx, &op, &mut m)?,
             _ => return Err(unknown(&part, &op)),
         };
         m.done().map_err(bad)?;
