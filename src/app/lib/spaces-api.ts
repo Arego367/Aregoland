@@ -12,7 +12,7 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { normalizeFskLevels, type FskLevel } from '@/app/auth/fsk';
 import { getSessionToken } from '@/app/auth/session-token';
-import { spaceBanNoticeFrom, type SpaceBanNotice } from '@/app/lib/space-bans';
+import type { SpaceBanNotice } from '@/app/lib/space-bans';
 import { loadAlId } from '@/app/auth/identity';
 import { ownAlIdAs } from '@/app/lib/app-helpers';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
@@ -31,8 +31,8 @@ import { ownBundleOffer } from '@/app/lib/space-bundle-exchange';
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import { noteForcedSpaceAlIdNotice } from '@/app/lib/al-id-forced-notice';
 import { noteSpaceAnchorFailure, clearSpaceAnchorFailure, type SpaceAnchorFailureReason } from '@/app/lib/space-anchor-failure';
-import { writeLocal, placeLocal, readLocal, localKey } from "@/app/lib/local-store";
-import { houseAsk, houseServer, houseText, houseValue, type HouseSyncRules } from "@/app/lib/core/house-core";
+import { placeLocal, readLocal, localKey } from "@/app/lib/local-store";
+import { houseAsk, houseServer, houseServerSync, houseText, houseValue, type HouseSyncRules } from "@/app/lib/core/house-core";
 import { SPACES_KEY } from "@/app/lib/spaces-domain";
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -98,6 +98,37 @@ function serverRules(auth?: SpaceOwnerAuth, old?: SpaceOwnerAuth): HouseSyncRule
       noteSpaceAnchorFailure(spaceId, spaceName, reason, status, code),
     anchorOk: (spaceId: string) => clearSpaceAnchorFailure(spaceId),
     diag: (probe: 'discover', ev: string, detail: string) => logDiag(probe, ev, detail),
+  };
+}
+
+/**
+ * 4009b: what the join calls ask of the web beside the server rules — the
+ * AL-ID it stores, a seal for a device whose key it learned (`""` = none:
+ * no key, or sealing threw), its own bundle offer and seal certificate
+ * (3301 H2b: never under a profile's id), the house's node copies (3510eo),
+ * and a key and seal certificate a founder's list teaches (2952c).
+ */
+function joinRules(auth?: { signingKey: SigningKey; publicKeyJwk: JsonWebKey }): HouseSyncRules {
+  return {
+    ...serverRules(auth),
+    ownAlId: (who: string | null) => (who ? ownAlIdAs(who) : loadAlId()),
+    sealFor: async (id: string, text: string) => {
+      const key = getLearnedIdentityKey(id);
+      if (!key) return '';
+      try {
+        return await encryptStringForRecipient(id, key, text);
+      } catch {
+        return '';
+      }
+    },
+    ownBundle: (id: string) => ownBundleOffer(auth ? { deviceId: id, publicKeyJwk: auth.publicKeyJwk } : null, loadLocalSignalBundle(id)),
+    ownSealCert: (userId: string) => (furtherIdentityOfDevice(userId) ? null : getOwnSealCert()),
+    nodeSealed: (spaceId: string, founderId: string, myDeviceId: string, content: string) =>
+      import('@/app/lib/node-join')
+        .then((m) => m.sealJoinForHouseNodes({ spaceId, founderId, myDeviceId, content: JSON.parse(content) as Record<string, unknown> }))
+        .catch(() => []),
+    learnKey: (id: string, jwk: JsonWebKey) => learnIdentityKeyFromPresence(id, jwk),
+    learnSealCert: (id: string, jwk: JsonWebKey, cert: unknown) => learnSealCert(id, jwk, cert),
   };
 }
 
@@ -394,7 +425,7 @@ export interface JoinRequest {
 
 /** 3382af: the role a request is taken in with — admin only when its invite said so, else guest. */
 export function joinRequestRole(row: Pick<JoinRequest, 'invite_role'>): 'admin' | 'guest' {
-  return row.invite_role === 'admin' ? 'admin' : 'guest';
+  return houseServerSync<'admin' | 'guest'>('joinRequestRole', { at: houseText(Date.now()), row: houseText(row) });
 }
 
 /**
@@ -411,13 +442,6 @@ export function joinRequestRole(row: Pick<JoinRequest, 'invite_role'>): 'admin' 
  *      — KEIN Klartext-Rückfall. (Bis zum Wegfall des öffentlichen Verzeichnisses
  *      schlug er den Namen dort nach.)
  */
-// Aufgabe 415: Nur die vier Server-Felder durchreichen. `name_kind`/
-// `name_verification` sind reine Client-Metadaten und stecken (verschlüsselt) im
-// `sealed`-Blob — sie sollen NICHT im Server-Klartext landen (sonst läse der
-// Server mit, ob eine Klarnamen-Anfrage lief).
-function stripJoinMeta(d: { user_id: string; user_name: string; space_id: string; gruender_id: string }) {
-  return { user_id: d.user_id, user_name: d.user_name, space_id: d.space_id, gruender_id: d.gruender_id };
-}
 
 /**
  * Der für den Gründer verschlossene Namens-/Kennungs-Blob einer Beitrittsanfrage
@@ -445,15 +469,7 @@ export function joinSealedContent(data: {
   /** 3510hb: the identity that asks — a house profile seals its own AL-ID, never the page's. */
   user_id?: string;
 }): Record<string, unknown> | null {
-  const kind = data.name_kind ?? 'displayName';
-  const verification = data.name_verification ?? 'self';
-  const ownAlId = data.user_id ? ownAlIdAs(data.user_id) : loadAlId();
-  const sealName = kind !== 'none' && !!data.user_name;
-  if (!sealName && !ownAlId) return null;
-  return {
-    ...(sealName ? { displayName: data.user_name, name_kind: kind, name_verification: verification } : {}),
-    ...(ownAlId ? { al_id: ownAlId } : {}),
-  };
+  return houseServerSync<Record<string, unknown> | null>('joinSealedContent', { at: houseText(Date.now()), data: houseText(data) }, joinRules());
 }
 
 export async function buildJoinSealed(data: {
@@ -463,15 +479,7 @@ export async function buildJoinSealed(data: {
   name_kind?: 'none' | 'displayName' | 'fullName';
   name_verification?: 'self' | 'eudi';
 }): Promise<string> {
-  const content = joinSealedContent(data);
-  if (!content) return '';
-  const founderPubkey = getLearnedIdentityKey(data.gruender_id);
-  if (!founderPubkey) return '';
-  try {
-    return await encryptStringForRecipient(data.gruender_id, founderPubkey, JSON.stringify(content));
-  } catch {
-    return ''; // Sealen fehlgeschlagen → namenlos; der Gründer sieht nur die Kennung.
-  }
+  return houseServer<string>('buildJoinSealed', { at: houseText(Date.now()), data: houseText(data) }, joinRules());
 }
 
 /**
@@ -549,79 +557,11 @@ export async function sendJoinRequest(data: {
   publicKeyJwk: JsonWebKey;
 }): Promise<JoinRequestResult> {
   try {
-    // 1097: In ein geschlossenes Haus tritt niemand mehr ein. Greift auch, wenn
-    // jemand einen alten Einladungs-Code oder QR einlöst, der noch herumliegt.
-    if (isSpaceDead(data.space_id)) return { ok: false, reason: 'space_closed' };
-    // Namenlos als Basis — der Name reist nie im Server-Klartext. Bei
-    // Anforderung 'none' bleibt es dabei (der Gründer wollte keinen Namen).
-    const sealed = await buildJoinSealed(data);
-    // Aufgabe 1157: Eigentümer-Nachweis über die eigene Kennung, gleiche Bauart
-    // wie beim Antworten (185e). Ohne ihn legte jeder, der eine fremde Kennung
-    // kennt, in deren Namen eine Anfrage an ein erfundenes Haus an und trug sich
-    // selbst als Gründer ein — und durfte sie dann als „Adressat" beantworten.
-    // Signiert werden alle drei Felder, damit auch der Adressat feststeht.
-    const timestamp = Date.now();
-    const canonical = `join-request|${data.user_id}|${data.space_id}|${data.gruender_id}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    // 1291: Das eigene Bündel beilegen. Es ist öffentliches Schlüssel-Material
-    // und beweist sich selbst — der Gründer prüft es gegen die `user_id` SEINER
-    // Zeile, nicht gegen etwas, das hier danebensteht (**S17**). Fehlt es
-    // (Fingerabdruck-Konto ohne Geste), bleibt das Feld weg und der Erstkontakt
-    // läuft wie bisher über die Meta-Leitung.
-    const ownBundle = ownBundleOffer(
-      { deviceId: data.user_id, publicKeyJwk: auth.publicKeyJwk },
-      loadLocalSignalBundle(data.user_id),
-    );
-    // 2952c: on a keystore/passkey device the seal certificate goes along, so
-    // the founder seals the answer to the key this device can open.
-    // 3301 (H2b): never under a profile's id — its key is a software key that
-    // needs none, and the page's cert there would link the two.
-    const ownSealCert = furtherIdentityOfDevice(data.user_id) ? null : getOwnSealCert();
-    // 3510eo: the same, sealed for the house's node — its admins decide while
-    // no founder device is on. Only to a node the founder asked granted.
-    const nodeContent = joinSealedContent(data);
-    const nodeSealed = nodeContent
-      ? await import('@/app/lib/node-join').then((m) => m.sealJoinForHouseNodes({ spaceId: data.space_id, founderId: data.gruender_id, myDeviceId: data.user_id, content: nodeContent })).catch(() => [])
-      : [];
-    const body = JSON.stringify({
-      ...stripJoinMeta(data), user_name: '', ...(sealed ? { sealed } : {}),
-      signature, timestamp, user_public_key_jwk: auth.publicKeyJwk,
-      ...(ownSealCert ? { user_seal_cert: ownSealCert } : {}),
-      ...(ownBundle ? { user_bundle: ownBundle } : {}),
-      ...(data.inviteCode ? { invite_code: data.inviteCode } : {}),
-      ...(nodeSealed.length ? { node_sealed: nodeSealed } : {}),
-    });
-    // 1057c: Der Server weist eine Beitrittsanfrage ab, wenn die Stufe des
-    // Anfragenden die des Hauses nicht erreicht. Er prüft die `user_id` aus dem
-    // Body und — wenn ein Ausweis vorliegt — zusätzlich die Token-Identität, damit
-    // ein angemeldetes Konto sich nicht hinter einer fremden ID versteckt.
-    const joinToken = hausSessionToken(data.space_id); // 3301 (H1)
-    const res = await fetch(`${BASE}/join-request`, {
-      method: 'POST',
-      headers: joinToken ? { ...JSON_HEADERS, 'x-session-token': joinToken } : JSON_HEADERS,
-      body,
-    });
-    if (res.ok) return { ok: true };
-    // Der Server SAGT, warum er ablehnt — bis hierher fiel das weg, und der
-    // Anfragende bekam „konnte nicht gesendet werden. Bitte versuche es erneut",
-    // also einen Rat, der bei jedem dieser Gründe ins Leere läuft. Ein „geht
-    // nicht" ohne Grund ist keine Antwort (**P14**), darum reicht der Aufruf den
-    // Grund nach oben durch.
-    const fehler = await res.json().catch(() => ({})) as { error?: string };
-    // 3299 (Aras 3217 Q113): a ban is SAID — the fact, its end, the house's
-    // contact for objections. It no longer hides behind „declined".
-    if (res.status === 403 && fehler.error === 'space_banned') {
-      return { ok: false, reason: 'banned', notice: spaceBanNoticeFrom(fehler) ?? { bannedUntil: null, objectionContact: null } };
-    }
-    if (fehler.error === 'join_needs_guardian') return { ok: false, reason: 'needs_guardian' };
-    if (fehler.error === 'join_no_guardian') return { ok: false, reason: 'no_guardian' };
-    // Die Stufen-Absage (`fsk_zu_niedrig`) nennt der Server bewusst nicht beim
-    // Namen — weder dem Betroffenen („du bist zu jung") noch dem Gründer (R4).
-    // Das gilt hier weiter: sie fällt mit der Sperre in EINE Absage, die sagt,
-    // dass das Haus nicht aufmacht, und nichts über die Person verrät.
-    if (res.status === 403) return { ok: false, reason: 'declined' };
-    if (res.status === 401) return { ok: false, reason: 'identity' };
-    return { ok: false, reason: 'server', code: String(res.status) };
+    // 1097, 1157, 1291, 2952c, 3510eo, 1057c, P14: the core's (4009b, `core/src/cards/house/server/joins.rs`).
+    return await houseServer<JoinRequestResult>('sendJoinRequest', {
+      ...serverArgs(auth, hausSessionToken(data.space_id)), // 3301 (H1)
+      data: houseText(data),
+    }, joinRules(auth));
   } catch {
     // Kein Netz (oder abgebrochen) — das ist kein Nein des Hauses.
     return { ok: false, reason: 'offline' };
@@ -644,55 +584,21 @@ export async function fetchJoinRequests(
   publicKeyJwk: JsonWebKey,
   openingKey?: JsonWebKey,
 ): Promise<JoinRequest[] | null> {
+  const auth = { signingKey, publicKeyJwk };
   try {
-    const ts = Date.now();
-    const canonical = `join-requests|${gruenderId}|${ts}`;
-    const sig = await signData(signingKey, canonical);
-    // 2955cq: the proof in headers, not in the address.
-    const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(gruenderId)}`, {
-      headers: proofHeaders({ signature: sig, timestamp: ts, publicKeyJwk }),
-    });
-    // null = "could not ask", never the same as "no requests" ([]).
-    if (!res.ok) return null;
-    const data = await res.json();
-    const requests: JoinRequest[] = data.requests ?? [];
-    // 2952c: learn the requester's key (fingerprint must be `user_id`) and then
-    // its seal certificate (signature checked inside) — before the answer is
-    // sealed (`respondJoinRequest` → `encryptStringForRecipient`).
-    for (const r of requests) {
-      const jwk = r.user_public_key_jwk;
-      if (!r.user_id || !jwk || typeof jwk !== 'object') continue;
-      if (!(await learnIdentityKeyFromPresence(r.user_id, jwk as JsonWebKey))) continue;
-      if (r.user_seal_cert) await learnSealCert(r.user_id, jwk as JsonWebKey, r.user_seal_cert);
-    }
-    // 366u/374: verschlüsselte Namen entsiegeln — der Gründer ist der Empfänger.
-    // Alt-Anfragen ohne `sealed` tragen den Namen weiter im `user_name`-Klartext.
-    if (openingKey) {
-      for (const r of requests) {
-        if (typeof r.sealed === 'string' && r.sealed) {
-          try {
-            const json = await decryptStringFromSender(openingKey, gruenderId, r.sealed);
-            const parsed = JSON.parse(json) as { displayName?: unknown; name_kind?: unknown; name_verification?: unknown; al_id?: unknown };
-            if (typeof parsed.displayName === 'string' && parsed.displayName) r.user_name = parsed.displayName;
-            // Aufgabe 415: Art + Prüfgrad mitlesen, damit die Gründer-UI „voller
-            // Name (selbst angegeben)" o.ä. kennzeichnen kann.
-            if (parsed.name_kind === 'displayName' || parsed.name_kind === 'fullName') r.name_kind = parsed.name_kind;
-            if (parsed.name_verification === 'self' || parsed.name_verification === 'eudi') r.name_verification = parsed.name_verification;
-            // 1101a: Die AL-ID des Anfragenden — was die Anfrage-Liste als
-            // Kennung zeigt. Deckel wie im Roster (`MAX_AL_ID_LENGTH`), damit
-            // ein Fremd-Client die Liste nicht mit einer Endlos-„Kennung"
-            // sprengt.
-            if (typeof parsed.al_id === 'string' && parsed.al_id.trim() && parsed.al_id.trim().length <= 64) {
-              r.al_id = parsed.al_id.trim();
-            }
-          } catch { /* Blob unlesbar → namenlos, die Oberfläche zeigt die Kennung */ }
+    return await houseServer<JoinRequest[] | null>('fetchJoinRequests', {
+      ...serverArgs(auth), gruenderId: houseText(gruenderId), opening: houseText(openingKey ? true : undefined),
+    }, {
+      ...joinRules(auth),
+      // 366u/374: the founder is the recipient of the sealed names.
+      open: async (sealed: string) => {
+        try {
+          return openingKey ? await decryptStringFromSender(openingKey, gruenderId, sealed) : null;
+        } catch {
+          return null;
         }
-      }
-    }
-    // 374 (Punkt 1): Namenlose Anfragen (kein `sealed`, Schlüssel des Gründers war
-    // beim Senden noch nicht gelernt) bleiben namenlos — die Oberfläche zeigt die
-    // Kennung. Das Nachschlagen im öffentlichen Verzeichnis ist mit ihm entfallen.
-    return requests;
+      },
+    });
   } catch {
     return null;
   }
@@ -721,58 +627,7 @@ export async function respondJoinRequest(data: {
   publicKeyJwk: JsonWebKey;
 }): Promise<boolean> {
   try {
-    const timestamp = Date.now();
-    const canonical = `join-respond|${data.gruender_id}|${data.user_id}|${data.space_id}|${data.action}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-
-    // 374 (Punkt 1): Haus-Name, Beschreibung und Gründer-Name reisen NIE im
-    // Server-Klartext. Ist der Identitäts-Schlüssel des Anfragenden live gelernt
-    // (learned-identity-keys, self-zertifizierend), sealen wir sie für ihn
-    // (`enc:pw1:`/ECIES) — der Server sieht nur Ciphertext. Sonst geht die Antwort
-    // namenlos raus; der Anfragende kennt den Haus-Namen ohnehin lokal (er hat die
-    // Anfrage gestellt), den Gründer-Namen bringt der verschlüsselte Voll-Sync.
-    // Beim ABLEHNEN gibt es keine Namen zu schützen (nur action), darum nur beim
-    // Annehmen sealen.
-    // 1291: Die Gegenrichtung. Sie reist AUCH bei einer Absage mit — das kostet
-    // nichts und verrät nichts (öffentliches, selbst-beweisendes Material), und
-    // wer abgelehnt wurde, fragt oft noch einmal an.
-    const ownBundle = ownBundleOffer(
-      { deviceId: data.gruender_id, publicKeyJwk: auth.publicKeyJwk },
-      loadLocalSignalBundle(data.gruender_id),
-    );
-    // 2912w: an explicit whitelist instead of `...data` — a reject used to carry
-    // the house name in clear, and the template went in clear on approve (the
-    // requester never reads it from the answer). Names only travel sealed.
-    let payload: Record<string, unknown> = {
-      user_id: data.user_id, space_id: data.space_id, gruender_id: data.gruender_id, action: data.action,
-      signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk,
-      ...(ownBundle ? { gruender_bundle: ownBundle } : {}),
-    };
-    if (data.action === 'approve') {
-      // Namenlose Basis — kein Klartext-Name über den Server.
-      payload = { ...payload, space_name: '', space_description: '', gruender_name: '' };
-      const requesterPubkey = getLearnedIdentityKey(data.user_id);
-      if (requesterPubkey) {
-        try {
-          const sealed = await encryptStringForRecipient(
-            data.user_id, requesterPubkey,
-            JSON.stringify({
-              space_name: data.space_name ?? '',
-              space_description: data.space_description ?? '',
-              gruender_name: data.gruender_name ?? '',
-            }),
-          );
-          payload = { ...payload, sealed };
-        } catch { /* Sealen fehlgeschlagen → namenlos; der Gründer-Name kommt mit dem Voll-Sync */ }
-      }
-    }
-
-    const res = await fetch(`${BASE}/join-request/respond`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(payload),
-    });
-    return res.ok;
+    return await houseServer<boolean>('respondJoinRequest', { ...serverArgs(auth), data: houseText(data) }, joinRules(auth));
   } catch {
     return false;
   }
@@ -932,6 +787,8 @@ const PENDING_REQUESTS_KEY = localKey("aregoland_pending_join_requests", {
   stays: "transport",
   why: "Beleg, dass DIESES Gerät selbst angefragt hat; der Server führt die Anfrage.",
 });
+// 4009b: kept by the core (`core/src/cards/house/server/pending.rs`); declared here for the door.
+void PENDING_REQUESTS_KEY;
 
 export interface PendingJoinRequest {
   space_id: string;
@@ -964,21 +821,15 @@ export interface PendingJoinRequest {
  * refused (`use-inbox-listener.ts`, `hasOwnJoinIntent`).
  */
 export function loadPendingRequests(): PendingJoinRequest[] {
-  try {
-    const parsed: unknown = JSON.parse(readLocal(PENDING_REQUESTS_KEY) ?? '[]');
-    return Array.isArray(parsed) ? parsed as PendingJoinRequest[] : [];
-  } catch { return []; }
+  return houseServerSync<PendingJoinRequest[]>('loadPendingRequests', { at: houseText(Date.now()) });
 }
 
 export function savePendingRequest(req: PendingJoinRequest) {
-  const list = loadPendingRequests().filter(r => r.space_id !== req.space_id);
-  list.push(req);
-  writeLocal(PENDING_REQUESTS_KEY, JSON.stringify(list));
+  houseServerSync('savePendingRequest', { at: houseText(Date.now()), req: houseText(req) }, {}, true);
 }
 
 export function removePendingRequest(spaceId: string) {
-  const list = loadPendingRequests().filter(r => r.space_id !== spaceId);
-  writeLocal(PENDING_REQUESTS_KEY, JSON.stringify(list));
+  houseServerSync('removePendingRequest', { at: houseText(Date.now()), spaceId: houseText(spaceId) }, {}, true);
 }
 
 /**
@@ -1068,36 +919,11 @@ export async function fetchOwnJoinRequests(
   signingKey: SigningKey,
   publicKeyJwk: JsonWebKey,
 ): Promise<{ openIds: string[]; responses: WaitingJoinResponse[] } | null> {
+  const auth = { signingKey, publicKeyJwk };
   try {
-    const ts = Date.now();
-    const canonical = `join-requests-mine|${userId}|${ts}`;
-    const sig = await signData(signingKey, canonical);
-    // 2955cq: the proof in headers, not in the address.
-    const res = await fetch(`${BASE}/join-requests/mine/${encodeURIComponent(userId)}`, {
-      headers: proofHeaders({ signature: sig, timestamp: ts, publicKeyJwk }),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!Array.isArray(data?.space_ids)) return null;
-    const openIds = data.space_ids.filter((id: unknown): id is string => typeof id === 'string');
-    // `responses` fehlt bei einem Server, der 1220 noch nicht ausliefert — dann
-    // ist die Liste leer und der Rest verhält sich wie vorher. Jeder Eintrag
-    // wird einzeln geprüft: was der Server hier liefert, ist zwar unser eigener
-    // Stand, aber ein kaputtes Feld darf nicht als Haus-Kennung durchgehen.
-    const responses: WaitingJoinResponse[] = Array.isArray(data?.responses)
-      ? data.responses.filter((r: unknown): r is WaitingJoinResponse => {
-          const o = r as Record<string, unknown> | null;
-          return !!o && typeof o.space_id === 'string' && !!o.space_id
-            && (o.action === 'approve' || o.action === 'reject')
-            && typeof o.gruender_id === 'string'
-            && (o.sealed === undefined || typeof o.sealed === 'string');
-            // `gruender_bundle` wird BEWUSST nicht mitgefiltert: ob es taugt,
-            // entscheidet allein `learnPeerBundleOffer` gegen die erwartete
-            // Kennung. Eine Form-Prüfung hier wäre eine zweite Stelle, die
-            // dasselbe beurteilt (**A22**) — und die schwächere von beiden.
-        })
-      : [];
-    return { openIds, responses };
+    return await houseServer<{ openIds: string[]; responses: WaitingJoinResponse[] } | null>('fetchOwnJoinRequests', {
+      ...serverArgs(auth), userId: houseText(userId),
+    }, serverRules(auth));
   } catch {
     return null;
   }
@@ -1121,18 +947,7 @@ export async function ackJoinResponse(
   auth: { signingKey: SigningKey; publicKeyJwk: JsonWebKey },
 ): Promise<boolean> {
   try {
-    const timestamp = Date.now();
-    const canonical = `join-request-ack|${userId}|${spaceId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/join-request/ack`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        user_id: userId, space_id: spaceId,
-        signature, timestamp, user_public_key_jwk: auth.publicKeyJwk,
-      }),
-    });
-    return res.ok;
+    return await houseServer<boolean>('ackJoinResponse', { ...serverArgs(auth), userId: houseText(userId), spaceId: houseText(spaceId) }, serverRules(auth));
   } catch {
     return false;
   }
@@ -1162,33 +977,10 @@ export async function reconcilePendingRequests(
    */
   onlySpaceIds?: ReadonlySet<string>,
 ): Promise<PendingJoinRequest[] | null> {
-  const list = loadPendingRequests();
-  if (!list.length) return list;
-  const stand = await fetchOwnJoinRequests(userId, signingKey, publicKeyJwk);
-  if (!stand) return null;
-  // 1220: Eine Anfrage, deren ANTWORT gerade beim Haus auf Abholung wartet, gilt
-  // hier weiter als offen. Sonst stünde an der Kachel „nicht mehr offen, frag
-  // erneut an", während die Zusage danebenliegt — der Mensch führe erneut an,
-  // statt hereinzukommen. Abgeholt wird sie ohnehin gleich (der Empfangs-Weg
-  // fragt beim Verbinden nach); danach ist die Marke ganz weg, nicht gestempelt.
-  const open = new Set([...stand.openIds, ...stand.responses.map(r => r.space_id)]);
-  let changed = false;
-  const next = list.map(r => {
-    if (onlySpaceIds && !onlySpaceIds.has(r.space_id)) return r;
-    if (open.has(r.space_id)) {
-      if (!r.closed_at) return r;
-      // Wieder offen (eine erneute Anfrage kam durch, während die alte Marke
-      // noch stand): dann ist der Grund erledigt und verschwindet.
-      changed = true;
-      const { closed_at: _closed, ...rest } = r;
-      return rest;
-    }
-    if (r.closed_at) return r;
-    changed = true;
-    return { ...r, closed_at: new Date().toISOString() };
-  });
-  if (changed) writeLocal(PENDING_REQUESTS_KEY, JSON.stringify(next));
-  return next;
+  const auth = { signingKey, publicKeyJwk };
+  return houseServer<PendingJoinRequest[] | null>('reconcilePendingRequests', {
+    ...serverArgs(auth), userId: houseText(userId), onlySpaceIds: houseText(onlySpaceIds ? [...onlySpaceIds] : undefined),
+  }, serverRules(auth), true);
 }
 
 // ── Zurückgehaltene Beitritts-Zusagen (1211) ─────────────────────────────────
@@ -1221,46 +1013,14 @@ const HELD_JOIN_RESPONSES_KEY = localKey("aregoland_held_join_responses", {
   stays: "transport",
   why: "Zurückgehaltene Beitritts-Zusage, die auf die Verwalter-Zustimmung wartet.",
 });
+// 4009b: kept by the core (`core/src/cards/house/server/pending.rs`, at most
+// eight, thirty days); declared here for the door.
+void HELD_JOIN_RESPONSES_KEY;
 
-/** Mehr offene Bitten hat kein Kind — die Grenze deckelt nur den Speicher. */
-const HELD_JOIN_RESPONSES_MAX = 8;
 
-/**
- * Danach ist eine gehaltene Zusage wertlos: der Server hat die beantwortete
- * Zeile nach derselben Frist geräumt (`JOIN_REQUEST_RETENTION_MS`), und wer
- * nach einem Monat noch keine Zustimmung hat, bekommt sie nicht mehr.
- */
-const HELD_JOIN_RESPONSE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-interface HeldJoinResponse {
-  space_id: string;
-  held_at: number;
-  /** Die Zusage, wie der Server sie herausgab. Seit 1297 nur noch Merker — eingelöst wird per Abholen. */
-  msg: Record<string, unknown>;
-}
 
-function loadHeldJoinResponses(): HeldJoinResponse[] {
-  try {
-    const parsed: unknown = JSON.parse(readLocal(HELD_JOIN_RESPONSES_KEY) ?? '[]'); // 2912w: written via the door, read through it
-    if (!Array.isArray(parsed)) return [];
-    const oldestAllowed = Date.now() - HELD_JOIN_RESPONSE_TTL_MS;
-    return parsed.filter((h): h is HeldJoinResponse =>
-      !!h && typeof h === 'object'
-      && typeof (h as HeldJoinResponse).space_id === 'string'
-      && typeof (h as HeldJoinResponse).held_at === 'number'
-      && (h as HeldJoinResponse).held_at >= oldestAllowed
-      && !!(h as HeldJoinResponse).msg && typeof (h as HeldJoinResponse).msg === 'object');
-  } catch {
-    return [];
-  }
-}
 
-function saveHeldJoinResponses(list: HeldJoinResponse[]): void {
-  try {
-    if (list.length) writeLocal(HELD_JOIN_RESPONSES_KEY, JSON.stringify(list));
-    else localStorage.removeItem(HELD_JOIN_RESPONSES_KEY);
-  } catch { /* Quota — eine gehaltene Zusage ist kein Grund, den Speicher zu sprengen */ }
-}
 
 /**
  * Hält eine Zusage zurück, bis die Verwalter-Zustimmung sie freischaltet.
@@ -1268,10 +1028,7 @@ function saveHeldJoinResponses(list: HeldJoinResponse[]): void {
  * Anfrage ist überholt.
  */
 export function holdJoinResponse(spaceId: string, msg: Record<string, unknown>): void {
-  if (!spaceId) return;
-  const list = loadHeldJoinResponses().filter(h => h.space_id !== spaceId);
-  list.push({ space_id: spaceId, held_at: Date.now(), msg });
-  saveHeldJoinResponses(list.slice(-HELD_JOIN_RESPONSES_MAX));
+  houseServerSync('holdJoinResponse', { at: houseText(Date.now()), spaceId: houseText(spaceId), msg: houseText(msg) }, {}, true);
 }
 
 /**
@@ -1282,19 +1039,12 @@ export function holdJoinResponse(spaceId: string, msg: Record<string, unknown>):
  * (`space-sync-admission.ts`). `''` = nothing held.
  */
 export function peekHeldJoinResponseFounder(spaceId: string): string {
-  const hit = loadHeldJoinResponses().find(h => h.space_id === spaceId);
-  const founder = hit?.msg?.gruender_id;
-  return typeof founder === 'string' ? founder : '';
+  return houseServerSync<string>('peekHeldJoinResponseFounder', { at: houseText(Date.now()), spaceId: houseText(spaceId) });
 }
 
 /** Nimmt die gehaltene Zusage heraus (und aus dem Speicher). `null` = keine da. */
 export function takeHeldJoinResponse(spaceId: string): Record<string, unknown> | null {
-  const list = loadHeldJoinResponses();
-  const hit = list.find(h => h.space_id === spaceId);
-  // Auch ohne Treffer zurückschreiben: `loadHeldJoinResponses` hat dabei
-  // verfallene Einträge weggelassen, und das soll auch auf der Platte ankommen.
-  saveHeldJoinResponses(list.filter(h => h.space_id !== spaceId));
-  return hit ? hit.msg : null;
+  return houseServerSync<Record<string, unknown> | null>('takeHeldJoinResponse', { at: houseText(Date.now()), spaceId: houseText(spaceId) }, {}, true);
 }
 
 // ── Space Sync ──────────────────────────────────────────────────────────────

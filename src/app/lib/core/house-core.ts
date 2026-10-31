@@ -197,10 +197,16 @@ export async function houseServer<T>(op: string, args: Record<string, string | u
 /**
  * The same one round at a time without a promise, for a server op that asks
  * nothing of the network (`spaceBanSetCanonical`, `spaceBanNoticeFrom` — at
- * most `Date.parse`, 4010a).
+ * most `Date.parse`, 4010a) or only what the web answers at once (the own
+ * join marks, a child's held answers, 4009b). `write`: as for `houseServer`,
+ * the last round runs as an action with the same answers, which writes it.
  */
-export function houseServerSync<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules = {}): T {
-  return houseValue<T>(answeredSync<string | null>((answers) => houseAsk<unknown>("server", { q: op, at: houseText(Date.now()), ...args, answers }), rules));
+export function houseServerSync<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules = {}, write = false): T {
+  if (!write) return houseValue<T>(answeredSync<string | null>((answers) => houseAsk<unknown>("server", { q: op, at: houseText(Date.now()), ...args, answers }), rules));
+  const ask = { at: houseText(Date.now()), ...args };
+  let last: Record<string, unknown> = {};
+  answeredSync<unknown>((answers) => houseAsk<unknown>("server", { q: op, ...ask, answers: (last = answers) }), rules);
+  return houseValue<T>(houseAct<string | null>("server", { op, ...ask, answers: last }));
 }
 
 /**
