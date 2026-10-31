@@ -527,7 +527,7 @@ const setzeOnline = (wert) =>
 // elternteil's iPhone asked for the chat in a network stall; the import stayed
 // pending 857 s, after the network was back too. Driven: the real stallWatch
 // with short times, a stubbed fetch for „the server answers" and the hold.
-// Measured mutants (each red): `!stallReloadHeld() &&` dropped -> 7 (held);
+// Measured mutants (each red): the `stallReloadHeld()` wait dropped -> 7 (held);
 // the `serverAnswers()` check dropped -> 7 (silent); brake gap 0 -> 7 (second).
 {
   const { stallWatch, holdStallReload, isScreenLoadError } = await import("../src/app/screen-chunks.ts");
@@ -548,10 +548,17 @@ const setzeOnline = (wert) =>
 
   speicherSitzung.clear();
   neuladungen = 0;
-  holdStallReload(() => true);
-  ok(await ergebnis(stallWatch(nie, 10, 10)) === "ladefehler" && neuladungen === 0,
-    "7 held (a call rings or runs): no reload, the load error instead");
+  let imAnruf = true;
+  holdStallReload(() => imAnruf);
+  const gehalten = stallWatch(nie, 10, 10);
+  ok(await ergebnis(gehalten) === "haengt" && neuladungen === 0,
+    "7 held (a call rings or runs): no reload and no load error while it lasts");
+  // 4166: a load error here was final — lazy keeps it until the page starts fresh.
+  imAnruf = false;
+  ok(await ergebnis(gehalten) === "haengt" && neuladungen === 1,
+    `7 after the call the held hang reloads the page (reloads ${neuladungen})`);
   holdStallReload(() => false);
+  neuladungen = 0;
 
   speicherSitzung.clear();
   ok(await ergebnis(stallWatch(Promise.resolve("da"), 10, 10)) === "haengt" && neuladungen === 0,

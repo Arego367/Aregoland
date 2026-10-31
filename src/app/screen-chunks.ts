@@ -129,8 +129,8 @@ async function serverAnswers(): Promise<boolean> {
  * every call into it) stood dead until the page was started fresh.
  *
  * Settles only for a hung piece: once the server answers again, the page
- * reloads (braked, `mayReloadForStalledChunk`; never in a call); where it may
- * not, the screen gets the load error — the „nicht geladen" box with its
+ * reloads (braked, `mayReloadForStalledChunk`; never in a call — it waits for
+ * the call to end); inside the brake gap the screen gets the load error — the „nicht geladen" box with its
  * reload button — instead of a loading state forever. Stays open otherwise.
  */
 export function stallWatch<T>(loading: Promise<T>, stallMs = PIECE_STALL_MS, probeEveryMs = STALL_PROBE_EVERY_MS): Promise<T> {
@@ -141,7 +141,13 @@ export function stallWatch<T>(loading: Promise<T>, stallMs = PIECE_STALL_MS, pro
       if (settled) return;
       if (!(await serverAnswers())) { if (!settled) setTimeout(probe, probeEveryMs); return; }
       if (settled) return;
-      if (!stallReloadHeld() && mayReloadForStalledChunk()) {
+      // 4166: held by a call — wait it out, then reload. The load error here
+      // was final: React's lazy keeps a rejected piece until the page starts
+      // fresh, so a hang first met while a call rang (the ring preloads the
+      // chat) left the chat dead and every later call unanswerable — kind's
+      // calls to elternteil's iPhone, 31.10, piece pending 681 s.
+      if (stallReloadHeld()) { setTimeout(probe, probeEveryMs); return; }
+      if (mayReloadForStalledChunk()) {
         location.reload();
         return; // absichtlich offen — der Neustart kommt
       }
