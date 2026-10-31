@@ -24,6 +24,20 @@
 //! (its name and AL-ID as they stand in a house) and `bundle(deviceId)` (its
 //! Signal bundle offer). The web keeps the identities, the soft-block question
 //! to the server, the house sync to the founder and the change event.
+//!
+//! THE FOUNDER'S APPLY (4010z, part 3j) and THE MEMBER'S ANSWER: every check
+//! of `applyContinuationOnce` and `applyContinuedOnce` in its order, the
+//! re-key on the house as it stands at the end, the applied marks (the last
+//! 200), the refusal kept on the pending statement. Asked one at a time, in
+//! the web's order: `blocks(oldId, spaceId)` (the old id's soft blocks in this
+//! house, `null` = no answer), `confirm(msg)` (the server's same-person check:
+//! `ok`, `refused` or `unconfirmed`), `alId(raw)` (`normalizeAlId`),
+//! `learnBundle(newId, bundle)`, `grant(spaceId, newId, roles)` (a role grant
+//! signed without a touch, as JSON text), `founderDevice(space)` (a check: this device is a
+//! founder device of the house as it stands), `mlsReg(spaceId)` and
+//! `rebind(spaceId, toIdentityId, name)`. The one-copy guard, the answer to the
+//! member, the reader list, sender keys, MLS and the state request stay on the
+//! web.
 
 use super::js;
 use super::roles::{tpl, Run, S};
@@ -33,18 +47,22 @@ use crate::cards::people::js as pjs;
 use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 12] = [
+pub const OPS: [&str; 14] = [
     "spaceContinueCanonical", "isSpaceMemberContinueMessage", "isSpaceMemberContinuedMessage", "continueMemberInSpace",
     "buildContinueStatement", "verifyContinueStatement", "listPendingContinuations", "pendingContinuationOf",
-    "dismissContinuation", "continueStart", "keepPending", "pendingToSend",
+    "dismissContinuation", "continueStart", "keepPending", "pendingToSend", "applyContinuation", "applyContinued",
 ];
-/// The ops that write the pending list: their last round is an action.
-pub const WRITERS: [&str; 3] = ["dismissContinuation", "keepPending", "pendingToSend"];
+/// The ops that write the pending list, the house and the applied marks: their last round is an action.
+pub const WRITERS: [&str; 5] = ["dismissContinuation", "keepPending", "pendingToSend", "applyContinuation", "applyContinued"];
 
 /// `FUTURE_TOLERANCE_MS` of the statement's stamp.
 const FUTURE_TOLERANCE_MS: f64 = 5.0 * 60.0 * 1000.0;
 /// `MAX_STATEMENT_AGE_MS`: a pending statement is sent again for this long.
 const MAX_STATEMENT_AGE_MS: f64 = 30.0 * 24.0 * 60.0 * 60.0 * 1000.0;
+/// `MAX_NAME_LENGTH` of the new identity's name in the house.
+const MAX_NAME_LENGTH: usize = 200;
+/// The founder's applied marks keep the last this many.
+const MAX_APPLIED: usize = 200;
 
 /// `spaceContinueCanonical(spaceId, oldId, newId, at)`.
 fn canonical(space: Option<&Jv>, old: Option<&Jv>, new: Option<&Jv>, at: Option<&Jv>) -> U16 {
@@ -415,6 +433,261 @@ fn to_send(r: &mut Run, space: Option<&Jv>, me: Option<&Jv>) -> S<Jv> {
     Ok(Jv::Obj(o))
 }
 
+// ── the founder's apply and the member's answer (4010z) ─────────────────────
+
+fn mark_of(msg: Option<&Jv>) -> S<U16> {
+    let mut k = tpl(dot(msg, "space_id")?.as_ref());
+    for part in [dot(dot(msg, "old")?.as_ref(), "device_id")?, dot(dot(msg, "next")?.as_ref(), "device_id")?, dot(msg, "at")?] {
+        k.push(u16::from(b'|'));
+        k.extend(tpl(part.as_ref()));
+    }
+    Ok(k)
+}
+
+fn read_applied(r: &Run) -> Vec<Jv> {
+    match pjs::read(r.cx, &crate::doors::keys::AREGOLAND_SPACE_CONTINUE_APPLIED).as_deref().map(Jv::parse).unwrap_or(Some(Jv::Arr(Vec::new()))) {
+        Some(Jv::Arr(a)) => a,
+        _ => Vec::new(),
+    }
+}
+
+/// `writeSpace(next)`: the house replaced in the raw list; `false` when it is gone or not stored.
+fn write_space(r: &mut Run, next: &Jv) -> S<bool> {
+    let mut all = match pjs::read(r.cx, &crate::doors::keys::AREGOLAND_SPACES).as_deref().map(Jv::parse).unwrap_or(Some(Jv::Arr(Vec::new()))) {
+        Some(Jv::Arr(a)) => a,
+        _ => Vec::new(),
+    };
+    let id = dot(Some(next), "id")?;
+    let mut at = None;
+    for (i, h) in all.iter().enumerate() {
+        if same(opt(Some(h), "id")?.as_ref(), id.as_ref()) {
+            at = Some(i);
+            break;
+        }
+    }
+    let Some(i) = at else { return Ok(false) };
+    all[i] = next.clone();
+    if !r.write || r.ask.needs() {
+        return Ok(true);
+    }
+    Ok(pjs::write(r.cx, &crate::doors::keys::AREGOLAND_SPACES, &Jv::Arr(all).text()))
+}
+
+fn result(ret: &str, reply: Option<(&str, Option<&str>)>) -> Jv {
+    let mut o = Jv::obj();
+    o.set("ret", Jv::s(ret));
+    if let Some((status, reason)) = reply {
+        o.set("reply", Jv::s(status));
+        if let Some(why) = reason {
+            o.set("reason", Jv::s(why));
+        }
+    }
+    Jv::Obj(o)
+}
+
+/// The patch of a re-key: `{ displayName, alId, at }` with the undefined ones left out.
+fn patch_of(name: Option<Jv>, al: Jv, at: &str) -> Jv {
+    let mut p = Jv::obj();
+    if let Some(n) = name {
+        p.set("displayName", n);
+    }
+    if al.truthy() {
+        p.set("alId", al);
+    }
+    p.set("at", Jv::s(at));
+    Jv::Obj(p)
+}
+
+/// `applyContinuationOnce(msg)` on the founder's device; `acts` = `actsForFounder` on the house as read.
+fn apply_continuation(r: &mut Run, msg: Option<&Jv>, me: Option<&Jv>, acts: bool) -> S<Jv> {
+    let space = dot(msg, "space_id")?;
+    let house = house_of(r, space.as_ref())?;
+    let Some(house) = house.filter(|h| h.truthy()) else { return Ok(result("ignored", None)) };
+    if !truthy(me) || !acts {
+        return Ok(result("ignored", None));
+    }
+    let old_id = dot(dot(msg, "old")?.as_ref(), "device_id")?;
+    let new_id = dot(dot(msg, "next")?.as_ref(), "device_id")?;
+    let mark = Jv::Str(mark_of(msg)?);
+    if read_applied(r).iter().any(|k| k.strict_eq(&mark)) {
+        return Ok(result("confirmed-again", Some(("done", None))));
+    }
+    if !verify(r, msg, r.at)? {
+        return Ok(result("refused", Some(("refused", Some("invalid")))));
+    }
+    if same(old_id.as_ref(), dot(Some(&house), "founderId")?.as_ref()) {
+        return Ok(result("refused", Some(("refused", Some("founder")))));
+    }
+    let members = js::or(dot(Some(&house), "members")?.as_ref(), Jv::Arr(Vec::new()));
+    let ids: Vec<Option<Jv>> = mapped(&members)?.iter().map(|m| dot(Some(m), "deviceId")).collect::<Result<_, _>>()?;
+    if !ids.iter().any(|d| same(d.as_ref(), old_id.as_ref())) {
+        return Ok(result("refused", Some(("refused", Some("not-member")))));
+    }
+    let removed = js::or(dot(Some(&house), "removedMembers")?.as_ref(), Jv::Arr(Vec::new()));
+    let mut tomb = false;
+    for t in mapped(&removed)? {
+        if same(dot(Some(&t), "deviceId")?.as_ref(), new_id.as_ref()) {
+            tomb = true;
+            break;
+        }
+    }
+    if ids.iter().any(|d| same(d.as_ref(), new_id.as_ref())) || tomb {
+        return Ok(result("refused", Some(("refused", Some("taken")))));
+    }
+    let blocks = r.step("blocks", vec![arg_text(old_id.as_ref()), arg_text(dot(Some(&house), "id")?.as_ref())])?;
+    match &blocks {
+        Jv::Arr(b) if b.is_empty() => {}
+        Jv::Arr(_) => return Ok(result("refused", Some(("refused", Some("blocked"))))),
+        _ => return Ok(result("retry-later", None)),
+    }
+    match r.step("confirm", vec![arg_text(msg)])? {
+        v if v.is_str("ok") => {}
+        v if v.is_str("refused") => return Ok(result("refused", Some(("refused", Some("invalid"))))),
+        _ => return Ok(result("retry-later", None)),
+    }
+    let name = match dot(msg, "next_name")? {
+        Some(Jv::Str(t)) => {
+            let t = crate::jsv::text::trim(&t);
+            Jv::Str(t[..t.len().min(MAX_NAME_LENGTH)].to_vec())
+        }
+        _ => Jv::s(""),
+    };
+    let al = r.step("alId", vec![arg_text(Some(&js::or(dot(msg, "next_al_id")?.as_ref(), Jv::Null)))])?;
+    let at = crate::js::iso(r.at as i64);
+    let name = name.truthy().then_some(name);
+    let patch = patch_of(name, al, &at);
+    let Some(next) = rekey(r, &house, old_id.as_ref(), new_id.as_ref(), Some(&patch))? else { return Ok(result("ignored", None)) };
+    if let Some(b) = dot(msg, "next_bundle")?.filter(|b| b.truthy()) {
+        r.step("learnBundle", vec![arg_text(new_id.as_ref()), arg_text(Some(&b))])?;
+    }
+    let mut row = None;
+    for m in mapped(&js::or(dot(Some(&next), "members")?.as_ref(), Jv::Arr(Vec::new())))? {
+        if same(dot(Some(&m), "deviceId")?.as_ref(), new_id.as_ref()) {
+            row = Some(m);
+            break;
+        }
+    }
+    let roles = match &row {
+        Some(m) => super::sync::members::role_list(m)?,
+        None => Jv::Arr(Vec::new()),
+    };
+    let mut grant = Jv::Null;
+    if row.is_some() && mapped(&roles)?.iter().any(|x| !x.is_str("guest") && !x.is_str("founder")) {
+        grant = r.step_text("grant", vec![arg_text(dot(Some(&next), "id")?.as_ref()), arg_text(new_id.as_ref()), arg_text(Some(&roles))])?;
+    }
+    // The house as it stands now (3347n), and this device still a founder device of it.
+    let latest = house_of(r, space.as_ref())?;
+    let Some(latest) = latest.filter(|h| h.truthy()) else { return Ok(result("ignored", None)) };
+    if !r.check("founderDevice", vec![arg_text(Some(&latest))]) {
+        return Ok(result("ignored", None));
+    }
+    let Some(mut next) = rekey(r, &latest, old_id.as_ref(), new_id.as_ref(), Some(&patch))? else { return Ok(result("ignored", None)) };
+    if grant.truthy() {
+        let mut list = Vec::new();
+        let mut same_roles = false;
+        for m in mapped(&js::or(dot(Some(&next), "members")?.as_ref(), Jv::Arr(Vec::new())))? {
+            if same(dot(Some(&m), "deviceId")?.as_ref(), new_id.as_ref()) {
+                same_roles = super::sync::members::role_list(&m)?.text() == roles.text();
+            }
+            list.push(m);
+        }
+        if same_roles {
+            let list = list
+                .into_iter()
+                .map(|m| -> S<Jv> {
+                    if same(dot(Some(&m), "deviceId")?.as_ref(), new_id.as_ref()) {
+                        let mut o = m.spread();
+                        o.set("roleGrant", grant.clone());
+                        Ok(Jv::Obj(o))
+                    } else {
+                        Ok(m)
+                    }
+                })
+                .collect::<S<Vec<Jv>>>()?;
+            let mut o = next.spread();
+            o.set("members", Jv::Arr(list));
+            next = Jv::Obj(o);
+        }
+    }
+    if !write_space(r, &next)? {
+        return Ok(result("retry-later", None));
+    }
+    let mut marks: Vec<Jv> = read_applied(r).into_iter().filter(|k| !k.strict_eq(&mark)).collect();
+    marks.push(mark);
+    let cut = marks.len().saturating_sub(MAX_APPLIED);
+    let marks = marks.split_off(cut);
+    if r.write && !r.ask.needs() {
+        pjs::write(r.cx, &crate::doors::keys::AREGOLAND_SPACE_CONTINUE_APPLIED, &Jv::Arr(marks).text());
+    }
+    let mut out = result("applied", Some(("done", None)));
+    if let Jv::Obj(o) = &mut out {
+        o.set("space", next);
+    }
+    Ok(out)
+}
+
+/// `applyContinuedOnce(msg, senderDeviceId)` on the member's device:
+/// `{ret, oldRegistration?, founderId?}`.
+fn apply_continued(r: &mut Run, msg: Option<&Jv>, sender: Option<&Jv>) -> S<Jv> {
+    let no = |ret: bool| {
+        let mut o = Jv::obj();
+        o.set("ret", Jv::Bool(ret));
+        Jv::Obj(o)
+    };
+    let space = dot(msg, "space_id")?;
+    let house = house_of(r, space.as_ref())?;
+    let founder = opt(house.as_ref(), "founderId")?;
+    if !truthy(founder.as_ref()) || !same(sender, founder.as_ref()) {
+        return Ok(no(false));
+    }
+    let house = house.unwrap_or(Jv::Null);
+    let pending = pending_of(r, space.as_ref())?;
+    let Some(pending) = pending.filter(|p| p.truthy() && !truthy(p.get("refused"))) else { return Ok(no(false)) };
+    let m = dot(Some(&pending), "message")?;
+    if !same(dot(dot(m.as_ref(), "old")?.as_ref(), "device_id")?.as_ref(), dot(msg, "old_id")?.as_ref())
+        || !same(dot(dot(m.as_ref(), "next")?.as_ref(), "device_id")?.as_ref(), dot(msg, "new_id")?.as_ref())
+        || !same(dot(m.as_ref(), "at")?.as_ref(), dot(msg, "at")?.as_ref())
+    {
+        return Ok(no(false));
+    }
+    let status = dot(msg, "status")?;
+    if status.as_ref().is_some_and(|s| s.is_str("refused")) {
+        let why = js::or(dot(msg, "reason")?.as_ref(), Jv::s("invalid"));
+        let mut list = Vec::new();
+        for p in read_pending(r) {
+            if same(dot(Some(&p), "spaceId")?.as_ref(), space.as_ref()) {
+                let mut o = p.spread();
+                o.set("refused", why.clone());
+                list.push(Jv::Obj(o));
+            } else {
+                list.push(p);
+            }
+        }
+        write_pending(r, list);
+        return Ok(no(true));
+    }
+    if !status.as_ref().is_some_and(|s| s.is_str("done")) {
+        return Ok(no(false));
+    }
+    let reg = r.step("mlsReg", vec![arg_text(space.as_ref())])?;
+    r.step("rebind", vec![arg_text(space.as_ref()), arg_text(dot(Some(&pending), "toIdentityId")?.as_ref()), arg_text(dot(Some(&house), "name")?.as_ref())])?;
+    let latest = house_of(r, space.as_ref())?.unwrap_or(house);
+    let name = dot(m.as_ref(), "next_name")?.filter(|n| n.truthy());
+    let al = r.step("alId", vec![arg_text(Some(&js::or(dot(m.as_ref(), "next_al_id")?.as_ref(), Jv::Null)))])?;
+    let at = crate::js::iso(r.at as i64);
+    let patch = patch_of(name, al, &at);
+    if let Some(next) = rekey(r, &latest, dot(msg, "old_id")?.as_ref(), dot(msg, "new_id")?.as_ref(), Some(&patch))? {
+        write_space(r, &next)?;
+    }
+    let rest = others(r, space.as_ref())?;
+    write_pending(r, rest);
+    let mut o = Jv::obj();
+    o.set("ret", Jv::Bool(true));
+    o.set("oldRegistration", reg);
+    o.set("founderId", founder.unwrap_or(Jv::Null));
+    Ok(Jv::Obj(o))
+}
+
 pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
     let out = match op {
         "spaceContinueCanonical" => {
@@ -467,6 +740,14 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "pendingToSend" => {
             let (s, me) = (js::arg(m, "spaceId")?, js::arg(m, "me")?);
             to_send(r, s.as_ref(), me.as_ref())?
+        }
+        "applyContinuation" => {
+            let (msg, me, acts) = (js::arg(m, "msg")?, js::arg(m, "me")?, js::arg(m, "acts")?);
+            apply_continuation(r, msg.as_ref(), me.as_ref(), truthy(acts.as_ref()))?
+        }
+        "applyContinued" => {
+            let (msg, sender) = (js::arg(m, "msg")?, js::arg(m, "senderDeviceId")?);
+            apply_continued(r, msg.as_ref(), sender.as_ref())?
         }
         _ => return Err(super::unknown("roles", op).into()),
     };

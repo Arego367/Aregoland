@@ -43,12 +43,11 @@ import { bindIdentity, bindingFor, leaveBinding } from '@/app/lib/identities/reg
 import { ownAlIdAs, ownShareableNameAs } from '@/app/lib/app-helpers';
 import { sendSpaceSync, requestSpaceSyncFromFounder } from '@/app/lib/spaces-api';
 import {
-  SPACES_KEY, addRemovedMember, clearRemovedMember, memberRoleList,
+  SPACES_KEY, memberRoleList,
   type Space, type SpaceMember,
 } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
-import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
-import { wireName } from '@/app/lib/shareable-name';
+import { localKey, writeLocal } from '@/app/lib/local-store';
 import { ownBundleOffer, learnPeerBundleOffer, isPeerBundleOffer, type PeerBundleOffer } from '@/app/lib/space-bundle-exchange';
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import { listSpaceSoftBlocks } from '@/app/lib/soft-blocks';
@@ -89,7 +88,6 @@ const publicOf = (identity: UserIdentity) => ({ deviceId: identity.deviceId, ...
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
-const MAX_NAME_LENGTH = 200;
 
 export const SPACE_CONTINUE_CHANGED_EVENT = 'aregoland-space-continue-changed';
 
@@ -239,11 +237,9 @@ function pendingChanged(): void {
   try { window.dispatchEvent(new CustomEvent(SPACE_CONTINUE_CHANGED_EVENT)); } catch { /* no window */ }
 }
 
-function writePending(list: PendingContinue[]): boolean {
-  const ok = writeLocal(PENDING_KEY, JSON.stringify(list));
-  pendingChanged();
-  return ok;
-}
+// The pending list is written by the core (`keepPending`, `pendingToSend`,
+// `dismissContinuation`, `applyContinued`); its key's reach is declared here.
+void PENDING_KEY;
 
 /** Every pending (or refused) continuation on this device — for the profile page. */
 export function listPendingContinuations(): PendingContinue[] {
@@ -306,18 +302,12 @@ const APPLIED_KEY = localKey('aregoland_space_continue_applied', {
   why: 'Merker des Gründer-Geräts, welche Fortsetzungs-Aussagen es schon angewandt hat — eine erneut gesendete wird nur noch bestätigt.',
 });
 
+// 4010z: the applied marks are kept and read by the core (`applyContinuation`).
+void APPLIED_KEY;
+
+/** One statement's mark — the in-flight guard's key (the core keeps the same as the applied mark). */
 function appliedKey(m: SpaceMemberContinueMessage): string {
   return `${m.space_id}|${m.old.device_id}|${m.next.device_id}|${m.at}`;
-}
-
-function wasApplied(m: SpaceMemberContinueMessage): boolean {
-  try { return (JSON.parse(readLocal(APPLIED_KEY) ?? '[]') as string[]).includes(appliedKey(m)); } catch { return false; }
-}
-
-function noteApplied(m: SpaceMemberContinueMessage): void {
-  let list: string[] = [];
-  try { list = JSON.parse(readLocal(APPLIED_KEY) ?? '[]') as string[]; } catch { /* fresh */ }
-  writeLocal(APPLIED_KEY, JSON.stringify([...list.filter((k) => k !== appliedKey(m)), appliedKey(m)].slice(-200)));
 }
 
 async function answer(founderSide: SpaceMemberContinueMessage, status: 'done' | 'refused', reason?: ContinueRefusal): Promise<void> {
@@ -361,67 +351,39 @@ export async function applyIncomingSpaceContinuation(msg: SpaceMemberContinueMes
 }
 
 async function applyContinuationOnce(msg: SpaceMemberContinueMessage): Promise<ApplyContinueResult> {
+  // 4010z: every check, the re-key on the house as it stands at the end, the
+  // role grant and the applied mark are the core's (`applyContinuation`).
   const space = readRawSpaces().find((s) => s?.id === msg.space_id);
   const me = hausIdentity(msg.space_id);
   // 3510ab: the founder device that acts right now applies it — one of them, not each.
-  if (!space || !me || !actsForFounder(space, me)) return 'ignored';
-  const oldId = msg.old.device_id, newId = msg.next.device_id;
-  if (wasApplied(msg)) {
-    await answer(msg, 'done');
-    return 'confirmed-again';
+  const acts = !!space && !!me && actsForFounder(space, me);
+  const rules: HouseSyncRules = {
+    ...RULES,
+    blocks: async (oldId: string, spaceId: string) =>
+      me ? listSpaceSoftBlocks(oldId, spaceId, { callerId: me.deviceId, signingKey: getSigningKey(me), publicKeyJwk: me.publicKeyJwk }) : null,
+    confirm: (statement: SpaceMemberContinueMessage) => (me ? confirmContinuationOnServer(statement, me) : 'unconfirmed'),
+    alId: (raw: unknown) => normalizeAlId(raw ?? null),
+    learnBundle: async (newId: string, bundle: unknown) => {
+      if (isPeerBundleOffer(bundle)) await learnPeerBundleOffer(newId, bundle);
+      return null;
+    },
+    // The role the entry carries, proven for the new id (no touch here; the
+    // founder's next opening signs what is missing).
+    grant: async (spaceId: string, targetDeviceId: string, roles: string[]) => {
+      const { createRoleGrant } = await import('@/app/lib/space-role-signature');
+      const g = await createRoleGrant({ spaceId, targetDeviceId, roles: roles as never, allowTouch: false }).catch(() => null);
+      return g ? JSON.stringify(g) : null;
+    },
+    founderDevice: (latest: Space) => !!me && isFounderDevice(latest, me),
+  };
+  const out = await houseRolesAsync<{ ret: ApplyContinueResult; reply?: 'done' | 'refused'; reason?: ContinueRefusal; space?: Space }>(
+    'applyContinuation', { msg: T(msg), me: T(me?.deviceId ?? null), acts: T(acts) }, rules, true);
+  if (out.ret === 'applied' && out.space && me) {
+    notifySpacesChanged();
+    await afterApply(out.space, me, msg.old.device_id, msg.next.device_id);
   }
-  if (!(await verifyContinueStatement(msg))) { await answer(msg, 'refused', 'invalid'); return 'refused'; }
-  if (oldId === space.founderId) { await answer(msg, 'refused', 'founder'); return 'refused'; }
-  const members = space.members ?? [];
-  if (!members.some((m) => m.deviceId === oldId)) { await answer(msg, 'refused', 'not-member'); return 'refused'; }
-  // A removed id does not come back through a swap; a member id is not taken twice.
-  if (members.some((m) => m.deviceId === newId) || (space.removedMembers ?? []).some((t) => t.deviceId === newId)) {
-    await answer(msg, 'refused', 'taken');
-    return 'refused';
-  }
-  const blocks = await listSpaceSoftBlocks(oldId, space.id, { callerId: me.deviceId, signingKey: getSigningKey(me), publicKeyJwk: me.publicKeyJwk });
-  if (blocks === null) return 'retry-later';
-  if (blocks.length > 0) { await answer(msg, 'refused', 'blocked'); return 'refused'; }
-  // 3005x: one person, and the new id may pass the house's door — only the
-  // server can say. No answer: nothing applied, the member sends again.
-  const confirmed = await confirmContinuationOnServer(msg, me);
-  if (confirmed === 'unconfirmed') return 'retry-later';
-  if (confirmed === 'refused') { await answer(msg, 'refused', 'invalid'); return 'refused'; }
-
-  const name = typeof msg.next_name === 'string' ? msg.next_name.trim().slice(0, MAX_NAME_LENGTH) : '';
-  const alId = normalizeAlId(msg.next_al_id ?? null) ?? undefined;
-  const at = new Date().toISOString();
-  let next = continueMemberInSpace(space, oldId, newId, { displayName: name || undefined, alId, at });
-  if (!next) return 'ignored';
-  if (msg.next_bundle && isPeerBundleOffer(msg.next_bundle)) await learnPeerBundleOffer(newId, msg.next_bundle);
-  // The role the entry carries, proven for the new id (no touch here; the
-  // founder's next opening signs what is missing).
-  const row = next.members.find((m) => m.deviceId === newId);
-  const roles = row ? memberRoleList(row) : [];
-  let grant: Awaited<ReturnType<typeof import('@/app/lib/space-role-signature').createRoleGrant>> | null = null;
-  if (row && roles.some((r) => r !== 'guest' && r !== 'founder')) {
-    const { createRoleGrant } = await import('@/app/lib/space-role-signature');
-    grant = await createRoleGrant({ spaceId: next.id, targetDeviceId: newId, roles, allowTouch: false }).catch(() => null);
-  }
-  // 3347n: the Haus as it stands NOW — the copy read at the start is several
-  // awaits old, and writing it back whole lost what changed meanwhile (a sync,
-  // a post, another member's change). The re-key is pure, so it is made again
-  // on the current state; the grant goes on only if the roles are the same.
-  const latest = readRawSpaces().find((s) => s?.id === msg.space_id);
-  if (!latest || !isFounderDevice(latest, me)) return 'ignored';
-  const current = continueMemberInSpace(latest, oldId, newId, { displayName: name || undefined, alId, at });
-  if (!current) return 'ignored';
-  next = current;
-  const nowRow = next.members.find((m) => m.deviceId === newId);
-  if (grant && nowRow && JSON.stringify(memberRoleList(nowRow)) === JSON.stringify(roles)) {
-    const g = grant;
-    next = { ...next, members: next.members.map((m) => (m.deviceId === newId ? { ...m, roleGrant: g } : m)) };
-  }
-  if (!writeSpace(next)) return 'retry-later';
-  noteApplied(msg);
-  await afterApply(next, me, oldId, newId);
-  await answer(msg, 'done');
-  return 'applied';
+  if (out.reply) await answer(msg, out.reply, out.reason);
+  return out.ret;
 }
 
 /**
@@ -502,44 +464,39 @@ export async function applyIncomingSpaceContinued(msg: SpaceMemberContinuedMessa
 }
 
 async function applyContinuedOnce(msg: SpaceMemberContinuedMessage, senderDeviceId: string): Promise<boolean> {
-  const space = readRawSpaces().find((s) => s?.id === msg.space_id);
-  if (!space?.founderId || senderDeviceId !== space.founderId) return false;
-  const pending = pendingContinuationOf(msg.space_id);
-  if (!pending || pending.refused) return false;
-  const m = pending.message;
-  if (m.old.device_id !== msg.old_id || m.next.device_id !== msg.new_id || m.at !== msg.at) return false;
-  if (msg.status === 'refused') {
-    writePending(readPending().map((p) => (p.spaceId === msg.space_id ? { ...p, refused: msg.reason ?? 'invalid' } : p)));
-    return true;
-  }
-  if (msg.status !== 'done') return false;
-  // The old identity's MLS record goes (its registration id, read while bound).
-  let oldRegistration: number | null = null;
-  try {
-    const { getMlsRegistrationId } = await import('@/app/lib/mls/index');
-    oldRegistration = await getMlsRegistrationId(msg.space_id);
-  } catch { /* no MLS here */ }
-  // Rebind: the Haus knows the person under the new identity from now on.
-  const before = bindingFor(HAUS_KIND, msg.space_id);
-  if (before) leaveBinding(HAUS_KIND, msg.space_id, space.name);
-  if (pending.toIdentityId) bindIdentity(pending.toIdentityId, HAUS_KIND, msg.space_id);
-  // The own copy follows the founder's at once (the founder's sync agrees).
-  // 3347n: on the Haus as it stands now, not the copy read before the await.
-  const latest = readRawSpaces().find((s) => s?.id === msg.space_id) ?? space;
-  const next = continueMemberInSpace(latest, msg.old_id, msg.new_id, {
-    displayName: m.next_name || undefined,
-    alId: normalizeAlId(m.next_al_id ?? null) ?? undefined,
-    at: new Date().toISOString(),
-  });
-  if (next) writeSpace(next);
-  writePending(readPending().filter((p) => p.spaceId !== msg.space_id));
-  if (oldRegistration !== null) {
+  // 4010z: the checks, the refusal kept, the re-key of the own copy on the
+  // house as it stands and the pending one dropped are the core's
+  // (`applyContinued`); the MLS record, the binding and the state request here.
+  const rules: HouseSyncRules = {
+    ...RULES,
+    // The old identity's MLS record goes (its registration id, read while bound).
+    mlsReg: async (spaceId: string) => {
+      try {
+        const { getMlsRegistrationId } = await import('@/app/lib/mls/index');
+        return await getMlsRegistrationId(spaceId);
+      } catch { return null; }
+    },
+    // Rebind: the Haus knows the person under the new identity from now on.
+    rebind: (spaceId: string, toIdentityId: string | null, name: string) => {
+      if (bindingFor(HAUS_KIND, spaceId)) leaveBinding(HAUS_KIND, spaceId, name);
+      if (toIdentityId) bindIdentity(toIdentityId, HAUS_KIND, spaceId);
+      return null;
+    },
+    alId: (raw: unknown) => normalizeAlId(raw ?? null),
+  };
+  const out = await houseRolesAsync<{ ret: boolean; oldRegistration?: number | null; founderId?: string }>(
+    'applyContinued', { msg: T(msg), senderDeviceId: T(senderDeviceId) }, rules, true);
+  if (!out.ret) return false;
+  pendingChanged();
+  if (!out.founderId) return true;
+  notifySpacesChanged();
+  if (typeof out.oldRegistration === 'number') {
     try {
       const { deleteMlsGroupRecord } = await import('@/app/lib/mls/group-store');
-      await deleteMlsGroupRecord(msg.space_id, oldRegistration);
+      await deleteMlsGroupRecord(msg.space_id, out.oldRegistration);
     } catch { /* nothing kept */ }
   }
-  void requestSpaceSyncFromFounder(msg.space_id, space.founderId).catch(() => false);
+  void requestSpaceSyncFromFounder(msg.space_id, out.founderId).catch(() => false);
   return true;
 }
 
