@@ -60,6 +60,8 @@ object CallGateLogicCheck {
 
         // 3495cd: the muted-chat silence of the same sleeping device rides on this task.
         fehler += MutedWakeLogicCheck.run()
+        // 4177: the crash cause of the native diagnosis rides on this task too.
+        fehler += CrashCauseLogicCheck.run()
 
         if (fehler > 0) {
             System.err.println("$fehler Prüfung(en) fehlgeschlagen")

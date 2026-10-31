@@ -32,9 +32,13 @@ object CallDiagStore {
     // Ringpuffer-Obergrenze: deckt mehrere Anrufe ab, hält die Preferences klein.
     private const val MAX = 120
 
-    /** Eine native Anruf-Phase protokollieren (zeitgestempelt, Epoch-ms wie JS Date.now()). */
+    /**
+     * Eine native Anruf-Phase protokollieren (zeitgestempelt, Epoch-ms wie JS Date.now()).
+     * 4177: [sync] schreibt sofort (commit) — für die Zeile eines Absturzes, nach der
+     * der Prozess endet, bevor ein apply() auf der Platte stünde.
+     */
     @Synchronized
-    fun log(ctx: Context, ev: String, detail: String? = null) {
+    fun log(ctx: Context, ev: String, detail: String? = null, sync: Boolean = false) {
         try {
             val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val arr = JSONArray(prefs.getString(KEY, "[]") ?: "[]")
@@ -50,7 +54,8 @@ object CallDiagStore {
             } else {
                 arr
             }
-            prefs.edit().putString(KEY, out.toString()).apply()
+            val edit = prefs.edit().putString(KEY, out.toString())
+            if (sync) edit.commit() else edit.apply()
         } catch (_: Throwable) {
             // Diagnose ist best-effort — nie den Anruf-Pfad an einem Log-Fehler scheitern lassen.
         }

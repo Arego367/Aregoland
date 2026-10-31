@@ -43,6 +43,13 @@ import org.json.JSONObject
  */
 class AregolandFcmService : FirebaseMessagingService() {
 
+    override fun onCreate() {
+        super.onCreate()
+        // 4177: a push can start the process without a WebView — its crash, too,
+        // leaves its cause in the native diagnosis.
+        CrashCause.install(applicationContext)
+    }
+
     override fun onNewToken(token: String) {
         Log.d(TAG, "onNewToken (len=${token.length})")
         PushTokenStore.setToken(applicationContext, token)

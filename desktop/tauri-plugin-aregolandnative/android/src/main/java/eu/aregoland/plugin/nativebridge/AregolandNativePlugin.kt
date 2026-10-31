@@ -493,6 +493,8 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      */
     override fun load(webView: WebView) {
         super.load(webView)
+        // 4177: from here on an uncaught Java crash leaves its cause in the diagnosis.
+        CrashCause.install(activity.applicationContext)
         // 739: WebView-Referenz halten — nötig, um sie beim Annehmen aus der
         // Benachrichtigung aktiv aufzuwecken (wakeWebViewForCall), da die WebView sonst
         // (gesperrt: hinter dem nativen Overlay; geschlossen-aber-offen: von Android
@@ -2495,6 +2497,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      * 3536m: how the previous process of this app ended, as Android recorded it
      * (API 30+): ` ende=<reason>` — a closed set of words, no text of the app.
      * 3630h: plus ` stufe=<word>` (its importance then) and its memory in MB.
+     * 4177: plus the crash cause from [CrashCause.exitDetail].
      * Empty below API 30 or when nothing is recorded.
      */
     private fun lastProcessExit(): String {
@@ -2530,7 +2533,8 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
                 else -> "weg"
             }
             val mem = if (last.pss > 0 || last.rss > 0) " pss=${last.pss / 1024}MB rss=${last.rss / 1024}MB" else ""
-            " ende=$reason vor=${ago}s stufe=$stufe$mem"
+            // 4177: for a crash, its cause in closed words (signal, library, class).
+            " ende=$reason vor=${ago}s stufe=$stufe$mem${CrashCause.exitDetail(last)}"
         } catch (_: Throwable) {
             ""
         }
