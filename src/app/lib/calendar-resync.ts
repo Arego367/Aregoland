@@ -35,25 +35,30 @@
  * PRIVACY-SHIELD (1179) gilt unverändert: ein abgeschirmter Termin geht nur an
  * die Whitelist mit Inhalt, an alle anderen als reiner „Geblockt"-Zeitblock —
  * exakt derselbe Bau wie beim ersten Teilen (`use-calendar-sync-outbox.ts`).
+ *
+ * Since 4100 the rules run in the core (part `sync`, `core/src/cards/day/
+ * sync.rs`): what a packet holds, how it is cut, what an incoming one may
+ * create, the order record. The web keeps the wire form per recipient (the
+ * send path's builder), the line proof (card 4), the deletion notes, the
+ * entry check of the wire part and the send.
  */
 
 import type { ShareableName } from "@/app/lib/shareable-name";
 import type { CalendarEvent, InviteStatus } from "@/app/types";
 import type { CalendarInviteMessage } from "@/app/lib/p2p-manager";
-import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-events-store";
-import { whenCards } from "@/app/lib/core/app-core";
-import { loadInvitations, addInvitation, buildCalendarInviteMessage } from "@/app/lib/calendar-invitations";
-import { broadcastEventUpsert, POT_EVENT, POT_INVITATION } from "@/app/lib/calendar-sync";
+import { cardsReady, whenCards } from "@/app/lib/core/app-core";
+import { buildCalendarInviteMessage } from "@/app/lib/calendar-invitations";
+import { calendarSyncCall, POT_EVENT, POT_INVITATION } from "@/app/lib/calendar-sync";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { RESTORE_TTL_MS } from "@/app/lib/history-restore";
-import { writeLocal, readLocal, dropLocal, localKeyFamily, localStorageKeys, listLocalKeys } from "@/app/lib/local-store";
+import { localKeyFamily } from "@/app/lib/local-store";
 import { parseCalendarInvite, parseResyncOwnEvent } from "@/app/lib/day-wire-guard";
 
 /** Höchstens so viele Termine je Richtung — Deckel gegen aufgeblähte Antworten. */
 export const RESYNC_MAX_EVENTS = 200;
-/** Termine je Paket (klein halten, der Datenkanal stückelt sonst selbst). */
-const CHUNK_MAX_EVENTS = 25;
+// Termine je Paket: 25 (klein halten, der Datenkanal stückelt sonst selbst) —
+// the core's `CHUNK_MAX_EVENTS` (`chunkCalendarResync`).
 
 /**
  * Ein Termin, den der Fragende SELBST organisiert hat — rekonstruiert aus meiner
@@ -92,10 +97,16 @@ function todayIso(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** Gehört diese Aregoland-ID zum Konto des Fragenden? (Zweitgeräte mitgedacht) */
-function belongsToPeer(deviceId: string, peerId: string): boolean {
-  if (!deviceId || !peerId) return false;
-  return deviceId === peerId || isSenderAccountProven(deviceId, peerId);
+/** Card 4's line proof: does device `id` belong to the account of `of`? */
+const proven = (id: string, of: string): boolean => isSenderAccountProven(id, of);
+
+/**
+ * Before the cards module stands an order write follows once it does, in
+ * call order (the delivery waits for the module too).
+ */
+function withCards(fn: () => void): void {
+  if (cardsReady()) fn();
+  else void whenCards().then(fn).catch((err: unknown) => console.warn("[calendar] resync order failed", err));
 }
 
 // ── Gebende Seite: die Antwort bauen ─────────────────────────────────────────
@@ -113,66 +124,19 @@ export function buildCalendarResync(input: {
   myName: ShareableName;
 }): CalendarResyncPacket {
   const { peerId, myDeviceId, myName } = input;
-  const today = todayIso();
-
-  // Richtung 1 — meine Termine, zu denen der Fragende eingeladen ist.
-  const invites: CalendarInviteMessage[] = [];
-  for (const ev of loadCalendarEvents()) {
-    if (!ev?.id || !ev.date || ev.date < today) continue;
-    const organizerId = ev.organizerDeviceId ?? myDeviceId;
-    // Nur EIGENE Termine — für fremde bin ich nicht die Quelle.
-    if (!belongsToPeer(organizerId, myDeviceId)) continue;
-    const invitee = ev.invitees?.find((i) => belongsToPeer(i.deviceId, peerId));
-    if (!invitee) continue;
-    // The send path's own builder: the Privacy-Shield (1179) is decided in one
-    // place, per person, and the two ways cannot drift apart.
-    invites.push(buildCalendarInviteMessage(ev, invitee.deviceId, myName, myDeviceId));
-    if (invites.length >= RESYNC_MAX_EVENTS) break;
-  }
-
-  // Richtung 2 — seine eigenen Termine, von denen ich eine Einladung halte.
-  const own: ResyncOwnEvent[] = [];
-  for (const inv of loadInvitations()) {
-    if (!inv?.eventId || !inv.date || inv.date < today) continue;
-    if (!belongsToPeer(inv.organizerDeviceId, peerId)) continue;
-    // Ein „Geblockt"-Eintrag (Privacy-Shield) trägt keinen Inhalt — daraus lässt
-    // sich sein Termin nicht wiederherstellen, also gar nicht erst schicken.
-    if (inv.blocked) continue;
-    // Eine zurückgezogene Einladung ist beim Organisator gelöscht — sie darf ihm
-    // nicht als „dein Termin" zurückgereicht werden.
-    if (inv.revoked) continue;
-    own.push({
-      eventId: inv.eventId,
-      title: inv.title,
-      date: inv.date,
-      startTime: inv.startTime,
-      duration: inv.duration,
-      ...(inv.note ? { note: inv.note } : {}),
-      ...(inv.address ? { address: inv.address } : {}),
-      myStatus: inv.myStatus,
-      ...(inv.rrule ? { rrule: inv.rrule } : {}),
-      ...(inv.exdates?.length ? { exdates: inv.exdates } : {}),
-      ...(inv.skipDays?.length ? { skipDays: inv.skipDays } : {}),
-      ...(inv.endDate ? { endDate: inv.endDate } : {}),
-      ...(inv.spanMode ? { spanMode: inv.spanMode } : {}),
-      ...(inv.customDurationMinutes ? { customDurationMinutes: inv.customDurationMinutes } : {}),
-    });
-    if (own.length >= RESYNC_MAX_EVENTS) break;
-  }
-
-  return { invites, own };
+  // Richtung 1 — meine Termine, zu denen der Fragende eingeladen ist; Richtung 2
+  // — seine eigenen, von denen ich eine Einladung halte (the core's rules).
+  const { invites, own } = calendarSyncCall<{ invites: Array<{ ev: CalendarEvent; to: string }>; own: ResyncOwnEvent[] }>(
+    false, "resyncBuild", { peerId, myDeviceId, today: todayIso() }, proven,
+  );
+  // The send path's own builder: the Privacy-Shield (1179) is decided in one
+  // place, per person, and the two ways cannot drift apart.
+  return { invites: invites.map(({ ev, to }) => buildCalendarInviteMessage(ev, to, myName, myDeviceId)), own };
 }
 
 /** Schneidet die Antwort in Pakete, damit kein Datenkanal-Paket zu groß wird. */
 export function chunkCalendarResync(packet: CalendarResyncPacket): CalendarResyncPacket[] {
-  const packets: CalendarResyncPacket[] = [];
-  for (let i = 0; i < packet.invites.length; i += CHUNK_MAX_EVENTS) {
-    packets.push({ invites: packet.invites.slice(i, i + CHUNK_MAX_EVENTS), own: [] });
-  }
-  for (let i = 0; i < packet.own.length; i += CHUNK_MAX_EVENTS) {
-    packets.push({ invites: [], own: packet.own.slice(i, i + CHUNK_MAX_EVENTS) });
-  }
-  return packets;
+  return calendarSyncCall<CalendarResyncPacket[]>(false, "resyncChunk", { packet });
 }
 
 // ── Fragende Seite: die Antwort übernehmen ───────────────────────────────────
@@ -194,68 +158,22 @@ export function applyResyncOwnEvents(input: {
   peerName: ShareableName;
   myDeviceId: string;
 }): number {
-  const list = Array.isArray(input.events) ? input.events : [];
+  const list = Array.isArray(input.events) ? input.events.slice(0, RESYNC_MAX_EVENTS) : [];
   if (list.length === 0) return 0;
-  const all = loadCalendarEvents();
-  const known = new Set(all.map((e) => e.id));
-  const created: CalendarEvent[] = [];
-  const now = new Date().toISOString();
-
-  for (const raw of list.slice(0, RESYNC_MAX_EVENTS)) {
-    // 2944c #21: jede Angabe geprüft wie bei einer Einladung (`day-wire-guard`)
-    // — kaputte Einträge fallen weg, statt als eigener Termin den Kalender zu
-    // vergiften und von dort auf die eigenen Geräte zu reisen.
-    const item = parseResyncOwnEvent(raw);
-    if (!item) continue;
-    const id = item.eventId;
-    if (known.has(id)) continue;
-    // 817h-Muster: eine Lösch-Notiz heißt „bewusst weg" — dann nicht
-    // wiederbeleben. BEIDE Töpfe zählen: derselbe Schlüssel steht bei mir als
-    // eigener Termin (`cal_event`) und beim Eingeladenen als Einladung
-    // (`cal_invitation`); gelöscht haben kann ihn eine Seite in jedem der beiden.
-    if (tombstonedAt(POT_EVENT, id) > 0 || tombstonedAt(POT_INVITATION, id) > 0) continue;
-    known.add(id);
-    const event: CalendarEvent = {
-      id,
-      title: item.title,
-      date: item.date,
-      startTime: item.startTime,
-      duration: item.duration,
-      reminder: "none",
-      color: "blue",
-      organizerDeviceId: input.myDeviceId,
-      invitees: [
-        {
-          deviceId: input.peerId,
-          displayName: input.peerName,
-          status: normalizeStatus(item.myStatus),
-        },
-      ],
-      updatedAt: now,
-      ...(item.note ? { note: item.note } : {}),
-      ...(item.address ? { address: item.address } : {}),
-      ...(item.rrule ? { rrule: item.rrule } : {}),
-      ...(item.exdates ? { exdates: item.exdates } : {}),
-      ...(item.skipDays ? { skipDays: item.skipDays } : {}),
-      ...(item.endDate ? { endDate: item.endDate } : {}),
-      ...(item.spanMode ? { spanMode: item.spanMode } : {}),
-      ...(item.customDurationMinutes ? { customDurationMinutes: item.customDurationMinutes } : {}),
-    };
-    created.push(event);
-  }
-
-  if (created.length === 0) return 0;
-  saveCalendarEvents([...all, ...created]);
-  // An die eigenen (später wieder verknüpften) Geräte weiterreichen — ein
-  // zurückgeholter Termin ist ab jetzt ein ganz normaler eigener Termin.
-  for (const ev of created) broadcastEventUpsert(ev, "add");
-  return created.length;
-}
-
-function normalizeStatus(status: unknown): InviteStatus {
-  return status === "accepted" || status === "declined" || status === "maybe"
-    ? status
-    : "pending";
+  // 2944c #21: jede Angabe geprüft wie bei einer Einladung (`day-wire-guard`)
+  // — kaputte Einträge fallen weg, statt als eigener Termin den Kalender zu
+  // vergiften und von dort auf die eigenen Geräte zu reisen.
+  const items = list.map((raw) => parseResyncOwnEvent(raw));
+  // 817h-Muster: eine Lösch-Notiz heißt „bewusst weg" — dann nicht
+  // wiederbeleben. BEIDE Töpfe zählen: derselbe Schlüssel steht bei mir als
+  // eigener Termin (`cal_event`) und beim Eingeladenen als Einladung
+  // (`cal_invitation`); gelöscht haben kann ihn eine Seite in jedem der beiden.
+  const tombs = items.map((it) => (it ? [tombstonedAt(POT_EVENT, it.eventId), tombstonedAt(POT_INVITATION, it.eventId)] : null));
+  // Ein zurückgeholter Termin ist ab jetzt ein ganz normaler eigener Termin —
+  // die Übergabe an die eigenen Geräte spielt der Kern zurück.
+  return calendarSyncCall<number>(true, "resyncOwn", {
+    items, tombs, peerId: input.peerId, peerName: input.peerName, myDeviceId: input.myDeviceId,
+  });
 }
 
 /**
@@ -274,40 +192,15 @@ export function applyResyncInvites(input: {
   invites: unknown;
   peerId: string;
 }): number {
-  const list = Array.isArray(input.invites) ? input.invites : [];
+  const list = Array.isArray(input.invites) ? input.invites.slice(0, RESYNC_MAX_EVENTS) : [];
   if (list.length === 0) return 0;
-  const before = new Set(loadInvitations().map((i) => i.eventId));
-  let added = 0;
-  for (const raw of list.slice(0, RESYNC_MAX_EVENTS)) {
-    // 2944c #21: dieselbe Eingangs-Prüfung wie bei der einzelnen Einladung.
-    const inv = parseCalendarInvite(raw);
-    if (!inv) continue;
-    // Der Organisator MUSS der angefragte Kontakt sein — sonst schöbe er mir
-    // fremde Termine unter.
-    if (!belongsToPeer(inv.organizerDeviceId, input.peerId)) continue;
-    if (before.has(inv.eventId)) continue;
-    addInvitation({
-      eventId: inv.eventId,
-      title: inv.title,
-      date: inv.date,
-      startTime: inv.startTime,
-      duration: inv.duration as CalendarEvent["duration"],
-      organizerDeviceId: inv.organizerDeviceId,
-      organizerName: inv.organizerName,
-      note: inv.note,
-      address: inv.address,
-      blocked: inv.blocked,
-      ...(inv.rrule ? { rrule: inv.rrule } : {}),
-      ...(inv.exdates ? { exdates: inv.exdates } : {}),
-      ...(inv.skipDays ? { skipDays: inv.skipDays } : {}),
-      ...(inv.endDate ? { endDate: inv.endDate } : {}),
-      ...(inv.spanMode ? { spanMode: inv.spanMode } : {}),
-      ...(inv.customDurationMinutes ? { customDurationMinutes: inv.customDurationMinutes } : {}),
-    });
-    before.add(inv.eventId);
-    added += 1;
-  }
-  return added;
+  // 2944c #21: dieselbe Eingangs-Prüfung wie bei der einzelnen Einladung.
+  const invites = list.map((raw) => parseCalendarInvite(raw));
+  // A tombstone blocks a new invitation (817h), as `addInvitation` reads it.
+  const tombs = invites.map((inv) => (inv ? tombstonedAt(POT_INVITATION, inv.eventId) : 0));
+  // Der Organisator MUSS der angefragte Kontakt sein — sonst schöbe er mir
+  // fremde Termine unter (the core asks the line for a sibling device).
+  return calendarSyncCall<number>(true, "resyncInvites", { invites, tombs, peerId: input.peerId }, proven);
 }
 
 // ── Outbox: die Antwort wartet, bis sie wirklich rausgeht ───────────────────
@@ -333,6 +226,8 @@ const resyncKey = localKeyFamily(RESYNC_PREFIX, {
   stays: "transport",
   why: "Offener Rücklauf-Auftrag je Leitung, der beim nächsten Treffen ausgeliefert und dann gelöscht wird.",
 });
+// Read and written by the core (part `sync`, `order*`); the door is answered here.
+void resyncKey;
 
 /** Ein noch nicht ausgelieferter Termin-Rücklauf, je Transport-Room. */
 export interface CalendarResyncOrder {
@@ -346,48 +241,29 @@ export interface CalendarResyncOrder {
  */
 export function noteCalendarResync(transportRoomId: string, requestId: string): void {
   if (!transportRoomId || !requestId) return;
-  try {
-    writeLocal(
-      resyncKey(transportRoomId),
-      JSON.stringify({ requestId, createdAt: Date.now() } satisfies CalendarResyncOrder),
-    );
-  } catch {
-    /* Quota — Best-Effort */
-  }
+  withCards(() => calendarSyncCall<void>(true, "orderNote", { roomId: transportRoomId, requestId }));
 }
 
 /**
  * Der offene Auftrag — oder null. Räumt sich selbst weg, wenn er zu alt ist:
  * dieselbe Frist wie die Anfrage, auf die er antwortet ({@link RESTORE_TTL_MS}).
  * Ein ewiger Eintrag hielte den Room sonst für immer in der Wieder-Online-Runde.
+ * Needs the cards module (the delivery waits for it).
  */
 export function loadCalendarResync(transportRoomId: string): CalendarResyncOrder | null {
-  let order: CalendarResyncOrder | null = null;
-  try {
-    const raw = readLocal(RESYNC_PREFIX + transportRoomId); // 2943 (I MED 1): shelf-aware
-    order = raw ? (JSON.parse(raw) as CalendarResyncOrder) : null;
-  } catch {
-    order = null;
-  }
-  if (!order || typeof order.requestId !== "string") return null;
-  if (Date.now() - order.createdAt > RESTORE_TTL_MS) {
-    clearCalendarResync(transportRoomId);
-    return null;
-  }
-  return order;
+  return calendarSyncCall<CalendarResyncOrder | null>(true, "orderLoad", { roomId: transportRoomId, ttl: RESTORE_TTL_MS });
 }
 
 export function clearCalendarResync(transportRoomId: string): void {
-  dropLocal(RESYNC_PREFIX + transportRoomId); // 2943 (I MED 1): shelf too
+  // 2943 (I MED 1): the shelf too — the core's store door drops both.
+  withCards(() => calendarSyncCall<void>(true, "orderClear", { roomId: transportRoomId }));
 }
 
 /** Abgelaufene Aufträge wegräumen (Lesen genügt — {@link loadCalendarResync} räumt selbst). */
 export function pruneCalendarResync(): void {
-  // `listLocalKeys` includes keys that live only on the catch-up shelf
+  // The family's keys include those that live only on the catch-up shelf
   // (2943 I MED 1) — a raw key scan would never prune those.
-  for (const key of listLocalKeys(RESYNC_PREFIX)) {
-    loadCalendarResync(key.slice(RESYNC_PREFIX.length));
-  }
+  withCards(() => calendarSyncCall<void>(true, "orderPrune", { ttl: RESTORE_TTL_MS }));
 }
 
 /** Was beim Ausliefern herauskam. */
@@ -423,10 +299,10 @@ export async function deliverCalendarResync(input: {
     own: unknown[];
   }) => Promise<boolean>;
 }): Promise<ResyncDelivery> {
+  // 3897a, 4100: the order and the own appointments are the core's (cards module).
+  await whenCards();
   const order = loadCalendarResync(input.roomId);
   if (!order) return "nothing";
-  // 3897a: the own appointments come from the core's cards module.
-  await whenCards();
   const packets = chunkCalendarResync(
     buildCalendarResync({
       peerId: input.peerId,

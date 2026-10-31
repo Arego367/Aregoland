@@ -16,7 +16,10 @@
  * synchronisierten Stand der anderen Geräte ersetzt sobald dieser eintrifft.
  *
  * Voll-/Delta-Abgleich, LWW und Lösch-Notizen liegen zentral im gemeinsamen
- * Daten-Verteiler (sync-engine.ts); dieses Modul registriert die Töpfe.
+ * Daten-Verteiler (sync-engine.ts); dieses Modul registriert die Töpfe. Since
+ * 4100 the merge of a received record into its store runs in the core (part
+ * `sync`, below); a received change that arrives before the cards module
+ * stands waits for it (`afterCards`, `removeAfterCards` in `day-core.ts`).
  *
  * Reminder-Reconciliation (Nach-Abgleich-Haken): bei übernommenen Fern-
  * Änderungen werden die SW-Reminder lokal nachgezogen, damit Notifications auf
@@ -36,23 +39,17 @@ import type {
 import { BLOCK_TYPES_KEY } from "@/app/lib/block-types";
 import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { logDiag } from "@/app/lib/diagnostics";
-import {
-  loadInvitations,
-  saveInvitations,
-  type ReceivedInvitation,
-} from "@/app/lib/calendar-invitations";
+import { INVITATIONS_KEY, loadInvitations, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import {
   scheduleReminder as scheduleSWReminder,
   cancelReminder,
   scheduleBlockReminder,
   cancelBlockReminder,
 } from "@/app/lib/reminder-scheduler";
-import {
-  markTombstone,
-  clearTombstone,
-  isResurrection,
-} from "@/app/lib/device-sync-tombstones";
-import { readLocal, writeLocal, type LocalKey } from "@/app/lib/local-store";
+import { markTombstone, clearTombstone, tombstonedAt } from "@/app/lib/device-sync-tombstones";
+import { readLocal } from "@/app/lib/local-store";
+import { afterCards, callSync, removeAfterCards, type SyncEffect } from "@/app/lib/day-core";
+import { cardsReady } from "@/app/lib/core/app-core";
 
 // Topf-Namen am Verteiler (zugleich Lösch-Notiz-Töpfe) — ein Topf pro Datentopf.
 export const POT_EVENT = definePot<CalendarEvent>("cal_event");
@@ -75,16 +72,16 @@ import { CAL_EVENTS_KEY, TIME_BLOCKS_KEY, BIRTHDAYS_KEY, LAYERS_KEY, LABELS_KEY 
 
 function nowIso(): string { return new Date().toISOString(); }
 
-/** Stempelt ein Objekt mit `updatedAt = jetzt`, falls noch nicht vorhanden. */
+/**
+ * Stempelt ein Objekt mit `updatedAt = jetzt`, falls noch nicht vorhanden.
+ * The core's rule (part `sync` `stamp`); this twin is asked on every save of
+ * every store, held equal by the vectors (`day-sync.json`).
+ */
 export function stampUpdatedAt<T extends { updatedAt?: string }>(obj: T): T {
   return { ...obj, updatedAt: nowIso() };
 }
 
-/** Vergleicht zwei `updatedAt`-Werte. Fehlend → epoch (= verliert immer). */
-function ts(updatedAt?: string): number {
-  return updatedAt ? Date.parse(updatedAt) || 0 : 0;
-}
-
+/** Die Töpfe-Lese-Seite des Verteilers (Schnappschuss) — reine Speicher-Lesung. */
 function safeRead<T>(key: string): T[] {
   try {
     const raw = readLocal(key);
@@ -94,18 +91,45 @@ function safeRead<T>(key: string): T[] {
   }
 }
 
-function safeWrite(key: LocalKey, list: unknown): void {
-  writeLocal(key, JSON.stringify(list));
+// ── The core's part `sync` (4100) ───────────────────────────────────────────
+//
+// The merge of a received record (last-writer-wins over `updatedAt`, the
+// deletion note at least as young keeping it out), a received removal, the
+// layer's visibility and colour, an invitation's answer as the travelling
+// record — the rules run in the core (`core/src/cards/day/sync.rs`). The web
+// hands in the deletion note (the account card holds them), leaves the note
+// a removal makes, and replays what the core answers: the change events, the
+// note a newer record overtook, the hand-overs to the own devices.
+
+const CHANGED: Record<string, string> = {
+  cal_event: "aregoland-calendar-events-changed",
+  cal_block: "aregoland-calendar-time-blocks-changed",
+  cal_block_type: "aregoland-calendar-block-types-changed",
+  cal_birthday: "aregoland-calendar-birthdays-changed",
+  cal_layer: "aregoland-calendar-layers-changed",
+  cal_label: "aregoland-calendar-labels-changed",
+  cal_invitation: "aregoland-calendar-invitations-changed",
+};
+
+/** Replays the effects of part `sync` (also for `calendar-resync.ts`). */
+export function replayCalendarSync(fx: SyncEffect[]): void {
+  for (const e of fx) {
+    if (e.e === "changed") dispatch(CHANGED[e.pot]);
+    else if (e.e === "tombClear") clearTombstone(e.pot, e.id);
+    else if (e.e === "upsert") {
+      if (e.pot === "cal_event") broadcastEventUpsert(e.rec as CalendarEvent, "add");
+      else if (e.pot === "cal_layer") broadcastLayerUpsert(e.rec as CalendarLayer);
+      else if (e.pot === "cal_invitation") broadcastInvitationAdd(e.rec as ReceivedInvitation);
+    }
+  }
 }
 
-// ── UI-Reaktivitäts-Events (gleiche Tags wie die existierenden Stores) ──────
-
-function notifyEvents() { dispatch("aregoland-calendar-events-changed"); }
-function notifyBirthdays() { dispatch("aregoland-calendar-birthdays-changed"); }
-function notifyTimeBlocks() { dispatch("aregoland-calendar-time-blocks-changed"); }
-function notifyBlockTypes() { dispatch("aregoland-calendar-block-types-changed"); }
-function notifyLayers() { dispatch("aregoland-calendar-layers-changed"); }
-function notifyLabels() { dispatch("aregoland-calendar-labels-changed"); }
+/** One call of part `sync`, its effects replayed; the web answer. */
+export function calendarSyncCall<T>(act: boolean, q: string, args: Record<string, unknown>, prove?: (id: string, of: string) => boolean): T {
+  const { ret, fx } = callSync<T>(act, q, args, prove);
+  replayCalendarSync(fx);
+  return ret;
+}
 
 function dispatch(name: string) {
   if (typeof window !== "undefined") {
@@ -113,58 +137,35 @@ function dispatch(name: string) {
   }
 }
 
+/** A received record into its pot's store (LWW, kein Re-Broadcast). */
+function saveIn(pot: string, rec: object, id: unknown): boolean {
+  // The block types hide by their `deleted` flag and keep no deletion notes.
+  const tomb = pot === POT_BLOCK_TYPE ? 0 : tombstonedAt(pot, id as string);
+  return calendarSyncCall<boolean>(true, "save", { pot, rec, tomb });
+}
+
+/** A received removal: the note first, then the record goes. */
+function removeIn(pot: string, id: string, deletedAtMs: number): boolean {
+  markTombstone(pot, id, deletedAtMs);
+  return calendarSyncCall<boolean>(true, "remove", { pot, id });
+}
+
 // ── internalSave* / internalRemove* (LWW, kein Re-Broadcast) ────────────────
 
 export function internalSaveEvent(ev: CalendarEvent): boolean {
-  if (isResurrection(POT_EVENT, ev.id, ts(ev.updatedAt))) return false;
-  const all = safeRead<CalendarEvent>(CAL_EVENTS_KEY);
-  const idx = all.findIndex((e) => e.id === ev.id);
-  if (idx >= 0) {
-    if (ts(all[idx].updatedAt) >= ts(ev.updatedAt)) return false;
-    all[idx] = ev;
-  } else {
-    all.push(ev);
-  }
-  clearTombstone(POT_EVENT, ev.id);
-  safeWrite(CAL_EVENTS_KEY, all);
-  notifyEvents();
-  return true;
+  return saveIn(POT_EVENT, ev, ev.id);
 }
 
 export function internalRemoveEvent(eventId: string, deletedAtMs = Date.now()): boolean {
-  markTombstone(POT_EVENT, eventId, deletedAtMs);
-  const all = safeRead<CalendarEvent>(CAL_EVENTS_KEY);
-  const filtered = all.filter((e) => e.id !== eventId);
-  if (filtered.length === all.length) return false;
-  safeWrite(CAL_EVENTS_KEY, filtered);
-  notifyEvents();
-  return true;
+  return removeIn(POT_EVENT, eventId, deletedAtMs);
 }
 
 export function internalSaveTimeBlock(block: TimeBlock): boolean {
-  if (isResurrection(POT_BLOCK, block.id, ts(block.updatedAt))) return false;
-  const all = safeRead<TimeBlock>(TIME_BLOCKS_KEY);
-  const idx = all.findIndex((b) => b.id === block.id);
-  if (idx >= 0) {
-    if (ts(all[idx].updatedAt) >= ts(block.updatedAt)) return false;
-    all[idx] = block;
-  } else {
-    all.push(block);
-  }
-  clearTombstone(POT_BLOCK, block.id);
-  safeWrite(TIME_BLOCKS_KEY, all);
-  notifyTimeBlocks();
-  return true;
+  return saveIn(POT_BLOCK, block, block.id);
 }
 
 export function internalRemoveTimeBlock(blockId: string, deletedAtMs = Date.now()): boolean {
-  markTombstone(POT_BLOCK, blockId, deletedAtMs);
-  const all = safeRead<TimeBlock>(TIME_BLOCKS_KEY);
-  const filtered = all.filter((b) => b.id !== blockId);
-  if (filtered.length === all.length) return false;
-  safeWrite(TIME_BLOCKS_KEY, filtered);
-  notifyTimeBlocks();
-  return true;
+  return removeIn(POT_BLOCK, blockId, deletedAtMs);
 }
 
 // ── Block-Typ-Katalog (eigene Typen + Overrides eingebauter) ────────────────
@@ -172,69 +173,23 @@ export function internalRemoveTimeBlock(blockId: string, deletedAtMs = Date.now(
 // als reguläre Datensätze — anders als die harten Löschungen oben. Ein Eintrag
 // wird also nie physisch entfernt, sondern per LWW ge-upsertet.
 export function internalSaveBlockType(def: BlockTypeDef): boolean {
-  const all = safeRead<BlockTypeDef>(BLOCK_TYPES_KEY);
-  const idx = all.findIndex((d) => d.id === def.id);
-  if (idx >= 0) {
-    if (ts(all[idx].updatedAt) >= ts(def.updatedAt)) return false;
-    all[idx] = def;
-  } else {
-    all.push(def);
-  }
-  safeWrite(BLOCK_TYPES_KEY, all);
-  notifyBlockTypes();
-  return true;
+  return saveIn(POT_BLOCK_TYPE, def, def.id);
 }
 
 export function internalSaveBirthday(bd: CalendarBirthday): boolean {
-  if (isResurrection(POT_BIRTHDAY, bd.id, ts(bd.updatedAt))) return false;
-  const all = safeRead<CalendarBirthday>(BIRTHDAYS_KEY);
-  const idx = all.findIndex((b) => b.id === bd.id);
-  if (idx >= 0) {
-    if (ts(all[idx].updatedAt) >= ts(bd.updatedAt)) return false;
-    all[idx] = bd;
-  } else {
-    all.push(bd);
-  }
-  clearTombstone(POT_BIRTHDAY, bd.id);
-  safeWrite(BIRTHDAYS_KEY, all);
-  notifyBirthdays();
-  return true;
+  return saveIn(POT_BIRTHDAY, bd, bd.id);
 }
 
 export function internalRemoveBirthday(birthdayId: string, deletedAtMs = Date.now()): boolean {
-  markTombstone(POT_BIRTHDAY, birthdayId, deletedAtMs);
-  const all = safeRead<CalendarBirthday>(BIRTHDAYS_KEY);
-  const filtered = all.filter((b) => b.id !== birthdayId);
-  if (filtered.length === all.length) return false;
-  safeWrite(BIRTHDAYS_KEY, filtered);
-  notifyBirthdays();
-  return true;
+  return removeIn(POT_BIRTHDAY, birthdayId, deletedAtMs);
 }
 
 export function internalSaveLayer(layer: CalendarLayer): boolean {
-  if (isResurrection(POT_LAYER, layer.spaceId, ts(layer.updatedAt))) return false;
-  const all = safeRead<CalendarLayer>(LAYERS_KEY);
-  const idx = all.findIndex((l) => l.spaceId === layer.spaceId);
-  if (idx >= 0) {
-    if (ts(all[idx].updatedAt) >= ts(layer.updatedAt)) return false;
-    all[idx] = layer;
-  } else {
-    all.push(layer);
-  }
-  clearTombstone(POT_LAYER, layer.spaceId);
-  safeWrite(LAYERS_KEY, all);
-  notifyLayers();
-  return true;
+  return saveIn(POT_LAYER, layer, layer.spaceId);
 }
 
 export function internalRemoveLayer(spaceId: string, deletedAtMs = Date.now()): boolean {
-  markTombstone(POT_LAYER, spaceId, deletedAtMs);
-  const all = safeRead<CalendarLayer>(LAYERS_KEY);
-  const filtered = all.filter((l) => l.spaceId !== spaceId);
-  if (filtered.length === all.length) return false;
-  safeWrite(LAYERS_KEY, filtered);
-  notifyLayers();
-  return true;
+  return removeIn(POT_LAYER, spaceId, deletedAtMs);
 }
 
 /**
@@ -243,14 +198,7 @@ export function internalRemoveLayer(spaceId: string, deletedAtMs = Date.now()): 
  * Aufrufer: CalendarSettingsTab (1174).
  */
 export function toggleLayerVisibility(spaceId: string): void {
-  const all = safeRead<CalendarLayer>(LAYERS_KEY);
-  const idx = all.findIndex((l) => l.spaceId === spaceId);
-  if (idx < 0) return;
-  const updated = stampUpdatedAt({ ...all[idx], visible: !all[idx].visible });
-  all[idx] = updated;
-  safeWrite(LAYERS_KEY, all);
-  notifyLayers();
-  broadcastLayerUpsert(updated, 'update');
+  calendarSyncCall<void>(true, "layerVisible", { spaceId });
 }
 
 /**
@@ -259,67 +207,23 @@ export function toggleLayerVisibility(spaceId: string): void {
  * Aufrufer: CalendarSettingsTab (1174).
  */
 export function setLayerColorOverride(spaceId: string, override: string | undefined): void {
-  const all = safeRead<CalendarLayer>(LAYERS_KEY);
-  const idx = all.findIndex((l) => l.spaceId === spaceId);
-  if (idx < 0) return;
-  const copy: CalendarLayer = { ...all[idx] };
-  if (override === undefined) delete copy.colorOverride;
-  else copy.colorOverride = override;
-  const updated = stampUpdatedAt(copy);
-  all[idx] = updated;
-  safeWrite(LAYERS_KEY, all);
-  notifyLayers();
-  broadcastLayerUpsert(updated, 'update');
+  calendarSyncCall<void>(true, "layerColor", { spaceId, override });
 }
 
 export function internalSaveLabel(label: CalendarLabel): boolean {
-  if (isResurrection(POT_LABEL, label.id, ts(label.updatedAt))) return false;
-  const all = safeRead<CalendarLabel>(LABELS_KEY);
-  const idx = all.findIndex((l) => l.id === label.id);
-  if (idx >= 0) {
-    if (ts(all[idx].updatedAt) >= ts(label.updatedAt)) return false;
-    all[idx] = label;
-  } else {
-    all.push(label);
-  }
-  clearTombstone(POT_LABEL, label.id);
-  safeWrite(LABELS_KEY, all);
-  notifyLabels();
-  return true;
+  return saveIn(POT_LABEL, label, label.id);
 }
 
 export function internalRemoveLabel(labelId: string, deletedAtMs = Date.now()): boolean {
-  markTombstone(POT_LABEL, labelId, deletedAtMs);
-  const all = safeRead<CalendarLabel>(LABELS_KEY);
-  const filtered = all.filter((l) => l.id !== labelId);
-  if (filtered.length === all.length) return false;
-  safeWrite(LABELS_KEY, filtered);
-  notifyLabels();
-  return true;
+  return removeIn(POT_LABEL, labelId, deletedAtMs);
 }
 
 export function internalSaveInvitation(inv: ReceivedInvitation): boolean {
-  if (isResurrection(POT_INVITATION, inv.eventId, ts(inv.updatedAt))) return false;
-  const all = loadInvitations();
-  const idx = all.findIndex((i) => i.eventId === inv.eventId);
-  if (idx >= 0) {
-    if (ts(all[idx].updatedAt) >= ts(inv.updatedAt)) return false;
-    all[idx] = inv;
-  } else {
-    all.push(inv);
-  }
-  clearTombstone(POT_INVITATION, inv.eventId);
-  saveInvitations(all);
-  return true;
+  return saveIn(POT_INVITATION, inv, inv.eventId);
 }
 
 export function internalRemoveInvitation(eventId: string, deletedAtMs = Date.now()): boolean {
-  markTombstone(POT_INVITATION, eventId, deletedAtMs);
-  const all = loadInvitations();
-  const filtered = all.filter((i) => i.eventId !== eventId);
-  if (filtered.length === all.length) return false;
-  saveInvitations(filtered);
-  return true;
+  return removeIn(POT_INVITATION, eventId, deletedAtMs);
 }
 
 // ── Verteil-Helfer (Schreibseite — Aufrufer haben lokal schon gespeichert) ───
@@ -375,10 +279,7 @@ export function broadcastInvitationAdd(invitation: ReceivedInvitation): void {
 
 export function broadcastInvitationStatus(eventId: string, status: InviteStatus, updatedAt: string): void {
   // Status-Änderung reist als voller Einladungs-Datensatz (LWW über updatedAt).
-  const inv = loadInvitations().find((i) => i.eventId === eventId);
-  if (inv) {
-    syncUpsert(POT_INVITATION, { ...inv, myStatus: status, updatedAt });
-  }
+  calendarSyncCall<void>(false, "invStatus", { eventId, status, updatedAt });
 }
 
 export function broadcastInvitationRemove(eventId: string): void {
@@ -400,8 +301,8 @@ export function initCalendarSync(): void {
     pot: POT_EVENT,
     idOf: (e) => e.id,
     updatedAtOf: (e) => e.updatedAt ?? "",
-    applyUpsert: internalSaveEvent,
-    applyRemove: (id) => internalRemoveEvent(id),
+    applyUpsert: afterCards(internalSaveEvent),
+    applyRemove: removeAfterCards((id) => internalRemoveEvent(id)),
     readState: () => safeRead<CalendarEvent>(CAL_EVENTS_KEY),
     afterApply: (applied, removedIds) => {
       for (const e of applied) scheduleSWReminder(e).catch(() => {});
@@ -413,8 +314,8 @@ export function initCalendarSync(): void {
     pot: POT_BLOCK,
     idOf: (b) => b.id,
     updatedAtOf: (b) => b.updatedAt ?? "",
-    applyUpsert: internalSaveTimeBlock,
-    applyRemove: (id) => internalRemoveTimeBlock(id),
+    applyUpsert: afterCards(internalSaveTimeBlock),
+    applyRemove: removeAfterCards((id) => internalRemoveTimeBlock(id)),
     readState: () => safeRead<TimeBlock>(TIME_BLOCKS_KEY),
     afterApply: (applied, removedIds) => {
       // Ersetzen → cancel + reschedule für die nächsten 14 Tage.
@@ -429,7 +330,7 @@ export function initCalendarSync(): void {
     pot: POT_BLOCK_TYPE,
     idOf: (d) => d.id,
     updatedAtOf: (d) => d.updatedAt ?? "",
-    applyUpsert: internalSaveBlockType,
+    applyUpsert: afterCards(internalSaveBlockType),
     applyRemove: () => false, // Upsert-only: Verstecken läuft als `deleted`-Flag
     readState: () => safeRead<BlockTypeDef>(BLOCK_TYPES_KEY),
   });
@@ -438,8 +339,8 @@ export function initCalendarSync(): void {
     pot: POT_BIRTHDAY,
     idOf: (b) => b.id,
     updatedAtOf: (b) => b.updatedAt ?? "",
-    applyUpsert: internalSaveBirthday,
-    applyRemove: (id) => internalRemoveBirthday(id),
+    applyUpsert: afterCards(internalSaveBirthday),
+    applyRemove: removeAfterCards((id) => internalRemoveBirthday(id)),
     readState: () => safeRead<CalendarBirthday>(BIRTHDAYS_KEY),
     // Reminders: the change event above reaches the one birthday plan
     // (`calendar-birthday-sources.ts` `initBirthdayReminderWatch`), which plans
@@ -450,8 +351,8 @@ export function initCalendarSync(): void {
     pot: POT_LAYER,
     idOf: (l) => l.spaceId,
     updatedAtOf: (l) => l.updatedAt ?? "",
-    applyUpsert: internalSaveLayer,
-    applyRemove: (id) => internalRemoveLayer(id),
+    applyUpsert: afterCards(internalSaveLayer),
+    applyRemove: removeAfterCards((id) => internalRemoveLayer(id)),
     readState: () => safeRead<CalendarLayer>(LAYERS_KEY),
   });
 
@@ -459,8 +360,8 @@ export function initCalendarSync(): void {
     pot: POT_LABEL,
     idOf: (l) => l.id,
     updatedAtOf: (l) => l.updatedAt ?? "",
-    applyUpsert: internalSaveLabel,
-    applyRemove: (id) => internalRemoveLabel(id),
+    applyUpsert: afterCards(internalSaveLabel),
+    applyRemove: removeAfterCards((id) => internalRemoveLabel(id)),
     readState: () => safeRead<CalendarLabel>(LABELS_KEY),
   });
 
@@ -468,8 +369,10 @@ export function initCalendarSync(): void {
     pot: POT_INVITATION,
     idOf: (i) => i.eventId,
     updatedAtOf: (i) => i.updatedAt ?? "",
-    applyUpsert: internalSaveInvitation,
-    applyRemove: (id) => internalRemoveInvitation(id),
-    readState: loadInvitations,
+    applyUpsert: afterCards(internalSaveInvitation),
+    applyRemove: removeAfterCards((id) => internalRemoveInvitation(id)),
+    // Before the cards module stands the store is read plain (a snapshot asked
+    // that early threw `CoreNotReady` and broke the whole export).
+    readState: () => (cardsReady() ? loadInvitations() : safeRead<ReceivedInvitation>(INVITATIONS_KEY)),
   });
 }

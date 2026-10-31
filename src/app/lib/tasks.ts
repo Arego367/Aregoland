@@ -235,7 +235,12 @@ function replayTaskEffects(fx: TaskEffect[] | undefined): void {
 
 /** One call of the core's task part, the platform's answers given until it stops asking. */
 function tasksCall<T>(act: boolean, q: string, args: Record<string, unknown>, prove?: (id: string) => boolean): T {
-  const clock: TaskClock = { walls: {}, days: {}, parses: {}, provens: {} };
+  // Maps without a prototype: a stamp text `__proto__` (a peer's task can
+  // carry one) is then a member like any other — on `{}` the assignment set
+  // the prototype instead, the answer never reached the core, and the core
+  // asked again for ever (4100).
+  const map = () => Object.create(null) as Record<string, never>;
+  const clock: TaskClock = { walls: map(), days: map(), parses: map(), provens: map() };
   const peer = (args.peer as string | null | undefined) ?? null;
   const proven = prove ?? ((id: string) => isSenderAccountProven(id, peer));
   for (;;) {

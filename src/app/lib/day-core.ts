@@ -17,7 +17,8 @@
  * rules and the shield (part `invitations`). Since 4026 a Haus's absence
  * state (part `absence`). Since 4099 the send queue of invited tasks and
  * lists, their rebuilt packets and the receivers' checks (part
- * `taskinvites`).
+ * `taskinvites`). Since 4100 card 5 between the own devices and the shared
+ * appointments' resync (part `sync`, through {@link callSync}).
  *
  * **Values cross as JSON text, exactly.** The arguments go as ONE text
  * (`args`) and the answer comes back as one text `{"v": …}`. Two things
@@ -33,7 +34,7 @@
  * Before the cards module stands a call throws `CoreNotReady` (card 0.134.5)
  * — the callers outside the Day screen wait for it (`whenCards()`).
  */
-import { actCard, CoreCard, queryCard } from '@/app/lib/core/app-core';
+import { actCard, cardsReady, CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
 
 const UNDEF = '\u0000u';
 const NUM = '\u0000n';
@@ -80,7 +81,7 @@ export function spanFields(ev: object): Record<string, unknown> {
 }
 
 /** The parts of card 5 in the core. */
-export type DayPart = 'rrule' | 'series' | 'span' | 'events' | 'labels' | 'alt' | 'layout' | 'days' | 'grid' | 'frame' | 'tasks' | 'reminders' | 'ics' | 'wire' | 'rooms' | 'bookings' | 'blocks' | 'invitations' | 'absence' | 'taskinvites';
+export type DayPart = 'rrule' | 'series' | 'span' | 'events' | 'labels' | 'alt' | 'layout' | 'days' | 'grid' | 'frame' | 'tasks' | 'reminders' | 'ics' | 'wire' | 'rooms' | 'bookings' | 'blocks' | 'invitations' | 'absence' | 'taskinvites' | 'sync';
 
 function answered<T>(call: () => string): T {
   let text: string;
@@ -107,4 +108,68 @@ export function askDay<T>(part: DayPart, q: string, args: Record<string, unknown
  */
 export function actDay<T>(part: DayPart, q: string, args: Record<string, unknown>): T {
   return answered<T>(() => actCard<string>(CoreCard.Day, { [part]: { q, args: dayText(args) } }));
+}
+
+/** What part `sync` asks the platform (4100): `Date.parse` of a text, a device of a person's account. */
+type SyncNeed = { parses: string[]; provens: Array<[string, string]> };
+
+/** What the web does around part `sync`'s store writes, in order (4100). */
+export type SyncEffect =
+  | { e: 'changed'; pot: string }
+  | { e: 'tombClear'; pot: string; id: string }
+  | { e: 'upsert'; pot: string; rec: unknown }
+  | { e: 'unreadable'; key: string; chars: number };
+
+/**
+ * One call of part `sync` (4100), the platform's answers given until it stops
+ * asking: `Date.parse` of a text that is not the `toISOString` form, and —
+ * through `prove` — whether a device belongs to a person's account (card 4;
+ * without `prove`, no). The answers go as lists, never as an object a text
+ * like `__proto__` could not be a member of. Returns the web answer and the
+ * effects for the caller to replay.
+ */
+export function callSync<T>(act: boolean, q: string, args: Record<string, unknown>, prove?: (id: string, of: string) => boolean): { ret: T; fx: SyncEffect[] } {
+  const parses: Array<[string, number | null]> = [];
+  const provens: Array<[string, string, boolean]> = [];
+  for (;;) {
+    const done = (act ? actDay : askDay)<{ need: SyncNeed } | { ret: T; fx: SyncEffect[] }>('sync', q, { ...args, facts: { parses, provens } });
+    if (!('need' in done)) return done;
+    const before = parses.length + provens.length;
+    for (const t of done.need.parses) {
+      if (parses.some(([x]) => x === t)) continue;
+      const ms = Date.parse(t);
+      parses.push([t, Number.isNaN(ms) ? null : ms]);
+    }
+    for (const [id, of] of done.need.provens) {
+      if (provens.some(([a, b]) => a === id && b === of)) continue;
+      provens.push([id, of, prove ? prove(id, of) : false]);
+    }
+    // An ask that repeats an answered one would never end.
+    if (parses.length + provens.length === before) throw new Error(`day sync ${q}: asked again what it was told`);
+  }
+}
+
+/**
+ * A pot's received upsert that runs on the core (4100): before the cards
+ * module stands it waits for it — the sync engine takes a promise.
+ */
+export function afterCards<T>(apply: (item: T) => boolean): (item: T) => Promise<boolean> {
+  return async (item) => {
+    await whenCards();
+    return apply(item);
+  };
+}
+
+/**
+ * A pot's received removal that runs on the core (4100). The engine asks
+ * without waiting and has laid the deletion note already: before the cards
+ * module stands the record goes once it does, and the removal counts as
+ * done — the note keeps it out meanwhile.
+ */
+export function removeAfterCards(remove: (id: string) => boolean): (id: string) => boolean {
+  return (id) => {
+    if (cardsReady()) return remove(id);
+    void whenCards().then(() => remove(id)).catch((err: unknown) => console.warn('[day] a received removal failed', err));
+    return true;
+  };
 }

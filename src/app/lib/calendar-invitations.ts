@@ -64,8 +64,9 @@ import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { firstInvitationSending, noteSendingParked, readSending } from "@/app/lib/sending-ledger";
 import { withdrawHeldShare } from "@/app/lib/share-consent";
 
-// Declared here — the core reads and writes it (`invitations.rs`).
-localKey("aregoland_calendar_invitations", { travels: "pot", pot: "cal_invitation" });
+// Declared here — the core reads and writes it (`invitations.rs`); the sync
+// pot's snapshot reads it plain before the cards module stands (4100).
+export const INVITATIONS_KEY = localKey("aregoland_calendar_invitations", { travels: "pot", pot: "cal_invitation" });
 
 /** What only the web can answer when the core asks (`need`). */
 type InvitationNeed = { k: "proven" | "keep" | "label" | "same"; t: unknown };

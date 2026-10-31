@@ -42,6 +42,10 @@
 //! invited tasks and lists, the contact rebuilders and the receivers of what
 //! the other members send (5.41, 5.60) — questions only.
 //!
+//! Since 4100 part `sync` ([`sync`]): card 5 between the own devices (the
+//! calendar and task pots' merge) and the shared appointments' resync after
+//! a device loss (5.32, 5.38, 901c).
+//!
 //! Questions and actions alike: `{"<part>": {"q": "<name>", "args": "<JSON
 //! text>"}}`. The arguments cross as ONE text and the answer is one text
 //! `{"v": …}` (`src/app/lib/day-core.ts`): `undefined` is the marker
@@ -81,6 +85,7 @@ pub mod rooms;
 pub mod shopping;
 pub mod household;
 pub mod store;
+pub mod sync;
 pub mod tasks;
 pub mod task_invitations;
 pub mod wire;
@@ -112,6 +117,7 @@ pub enum Part {
     Invitations,
     Absence,
     Taskinvites,
+    Sync,
 }
 
 impl Part {
@@ -137,6 +143,7 @@ impl Part {
             "invitations" => Part::Invitations,
             "absence" => Part::Absence,
             "taskinvites" => Part::Taskinvites,
+            "sync" => Part::Sync,
             _ => return None,
         })
     }
@@ -163,6 +170,7 @@ impl Part {
             Part::Invitations => "invitations",
             Part::Absence => "absence",
             Part::Taskinvites => "taskinvites",
+            Part::Sync => "sync",
         }
     }
 }
@@ -333,6 +341,9 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     if part == Part::Absence {
         return absence::query(cx, q, a);
     }
+    if part == Part::Sync {
+        return sync::call(cx, q, a);
+    }
     Ok(match (part, q) {
         (Part::Events, "load") => Some(list(events::load(cx))),
         (Part::Events, "strict") => Some(events::strict(cx).map_or(Jv::Null, list)),
@@ -376,6 +387,9 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     }
     if part == Part::Absence {
         return absence::act(cx, q, a);
+    }
+    if part == Part::Sync {
+        return sync::call(cx, q, a);
     }
     Ok(match (part, q) {
         (Part::Events, "save") => {
