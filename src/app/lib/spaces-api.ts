@@ -65,7 +65,7 @@ function serverArgs(auth?: SpaceOwnerAuth, token?: string | null): Record<string
   return { at: houseText(Date.now()), key: houseText(auth?.publicKeyJwk), token: houseText(token ?? undefined) };
 }
 
-function serverRules(auth?: SpaceOwnerAuth, old?: SpaceOwnerAuth): HouseSyncRules {
+export function serverRules(auth?: SpaceOwnerAuth, old?: SpaceOwnerAuth): HouseSyncRules {
   return {
     sign: async (canonical: string, who?: string) => {
       const by = who === 'old' ? old : auth;

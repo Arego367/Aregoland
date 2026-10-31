@@ -122,14 +122,18 @@ saveAlId("AL-1234X");
     .replace(/\/\/.*$/gm, "");
   // 3005ai: the founder name in it follows the new-contact rule (group-own-name-gate §14).
   // 3510en: an admin's code seals the founder's key instead (tests/invite-admin-addressee.smoke.mjs).
-  ok(/inviteSealedContent\(space\.name, ownNameToNewContacts\(ownShareableNameAs\(identity\.deviceId\), identity\.deviceId\), identity\.publicKeyJwk\)/.test(src)
-     && /inviteSealedContent\(space\.name, '', founderKey\)/.test(src)
+  // 4009v: the blob is built by the core (`invite_actions.rs`), the own name is the adapter's rule.
+  const core = readFileSync(new URL("../core/src/cards/house/server/invite_actions.rs", import.meta.url), "utf8");
+  ok(src.includes("ownName: () => ownNameToNewContacts(ownShareableNameAs(identity.deviceId), identity.deviceId)")
+     && core.includes('content(name.clone(), js::s(""), key)') && core.includes("content(name.clone(), Jv::from_value(&v), my_key.clone())")
      && screen.includes("await issueHouseInvite(identity, space, role, expiresAt)"),
      "5 the invite blob is built with the inviter's key (an admin's: the founder's)");
   const lookup = src.slice(src.indexOf("export async function lookupHouseInvite"), src.indexOf("export async function sendHouseJoin"));
   const redeem = screen.slice(screen.indexOf("const redeemInviteCode = useCallback"), screen.indexOf("const joinFromCode = useCallback"));
-  const learnAt = lookup.indexOf("await learnFounderKeyFromInvite(data.founderId, parsed.founderKey)");
-  ok(learnAt > 0 && lookup.indexOf("return {", learnAt) > learnAt
+  // The core asks `learnKey` before it builds the invite it answers with.
+  const learnAt = core.indexOf('r.web("learnKey"');
+  ok(lookup.includes("learnKey: (id: unknown, key: unknown) => learnFounderKeyFromInvite(id, key)")
+     && learnAt > 0 && core.indexOf('invite.set("spaceId"', learnAt) > learnAt
      && redeem.indexOf("await lookupHouseInvite(code)") > 0 && redeem.indexOf("await lookupHouseInvite(code)") < redeem.indexOf("openJoinDialog("),
      "5 redeemInviteCode learns the key before the join dialog opens");
 }

@@ -443,7 +443,8 @@ console.log("── 14) Häuser: posts, comments, chat, founder name ──");
     sp.includes("gruender_name: ownNameTo(ownShareableNameAs(identity.deviceId), [req.user_id], identity.deviceId),")
       && src("lib/space-join-approve.ts").includes("gruender_name: ownNameTo(ownShareableNameAs(identity.deviceId), [reqUserId], identity.deviceId),"));
   ok("founder name in the invite code's sealed content: new-contact rule [core]",
-    src("lib/house-actions.ts").includes("inviteSealedContent(space.name, ownNameToNewContacts(ownShareableNameAs(identity.deviceId), identity.deviceId), identity.publicKeyJwk)"));
+    // 4009v: the sealed content is the core's (`invite_actions.rs`); the own name is the adapter's rule.
+    src("lib/house-actions.ts").includes("ownName: () => ownNameToNewContacts(ownShareableNameAs(identity.deviceId), identity.deviceId)"));
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

@@ -1,0 +1,11 @@
+--- a/src/app/lib/house-actions.ts
++++ b/src/app/lib/house-actions.ts
+@@ -324,7 +324,7 @@
+     ...(req.inviteCode ? { inviteCode: req.inviteCode } : {}),
+   }, auth);
+   if (!versuch.ok) {
+-    houseServerSync('houseJoinUndo', { at: houseText(Date.now()), spaceId: houseText(req.spaceId), before: houseText(before) }, {}, true);
++    // mutant 4009v: the mark is never undone
+     return versuch;
+   }
+   // 873i/880: the founder woken even with the app closed (the core asks no wake: the line's own part does).

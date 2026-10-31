@@ -95,21 +95,21 @@ pub fn run(r: &mut Run, op: &str, m: &mut Members) -> R<Value> {
 }
 
 /// `loadPendingRequests()`: the stored list, `[]` when it is none.
-fn load_marks(r: &Run) -> Vec<Jv> {
+pub(super) fn load_marks(r: &Run) -> Vec<Jv> {
     match pjs::read(r.cx, &keys::AREGOLAND_PENDING_JOIN_REQUESTS).and_then(|t| Jv::parse(&t)) {
         Some(Jv::Arr(a)) => a,
         _ => vec![],
     }
 }
 
-fn write_marks(r: &Run, list: &[Jv]) {
+pub(super) fn write_marks(r: &Run, list: &[Jv]) {
     if r.write {
         pjs::write(r.cx, &keys::AREGOLAND_PENDING_JOIN_REQUESTS, &Jv::Arr(list.to_vec()).text());
     }
 }
 
 /// `list.filter(r => r.space_id !== id)` — a mark that is no object throws, as in the web.
-fn without(list: Vec<Jv>, id: Option<&Jv>) -> R<Vec<Jv>> {
+pub(super) fn without(list: Vec<Jv>, id: Option<&Jv>) -> R<Vec<Jv>> {
     let mut out = Vec::with_capacity(list.len());
     for x in list {
         let s = pjs::index(Some(&x), "space_id")?;

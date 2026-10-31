@@ -132,6 +132,11 @@ fn refused(status: f64, error: Option<Jv>) -> Jv {
 /// before it (1137) — the code is not in the signed string.
 fn post(r: &mut Run, m: &mut Members) -> R<Value> {
     let (data, key, signed) = (js::arg(m, "data")?, js::arg(m, "key")?, js::arg(m, "signed")?);
+    post_with(r, data, key, signed)
+}
+
+/// `postInviteCode(data, auth, signed)` on values — also each try of `issueHouseInvite`'s loop (4009v).
+pub fn post_with(r: &mut Run, data: Option<Jv>, key: Option<Jv>, signed: Option<Jv>) -> R<Value> {
     let offline = || ret(Some(refused(0.0, None)));
     let Ok(sig) = pjs::index(signed.as_ref(), "signature") else { return offline() };
     let Ok(stamp) = pjs::index(signed.as_ref(), "timestamp") else { return offline() };

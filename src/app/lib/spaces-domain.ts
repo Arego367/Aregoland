@@ -57,7 +57,7 @@ import type { SpaceFskGrant } from "@/app/lib/space-fsk-grant";
 import type { SignedFolderSharePolicy } from "@/app/lib/space-cloud-folder-share-policy";
 import type { NodeGrant } from "@/app/lib/node-grant";
 import { localKey } from "@/app/lib/local-store";
-import { houseAct, houseAsk, houseLine, houseRights, houseSync, houseSyncValue, houseText, houseValue, HOUSE_UNDEFINED, type HouseSyncRules } from "@/app/lib/core/house-core";
+import { houseAct, houseAsk, houseLine, houseRights, houseServerSync, houseSync, houseSyncValue, houseText, houseValue, HOUSE_UNDEFINED, type HouseSyncRules } from "@/app/lib/core/house-core";
 
 // ── Types ──
 
@@ -2461,21 +2461,14 @@ export function saveOrder(spaces: Space[]) {
 // ── Invite Payload ──
 
 export function createInvitePayload(space: Space, role: SpaceRole, ttlMs: number): string {
-  const founder = space.members.find(m => m.role === "founder");
-  const payload: SpaceInvitePayload = {
-    type: "space-invite",
-    spaceId: space.id,
-    spaceName: space.name,
-    spaceDesc: space.description || undefined,
-    template: space.template,
-    role,
-    founderId: space.founderId || undefined,
-    founderName: founder?.displayName || undefined,
-    exp: Date.now() + ttlMs,
-    n: Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b => b.toString(16).padStart(2, "0")).join(""),
+  // 4009v: built by the core (`invite_actions.rs`); the web gives the random nonce.
+  const view = {
+    id: space.id, name: space.name, description: space.description, template: space.template, founderId: space.founderId,
+    members: space.members.map((m) => ({ role: m.role, displayName: m.displayName })),
   };
-  const json = JSON.stringify(payload);
-  return btoa(new TextEncoder().encode(json).reduce((s, b) => s + String.fromCharCode(b), ""));
+  return houseServerSync<string>("createInvitePayload", { space: houseText(view), role: houseText(role), ttlMs: houseText(ttlMs) }, {
+    random: (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join(""),
+  });
 }
 
 export const ROLE_ORDER: SpaceRole[] = ["founder", "admin", "guest"];

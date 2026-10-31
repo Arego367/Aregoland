@@ -21,6 +21,9 @@
 //! * `invites` — the invite codes (part 2d-2b, 4009r): what a code seals, the
 //!   inviter's key learned, the code registered, looked up and withdrawn, the
 //!   heartbeat of the own codes.
+//! * `invite_actions` — around a code (part 2d-2c, 4009v): the code and the
+//!   on-site QR token, whether a house needs it, a code issued and redeemed,
+//!   the own mark around a join request, the in-person invite payload.
 //!
 //! Every op is called by the web function's name, its arguments JSON text
 //! (absent = `undefined`), its answer JSON text. The core builds each request
@@ -50,6 +53,7 @@ pub mod admission;
 pub mod bans;
 pub mod directory;
 pub mod fsk;
+pub mod invite_actions;
 pub mod invites;
 pub mod joins;
 pub mod pending;
@@ -249,6 +253,7 @@ pub fn act(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
     match op {
         "maybeMirrorFounderGoneAction" | "maybeHeartbeat" | "maybeFskHeartbeat" => run(cx, op, m, true),
         _ if pending::WRITERS.contains(&op) => run(cx, op, m, true),
+        _ if invite_actions::WRITERS.contains(&op) => run(cx, op, m, true),
         _ => Err(super::unknown("server", op)),
     }
 }
@@ -275,6 +280,7 @@ fn run(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             _ if admission::OPS.contains(&op) => admission::run(&mut r, op, m),
             _ if joins::OPS.contains(&op) => joins::run(&mut r, op, m),
             _ if invites::OPS.contains(&op) => invites::run(&mut r, op, m),
+            _ if invite_actions::OPS.contains(&op) => invite_actions::run(&mut r, op, m),
             _ if pending::OPS.contains(&op) => pending::run(&mut r, op, m),
             _ => return Err(super::unknown("server", op)),
         }

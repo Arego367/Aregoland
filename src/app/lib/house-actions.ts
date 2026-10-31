@@ -14,12 +14,12 @@ import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { getSessionToken, waitForSessionToken } from "@/app/auth/session-token";
 import { makeInitialSpacePayState } from "@/app/auth/space-subscription";
 import { ownShareableNameAs } from "@/app/lib/app-helpers";
-import { wireName, type ShareableName } from "@/app/lib/shareable-name";
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { ownNameToNewContacts } from "@/app/lib/own-name-gate";
 import { isFounderDevice } from "@/app/lib/founder-acting";
 import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { decryptStringWithCode, encryptStringWithCode } from "@/app/lib/short-code-crypto";
-import { spaceBanNoticeFrom, type SpaceBanNotice } from "@/app/lib/space-bans";
+import type { SpaceBanNotice } from "@/app/lib/space-bans";
 import { createSpaceDeath, isSpaceDead, recordSpaceDeath, rememberClosedSpace, setPurgePending } from "@/app/lib/space-death";
 import { broadcastSpaceDeath, flushSpacePurges } from "@/app/lib/space-death-sync";
 import { createSpaceId } from "@/app/lib/space-id";
@@ -27,11 +27,12 @@ import { purgeSpaceData } from "@/app/lib/space-purge";
 import { wakeSpaceMembers } from "@/app/lib/space-wake";
 import { DEFAULT_FOUNDER_GONE_ACTION } from "@/app/lib/space-founder-gone";
 import {
-  fetchInviteByCode, inviteCreateCanonical, inviteSealedContent, learnFounderKeyFromInvite, postInviteCode, savePendingRequest, loadPendingRequests, removePendingRequest,
-  sendJoinRequest, unregisterPublicSpace, type JoinRequestResult, type SpaceFeatures,
+  learnFounderKeyFromInvite, sendJoinRequest, serverRules, unregisterPublicSpace, type JoinRequestResult, type PendingJoinRequest, type SpaceFeatures,
 } from "@/app/lib/spaces-api";
+import { houseServer, houseServerSync, houseText } from "@/app/lib/core/house-core";
+import { apiUrl } from "@/app/lib/server-base";
 import {
-  createGlobalChannel, loadSpaces, memberHasDevice, spaceFskLevels,
+  createGlobalChannel, loadSpaces, memberHasDevice,
   type JoinIdentityRequirement, type Space, type SpaceRole, type SpaceTemplate,
 } from "@/app/lib/spaces-domain";
 
@@ -109,17 +110,44 @@ export async function newHouseRecord(o: {
   };
 }
 
+/** `crypto.getRandomValues` of `n` bytes as hex — the core's codes are drawn from it (4009v). */
+function randomHex(n: number): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** What the core reads of a house to issue a code (4009v) — no posts, rooms or keys beyond the founder's public one. */
+function inviteSpaceView(space: Space): Record<string, unknown> {
+  return {
+    id: space.id, name: space.name, founderId: space.founderId, fsk: space.fsk, fskLevels: space.fskLevels,
+    joinIdentityRequirement: space.joinIdentityRequirement,
+    members: (space.members ?? []).map((m) => ({
+      deviceId: m.deviceId, role: m.role, ...(m.signalBundle?.publicKeyJwk ? { signalBundle: { publicKeyJwk: m.signalBundle.publicKeyJwk } } : {}),
+    })),
+  };
+}
+
+/** `GET /invite/:code` through `apiUrl`, as before: in an app shell the server is not the page's origin. */
+async function inviteFetch(text: string): Promise<{ status: number; text: string } | null> {
+  const req = JSON.parse(text) as { path: string; headers: [string, string][] };
+  try {
+    const res = await fetch(apiUrl(req.path), req.headers.length ? { headers: Object.fromEntries(req.headers) } : undefined);
+    const body = typeof res.text === 'function' ? await res.text() : JSON.stringify(await res.json());
+    return { status: res.status, text: body };
+  } catch {
+    return null;
+  }
+}
+
 // ── Invite codes ─────────────────────────────────────────────────────────────
 
 // 366u: Zeichenvorrat des 6-Zeichen-Einladungscodes — identisch zum CHARSET des
 // Servers (ohne verwechselbare Zeichen I/O/0/1). Der Client erzeugt den Code
 // selbst, damit er Haus-/Gründer-Name VOR dem Registrieren mit dem aus dem
-// Code abgeleiteten Schlüssel sealen kann.
-const INVITE_CODE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// Code abgeleiteten Schlüssel sealen kann. 4009v: the charset and the drawing
+// are the core's (`invite_actions.rs`); the web gives the random bytes.
 
 export function generateInviteCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
-  return Array.from(bytes, (b) => INVITE_CODE_CHARSET[b % INVITE_CODE_CHARSET.length]).join('');
+  return houseServerSync<string>('generateInviteCode', {}, { random: randomHex });
 }
 
 /**
@@ -136,10 +164,8 @@ export function generateInviteCode(): string {
  * Der Riegel selbst steht im Server (`spaceNeedsQrInvite`), nicht hier — diese
  * Seite entscheidet nur, was sie anbietet.
  */
-export const QR_INVITE_TOKEN_LENGTH = 26;
 export function generateQrInviteToken(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(QR_INVITE_TOKEN_LENGTH));
-  return 'QR' + Array.from(bytes, (b) => INVITE_CODE_CHARSET[b % INVITE_CODE_CHARSET.length]).join('');
+  return houseServerSync<string>('generateQrInviteToken', {}, { random: randomHex });
 }
 
 /**
@@ -156,7 +182,7 @@ export function generateQrInviteToken(): string {
  * `qr_only`, und `issueHouseInvite` stellt den QR trotzdem aus.
  */
 export function spaceNeedsQrInvite(space: Pick<Space, "fsk" | "fskLevels">): boolean {
-  return Math.max(...spaceFskLevels(space), 0) < 16;
+  return houseServerSync<boolean>('spaceNeedsQrInvite', { space: houseText({ fsk: space.fsk, fskLevels: space.fskLevels }) });
 }
 
 /**
@@ -175,80 +201,37 @@ export type IssueInviteResult =
  * admin's device). `expiresAt` null = no end.
  */
 export async function issueHouseInvite(identity: UserIdentity, space: Space, role: SpaceRole, expiresAt: string | null): Promise<IssueInviteResult> {
+  // 4009v: the core runs the loop (`invite_actions.rs`); asked here what only this device knows.
   try {
-    // 366u (Grundsatz „Server nur Ciphertext"): Der Client erzeugt den Code
-    // selbst, leitet daraus einen Schlüssel ab und sealt die Namen (`enc:sc1:`,
-    // short-code-crypto). Der Server speichert nur Ciphertext; die
-    // Klartext-Felder reisen leer mit. Der Einlöser tippt/scannt den Code und
-    // entsiegelt damit.
-    // 2957ac: and this device's public identity key, so the joiner can seal
-    // its name and AL-ID for the inviter (`inviteSealedContent`).
-    // 3005ai: whoever holds the code is nobody I know yet — the new-contact rule.
-    // 3510en (CEO 3510em): an admin's code names the house's founder as its
-    // addressee — the request goes to him and the joiner anchors him. Sealed
-    // then: the founder's own key (public, self-certifying — the joiner seals
-    // its name for him) and no founder name (his name to a stranger is his
-    // choice, `ownNameToNewContacts`, not the admin's).
-    const forFounder = !!space.founderId && !isFounderDevice(space, identity);
-    const founderKey = forFounder
-      ? (space.members.find((m) => m.deviceId === space.founderId)?.signalBundle?.publicKeyJwk ?? getLearnedIdentityKey(space.founderId) ?? null)
-      : identity.publicKeyJwk;
-    const sealedContent = forFounder
-      ? inviteSealedContent(space.name, '', founderKey)
-      : inviteSealedContent(space.name, ownNameToNewContacts(ownShareableNameAs(identity.deviceId), identity.deviceId), identity.publicKeyJwk);
-    // 1137: Eigentümer-Nachweis. EINMAL signieren, bevor die Kollisions-Schleife
-    // losläuft — der Code steht bewusst nicht im Signier-String, sonst
-    // verlangte jeder der bis zu 5 Versuche bei einem Touch-Konto einen eigenen
-    // Fingerabdruck.
-    const auth = tryOwnerAuth(identity);
-    if (!auth) return { ok: false, error: "sign" };
-    const timestamp = Date.now();
-    // 1173: Das Signieren hat einen EIGENEN catch — ein abgebrochener
-    // Fingerabdruck ist kein totes Netz (P14: der Grund muss stimmen).
-    let signature: string;
-    try {
-      signature = await signData(auth.signingKey, inviteCreateCanonical(space.id, identity.deviceId, timestamp));
-    } catch {
-      return { ok: false, error: "sign" };
-    }
-    // 1133i: Kinder-Haus → Vor-Ort-QR statt Kurzcode. Weiß dieses Gerät die
-    // Stufen-Menge noch nicht, fängt es beim Kurzcode an und stellt um, sobald
-    // der Server `qr_only` sagt — entschieden wird dort, nicht hier.
-    let qrOnly = spaceNeedsQrInvite(space);
-    let last: IssueInviteResult = { ok: false, error: "retry" };
-    // Bis zu 5 Versuche bei (sehr seltener) Code-Kollision (Server antwortet 409).
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const code = qrOnly ? generateQrInviteToken() : generateInviteCode();
-      const sealed = await encryptStringWithCode(code, sealedContent);
-      const res = await postInviteCode({
-        spaceId: space.id,
-        role,
-        founderId: identity.deviceId,
-        ...(forFounder ? { addresseeId: space.founderId } : {}),
-        expiresAt,
-        // 1133i: Beim Vor-Ort-QR ist die Einmal-Verwendung Pflicht — der Server
-        // erzwingt sie ohnehin, hier steht sie, damit die Anfrage die Wahrheit sagt.
-        singleUse: qrOnly,
-        code,
-        sealed,
-        // Aufgabe 415: Beitritts-Anforderung am Kurzcode mitführen, damit der
-        // Einlöser sie VOR dem Beitritt sieht (Default 'displayName').
-        joinIdentity: space.joinIdentityRequirement ?? 'displayName',
-      }, auth, { signature, timestamp });
-      if (res.status === 409) { last = { ok: false, error: "retry" }; continue; } // Kollision → neuer Code
-      // 1133i: Sagt der Server `qr_only`, war die Vermutung oben zu lasch —
-      // einmal umstellen und denselben Weg mit dem langen Token gehen.
-      if (!res.ok && res.error === 'qr_only' && !qrOnly) { qrOnly = true; continue; }
-      if (res.ok) return { ok: true, code: res.code ?? code, qrOnly };
-      // 1173: `status: 0` heißt, die Anfrage kam gar nicht erst an — nur DAS
-      // ist „Server nicht erreichbar". Jede andere Antwort hat der Server
-      // selbst geschickt: er ist erreichbar und sagt Nein.
-      return { ok: false, error: res.status === 0 ? "offline" : "denied" };
-    }
-    return last;
+    return await houseServer<IssueInviteResult>('issueHouseInvite', {
+      at: houseText(Date.now()),
+      identity: houseText({ deviceId: identity.deviceId, publicKeyJwk: identity.publicKeyJwk }),
+      space: houseText(inviteSpaceView(space)), role: houseText(role), expiresAt: houseText(expiresAt),
+    }, {
+      ...serverRules(),
+      random: randomHex,
+      founderDevice: () => isFounderDevice(space, identity),
+      learnedKey: (id: string) => { const key = getLearnedIdentityKey(id); return key ? JSON.stringify(key) : null; },
+      ownName: () => ownNameToNewContacts(ownShareableNameAs(identity.deviceId), identity.deviceId),
+      canSign: () => !!tryOwnerAuth(identity),
+      sign: async (canonical: string) => {
+        const auth = tryOwnerAuth(identity);
+        try {
+          return auth ? await signData(auth.signingKey, canonical) : null;
+        } catch {
+          return null;
+        }
+      },
+      sealWithCode: async (code: string, text: string) => {
+        try {
+          return await encryptStringWithCode(code, text);
+        } catch {
+          return null;
+        }
+      },
+    });
   } catch {
-    // 1173: Hierher kommt nur, was NEBEN dem Signieren und dem Aufruf
-    // schiefgeht (Sealen des Namens-Blobs, Code-Erzeugung).
+    // 1173: whatever goes wrong beside the signature and the call.
     return { ok: false, error: "retry" };
   }
 }
@@ -284,58 +267,21 @@ export type LookupInviteResult =
 
 /** Looks a short code (or a children's house on-site token) up at the server and unseals its names. */
 export async function lookupHouseInvite(code: string): Promise<LookupInviteResult> {
-  const clean = code.trim().toUpperCase();
-  // 1133i: Neben dem Kurzcode kommt auch der Vor-Ort-Token eines Kinder-Hauses
-  // hier an (`QR` + 26 Zeichen).
-  const isQrToken = clean.length === QR_INVITE_TOKEN_LENGTH + 2 && clean.startsWith('QR');
-  if (!isQrToken && (clean.length < 4 || clean.length > 8)) return { ok: false, reason: "malformed" };
   try {
-    // 2945t: the lookup needs a proven caller — the server answers only an
-    // account whose level the house admits (a too-young one gets the same
-    // 404 as an unknown code), so the house name is never even loaded.
-    // 2957dk: right after a start the handshake may not be through yet —
-    // without the token the server's answer is the same 404 as a bad code.
-    const inviteToken = getSessionToken() ?? await waitForSessionToken(INVITE_TOKEN_WAIT_MS);
-    const res = await fetchInviteByCode(clean, inviteToken);
-    if (res.status !== 200) {
-      if (res.status === 404) return { ok: false, reason: "unknown" };
-      // 3299: the house banned this person — the code is good, the way in is not.
-      if (res.status === 403) {
-        const notice = spaceBanNoticeFrom(res.json);
-        if (notice) return { ok: false, reason: "banned", notice };
-      }
-      return { ok: false, reason: "failed" };
-    }
-    const data = (res.json ?? {}) as Record<string, unknown>;
-    let spaceName = typeof data.spaceName === 'string' && data.spaceName ? data.spaceName : undefined;
-    let founderName = typeof data.founderName === 'string' && data.founderName ? wireName(data.founderName) : undefined;
-    // 366u: Haus-Name + Gründer-Name aus dem mit dem Code abgeleiteten Schlüssel
-    // entsiegeln (`enc:sc1:`). Alt-Codes ohne `sealed` tragen die Namen weiter
-    // im Klartext (`data.spaceName`/`data.founderName`).
-    if (typeof data.sealed === 'string' && data.sealed) {
-      try {
-        const parsed = JSON.parse(await decryptStringWithCode(clean, data.sealed)) as { spaceName?: unknown; founderName?: unknown; founderKey?: unknown };
-        if (typeof parsed.spaceName === 'string' && parsed.spaceName) spaceName = parsed.spaceName;
-        if (typeof parsed.founderName === 'string' && parsed.founderName) founderName = wireName(parsed.founderName);
-        // 2957ac: the inviter's key, checked against the founder id the
-        // request goes to — then the join request carries name and AL-ID
-        // sealed for the founder instead of nothing.
-        await learnFounderKeyFromInvite(data.founderId, parsed.founderKey);
-      } catch { /* Blob unlesbar (abweichender Code) → Klartext-Werte behalten */ }
-    }
-    if (typeof data.spaceId !== 'string' || !data.spaceId) return { ok: false, reason: "failed" };
-    return {
-      ok: true,
-      invite: {
-        spaceId: data.spaceId,
-        spaceName,
-        founderName,
-        founderId: typeof data.founderId === 'string' && data.founderId ? data.founderId : undefined,
-        joinIdentity: data.joinIdentity as JoinIdentityRequirement | undefined,
-        needsGuardian: data.needsGuardian === true,
-        inviteCode: clean,
+    return await houseServer<LookupInviteResult>('lookupHouseInvite', { at: houseText(Date.now()), code: houseText(code) }, {
+      ...serverRules(),
+      fetch: inviteFetch,
+      // 2957dk: right after a start the handshake may not be through yet — asked only for a code of the right shape.
+      sessionToken: async () => getSessionToken() ?? await waitForSessionToken(INVITE_TOKEN_WAIT_MS),
+      openWithCode: async (clean: string, sealed: string) => {
+        try {
+          return await decryptStringWithCode(clean, sealed);
+        } catch {
+          return null;
+        }
       },
-    };
+      learnKey: (id: unknown, key: unknown) => learnFounderKeyFromInvite(id, key),
+    });
   } catch {
     return { ok: false, reason: "failed" };
   }
@@ -367,13 +313,7 @@ export async function sendHouseJoin(
   // the mark this device took the node's grant from nobody, laid the house
   // without it, refused every house state of the node and never sent the node
   // its name. Not sent → the mark that stood before comes back.
-  const marksBefore = loadPendingRequests();
-  savePendingRequest({
-    space_id: req.spaceId, space_name: req.spaceName, gruender_id: req.founderId, sent_at: new Date().toISOString(),
-    // 3510do: the name it sealed for the founder — sent to the house's node
-    // when the node carries the invite out (node-join.ts).
-    ...(req.name_kind !== 'none' && req.user_name ? { join_name: req.user_name } : {}),
-  });
+  const before = houseServerSync<PendingJoinRequest | null>('houseJoinMark', { at: houseText(Date.now()), req: houseText(req) }, {}, true);
   const versuch = await sendJoinRequest({
     user_id: identity.deviceId,
     user_name: req.user_name,
@@ -384,16 +324,10 @@ export async function sendHouseJoin(
     ...(req.inviteCode ? { inviteCode: req.inviteCode } : {}),
   }, auth);
   if (!versuch.ok) {
-    const before = marksBefore.find((r) => r.space_id === req.spaceId);
-    if (before) savePendingRequest(before); else removePendingRequest(req.spaceId);
+    houseServerSync('houseJoinUndo', { at: houseText(Date.now()), spaceId: houseText(req.spaceId), before: houseText(before) }, {}, true);
     return versuch;
   }
-  // 873i: Den Gründer auch bei geschlossener App wecken — eine Beitrittsanfrage
-  // blieb sonst liegen, bis er zufällig online kam. (Nur der Gründer ist hier
-  // bekannt; weitere Moderatoren erfahren es über den Haus-Abgleich.)
-  // 880: Ohne Mitglieder-Liste — als Nicht-Mitglied kennen wir die Weck-Wünsche
-  // des Hauses nicht; der Gründer zählt damit als Standard und wird für dieses
-  // wichtige Ereignis geweckt.
+  // 873i/880: the founder woken even with the app closed (the core asks no wake: the line's own part does).
   wakeSpaceMembers(identity, { id: req.spaceId }, { important: [req.founderId] });
   return versuch;
 }

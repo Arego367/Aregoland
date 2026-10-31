@@ -150,6 +150,11 @@ fn failed(reason: &str) -> Jv {
 
 fn send(r: &mut Run, m: &mut Members) -> R<Value> {
     let (data, key) = (js::arg(m, "data")?, js::arg(m, "key")?);
+    send_with(r, data, key)
+}
+
+/// `sendJoinRequest(data, auth)` on values — also the request inside `sendHouseJoin` (4009v).
+pub fn send_with(r: &mut Run, data: Option<Jv>, key: Option<Jv>) -> R<Value> {
     let d = data.as_ref();
     // Everything the web did inside its try: a throw is „offline".
     let offline = || ret(Some(failed("offline")));

@@ -59,9 +59,12 @@ clearSessionToken();
   // 3511b: the lookup lives in house-actions.ts (`lookupHouseInvite`), the screen calls it.
   const S = readFileSync(new URL("../src/app/lib/house-actions.ts", import.meta.url), "utf8");
   const at = S.indexOf("export async function lookupHouseInvite(");
-  const body = S.slice(at, S.indexOf("await fetchInviteByCode(clean, inviteToken)", at));
+  const body = S.slice(at, S.indexOf("\n}\n", at));
   const screen = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8");
-  ok(at > 0 && /const inviteToken = getSessionToken\(\) \?\? await waitForSessionToken\(INVITE_TOKEN_WAIT_MS\);/.test(body)
+  // 4009v: the core asks the token only after the code's shape check (`invite_actions.rs`).
+  const core = readFileSync(new URL("../core/src/cards/house/server/invite_actions.rs", import.meta.url), "utf8");
+  ok(at > 0 && body.includes("sessionToken: async () => getSessionToken() ?? await waitForSessionToken(INVITE_TOKEN_WAIT_MS)")
+    && core.indexOf('r.web("sessionToken"') > core.indexOf('return refused("malformed")')
     && screen.includes("await lookupHouseInvite(code)"), "4 the invite lookup waits for this run's token");
 }
 
