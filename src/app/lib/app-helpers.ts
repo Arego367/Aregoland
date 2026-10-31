@@ -359,7 +359,16 @@ export function resolveMemberShareableName(member: { deviceId: string; displayNa
  * Werte, die gespeichert oder gesendet werden.
  */
 export function resolvePeerLabel(deviceId: string, wireName?: string): string {
-  return localContactNickname(deviceId) || resolvePeerName(deviceId, wireName);
+  const nick = localContactNickname(deviceId);
+  if (nick) return nick;
+  const named = resolvePeerName(deviceId, wireName);
+  // 2837e: ein Gruppen-Mitglied, das kein Kontakt ist und keinen Namen
+  // mitschickt (die Zusage zu einem Kreis-Termin), stand als „Unbekannt" da,
+  // obwohl die Mitglieder-Liste der gemeinsamen Gruppe seinen Namen kennt. Der
+  // Listen-Name schlägt die Notlösungen — AL-ID und Platzhalter — wie in
+  // {@link resolveGroupSenderName}; ein echter Name bleibt vorn.
+  if (named !== i18n.t("menschen.unknownLabel") && named !== resolveContactAlId(deviceId)) return named;
+  return groupRosterNameOf(deviceId) ?? named;
 }
 
 /**

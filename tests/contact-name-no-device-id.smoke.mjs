@@ -207,5 +207,25 @@ console.log("\n── 6) AL-ID im Namensfeld (3336): der geteilte Name gewinnt �
   ok(updateContactDisplayName(WITH_AL, "AL-XY7Q") === false, "Nachtragen nimmt die AL-ID nicht als Namen an");
 }
 
+console.log("\n── 7) Gruppen-Mitglied ohne Kontakt (2837e): der Listen-Name statt „Unbekannt“ ──");
+{
+  // Die Zusage eines Mit-Mitglieds zu einem Kreis-Termin bringt keinen Namen
+  // mit; es ist kein Kontakt. Die Mitglieder-Liste der gemeinsamen Gruppe kennt
+  // ihn aber — „Unbekannt“ wäre dort eine falsche Aussage.
+  store.clear();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Aras", publicKeyJwk: {} }));
+  const gruppen = await import("../src/app/lib/menschen-group-members.ts");
+  const CO = "c0c0c0c0c0c0c0c0c0c0c0c0";
+  gruppen.saveGroupMeta({ id: "grp-2837", name: "Prüf-Gruppe", createdAt: "2026-01-01T00:00:00.000Z" });
+  gruppen.saveGroupMembers("grp-2837", [
+    { deviceId: ME, displayName: "Aras", role: "owner" },
+    { deviceId: CO, displayName: "Prüf-B", role: "member" },
+  ]);
+  ok(resolvePeerLabel(CO) === "Prüf-B", "kein Kontakt, kein Schnappschuss → der Name aus der Mitglieder-Liste");
+  ok(resolvePeerLabel(CO, "Bea") === "Bea", "ein mitgereister echter Name bleibt vorn");
+  ok(resolvePeerLabel(NAMELESS) === UNKNOWN, "wer in keiner Liste steht, bleibt beim Platzhalter");
+  ok(resolvePeerName(CO) === UNKNOWN, "die teilbare Fassung bleibt unberührt (nur die Anzeige liest die Liste)");
+}
+
 console.log(failed === 0 ? "\nAlles grün." : `\n${failed} fehlgeschlagen`);
 process.exit(failed === 0 ? 0 : 1);
