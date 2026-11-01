@@ -38,6 +38,7 @@
 
 import { nativeSetReminders } from "@/app/lib/native/bridge";
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { noteSocket } from "@/app/lib/socket-census";
 
 export const DEVICE_LOCK_KEY = localKey("aregoland_device_lock", {
   stays: "device",
@@ -381,7 +382,10 @@ export function installDeviceLockNetworkGate(): void {
     // device saw a stack trace instead of its lock screen. A dead socket holds
     // the line just as shut and breaks no caller.
     if (isDeviceLocked()) return deadWebSocket(OrigWebSocket, url);
-    return new OrigWebSocket(url, protocols);
+    const ws = new OrigWebSocket(url, protocols);
+    // 4247: the page's count of its lines, and who opened them (socket-census.ts).
+    noteSocket(ws);
+    return ws;
   }
   // Prototyp teilen, damit `instanceof WebSocket` und die Zustands-Konstanten
   // (CONNECTING/OPEN/…) unverändert gelten — der Riegel darf nichts umbauen,

@@ -1,0 +1,20 @@
+--- a/src/app/lib/socket-census.ts
++++ b/src/app/lib/socket-census.ts
+@@ -38,7 +38,7 @@
+   const entry: Entry = { ws, origin: originOf(stack) };
+   live.add(entry);
+   try {
+-    ws.addEventListener('close', () => { live.delete(entry); }, { once: true });
++    /* mutant 4247: close not followed */
+   } catch { /* not a real socket: nothing to follow */ }
+ }
+ 
+@@ -60,7 +60,7 @@
+     if (s === 0) c.connecting += 1;
+     else if (s === 1) c.open += 1;
+     else if (s === 2) c.closing += 1;
+-    else live.delete(e); // closed without the event reaching us
++    // mutant 4247: a closed socket stays in the count
+   }
+   return c;
+ }

@@ -163,12 +163,12 @@ try {
       await V.goOnline(cut, (await V.loadVirtualWorld(memory())).guardian);
       throw new Error('a line opened on a closed port');
     } catch (err) {
-      if (!/ging nicht auf; Server per HTTP: HTTP 200$/.test(String(err?.message))) throw err;
+      if (!/ging nicht auf; Server per HTTP: HTTP 200; Leitungen der Seite: \d+ offen, \d+ im Aufbau, \d+ schließend, \d+ seit Start/.test(String(err?.message))) throw err;
     }
   });
 
   // 3807: connection.line-proof opens its two bare lines through openLine;
-  // its red named no probe before.
+  // its red named no probe before. 4247: and the page's own line count after it.
   await check('8 a bare line that does not open: the error carries the HTTP probe', async () => {
     const dead = await smokePort();
     const cut = { url: server.url, wsUrl: () => `ws://127.0.0.1:${dead}/ws-signal` };
@@ -176,7 +176,7 @@ try {
       (await V.openLine(cut)).close();
       throw new Error('a line opened on a closed port');
     } catch (err) {
-      if (!/ging nicht auf; Server per HTTP: HTTP 200$/.test(String(err?.message))) throw err;
+      if (!/ging nicht auf; Server per HTTP: HTTP 200; Leitungen der Seite: \d+ offen, \d+ im Aufbau, \d+ schließend, \d+ seit Start/.test(String(err?.message))) throw err;
     }
     const open = await V.openLine(server);
     open.close();

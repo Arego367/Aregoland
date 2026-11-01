@@ -24,6 +24,7 @@
 import { deriveDeviceIdFromJwk } from '@/app/auth/crypto';
 import { pushSignedStringV2, PUSH_SIG_V2 } from '@/app/lib/signal/push-wakeup';
 import { createSpaceId } from '@/app/lib/space-id';
+import { socketCensus } from '@/app/lib/socket-census';
 
 /** The device that keeps the scenario accounts and runs their scenarios. */
 export const VIRTUAL_HOST_ROLE = 'elternteil';
@@ -165,7 +166,9 @@ export async function openLine(server: VirtualServer, signal?: AbortSignal): Pro
     // network from one whose line alone does not come up.
     signal?.removeEventListener('abort', onAbort);
     try { ws.close(); } catch { /* never opened */ }
-    throw new Error(`${(err as Error).message}; ${await httpProbe(server)}`);
+    // 4247: and how many lines this page holds, by who opened them — the iPhone
+    // had hours of no new line that a page restart ended.
+    throw new Error(`${(err as Error).message}; ${await httpProbe(server)}; ${socketCensus()}`);
   }
 }
 

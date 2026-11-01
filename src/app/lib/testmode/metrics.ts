@@ -19,6 +19,7 @@
 import { getSessionToken } from '@/app/auth/session-token';
 import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { isTauri } from '@/app/lib/tauri-bridge';
+import { socketCount, type SocketCount } from '@/app/lib/socket-census';
 import { editionFields, postRow } from '@/app/lib/testmode/report';
 import { startWatch, watchFigures, type Fund, type HostZeile } from '@/app/lib/testmode/watch';
 
@@ -55,6 +56,8 @@ export interface Figures {
   online: boolean;
   /** The test app shell's own figures, or null (no shell, or one without `device_metrics`). */
   shell: ShellFigures | null;
+  /** 4247: the page's WebSockets now (open, connecting, closing) and made since its start (socket-census.ts). */
+  ws?: SocketCount;
   /** 3653ac — the security view (watch.ts): hosts talked to, requests, permissions, storage findings. */
   hosts?: HostZeile[];
   net?: { n: number; hidden: number };
@@ -221,6 +224,7 @@ export function startMetrics(): void {
         drift: w.drift,
         online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
         shell: await askShell(),
+        ws: socketCount(),
         ...(await watchFigures(Date.now()).catch(() => ({}))),
       };
       await postRow(metricsBody(figures, Date.now(), await editionFields()), token);
