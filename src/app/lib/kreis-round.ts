@@ -29,3 +29,15 @@ export function splitRoundRows<T extends { date: string; onlyHere?: boolean }>(
   const more = rest.filter((e) => !e.onlyHere);
   return { items: [...sorted.slice(0, 2), ...rest.filter((e) => e.onlyHere)], more: more.length, moreDate: more[0]?.date };
 }
+
+/**
+ * 4220r: a group task is done when its people are done — each invited one
+ * has a status of their own (5.41). `task.status` is only MY view: the owner
+ * who gave the task to Mia alone kept seeing it open after Mia ticked it.
+ * Viewers do not count; without invited people my own status stands.
+ */
+export function circleTaskDone(task: { status?: string; invitedMembers?: ReadonlyArray<{ status?: string }> }): boolean {
+  const members = task.invitedMembers ?? [];
+  if (!members.length) return task.status === "done";
+  return members.every((m) => m.status === "done");
+}

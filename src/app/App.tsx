@@ -464,10 +464,10 @@ export default function App() {
   const [alltagDeepLink, setAlltagDeepLink] = useState<{ containerId: string; messageId: string } | null>(null);
   // Tap auf eine Erinnerungs-/Termin-Benachrichtigung: springt auf den Tag und
   // öffnet — wenn die Termin-Kennung lokal auflösbar war — direkt das Detail.
-  const [calendarDeepLink, setCalendarDeepLink] = useState<{ date?: string; eventId?: string } | null>(null);
+  const [calendarDeepLink, setCalendarDeepLink] = useState<{ date?: string; eventId?: string; circle?: true } | null>(null);
   // Kreis → Aufgaben-/Listen-Zeile einer Gruppen-Karte: den Eintrag im Alltag
   // aufschlagen. Termine laufen über `calendarDeepLink` (Tag + Detail).
-  const [calendarEntryLink, setCalendarEntryLink] = useState<{ kind: "task" | "list"; id: string; date?: string } | null>(null);
+  const [calendarEntryLink, setCalendarEntryLink] = useState<{ kind: "task" | "list"; id: string; date?: string; circle?: true } | null>(null);
   // Tap auf die TEST-Benachrichtigung: zurück in die Benachrichtigungs-
   // Einstellungen, von wo aus der Test gestartet wurde. Zähler statt Wahr/Falsch,
   // damit ein zweiter Tap denselben Sprung erneut auslöst, auch wenn die Seite
@@ -5370,21 +5370,25 @@ export default function App() {
             onGroupCreated={handleGroupCreated}
             onRetryInvite={retryGroupInvite}
             onOpenGroupProfile={(groupId) => handleOpenGroupProfile(groupId, "kreis")}
-            onOpenCalendar={(target) => {
+            onOpenCalendar={(target, groupId) => {
               // Eine Zeile der Gruppen-Karte verspricht „Termin … öffnen". Ohne
               // Ziel landete der Tap im Alltag von HEUTE — ein Termin an einem
               // anderen Tag war über die Gruppe damit gar nicht erreichbar.
               // Jetzt trägt jede Zeile ihr Ziel mit und schlägt es auf.
+              // 4220r: opened from a group's row, the Alltag is again only the
+              // transit stop (11.29) — closing the entry goes back to the group.
+              const circle = groupId && target && target.kind !== "day" ? { circle: true as const } : {};
               setCalendarDeepLink(
-                target?.kind === "event" ? { date: target.date, eventId: target.eventId }
+                target?.kind === "event" ? { date: target.date, eventId: target.eventId, ...circle }
                 : target?.kind === "day" ? { date: target.date }
                 : null,
               );
               setCalendarEntryLink(
-                target?.kind === "task" ? { kind: "task", id: target.taskId, date: target.date }
-                : target?.kind === "list" ? { kind: "list", id: target.listId }
+                target?.kind === "task" ? { kind: "task", id: target.taskId, date: target.date, ...circle }
+                : target?.kind === "list" ? { kind: "list", id: target.listId, ...circle }
                 : null,
               );
+              setCircleReturnGroupId("circle" in circle && groupId ? groupId : null);
               setCurrentScreen("calendar");
             }}
             onCreateCircleEvent={(inviteeIds, includeSelf, groupId, preset) => {

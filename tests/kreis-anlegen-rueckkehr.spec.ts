@@ -73,15 +73,15 @@ function gemeldet(page: Page): Promise<number> {
 }
 
 /**
- * Die Aufgaben- und Listen-Masken liegen als Dialog in einem PORTAL an
- * `document.body`, nicht im gemessenen Host — wer nur den Host abfragt, sieht
- * sie nie und hält eine offene Maske für „schon zu". Der Termin ist seit 3693
- * eine eigene Seite (0.1.113) über dem Alltag: sie wird an ihrem Kopf erkannt.
+ * Alle drei Masken sind eigene Seiten (0.1.113) über dem Alltag und werden
+ * an ihrem Kopf erkannt — gesucht wird auf der ganzen Seite, nicht nur im
+ * gemessenen Host (sie können in einem Portal an `document.body` liegen).
  */
 function maske(page: Page, art: 'event' | 'task' | 'list' = 'event'): Locator {
-  return art === 'event'
-    ? page.locator('.inset-visible').filter({ has: page.getByRole('heading', { name: 'Neuer Termin' }) })
-    : page.getByRole('dialog').first();
+  // 4220r: the task and list editors are pages too now (inset-visible with
+  // their header), no dialogs — the old `getByRole('dialog')` found nothing.
+  const head = art === 'event' ? 'Neuer Termin' : art === 'task' ? 'Neue Aufgabe' : 'Neue Liste';
+  return page.locator('.inset-visible').filter({ has: page.getByRole('heading', { name: head }) });
 }
 
 /** Titel-Feld je Maske — alle tragen das Etikett „Titel". */

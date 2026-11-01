@@ -148,7 +148,9 @@ import { showAppToast } from "@/app/lib/app-toast";
 import { CircleObjectLine, GroupSendingWord } from "./SendingLine";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMembers, subscribeGroupMembersChanged, type GroupMeta } from "@/app/lib/menschen-group-members";
-import { inRound, splitRoundRows } from "@/app/lib/kreis-round";
+import { circleTaskDone, inRound, splitRoundRows } from "@/app/lib/kreis-round";
+import { idsOfItem } from "@/app/lib/identities/item-identity";
+import { currentGroupId } from "@/app/lib/group-move";
 import GroupIdentityEditor from "./GroupIdentityEditor";
 import { groupMembershipEnded, membershipEndedSentence } from "@/app/lib/group-membership-ended";
 import { dismissDoneGroupInvitation, dismissGroupInvitation, doneInvitationLine, groupAdmission, heldInvitationLine, loadDoneGroupInvitations, loadHeldGroupCreations, loadHeldGroupInvitations, HELD_GROUP_CREATIONS_EVENT, HELD_GROUP_INVITATIONS_EVENT } from "@/app/lib/group-guardian-admission";
@@ -355,9 +357,12 @@ interface CircleEventItem {
   /** Nächstes Vorkommen (Serien expandiert), YYYY-MM-DD. */
   date: string;
   startTime: string;
-  tag:
-    | { kind: "all" }
-    | { kind: "person"; name: string; anchorId: string; extra: number };
+  /**
+   * 4220r: the people the entry names besides me (its owner, its invited and
+   * its viewers) — the row's chip is built from them against the group
+   * (`audienceTag`). Until 4220r every row read „Alle“, whoever it was for.
+   */
+  people: string[];
   /** 3336 (5.66): nur für andere gestellt — steht in keinem eigenen Kalender, nur hier. */
   onlyHere?: boolean;
 }
@@ -370,9 +375,12 @@ interface CircleTaskItem {
   title: string;
   done: boolean;
   dueDate: string;
-  tag:
-    | { kind: "all" }
-    | { kind: "person"; name: string; anchorId: string; extra: number };
+  /**
+   * 4220r: the people the entry names besides me (its owner, its invited and
+   * its viewers) — the row's chip is built from them against the group
+   * (`audienceTag`). Until 4220r every row read „Alle“, whoever it was for.
+   */
+  people: string[];
 }
 
 /** Deterministischer Palette-Soft-Ton je Person (Initialen-Blase ohne Profilbild). */
@@ -427,7 +435,8 @@ interface KreisScreenProps {
   onOpenGroupProfile: (groupId: string) => void;
   /** Öffnet den Kalender. Mit Ziel schlägt er den angetippten Eintrag auf
    *  (Termin-Detail bzw. Aufgaben-/Listen-Editor), ohne Ziel nur den Alltag. */
-  onOpenCalendar: (target?: CircleOpenTarget) => void;
+  /** 4220r: `groupId` = tapped in that group's window — closing the entry goes back there (11.29). */
+  onOpenCalendar: (target?: CircleOpenTarget, groupId?: string) => void;
   /** „+ Termin" im Kreis: Kalender öffnen + Termin-Maske mit diesen Eingeladenen
    *  vorbelegen. `includeSelf` = stehe ich selbst mit drin (5.66). `groupId` =
    *  die Gruppen-Karte, aus der es losging — dorthin geht es danach zurück. */
@@ -875,7 +884,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     lists: { items: TaskList[]; more: number };
     total: number;
   };
-  const buildRoundContent = useCallback((deviceIds: Set<string>, mine: ReadonlySet<string> = new Set()): RoundContent => {
+  const buildRoundContent = useCallback((deviceIds: Set<string>, mine: ReadonlySet<string> = new Set(), groupId?: string): RoundContent => {
     // 2950f: the LOCAL day — the UTC day hid tonight's entries after midnight UTC.
     const today = familyRewardToday();
     const horizonDate = new Date();
@@ -884,14 +893,22 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const events: CircleEventItem[] = [];
     // 3382aq: ALL its people in the round, my own devices aside (`kreis-round.ts`).
     const allIn = (ids: string[]) => inRound(ids, deviceIds, mine);
+    // 4220r: an entry made in a group remembers it (`groupId`, 4115r/t) and
+    // belongs to THAT group, whoever it names — a task only for Mia stood in
+    // no group on Mia's phone (the owner was not counted, she is „mine"
+    // there), and Aras' task for himself with Mia as viewer left his group.
+    // Older entries without the mark go by their people, now with the owner.
+    const ofGroup = (item: { groupId?: string; invitedBy?: string; organizerDeviceId?: string; invitedMembers?: ReadonlyArray<{ deviceId: string }>; viewers?: string[] }, extra: string[] = []) =>
+      item.groupId && groupId ? currentGroupId(item.groupId) === groupId : allIn([...idsOfItem(item), ...extra]);
+    const othersOf = (ids: string[]) => [...new Set(ids.filter((id) => !mine.has(id)))];
     for (const ev of snapshot.events) {
       const inviteeIds = (ev.invitees ?? []).map((i) => i.deviceId);
-      if (!allIn(inviteeIds)) continue;
+      if (!ofGroup(ev, inviteeIds)) continue;
       // Wiederholung UND Spanne (5.4.4) in einem: ein mehrtägiger Termin, der
       // gestern begann und heute noch läuft, gehört weiter in die Liste.
       const next = eventDatesInRange(ev, today, horizon)[0] ?? null;
       if (!next) continue;
-      events.push({ key: `ev-${ev.id}`, eventId: ev.id, title: ev.title, date: next, startTime: ev.startTime, tag: { kind: "all" }, onlyHere: ev.organizerAttending === false });
+      events.push({ key: `ev-${ev.id}`, eventId: ev.id, title: ev.title, date: next, startTime: ev.startTime, people: othersOf([...inviteeIds, ...(ev.viewers ?? [])]), onlyHere: ev.organizerAttending === false });
     }
     for (const inv of snapshot.invitations) {
       // 1834 (0.1.68): eine Absage, die noch unterwegs oder nicht zugestellt ist,
@@ -901,25 +918,25 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       if (!deviceIds.has(inv.organizerDeviceId) || inv.date < today) continue;
       // Empfangene Einladung: im Kalender liegt sie unter `invite-<eventId>`
       // (invitationsToEvents) — nicht unter der nackten Termin-Kennung.
-      events.push({ key: `inv-${inv.eventId}`, eventId: `invite-${inv.eventId}`, title: inv.title, date: inv.date, startTime: inv.startTime, tag: { kind: "all" } });
+      events.push({ key: `inv-${inv.eventId}`, eventId: `invite-${inv.eventId}`, title: inv.title, date: inv.date, startTime: inv.startTime, people: othersOf([inv.organizerDeviceId]) });
     }
     events.sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
     const tasks: CircleTaskItem[] = snapshot.tasks
-      .filter((task) => allIn((task.invitedMembers ?? []).map((m) => m.deviceId)))
+      .filter((task) => ofGroup(task))
       .map((task) => ({
         key: `task-${task.id}`,
         taskId: task.id,
         title: task.title,
-        done: task.status === "done",
+        done: circleTaskDone(task),
         dueDate: task.dueDate ?? "",
-        tag: { kind: "all" } as const,
+        people: othersOf([...idsOfItem(task), ...(task.viewers ?? [])]),
       }))
       .sort((a, b) => {
         if (a.done !== b.done) return a.done ? 1 : -1;
         return (a.dueDate || "9999").localeCompare(b.dueDate || "9999");
       });
     const lists = snapshot.taskLists
-      .filter((l) => allIn((l.invitedMembers ?? []).map((m) => m.deviceId)))
+      .filter((l) => ofGroup(l))
       .sort((a, b) => a.title.localeCompare(b.title));
     // 3336: ein nur für andere gestellter Termin behält seine eigene Zeile (`splitRoundRows`).
     return {
@@ -1021,7 +1038,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const groupSharedById = useMemo(() => {
     const map: Record<string, RoundContent> = {};
     const mine = new Set(identity ? foldedDevicesOfPerson(identity.deviceId) : []);
-    for (const chat of allGroups) map[chat.id] = buildRoundContent(groupSharedDevicesById[chat.id] ?? new Set(), mine);
+    for (const chat of allGroups) map[chat.id] = buildRoundContent(groupSharedDevicesById[chat.id] ?? new Set(), mine, chat.id);
     return map;
   }, [allGroups, groupSharedDevicesById, buildRoundContent, identity, foldedDevicesOfPerson]);
 
@@ -1943,6 +1960,16 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const gOwn = ownDeviceIdsIn(chat.id);
     const gMoments = groupMomentsById[chat.id] ?? [];
     const content = groupSharedById[chat.id] ?? { events: { items: [], more: 0 }, tasks: { items: [], more: 0 }, lists: { items: [], more: 0 }, total: 0 };
+    // 4220r: a row's chip — its people as persons of THIS group (11.30: one
+    // person, one row), my own devices left out.
+    const groupPersons = groupMemberPersonsById[chat.id] ?? [];
+    const audienceTag = (people: string[]): AudienceTag => {
+      const named = new Set(people.map((d) => personIndex.personIdOf(d)));
+      const inside = groupPersons.filter((p) => named.has(personIndex.personIdOf(p.id)));
+      if (!inside.length) return { kind: "self" };
+      if (inside.length >= groupPersons.length) return { kind: "all" };
+      return { kind: "person", name: inside[0].name, anchorId: inside[0].id, extra: inside.length - 1 };
+    };
     // Ein Bereich ist "aktiv", wenn dort etwas liegt — dann blendet
     // der Auflöser ihn auch ohne Einschalten ein (Auto-Aktivität).
     const activity: Partial<Record<GroupAreaKey, boolean>> = {
@@ -1980,7 +2007,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       if (area === "events") {
         sections.push(
           <GroupAreaExtras key="events" title={t("kreis.areaEvents")} icon={<CalendarDays size={13} aria-hidden="true" />}
-            rows={content.events.items.map((item) => <CircleEventRow key={item.key} item={item} onOpen={() => onOpenCalendar({ kind: "event", eventId: item.eventId, date: item.date })} />)}
+            rows={content.events.items.map((item) => <CircleEventRow key={item.key} item={item} tag={audienceTag(item.people)} onOpen={() => onOpenCalendar({ kind: "event", eventId: item.eventId, date: item.date }, chat.id)} />)}
             moreCount={content.events.more} onOpenMore={() => onOpenCalendar(content.events.moreDate ? { kind: "day", date: content.events.moreDate } : undefined)}
             addLabel={t("kreis.childAddEventShort")} addAria={t("kreis.groupAddEventAria", { name: chat.name })}
             onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "event" })} onHide={() => hideArea("events")} groupName={chat.name} />,
@@ -1988,7 +2015,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       } else if (area === "tasks") {
         sections.push(
           <GroupAreaExtras key="tasks" title={t("kreis.areaTasks")} icon={<ListTodo size={13} aria-hidden="true" />}
-            rows={content.tasks.items.map((item) => <CircleTaskRow key={item.key} item={item} onOpen={() => onOpenCalendar({ kind: "task", taskId: item.taskId, date: item.dueDate || undefined })} />)}
+            rows={content.tasks.items.map((item) => <CircleTaskRow key={item.key} item={item} tag={audienceTag(item.people)} onOpen={() => onOpenCalendar({ kind: "task", taskId: item.taskId, date: item.dueDate || undefined }, chat.id)} />)}
             moreCount={content.tasks.more} onOpenMore={() => onOpenCalendar(content.tasks.moreDate ? { kind: "day", date: content.tasks.moreDate } : undefined)}
             addLabel={t("kreis.childAddTaskShort")} addAria={t("kreis.groupAddTaskAria", { name: chat.name })}
             onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "task" })} onHide={() => hideArea("tasks")} groupName={chat.name} />,
@@ -1996,7 +2023,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       } else if (area === "lists") {
         sections.push(
           <GroupAreaExtras key="lists" title={t("kreis.areaLists")} icon={<ListChecks size={13} aria-hidden="true" />}
-            rows={content.lists.items.map((l) => <CircleListRow key={l.id} list={l} onOpen={() => onOpenCalendar({ kind: "list", listId: l.id })} />)}
+            rows={content.lists.items.map((l) => <CircleListRow key={l.id} list={l} onOpen={() => onOpenCalendar({ kind: "list", listId: l.id }, chat.id)} />)}
             moreCount={content.lists.more} onOpenMore={() => onOpenCalendar()}
             addLabel={t("kreis.childAddListShort")} addAria={t("kreis.groupAddListAria", { name: chat.name })}
             onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "list" })} onHide={() => hideArea("lists")} groupName={chat.name} />,
@@ -5873,8 +5900,33 @@ function GroupCard({ chat, news, onOpen }: { chat: PersistedChat; news?: KreisNe
   );
 }
 
+/**
+ * 4220r: who a group row is for, measured against the group's people:
+ * everybody → „Alle“, else the first person and „+N“, nobody but me →
+ * „Ich selbst“.
+ */
+type AudienceTag =
+  | { kind: "all" }
+  | { kind: "self" }
+  | { kind: "person"; name: string; anchorId: string; extra: number };
+
+function AudienceChip({ tag }: { tag: AudienceTag }) {
+  const { t } = useTranslation();
+  if (tag.kind === "all") return <Badge className="shrink-0">{t("kreis.assignedAll")}</Badge>;
+  if (tag.kind === "self") return <Badge className="shrink-0">{t("kreis.assignSelf")}</Badge>;
+  return (
+    <span className="flex items-center gap-1 shrink-0">
+      <InitialBubble name={tag.name} tone={toneForId(tag.anchorId)} size="sm" />
+      <span className="text-[11px] text-fg-muted">
+        {tag.name}
+        {tag.extra > 0 ? ` +${tag.extra}` : ""}
+      </span>
+    </span>
+  );
+}
+
 /** Echter Kreis-Termin: Titel + nächstes Datum/Zeit, rechts die Zuordnung. */
-function CircleEventRow({ item, onOpen }: { item: CircleEventItem; onOpen: () => void }) {
+function CircleEventRow({ item, tag, onOpen }: { item: CircleEventItem; tag: AudienceTag; onOpen: () => void }) {
   const { t } = useTranslation();
   const when = `${formatWireDate(`${item.date}T00:00:00`, { weekday: "short", day: "numeric", month: "numeric" })} · ${item.startTime}`;
   return (
@@ -5888,23 +5940,13 @@ function CircleEventRow({ item, onOpen }: { item: CircleEventItem; onOpen: () =>
         <span className="block text-sm font-medium text-fg truncate">{item.title}</span>
         <span className="block text-xs text-fg-muted">{when}</span>
       </span>
-      {item.tag.kind === "all" ? (
-        <Badge className="shrink-0">{t("kreis.assignedAll")}</Badge>
-      ) : (
-        <span className="flex items-center gap-1 shrink-0">
-          <InitialBubble name={item.tag.name} tone={toneForId(item.tag.anchorId)} size="sm" />
-          <span className="text-[11px] text-fg-muted">
-            {item.tag.name}
-            {item.tag.extra > 0 ? ` +${item.tag.extra}` : ""}
-          </span>
-        </span>
-      )}
+      <AudienceChip tag={tag} />
     </button>
   );
 }
 
 /** Echte Kreis-Aufgabe: Status-Häkchen, Titel, rechts die Beteiligten. */
-function CircleTaskRow({ item, onOpen }: { item: CircleTaskItem; onOpen: () => void }) {
+function CircleTaskRow({ item, tag, onOpen }: { item: CircleTaskItem; tag: AudienceTag; onOpen: () => void }) {
   const { t } = useTranslation();
   return (
     <button
@@ -5921,17 +5963,7 @@ function CircleTaskRow({ item, onOpen }: { item: CircleTaskItem; onOpen: () => v
       <span className={`flex-1 min-w-0 text-sm truncate ${item.done ? "text-fg-muted line-through" : "text-fg"}`}>
         {item.title}
       </span>
-      {item.tag.kind === "all" ? (
-        <Badge className="shrink-0">{t("kreis.assignedAll")}</Badge>
-      ) : (
-        <span className="flex items-center gap-1 shrink-0">
-          <InitialBubble name={item.tag.name} tone={toneForId(item.tag.anchorId)} size="sm" />
-          <span className="text-[11px] text-fg-muted">
-            {item.tag.name}
-            {item.tag.extra > 0 ? ` +${item.tag.extra}` : ""}
-          </span>
-        </span>
-      )}
+      <AudienceChip tag={tag} />
     </button>
   );
 }

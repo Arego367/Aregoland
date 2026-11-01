@@ -1,0 +1,11 @@
+--- a/src/app/components/KreisScreen.tsx
++++ b/src/app/components/KreisScreen.tsx
+@@ -899,7 +899,7 @@
+     // there), and Aras' task for himself with Mia as viewer left his group.
+     // Older entries without the mark go by their people, now with the owner.
+     const ofGroup = (item: { groupId?: string; invitedBy?: string; organizerDeviceId?: string; invitedMembers?: ReadonlyArray<{ deviceId: string }>; viewers?: string[] }, extra: string[] = []) =>
+-      item.groupId && groupId ? currentGroupId(item.groupId) === groupId : allIn([...idsOfItem(item), ...extra]);
++      allIn([...(item.invitedMembers ?? []).map((m) => m.deviceId), ...extra]);
+     const othersOf = (ids: string[]) => [...new Set(ids.filter((id) => !mine.has(id)))];
+     for (const ev of snapshot.events) {
+       const inviteeIds = (ev.invitees ?? []).map((i) => i.deviceId);

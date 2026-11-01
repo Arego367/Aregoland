@@ -1245,7 +1245,7 @@ interface CalendarScreenProps {
    * nachdem was sich lokal auflösen ließ. App.tsx setzt das Ziel und schaltet
    * auf den Alltag-Screen.
    */
-  notificationDeepLink?: { date?: string; eventId?: string } | null;
+  notificationDeepLink?: { date?: string; eventId?: string; circle?: true } | null;
   onNotificationDeepLinkConsumed?: () => void;
   /**
    * Kreis → Tap auf eine Aufgaben-/Listen-Zeile einer Gruppen-Karte: den
@@ -1254,7 +1254,7 @@ interface CalendarScreenProps {
    * Termine laufen über `notificationDeepLink` — dort steckt der Weg zum
    * Termin-Detail schon.
    */
-  entryDeepLink?: { kind: "task" | "list"; id: string; date?: string } | null;
+  entryDeepLink?: { kind: "task" | "list"; id: string; date?: string; circle?: true } | null;
   onEntryDeepLinkConsumed?: () => void;
   /** 1155d: Mini-Chat-Header „Im Chat öffnen"-Link öffnet 1:1-Chat. */
   onOpenContainerChat?: (peerDeviceId: string) => void;
@@ -2033,6 +2033,8 @@ export default function CalendarScreen({
     if (master) {
       setDetailEvent(master);
       setDetailInstanceDate(day ?? master.date);
+      // 4220r: tapped in a group — its closing (or its edit form's) goes back there.
+      if (notificationDeepLink.circle) circleEdit.current = { kind: "event", opened: false };
     }
     onNotificationDeepLinkConsumed?.();
   }, [notificationDeepLink, events, invitations, onNotificationDeepLinkConsumed]);
@@ -2051,6 +2053,8 @@ export default function CalendarScreen({
     setView("day");
     if (entryDeepLink.kind === "task") setPendingOpenTaskId(entryDeepLink.id);
     else setPendingOpenListId(entryDeepLink.id);
+    // 4220r: tapped in a group — closing the editor (saved or not) goes back there.
+    if (entryDeepLink.circle) circleEdit.current = { kind: "page", opened: false };
     onEntryDeepLinkConsumed?.();
   }, [entryDeepLink, onEntryDeepLinkConsumed]);
 
@@ -2086,6 +2090,12 @@ export default function CalendarScreen({
   // im Kreis angestoßen wurde. Hier steht, welche das war und ob sie schon
   // aufgegangen ist — der Wächter darunter meldet ihr Zufallen.
   const circleReturn = useRef<{ kind: "event" | "task" | "list"; opened: boolean } | null>(null);
+  /**
+   * 4220r: the same transit stop for an EXISTING entry tapped in a group (11.32):
+   * `page` = the task/list editor of the day view, `event` = the detail or its
+   * edit form. Aras saved a task's viewers and stood in the Alltag.
+   */
+  const circleEdit = useRef<{ kind: "page" | "event"; opened: boolean } | null>(null);
 
   // Kreis → „+ Termin/Aufgabe/Liste": beim Mount mit Preset direkt die passende
   // Anlege-Maske öffnen, Kreis-Mitglieder vorbelegt. Kind-Konten laufen beim
@@ -2912,6 +2922,17 @@ export default function CalendarScreen({
   // hang at the document like the ones opened here; this screen goes inert
   // under all of them.
   const [dayTaskPageOpen, setDayTaskPageOpen] = useState(false);
+  // 4220r: the entry tapped in a group closed — back into the group (`circleEdit`).
+  // Counted from its real opening, as `circleReturn` above.
+  useEffect(() => {
+    const pending = circleEdit.current;
+    if (!pending) return;
+    const stillOpen = pending.kind === "page" ? dayTaskPageOpen : (!!detailEvent || showForm);
+    if (stillOpen) { pending.opened = true; return; }
+    if (!pending.opened) return;
+    circleEdit.current = null;
+    onCircleCreateDone?.();
+  }, [dayTaskPageOpen, detailEvent, showForm, onCircleCreateDone]);
   const pageOver = showForm || showNewTask || showNewList || dayTaskPageOpen;
   // Die Dialoge der Tagesansicht meldet DayView selbst (2944b #14).
   const dayDialogOpenRef = useRef(false);
