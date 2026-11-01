@@ -22,7 +22,9 @@
 //! signed strings, the witness split, the dropped-guardian note, the child's
 //! own requests and the diagnosis lines (`guardianNotes`, 3900t), and the child
 //! link's consent, errors and tickets (`childConsent`, 3900c), and its pending
-//! requests on both sides (`childLinkPending`, 3900ae).
+//! requests on both sides (`childLinkPending`, 3900ae), and the child account
+//! seen from the guardian side — signed notices, the anchor's answer, the
+//! account check's throttle (`childAccount`, 3900af).
 //!
 //! **Two modules (card 0.134.5).** The identity is read at boot and by the
 //! first screen, so `identity` is in the START module; the pairing guards and
@@ -90,6 +92,8 @@ pub mod child_consent;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod child_link_pending;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod child_account;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod roster;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod rosters;
@@ -120,6 +124,8 @@ pub struct Account {
     /// The child link requests confirmed in this run (3900ae).
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     pub child_link_pending: child_link_pending::Pending,
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    pub child_account: child_account::Account,
 }
 
 /// The read model: the pairing screens' state. The identity has none — its
@@ -173,6 +179,8 @@ pub enum AccountAction {
     ChildConsent(child_consent::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ChildLinkPending(child_link_pending::Action),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    ChildAccount(child_account::Action),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Action),
 }
@@ -225,6 +233,8 @@ pub enum AccountQuery {
     ChildConsent(child_consent::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ChildLinkPending(child_link_pending::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    ChildAccount(child_account::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -285,6 +295,8 @@ impl<'de> Deserialize<'de> for AccountAction {
             "childConsent" => child_consent::Action::from_value(inner).map(AccountAction::ChildConsent),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "childLinkPending" => child_link_pending::Action::from_value(inner).map(AccountAction::ChildLinkPending),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "childAccount" => child_account::Action::from_value(inner).map(AccountAction::ChildAccount),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Action::from_value(inner).map(AccountAction::Pairing),
             other => Err(format!("account action: unknown part `{other}`")),
@@ -343,6 +355,8 @@ impl<'de> Deserialize<'de> for AccountQuery {
             "childConsent" => child_consent::Query::from_value(inner).map(AccountQuery::ChildConsent),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "childLinkPending" => child_link_pending::Query::from_value(inner).map(AccountQuery::ChildLinkPending),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "childAccount" => child_account::Query::from_value(inner).map(AccountQuery::ChildAccount),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Query::from_value(inner).map(AccountQuery::Pairing),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -416,6 +430,8 @@ impl ViewModel for Account {
             AccountQuery::ChildConsent(q) => child_consent::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::ChildLinkPending(q) => child_link_pending::query(&self.child_link_pending, cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::ChildAccount(q) => child_account::query(&self.child_account, cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountQuery::Pairing(q) => self.pairing.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -467,6 +483,8 @@ impl ViewModel for Account {
             AccountAction::ChildConsent(a) => child_consent::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::ChildLinkPending(a) => child_link_pending::act(&mut self.child_link_pending, cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountAction::ChildAccount(a) => child_account::act(&mut self.child_account, cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountAction::Pairing(a) => (self.pairing.act(cx, a)?, true),
         };

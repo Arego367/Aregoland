@@ -32,6 +32,7 @@ import {
   reapplyChildProfilesToCache,
   type ChildProfileEntry,
 } from "@/app/lib/guardian-children";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 // Topf-Name (zugleich Lösch-Notiz-Topf).
 const POT_CHILD = definePot<ChildProfileItem>("child_profile");
@@ -69,7 +70,8 @@ export function persistChildProfile(childId: string, patch: ChildProfileEntry): 
  * `true`, wenn sich etwas geändert hat.
  */
 export function adoptReportedChildProfile(childId: string, profile: ChildProfileEntry, storeKey: string): boolean {
-  if (!childId || !storeKey || !profile?.updatedAt) return false;
+  // 3900af: the guard is the core's (card 2, `childAccount`); the profiles are card 4's.
+  if (!queryCard<boolean>(CoreCard.Account, { childAccount: { q: "profileGuard", child: String(childId ?? ""), storeKey: String(storeKey ?? ""), updatedAt: profile?.updatedAt ?? null } })) return false;
   if (!mergeIncomingChildProfile(storeKey, profile)) return false;
   reapplyChildProfilesToCache();
   syncUpsert(POT_CHILD, { childId: storeKey, profile } satisfies ChildProfileItem);

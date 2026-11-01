@@ -36,13 +36,15 @@ import { loadIdentity, restoreServerChildState, type UserIdentity } from "@/app/
 import { applyAccountFsk } from "@/app/auth/fsk";
 import { askAccountTruth, askOwnGuardianSlots } from "@/app/lib/account-truth";
 import { localFskLevel, localIsChildAccount, noteServerAccountState, serverAccountState } from "@/app/lib/child-lock";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 /** Minimum gap between two foreground fetches. */
 export const ACCOUNT_SYNC_MIN_GAP_MS = 60_000;
 /** Minimum gap between two fetches forced by a looser local state. */
 export const ACCOUNT_RECHECK_MIN_GAP_MS = 5_000;
 
-let lastSyncAt = 0;
+// 3900af: the throttle (when the last check ran, both gaps) and whether the
+// local state is looser than the server's are the core's (card 2, `childAccount`).
 let inFlight: Promise<void> | null = null;
 
 /**
@@ -52,11 +54,8 @@ let inFlight: Promise<void> | null = null;
  */
 export function syncAccountFromServer(identity: UserIdentity | null | undefined, opts?: { force?: boolean }): Promise<void> {
   if (!identity?.deviceId) return Promise.resolve();
-  const now = Date.now();
   if (inFlight) return inFlight;
-  if (!opts?.force && now - lastSyncAt < ACCOUNT_SYNC_MIN_GAP_MS) return Promise.resolve();
-  if (opts?.force && now - lastSyncAt < ACCOUNT_RECHECK_MIN_GAP_MS) return Promise.resolve();
-  lastSyncAt = now;
+  if (!actCard<boolean>(CoreCard.Account, { childAccount: { op: "syncGate", force: opts?.force === true } })) return Promise.resolve();
   inFlight = (async () => {
     try {
       const askedAt = Date.now();
@@ -98,10 +97,14 @@ export function restoreChildState(serverGuardians: unknown[]): void {
  */
 export function localLooserThanServer(): boolean {
   const server = serverAccountState();
-  if (server.level === null || server.isChild === null) return true;
-  const local = localFskLevel() ?? 0;
-  if (local > server.level) return true;
-  return server.isChild && !localIsChildAccount();
+  const local = localFskLevel();
+  return queryCard<boolean>(CoreCard.Account, { childAccount: {
+    q: "looser",
+    ...(server.level === null ? {} : { serverLevel: server.level }),
+    ...(server.isChild === null ? {} : { serverIsChild: server.isChild }),
+    ...(local === null || local === undefined ? {} : { localLevel: local }),
+    localIsChild: localIsChildAccount() === true,
+  } });
 }
 
 let watching = false;
@@ -126,6 +129,6 @@ initAccountTruthWatch();
 
 /** Test hook: forget the throttle. */
 export function resetAccountSyncThrottle(): void {
-  lastSyncAt = 0;
+  actCard(CoreCard.Account, { childAccount: { op: "syncReset" } });
   inFlight = null;
 }

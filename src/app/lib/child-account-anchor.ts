@@ -27,6 +27,13 @@ import { loadIdentity, getSigningKey, generateEudiHashCandidate } from "@/app/au
 import { signData } from "@/app/auth/crypto";
 import { childAccountAnchorSignedData } from "@/app/lib/guardian-grant-signing";
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 3900af: the request's body and how the answer is read are the core's (card 2,
+// part `childAccount`); signing, the call and the audit stay here.
+function accountAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { childAccount: question });
+}
 
 /** Server-Antwort auf einen erfolgreichen Anker-Abruf. */
 export interface ChildAccountAnchor {
@@ -96,15 +103,11 @@ export async function fetchChildAccountAnchor(
     resp = await fetch('/child-settings/account-anchor', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        guardian_id: identity.deviceId,
-        child_id: childId,
-        signature,
-        timestamp,
-        // Wie bei /child-unlink (417r): den selbst-zertifizierenden Public-Key
-        // mitschicken, damit der Abruf auch ohne offene WS-Verbindung gilt.
-        guardian_public_key_jwk: identity.publicKeyJwk,
-        ...(createIfMissing ? { proposed_anchor: generateEudiHashCandidate() } : {}),
+      // Wie bei /child-unlink (417r): der selbst-zertifizierende Public-Key reist mit.
+      body: accountAsk<string>({
+        q: "anchorBody", guardian: String(identity.deviceId), child: String(childId), signature, timestamp,
+        jwk: JSON.stringify(identity.publicKeyJwk ?? null),
+        ...(createIfMissing ? { proposed: generateEudiHashCandidate() } : {}),
       }),
     });
   } catch {
@@ -115,30 +118,13 @@ export async function fetchChildAccountAnchor(
     try { errorCode = (await resp.json())?.error ?? ''; } catch { /* kein JSON-Body */ }
     return { ok: false, errorCode, status: resp.status };
   }
-  const data = await resp.json().catch(() => null);
-  if (!data?.account_anchor) return { ok: false, errorCode: 'no_anchor', status: resp.status };
-  // 1375h: Der Abruf steht ab hier auch im Verlauf des KINDES — bis dahin erfuhr
-  // es davon nie (Card 2.5.19: kein Push ans Kind-Gerät, und der Server-Verlauf
-  // war ihm unter Stufe 12 verschlossen). Ausgerechnet dieser Vorgang gehört
-  // dorthin: der Anker sperrt Konto und Nest-Tresor auf.
-  noteGuardianAction(
-    identity,
-    childId,
-    'konto',
-    data.minted ? 'account_anchor_created' : 'account_anchor_read',
-    { signature, signedTimestamp: timestamp },
-  );
-  return {
-    ok: true,
-    anchor: {
-      childId: data.child_id ?? childId,
-      anchor: data.account_anchor,
-      fskLevel: Number(data.fsk_level) || 0,
-      alId: data.al_id ?? null,
-      minted: !!data.minted,
-      serverGuardianIds: [data.guardian_1, data.guardian_2].filter(
-        (g: unknown): g is string => typeof g === 'string' && g.length > 0,
-      ),
-    },
-  };
+  const data = await resp.text().catch(() => null);
+  const read = accountAsk<{ errorCode?: string; anchor?: ChildAccountAnchor; action?: string }>({
+    q: "anchorAnswer", child: String(childId), ...(data === null ? {} : { data }),
+  });
+  if (!read.anchor) return { ok: false, errorCode: read.errorCode ?? 'no_anchor', status: resp.status };
+  noteGuardianAction(identity, childId, 'konto', read.action as never, { signature, signedTimestamp: timestamp });
+  const a = read.anchor;
+  // In the fields' old order (the core's answer comes sorted).
+  return { ok: true, anchor: { childId: a.childId, anchor: a.anchor, fskLevel: a.fskLevel, alId: a.alId, minted: a.minted, serverGuardianIds: a.serverGuardianIds } };
 }

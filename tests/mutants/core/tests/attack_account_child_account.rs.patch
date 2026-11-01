@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/child_account.rs b/core/src/cards/account/child_account.rs
+--- a/core/src/cards/account/child_account.rs
++++ b/core/src/cards/account/child_account.rs
+@@ -154,7 +154,7 @@
+     let carried = inner.get(JWK_FIELD).filter(|j| matches!(j, Jv::Obj(_) | Jv::Arr(_))).map(Jv::to_value);
+     let data = notice_data(inner);
+     // The key this device already knows wins; a carried one only if it certifies the child.
+-    if known.is_object() {
++    if false && known.is_object() { // mutant 3900af: a carried key wins over the known one
+         let key = crate::formats::account::public_from_jwk(known);
+         return if key.is_some_and(|k| crate::formats::account::verify_any_identity_signature(&k, &sig, &data)) { "signed" } else { "bad" };
+     }

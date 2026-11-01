@@ -29,36 +29,28 @@
  * is not this child's) is dropped and not acknowledged.
  */
 
-import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
+import { signData } from "@/app/auth/crypto";
 import { getSigningKey, requiresTouchToSign, type UserIdentity } from "@/app/auth/identity";
-import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
-import { guardianRelayPayloadFits } from "@/app/lib/guardian-relay-crypto";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 3900af: the kinds, the canonical form, the signed payload and its fit, and
+// the check of an arriving notice are the core's (card 2, part `childAccount`).
+function accountAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { childAccount: question });
+}
 
 /** The notice kinds that are signed (pure information, small payloads). */
-export const SIGNED_NOTICE_KINDS: ReadonlySet<string> = new Set([
-  "child_cloud_service_added",
-]);
+export const SIGNED_NOTICE_KINDS: ReadonlySet<string> = {
+  has: (t: string) => accountAsk<boolean>({ q: "noticeKind", t: String(t) }),
+} as unknown as ReadonlySet<string>;
 
-const NOTICE_DOMAIN = "aregoland-child-notice:v1:";
 /** Fields the signature travels in — never part of what is signed. */
-const SIG_FIELD = "notice_sig";
-const JWK_FIELD = "notice_jwk";
 
-function canonical(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value ?? null);
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  const obj = value as Record<string, unknown>;
-  return `{${Object.keys(obj)
-    .filter((k) => obj[k] !== undefined)
-    .sort()
-    .map((k) => `${JSON.stringify(k)}:${canonical(obj[k])}`)
-    .join(",")}}`;
-}
+// (3900af: `canonical` and the domain `aregoland-child-notice:v1:` are the core's.)
 
 /** The exact string the child signs and the guardian checks. */
 export function childNoticeSignedData(payload: Record<string, unknown>): string {
-  const { [SIG_FIELD]: _sig, [JWK_FIELD]: _jwk, ...rest } = payload;
-  return NOTICE_DOMAIN + canonical(rest);
+  return accountAsk<string>({ q: "noticeData", payload: JSON.stringify(payload ?? {}) });
 }
 
 /**
@@ -74,10 +66,8 @@ export async function signChildNotice(
   if (requiresTouchToSign(identity) || !identity.publicKeyJwk) return payload;
   try {
     const sig = await signData(getSigningKey(identity), childNoticeSignedData(payload));
-    const signed = { ...payload, [SIG_FIELD]: sig, [JWK_FIELD]: identity.publicKeyJwk };
-    // The envelope has a fixed size and refuses by throwing; a signed notice
-    // that would not fit goes unsigned instead of hanging in the queue.
-    return guardianRelayPayloadFits(signed) ? signed : payload;
+    const signed = accountAsk<{ payload: string; fits: boolean }>({ q: "noticeSigned", payload: JSON.stringify(payload), sig, jwk: JSON.stringify(identity.publicKeyJwk) });
+    return signed.fits ? (JSON.parse(signed.payload) as Record<string, unknown>) : payload;
   } catch {
     return payload;
   }
@@ -95,13 +85,5 @@ export async function checkChildNotice(
   inner: Record<string, unknown>,
   knownKey: JsonWebKey | null,
 ): Promise<ChildNoticeCheck> {
-  const sig = inner[SIG_FIELD];
-  if (sig === undefined) return "unsigned";
-  if (typeof sig !== "string" || !sig) return "bad";
-  const carried = inner[JWK_FIELD] && typeof inner[JWK_FIELD] === "object" ? (inner[JWK_FIELD] as JsonWebKey) : null;
-  let key = knownKey;
-  if (!key && carried && (await isKeySelfCertifying(childId, carried).catch(() => false))) key = carried;
-  if (!key) return "bad";
-  const ok = await verifyAnyIdentitySignature(key, sig, childNoticeSignedData(inner)).catch(() => false);
-  return ok ? "signed" : "bad";
+  return accountAsk<ChildNoticeCheck>({ q: "noticeCheck", child: String(childId ?? ""), inner: JSON.stringify(inner ?? {}), known: knownKey ?? null });
 }

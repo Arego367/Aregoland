@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/child_account.rs b/core/src/cards/account/child_account.rs
+--- a/core/src/cards/account/child_account.rs
++++ b/core/src/cards/account/child_account.rs
+@@ -116,7 +116,7 @@
+         Jv::Arr(a) => format!("[{}]", a.iter().map(canonical).collect::<Vec<_>>().join(",")),
+         Jv::Obj(o) => {
+             let mut keys: Vec<&str> = o.keys().collect();
+-            keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
++            // mutant 3900af: the members in the order they came
+             let parts: Vec<String> = keys.iter().map(|k| format!("{}:{}", Jv::s(k).text(), canonical(o.get(k).unwrap()))).collect();
+             format!("{{{}}}", parts.join(","))
+         }

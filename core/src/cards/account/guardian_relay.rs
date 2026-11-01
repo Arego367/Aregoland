@@ -344,7 +344,7 @@ pub fn relay_key(payload: &Jv) -> String {
 }
 
 /// TS `guardianRelayPayloadFits` over `JSON.stringify(payload)` (`undefined` = empty).
-fn fits(json: Option<&str>) -> bool {
+pub(crate) fn fits(json: Option<&str>) -> bool {
     json.map_or(0, str::len) + OUTBOX_FIELDS_RESERVE <= guardian::PAYLOAD_LIMIT
 }
 
