@@ -1,0 +1,11 @@
+--- a/src/app/lib/group-guardian-admission.ts
++++ b/src/app/lib/group-guardian-admission.ts
+@@ -310,7 +310,7 @@
+ export function holdGroupInvitation(inv: HeldGroupInvitation): boolean {
+   const stored = houseRolesAct<boolean>("holdGroupInvitation", { inv: T(inv) });
+   if (stored) clearDoneGroupInvitation(inv.groupId);
+-  if (stored) announceHeld();
++  // mutant 4010x: a held invitation is never announced
+   return stored;
+ }
+ 

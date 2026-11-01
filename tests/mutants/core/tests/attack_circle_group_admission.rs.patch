@@ -1,0 +1,13 @@
+--- a/core/src/cards/house/group_admission.rs
++++ b/core/src/cards/house/group_admission.rs
+@@ -118,9 +118,7 @@
+ /// `storeAdmitted(record)`.
+ fn store_admitted(r: &mut Run, rec: Jv) -> bool {
+     let mut list = read_admitted(r);
+-    if list.iter().any(|x| same(x.get("id"), rec.get("id"))) {
+-        return true;
+-    }
++    // mutant 4010x: a yes is stored again
+     list.push(rec);
+     write_list(r, &admitted_key(), list)
+ }

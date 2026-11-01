@@ -140,7 +140,7 @@ pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
 
 /// The ops that keep records run their last round as an action, which writes.
 pub fn act(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
-    if !super::room_rights::WRITERS.contains(&op) && !super::member_devices::WRITERS.contains(&op) && !super::member_continue::WRITERS.contains(&op) && !super::group_actor::WRITERS.contains(&op) && !super::member_records::WRITERS.contains(&op) && !super::member_records::PLAIN_WRITERS.contains(&op) {
+    if !super::room_rights::WRITERS.contains(&op) && !super::member_devices::WRITERS.contains(&op) && !super::member_continue::WRITERS.contains(&op) && !super::group_actor::WRITERS.contains(&op) && !super::group_admission::WRITERS.contains(&op) && !super::member_records::WRITERS.contains(&op) && !super::member_records::PLAIN_WRITERS.contains(&op) {
         return Err(super::unknown("roles", op));
     }
     entry(cx, op, m, true)
@@ -166,6 +166,8 @@ fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             super::member_continue::run(&mut r, op, m)
         } else if super::group_actor::OPS.contains(&op) {
             super::group_actor::run(&mut r, op, m)
+        } else if super::group_admission::OPS.contains(&op) || super::group_admission::OPS_DIGEST.contains(&op) {
+            super::group_admission::run(&mut r, op, m)
         } else if super::member_records::OPS.contains(&op) {
             super::member_records::run(&mut r, op, m)
         } else {

@@ -47,8 +47,8 @@
 
 import { isAccountUnverified, isChildLocked } from "@/app/lib/child-lock";
 import { getVerwalter, isVerwalterConfirmedByServer } from "@/app/auth/identity";
-import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
-import { sha256 } from "@/app/lib/vault/sync-crypto";
+import { localKey } from "@/app/lib/local-store";
+import { houseRoles, houseRolesAct, houseText as T } from "@/app/lib/core/house-core";
 import { clearRefusedGroupMoveByAnnounced } from "@/app/lib/group-move-refused";
 import { groupRemovedByMe } from "@/app/lib/group-removal";
 import {
@@ -79,13 +79,19 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 export type GroupAdmission = "self" | "guardian" | "none";
 
 export function groupAdmission(): GroupAdmission {
-  if (isChildLocked()) {
+  const childLocked = isChildLocked();
+  return admissionFrom({
+    childLocked,
     // 1730u: streng — ein fehlendes `guardian_confirmed` ist kein „bestätigt"
     // (**S10**). Hier steht kein Server hinter dem Wert, er IST der Riegel.
-    return getVerwalter().length > 0 && isVerwalterConfirmedByServer() ? "guardian" : "none";
-  }
-  if (isAccountUnverified()) return "none";
-  return "self";
+    guardianConfirmed: childLocked && getVerwalter().length > 0 && isVerwalterConfirmedByServer(),
+    unverified: !childLocked && isAccountUnverified(),
+  });
+}
+
+/** 4010x: the admission from the facts the web reads (child lock, a confirmed guardian, an unverified account). */
+export function admissionFrom(facts: { childLocked: boolean; guardianConfirmed: boolean; unverified: boolean }): GroupAdmission {
+  return houseRoles<GroupAdmission>("admissionFrom", { facts: T(facts) });
 }
 
 // ── What the guardian already said yes to ───────────────────────────────────
@@ -131,33 +137,24 @@ const ADMITTED_KEY = localKey("aregoland_group_guardian_admitted", {
 });
 
 function readAdmitted(): GroupAdmissionRecord[] {
-  return readLocalList<unknown>(ADMITTED_KEY)
-    .map((e) => (typeof e === "string" ? { id: e, updatedAt: "" }
-      : e && typeof e === "object" && typeof (e as GroupAdmissionRecord).id === "string"
-        ? { id: (e as GroupAdmissionRecord).id, updatedAt: String((e as GroupAdmissionRecord).updatedAt ?? "") }
-        : null))
-    .filter((e): e is GroupAdmissionRecord => !!e && !!e.id);
+  return houseRoles<GroupAdmissionRecord[]>("readAdmitted", {});
 }
 
 export function isGroupAdmittedByGuardian(groupId: string): boolean {
-  return !!groupId && readAdmitted().some((r) => r.id === groupId);
+  return houseRoles<boolean>("isGroupAdmittedByGuardian", { groupId: T(groupId) });
 }
 
 /** Store without sending — the one write both the local yes and the sync use. */
-function storeAdmitted(record: GroupAdmissionRecord): boolean {
-  const list = readAdmitted();
-  if (list.some((r) => r.id === record.id)) return true;
-  return writeLocalList(ADMITTED_KEY, [...list, record]);
+/** 4010x: a yes stored (also the sync's way in): `true` when it stands. */
+export function storeAdmitted(record: GroupAdmissionRecord): boolean {
+  return houseRolesAct<boolean>("storeAdmitted", { record: T(record) });
 }
 
 /** `false` = not stored; the caller must not acknowledge the approval then (**P16**). */
 export function markGroupAdmittedByGuardian(groupId: string): boolean {
-  if (!groupId) return false;
-  if (isGroupAdmittedByGuardian(groupId)) return true;
-  const record = { id: groupId, updatedAt: new Date().toISOString() };
-  if (!storeAdmitted(record)) return false;
-  syncUpsert(POT_GROUP_ADMISSION, record);
-  return true;
+  const out = houseRolesAct<{ ok: boolean; record?: GroupAdmissionRecord }>("markGroupAdmittedByGuardian", { groupId: T(groupId) });
+  if (out.record) syncUpsert(POT_GROUP_ADMISSION, out.record);
+  return out.ok;
 }
 
 /**
@@ -171,8 +168,7 @@ export function initGroupAdmissionSync(): void {
     pot: POT_GROUP_ADMISSION,
     idOf: (r) => (r && typeof r.id === "string" ? r.id : ""),
     updatedAtOf: (r) => String(r?.updatedAt ?? ""),
-    applyUpsert: (r) => !!r && typeof r.id === "string" && !!r.id
-      && storeAdmitted({ id: r.id, updatedAt: String(r.updatedAt ?? "") }),
+    applyUpsert: (r) => admissionUpsert(r),
     // 2950e: a sibling's membership ended — the yes ends here too.
     applyRemove: (id) => dropAdmitted(id),
     readState: () => readAdmitted(),
@@ -180,11 +176,14 @@ export function initGroupAdmissionSync(): void {
 }
 
 /** Drop the local entry; `true` = it was there and is gone now. */
-function dropAdmitted(groupId: string): boolean {
-  const list = readAdmitted();
-  const rest = list.filter((r) => r.id !== groupId);
-  if (rest.length === list.length) return false;
-  return writeLocalList(ADMITTED_KEY, rest);
+/** 4010x: a yes the sync brought: only a record with an id, its stamp as text. */
+export function admissionUpsert(r: unknown): boolean {
+  return houseRolesAct<boolean>("admissionUpsert", { r: T(r) });
+}
+
+/** 4010x: a yes dropped (also the sync's removal): `true` when there was one. */
+export function dropAdmitted(groupId: string): boolean {
+  return houseRolesAct<boolean>("dropAdmitted", { groupId: T(groupId) });
 }
 
 /**
@@ -200,7 +199,12 @@ export function clearGroupAdmission(groupId: string, opts: { travel: boolean } =
 
 /** The one question the receiving paths ask about an UNKNOWN group. */
 export function mayJoinGroup(groupId: string): boolean {
-  return groupAdmission() === "self" || isGroupAdmittedByGuardian(groupId);
+  return mayJoinFrom(groupAdmission(), groupId);
+}
+
+/** 4010x: the join question once the admission is read. */
+export function mayJoinFrom(admission: GroupAdmission, groupId: string): boolean {
+  return houseRoles<boolean>("mayJoinFrom", { admission: T(admission), groupId: T(groupId) });
 }
 
 // ── Invitations waiting for a decision ──────────────────────────────────────
@@ -286,13 +290,11 @@ function announceHeld(): void {
 }
 
 export function loadHeldGroupInvitations(): HeldGroupInvitation[] {
-  return readLocalList<HeldGroupInvitation>(HELD_KEY).filter(
-    (i): i is HeldGroupInvitation => !!i && typeof i.groupId === "string" && !!i.groupId && Array.isArray(i.members),
-  );
+  return houseRoles<HeldGroupInvitation[]>("loadHeldGroupInvitations", {});
 }
 
 export function heldGroupInvitation(groupId: string): HeldGroupInvitation | null {
-  return loadHeldGroupInvitations().find((i) => i.groupId === groupId) ?? null;
+  return houseRoles<HeldGroupInvitation | null>("heldGroupInvitation", { groupId: T(groupId) });
 }
 
 /**
@@ -306,13 +308,7 @@ export const MAX_HELD_GROUP_INVITATIONS = 50;
 
 /** A newer invitation to the same group replaces the older one. `false` = not stored. */
 export function holdGroupInvitation(inv: HeldGroupInvitation): boolean {
-  const rest = loadHeldGroupInvitations()
-    .filter((i) => i.groupId !== inv.groupId)
-    .sort((a, b) => (a.heldAt ?? 0) - (b.heldAt ?? 0))
-    .slice(-(MAX_HELD_GROUP_INVITATIONS - 1));
-  const stored = writeLocalList(HELD_KEY, [...rest, inv]);
-  // 2170 (card 0.1.87): a fresh invitation to the same group is waiting again,
-  // so the row about the one that went through gives way to the waiting row.
+  const stored = houseRolesAct<boolean>("holdGroupInvitation", { inv: T(inv) });
   if (stored) clearDoneGroupInvitation(inv.groupId);
   if (stored) announceHeld();
   return stored;
@@ -351,7 +347,7 @@ const DISMISSED_KEY = localKey("aregoland_group_invitations_dismissed", {
 });
 
 export function isGroupInvitationDismissed(groupId: string): boolean {
-  return !!groupId && readLocalList<string>(DISMISSED_KEY).includes(groupId);
+  return houseRoles<boolean>("isGroupInvitationDismissed", { groupId: T(groupId) });
 }
 
 /**
@@ -366,13 +362,7 @@ export function isGroupInvitationDismissed(groupId: string): boolean {
  */
 export function dismissGroupInvitation(groupId: string): boolean {
   if (!groupId) return false;
-  const list = readLocalList<string>(DISMISSED_KEY).filter((id) => typeof id === "string");
-  if (!list.includes(groupId) && !writeLocalList(DISMISSED_KEY, [...list, groupId])) return false;
-  // Über den Trichter, wie jede Stelle, die eine gehaltene Einladung
-  // ausmustert (1705s). Hier ist angewandt worden NICHTS — der Mensch räumt
-  // weg, es entsteht keine Gruppe —, also fällt auch die Absage.
-  // 2170: and `attempted: false` — the person has just cleared the invitation
-  // away themselves, so no row about it comes back (card 0.1.87).
+  if (!houseRolesAct<boolean>("dismissGroupInvitation", { groupId: T(groupId) })) return false;
   retireHeldGroupInvitation(groupId, null, { attempted: false });
   return true;
 }
@@ -383,9 +373,7 @@ export function dismissGroupInvitation(groupId: string): boolean {
  * Gerufen von `parkGroupInvitation`, und nur für `fromInvitation`.
  */
 export function undismissGroupInvitation(groupId: string): void {
-  const list = readLocalList<string>(DISMISSED_KEY);
-  if (!list.includes(groupId)) return;
-  writeLocalList(DISMISSED_KEY, list.filter((id) => id !== groupId));
+  houseRolesAct("undismissGroupInvitation", { groupId: T(groupId) });
 }
 
 /**
@@ -476,11 +464,12 @@ export function retireHeldGroupInvitation(
  * A shape nobody can stand in simply never fires; nothing was built for it.
  */
 export function doneInvitationLine(groupId: string): string {
-  const removed = groupRemovedByMe(groupId);
-  if (isGroupAdmittedByGuardian(groupId)) {
-    return removed ? "kreis.guardianYesNoGroupRemoved" : "kreis.guardianYesNoGroupUnconfirmed";
-  }
-  return removed ? "kreis.inviteDoneNoGroupRemoved" : "kreis.inviteDoneNoGroupUnconfirmed";
+  return doneLineFrom(groupId, groupRemovedByMe(groupId));
+}
+
+/** 4010x: the line once the web said whether I removed the group myself. */
+export function doneLineFrom(groupId: string, removed: boolean): string {
+  return houseRoles<string>("doneLineFrom", { groupId: T(groupId), removed: T(removed) });
 }
 
 /**
@@ -488,11 +477,9 @@ export function doneInvitationLine(groupId: string): string {
  * an dem die drei Reparaturen oben vorbeigelaufen sind. Wer von außen eine
  * gehaltene Einladung ausmustert, nimmt {@link retireHeldGroupInvitation}.
  */
-function dropHeld(groupId: string): void {
-  const list = loadHeldGroupInvitations();
-  const rest = list.filter((i) => i.groupId !== groupId);
-  if (rest.length === list.length) return;
-  if (writeLocalList(HELD_KEY, rest)) announceHeld();
+/** 4010x: the held invitation of a group dropped. */
+export function dropHeld(groupId: string): void {
+  if (houseRolesAct<boolean>("dropHeld", { groupId: T(groupId) })) announceHeld();
 }
 
 /**
@@ -538,16 +525,7 @@ export function heldInvitationLine(opts: {
   guardianName?: string | null;
   isChild: boolean;
 }): HeldInvitationLine {
-  if (opts.admission === "guardian") {
-    if (opts.guardianAsked === false) return { key: "kreis.inviteNotAsked" };
-    return opts.guardianName
-      ? { key: "kreis.inviteWaitingGuardian", params: { name: opts.guardianName } }
-      : { key: "kreis.inviteWaitingGuardianNoName" };
-  }
-  if (opts.admission === "none") {
-    return { key: opts.isChild ? "kreis.inviteNeedsGuardian" : "kreis.inviteNeedsLevel" };
-  }
-  return { key: "kreis.inviteArriving" };
+  return houseRoles<HeldInvitationLine>("heldInvitationLine", { opts: T(opts) });
 }
 
 // ── Groups a child wants to create, waiting for the guardian ────────────────
@@ -587,33 +565,32 @@ const HELD_CREATIONS_KEY = localKey("aregoland_group_creations_held", {
 /** Fired when a held creation comes, goes or is answered — the Kreis listens. */
 export const HELD_GROUP_CREATIONS_EVENT = "aregoland-group-creations-held-changed";
 
+// 4010x: the four stores are read and written by the core (`group_admission.rs`); their keys' reach is declared here.
+void ADMITTED_KEY;
+void HELD_KEY;
+void DISMISSED_KEY;
+void HELD_CREATIONS_KEY;
+
 export function loadHeldGroupCreations(): HeldGroupCreation[] {
-  return readLocalList<HeldGroupCreation>(HELD_CREATIONS_KEY).filter(
-    (c): c is HeldGroupCreation =>
-      !!c && typeof c.requestId === "string" && !!c.requestId && typeof c.name === "string" && Array.isArray(c.members),
-  );
+  return houseRoles<HeldGroupCreation[]>("loadHeldGroupCreations", {});
 }
 
 export function heldGroupCreation(requestId: string): HeldGroupCreation | null {
-  return loadHeldGroupCreations().find((c) => c.requestId === requestId) ?? null;
+  return houseRoles<HeldGroupCreation | null>("heldGroupCreation", { requestId: T(requestId) });
 }
 
 /** `false` = not stored — then nothing may be sent to the guardian (**P16**). */
 export function holdGroupCreation(creation: HeldGroupCreation): boolean {
-  const rest = loadHeldGroupCreations().filter((c) => c.requestId !== creation.requestId);
-  const stored = writeLocalList(HELD_CREATIONS_KEY, [...rest, creation]);
+  const stored = houseRolesAct<boolean>("holdGroupCreation", { creation: T(creation) });
   if (stored) window.dispatchEvent(new CustomEvent(HELD_GROUP_CREATIONS_EVENT));
   return stored;
 }
 
 /** `false` = the store did not take the removal; the wish is still there. */
 export function dropHeldGroupCreation(requestId: string): boolean {
-  const list = loadHeldGroupCreations();
-  const rest = list.filter((c) => c.requestId !== requestId);
-  if (rest.length === list.length) return true;
-  const stored = writeLocalList(HELD_CREATIONS_KEY, rest);
-  if (stored) window.dispatchEvent(new CustomEvent(HELD_GROUP_CREATIONS_EVENT));
-  return stored;
+  const out = houseRolesAct<{ ret: boolean; changed: boolean }>("dropHeldGroupCreation", { requestId: T(requestId) });
+  if (out.changed) window.dispatchEvent(new CustomEvent(HELD_GROUP_CREATIONS_EVENT));
+  return out.ret;
 }
 
 /**
@@ -627,9 +604,7 @@ export function dropHeldGroupCreation(requestId: string): boolean {
  * they are display, the ids decide who gets in.
  */
 export async function groupCreationDigest(name: string, memberIds: ReadonlyArray<string>): Promise<string> {
-  const canonical = JSON.stringify([name, [...memberIds].sort()]);
-  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical)));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return houseRoles<string>("groupCreationDigest", { name: T(name), memberIds: T(memberIds) });
 }
 
 /**
@@ -646,11 +621,10 @@ export async function groupCreationDigest(name: string, memberIds: ReadonlyArray
  * packet is filed in the same step.
  */
 export function groupJoinRosterDigest(groupId: string, name: string, memberIds: ReadonlyArray<string>): string {
-  const canonical = JSON.stringify([groupId, name, [...new Set(memberIds)].sort()]);
-  return Array.from(sha256(new TextEncoder().encode(canonical)), (b) => b.toString(16).padStart(2, "0")).join("");
+  return houseRoles<string>("groupJoinRosterDigest", { groupId: T(groupId), name: T(name), memberIds: T(memberIds) });
 }
 
 /** The digest of a held invitation as the guardian was asked about it — `me` left out. */
 export function heldInvitationRosterDigest(inv: HeldGroupInvitation, me: string): string {
-  return groupJoinRosterDigest(inv.groupId, inv.name, inv.members.map((m) => m.deviceId).filter((id) => id !== me));
+  return houseRoles<string>("heldInvitationRosterDigest", { inv: T(inv), me: T(me) });
 }
