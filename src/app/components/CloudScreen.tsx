@@ -105,6 +105,7 @@ import CloudDeviceBackupTab from '@/app/components/settings/CloudDeviceBackupTab
 import AddNestCard from '@/app/components/settings/AddNestCard';
 // 4225w: the Nest card on the root and the Nest page.
 import NestPage, { NestRootCard } from '@/app/components/cloud/NestPage';
+import NestAreaPage, { NestAreaRows, type NestByteArea } from '@/app/components/cloud/NestAreaPage';
 import { getNestByteTransport, type NestDeviceEndpoint } from '@/app/lib/nest/nest-byte-transport';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { lineDownReasonKeys } from "@/app/lib/signaling-line-state";
@@ -264,6 +265,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // only exist in the app (byte areas), so the card stands only there — as
   // the old Nest card in „Geräte" did.
   const [nestPageUrl, setNestPageUrl] = useState<string | null>(null);
+  // 4225x: one byte area of the Nest (Fotos / Videos / Dokumente); `from` = back to the Nest page.
+  const [nestArea, setNestArea] = useState<{ area: NestByteArea; nestName: string | null; fromNest: string | null } | null>(null);
   const [nestEndpoints, setNestEndpoints] = useState<NestDeviceEndpoint[]>(
     () => (isTauri() ? getNestByteTransport().getEndpoints() : []),
   );
@@ -1258,6 +1261,21 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     );
   }
 
+  // 4225x: the page of one byte area (from the root rows or the Nest page).
+  if (owner && nestArea) {
+    return (
+      <NestAreaPage
+        area={nestArea.area}
+        nestName={nestArea.nestName}
+        onBack={() => { setNestPageUrl(nestArea.fromNest); setNestArea(null); }}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
+    );
+  }
+
   // 4225w: the Nest page (from the card on the root).
   const nestPageEndpoint = nestPageUrl ? nestEndpoints.find((e) => e.url === nestPageUrl) ?? null : null;
   if (owner && nestPageEndpoint) {
@@ -1266,6 +1284,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         endpoint={nestPageEndpoint}
         onBack={() => { setNestPageUrl(null); reloadNestEndpoints(); }}
         onRemoved={() => { setNestPageUrl(null); reloadNestEndpoints(); }}
+        onOpenArea={(area, name) => { setNestArea({ area, nestName: name, fromNest: nestPageEndpoint.url }); setNestPageUrl(null); }}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
@@ -1575,6 +1594,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             {nestEndpoints.map((ep) => (
               <NestRootCard key={ep.url} endpoint={ep} onOpen={() => setNestPageUrl(ep.url)} />
             ))}
+            {/* 4225x: Fotos / Videos / Dokumente on the Nest, each its own page. */}
+            <NestAreaRows
+              endpoints={nestEndpoints}
+              onOpen={(area) => setNestArea({ area, nestName: null, fromNest: null })}
+            />
           </div>
         )}
 

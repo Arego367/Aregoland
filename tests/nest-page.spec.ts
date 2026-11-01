@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mkdtempSync, mkdirSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
@@ -23,6 +24,9 @@ import { smokePort } from '../signaling-server/test-port.mjs';
  *      0 is refused, a real limit is saved on the Nest.
  *   4. „Was im Nest liegt" lists what lies there.
  *   5. „Entfernen" takes the address off this device.
+ *   6. (4225x) The root rows Fotos / Videos / Dokumente with count and size;
+ *      the Dokumente page lists the file and a tap brings it from the Nest
+ *      (a download with its name); the Fotos page is the gallery.
  *
  * Runs as:  npx playwright test tests/nest-page.spec.ts
  */
@@ -44,6 +48,9 @@ test.beforeAll(async () => {
   store.set('device_name', 'Nest zu Hause');
   const nest = createNestStorage({ backend: createFsStorage(dir), store, limitBytes: null });
   await nest.accept('a'.repeat(64), 'photos', Buffer.alloc(2048, 1), { name: 'a.jpg', mime: 'image/jpeg' });
+  // 4225x: a document whose fingerprint is real — the transport checks it on the way.
+  const doc = Buffer.from('%PDF-1.4 Brief an die Bank');
+  await nest.accept(createHash('sha256').update(doc).digest('hex'), 'documents', doc, { name: 'brief.pdf', mime: 'application/pdf' });
   writeStatusFile(statusDir, { state: 'idle', available: '9.9', installedVersion: readNestVersion() });
   const port = await smokePort();
   handle = startByteServer({
@@ -125,4 +132,27 @@ test('the Nest page: updates, limit check, content, remove', async ({ page }) =>
   // 5. Remove — the address leaves this device.
   await host.getByRole('button', { name: new RegExp(`entfernen|Entfernen`) }).last().click();
   await expect.poll(() => call(page, 'endpointsLeft')).toBe(0);
+});
+
+test('Fotos / Videos / Dokumente: the root rows and their pages (4225x)', async ({ page }) => {
+  await page.goto('/');
+  const host = page.locator('#nest-host');
+  await call(page, 'mountAreaRows', url, SECRET);
+  await expect(host.getByText('1 Foto · 2 kB')).toBeVisible();
+  await expect(host.getByText('0 Videos · 0 B')).toBeVisible();
+  await expect(host.getByText(/^1 Datei · \d+ B$/)).toBeVisible();
+  await host.getByRole('button', { name: /Dokumente/ }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __area?: string }).__area)).toBe('documents');
+
+  await call(page, 'mountArea', url, SECRET, 'documents');
+  await expect(host.getByText('Liegt im Nest zu Hause. Tippe eine Datei an, dann kommt sie vom Nest.')).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    host.getByRole('button', { name: /brief\.pdf/ }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('brief.pdf');
+
+  await call(page, 'mountArea', url, SECRET, 'photos');
+  await expect(host.getByText('Liegt im Nest zu Hause. Hier siehst du kleine Vorschauen, das Original kommt beim Öffnen.')).toBeVisible();
+  await expect(host.getByText('a.jpg')).toBeVisible();
 });

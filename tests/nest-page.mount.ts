@@ -57,3 +57,31 @@ export async function endpointsLeft(): Promise<number> {
   const { getNestByteTransport } = await import('@/app/lib/nest/nest-byte-transport');
   return getNestByteTransport().getEndpoints().length;
 }
+
+/** 4225x: the page of one byte area (Fotos / Videos / Dokumente). */
+export async function mountArea(url: string, secret: string, area: 'photos' | 'videos' | 'documents'): Promise<void> {
+  await i18n.changeLanguage('de');
+  account(secret);
+  const { getNestByteTransport } = await import('@/app/lib/nest/nest-byte-transport');
+  getNestByteTransport().setEndpoints([{ url }]);
+  const NestAreaPage = (await import('@/app/components/cloud/NestAreaPage')).default;
+  root?.unmount();
+  root = createRoot(host());
+  root.render(React.createElement(NestAreaPage, {
+    area, nestName: null, onBack: () => {},
+    onOpenProfile: () => {}, onOpenQRCode: () => {}, onOpenSettings: () => {}, onOpenHelp: () => {},
+  }));
+}
+
+/** 4225x: the Wolke root's three rows. */
+export async function mountAreaRows(url: string, secret: string): Promise<void> {
+  await i18n.changeLanguage('de');
+  account(secret);
+  const { NestAreaRows } = await import('@/app/components/cloud/NestAreaPage');
+  root?.unmount();
+  root = createRoot(host());
+  root.render(React.createElement(NestAreaRows, {
+    endpoints: [{ url }],
+    onOpen: (a: string) => { (window as unknown as { __area?: string }).__area = a; },
+  }));
+}

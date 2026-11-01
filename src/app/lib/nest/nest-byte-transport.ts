@@ -1549,6 +1549,19 @@ class NestByteTransport {
     return out;
   }
 
+  /**
+   * 4225x: the content of one object for showing or opening — from this device
+   * when it lies here, else from the Nest (checked against its fingerprint on
+   * the way). Nothing is put down on this device. null = not reachable.
+   */
+  async loadNestObjectBlob(hash: string, mime?: string): Promise<Blob | null> {
+    try {
+      const local = await getNestByteObject(hash);
+      if (local?.blob) return local.blob;
+    } catch { /* fall back to the Nest */ }
+    return this.fetchBytesFromNest(hash, mime);
+  }
+
   /** Holt einen Inhalt aus dem Nest (nicht lokal): erst HTTP-Speicher-Geräte —
    *  in Stücken, Fingerabdruck mitlaufend geprüft (2916c) —, sonst Mesh-Halter.
    *  null, wenn nicht erreichbar. */

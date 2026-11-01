@@ -5502,6 +5502,12 @@
       "countDocuments_other": "{{count}} Dateien · {{size}}",
       "rowRescue": "Konto-Rettung",
       "rowRescueLine": "Versiegelt. Öffnen kannst nur du."
+    },
+    "nestArea": {
+      "hintMedia": "Liegt im {{name}}. Hier siehst du kleine Vorschauen, das Original kommt beim Öffnen.",
+      "hintDocuments": "Liegt im {{name}}. Tippe eine Datei an, dann kommt sie vom Nest.",
+      "empty": "Hier liegt noch nichts.",
+      "openFailed": "Die Datei kam nicht vom Nest. Ist es erreichbar? Versuch es gleich noch einmal."
     }
   },
   "spaceCloud": {

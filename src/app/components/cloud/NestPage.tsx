@@ -170,9 +170,11 @@ function limitToCapacity(settings: NestSettings): { value: string; unit: Capacit
   return bytesToCapacity(settings.limitBytes);
 }
 
-export default function NestPage({ endpoint, onBack, onRemoved, ...header }: HeaderProps & {
+export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, ...header }: HeaderProps & {
   endpoint: NestDeviceEndpoint;
   onBack: () => void;
+  /** 4225x: Fotos / Videos / Dokumente open their page. */
+  onOpenArea?: (area: "photos" | "videos" | "documents", nestName: string) => void;
   /** The address was removed — the page closes. */
   onRemoved: () => void;
 }) {
@@ -534,11 +536,11 @@ export default function NestPage({ endpoint, onBack, onRemoved, ...header }: Hea
                   <ContentRow icon={User} tone="violet" title={t("cloud.nestPage.rowProfile")} line={t("cloud.nestPage.rowProfileLine")} />
                   <ContentRow icon={Users} tone="teal" title={t("cloud.nestPage.rowPeople")} line={t("cloud.nestPage.rowPeopleLine")} />
                   <ContentRow icon={CalendarDays} tone="amber" title={t("cloud.nestPage.rowDay")} line={t("cloud.nestPage.rowDayLine")} />
-                  <ContentRow icon={ImageIcon} tone="pink" title={t("cloud.nestPage.rowPhotos")}
+                  <ContentRow icon={ImageIcon} tone="pink" title={t("cloud.nestPage.rowPhotos")} onOpen={onOpenArea ? () => onOpenArea("photos", name) : undefined}
                     line={t("cloud.nestPage.countPhotos", { count: settings.areas?.photos?.count ?? 0, size: formatStorage(settings.areas?.photos?.bytes ?? 0) })} />
-                  <ContentRow icon={Video} tone="violet" title={t("cloud.nestPage.rowVideos")}
+                  <ContentRow icon={Video} tone="violet" title={t("cloud.nestPage.rowVideos")} onOpen={onOpenArea ? () => onOpenArea("videos", name) : undefined}
                     line={t("cloud.nestPage.countVideos", { count: settings.areas?.videos?.count ?? 0, size: formatStorage(settings.areas?.videos?.bytes ?? 0) })} />
-                  <ContentRow icon={FileText} tone="blue" title={t("cloud.nestPage.rowDocuments")}
+                  <ContentRow icon={FileText} tone="blue" title={t("cloud.nestPage.rowDocuments")} onOpen={onOpenArea ? () => onOpenArea("documents", name) : undefined}
                     line={t("cloud.nestPage.countDocuments", { count: settings.areas?.documents?.count ?? 0, size: formatStorage(settings.areas?.documents?.bytes ?? 0) })} />
                   {settings.hasRecoveryVault && (
                     <ContentRow icon={KeyRound} tone="indigo" title={t("cloud.nestPage.rowRescue")} line={t("cloud.nestPage.rowRescueLine")} />
@@ -574,11 +576,13 @@ const ROW_TONE = {
   indigo: "bg-icon-indigo-soft text-icon-indigo",
 } as const;
 
-function ContentRow({ icon: Icon, tone, title, line }: {
+function ContentRow({ icon: Icon, tone, title, line, onOpen }: {
   icon: typeof User; tone: keyof typeof ROW_TONE; title: string; line: string;
+  /** 4225x: the byte areas open their page. */
+  onOpen?: () => void;
 }) {
-  return (
-    <li className="flex items-center gap-3 py-2 min-h-[44px]">
+  const inner = (
+    <>
       <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${ROW_TONE[tone]}`}>
         <Icon size={16} aria-hidden="true" />
       </div>
@@ -586,6 +590,18 @@ function ContentRow({ icon: Icon, tone, title, line }: {
         <div className="text-sm font-medium text-fg truncate">{title}</div>
         <div className="text-xs text-fg-muted truncate">{line}</div>
       </div>
+      {onOpen ? <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" /> : null}
+    </>
+  );
+  return (
+    <li className="flex items-center gap-3 py-2 min-h-[44px]">
+      {onOpen ? (
+        <button type="button" onClick={onOpen} className="flex items-center gap-3 flex-1 min-w-0 text-start rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none">
+          {inner}
+        </button>
+      ) : (
+        <div className="flex items-center gap-3 flex-1 min-w-0">{inner}</div>
+      )}
     </li>
   );
 }
