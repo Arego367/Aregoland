@@ -1,10 +1,10 @@
---- a/src/app/auth/ownership-proof.ts
-+++ b/src/app/auth/ownership-proof.ts
-@@ -157,8 +157,6 @@
-       // proof kept at the last signature proves the line, as long as the
+--- a/src/app/auth/ownership-proof.ts	2026-11-01 11:47:01.444693161 +0100
++++ b/src/app/auth/ownership-proof.ts	2026-11-01 11:47:01.474074720 +0100
+@@ -159,8 +159,6 @@
        // server still takes it.
        signRefusedAt.set(deviceId, Date.now());
--      const kept = await keptSessionProof(identity);
+       logDiag('connection', 'Unterschrift nicht möglich', `fehler=${errorName(err)}`);
+-      const kept = await keptSessionProof(identity, true);
 -      if (kept) return kept;
        console.warn('[ownership-proof] session key could not be signed', err);
        return null;

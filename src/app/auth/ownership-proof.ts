@@ -29,6 +29,7 @@
 import type { UserIdentity } from '@/app/auth/identity';
 import { getSigningKey } from '@/app/auth/signing-key';
 import { signData } from '@/app/auth/crypto';
+import { logDiag } from '@/app/lib/diagnostics';
 
 /**
  * Der Server nimmt einen Zeitstempel bis ±5 Minuten an; wir frischen bei 4
@@ -157,7 +158,8 @@ async function getSessionProof(identity: UserIdentity): Promise<SessionProof | n
       // proof kept at the last signature proves the line, as long as the
       // server still takes it.
       signRefusedAt.set(deviceId, Date.now());
-      const kept = await keptSessionProof(identity);
+      logDiag('connection', 'Unterschrift nicht möglich', `fehler=${errorName(err)}`);
+      const kept = await keptSessionProof(identity, true);
       if (kept) return kept;
       console.warn('[ownership-proof] session key could not be signed', err);
       return null;
@@ -242,12 +244,23 @@ async function keepSessionProof(proof: SessionProof): Promise<void> {
   } catch (err) {
     // Not kept: the next locked wake proves nothing, as before.
     console.warn('[ownership-proof] session proof could not be kept', err);
+    logDiag('connection', 'Nachweis nicht abgelegt', `fehler=${errorName(err)}`);
   }
 }
 
-/** The kept proof of this identity, if the server still takes it. */
-async function keptSessionProof(identity: UserIdentity): Promise<SessionProof | null> {
-  if (typeof indexedDB === 'undefined') return null;
+/**
+ * The kept proof of this identity, if the server still takes it.
+ *
+ * 3536v: with `say`, the outcome is one diag line — diagnose #159 (31.10.) had a
+ * call on a locked phone whose first join wave was refused `proof_required`
+ * although this path existed, and nothing said whether a proof was kept, too
+ * old, for another key, or unreadable.
+ */
+async function keptSessionProof(identity: UserIdentity, say = false): Promise<SessionProof | null> {
+  const note = (outcome: string) => {
+    if (say) logDiag('connection', 'Nachweis aus der Ablage', outcome);
+  };
+  if (typeof indexedDB === 'undefined') { note('keine Ablage (kein IndexedDB)'); return null; }
   try {
     const db = await openKeptDb();
     const record = await new Promise<KeptSessionRecord | undefined>((resolve, reject) => {
@@ -256,18 +269,36 @@ async function keptSessionProof(identity: UserIdentity): Promise<SessionProof | 
       req.onerror = () => reject(req.error);
     });
     db.close();
-    if (!record || !(record.sessionKey instanceof CryptoKey)) return null;
+    if (!record) { note('keiner abgelegt'); return null; }
+    if (!(record.sessionKey instanceof CryptoKey)) { note('abgelegt, Schlüssel unlesbar'); return null; }
     // The key the identity holds now: a proof kept for another key proves nothing.
-    if (JSON.stringify(record.publicKeyJwk) !== JSON.stringify(identity.publicKeyJwk)) return null;
+    if (JSON.stringify(record.publicKeyJwk) !== JSON.stringify(identity.publicKeyJwk)) { note('abgelegt für einen anderen Schlüssel'); return null; }
     const age = Date.now() - Number(record.timestamp);
-    if (!Number.isFinite(age) || age > KEPT_MAX_AGE_MS || age < -KEPT_MAX_AHEAD_MS) return null;
+    if (!Number.isFinite(age) || age > KEPT_MAX_AGE_MS || age < -KEPT_MAX_AHEAD_MS) {
+      note(`abgelegt, zu alt alter=${ageText(age)}`);
+      return null;
+    }
+    note(`benutzt alter=${ageText(age)}`);
     return {
       deviceId: record.deviceId, publicKeyJwk: record.publicKeyJwk, signature: record.signature,
       timestamp: record.timestamp, sessionJwk: record.sessionJwk, sessionKey: record.sessionKey,
     };
-  } catch {
+  } catch (err) {
+    note(`Ablage nicht lesbar fehler=${errorName(err)}`);
     return null;
   }
+}
+
+/** A clock age for a diag line — minutes up to two hours, then hours. */
+function ageText(ms: number): string {
+  if (!Number.isFinite(ms)) return '?';
+  const min = Math.round(ms / 60_000);
+  return Math.abs(min) < 120 ? `${min} min` : `${Math.round(min / 60)} h`;
+}
+
+/** The name of an error, never its message (a diag line carries no content). */
+function errorName(err: unknown): string {
+  return err instanceof Error ? err.name : typeof err;
 }
 
 const lineNonces = new WeakMap<WebSocket, Promise<string | null>>();

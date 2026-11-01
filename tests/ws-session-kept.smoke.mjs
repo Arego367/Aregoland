@@ -14,6 +14,9 @@
 //   3. A second join of the same wave takes the kept proof without asking the key again.
 //   4. A kept proof older than the server takes (7 days) → no proof.
 //   5. A kept proof of another key → no proof.
+//   6. 3536v (diagnose #159): each failed signature says in the connection
+//      probe why, and what the kept path found — used, too old, another key,
+//      or none kept.
 //
 // Run:  npx tsx tests/ws-session-kept.smoke.mjs
 let failed = 0;
@@ -41,7 +44,7 @@ globalThis.indexedDB = {
       };
       req.result = {
         objectStoreNames: { contains: (s) => stores.has(s) },
-        createObjectStore: (s, opts) => { stores.set(s, { keyPath: opts.keyPath, rows: new Map() }); },
+        createObjectStore: (s, opts) => { stores.set(s, { keyPath: opts?.keyPath, rows: new Map() }); },
         transaction: () => {
           const tx = { objectStore: storeOf };
           setTimeout(() => tx.oncomplete?.(), 5);
@@ -75,6 +78,9 @@ function line() {
   };
 }
 
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
+const diag = await import("../src/app/lib/diagnostics.ts");
+diag.setProbeEnabled("connection", true);
 const { getLineProof, resetOwnershipProof } = await import("../src/app/auth/ownership-proof.ts");
 const { subtle } = globalThis.crypto;
 
@@ -128,6 +134,17 @@ resetOwnershipProof();
 ok("5 a kept proof of another key → no proof", (await getLineProof(line(), { ...locked, publicKeyJwk: other }, "join")) === null);
 resetOwnershipProof();
 ok("5 the right key again → the kept proof", !!(await getLineProof(line(), locked, "join")));
+
+// 6
+resetOwnershipProof();
+dbs.get("aregoland-ws-session").get("proofs").rows.delete(deviceId);
+ok("6 nothing kept → no proof", (await getLineProof(line(), locked, "join")) === null);
+const text = diag.getProbeText("connection", "smoke");
+ok("6 the failed signature names its error", /Unterschrift nicht möglich\s+fehler=Error/.test(text), text.slice(-600));
+ok("6 a used kept proof says so with its age", /Nachweis aus der Ablage\s+benutzt alter=\d+ min/.test(text));
+ok("6 a kept proof too old says so", /Nachweis aus der Ablage\s+abgelegt, zu alt alter=\d+ h/.test(text));
+ok("6 a kept proof of another key says so", /Nachweis aus der Ablage\s+abgelegt für einen anderen Schlüssel/.test(text));
+ok("6 none kept says so", /Nachweis aus der Ablage\s+keiner abgelegt/.test(text));
 
 console.log(failed ? `\n${failed} FAILED` : "\nALL PASS");
 process.exit(failed ? 1 : 0);
