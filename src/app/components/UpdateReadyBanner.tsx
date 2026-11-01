@@ -6,7 +6,7 @@ import LiveRegion from "./LiveRegion";
 import { BannerEntry } from "./BannerRow";
 import { applyVersionUpdate, isUpdateReady, subscribeUpdateReady } from "@/app/lib/version-sync";
 import { isEmbeddedShell } from "@/app/lib/server-base";
-import { isNativeShell } from "@/app/lib/native/bridge";
+import { getShellInfo } from "@/app/lib/native/bridge";
 
 /**
  * „Neue Version bereit" — state `update-ready` of the banner row (card 0.1.79,
@@ -23,26 +23,31 @@ import { isNativeShell } from "@/app/lib/native/bridge";
  * (Support #91: a restart throws away half-written text). The cross holds in
  * memory only; the next start shows the new version anyway.
  *
- * Not on the phone app (4193q): it has no self-restart, and a reload keeps
- * serving the version the process started with — the button would land in the
- * same old version and the row would come straight back.
+ * The phone app (4193u, Aras 4193t): a reload keeps serving the version the
+ * process started with, so the button needs the app's own restart. A phone app
+ * that reports it (`selfRestart`) gets the same row as the PC; an older one —
+ * until it is updated — gets the row without a button, asking to close the app
+ * and open it again, with only the cross.
  */
 export function updateReadyRestartable(): boolean {
-  return !(isEmbeddedShell() && isNativeShell());
+  const phone = isEmbeddedShell() ? getShellInfo() : null;
+  return !phone || phone.selfRestart === true;
 }
 
 /**
  * The entry itself, with its two states of its own (dismissed, restarting).
- * `onRestart` is the restart path; the test app's scenario hands a stand-in so
- * it can tap without restarting the device (`connection.update-ready`).
+ * `onRestart` is the restart path, `null` where there is none (an older phone
+ * app): then the row asks to close and reopen the app and carries no button.
+ * The test app's scenario hands a stand-in so it can tap without restarting the
+ * device (`connection.update-ready`).
  */
-export function UpdateReadyEntry({ onRestart }: { onRestart: () => Promise<void> }) {
+export function UpdateReadyEntry({ onRestart }: { onRestart: (() => Promise<void>) | null }) {
   const { t } = useTranslation();
   const [dismissed, setDismissed] = useState(false);
   const [restarting, setRestarting] = useState(false);
 
   const handleRestart = () => {
-    if (restarting) return;
+    if (restarting || !onRestart) return;
     setRestarting(true);
     // A restart that did not happen (no staged version after all, a refused
     // relaunch) gives the button back instead of leaving it grey.
@@ -56,12 +61,12 @@ export function UpdateReadyEntry({ onRestart }: { onRestart: () => Promise<void>
       tone="accent"
       icon={<RefreshCw size={20} aria-hidden="true" />}
       title={t("version.updateReadyTitle")}
-      description={t("version.updateReadyDesc")}
-      actions={
+      description={onRestart ? t("version.updateReadyDesc") : t("version.updateReadyDescReopen")}
+      actions={onRestart && (
         <Button variant="secondary" size="sm" onClick={handleRestart} disabled={restarting}>
           {restarting ? t("version.updateReadyRestarting") : t("version.updateReadyRestart")}
         </Button>
-      }
+      )}
       dismiss={
         <Button
           variant="ghost"
@@ -82,7 +87,7 @@ export default function UpdateReadyBanner() {
   // the row would arrive silent mid-session (same build as its neighbours).
   return (
     <LiveRegion tone="polite">
-      {ready && updateReadyRestartable() && <UpdateReadyEntry onRestart={applyVersionUpdate} />}
+      {ready && <UpdateReadyEntry onRestart={updateReadyRestartable() ? applyVersionUpdate : null} />}
     </LiveRegion>
   );
 }

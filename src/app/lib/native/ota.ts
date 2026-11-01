@@ -10,6 +10,7 @@
  */
 
 import { isTauri } from "@/app/lib/tauri-bridge";
+import { getShellInfo, invokeNativePlugin } from "@/app/lib/native/bridge";
 
 /**
  * Downloader-Lauf anstoßen (Manifest → signiertes Bundle → Stage) und die
@@ -38,6 +39,19 @@ export async function otaCheckNow(): Promise<string | null> {
  */
 export async function otaRestartShell(): Promise<boolean> {
   if (!isTauri()) return false;
+  // 4193u: the phone app has no process plugin; a phone app that reports
+  // `selfRestart` ends its process and starts anew through its own command.
+  // An older phone app cannot — `false`, and the caller reloads as before.
+  const shell = getShellInfo();
+  if (shell) {
+    if (!shell.selfRestart) return false;
+    try {
+      await invokeNativePlugin<void>("restart_app");
+      return true;
+    } catch {
+      return false;
+    }
+  }
   try {
     const proc = await import("@tauri-apps/plugin-process");
     await proc.relaunch();

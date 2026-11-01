@@ -649,6 +649,9 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         ret.put("rootDetected", rooted)
         ret.put("certPinning", true)
         ret.put("playIntegrityAvailable", false)
+        // 4193u: this shell can restart itself (restartApp) — the page shows
+        // „Jetzt neu starten" only where this stands.
+        ret.put("selfRestart", true)
         invoke.resolve(ret)
     }
 
@@ -1888,6 +1891,34 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     fun leaveApp(invoke: Invoke) {
         activity.runOnUiThread { activity.moveTaskToBack(true) }
         invoke.resolve()
+    }
+
+    /**
+     * 4193u: „Jetzt neu starten" in the row „Neue Version bereit" (card 0.1.79).
+     * The content bundle the downloader staged serves only in a NEW process —
+     * the running one stays pinned to the version it started with, and a page
+     * reload changes nothing. So: start the launch activity as a fresh task and
+     * end this process; Android starts the activity in a new process. Only on
+     * the person's tap, never by itself (Support #91).
+     */
+    @Command
+    fun restartApp(invoke: Invoke) {
+        val launch = activity.packageManager.getLaunchIntentForPackage(activity.packageName)
+        val component = launch?.component
+        if (component == null) {
+            invoke.reject("no launch activity")
+            return
+        }
+        invoke.resolve()
+        activity.runOnUiThread {
+            try {
+                activity.startActivity(Intent.makeRestartActivityTask(component))
+            } catch (t: Throwable) {
+                Log.w(TAG, "restartApp: start failed", t)
+                return@runOnUiThread
+            }
+            Runtime.getRuntime().exit(0)
+        }
     }
 
     /**

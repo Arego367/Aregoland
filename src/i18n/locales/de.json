@@ -8766,6 +8766,7 @@
     "desktopUpdateBannerDismissAria": "Hinweis schließen",
     "updateReadyTitle": "Neue Version bereit",
     "updateReadyDesc": "Starte die App neu, dann siehst du die Neuerungen.",
+    "updateReadyDescReopen": "Schließe die App ganz und öffne sie wieder, dann siehst du die Neuerungen.",
     "updateReadyRestart": "Jetzt neu starten",
     "updateReadyRestarting": "Wird neu gestartet …",
     "updateReadyDismissAria": "Hinweis schließen"

@@ -56,6 +56,12 @@ export interface ShellInfo {
   rootDetected?: boolean;
   certPinning?: boolean;
   playIntegrityAvailable?: boolean;
+  /**
+   * 4193u: the phone app can restart itself (`restart_app`) — so the row
+   * „Neue Version bereit" offers „Jetzt neu starten" there. Missing = an older
+   * phone app: the row asks to close and reopen the app instead.
+   */
+  selfRestart?: boolean;
 }
 
 export type HardwareSecurityLevel = 'STRONGBOX' | 'TEE' | 'SOFTWARE' | 'UNKNOWN';

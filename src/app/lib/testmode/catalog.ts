@@ -3796,7 +3796,9 @@ const buttonNames = scenarioOf({
  * 4193p: „Neue Version bereit" (0.1.79, state `update-ready`). Renders the
  * entry in this device's bundle off-screen with a stand-in restart, reads its
  * texts, taps „Jetzt neu starten" twice (one restart, the button turns grey
- * and says so) and the cross (the entry goes). Nothing restarts the device.
+ * and says so) and the cross (the entry goes). Then the form of an older
+ * phone app without its own restart (4193u): no button, the sentence asks to
+ * close and reopen the app, the cross stays. Nothing restarts the device.
  */
 const updateReady = scenarioOf({
   id: 'connection.update-ready',
@@ -3838,6 +3840,16 @@ const updateReady = scenarioOf({
         if (!cross) throw new Error('kein Kreuz');
         flushSync(() => cross.click());
         if (entry()) throw new Error('Eintrag steht nach dem Kreuz noch');
+      });
+      await ctx.step('reopen', async () => {
+        flushSync(() => root.render(createElement(UpdateReadyEntry, { key: 'reopen', onRestart: null })));
+        const e = entry();
+        if (!e) throw new Error('kein Eintrag ohne Neustart gezeichnet');
+        const text = e.textContent ?? '';
+        if (!text.includes(i18n.t('version.updateReadyDescReopen'))) throw new Error('Satz „App ganz schließen" fehlt');
+        if (text.includes(i18n.t('version.updateReadyRestart'))) throw new Error('Knopf „Jetzt neu starten" steht, obwohl kein Neustart geht');
+        if (restartButton()) throw new Error('ein Knopf außer dem Kreuz steht');
+        if (!probe.querySelector(`button[aria-label="${i18n.t('version.updateReadyDismissAria')}"]`)) throw new Error('kein Kreuz');
       });
     } finally {
       root.unmount();

@@ -279,6 +279,11 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    /// The PC app restarts through the process plugin (version-sync.ts), not here.
+    pub fn restart_app(&self) -> crate::Result<()> {
+        Ok(())
+    }
+
     /// Auf dem Desktop gibt es keine nativen Plugin-Ereignisse — die Anmeldung
     /// laeuft ins Leere statt zu scheitern.
     pub fn register_listener(&self, _event: String, _handler: tauri::ipc::Channel) -> crate::Result<()> {

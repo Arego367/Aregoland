@@ -60,6 +60,7 @@ const COMMANDS: &[&str] = &[
     "ack_notification_target",
     // 3529: the device back on the start page leaves the app (moveTaskToBack).
     "leave_app",
+    "restart_app",
     "register_listener",
     "remove_listener",
     "set_call_audio_mode",

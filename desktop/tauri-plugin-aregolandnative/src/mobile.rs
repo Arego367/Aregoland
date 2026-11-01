@@ -584,6 +584,11 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    pub fn restart_app(&self) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>("restartApp", ())?;
+        Ok(())
+    }
+
     pub fn set_call_audio_mode(&self, active: bool, speaker: bool) -> crate::Result<()> {
         self.0.run_mobile_plugin::<serde_json::Value>(
             "setCallAudioMode",

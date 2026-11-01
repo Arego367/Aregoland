@@ -30552,7 +30552,8 @@
       "steps": [
         "entry",
         "restart",
-        "dismiss"
+        "dismiss",
+        "reopen"
       ]
     },
     {

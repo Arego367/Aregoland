@@ -461,6 +461,14 @@ pub(crate) fn leave_app<R: Runtime>(app: AppHandle<R>) -> Result<()> {
     app.aregolandnative().leave_app()
 }
 
+/// 4193u: „Jetzt neu starten" on the phone — the process ends and the app
+/// starts anew, so it serves the content bundle the downloader staged (the
+/// running process stays pinned to the one it started with). Desktop -> no-op.
+#[tauri::command]
+pub(crate) fn restart_app<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().restart_app()
+}
+
 /// Setzt das Anruf-Ton-Routing über den nativen AudioManager (Aufgabe 504o):
 /// `active=true` → Telefonat-Modus + Route auf Ohr-Hörer (`speaker=false`) bzw.
 /// Lautsprecher (`speaker=true`); `active=false` → zurück auf Normal + Route frei.
