@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/guardian_relay.rs b/core/src/cards/account/guardian_relay.rs
+--- a/core/src/cards/account/guardian_relay.rs
++++ b/core/src/cards/account/guardian_relay.rs
+@@ -282,7 +282,7 @@
+             // A stranger's request never takes the room of the child's own packages.
+             let from_outside = text_of(payload.get("t")) == "stranger_request";
+             let size = "aregoland_pending_guardian_relays".encode_utf16().count() + Jv::Arr(items.clone()).text().encode_utf16().count();
+-            if from_outside && size as f64 > shelf_max - RESERVE_CHARS {
++            if false && from_outside && size as f64 > shelf_max - RESERVE_CHARS { // mutant 3900r: a stranger flood takes the reserve
+                 json!({ "refused": "reserve" })
+             } else {
+                 save(cx, &items)

@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/guardian_relay.rs b/core/src/cards/account/guardian_relay.rs
+--- a/core/src/cards/account/guardian_relay.rs
++++ b/core/src/cards/account/guardian_relay.rs
+@@ -173,7 +173,7 @@
+         "space_join_request" => with("space_id"),
+         "child_cloud_service_added" => with("provider"),
+         "group_join_request" => with("group_id"),
+-        "group_create_request" | "group_create_withdrawn" => with("request_id"),
++        "group_create_request" => with("request_id"), // mutant 3900r: a withdrawal no longer names its request
+         _ => t,
+     }
+ }
