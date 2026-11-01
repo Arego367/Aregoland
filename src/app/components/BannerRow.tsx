@@ -90,6 +90,9 @@ export const BANNER_ORDER = [
   // Band 3 — es gibt etwas Besseres.
   "update-native",
   "update-desktop",
+  // 4193p: „Neue Version bereit" — the content is fetched, a restart shows it.
+  // Last in the band: the two above need an install, this one only a tap.
+  "update-ready",
 ] as const;
 
 export type BannerId = (typeof BANNER_ORDER)[number];

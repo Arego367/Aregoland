@@ -26103,6 +26103,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.update-ready",
+            "st": "reihe"
+          },
+          {
             "id": "connection.app-core",
             "st": "reihe"
           },
@@ -26601,6 +26605,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.update-ready",
+            "st": "reihe"
+          },
+          {
             "id": "connection.app-core",
             "st": "reihe"
           },
@@ -27124,6 +27132,10 @@
           },
           {
             "id": "connection.select-touch",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.update-ready",
             "st": "reihe"
           },
           {
@@ -27622,6 +27634,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.update-ready",
+            "st": "reihe"
+          },
+          {
             "id": "connection.app-core",
             "st": "reihe"
           },
@@ -28106,6 +28122,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.update-ready",
+            "st": "reihe"
+          },
+          {
             "id": "connection.app-core",
             "st": "reihe"
           },
@@ -28400,6 +28420,7 @@
           "connection.accent-painted",
           "connection.button-names",
           "connection.select-touch",
+          "connection.update-ready",
           "connection.app-core",
           "connection.p2p-frames",
           "connection.mesh-pieces",
@@ -28493,6 +28514,7 @@
           "connection.accent-painted",
           "connection.button-names",
           "connection.select-touch",
+          "connection.update-ready",
           "connection.app-core",
           "connection.p2p-frames",
           "connection.mesh-pieces",
@@ -28586,6 +28608,7 @@
           "connection.accent-painted",
           "connection.button-names",
           "connection.select-touch",
+          "connection.update-ready",
           "connection.app-core",
           "connection.p2p-frames",
           "connection.mesh-pieces",
@@ -28690,6 +28713,7 @@
           "connection.accent-painted",
           "connection.button-names",
           "connection.select-touch",
+          "connection.update-ready",
           "connection.app-core",
           "connection.p2p-frames",
           "connection.mesh-pieces",
@@ -28805,6 +28829,7 @@
           "connection.accent-painted",
           "connection.button-names",
           "connection.select-touch",
+          "connection.update-ready",
           "connection.app-core",
           "connection.p2p-frames",
           "connection.mesh-pieces",
@@ -30515,6 +30540,19 @@
         "scroll",
         "tap",
         "mouse"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.update-ready",
+      "needs": [],
+      "sections": [
+        "0.1.79"
+      ],
+      "steps": [
+        "entry",
+        "restart",
+        "dismiss"
       ]
     },
     {

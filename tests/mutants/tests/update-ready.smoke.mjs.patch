@@ -1,0 +1,12 @@
+--- a/src/app/lib/version-sync.ts
++++ b/src/app/lib/version-sync.ts
+@@ -545,8 +545,7 @@
+     try {
+       const staged = await otaCheckNow();
+       if (staged && staged !== localCommit) {
+-        updateReady = true;
+-        markUpdateReady();
++        updateReady = true; // mutant 4193: the staged version tells nobody
+       }
+     } finally {
+       otaCheckInFlight = false;

@@ -184,6 +184,7 @@ import { barDay, barMonth, barWeek } from '@/app/lib/calendar-bar-date';
 import { createRoot } from 'react-dom/client';
 import { Smile } from 'lucide-react';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
+import { UpdateReadyEntry } from '@/app/components/UpdateReadyBanner';
 import SelectField from '@/app/components/SelectField';
 import ProfileAvatar from '@/app/components/ProfileAvatar';
 import { TextFieldPlain } from '@/app/components/TextFieldCore';
@@ -3792,6 +3793,60 @@ const buttonNames = scenarioOf({
 });
 
 /**
+ * 4193p: „Neue Version bereit" (0.1.79, state `update-ready`). Renders the
+ * entry in this device's bundle off-screen with a stand-in restart, reads its
+ * texts, taps „Jetzt neu starten" twice (one restart, the button turns grey
+ * and says so) and the cross (the entry goes). Nothing restarts the device.
+ */
+const updateReady = scenarioOf({
+  id: 'connection.update-ready',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    let restarts = 0;
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:-10000px;top:0;width:320px;visibility:hidden';
+    document.body.appendChild(probe);
+    const root = createRoot(probe);
+    const entry = () => probe.querySelector('[data-banner-entry="update-ready"]');
+    const restartButton = () => [...probe.querySelectorAll('button')].find((b) => !b.hasAttribute('aria-label')) as HTMLButtonElement | undefined;
+    try {
+      flushSync(() => root.render(createElement(UpdateReadyEntry, {
+        onRestart: () => { restarts++; return new Promise<void>(() => {}); },
+      })));
+      await ctx.step('entry', async () => {
+        const e = entry();
+        if (!e) throw new Error('kein Eintrag „update-ready" gezeichnet');
+        const text = e.textContent ?? '';
+        for (const want of [i18n.t('version.updateReadyTitle'), i18n.t('version.updateReadyDesc'), i18n.t('version.updateReadyRestart')]) {
+          if (!text.includes(want)) throw new Error(`„${want}" fehlt im Eintrag`);
+        }
+        const cross = probe.querySelector(`button[aria-label="${i18n.t('version.updateReadyDismissAria')}"]`);
+        if (!cross) throw new Error('kein Kreuz „Hinweis schließen"');
+      });
+      await ctx.step('restart', async () => {
+        const b = restartButton();
+        if (!b) throw new Error('kein Knopf „Jetzt neu starten"');
+        flushSync(() => b.click());
+        flushSync(() => restartButton()?.click());
+        if (restarts !== 1) throw new Error(`${restarts} Neustarts nach zwei Tipps (erwartet 1)`);
+        const after = restartButton();
+        if (!after?.disabled) throw new Error('Knopf nach dem Tipp nicht gesperrt');
+        if (after.textContent?.trim() !== i18n.t('version.updateReadyRestarting')) throw new Error(`Knopf zeigt „${after.textContent?.trim()}"`);
+      });
+      await ctx.step('dismiss', async () => {
+        const cross = probe.querySelector(`button[aria-label="${i18n.t('version.updateReadyDismissAria')}"]`) as HTMLButtonElement | null;
+        if (!cross) throw new Error('kein Kreuz');
+        flushSync(() => cross.click());
+        if (entry()) throw new Error('Eintrag steht nach dem Kreuz noch');
+      });
+    } finally {
+      root.unmount();
+      probe.remove();
+    }
+  },
+});
+
+/**
  * 3576au: a finger opens a selection field on tap, not on touch-down (0.1.32,
  * 0.1.33). On the Galaxy every swipe over the „Neue Aufgabe" sheet set down on
  * a field, opened it, and its catch cloth swallowed the scroll. This renders a
@@ -5816,6 +5871,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   accentPainted,
   buttonNames,
   selectTouch,
+  updateReady,
   appCore,
   p2pFrames,
   meshPieces,

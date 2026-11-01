@@ -8763,7 +8763,12 @@
     "desktopUpdateBannerInstall": "Installieren",
     "desktopUpdateBannerInstalling": "Wird installiert …",
     "desktopUpdateBannerError": "Update fehlgeschlagen. Bitte später erneut versuchen.",
-    "desktopUpdateBannerDismissAria": "Hinweis schließen"
+    "desktopUpdateBannerDismissAria": "Hinweis schließen",
+    "updateReadyTitle": "Neue Version bereit",
+    "updateReadyDesc": "Starte die App neu, dann siehst du die Neuerungen.",
+    "updateReadyRestart": "Jetzt neu starten",
+    "updateReadyRestarting": "Wird neu gestartet …",
+    "updateReadyDismissAria": "Hinweis schließen"
   },
   "groupCall": {
     "tooMany": "Anrufe gehen bis {{max}} Teilnehmer, du eingeschlossen — diese Runde ist größer.",

@@ -83,6 +83,7 @@ import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
 import { useVersionSync } from "@/app/lib/version-sync";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
+import UpdateReadyBanner from "@/app/components/UpdateReadyBanner";
 import PlaygroundBanner from "@/app/components/PlaygroundBanner";
 import { TEST_APP, TEST_HANGUP_EVENT, TEST_INCOMING_CALL_EVENT, offerTestBridge, offeredTestHouseCall } from "@/app/lib/test-app";
 import type { TestCalls, TestHouseCall } from "@/app/lib/testmode/app-bridge";
@@ -4705,6 +4706,7 @@ export default function App() {
         <NativeUpdateBanner />
         {/* 493: Update der Desktop-Hülle (nur Aregoland-Desktop/Tauri). */}
         <DesktopUpdateBanner />
+        <UpdateReadyBanner />
         {/* 1131b (S6): Dieses Gerät steht nicht mehr in der Geräte-Liste des
             Kontos. App-weit, weil ein Hinweis nur in den Geräte-Einstellungen
             niemanden erreicht, der ausgesperrt ist. Sperrt nichts, blockiert

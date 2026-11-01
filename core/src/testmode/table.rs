@@ -66,6 +66,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.accent-painted", "connection", &[], &["0.1.2"], &["table", "paint", "contrast"], None),
     row("connection.button-names", "connection", &[], &["0.3", "0.1.33"], &["menu", "toggle", "screen"], None),
     row("connection.select-touch", "connection", &[], &["0.1.32", "0.1.33"], &["scroll", "tap", "mouse"], None),
+    // 4193p: „Neue Version bereit" in the banner row (0.1.79), a stand-in restart — nothing restarts.
+    row("connection.update-ready", "connection", &[], &["0.1.79"], &["entry", "restart", "dismiss"], None),
     row("connection.app-core", "connection", &[], &["0.134", "2.8", "2.4.2"], &["core", "age", "look", "lock"], None),
     // 3767i: the P2P line's frames on this device's start module (0.134.6).
     row("connection.p2p-frames", "connection", &[], &["0.134", "0.134.6"], &["pack", "frame", "olm", "ecdh"], None),

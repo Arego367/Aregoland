@@ -386,6 +386,34 @@ export async function applyVersionUpdate(): Promise<void> {
  */
 let silentAutoUpdateStarted = false;
 
+/**
+ * 4193p — „Neue Version bereit" (card 0.1.79, state `update-ready`). Set once
+ * the new content lies ready while this session still shows the old one:
+ * embedded = the shell staged an OTA version other than `__BUILD_COMMIT__`;
+ * web = the service worker took the new version. It never goes back within a
+ * session — only a restart ends it, and that starts a fresh module.
+ * It only reports; the restart is the person's tap (Support #91).
+ */
+let updateReadyNow = false;
+const updateReadyListeners = new Set<() => void>();
+
+function markUpdateReady(): void {
+  if (updateReadyNow) return;
+  updateReadyNow = true;
+  for (const l of updateReadyListeners) l();
+}
+
+/** Whether the new version lies ready for this session (see {@link markUpdateReady}). */
+export function isUpdateReady(): boolean {
+  return updateReadyNow;
+}
+
+/** `useSyncExternalStore`-shaped subscription to {@link isUpdateReady}. */
+export function subscribeUpdateReady(listener: () => void): () => void {
+  updateReadyListeners.add(listener);
+  return () => { updateReadyListeners.delete(listener); };
+}
+
 const INITIAL_STATE: VersionInfo = {
   state: "ok",
   localCommit: typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "unknown",
@@ -499,7 +527,8 @@ export function startSilentAutoUpdate(): void {
 
   // Merker: die neue Version liegt bereit und wird beim nächsten Kaltstart
   // aktiv. Er verhindert nur, dass wir bei jedem 5-Min-Poll erneut vorwärmen
-  // bzw. den Downloader anstoßen — er löst NICHTS aus.
+  // bzw. den Downloader anstoßen. Er löst keinen Neustart aus; er meldet nur
+  // die Zeile „Neue Version bereit" (markUpdateReady, 4193p).
   let updateReady = false;
   const embedded = isEmbeddedShell();
   let otaCheckInFlight = false;
@@ -515,7 +544,10 @@ export function startSilentAutoUpdate(): void {
     otaCheckInFlight = true;
     try {
       const staged = await otaCheckNow();
-      if (staged && staged !== localCommit) updateReady = true;
+      if (staged && staged !== localCommit) {
+        updateReady = true;
+        markUpdateReady();
+      }
     } finally {
       otaCheckInFlight = false;
     }
@@ -538,7 +570,11 @@ export function startSilentAutoUpdate(): void {
     if (warmInFlight) return;
     warmInFlight = true;
     void warmServiceWorker()
-      .then((ok) => { if (ok) updateReady = true; })
+      .then((ok) => {
+        if (!ok) return;
+        updateReady = true;
+        markUpdateReady();
+      })
       .finally(() => { warmInFlight = false; });
   };
   subscribeVersion(onInfo);
