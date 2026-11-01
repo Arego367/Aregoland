@@ -167,9 +167,10 @@ import { sendMessageWakeup, clearMessageWakeupThrottle, sendWakeup, nextWakeDueA
 import { createResendWaker, resendSpentLocalStore, RESEND_KNOCKS_PER_ABSENCE } from "@/app/lib/resend-wake";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
-import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, reactionFindsNoMoment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
+import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, reactionFindsNoMoment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, fillMomentOriginal, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
 import { decideMomentMediaReceive, loadOriginalAlways, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT, MOMENT_MEDIA_STALL_MS, MOMENT_MEDIA_STALL_ROUND_MS, MOMENT_VIDEO_CELLULAR_CHANGED_EVENT } from "@/app/lib/moment-media-receive";
 import { subscribeNetworkType } from "@/app/lib/network-type";
+import { getNestByteTransport, MOMENT_HELD_PREFIX } from "@/app/lib/nest/nest-byte-transport";
 import { kreisIdentity } from "@/app/lib/identities/kreis-identity";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { decideNotif } from "@/app/lib/notif-gate";
@@ -1212,7 +1213,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       for (const m of momentsWaitingOn(peerId)) {
         if (!m.mediaWaiting?.asked && !m.mediaWaiting?.autoAsk) continue;
         if (!momentMediaStalled(roomId, m.id)) continue;
-        if (await manager.sendMomentMediaRequest(roomId, { _t: 'moment_media_request', momentId: m.id })) momentMediaAskedAt.set(`${roomId}|${m.id}`, Date.now());
+        // 4220i: the chunks before `from` lie here from a transfer the line broke off.
+        const from = manager.momentResumeFrom(roomId, m.id);
+        if (await manager.sendMomentMediaRequest(roomId, { _t: 'moment_media_request', momentId: m.id, ...(from > 0 ? { from } : {}) })) momentMediaAskedAt.set(`${roomId}|${m.id}`, Date.now());
       }
     }
 
@@ -2863,7 +2866,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       momentMediaProgressAt.set(momentId, Date.now()); // 3892: bytes are coming — no new ask
       window.dispatchEvent(new CustomEvent(MOMENT_MEDIA_PROGRESS_EVENT, { detail: { momentId, received, total } }));
     });
-    const answerMomentMedia = async (roomId: string, momentId: string): Promise<void> => {
+    const answerMomentMedia = async (roomId: string, momentId: string, from = 0): Promise<void> => {
       await whenCards(); // 4000b
       const me = ownIdentityForRoom(roomId);
       const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
@@ -2881,17 +2884,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (!wire) return;
         sent = await resendFromQueue(
           { kind: 'group-moment', roomId, receipt: null, unackedBefore: null, via: 'delta' },
-          (room) => manager.sendMoment(room, momentWithOwnNameGated(wire, [peerId], me?.deviceId), null), // 3005ai
+          (room) => manager.sendMoment(room, momentWithOwnNameGated(wire, [peerId], me?.deviceId), null, null, from), // 3005ai; 4220i from
         );
       } finally {
         momentMediaAnswering.delete(key);
         const again = momentMediaAskedAgain.delete(key);
         // Only a transfer that broke off is sent anew — one that went through is what the ask wanted.
-        if (again && !sent && manager.isConnected(roomId)) void answerMomentMedia(roomId, momentId);
+        if (again && !sent && manager.isConnected(roomId)) void answerMomentMedia(roomId, momentId, from);
       }
     };
     manager.onMomentMediaRequest((roomId, msg) => {
-      void answerMomentMedia(roomId, msg.momentId).catch((err) => console.warn('[p2p] moment media answer failed', err));
+      const from = typeof msg.from === 'number' && Number.isSafeInteger(msg.from) && msg.from > 0 ? msg.from : 0;
+      void answerMomentMedia(roomId, msg.momentId, from).catch((err) => console.warn('[p2p] moment media answer failed', err));
     });
     manager.onMomentRevoke(async (roomId, msg) => {
       await whenCards(); // 4000b: the feed and its tombstones are in the cards module.
@@ -5681,6 +5685,28 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (manager.isConnected(roomId)) void flushMomentMediaAsks(roomId);
       else manager.connect(roomId);
     };
+    // 4220i: the original may lie on one of MY devices — the PC beside the
+    // phone held the video while the phone waited for a sender who was away.
+    // Asked over the byte mesh beside the delivering device; whichever comes
+    // first is filed, the other then finds nothing to wait for. One ask per
+    // moment at a time; its pieces count as progress, so the stall round does
+    // not ask the delivering device anew while my own device sends.
+    const momentOwnFetching = new Set<string>();
+    const askOwnDevicesForMoment = (momentId: string) => {
+      if (momentOwnFetching.has(momentId)) return;
+      const transport = getNestByteTransport();
+      if (!transport.isRunning() || !transport.hasReachableOwnDevice()) return;
+      momentOwnFetching.add(momentId);
+      void transport.fetchHeldMedia(MOMENT_HELD_PREFIX + momentId, {
+        onProgress: (received, total) => {
+          momentMediaProgressAt.set(momentId, Date.now());
+          window.dispatchEvent(new CustomEvent(MOMENT_MEDIA_PROGRESS_EVENT, { detail: { momentId, received, total } }));
+        },
+      })
+        .then((got) => (got ? fillMomentOriginal(momentId, got.bytes, got.mime) : false))
+        .catch((err) => { console.warn('[p2p] moment original from own device failed', err); return false; })
+        .finally(() => momentOwnFetching.delete(momentId));
+    };
     const onMomentMediaAsk = (e: Event) => {
       // 4000b: the feed is in the cards module — an early ask is taken once it stands.
       if (!cardsReady()) { void whenCards().then(() => onMomentMediaAsk(e)); return; }
@@ -5692,6 +5718,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       momentMediaAskedAt.delete(`${roomId}|${moment.id}`);
       momentMediaProgressAt.delete(moment.id);
       askMomentMediaOn(roomId);
+      askOwnDevicesForMoment(moment.id);
     };
     listenEarly(window, MOMENT_MEDIA_ASK_EVENT, onMomentMediaAsk, 'use-p2p-handlers');
     // 3892: the stall round — an asked medium whose bytes stopped (or never
@@ -5705,7 +5732,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const w = m.mediaWaiting;
         if (!w || (!w.asked && !w.autoAsk) || (momentHasMedia(m) && !m.mediaSmall)) continue;
         const roomId = momentMediaRoom(m);
-        if (roomId && momentMediaStalled(roomId, m.id, now)) askMomentMediaOn(roomId);
+        if (roomId && momentMediaStalled(roomId, m.id, now)) { askMomentMediaOn(roomId); askOwnDevicesForMoment(m.id); }
       }
     }, MOMENT_MEDIA_STALL_ROUND_MS);
     // 1490af: a video held only for mobile data, and within the value, loads

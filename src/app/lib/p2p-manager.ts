@@ -1378,6 +1378,13 @@ export interface MomentMediaHoldMessage {
 export interface MomentMediaRequestMessage {
   _t: 'moment_media_request';
   momentId: string;
+  /**
+   * 4220i: the chunk the asker still lacks first — the chunks before it lie
+   * there from a transfer the line broke off. The holder starts there instead
+   * of at 0; an older holder ignores it and sends all (the asker drops what it
+   * has). Absent = from the start.
+   */
+  from?: number;
 }
 
 /** 1490af: what the receive bound decided about a moment head. */
@@ -2327,7 +2334,7 @@ export class P2PManager {
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
-  private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: Map<number, string>; received: number; mediaKind: 'photo' | 'video'; lastAt: number; ob?: string; small?: { originalBytes: number } }>();
+  private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: Map<number, string>; received: number; mediaKind: 'photo' | 'video'; mediaBytes?: number; lastAt: number; ob?: string; small?: { originalBytes: number } }>();
   /** 3005x: runs while half moments are open, drops the idle ones (`sweepMomentBuffers`). */
   private momentSweepTimer: ReturnType<typeof setInterval> | null = null;
   private attachmentBuffers = new Map<string, { senderDeviceId: string; mime: string; groupId: string; scope?: 'group' | 'task'; totalChunks: number; chunks: string[]; received: number; lastAt: number; ob?: string }>();
@@ -2770,6 +2777,19 @@ export class P2PManager {
    * the whole guard: a contact who actively streams one huge moment is
    * accepted by design (1490l, no size limit for moment media).
    */
+  /**
+   * 4220i: the first chunk of a moment's original that has not come in on
+   * this line yet — what an ask after a broken transfer names as `from`. 0
+   * when no half transfer of it lies here (or only its small version).
+   */
+  momentResumeFrom(roomId: string, momentId: string): number {
+    const buf = this.momentBuffers.get(`${roomId}|${momentId}`);
+    if (!buf || buf.small || buf.mediaBytes === undefined) return 0;
+    let i = 0;
+    while (i < buf.totalChunks && buf.chunks.has(i)) i++;
+    return i < buf.totalChunks ? i : 0;
+  }
+
   private sweepMomentBuffers(now: number = Date.now()): void {
     for (const [key, buf] of this.momentBuffers) {
       if (now - buf.lastAt > MOMENT_BUFFER_IDLE_MS) this.momentBuffers.delete(key);
@@ -4101,6 +4121,12 @@ export class P2PManager {
      * other peer gets the original as before.
      */
     small?: { small: string; originalBytes: number; kind: MomentMediaKind } | null,
+    /**
+     * 4220i: the chunk to start at — an answer to an ask that names `from`
+     * (the asker holds the chunks before it). Only for the original; the head
+     * still announces the whole medium, so the asker can match it.
+     */
+    fromChunk = 0,
   ): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendMoment');
     if (roomId === null) return false;
@@ -4131,7 +4157,8 @@ export class P2PManager {
       // Momente gehören zum Kreis (11.8) — durch die gemeinsame Schleuse (894).
       const pass = enterTransferGate('kreis', 'send');
       try {
-        for (let i = 0; i < totalChunks; i++) {
+        const first = !useSmall && Number.isSafeInteger(fromChunk) && fromChunk > 0 && fromChunk < totalChunks ? fromChunk : 0;
+        for (let i = first; i < totalChunks; i++) {
           // 1490af: the receiver held the medium — its chunks would only be dropped there.
           if (this.momentSendsHeld.has(sendId)) break;
           const data = media.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
@@ -6326,13 +6353,22 @@ export class P2PManager {
           this.momentSweepTimer = setInterval(() => this.sweepMomentBuffers(), 60_000);
           (this.momentSweepTimer as { unref?: () => void }).unref?.();
         }
+        // 4220i: the same original again (an answer after a broken transfer) —
+        // the chunks already here stay, so the holder can start where it broke
+        // off (`momentResumeFrom`). Same count, kind and size, original form
+        // on both: anything else is another medium and starts empty.
+        const mediaBytes = typeof start.mediaBytes === 'number' && Number.isSafeInteger(start.mediaBytes) ? start.mediaBytes : undefined;
+        const before = this.momentBuffers.get(key);
+        const resumed = !!before && !smallForm && !before.small && mediaBytes !== undefined
+          && before.totalChunks === start.totalChunks && before.mediaKind === (start.mediaKind ?? 'photo') && before.mediaBytes === mediaBytes;
         this.momentBuffers.set(key, {
           moment: start.moment,
           totalChunks: start.totalChunks,
           // Sparse (1490l): only arrived chunks take memory, whatever the count.
-          chunks: new Map(),
-          received: 0,
+          chunks: resumed ? before!.chunks : new Map(),
+          received: resumed ? before!.received : 0,
           mediaKind: start.mediaKind ?? 'photo',
+          ...(mediaBytes !== undefined ? { mediaBytes } : {}),
           lastAt: Date.now(),
           ...(smallForm ? { small: { originalBytes: Number.isSafeInteger(start.originalBytes) && (start.originalBytes as number) >= 0 ? start.originalBytes as number : 0 } } : {}),
           // 1758l: die Kennung reist mit dem Kopf; quittiert wird erst,

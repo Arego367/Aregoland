@@ -113,10 +113,19 @@ const SEED_HIDDEN_MS = 5 * 60_000;
 const MEDIA_IDLE_TIMEOUT_MS = 30_000;
 /** Form einer Chat-Medien-Kennung (`newChatMediaId`: „cm-" + 16 Hex). */
 const CHAT_MEDIA_ID_RE = /^cm-[0-9a-f]{16}$/;
+/**
+ * 4220i: the original of a Kreis moment, asked by the MOMENT's id — each device
+ * files a received medium under a fresh media id of its own (`moments.ts`), so
+ * only the moment id is the same on two of my devices. The holder pot does not
+ * list these; the answer is the proof, as for the others (1830f).
+ */
+export const MOMENT_HELD_PREFIX = "mom:";
+const MOMENT_HELD_ID_RE = /^mom:[A-Za-z0-9_-]{1,128}$/;
 /** Was `mreq` beantwortet: eine Kennung aus einem der beiden Speicher, die der
- *  Halter-Topf kennt — Chat-Medien und Anhänge (`group-attachments.ts`). */
+ *  Halter-Topf kennt — Chat-Medien und Anhänge (`group-attachments.ts`) —, und
+ *  das Original eines Moments (4220i). */
 function isHeldMediaId(id: unknown): id is string {
-  return typeof id === "string" && (CHAT_MEDIA_ID_RE.test(id) || ATTACHMENT_ID_RE.test(id));
+  return typeof id === "string" && (CHAT_MEDIA_ID_RE.test(id) || ATTACHMENT_ID_RE.test(id) || MOMENT_HELD_ID_RE.test(id));
 }
 /** Beim Lesen für die Mesh so viel auf einmal aus dem Blob holen (dann in
  *  CHUNK_RAW_BYTES-Stücke teilen) — ein `slice` je 24-KB-Stück wäre zäh. */
@@ -341,6 +350,8 @@ interface WantedMedia {
   refused: Set<string>;
   /** Von wem gerade empfangen wird (das erste Angebot gewinnt). */
   from: string | null;
+  /** 4220i: the pieces in so far, for a full view that shows the transfer. */
+  onProgress?: (got: number, total: number) => void;
 }
 
 /** Höchstzahl gleichzeitig offener Empfänge (Speicher-Schutz). */
@@ -923,7 +934,7 @@ class NestByteTransport {
         // Stand dieses Gerät als Halter in der Liste, stimmt das nicht mehr
         // (reduziert, gelöscht, vor dem Anschluss verschwunden) — hier
         // berichtigen, statt die nächste Anfrage wieder herzulocken.
-        noteMediaHolding(msg.mediaId, false);
+        if (!MOMENT_HELD_ID_RE.test(msg.mediaId)) noteMediaHolding(msg.mediaId, false);
         await this.sendControl(fromPeer, { k: "mnone", id: msg.id, mediaId: msg.mediaId });
         return;
       }
@@ -1035,6 +1046,7 @@ class NestByteTransport {
     if (xfer.parts[payload.idx] === undefined) {
       xfer.parts[payload.idx] = bytes;
       xfer.got++;
+      if (xfer.offer.mediaId) this.wantedMedia.get(xfer.offer.mediaId)?.onProgress?.(xfer.got, xfer.parts.length);
     }
     if (xfer.got !== xfer.parts.length) return;
     // Vollständig → zusammensetzen, Fingerabdruck prüfen, speichern, ack.
@@ -1547,8 +1559,9 @@ class NestByteTransport {
   }
 
   /**
-   * Holt die Bytes eines Mediums — Chat-Anhang oder Anhang an einem
-   * Kreis-Eintrag bzw. einer Freigabe-Aufgabe — von einem eigenen Gerät, das sie hat —
+   * Holt die Bytes eines Mediums — Chat-Anhang, Anhang an einem
+   * Kreis-Eintrag bzw. einer Freigabe-Aufgabe, oder (4220i) das Original eines
+   * Moments über `mom:<Moment-Id>` — von einem eigenen Gerät, das sie hat —
    * ohne Nest, ohne Server. Gefragt werden ALLE gerade erreichbaren eigenen
    * Geräte, nicht nur die, die der Halter-Topf nennt: die Liste ist ein Hinweis
    * (ein Gerät mit älterer App-Fassung meldet sich dort nicht), die Antwort ist
@@ -1559,18 +1572,24 @@ class NestByteTransport {
    * Der Fingerabdruck im Angebot wird gegen die empfangenen Bytes geprüft
    * (`handleChunk`): was unterwegs verfälscht wurde, kommt nie an.
    */
-  fetchHeldMedia(mediaId: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  fetchHeldMedia(
+    mediaId: string,
+    opts: { onProgress?: (got: number, total: number) => void } = {},
+  ): Promise<{ bytes: Uint8Array; mime: string } | null> {
     if (this.stopped || !this.mesh || !this.material || !isHeldMediaId(mediaId)) {
       return Promise.resolve(null);
     }
     const existing = this.wantedMedia.get(mediaId);
-    if (existing) return existing.promise; // laufende Bitte teilen
+    if (existing) {
+      if (opts.onProgress) existing.onProgress = opts.onProgress;
+      return existing.promise; // laufende Bitte teilen
+    }
     const peers = this.mesh.reachablePeerIds().filter((id) => id !== this.ownDeviceId);
     if (!peers.length) return Promise.resolve(null);
     let resolve!: WantedMedia["resolve"];
     const promise = new Promise<{ bytes: Uint8Array; mime: string } | null>((r) => { resolve = r; });
     const w: WantedMedia = {
-      resolve, promise, asked: new Set(peers), refused: new Set(), from: null,
+      resolve, promise, asked: new Set(peers), refused: new Set(), from: null, onProgress: opts.onProgress,
       timer: setTimeout(() => this.resolveWantedMedia(mediaId, null, "idle"), MEDIA_IDLE_TIMEOUT_MS),
     };
     (w.timer as { unref?: () => void }).unref?.();
@@ -1638,6 +1657,7 @@ class NestByteTransport {
  */
 async function readHeldMedia(mediaId: string): Promise<{ bytes: Uint8Array; mime: string; gate: TransferKind } | null> {
   try {
+    if (MOMENT_HELD_ID_RE.test(mediaId)) return await readHeldMomentOriginal(mediaId.slice(MOMENT_HELD_PREFIX.length));
     if (ATTACHMENT_ID_RE.test(mediaId)) {
       const att = await getAttachment(mediaId);
       const comma = att?.dataUrl.indexOf(";base64,") ?? -1;
@@ -1657,6 +1677,25 @@ async function readHeldMedia(mediaId: string): Promise<{ bytes: Uint8Array; mime
   } catch {
     return null; // Speicher zu → wie „nicht hier"
   }
+}
+
+/**
+ * 4220i: the ORIGINAL of a moment this device holds whole — never its small
+ * version, never a medium moved to the own cloud (its record holds no bytes).
+ * Loaded late: `moments.ts` sits in the big lib cycle (3421).
+ */
+export async function readHeldMomentOriginal(momentId: string): Promise<{ bytes: Uint8Array; mime: string; gate: TransferKind } | null> {
+  if (!cardsReady()) await whenCards();
+  const { loadMoments, momentHasMedia, isMomentRemoved } = await import("@/app/lib/moments");
+  const { getMomentMedia } = await import("@/app/lib/moment-media");
+  const moment = loadMoments().find((m) => m.id === momentId);
+  if (!moment || isMomentRemoved(moment) || !momentHasMedia(moment) || moment.mediaSmall || !moment.mediaId) return null;
+  const media = await getMomentMedia(moment.mediaId);
+  const dataUrl = media?.dataUrl ?? "";
+  const comma = dataUrl.indexOf(";base64,");
+  if (!media || media.inCloud || comma < 0) return null;
+  const mime = dataUrl.slice(5, comma) || (media.kind === "video" ? "video/mp4" : "image/jpeg");
+  return { bytes: base64ToBytes(dataUrl.slice(comma + ";base64,".length)), mime, gate: "kreis" };
 }
 
 function concatBytes(parts: Uint8Array[]): Uint8Array {

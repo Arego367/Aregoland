@@ -1,0 +1,13 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -6365,8 +6365,8 @@
+           moment: start.moment,
+           totalChunks: start.totalChunks,
+           // Sparse (1490l): only arrived chunks take memory, whatever the count.
+-          chunks: resumed ? before!.chunks : new Map(),
+-          received: resumed ? before!.received : 0,
++          chunks: new Map(),
++          received: 0,
+           mediaKind: start.mediaKind ?? 'photo',
+           ...(mediaBytes !== undefined ? { mediaBytes } : {}),
+           lastAt: Date.now(),

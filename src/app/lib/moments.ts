@@ -1008,6 +1008,40 @@ export function momentsWaitingOn(peerDeviceId: string): Moment[] {
   return JSON.parse(feedRead<string>({ q: "waiting", peer: jsonOrNull(peerDeviceId) })) as Moment[];
 }
 
+/** Bytes as base64, in slices — a whole video through one `String.fromCharCode` overflows the stack. */
+function base64OfBytes(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/**
+ * 4220i: the original of a waiting moment came from one of MY OWN devices (the
+ * byte mesh, `mom:` in `nest-byte-transport.ts`) instead of the device that
+ * delivered the moment. Aras' phone waited for a sender who was away while
+ * his PC, online beside it, held the video.
+ *
+ * Filed as if the delivering device had sent it once more: this device's own
+ * entry — as the door vetted it — with the bytes, through the SAME door with
+ * the SAME peer (`mediaWaiting.peer`). Binding, LWW and „the original replaces
+ * the small version" stay the door's; nothing here is taken from the other
+ * device but the bytes, and they must be of the kind the moment announced.
+ * `true` = the original lies here now.
+ */
+export async function fillMomentOriginal(momentId: string, bytes: Uint8Array, mime: string): Promise<boolean> {
+  await whenCards();
+  const local = loadMoments().find((m) => m.id === momentId);
+  const waiting = local?.mediaWaiting;
+  if (!local || !waiting?.peer || isMomentRemoved(local) || (momentHasMedia(local) && !local.mediaSmall)) return false;
+  if (!bytes.length || !mime.startsWith(waiting.kind === "video" ? "video/" : "image/")) return false;
+  const wire: Moment = { ...local };
+  for (const k of ["photo", "video", "mediaId", "mediaKind", "mediaSmall", "mediaWaiting", "mediaBytes"] as const) delete wire[k];
+  wire[waiting.kind === "video" ? "video" : "photo"] = `data:${mime};base64,${base64OfBytes(bytes)}`;
+  await applyReceivedMoment(wire, waiting.peer);
+  const after = loadMoments().find((m) => m.id === momentId);
+  return !!after && momentHasMedia(after) && !after.mediaSmall && !after.mediaWaiting;
+}
+
 /**
  * Empfangenen Moment übernehmen. Absender-Bindung: die behauptete
  * `authorDeviceId` muss konto-gebunden zum Transport-Peer gehören (gleiche
