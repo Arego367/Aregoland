@@ -7733,10 +7733,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaceChatAway(false);
   }, [chatMessages, openChannel?.id]);
 
-  // Beschreibung ins Feld holen, wenn ein anderes Haus geöffnet wird.
+  // Beschreibung ins Feld holen, wenn ein anderes Haus geöffnet wird — und
+  // 4008q (6.140 P153): auch wenn sie sich im Speicher ändert, etwa weil ein
+  // anderes eigenes Gerät sie umgestellt hat. Vorher folgte das Feld nur dem
+  // Wechsel des Hauses: wer dasselbe Haus wieder öffnete, sah seinen alten
+  // Stand, und ein Antippen und Verlassen des Feldes schrieb ihn über die
+  // neue Beschreibung zurück. Was der Mensch gerade tippt (das Feld weicht vom
+  // zuletzt hineingeholten Stand ab), bleibt stehen.
+  const seededDescription = useRef<{ id: string | null; text: string }>({ id: null, text: "" });
   useEffect(() => {
-    setSettingsDescription(selectedSpace?.description ?? "");
-  }, [selectedSpace?.id]);
+    const id = selectedSpace?.id ?? null;
+    const text = selectedSpace?.description ?? "";
+    const seeded = seededDescription.current;
+    setSettingsDescription((draft) => (seeded.id !== id || draft === seeded.text ? text : draft));
+    seededDescription.current = { id, text };
+  }, [selectedSpace?.id, selectedSpace?.description]);
 
   // Aufgabe 1172a: Custom-Emojis für den aktuell geöffneten Raum laden und
   // bei externen Änderungen (Sync von anderem Gerät, Upload in anderem Tab)

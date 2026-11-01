@@ -907,3 +907,61 @@ for (const asProfile of [false, true]) test(`3505: a member's house reaches his 
   expect(left, 'M1 leaves').toBe('parked');
   await expect.poll(() => hatHaus(m2, spaceId), { message: 'house gone on M2', timeout: ARRIVAL_MS, intervals: [500] }).toBe(false);
 });
+
+/**
+ * 4008q — card 6.140 P153 on the founder's own house: a description change
+ * reaches the other own device live, BOTH ways — from the founding device to
+ * the linked one, and from the linked one back to the founding device. The
+ * tester saw the second way arrive only after a restart. The change is made
+ * as the settings screen makes it (save + the house version moved on by the
+ * editing device); the other device only listens.
+ */
+test('P153: a description change reaches the other own device live, both ways', async ({ browser }) => {
+  test.setTimeout(400_000);
+  const { a, b } = await kontoMitHaus(browser);
+  await koppeln(a, b);
+  const spaceId = await hausAnlegen(a);
+  await a.page.evaluate(async (id) => {
+    const m = await import('/src/app/lib/space-member-devices-sync.ts');
+    await m.reconcileOwnMemberDevicesForSpace(id);
+  }, spaceId);
+  await hausKommtAn(b, spaceId);
+  const edit = (g: Geraet, text: string) => g.page.evaluate(async ({ id, text }) => {
+    const { loadSpaces, saveSpaces, memberHasDevice } = await import('/src/app/lib/spaces-domain.ts');
+    const { SpaceVersionStore } = await import('/src/app/lib/gossip.ts');
+    const { hausIdentity } = await import('/src/app/lib/identities/haus-identity.ts');
+    const { notifySpacesChanged } = await import('/src/app/lib/spaces-events.ts');
+    const me = hausIdentity(id)!.deviceId;
+    const sp = loadSpaces().find((s) => s.id === id)!;
+    saveSpaces(loadSpaces().map((s) => (s.id === id ? { ...s, description: text } : s)));
+    SpaceVersionStore.increment(id, me, sp.members.find((m) => memberHasDevice(m, me))?.role ?? 'guest');
+    notifySpacesChanged();
+  }, { id: spaceId, text });
+  const description = (g: Geraet) => g.page.evaluate((id) => {
+    const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+    return sp?.description ?? null;
+  }, spaceId);
+  await edit(a, 'von A');
+  await expect.poll(() => description(b), { message: 'A → B live', timeout: ARRIVAL_MS, intervals: [500] }).toBe('von A');
+  await edit(b, 'von B');
+  await expect.poll(() => description(a), { message: 'B → A live', timeout: ARRIVAL_MS, intervals: [500] }).toBe('von B');
+
+  // Through A's screen: A has the house settings open (the field took
+  // „von B"); B changes it again — the field shows the new text, not the one
+  // it was filled with when the house was opened (the tester saw the old one
+  // after going back to the list and reopening the same house).
+  const field = () => a.page.getByLabel('Beschreibung', { exact: true });
+  const openSettings = async () => {
+    await a.page.getByText('Haus', { exact: true }).first().click();
+    await a.page.getByText('P43 Haus').first().click();
+    await a.page.getByText('Einstellungen', { exact: true }).first().click();
+    const appearance = a.page.getByRole('button', { name: 'Erscheinungsbild' }).first();
+    if (!(await field().isVisible().catch(() => false))) await appearance.click();
+  };
+  await a.page.reload();
+  await openSettings();
+  await expect(field()).toHaveValue('von B');
+  await edit(b, 'nochmal von B');
+  await expect.poll(() => description(a), { message: 'B → A again', timeout: ARRIVAL_MS, intervals: [500] }).toBe('nochmal von B');
+  await expect(field(), 'the settings field follows the stored description').toHaveValue('nochmal von B', { timeout: 10_000 });
+});
