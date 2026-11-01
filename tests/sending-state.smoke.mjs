@@ -824,6 +824,22 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
   g = lesen.readCircleGroupStates(jetzt);
   ok(gruppe.join() === rA && g.states.get(G) === "in-delivery", `11g: „Erneut senden" in der Zeile oeffnet den Rueckzug — wieder Uhr (${gruppe.join()}, ${g.states.get(G)})`);
 
+  // 4219 (0.1.68 „Nicht mehr senden"): das Beendete wird aufgegeben, das noch
+  // Versuchte bleibt, und der Beleg des aufgegebenen Dings geht mit.
+  frisch();
+  umfrage.addPollPending(rA, frage, "ob-u");
+  pinnwand.addPinboardPending(rB, eintrag, "ob-p");
+  kreis.pollReceipts.endTrying(rA, "ob-u", jetzt);
+  jetzt += 1;
+  ok(lesen.readCircleGroupStates(jetzt).states.get(G) === "not-delivered", "11g2: die Abstimmung an Anna endete — X in der Zeile");
+  const aufgegeben = nachsenden.giveUpCircleGroup(G, jetzt);
+  g = lesen.readCircleGroupStates(jetzt);
+  ok(aufgegeben === 1 && umfrage.loadPollPending(rA).length === 0 && pinnwand.loadPinboardPending(rB).length === 1,
+     `11g3: „Nicht mehr senden" nimmt nur den beendeten Eintrag — der an Ben, der noch versucht wird, bleibt (${aufgegeben})`);
+  ok(g.states.get(G) === "in-delivery", `11g4: … die Zeile hat kein X mehr (${g.states.get(G)})`);
+  ok(lesen.readCircleObjectState("poll", "u-1", jetzt).state === null, "11g5: … und am Ding steht für die aufgegebene Sendung nichts mehr");
+  ok(nachsenden.giveUpCircleGroup(H, jetzt) === 0 && pinnwand.loadPinboardPending(rB).length === 1, "11g6: Gegenprobe — eine andere Gruppe gibt nichts auf");
+
   // Die Aufgaben-Einladung stellt sich in die Menschen-Zeile.
   frisch();
   localStorage.setItem("aregoland_chats", JSON.stringify([{ id: ANNA, name: "Anna", avatarUrl: "", isGroup: false, lastMessage: "", time: "", sortKey: jetzt - TAG, unreadCount: 0, roomId: rA }]));

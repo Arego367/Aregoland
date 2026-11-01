@@ -25,7 +25,7 @@
  * queue knew anyway (**P9**).
  */
 
-import { definePot, registerSyncPot, syncUpsert, type SyncPotSpec } from "@/app/lib/sync-engine";
+import { definePot, registerSyncPot, syncRemoveMany, syncUpsert, type SyncPotSpec } from "@/app/lib/sync-engine";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
 const LEDGER_KEY = localKey("aregoland_sending_ledger", {
@@ -404,6 +404,26 @@ export function noteSendingEnded(target: string, receipt: string): string[] {
   if (!writeAll(copy)) return [];
   for (const r of marked) if (recordTravels(r)) syncUpsert(POT_SENDING_LEDGER, r);
   return marked.map((r) => r.id);
+}
+
+/**
+ * 4219 (0.1.68 „Nicht mehr senden"): the person gave these Sendungen up — their
+ * records go, here and on my other devices (a record that travels takes its
+ * removal along, or a sister device would hand the X back). Only the caller
+ * that dropped their last waiting entry calls this (`giveUpCircleGroup`).
+ * Returns how many went.
+ */
+export function dropSendingRecords(ids: readonly string[]): number {
+  if (ids.length === 0) return 0;
+  const all = readAll();
+  const gone = ids.map((id) => all.get(id)).filter((r): r is SendingRecord => !!r);
+  if (gone.length === 0) return 0;
+  const copy = new Map(all);
+  for (const r of gone) copy.delete(r.id);
+  if (!writeAll(copy)) return 0;
+  const travelling = gone.filter(recordTravels).map((r) => r.id);
+  if (travelling.length > 0) syncRemoveMany(POT_SENDING_LEDGER, travelling);
+  return gone.length;
 }
 
 /** 3644: the targets whose order of this sending ended and left the queue (see {@link SendingRecord.ended}). */

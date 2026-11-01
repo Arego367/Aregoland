@@ -14,9 +14,9 @@
 
 import { loadOrdersOfFamily, resendOrder, roomOfTarget } from "@/app/lib/delivery-queue";
 import { loadAllPendingFiles, loadHistory, loadPersistedChats, resendPendingFile, savePendingMessage } from "@/app/lib/chats";
-import { reopenEndedCircleEntries } from "@/app/lib/circle-receipt-queues";
+import { dropEndedCircleEntries, reopenEndedCircleEntries } from "@/app/lib/circle-receipt-queues";
 import {
-  chatSending, circleSending, endedTargetsOf, listItemStatusPrefix, readSending, readSendingsWithPrefix,
+  chatSending, circleSending, dropSendingRecords, endedTargetsOf, listItemStatusPrefix, readSending, readSendingsWithPrefix,
   taskInvitationSending, taskStatusSending, type CircleObject,
 } from "@/app/lib/sending-ledger";
 import { loadIdentity } from "@/app/auth/identity";
@@ -113,6 +113,36 @@ export function resendCircleGroup(groupId: string, now: number = Date.now()): st
   const rooms = reopenEndedCircleEntries((g) => g === groupId, now);
   askForFlush(rooms);
   return rooms;
+}
+
+/**
+ * 4219 (0.1.68 „Nicht mehr senden — giving a stuck Sendung up"): the way out
+ * beside „Erneut senden" at the X of the row above the group list. Every
+ * Sendung of mine into this group whose trying ENDED stops waiting: its queue
+ * entries go, and so do the ledger records no entry waits under any more.
+ * What still tries is left alone, and nothing local is deleted — the moment,
+ * the entry, the list stay on this device. Returns how many entries went.
+ */
+export function giveUpCircleGroup(groupId: string, now: number = Date.now()): number {
+  if (!groupId) return 0;
+  const { dropped, sendings } = dropEndedCircleEntries((g) => g === groupId, now);
+  dropSendingRecords(sendings);
+  return dropped;
+}
+
+/**
+ * 4219: „Nicht mehr senden" at the invitation row in the state `stopped` —
+ * only the invitation into this group (`group_announce`) towards those it did
+ * not reach and whose trying ended. Afterwards the invitation reads as through
+ * (`groupInviteStatus`), and the row goes.
+ */
+export function giveUpGroupInvite(groupId: string, now: number = Date.now()): number {
+  if (!groupId) return 0;
+  const { dropped } = dropEndedCircleEntries((g, _key, item) => {
+    const evt = (item as { evt?: { groupId?: unknown; action?: unknown } }).evt;
+    return evt?.action === "group_announce" && evt.groupId === groupId && (g === groupId || g === null);
+  }, now);
+  return dropped;
 }
 
 /** 2754 (0.1.68): „Erneut senden" at a moment or an area object — exactly its own ended entries. */

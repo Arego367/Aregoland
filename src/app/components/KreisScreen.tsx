@@ -138,7 +138,7 @@ import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { readCircleGroupStates, readDeclinedAnswersOnTheirWay, type CircleGroupStates } from "@/app/lib/sending-read";
 import { useSendingRead } from "@/app/hooks/use-sending-state";
-import { resendCircleGroup } from "@/app/lib/sending-resend";
+import { giveUpCircleGroup, giveUpGroupInvite, resendCircleGroup } from "@/app/lib/sending-resend";
 import { FoodOfferSheet, GroupFoodSection } from "./KreisFoodSection";
 import { audienceOf, audienceRecipients } from "@/app/lib/item-audience";
 import { FOOD_EVENT, announceFoodOffer, createFoodOffer, foodOfferCount, foodRecipeOf, loadFoodOffers, type FoodOffer } from "@/app/lib/food-offers";
@@ -847,6 +847,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [inviteRetryError, setInviteRetryError] = useState<string | null>(null);
   const [inviteRetrying, setInviteRetrying] = useState<string | null>(null);
   const [uncheckableDismissError, setUncheckableDismissError] = useState<string | null>(null);
+  // 4219 (0.1.68): the row whose „Nicht mehr senden" waits for its question.
+  const [giveUp, setGiveUp] = useState<{ groupId: string; name: string; what: "group" | "invite" } | null>(null);
   // 2754 (0.1.68): the state of my Sendungen into each group — the timeline,
   // the areas, the moments. Only Uhr or X; what arrived leaves the row.
   const circleSending = useSendingRead<CircleGroupStates>(
@@ -2391,21 +2393,24 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 );
               }
               const stand = groupInviteStatus(chat.id);
-              if (stand !== "on-the-way" && stand !== "stopped" && stand !== "lost") {
+              // 4219 (0.1.68): an invitation still on its way gets no row — the
+              // row comes only once something did not arrive (Aras 4219j).
+              if (stand !== "stopped" && stand !== "lost") {
                 // 2754 (0.1.68): ONE row per group — the invitation's own
                 // sentence above wins, it carries a reason. Otherwise the fold
                 // of every Sendung of mine into this group: sign and bare word,
                 // muted, „Erneut senden" only at the X and below the word.
                 // Never which sort, never which human, never a count (**P9**).
+                // 4219: only at the X — „In Zustellung" is no row of its own any more.
                 const zustand = circleSending.states.get(chat.id);
-                if (!zustand) return null;
+                if (zustand !== "not-delivered") return null;
                 return (
                   <div key={chat.id} className="rounded-2xl bg-surface-2 border border-line px-4 py-3 space-y-2" data-sending-state={zustand}>
                     <div>
                       <p className="text-sm font-medium text-fg truncate">{chat.name}</p>
                       <GroupSendingWord state={zustand} />
                     </div>
-                    {zustand === "not-delivered" && (
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         variant="secondary"
                         size="sm"
@@ -2414,49 +2419,66 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       >
                         {t("calendar.resend")}
                       </Button>
-                    )}
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        aria-label={t("kreis.sendingGiveUpAria", { name: chat.name })}
+                        onClick={() => setGiveUp({ groupId: chat.id, name: chat.name, what: "group" })}
+                      >
+                        {t("kreis.sendingGiveUp")}
+                      </Button>
+                    </div>
                   </div>
                 );
               }
-              const ruhig = stand === "on-the-way";
               return (
                 <div key={chat.id} className="rounded-2xl bg-surface-2 border border-line px-4 py-3 space-y-2">
                   <div>
                     <p className="text-sm font-medium text-fg truncate">{chat.name}</p>
-                    <p className={`text-xs mt-0.5 ${ruhig ? "text-fg-muted" : "text-danger"}`}>
-                      {t(stand === "lost" ? "kreis.inviteLost"
-                        : stand === "stopped" ? "kreis.inviteStopped"
-                        : "kreis.inviteOnTheWay")}
+                    <p className="text-xs mt-0.5 text-danger">
+                      {t(stand === "lost" ? "kreis.inviteLost" : "kreis.inviteStopped")}
                     </p>
                   </div>
-                  {/* 2038 (Card 0.1.68): NUR bei `stopped`. Bei `on-the-way`
-                      läuft etwas, bei `lost` greift der nächste Start es von
-                      selbst auf — ein Knopf verspräche dort einen zweiten,
-                      schnelleren Weg, den es nicht gibt (**P16**).
+                  {/* 2038 (Card 0.1.68): NUR bei `stopped`. Bei `lost` greift der
+                      nächste Start es von selbst auf — ein Knopf verspräche dort
+                      einen zweiten, schnelleren Weg, den es nicht gibt (**P16**).
                       UNTER dem Text und nicht daneben: die Zeile trägt einen
                       GRUND, und daneben bliebe ihm auf einem 340-px-Schirm eine
                       Spalte von rund 150 px. Den Grund für den Knopf zu quetschen
                       hieße, den Ausweg auf Kosten dessen zu geben, wovon er ein
                       Ausweg ist (**P14**). Die Regel, die zwischen beiden
-                      Plätzen entscheidet, steht in 0.1.68. */}
+                      Plätzen entscheidet, steht in 0.1.68.
+                      4219: daneben „Nicht mehr senden" — die hängende Einladung
+                      selbst aufgeben, mit einer Nachfrage. */}
                   {stand === "stopped" && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={inviteRetrying === chat.id}
-                      aria-label={t("kreis.inviteRetryAria", { name: chat.name })}
-                      aria-describedby={inviteRetryError === chat.id ? `invite-retry-${chat.id}` : undefined}
-                      onClick={() => {
-                        setInviteRetryError(null);
-                        setInviteRetrying(chat.id);
-                        void onRetryInvite(chat.id)
-                          .then((ok) => setInviteRetryError(ok ? null : chat.id))
-                          .catch(() => setInviteRetryError(chat.id))
-                          .finally(() => setInviteRetrying(null));
-                      }}
-                    >
-                      {t("kreis.inviteRetry")}
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={inviteRetrying === chat.id}
+                        aria-label={t("kreis.inviteRetryAria", { name: chat.name })}
+                        aria-describedby={inviteRetryError === chat.id ? `invite-retry-${chat.id}` : undefined}
+                        onClick={() => {
+                          setInviteRetryError(null);
+                          setInviteRetrying(chat.id);
+                          void onRetryInvite(chat.id)
+                            .then((ok) => setInviteRetryError(ok ? null : chat.id))
+                            .catch(() => setInviteRetryError(chat.id))
+                            .finally(() => setInviteRetrying(null));
+                        }}
+                      >
+                        {t("kreis.inviteRetry")}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={inviteRetrying === chat.id}
+                        aria-label={t("kreis.sendingGiveUpAria", { name: chat.name })}
+                        onClick={() => setGiveUp({ groupId: chat.id, name: chat.name, what: "invite" })}
+                      >
+                        {t("kreis.sendingGiveUp")}
+                      </Button>
+                    </div>
                   )}
                   {/* Immer gerendert, nur der Satz ist bedingt (0.1.56, 0.1.64). */}
                   <InlineError id={`invite-retry-${chat.id}`}>
@@ -3077,6 +3099,27 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         })()}
       </AdaptiveSheet>
 
+      {/* 4219 (0.1.68 „Nicht mehr senden — giving a stuck Sendung up"): one
+          stage, destructive. What is given up is only the waiting Sendung —
+          nothing on this device is deleted, and the sentence says so. Row goes,
+          no toast: the row itself was the statement. */}
+      {/* delete-confirm-ok: nothing is deleted — only the waiting Sendung stops, every object stays on this device (0.1.68, 4219). */}
+      <ConfirmDialog
+        open={giveUp !== null}
+        onOpenChange={(o) => { if (!o) setGiveUp(null); }}
+        title={t("kreis.sendingGiveUpTitle")}
+        description={giveUp ? t("kreis.sendingGiveUpBody", { name: giveUp.name }) : ""}
+        confirmLabel={t("kreis.sendingGiveUp")}
+        cancelLabel={t("common.cancel")}
+        variant="destructive"
+        onConfirm={() => {
+          const target = giveUp;
+          setGiveUp(null);
+          if (!target) return;
+          if (target.what === "invite") giveUpGroupInvite(target.groupId);
+          else giveUpCircleGroup(target.groupId);
+        }}
+      />
       {/* Rückfrage vor der Moderation — `layer="stacked"`, sonst läge sie unter
           der Vollansicht. Der Wortlaut verspricht nichts Endgültiges: der Moment
           wird AUS DER GRUPPE entfernt, nicht „überall gelöscht" (P11). */}

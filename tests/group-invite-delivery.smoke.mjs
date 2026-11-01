@@ -382,6 +382,16 @@ async function alsEmma({ child = false, guardians = [], confirmed = true, level 
   altern(Date.now() + 60_000);
   ok(stand.groupInviteStatus(g) === "on-the-way",
     "4b4 …eine Frist, die noch läuft, sagt weiter „unterwegs“ — der Zustand hängt an der Frist, nicht am Datum des Laufs");
+  // 4219 (0.1.68 „Nicht mehr senden"): die hängende Einladung aufgeben —
+  // solange sie noch versucht wird, nimmt der Knopf nichts; danach nur sie.
+  const { giveUpGroupInvite } = await import("../src/app/lib/sending-resend.ts");
+  ok(giveUpGroupInvite(g) === 0 && stand.groupInviteStatus(g) === "on-the-way",
+    "4b5 …„Nicht mehr senden“ nimmt nichts, solange die Einladung noch versucht wird");
+  altern(Date.now() - 1);
+  const aufgegeben = giveUpGroupInvite(g);
+  ok(aufgegeben === offline.wartend.length && stand.groupInviteStatus(g) === "arrived"
+    && ausgang.pendingGroupEventState(g, "group_announce") === "none",
+    `4b6 …nach dem Ende der Frist geht genau die Einladung an die, die sie nicht bekamen — die Zeile ist weg (${aufgegeben})`);
   for (const key of offline.wartend) {
     ausgang.removeGroupEventPending(key.slice(ausgang.GROUP_EVENT_PENDING_PREFIX.length), `announce:${g}`);
   }
@@ -419,8 +429,9 @@ async function alsEmma({ child = false, guardians = [], confirmed = true, level 
   const zeile = vorne.lastIndexOf("groupInviteStatus(chat.id)");
   ok(zeile > 0 && vorne.lastIndexOf("<LiveRegion", zeile) > vorne.lastIndexOf("</LiveRegion>", zeile),
     "4h der Stand steht im stehenden Bereich ÜBER der Gruppen-Liste — sichtbar ohne Aufklappen");
-  ok(/kreis\.inviteLost/.test(vorne) && /kreis\.inviteOnTheWay/.test(vorne) && /kreis\.inviteStopped/.test(vorne),
-    "4i …mit allen drei offenen Zuständen, „unterwegs“, „nicht mehr versucht“ UND „nicht rausgegangen“");
+  // 4219 (Aras 4219j, 0.1.68): „unterwegs" hat keine Zeile mehr — sie kommt erst, wenn etwas nicht ankam.
+  ok(/kreis\.inviteLost/.test(vorne) && /kreis\.inviteStopped/.test(vorne) && !/kreis\.inviteOnTheWay\b/.test(vorne),
+    "4i …mit den beiden Zuständen, in denen etwas nicht ankam, „nicht mehr versucht“ UND „nicht rausgegangen“ — „unterwegs“ steht nicht da (4219)");
   const rest = code.slice(liste);
   ok(!/inviteStatus|groupInviteStatus|kreis\.inviteLost\b|kreis\.inviteOnTheWay\b|kreis\.inviteStopped\b/.test(rest),
     "4j …und nicht noch einmal in der Liste oder in der Karte (**A22**)");

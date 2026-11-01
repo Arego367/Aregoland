@@ -177,6 +177,8 @@ interface CircleScan<T extends object> {
   ops: ReceiptQueueOps<T>;
   rooms(): string[];
   load(roomId: string): WithReceipt<T>[];
+  /** 4219: the queue's own writer — only „Nicht mehr senden" writes through it. */
+  write(roomId: string, items: WithReceipt<T>[]): boolean;
 }
 
 function scan<T extends object>(s: CircleScan<T>): CircleScan<object> {
@@ -187,19 +189,19 @@ function scan<T extends object>(s: CircleScan<T>): CircleScan<object> {
 // (`receipts.rs` `group_of` / `key_of`): meals shared with people and a task
 // proof (`scope: 'task'`) belong to no circle and join no group row.
 const CIRCLE_SCANS: readonly CircleScan<object>[] = [
-  scan<PinboardEntry>({ ops: pinboardReceipts, rooms: listPinboardPendingRooms, load: loadPinboardPending }),
-  scan<BringList>({ ops: bringReceipts, rooms: listBringPendingRooms, load: loadBringPending }),
-  scan<FoodOffer>({ ops: foodReceipts, rooms: listFoodPendingRooms, load: loadFoodPending }),
-  scan<MealSuggestion>({ ops: mealSuggestionReceipts, rooms: listMealSuggestionPendingRooms, load: loadMealSuggestionPending }),
-  scan<Poll>({ ops: pollReceipts, rooms: listPollPendingRooms, load: loadPollPending }),
-  scan<TimetablePlan>({ ops: timetableReceipts, rooms: listTimetablePendingRooms, load: loadTimetablePending }),
-  scan<PendingCostItem>({ ops: costReceipts, rooms: listCostPendingRooms, load: loadCostPending }),
-  scan<PendingBudgetItem>({ ops: budgetReceipts, rooms: listBudgetPendingRooms, load: loadBudgetPending }),
-  scan<PendingMomentItem>({ ops: momentReceipts, rooms: () => (cardsReady() ? listMomentPendingRooms() : []), load: loadMomentPending }),
-  scan<PendingAttachment>({ ops: attachmentReceipts, rooms: listAttachmentPendingRooms, load: loadAttachmentPending }),
+  scan<PinboardEntry>({ ops: pinboardReceipts, rooms: listPinboardPendingRooms, load: loadPinboardPending, write: writePinboardPending }),
+  scan<BringList>({ ops: bringReceipts, rooms: listBringPendingRooms, load: loadBringPending, write: writeBringPending }),
+  scan<FoodOffer>({ ops: foodReceipts, rooms: listFoodPendingRooms, load: loadFoodPending, write: writeFoodPending }),
+  scan<MealSuggestion>({ ops: mealSuggestionReceipts, rooms: listMealSuggestionPendingRooms, load: loadMealSuggestionPending, write: writeMealSuggestionPending }),
+  scan<Poll>({ ops: pollReceipts, rooms: listPollPendingRooms, load: loadPollPending, write: writePollPending }),
+  scan<TimetablePlan>({ ops: timetableReceipts, rooms: listTimetablePendingRooms, load: loadTimetablePending, write: writeTimetablePending }),
+  scan<PendingCostItem>({ ops: costReceipts, rooms: listCostPendingRooms, load: loadCostPending, write: writeCostPending }),
+  scan<PendingBudgetItem>({ ops: budgetReceipts, rooms: listBudgetPendingRooms, load: loadBudgetPending, write: writeBudgetPending }),
+  scan<PendingMomentItem>({ ops: momentReceipts, rooms: () => (cardsReady() ? listMomentPendingRooms() : []), load: loadMomentPending, write: writeMomentPending }),
+  scan<PendingAttachment>({ ops: attachmentReceipts, rooms: listAttachmentPendingRooms, load: loadAttachmentPending, write: writeAttachmentPending }),
   scan<PendingGroupEvent>({ ops: groupEventReceipts,
     rooms: () => listLocalKeys(GROUP_EVENT_PENDING_PREFIX).map((k) => k.slice(GROUP_EVENT_PENDING_PREFIX.length)),
-    load: loadGroupEventPending }),
+    load: loadGroupEventPending, write: writeGroupEventPending }),
 ];
 
 /**
@@ -277,6 +279,47 @@ export function reopenEndedCircleEntries(pick: (groupId: string | null, key: str
     }
   }
   return [...rooms];
+}
+
+/**
+ * 4219 (0.1.68 „Nicht mehr senden — giving a stuck Sendung up"): take out of
+ * every circle queue the entries whose trying ENDED and that `pick` names —
+ * nothing that still tries, and no object: the moment, the entry, the list
+ * stay where they lie, only their waiting Sendung to the ones it did not
+ * reach goes. Which group and which Sendung an entry is stays the core's
+ * (`scan`, one row per entry in its order).
+ *
+ * Returns how many went and the ledger records (`circle:`) that no entry
+ * waits under any more — the caller lets those go too, so the object's own
+ * line does not hold an X for a Sendung that was given up.
+ */
+export function dropEndedCircleEntries(
+  pick: (groupId: string | null, key: string, item: object) => boolean,
+  now: number = Date.now(),
+): { dropped: number; sendings: string[] } {
+  const rules = momentGroupLookup();
+  const ended = (t: number | undefined) => typeof t === "number" && Number.isFinite(t) && now >= t;
+  let dropped = 0;
+  const touched = new Set<string>();
+  for (const s of CIRCLE_SCANS) {
+    for (const roomId of s.rooms()) {
+      const items = s.load(roomId);
+      if (items.length === 0) continue;
+      const rows = s.ops.scan(items, rules);
+      if (rows.length !== items.length) continue; // not the one-row-per-entry answer: touch nothing
+      const keep = items.filter((item, i) => {
+        const row = rows[i];
+        if (!ended(row.triesUntil) || !pick(row.groupId, row.key, item)) return true;
+        if (row.key.startsWith("circle:")) touched.add(row.key);
+        return false;
+      });
+      if (keep.length === items.length) continue;
+      if (s.write(roomId, keep)) dropped += items.length - keep.length;
+    }
+  }
+  if (dropped > 0) announceCirclePending();
+  const still = new Set(readCirclePending().map((e) => e.key));
+  return { dropped, sendings: [...touched].filter((k) => !still.has(k)) };
 }
 
 /**

@@ -156,6 +156,8 @@ pub const SCENARIOS: &[Row] = &[
     row("family.group-timetable", "family", &[], &["11.31", "11.59"], &["plan", "merge", "removal", "ticks", "gone"], None),
     // 4161: „… zuweisen" for Pinnwand, Abstimmungen, „Wer bringt was", Essen — whom the item and every later change go to.
     row("family.group-audience", "family", &[], &["11.13"], &["chosen", "everyone", "resend", "name"], None),
+    // 4219: „Nicht mehr senden" at the row above the group list (0.1.68) — made-up group and peers, cleaned up.
+    row("family.group-give-up", "family", &[], &["0.1.68", "11.2"], &["park", "ended", "giveup", "kept"], None),
     // 2837h: the group window's round on this device (11.2) — all its people in, mine aside; two rows and „more"; local only.
     row("family.group-round", "family", &[], &["11.2"], &["people", "mine", "rows"], None),
     // 2828f: split costs (11.22) — the cent split, pair debts, the two-sided settlement, the name a non-contact brought; test group, dropped at the end.

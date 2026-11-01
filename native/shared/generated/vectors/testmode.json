@@ -26347,6 +26347,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.group-give-up",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-round",
             "st": "reihe"
           },
@@ -26846,6 +26850,10 @@
           },
           {
             "id": "family.group-audience",
+            "st": "reihe"
+          },
+          {
+            "id": "family.group-give-up",
             "st": "reihe"
           },
           {
@@ -27392,6 +27400,10 @@
           },
           {
             "id": "family.group-audience",
+            "st": "reihe"
+          },
+          {
+            "id": "family.group-give-up",
             "st": "reihe"
           },
           {
@@ -27898,6 +27910,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.group-give-up",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-round",
             "st": "reihe"
           },
@@ -28386,6 +28402,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.group-give-up",
+            "st": "reihe"
+          },
+          {
             "id": "family.group-round",
             "st": "reihe"
           },
@@ -28488,6 +28508,7 @@
           "family.child-calendar-invite",
           "family.group-timetable",
           "family.group-audience",
+          "family.group-give-up",
           "family.group-round",
           "family.cost-split",
           "family.group-areas"
@@ -28583,6 +28604,7 @@
           "family.child-calendar-invite",
           "family.group-timetable",
           "family.group-audience",
+          "family.group-give-up",
           "family.group-round",
           "family.cost-split",
           "family.group-areas"
@@ -28686,6 +28708,7 @@
           "family.child-calendar-invite",
           "family.group-timetable",
           "family.group-audience",
+          "family.group-give-up",
           "family.group-round",
           "family.cost-split",
           "family.group-areas"
@@ -28796,6 +28819,7 @@
           "family.child-calendar-invite",
           "family.group-timetable",
           "family.group-audience",
+          "family.group-give-up",
           "family.group-round",
           "family.cost-split",
           "family.group-areas"
@@ -28912,6 +28936,7 @@
           "family.child-calendar-invite",
           "family.group-timetable",
           "family.group-audience",
+          "family.group-give-up",
           "family.group-round",
           "family.cost-split",
           "family.group-areas"
@@ -31454,6 +31479,21 @@
         "everyone",
         "resend",
         "name"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.group-give-up",
+      "needs": [],
+      "sections": [
+        "0.1.68",
+        "11.2"
+      ],
+      "steps": [
+        "park",
+        "ended",
+        "giveup",
+        "kept"
       ]
     },
     {
