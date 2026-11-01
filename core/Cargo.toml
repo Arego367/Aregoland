@@ -135,6 +135,13 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# Debug builds (cargo test, the vectors and attack files) keep only line
+# tables: panics and backtraces still name file and line, but each of the
+# ~300 test binaries no longer carries full debug info (184 MB each; the
+# shared CARGO_TARGET_DIR grew to 64 G of them, 4233b).
+[profile.dev]
+debug = "line-tables-only"
+
 # tls_codec (openmls' parser) has a `debug_assert!` on the length prefix of
 # every vector, openmls a `debug_assert!(false)` on a message that fails to
 # decrypt: garbage panics in a debug build, while the release build the apps
