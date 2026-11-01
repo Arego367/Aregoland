@@ -30,6 +30,12 @@ function admissionAsk<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.Account, { guardianAdmission: question });
 }
 
+// 3900t: the strings below are built in the core (card 2, part `guardianNotes`):
+// the child id, the tag, then the parts — every part as `+` turned it into text.
+function signed(kind: string, ...parts: unknown[]): string {
+  return queryCard<string>(CoreCard.Account, { guardianNotes: { q: "signed", kind, args: parts.map((p) => String(p)) } });
+}
+
 /** Signierter String einer Kontakt-Freigabe (`child_contact_approved`). */
 export function contactApprovalSignedData(
   childId: string,
@@ -37,7 +43,7 @@ export function contactApprovalSignedData(
   timestamp: string,
   displayNameEncrypted: string,
 ): string {
-  return childId + "approve_contact" + contactDeviceId + timestamp + displayNameEncrypted;
+  return signed("contactApproval", childId, contactDeviceId, timestamp, displayNameEncrypted);
 }
 
 /**
@@ -62,9 +68,7 @@ export function spaceJoinApprovalSignedData(
   sealed: string,
   spaceNameEncrypted: string,
 ): string {
-  return (
-    childId + "approve_space_join" + spaceId + gruenderId + timestamp + sealed + spaceNameEncrypted
-  );
+  return signed("spaceJoinApproval", childId, spaceId, gruenderId, timestamp, sealed, spaceNameEncrypted);
 }
 
 /**
@@ -86,7 +90,7 @@ export function groupJoinApprovalSignedData(
   rosterDigest: string,
   timestamp: string,
 ): string {
-  return childId + "approve_group_join" + groupId + rosterDigest + timestamp;
+  return signed("groupJoinApproval", childId, groupId, rosterDigest, timestamp);
 }
 
 /**
@@ -104,7 +108,7 @@ export function calendarInviteApprovalSignedData(
   inviteDigest: string,
   timestamp: string,
 ): string {
-  return childId + "approve_calendar_invite" + eventId + inviteDigest + timestamp;
+  return signed("calendarInviteApproval", childId, eventId, inviteDigest, timestamp);
 }
 
 /**
@@ -122,7 +126,7 @@ export function groupCreateApprovalSignedData(
   contentDigest: string,
   timestamp: string,
 ): string {
-  return childId + "approve_group_create" + requestId + contentDigest + timestamp;
+  return signed("groupCreateApproval", childId, requestId, contentDigest, timestamp);
 }
 
 /**
@@ -151,7 +155,7 @@ export function groupCreateApprovalSignedData(
 
 /** `POST /child-unlink` — der Verwalter löst die Verknüpfung (`removed_by_guardian`). */
 export function childUnlinkSignedData(childId: string, timestamp: string): string {
-  return childId + "child_unlink" + timestamp;
+  return signed("childUnlink", childId, timestamp);
 }
 
 /**
@@ -169,7 +173,7 @@ export function childRemoveCoGuardianSignedData(
   targetGuardianId: string,
   timestamp: string,
 ): string {
-  return childId + "child_remove_co_guardian" + targetGuardianId + timestamp;
+  return signed("childRemoveCoGuardian", childId, targetGuardianId, timestamp);
 }
 
 /**
@@ -184,12 +188,12 @@ export function childRemoveCoGuardianSignedData(
  * unterschreiben, also einen zweiten Fingerabdruck-Dialog pro Notfall-Abruf.
  */
 export function childAccountAnchorSignedData(childId: string, timestamp: string): string {
-  return childId + "child_account_anchor" + timestamp;
+  return signed("childAccountAnchor", childId, timestamp);
 }
 
 /** `GET /child-settings/export/:child_id` — der Verwalter lädt die Daten (`art20_export`). */
 export function childExportSignedData(childId: string, timestamp: string): string {
-  return childId + "export" + timestamp;
+  return signed("childExport", childId, timestamp);
 }
 
 /**
@@ -359,7 +363,7 @@ export function guardianAuditRebindSignedData(
   guardianId: string,
   eintraege: string,
 ): string {
-  return childId + "guardian_audit_rebind" + guardianId + eintraege;
+  return signed("guardianAuditRebind", childId, guardianId, eintraege);
 }
 
 /**
@@ -372,8 +376,7 @@ export function guardianAuditRebindSignedData(
 export function guardianAuditRebindListe(
   eintraege: { kategorie: string; aktion: string; timestamp: string }[],
 ): string {
-  return eintraege
-    .map((e) => `${e.kategorie}.${e.aktion}@${e.timestamp}`)
-    .sort()
-    .join("|");
+  return queryCard<string>(CoreCard.Account, {
+    guardianNotes: { q: "rebindList", entries: eintraege.map((e) => ({ kategorie: String(e.kategorie), aktion: String(e.aktion), timestamp: String(e.timestamp) })) },
+  });
 }

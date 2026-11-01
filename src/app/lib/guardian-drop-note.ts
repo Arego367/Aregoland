@@ -31,7 +31,8 @@
  * schreibt hier, und ein Import zurück schlösse den Zyklus.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors-read";
 
 export const GUARDIAN_DROP_NOTE_KEY = localKey("aregoland_guardian_drop_note", {
@@ -44,22 +45,15 @@ export const GUARDIAN_DROP_NOTE_EVENT = "aregoland-guardian-drop-note-changed";
 
 /** Die verworfenen Verwalter-IDs — leer, wenn nichts vermerkt ist. */
 export function loadDroppedGuardians(): string[] {
-  try {
-    const raw = localStorage.getItem(GUARDIAN_DROP_NOTE_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? arr.filter((g): g is string => typeof g === "string" && !!g) : [];
-  } catch {
-    return [];
-  }
+  // 3900t: the note's store and its rules are the core's (card 2, part `guardianNotes`).
+  return queryCard<string[]>(CoreCard.Account, { guardianNotes: { q: "dropped" } });
 }
 
-function save(ids: string[]): void {
-  const before = loadDroppedGuardians();
-  if (before.length === ids.length && before.every((g, i) => g === ids[i])) return;
-  try {
-    if (ids.length) writeLocal(GUARDIAN_DROP_NOTE_KEY, JSON.stringify(ids));
-    else localStorage.removeItem(GUARDIAN_DROP_NOTE_KEY);
-  } catch { /* Speicher gesperrt — dann gilt der Vermerk nur, solange er lag */ }
+function changed(did: boolean | "clear"): void {
+  if (!did) return;
+  if (did === "clear") {
+    try { localStorage.removeItem(GUARDIAN_DROP_NOTE_KEY); } catch { /* Speicher gesperrt — dann gilt der Vermerk nur, solange er lag */ }
+  }
   try { window.dispatchEvent(new Event(GUARDIAN_DROP_NOTE_EVENT)); } catch { /* SSR/Test */ }
 }
 
@@ -69,20 +63,16 @@ function save(ids: string[]): void {
  * (`auth_ok` mit `is_child`, `/recover`) — sie ist der Stand, nicht ein Zusatz.
  */
 export function noteClaimedGuardians(claimed: readonly unknown[]): void {
-  const dropped: string[] = [];
-  for (const g of claimed) {
-    if (typeof g === "string" && g && !isGuardianAnchored(g) && !dropped.includes(g)) dropped.push(g);
-  }
-  save(dropped);
+  const anchored = [...claimed].filter((g): g is string => typeof g === "string" && !!g && isGuardianAnchored(g));
+  changed(actCard<boolean | "clear">(CoreCard.Account, { guardianNotes: { op: "noteClaimed", claimed, anchored } }));
 }
 
 /** Der Server meldet das Konto nicht (mehr) als Kind — nichts ist verworfen. */
 export function clearDroppedGuardians(): void {
-  save([]);
+  changed(actCard<boolean | "clear">(CoreCard.Account, { guardianNotes: { op: "clearDropped" } }));
 }
 
 /** Dieser eine Verwalter ist erledigt — übernommen oder gelöst. */
 export function forgetDroppedGuardian(guardianId: string): void {
-  const ids = loadDroppedGuardians();
-  if (ids.includes(guardianId)) save(ids.filter((g) => g !== guardianId));
+  changed(actCard<boolean | "clear">(CoreCard.Account, { guardianNotes: { op: "forgetDropped", id: String(guardianId) } }));
 }

@@ -17,7 +17,8 @@
 import { loadContacts } from "@/app/auth/contacts";
 import { normalizeAlId } from "@/app/auth/identity";
 import { loadVerwalterApproved } from "@/app/lib/child-lock";
-import { currentGuardianRelay, flushGuardianRelayOutbox, guardianRelayWaiting } from "@/app/lib/guardian-relay-outbox";
+import { currentGuardianRelay, flushGuardianRelayOutbox, loadGuardianRelays } from "@/app/lib/guardian-relay-outbox";
+import { actCard, CoreCard } from "@/app/lib/core/app-core";
 import {
   MAX_ID_LEN,
   guardianRelayWaits,
@@ -26,7 +27,8 @@ import {
 } from "@/app/lib/parent-inbox";
 import {
   addGuardianBitte,
-  dropGuardianBitten,
+  bittenAlIdNorm,
+  bittenSaved,
   guardianBitteId,
   loadGuardianBitten,
   withdrawGuardianBitte,
@@ -92,14 +94,7 @@ export function askGuardiansForContact(req: {
 }
 
 /** Clock, Haken, or nothing — see the head of this file. */
-function guardianBitteSign(b: ContactBitte): GuardianBitteSign {
-  if (b.reached) return "delivered";
-  if (!b.relayId) return null;
-  const waiting = guardianRelayWaiting(b.relayId);
-  if (!waiting) return null;
-  if (waiting.reached) return "delivered";
-  return waiting.unsealed > 0 ? "not-out" : "in-delivery";
-}
+// (3900t: `guardianBitteSign` runs in the core, against the relay store.)
 
 /**
  * Has what the Bitte asked for come true? Then it asks for nothing and its row
@@ -120,19 +115,22 @@ export interface OpenGuardianBitte {
  * what stands no more: answered ones, and withdrawn ones the queue has let go.
  */
 export function openGuardianBitten(): OpenGuardianBitte[] {
-  const all = loadGuardianBitten();
-  const settled: string[] = [];
-  const open: OpenGuardianBitte[] = [];
-  for (const b of all) {
-    if (answered(b)) { settled.push(guardianBitteId(b)); continue; }
-    if (b.withdrawn) {
-      if (!b.relayId || !guardianRelayWaiting(b.relayId)) settled.push(guardianBitteId(b));
-      continue;
-    }
-    open.push({ bitte: b, sign: guardianBitteSign(b) });
+  // 3900t: the core walks the requests and asks the relay store itself; who has
+  // been answered is read here (approved list, contacts).
+  const norm = bittenAlIdNorm();
+  const answeredIds = loadGuardianBitten().filter(answered).map((b) => b.deviceId);
+  type Out = { open: { bitte: string; sign: GuardianBitteSign }[]; saved: Parameters<typeof bittenSaved>[0] };
+  const ask = () => actCard<Out>(CoreCard.Account, { guardianNotes: { op: "open", answered: answeredIds, norm } });
+  let out: Out;
+  try {
+    out = ask();
+  } catch {
+    // An entry of the relay store without its id: given one where the old reader read it, then again.
+    loadGuardianRelays();
+    out = ask();
   }
-  dropGuardianBitten(settled);
-  return open;
+  bittenSaved(out.saved);
+  return out.open.map((o) => ({ bitte: JSON.parse(o.bitte) as ContactBitte, sign: o.sign }));
 }
 
 /**

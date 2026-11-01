@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/guardian_notes.rs b/core/src/cards/account/guardian_notes.rs
+--- a/core/src/cards/account/guardian_notes.rs
++++ b/core/src/cards/account/guardian_notes.rs
+@@ -309,7 +309,7 @@
+     if w["reached"] == json!(true) {
+         return Ok(json!("delivered"));
+     }
+-    Ok(json!(if w["unsealed"].as_u64().unwrap_or(0) > 0 { "not-out" } else { "in-delivery" }))
++    Ok(json!("in-delivery")) // mutant 3900t: a request no envelope could be built for shows as on its way
+ }
+ 
+ /// TS `dropGuardianBitten`: `None` when nothing went.

@@ -30,7 +30,8 @@
  * {@link withdrawnGuardianBitte}), so the other direction would close a cycle.
  */
 
-import { readLocal, placeLocal, dropLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { normalizeAlId } from "@/app/auth/identity";
 
 interface GuardianBitteBase {
@@ -65,63 +66,44 @@ const BITTEN_KEY = localKey("aregoland_child_guardian_bitten", {
 /** Fires when a Bitte is added, reached, withdrawn or dropped. */
 export const GUARDIAN_BITTEN_EVENT = "aregoland-guardian-bitten-changed";
 
+// 3900t: the store, its reading, its writes and the open requests' signs are
+// the core's (card 2, part `guardianNotes`). The AL-ID's Unicode normalisation
+// stays here: the core names the raw AL-IDs it holds, this hands back the answers.
+type SaveAnswer = { saved?: boolean; stored?: boolean; text?: string | null } | null;
+function notesAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianNotes: question });
+}
+function notesAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { guardianNotes: action });
+}
+/** `normalizeAlId` for every AL-ID the store holds. */
+export function bittenAlIdNorm(): Record<string, string | null> {
+  const out: Record<string, string | null> = {};
+  for (const raw of notesAsk<string[]>({ q: "alIds" })) out[raw] = normalizeAlId(raw);
+  return out;
+}
+/** After a write: the event, and whether it lies anywhere (`placeLocal` !== "nowhere"). */
+export function bittenSaved(r: SaveAnswer): boolean {
+  if (!r?.saved) return true;
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(GUARDIAN_BITTEN_EVENT));
+  if (r.stored) return true;
+  return r.text != null && readLocal(BITTEN_KEY) === r.text;
+}
+
 /** The identity of a Bitte — one per person. */
 export function guardianBitteId(b: Pick<ContactBitte, "kind" | "deviceId">): string {
   return `contact:${b.deviceId}`;
 }
 
-function parse(raw: unknown): GuardianBitte | null {
-  if (!raw || typeof raw !== "object") return null;
-  const o = raw as Record<string, unknown>;
-  // An empty `relayId` is a Bitte that never entered the queue (the guardians
-  // hear nothing at this level) — it stands, without a sign.
-  if (typeof o.relayId !== "string") return null;
-  const base = {
-    relayId: o.relayId,
-    askedAt: typeof o.askedAt === "number" && Number.isFinite(o.askedAt) ? o.askedAt : 0,
-    ...(o.reached === true ? { reached: true as const } : {}),
-    ...(o.withdrawn === true ? { withdrawn: true as const } : {}),
-  };
-  if (o.kind === "contact" && typeof o.deviceId === "string" && o.deviceId) {
-    return {
-      ...base,
-      kind: "contact",
-      deviceId: o.deviceId,
-      displayName: typeof o.displayName === "string" ? o.displayName : "",
-      // 2786e: read back in the same shape it may be written in.
-      ...(normalizeAlId(o.alId) ? { alId: normalizeAlId(o.alId)! } : {}),
-    };
-  }
-  // A stored `calendar` record (before 3791) asks for nothing any more.
-  return null;
-}
+// (3900t: `parse` runs in the core.)
 
 /** Every Bitte this device holds, withdrawn ones included. Read through the door. */
 export function loadGuardianBitten(): GuardianBitte[] {
-  try {
-    const raw = readLocal(BITTEN_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const out: GuardianBitte[] = [];
-    for (const item of parsed) {
-      const b = parse(item);
-      if (b && !out.some((o) => guardianBitteId(o) === guardianBitteId(b))) out.push(b);
-    }
-    return out;
-  } catch {
-    return [];
-  }
+  return JSON.parse(notesAsk<string>({ q: "bitten", norm: bittenAlIdNorm() })) as GuardianBitte[];
 }
 
 /** `false` = it lies nowhere, and the old state still stands (**P16**). */
-function save(list: GuardianBitte[]): boolean {
-  let ok = true;
-  if (list.length) ok = placeLocal(BITTEN_KEY, JSON.stringify(list)) !== "nowhere";
-  else dropLocal(BITTEN_KEY);
-  if (typeof window !== "undefined") window.dispatchEvent(new Event(GUARDIAN_BITTEN_EVENT));
-  return ok;
-}
+// (3900t: `save` runs in the core; {@link bittenSaved} sends the event.)
 
 /**
  * Records a Bitte that went out as relay entry `relayId`. Asking the same thing
@@ -129,10 +111,7 @@ function save(list: GuardianBitte[]): boolean {
  * is a new entry in the queue.
  */
 export function addGuardianBitte(b: GuardianBitte): boolean {
-  const id = guardianBitteId(b);
-  const rest = loadGuardianBitten().filter((o) => guardianBitteId(o) !== id);
-  const { reached: _r, withdrawn: _w, ...fresh } = b;
-  return save([...rest, fresh as GuardianBitte]);
+  return bittenSaved(notesAct<SaveAnswer>({ op: "add", bitte: JSON.stringify(b), norm: bittenAlIdNorm() }));
 }
 
 /**
@@ -141,9 +120,7 @@ export function addGuardianBitte(b: GuardianBitte): boolean {
  * Bitte finds no record and changes nothing.
  */
 export function noteGuardianBitteReached(relayId: string): void {
-  const list = loadGuardianBitten();
-  if (!list.some((b) => b.relayId === relayId && !b.reached)) return;
-  save(list.map((b) => (b.relayId === relayId ? { ...b, reached: true as const } : b)));
+  bittenSaved(notesAct<SaveAnswer>({ op: "reached", relayId: String(relayId), norm: bittenAlIdNorm() }));
 }
 
 /**
@@ -152,18 +129,13 @@ export function noteGuardianBitteReached(relayId: string): void {
  * store did not take it, the Bitte still stands, and the caller has to say so.
  */
 export function withdrawGuardianBitte(id: string): boolean {
-  const list = loadGuardianBitten();
-  const b = list.find((o) => guardianBitteId(o) === id);
-  if (!b || b.withdrawn) return true;
-  return save(list.map((o) => (guardianBitteId(o) === id ? { ...o, withdrawn: true as const } : o)));
+  return bittenSaved(notesAct<SaveAnswer>({ op: "withdraw", id: String(id), norm: bittenAlIdNorm() }));
 }
 
 /** Drops records outright — answered, or withdrawn and gone from the queue. */
 export function dropGuardianBitten(ids: readonly string[]): void {
   if (!ids.length) return;
-  const list = loadGuardianBitten();
-  const next = list.filter((b) => !ids.includes(guardianBitteId(b)));
-  if (next.length !== list.length) save(next);
+  bittenSaved(notesAct<SaveAnswer>({ op: "dropBitten", ids: [...ids].map(String), norm: bittenAlIdNorm() }));
 }
 
 /**
@@ -173,5 +145,5 @@ export function dropGuardianBitten(ids: readonly string[]): void {
  * already went wrong (the direction `relayObjectGone` defaults to).
  */
 export function withdrawnGuardianBitte(id: string): boolean {
-  return loadGuardianBitten().find((b) => guardianBitteId(b) === id)?.withdrawn === true;
+  return notesAsk<boolean>({ q: "withdrawn", id: String(id), norm: bittenAlIdNorm() });
 }

@@ -53,16 +53,24 @@
  */
 
 import { logDiag } from "@/app/lib/diagnostics";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 3900t: the kinds and the lines are built in the core (card 2, part `guardianNotes`).
+function notesAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianNotes: question });
+}
+function line(dir: string, kind: string, result: string, extra: Record<string, unknown>): void {
+  const l = notesAsk<{ title: string; text: string }>({ q: "line", dir, kind: String(kind), result: String(result), ...extra });
+  logDiag("guardian", l.title, l.text);
+}
+/** A payload as it crosses into the core: only plain objects carry a kind. */
+function plain(v: unknown): unknown {
+  return v && typeof v === "object" && !Array.isArray(v) ? { t: (v as Record<string, unknown>).t, type: (v as Record<string, unknown>).type } : null;
+}
 
 /** Die Sorte einer Bitte — der `t`-Wert des Umschlags, oder `?` wenn keiner dastand. */
 export function relayKind(payload: unknown): string {
-  const t = (payload && typeof payload === "object" ? (payload as Record<string, unknown>).t : null);
-  // 2941i: Nur die Gestalt eines Sorten-Namens kommt in den teilbaren
-  // Mitschnitt. `t` setzt der Absender — bei einer unbekannten Sorte stand
-  // sonst jeder beliebige Text (lang, mit Namen, mit Zeilenumbruch) wörtlich
-  // in der Diagnose, die zum Weitergeben gebaut ist.
-  if (typeof t !== "string" || !t) return "?";
-  return /^[a-z][a-z0-9_]{0,47}$/.test(t) ? t : "(ungültige Sorte)";
+  return notesAsk<string>({ q: "relayKind", payload: plain(payload) });
 }
 
 /**
@@ -92,7 +100,7 @@ export function relayKind(payload: unknown): string {
  * herausgeschnitten worden, und die Quittung zählt nicht.
  */
 export function logGuardianOut(kind: string, ergebnis: string, detail?: string): void {
-  logDiag("guardian", `child→guardian ${kind}`, detail ? `${ergebnis} · ${detail}` : ergebnis);
+  line("out", kind, ergebnis, typeof detail === "string" ? { detail } : {});
 }
 
 /**
@@ -100,7 +108,7 @@ export function logGuardianOut(kind: string, ergebnis: string, detail?: string):
  * `unsealed`, `filed`, `dropped_not_my_child`, `acked`.
  */
 export function logGuardianIn(kind: string, ergebnis: string, detail?: string): void {
-  logDiag("guardian", `guardian←child ${kind}`, detail ? `${ergebnis} · ${detail}` : ergebnis);
+  line("in", kind, ergebnis, typeof detail === "string" ? { detail } : {});
 }
 
 
@@ -111,8 +119,7 @@ export function logGuardianIn(kind: string, ergebnis: string, detail?: string): 
  * carries an identifier, the type carries nothing but the sort.
  */
 export function deliveryKind(message: unknown): string {
-  const t = (message && typeof message === "object" ? (message as Record<string, unknown>).type : null);
-  return typeof t === "string" && t ? t : "?";
+  return notesAsk<string>({ q: "deliveryKind", message: plain(message) });
 }
 
 /**
@@ -141,7 +148,7 @@ export function deliveryKind(message: unknown): string {
  * „did my yes go to the device my child is actually using?" — and names nobody.
  */
 export function logGuardianAnswerOut(kind: string, result: string, devices?: number): void {
-  logDiag("guardian", `guardian→child ${kind}`, typeof devices === "number" ? `${result} · devices=${devices}` : result);
+  line("answerOut", kind, result, typeof devices === "number" ? { devices } : {});
 }
 
 /**
@@ -172,5 +179,5 @@ export function logGuardianAnswerOut(kind: string, result: string, devices?: num
  * digest for a create yes, no contact for a contact yes.
  */
 export function logGuardianAnswerIn(kind: string, result: string, detail?: string): void {
-  logDiag("guardian", `child←guardian ${kind}`, detail ? `${result} · ${detail}` : result);
+  line("answerIn", kind, result, typeof detail === "string" ? { detail } : {});
 }

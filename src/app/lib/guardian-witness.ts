@@ -53,6 +53,7 @@ import { getFamilyRoundExact } from "@/app/lib/family-round";
 import { consentedCoGuardianIds } from "@/app/lib/co-guardian-consents";
 import { childDeviceAliases } from "@/app/lib/child-device-aliases";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 declare const witnessedBrand: unique symbol;
 
@@ -95,13 +96,10 @@ function witnessedIdsFor(childId: string): Set<string> {
  * nur ohne Leerstellen.
  */
 export function splitWitnessedGuardians(childId: string, serverGuardianIds: readonly string[]): GuardianWitnessSplit {
+  // 3900t: the split runs in the core (card 2, part `guardianNotes`); who is witnessed is read here.
   const known = childId ? witnessedIdsFor(childId) : new Set<string>();
-  const witnessed: string[] = [];
-  const unwitnessed: string[] = [];
-  for (const g of serverGuardianIds) {
-    if (typeof g !== "string" || !g) continue;
-    if (witnessed.includes(g) || unwitnessed.includes(g)) continue;
-    (known.has(g) ? witnessed : unwitnessed).push(g);
-  }
-  return { witnessed: witnessed as unknown as WitnessedGuardianIds, unwitnessed };
+  const out = queryCard<{ witnessed: string[]; unwitnessed: string[] }>(CoreCard.Account, {
+    guardianNotes: { q: "split", known: [...known], server: serverGuardianIds },
+  });
+  return { witnessed: out.witnessed as unknown as WitnessedGuardianIds, unwitnessed: out.unwitnessed };
 }

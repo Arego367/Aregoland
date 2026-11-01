@@ -303,16 +303,22 @@ pub fn query(mem: &Relay, cx: &Context, q: Query) -> Result<Value, CoreError> {
         },
         Query::AckData { guardian, child, relay_id } => json!(ack_data(&guardian, &child, &relay_id)),
         Query::SizeData { guardian, child, relay_id, size } => json!(size_data(&guardian, &child, &relay_id, size)),
-        Query::Waiting { relay_id } => match load(cx)?.iter().find(|i| i.get("relayId").is_some_and(|r| r.is_str(&relay_id))) {
-            Some(i) => {
-                let unsealed = match i.get("unsealedFor") {
-                    None | Some(Jv::Null) => 0,
-                    other => length(other, "unsealedFor")?,
-                };
-                json!({ "reached": length(i.get("deliveredTo"), "deliveredTo")? > 0, "unsealed": unsealed })
-            }
-            None => Value::Null,
-        },
+        Query::Waiting { relay_id } => waiting(cx, &relay_id)?,
+    })
+}
+
+/// TS `guardianRelayWaiting`: is this exact state still held — `{reached, unsealed}` or null.
+/// Also asked by the child's own requests (`guardianNotes`, 3900t).
+pub fn waiting(cx: &Context, relay_id: &str) -> Result<Value, CoreError> {
+    Ok(match load(cx)?.iter().find(|i| i.get("relayId").is_some_and(|r| r.is_str(relay_id))) {
+        Some(i) => {
+            let unsealed = match i.get("unsealedFor") {
+                None | Some(Jv::Null) => 0,
+                other => length(other, "unsealedFor")?,
+            };
+            json!({ "reached": length(i.get("deliveredTo"), "deliveredTo")? > 0, "unsealed": unsealed })
+        }
+        None => Value::Null,
     })
 }
 

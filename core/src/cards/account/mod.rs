@@ -18,7 +18,9 @@
 //! (`guardianOutbox`, 3900q), what a child holds for its guardians and how it
 //! seals it (`guardianRelay`, 3900r) with the guardian's receipt (3900v), and
 //! the guardian's mirror of what he set at a child with the calendar scope
-//! (`guardianMirror`, 3900s).
+//! (`guardianMirror`, 3900s), and the guardian side's notes and strings — the
+//! signed strings, the witness split, the dropped-guardian note, the child's
+//! own requests and the diagnosis lines (`guardianNotes`, 3900t).
 //!
 //! **Two modules (card 0.134.5).** The identity is read at boot and by the
 //! first screen, so `identity` is in the START module; the pairing guards and
@@ -79,6 +81,8 @@ pub mod guardian_outbox;
 pub mod guardian_relay;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod guardian_mirror;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod guardian_notes;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod roster;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -154,6 +158,8 @@ pub enum AccountAction {
     GuardianRelay(guardian_relay::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     GuardianMirror(guardian_mirror::Action),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    GuardianNotes(guardian_notes::Action),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Action),
 }
@@ -200,6 +206,8 @@ pub enum AccountQuery {
     GuardianRelay(guardian_relay::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     GuardianMirror(guardian_mirror::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    GuardianNotes(guardian_notes::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -254,6 +262,8 @@ impl<'de> Deserialize<'de> for AccountAction {
             "guardianRelay" => guardian_relay::Action::from_value(inner).map(AccountAction::GuardianRelay),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "guardianMirror" => guardian_mirror::Action::from_value(inner).map(AccountAction::GuardianMirror),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "guardianNotes" => guardian_notes::Action::from_value(inner).map(AccountAction::GuardianNotes),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Action::from_value(inner).map(AccountAction::Pairing),
             other => Err(format!("account action: unknown part `{other}`")),
@@ -306,6 +316,8 @@ impl<'de> Deserialize<'de> for AccountQuery {
             "guardianRelay" => guardian_relay::Query::from_value(inner).map(AccountQuery::GuardianRelay),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "guardianMirror" => guardian_mirror::Query::from_value(inner).map(AccountQuery::GuardianMirror),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "guardianNotes" => guardian_notes::Query::from_value(inner).map(AccountQuery::GuardianNotes),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Query::from_value(inner).map(AccountQuery::Pairing),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -373,6 +385,8 @@ impl ViewModel for Account {
             AccountQuery::GuardianRelay(q) => guardian_relay::query(&self.guardian_relay, cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::GuardianMirror(q) => guardian_mirror::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::GuardianNotes(q) => guardian_notes::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountQuery::Pairing(q) => self.pairing.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -418,6 +432,8 @@ impl ViewModel for Account {
             AccountAction::GuardianRelay(a) => guardian_relay::act(&mut self.guardian_relay, cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::GuardianMirror(a) => guardian_mirror::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountAction::GuardianNotes(a) => guardian_notes::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountAction::Pairing(a) => (self.pairing.act(cx, a)?, true),
         };
