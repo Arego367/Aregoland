@@ -22,7 +22,7 @@
  * es um das Gerät des KINDES, darum hat er den Zeigen-Zweig nicht.
  */
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
 import { Check, X, Loader2, QrCode, Camera, Terminal, Users } from "lucide-react";
 import { useCodeScanner } from "@/app/hooks/use-code-scanner";
 import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
@@ -95,10 +95,15 @@ export interface AddDeviceByQrCardProps {
   hint?: string;
   sentText?: string;
   sendErrorText?: string;
+  /**
+   * 4225y: without its own card — the Geräte page shows it inside the frame of
+   * the device list, under „Gerät verbinden", with only the title line.
+   */
+  bare?: boolean;
 }
 
 export default function AddDeviceByQrCard({
-  t, onLinked, deliver, allowPasteCode = true, showCodeSignal = 0, title, hint, sentText, sendErrorText,
+  t, onLinked, deliver, allowPasteCode = true, showCodeSignal = 0, title, hint, sentText, sendErrorText, bare = false,
 }: AddDeviceByQrCardProps) {
   // 593a: Weitere Geräte hinzufügen ist eine kritische Aktion — ein unbestätigtes
   // Gerät darf seinen Konto-Anker nicht an ein neues Gerät weitergeben.
@@ -266,12 +271,16 @@ export default function AddDeviceByQrCard({
     cardRef.current?.scrollIntoView({ block: 'start' });
   }, [showCodeSignal, canShowOwnCode, stopScanner]);
 
+  const Shell = bare ? BareBlock : SettingsCard;
   return (
     // Der Wrapper trägt nur das Ref für den Sprung von oben (1349f) — der
     // Baustein `SettingsCard` bleibt unangetastet (P3), ein reines `div` ohne
     // Klassen ändert am Layout nichts.
     <div ref={cardRef}>
-    <SettingsCard className="space-y-3">
+    <Shell className="space-y-3">
+      {bare ? (
+        <p className="text-sm font-medium text-fg">{title ?? t('settings.deviceAddTitle')}</p>
+      ) : (
       <div className="flex items-start gap-3">
         <div className="p-2 rounded-lg shrink-0 bg-accent-soft text-accent">
           <QrCode size={20} aria-hidden="true" />
@@ -281,6 +290,7 @@ export default function AddDeviceByQrCard({
           <p className="text-xs text-fg-muted leading-relaxed mt-0.5">{hint ?? t('settings.deviceAddHint')}</p>
         </div>
       </div>
+      )}
 
       {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
       <LiveRegion tone="assertive">
@@ -433,7 +443,12 @@ export default function AddDeviceByQrCard({
           )}
         </div>
       )}
-    </SettingsCard>
+    </Shell>
     </div>
   );
+}
+
+/** 4225y: the card, or a plain block when `bare` (inside another frame). */
+function BareBlock({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={className}>{children}</div>;
 }

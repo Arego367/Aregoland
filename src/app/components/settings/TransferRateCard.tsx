@@ -178,6 +178,26 @@ interface Props {
 }
 
 export default function TransferRateCard({ t, isOpen, onToggle }: Props) {
+  return (
+    <CollapsibleSection
+      variant="card"
+      title={t("cloud.transfer.cardTitle")}
+      leading={<SectionTile icon={Gauge} tone="cyan" />}
+      isOpen={isOpen}
+      onToggle={onToggle}
+    >
+      <div className="p-3">
+        <TransferRateBody t={t} />
+      </div>
+    </CollapsibleSection>
+  );
+}
+
+/**
+ * 4225y: the card's content alone — the Geräte page shows it inside its one
+ * card „Übertragung" together with the Vorrang (TransferPriorityBody).
+ */
+export function TransferRateBody({ t }: { t: Props["t"] }) {
   const [uploadBps, setUploadBps] = useState<number | null>(null);
   const [downloadBps, setDownloadBps] = useState<number | null>(null);
 
@@ -199,14 +219,7 @@ export default function TransferRateCard({ t, isOpen, onToggle }: Props) {
   }, []);
 
   return (
-    <CollapsibleSection
-      variant="card"
-      title={t("cloud.transfer.cardTitle")}
-      leading={<SectionTile icon={Gauge} tone="cyan" />}
-      isOpen={isOpen}
-      onToggle={onToggle}
-    >
-      <div className="p-3 space-y-4">
+      <div className="space-y-4">
         <p className="text-xs text-fg-muted">{t("cloud.transfer.description")}</p>
 
         <RateControl
@@ -233,6 +246,5 @@ export default function TransferRateCard({ t, isOpen, onToggle }: Props) {
           {t("cloud.transfer.hint")}
         </NoticeBox>
       </div>
-    </CollapsibleSection>
   );
 }

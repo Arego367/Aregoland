@@ -27,6 +27,8 @@ import {
   getNestByteTransport, type NestDeviceEndpoint, type NestRemoteObject,
 } from "@/app/lib/nest/nest-byte-transport";
 import { getNestPreview } from "@/app/lib/nest/nest-preview-store";
+import { loadIdentity } from "@/app/auth/identity";
+import { NestCaptureControls } from "./NestCapture";
 
 export type NestByteArea = "photos" | "videos" | "documents";
 
@@ -191,6 +193,8 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-lg mx-auto space-y-3">
+          {/* 4225y (designer 4225ae): „In mein Nest legen" — one add button on top, the page stays a gallery. */}
+          <NestCaptureControls t={t} area={area} areaName={t(m.title)} ownDeviceId={loadIdentity()?.deviceId ?? null} part="add" />
           <p className="text-xs text-fg-muted px-1">
             {area === "documents" ? t("cloud.nestArea.hintDocuments", { name: shownName }) : t("cloud.nestArea.hintMedia", { name: shownName })}
           </p>

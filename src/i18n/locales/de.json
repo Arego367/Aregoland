@@ -4114,7 +4114,11 @@
     "fskProvenAge": "Von der EU-Wallet bestätigt: mindestens {{age}} Jahre.",
     "eventLabelsDesc": "Ein Label entsteht, wenn du es bei einem Termin einträgst. Hier entfernst du es wieder.",
     "eventLabelsEmpty": "Noch keine Labels.",
-    "eventLabelRemove": "Label „{{name}}“ entfernen"
+    "eventLabelRemove": "Label „{{name}}“ entfernen",
+    "deviceArtNest": "Nest",
+    "deviceOpenAria": "{{device}} öffnen",
+    "transferCardTitle": "Übertragung",
+    "transferCardSubtitle": "Tempo und Vorrang"
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",
@@ -5501,7 +5505,8 @@
       "countDocuments_one": "{{count}} Datei · {{size}}",
       "countDocuments_other": "{{count}} Dateien · {{size}}",
       "rowRescue": "Konto-Rettung",
-      "rowRescueLine": "Versiegelt. Öffnen kannst nur du."
+      "rowRescueLine": "Versiegelt. Öffnen kannst nur du.",
+      "addressCardTitle": "Adresse des Nests"
     },
     "nestArea": {
       "hintMedia": "Liegt im {{name}}. Hier siehst du kleine Vorschauen, das Original kommt beim Öffnen.",

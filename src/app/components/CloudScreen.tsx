@@ -31,6 +31,7 @@ import {
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   Undo2, History,
   Tag as TagIcon, PackageOpen, Server, MonitorSmartphone,
+  LifeBuoy,
 } from 'lucide-react';
 import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
 import FileTagsSheet from '@/app/components/FileTagsSheet';
@@ -106,6 +107,8 @@ import AddNestCard from '@/app/components/settings/AddNestCard';
 // 4225w: the Nest card on the root and the Nest page.
 import NestPage, { NestRootCard } from '@/app/components/cloud/NestPage';
 import NestAreaPage, { NestAreaRows, type NestByteArea } from '@/app/components/cloud/NestAreaPage';
+import { NestRecoveryCard, NestStorageAddCard } from '@/app/components/settings/NestSection';
+import { normalizeNestEndpointUrl } from '@/app/lib/nest/nest-byte-transport';
 import { getNestByteTransport, type NestDeviceEndpoint } from '@/app/lib/nest/nest-byte-transport';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { lineDownReasonKeys } from "@/app/lib/signaling-line-state";
@@ -266,6 +269,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // the old Nest card in „Geräte" did.
   const [nestPageUrl, setNestPageUrl] = useState<string | null>(null);
   // 4225x: one byte area of the Nest (Fotos / Videos / Dokumente); `from` = back to the Nest page.
+  // 4225y: Konto-Rettung's own page (from „Was im Nest liegt"); the value = back to that Nest page.
+  const [nestRescueFrom, setNestRescueFrom] = useState<string | null>(null);
   const [nestArea, setNestArea] = useState<{ area: NestByteArea; nestName: string | null; fromNest: string | null } | null>(null);
   const [nestEndpoints, setNestEndpoints] = useState<NestDeviceEndpoint[]>(
     () => (isTauri() ? getNestByteTransport().getEndpoints() : []),
@@ -1253,11 +1258,40 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return (
       <CloudDeviceBackupTab
         onBack={() => setNestView(null)}
+        onOpenNest={(url) => { setNestView(null); setNestPageUrl(url); }}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
       />
+    );
+  }
+
+  // 4225y: Konto-Rettung (designer 4225ae: one place, one name — its own page).
+  if (owner && nestRescueFrom) {
+    return (
+      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+        <AppHeader
+          title={t('settings.nestRecoveryTitle')}
+          titleIcon={<LifeBuoy size={20} className="text-icon-amber" aria-hidden="true" />}
+          onBack={() => { setNestPageUrl(nestRescueFrom); setNestRescueFrom(null); }}
+          onOpenProfile={onOpenProfile}
+          onOpenQRCode={onOpenQRCode}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+        />
+        <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+          <div className="max-w-lg mx-auto">
+            <NestRecoveryCard
+              t={t}
+              isOpen
+              onToggle={() => {}}
+              endpointKey={nestEndpoints.map((e) => e.url).join('|')}
+              asPage
+            />
+          </div>
+        </div>
+      </div>
     );
   }
 
@@ -1285,6 +1319,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onBack={() => { setNestPageUrl(null); reloadNestEndpoints(); }}
         onRemoved={() => { setNestPageUrl(null); reloadNestEndpoints(); }}
         onOpenArea={(area, name) => { setNestArea({ area, nestName: name, fromNest: nestPageEndpoint.url }); setNestPageUrl(null); }}
+        onOpenRescue={() => { setNestRescueFrom(nestPageEndpoint.url); setNestPageUrl(null); }}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
@@ -1310,6 +1345,27 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
           <div className="max-w-lg mx-auto">
             <AddNestCard t={t} onLinked={() => setNestView('home')} />
+            {/* 4225y (designer 4225ae): the Nest's address — pairing does not
+                store it, so it is entered here, below the code steps. */}
+            {isTauri() && (
+              <div className="mt-4">
+                <NestStorageAddCard
+                  t={t}
+                  title={t('cloud.nestPage.addressCardTitle')}
+                  existing={nestEndpoints.length}
+                  onAdd={(raw) => {
+                    const url = normalizeNestEndpointUrl(raw);
+                    if (!url) return t('settings.nestStorageInvalid');
+                    const transport = getNestByteTransport();
+                    const list = transport.getEndpoints();
+                    if (list.some((e) => e.url === url)) return t('settings.nestStorageDuplicate');
+                    transport.setEndpoints([...list, { url }]);
+                    reloadNestEndpoints();
+                    return null;
+                  }}
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>

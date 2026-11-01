@@ -170,7 +170,9 @@ function limitToCapacity(settings: NestSettings): { value: string; unit: Capacit
   return bytesToCapacity(settings.limitBytes);
 }
 
-export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, ...header }: HeaderProps & {
+export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOpenRescue, ...header }: HeaderProps & {
+  /** 4225y (designer 4225ae): the row „Konto-Rettung" opens its own page. */
+  onOpenRescue?: () => void;
   endpoint: NestDeviceEndpoint;
   onBack: () => void;
   /** 4225x: Fotos / Videos / Dokumente open their page. */
@@ -542,9 +544,13 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, ...h
                     line={t("cloud.nestPage.countVideos", { count: settings.areas?.videos?.count ?? 0, size: formatStorage(settings.areas?.videos?.bytes ?? 0) })} />
                   <ContentRow icon={FileText} tone="blue" title={t("cloud.nestPage.rowDocuments")} onOpen={onOpenArea ? () => onOpenArea("documents", name) : undefined}
                     line={t("cloud.nestPage.countDocuments", { count: settings.areas?.documents?.count ?? 0, size: formatStorage(settings.areas?.documents?.bytes ?? 0) })} />
-                  {settings.hasRecoveryVault && (
-                    <ContentRow icon={KeyRound} tone="indigo" title={t("cloud.nestPage.rowRescue")} line={t("cloud.nestPage.rowRescueLine")} />
-                  )}
+                  <ContentRow
+                    icon={KeyRound}
+                    tone="indigo"
+                    title={t("cloud.nestPage.rowRescue")}
+                    line={settings.hasRecoveryVault ? t("cloud.nestPage.rowRescueLine") : t("settings.nestRecoverySubtitleNone")}
+                    onOpen={onOpenRescue}
+                  />
                 </ul>
               </div>
             </CollapsibleSection>

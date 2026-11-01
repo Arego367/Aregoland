@@ -22,6 +22,11 @@ import CloudDeviceBackupTab from '@/app/components/settings/CloudDeviceBackupTab
  * so entscheidet er, ob das eigene Gerät darin steht und ob es abgespalten ist.
  */
 export async function mountDeviceList(): Promise<void> {
+  // 3359 (identity.ts fetchOwnCluster): without a session token the list asks
+  // nothing and stays empty — the token is memory-only, so it is set here.
+  // Before this line both name checks of the cluster spec were red on main.
+  const { setSessionToken } = await import('@/app/auth/session-token');
+  setSessionToken('session-device-list-mount');
   const host = document.createElement('div');
   host.id = 'device-list-host';
   host.style.cssText = 'position:fixed;inset:0;z-index:10;overflow:auto;';

@@ -28,7 +28,7 @@ import {
   Trash2, Edit2, Check, X, Loader2, RefreshCw,
   Info, Star, HardDrive, MonitorSmartphone, CloudOff, RefreshCcw, ShieldOff,
   AlertTriangle,
-  UserX, PowerOff, KeyRound, Fingerprint,
+  UserX, PowerOff, KeyRound, Fingerprint, Gauge, Plus, ChevronRight, Server, SlidersHorizontal,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
@@ -129,9 +129,13 @@ import SettingRow from "../SettingRow";
 import RadioCardGroup from "../RadioCardGroup";
 import ActionRow from "../ActionRow";
 import TextField from "../TextField";
-import NestSection from "./NestSection";
-import TransferRateCard from "./TransferRateCard";
-import { TransferPrioritySection } from "./TransferSettingsTab";
+import { TransferRateBody } from "./TransferRateCard";
+import { TransferPriorityBody } from "./TransferSettingsTab";
+// 4225y: the Nest's row in the device frame, and this device's capture switches.
+import { useNestDevice } from "../cloud/NestPage";
+import { NestCaptureControls } from "../cloud/NestCapture";
+import type { NestDeviceEndpoint } from "@/app/lib/nest/nest-byte-transport";
+import { isTauri } from "@/app/lib/tauri-bridge";
 import AddDeviceByQrCard from "./AddDeviceByQrCard";
 import VaultDeviceList from "./VaultDeviceList";
 import HeldBackCard from "./HeldBackCard";
@@ -149,6 +153,8 @@ interface Props {
   // 598k: optional — aus der Wolke (CloudScreen) heraus gibt es keine
   // In-Seite-Suche; dann wird der Such-Knopf im Kopf nicht gezeigt.
   onOpenSearch?: () => void;
+  /** 4225y: the Nest's row opens the Nest page (from the Wolke). */
+  onOpenNest?: (url: string) => void;
 }
 
 export default function CloudDeviceBackupTab(props: Props) {
@@ -156,11 +162,17 @@ export default function CloudDeviceBackupTab(props: Props) {
   return <MainView {...props} t={t} />;
 }
 
-function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: {
+function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch, onOpenNest }: {
   onBack: () => void;
   t: TFn;
   onOpenProfile: () => void; onOpenQRCode: () => void; onOpenSettings: () => void; onOpenHelp?: () => void; onOpenSearch?: () => void;
+  onOpenNest?: (url: string) => void;
 }) {
+  // 4225y: a device's own page (null = the list), and the „Gerät verbinden" panel.
+  const [deviceView, setDeviceView] = useState<string | null>(null);
+  const [connectOpen, setConnectOpen] = useState(false);
+  // The Nest addresses — their rows stand in the device frame (native only).
+  const [nestEndpoints] = useState<NestDeviceEndpoint[]>(() => (isTauri() ? getNestByteTransport().getEndpoints() : []));
   const ownIdentity = useMemo(() => loadIdentity(), []);
   const ownDeviceId = ownIdentity?.deviceId ?? null;
   const eudi = getEudiHash();
@@ -229,6 +241,17 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // ein zweiter Druck auch dann wieder aufklappt, wenn der Nutzer zwischendurch
   // geschlossen hat.
   const [showCodeSignal, setShowCodeSignal] = useState(0);
+  // 4225y: the code lives in the „Gerät verbinden" panel now — a status card
+  // asking for it opens the panel first, then hands the signal on once the
+  // card is there (it reacts only to a rise after it mounted, 1349f).
+  const [cardCodeSignal, setCardCodeSignal] = useState(0);
+  useEffect(() => {
+    if (!showCodeSignal) return;
+    setDeviceView(null);
+    setConnectOpen(true);
+    const id = window.setTimeout(() => setCardCodeSignal((n) => n + 1), 0);
+    return () => window.clearTimeout(id);
+  }, [showCodeSignal]);
   const toggleSection = (key: string) => setOpenSection((cur) => (cur === key ? null : key));
   // 662p: erwiesener Abgleich-Ausfall (dieses Gerät kann ein Geschwister-Gerät
   // nicht mehr entschlüsseln) — Dauer-Warnung oben, Weg: Relink-Karte öffnen.
@@ -751,256 +774,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     return keep ? t('settings.deviceKeepOptKeep') : t('settings.deviceKeepOptPreview');
   };
 
-  const header = (
-    <AppHeader
-      title={t('settings.cloudDevicesTitle')}
-      titleIcon={<MonitorSmartphone size={20} className="text-icon-teal" aria-hidden="true" />}
-      onBack={onBack}
-      onOpenProfile={onOpenProfile}
-      onOpenQRCode={onOpenQRCode}
-      onOpenSettings={onOpenSettings}
-      onOpenHelp={onOpenHelp}
-      actions={[
-        { id: 'refresh', label: t('common.refresh'), icon: RefreshCw, onClick: refresh },
-      ]}
-    />
-  );
-
-  if (!eudi) {
-    return (
-      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
-        {header}
-        <div className="flex-1 overflow-y-auto p-4">
-          <div className="max-w-lg mx-auto">
-            <NoticeBox tone="info" icon={<Info size={20} aria-hidden="true" />} className="p-5">
-              {t('settings.devicesNoEudi')}
-            </NoticeBox>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
-      {header}
-      <div className="flex-1 overflow-y-auto p-4">
-        <div className="max-w-lg mx-auto space-y-6">
-
-          {/* 593a: Auf unbestätigtem Gerät — Hinweis + Weg zur Bestätigung. */}
-          <DeviceConfirmBanner />
-
-          {/* 1131b (S6): Dieses Gerät steht selbst nicht in der Liste darunter.
-              Die Liste zeigt die Server-Antwort unverändert und bemerkte das
-              eigene Fehlen nicht — das war der stille Zustandswechsel. Ton
-              „warning", nicht „danger": nichts ist kaputt und nichts gesperrt,
-              die App läuft weiter. Weg zurück ist der Code dieses Geräts in
-              der Karte „Gerät verbinden" (1349f — vorher die eigene Karte
-              „Dieses Gerät neu koppeln"). */}
-          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-          <LiveRegion tone="polite">
-            {unlisted && (
-              <StatusCard
-                tone="warning"
-                icon={<UserX size={20} aria-hidden="true" />}
-                title={t('settings.deviceUnlistedTitle')}
-                description={t('settings.deviceUnlistedDesc')}
-                action={
-                  <Button size="sm" variant="secondary" onClick={() => setShowCodeSignal((v) => v + 1)}>
-                    {t('settings.deviceUnlistedRelink')}
-                  </Button>
-                }
-              />
-            )}
-          </LiveRegion>
-
-          {/* 662p: Abgleich-Ausfall — die Geräte treffen sich, können sich aber
-              nicht mehr entschlüsseln (Konto-Geheimnis passt nicht). Dauer-
-              Warnung mit direktem Weg an den Code dieses Geräts (1349f). */}
-          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-          <LiveRegion tone="assertive">
-            {syncBroken && (
-              <StatusCard
-                tone="danger"
-                icon={<AlertTriangle size={20} aria-hidden="true" />}
-                title={t('settings.deviceSyncBrokenTitle')}
-                description={t('settings.deviceSyncBrokenDesc')}
-                action={
-                  <Button size="sm" variant="danger" onClick={() => setShowCodeSignal((v) => v + 1)}>
-                    {t('settings.deviceSyncBrokenAction')}
-                  </Button>
-                }
-              />
-            )}
-          </LiveRegion>
-
-          {/* EBENE 0 — automatischer P2P-Abgleich, immer an, kein Schalter. */}
-          <StatusCard
-            tone="accent"
-            icon={<RefreshCcw size={20} aria-hidden="true" />}
-            title={t('settings.deviceBackupAutoSyncTitle')}
-            description={t('settings.deviceBackupAutoSyncDesc')}
-          />
-
-          {/* 1843r: Die eine Zeile über der Fingerabdruck-Abfrage beim Entfernen —
-              die Abfrage selbst (System bzw. Browser) nennt keinen Grund. */}
-          <LiveRegion tone="polite">
-            {certPromptOpen && (
-              <NoticeBox tone="info" icon={<Fingerprint size={20} aria-hidden="true" />} className="text-sm">
-                {t('settings.deviceRemoveCertLine')}
-              </NoticeBox>
-            )}
-            {nestPromptOpen && (
-              <NoticeBox tone="info" icon={<Fingerprint size={20} aria-hidden="true" />} className="text-sm">
-                {t('settings.deviceRemoveNestLine')}
-              </NoticeBox>
-            )}
-          </LiveRegion>
-
-          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-          <LiveRegion tone="assertive">
-            {error && <NoticeBox tone="danger" className="text-sm">{error}</NoticeBox>}
-          </LiveRegion>
-
-          {/* 2949al: the Nest did not take the new key while removing. The
-              button sits right under it; on success the notice turns. */}
-          <LiveRegion tone="polite">
-            {nestPending && (nestPending.done ? (
-              <StatusCard
-                tone="accent"
-                icon={<Check size={20} aria-hidden="true" />}
-                title={t('settings.deviceRemoveNestDone')}
-              />
-            ) : (
-              <StatusCard
-                tone="danger"
-                icon={<AlertTriangle size={20} aria-hidden="true" />}
-                title={t('settings.deviceRemoveNestPendingTitle')}
-                description={nestPending.notOwn
-                  ? t('settings.nestKeyNotOwn')
-                  : t('settings.deviceRemoveNestPendingBody', { name: nestPending.name })}
-              />
-            ))}
-          </LiveRegion>
-          {nestPending && !nestPending.done && !nestPending.notOwn && (
-            <div className="space-y-1">
-              <Button variant="primary" size="sm" onClick={retryNestHandover} disabled={nestHanding}>
-                {nestHanding ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
-                {t('settings.nestKeyHandOver')}
-              </Button>
-              <InlineError>{nestPending.result && handoverRefusalKey(nestPending.result) ? t(handoverRefusalKey(nestPending.result)!) : null}</InlineError>
-            </div>
-          )}
-
-          {/* 1029 (S6): „Hier wurde ein Gerät entfernt." Steht auf ALLEN
-              verbleibenden Geräten (die Notiz reist P2P mit, removed-devices.ts),
-              nicht nur auf dem, an dem jemand es ausgelöst hat — sonst wäre das
-              Verschwinden aus der Liste ein stiller Zustandswechsel. Bleibt
-              stehen, bis der Nutzer sie wegklickt, längstens zwei Wochen. */}
-          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-          <LiveRegion tone="polite" className="space-y-6">
-            {removedNotes.map((note) => (
-              <div key={note.id}>
-                <StatusCard
-                  tone="warning"
-                  icon={<ShieldOff size={20} aria-hidden="true" />}
-                  title={t('settings.deviceRemovedNoteTitle', { device: note.name || t('settings.deviceFallbackUnknown') })}
-                  description={[
-                    // 1843r: nur, wo der Schlüssel-Wechsel wirklich lief.
-                    ...(note.keyRotated ? [t('settings.deviceRemovedNoteKeyRotated')] : []),
-                    note.lockSignalSent
-                      ? t('settings.deviceRemovedNoteDesc')
-                      : t('settings.deviceRemovedNoteDescNoSignal'),
-                  ].join(' ')}
-                  action={
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => dismissRemovedDeviceNote(note.id)}
-                      aria-label={t('settings.deviceRemovedNoteDismissAria', { device: note.name || t('settings.deviceFallbackUnknown') })}
-                    >
-                      {t('settings.deviceRemovedNoteDismiss')}
-                    </Button>
-                  }
-                />
-              </div>
-            ))}
-          </LiveRegion>
-
-          {/* 1531 (S6): „Der Schlüssel-Wechsel steht noch aus." Steht NUR auf dem
-              Gerät, an dem entfernt wurde — nur dort liegt die Pendenz, und nur
-              dieses Gerät kann den neuen Schlüssel ausliefern. Ein Ziel-Gerät
-              kennt seinen eigenen Rückstand nicht (es erfährt von der Rotation
-              erst beim Übernehmen); dort etwas anzuzeigen wäre eine Behauptung
-              ohne Deckung (S7).
-
-              NICHT wegklickbar, anders als die Notizen darüber: die sind
-              Nachrichten über etwas Geschehenes, das hier ist ein LAUFENDER
-              Zustand. Es verschwindet, wenn das letzte Gerät quittiert hat — von
-              selbst, nicht auf Knopfdruck (S6: kein stilles Herabstufen). */}
-          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-          <LiveRegion tone="polite">
-            {rotationPending.length > 0 && (
-              <StatusCard
-                tone="warning"
-                icon={<KeyRound size={20} aria-hidden="true" />}
-                title={t('settings.deviceKeyRotationPendingTitle')}
-                description={t('settings.deviceKeyRotationPendingDesc', {
-                  devices: rotationPending.map(deviceLabel).join(', '),
-                })}
-              />
-            )}
-          </LiveRegion>
-
-          {/* 1159 (S6): „Hier wurde ein Gerät stillgelegt." Reist P2P zu den
-              eigenen weiteren Geräten. Ton `warning`, nicht `danger`: nichts ist
-              kaputt und nichts verloren — das Gerät ist zu, mehr nicht.
-              Der Text sagt ausdrücklich, was dieses Gerät NICHT weiß: ob drüben
-              schon wieder aufgesperrt wurde. Aufgesperrt wird ohne Netz und ohne
-              Server, also erfährt es davon nichts und darf es nicht behaupten
-              (S7). */}
-          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-          <LiveRegion tone="polite" className="space-y-6">
-            {suspendedNotes.map((note) => (
-              <div key={note.id}>
-                <StatusCard
-                  tone="warning"
-                  icon={<PowerOff size={20} aria-hidden="true" />}
-                  title={t('settings.deviceSuspendedNoteTitle', { device: note.name || t('settings.deviceFallbackUnknown') })}
-                  description={t('settings.deviceSuspendedNoteDesc')}
-                  action={
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => dismissSuspendedDeviceNote(note.id)}
-                      aria-label={t('settings.deviceSuspendedNoteDismissAria', { device: note.name || t('settings.deviceFallbackUnknown') })}
-                    >
-                      {t('settings.deviceSuspendedNoteDismiss')}
-                    </Button>
-                  }
-                />
-              </div>
-            ))}
-          </LiveRegion>
-
-          {/* GERÄTE-LISTE — 510q: Struktur A. Jedes Gerät ist eine eigene
-              aufklappbare Karte (SectionTile mit dem Symbol der Geraete-Art,
-              Ton nach Rolle/Status),
-              genau wie die Profile auf der Menschen-Seite. Zugeklappt nur
-              Kachel + Name + Pfeil; aufgeklappt Status-Karte, Schalter und
-              Aktions-Zeilen aus den kanonischen Bausteinen. */}
-          <div className="space-y-2">
-          <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.devicesListTitle')}</h3>
-          {loading ? (
-            <div className="flex items-center justify-center py-8 text-fg-muted">
-              <Loader2 size={20} className="animate-spin me-2" aria-hidden="true" />
-              <span className="text-sm">{t('settings.devicesLoading')}</span>
-            </div>
-          ) : devices.length === 0 ? (
-            <p className="text-sm text-fg-muted text-center py-6">{t('settings.devicesEmpty')}</p>
-          ) : (
-            <div className="space-y-4">
-              {devices.map(device => {
+  // 4225y: one device — its row in the frame, or its page's open card
+  // „Einstellungen" (today's content, only rearranged).
+  const renderDevice = (device: LinkedDevice, as: 'row' | 'page') => {
                 const isOwn = device.deviceId === ownDeviceId;
                 const isRenaming = renamingId === device.deviceId;
                 const busy = busyId === device.deviceId;
@@ -1032,17 +808,35 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                   isOwn ? t('settings.deviceThisChip') : null,
                   isMain ? t('settings.deviceRoleMain') : null,
                 ].filter(Boolean).join(' · ');
-                return (
-                  <CollapsibleSection
-                    key={device.deviceId}
-                    variant="card"
-                    title={label}
-                    leading={<SectionTile icon={deviceKindIcon(card?.kind)} tone={tone} />}
-                    isOpen={openSection === device.deviceId}
-                    onToggle={() => toggleSection(device.deviceId)}
-                    className={`bg-surface rounded-2xl border overflow-hidden ${isOwn ? 'border-accent/40' : 'border-line'}`}
-                  >
-                    <div className="p-3 space-y-3">
+
+    if (as === 'row') {
+      const rowLine = [
+        device.online ? t('settings.deviceOnline') : seen ? t('settings.deviceLastSeen', { when: seen }) : null,
+        card?.art,
+        card?.appVersion ? t('settings.deviceAppVersion', { version: card.appVersion }) : null,
+        isOwn ? t('settings.deviceThisChip') : null,
+        isMain ? t('settings.deviceRoleMain') : null,
+      ].filter(Boolean).join(' · ');
+      return (
+        <li key={device.deviceId}>
+          <button
+            type="button"
+            onClick={() => setDeviceView(device.deviceId)}
+            aria-label={t('settings.deviceOpenAria', { device: label })}
+            className="w-full flex items-center gap-3 p-3 text-start min-h-[56px] hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+          >
+            <SectionTile icon={deviceKindIcon(card?.kind)} tone={tone} />
+            <div className="flex-1 min-w-0">
+              <div className="font-medium text-fg truncate">{label}</div>
+              <div className="text-xs text-fg-muted truncate">{rowLine}</div>
+            </div>
+            <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
+          </button>
+        </li>
+      );
+    }
+    return (
+                    <div className="space-y-3">
                       {/* Rolle + Online-Status + Schlüssel-Art */}
                       <StatusCard
                         tone={device.online ? "accent" : "neutral"}
@@ -1244,11 +1038,309 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                         />
                       </SettingsCard>
                     </div>
-                  </CollapsibleSection>
-                );
-              })}
+    );
+  };
+
+  const viewedDevice = deviceView ? devices.find((d) => d.deviceId === deviceView) ?? null : null;
+  const header = (
+    <AppHeader
+      title={viewedDevice ? deviceLabel(viewedDevice.deviceId) : t('settings.cloudDevicesTitle')}
+      titleIcon={viewedDevice
+        ? (() => { const Icon = deviceKindIcon(cards.get(viewedDevice.deviceId)?.kind); return <Icon size={20} className="text-icon-teal" aria-hidden="true" />; })()
+        : <MonitorSmartphone size={20} className="text-icon-teal" aria-hidden="true" />}
+      onBack={viewedDevice ? () => setDeviceView(null) : onBack}
+      onOpenProfile={onOpenProfile}
+      onOpenQRCode={onOpenQRCode}
+      onOpenSettings={onOpenSettings}
+      onOpenHelp={onOpenHelp}
+      actions={[
+        { id: 'refresh', label: t('common.refresh'), icon: RefreshCw, onClick: refresh },
+      ]}
+    />
+  );
+
+  if (!eudi) {
+    return (
+      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+        {header}
+        <div className="flex-1 overflow-y-auto p-4">
+          <div className="max-w-lg mx-auto">
+            <NoticeBox tone="info" icon={<Info size={20} aria-hidden="true" />} className="p-5">
+              {t('settings.devicesNoEudi')}
+            </NoticeBox>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+      {header}
+      <div className="flex-1 overflow-y-auto p-4">
+        <div className="max-w-lg mx-auto space-y-6">
+          {viewedDevice ? (
+            // 4225y: the device's own page — ONE open card „Einstellungen" with
+            // today's content; on this device also the capture switches
+            // (designer 4225ae: they are per device).
+            <section aria-labelledby="device-page-settings" className="bg-surface rounded-2xl border border-line p-4 space-y-3">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg shrink-0 bg-icon-amber-soft text-icon-amber">
+                  <SlidersHorizontal size={20} aria-hidden="true" />
+                </div>
+                <h2 id="device-page-settings" className="text-sm font-medium text-fg">{t('cloud.nestPage.settings')}</h2>
+              </div>
+              {renderDevice(viewedDevice, 'page')}
+              {viewedDevice.deviceId === ownDeviceId && isTauri() && (
+                <div className="space-y-3 border-t border-line pt-3">
+                  {(['photos', 'videos', 'documents'] as const).map((area) => (
+                    <NestCaptureControls
+                      key={area}
+                      t={t}
+                      area={area}
+                      areaName={t(area === 'photos' ? 'cloud.nestPage.rowPhotos' : area === 'videos' ? 'cloud.nestPage.rowVideos' : 'cloud.nestPage.rowDocuments')}
+                      ownDeviceId={ownDeviceId}
+                      part="switch"
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          ) : (
+          <>
+
+          {/* 593a: Auf unbestätigtem Gerät — Hinweis + Weg zur Bestätigung. */}
+          <DeviceConfirmBanner />
+
+          {/* 1131b (S6): Dieses Gerät steht selbst nicht in der Liste darunter.
+              Die Liste zeigt die Server-Antwort unverändert und bemerkte das
+              eigene Fehlen nicht — das war der stille Zustandswechsel. Ton
+              „warning", nicht „danger": nichts ist kaputt und nichts gesperrt,
+              die App läuft weiter. Weg zurück ist der Code dieses Geräts in
+              der Karte „Gerät verbinden" (1349f — vorher die eigene Karte
+              „Dieses Gerät neu koppeln"). */}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="polite">
+            {unlisted && (
+              <StatusCard
+                tone="warning"
+                icon={<UserX size={20} aria-hidden="true" />}
+                title={t('settings.deviceUnlistedTitle')}
+                description={t('settings.deviceUnlistedDesc')}
+                action={
+                  <Button size="sm" variant="secondary" onClick={() => setShowCodeSignal((v) => v + 1)}>
+                    {t('settings.deviceUnlistedRelink')}
+                  </Button>
+                }
+              />
+            )}
+          </LiveRegion>
+
+          {/* 662p: Abgleich-Ausfall — die Geräte treffen sich, können sich aber
+              nicht mehr entschlüsseln (Konto-Geheimnis passt nicht). Dauer-
+              Warnung mit direktem Weg an den Code dieses Geräts (1349f). */}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {syncBroken && (
+              <StatusCard
+                tone="danger"
+                icon={<AlertTriangle size={20} aria-hidden="true" />}
+                title={t('settings.deviceSyncBrokenTitle')}
+                description={t('settings.deviceSyncBrokenDesc')}
+                action={
+                  <Button size="sm" variant="danger" onClick={() => setShowCodeSignal((v) => v + 1)}>
+                    {t('settings.deviceSyncBrokenAction')}
+                  </Button>
+                }
+              />
+            )}
+          </LiveRegion>
+
+          {/* 4225y: the box „Automatischer Abgleich" is gone (sheet Nest-Wolke-4225). */}
+
+          {/* 1843r: Die eine Zeile über der Fingerabdruck-Abfrage beim Entfernen —
+              die Abfrage selbst (System bzw. Browser) nennt keinen Grund. */}
+          <LiveRegion tone="polite">
+            {certPromptOpen && (
+              <NoticeBox tone="info" icon={<Fingerprint size={20} aria-hidden="true" />} className="text-sm">
+                {t('settings.deviceRemoveCertLine')}
+              </NoticeBox>
+            )}
+            {nestPromptOpen && (
+              <NoticeBox tone="info" icon={<Fingerprint size={20} aria-hidden="true" />} className="text-sm">
+                {t('settings.deviceRemoveNestLine')}
+              </NoticeBox>
+            )}
+          </LiveRegion>
+
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {error && <NoticeBox tone="danger" className="text-sm">{error}</NoticeBox>}
+          </LiveRegion>
+
+          {/* 2949al: the Nest did not take the new key while removing. The
+              button sits right under it; on success the notice turns. */}
+          <LiveRegion tone="polite">
+            {nestPending && (nestPending.done ? (
+              <StatusCard
+                tone="accent"
+                icon={<Check size={20} aria-hidden="true" />}
+                title={t('settings.deviceRemoveNestDone')}
+              />
+            ) : (
+              <StatusCard
+                tone="danger"
+                icon={<AlertTriangle size={20} aria-hidden="true" />}
+                title={t('settings.deviceRemoveNestPendingTitle')}
+                description={nestPending.notOwn
+                  ? t('settings.nestKeyNotOwn')
+                  : t('settings.deviceRemoveNestPendingBody', { name: nestPending.name })}
+              />
+            ))}
+          </LiveRegion>
+          {nestPending && !nestPending.done && !nestPending.notOwn && (
+            <div className="space-y-1">
+              <Button variant="primary" size="sm" onClick={retryNestHandover} disabled={nestHanding}>
+                {nestHanding ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
+                {t('settings.nestKeyHandOver')}
+              </Button>
+              <InlineError>{nestPending.result && handoverRefusalKey(nestPending.result) ? t(handoverRefusalKey(nestPending.result)!) : null}</InlineError>
             </div>
           )}
+
+          {/* 1029 (S6): „Hier wurde ein Gerät entfernt." Steht auf ALLEN
+              verbleibenden Geräten (die Notiz reist P2P mit, removed-devices.ts),
+              nicht nur auf dem, an dem jemand es ausgelöst hat — sonst wäre das
+              Verschwinden aus der Liste ein stiller Zustandswechsel. Bleibt
+              stehen, bis der Nutzer sie wegklickt, längstens zwei Wochen. */}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="polite" className="space-y-6">
+            {removedNotes.map((note) => (
+              <div key={note.id}>
+                <StatusCard
+                  tone="warning"
+                  icon={<ShieldOff size={20} aria-hidden="true" />}
+                  title={t('settings.deviceRemovedNoteTitle', { device: note.name || t('settings.deviceFallbackUnknown') })}
+                  description={[
+                    // 1843r: nur, wo der Schlüssel-Wechsel wirklich lief.
+                    ...(note.keyRotated ? [t('settings.deviceRemovedNoteKeyRotated')] : []),
+                    note.lockSignalSent
+                      ? t('settings.deviceRemovedNoteDesc')
+                      : t('settings.deviceRemovedNoteDescNoSignal'),
+                  ].join(' ')}
+                  action={
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => dismissRemovedDeviceNote(note.id)}
+                      aria-label={t('settings.deviceRemovedNoteDismissAria', { device: note.name || t('settings.deviceFallbackUnknown') })}
+                    >
+                      {t('settings.deviceRemovedNoteDismiss')}
+                    </Button>
+                  }
+                />
+              </div>
+            ))}
+          </LiveRegion>
+
+          {/* 1531 (S6): „Der Schlüssel-Wechsel steht noch aus." Steht NUR auf dem
+              Gerät, an dem entfernt wurde — nur dort liegt die Pendenz, und nur
+              dieses Gerät kann den neuen Schlüssel ausliefern. Ein Ziel-Gerät
+              kennt seinen eigenen Rückstand nicht (es erfährt von der Rotation
+              erst beim Übernehmen); dort etwas anzuzeigen wäre eine Behauptung
+              ohne Deckung (S7).
+
+              NICHT wegklickbar, anders als die Notizen darüber: die sind
+              Nachrichten über etwas Geschehenes, das hier ist ein LAUFENDER
+              Zustand. Es verschwindet, wenn das letzte Gerät quittiert hat — von
+              selbst, nicht auf Knopfdruck (S6: kein stilles Herabstufen). */}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="polite">
+            {rotationPending.length > 0 && (
+              <StatusCard
+                tone="warning"
+                icon={<KeyRound size={20} aria-hidden="true" />}
+                title={t('settings.deviceKeyRotationPendingTitle')}
+                description={t('settings.deviceKeyRotationPendingDesc', {
+                  devices: rotationPending.map(deviceLabel).join(', '),
+                })}
+              />
+            )}
+          </LiveRegion>
+
+          {/* 1159 (S6): „Hier wurde ein Gerät stillgelegt." Reist P2P zu den
+              eigenen weiteren Geräten. Ton `warning`, nicht `danger`: nichts ist
+              kaputt und nichts verloren — das Gerät ist zu, mehr nicht.
+              Der Text sagt ausdrücklich, was dieses Gerät NICHT weiß: ob drüben
+              schon wieder aufgesperrt wurde. Aufgesperrt wird ohne Netz und ohne
+              Server, also erfährt es davon nichts und darf es nicht behaupten
+              (S7). */}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="polite" className="space-y-6">
+            {suspendedNotes.map((note) => (
+              <div key={note.id}>
+                <StatusCard
+                  tone="warning"
+                  icon={<PowerOff size={20} aria-hidden="true" />}
+                  title={t('settings.deviceSuspendedNoteTitle', { device: note.name || t('settings.deviceFallbackUnknown') })}
+                  description={t('settings.deviceSuspendedNoteDesc')}
+                  action={
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => dismissSuspendedDeviceNote(note.id)}
+                      aria-label={t('settings.deviceSuspendedNoteDismissAria', { device: note.name || t('settings.deviceFallbackUnknown') })}
+                    >
+                      {t('settings.deviceSuspendedNoteDismiss')}
+                    </Button>
+                  }
+                />
+              </div>
+            ))}
+          </LiveRegion>
+
+          {/* GERÄTE-LISTE — 510q: Struktur A. Jedes Gerät ist eine eigene
+              aufklappbare Karte (SectionTile mit dem Symbol der Geraete-Art,
+              Ton nach Rolle/Status),
+              genau wie die Profile auf der Menschen-Seite. Zugeklappt nur
+              Kachel + Name + Pfeil; aufgeklappt Status-Karte, Schalter und
+              Aktions-Zeilen aus den kanonischen Bausteinen. */}
+          <div className="space-y-2">
+          <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.devicesListTitle')}</h3>
+          {/* 4225y (sheet Nest-Wolke-4225.html): ONE frame — a row per device
+              (the Nest among them), a tap opens the device's own page; at the
+              bottom of the same frame „Gerät verbinden", the three ways only
+              after the tap. */}
+          <div className="bg-surface rounded-2xl border border-line overflow-hidden">
+            {loading ? (
+              <div className="flex items-center justify-center py-8 text-fg-muted">
+                <Loader2 size={20} className="animate-spin me-2" aria-hidden="true" />
+                <span className="text-sm">{t('settings.devicesLoading')}</span>
+              </div>
+            ) : devices.length === 0 && nestEndpoints.length === 0 ? (
+              <p className="text-sm text-fg-muted text-center py-6">{t('settings.devicesEmpty')}</p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {devices.map((device) => renderDevice(device, 'row'))}
+                {nestEndpoints.map((ep) => (
+                  <NestDeviceRow key={ep.url} endpoint={ep} onOpen={onOpenNest ? () => onOpenNest(ep.url) : undefined} />
+                ))}
+              </ul>
+            )}
+            <div className="border-t border-line p-3 space-y-3">
+              {connectOpen ? (
+                <>
+                  <AddDeviceByQrCard t={t} onLinked={refresh} showCodeSignal={cardCodeSignal} bare />
+                  <Button variant="ghost" block onClick={() => setConnectOpen(false)}>{t('common.cancel')}</Button>
+                </>
+              ) : (
+                <Button variant="secondary" onClick={() => setConnectOpen(true)}>
+                  <Plus size={16} aria-hidden="true" />
+                  {t('settings.deviceAddTitle')}
+                </Button>
+              )}
+            </div>
+          </div>
           {/* 597am: die Browser-Erweiterungen des Kontos — lesen nur den Tresor. */}
           <VaultDeviceList t={t} language={i18n.language} />
           </div>
@@ -1277,35 +1369,30 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
               .map((d) => deviceLabel(d.deviceId))}
           />
 
-          <AddDeviceByQrCard t={t} onLinked={refresh} showCodeSignal={showCodeSignal} />
-
-          {/* NEST (577b) — ersetzt die frühere versteckte Box „Zusätzliche
-              Sicherung". Pro Bereich die Drei-Wege-Wahl je Gerät (Alle Geräte /
-              Nur dieses Gerät / Nicht dieses Gerät) plus kleiner Sicher-Status.
-              Reines P2P, kein Server. */}
-          <NestSection t={t} devices={devices} />
-
-          {/* Übertragungs-Tempo (524z/579, 578: aus der Wolke-Einstellung hierher
-              verlegt). Drosseln für Sende- UND Empfangspfad der Direkt-Übertragung,
-              je mit Schnell-Auswahl + manuellem MB/s-Feld. */}
-          <TransferRateCard
-            t={t}
+          {/* 4225y: „Dein Nest" left this page — the Nest has its own page in
+              the Wolke (4225w), Konto-Rettung lies under „Was im Nest liegt",
+              the capture switches on this device's own page, „In mein Nest
+              legen" on the Fotos / Videos / Dokumente pages (designer 4225ae).
+              Tempo (524z/579) and Vorrang (894, 0.36) are ONE card now. */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.transferCardTitle')}
+            subtitle={t('settings.transferCardSubtitle')}
+            leading={<SectionTile icon={Gauge} tone="cyan" />}
             isOpen={openSection === 'transfer'}
             onToggle={() => toggleSection('transfer')}
-          />
+          >
+            <div className="p-3 space-y-4">
+              <p className="text-sm font-medium text-fg">{t('cloud.transfer.cardTitle')}</p>
+              <TransferRateBody t={t} />
+              <div className="border-t border-line" />
+              <p className="text-sm font-medium text-fg">{t('settings.transfer.priorityTitle')}</p>
+              <TransferPriorityBody kinds={["sicherung", "nest"]} />
+            </div>
+          </CollapsibleSection>
 
-          {/* 894 (0.36) — Vorrang von Sicherung und Nest in der Übertragungs-
-              Schleuse. Beide haben keine Kachel; ihre Einstellungen sitzen
-              ohnehin auf dieser Seite, also steht ihr Vorrang auch hier. Beide
-              ab Werk im Hintergrund: sie laufen von selbst und dürfen einem
-              Chat-Foto weichen. Der Deckel für ALLE Übertragungen steht in den
-              App-Einstellungen; die Karte darüber deckelt nur die Wolke. */}
-          <TransferPrioritySection
-            kinds={["sicherung", "nest"]}
-            openSection={openSection}
-            onToggle={toggleSection}
-          />
-
+          </>
+          )}
         </div>
       </div>
 
@@ -1534,5 +1621,48 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
         onCancel={() => setSelfRemoveRescue(false)}
       />
     </div>
+  );
+}
+
+/**
+ * 4225y: the Nest's row in the device frame — „online · Nest · Version 1.4"
+ * (sheet Nest-Wolke-4225), or the reason it does not answer. A tap opens the
+ * Nest page (4225w); outside the Wolke (no `onOpen`) it is only a row.
+ */
+function NestDeviceRow({ endpoint, onOpen }: { endpoint: NestDeviceEndpoint; onOpen?: () => void }) {
+  const { t } = useTranslation();
+  const { state } = useNestDevice(endpoint.url, false);
+  const name = state.kind === 'ok' && state.settings.deviceName.trim() ? state.settings.deviceName.trim() : endpoint.url;
+  const line = state.kind === 'ok'
+    ? [t('settings.deviceOnline'), t('settings.deviceArtNest'), state.settings.version ? t('cloud.nestPage.version', { v: state.settings.version }) : null].filter(Boolean).join(' · ')
+    : state.kind === 'loading' ? t('settings.nestSettingsChecking')
+      : state.kind === 'unauthorized' ? t('settings.nestKeyMissingTitle')
+        : state.kind === 'refused' ? t('settings.nestSettingsRefused')
+          : state.kind === 'blocked' ? t('settings.nestSettingsBlocked') : t('settings.nestSettingsUnreachable');
+  const inner = (
+    <>
+      <SectionTile icon={Server} tone="blue" />
+      <div className="flex-1 min-w-0">
+        <div className="font-medium text-fg truncate">{name}</div>
+        <div className="text-xs text-fg-muted truncate">{line}</div>
+      </div>
+      {onOpen ? <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" /> : null}
+    </>
+  );
+  return (
+    <li>
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={t('cloud.nestPage.openAria', { name })}
+          className="w-full flex items-center gap-3 p-3 text-start min-h-[56px] hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+        >
+          {inner}
+        </button>
+      ) : (
+        <div className="flex items-center gap-3 p-3 min-h-[56px]">{inner}</div>
+      )}
+    </li>
   );
 }

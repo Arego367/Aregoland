@@ -144,6 +144,24 @@ export function TransferPrioritySection({
   hint?: string;
 }) {
   const { t } = useTranslation();
+  return (
+    <CollapsibleSection
+      variant="card"
+      title={t("settings.transfer.priorityTitle")}
+      leading={<SectionTile icon={ArrowDownUp} tone="teal" />}
+      isOpen={openSection === sectionKey}
+      onToggle={() => onToggle(sectionKey)}
+    >
+      <div className="p-3">
+        <TransferPriorityBody kinds={kinds} hint={hint} />
+      </div>
+    </CollapsibleSection>
+  );
+}
+
+/** 4225y: the Vorrang content alone (the Geräte page's card „Übertragung"). */
+export function TransferPriorityBody({ kinds, hint }: { kinds: readonly TransferKind[]; hint?: string }) {
+  const { t } = useTranslation();
   const [, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   useEffect(() => subscribeTransferSettings(reload), [reload]);
@@ -155,14 +173,7 @@ export function TransferPrioritySection({
   ];
 
   return (
-    <CollapsibleSection
-      variant="card"
-      title={t("settings.transfer.priorityTitle")}
-      leading={<SectionTile icon={ArrowDownUp} tone="teal" />}
-      isOpen={openSection === sectionKey}
-      onToggle={() => onToggle(sectionKey)}
-    >
-      <div className="p-3 space-y-3">
+      <div className="space-y-3">
         <p className="text-xs text-fg-muted leading-relaxed">
           {t("settings.transfer.priorityIntro")}
         </p>
@@ -185,6 +196,5 @@ export function TransferPrioritySection({
         })}
         {hint && <p className="text-xs text-fg-muted leading-relaxed">{hint}</p>}
       </div>
-    </CollapsibleSection>
   );
 }
