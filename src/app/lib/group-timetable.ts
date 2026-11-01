@@ -54,6 +54,7 @@ import { PALETTE_TONES, type PaletteTone } from "@/app/lib/palette-color";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
+import { publicHolidays, type PublicHoliday } from "@/app/lib/german-holidays";
 import { circleAct, circleAsk, circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
 
 /** Woher der Plan kommt. Ein Plan, drei Quellen — umschaltbar, nichts geht weg. */
@@ -74,6 +75,31 @@ export type TimetableOrigin = "own" | "space";
 
 /** Was das Haus über eine Stunde sagt (6.40) — reist beim Übernehmen mit. */
 export type TimetableLessonStatus = "cancelled" | "substitution";
+
+/** Was eine Zeile der Zeiten-Kette ist (4234). */
+export type TimetableSlotKind = "lesson" | "double" | "break";
+
+/** Ein Link am Plan oder an einem Fach (4234) — geöffnet über den Weg nach draußen. */
+export interface TimetableLink {
+  id: string;
+  name: string;
+  url: string;
+  /** Nur am Plan: Links eines Fachs reisen mit dem Fach. */
+  updatedAt?: string;
+  removed?: boolean;
+}
+
+/** Ein eigener freier Tag (4234): Ferien (von–bis) oder ein einzelner Feiertag. */
+export interface TimetableFreeDay {
+  id: string;
+  kind: "holidays" | "holiday";
+  name: string;
+  /** `YYYY-MM-DD` */
+  from: string;
+  to: string;
+  updatedAt: string;
+  removed?: boolean;
+}
 
 /** Wechselwoche. Ein Plan ohne Wechselwochen kennt nur „A". */
 export type TimetableWeek = "A" | "B";
@@ -96,6 +122,17 @@ export interface TimetableSlot {
   to: string;
   /** Pausen stehen im Raster, nehmen aber keine Fächer auf. */
   isBreak?: boolean;
+  /**
+   * Was die Zeile in der Kette ist (4234): Unterricht, Doppelstunde (doppelt
+   * so lang, zählt als zwei) oder Pause. Fehlt bei Zeilen von vorher — dann
+   * liest {@link chainOf} es aus `from`/`to`. `from`/`to` stehen trotzdem
+   * immer da: ein Gerät von vorher liest nur sie.
+   */
+  kind?: TimetableSlotKind;
+  /** Eigene Minuten — die einer Pause; eine alte Zeile, die in keine Kette passt, behält so ihre Länge. */
+  minutes?: number;
+  /** Doppelstunde: an diesen Wochentagen (0 = Montag) zwei einzelne Stunden (4234). */
+  splitDays?: number[];
   /** Fehlend = selbst gesetzt; `space` = aus einem Haus übernommen. */
   src?: TimetableOrigin;
   updatedAt: string;
@@ -111,6 +148,8 @@ export interface TimetableLesson {
   slotId: string;
   /** Nur bei Wechselwochen gesetzt; sonst gilt der Eintrag in beiden Wochen. */
   week?: TimetableWeek;
+  /** 2 = die zweite Hälfte einer an diesem Tag getrennten Doppelstunde (4234). */
+  part?: 2;
   subject: string;
   room?: string;
   teacher?: string;
@@ -186,6 +225,8 @@ export interface TimetableSubject {
   symbol?: string;
   color?: PaletteTone;
   bring?: string[];
+  /** Links des Fachs (4234) — stehen bei jeder Stunde mit diesem Fach. */
+  links?: TimetableLink[];
   updatedAt: string;
   removed?: boolean;
 }
@@ -233,6 +274,21 @@ export interface TimetablePlan {
   days?: TimetableDay[];
   /** Woher zuletzt übernommen wurde — nur bei Quelle `space` sichtbar. */
   spaceLink?: TimetableSpaceLink;
+  /** Kopf der Zeiten-Kette (4234): Beginn der ersten Stunde, Länge einer Stunde — ein Stempel. */
+  chainStart?: string;
+  lessonMinutes?: number;
+  chainUpdatedAt?: string;
+  /** Wessen Feiertage das Gerät ausrechnet (Bundesland, „" = keine) — ein Stempel (4234). */
+  holidayState?: string;
+  holidayStateUpdatedAt?: string;
+  /** Eigene freie Tage (4234). */
+  freeDays?: TimetableFreeDay[];
+  /** Feiertage, an denen doch Schule ist (`school: true`), je Datum (4234). */
+  schoolDays?: { date: string; school: boolean; updatedAt: string }[];
+  /** Krank gemeldete Tage je Datum (4234) — reisen an alle in der Gruppe. */
+  sickDays?: { date: string; sick: boolean; updatedAt: string }[];
+  /** Links am Plan (4234). */
+  links?: TimetableLink[];
   createdBy: string;
   createdAt: string;
   deleted?: boolean;
@@ -415,22 +471,24 @@ export function eigeneSlots(plan: TimetablePlan): TimetableSlot[] {
 export function lessonsForDay(plan: TimetablePlan, weekday: number, week: TimetableWeek): TimetableLesson[] {
   if (!zeigtRaster(plan)) return [];
   const h = aktiveHerkunft(plan);
-  const slots = planSlots(plan);
-  const rang = new Map(slots.map((s, i) => [s.id, i]));
+  // 4234: die Zellen des Tages — eine an diesem Tag getrennte Doppelstunde
+  // sind zwei; die zweite Hälfte gibt es an einem Tag ohne Trennung nicht.
+  const rang = new Map(dayCells(plan, weekday).map((c, i) => [c.key, i]));
   return plan.lessons
     .filter((l) => !l.removed && l.weekday === weekday && vonHerkunft(l, h))
     // Ohne Woche gilt der Eintrag in beiden; mit Woche nur in seiner.
     .filter((l) => !plan.alternating || !l.week || l.week === week)
-    .filter((l) => rang.has(l.slotId))
-    .sort((a, b) => (rang.get(a.slotId) ?? 0) - (rang.get(b.slotId) ?? 0));
+    .filter((l) => rang.has(cellKey(l.slotId, l.part)))
+    .sort((a, b) => (rang.get(cellKey(a.slotId, a.part)) ?? 0) - (rang.get(cellKey(b.slotId, b.part)) ?? 0));
 }
 
-/** Die Stunde in einer bestimmten Zelle (Tag × Raster-Zeile), falls es eine gibt. */
+/** Die Stunde in einer bestimmten Zelle (Tag × Raster-Zeile, 4234: × Hälfte), falls es eine gibt. */
 export function lessonAt(
   plan: TimetablePlan,
   weekday: number,
   slotId: string,
   week: TimetableWeek,
+  part?: 2,
 ): TimetableLesson | null {
   const h = aktiveHerkunft(plan);
   return (
@@ -439,10 +497,249 @@ export function lessonAt(
         !l.removed &&
         l.weekday === weekday &&
         l.slotId === slotId &&
+        (l.part === 2) === (part === 2) &&
         vonHerkunft(l, h) &&
         (!plan.alternating || !l.week || l.week === week),
     ) ?? null
   );
+}
+
+// ── Die Zeiten als Kette (4234) ─────────────────────────────────────────────
+
+/** Der Kopf der Kette: wann die erste Stunde beginnt, wie lang eine Stunde ist. */
+export interface TimetableChainHead {
+  start: string;
+  lessonMinutes: number;
+}
+
+/** Eine Zeile der Kette, wie die Zeiten-Karte sie bearbeitet. */
+export interface TimetableChainRow {
+  id: string;
+  kind: TimetableSlotKind;
+  /** Eigene Minuten (Pause; eine alte Zeile, die nicht passt). */
+  minutes?: number;
+  splitDays?: number[];
+  /** Ein selbst vergebener Name aus Plänen von vorher; sonst leer. */
+  label: string;
+}
+
+/** Die Länge einer Stunde, wenn der Plan keine nennt. */
+export const DEFAULT_LESSON_MINUTES = 45;
+/** Die Länge einer neuen Pause, wenn es noch keine gibt. */
+export const DEFAULT_BREAK_MINUTES = 15;
+
+function minOf(zeit: string): number {
+  const [h, m] = zeit.split(":").map((x) => Number(x) || 0);
+  return h * 60 + m;
+}
+
+function zeitOf(min: number): string {
+  const m = Math.max(0, Math.min(min, 23 * 60 + 59));
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+/** Wie lang eine Zeile der Kette ist. */
+export function chainRowMinutes(row: Pick<TimetableChainRow, "kind" | "minutes">, lessonMinutes: number): number {
+  if (row.minutes && row.minutes > 0) return row.minutes;
+  if (row.kind === "break") return DEFAULT_BREAK_MINUTES;
+  return row.kind === "double" ? 2 * lessonMinutes : lessonMinutes;
+}
+
+/**
+ * Die Kette eines Plans — für die Zeiten-Karte.
+ *
+ * Ein Plan von vorher (nur `from`/`to`) wird gelesen, nichts geht verloren:
+ * der Beginn ist die erste Zeile, die Länge einer Stunde die häufigste Länge
+ * einer Unterrichts-Zeile; eine doppelt so lange ist eine Doppelstunde, eine
+ * Pause behält ihre Minuten, eine Lücke zwischen zwei Zeilen wird eine Pause,
+ * und eine Zeile, die in keine Länge passt, behält ihre eigenen Minuten.
+ */
+export function chainOf(plan: TimetablePlan): { head: TimetableChainHead; rows: TimetableChainRow[] } {
+  const slots = eigeneSlots(plan);
+  const len = (s: TimetableSlot) => Math.max(1, minOf(s.to) - minOf(s.from));
+  let lessonMinutes = plan.lessonMinutes && plan.lessonMinutes > 0 ? plan.lessonMinutes : 0;
+  if (!lessonMinutes) {
+    const counts = new Map<number, number>();
+    for (const s of slots) if (!s.isBreak && s.kind !== "double" && len(s) < 90) counts.set(len(s), (counts.get(len(s)) ?? 0) + 1);
+    let best = DEFAULT_LESSON_MINUTES;
+    let n = 0;
+    for (const [l, c] of counts) if (c > n || (c === n && l === DEFAULT_LESSON_MINUTES)) { best = l; n = c; }
+    lessonMinutes = best;
+  }
+  const start = plan.chainStart || slots[0]?.from || "08:00";
+  const rows: TimetableChainRow[] = [];
+  let end = minOf(start);
+  for (const s of slots) {
+    const gap = minOf(s.from) - end;
+    // Eine Lücke in einem Plan von vorher wird eine Pause — sonst rückte alles danach nach vorn.
+    if (!plan.chainStart && rows.length > 0 && gap > 0) rows.push({ id: rid("slot"), kind: "break", minutes: gap, label: "" });
+    const l = len(s);
+    let kind: TimetableSlotKind = s.kind ?? (s.isBreak ? "break" : l === 2 * lessonMinutes ? "double" : "lesson");
+    if (s.isBreak && !s.kind) kind = "break";
+    const plain = kind === "lesson" ? lessonMinutes : kind === "double" ? 2 * lessonMinutes : -1;
+    // A row of a chain carries its own minutes or none; a row from before keeps its length when it fits no kind.
+    const minutes = s.kind ? s.minutes : kind === "break" || l !== plain ? l : undefined;
+    rows.push({ id: s.id, kind, minutes, splitDays: kind === "double" ? s.splitDays : undefined, label: s.label });
+    end = minOf(s.from) + l;
+  }
+  return { head: { start, lessonMinutes }, rows };
+}
+
+/**
+ * Der Vorschlag eines neuen Plans (4234): sechs Stunden à 45 Minuten ab 08:00,
+ * nach der zweiten und vierten eine Pause von 20 Minuten.
+ */
+export function chainSuggestion(): { head: TimetableChainHead; rows: TimetableChainRow[] } {
+  const kinds: TimetableSlotKind[] = ["lesson", "lesson", "break", "lesson", "lesson", "break", "lesson", "lesson"];
+  return {
+    head: { start: "08:00", lessonMinutes: DEFAULT_LESSON_MINUTES },
+    rows: kinds.map((kind) => ({ id: rid("slot"), kind, minutes: kind === "break" ? 20 : undefined, label: "" })),
+  };
+}
+
+/** Eine neue Zeile der Kette; eine neue Pause nimmt die Länge der letzten Pause. */
+export function newChainRow(kind: TimetableSlotKind, rows: TimetableChainRow[]): TimetableChainRow {
+  if (kind !== "break") return { id: rid("slot"), kind, label: "" };
+  const last = [...rows].reverse().find((r) => r.kind === "break");
+  return { id: rid("slot"), kind, minutes: last?.minutes ?? DEFAULT_BREAK_MINUTES, label: "" };
+}
+
+/**
+ * Die Kette als Raster-Zeilen: jede beginnt, wo die vorige endet. `from`/`to`
+ * stehen immer da — ein Gerät von vorher liest nur sie. Die Stempel setzt der
+ * Kern (nur wo sich etwas geändert hat).
+ */
+export function layChain(head: TimetableChainHead, rows: TimetableChainRow[]): TimetableSlot[] {
+  let at = minOf(head.start);
+  return rows.map((r) => {
+    const from = at;
+    at += chainRowMinutes(r, head.lessonMinutes);
+    const slot: TimetableSlot = { id: r.id, label: r.label, from: zeitOf(from), to: zeitOf(at), kind: r.kind, updatedAt: "" };
+    if (r.kind === "break") slot.isBreak = true;
+    if (r.minutes !== undefined) slot.minutes = r.minutes;
+    if (r.kind === "double" && r.splitDays?.length) slot.splitDays = [...r.splitDays].sort((a, b) => a - b);
+    return slot;
+  });
+}
+
+/** Wo die Kette endet (Minuten seit Mitternacht) — über 23:59 passt sie nicht in den Tag. */
+export function chainEnd(head: TimetableChainHead, rows: TimetableChainRow[]): number {
+  return rows.reduce((at, r) => at + chainRowMinutes(r, head.lessonMinutes), minOf(head.start));
+}
+
+/** Ist diese Zeile eine Doppelstunde? Zeilen von vorher: ab 90 Minuten. */
+export function isDoubleSlot(slot: TimetableSlot): boolean {
+  if (slot.kind) return slot.kind === "double";
+  return !slot.isBreak && minOf(slot.to) - minOf(slot.from) >= 90;
+}
+
+/** Ist die Doppelstunde an diesem Wochentag zwei einzelne Stunden? */
+export function isSplitOn(slot: TimetableSlot, weekday: number): boolean {
+  return isDoubleSlot(slot) && (slot.splitDays ?? []).includes(weekday);
+}
+
+/** Der Schlüssel einer Zelle: die Zeile, bei einer zweiten Hälfte mit `#2`. */
+export function cellKey(slotId: string, part?: number): string {
+  return part === 2 ? `${slotId}#2` : slotId;
+}
+
+/** Eine Zelle eines Tages: eine Stunde (bei einer getrennten Doppelstunde eine Hälfte). */
+export interface TimetableDayCell {
+  slot: TimetableSlot;
+  part?: 2;
+  /** Die Hälfte einer getrennten Doppelstunde. */
+  half: boolean;
+  from: string;
+  to: string;
+  key: string;
+}
+
+/** Die Unterrichts-Zellen eines Tages, in ihrer Reihenfolge (4234). */
+export function dayCells(plan: TimetablePlan, weekday: number): TimetableDayCell[] {
+  const out: TimetableDayCell[] = [];
+  for (const s of planSlots(plan)) {
+    if (s.isBreak) continue;
+    if (isSplitOn(s, weekday)) {
+      const mid = zeitOf(Math.round((minOf(s.from) + minOf(s.to)) / 2));
+      out.push({ slot: s, half: true, from: s.from, to: mid, key: s.id });
+      out.push({ slot: s, part: 2, half: true, from: mid, to: s.to, key: cellKey(s.id, 2) });
+    } else {
+      out.push({ slot: s, half: false, from: s.from, to: s.to, key: s.id });
+    }
+  }
+  return out;
+}
+
+// ── Freie Tage, krank, Links (4234) ─────────────────────────────────────────
+
+/** Eine eingetippte Adresse als Web-Adresse: ohne `http(s)://` davor mit `https://`. */
+export function webAddress(raw: string): string | null {
+  const v = raw.trim();
+  if (!v) return null;
+  const withScheme = /^https?:\/\//i.test(v) ? v : /^[a-z][a-z0-9+.-]*:/i.test(v) ? null : `https://${v}`;
+  if (!withScheme) return null;
+  try {
+    const url = new URL(withScheme);
+    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname.includes(".") ? withScheme : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Die Adresse ohne `https://` — so steht sie unter dem Namen. */
+export function shortAddress(url: string): string {
+  return url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+}
+
+/**
+ * Welcher Plan zuletzt gezeigt war, je Gruppe — nur im Speicher dieser
+ * Sitzung, nie abgelegt. Die Seite „Plan bearbeiten" (4234) steht an Stelle
+ * des Gruppen-Fensters; kommt man zurück, zeigt der Bereich denselben Plan
+ * (nach dem Anlegen den neuen).
+ */
+const shownPlan = new Map<string, string>();
+
+export function shownTimetablePlan(groupId: string): string | null {
+  return shownPlan.get(groupId) ?? null;
+}
+
+export function showTimetablePlan(groupId: string, planId: string | null): void {
+  if (planId) shownPlan.set(groupId, planId);
+  else shownPlan.delete(groupId);
+}
+
+
+/** Was an einem Tag frei ist: ein eigener freier Tag (Name) oder ein Feiertag des Bundeslands. */
+export type TimetableFreeOn = { own: TimetableFreeDay } | { publicHoliday: PublicHoliday };
+
+/** Die eigenen freien Tage, die nicht entfernt sind, nach Beginn. */
+export function liveFreeDays(plan: TimetablePlan): TimetableFreeDay[] {
+  return (plan.freeDays ?? []).filter((d) => !d.removed).sort((a, b) => a.from.localeCompare(b.from));
+}
+
+/** Ist dieser Feiertag doch ein Schultag? */
+export function isSchoolDay(plan: TimetablePlan, date: string): boolean {
+  return (plan.schoolDays ?? []).some((d) => d.date === date && d.school);
+}
+
+/** Ist an diesem Tag (`YYYY-MM-DD`) frei — und warum? */
+export function freeOn(plan: TimetablePlan, date: string): TimetableFreeOn | null {
+  const own = liveFreeDays(plan).find((d) => d.from <= date && date <= d.to);
+  if (own) return { own };
+  if (!plan.holidayState || isSchoolDay(plan, date)) return null;
+  const year = Number(date.slice(0, 4));
+  const ph = publicHolidays(plan.holidayState, year).find((h) => h.date === date);
+  return ph ? { publicHoliday: ph } : null;
+}
+
+/** Ist das Kind an diesem Tag krank gemeldet? */
+export function sickOn(plan: TimetablePlan, date: string): boolean {
+  return (plan.sickDays ?? []).some((d) => d.date === date && d.sick);
+}
+
+/** Die Links am Plan, die nicht entfernt sind. */
+export function liveLinks(plan: TimetablePlan): TimetableLink[] {
+  return (plan.links ?? []).filter((l) => !l.removed);
 }
 
 /** Was für einen Wochentag am Bild-Plan eingetragen ist (Schluss-Zeit, Posten). */
@@ -489,6 +786,8 @@ export interface TimetableSubjectView {
   symbol: string;
   color: PaletteTone;
   bring: string[];
+  /** Links des Fachs (4234). */
+  links: TimetableLink[];
   derived: boolean;
 }
 
@@ -554,6 +853,7 @@ export function timetableSubjects(plan: TimetablePlan): TimetableSubjectView[] {
       symbol: s.symbol || look.symbol,
       color: s.color && PALETTE_TONES.includes(s.color) ? s.color : look.color,
       bring: (s.bring ?? []).filter(Boolean),
+      links: Array.isArray(s.links) ? s.links.filter((l) => l && typeof l.url === "string" && /^https?:\/\//i.test(l.url)) : [],
       derived: false,
     });
   }
@@ -562,7 +862,7 @@ export function timetableSubjects(plan: TimetablePlan): TimetableSubjectView[] {
     const k = subjectKey(l.subject);
     const known = byName.get(k);
     if (known && !known.derived) continue;
-    const view = known ?? { id: "", name: l.subject.trim(), ...subjectLook(l.subject), bring: [], derived: true };
+    const view = known ?? { id: "", name: l.subject.trim(), ...subjectLook(l.subject), bring: [], links: [], derived: true };
     for (const b of l.bring ?? []) if (b && !view.bring.includes(b)) view.bring.push(b);
     byName.set(k, view);
   }
@@ -643,7 +943,7 @@ export function createTimetablePlan(
   groupId: string,
   name: string,
   me: { deviceId: string },
-  opts?: { alternating?: boolean; slots?: TimetableSlot[]; weekAnchor?: TimetableWeekAnchor },
+  opts?: { alternating?: boolean; slots?: TimetableSlot[]; weekAnchor?: TimetableWeekAnchor; chain?: TimetableChainHead },
 ): TimetablePlan | null {
   // The ids in the order the code drew them: the plan's, then the default
   // grid's. Über dem Deckel wird nichts still verdrängt (2950c) — the core
@@ -655,6 +955,8 @@ export function createTimetablePlan(
     slots: jsonOrNull(slots), id,
     // 4123: welche Woche diese ist — nur mit Wechselwochen.
     ...(opts?.weekAnchor && opts.alternating ? { weekAnchor: JSON.stringify(opts.weekAnchor) } : {}),
+    // 4234: the head of the chain the grid was laid by.
+    ...(opts?.chain ? { chain: JSON.stringify(opts.chain) } : {}),
   }));
 }
 
@@ -676,8 +978,46 @@ export function setTimetableSettings(
  * Übernommene Zeilen (`src: "space"`) gehen die Maske nichts an; weggenommene
  * werden MARKIERT; nur wirklich Geändertes bekommt einen neuen Stempel (im Kern).
  */
-export function setTimetableSlots(planId: string, slots: TimetableSlot[]): TimetablePlan | null {
-  return written(circleAct<string | null>("groupTimetable", { op: "slots", planId, slots: jsonOrNull(slots) }));
+export function setTimetableSlots(planId: string, slots: TimetableSlot[], chain?: TimetableChainHead): TimetablePlan | null {
+  return written(circleAct<string | null>("groupTimetable", {
+    op: "slots", planId, slots: jsonOrNull(slots), ...(chain ? { chain: JSON.stringify(chain) } : {}),
+  }));
+}
+
+/** Wessen Feiertage der Plan von selbst kennt (4234): ein Bundesland-Kürzel oder „" für keine. */
+export function setTimetableHolidays(planId: string, state: string): TimetablePlan | null {
+  return written(circleAct<string | null>("groupTimetable", { op: "holidays", planId, state }));
+}
+
+/** Einen Feiertag zum Schultag machen („Doch Schule") oder wieder frei (4234). */
+export function setTimetableSchoolDay(planId: string, date: string, school: boolean): TimetablePlan | null {
+  return written(circleAct<string | null>("groupTimetable", { op: "schoolDay", planId, date, school }));
+}
+
+/** „Heute krank" / „Doch zur Schule" (4234) — reist an alle in der Gruppe. */
+export function setTimetableSick(planId: string, date: string, sick: boolean): TimetablePlan | null {
+  return written(circleAct<string | null>("groupTimetable", { op: "sick", planId, date, sick }));
+}
+
+/** Einen eigenen freien Tag eintragen oder entfernen (`{ id, removed: true }`, 4234). */
+export function setTimetableFreeDay(
+  planId: string,
+  day: Omit<TimetableFreeDay, "updatedAt" | "removed"> | { id: string; removed: true },
+): TimetablePlan | null {
+  return written(circleAct<string | null>("groupTimetable", { op: "freeDay", planId, day: JSON.stringify(day) }));
+}
+
+/** Einen Link am Plan hinzufügen oder entfernen (`{ id, removed: true }`, 4234). */
+export function setTimetableLink(
+  planId: string,
+  link: { id: string; name: string; url: string } | { id: string; removed: true },
+): TimetablePlan | null {
+  return written(circleAct<string | null>("groupTimetable", { op: "link", planId, link: JSON.stringify(link) }));
+}
+
+/** Die Kennung eines neuen freien Tags oder Links (4234). */
+export function newTimetablePieceId(prefix: "fd" | "lk"): string {
+  return rid(prefix);
 }
 
 /**
@@ -696,6 +1036,7 @@ export function setTimetableLesson(
     weekday: number;
     slotId: string;
     week?: TimetableWeek;
+    part?: 2;
     subject: string;
     room?: string;
     teacher?: string;
@@ -715,7 +1056,7 @@ export function setTimetableLesson(
  */
 export function setTimetableSubject(
   planId: string,
-  subject: { id: string; name: string; symbol?: string; color?: PaletteTone; bring?: string[] },
+  subject: { id: string; name: string; symbol?: string; color?: PaletteTone; bring?: string[]; links?: TimetableLink[] },
   renameFrom?: string,
 ): TimetablePlan | null {
   return written(circleAct<string | null>("groupTimetable", {
@@ -992,6 +1333,16 @@ void PACKED_KEY;
 
 export const PACKED_EVENT = "aregoland-timetable-packed-changed";
 
+/** Der Schultag zu einem Tag (`YYYY-MM-DD`): am Wochenende der kommende Montag (4234). */
+export function schoolDayOf(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const date = new Date(y, m - 1, d, 12);
+  const wd = date.getDay();
+  if (wd === 6) date.setDate(date.getDate() + 2);
+  else if (wd === 0) date.setDate(date.getDate() + 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 /** Der heutige Tag als `YYYY-MM-DD` in der Zeit des Geräts. */
 export function heutigerTag(): string {
   const d = new Date();
@@ -1196,6 +1547,11 @@ function timetableStamp(plan: TimetablePlan): string {
   for (const l of plan?.lessons ?? []) if ((l.updatedAt ?? "") > at) at = l.updatedAt ?? "";
   for (const d of plan?.days ?? []) if ((d.updatedAt ?? "") > at) at = d.updatedAt ?? "";
   for (const f of plan?.subjects ?? []) if ((f?.updatedAt ?? "") > at) at = f.updatedAt ?? "";
+  // 4234: the chain's head, the holidays' state and the lists by id / date.
+  for (const cand of [plan?.chainUpdatedAt, plan?.holidayStateUpdatedAt]) if ((cand ?? "") > at) at = cand ?? "";
+  for (const list of [plan?.freeDays, plan?.schoolDays, plan?.sickDays, plan?.links]) {
+    for (const x of list ?? []) if ((x?.updatedAt ?? "") > at) at = x.updatedAt ?? "";
+  }
   return at || plan?.createdAt || "";
 }
 

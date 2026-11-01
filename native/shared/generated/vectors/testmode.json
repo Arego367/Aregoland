@@ -26335,6 +26335,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-chain",
+            "st": "reihe"
+          },
+          {
             "id": "family.guardian-delivery",
             "st": "reihe"
           },
@@ -26838,6 +26842,10 @@
           },
           {
             "id": "family.timetable-subjects",
+            "st": "reihe"
+          },
+          {
+            "id": "family.timetable-chain",
             "st": "reihe"
           },
           {
@@ -27384,6 +27392,10 @@
           },
           {
             "id": "family.timetable-subjects",
+            "st": "reihe"
+          },
+          {
+            "id": "family.timetable-chain",
             "st": "reihe"
           },
           {
@@ -27894,6 +27906,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-chain",
+            "st": "reihe"
+          },
+          {
             "id": "family.child-setup",
             "st": "reihe"
           },
@@ -28386,6 +28402,10 @@
             "st": "reihe"
           },
           {
+            "id": "family.timetable-chain",
+            "st": "reihe"
+          },
+          {
             "id": "family.child-setup",
             "st": "reihe"
           },
@@ -28504,6 +28524,7 @@
           "calls.notif-permission",
           "location.gps-place-name",
           "family.timetable-subjects",
+          "family.timetable-chain",
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.group-timetable",
@@ -28600,6 +28621,7 @@
           "calls.notif-permission",
           "location.gps-place-name",
           "family.timetable-subjects",
+          "family.timetable-chain",
           "family.guardian-delivery",
           "family.child-calendar-invite",
           "family.group-timetable",
@@ -28703,6 +28725,7 @@
           "calls.notif-permission",
           "location.gps-place-name",
           "family.timetable-subjects",
+          "family.timetable-chain",
           "family.child-setup",
           "family.guardian-delivery",
           "family.child-calendar-invite",
@@ -28814,6 +28837,7 @@
           "calls.video-accept",
           "location.gps-place-name",
           "family.timetable-subjects",
+          "family.timetable-chain",
           "family.child-setup",
           "family.guardian-delivery",
           "family.child-calendar-invite",
@@ -28931,6 +28955,7 @@
           "calls.video-accept",
           "location.gps-place-name",
           "family.timetable-subjects",
+          "family.timetable-chain",
           "family.child-setup",
           "family.guardian-delivery",
           "family.child-calendar-invite",
@@ -30820,6 +30845,23 @@
         "week",
         "view",
         "time",
+        "gone"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.timetable-chain",
+      "needs": [],
+      "sections": [
+        "11.31",
+        "11.59"
+      ],
+      "steps": [
+        "chain",
+        "split",
+        "free",
+        "sick",
+        "links",
         "gone"
       ]
     },

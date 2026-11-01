@@ -2,13 +2,17 @@
  * 4123 (card 11 11.31): the timetable area of a group, mounted alone on the
  * app's cards module — Fassung 2: three views per device, subjects as their
  * own thing, the time grid as a compact list, the week switching by itself.
- * The plan lies in a test group; the spec fixes the clock.
+ * The plan lies in a test group; the spec fixes the clock. Since 4234 the
+ * harness also stands in for the KreisScreen's part: „Plan bearbeiten" and
+ * „Stundenplan anlegen" open the page in place of the area, with a back
+ * button where the screen's head has its arrow.
  */
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import i18n from '@/i18n/i18n';
 import { whenCards } from '@/app/lib/core/app-core';
 import GroupTimetableSection from '@/app/components/GroupTimetableSection';
+import GroupTimetablePage, { type TimetablePageOpen } from '@/app/components/GroupTimetablePage';
 import {
   TIMETABLE_EVENT,
   anchoredWeek,
@@ -16,6 +20,9 @@ import {
   heutigerTag,
   loadTimetablePlans,
   mondayOf,
+  schoolDayOf,
+  setTimetableFreeDay,
+  showTimetablePlan,
   setTimetableLesson,
   setTimetableSubject,
   timetableView,
@@ -38,15 +45,35 @@ function Harness({ canEdit }: { canEdit: boolean }) {
     window.addEventListener(TIMETABLE_EVENT, reload);
     return () => window.removeEventListener(TIMETABLE_EVENT, reload);
   }, []);
+  const [page, setPage] = React.useState<TimetablePageOpen | null>(null);
+  if (page) {
+    const close = (createdId?: string) => {
+      if (createdId) showTimetablePlan(GROUP, createdId);
+      setPage(null);
+      setPlans(loadTimetablePlans(GROUP));
+    };
+    return React.createElement('div', { className: 'flex flex-col h-full' },
+      React.createElement('button', { type: 'button', onClick: () => close(), className: 'p-2 text-sm' }, 'Zurück'),
+      React.createElement(GroupTimetablePage, {
+        open: page,
+        plan: page.planId ? plans.find((p) => p.id === page.planId) ?? null : null,
+        myDeviceId: 'testlauf-a',
+        canEdit,
+        canRemove: true,
+        today: schoolDayOf(heutigerTag()),
+        onAnnounce: () => {},
+        onClose: close,
+      }));
+  }
   return React.createElement(GroupTimetableSection, {
     groupId: GROUP,
     groupName: 'Testfamilie',
-    myDeviceId: 'testlauf-a',
     memberDeviceIds: [],
     plans,
     canEdit,
     onAnnounce: () => {},
     onHide: () => {},
+    onOpenPage: setPage,
   });
 }
 
@@ -99,6 +126,12 @@ export function mount(canEdit = true): void {
   document.body.appendChild(h);
   root = createRoot(h);
   root.render(React.createElement(Harness, { canEdit }));
+}
+
+/** An own free day today („Herbstferien", 4234). */
+export function freeToday(id: string): void {
+  const day = heutigerTag();
+  setTimetableFreeDay(id, { id: 'fd-test', kind: 'holidays', name: 'Herbstferien', from: day, to: day });
 }
 
 export function plan(): TimetablePlan | null {

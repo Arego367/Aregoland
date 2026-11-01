@@ -1,0 +1,967 @@
+/**
+ * „Plan bearbeiten" / „Stundenplan anlegen" — die Seite eines Stundenplans
+ * (11.31, 4234; Blatt Designer/In-Bau/Stundenplan-Zeiten-4234.html, Fassung 3).
+ *
+ * Eine Seite statt drei Blätter (Plan, Zeiten, Anlegen): Karten wie in den
+ * Einstellungen (0.1.5 CollapsibleSection, Variante `card`), immer nur eine
+ * offen — Plan · Zeiten der Stunden · Fächer · Freie Tage · Links · Ansicht bei
+ * dir, darunter „Stundenplan löschen". Beim Bearbeiten speichert jede Änderung
+ * sofort, wie die Einstellungen. Beim Anlegen ist es dieselbe Seite: alles
+ * liegt zuerst nur hier (ein Entwurf), unten stehen Abbrechen und Anlegen —
+ * wer abbricht, hat nichts angelegt.
+ *
+ * Die Zeiten sind eine KETTE (Aras, 4234): oben einmal „Erste Stunde beginnt
+ * um" und „Länge einer Stunde", darunter die Zeilen, jede beginnt, wo die
+ * vorige endet. Eine Doppelstunde ist doppelt so lang und zählt als zwei, eine
+ * Pause behält ihre eigenen Minuten. Wer eine Zeile entfernt oder ändert,
+ * verschiebt alle danach.
+ *
+ * Die Seite rendert der `KreisScreen` an Stelle des Gruppen-Fensters (sein
+ * Kopf, 0.1.1); sie bringt nur den Inhalt.
+ */
+import { useEffect, useId, useMemo, useState } from "react";
+import type { TFunction } from "@/i18n/lookup";
+import { BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock, Eye, Home, Image as ImageIcon, Link as LinkIcon, Pencil, Plus, Trash2, X } from "lucide-react";
+import { useTranslation } from "@/i18n/react";
+import { ConfirmDialog } from "@/app/components/ui/AppDialog";
+import Button from "@/app/components/Button";
+import ChoicePills from "@/app/components/ChoicePills";
+import CollapsibleSection from "@/app/components/CollapsibleSection";
+import ColorPicker from "@/app/components/ColorPicker";
+import IconPicker from "@/app/components/IconPicker";
+import InlineError from "@/app/components/InlineError";
+import NumberField from "@/app/components/NumberField";
+import RadioCardGroup from "@/app/components/RadioCardGroup";
+import SectionTile from "@/app/components/SectionTile";
+import SelectField from "@/app/components/SelectField";
+import SettingRow from "@/app/components/SettingRow";
+import TextField from "@/app/components/TextField";
+import { SCREEN_BODY_TOP, SCREEN_EDGE } from "@/app/components/AppHeader";
+import type { PaletteTone } from "@/app/lib/palette-color";
+import { GERMAN_STATES, publicHolidays } from "@/app/lib/german-holidays";
+import {
+  chainEnd,
+  webAddress,
+  shortAddress,
+  chainOf,
+  chainRowMinutes,
+  chainSuggestion,
+  createTimetablePlan,
+  isSchoolDay,
+  layChain,
+  liveFreeDays,
+  liveLinks,
+  mondayOf,
+  newChainRow,
+  newSubjectId,
+  newTimetablePieceId,
+  removeTimetablePlan,
+  renameTimetablePlan,
+  setTimetableFreeDay,
+  setTimetableHolidays,
+  setTimetableLink,
+  setTimetableSchoolDay,
+  setTimetableSettings,
+  setTimetableSlots,
+  setTimetableSubject,
+  setTimetableView,
+  timetableSubjects,
+  timetableView,
+  type TimetableChainHead,
+  type TimetableChainRow,
+  type TimetableFreeDay,
+  type TimetableLink,
+  type TimetablePlan,
+  type TimetableSlotKind,
+  type TimetableSource,
+  type TimetableSubjectView,
+  type TimetableView,
+  type TimetableWeek,
+} from "@/app/lib/group-timetable";
+
+/** Die Karten der Seite. */
+export type TimetablePageCard = "plan" | "times" | "subjects" | "free" | "links" | "view";
+
+/** Wie die Seite aufgeht: welcher Plan (keiner = anlegen), welche Karte offen. */
+export interface TimetablePageOpen {
+  groupId: string;
+  planId: string | null;
+  card: TimetablePageCard | null;
+  /** „Neues Fach" aus dem Stunden-Blatt: die Karte Fächer mit leerem Formular. */
+  newSubject?: boolean;
+  /** „Fach ändern" aus dem Stunden-Blatt: die Karte Fächer mit diesem Fach offen. */
+  subject?: string;
+}
+
+const PAUSEN = [5, 10, 15, 20, 30];
+const LESSON_DEFAULT = 45;
+
+/** Name des Wochentags 0–4 in der Sprache der Oberfläche. */
+function tagName(t: TFunction, weekday: number): string {
+  return t(`kreis.weekday${weekday + 1}`);
+}
+
+function tagKurz(t: TFunction, weekday: number): string {
+  return t(`kreis.weekdayShort${weekday + 1}`);
+}
+
+/** Der Name einer Zeile der Kette: „1. Stunde", „3.–4. Stunde", „Pause · 20 Min". */
+function chainRowName(row: TimetableChainRow, rows: TimetableChainRow[], head: TimetableChainHead, t: TFunction): string {
+  if (row.label.trim()) return row.label.trim();
+  if (row.kind === "break") return t("kreis.timetableBreakMinutes", { n: chainRowMinutes(row, head.lessonMinutes) });
+  let nr = 0;
+  for (const r of rows) {
+    if (r.kind === "break") continue;
+    const von = nr + 1;
+    nr += r.kind === "double" ? 2 : 1;
+    if (r.id === row.id) return nr > von ? t("kreis.timetableSlotRange", { from: von, to: nr }) : t("kreis.timetableSlotNumber", { nr: von });
+  }
+  return "";
+}
+
+function minuten(zeit: string): number {
+  const [h, m] = zeit.split(":").map((x) => Number(x) || 0);
+  return h * 60 + m;
+}
+
+function uhrzeit(min: number): string {
+  const m = Math.max(0, Math.min(min, 23 * 60 + 59));
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+/** „01.01.2027" — Tag, Monat, Jahr. */
+function datum(iso: string): string {
+  const [y, m, d] = iso.split("-");
+  return `${d}.${m}.${y}`;
+}
+
+/** „23.12.–09.01." für eine Spanne, „01.01.2027" für einen Tag. */
+function spanne(from: string, to: string): string {
+  if (from === to) return datum(from);
+  const [, m1, d1] = from.split("-");
+  const [, m2, d2] = to.split("-");
+  return `${d1}.${m1}.–${d2}.${m2}.`;
+}
+
+function addDays(iso: string, n: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const x = new Date(y, m - 1, d + n, 12);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+}
+
+/** Ein leerer Entwurf für „Stundenplan anlegen" — mit dem Zeiten-Vorschlag ab 8:00. */
+function entwurf(groupId: string, me: string): TimetablePlan {
+  const v = chainSuggestion();
+  return {
+    id: "",
+    groupId,
+    name: "",
+    nameUpdatedAt: "",
+    source: "own",
+    alternating: false,
+    settingsUpdatedAt: "",
+    slots: layChain(v.head, v.rows),
+    lessons: [],
+    subjects: [],
+    freeDays: [],
+    schoolDays: [],
+    links: [],
+    holidayState: "",
+    chainStart: v.head.start,
+    lessonMinutes: v.head.lessonMinutes,
+    createdBy: me,
+    createdAt: "",
+  };
+}
+
+/** Ein Stück einer Liste nach Kennung setzen — für den Entwurf. */
+function upsert<T extends { id: string }>(list: T[] | undefined, x: T): T[] {
+  const rest = (list ?? []).filter((y) => y.id !== x.id);
+  return [...rest, x];
+}
+
+/** Die Bilder, aus denen ein Fach eins wählt (0.1.47) — mit Namen für die Ansage. */
+const FACH_BILDER: [string, string][] = [
+  ["📖", "Book"], ["🔢", "Numbers"], ["⚽", "Ball"], ["🎨", "Paint"], ["🎵", "Music"],
+  ["🌱", "Plant"], ["🏊", "Swim"], ["💬", "Speech"], ["🕊️", "Dove"], ["🌿", "Leaf"],
+  ["🧲", "Magnet"], ["🧪", "Flask"], ["🏛️", "Columns"], ["🌍", "Globe"], ["⚖️", "Scales"],
+  ["💻", "Computer"], ["🔨", "Hammer"], ["🎭", "Masks"], ["📘", "Notebook"], ["🧮", "Abacus"],
+];
+
+/** Name + Adresse + Hinzufügen — für die Links am Plan und an einem Fach. */
+function LinkFormular({ onAdd }: { onAdd: (name: string, url: string) => boolean }) {
+  const { t } = useTranslation();
+  const [name, setName] = useState("");
+  const [adresse, setAdresse] = useState("");
+  const [fehler, setFehler] = useState<string | null>(null);
+  const fehlerId = useId();
+  return (
+    <div className="rounded-xl border border-line bg-surface-2 p-3 space-y-3">
+      <TextField value={name} onChange={(v) => { setName(v); setFehler(null); }} maxLength={80} label={t("kreis.timetableLinkName")} placeholder={t("kreis.timetableLinkNamePlaceholder")} autoFocus />
+      <TextField value={adresse} onChange={(v) => { setAdresse(v); setFehler(null); }} maxLength={2000} label={t("kreis.timetableLinkAddress")} placeholder="https://" inputMode="url" />
+      <Button
+        variant="secondary"
+        block
+        aria-describedby={fehlerId}
+        disabled={!name.trim() || !adresse.trim()}
+        onClick={() => {
+          const url = webAddress(adresse);
+          if (!url) { setFehler(t("kreis.timetableLinkInvalid")); return; }
+          if (onAdd(name.trim(), url)) { setName(""); setAdresse(""); }
+        }}
+      >
+        {t("kreis.timetableLinkAdd")}
+      </Button>
+      <InlineError id={fehlerId}>{fehler}</InlineError>
+    </div>
+  );
+}
+
+/** Eine Link-Zeile mit „Entfernen". */
+function LinkZeile({ link, onRemove }: { link: { name: string; url: string }; onRemove: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <li className="flex items-center gap-2 px-3 py-2 min-h-[44px]">
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm text-fg truncate">{link.name}</span>
+        <span className="block text-[11px] text-fg-muted truncate">{shortAddress(link.url)}</span>
+      </span>
+      <Button variant="ghost" size="sm" onClick={onRemove} aria-label={t("kreis.timetableLinkRemoveAria", { name: link.name })}>
+        {t("kreis.timetableRemove")}
+      </Button>
+    </li>
+  );
+}
+
+/**
+ * Ein Fach anlegen oder ändern: Name, Bild, Farbe, was jedes Mal mitmuss und
+ * (4234) seine Links. Steht in der Karte Fächer.
+ */
+function FachFormular({ fach, onDone }: {
+  fach: TimetableSubjectView | null;
+  onDone: (f: { name: string; symbol: string; color: PaletteTone; bring: string[]; links: TimetableLink[] }) => void;
+}) {
+  const { t } = useTranslation();
+  const [name, setName] = useState(fach?.name ?? "");
+  const [symbol, setSymbol] = useState(fach?.symbol ?? "🔨");
+  const [farbe, setFarbe] = useState<PaletteTone>(fach?.color ?? "amber");
+  const [mit, setMit] = useState((fach?.bring ?? []).join(", "));
+  const [links, setLinks] = useState<TimetableLink[]>(fach?.links ?? []);
+  const [linkOffen, setLinkOffen] = useState(false);
+  return (
+    <div className="rounded-xl border border-line bg-surface-2 p-3 space-y-3">
+      <TextField
+        value={name}
+        onChange={setName}
+        maxLength={40}
+        label={t("kreis.timetableSubjectName")}
+        placeholder={t("kreis.timetableSubjectNamePlaceholder")}
+        autoFocus={!fach}
+      />
+      <div>
+        <span className="block mb-1.5 text-sm font-medium text-fg" aria-hidden="true">{t("kreis.timetableSubjectSymbol")}</span>
+        <IconPicker
+          options={FACH_BILDER.map(([icon, key]) => ({ key: icon, icon, label: t(`kreis.timetableSymbol${key}`) }))}
+          value={symbol}
+          onChange={setSymbol}
+          ariaLabel={t("kreis.timetableSubjectSymbol")}
+        />
+      </div>
+      <div>
+        <span className="block mb-1.5 text-sm font-medium text-fg" aria-hidden="true">{t("kreis.timetableSubjectColor")}</span>
+        <ColorPicker value={farbe} onChange={setFarbe} ariaLabel={t("kreis.timetableSubjectColor")} />
+      </div>
+      <div>
+        <TextField value={mit} onChange={setMit} maxLength={200} label={t("kreis.timetableBring")} placeholder={t("kreis.timetableBringPlaceholder")} />
+        <p className="mt-1 text-[11px] text-fg-muted">{t("kreis.timetableSubjectBringHint")}</p>
+      </div>
+      <div>
+        <span className="block mb-1.5 text-sm font-medium text-fg">{t("kreis.timetableLinks")}</span>
+        {links.length > 0 && (
+          <ul className="mb-2 rounded-xl border border-line bg-surface divide-y divide-line">
+            {links.map((l) => <LinkZeile key={l.id} link={l} onRemove={() => setLinks((x) => x.filter((y) => y.id !== l.id))} />)}
+          </ul>
+        )}
+        {linkOffen ? (
+          <LinkFormular onAdd={(n, url) => { setLinks((x) => [...x, { id: newTimetablePieceId("lk"), name: n, url }]); setLinkOffen(false); return true; }} />
+        ) : links.length < 10 && (
+          <Button variant="ghost" size="sm" onClick={() => setLinkOffen(true)} className="text-accent">
+            <Plus size={14} aria-hidden="true" /> {t("kreis.timetableLinkAddOpen")}
+          </Button>
+        )}
+        <p className="mt-1 text-[11px] text-fg-muted">{t("kreis.timetableSubjectLinksHint")}</p>
+      </div>
+      <Button
+        block
+        onClick={() => onDone({ name: name.trim(), symbol, color: farbe, bring: mit.split(",").map((b) => b.trim()).filter(Boolean), links })}
+        disabled={name.trim().length === 0}
+      >
+        {fach ? t("common.save") : t("kreis.timetableSubjectCreate")}
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * Die Zeiten als Kette: Beginn, Länge einer Stunde, die Zeilen mit ✕ und
+ * „Was kommt als Nächstes?". Nur Pause (Minuten) und Doppelstunde (Tage) gehen
+ * beim Antippen auf.
+ */
+function ZeitenKarte({ head, rows, onChange }: {
+  head: TimetableChainHead;
+  rows: TimetableChainRow[];
+  onChange: (head: TimetableChainHead, rows: TimetableChainRow[]) => void;
+}) {
+  const { t } = useTranslation();
+  const [offen, setOffen] = useState<string | null>(null);
+  const [eigeneLaenge, setEigeneLaenge] = useState(head.lessonMinutes !== LESSON_DEFAULT);
+  const [eigenePause, setEigenePause] = useState<Record<string, boolean>>({});
+  const passt = (h: TimetableChainHead, r: TimetableChainRow[]) => chainEnd(h, r) <= 23 * 60 + 59;
+  const [zuLang, setZuLang] = useState(false);
+  const fehlerId = useId();
+  const aendern = (h: TimetableChainHead, r: TimetableChainRow[]) => {
+    if (!passt(h, r)) { setZuLang(true); return; }
+    setZuLang(false);
+    onChange(h, r);
+  };
+  const zeile = (id: string, patch: Partial<TimetableChainRow>) => aendern(head, rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  let at = minuten(head.start);
+  return (
+    <div className="p-3 space-y-3">
+      <TextField
+        form="time"
+        value={head.start}
+        onChange={(v) => { if (/^\d{2}:\d{2}$/.test(v)) aendern({ ...head, start: v }, rows); }}
+        label={t("kreis.timetableFirstStart")}
+      />
+      <div>
+        <span className="block mb-1.5 text-sm font-medium text-fg" aria-hidden="true">{t("kreis.timetableLessonLength")}</span>
+        <ChoicePills<"45" | "eigen">
+          options={[
+            { value: "45", label: t("kreis.timetableMinutesN", { n: LESSON_DEFAULT }) },
+            { value: "eigen", label: t("kreis.timetableLengthOwn") },
+          ]}
+          value={eigeneLaenge ? "eigen" : "45"}
+          onChange={(v) => {
+            if (v === "eigen") { setEigeneLaenge(true); return; }
+            setEigeneLaenge(false);
+            aendern({ ...head, lessonMinutes: LESSON_DEFAULT }, rows);
+          }}
+          ariaLabel={t("kreis.timetableLessonLength")}
+          className="w-full *:flex-1"
+        />
+        {eigeneLaenge && (
+          <div className="mt-2 w-40">
+            <NumberField
+              value={head.lessonMinutes}
+              onChange={(n) => { if (n !== null && n >= 1 && n <= 120) aendern({ ...head, lessonMinutes: Math.round(n) }, rows); }}
+              min={1}
+              max={120}
+              clampToMax
+              maxLength={3}
+              unit={t("kreis.timetableMinutes")}
+              ariaLabel={t("kreis.timetableLessonLengthAria")}
+            />
+          </div>
+        )}
+        <p className="mt-1.5 text-xs text-fg-muted">{t("kreis.timetableLessonLengthHint")}</p>
+      </div>
+
+      {rows.length > 0 && (
+        <ul className="rounded-xl border border-line bg-surface-2 overflow-hidden">
+          {rows.map((r, i) => {
+            const von = at;
+            at += chainRowMinutes(r, head.lessonMinutes);
+            const name = chainRowName(r, rows, head, t);
+            const pause = r.kind === "break";
+            const doppel = r.kind === "double";
+            const kannAuf = pause || doppel;
+            const auf = offen === r.id && kannAuf;
+            const getrennt = doppel ? (r.splitDays ?? []) : [];
+            const unterzeile = doppel
+              ? getrennt.length > 0
+                ? t("kreis.timetableDoubleSplitLine", { days: getrennt.map((d) => tagKurz(t, d)).join(", ") })
+                : t("kreis.timetableDouble")
+              : null;
+            const kopf = (
+              <>
+                <span className="flex-1 min-w-0">
+                  <span className={`block text-sm ${pause ? "text-fg-muted" : "font-medium text-fg"}`}>{name}</span>
+                  {unterzeile && <span className="block text-xs text-fg-muted">{unterzeile}</span>}
+                </span>
+                <span className={`tabular-nums text-sm ${pause ? "text-fg-muted" : "text-fg"}`}>{uhrzeit(von)}–{uhrzeit(at)}</span>
+                {kannAuf && (auf
+                  ? <ChevronDown size={18} aria-hidden="true" className="text-fg-muted shrink-0" />
+                  : <ChevronRight size={18} aria-hidden="true" className="text-fg-muted shrink-0" />)}
+              </>
+            );
+            const minutenWahl = !pause ? null : eigenePause[r.id] || !PAUSEN.includes(chainRowMinutes(r, head.lessonMinutes)) ? "eigen" : String(chainRowMinutes(r, head.lessonMinutes));
+            return (
+              <li key={r.id} className={i ? "border-t border-line" : ""}>
+                <div className="flex items-center gap-1 pe-1">
+                  {kannAuf ? (
+                    <button
+                      type="button"
+                      onClick={() => setOffen(auf ? null : r.id)}
+                      aria-expanded={auf}
+                      className={`flex-1 min-w-0 flex items-center gap-3 min-h-[44px] ps-3 py-2 text-start hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${auf ? "bg-surface" : ""}`}
+                    >
+                      {kopf}
+                    </button>
+                  ) : (
+                    <div className="flex-1 min-w-0 flex items-center gap-3 min-h-[44px] ps-3 py-2">{kopf}</div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => { if (offen === r.id) setOffen(null); aendern(head, rows.filter((x) => x.id !== r.id)); }}
+                    aria-label={t("kreis.timetableRowRemoveAria", { name })}
+                    className="shrink-0 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-danger hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                </div>
+                {auf && pause && (
+                  <div className="px-3 pb-3 pt-1 space-y-2 bg-surface">
+                    <ChoicePills<string>
+                      options={[
+                        ...PAUSEN.map((n) => ({ value: String(n), label: t("kreis.timetableMinutesN", { n }) })),
+                        { value: "eigen", label: t("kreis.timetableLengthOwn") },
+                      ]}
+                      value={minutenWahl ?? "eigen"}
+                      onChange={(v) => {
+                        if (v === "eigen") { setEigenePause((m) => ({ ...m, [r.id]: true })); return; }
+                        setEigenePause((m) => ({ ...m, [r.id]: false }));
+                        zeile(r.id, { minutes: Number(v) });
+                      }}
+                      ariaLabel={t("kreis.timetableLengthAria", { name })}
+                      className="flex-wrap"
+                    />
+                    {minutenWahl === "eigen" && (
+                      <div className="w-40">
+                        <NumberField
+                          value={chainRowMinutes(r, head.lessonMinutes)}
+                          onChange={(n) => { if (n !== null && n >= 1 && n <= 240) zeile(r.id, { minutes: Math.round(n) }); }}
+                          min={1}
+                          max={240}
+                          clampToMax
+                          maxLength={3}
+                          unit={t("kreis.timetableMinutes")}
+                          ariaLabel={t("kreis.timetableMinutesAria", { name })}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+                {auf && doppel && (
+                  <div className="px-3 pb-3 pt-1 space-y-2 bg-surface">
+                    <p className="text-sm font-medium text-fg" id={`dd-${r.id}`}>{t("kreis.timetableDoubleDays")}</p>
+                    <div role="group" aria-labelledby={`dd-${r.id}`} className="flex gap-1.5">
+                      {[0, 1, 2, 3, 4].map((d) => {
+                        const an = !getrennt.includes(d);
+                        return (
+                          <button
+                            key={d}
+                            type="button"
+                            aria-pressed={an}
+                            aria-label={tagName(t, d)}
+                            onClick={() => zeile(r.id, { splitDays: an ? [...getrennt, d].sort() : getrennt.filter((x) => x !== d) })}
+                            className={`flex-1 min-h-[44px] rounded-lg border text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${an ? "bg-accent-soft text-accent border-accent" : "bg-surface-2 text-fg-muted border-line-strong"}`}
+                          >
+                            {tagKurz(t, d)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-xs text-fg-muted">{t("kreis.timetableDoubleDaysHint")}</p>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="text-xs text-fg-muted">{t("kreis.timetableChainHint")}</p>
+      <InlineError id={fehlerId}>{zuLang ? t("kreis.timetableChainTooLong") : null}</InlineError>
+      <div>
+        <p className="text-sm font-medium text-fg mb-1.5">{t("kreis.timetableWhatNext")}</p>
+        <div className="flex gap-2">
+          {(["lesson", "double", "break"] as TimetableSlotKind[]).map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-describedby={fehlerId}
+              onClick={() => {
+                const neu = newChainRow(k, rows);
+                aendern(head, [...rows, neu]);
+                if (k !== "lesson") setOffen(neu.id);
+              }}
+              className="flex-1 min-w-0 min-h-[44px] flex items-center justify-center gap-1 rounded-xl border border-dashed border-line text-xs font-semibold text-accent hover:bg-accent-soft transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Plus size={14} aria-hidden="true" />
+              {t(k === "lesson" ? "kreis.timetableKindLesson" : k === "double" ? "kreis.timetableDouble" : "kreis.timetableSlotBreak")}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Ein Eintrag der Liste „Freie Tage": ein Feiertag des Landes oder ein eigener Tag. */
+type FreiZeile =
+  | { art: "feiertag"; date: string; key: string; school: boolean }
+  | { art: "eigen"; day: TimetableFreeDay };
+
+/**
+ * Freie Tage: Feiertage von selbst (Bundesland, auf dem Gerät gerechnet — kein
+ * Server), jeder einzeln „Frei" / „Doch Schule"; eigene Ferien und Tage.
+ */
+function FreieTageKarte({ plan, today, onState, onSchool, onFreeDay }: {
+  plan: TimetablePlan;
+  today: string;
+  onState: (state: string) => void;
+  onSchool: (date: string, school: boolean) => void;
+  onFreeDay: (day: Omit<TimetableFreeDay, "updatedAt" | "removed"> | { id: string; removed: true }) => boolean;
+}) {
+  const { t } = useTranslation();
+  const [offen, setOffen] = useState<string | null>(null);
+  const [form, setForm] = useState(false);
+  const [art, setArt] = useState<"holidays" | "holiday">("holidays");
+  const [name, setName] = useState("");
+  const [von, setVon] = useState("");
+  const [bis, setBis] = useState("");
+  const [fehler, setFehler] = useState<string | null>(null);
+  const fehlerId = useId();
+  const state = plan.holidayState ?? "";
+  const bisJahr = addDays(today, 365);
+  const zeilen: FreiZeile[] = useMemo(() => {
+    const out: FreiZeile[] = [];
+    if (state) {
+      const y = Number(today.slice(0, 4));
+      for (const h of [...publicHolidays(state, y), ...publicHolidays(state, y + 1)]) {
+        if (h.date >= today && h.date <= bisJahr) out.push({ art: "feiertag", date: h.date, key: h.key, school: isSchoolDay(plan, h.date) });
+      }
+    }
+    for (const d of liveFreeDays(plan)) if (d.to >= today) out.push({ art: "eigen", day: d });
+    const start = (z: FreiZeile) => (z.art === "feiertag" ? z.date : z.day.from);
+    return out.sort((a, b) => start(a).localeCompare(start(b)));
+  }, [plan, state, today, bisJahr]);
+
+  const eintragen = () => {
+    const bisWert = art === "holiday" ? von : bis || von;
+    if (!name.trim() || !von || bisWert < von) { setFehler(t("kreis.timetableFreeDayInvalid")); return; }
+    if (onFreeDay({ id: newTimetablePieceId("fd"), kind: art, name: name.trim(), from: von, to: bisWert })) {
+      setForm(false); setName(""); setVon(""); setBis(""); setFehler(null);
+    }
+  };
+
+  return (
+    <div className="p-3 space-y-3">
+      <SelectField<string>
+        label={t("kreis.timetableHolidaysAuto")}
+        value={state}
+        onChange={onState}
+        options={[
+          { value: "", label: t("kreis.timetableHolidaysOff") },
+          ...GERMAN_STATES.map((s) => ({ value: s, label: t(`kreis.timetableState${s}`) })),
+        ]}
+      />
+      <p className="text-xs text-fg-muted">{t("kreis.timetableFreeDaysHint")}</p>
+      {zeilen.length > 0 && (
+        <ul className="rounded-xl border border-line bg-surface-2 overflow-hidden">
+          {zeilen.map((z, i) => {
+            const key = z.art === "feiertag" ? `ph-${z.date}` : z.day.id;
+            const auf = offen === key;
+            const titel = z.art === "feiertag" ? t(`kreis.holiday${z.key}`) : z.day.name;
+            const art2 = z.art === "feiertag" ? t("kreis.timetableFreeKindPublic") : z.day.kind === "holidays" ? t("kreis.timetableFreeKindHolidays") : t("kreis.timetableFreeKindOwn");
+            const wann = z.art === "feiertag" ? datum(z.date) : spanne(z.day.from, z.day.to);
+            const durch = z.art === "feiertag" && z.school;
+            return (
+              <li key={key} className={i ? "border-t border-line" : ""}>
+                <button
+                  type="button"
+                  onClick={() => setOffen(auf ? null : key)}
+                  aria-expanded={auf}
+                  className={`w-full flex items-center gap-3 min-h-[44px] px-3 py-2 text-start hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${auf ? "bg-surface" : ""}`}
+                >
+                  <span className="flex-1 min-w-0">
+                    <span className={`block text-sm ${durch ? "text-fg-muted line-through" : "text-fg"}`}>{titel}</span>
+                    <span className="block text-xs text-fg-muted">{durch ? t("kreis.timetableSchoolAnyway") : art2}</span>
+                  </span>
+                  <span className="tabular-nums text-xs text-fg-muted">{wann}</span>
+                  {auf ? <ChevronDown size={18} aria-hidden="true" className="text-fg-muted shrink-0" /> : <ChevronRight size={18} aria-hidden="true" className="text-fg-muted shrink-0" />}
+                </button>
+                {auf && (
+                  <div className="px-3 pb-3 pt-1 bg-surface">
+                    {z.art === "feiertag" ? (
+                      <ChoicePills<"frei" | "schule">
+                        options={[
+                          { value: "frei", label: t("kreis.timetableFree") },
+                          { value: "schule", label: t("kreis.timetableSchoolAnyway") },
+                        ]}
+                        value={z.school ? "schule" : "frei"}
+                        onChange={(v) => onSchool(z.date, v === "schule")}
+                        ariaLabel={titel}
+                        className="w-full *:flex-1"
+                      />
+                    ) : (
+                      <Button variant="ghost" block className="text-danger" onClick={() => { if (onFreeDay({ id: z.day.id, removed: true })) setOffen(null); }}>
+                        <Trash2 size={14} aria-hidden="true" /> {t("kreis.timetableRemove")}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {form ? (
+        <div className="rounded-xl border border-line bg-surface-2 p-3 space-y-3">
+          <ChoicePills<"holidays" | "holiday">
+            options={[
+              { value: "holidays", label: t("kreis.timetableFreeKindHolidays") },
+              { value: "holiday", label: t("kreis.timetableFreeKindPublic") },
+            ]}
+            value={art}
+            onChange={setArt}
+            ariaLabel={t("kreis.timetableFreeDayAdd")}
+            className="w-full *:flex-1"
+          />
+          <TextField value={name} onChange={(v) => { setName(v); setFehler(null); }} maxLength={80} label={t("kreis.timetableFreeDayName")} placeholder={t("kreis.timetableFreeDayNamePlaceholder")} autoFocus />
+          <div className="flex gap-2">
+            <TextField form="date" value={von} onChange={(v) => { setVon(v); setFehler(null); }} label={t("kreis.timetableFreeFrom")} className="flex-1 min-w-0" />
+            {art === "holidays" && (
+              <TextField form="date" value={bis} onChange={(v) => { setBis(v); setFehler(null); }} label={t("kreis.timetableFreeTo")} className="flex-1 min-w-0" />
+            )}
+          </div>
+          <Button variant="secondary" block onClick={eintragen} aria-describedby={fehlerId} disabled={!name.trim() || !von}>
+            {t("kreis.timetableFreeDayEnter")}
+          </Button>
+          <InlineError id={fehlerId}>{fehler}</InlineError>
+        </div>
+      ) : (
+        <Button variant="ghost" size="sm" onClick={() => setForm(true)} className="text-accent">
+          <Plus size={14} aria-hidden="true" /> {t("kreis.timetableFreeDayAdd")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, canRemove, today, onAnnounce, onClose }: {
+  open: TimetablePageOpen;
+  /** Der Plan beim Bearbeiten; `null` = anlegen. */
+  plan: TimetablePlan | null;
+  myDeviceId: string;
+  canEdit: boolean;
+  canRemove: boolean;
+  /** Der Schultag des Geräts (`YYYY-MM-DD`) — für „Diese Woche ist" und die freien Tage. */
+  today: string;
+  onAnnounce: (p: TimetablePlan | null) => void;
+  /** Zurück; nach dem Anlegen mit der Kennung des neuen Plans. */
+  onClose: (createdId?: string) => void;
+}) {
+  const { t } = useTranslation();
+  const creating = plan === null;
+  const [stand, setStand] = useState<TimetablePlan>(() => plan ?? entwurf(open.groupId, myDeviceId));
+  // Ein Plan, der von einem anderen Gerät her neu ankam, zeigt die Seite neu.
+  useEffect(() => { if (plan) setStand(plan); }, [plan]);
+  const [karte, setKarte] = useState<TimetablePageCard | null>(open.card ?? (creating ? "plan" : null));
+  const [name, setName] = useState(stand.name);
+  const [woche, setWoche] = useState<TimetableWeek>(stand.weekAnchor?.week ?? "A");
+  const [ansicht, setAnsicht] = useState<TimetableView>(() => (plan ? timetableView(plan.id) : "timeline"));
+  const [fach, setFach] = useState<string | "neu" | null>(open.newSubject ? "neu" : open.subject ?? null);
+  const [linkForm, setLinkForm] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [rueckfrage, setRueckfrage] = useState(false);
+  const fehlerId = useId();
+  const kette = useMemo(() => chainOf(stand), [stand]);
+
+  /**
+   * Eine Änderung: beim Bearbeiten sofort abgelegt und an die Gruppe gegeben
+   * (erst abgelegt, dann gefächert, 1409g); beim Anlegen nur im Entwurf.
+   */
+  const schreiben = (edit: () => TimetablePlan | null, draft: (p: TimetablePlan) => TimetablePlan): boolean => {
+    if (creating) { setStand((p) => draft(p)); return true; }
+    const neu = edit();
+    if (!neu) { setFehler(t("kreis.timetablePlanRenameFailed")); return false; }
+    setFehler(null);
+    setStand(neu);
+    onAnnounce(neu);
+    return true;
+  };
+
+  const nameAblegen = () => {
+    const n = name.trim();
+    if (creating || !n || n === stand.name) return;
+    schreiben(() => renameTimetablePlan(stand.id, n), (p) => p);
+  };
+
+  const einstellungen = (patch: { source?: TimetableSource; alternating?: boolean; week?: TimetableWeek }) => {
+    const alternating = patch.alternating ?? stand.alternating;
+    const w = patch.week ?? woche;
+    if (patch.week) setWoche(patch.week);
+    const weekAnchor = alternating ? { monday: mondayOf(today), week: w } : undefined;
+    schreiben(
+      () => setTimetableSettings(stand.id, { ...(patch.source ? { source: patch.source } : {}), alternating, ...(weekAnchor ? { weekAnchor } : {}) }),
+      (p) => ({ ...p, source: patch.source ?? p.source, alternating, weekAnchor }),
+    );
+  };
+
+  const zeiten = (head: TimetableChainHead, rows: TimetableChainRow[]) => {
+    const slots = layChain(head, rows);
+    schreiben(
+      () => setTimetableSlots(stand.id, slots, head),
+      (p) => ({ ...p, slots, chainStart: head.start, lessonMinutes: head.lessonMinutes }),
+    );
+  };
+
+  const fachAblegen = (f: { name: string; symbol: string; color: PaletteTone; bring: string[]; links: TimetableLink[] }, alt: TimetableSubjectView | null): boolean => {
+    const subject = { id: alt?.id || newSubjectId(), ...f };
+    return schreiben(
+      () => setTimetableSubject(stand.id, subject, alt?.name),
+      (p) => ({ ...p, subjects: upsert(p.subjects, { ...subject, updatedAt: "" }) }),
+    );
+  };
+
+  const anlegen = () => {
+    const n = name.trim();
+    if (!n) return;
+    const weekAnchor = stand.alternating ? { monday: mondayOf(today), week: woche } : undefined;
+    let neu = createTimetablePlan(stand.groupId, n, { deviceId: myDeviceId }, {
+      alternating: stand.alternating,
+      weekAnchor,
+      slots: stand.slots,
+      chain: { start: stand.chainStart ?? "08:00", lessonMinutes: stand.lessonMinutes ?? LESSON_DEFAULT },
+    });
+    // 1409g: nichts abgelegt ⇒ nichts gefächert; die Speicher-Karte sagt warum (0.1.13).
+    if (!neu) { setFehler(t("kreis.timetablePlanCreateFailed")); return; }
+    const id = neu.id;
+    const weiter = (x: TimetablePlan | null) => { if (x) neu = x; };
+    if (stand.source !== "own") weiter(setTimetableSettings(id, { source: stand.source }));
+    for (const s of stand.subjects ?? []) weiter(setTimetableSubject(id, { id: s.id, name: s.name, symbol: s.symbol, color: s.color, bring: s.bring, links: s.links }));
+    if (stand.holidayState) weiter(setTimetableHolidays(id, stand.holidayState));
+    for (const d of stand.schoolDays ?? []) weiter(setTimetableSchoolDay(id, d.date, d.school));
+    for (const d of liveFreeDays(stand)) weiter(setTimetableFreeDay(id, { id: d.id, kind: d.kind, name: d.name, from: d.from, to: d.to }));
+    for (const l of liveLinks(stand)) weiter(setTimetableLink(id, { id: l.id, name: l.name, url: l.url }));
+    setTimetableView(id, ansicht);
+    onAnnounce(neu);
+    onClose(id);
+  };
+
+  const card = (k: TimetablePageCard) => ({ isOpen: karte === k, onToggle: () => setKarte(karte === k ? null : k) });
+  const faecher = timetableSubjects(stand);
+  const gewaehlt = fach && fach !== "neu" ? faecher.find((f) => f.name === fach) ?? null : null;
+  const links = liveLinks(stand);
+
+  return (
+    <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
+      <div className="max-w-2xl mx-auto space-y-3 pb-8">
+        {canEdit && (
+          <CollapsibleSection variant="card" title={t("kreis.timetableCardPlan")} leading={<SectionTile icon={Pencil} tone="blue" />} {...card("plan")}>
+            <div className="p-3 space-y-3">
+              <TextField
+                value={name}
+                onChange={(v) => { setName(v); setFehler(null); }}
+                onBlur={nameAblegen}
+                maxLength={40}
+                label={t("kreis.timetablePlanNameLabel")}
+                placeholder={t("kreis.timetablePlanNamePlaceholder")}
+                autoFocus={creating}
+              />
+              <div>
+                <span className="block mb-1.5 text-sm font-medium text-fg" aria-hidden="true">{t("kreis.timetableSourceQuestion")}</span>
+                <RadioCardGroup<TimetableSource>
+                  ariaLabel={t("kreis.timetableSourceQuestion")}
+                  value={stand.source}
+                  onChange={(q) => einstellungen({ source: q })}
+                  options={[
+                    { value: "own", label: t("kreis.timetableSourceOwnTitle"), description: t("kreis.timetableSourceOwnDesc"), icon: <Pencil size={20} aria-hidden="true" /> },
+                    { value: "image", label: t("kreis.timetableSourceImageTitle"), description: t("kreis.timetableSourceImageDesc"), icon: <ImageIcon size={20} aria-hidden="true" /> },
+                    { value: "space", label: t("kreis.timetableSourceSpaceTitle"), description: t("kreis.timetableSourceSpaceDesc"), icon: <Home size={20} aria-hidden="true" /> },
+                  ]}
+                />
+              </div>
+              <SettingRow
+                title={t("kreis.timetableAlternating")}
+                description={t("kreis.timetableAlternatingDesc")}
+                checked={stand.alternating}
+                onChange={(on) => einstellungen({ alternating: on })}
+              />
+              {stand.alternating && (
+                <div>
+                  <span className="block mb-1.5 text-sm font-medium text-fg" aria-hidden="true">{t("kreis.timetableWeekIs")}</span>
+                  <ChoicePills<TimetableWeek>
+                    options={[
+                      { value: "A", label: t("kreis.timetableWeekLabel", { week: "A" }) },
+                      { value: "B", label: t("kreis.timetableWeekLabel", { week: "B" }) },
+                    ]}
+                    value={woche}
+                    onChange={(w) => einstellungen({ week: w })}
+                    ariaLabel={t("kreis.timetableWeekIs")}
+                    className="w-full *:flex-1"
+                  />
+                  <p className="mt-1.5 text-xs text-fg-muted">{t("kreis.timetableWeekAuto")}</p>
+                </div>
+              )}
+            </div>
+          </CollapsibleSection>
+        )}
+
+        {canEdit && (
+          <CollapsibleSection variant="card" title={t("kreis.timetableSlotsTitle")} leading={<SectionTile icon={Clock} tone="indigo" />} {...card("times")}>
+            <ZeitenKarte head={kette.head} rows={kette.rows} onChange={zeiten} />
+          </CollapsibleSection>
+        )}
+
+        {canEdit && (
+          <CollapsibleSection variant="card" title={t("kreis.timetableCardSubjects")} leading={<SectionTile icon={BookOpen} tone="green" />} {...card("subjects")}>
+            <div className="p-3 space-y-3">
+              {faecher.length === 0 ? (
+                <p className="text-xs text-fg-muted">{t("kreis.timetableNoSubjects")}</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {faecher.map((f) => {
+                    const an = fach === f.name;
+                    return (
+                      <button
+                        key={f.name}
+                        type="button"
+                        aria-pressed={an}
+                        onClick={() => setFach(an ? null : f.name)}
+                        className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg border text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${an ? "bg-accent-soft text-accent border-accent ring-1 ring-accent" : "bg-surface-2 text-fg-muted border-line-strong hover:border-fg-muted"}`}
+                      >
+                        <span className="text-base leading-none" aria-hidden="true">{f.symbol}</span>
+                        {f.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {fach !== "neu" && (
+                <Button variant="ghost" size="sm" onClick={() => setFach("neu")} className="text-accent">
+                  <Plus size={14} aria-hidden="true" /> {t("kreis.timetableNewSubject")}
+                </Button>
+              )}
+              {fach === "neu" && (
+                <FachFormular
+                  key="neu"
+                  fach={null}
+                  onDone={(f) => {
+                    const schon = faecher.find((x) => x.name.toLocaleLowerCase() === f.name.toLocaleLowerCase()) ?? null;
+                    if (fachAblegen(f, schon)) setFach(null);
+                  }}
+                />
+              )}
+              {gewaehlt && (
+                <FachFormular key={gewaehlt.name} fach={gewaehlt} onDone={(f) => { if (fachAblegen(f, gewaehlt)) setFach(null); }} />
+              )}
+            </div>
+          </CollapsibleSection>
+        )}
+
+        {canEdit && (
+          <CollapsibleSection variant="card" title={t("kreis.timetableCardFreeDays")} leading={<SectionTile icon={CalendarDays} tone="amber" />} {...card("free")}>
+            <FreieTageKarte
+              plan={stand}
+              today={today}
+              onState={(s) => schreiben(() => setTimetableHolidays(stand.id, s), (p) => ({ ...p, holidayState: s }))}
+              onSchool={(date, school) => schreiben(
+                () => setTimetableSchoolDay(stand.id, date, school),
+                (p) => ({ ...p, schoolDays: [...(p.schoolDays ?? []).filter((d) => d.date !== date), { date, school, updatedAt: "" }] }),
+              )}
+              onFreeDay={(day) => schreiben(
+                () => setTimetableFreeDay(stand.id, day),
+                (p) => ("removed" in day
+                  ? { ...p, freeDays: (p.freeDays ?? []).filter((d) => d.id !== day.id) }
+                  : { ...p, freeDays: upsert(p.freeDays, { ...day, updatedAt: "" }) }),
+              )}
+            />
+          </CollapsibleSection>
+        )}
+
+        {canEdit && (
+          <CollapsibleSection variant="card" title={t("kreis.timetableLinks")} leading={<SectionTile icon={LinkIcon} tone="teal" />} {...card("links")}>
+            <div className="p-3 space-y-3">
+              {links.length > 0 && (
+                <ul className="rounded-xl border border-line bg-surface-2 divide-y divide-line">
+                  {links.map((l) => (
+                    <LinkZeile
+                      key={l.id}
+                      link={l}
+                      onRemove={() => schreiben(() => setTimetableLink(stand.id, { id: l.id, removed: true }), (p) => ({ ...p, links: (p.links ?? []).filter((x) => x.id !== l.id) }))}
+                    />
+                  ))}
+                </ul>
+              )}
+              {linkForm ? (
+                <LinkFormular
+                  onAdd={(n, url) => {
+                    const link = { id: newTimetablePieceId("lk"), name: n, url };
+                    const ok = schreiben(() => setTimetableLink(stand.id, link), (p) => ({ ...p, links: upsert(p.links, { ...link, updatedAt: "" }) }));
+                    if (ok) setLinkForm(false);
+                    return ok;
+                  }}
+                />
+              ) : links.length < 20 && (
+                <Button variant="ghost" size="sm" onClick={() => setLinkForm(true)} className="text-accent">
+                  <Plus size={14} aria-hidden="true" /> {t("kreis.timetableLinkAddOpen")}
+                </Button>
+              )}
+              <p className="text-xs text-fg-muted">{t("kreis.timetableLinksHint")}</p>
+            </div>
+          </CollapsibleSection>
+        )}
+
+        {/* Für jeden da, auch ohne Änder-Recht: die Ansicht stellt jeder bei sich ein. */}
+        <CollapsibleSection variant="card" title={t("kreis.timetableCardView")} leading={<SectionTile icon={Eye} tone="violet" />} {...card("view")}>
+          <div className="p-3 space-y-2">
+            <RadioCardGroup<TimetableView>
+              ariaLabel={t("kreis.timetableViewQuestion")}
+              value={ansicht}
+              onChange={(v) => { setAnsicht(v); if (!creating) setTimetableView(stand.id, v); }}
+              options={[
+                { value: "pictures", label: t("kreis.timetableViewPictures"), description: t("kreis.timetableViewPicturesDesc"), icon: <span className="text-xl leading-none" aria-hidden="true">🎨</span> },
+                { value: "timeline", label: t("kreis.timetableViewTimeline"), description: t("kreis.timetableViewTimelineDesc"), icon: <Clock size={20} aria-hidden="true" /> },
+                { value: "week", label: t("kreis.timetableViewWeek"), description: t("kreis.timetableViewWeekDesc"), icon: <CalendarDays size={20} aria-hidden="true" /> },
+              ]}
+            />
+            <p className="text-xs text-fg-muted">{t("kreis.timetableViewHint")}</p>
+          </div>
+        </CollapsibleSection>
+
+        <InlineError id={fehlerId}>{fehler}</InlineError>
+
+        {creating ? (
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => onClose()} className="flex-1">{t("common.cancel")}</Button>
+            <Button onClick={anlegen} disabled={!name.trim()} aria-describedby={fehlerId} className="flex-1">{t("kreis.timetableCreate")}</Button>
+          </div>
+        ) : canRemove && canEdit && (
+          <Button variant="ghost" block onClick={() => setRueckfrage(true)} aria-describedby={fehlerId} className="text-danger">
+            <Trash2 size={14} aria-hidden="true" /> {t("kreis.timetablePlanRemove")}
+          </Button>
+        )}
+      </div>
+      {!creating && (
+        <ConfirmDialog
+          open={rueckfrage}
+          onOpenChange={(o) => { if (!o) setRueckfrage(false); }}
+          title={t("kreis.timetablePlanRemoveConfirmTitle", { name: stand.name })}
+          description={t("kreis.timetablePlanRemoveConfirmBody")}
+          confirmLabel={t("kreis.timetablePlanRemove")}
+          cancelLabel={t("common.cancel")}
+          variant="delete"
+          onConfirm={() => {
+            setRueckfrage(false);
+            const weg = removeTimetablePlan(stand.id);
+            if (!weg) { setFehler(t("kreis.timetablePlanRemoveFailed")); return; }
+            onAnnounce(weg);
+            onClose();
+          }}
+        />
+      )}
+    </div>
+  );
+}

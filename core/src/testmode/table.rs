@@ -91,6 +91,9 @@ pub const SCENARIOS: &[Row] = &[
     // switches by itself, the view that stays on the device, the time field's
     // places — local only, the test plan dropped at the end.
     row("family.timetable-subjects", "family", &[], &["11.31", "11.59", "0.1.37"], &["subject", "legacy", "week", "view", "time", "gone"], None),
+    // 4234 (card 11 11.31): the times as a chain, a double lesson split on one
+    // day, holidays computed on the device, sick days, links — local only.
+    row("family.timetable-chain", "family", &[], &["11.31", "11.59"], &["chain", "split", "free", "sick", "links", "gone"], None),
     // 3749e: also '11.*' — a sheet touching card 11 as a whole is covered only by a
     // scenario that names the whole card (3461dk); this one runs the card's core part.
     row("connection.circle-core", "connection", &[], &["11.1", "11.51", "11.53", "11.*"], &["tile", "news", "queues"], None),

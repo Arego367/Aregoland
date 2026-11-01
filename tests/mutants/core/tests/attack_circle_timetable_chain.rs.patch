@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/circle/group_timetable.rs b/core/src/cards/circle/group_timetable.rs
+--- a/core/src/cards/circle/group_timetable.rs
++++ b/core/src/cards/circle/group_timetable.rs
+@@ -1518,7 +1518,9 @@
+     let name = text::trim(name);
+     let Some(url @ Jv::Str(u)) = jsx::get(v, "url") else { return None };
+     let web = u.starts_with(&u16s("https://")) || u.starts_with(&u16s("http://"));
+-    if name.is_empty() || name.len() > TEXT_MAX || u.len() > URL_MAX || !web {
++    // mutant (4234): any address is a link, a script one too
++    let _ = web;
++    if name.is_empty() || name.len() > TEXT_MAX || u.len() > URL_MAX {
+         return None;
+     }
+     Some((Jv::Str(name.to_vec()), url.clone()))

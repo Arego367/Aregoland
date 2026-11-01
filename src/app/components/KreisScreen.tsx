@@ -202,9 +202,13 @@ import {
   type GroupAreaKey,
 } from "@/app/lib/group-areas";
 import GroupTimetableSection from "@/app/components/GroupTimetableSection";
+import GroupTimetablePage, { type TimetablePageOpen } from "@/app/components/GroupTimetablePage";
 import {
   TIMETABLE_EVENT,
+  heutigerTag,
   loadTimetablePlans,
+  schoolDayOf,
+  showTimetablePlan,
   timetablePlanCount,
   announceTimetablePlan,
   type TimetablePlan,
@@ -1528,6 +1532,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   }, []);
   /** 1490bc: the window „Alle Momente" of the open group. */
   const [momentsWindowOpen, setMomentsWindowOpen] = useState(false);
+  // 4234: the timetable's page („Plan bearbeiten" / „Stundenplan anlegen")
+  // stands in place of the group window, under the same head.
+  const [timetablePage, setTimetablePage] = useState<TimetablePageOpen | null>(null);
   // 1490bg: the window opened at an album, a person or a tag (from the full view's „Nur bei dir").
   const [momentsOpenAt, setMomentsOpenAtState] = useState<MomentsOpenAt | null>(null);
   const setMomentsOpenAt = (at: { filter: MomentsFilter; key: string }) => {
@@ -1885,7 +1892,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // von selbst und der Kreis steht wieder da.
   const openGroup = openGroupId ? allGroups.find((c) => c.id === openGroupId) ?? null : null;
   // 1490bc: a different group (or none) — the window „Alle Momente" belongs to the one it was opened in.
-  useEffect(() => { setMomentsWindowOpen(false); }, [openGroupId]);
+  useEffect(() => { setMomentsWindowOpen(false); setTimetablePage(null); }, [openGroupId]);
   // 1490bc: the open group's moments in the cold archive. Read when the group
   // opens and again, a moment later, when the feed changed — the drain moves
   // moments there on a write — or an archived moment changed here. Only while a
@@ -2071,10 +2078,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       } else if (area === "timetable") {
         sections.push(
           <GroupTimetableSection key="timetable" groupId={chat.id} groupName={chat.name}
-            myDeviceId={gMyId} ownDeviceIds={gOwn} memberDeviceIds={memberDevicesWithMe}
+            memberDeviceIds={memberDevicesWithMe}
             plans={loadTimetablePlans(chat.id)}
             canEdit={contribute} onAnnounce={announceTimetableTo}
-            onHide={() => hideArea("timetable")} />,
+            onHide={() => hideArea("timetable")} onOpenPage={setTimetablePage} />,
         );
       } else if (area === "budget") {
         sections.push(
@@ -2149,9 +2156,38 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     );
   };
 
+  /** 4234: the timetable's page for a group (the same identity, devices and rights as its area). */
+  const renderTimetablePage = (chat: PersistedChat, open: TimetablePageOpen): ReactNode => {
+    const gMyId = kreisDeviceId(chat.id) ?? "";
+    const gOwn = ownDeviceIdsIn(chat.id);
+    const memberDevicesWithMe = Array.from(groupRecipientDevicesById[chat.id] ?? new Set<string>());
+    const ended = endedGroupIds.has(chat.id) || !gMyId;
+    const plan = open.planId ? loadTimetablePlans(chat.id).find((p) => p.id === open.planId) ?? null : null;
+    const mine = !!plan && (plan.createdBy === gMyId || gOwn.has(plan.createdBy));
+    return (
+      <GroupTimetablePage
+        key={`timetable-${chat.id}-${open.planId ?? "new"}`}
+        open={open}
+        plan={plan}
+        myDeviceId={gMyId}
+        canEdit={canContribute && !ended}
+        canRemove={mine}
+        today={schoolDayOf(heutigerTag())}
+        onAnnounce={(p) => announceTimetablePlan(p, memberDevicesWithMe)}
+        onClose={(createdId) => {
+          if (createdId) showTimetablePlan(chat.id, createdId);
+          setTimetablePage(null);
+        }}
+      />
+    );
+  };
+
   // Die drei Fenster des Kreises teilen Kopf-Menü und Rahmen; nur Titel,
   // Zurück und (bei einer Gruppe) Anruf/Video unterscheiden sich.
-  const windowHeader = openGroup && momentsWindowOpen
+  const timetablePageOpen = openGroup && timetablePage && timetablePage.groupId === openGroup.id ? timetablePage : null;
+  const windowHeader = openGroup && timetablePageOpen
+    ? { title: t(timetablePageOpen.planId ? "kreis.timetablePlanEditOpen" : "kreis.timetablePlanTitle"), onBack: () => setTimetablePage(null) }
+    : openGroup && momentsWindowOpen
     ? { title: t("kreis.momentsWindowTitle"), onBack: () => setMomentsWindowOpen(false) }
     : openGroup
     ? { title: openGroup.name, onBack: () => setOpenGroupId(null) }
@@ -2170,7 +2206,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onOpenHelp={onOpenHelp}
       />
 
-      {openGroup && momentsWindowOpen ? (
+      {openGroup && timetablePageOpen ? (
+        renderTimetablePage(openGroup, timetablePageOpen)
+      ) : openGroup && momentsWindowOpen ? (
       <MomentsWindow
         key={`moments-${openGroup.id}`}
         warm={groupMomentsById[openGroup.id] ?? []}
