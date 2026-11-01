@@ -114,6 +114,21 @@ import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
 import { deriveNestByteMaterial, tokenMatches, signatureMatches, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS } from './nest-byte-crypto.js';
 import { parseStorageLimit } from './storage-quota.js';
 import { createRotationDoor, HANDOVER_MAX_BYTES } from './nest-rotation.js';
+import { readFileSync as readFileSyncFs } from 'fs';
+import { mergePolicyPatch, normalizePolicy, readStatusFile, updateRequested, updateStateForApp, writePolicyFile, writeUpdateRequest } from './nest-update.js';
+
+/**
+ * 4225v: this program's version (`version.json` next to it, from the bundle;
+ * scripts/nest-version.mjs keeps it). null when the file is missing.
+ */
+export function readNestVersion() {
+  try {
+    const v = JSON.parse(readFileSyncFs(new URL('./version.json', import.meta.url), 'utf8')).version;
+    return typeof v === 'string' && v ? v.slice(0, 32) : null;
+  } catch {
+    return null;
+  }
+}
 
 const AREAS = new Set(['photos', 'videos', 'documents']);
 /** Höchstgröße eines Einstellungs-Body (verschlüsseltes kleines JSON). */
@@ -345,11 +360,35 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
     })
     : null;
 
+  // ── Updates (4225v) ─────────────────────────────────────────────────────────
+  const version = readNestVersion();
+  const updatePolicy = () => {
+    try { return normalizePolicy(JSON.parse(store?.get('update_policy') || 'null')); }
+    catch { return normalizePolicy(null); }
+  };
+  // The updater reads the policy from the Nest's folder — lay it at every
+  // start, so a reinstall (which clears nothing in DATADIR, but may be the
+  // first with an updater) finds the owner's choice at once.
+  if (cfg.dataDir) {
+    try { writePolicyFile(cfg.dataDir, updatePolicy()); }
+    catch (err) { log(`[nest-byte] Update-Einstellung nicht ablegbar: ${err?.message ?? err}`); }
+  }
+  const updateState = () => updateStateForApp({
+    policy: updatePolicy(),
+    status: cfg.updateStatusDir ? readStatusFile(cfg.updateStatusDir) : null,
+    requested: cfg.dataDir ? updateRequested(cfg.dataDir) : false,
+  });
+
   /** Aktueller Einstellungs-Stand für die App (GET + Antwort auf PUT). */
   async function settingsState() {
     let diskFreeBytes = null;
     try { diskFreeBytes = await nestStorage.diskFreeBytes(); } catch { /* egal */ }
+    let diskTotalBytes = null;
+    try { diskTotalBytes = typeof nestStorage.diskTotalBytes === 'function' ? await nestStorage.diskTotalBytes() : null; } catch { /* egal */ }
     return {
+      version,
+      diskTotalBytes,
+      update: updateState(),
       ok: true,
       deviceId: account?.deviceId ?? null,
       deviceName: (store?.get('device_name') || account?.deviceName || '').toString(),
@@ -442,7 +481,8 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
         // nur das Bearer-Token und bekäme sonst nur noch 401.
         // `rot: 1` (2949f): this Nest takes a new account secret after a
         // rotation (POST /nest/rotate).
-        sendJson(res, 200, { ok: true, sig: 1, rot: rotationDoor ? 1 : 0 });
+        // `version` (4225v): what this Nest runs — the app shows it.
+        sendJson(res, 200, { ok: true, sig: 1, rot: rotationDoor ? 1 : 0, version });
         return;
       }
 
@@ -555,10 +595,36 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
               ? '[nest-byte] Speicher-Limit aus der App entfernt — nutzt jetzt den freien Platz der Platte.'
               : `[nest-byte] Speicher-Limit aus der App gesetzt: ${raw}.`);
           }
+          // Updates (4225v, optional): { mode, every, day, time } — strict,
+          // an unknown value is refused, not turned into the default.
+          if (patch.update !== undefined) {
+            const next = mergePolicyPatch(updatePolicy(), patch.update);
+            if (!next) { sendJson(res, 400, { ok: false, error: 'bad_update' }); return; }
+            if (store) store.set('update_policy', JSON.stringify(next));
+            if (cfg.dataDir) writePolicyFile(cfg.dataDir, next);
+            log(`[nest-byte] Updates aus der App: ${next.mode}${next.mode === 'geplant' ? ` (${next.every === 'day' ? 'jeden Tag' : `Tag ${next.day}`} ${next.time})` : ''}.`);
+          }
           sendJson(res, 200, await settingsState());
           return;
         }
         sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+        return;
+      }
+
+      // ── „Jetzt aktualisieren" (4225v) ─────────────────────────────────────
+      // Lays the request file; the root updater's path unit starts at once.
+      // 409 no_updater: this Nest was set up before 4225v — only the installer
+      // brings the updater (the app names it).
+      if (req.url === '/nest/update/now') {
+        if (!authed) { deny(); return; }
+        if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
+        if (!cfg.dataDir || !cfg.updateStatusDir || !readStatusFile(cfg.updateStatusDir)) {
+          sendJson(res, 409, { ok: false, error: 'no_updater' });
+          return;
+        }
+        writeUpdateRequest(cfg.dataDir);
+        log('[nest-byte] „Jetzt aktualisieren" aus der App.');
+        sendJson(res, 200, { ok: true, update: updateState() });
         return;
       }
 

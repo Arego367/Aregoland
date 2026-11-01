@@ -1,0 +1,11 @@
+[Unit]
+# Aregoland-Nest — „Jetzt aktualisieren" aus der App (4225v): das Nest legt die
+# Datei update/now in seinen Ordner, dieser Pfad startet den Updater sofort.
+Description=Aregoland Nest — Update auf Wunsch
+
+[Path]
+PathExists=__DATADIR__/update/now
+Unit=aregoland-nest-update.service
+
+[Install]
+WantedBy=multi-user.target

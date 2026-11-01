@@ -51,6 +51,9 @@ APPDIR="/opt/aregoland-nest"
 DATADIR="/var/lib/aregoland-nest"
 ENV_FILE="/etc/aregoland-nest.env"
 SERVICE_NAME="aregoland-nest"
+# 4225v: the updater (root) — its program files and its status folder.
+UPDATE_LIBDIR="/usr/local/lib/aregoland-nest"
+UPDATE_STATUS_DIR="/var/lib/aregoland-nest-update"
 # 991c: 22, nicht mehr 20 — der WebSocket-Client ist kein Fremd-Paket mehr,
 # sondern der in Node eingebaute. Den gibt es fest erst ab Fassung 22; auf 20
 # liefe das Nest bis zum ersten Kopplungs-Versuch und stürbe dann mit
@@ -156,6 +159,8 @@ systemctl stop "$SERVICE_NAME" 2>/dev/null || true
 rm -rf "$APPDIR"
 mkdir -p "$APPDIR"
 tar -xzf "$TMP_TAR" -C "$APPDIR" --strip-components=1 || { say "Bundle konnte nicht entpackt werden."; exit 1; }
+# 4225v: which bundle is installed — the updater compares it with the published one.
+echo "$EXPECTED_SHA" > "$APPDIR/.bundle-sha256"
 
 # ── 4. Laufzeit-Bibliotheken holen (ws + better-sqlite3) ─────────────────────
 # Beide sind von Aras freigegeben; better-sqlite3 bringt vorgefertigte Binärdateien
@@ -190,6 +195,8 @@ chown -R "$NEST_USER":"$NEST_USER" "$DATADIR"
   echo "AREGOLAND_SERVER_URL=$SERVER_URL"
   echo "AREGOLAND_WS_URL=$WS_URL"
   echo "NEST_DATA_DIR=$DATADIR"
+  echo "NEST_APP_DIR=$APPDIR"
+  echo "NEST_UPDATE_STATUS_DIR=$UPDATE_STATUS_DIR"
 } > "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 chown "$NEST_USER":"$NEST_USER" "$ENV_FILE"
@@ -223,6 +230,33 @@ set -a; . "$ENV_FILE"; set +a
 NEST_PAIR_INTERACTIVE=1 node "$APPDIR/nest/index.js"
 PAIR
 chmod 755 /usr/local/bin/aregoland-nest-pair
+
+# ── 8b. Updates (4225v) ──────────────────────────────────────────────────────
+# Das Nest hält sich selbst aktuell: ein Timer sieht alle 15 Minuten nach, ob
+# eine neue Version bereitliegt, und spielt sie nach der Einstellung aus der
+# App ein (Sofort / Geplant / Nie). „Jetzt aktualisieren" in der App legt eine
+# Datei in den Ordner des Nests, der Pfad startet den Updater sofort. Der
+# Updater läuft als root aus seinem eigenen Ordner, nicht aus $APPDIR (den er
+# ja austauscht). Sein Stand liegt in einem eigenen, root-eigenen Ordner, den
+# das Nest nur liest.
+mkdir -p "$UPDATE_LIBDIR" "$UPDATE_STATUS_DIR" "$DATADIR/update"
+chmod 755 "$UPDATE_LIBDIR" "$UPDATE_STATUS_DIR"
+cp "$APPDIR/nest/nest-updater.js" "$APPDIR/nest/nest-update.js" "$UPDATE_LIBDIR/"
+# Der Updater ist ein ES-Modul: ohne package.json mit "type":"module" läse Node
+# seine import-Zeilen nicht.
+printf '{"type":"module"}\n' > "$UPDATE_LIBDIR/package.json"
+for unit in aregoland-nest-update.service aregoland-nest-update.timer aregoland-nest-update.path; do
+  sed -e "s#__LIBDIR__#$UPDATE_LIBDIR#g" -e "s#__DATADIR__#$DATADIR#g" \
+    "$APPDIR/nest/$unit" > "/etc/systemd/system/$unit"
+done
+# Ein erster Stand, damit die App sofort weiß: dieses Nest kann sich selbst aktualisieren.
+if [[ ! -f "$UPDATE_STATUS_DIR/status.json" ]]; then
+  printf '{"state":"idle","installedSha":"%s"}\n' "$EXPECTED_SHA" > "$UPDATE_STATUS_DIR/status.json"
+fi
+chmod 644 "$UPDATE_STATUS_DIR/status.json"
+systemctl daemon-reload
+systemctl enable --now aregoland-nest-update.timer aregoland-nest-update.path >/dev/null 2>&1 || \
+  say "Hinweis: der Update-Timer ließ sich nicht einschalten — das Nest läuft, aktualisiert sich aber nicht selbst."
 
 # ── 9. Gegenseitige Kopplung im Vordergrund (Code S → App, Code A → Terminal) ─
 # Als root koppeln (Identität + nest.db entstehen als root), danach DATADIR wieder

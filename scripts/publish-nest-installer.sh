@@ -71,6 +71,13 @@ for f in "${NEST_JS[@]}"; do
   cp "$f" "$BUNDLE_ROOT/nest/$(basename "$f")"
 done
 cp "$NEST/aregoland-nest.service" "$BUNDLE_ROOT/nest/aregoland-nest.service"
+# 4225v: the updater's units and the version travel in the bundle — the updater
+# refreshes its own units from the new bundle, and the Nest reports its version.
+for unit in aregoland-nest-update.service aregoland-nest-update.timer aregoland-nest-update.path; do
+  cp "$NEST/$unit" "$BUNDLE_ROOT/nest/$unit"
+done
+cp "$NEST/version.json" "$BUNDLE_ROOT/nest/version.json"
+NEST_VERSION="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).version' "$NEST/version.json")"
 
 # ── Vollständigkeits-Prüfung: jeder relative Import muss im Bundle liegen ────
 #
@@ -123,8 +130,12 @@ cat > "$BUNDLE_ROOT/package.json" <<'JSON'
 JSON
 
 # Reproduzierbares tar.gz (sortiert, fester mtime, kein gzip-Timestamp).
+# 4225v: feste Rechte — lesbar für alle, schreibbar nur für den Besitzer. Ohne
+# `--mode` trug das Bundle die Rechte der Bau-Umgebung: aus einem Ordner mit
+# umask 077 gebaut, konnte der Dienst-Nutzer des Nests sein eigenes Programm
+# nicht lesen und startete nie (gemessen auf der Nest-Test-VM, 01.11.2026).
 BUNDLE_TAR="$STAGE/nest-bundle.tar.gz"
-tar --sort=name --mtime='UTC 2020-01-01' --owner=0 --group=0 --numeric-owner \
+tar --sort=name --mtime='UTC 2020-01-01' --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' \
     -C "$STAGE" -cf - aregoland-nest | gzip -n > "$BUNDLE_TAR"
 
 # Prüfsumme neben das Bundle (2912): install.sh lädt sie mit und bricht ab, wenn
@@ -133,6 +144,12 @@ tar --sort=name --mtime='UTC 2020-01-01' --owner=0 --group=0 --numeric-owner \
 # Dateinamen, den install.sh lokal benutzt — es prüft mit `sha256sum -c`.
 BUNDLE_SHA="$STAGE/nest-bundle.tar.gz.sha256"
 ( cd "$STAGE" && sha256sum nest-bundle.tar.gz > "$BUNDLE_SHA" )
+
+# 4225v: the manifest the Nest's updater reads every 15 minutes — version and
+# the bundle's SHA-256, without downloading the bundle itself.
+BUNDLE_MANIFEST="$STAGE/nest-version.json"
+read -r BUNDLE_SUM _ < "$BUNDLE_SHA"
+printf '{"version":"%s","sha256":"%s"}\n' "$NEST_VERSION" "$BUNDLE_SUM" > "$BUNDLE_MANIFEST"
 
 # 2650bz — with folders as arguments it places /nest/ exactly there: the build
 # calls it for dist-app before the signed checksum list (restart-frontend.sh),
@@ -150,7 +167,8 @@ for ziel in "${ZIELE[@]}"; do
   cp "$NEST/install.sh" "$D/install"
   cp "$BUNDLE_TAR" "$D/nest-bundle.tar.gz"
   cp "$BUNDLE_SHA" "$D/nest-bundle.tar.gz.sha256"
-  chmod 644 "$D/install" "$D/nest-bundle.tar.gz" "$D/nest-bundle.tar.gz.sha256"
+  cp "$BUNDLE_MANIFEST" "$D/nest-version.json"
+  chmod 644 "$D/install" "$D/nest-bundle.tar.gz" "$D/nest-bundle.tar.gz.sha256" "$D/nest-version.json"
   echo "→ $dist/nest/{install,nest-bundle.tar.gz,.sha256} bereitgestellt ($(stat -c%s "$D/nest-bundle.tar.gz") Bytes)"
   PUBLISHED=1
 done

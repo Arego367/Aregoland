@@ -120,6 +120,18 @@ export function createFsStorage(dataDir, log = () => {}) {
         return null;
       }
     },
+    /**
+     * 4225v: how big the disk is (Bytes) — the app checks a typed limit against
+     * it („So viel hat die Platte nicht"). `null`, wenn nicht ermittelbar.
+     */
+    async totalBytes() {
+      try {
+        const s = await statfs(root);
+        return Number(s.blocks) * Number(s.bsize);
+      } catch {
+        return null;
+      }
+    },
     async testConnection() {
       try {
         const probe = join(root, '.write-probe');

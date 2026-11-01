@@ -22,7 +22,7 @@
 //   5. restart-frontend.sh calls it with the output folder for the app build,
 //      BEFORE write_signed_checksums in the same function
 //
-// MEASURED (2920), healthy 15 ok (2912: 17 with the two checksum checks). Mutants, one at a time:
+// MEASURED (2920), healthy 15 ok (2912: 17 with the two checksum checks; 4225v: 20 with the manifest and the modes). Mutants, one at a time:
 //   M1 ZIELE always the two dist-* folders     → 1, 2, 3, 4
 //   M2 the publish call moved after the list    → 5
 //
@@ -58,24 +58,37 @@ try {
   const r1 = run(a, b);
   ok(r1.status === 0, `two folders: exit 0 (${r1.status}) ${r1.stderr.slice(-300)}`);
   for (const d of [a, b]) {
-    ok(JSON.stringify(nestFiles(d)) === JSON.stringify(["install", "nest-bundle.tar.gz", "nest-bundle.tar.gz.sha256"]),
-      `${path.basename(d)}/nest holds install + bundle + checksum (${nestFiles(d)})`);
+    ok(JSON.stringify(nestFiles(d)) === JSON.stringify(["install", "nest-bundle.tar.gz", "nest-bundle.tar.gz.sha256", "nest-version.json"]),
+      `${path.basename(d)}/nest holds install + bundle + checksum + manifest (${nestFiles(d)})`);
     const tar = path.join(d, "nest/nest-bundle.tar.gz");
     const sum = path.join(d, "nest/nest-bundle.tar.gz.sha256");
     const want = existsSync(tar) ? createHash("sha256").update(readFileSync(tar)).digest("hex") : "";
     ok(existsSync(sum) && readFileSync(sum, "utf8") === `${want}  nest-bundle.tar.gz\n`,
       `${path.basename(d)}/nest checksum is sha256sum format for nest-bundle.tar.gz`);
+    // 4225v: the manifest the Nest's updater reads — the version from
+    // daemon/nest/version.json and the bundle's real SHA-256.
+    let manifest = null;
+    try { manifest = JSON.parse(readFileSync(path.join(d, "nest/nest-version.json"), "utf8")); } catch { /* red below */ }
+    const version = JSON.parse(readFileSync(path.join(root, "daemon/nest/version.json"), "utf8")).version;
+    ok(manifest && manifest.sha256 === want && manifest.version === version,
+      `${path.basename(d)}/nest/nest-version.json names version ${version} and the bundle's sha256 (${JSON.stringify(manifest)})`);
   }
   const tarA = existsSync(path.join(a, "nest/nest-bundle.tar.gz")) ? readFileSync(path.join(a, "nest/nest-bundle.tar.gz")) : null;
   const tarB = existsSync(path.join(b, "nest/nest-bundle.tar.gz")) ? readFileSync(path.join(b, "nest/nest-bundle.tar.gz")) : null;
   ok(tarA && tarB && tarA.equals(tarB), "both folders hold the same bundle bytes");
+  // 4225v: the bundle's file modes do not depend on the build folder — every
+  // entry readable by all, writable only by its owner (the Nest's service user
+  // must read its own program; built under umask 077 it could not).
+  const list = spawnSync("tar", ["-tvzf", path.join(a, "nest/nest-bundle.tar.gz")], { encoding: "utf8" }).stdout.trim().split("\n");
+  const badModes = list.filter((l) => !/^(-rw-r--r--|drwxr-xr-x) /.test(l));
+  ok(list.length > 5 && badModes.length === 0, `bundle entries are 644 / 755 (${badModes.slice(0, 2).join(" | ")})`);
   ok(nestFiles(devOwn).length === 0 && nestFiles(appOwn).length === 0,
     "with arguments the checkout's dist-dev/ and dist-app/ stay untouched");
 
   // 3.
   const r2 = run();
   ok(r2.status === 0, `no arguments: exit 0 (${r2.status}) ${r2.stderr.slice(-300)}`);
-  ok(nestFiles(devOwn).length === 3 && nestFiles(appOwn).length === 3, "no arguments: dist-dev/ and dist-app/ filled");
+  ok(nestFiles(devOwn).length === 4 && nestFiles(appOwn).length === 4, "no arguments: dist-dev/ and dist-app/ filled");
   const tarOwn = existsSync(path.join(appOwn, "nest/nest-bundle.tar.gz")) ? readFileSync(path.join(appOwn, "nest/nest-bundle.tar.gz")) : null;
   ok(tarA && tarOwn && tarA.equals(tarOwn), "both ways write the same bytes (reproducible tar)");
 

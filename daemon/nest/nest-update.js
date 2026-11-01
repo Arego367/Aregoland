@@ -1,0 +1,207 @@
+// Nest updates (4225v) — the rules both sides share: the Nest (byte-server.js,
+// as its service user) and the root updater (nest-updater.js).
+//
+// Who does what:
+//   * The Nest stores the owner's choice (from the app, PUT /nest/settings) and
+//     writes it as `policy.json` into its own folder `<NEST_DATA_DIR>/update/`.
+//     „Jetzt aktualisieren" lays the file `now` next to it.
+//   * The updater runs as root (systemd timer every 15 minutes, and at once
+//     when `now` appears — aregoland-nest-update.path). It reads the policy,
+//     compares the published bundle with the installed one, decides with
+//     `shouldUpdate`, and writes what it found into `status.json` in ITS OWN
+//     folder (`/var/lib/aregoland-nest-update`, root-owned, readable by all).
+//     The Nest only reads that file.
+//
+// Why the status does not lie in the Nest's folder: root writing into a folder
+// the service user owns could be bent through a symlink onto any file of the
+// system. Root here only READS from the Nest's folder (the policy is parsed and
+// reduced to known values, nothing of it is passed on) and deletes `now`
+// (unlink removes a link, never its target).
+//
+// Times are the Nest's local time — the schedule the owner sets is „03:00 at
+// home", and the timer runs on that same clock.
+
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs';
+import { join } from 'path';
+
+export const UPDATE_MODES = ['sofort', 'geplant', 'nie'];
+export const UPDATE_EVERY = ['day', 'week'];
+/** The root updater's own folder (status.json lives there). */
+export const DEFAULT_UPDATE_STATUS_DIR = '/var/lib/aregoland-nest-update';
+/** After a failed attempt in mode „sofort", the next try waits this long. */
+export const RETRY_AFTER_FAILURE_MS = 6 * 60 * 60 * 1000;
+/**
+ * „Geplant": how long after the planned moment the update may still start.
+ * The timer runs every 15 minutes; two hours carry a Nest that was briefly off
+ * or busy. Outside the window a waiting version waits for the next moment —
+ * it never starts at an hour the owner did not choose.
+ */
+export const PLANNED_WINDOW_MS = 2 * 60 * 60 * 1000;
+
+const DEFAULT_POLICY = Object.freeze({ mode: 'sofort', every: 'day', day: 1, time: '03:00' });
+
+/** The owner's choice, reduced to known values. Anything else → the default. */
+export function normalizePolicy(raw) {
+  const p = raw && typeof raw === 'object' ? raw : {};
+  const mode = UPDATE_MODES.includes(p.mode) ? p.mode : DEFAULT_POLICY.mode;
+  const every = UPDATE_EVERY.includes(p.every) ? p.every : DEFAULT_POLICY.every;
+  const day = Number.isInteger(p.day) && p.day >= 1 && p.day <= 7 ? p.day : DEFAULT_POLICY.day;
+  const time = typeof p.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(p.time) ? p.time : DEFAULT_POLICY.time;
+  return { mode, every, day, time };
+}
+
+/**
+ * Checks a patch from the app strictly: an unknown value is refused (the app
+ * gets `bad_update`), not silently turned into the default.
+ * Returns the merged policy, or null when the patch is not readable.
+ */
+export function mergePolicyPatch(current, patch) {
+  if (!patch || typeof patch !== 'object') return null;
+  const next = { ...normalizePolicy(current) };
+  if ('mode' in patch) { if (!UPDATE_MODES.includes(patch.mode)) return null; next.mode = patch.mode; }
+  if ('every' in patch) { if (!UPDATE_EVERY.includes(patch.every)) return null; next.every = patch.every; }
+  if ('day' in patch) { if (!(Number.isInteger(patch.day) && patch.day >= 1 && patch.day <= 7)) return null; next.day = patch.day; }
+  if ('time' in patch) {
+    if (!(typeof patch.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(patch.time))) return null;
+    next.time = patch.time;
+  }
+  return next;
+}
+
+/** ISO weekday 1 (Monday) … 7 (Sunday) of a local date. */
+function isoDay(d) { return ((d.getDay() + 6) % 7) + 1; }
+
+/**
+ * The most recent planned moment at or before `now` (local time), as a Date.
+ * „Jeden Tag 03:00" at 02:00 → yesterday 03:00; at 04:00 → today 03:00.
+ */
+export function lastSlot(policy, now) {
+  const p = normalizePolicy(policy);
+  const [h, m] = p.time.split(':').map(Number);
+  const slot = new Date(now.getTime());
+  slot.setHours(h, m, 0, 0);
+  if (p.every === 'day') {
+    if (slot > now) slot.setDate(slot.getDate() - 1);
+    return slot;
+  }
+  let back = (isoDay(slot) - p.day + 7) % 7;
+  slot.setDate(slot.getDate() - back);
+  if (slot > now) slot.setDate(slot.getDate() - 7);
+  return slot;
+}
+
+/** The next planned moment after `now` — what the app says („kommt am …"). */
+export function nextSlot(policy, now) {
+  const last = lastSlot(policy, now);
+  const next = new Date(last.getTime());
+  next.setDate(next.getDate() + (normalizePolicy(policy).every === 'day' ? 1 : 7));
+  return next;
+}
+
+/**
+ * Does the updater apply a waiting version now?
+ *   requested  — „Jetzt aktualisieren" was pressed: yes, whatever the mode.
+ *   sofort     — yes; after a failed try only once RETRY_AFTER_FAILURE_MS passed.
+ *   geplant    — yes once per planned moment: inside PLANNED_WINDOW_MS after
+ *                the last slot, and only when no attempt was made since it.
+ *   nie        — no.
+ * Nothing waiting → no, always.
+ */
+export function shouldUpdate({ policy, available, requested, now, lastAttemptAt, lastFailedAt }) {
+  if (!available) return false;
+  if (requested) return true;
+  const p = normalizePolicy(policy);
+  if (p.mode === 'nie') return false;
+  if (p.mode === 'sofort') {
+    if (lastFailedAt && now.getTime() - Date.parse(lastFailedAt) < RETRY_AFTER_FAILURE_MS) return false;
+    return true;
+  }
+  const slot = lastSlot(p, now);
+  if (now.getTime() - slot.getTime() >= PLANNED_WINDOW_MS) return false;
+  const attempted = lastAttemptAt ? Date.parse(lastAttemptAt) : 0;
+  return attempted < slot.getTime();
+}
+
+/** When a waiting version comes in mode „geplant": the current slot while its
+ *  window is open and untried, else the next one. */
+export function plannedAt(policy, now, lastAttemptAt) {
+  const slot = lastSlot(policy, now);
+  const attempted = lastAttemptAt ? Date.parse(lastAttemptAt) : 0;
+  if (now.getTime() - slot.getTime() < PLANNED_WINDOW_MS && attempted < slot.getTime()) return slot;
+  return nextSlot(policy, now);
+}
+
+// ── The files between the two ───────────────────────────────────────────────
+
+export function updateDirOf(dataDir) { return join(dataDir, 'update'); }
+
+/** Nest side: writes the policy for the updater (atomically, own folder). */
+export function writePolicyFile(dataDir, policy) {
+  const dir = updateDirOf(dataDir);
+  mkdirSync(dir, { recursive: true, mode: 0o755 });
+  const tmp = join(dir, `.policy.${process.pid}.tmp`);
+  writeFileSync(tmp, JSON.stringify(normalizePolicy(policy)) + '\n', { mode: 0o644 });
+  renameSync(tmp, join(dir, 'policy.json'));
+}
+
+/** Nest side: „Jetzt aktualisieren" — lays the request the path unit watches. */
+export function writeUpdateRequest(dataDir, now = new Date()) {
+  const dir = updateDirOf(dataDir);
+  mkdirSync(dir, { recursive: true, mode: 0o755 });
+  writeFileSync(join(dir, 'now'), now.toISOString() + '\n', { mode: 0o644 });
+}
+
+/** Updater side: the policy as the Nest left it (reduced to known values). */
+export function readPolicyFile(dataDir) {
+  try { return normalizePolicy(JSON.parse(readFileSync(join(updateDirOf(dataDir), 'policy.json'), 'utf8'))); }
+  catch { return normalizePolicy(null); }
+}
+
+export function updateRequested(dataDir) {
+  return existsSync(join(updateDirOf(dataDir), 'now'));
+}
+
+export function clearUpdateRequest(dataDir) {
+  try { unlinkSync(join(updateDirOf(dataDir), 'now')); } catch { /* not there */ }
+}
+
+/** Both sides: what the updater found last. null = no updater on this Nest. */
+export function readStatusFile(statusDir) {
+  try {
+    const s = JSON.parse(readFileSync(join(statusDir, 'status.json'), 'utf8'));
+    return s && typeof s === 'object' ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Updater side: writes status.json atomically into its own folder. */
+export function writeStatusFile(statusDir, status) {
+  mkdirSync(statusDir, { recursive: true, mode: 0o755 });
+  const tmp = join(statusDir, `.status.${process.pid}.tmp`);
+  writeFileSync(tmp, JSON.stringify(status) + '\n', { mode: 0o644 });
+  renameSync(tmp, join(statusDir, 'status.json'));
+}
+
+/**
+ * The `update` block the app gets on GET /nest/settings.
+ * `installed:false` = this Nest has no updater yet (set up before 4225v):
+ * the app then says so and names the installer once.
+ */
+export function updateStateForApp({ policy, status, requested, now = new Date() }) {
+  const p = normalizePolicy(policy);
+  const s = status || null;
+  return {
+    installed: !!s,
+    mode: p.mode,
+    every: p.every,
+    day: p.day,
+    time: p.time,
+    available: s?.available ?? null,
+    state: requested && s?.state !== 'updating' ? 'requested' : (s?.state ?? 'idle'),
+    lastUpdateAt: s?.lastUpdateAt ?? null,
+    lastError: s?.lastError ?? null,
+    checkedAt: s?.checkedAt ?? null,
+    nextAt: p.mode === 'geplant' && s?.available ? plannedAt(p, now, s?.lastAttemptAt ?? null).toISOString() : null,
+  };
+}

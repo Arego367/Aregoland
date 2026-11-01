@@ -89,10 +89,13 @@ export function loadNestConfig() {
   // bisher. Nur für den Fall ohne Terminal (Container): die Kopplung läuft
   // abgesetzt weiter und bekommt den Code später über diesen Pfad hinein.
   const pairCodeAFile = String(process.env.NEST_PAIR_CODE_A_FILE ?? '').trim() || null;
+  // 4225v: where the root updater leaves its status (read only here). The
+  // installer writes it into the env file; a Nest without updater has none.
+  const updateStatusDir = String(process.env.NEST_UPDATE_STATUS_DIR ?? '').trim() || null;
 
   return {
     serverUrl, wsUrl, dataDir, deviceName, pairingPollMs, pairOnly, printCodeOnly, pairInteractive,
     backend, s3, storageLimitRaw, storageLimitBytes,
-    bytePort, byteHost, byteMaxBytes, allowedOrigins, pairCodeAFile,
+    bytePort, byteHost, byteMaxBytes, allowedOrigins, pairCodeAFile, updateStatusDir,
   };
 }

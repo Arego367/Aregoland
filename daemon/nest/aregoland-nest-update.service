@@ -1,0 +1,15 @@
+[Unit]
+# Aregoland-Nest — Updates einspielen (4225v). Läuft als root, einmal je Anstoß:
+# vom Timer (alle 15 Minuten) oder vom Pfad (die App hat „Jetzt aktualisieren"
+# gedrückt). Was es tut und wann: nest/nest-updater.js, nest/nest-update.js.
+Description=Aregoland Nest — Updates einspielen
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/aregoland-nest.env
+ExecStart=/usr/bin/env node __LIBDIR__/nest-updater.js
+# Ein Lauf darf dauern (Download + npm install), aber nicht ewig.
+TimeoutStartSec=30min
+PrivateTmp=true

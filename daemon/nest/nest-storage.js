@@ -273,6 +273,12 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
       return diskFree();
     },
 
+    /** 4225v: Größe der Platte (Bytes) oder null (S3: kein Platten-Begriff). */
+    async diskTotalBytes() {
+      if (typeof backend.totalBytes !== 'function') return null;
+      try { return await backend.totalBytes(); } catch { return null; }
+    },
+
     usageByArea() {
       return store.usageByArea();
     },

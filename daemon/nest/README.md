@@ -164,10 +164,33 @@ mitgelesene Unterschrift taugt nur für genau diese Anfrage und zehn Minuten.
 Geht die Uhr des Geräts falsch, antwortet das Nest mit seiner Zeit und die App
 unterschreibt neu. Ältere Apps schicken noch das Bearer-Token — das nimmt das
 Nest weiter an. Umgekehrt fragt die App vorher `GET /nest/health`: nur ein Nest,
-das dort `sig: 1` meldet, bekommt Unterschriften; ein Nest von vorher (es
-aktualisiert sich nicht selbst) bekommt weiter das Token, bis es mit dem
-Installer neu aufgesetzt ist. Hat ein Nest einmal `sig: 1` gemeldet, schickt
+das dort `sig: 1` meldet, bekommt Unterschriften; ein Nest von vorher bekommt
+weiter das Token, bis es aktualisiert ist. Hat ein Nest einmal `sig: 1` gemeldet, schickt
 ihm die App das Token nie wieder.
+
+## Updates (4225v)
+
+Das Nest hält sich selbst aktuell. Der Installer legt dafür einen kleinen
+Updater an, der als root läuft (`/usr/local/lib/aregoland-nest/nest-updater.js`):
+
+- `aregoland-nest-update.timer` sieht alle 15 Minuten nach, ob unter
+  `https://aregoland.eu/nest/nest-version.json` eine neue Version bereitliegt.
+- Ob er sie einspielt, steht in der App: **Sofort** (Standard), **Geplant**
+  (jeden Tag oder einmal pro Woche zu einer Uhrzeit, bis zwei Stunden danach)
+  oder **Nie**. „Jetzt aktualisieren" in der App legt die Datei
+  `/var/lib/aregoland-nest/update/now`; `aregoland-nest-update.path` startet den
+  Updater dann sofort.
+- Einspielen heißt: Bundle laden, gegen die veröffentlichte SHA-256 prüfen,
+  neben das Programm entpacken, Dienst anhalten, tauschen, starten. Kommt das
+  Nest mit der neuen Version nicht hoch, liegt sofort wieder die alte da und
+  läuft. Daten (`/var/lib/aregoland-nest`) und Kopplung bleiben unberührt.
+- Was er gefunden hat, steht in `/var/lib/aregoland-nest-update/status.json`;
+  die App zeigt daraus Version, „Update bereit" und den letzten Fehler.
+
+Ein Nest, das vor dem 01.11.2026 eingerichtet wurde, hat den Updater noch
+nicht: einmal den Einrichtungs-Befehl oben ausführen — danach geht es von selbst.
+Von Hand anstoßen: `sudo systemctl start aregoland-nest-update.service`, Logs:
+`journalctl -u aregoland-nest-update`.
 
 ## Konfiguration (`/etc/aregoland-nest.env`)
 
