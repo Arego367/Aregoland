@@ -78,6 +78,22 @@ function spacingKey(kind: DeliveryKind, roomId: string, receipt: string): string
 }
 
 /**
+ * 4249: who hears that the door recorded a send — `(kind, roomId, dueInMs)`,
+ * `dueInMs` the spacing until that entry may go again. The handlers turn it
+ * into a recheck of the room (`resend-recheck.ts`): an entry whose send went
+ * out over a standing line and was lost gets its resend when the spacing
+ * ends, not only on the next new line, wave or wake.
+ */
+export type DoorSendListener = (kind: DeliveryKind, roomId: string, dueInMs: number) => void;
+const doorSendListeners = new Set<DoorSendListener>();
+
+/** 4249: hear every recorded door send; returns the unsubscribe. */
+export function onDoorSendNoted(listener: DoorSendListener): () => void {
+  doorSendListeners.add(listener);
+  return () => { doorSendListeners.delete(listener); };
+}
+
+/**
  * The door sent this entry — record WHEN the send began. The start and not
  * the end: a file can take longer than the spacing to go out, and the next
  * resend is due from the moment the last one began, just as the packet
@@ -100,6 +116,10 @@ export function noteDoorSend(
     for (const [k, t] of lastSendAt) {
       if (startedAt - t >= RESEND_SPACING_MAX_MS) { lastSendAt.delete(k); letUpRecords.delete(k); }
     }
+  }
+  const dueInMs = Math.max(0, startedAt + resendSpacingMs(unackedBefore) - Date.now());
+  for (const listener of doorSendListeners) {
+    try { listener(kind, roomId, dueInMs); } catch { /* a listener never breaks the record */ }
   }
 }
 

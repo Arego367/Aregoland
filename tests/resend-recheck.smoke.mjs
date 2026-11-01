@@ -15,6 +15,10 @@
 //      throttle and the door's spacing let the entry go — 0 once they do.
 //   3  the flush: every skip for spacing in `flushPending` names its room to
 //      the recheck — a skip without it is the stranded entry of 4126.
+//   4  4249: every send the door records is heard (`onDoorSendNoted`, with the
+//      time until it is due), and the handlers turn it into a recheck for the
+//      kinds `flushPending` resends — 01.11 kind2's picture went out once over
+//      a line that stood 300 s, was not acknowledged, and lay with 0 resends.
 //
 // Runs as:  npx tsx tests/resend-recheck.smoke.mjs
 
@@ -34,7 +38,7 @@ globalThis.addEventListener = () => {};
 
 const { createResendRecheck, RECHECK_MIN_MS, RECHECK_MARGIN_MS } = await import("../src/app/lib/resend-recheck.ts");
 const { packetDueInMs, markPacketSent, packetKey } = await import("../src/app/lib/contact-delivery.ts");
-const { resendDueInMs, noteDoorSend, RESEND_THROTTLE_MS, resendSpacingMs } = await import("../src/app/lib/resend-spacing.ts");
+const { resendDueInMs, noteDoorSend, onDoorSendNoted, RESEND_THROTTLE_MS, resendSpacingMs } = await import("../src/app/lib/resend-spacing.ts");
 
 let failed = 0;
 function check(name, ok, detail = "") {
@@ -110,6 +114,31 @@ function check(name, ok, detail = "") {
   check("3c the four door skips are there", notDueLines.length === 4, String(notDueLines.length));
   const bare = [...throttleLines, ...notDueLines].filter((l) => !l.includes("skipped("));
   check("3d every skip names its room to the recheck", bare.length === 0, bare.map((l) => l.trim()).join(" | "));
+}
+
+// ── 4 a recorded send is heard (4249) ──
+{
+  const heard = [];
+  const off = onDoorSendNoted((kind, room, due) => heard.push({ kind, room, due }));
+  const t0 = Date.now();
+  noteDoorSend("file", "k2:k1", "p1", t0, 0);
+  check("4a the record is heard with its room and kind", heard.length === 1 && heard[0].kind === "file" && heard[0].room === "k2:k1");
+  check("4b due after the plain throttle", heard[0].due > RESEND_THROTTLE_MS - 200 && heard[0].due <= RESEND_THROTTLE_MS, String(heard[0].due));
+  noteDoorSend("file", "k2:k1", "p1", t0, 2);
+  check("4c a let-up resend is due after its own spacing", heard[1].due > resendSpacingMs(2) - 200 && heard[1].due <= resendSpacingMs(2), String(heard[1].due));
+  noteDoorSend("file", "k2:k1", null, t0, 0);
+  check("4d no receipt id, nothing heard", heard.length === 2);
+  off();
+  noteDoorSend("file", "k2:k1", "p2", t0, 0);
+  check("4e unsubscribed, nothing heard", heard.length === 2);
+
+  const src = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
+  const at = src.indexOf("onDoorSendNoted((kind, roomId, dueInMs)");
+  const hook = at > 0 ? src.slice(at, src.indexOf("\n    });\n", at)) : "";
+  check("4f the handlers listen", at > 0);
+  check("4g and recheck the room when due", hook.includes("resendRecheck.later(roomId, dueInMs)"));
+  check("4h for the four kinds flushPending resends", ["'message'", "'group-message'", "'file'", "'group-file'"].every((k) => hook.includes(k)));
+  check("4i and stop listening on unmount", /offDoorSend\(\);\s*\n\s*resendRecheck\.stop\(\);/.test(src));
 }
 
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }

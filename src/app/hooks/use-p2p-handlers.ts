@@ -41,7 +41,7 @@ import {
   packetKey,
   packetDueInMs,
 } from "@/app/lib/contact-delivery";
-import { resendDueInMs } from "@/app/lib/resend-spacing";
+import { resendDueInMs, onDoorSendNoted } from "@/app/lib/resend-spacing";
 import { createRoomChainGuard } from '@/app/lib/room-chain-guard';
 import { createResendRecheck } from "@/app/lib/resend-recheck";
 import { askBeforeResend } from "@/app/lib/delivery-ask";
@@ -1602,6 +1602,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (flushingRooms.has(roomId)) { resendRecheck.later(roomId, 0); return; }
         void flushPending(roomId).catch((err) => console.warn('[p2p] recheck flush failed', err));
       },
+    });
+    // 4249: a send the door recorded is looked at again when its spacing ends —
+    // not only a skip. 01.11 kind2 sent its test picture to kind over a line
+    // that stood the whole 300 s; the send was not acknowledged, no flush ran
+    // after it (no new line, wave or wake), and it lay with 0 resends. Only the
+    // kinds `flushPending` resends; if the receipt came first, the queue is
+    // empty and the flush does nothing.
+    const offDoorSend = onDoorSendNoted((kind, roomId, dueInMs) => {
+      if (kind === 'message' || kind === 'group-message' || kind === 'file' || kind === 'group-file') {
+        resendRecheck.later(roomId, dueInMs);
+      }
     });
 
     async function flushPending(roomId: string) {
@@ -5884,6 +5895,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       clearTimeout(initialFlushTimer);
       returnStagger?.cancel();
       resendWaker.stop();
+      offDoorSend();
       resendRecheck.stop();
       manager.disconnectAll();
     };
