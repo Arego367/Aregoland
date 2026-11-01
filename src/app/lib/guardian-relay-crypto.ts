@@ -50,11 +50,15 @@ import { loadContacts } from "@/app/auth/contacts";
 import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
-import {
-  encryptForRecipient,
-  decryptFromSender,
-  isPwcv1Blob,
-} from "@/app/lib/cross-owner-crypto";
+import { encryptForRecipient } from "@/app/lib/cross-owner-crypto";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 3900r: what fits, the padding and opening are the core's (card 2, part
+// `guardianRelay`, start module, on `formats::guardian`); sealing stays with
+// card 10's (`encryptForRecipient`, which picks the certified seal key).
+function relayAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianRelay: question });
+}
 
 /**
  * Feste Klartext-Größe jedes Umschlags in Byte (4 Byte Längen-Präfix + JSON +
@@ -91,7 +95,6 @@ export const GUARDIAN_RELAY_PAYLOAD_LIMIT = PADDED_LEN - 4;
  * Worst case, not the case at hand: the identifier is capped at 64 characters
  * (`MAX_ID_LEN` in `parent-inbox.ts`), the relay identifier is 24 hex digits.
  */
-const OUTBOX_FIELDS_RESERVE = ',"child_id":"","relay_id":""'.length + 64 + 24;
 
 /**
  * Does this payload fit into an envelope — including what the outbox still adds?
@@ -100,11 +103,9 @@ const OUTBOX_FIELDS_RESERVE = ',"child_id":"","relay_id":""'.length + 64 + 24;
  */
 export function guardianRelayPayloadFits(payload: unknown): boolean {
   try {
-    const body = new TextEncoder().encode(JSON.stringify(payload)).length;
-    return body + OUTBOX_FIELDS_RESERVE <= GUARDIAN_RELAY_PAYLOAD_LIMIT;
+    const json = JSON.stringify(payload);
+    return relayAsk<boolean>({ q: "fits", ...(json === undefined ? {} : { json }) });
   } catch {
-    // Not serialisable at all — it will never fit, and saying so here keeps the
-    // throw out of the send path.
     return false;
   }
 }
@@ -121,31 +122,17 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
 
 /** JSON → fester Block: 4 Byte Länge (big endian), Nutzdaten, Rest Nullen. */
 function padPlaintext(json: string): Uint8Array {
-  const body = new TextEncoder().encode(json);
-  if (body.length > GUARDIAN_RELAY_PAYLOAD_LIMIT) throw new Error("guardian_relay_payload_too_large");
-  const out = new Uint8Array(PADDED_LEN);
-  new DataView(out.buffer).setUint32(0, body.length, false);
-  out.set(body, 4);
+  const b64 = relayAsk<string>({ q: "pad", json });
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
 
 /** Fester Block → JSON. Null, wenn der Block nicht unser Format hat. */
-function unpadPlaintext(buf: ArrayBuffer): string | null {
-  const bytes = new Uint8Array(buf);
-  if (bytes.length !== PADDED_LEN) return null;
-  const len = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0, false);
-  if (len + 4 > PADDED_LEN) return null;
-  return new TextDecoder().decode(bytes.subarray(4, 4 + len));
-}
 
 export interface Recipient {
   deviceId: string;
@@ -226,26 +213,10 @@ export async function sealForRecipients(
 export async function openGuardianRelay(sealed: unknown): Promise<Record<string, unknown> | null> {
   if (!Array.isArray(sealed)) return null;
   const identity = loadIdentity();
-  // 2952: auf einem Keystore-Gerät öffnet der Siegel-Schlüssel.
   const openingKey = getOpeningKey(identity);
   if (!openingKey || !identity?.deviceId) return null;
-  for (const item of sealed) {
-    if (typeof item !== "string" || !item) continue;
-    try {
-      const bytes = base64ToBytes(item);
-      if (!isPwcv1Blob(bytes)) continue;
-      const plain = await decryptFromSender(
-        openingKey,
-        identity.deviceId,
-        new Blob([bytes]),
-      );
-      const json = unpadPlaintext(plain);
-      if (!json) continue;
-      const parsed = JSON.parse(json);
-      if (parsed && typeof parsed === "object") return parsed as Record<string, unknown>;
-    } catch {
-      /* Nicht unser Umschlag (oder kaputt) — nächsten versuchen */
-    }
-  }
-  return null;
+  const opened = actCard<string | null>(CoreCard.Account, {
+    guardianRelay: { op: "open", jwk: JSON.stringify(openingKey), deviceId: identity.deviceId, sealed },
+  });
+  return opened === null ? null : JSON.parse(opened) as Record<string, unknown>;
 }

@@ -156,7 +156,8 @@ import { sendWakeup, MESSAGE_WAKEUP_THROTTLE_MS } from "@/app/lib/signal/push-wa
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { ownAccountDeviceCount } from "@/app/lib/account-devices";
-import { readLocal, writeLocal, readLocalList, placeLocalList, localKey, LOCAL_SHELF_MAX_CHARS, type LocalPlacement } from "@/app/lib/local-store";
+import { readLocal, writeLocal, placeLocalList, localKey, LOCAL_SHELF_MAX_CHARS, type LocalPlacement } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { guardianRecipients, guardianRelayPayloadFits, sealForRecipients } from "@/app/lib/guardian-relay-crypto";
 import { signChildNotice } from "@/app/lib/child-notice-signing";
 import { logGuardianOut, relayKind } from "@/app/lib/guardian-bridge-diag";
@@ -358,18 +359,26 @@ function newRelayId(): string {
  * Quittung räumt ihn. Ein Doppel beim Verwalter ist der billige Fehler, ein
  * falsches „hat es" der teure (**P16**, **S15**).
  */
+// 3900r: the stored packages, their key, what fits and the questions the
+// child's screens ask are the core's (card 2, part `guardianRelay`, start
+// module). A fresh relay id is drawn here, in the old order of the draws.
+function relayAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianRelay: question });
+}
+function relayAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { guardianRelay: action });
+}
+/** Where a write landed: the core says stored or not, the shelf here says if it holds the text. */
+function placed(r: { stored?: boolean; text?: string | null }): LocalPlacement {
+  if (r.stored) return "stored";
+  return r.text != null && readLocal(STORE_KEY) === r.text ? "shelved" : "nowhere";
+}
+
 function loadItems(): GuardianRelayItem[] {
-  const items = readLocalList<GuardianRelayItem>(STORE_KEY);
-  let migrated = false;
-  for (const item of items) {
-    if (typeof item.relayId !== "string" || !item.relayId) {
-      item.relayId = newRelayId();
-      item.deliveredTo = [];
-      migrated = true;
-    }
-  }
-  if (migrated) saveItems(items);
-  return items;
+  // An entry without its relay id gets one (as before, a primitive entry throws).
+  const missing = relayAsk<number>({ q: "missing" });
+  if (missing > 0) relayAct({ op: "migrate", ids: Array.from({ length: missing }, () => newRelayId()) });
+  return JSON.parse(relayAsk<string>({ q: "items" })) as GuardianRelayItem[];
 }
 
 /**
@@ -419,45 +428,7 @@ function placementWord(wo: LocalPlacement, sealed: boolean): string {
 
 /** Der Dedupe-Schlüssel einer Meldung — hält die Warteschlange strukturell klein. */
 export function relayKey(payload: Record<string, unknown>): string {
-  const t = String(payload.t ?? "");
-  switch (t) {
-    // 1885: ONE WAITING REQUEST PER STRANGER. The key is the stranger, so a
-    // second attempt by the same person replaces the first instead of stacking,
-    // while two different strangers both reach the guardian. This is also the
-    // only growth brake against an entry somebody from OUTSIDE causes (see the
-    // head of this file) — and it holds although the request waits sealed: the
-    // identifier stays in the clear on purpose, a name or a text does not.
-    case "stranger_request":
-      return `${t}:${String(payload.from_device_id ?? "")}`;
-    // 1129a: `space_join_request` ist die Bitte um Zustimmung zu EINEM Haus —
-    // Schlüssel ist darum das Haus, damit ein zweiter Anlauf zum selben Haus den
-    // ersten ersetzt statt sich zu stapeln.
-    case "space_join_request":
-      return `${t}:${String(payload.space_id ?? "")}`;
-    // 2138: only ever „added" — a second account at the same provider tells the
-    // guardian nothing the first did not: the child uses this provider.
-    case "child_cloud_service_added":
-      return `${t}:${String(payload.provider ?? "")}`;
-    // 1349e: Die Bitte um EINEN gescannten Kontakt — Schlüssel ist darum der
-    // Kontakt. Ohne diesen Fall griffe `default` und ein zweiter Scan
-    // überschriebe die Bitte um den ersten: das Kind scannt zwei Freunde
-    // hintereinander, und der Verwalter sieht nur den zweiten.
-    case "contact_scan_request":
-      return `${t}:${String(payload.from_device_id ?? "")}`;
-    // 1730: The invitation into EXACTLY ONE group — key is the group, so a
-    // second invitation to the same group replaces the first, while two
-    // different groups both reach the guardian.
-    case "group_join_request":
-      return `${t}:${String(payload.group_id ?? "")}`;
-    // 1730o: one wish to create = one entry; two wishes are two groups.
-    case "group_create_request":
-      return `${t}:${String(payload.request_id ?? "")}`;
-    // 3382ao: the withdrawal of exactly one such wish.
-    case "group_create_withdrawn":
-      return `${t}:${String(payload.request_id ?? "")}`;
-    default:
-      return t;
-  }
+  return relayAsk<string>({ q: "key", payload: payload ?? {} });
 }
 
 /**
@@ -712,18 +683,6 @@ function rostersComplete(): boolean {
   });
 }
 
-/**
- * 1885k — WHICH KINDS COME FROM OUTSIDE, and therefore yield to the child's own
- * ones when the store gets tight ({@link strangerFitsBesideOwn}).
- *
- * Same shape as {@link relayKey} and {@link relayObjectGone}, and for the same
- * reason (**A13**): a kind nobody classifies falls into the default — and the
- * default here is „this is the child's own", which is the side that is never
- * refused. A new kind therefore starts out protected rather than throttled.
- */
-function fromOutside(payload: Record<string, unknown>): boolean {
-  return String(payload.t ?? "") === "stranger_request";
-}
 
 /**
  * 1885k — THE RESERVE THAT KEEPS THE CHILD'S OWN WAY OPEN.
@@ -751,7 +710,7 @@ function fromOutside(payload: Record<string, unknown>): boolean {
  *
  * WHY THE RESERVE IS THIS BIG. An own report travels as one envelope per
  * guardian device, and the envelope has a fixed size (2048 bytes plaintext,
- * base64 plus the entry's own fields ≈ 3 kB per device). {@link RESERVE_CHARS}
+ * base64 plus the entry's own fields ≈ 3 kB per device). The reserve
  * is room for several such reports at several devices — generous on purpose:
  * one stranger entry too few costs a report the guardian gets later anyway
  * (the stranger's technology retries nothing, but the child's own way is what
@@ -763,22 +722,9 @@ function fromOutside(payload: Record<string, unknown>): boolean {
  * full for other reasons is not helped by this — there the shelf carries it,
  * exactly as it did in the measurement.
  */
-const RESERVE_CHARS = 32 * 1024;
-const OUTSIDE_ADMIT_LIMIT = LOCAL_SHELF_MAX_CHARS - RESERVE_CHARS;
+// 3900r: the rule runs in the core (`guardian_relay.rs`, `RESERVE_CHARS` =
+// 32 KiB); the shelf's ceiling goes in with every package as `shelfMax`.
 
-/**
- * Does this list still leave the child's own way open? Asked ONLY before
- * admitting an entry from outside; an own report never passes through here.
- */
-function strangerFitsBesideOwn(items: readonly GuardianRelayItem[]): boolean {
-  try {
-    return STORE_KEY.length + JSON.stringify(items).length <= OUTSIDE_ADMIT_LIMIT;
-  } catch {
-    // Not serialisable at all — then it will not be stored either, and saying
-    // no here keeps the refusal at the door where somebody is still listening.
-    return false;
-  }
-}
 
 /**
  * 1885 — WHICH DEVICES THIS ENTRY IS MEASURED AGAINST. The one place that
@@ -909,11 +855,11 @@ function pruneEndedGuardianship(): void {
  * a waiting report to, and open entries keep third-party names in the clear.
  */
 export function dropGuardianRelaysGuardianshipEnded(): void {
-  const items = loadItems();
-  if (!items.length) return;
-  for (const weg of items) logGuardianOut(relayKind(weg.payload), "dropped_guardianship_ended");
+  loadItems(); // the relay ids are given first, as before
+  const r = relayAct<{ gone?: string[] } | null>({ op: "drop" });
+  if (!r) return;
+  for (const p of r.gone ?? []) logGuardianOut(relayKind(JSON.parse(p) as Record<string, unknown>), "dropped_guardianship_ended");
   awaitingAck.clear();
-  saveItems([]);
 }
 
 /**
@@ -971,23 +917,19 @@ export async function enqueueSealedGuardianRelay(
       sealed = [];
     }
   }
-  const item: GuardianRelayItem = {
-    key,
-    payload: stub,
-    createdAt: Date.now(),
-    relayId,
-    deliveredTo: [],
-    ...(sealed.length ? { sealed, sealedFor: recipients.map((r) => r.deviceId) } : {}),
+  loadItems(); // the relay ids of older entries are drawn after the seal, as before
+  const r = relayAct<{ refused?: string; stored?: boolean; text?: string | null }>({
+    op: "queue", payload: JSON.stringify(stub), relayId,
+    ...(sealed.length ? { sealed, sealedFor: recipients.map((x) => x.deviceId) } : {}),
     ...(unsealedFor.length ? { unsealedFor } : {}),
-  };
-  const items = loadItems().filter((i) => i.key !== key);
-  items.push(item);
-  // 1885k: the child's own way stays open — see {@link strangerFitsBesideOwn}.
-  if (fromOutside(stub) && !strangerFitsBesideOwn(items)) {
+    shelfMax: LOCAL_SHELF_MAX_CHARS,
+  });
+  if (r.refused === "reserve") {
     logGuardianOut(relayKind(stub), "refused_reserve");
     return false;
   }
-  const wo = saveItems(items);
+  if (r.refused) return false;
+  const wo = placed(r);
   logGuardianOut(relayKind(stub), placementWord(wo, sealed.length > 0));
   return wo === "stored";
 }
@@ -1014,27 +956,18 @@ export function enqueueGuardianRelay(payload: Record<string, unknown>): boolean 
 export function queueGuardianRelay(payload: Record<string, unknown>): GuardianRelayQueued {
   const key = relayKey(payload);
   if (!key) return "refused";
-  // 2025 — WHAT CANNOT BE SEALED NEVER GETS IN. The envelope has a fixed size
-  // and refuses by throwing; an entry that does not fit would sit here and
-  // throw at every occasion, and — until the per-item guard below — took the
-  // whole queue with it. The door is here rather than at the send, because
-  // here somebody is still listening: the caller gets `false` and can say so
-  // (**P14**). Past the door there is nobody left to tell (**S12**).
   if (!guardianRelayPayloadFits(payload)) {
     logGuardianOut(relayKind(payload), "refused_too_big");
     return "refused";
   }
-  const items = loadItems().filter((i) => i.key !== key);
-  items.push({ key, payload, createdAt: Date.now(), relayId: newRelayId(), deliveredTo: [] });
-  // 1885k: an entry from outside yields to the child's own ones. It cannot
-  // reach this function today (the stranger request goes through
-  // {@link enqueueSealedGuardianRelay}), and the rule stands here all the same:
-  // it hangs on the KIND, not on which door the caller took.
-  if (fromOutside(payload) && !strangerFitsBesideOwn(items)) {
+  loadItems();
+  const r = relayAct<{ refused?: string; stored?: boolean; text?: string | null }>({ op: "queue", payload: JSON.stringify(payload), relayId: newRelayId(), shelfMax: LOCAL_SHELF_MAX_CHARS });
+  if (r.refused === "reserve") {
     logGuardianOut(relayKind(payload), "refused_reserve");
     return "refused";
   }
-  const wo = saveItems(items);
+  if (r.refused) return "refused";
+  const wo = placed(r);
   logGuardianOut(relayKind(payload), placementWord(wo, true));
   return wo;
 }
@@ -1668,9 +1601,8 @@ function removeIfComplete(relayId: string, deviceIds: string[]): void {
  * enough".
  */
 export function currentGuardianRelay(payload: Record<string, unknown>): { relayId: string; reached: boolean } | null {
-  const key = relayKey(payload);
-  const item = key ? loadItems().find((i) => i.key === key) : undefined;
-  return item ? { relayId: item.relayId, reached: item.deliveredTo.length > 0 } : null;
+  loadItems();
+  return relayAsk<{ relayId: string; reached: boolean } | null>({ q: "current", payload: payload ?? {} });
 }
 
 /**
@@ -1679,8 +1611,8 @@ export function currentGuardianRelay(payload: Record<string, unknown>): { relayI
  * it is above 0 nothing of the entry goes out.
  */
 export function guardianRelayWaiting(relayId: string): { reached: boolean; unsealed: number } | null {
-  const item = loadItems().find((i) => i.relayId === relayId);
-  return item ? { reached: item.deliveredTo.length > 0, unsealed: item.unsealedFor?.length ?? 0 } : null;
+  loadItems();
+  return relayAsk<{ reached: boolean; unsealed: number } | null>({ q: "waiting", relayId: String(relayId) });
 }
 
 /** 3642af: records whom the last sealing of this entry could not reach ([] clears). */
