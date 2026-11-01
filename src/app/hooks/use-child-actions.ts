@@ -8,6 +8,7 @@ import {
   recordVerifiedGuardianAction,
   acceptGuardianAuditNote,
   acceptGuardianAuditRebind,
+  noteSignedData,
 } from "@/app/lib/child-guardian-audit";
 import { auditNoteDeliveryKey, markDeviceForAuditRebind, farewellAuditAndClear } from "@/app/lib/guardian-audit-notify";
 import { askChildNicknameSelfEdit, askOwnGuardianConfirmed, askUntilAnswered } from "@/app/lib/account-truth";
@@ -1507,9 +1508,26 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!identity) return;
     const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
     // 3536g: a refusal names its reason in the report — it was a console line only.
+    let refusal: string | null = null;
     const ok = await acceptGuardianAuditNote(msg ?? {}, resolveGuardianPublicKey,
-      (reason) => logGuardianAnswerIn('guardian_audit_note', 'refused', reason));
-    if (!ok) return;
+      (reason) => { refusal = reason; logGuardianAnswerIn('guardian_audit_note', 'refused', reason); });
+    if (!ok) {
+      // 4222c: a signer no roster of my guardians names can never pass — said
+      // back signed (3356b), so the guardian's outbox stops re-sending the note
+      // on every start. A device a roster names but no proof has reached yet
+      // stays open (`refuseUnknownSigner` holds it back), it can still turn.
+      const gid = typeof msg?.guardian_id === 'string' ? msg.guardian_id : '';
+      const akt = typeof msg?.aktion === 'string' ? msg.aktion : '';
+      const zeit = typeof msg?.timestamp === 'string' ? msg.timestamp : '';
+      const signed = refusal === 'not-a-guardian' && gid && akt && zeit ? noteSignedData(identity.deviceId, akt, zeit) : null;
+      if (signed !== null) {
+        refuseUnknownSigner('guardian_audit_note', {
+          guardianId: gid, key: auditNoteDeliveryKey(akt, zeit), deliveryAt: msg?.delivery_at,
+          proof: { jwk: msg?.guardian_public_key_jwk, signature: msg?.signature, signedData: signed },
+        });
+      }
+      return;
+    }
     if (localWriteRejections() !== rejectionsAtStart) { logGuardianAnswerIn('guardian_audit_note', 'not_stored'); return; }
     const guardianId = typeof msg?.guardian_id === 'string' ? msg.guardian_id : '';
     const aktion = typeof msg?.aktion === 'string' ? msg.aktion : '';

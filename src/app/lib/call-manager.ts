@@ -136,7 +136,16 @@ export class CallManager {
   /** Arego-IDs fuer Glare-Resolution setzen (niedrigere ID = Caller gewinnt). */
   setDeviceIds(localId: string, peerId: string) {
     this.machine.setDeviceIds(localId, peerId);
+    this.peerTag = peerId ? ` ziel=${peerId.slice(0, 6)}…` : '';
   }
+
+  /**
+   * 4222c: which callee device a line belongs to. A call to a person with two
+   * devices runs one manager per device (call-orchestrator), and every line
+   * below came twice with nothing to tell them apart — #160 read as a double
+   * startCall. The same short form as the delivery report's `ziel=`.
+   */
+  private peerTag = '';
 
   // ── Getter ──────────────────────────────────────────────────────────────
 
@@ -166,7 +175,7 @@ export class CallManager {
       switch (cmd.c) {
         case 'state':
           console.log(`[CallManager] ${from} → ${cmd.state}`);
-          logCallDiag('state', `${from} → ${cmd.state} (${cmd.callType})`);
+          logCallDiag('state', `${from} → ${cmd.state} (${cmd.callType})${this.peerTag}`);
           from = cmd.state;
           this.stateChangeCb?.(cmd.state, cmd.callType);
           this.emitStreams();
@@ -176,7 +185,7 @@ export class CallManager {
         case 'arm': this.arm(cmd.timer, cmd.ms); break;
         case 'clear': this.disarm(cmd.timer); break;
         case 'peerRinging':
-          if (cmd.reason) logCallDiag('Klingeln bestätigt', cmd.reason === 'peer' ? 'Angerufener meldet Klingeln' : 'keine Meldung — Rückfall');
+          if (cmd.reason) logCallDiag('Klingeln bestätigt', (cmd.reason === 'peer' ? 'Angerufener meldet Klingeln' : 'keine Meldung — Rückfall') + this.peerTag);
           this.peerRingingCb?.(cmd.ringing);
           break;
         case 'sendOffer':
@@ -326,7 +335,7 @@ export class CallManager {
 
     this.sendSignal = send;
     this.cameraUnavailable = false;
-    logCallDiag('startCall (Anrufer)', `type=${type}`);
+    logCallDiag('startCall (Anrufer)', `type=${type}${this.peerTag}`);
     this.act({ e: 'start', callType: type });
     // 2943 — setup token: hangup/reject/timeout (cleanup) or a glare takeover
     // while an await below is pending makes this run stale; it must then stop
@@ -393,7 +402,7 @@ export class CallManager {
         return;
       }
       console.log('[CallManager] Offer erstellt — SDP:', offer.sdp?.length, 'chars');
-      logCallDiag('Offer erstellt+gesendet', `sdp=${offer.sdp?.length}B`);
+      logCallDiag('Offer erstellt+gesendet', `sdp=${offer.sdp?.length}B${this.peerTag}`);
       // The offer, its resend, the ring confirmation and the ring deadline.
       this.act({ e: 'offerMade', gen: myGen, sdp: offer.sdp ?? '' });
     } catch (err) {

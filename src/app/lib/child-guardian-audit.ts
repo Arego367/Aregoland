@@ -75,7 +75,8 @@
  */
 
 import { verifyAnyIdentitySignature } from "@/app/auth/crypto";
-import { loadIdentity, getVerwalter, wasEverVerwalter } from "@/app/auth/identity";
+import { loadIdentity, wasEverVerwalter } from "@/app/auth/identity";
+import { isMyGuardianDevice } from "@/app/lib/share-consent";
 import {
   childUnlinkSignedData,
   childAccountAnchorSignedData,
@@ -266,7 +267,7 @@ function insertAndSync(entry: ChildGuardianAuditEntry): void {
  * herein, wäre das ein Versuch, an der eigentlichen Prüfung vorbeizuschreiben —
  * und es fällt heraus (**S10**: keine Antwort ist ein Nein).
  */
-function noteSignedData(childId: string, aktion: string, timestamp: string): string | null {
+export function noteSignedData(childId: string, aktion: string, timestamp: string): string | null {
   switch (aktion) {
     case "removed_by_guardian":
       return childUnlinkSignedData(childId, timestamp);
@@ -351,7 +352,13 @@ export async function acceptGuardianAuditNote(
   // Riegel 2 — „ist oder war Verwalter". Beim Lösen durch den Verwalter ist er
   // in dem Moment, in dem die Notiz eintrifft, oft schon aus `getVerwalter()`
   // heraus (der `child_unlinked`-Push und die Notiz laufen unabhängig).
-  if (!getVerwalter().includes(guardianId) && !wasEverVerwalter(guardianId)) {
+  // 4222c: `isMyGuardianDevice`, not `getVerwalter().includes` — the anchored
+  // guardian device OR one proven to be of the same account (3329). A note
+  // signed on the guardian's second device (Aras' PC or phone) was refused as
+  // `not-a-guardian` on every start (#159/#162, x12) and, never acknowledged,
+  // re-sent by the guardian's outbox forever. 3329h moved every other guardian
+  // package to this door; this one was missed.
+  if (!isMyGuardianDevice(guardianId) && !wasEverVerwalter(guardianId)) {
     console.warn("[1375h] Verlaufs-Notiz von einem Fremden verworfen");
     return refuse("not-a-guardian");
   }
@@ -459,7 +466,8 @@ export async function acceptGuardianAuditRebind(
     }
     eintraege.push({ kategorie, aktion, timestamp });
   }
-  if (!getVerwalter().includes(guardianId) && !wasEverVerwalter(guardianId)) {
+  // 4222c: the same door as the single note — the guardian's proven second device counts.
+  if (!isMyGuardianDevice(guardianId) && !wasEverVerwalter(guardianId)) {
     console.warn("[1375r] Neu gebundene Notizen von einem Fremden verworfen");
     return false;
   }

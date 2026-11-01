@@ -270,5 +270,37 @@ ok(r.ok === false && r.reason === "not-a-guardian", `2c a stranger's setting bes
   ok(pullFromGuardians("", relay).length === 0, "3e no own id, no pull");
 }
 
+// ── 4) the audit note from the second device (4222c) ───────────────────────
+// The note on what a guardian did (anchor read, unlink, export) asked
+// `getVerwalter().includes` alone — the one gate 3329h missed. A note signed on
+// Papa's PC was refused as `not-a-guardian` on every start (#159/#162, ×12) and,
+// never acknowledged, re-sent by his outbox forever.
+{
+  const { acceptGuardianAuditNote } = await import("../src/app/lib/child-guardian-audit.ts");
+  async function notiz(signer) {
+    const timestamp = stamp();
+    let why = null;
+    const taken = await acceptGuardianAuditNote({
+      type: "guardian_audit_note", child_id: MIA.deviceId, guardian_id: signer.deviceId,
+      kategorie: "konto", aktion: "account_anchor_read", timestamp,
+      signature: await sign(signer, signing.childAccountAnchorSignedData(MIA.deviceId, timestamp)),
+      guardian_public_key_jwk: signer.publicKeyJwk,
+    }, async (id, fallback) => (id === signer.deviceId ? fallback : null), (reason) => { why = reason; });
+    return { taken, why };
+  }
+  await alsMia({ proven: true });
+  let n = await notiz(PAPA_PC);
+  ok(n.taken === true, `4a a note from Papa's proven second device is taken (${n.why})`);
+  await alsMia({ proven: false });
+  n = await notiz(PAPA_PC);
+  ok(n.taken === false && n.why === "not-a-guardian", `4b the same note while nothing proves the PC → not-a-guardian (${n.why})`);
+  await alsMia({ proven: true });
+  n = await notiz(FREMD);
+  ok(n.taken === false && n.why === "not-a-guardian", `4c a stranger's note beside a proven roster → not-a-guardian (${n.why})`);
+  await alsMia({ proven: true });
+  n = await notiz(PAPA_HANDY);
+  ok(n.taken === true, `4d the anchored device's note is taken as before (${n.why})`);
+}
+
 console.log(`\nguardian-second-device-yes.smoke: ${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);
