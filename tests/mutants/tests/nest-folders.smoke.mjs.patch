@@ -1,0 +1,11 @@
+--- a/daemon/nest/folder-store.js
++++ b/daemon/nest/folder-store.js
+@@ -91,7 +91,7 @@
+           const path = e?.path;
+           if (!folderPathOk(path)) { out.refused.push(String(path).slice(0, 200)); continue; }
+           if (typeof e.hash !== 'string' || !HASH.test(e.hash)) { out.refused.push(path); continue; }
+-          if (!holds(e.hash)) { out.missing.push(path); continue; }
++          void holds;
+           const old = db.prepare('SELECT hash FROM folder_entries WHERE folder = ? AND path = ?').get(folder, path);
+           if (old && old.hash !== e.hash) touched.add(old.hash);
+           db.prepare(`

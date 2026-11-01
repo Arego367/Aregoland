@@ -261,6 +261,11 @@ export interface NestSettings {
   hasRecoveryVault?: boolean;
 }
 
+/** 4225z/A: one file of a synced folder as the Nest lists it. */
+export interface NestFolderEntry { path: string; hash: string; size: number; mtime: number }
+/** 4225z/A: one synced folder on the Nest (GET /nest/folders). */
+export interface NestFolderInfo { id: string; name: string | null; device: string | null; count: number; bytes: number; updatedAt: string }
+
 export type NestUpdateMode = "sofort" | "geplant" | "nie";
 export type NestUpdateEvery = "day" | "week";
 
@@ -1547,6 +1552,109 @@ class NestByteTransport {
     await Promise.all(out.map(async (o) => { o.local = await hasNestByteObject(o.hash); }));
     out.sort((a, b) => (a.storedAt < b.storedAt ? 1 : a.storedAt > b.storedAt ? -1 : 0));
     return out;
+  }
+
+  // ── Synced folders (4225z/A; daemon/nest/folder-store.js, lib/nest/folder-sync.ts) ──
+  // The plan is the core's (folder_sync.rs); these are only its hands on one Nest.
+
+  /** GET /nest/folder/<id> — the Nest's list of one folder; null = not reachable. */
+  async folderEntries(url: string, folderId: string): Promise<NestFolderEntry[] | null> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return null;
+    try {
+      const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folder/${encodeURIComponent(folderId)}`, {
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken);
+      if (!res.ok) return null;
+      const plain = await this.decryptResponse(mat.key, new Uint8Array(await res.arrayBuffer()));
+      if (!plain) return null;
+      const body = JSON.parse(new TextDecoder().decode(plain)) as { entries?: unknown };
+      return Array.isArray(body.entries) ? body.entries as NestFolderEntry[] : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** GET /nest/folders — every synced folder this Nest holds (all devices). */
+  async folderList(url: string): Promise<NestFolderInfo[] | null> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return null;
+    try {
+      const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folders`, {
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken);
+      if (!res.ok) return null;
+      const plain = await this.decryptResponse(mat.key, new Uint8Array(await res.arrayBuffer()));
+      if (!plain) return null;
+      const body = JSON.parse(new TextDecoder().decode(plain)) as { folders?: unknown };
+      return Array.isArray(body.folders) ? body.folders as NestFolderInfo[] : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** PUT /nest/folder/<id> — entries in or out; the Nest names what it refused. */
+  async folderChange(url: string, folderId: string, patch: {
+    name?: string; device?: string; put?: NestFolderEntry[]; remove?: string[];
+  }): Promise<{ put: number; removed: number; missing: string[]; refused: string[] } | null> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return null;
+    try {
+      const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify(patch)));
+      const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folder/${encodeURIComponent(folderId)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: body as BodyInit,
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken);
+      if (!res.ok) return null;
+      const out = await res.json() as { put?: number; removed?: number; missing?: string[]; refused?: string[] };
+      return { put: out.put ?? 0, removed: out.removed ?? 0, missing: out.missing ?? [], refused: out.refused ?? [] };
+    } catch {
+      return null;
+    }
+  }
+
+  /** DELETE /nest/folder/<id> — the folder leaves the sync (its bytes too, where nothing else names them). */
+  async folderDrop(url: string, folderId: string): Promise<boolean> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return false;
+    try {
+      const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folder/${encodeURIComponent(folderId)}`, {
+        method: "DELETE",
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken);
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /** A folder file's content into the Nest (area `folders`, in pieces); true = it arrived. */
+  async folderUpload(url: string, job: { hash: string; name: string; mime: string; blob: Blob }): Promise<boolean> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return false;
+    const pass = enterTransferGate("nest", "send");
+    try {
+      const out = await uploadToNest(url, mat, { ...job, area: "folders" }, { beforePiece: (n) => pass.bytes(n) });
+      return out.kind === "ok";
+    } finally {
+      pass.done();
+    }
+  }
+
+  /** The Nest's proof that it holds this content (the HMAC read-back, 2949f). */
+  async folderProves(url: string, hash: string): Promise<boolean> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return false;
+    return nestProvesHeld(url, mat, hash);
+  }
+
+  /** A folder file's content from the Nest, checked against its fingerprint. */
+  async folderDownload(url: string, hash: string): Promise<Blob | null> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return null;
+    return downloadFromNest(url, mat, hash, { timeoutMs: RETRIEVE_FETCH_TIMEOUT_MS });
   }
 
   /**

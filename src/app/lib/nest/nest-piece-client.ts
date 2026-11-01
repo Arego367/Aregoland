@@ -70,7 +70,8 @@ export type NestUploadOutcome =
 
 export interface NestUploadJob {
   hash: string;
-  area: "photos" | "videos" | "documents";
+  /** 4225z/A: `folders` = the content of a synced folder (folder-store.js on the Nest). */
+  area: "photos" | "videos" | "documents" | "folders";
   name: string;
   mime: string;
   blob: Blob;

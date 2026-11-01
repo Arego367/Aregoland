@@ -45,6 +45,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "nestAuth" => "nestAuth",
         "nestPieces" => "nestPieces",
         "nestPlacements" => "nestPlacements",
+        "folderSync" => "folderSync",
         "indexRules" => "indexRules",
         "backupRules" => "backupRules",
         "backupKeys" => "backupKeys",
@@ -175,6 +176,11 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("storage", q) => storage_q(q, &mut m)?,
         ("nestPieces", q) => pieces_q(cx, q, &mut m)?,
         ("nestPlacements", q) => placements_q(cx, q, &mut m)?,
+        // 4225z/A: the folder sync's plan (folder_sync.rs) — pure, the input as JSON text.
+        ("folderSync", q) => {
+            let input = opt_jv(&mut m, "input")?.unwrap_or(Jv::Obj(Jv::obj()));
+            Value::String(super::folder_sync::query(q, &input).map_err(bad)?.text())
+        }
         ("indexRules", q) => index_rules_q(cx, q, &mut m)?,
         ("backupRules", q) => backup_rules_q(cx, q, &mut m)?,
         ("backupKeys", q) => backup_keys_q(q, &mut m)?,

@@ -134,8 +134,12 @@ JSON
 # `--mode` trug das Bundle die Rechte der Bau-Umgebung: aus einem Ordner mit
 # umask 077 gebaut, konnte der Dienst-Nutzer des Nests sein eigenes Programm
 # nicht lesen und startete nie (gemessen auf der Nest-Test-VM, 01.11.2026).
+# (`--mode=u=rwX` kept an execute bit a file brought along — the modes are set
+# here, files 644, folders 755, whatever the checkout says.)
+find "$BUNDLE_ROOT" -type d -exec chmod 755 {} +
+find "$BUNDLE_ROOT" -type f -exec chmod 644 {} +
 BUNDLE_TAR="$STAGE/nest-bundle.tar.gz"
-tar --sort=name --mtime='UTC 2020-01-01' --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' \
+tar --sort=name --mtime='UTC 2020-01-01' --owner=0 --group=0 --numeric-owner \
     -C "$STAGE" -cf - aregoland-nest | gzip -n > "$BUNDLE_TAR"
 
 # Prüfsumme neben das Bundle (2912): install.sh lädt sie mit und bricht ab, wenn

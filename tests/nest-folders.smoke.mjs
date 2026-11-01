@@ -1,0 +1,133 @@
+// Smoke: the Nest's folder lists (4225z/A, daemon/nest/folder-store.js + byte-server.js).
+//
+// Driven against the REAL byte server and store:
+//   1. PUT /nest/folder/<id>: an entry whose content this Nest holds is
+//      listed; one whose content it does not hold comes back as `missing`
+//      (a list may never name bytes that are not here — a device would drop
+//      its local copy for nothing); a path outside the folder is `refused`.
+//   2. GET /nest/folder/<id> and /nest/folders answer encrypted and name
+//      exactly what was listed (count, bytes).
+//   3. Taking an entry out gives its bytes back — only area `folders`, and
+//      only once no other folder entry names the same content; a document
+//      with the same content stays.
+//   4. DELETE /nest/folder/<id>: the list goes, its bytes too.
+//   5. Without the account: 401; a broken folder id: 400.
+//
+// Mutant (tests/mutants/tests/nest-folders.smoke.mjs.patch): the Nest lists
+// content it does not hold — 1 goes red.
+//
+// Run:  node tests/nest-folders.smoke.mjs
+
+import assert from 'node:assert';
+import { once } from 'node:events';
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createFsStorage } from '../daemon/nest/fs-storage.js';
+import { openNestStore } from '../daemon/nest/account-store.js';
+import { createNestStorage } from '../daemon/nest/nest-storage.js';
+import { startByteServer } from '../daemon/nest/byte-server.js';
+import { deriveNestByteMaterial } from '../daemon/nest/nest-byte-crypto.js';
+import { smokePort } from '../signaling-server/test-port.mjs';
+
+let failed = 0;
+async function check(name, fn) {
+  try { await fn(); console.log(`  ok  ${name}`); }
+  catch (err) { failed++; console.log(`  RED ${name}: ${err?.message ?? err}`); }
+}
+
+const dir = mkdtempSync(join(tmpdir(), 'nest-folders-'));
+const store = openNestStore(dir);
+const nest = createNestStorage({ backend: createFsStorage(dir), store, limitBytes: null });
+const SECRET = 'secret-4225ag';
+const cfg = { bytePort: await smokePort(), byteHost: '127.0.0.1', byteMaxBytes: 1 << 20, allowedOrigins: '', dataDir: join(dir, 'data') };
+const handle = startByteServer({ cfg, nestStorage: nest, accountSecret: SECRET, store, account: { deviceId: 'AC-4225-AG00', deviceName: 'Nest (t)' } });
+await once(handle.server, 'listening');
+const { authToken, key } = deriveNestByteMaterial(SECRET);
+const base = `http://127.0.0.1:${cfg.bytePort}`;
+const auth = { Authorization: `Bearer ${authToken}` };
+const seal = (obj) => {
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([c.update(Buffer.from(JSON.stringify(obj))), c.final()]);
+  return Buffer.concat([iv, ct, c.getAuthTag()]);
+};
+const open = (buf) => {
+  const iv = buf.subarray(0, 12); const tag = buf.subarray(buf.length - 16);
+  const d = createDecipheriv('aes-256-gcm', key, iv); d.setAuthTag(tag);
+  return JSON.parse(Buffer.concat([d.update(buf.subarray(12, buf.length - 16)), d.final()]).toString('utf8'));
+};
+const getEnc = async (path) => open(Buffer.from(await (await fetch(`${base}${path}`, { headers: auth })).arrayBuffer()));
+const put = (id, patch) => fetch(`${base}/nest/folder/${id}`, { method: 'PUT', headers: auth, body: seal(patch) });
+
+const ID = 'folder-4225ag-one';
+const bytesA = Buffer.from('Bericht an die Bank');
+const A = createHash('sha256').update(bytesA).digest('hex');
+const B = createHash('sha256').update('not here').digest('hex');
+await nest.accept(A, 'folders', bytesA, { name: 'Bericht.pdf', mime: 'application/pdf' });
+
+try {
+  await check('1 held → listed, not held → missing, outside the folder → refused', async () => {
+    const r = await put(ID, {
+      name: 'Dokumente', device: 'Laptop',
+      put: [
+        { path: 'Bank/Bericht.pdf', hash: A, size: bytesA.length, mtime: 5 },
+        { path: 'Bank/Fehlt.pdf', hash: B, size: 3, mtime: 5 },
+        { path: '../etc/passwd', hash: A, size: 1, mtime: 1 },
+        { path: '/abs', hash: A, size: 1, mtime: 1 },
+      ],
+    });
+    assert.strictEqual(r.status, 200);
+    const body = await r.json();
+    assert.strictEqual(body.put, 1, JSON.stringify(body));
+    assert.deepStrictEqual(body.missing, ['Bank/Fehlt.pdf']);
+    assert.deepStrictEqual(body.refused, ['../etc/passwd', '/abs']);
+  });
+
+  await check('2 the lists answer encrypted and name exactly what was listed', async () => {
+    const one = await getEnc(`/nest/folder/${ID}`);
+    assert.deepStrictEqual(one.entries, [{ path: 'Bank/Bericht.pdf', hash: A, size: bytesA.length, mtime: 5 }]);
+    const all = await getEnc('/nest/folders');
+    assert.strictEqual(all.folders.length, 1);
+    assert.strictEqual(all.folders[0].id, ID);
+    assert.strictEqual(all.folders[0].name, 'Dokumente');
+    assert.strictEqual(all.folders[0].count, 1);
+    assert.strictEqual(all.folders[0].bytes, bytesA.length);
+  });
+
+  await check('3 taking an entry out frees only unreferenced bytes of the area folders', async () => {
+    // The same content in a second folder and as a document.
+    assert.strictEqual((await (await put('folder-4225ag-two', { put: [{ path: 'Kopie.pdf', hash: A, size: bytesA.length, mtime: 6 }] })).json()).put, 1);
+    await (await put(ID, { remove: ['Bank/Bericht.pdf'] })).json();
+    assert.ok(nest.holds(A), 'still named by the second folder — the bytes stay');
+    await (await put('folder-4225ag-two', { remove: ['Kopie.pdf'] })).json();
+    assert.ok(!nest.holds(A), 'no folder names it any more — the bytes go');
+    // A document with the same content is never taken.
+    await nest.accept(A, 'documents', bytesA, { name: 'Bericht.pdf', mime: 'application/pdf' });
+    await nest.accept(`f${A.slice(1)}`, 'folders', bytesA, {}); // second key, area folders, same content
+    assert.strictEqual((await (await put(ID, { put: [{ path: 'x.pdf', hash: A, size: bytesA.length, mtime: 7 }] })).json()).put, 1);
+    await (await put(ID, { remove: ['x.pdf'] })).json();
+    assert.ok(nest.holds(A), 'the document with the same content stays');
+  });
+
+  await check('4 DELETE a folder: the list goes', async () => {
+    await (await put(ID, { put: [{ path: 'y.pdf', hash: A, size: bytesA.length, mtime: 8 }] })).json();
+    assert.strictEqual((await fetch(`${base}/nest/folder/${ID}`, { method: 'DELETE', headers: auth })).status, 200);
+    assert.deepStrictEqual((await getEnc(`/nest/folder/${ID}`)).entries, []);
+    assert.ok(!(await getEnc('/nest/folders')).folders.some((f) => f.id === ID));
+  });
+
+  await check('5 without the account 401, a broken id 400', async () => {
+    assert.strictEqual((await fetch(`${base}/nest/folders`)).status, 401);
+    assert.strictEqual((await fetch(`${base}/nest/folder/a%2F..%2Fb`, { headers: auth })).status, 400);
+  });
+} finally {
+  handle.close?.();
+  handle.server?.close();
+  store.close();
+  rmSync(dir, { recursive: true, force: true });
+}
+
+console.log(failed ? `\nnest-folders.smoke: ${failed} RED` : '\nnest-folders.smoke: all green');
+process.exit(failed ? 1 : 0);

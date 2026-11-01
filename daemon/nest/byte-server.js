@@ -115,6 +115,7 @@ import { deriveNestByteMaterial, tokenMatches, signatureMatches, decryptUploadBo
 import { parseStorageLimit } from './storage-quota.js';
 import { createRotationDoor, HANDOVER_MAX_BYTES } from './nest-rotation.js';
 import { readFileSync as readFileSyncFs } from 'fs';
+import { createFolderStore, folderIdOk } from './folder-store.js';
 import { mergePolicyPatch, normalizePolicy, readStatusFile, updateRequested, updateStateForApp, writePolicyFile, writeUpdateRequest } from './nest-update.js';
 
 /**
@@ -130,7 +131,8 @@ export function readNestVersion() {
   }
 }
 
-const AREAS = new Set(['photos', 'videos', 'documents']);
+// 4225z/A: `folders` — the content of a device's synced folders (folder-store.js).
+const AREAS = new Set(['photos', 'videos', 'documents', 'folders']);
 /** Höchstgröße eines Einstellungs-Body (verschlüsseltes kleines JSON). */
 const SETTINGS_MAX_BYTES = 64 * 1024;
 /** Höchstgröße eines Abgleich-Push (verschlüsseltes JSON; Voll-Stand inklusive). */
@@ -359,6 +361,9 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
       log,
     })
     : null;
+
+  // 4225z/A: the folder lists (folder-store.js) — in the same nest.db.
+  const folderStore = store?.db ? createFolderStore(store.db) : null;
 
   // ── Updates (4225v) ─────────────────────────────────────────────────────────
   const version = readNestVersion();
@@ -615,6 +620,67 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
             log(`[nest-byte] Updates aus der App: ${next.mode}${next.mode === 'geplant' ? ` (${next.every === 'day' ? 'jeden Tag' : `Tag ${next.day}`} ${next.time})` : ''}.`);
           }
           sendJson(res, 200, await settingsState());
+          return;
+        }
+        sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+        return;
+      }
+
+      // ── Synced folders (4225z/A, folder-store.js) ──────────────────────────
+      //   GET    /nest/folders          → enc { folders: [{id, name, device, count, bytes, updatedAt}] }
+      //   GET    /nest/folder/<id>      → enc { entries: [{path, hash, size, mtime}] }
+      //   PUT    /nest/folder/<id>      enc { name?, device?, put: [{path, hash, size, mtime}], remove: [path] }
+      //                                 → { ok, put, removed, missing, refused }
+      //   DELETE /nest/folder/<id>      → { ok } — the list goes, unreferenced bytes too
+      // Every answer with content is encrypted like the object list (843).
+      if (req.url === '/nest/folders' || (req.url || '').startsWith('/nest/folder/')) {
+        if (!authed) { deny(); return; }
+        if (!folderStore) { sendJson(res, 503, { ok: false, error: 'store_unavailable' }); return; }
+        const sendEnc = (obj) => {
+          const enc = encryptResponseBody(key, Buffer.from(JSON.stringify(obj), 'utf8'));
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': enc.length });
+          res.end(enc);
+        };
+        if (req.url === '/nest/folders') {
+          if (req.method !== 'GET') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
+          sendEnc({ ok: true, folders: folderStore.list() });
+          return;
+        }
+        const id = decodeURIComponent((req.url || '').slice('/nest/folder/'.length));
+        if (!folderIdOk(id)) { sendJson(res, 400, { ok: false, error: 'bad_folder' }); return; }
+        const free = async (keys) => { for (const k of keys) { try { await nestStorage.remove(k); } catch { /* next round */ } } };
+        if (req.method === 'GET') { sendEnc({ ok: true, entries: folderStore.entries(id) }); return; }
+        if (req.method === 'DELETE') {
+          const { freed } = folderStore.drop(id);
+          await free(freed);
+          log(`[nest-byte] Ordner aus dem Abgleich genommen (${freed.length} Dateien freigegeben).`);
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+        if (req.method === 'PUT') {
+          let body;
+          try { body = await readBody(req, SYNC_PUSH_MAX_BYTES); }
+          catch { sendTooLarge(req, res); return; }
+          const plain = decryptUploadBody(key, body);
+          if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
+          let patch;
+          try { patch = JSON.parse(plain.toString('utf8')); } catch { patch = null; }
+          if (!patch || typeof patch !== 'object') { sendJson(res, 400, { ok: false, error: 'bad_request' }); return; }
+          // At most 5000 entries per change — a whole folder goes in rounds.
+          if ((Array.isArray(patch.put) ? patch.put.length : 0) + (Array.isArray(patch.remove) ? patch.remove.length : 0) > 5000) {
+            sendJson(res, 413, { ok: false, error: 'too_many_entries' });
+            return;
+          }
+          // Only content whose bytes are really here (2949an: indexed AND on
+          // the disk, what GET /nest/held vouches for) may be named.
+          const intact = new Set();
+          for (const e of Array.isArray(patch.put) ? patch.put : []) {
+            const h = e?.hash;
+            if (typeof h === 'string' && /^[0-9a-f]{64}$/.test(h) && !intact.has(h) && await nestStorage.heldIntact(h)) intact.add(h);
+          }
+          const out = folderStore.change(id, patch, (h) => intact.has(h));
+          await free(out.freed);
+          sendJson(res, 200, { ok: true, put: out.put, removed: out.removed, missing: out.missing, refused: out.refused });
           return;
         }
         sendJson(res, 405, { ok: false, error: 'method_not_allowed' });

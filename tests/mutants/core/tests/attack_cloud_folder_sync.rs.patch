@@ -1,0 +1,12 @@
+--- a/core/src/cards/cloud/folder_sync.rs
++++ b/core/src/cards/cloud/folder_sync.rs
+@@ -179,7 +179,8 @@
+                 let Some(lh) = lh else { continue }; // not hashed yet: next round
+                 if Some(&lh) == nh.as_ref() {
+                     // Same content. „Nur im Nest": the copy may go once proved.
+-                    if mode == Mode::NestOnly && proved.contains(&lh) {
++                    // mutant 4236: the local copy goes without the Nest's proof
++                    if mode == Mode::NestOnly {
+                         p.drop_local.push(path.clone());
+                     }
+                     continue;

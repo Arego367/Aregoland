@@ -1,0 +1,259 @@
+{
+  "about": "the folder sync plan (4236, card 10 10.61): an explicit expectation table — no older web behaviour",
+  "hashes": [
+    {
+      "input": "{\"local\":[{\"path\":\"a.txt\",\"hash\":null,\"size\":10,\"mtime\":100}],\"state\":[]}",
+      "name": "new without a hash — hash it",
+      "ret": "[\"a.txt\"]",
+      "want": "[\"a.txt\"]"
+    },
+    {
+      "input": "{\"local\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[]}",
+      "name": "new with a hash — nothing",
+      "ret": "[]",
+      "want": "[]"
+    },
+    {
+      "input": "{\"local\":[{\"path\":\"a.txt\",\"hash\":null,\"size\":10,\"mtime\":100}],\"state\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}]}",
+      "name": "as in the state — nothing",
+      "ret": "[]",
+      "want": "[]"
+    },
+    {
+      "input": "{\"local\":[{\"path\":\"a.txt\",\"hash\":null,\"size\":11,\"mtime\":100}],\"state\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}]}",
+      "name": "size differs — hash it",
+      "ret": "[\"a.txt\"]",
+      "want": "[\"a.txt\"]"
+    },
+    {
+      "input": "{\"local\":[{\"path\":\"a.txt\",\"hash\":null,\"size\":10,\"mtime\":101}],\"state\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}]}",
+      "name": "mtime differs — hash it",
+      "ret": "[\"a.txt\"]",
+      "want": "[\"a.txt\"]"
+    },
+    {
+      "input": "{\"local\":[{\"path\":\"a.txt\",\"hash\":null,\"size\":10,\"mtime\":100}],\"state\":[{\"path\":\"a.txt\",\"hash\":null,\"size\":10,\"mtime\":100}]}",
+      "name": "the state knows no hash — hash it",
+      "ret": "[\"a.txt\"]",
+      "want": "[\"a.txt\"]"
+    },
+    {
+      "input": "{\"local\":[{\"path\":\"../a\",\"hash\":null,\"size\":10,\"mtime\":100},{\"path\":\"b/c\",\"hash\":null,\"size\":10,\"mtime\":100}],\"state\":[]}",
+      "name": "a bad path is never hashed",
+      "ret": "[\"b/c\"]",
+      "want": "[\"b/c\"]"
+    },
+    {
+      "input": "{\"local\":[{\"path\":\"z\",\"hash\":null,\"size\":10,\"mtime\":100},{\"path\":\"a\",\"hash\":null,\"size\":10,\"mtime\":100},{\"path\":\"m/x\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[]}",
+      "name": "in path order",
+      "ret": "[\"a\",\"z\"]",
+      "want": "[\"a\",\"z\"]"
+    }
+  ],
+  "plans": [
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"nest\":[],\"state\":[],\"proved\":[]}",
+      "name": "keep: a new file here goes up",
+      "ret": "{\"upload\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[],\"proved\":[]}",
+      "name": "keep: the same on both sides, no state — nothing",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[{\"path\":\"a.txt\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[]}",
+      "name": "keep: changed here since the last step goes up",
+      "ret": "{\"upload\":[{\"path\":\"a.txt\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[{\"path\":\"a.txt\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\"a.txt\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"size\":10,\"mtime\":100}],\"state\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[]}",
+      "name": "keep: changed in the Nest comes down",
+      "ret": "{\"upload\":[],\"download\":[{\"path\":\"a.txt\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[{\"path\":\"a.txt\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[{\"path\":\"Bericht.pdf\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\"Bericht.pdf\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"size\":33,\"mtime\":777}],\"state\":[{\"path\":\"Bericht.pdf\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[]}",
+      "name": "keep: both changed — the Nest copy comes down beside, the local goes up",
+      "ret": "{\"upload\":[{\"path\":\"Bericht.pdf\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"download\":[{\"path\":\"Bericht (Konflikt).pdf\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[{\"path\":\"Bericht (Konflikt).pdf\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"size\":33,\"mtime\":777}],\"refused\":[]}",
+      "want": "{\"upload\":[{\"path\":\"Bericht.pdf\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"download\":[{\"path\":\"Bericht (Konflikt).pdf\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[{\"path\":\"Bericht (Konflikt).pdf\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"size\":33,\"mtime\":777}],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[{\"path\":\"x/notiz\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\"x/notiz\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"size\":5,\"mtime\":9}],\"state\":[],\"proved\":[]}",
+      "name": "keep: both changed, never synced — a conflict too",
+      "ret": "{\"upload\":[{\"path\":\"x/notiz\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"download\":[{\"path\":\"x/notiz (Konflikt)\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[{\"path\":\"x/notiz (Konflikt)\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"size\":5,\"mtime\":9}],\"refused\":[]}",
+      "want": "{\"upload\":[{\"path\":\"x/notiz\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"download\":[{\"path\":\"x/notiz (Konflikt)\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[{\"path\":\"x/notiz (Konflikt)\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"size\":5,\"mtime\":9}],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"nest\":[],\"state\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[]}",
+      "name": "keep: synced, unchanged, gone from the Nest — deleted here",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[\"a.txt\"],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[\"a.txt\"],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[{\"path\":\"a.txt\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"size\":10,\"mtime\":100}],\"nest\":[],\"state\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[]}",
+      "name": "keep: changed here, gone from the Nest — goes up again",
+      "ret": "{\"upload\":[{\"path\":\"a.txt\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[{\"path\":\"a.txt\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[],\"nest\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[]}",
+      "name": "keep: synced, deleted here — taken out of the Nest",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[\"a.txt\"],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[\"a.txt\"],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[],\"nest\":[{\"path\":\"a.txt\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"size\":10,\"mtime\":100}],\"state\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[]}",
+      "name": "keep: deleted here but changed in the Nest — comes down",
+      "ret": "{\"upload\":[],\"download\":[{\"path\":\"a.txt\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[{\"path\":\"a.txt\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[],\"nest\":[{\"path\":\"neu/foto.jpg\",\"hash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"size\":10,\"mtime\":100}],\"state\":[],\"proved\":[]}",
+      "name": "keep: new in the Nest comes down",
+      "ret": "{\"upload\":[],\"download\":[{\"path\":\"neu/foto.jpg\",\"hash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"}],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[{\"path\":\"neu/foto.jpg\",\"hash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"}],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"]}",
+      "name": "keep: a proof never drops a copy",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[],\"nest\":[],\"state\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[]}",
+      "name": "keep: only in the state — gone on both sides, nothing",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"nestOnly\",\"local\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"nest\":[],\"state\":[],\"proved\":[]}",
+      "name": "nestOnly: a new file here goes up",
+      "ret": "{\"upload\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"nestOnly\",\"local\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[],\"proved\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"]}",
+      "name": "nestOnly: in the Nest and proved — the local copy may go",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[\"v.mp4\"],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[\"v.mp4\"],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"nestOnly\",\"local\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[],\"proved\":[]}",
+      "name": "nestOnly: in the Nest but not proved (failed or partial upload) — the file stays",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"nestOnly\",\"local\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[],\"proved\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]}",
+      "name": "nestOnly: proved another file only — the file stays",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"nestOnly\",\"local\":[{\"path\":\"v.mp4\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"]}",
+      "name": "nestOnly: changed here since — goes up, not dropped though the old is proved",
+      "ret": "{\"upload\":[{\"path\":\"v.mp4\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[{\"path\":\"v.mp4\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"nestOnly\",\"local\":[],\"nest\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[]}",
+      "name": "nestOnly: missing here is no deletion",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"nestOnly\",\"local\":[],\"nest\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[],\"proved\":[]}",
+      "name": "nestOnly: new in the Nest does not come down",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"nestOnly\",\"local\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"nest\":[],\"state\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[]}",
+      "name": "nestOnly: gone from the Nest deletes nothing here — goes up again",
+      "ret": "{\"upload\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"nestOnly\",\"local\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\"v.mp4\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"size\":10,\"mtime\":100}],\"state\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]}",
+      "name": "nestOnly: changed in the Nest — the older copy here stays as it is",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"nestOnly\",\"local\":[{\"path\":\".env\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\".env\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"size\":1,\"mtime\":2}],\"state\":[{\"path\":\".env\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[]}",
+      "name": "nestOnly: both changed — listed beside, not written here",
+      "ret": "{\"upload\":[{\"path\":\".env\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[{\"path\":\".env (Konflikt)\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"size\":1,\"mtime\":2}],\"refused\":[]}",
+      "want": "{\"upload\":[{\"path\":\".env\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[{\"path\":\".env (Konflikt)\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"size\":1,\"mtime\":2}],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"nestOnly\",\"local\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[],\"proved\":[\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",5,null]}",
+      "name": "nestOnly: a broken fingerprint in the proof counts for nothing",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"nestOnly\",\"local\":[{\"path\":\"v.mp4\",\"hash\":null,\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"]}",
+      "name": "not hashed, size and mtime as in the state — the state's hash counts",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[\"v.mp4\"],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[\"v.mp4\"],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"nestOnly\",\"local\":[{\"path\":\"v.mp4\",\"hash\":null,\"size\":10,\"mtime\":200}],\"nest\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[{\"path\":\"v.mp4\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"proved\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"]}",
+      "name": "not hashed and touched since — left for the next round",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[{\"path\":\"a.txt\",\"hash\":null,\"size\":10,\"mtime\":100}],\"nest\":[],\"state\":[],\"proved\":[]}",
+      "name": "not hashed, new — left for the next round",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[{\"path\":\"a.txt\",\"hash\":\"abc\",\"size\":10,\"mtime\":100}],\"nest\":[],\"state\":[],\"proved\":[]}",
+      "name": "a hash that is no fingerprint counts as not hashed",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[{\"path\":\"../raus.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100},{\"path\":\"/etc/passwd\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100},{\"path\":\"a//b\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100},{\"path\":\"a\\\\b\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100},{\"path\":\"./x\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100},{\"path\":\"x/..\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100},{\"path\":\"zeile\\nzwei\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100},{\"path\":\"\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100},{\"path\":\"ok/datei.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\"../../nest\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"size\":10,\"mtime\":100}],\"state\":[],\"proved\":[]}",
+      "name": "paths outside the folder are refused, the rest goes on",
+      "ret": "{\"upload\":[{\"path\":\"ok/datei.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[\"\",\"../../nest\",\"../raus.txt\",\"./x\",\"/etc/passwd\",\"a//b\",\"a\\\\b\",\"x/..\",\"zeile\\nzwei\"]}",
+      "want": "{\"upload\":[{\"path\":\"ok/datei.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[\"\",\"../../nest\",\"../raus.txt\",\"./x\",\"/etc/passwd\",\"a//b\",\"a\\\\b\",\"x/..\",\"zeile\\nzwei\"]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[{\"path\":\"ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"nest\":[],\"state\":[],\"proved\":[]}",
+      "name": "a path of 1025 characters is refused",
+      "ret": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[\"ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\"]}",
+      "want": "{\"upload\":[],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[\"ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\"]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[{\"path\":5,\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":-1,\"mtime\":null}],\"nest\":[],\"state\":[],\"proved\":[]}",
+      "name": "broken entries are dropped",
+      "ret": "{\"upload\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"download\":[],\"deleteLocal\":[],\"deleteNest\":[],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"keep\",\"local\":[{\"path\":\"z.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100},{\"path\":\"m/b.txt\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"size\":10,\"mtime\":100},{\"path\":\"a.txt\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"size\":10,\"mtime\":100}],\"nest\":[{\"path\":\"n.txt\",\"hash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"size\":10,\"mtime\":100},{\"path\":\"gone.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"state\":[{\"path\":\"gone.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100},{\"path\":\"m/b.txt\",\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"size\":10,\"mtime\":100}],\"proved\":[]}",
+      "name": "several files, in path order",
+      "ret": "{\"upload\":[{\"path\":\"a.txt\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"},{\"path\":\"z.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"download\":[{\"path\":\"n.txt\",\"hash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"}],\"deleteLocal\":[\"m/b.txt\"],\"deleteNest\":[\"gone.txt\"],\"dropLocal\":[],\"alias\":[],\"refused\":[]}",
+      "want": "{\"upload\":[{\"path\":\"a.txt\",\"hash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"},{\"path\":\"z.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"download\":[{\"path\":\"n.txt\",\"hash\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\"}],\"deleteLocal\":[\"m/b.txt\"],\"deleteNest\":[\"gone.txt\"],\"dropLocal\":[],\"alias\":[],\"refused\":[]}"
+    },
+    {
+      "input": "{\"mode\":\"mirror\",\"local\":[{\"path\":\"a.txt\",\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime\":100}],\"nest\":[],\"state\":[],\"proved\":[]}",
+      "name": "an unknown mode is refused",
+      "ret": "throws",
+      "want": "throws"
+    },
+    {
+      "input": "{\"mode\":\"\",\"local\":[],\"nest\":[],\"state\":[],\"proved\":[]}",
+      "name": "no mode is refused",
+      "ret": "throws",
+      "want": "throws"
+    }
+  ]
+}

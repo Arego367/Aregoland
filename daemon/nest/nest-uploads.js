@@ -57,7 +57,8 @@ const OPEN_MAX = 64;
 const FINISH_WAIT_MS = 20_000;
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
-const AREAS = new Set(['photos', 'videos', 'documents']);
+// 4225z/A: `folders` = the content of synced folders (folder-store.js).
+const AREAS = new Set(['photos', 'videos', 'documents', 'folders']);
 
 function isEnospc(err) {
   return err && (err.code === 'ENOSPC' || err.code === 'EDQUOT');
