@@ -44,9 +44,10 @@
 
 import { isChildLinkTicket } from "@/app/auth/identity";
 import { CHILD_LINK_REQUEST_TTL_MS } from "@/app/lib/child-link-pending";
-import { dropLocal, readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, CoreCard } from "@/app/lib/core/app-core";
 
-const KEY = localKey("aregoland_child_link_tickets", {
+export const CHILD_LINK_TICKETS_KEY = localKey("aregoland_child_link_tickets", {
   stays: "secret",
   why: "Geheimer Einmal-Teil eines Verwalter-Codes, nur auf diesem Gerät ausgestellt und eingelöst.",
 });
@@ -75,7 +76,8 @@ const TICKET_BYTES = 6;
  * wird verworfen — das Kind sieht seine Bitte nach Ablauf als verfallen
  * (`settings.fskParentRequestExpired`) und lässt sich einen neuen Code zeigen.
  */
-const MAX_TICKETS = 64;
+// 3900c: at most 64 kept (`MAX_TICKETS`), their store and their rules are the core's
+// (card 2, part `childConsent`); the ticket is drawn here.
 
 /**
  * Was das Ausstellen zurueckgibt (1589): der Teil UND ob er wirklich liegt.
@@ -91,7 +93,7 @@ export interface IssuedChildLinkTicket {
   stored: boolean;
 }
 
-interface IssuedTicket {
+export interface IssuedTicket {
   /** Der ausgestellte Wert (Form: `isChildLinkTicket`, 12 Hex-Zeichen). */
   ticket: string;
   /** Wann ausgestellt (Unix-ms) — gegen {@link CHILD_LINK_REQUEST_TTL_MS} gemessen. */
@@ -120,16 +122,6 @@ interface IssuedTicket {
  * {@link claimChildLinkTicket} durch. Gemessen in 1589: Speicher lehnt ab →
  * ausstellen liefert einen Teil, `claimChildLinkTicket` sagt `false`.
  */
-function readAll(): IssuedTicket[] {
-  try {
-    const raw = readLocal(KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
 
 /**
  * Ablegen — `false` heisst, die Liste liegt NICHT so da (1409m).
@@ -138,15 +130,7 @@ function readAll(): IssuedTicket[] {
  * MELDET. Ein Fangnetz um etwas, das nicht wirft, liest sich wie ein Schutz und
  * ist keiner.
  */
-function writeAll(items: IssuedTicket[]): boolean {
-  if (!items.length) { dropLocal(KEY); return true; }
-  return writeLocal(KEY, JSON.stringify(items));
-}
 
-function isLive(entry: IssuedTicket, now: number): boolean {
-  const age = now - entry.issuedAt;
-  return Number.isFinite(age) && age >= 0 && age <= CHILD_LINK_REQUEST_TTL_MS;
-}
 
 /**
  * Einen frischen Einmal-Teil ausstellen und mitführen. Aufgerufen, wenn der
@@ -183,14 +167,8 @@ export function issueChildLinkTicket(): IssuedChildLinkTicket {
   const bytes = new Uint8Array(TICKET_BYTES);
   crypto.getRandomValues(bytes);
   const ticket = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  const now = Date.now();
-  const live = readAll().filter((e) => isLive(e, now));
-  // 1589: Das Ergebnis wird GELESEN und weitergereicht. Vorher fiel es hier auf
-  // den Boden — der Rueckgabewert war der Teil allein, also konnte der Aufrufer
-  // gar nichts anderes tun als ihn zu zeigen. Ein QR, dessen Teil nirgends
-  // liegt, ist ein „Ja" der App, das nicht wahr ist (**P16**).
-  const stored = writeAll([...live, { ticket, issuedAt: now }].slice(-MAX_TICKETS));
-  return { ticket, stored };
+  const out = actCard<{ stored?: boolean }>(CoreCard.Account, { childConsent: { op: "issue", ticket, ttl: CHILD_LINK_REQUEST_TTL_MS } });
+  return { ticket, stored: out.stored === true };
 }
 
 /**
@@ -203,21 +181,11 @@ export function issueChildLinkTicket(): IssuedChildLinkTicket {
  * Kindes.
  */
 export function claimChildLinkTicket(ticket: string, childId: string): boolean {
-  if (!isChildLinkTicket(ticket) || !childId) return false;
-  const now = Date.now();
-  const all = readAll();
-  const hit = all.find((e) => e.ticket === ticket);
-  if (!hit || !isLive(hit, now)) return false;
-  if (hit.usedBy && hit.usedBy !== childId) return false;
-  if (!hit.usedBy) {
-    hit.usedBy = childId;
-    // Kein „verbraucht" abgelegt ⇒ nicht eingeloest (1409m). Sonst gilt der Teil
-    // hier als verwendet und ist es nirgends: nach einem Neustart koennte ihn ein
-    // ZWEITES Kind mit demselben abfotografierten Code einloesen — genau das, was
-    // der Einmal-Teil verhindern soll (**S12**). Das echte Kind wiederholt seine
-    // Bitte ohnehin im Minutentakt.
-    if (!writeAll(all.filter((e) => isLive(e, now)))) return false;
-  }
-  return true;
+  const valid = isChildLinkTicket(ticket);
+  const out = actCard<{ claimed: boolean; write?: boolean; stored?: boolean }>(CoreCard.Account, {
+    childConsent: { op: "claim", ticket: String(ticket ?? ""), child: String(childId ?? ""), valid, ttl: CHILD_LINK_REQUEST_TTL_MS },
+  });
+  if (!out.claimed) return false;
+  return out.write ? out.stored === true : true;
 }
 

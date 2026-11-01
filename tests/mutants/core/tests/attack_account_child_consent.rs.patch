@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/child_consent.rs b/core/src/cards/account/child_consent.rs
+--- a/core/src/cards/account/child_consent.rs
++++ b/core/src/cards/account/child_consent.rs
+@@ -383,7 +383,7 @@
+             }
+             let used = all[n].get("usedBy").filter(|u| u.truthy()).cloned();
+             match used {
+-                Some(u) if !u.is_str(&child) => json!({ "claimed": false }),
++                Some(u) if false && !u.is_str(&child) => json!({ "claimed": false }), // mutant 3900c: another child claims the ticket
+                 Some(_) => json!({ "claimed": true }),
+                 None => {
+                     if let Jv::Obj(o) = &mut all[n] {

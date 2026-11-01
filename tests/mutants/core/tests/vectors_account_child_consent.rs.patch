@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/child_consent.rs b/core/src/cards/account/child_consent.rs
+--- a/core/src/cards/account/child_consent.rs
++++ b/core/src/cards/account/child_consent.rs
+@@ -113,7 +113,7 @@
+         "invalid_signature" | "invalid_guardian_signature" | "key_id_mismatch" => ("qrScreen.childLinkErrSignature", false),
+         "guardian_confirmation_required" => ("qrScreen.childLinkErrGuardianRequired", false),
+         "child_is_adult" => ("qrScreen.childLinkErrChildIsAdult", false),
+-        "link_request_spent" => ("qrScreen.childLinkErrSpent", false),
++        // mutant 3900c: a spent request names the general text
+         "link_ticket_required" => ("qrScreen.childLinkErrTicketRequired", false),
+         "account_deleted" => ("qrScreen.childLinkErrAccountDeleted", false),
+         "existing_guardian_consent_required" => ("qrScreen.childLinkErrConsentRequired", false),

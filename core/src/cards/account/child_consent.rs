@@ -1,0 +1,407 @@
+//! The child link's consent, errors and tickets (card 2.5.8; 3642o guardian
+//! side part 3a, 3900c), moved into the core from
+//! `src/app/lib/child-link-consent.ts` (when a child already has a guardian,
+//! a second guardian is only linked with the first one's signed yes: the
+//! requests a guardian device holds `aregoland_child_link_consent_requests`,
+//! their expiry, the checks of an incoming request — this guardian, one of my
+//! children, a fresh request, the child's key certifying its id, the child's
+//! signature —, the decision recorded, the checks of a consent and of a
+//! decline arriving at the child, and the three signed strings),
+//! `src/app/lib/child-link-error.ts` (which text an error code of the server
+//! names) and `src/app/lib/child-link-tickets.ts` (the one-time part of a
+//! guardian's code `aregoland_child_link_tickets`: issued, claimed by one
+//! child, expiring, at most 64).
+//!
+//! **Start module** (card 0.134.5), beside the other guardian parts: the
+//! inbox listener and the code screen ask from the start.
+//!
+//! What stays on the web: drawing a ticket (randomness), signing a decision,
+//! the relay, whether a child is mine (card 4), the ticket's shape
+//! (`isChildLinkTicket`), the link request's own store and what happens to it
+//! (part 3b), the events.
+
+use serde_json::{json, Value};
+
+use crate::doors::keys;
+use crate::formats::account::{key_self_certifies, public_from_jwk, verify_any_identity_signature};
+use crate::jsv::jv::Jv;
+use crate::jsv::wire::Members;
+use crate::transport::delivery::json::parse_iso;
+use crate::viewmodel::{Context, CoreError};
+
+/// At most this many issued tickets are kept (`MAX_TICKETS`).
+const MAX_TICKETS: usize = 64;
+
+#[derive(Debug, Clone)]
+pub enum Query {
+    /// TS `childLinkErrorMessage`: the text key, and whether it takes `{status}`.
+    ErrorKey { code: String },
+    /// TS `childLinkConsentSignedData`.
+    ConsentData { guardian: String, child: String, new_parent: String, child_ts: String, ts: String },
+    /// TS `childLinkConsentRequestSignedData`.
+    RequestData { child: String, guardian: String, new_parent: String, child_ts: String },
+    /// TS `childLinkConsentDeclineSignedData`.
+    DeclineData { guardian: String, child: String, new_parent: String, child_ts: String, ts: String },
+    /// TS `readConsentFields`.
+    ReadConsent { message: Value },
+    /// TS `verifyChildLinkConsent`.
+    VerifyConsent { child: String, new_parent: String, child_ts: String, consent: Value, ttl: f64 },
+    /// TS `applyIncomingChildLinkConsent`'s checks: `{newParent, childTs, consent}` or null.
+    IncomingConsent { message: Value, me: String, ttl: f64 },
+    /// TS `applyIncomingChildLinkConsentDecline`'s checks: `{newParent, guardian, childTs}` or null.
+    IncomingDecline { message: Value, me: String, ttl: f64 },
+}
+
+#[derive(Debug, Clone)]
+pub enum Action {
+    /// TS `loadIncomingConsentRequests`: the live, undecided ones (expired ones written away).
+    Load { ttl: f64 },
+    /// TS `acceptIncomingConsentRequest`, `my_child` asked by the web; `message` as JSON
+    /// text, so the child's key is stored in the order it came.
+    Accept { message: String, me: String, my_child: bool, ttl: f64 },
+    /// TS `decide`: the decision recorded on its request (`decision` as JSON text).
+    Decide { child: String, new_parent: String, child_ts: String, decision: String },
+    /// TS `issueChildLinkTicket` with the ticket the web drew.
+    Issue { ticket: String, ttl: f64 },
+    /// TS `claimChildLinkTicket`; `valid` = the ticket's shape as the web checked it.
+    Claim { ticket: String, child: String, valid: bool, ttl: f64 },
+}
+
+impl Query {
+    pub fn from_value(v: Value) -> Result<Query, String> {
+        let (q, mut m) = Members::tagged(v, "q", "child consent question")?;
+        let out = match q.as_str() {
+            "errorKey" => Query::ErrorKey { code: m.string("code")? },
+            "consentData" => Query::ConsentData { guardian: m.string("guardian")?, child: m.string("child")?, new_parent: m.string("newParent")?, child_ts: m.string("childTs")?, ts: m.string("ts")? },
+            "requestData" => Query::RequestData { child: m.string("child")?, guardian: m.string("guardian")?, new_parent: m.string("newParent")?, child_ts: m.string("childTs")? },
+            "declineData" => Query::DeclineData { guardian: m.string("guardian")?, child: m.string("child")?, new_parent: m.string("newParent")?, child_ts: m.string("childTs")?, ts: m.string("ts")? },
+            "readConsent" => Query::ReadConsent { message: m.required("message")? },
+            "verifyConsent" => Query::VerifyConsent { child: m.string("child")?, new_parent: m.string("newParent")?, child_ts: m.string("childTs")?, consent: m.required("consent")?, ttl: m.number("ttl")? },
+            "incomingConsent" => Query::IncomingConsent { message: m.required("message")?, me: m.string("me")?, ttl: m.number("ttl")? },
+            "incomingDecline" => Query::IncomingDecline { message: m.required("message")?, me: m.string("me")?, ttl: m.number("ttl")? },
+            other => return Err(format!("child consent question: unknown variant `{other}`")),
+        };
+        m.done()?;
+        Ok(out)
+    }
+}
+
+impl Action {
+    pub fn from_value(v: Value) -> Result<Action, String> {
+        let (op, mut m) = Members::tagged(v, "op", "child consent action")?;
+        let out = match op.as_str() {
+            "load" => Action::Load { ttl: m.number("ttl")? },
+            "accept" => Action::Accept { message: m.string("message")?, me: m.string("me")?, my_child: m.bool("myChild")?, ttl: m.number("ttl")? },
+            "decide" => Action::Decide { child: m.string("child")?, new_parent: m.string("newParent")?, child_ts: m.string("childTs")?, decision: m.string("decision")? },
+            "issue" => Action::Issue { ticket: m.string("ticket")?, ttl: m.number("ttl")? },
+            "claim" => Action::Claim { ticket: m.string("ticket")?, child: m.string("child")?, valid: m.bool("valid")?, ttl: m.number("ttl")? },
+            other => return Err(format!("child consent action: unknown variant `{other}`")),
+        };
+        m.done()?;
+        Ok(out)
+    }
+}
+
+// ── The error codes ─────────────────────────────────────────────────────────
+
+/// TS `childLinkErrorMessage`'s switch.
+fn error_key(code: &str) -> (&'static str, bool) {
+    match code {
+        "max_parents" => ("qrScreen.childLinkErrMaxParents", false),
+        "timestamp_expired" => ("qrScreen.childLinkErrTimestamp", false),
+        "guardian_timestamp_expired" => ("qrScreen.childLinkErrGuardianClock", false),
+        "invalid_signature" | "invalid_guardian_signature" | "key_id_mismatch" => ("qrScreen.childLinkErrSignature", false),
+        "guardian_confirmation_required" => ("qrScreen.childLinkErrGuardianRequired", false),
+        "child_is_adult" => ("qrScreen.childLinkErrChildIsAdult", false),
+        "link_request_spent" => ("qrScreen.childLinkErrSpent", false),
+        "link_ticket_required" => ("qrScreen.childLinkErrTicketRequired", false),
+        "account_deleted" => ("qrScreen.childLinkErrAccountDeleted", false),
+        "existing_guardian_consent_required" => ("qrScreen.childLinkErrConsentRequired", false),
+        "existing_guardian_not_guardian" | "existing_guardian_is_self" | "existing_guardian_timestamp_expired" | "invalid_existing_guardian_signature" => ("qrScreen.childLinkErrConsentInvalid", false),
+        _ => ("qrScreen.childLinkErrGeneric", true),
+    }
+}
+
+// ── The signed strings ──────────────────────────────────────────────────────
+
+fn consent_data(guardian: &str, child: &str, new_parent: &str, child_ts: &str, ts: &str) -> String {
+    format!("{guardian}child_link_consent{child}{new_parent}{child_ts}{ts}")
+}
+
+fn request_data(child: &str, guardian: &str, new_parent: &str, child_ts: &str) -> String {
+    format!("{child}child_link_consent_request{guardian}{new_parent}{child_ts}")
+}
+
+fn decline_data(guardian: &str, child: &str, new_parent: &str, child_ts: &str, ts: &str) -> String {
+    format!("{guardian}child_link_consent_declined{child}{new_parent}{child_ts}{ts}")
+}
+
+// ── The checks ──────────────────────────────────────────────────────────────
+
+/// `typeof msg[k] === "string" ? msg[k] : ""`.
+fn text(m: &Value, k: &str) -> String {
+    m.get(k).and_then(Value::as_str).unwrap_or_default().to_string()
+}
+
+/// `new Date(x).getTime()` for what a stored or sent timestamp can be.
+fn date_ms(v: Option<&Jv>) -> f64 {
+    match v {
+        Some(Jv::Str(s)) => parse_iso(&crate::jsv::jv::lossy(s)).unwrap_or(f64::NAN),
+        Some(Jv::Num(n)) => *n,
+        Some(Jv::Null) => 0.0,
+        Some(Jv::Bool(b)) => f64::from(u8::from(*b)),
+        _ => f64::NAN,
+    }
+}
+
+/// TS `isExpired`: not readable, or older than the request's lifetime.
+fn expired(cx: &Context, ts: Option<&Jv>, ttl: f64) -> bool {
+    let age = cx.clock.now() as f64 - date_ms(ts);
+    !age.is_finite() || age > ttl
+}
+
+fn expired_text(cx: &Context, ts: &str, ttl: f64) -> bool {
+    expired(cx, Some(&Jv::s(ts)), ttl)
+}
+
+/// `isKeySelfCertifying(id, jwk)` and `verifyAnyIdentitySignature(jwk, sig, data)` together.
+fn certified_and_signed(id: &str, jwk: &Value, signature: &str, data: &str) -> bool {
+    let Some(key) = jwk.is_object().then(|| public_from_jwk(jwk)).flatten() else { return false };
+    !id.is_empty() && key_self_certifies(id, &key) && verify_any_identity_signature(&key, signature, data)
+}
+
+/// TS `verifyChildLinkConsent`.
+fn verify_consent(cx: &Context, child: &str, new_parent: &str, child_ts: &str, consent: &Value, ttl: f64) -> Value {
+    if !consent.is_object() {
+        return Value::Null;
+    }
+    let (guardian, signature, ts) = (text(consent, "guardianId"), text(consent, "signature"), text(consent, "timestamp"));
+    let jwk = consent.get("publicKeyJwk").cloned().unwrap_or(Value::Null);
+    if guardian.is_empty() || signature.is_empty() || ts.is_empty() || !jwk.is_object() {
+        return Value::Null;
+    }
+    if guardian == new_parent || guardian == child || expired_text(cx, child_ts, ttl) {
+        return Value::Null;
+    }
+    if !certified_and_signed(&guardian, &jwk, &signature, &consent_data(&guardian, child, new_parent, child_ts, &ts)) {
+        return Value::Null;
+    }
+    consent.clone()
+}
+
+// ── The requests a guardian device holds ────────────────────────────────────
+
+fn raw_list(cx: &Context, key: &crate::doors::LocalKey) -> Vec<Jv> {
+    let raw = cx.store.get(key).ok().flatten().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
+    if raw.is_empty() {
+        return Vec::new();
+    }
+    match Jv::parse(&raw) {
+        Some(Jv::Arr(a)) => a,
+        _ => Vec::new(),
+    }
+}
+
+/// `e.k` of a stored entry — a `null` entry throws as it did.
+fn member<'a>(e: &'a Jv, k: &str) -> Result<Option<&'a Jv>, CoreError> {
+    e.prop(k)
+}
+
+/// TS `writeAll`: `{saved, stored, text}` — the web sends its event and asks the shelf.
+fn save(cx: &Context, key: &crate::doors::LocalKey, items: &[Jv]) -> Value {
+    if items.is_empty() {
+        let _ = cx.store.remove(key);
+        return json!({ "saved": true, "stored": true, "text": Value::Null });
+    }
+    let t = Jv::Arr(items.to_vec()).text();
+    json!({ "saved": true, "stored": cx.store.put(key, t.as_bytes()).is_ok(), "text": t })
+}
+
+fn live(cx: &Context, all: &[Jv], ttl: f64) -> Result<Vec<Jv>, CoreError> {
+    let mut out = Vec::new();
+    for e in all {
+        if !expired(cx, member(e, "childTimestamp")?, ttl) {
+            out.push(e.clone());
+        }
+    }
+    Ok(out)
+}
+
+fn same_request(e: &Jv, child: &str, new_parent: &str, child_ts: &str) -> bool {
+    e.get("childId").is_some_and(|v| v.is_str(child)) && e.get("newParentId").is_some_and(|v| v.is_str(new_parent)) && e.get("childTimestamp").is_some_and(|v| v.is_str(child_ts))
+}
+
+// ── The tickets ─────────────────────────────────────────────────────────────
+
+/// TS `isLive`.
+fn ticket_live(cx: &Context, e: &Jv, ttl: f64) -> Result<bool, CoreError> {
+    let issued = member(e, "issuedAt")?.map_or(f64::NAN, |v| crate::js::js_number(&v.to_value()));
+    let age = cx.clock.now() as f64 - issued;
+    Ok(age.is_finite() && age >= 0.0 && age <= ttl)
+}
+
+pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
+    Ok(match q {
+        Query::ErrorKey { code } => {
+            let (key, status) = error_key(&code);
+            json!({ "key": key, "status": status })
+        }
+        Query::ConsentData { guardian, child, new_parent, child_ts, ts } => json!(consent_data(&guardian, &child, &new_parent, &child_ts, &ts)),
+        Query::RequestData { child, guardian, new_parent, child_ts } => json!(request_data(&child, &guardian, &new_parent, &child_ts)),
+        Query::DeclineData { guardian, child, new_parent, child_ts, ts } => json!(decline_data(&guardian, &child, &new_parent, &child_ts, &ts)),
+        Query::ReadConsent { message } => {
+            let (guardian, signature, ts) = (text(&message, "existing_guardian_id"), text(&message, "existing_guardian_signature"), text(&message, "existing_guardian_timestamp"));
+            match message.get("existing_guardian_public_key_jwk") {
+                Some(jwk) if jwk.is_object() && !guardian.is_empty() && !signature.is_empty() && !ts.is_empty() => {
+                    json!({ "guardianId": guardian, "publicKeyJwk": jwk, "signature": signature, "timestamp": ts })
+                }
+                _ => Value::Null,
+            }
+        }
+        Query::VerifyConsent { child, new_parent, child_ts, consent, ttl } => verify_consent(cx, &child, &new_parent, &child_ts, &consent, ttl),
+        Query::IncomingConsent { message, me, ttl } => {
+            let (child, new_parent, child_ts) = (text(&message, "child_id"), text(&message, "parent_id"), text(&message, "child_timestamp"));
+            if child != me || new_parent.is_empty() || child_ts.is_empty() {
+                return Ok(Value::Null);
+            }
+            let mut consent = json!({ "guardianId": text(&message, "guardian_id"), "signature": text(&message, "signature"), "timestamp": text(&message, "timestamp") });
+            if let Some(j) = message.get("guardian_public_key_jwk") {
+                consent["publicKeyJwk"] = j.clone();
+            }
+            let v = verify_consent(cx, &child, &new_parent, &child_ts, &consent, ttl);
+            if v.is_null() { Value::Null } else { json!({ "newParent": new_parent, "childTs": child_ts, "consent": v }) }
+        }
+        Query::IncomingDecline { message, me, ttl } => {
+            let (child, new_parent, child_ts) = (text(&message, "child_id"), text(&message, "parent_id"), text(&message, "child_timestamp"));
+            let (guardian, signature, ts) = (text(&message, "guardian_id"), text(&message, "signature"), text(&message, "timestamp"));
+            if child != me || new_parent.is_empty() || child_ts.is_empty() || guardian.is_empty() || signature.is_empty() || ts.is_empty() {
+                return Ok(Value::Null);
+            }
+            let jwk = message.get("guardian_public_key_jwk").cloned().unwrap_or(Value::Null);
+            if !jwk.is_object() || expired_text(cx, &child_ts, ttl) {
+                return Ok(Value::Null);
+            }
+            if !certified_and_signed(&guardian, &jwk, &signature, &decline_data(&guardian, &child, &new_parent, &child_ts, &ts)) {
+                return Ok(Value::Null);
+            }
+            json!({ "newParent": new_parent, "guardian": guardian, "childTs": child_ts })
+        }
+    })
+}
+
+pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
+    let key = &keys::AREGOLAND_CHILD_LINK_CONSENT_REQUESTS;
+    let answer = match a {
+        Action::Load { ttl } => {
+            let all = raw_list(cx, key);
+            let alive = live(cx, &all, ttl)?;
+            let saved = if alive.len() != all.len() { save(cx, key, &alive) } else { Value::Null };
+            let open: Vec<Jv> = alive.into_iter().filter(|e| !e.get("decision").is_some_and(Jv::truthy)).collect();
+            json!({ "open": Jv::Arr(open).text(), "saved": saved })
+        }
+        Action::Accept { message: text_in, me, my_child, ttl } => {
+            let refused = json!({ "verdict": "refused" });
+            let message: Value = serde_json::from_str(&text_in).map_err(|_| CoreError::Format("child consent: `message` is no JSON text".into()))?;
+            let ordered = Jv::parse(&text_in).unwrap_or(Jv::Null);
+            let (guardian, child, new_parent, child_ts, signature) = (text(&message, "guardian_id"), text(&message, "child_id"), text(&message, "parent_id"), text(&message, "child_timestamp"), text(&message, "signature"));
+            let jwk = message.get("child_public_key_jwk").cloned().unwrap_or(Value::Null);
+            if guardian.is_empty() || child.is_empty() || new_parent.is_empty() || child_ts.is_empty() || signature.is_empty() || !jwk.is_object() {
+                return Ok((refused, false));
+            }
+            if guardian != me || !my_child || new_parent == me || new_parent == child || expired_text(cx, &child_ts, ttl) {
+                return Ok((refused, false));
+            }
+            if !certified_and_signed(&child, &jwk, &signature, &request_data(&child, &guardian, &new_parent, &child_ts)) {
+                return Ok((refused, false));
+            }
+            let items = live(cx, &raw_list(cx, key), ttl)?;
+            if let Some(known) = items.iter().find(|e| same_request(e, &child, &new_parent, &child_ts)) {
+                if known.get("decision").is_some_and(Jv::truthy) {
+                    return Ok((json!({ "verdict": "relay", "request": known.text() }), false));
+                }
+                return Ok((json!({ "verdict": "known" }), false));
+            }
+            let mut e = Jv::obj();
+            e.set("childId", Jv::s(&child));
+            e.set("newParentId", Jv::s(&new_parent));
+            e.set("childTimestamp", Jv::s(&child_ts));
+            e.set("childPublicKeyJwk", ordered.get("child_public_key_jwk").cloned().unwrap_or_else(|| Jv::from_value(&jwk)));
+            e.set("receivedAt", Jv::Num(cx.clock.now() as f64));
+            let mut next = items;
+            next.push(Jv::Obj(e));
+            let mut out = save(cx, key, &next);
+            out["verdict"] = json!("stored");
+            out
+        }
+        Action::Decide { child, new_parent, child_ts, decision } => {
+            let decision = Jv::parse(&decision).ok_or_else(|| CoreError::Format("child consent: `decision` is no JSON text".into()))?;
+            let mut items = raw_list(cx, key);
+            let mut hit = false;
+            for e in items.iter_mut() {
+                member(e, "childId")?;
+                if same_request(e, &child, &new_parent, &child_ts) {
+                    if let Jv::Obj(o) = e {
+                        o.set("decision", decision);
+                        hit = true;
+                    }
+                    break;
+                }
+            }
+            if hit { save(cx, key, &items) } else { Value::Null }
+        }
+        Action::Issue { ticket, ttl } => {
+            let tk = &keys::AREGOLAND_CHILD_LINK_TICKETS;
+            let mut next = Vec::new();
+            for e in raw_list(cx, tk) {
+                if ticket_live(cx, &e, ttl)? {
+                    next.push(e);
+                }
+            }
+            let mut fresh = Jv::obj();
+            fresh.set("ticket", Jv::s(&ticket));
+            fresh.set("issuedAt", Jv::Num(cx.clock.now() as f64));
+            next.push(Jv::Obj(fresh));
+            let from = next.len().saturating_sub(MAX_TICKETS);
+            save(cx, tk, &next[from..])
+        }
+        Action::Claim { ticket, child, valid, ttl } => {
+            let tk = &keys::AREGOLAND_CHILD_LINK_TICKETS;
+            if !valid || child.is_empty() {
+                return Ok((json!({ "claimed": false }), false));
+            }
+            let mut all = raw_list(cx, tk);
+            let mut at = None;
+            for (n, e) in all.iter().enumerate() {
+                if member(e, "ticket")?.is_some_and(|t| t.is_str(&ticket)) {
+                    at = Some(n);
+                    break;
+                }
+            }
+            let Some(n) = at else { return Ok((json!({ "claimed": false }), false)) };
+            if !ticket_live(cx, &all[n], ttl)? {
+                return Ok((json!({ "claimed": false }), false));
+            }
+            let used = all[n].get("usedBy").filter(|u| u.truthy()).cloned();
+            match used {
+                Some(u) if !u.is_str(&child) => json!({ "claimed": false }),
+                Some(_) => json!({ "claimed": true }),
+                None => {
+                    if let Jv::Obj(o) = &mut all[n] {
+                        o.set("usedBy", Jv::s(&child));
+                    }
+                    let mut keep = Vec::new();
+                    for e in &all {
+                        if ticket_live(cx, e, ttl)? {
+                            keep.push(e.clone());
+                        }
+                    }
+                    let mut out = save(cx, tk, &keep);
+                    out["claimed"] = json!(true);
+                    out["write"] = json!(true);
+                    out
+                }
+            }
+        }
+    };
+    Ok((answer, false))
+}
