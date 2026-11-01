@@ -202,6 +202,9 @@ function NestStorageDeviceCard({
   // 2949al: answers, but does not let this device in (401) — the third state
   // next to reachable / unreachable, with „Schlüssel übergeben".
   const [unauthorized, setUnauthorized] = useState(false);
+  // 4225: answers, but the browser keeps its answers from the app (a Nest
+  // without the CORS answer of 2098br) — not „does not answer".
+  const [refused, setRefused] = useState(false);
   const [handing, setHanding] = useState(false);
   const [handResult, setHandResult] = useState<NestHandoverResult | null>(null);
   const [checkTick, setCheckTick] = useState(0);
@@ -234,6 +237,7 @@ function NestStorageDeviceCard({
       loadedRef.current = true;
       setLoaded(true);
       setUnauthorized(r.kind === "unauthorized");
+      setRefused(r.kind === "refused");
       const s = r.kind === "ok" ? r.settings : null;
       if (s) {
         setSettings(s);
@@ -273,7 +277,9 @@ function NestStorageDeviceCard({
       ? t("settings.nestSettingsReachable")
       : blocked
         ? t("settings.nestSettingsBlocked")
-        : t("settings.nestSettingsUnreachable");
+        : refused
+          ? t("settings.nestSettingsRefused")
+          : t("settings.nestSettingsUnreachable");
 
   const save = async () => {
     setSaving(true);
@@ -299,7 +305,9 @@ function NestStorageDeviceCard({
       // „ist es erreichbar?", sondern eine Frage an die Adresse (2098br).
       setError(nestUrlBlockedByPage(endpoint.url)
         ? t("settings.nestSettingsBlockedHint", { url: endpoint.url })
-        : t("settings.nestSettingsSaveFailed"));
+        : refused
+          ? t("settings.nestSettingsRefusedHint", { url: endpoint.url })
+          : t("settings.nestSettingsSaveFailed"));
       return;
     }
     setSettings(res);
@@ -385,12 +393,15 @@ function NestStorageDeviceCard({
               icon={reachable ? <CircleCheck size={20} aria-hidden="true" /> : <TriangleAlert size={20} aria-hidden="true" />}
               title={reachable
                 ? t("settings.nestSettingsReachable")
-                : blocked ? t("settings.nestSettingsBlocked") : t("settings.nestSettingsUnreachable")}
+                : blocked ? t("settings.nestSettingsBlocked")
+                : refused ? t("settings.nestSettingsRefused") : t("settings.nestSettingsUnreachable")}
               description={reachable
                 ? usageLine
                 : blocked
                   ? t("settings.nestSettingsBlockedHint", { url: endpoint.url })
-                  : t("settings.nestSettingsUnreachableHint")}
+                  : refused
+                    ? t("settings.nestSettingsRefusedHint", { url: endpoint.url })
+                    : t("settings.nestSettingsUnreachableHint")}
             />
           )}
         </LiveRegion>

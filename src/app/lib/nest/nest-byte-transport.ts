@@ -75,7 +75,7 @@ import {
 // 939 — „Auch im Mobilfunk hochladen": bremst nur das SELBSTTÄTIGE Verteilen.
 import { shouldDeferAutoUpload } from "@/app/lib/auto-upload-policy";
 import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
-import { nestFetch } from "@/app/lib/nest/nest-auth";
+import { nestFetch, NestUnreachableError } from "@/app/lib/nest/nest-auth";
 import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import {
   NEST_WINDOW_CHUNKS, putNestWindow, getNestWindows, dropNestWindows, sweepNestWindows,
@@ -192,6 +192,33 @@ export function nestUrlBlockedByPage(url: string): boolean {
   if (window.location.protocol !== "https:") return false;
   try {
     return new URL(url).protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+/** How long the „does anything answer?" check below may take. */
+const NEST_ANSWER_PROBE_TIMEOUT_MS = 5_000;
+
+/**
+ * 4225: does ANYTHING answer at this Nest address, below the browser's CORS
+ * rule? A `no-cors` request needs no preflight and no `Access-Control-Allow-
+ * Origin` line: it resolves (with an unreadable answer) as soon as the device
+ * answers at all, and throws only when nothing does. So after a failed Nest
+ * call it tells „the Nest answers but the browser keeps its answers from the
+ * app" (a Nest without the CORS answer of 2098br, or one that does not let
+ * this app's origin in) apart from „the device does not answer". The answer
+ * itself is never read — the check carries no account data and no token.
+ */
+export async function nestAnswersBelowCors(url: string): Promise<boolean> {
+  try {
+    const origin = new URL(url).origin;
+    await fetch(`${origin}/nest/health`, {
+      mode: "no-cors",
+      cache: "no-store",
+      signal: AbortSignal.timeout(NEST_ANSWER_PROBE_TIMEOUT_MS),
+    });
+    return true;
   } catch {
     return false;
   }
@@ -1272,7 +1299,7 @@ class NestByteTransport {
    * out its unreachable backoff (`nest-auth.ts`).
    */
   async fetchNestSettingsState(url: string, opts: { force?: boolean } = {}): Promise<
-    { kind: "ok"; settings: NestSettings } | { kind: "unauthorized" } | { kind: "unreachable" }
+    { kind: "ok"; settings: NestSettings } | { kind: "unauthorized" } | { kind: "refused" } | { kind: "unreachable" }
   > {
     const mat = await this.ensureMaterial();
     if (!mat) return { kind: "unreachable" };
@@ -1290,8 +1317,13 @@ class NestByteTransport {
       // Das Nest antwortet → was es noch bekommen soll, jetzt anbieten (2916c).
       this.kickQueue();
       return s ? { kind: "ok", settings: s } : { kind: "unreachable" };
-    } catch {
-      return { kind: "unreachable" };
+    } catch (err) {
+      // 4225: a throw is not yet „does not answer". When the Nest answers but
+      // the browser throws its answer away (no CORS line — a Nest from before
+      // 2098br, or an origin it does not let in), the card must say so.
+      if (err instanceof NestUnreachableError) return { kind: "unreachable" };
+      if (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError")) return { kind: "unreachable" };
+      return (await nestAnswersBelowCors(url)) ? { kind: "refused" } : { kind: "unreachable" };
     }
   }
 
