@@ -3513,7 +3513,9 @@ const timetableSubjects = scenarioOf({
       await ctx.step('legacy', async () => {
         const p = plan();
         if (!p) throw new Error('no plan');
-        const slotId = p.slots[2]?.id ?? p.slots[1]?.id;
+        // 4234: the grid now carries breaks — a lesson lies only on a lesson row.
+        const slotId = dayCells4234(p, 1)[1]?.slot.id;
+        if (!slotId) throw new Error('the plan has no second lesson row');
         setLesson4123(planId, { weekday: 1, slotId, subject: 'Kunst', bring: ['Malkittel'], week: 'B' });
         const q = plan();
         const kunst = q ? subjectOf(q, 'Kunst') : null;
