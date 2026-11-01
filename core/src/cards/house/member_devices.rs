@@ -106,7 +106,7 @@ fn check(r: &mut Run, f: &str, args: Vec<Option<&Jv>>) -> bool {
 }
 
 /// `verifyMemberDevices(spaceId, memberId, proof, now, extraLineage)`.
-fn verify(r: &mut Run, space: Option<&Jv>, member: Option<&Jv>, proof: Option<&Jv>, now: Option<f64>, extra: Option<&Jv>) -> S<bool> {
+pub(super) fn verify(r: &mut Run, space: Option<&Jv>, member: Option<&Jv>, proof: Option<&Jv>, now: Option<f64>, extra: Option<&Jv>) -> S<bool> {
     let (Some(proof), Some(space), Some(member)) = (proof.filter(|p| p.truthy()), space.filter(|s| s.truthy()), member.filter(|m| m.truthy())) else { return Ok(false) };
     let issued_at = dot(Some(proof), "issuedAt")?;
     let issued = match &issued_at {

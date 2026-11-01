@@ -1,0 +1,12 @@
+--- a/core/src/cards/house/founder_end.rs
++++ b/core/src/cards/house/founder_end.rs
+@@ -197,7 +197,8 @@
+     if truthy(code) {
+         o.set("code", code.unwrap().clone());
+     }
+-    o.set("firstAt", js::or(opt(b, "firstAt")?.as_ref(), now.clone()));
++    let _ = b;
++    o.set("firstAt", now.clone()); // mutant 4011a: the first failure is forgotten
+     o.set("lastAt", now);
+     o.set("attempts", pjs::plus(&js::or(opt(b, "attempts")?.as_ref(), Jv::Num(0.0)), Some(&Jv::Num(1.0))));
+     js::assign(&mut all, &key, Jv::Obj(o))?;

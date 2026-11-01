@@ -29,7 +29,8 @@
  * Eintrag nicht an, und wer direkt am `localStorage` läse, bekäme dann „nichts
  * offen" zurück — der Hinweis verschwände still, weil etwas nicht durchging.
  */
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
 
 export type SpaceFounderGone = {
   /** ISO — wann das Gründer-Konto wegfiel. Vom Server. */
@@ -50,23 +51,9 @@ export const SPACE_FOUNDER_GONE_KEY = localKey("aregoland_space_founder_gone", {
 /** Feuert bei jeder Änderung am Topf — die Anzeige hängt daran. */
 export const SPACE_FOUNDER_GONE_EVENT = "aregoland-space-founder-gone";
 
-type Topf = Record<string, SpaceFounderGone>;
-
-const read = (): Topf => {
-  try {
-    const raw = readLocal(SPACE_FOUNDER_GONE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Topf : {};
-  } catch {
-    return {};
-  }
-};
-
-const write = (alle: Topf): void => {
-  try { writeLocal(SPACE_FOUNDER_GONE_KEY, JSON.stringify(alle)); }
-  catch { /* Speicher voll/gesperrt — dann eben nur diese Sitzung */ }
-};
+// 4011a: der Topf läuft im Kern (`core/src/cards/house/founder_end.rs`,
+// Start-Modul) — gelesen wie `readLocal` liest; hier bleibt das Ereignis.
+void SPACE_FOUNDER_GONE_KEY;
 
 const melden = (): void => {
   try { window.dispatchEvent(new CustomEvent(SPACE_FOUNDER_GONE_EVENT)); } catch { /* SSR/Test */ }
@@ -80,13 +67,7 @@ const melden = (): void => {
  * je Öffnen würde die Anzeige ohne Anlass neu zeichnen.
  */
 export function markFounderGone(spaceId: string, founderGoneAt: string, graceEndsAt: string | null): void {
-  if (!spaceId || !founderGoneAt) return;
-  const alle = read();
-  const bisher = alle[spaceId];
-  if (bisher && bisher.founderGoneAt === founderGoneAt && (bisher.graceEndsAt ?? null) === (graceEndsAt ?? null)) return;
-  alle[spaceId] = { founderGoneAt, graceEndsAt: graceEndsAt ?? null };
-  write(alle);
-  melden();
+  if (houseRolesAct<boolean>("markFounderGone", { spaceId: houseText(spaceId), founderGoneAt: houseText(founderGoneAt), graceEndsAt: houseText(graceEndsAt) })) melden();
 }
 
 /**
@@ -99,21 +80,15 @@ export function markFounderGone(spaceId: string, founderGoneAt: string, graceEnd
  * Sorte, die beim nächsten Umbau still falsch wird.
  */
 export function clearFounderGone(spaceId: string): void {
-  if (!spaceId) return;
-  const alle = read();
-  if (!(spaceId in alle)) return;
-  delete alle[spaceId];
-  write(alle);
-  melden();
+  if (houseRolesAct<boolean>("clearFounderGone", { spaceId: houseText(spaceId) })) melden();
 }
 
 /** Was für dieses Haus bekannt ist — `null`, wenn seine Frist nicht läuft. */
 export function founderGoneFor(spaceId: string): SpaceFounderGone | null {
-  if (!spaceId) return null;
-  return read()[spaceId] ?? null;
+  return houseRoles<SpaceFounderGone | null>("founderGoneFor", { spaceId: houseText(spaceId) });
 }
 
 /** Alle Häuser in Standzeit — für die Liste, die je Kachel fragt. */
 export function allFounderGone(): Record<string, SpaceFounderGone> {
-  return read();
+  return houseRoles<Record<string, SpaceFounderGone>>("allFounderGone", {});
 }

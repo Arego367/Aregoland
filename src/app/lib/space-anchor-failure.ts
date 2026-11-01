@@ -30,7 +30,8 @@
  * mehrere Häuser haben, und in einem Topf überschriebe eins das andere.
  */
 
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
 
 /**
  * WARUM der Anker nicht durchging. Die Trennung folgt nicht dem HTTP-Status,
@@ -95,34 +96,16 @@ export const SPACE_ANCHOR_FAILURE_KEY = localKey("aregoland_space_anchor_failed"
 /** Feuert bei jeder Änderung am Topf — die Anzeige hängt daran. */
 export const SPACE_ANCHOR_FAILURE_EVENT = "aregoland-space-anchor-failed";
 
-type Topf = Record<string, SpaceAnchorFailure>;
-
 /**
- * Gelesen wird über `readLocal`, NICHT direkt am `localStorage`.
- *
- * Auf einem vollen Gerät nimmt der Speicher den Eintrag nicht an; `writeLocal`
- * legt ihn dann aufs Nachhol-Brett und meldet `false`. Wer hier direkt am
- * `localStorage` läse, bekäme genau in diesem Fall „nichts offen" zurück — und
- * der Hinweis, der sagen soll, dass etwas nicht durchging, verschwände selbst
- * still, weil etwas nicht durchging. Das ist derselbe Bruch, den dieser Topf
- * überhaupt erst schließen soll (**P16**, gleicher Grund wie bei den
- * Raum-Warteschlangen in 1445).
+ * 4011a: der Topf läuft im Kern (`core/src/cards/house/founder_end.rs`,
+ * Start-Modul) und wird dort gelesen wie `readLocal` liest, NICHT direkt am
+ * `localStorage`: auf einem vollen Gerät nimmt der Speicher den Eintrag nicht
+ * an, er wartet dann auf dem Nachhol-Brett — und der Hinweis, der sagen soll,
+ * dass etwas nicht durchging, verschwände sonst selbst still, weil etwas nicht
+ * durchging (**P16**, gleicher Grund wie bei den Raum-Warteschlangen in 1445).
+ * Hier bleiben das Ereignis und das Abo.
  */
-const read = (): Topf => {
-  try {
-    const raw = readLocal(SPACE_ANCHOR_FAILURE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Topf : {};
-  } catch {
-    return {};
-  }
-};
-
-const write = (alle: Topf): void => {
-  try { writeLocal(SPACE_ANCHOR_FAILURE_KEY, JSON.stringify(alle)); }
-  catch { /* Speicher voll/gesperrt — dann eben nur diese Sitzung */ }
-};
+void SPACE_ANCHOR_FAILURE_KEY;
 
 const melden = (): void => {
   try { window.dispatchEvent(new CustomEvent(SPACE_ANCHOR_FAILURE_EVENT)); } catch { /* SSR/Test */ }
@@ -146,26 +129,11 @@ export const noteSpaceAnchorFailure = (
   status?: number,
   code?: string,
 ): void => {
-  if (!spaceId) return;
-  const alle = read();
-  const jetzt = new Date().toISOString();
-  const vorher = alle[spaceId];
-  alle[spaceId] = {
-    spaceId,
-    // Heute schicken ihn alle vier Wege durch `syncSpaceAnchor` mit; der
-    // Parameter ist trotzdem optional. Kommt er einmal nicht mit, bleibt der
-    // bekannte Name stehen statt zu verschwinden — ein Eintrag ohne Namen wäre
-    // in der Fehlersuche wertlos.
-    ...(spaceName ? { spaceName } : vorher?.spaceName ? { spaceName: vorher.spaceName } : {}),
-    reason,
-    ...(typeof status === "number" ? { status } : {}),
-    ...(code ? { code } : {}),
-    firstAt: vorher?.firstAt ?? jetzt,
-    lastAt: jetzt,
-    attempts: (vorher?.attempts ?? 0) + 1,
-  };
-  write(alle);
-  melden();
+  // Den Namen schicken heute alle vier Wege durch `syncSpaceAnchor` mit; kommt
+  // er einmal nicht mit, bleibt der bekannte stehen (der Kern hält das).
+  if (houseRolesAct<boolean>("noteSpaceAnchorFailure", {
+    spaceId: houseText(spaceId), spaceName: houseText(spaceName), reason: houseText(reason), status: houseText(status), code: houseText(code),
+  })) melden();
 };
 
 /**
@@ -179,28 +147,17 @@ export const noteSpaceAnchorFailure = (
  * nicht länger).
  */
 export const clearSpaceAnchorFailure = (spaceId: string): void => {
-  if (!spaceId) return;
-  const alle = read();
-  if (!(spaceId in alle)) return;
-  delete alle[spaceId];
-  write(alle);
-  melden();
+  if (houseRolesAct<boolean>("clearSpaceAnchorFailure", { spaceId: houseText(spaceId) })) melden();
 };
 
 /** Der offene Fehlschlag dieses Hauses — oder `null`. */
 export const loadSpaceAnchorFailure = (spaceId: string): SpaceAnchorFailure | null => {
-  if (!spaceId) return null;
-  const eintrag = read()[spaceId];
-  return eintrag && typeof eintrag.reason === "string" ? eintrag : null;
+  return houseRoles<SpaceAnchorFailure | null>("loadSpaceAnchorFailure", { spaceId: houseText(spaceId) });
 };
 
 /** Alle offenen Fehlschläge, ältester zuerst. */
 export const loadSpaceAnchorFailures = (): SpaceAnchorFailure[] => {
-  const alle = read();
-  return Object.keys(alle)
-    .map(k => alle[k])
-    .filter(e => e && typeof e.reason === "string" && typeof e.spaceId === "string")
-    .sort((a, b) => String(a.firstAt).localeCompare(String(b.firstAt)));
+  return houseRoles<SpaceAnchorFailure[]>("loadSpaceAnchorFailures", {});
 };
 
 /** Abo auf Änderungen — auch aus einem zweiten Tab (`storage`). */

@@ -1,0 +1,12 @@
+--- a/core/src/cards/house/founder_end.rs
++++ b/core/src/cards/house/founder_end.rs
+@@ -227,7 +227,8 @@
+         Some(Jv::Num(n)) => Some(*n),
+         _ => None,
+     };
+-    Ok(if super::member_devices::verify(r, space, Some(founder), Some(&proof), now, None)? { founder.clone() } else { Jv::Null })
++    let _ = (space, now, &proof);
++    Ok(founder.clone()) // mutant 4011a: the device list is never checked
+ }
+ 
+ /// `dropFounderSiblingEntries(members, founderId)`: the indices of the

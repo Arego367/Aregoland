@@ -19,9 +19,14 @@
  * ({@link dropFounderSiblingEntries}). Nobody can claim this for a device of
  * another account: the list is signed with the founder's account key and each
  * device in it proves itself (`verifyMemberDevices`).
+ *
+ * 4011a: both rules run in the core (`core/src/cards/house/founder_end.rs`,
+ * start module); the device list is checked there by the member devices' own
+ * check with card 2's questions (`memberDevicesRules`).
  */
 import type { SpaceMemberDevices } from "@/app/lib/spaces-domain";
-import { verifyMemberDevices } from "@/app/lib/space-member-devices";
+import { memberDevicesRules } from "@/app/lib/space-member-devices";
+import { houseRoles, houseRolesAsync, houseText } from "@/app/lib/core/house-core";
 
 interface MemberLike {
   deviceId: string;
@@ -40,14 +45,10 @@ export async function founderBehindPinnedSibling(input: {
   incomingMembers: unknown;
   now?: number;
 }): Promise<string | null> {
-  const pinned = input.pinnedFounderId;
-  const founder = input.incomingFounderId;
-  if (!pinned || typeof founder !== "string" || !founder || founder === pinned) return null;
-  if (!Array.isArray(input.incomingMembers)) return null;
-  const entry = (input.incomingMembers as MemberLike[]).find((m) => m?.deviceId === founder);
-  const proof = entry?.memberDevices;
-  if (!proof || !Array.isArray(proof.devices) || !proof.devices.some((d) => d?.deviceId === pinned)) return null;
-  return (await verifyMemberDevices(input.spaceId, founder, proof, input.now)) ? founder : null;
+  return houseRolesAsync<string | null>("founderBehindPinnedSibling", {
+    spaceId: houseText(input.spaceId), pinnedFounderId: houseText(input.pinnedFounderId), incomingFounderId: houseText(input.incomingFounderId),
+    incomingMembers: houseText(input.incomingMembers), now: houseText(input.now),
+  }, memberDevicesRules);
 }
 
 /**
@@ -55,11 +56,7 @@ export async function founderBehindPinnedSibling(input: {
  * `members` must carry verified device lists only (after `applyMemberDevices`).
  */
 export function dropFounderSiblingEntries<T extends MemberLike>(members: T[], founderId: string | undefined): T[] {
-  if (!founderId) return members;
-  const siblings = new Set(
-    (members.find((m) => m.deviceId === founderId)?.memberDevices?.devices ?? [])
-      .map((d) => d?.deviceId)
-      .filter((id): id is string => !!id && id !== founderId),
-  );
-  return siblings.size ? members.filter((m) => !siblings.has(m.deviceId)) : members;
+  // The core answers the indices it keeps (`null` = the same list): the caller keeps its objects.
+  const kept = houseRoles<number[] | null>("dropFounderSiblingEntries", { members: houseText(members), founderId: houseText(founderId) });
+  return kept ? kept.map((i) => members[i]) : members;
 }

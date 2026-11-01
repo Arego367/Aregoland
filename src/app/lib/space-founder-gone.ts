@@ -21,7 +21,11 @@
  * Seiten. Eine eigene, kleine Datei hält die Normalisierung an EINER Stelle —
  * genau das war schon der Grund, aus dem `normalizeFounderGoneAction` vorher
  * nicht in der Oberfläche stand.
+ *
+ * 4011a: die Normalisierung läuft im Kern (`core/src/cards/house/founder_end.rs`,
+ * Start-Modul); hier bleiben der Typ und die Frist-Konstante.
  */
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
 
 /**
  * Was passiert, wenn der Gründer weg ist?
@@ -43,5 +47,5 @@ export const FOUNDER_GONE_GRACE_DAYS = 60;
 
 /** Positiv-Liste statt Tabellen-Zugriff: ein unbekannter Wert fällt auf den Standard. */
 export function normalizeFounderGoneAction(value: unknown): FounderGoneAction {
-  return value === "dissolve" ? "dissolve" : DEFAULT_FOUNDER_GONE_ACTION;
+  return houseRoles<FounderGoneAction>("normalizeFounderGoneAction", { value: houseText(value) });
 }
