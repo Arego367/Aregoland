@@ -4037,6 +4037,33 @@ export function useInboxListener(args: InboxListenerArgs) {
                 }
               }
             }
+            // 4007ap (6:P27): the sender's NEWER state lacks chats or rooms this
+            // device holds and the sender may see — made here while it was away.
+            // The union kept them here, but nothing told the sender: its
+            // version is the newer one, and this device took it over, so its
+            // own later syncs only tie. Show them to the sender once (its
+            // not-newer path takes what it never held, 2957cx, and it shows
+            // them on, 3004b). Only with the list right, only to the sender,
+            // only for entries it may see — ends once its sync carries them.
+            if (stored2957 && identity?.deviceId && sender2945 && sender2945 !== identity.deviceId) {
+              const visibleToSender = listIdsOf(
+                filterChannelsForRecipient((mergedSpace as any).channels ?? [], sender2945, mergedMembers),
+                filterRoomsForRecipient((mergedSpace as any).rooms ?? [], sender2945, mergedMembers, founderIdToStore863),
+              );
+              const shownBySender = listIdsOf((msg.channels as any[]) ?? [], ((msg.rooms ?? (msg as any).subrooms) as any[]) ?? []);
+              if (listGained(shownBySender, visibleToSender)) {
+                const mineP27 = spaceSyncSenderAuthority({
+                  members: mergedMembers,
+                  customRoles: (mergedSpace as any).customRoles,
+                  founderId: founderIdToStore863,
+                  senderDeviceId: identity.deviceId,
+                  myDeviceId: undefined,
+                });
+                if (spaceSyncSenderMay(mineP27, 'channels') || spaceSyncSenderMay(mineP27, 'rooms')) {
+                  void sendSpaceSyncTo(sender2945, mergedSpace as any);
+                }
+              }
+            }
             // 814: Fehlende/veränderte Bild-Stände aus dem Objekt-Speicher
             // nachladen (einmal pro Stand; still bei „keine Brücke online" —
             // der nächste Sync oder Haus-Listen-Mount versucht erneut).

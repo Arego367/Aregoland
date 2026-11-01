@@ -117,5 +117,28 @@ const room = (id, channels, extra = {}) => ({ id, spaceId: "s", name: id, member
   ok(/listDeletedIds: noteListDeleted\(fresh\.listDeletedIds, \[\.\.\.toRemove, \.\.\.box\.channelIds\]\)/.test(S), "4 SpacesScreen records its own room deletion");
 }
 
+// 5. (4007ap, 6:P27 again) The member who made the chat takes the founder's
+//    NEWER state (the founder edited offline). The union keeps the chat here,
+//    but the founder still lacks it — so it goes back to the founder, once,
+//    and only what the founder may see.
+{
+  const { listGained, listIdsOf } = await import("../src/app/lib/space-list-known-by.ts");
+  const { filterChannelsForRecipient } = await import("../src/app/lib/spaces-domain.ts");
+  const A = "dev-founder-4007ap", B = "dev-helfer-4007ap";
+  const members = [{ deviceId: A, role: "founder", roles: ["founder"] }, { deviceId: B, role: "Helfer", roles: ["Helfer"] }];
+  const c = (id, readRoles) => ({ id, spaceId: "s", name: id, isGlobal: id === "global", readRoles, writeRoles: [], createdAt: "2026-11-01T00:00:00.000Z", unreadCount: 0 });
+  const merged = [c("global", []), c("pruef-neu", ["founder", "guest", "Helfer"]), c("nur-helfer", ["Helfer"])];
+  const visible = listIdsOf(filterChannelsForRecipient(merged, A, members), []);
+  ok(listGained(listIdsOf([c("global", [])], []), visible), "5 the founder's newer sync lacks a chat it may read → it goes back to the founder");
+  ok(!visible.has("nur-helfer"), "5 a chat the founder does not read is not counted");
+  ok(!listGained(listIdsOf([c("global", []), c("pruef-neu", ["founder"])], []), visible), "5 once the founder's sync carries it, nothing more is sent");
+  const L = readFileSync(new URL("../src/app/hooks/use-inbox-listener.ts", import.meta.url), "utf8");
+  const at = L.indexOf("4007ap (6:P27)");
+  const block = at > 0 ? L.slice(at, at + 2600) : "";
+  ok(at > 0 && /listGained\(shownBySender, visibleToSender\)/.test(block), "5 wiring: the newer path compares what the sender showed with what it may see");
+  ok(/spaceSyncSenderMay\(mineP27, 'channels'\) \|\| spaceSyncSenderMay\(mineP27, 'rooms'\)/.test(block) && /void sendSpaceSyncTo\(sender2945, mergedSpace as any\)/.test(block),
+    "5 wiring: only with the list right, and only to the sender");
+}
+
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
 console.log("\nall checks passed");
