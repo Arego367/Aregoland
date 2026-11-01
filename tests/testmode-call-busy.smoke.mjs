@@ -152,6 +152,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(announceAction({ nonce: 'n1', at: now - ANNOUNCE_FRESH_MS - 1, mine: new Set([receiptText('n1')]), now }) === 'skip', 'an old „bereit" arms nothing');
 }
 
+// 4246: a late announcement's shown time is floored to the chat's newer messages — the id's send time decides.
+{
+  const { announceAction, sentMoment } = await import('../src/app/lib/testmode/partner-half.ts');
+  const now = 1_793_563_700_000;
+  const late = { id: `testlauf-${now - 15 * 60_000}-abcdefgh`, at: now - 2_000 };
+  ok(sentMoment(late) === now - 15 * 60_000, 'a late test text counts from when it was sent, not its floored shown time');
+  ok(announceAction({ nonce: 'n9', at: sentMoment(late), mine: new Set(), now }) === 'skip', 'an announcement held 15 min arms nothing — no „reject" left for the next call');
+  ok(sentMoment({ id: `testlauf-${now + 60_000}-abcdefgh`, at: now }) === now, 'a send time ahead of this clock stays at the shown time');
+  ok(sentMoment({ id: 'p2p-1-x', at: now - 5 }) === now - 5, 'no test id → the shown time');
+  ok(sentMoment({ id: 'p2p-1-x' }) === undefined, 'neither → no send time');
+}
+
 // 3489: the callee's side of a red call — what its partner half did about the asking caller.
 {
   const { noteCall, calleeReport, leaveChatWith } = await import('../src/app/lib/testmode/partner-half.ts');

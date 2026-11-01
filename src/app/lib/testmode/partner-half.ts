@@ -487,6 +487,23 @@ export function announceAction(o: { nonce: string; at: number | undefined; mine:
   return askTestCore({ q: 'announceAction', nonce: o.nonce, ...(o.at !== undefined ? { at: num(o.at) } : {}), mine: [...o.mine], now: num(o.now) });
 }
 
+/**
+ * 4246: when a partner's test text was SENT. The shown `at` is no send time
+ * for a late one: a message delivered after newer ones of the chat is put no
+ * earlier than the one before it (`core/src/cards/people/time.rs`). So the
+ * kind's „calls.reject" announcements, held 15 min while the elternteil iPhone
+ * was away, came in with a fresh `at` — the partner half armed itself to
+ * reject, and the kind's next call (`calls.video-accept`) was refused. The
+ * sender writes its send moment into the id (`testlauf-<sentAt>-…`, peer.ts
+ * `sendText`); that wins, never later than the shown time.
+ */
+export function sentMoment(m: { id?: string; at?: number }): number | undefined {
+  const sent = /^testlauf-(\d{12,})-/.exec(m.id ?? '');
+  const fromId = sent ? Number(sent[1]) : NaN;
+  if (!Number.isFinite(fromId)) return m.at;
+  return m.at === undefined ? fromId : Math.min(m.at, fromId);
+}
+
 async function partnerIds(deviceId?: string): Promise<Set<string>> {
   try { return new Set((await partners(Date.now(), deviceId)).map((p) => p.deviceId)); } catch { return new Set(); }
 }
@@ -537,11 +554,11 @@ async function answerTexts(): Promise<void> {
       }
       const t = readTestText(m.text) ?? (m.type === 'image' || m.type === 'file' ? readTestFileName(m.fileName) : null);
       if (t && !answered.has(t.nonce) && (t.scenario === 'calls.accept' || t.scenario === 'calls.reject')) {
-        const action = announceAction({ nonce: t.nonce, at: m.at, mine, now: Date.now() });
+        const action = announceAction({ nonce: t.nonce, at: sentMoment(m), mine, now: Date.now() });
         if (action !== 'answer') {
           answered.add(t.nonce);
           if (action === 'rearm' && !expectedCalls.has(peer)) {
-            expectedCalls.set(peer, { answer: t.scenario === 'calls.accept' ? 'accept' : 'reject', until: (m.at ?? Date.now()) + 120_000 });
+            expectedCalls.set(peer, { answer: t.scenario === 'calls.accept' ? 'accept' : 'reject', until: (sentMoment(m) ?? Date.now()) + 120_000 });
             noteCall(`Ankündigung von ${short(peer)}: bereit (vor dem Neustart quittiert)`, Date.now(), peer);
           }
           continue;
@@ -561,7 +578,7 @@ async function answerTexts(): Promise<void> {
       }
       // 3964: the held call scenario asks this device into its test house's call.
       if (t.scenario === 'house.call-join') {
-        await joinTestHouseCall(peer, t.nonce, m.at).catch(async (err: unknown) => {
+        await joinTestHouseCall(peer, t.nonce, sentMoment(m)).catch(async (err: unknown) => {
           const why = `Anruf-Beitritt brach ab (${err instanceof Error ? err.message : String(err)})`.slice(0, 300);
           houseNote(`${t.nonce}: ${why}`);
           await sendText(peer, trailText(t.nonce, why)).catch(() => answered.delete(t.nonce));
