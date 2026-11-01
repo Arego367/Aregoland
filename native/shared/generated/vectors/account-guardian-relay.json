@@ -320,6 +320,28 @@
       "now": 1793455200000,
       "op": "relayKey",
       "payload": {
+        "event_id": "e1",
+        "t": "calendar_invite_request"
+      },
+      "ret": "calendar_invite_request:e1",
+      "store": null
+    },
+    {
+      "error": null,
+      "now": 1793455200000,
+      "op": "relayKey",
+      "payload": {
+        "event_id": "e1",
+        "t": "calendar_invite_withdrawn"
+      },
+      "ret": "calendar_invite_withdrawn:e1",
+      "store": null
+    },
+    {
+      "error": null,
+      "now": 1793455200000,
+      "op": "relayKey",
+      "payload": {
         "t": "fsk_request"
       },
       "ret": "fsk_request",

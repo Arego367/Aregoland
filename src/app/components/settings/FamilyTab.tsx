@@ -2,7 +2,7 @@ import { appLocale } from "@/app/lib/clock-format";
 import { NO_NAME } from "@/app/lib/shareable-name";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
-import { Award, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Hourglass, Users, UserCog } from "lucide-react";
+import { Award, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Hourglass, Users, UserCog, Calendar } from "lucide-react";
 import { motion } from "@/app/components/ui/motion";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, getVerwalter, type LinkedChild, type ChildLinkCode } from "@/app/auth/identity";
 import { revokeUnusedGuardianAnchor } from "@/app/lib/guardian-anchors";
@@ -51,6 +51,10 @@ import {
   removePendingChildGroupJoinRequest,
   markPendingChildGroupJoinRequestAnswered,
   type PendingChildGroupJoinRequest,
+  loadPendingChildCalendarInviteRequests,
+  removePendingChildCalendarInviteRequest,
+  markPendingChildCalendarInviteRequestAnswered,
+  type PendingChildCalendarInviteRequest,
   loadPendingChildGroupCreateRequests,
   removePendingChildGroupCreateRequest,
   markPendingChildGroupCreateRequestAnswered,
@@ -58,8 +62,9 @@ import {
   type PendingChildGroupCreateRequest,
 } from "@/app/lib/parent-inbox";
 import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
-import { approveGroupCreateForChild, approveGroupJoinForChild } from "@/app/lib/group-join-approval";
-import { sendChildProfileDelivery, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, waitingDeliveryKeys, refusedDeliveryKeys, resendRefusedGuardianDelivery, contactDeliveryKey, settingDeliveryKey, childProfileDeliveryKey, spaceJoinDeliveryKey, groupJoinDeliveryKey, groupCreateDeliveryKey, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
+import { approveCalendarInviteForChild, approveGroupCreateForChild, approveGroupJoinForChild } from "@/app/lib/group-join-approval";
+import { calendarInviteWhen } from "@/app/lib/calendar-invite-when";
+import { sendChildProfileDelivery, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, waitingDeliveryKeys, refusedDeliveryKeys, resendRefusedGuardianDelivery, contactDeliveryKey, settingDeliveryKey, childProfileDeliveryKey, spaceJoinDeliveryKey, groupJoinDeliveryKey, groupCreateDeliveryKey, calendarInviteDeliveryKey, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
 import {
   loadChildCloudLog,
   removeChildCloudNotice,
@@ -555,6 +560,16 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     window.addEventListener("aregoland-parent-group-create-inbox-updated", refresh);
     return () => window.removeEventListener("aregoland-parent-group-create-inbox-updated", refresh);
   }, [isChildAccount]);
+  // 4175: Termin-Einladungen an ein Kind unter 12 von jemandem, der nicht sein
+  // Verwalter ist. Die Einladung wartet auf dem Kind-Gerät; hier entscheidet er.
+  const [pendingCalendarInviteRequests, setPendingCalendarInviteRequests] = useState<PendingChildCalendarInviteRequest[]>([]);
+  useEffect(() => {
+    if (isChildAccount) return;
+    const refresh = () => setPendingCalendarInviteRequests(loadPendingChildCalendarInviteRequests());
+    refresh();
+    window.addEventListener("aregoland-parent-calendar-invite-inbox-updated", refresh);
+    return () => window.removeEventListener("aregoland-parent-calendar-invite-inbox-updated", refresh);
+  }, [isChildAccount]);
   useEffect(() => {
     if (isChildAccount) return;
     const refresh = () => setPendingGroupJoinRequests(loadPendingChildGroupJoinRequests());
@@ -841,6 +856,32 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // bleibt draußen, und niemand erfährt einen Grund (P9).
   const handleRejectGroupJoinRequest = (req: PendingChildGroupJoinRequest) => {
     removePendingChildGroupJoinRequest(req.id);
+  };
+
+  // 4175: Verwalter nimmt eine Termin-Einladung für sein Kind unter 12 an. Das
+  // unterschriebene Ja geht über die Zustell-Warteschlange ans Kind-Gerät, und
+  // erst dort kommt der Termin in den Kalender. Liegt das Ja nicht sicher in der
+  // Warteschlange, bleibt die Karte stehen und der Grund steht an ihr (P14).
+  const handleAcceptCalendarInviteRequest = async (req: PendingChildCalendarInviteRequest) => {
+    if (!identity) return;
+    setInboxError(null);
+    const ok = await approveCalendarInviteForChild({
+      identity,
+      childId: req.childId,
+      eventId: req.eventId,
+      inviteDigest: req.inviteDigest,
+      title: req.title,
+    });
+    if (!ok) {
+      setInboxError({ id: req.id, text: t('settings.groupJoinRequestFailed') });
+      return;
+    }
+    markPendingChildCalendarInviteRequestAnswered(req.id);
+  };
+  // Ablehnen: die Karte fliegt hier raus, sonst passiert nichts. Beim Kind
+  // erscheint der Termin nie, und wer eingeladen hat, erfährt nichts (P9).
+  const handleRejectCalendarInviteRequest = (req: PendingChildCalendarInviteRequest) => {
+    removePendingChildCalendarInviteRequest(req.id);
   };
 
   // 1730o: Verwalter stimmt einer Gruppe zu, die sein Kind anlegen möchte. Das
@@ -4011,6 +4052,72 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 })}
               </SettingsCard>
               <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.groupJoinRequestHint')}</p>
+            </div>
+          )}
+
+          {/* 4175 (Blatt Termin-Verwalter-4175, 0.1.88): Termin-Einladungen an ein
+              Kind unter 12 — derselbe Rahmen wie die Gruppen-Einladungen darüber. */}
+          {!isChildAccount && pendingCalendarInviteRequests.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
+                <Calendar size={14} className="text-icon-pink" aria-hidden="true" />
+                {t('settings.calendarInviteRequestTitle')}
+                {offeneBitten(pendingCalendarInviteRequests) > 0 && (
+                  <Badge
+                    form="count"
+                    tone="accent"
+                    count={offeneBitten(pendingCalendarInviteRequests)}
+                    ariaLabel={`${t('settings.calendarInviteRequestTitle')}: ${offeneBitten(pendingCalendarInviteRequests)}`}
+                    className="ms-1"
+                  />
+                )}
+              </h3>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                {pendingCalendarInviteRequests.map((req) => {
+                  const childName = childIdToName.get(req.childId) ?? t("menschen.unknownLabel");
+                  const inviterName = resolveKnownContactRequestName({ deviceId: req.inviterId, displayName: req.inviterName });
+                  return (
+                    <div key={req.id} className="p-4 space-y-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-full bg-icon-green-solid flex items-center justify-center text-white shrink-0" aria-hidden="true">
+                          <Calendar size={18} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-sm text-fg truncate">{req.title || t('calendar.form.untitled')}</div>
+                          <div className="text-xs text-accent mt-1">
+                            {inviterName
+                              ? t('settings.calendarInviteRequestAttempt', { inviter: inviterName, name: childName })
+                              : t('settings.calendarInviteRequestAttemptUnknown', { name: childName })}
+                          </div>
+                          <div className="text-xs text-fg-muted mt-1">{calendarInviteWhen(req, t('calendar.allDay'))}</div>
+                          {req.address && <div className="text-xs text-fg-muted mt-1">📍 {req.address}</div>}
+                          {req.groupName && (
+                            <div className="text-xs text-fg-muted mt-1">{t('settings.calendarInviteRequestGroup', { group: req.groupName })}</div>
+                          )}
+                        </div>
+                      </div>
+                      {req.answeredAt
+                        ? <AnswerMark childId={req.childId} deliveryKey={calendarInviteDeliveryKey(req.eventId)} />
+                        : <div className="flex gap-2">
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            className="flex-1"
+                            onClick={() => void handleAcceptCalendarInviteRequest(req)}
+                            aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
+                          >
+                            <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
+                          </Button>
+                          <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectCalendarInviteRequest(req)}>
+                            <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
+                          </Button>
+                        </div>}
+                      <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
+                    </div>
+                  );
+                })}
+              </SettingsCard>
+              <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.calendarInviteRequestHint')}</p>
             </div>
           )}
 

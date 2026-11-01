@@ -94,7 +94,7 @@ const GUARD: Scenario[] = [
 ];
 
 const TIERS: [number | null, number | null][] = [[null, null], [6, null], [null, 6], [12, null], [16, 6], [6, 18], [18, 12], [11.5, 13], [0, 0], [Number.NaN, 12]];
-const SUBJECTS: [string, string][] = [['contact', C1], ['spacejoin', 'h1'], ['groupjoin', 'group-x'], ['groupcreate', 'r1'], ['setting', 'links'], ['contact', '']];
+const SUBJECTS: [string, string][] = [['contact', C1], ['spacejoin', 'h1'], ['groupjoin', 'group-x'], ['groupcreate', 'r1'], ['calinvite', 'ev-1'], ['setting', 'links'], ['contact', '']];
 
 // ── people-family-children.json ─────────────────────────────────────────────
 
@@ -209,7 +209,7 @@ export const familyGuardians = {
       });
       const subjectOf: Record<string, (id: string) => string> = {
         contact: ledger.contactGrantSubject, spacejoin: ledger.spaceJoinGrantSubject, groupjoin: ledger.groupJoinGrantSubject,
-        groupcreate: ledger.groupCreateGrantSubject, setting: ledger.settingGrantSubject,
+        groupcreate: ledger.groupCreateGrantSubject, calinvite: ledger.calendarInviteGrantSubject, setting: ledger.settingGrantSubject,
       };
       return {
         about: 'People: the guardian anchors, the grant ledger and the notify tier (3882z)',

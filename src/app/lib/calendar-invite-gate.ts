@@ -9,8 +9,12 @@
  * this person took up — and even then behind the decline note and the child
  * lock (`gateIncomingShare` `seriesPiece`, 3005t). `splitFrom` is the
  * sender's word; a forged one finds no series and asks like any invitation.
+ *
+ * 4175: `toGuardian` — the gate dropped it for a child under 12 that has a
+ * guardian: the handler holds it for the guardian's yes instead
+ * (`holdCalendarInviteForGuardian`).
  */
-import { gateIncomingShare, type GateResult } from "@/app/lib/share-consent";
+import { childInviteGoesToGuardian, gateIncomingShare, type GateResult } from "@/app/lib/share-consent";
 import { seriesInvitationOf, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 
 export function decideCalendarInviteGate(args: {
@@ -20,7 +24,7 @@ export function decideCalendarInviteGate(args: {
   existingInvite: ReceivedInvitation | undefined;
   /** What would be stored — the payload a parked question carries. */
   inviteRecord: unknown;
-}): { gate: GateResult; seriesInvite: ReceivedInvitation | undefined } {
+}): { gate: GateResult; seriesInvite: ReceivedInvitation | undefined; toGuardian: boolean } {
   const { invite, peerId, existingInvite, inviteRecord } = args;
   const seriesInvite = existingInvite ? undefined : seriesInvitationOf(invite.splitFrom, peerId);
   const gate = gateIncomingShare({
@@ -32,5 +36,6 @@ export function decideCalendarInviteGate(args: {
     payload: { invite: inviteRecord },
     seriesPiece: !!seriesInvite,
   });
-  return { gate, seriesInvite };
+  const toGuardian = gate === "dropped" && !invite.blocked && childInviteGoesToGuardian("calendar", invite.eventId);
+  return { gate, seriesInvite, toGuardian };
 }

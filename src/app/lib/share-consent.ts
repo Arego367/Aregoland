@@ -404,6 +404,17 @@ function isGroupAreaFromMember(kind: ShareKind, payload: unknown, fromDeviceId: 
   );
 }
 
+/**
+ * 4175 (Aras 4175e): a child under 12 is not asked — but an appointment
+ * invitation it would drop goes to its guardian instead, when one is linked
+ * and the child has not declined it here before. Asked only AFTER the gate
+ * said `dropped` (so its own guardian's invitation, its own account and a
+ * known one already went in). Without a guardian it stays dropped.
+ */
+export function childInviteGoesToGuardian(kind: ShareKind, objectId: string): boolean {
+  return kind === "calendar" && isChildLocked() && !hasDeclined(shareIdOf(kind, objectId)) && getVerwalter().length > 0;
+}
+
 // ── Das Gate ─────────────────────────────────────────────────────────────────
 
 export type GateResult = "apply" | "held" | "dropped";

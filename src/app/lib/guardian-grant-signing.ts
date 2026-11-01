@@ -90,6 +90,24 @@ export function groupJoinApprovalSignedData(
 }
 
 /**
+ * 4175 (Aras 4175e): signed string of a guardian's yes to an appointment
+ * invitation for a child under 12 (`child_calendar_invite_approved`).
+ *
+ * Child, appointment, the digest over what the guardian was shown
+ * (`calendarInviteDigest`: title, day, time, place, who invites) and time. The
+ * child holds the invitation itself and files it only when the one it holds
+ * gives the same digest — a yes to one version never carries a changed one.
+ */
+export function calendarInviteApprovalSignedData(
+  childId: string,
+  eventId: string,
+  inviteDigest: string,
+  timestamp: string,
+): string {
+  return childId + "approve_calendar_invite" + eventId + inviteDigest + timestamp;
+}
+
+/**
  * Signed string of a guardian's yes to a group a child wants to CREATE
  * (`child_group_create_approved`, 1730o).
  *

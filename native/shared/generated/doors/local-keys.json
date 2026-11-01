@@ -717,6 +717,14 @@
       "declaredIn": "src/app/lib/calendar-invitations.ts"
     },
     {
+      "name": "aregoland_calendar_invites_held",
+      "family": false,
+      "reach": {
+        "stays": "transport"
+      },
+      "declaredIn": "src/app/lib/calendar-guardian-hold.ts"
+    },
+    {
       "name": "aregoland_calendar_labels",
       "family": false,
       "reach": {
@@ -2786,6 +2794,14 @@
         "stays": "cache"
       },
       "declaredIn": "src/app/lib/calendar-subscriptions.ts"
+    },
+    {
+      "name": "aregoland_parent_calendar_invite_inbox",
+      "family": false,
+      "reach": {
+        "travels": "sender"
+      },
+      "declaredIn": "src/app/lib/parent-inbox.ts"
     },
     {
       "name": "aregoland_parent_group_create_inbox",

@@ -26051,6 +26051,12 @@
             "t": 900
           },
           {
+            "id": "family.child-calendar-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "family.group-areas",
             "s": "4.*",
             "st": "vorn",
@@ -26538,6 +26544,12 @@
           },
           {
             "id": "calendar.group-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "family.child-calendar-invite",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -27058,6 +27070,12 @@
           },
           {
             "id": "calendar.group-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "family.child-calendar-invite",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -27552,6 +27570,12 @@
             "t": 900
           },
           {
+            "id": "family.child-calendar-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "family.group-areas",
             "s": "4.*",
             "st": "vorn",
@@ -28030,6 +28054,12 @@
             "t": 900
           },
           {
+            "id": "family.child-calendar-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "family.group-areas",
             "s": "4.*",
             "st": "vorn",
@@ -28434,6 +28464,7 @@
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.guardian-delivery",
+          "family.child-calendar-invite",
           "family.group-timetable",
           "family.group-audience",
           "family.group-round",
@@ -28527,6 +28558,7 @@
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.guardian-delivery",
+          "family.child-calendar-invite",
           "family.group-timetable",
           "family.group-audience",
           "family.group-round",
@@ -28628,6 +28660,7 @@
           "family.timetable-subjects",
           "family.child-setup",
           "family.guardian-delivery",
+          "family.child-calendar-invite",
           "family.group-timetable",
           "family.group-audience",
           "family.group-round",
@@ -28736,6 +28769,7 @@
           "family.timetable-subjects",
           "family.child-setup",
           "family.guardian-delivery",
+          "family.child-calendar-invite",
           "family.group-timetable",
           "family.group-audience",
           "family.group-round",
@@ -28850,6 +28884,7 @@
           "family.timetable-subjects",
           "family.child-setup",
           "family.guardian-delivery",
+          "family.child-calendar-invite",
           "family.group-timetable",
           "family.group-audience",
           "family.group-round",
@@ -31192,6 +31227,22 @@
         "stamp",
         "forms",
         "waiting"
+      ]
+    },
+    {
+      "category": "family",
+      "id": "family.child-calendar-invite",
+      "needs": [],
+      "sections": [
+        "4.81",
+        "11.5",
+        "0.1.88"
+      ],
+      "steps": [
+        "digest",
+        "past",
+        "withdraw",
+        "when"
       ]
     },
     {

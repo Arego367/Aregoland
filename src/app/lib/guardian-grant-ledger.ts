@@ -78,6 +78,11 @@ export function groupJoinGrantSubject(groupId: string): string {
   return subject("groupjoin", groupId);
 }
 
+/** 4175: stamp subject of a guardian's yes to an appointment invitation for a child under 12. */
+export function calendarInviteGrantSubject(eventId: string): string {
+  return subject("calinvite", eventId);
+}
+
 /** Stamp subject of a guardian's yes to a group a child wants to create (1730o). */
 export function groupCreateGrantSubject(requestId: string): string {
   return subject("groupcreate", requestId);

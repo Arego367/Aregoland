@@ -132,6 +132,8 @@ pub const SCENARIOS: &[Row] = &[
     row("family.child-setup", "family", &["partner"], &["2.5", "2.5.3a", "2.5.14"], &["partner", "ticket", "request", "confirm", "level", "linked"], None),
     // 4150c: card 2's guardian delivery on the core (2.10 core module, 2.5.20), asked only — nothing sent, no mark written.
     row("family.guardian-delivery", "family", &[], &["2.10", "2.5.20"], &["refusals", "stamp", "forms", "waiting"], None),
+    // 4175i: a child under 12, an invitation not from its guardian waits for his yes (4.81, 11.5, 0.1.88), asked only — nothing held, nothing sent.
+    row("family.child-calendar-invite", "family", &[], &["4.81", "11.5", "0.1.88"], &["digest", "past", "withdraw", "when"], None),
     row("house.page-text", "house", &[], &["0.1.102", "0.1.28", "0.1.25"], &["write", "page", "paste"], None),
     row("house.mls-remove", "house", &[], &["6.27"], &["group", "remove", "lockedOut", "stays"], None),
     // 4008a: the house sync's line on this device's core (6.141), made-up houses in memory.

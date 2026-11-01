@@ -18,6 +18,7 @@
  * one; the background callers wait for `whenCards()`.
  */
 
+import { withdrawHeldCalendarInvite } from "@/app/lib/calendar-guardian-hold";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import type { CalendarEvent, InviteStatus, RevokeState, RevokeOrigin } from "@/app/types";
 import {
@@ -254,7 +255,10 @@ export function handleCalendarInviteCancel(
   const inv = askDay<ReceivedInvitation | undefined>("invitations", "get", { eventId: msg.eventId });
   // 2076bf: no invitation here may mean it still waits in the consent queue for
   // „Annehmen" — then the cancellation withdraws it there, and is filed.
-  if (!inv) return withdrawHeldShare("calendar", msg.eventId, transportPeerId);
+  // 4175: or it waits on a child under 12 for the guardian's yes — then it
+  // goes there, and the guardian's card with it.
+  if (!inv) return withdrawHeldShare("calendar", msg.eventId, transportPeerId)
+    || withdrawHeldCalendarInvite(msg.eventId, transportPeerId);
   if (!isSenderAccountProven(inv.organizerDeviceId, transportPeerId)) return false;
   const at = (msg.deletedAt && Date.parse(msg.deletedAt)) || Date.now();
   return applyRemoteCalendarCancel(msg.eventId, msg.origin ?? "deleted", at);

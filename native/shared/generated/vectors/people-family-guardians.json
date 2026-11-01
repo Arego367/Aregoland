@@ -974,6 +974,11 @@
       "subject": "groupcreate:r1"
     },
     {
+      "id": "ev-1",
+      "kind": "calinvite",
+      "subject": "calinvite:ev-1"
+    },
+    {
       "id": "links",
       "kind": "setting",
       "subject": "setting:links"

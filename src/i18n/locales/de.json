@@ -3134,6 +3134,11 @@
     "groupJoinRequestMembersMore_other": "Dabei: {{names}} und {{count}} weitere Personen",
     "groupJoinRequestHint": "Unter 12 Jahren kommt dein Kind erst mit deinem Ja in eine Gruppe. Beim Annehmen ist es drin, sobald sein Gerät erreichbar ist. Beim Ablehnen bleibt es draußen, und niemand erfährt davon.",
     "groupJoinRequestFailed": "Dein Ja konnte auf diesem Gerät nicht gespeichert werden — der Speicher ist voll oder gesperrt. Mach etwas Platz und versuch es noch einmal.",
+    "calendarInviteRequestTitle": "Termin-Einladungen für dein Kind",
+    "calendarInviteRequestAttempt": "{{inviter}} lädt {{name}} zu diesem Termin ein",
+    "calendarInviteRequestAttemptUnknown": "Jemand aus der Gruppe lädt {{name}} zu diesem Termin ein",
+    "calendarInviteRequestGroup": "Aus der Gruppe „{{group}}“",
+    "calendarInviteRequestHint": "Unter 12 Jahren kommt ein Termin, der nicht von dir ist, erst mit deinem Ja in den Kalender deines Kindes. Beim Annehmen steht er dort, sobald sein Gerät erreichbar ist. Beim Ablehnen fällt er weg, und wer eingeladen hat, erfährt nichts davon.",
     "groupCreateRequestTitle": "Gruppen, die dein Kind anlegen möchte",
     "groupCreateRequestAttempt": "{{name}} möchte diese Gruppe anlegen",
     "groupCreateRequestNoMembers": "Noch niemand außer deinem Kind",
@@ -3659,6 +3664,7 @@
     "childAuditKindCalendarSubRevoked": "Raum-Kalender-Freigabe zurückgenommen",
     "childAuditKindSpaceJoin": "Haus-Beitritt freigegeben",
     "childAuditKindGroupJoin": "Gruppen-Einladung angenommen",
+    "childAuditKindCalendarInvite": "Termin-Einladung angenommen",
     "childAuditKindGroupCreate": "Gruppe zum Anlegen freigegeben",
     "childAuditKindLanguage": "Sprache geändert",
     "childAuditKindStartScreen": "Startbildschirm geändert",
@@ -7864,6 +7870,7 @@
       "cloudAdded": "{{name}} hat einen Cloud-Speicher-Dienst hinzugefügt.",
       "cloudTitle": "Cloud-Dienst deines Kindes",
       "spaceJoinRequest": "{{name}} möchte einem Haus beitreten — zum Prüfen antippen.",
+      "calendarInviteRequest": "{{name}} wurde zu einem Termin eingeladen — zum Prüfen antippen.",
       "groupInviteRequest": "{{name}} wurde in eine Gruppe eingeladen — zum Prüfen antippen.",
       "groupCreateRequest": "{{name}} möchte eine Gruppe anlegen — zum Prüfen antippen."
     },
@@ -9726,6 +9733,15 @@
             "stamp": "Eine Sendung hat einen Zeitpunkt, ein kaputter wird zu jetzt",
             "forms": "Anfrage und gehaltenes Paket tragen Unterschrift, Zeit und Stufe",
             "waiting": "Ein nicht vorgemerktes Gerät wartet nicht auf Nachlieferung"
+          }
+        },
+        "child-calendar-invite": {
+          "title": "Termin-Einladung für ein Kind unter 12",
+          "steps": {
+            "digest": "Das Ja des Verwalters gilt nur für genau diesen Termin — jede Änderung fragt neu",
+            "past": "Ein vergangener Termin wird nicht zum Verwalter gehalten",
+            "withdraw": "Eine Rücknahme über eine fremde Leitung löscht nichts",
+            "when": "Die Karte zeigt Tag, Uhrzeit von–bis oder Ganztägig"
           }
         },
         "child-setup": {

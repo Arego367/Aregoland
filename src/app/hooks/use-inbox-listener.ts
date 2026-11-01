@@ -2306,6 +2306,14 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // Child under 12 (4175i): the guardian accepted a held appointment
+        // invitation. The child checks the guardian signature and the digest
+        // before it files the held invitation as accepted.
+        if (msg.type === 'child_calendar_invite_approved' && typeof msg.event_id === 'string') {
+          void child.handleChildCalendarInviteApproved(msg);
+          return;
+        }
+
         // Kind (1730o): Verwalter hat einem Anlege-Wunsch zugestimmt. Das Kind
         // prüft Unterschrift und Liste und legt erst dann die Gruppe an.
         if (msg.type === 'child_group_create_approved' && typeof msg.request_id === 'string') {

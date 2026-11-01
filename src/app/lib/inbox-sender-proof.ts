@@ -402,6 +402,11 @@ export const INBOX_SENDER_PROOF = {
     why: 'Verwalter-Kette wie beim Gruppen-Ja, dazu die Bestaetigung des Verwalters (1346). Die Unterschrift deckt Kind, Wunsch, die Pruefsumme ueber Name und Mitglieder und die Zeit; das Kind-Geraet vergleicht die Pruefsumme mit dem, was es haelt, bevor irgendetwas angelegt wird.',
     where: 'handleChildGroupCreateApproved (use-child-actions.ts)',
   },
+  child_calendar_invite_approved: {
+    kind: 'branch-verifies',
+    why: 'Verwalter-Kette wie beim Gruppen-Ja (4175), dazu die Bestaetigung des Verwalters (1346). Die Unterschrift deckt Kind, Termin, die Pruefsumme ueber das, was der Verwalter gesehen hat, und die Zeit; das Kind-Geraet legt die gehaltene Einladung erst ab, wenn sie dieselbe Pruefsumme ergibt, und erst nach dem Replay-Merker.',
+    where: 'handleChildCalendarInviteApproved (use-child-actions.ts)',
+  },
   child_group_join_approved: {
     kind: 'branch-verifies',
     why: 'Verwalter-Kette wie bei der Kontakt-Freigabe, dazu die Bestaetigung des Verwalters (1346). Kein Server prueft hier vor: erst nach Unterschrift ueber Kind, Gruppe und Zeit und dem Replay-Merker entsteht die gehaltene Gruppe.',

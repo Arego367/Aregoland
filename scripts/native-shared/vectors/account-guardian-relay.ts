@@ -80,7 +80,7 @@ export async function build() {
     raw(null);
     // The key of each kind.
     for (const p of [{ t: 'stranger_request', from_device_id: 'd1' }, { t: 'stranger_request' }, { t: 'space_join_request', space_id: 's1' }, { t: 'child_cloud_service_added', provider: 'nest' },
-      { t: 'contact_scan_request', from_device_id: 'd2' }, { t: 'group_join_request', group_id: 'g1' }, { t: 'group_create_request', request_id: 'r1' }, { t: 'group_create_withdrawn', request_id: 'r1' },
+      { t: 'contact_scan_request', from_device_id: 'd2' }, { t: 'group_join_request', group_id: 'g1' }, { t: 'group_create_request', request_id: 'r1' }, { t: 'group_create_withdrawn', request_id: 'r1' }, { t: 'calendar_invite_request', event_id: 'e1' }, { t: 'calendar_invite_withdrawn', event_id: 'e1' },
       { t: 'fsk_request' }, { t: '' }, {}, { t: 5 }, { t: 'space_join_request', space_id: 7 }]) {
       st({ op: 'relayKey', payload: p }, () => RO.relayKey(p as never));
     }

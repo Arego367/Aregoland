@@ -13,8 +13,8 @@
 import { signData } from "@/app/auth/crypto";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
-import { groupCreateDeliveryKey, groupJoinDeliveryKey, sendGuardianDelivery } from "@/app/lib/guardian-delivery-outbox";
-import { groupCreateApprovalSignedData, groupJoinApprovalSignedData } from "@/app/lib/guardian-grant-signing";
+import { calendarInviteDeliveryKey, groupCreateDeliveryKey, groupJoinDeliveryKey, sendGuardianDelivery } from "@/app/lib/guardian-delivery-outbox";
+import { calendarInviteApprovalSignedData, groupCreateApprovalSignedData, groupJoinApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { groupCreationDigest, groupJoinRosterDigest } from "@/app/lib/group-guardian-admission";
 
 /**
@@ -105,6 +105,47 @@ export async function approveGroupCreateForChild(args: {
     if (!held) return false;
     noteGuardianAction(identity, childId, "group_create_approval", "approve_group_create", {
       detail: groupName || "",
+      signedTimestamp: ts,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 4175 (Aras 4175e) — the guardian's yes to an appointment invitation for his
+ * child under 12. Same path as the yes to a group invitation: signed over the
+ * digest the child sent (`calendarInviteDigest` — it covers exactly the version
+ * shown on his card), handed to the hold-and-pull outbox; the child files the
+ * invitation only when the one it holds gives the same digest.
+ *
+ * `false` = not held on this device; the card stays with its reason (**P16**).
+ */
+export async function approveCalendarInviteForChild(args: {
+  identity: UserIdentity;
+  childId: string;
+  eventId: string;
+  inviteDigest: string;
+  title: string;
+}): Promise<boolean> {
+  const { identity, childId, eventId, inviteDigest } = args;
+  try {
+    const ts = new Date().toISOString();
+    const sig = await signData(getSigningKey(identity), calendarInviteApprovalSignedData(childId, eventId, inviteDigest, ts));
+    const held = sendGuardianDelivery(childId, calendarInviteDeliveryKey(eventId), {
+      type: "child_calendar_invite_approved",
+      parent_id: identity.deviceId,
+      child_id: childId,
+      event_id: eventId,
+      invite_digest: inviteDigest,
+      parent_public_key_jwk: identity.publicKeyJwk,
+      signature: sig,
+      timestamp: ts,
+    });
+    if (!held) return false;
+    noteGuardianAction(identity, childId, "calendar_invite_approval", "approve_calendar_invite", {
+      detail: args.title || "",
       signedTimestamp: ts,
     });
     return true;

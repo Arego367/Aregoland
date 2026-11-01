@@ -41,6 +41,7 @@ export function auditEntryLabelKey(kategorie: string, aktion: string): string | 
     case "space_join_approval": return "settings.childAuditKindSpaceJoin";
     case "group_join_approval": return "settings.childAuditKindGroupJoin";
     case "group_create_approval": return "settings.childAuditKindGroupCreate";
+    case "calendar_invite_approval": return "settings.childAuditKindCalendarInvite"; // 4175
 
     // ── Die zwölf Verwalter-Einstellungen (GUARDIAN_SETTING_CATEGORIES) ──────
     // Sie laufen alle durch denselben Endpunkt (`/child-settings/update`), der

@@ -20,7 +20,7 @@ import { keepUnreadableGuardianSetting, dropUnreadableGuardianSetting, markSafeS
 import { clearGuardianLocks, isGuardianCategorySelfDetermined } from "@/app/lib/guardian-locks";
 import { clearUnreadableGuardianSettings } from "@/app/lib/guardian-setting-unreadable";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { addPendingChildRequest, addPendingChildSpaceJoinRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest, withdrawPendingChildGroupCreateRequest } from "@/app/lib/parent-inbox";
+import { addPendingChildRequest, addPendingChildSpaceJoinRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest, withdrawPendingChildGroupCreateRequest, addPendingChildCalendarInviteRequest, withdrawPendingChildCalendarInviteRequest } from "@/app/lib/parent-inbox";
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
 import { logGuardianAnswerIn, logGuardianIn, relayKind } from "@/app/lib/guardian-bridge-diag";
 import { sendGuardianRelayAck, dropGuardianRelaysGuardianshipEnded } from "@/app/lib/guardian-relay-outbox";
@@ -56,17 +56,20 @@ import {
   waitingDeliveryKeys,
   spaceJoinDeliveryKey,
   groupJoinDeliveryKey,
+  calendarInviteDeliveryKey,
   groupCreateDeliveryKey,
   childProfileDeliveryKey,
   childProfileReportDeliveryKey,
   clearGuardianDeliveriesForChild,
 } from "@/app/lib/guardian-delivery-outbox";
-import { contactApprovalSignedData, spaceJoinApprovalSignedData, groupJoinApprovalSignedData, groupCreateApprovalSignedData, guardianSettingSignedData, guardianSettingFskField } from "@/app/lib/guardian-grant-signing";
+import { contactApprovalSignedData, spaceJoinApprovalSignedData, groupJoinApprovalSignedData, groupCreateApprovalSignedData, guardianSettingSignedData, guardianSettingFskField, calendarInviteApprovalSignedData } from "@/app/lib/guardian-grant-signing";
+import { heldCalendarInvite, releaseHeldCalendarInvite } from "@/app/lib/calendar-guardian-hold";
+import { addInvitation, answerInvitation, loadInvitations } from "@/app/lib/calendar-invitations";
 import { dropHeldGroupCreation, retireHeldGroupInvitation, groupCreationDigest, heldGroupCreation, heldGroupInvitation, heldInvitationRosterDigest, holdGroupCreation, markGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
 import { createGroupWithCard, GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/group-create-request";
 import { applyHeldGroupInvitation, INVITATION_NOT_STORED, reaskGuardianForHeldInvitation } from "@/app/lib/group-invitation-apply";
 import { loadPendingChildGroupJoinRequests, removePendingChildGroupJoinRequest } from "@/app/lib/parent-inbox";
-import { admitGuardianGrant, contactGrantSubject, spaceJoinGrantSubject, groupJoinGrantSubject, groupCreateGrantSubject } from "@/app/lib/guardian-grant-ledger";
+import { admitGuardianGrant, contactGrantSubject, spaceJoinGrantSubject, groupJoinGrantSubject, groupCreateGrantSubject, calendarInviteGrantSubject } from "@/app/lib/guardian-grant-ledger";
 import { admitGuardianSetting } from "@/app/lib/guardian-setting-admission";
 import { removeSpaceJoinWish, hasAboveLevelSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { savePendingRequest } from "@/app/lib/spaces-api";
@@ -240,6 +243,11 @@ export interface ChildActionHandlers {
   /** 3382ao: the child took such a wish back — its row leaves the guardian's inbox. */
   handleChildGroupCreateWithdrawn: (msg: any) => boolean;
   handleChildGroupCreateApproved: (msg: any) => Promise<void>;
+  /** 4175: an appointment invitation for a child under 12 — the guardian decides. */
+  handleChildCalendarInviteRequest: (msg: any) => boolean;
+  /** 4175: its organizer withdrew it — the row leaves the guardian's inbox. */
+  handleChildCalendarInviteWithdrawn: (msg: any) => boolean;
+  handleChildCalendarInviteApproved: (msg: any) => Promise<void>;
 }
 
 /**
@@ -1809,6 +1817,33 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     return true;
   };
 
+  /**
+   * 4175 (Aras 4175e) — Guardian: a child under 12 of mine was invited to an
+   * appointment by somebody who is not its guardian. The invitation waits on
+   * the child device; here he decides (FamilyTab, „Termin-Einladungen für dein
+   * Kind"). Authenticity as on every request of this bridge (server-attested
+   * child, `isMyChild`); the child files nothing without his signed yes.
+   */
+  const handleChildCalendarInviteRequest: ChildActionHandlers['handleChildCalendarInviteRequest'] = (msg) => {
+    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
+    if (!childId || !isMyChild(childId)) return false;
+    if (!addPendingChildCalendarInviteRequest(childId, msg)) return false;
+    showFlashToast(
+      i18n.t('guardianNotice.aboutChild.calendarInviteRequest', { name: getChildDisplayName(childId) }),
+      'orange',
+      { durationMs: 5000, onClick: openFamily },
+    );
+    return true;
+  };
+
+  const handleChildCalendarInviteWithdrawn: ChildActionHandlers['handleChildCalendarInviteWithdrawn'] = (msg) => {
+    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
+    const eventId = typeof msg.event_id === 'string' ? msg.event_id : '';
+    if (!childId || !eventId || !isMyChild(childId)) return false;
+    withdrawPendingChildCalendarInviteRequest(childId, eventId);
+    return true;
+  };
+
   // Verwalter: verschlossene Kind→Verwalter-Bridge öffnen (812). Bis 812 kamen die
   // Meldungen eines Kind-Geräts als fünf Klartext-Nachrichten durch den Server; jetzt
   // liegen sie in einem für unser Gerät verschlossenen Umschlag, und erst der
@@ -1894,6 +1929,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           case 'group_join_request': return handleChildGroupJoinRequest(payload);
           case 'group_create_request': return handleChildGroupCreateRequest(payload);
           case 'group_create_withdrawn': return handleChildGroupCreateWithdrawn(payload);
+          case 'calendar_invite_request': return handleChildCalendarInviteRequest(payload);
+          case 'calendar_invite_withdrawn': return handleChildCalendarInviteWithdrawn(payload);
           case 'child_profile_self_edit': return handleChildProfileEditSealed(payload);
           default: logGuardianIn(relayKind(inner), 'unknown_kind'); return false;
         }
@@ -2212,6 +2249,93 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   };
 
   /**
+   * 4175 (Aras 4175e) — Child: the guardian said yes to an appointment
+   * invitation held for him. The bolt is the same chain as the group yes — from
+   * 12 refused, addressed to this device, guardian anchored and confirmed, key
+   * self-certifying, signature over child, appointment, digest and time, replay
+   * stamp — plus the content: the held invitation must give the signed digest.
+   * Only then it is filed, as accepted (his yes is the yes; the answer goes to
+   * the organizer like a tapped „Zusagen").
+   */
+  const handleChildCalendarInviteApproved: ChildActionHandlers['handleChildCalendarInviteApproved'] = async (msg) => {
+    const SORTE = 'child_calendar_invite_approved';
+    if (!identity) { logGuardianAnswerIn(SORTE, 'no_identity'); return; }
+    const eventId = typeof msg.event_id === 'string' ? msg.event_id : null;
+    if (!eventId) { logGuardianAnswerIn(SORTE, 'no_subject'); return; }
+    const key = calendarInviteDeliveryKey(eventId);
+    if (isChildSelfDetermined()) {
+      logGuardianAnswerIn(SORTE, 'self_determined');
+      ackSelfDetermined(msg.parent_id, key, msg.delivery_at);
+      return;
+    }
+    const rejectionsAtStart = localWriteRejections();
+    const parentId = typeof msg.parent_id === 'string' ? msg.parent_id : null;
+    const signature = typeof msg.signature === 'string' ? msg.signature : null;
+    const timestamp = typeof msg.timestamp === 'string' ? msg.timestamp : null;
+    const inviteDigest = typeof msg.invite_digest === 'string' ? msg.invite_digest : '';
+    if (typeof msg.child_id === 'string' && msg.child_id !== identity.deviceId) { logGuardianAnswerIn(SORTE, 'not_for_me'); return; }
+    if (!parentId || !signature || !timestamp || !inviteDigest) {
+      logGuardianAnswerIn(SORTE, 'unsigned');
+      void refuseGuardianDelivery(identity, { guardianId: parentId, key, deliveryAt: msg.delivery_at, reason: 'unsigned' });
+      return;
+    }
+    const signedData = calendarInviteApprovalSignedData(identity.deviceId, eventId, inviteDigest, timestamp);
+    if (!isMyGuardianDevice(parentId) || !isVerwalterConfirmedByServer()) {
+      logGuardianAnswerIn(SORTE, isMyGuardianDevice(parentId) ? 'guardian_not_confirmed' : 'not_my_guardian');
+      if (!isMyGuardianDevice(parentId)) {
+        refuseUnknownSigner(SORTE, {
+          guardianId: parentId, key, deliveryAt: msg.delivery_at,
+          proof: { jwk: msg.parent_public_key_jwk, signature, signedData },
+        });
+      }
+      return;
+    }
+    const fallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
+      ? msg.parent_public_key_jwk as JsonWebKey : null;
+    const guardianKey = await resolveGuardianPublicKey(parentId, fallback);
+    if (!guardianKey) { logGuardianAnswerIn(SORTE, 'no_guardian_key'); return; }
+    if (!(await verifyAnyIdentitySignature(guardianKey, signature, signedData))) {
+      logGuardianAnswerIn(SORTE, 'bad_signature');
+      return;
+    }
+    if (!admitGuardianGrant(calendarInviteGrantSubject(eventId), timestamp)) {
+      logGuardianAnswerIn(SORTE, 'replay');
+      ackSuperseded(SORTE, parentId, key, msg.delivery_at);
+      return;
+    }
+    const held = heldCalendarInvite(eventId);
+    if (held && held.digest !== inviteDigest) {
+      // A changed version waits — it asked him again under the same key, and
+      // his answer to THAT replaces this one. Nothing filed, nothing acknowledged.
+      logGuardianAnswerIn(SORTE, 'other_version');
+      return;
+    }
+    recordVerifiedGuardianAction(parentId, 'calendar_invite_approval', 'approve_calendar_invite', timestamp);
+    if (held) {
+      const invite = (held.record as { invite?: Parameters<typeof addInvitation>[0] } | null)?.invite;
+      if (invite && invite.eventId === eventId) {
+        const rec = addInvitation(invite);
+        if (!loadInvitations().some((i) => i.eventId === eventId)) { logGuardianAnswerIn(SORTE, 'not_stored'); return; }
+        if (rec.myStatus === 'pending') answerInvitation(eventId, 'accepted');
+        logGuardianAnswerIn(SORTE, 'applied');
+      } else {
+        logGuardianAnswerIn(SORTE, 'apply_null');
+      }
+      releaseHeldCalendarInvite(eventId);
+    } else {
+      // Nothing held any more (withdrawn, its day passed, or already filed):
+      // the yes asks for nothing — acknowledged so it stops.
+      logGuardianAnswerIn(SORTE, 'no_held_invitation');
+    }
+    if (localWriteRejections() === rejectionsAtStart) {
+      logGuardianAnswerIn(SORTE, 'acked');
+      void sendGuardianDeliveryAck(identity, parentId, key, msg.delivery_at);
+    } else {
+      logGuardianAnswerIn(SORTE, 'not_acked');
+    }
+  };
+
+  /**
    * 1730o — Child: the guardian said yes to a group this child wants to create.
    * The bolt, like the yes to an invitation above: no server in between (**S2**),
    * so what this device checks is all there is. Same chain — from 12 refused,
@@ -2359,5 +2483,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildGroupCreateRequest,
     handleChildGroupCreateWithdrawn,
     handleChildGroupCreateApproved,
+    handleChildCalendarInviteRequest,
+    handleChildCalendarInviteWithdrawn,
+    handleChildCalendarInviteApproved,
   };
 }

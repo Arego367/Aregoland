@@ -205,6 +205,7 @@ import { applyReceivedTimetablePlan, isTimetablePlanRefused, isTimetableStoreFul
 import { applyReceivedCostItem, costItemRefusal, isCostItemCovered, isCostSenderMember, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
 import { applyReceivedBudgetItem, isBudgetItemCovered, isBudgetItemMalformed, isBudgetSenderMember, budgetCount, listBudgetConfigs, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
 import { gateIncomingShare, registerShareHandler, isSenderMyGuardian, getPendingShare, shareIdOf } from "@/app/lib/share-consent";
+import { holdCalendarInviteForGuardian } from '@/app/lib/calendar-guardian-hold';
 import { decideCalendarInviteGate } from "@/app/lib/calendar-invite-gate";
 // 1988: the calendar handler of the share gate lives in its own module, so a gate
 // run can drive the real one without loading this hook.
@@ -2464,7 +2465,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 3005t: the series shortcut runs INSIDE the consent gate — behind the
       // decline note and the child lock, which it skipped before. 3005u: one
       // function, so the smoke drives exactly this decision.
-      const { gate, seriesInvite } = decideCalendarInviteGate({ invite, peerId, existingInvite, inviteRecord });
+      const { gate, seriesInvite, toGuardian } = decideCalendarInviteGate({ invite, peerId, existingInvite, inviteRecord });
+      // 4175 (Aras 4175e): a child under 12 is not asked — with a guardian
+      // linked, the invitation waits here for HIS yes instead of being dropped.
+      // Filed = held and asked; the inviter gets the same receipt either way.
+      if (toGuardian && holdCalendarInviteForGuardian({
+        facts: {
+          eventId: invite.eventId, title: invite.title, date: invite.date, startTime: invite.startTime,
+          duration: invite.duration, customDurationMinutes: invite.customDurationMinutes, endDate: invite.endDate,
+          address: invite.address, organizerDeviceId: inviteRecord.organizerDeviceId,
+        },
+        organizerName: invite.organizerName,
+        record: { invite: inviteRecord },
+      })) {
+        logDiag('day', 'calendar invite ←', `room=${shortId(roomId)} gate=to_guardian`);
+        return FILED;
+      }
       // 4113: the gate's answer, content-free — before, none of the three left
       // a trace, and a parked invitation read like a lost one in the report.
       logDiag('day', 'calendar invite ←', `room=${shortId(roomId)} gate=${gate === 'apply' ? 'applied' : gate}`);

@@ -624,7 +624,7 @@ pub fn query(cx: &Context, q: FamilyQuery) -> Result<Value, CoreError> {
         FamilyQuery::Anchors {} => json!(Jv::Arr(anchors(cx)).text()),
         FamilyQuery::Anchored { id } => json!(anchored(cx, &id)),
         FamilyQuery::Subject { kind, id } => match kind.as_str() {
-            "contact" | "spacejoin" | "groupjoin" | "groupcreate" | "setting" => json!(format!("{kind}:{id}")),
+            "contact" | "spacejoin" | "groupjoin" | "groupcreate" | "calinvite" | "setting" => json!(format!("{kind}:{id}")),
             _ => return Err(CoreError::Format(format!("family: no subject kind `{kind}`"))),
         },
         FamilyQuery::Tier { local, server } => {

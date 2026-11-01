@@ -148,6 +148,7 @@
  * only bound there is.
  */
 
+import { heldCalendarInvite } from "@/app/lib/calendar-guardian-hold";
 import { loadIdentity, getVerwalter, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { isChildAccount } from "@/app/lib/child-lock";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
@@ -522,6 +523,19 @@ export function relayObjectGone(payload: Record<string, unknown>): boolean {
     // Its object (the wish) is gone BY DESIGN, so the object cannot end it;
     // it ends with the guardian devices' receipts like a report.
     case "group_create_withdrawn":
+      return false;
+    // 4175: The appointment invitation is held BEFORE it is asked about
+    // (`holdCalendarInviteForGuardian` asks nothing it does not hold), so a
+    // missing held invitation is no storage failure: the organizer withdrew
+    // it, its day passed, or the yes already filed it. Either way it asks for
+    // nothing.
+    case "calendar_invite_request": {
+      const eventId = String(payload.event_id ?? "");
+      if (!eventId) return false;
+      return heldCalendarInvite(eventId) === null;
+    }
+    // 4175: like the withdrawn wish above — it ends with the receipts.
+    case "calendar_invite_withdrawn":
       return false;
     // Die übrigen behalten — jede mit ihrem Grund:
     //

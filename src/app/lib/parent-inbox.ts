@@ -52,6 +52,7 @@ import {
   groupJoinDeliveryKey,
   groupCreateDeliveryKey,
   contactDeliveryKey,
+  calendarInviteDeliveryKey,
 } from "@/app/lib/guardian-delivery-outbox";
 import { definePot, registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 
@@ -1282,5 +1283,153 @@ export function dropAnsweredChildRequests(
   sweep(loadPendingChildSpaceJoinRequests(), (r) => spaceJoinDeliveryKey(r.spaceId), saveSpaceJoinInbox);
   sweep(loadPendingChildGroupJoinRequests(), (r) => groupJoinDeliveryKey(r.groupId), saveGroupJoinInbox);
   sweep(loadPendingChildGroupCreateRequests(), (r) => groupCreateDeliveryKey(r.requestId), saveGroupCreateInbox);
+  sweep(loadPendingChildCalendarInviteRequests(), (r) => calendarInviteDeliveryKey(r.eventId), saveCalendarInviteInbox); // 4175
   return weg;
+}
+
+// ── 4175: an appointment invitation for a child under 12 ────────────────────
+//
+// Aras (4175e): „Beim Kinder unter 12 soll die Einladung an Elternteil gehen".
+// The invitation waits on the child device (`calendar-guardian-hold.ts`); what
+// travels is what the guardian decides about: the appointment, who invites,
+// from which group. His yes is signed over the digest the child computed and
+// comes back through the delivery queue; a no stays here — the child keeps
+// nothing shown, and the inviter learns nothing (P9).
+
+const CALENDAR_INVITE_INBOX_KEY = localKey("aregoland_parent_calendar_invite_inbox", {
+  travels: "sender",
+  how: "Das Kind-Gerät schickt die Termin-Einladung an jedes Verwalter-Gerät.",
+});
+
+const MAX_TITLE_LEN = 120;
+const MAX_ADDRESS_LEN = 120;
+
+export interface PendingChildCalendarInviteRequest {
+  id: string;
+  childId: string;
+  eventId: string;
+  title: string;
+  date: string;
+  startTime?: string;
+  duration?: string;
+  customDurationMinutes?: number;
+  endDate?: string;
+  address?: string;
+  inviterId: string;
+  inviterName: ShareableName;
+  /** The child's one group the inviter is in, when it knows it (Q517). */
+  groupName?: string;
+  /** What the yes is signed over (`calendarInviteDigest`, computed on the child). */
+  inviteDigest: string;
+  requestedAt: number;
+  /** 0.1.88: answered here — the yes waits in the delivery queue. */
+  answeredAt?: number;
+}
+
+export function loadPendingChildCalendarInviteRequests(): PendingChildCalendarInviteRequest[] {
+  return readLocalList<PendingChildCalendarInviteRequest>(CALENDAR_INVITE_INBOX_KEY)
+    .filter((r) => !!r && typeof r.childId === "string" && typeof r.eventId === "string");
+}
+
+function saveCalendarInviteInbox(list: PendingChildCalendarInviteRequest[]): void {
+  writeLocal(CALENDAR_INVITE_INBOX_KEY, JSON.stringify(list));
+  window.dispatchEvent(new CustomEvent("aregoland-parent-calendar-invite-inbox-updated"));
+}
+
+const optText = (v: unknown, max: number): string | undefined =>
+  typeof v === "string" && v ? v.slice(0, max) : undefined;
+
+/**
+ * Files the request of one child about one appointment. A request about the
+ * same version that was answered stays answered (a repeated frame); a changed
+ * version is a new question and replaces the old card.
+ */
+export function addPendingChildCalendarInviteRequest(childId: string, msg: Record<string, unknown>): PendingChildCalendarInviteRequest | null {
+  const eventId = cap(msg.event_id, MAX_ID_LEN);
+  const inviterId = cap(msg.inviter_id, MAX_ID_LEN);
+  const inviteDigest = typeof msg.invite_digest === "string" && /^[0-9a-f]{64}$/.test(msg.invite_digest) ? msg.invite_digest : "";
+  const date = typeof msg.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(msg.date) ? msg.date : "";
+  if (!childId || !eventId || !inviterId || !inviteDigest || !date) return null;
+  const list = loadPendingChildCalendarInviteRequests();
+  const same = list.find((r) => r.childId === childId && r.eventId === eventId);
+  if (same && same.inviteDigest === inviteDigest) return same;
+  const minutes = Number(msg.custom_duration_minutes);
+  const entry: PendingChildCalendarInviteRequest = {
+    id: `calreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+    childId,
+    eventId,
+    title: cap(msg.title, MAX_TITLE_LEN),
+    date,
+    ...(optText(msg.start_time, 5) ? { startTime: optText(msg.start_time, 5) } : {}),
+    ...(optText(msg.duration, 16) ? { duration: optText(msg.duration, 16) } : {}),
+    ...(Number.isFinite(minutes) && minutes > 0 ? { customDurationMinutes: Math.min(minutes, 60 * 24 * 31) } : {}),
+    ...(optText(msg.end_date, 10) ? { endDate: optText(msg.end_date, 10) } : {}),
+    ...(optText(msg.address, MAX_ADDRESS_LEN) ? { address: optText(msg.address, MAX_ADDRESS_LEN) } : {}),
+    inviterId,
+    inviterName: wireName(cap(msg.inviter_name, MAX_NAME_LEN)),
+    ...(optText(msg.group_name, MAX_GROUP_NAME_LEN) ? { groupName: optText(msg.group_name, MAX_GROUP_NAME_LEN) } : {}),
+    inviteDigest,
+    requestedAt: Date.now(),
+  };
+  const rest = list.filter((r) => !(r.childId === childId && r.eventId === eventId));
+  rest.push(entry);
+  saveCalendarInviteInbox(capInbox(rest));
+  return entry;
+}
+
+export function markPendingChildCalendarInviteRequestAnswered(id: string, now: number = Date.now()): void {
+  const list = loadPendingChildCalendarInviteRequests();
+  if (!list.some((r) => r.id === id && !r.answeredAt)) return;
+  saveCalendarInviteInbox(list.map((r) => (r.id === id ? { ...r, answeredAt: now } : r)));
+}
+
+export function removePendingChildCalendarInviteRequest(id: string): void {
+  saveCalendarInviteInbox(loadPendingChildCalendarInviteRequests().filter((r) => r.id !== id));
+}
+
+/** The organizer withdrew it (`calendar_invite_withdrawn`): the card goes, answered or not. */
+export function withdrawPendingChildCalendarInviteRequest(childId: string, eventId: string): void {
+  const list = loadPendingChildCalendarInviteRequests();
+  const rest = list.filter((r) => !(r.childId === childId && r.eventId === eventId));
+  if (rest.length !== list.length) saveCalendarInviteInbox(rest);
+}
+
+/**
+ * 4175 — Bridge (child side): asks the guardians about one held invitation.
+ * Waits locally until it can go out (Weg B, 812h), like the group invitation.
+ * The place and then the title give way when the envelope is too small — the
+ * day, the time and who invites never do.
+ */
+export function requestCalendarInviteApproval(inv: {
+  eventId: string; title: string; date: string; startTime?: string; duration?: string;
+  customDurationMinutes?: number; endDate?: string; address?: string;
+  organizerDeviceId: string; organizerName: ShareableName; groupName?: string; digest: string;
+}): boolean {
+  const build = (title: string, address: string | undefined) => ({
+    t: "calendar_invite_request",
+    event_id: cap(inv.eventId, MAX_ID_LEN),
+    title,
+    date: inv.date,
+    ...(inv.startTime ? { start_time: cap(inv.startTime, 5) } : {}),
+    ...(inv.duration ? { duration: cap(inv.duration, 16) } : {}),
+    ...(inv.customDurationMinutes ? { custom_duration_minutes: inv.customDurationMinutes } : {}),
+    ...(inv.endDate ? { end_date: cap(inv.endDate, 10) } : {}),
+    ...(address ? { address } : {}),
+    inviter_id: cap(inv.organizerDeviceId, MAX_ID_LEN),
+    inviter_name: cap(inv.organizerName, MAX_NAME_LEN),
+    ...(inv.groupName ? { group_name: cap(inv.groupName, MAX_GROUP_NAME_LEN) } : {}),
+    invite_digest: inv.digest,
+  });
+  const title = cap(inv.title, MAX_TITLE_LEN);
+  const address = inv.address ? cap(inv.address, MAX_ADDRESS_LEN) : undefined;
+  for (const payload of [build(title, address), build(title, undefined), build(cap(title, 40), undefined)]) {
+    if (guardianRelayPayloadFits(payload)) return sendGuardianRelay(payload) === "stored";
+  }
+  return false;
+}
+
+/** 4175 — Bridge (child side): the organizer withdrew a held invitation; the guardian's card goes. */
+export function sendCalendarInviteWithdrawal(eventId: string): boolean {
+  const sent = sendGuardianRelay({ t: "calendar_invite_withdrawn", event_id: cap(eventId, MAX_ID_LEN) });
+  return sent === "stored" || sent === "shelved";
 }

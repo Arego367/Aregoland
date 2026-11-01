@@ -174,6 +174,8 @@ pub fn relay_key(payload: &Jv) -> String {
         "child_cloud_service_added" => with("provider"),
         "group_join_request" => with("group_id"),
         "group_create_request" | "group_create_withdrawn" => with("request_id"),
+        // 4175: one appointment invitation for a child under 12 = one entry, and its withdrawal.
+        "calendar_invite_request" | "calendar_invite_withdrawn" => with("event_id"),
         _ => t,
     }
 }

@@ -48,6 +48,7 @@ import {
   contactApprovalSignedData,
   spaceJoinApprovalSignedData,
   groupJoinApprovalSignedData,
+  calendarInviteApprovalSignedData,
   groupCreateApprovalSignedData,
   guardianSettingSignedData,
   guardianSettingFskField,
@@ -465,6 +466,9 @@ function deliverySignedData(childId: string, msg: Record<string, unknown>): stri
   }
   if (type === "child_group_create_approved") {
     return groupCreateApprovalSignedData(childId, str("request_id"), str("content_digest"), str("timestamp"));
+  }
+  if (type === "child_calendar_invite_approved") {
+    return calendarInviteApprovalSignedData(childId, str("event_id"), str("invite_digest"), str("timestamp"));
   }
   if (type === "child_group_join_approved") {
     return groupJoinApprovalSignedData(childId, str("group_id"), str("roster_digest"), str("timestamp"));
@@ -1037,6 +1041,10 @@ export function spaceJoinDeliveryKey(spaceId: string): string {
 /** 1730: key of the guardian's yes to a group invitation — one per group. */
 export function groupJoinDeliveryKey(groupId: string): string {
   return `groupjoin:${groupId}`;
+}
+/** 4175: key of the guardian's yes to an appointment invitation for a child under 12 — one per appointment. */
+export function calendarInviteDeliveryKey(eventId: string): string {
+  return `calinvite:${eventId}`;
 }
 /** 1730o: key of the guardian's yes to a group the child wants to create — one per wish. */
 export function groupCreateDeliveryKey(requestId: string): string {

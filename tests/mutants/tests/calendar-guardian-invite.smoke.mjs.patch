@@ -1,0 +1,5 @@
+--- a/src/app/hooks/use-child-actions.ts
++++ b/src/app/hooks/use-child-actions.ts
+@@ -2307,1 +2307,1 @@
+-    if (held && held.digest !== inviteDigest) {
++    if (false && held && held.digest !== inviteDigest) { /* mutant 4175i: a yes over another version files it */
