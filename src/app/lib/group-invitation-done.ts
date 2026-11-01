@@ -42,7 +42,8 @@
  * as `group-move-refused.ts`).
  */
 
-import { localKey, readLocal, readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
 
 /**
  * Fired when a held invitation comes, goes or changes — the Kreis listens and
@@ -67,11 +68,14 @@ const DONE_KEY = localKey("aregoland_group_invitations_done", {
   why: "Was DIESES Gerät mit einer gehaltenen Einladung versucht hat und woraus keine Gruppe wurde — die Einladung kam nur an dieses Gerät, der Versuch lief nur hier.",
 });
 
+// 4012a: die Liste läuft im Kern (`core/src/cards/house/invitations.rs`,
+// Start-Modul) — gelesen wie `readLocal` liest; hier bleibt das Ereignis.
+void DONE_KEY;
+
+type Told = { ret: boolean; changed: boolean };
+
 export function loadDoneGroupInvitations(): DoneGroupInvitation[] {
-  if (!readLocal(DONE_KEY)) return [];
-  return readLocalList<DoneGroupInvitation>(DONE_KEY)
-    .filter((d) => !!d && typeof d.groupId === "string" && !!d.groupId)
-    .map((d) => ({ groupId: d.groupId, at: typeof d.at === "number" && Number.isFinite(d.at) ? d.at : 0 }));
+  return houseRoles<DoneGroupInvitation[]>("loadDoneGroupInvitations", {});
 }
 
 /**
@@ -79,11 +83,9 @@ export function loadDoneGroupInvitations(): DoneGroupInvitation[] {
  * that knows an invitation was tried. `false` = not stored.
  */
 export function noteDoneGroupInvitation(groupId: string): boolean {
-  const list = loadDoneGroupInvitations();
-  if (list.some((d) => d.groupId === groupId)) return true;
-  if (!writeLocalList(DONE_KEY, [...list, { groupId, at: Date.now() }])) return false;
-  announce();
-  return true;
+  const told = houseRolesAct<Told>("noteDoneGroupInvitation", { groupId: houseText(groupId) });
+  if (told.changed) announce();
+  return told.ret;
 }
 
 /**
@@ -92,17 +94,13 @@ export function noteDoneGroupInvitation(groupId: string): boolean {
  * nothing is lying here.
  */
 export function clearDoneGroupInvitation(groupId: string): void {
-  if (!groupId || !readLocal(DONE_KEY)) return;
-  clearDoneGroupInvitationsWhere((id) => id === groupId);
+  if (houseRolesAct<boolean>("clearDoneGroupInvitation", { groupId: houseText(groupId) })) announce();
 }
 
 /** Every row whose group `isOver` says is over — for the group store's one write. */
 export function clearDoneGroupInvitationsWhere(isOver: (groupId: string) => boolean): void {
-  if (!readLocal(DONE_KEY)) return;
-  const list = loadDoneGroupInvitations();
-  const rest = list.filter((d) => !isOver(d.groupId));
-  if (rest.length === list.length) return;
-  if (writeLocalList(DONE_KEY, rest)) announce();
+  // Welche Gruppe vorbei ist, fragt der Kern je Zeile hier nach.
+  if (houseRolesAct<boolean>("clearDoneGroupInvitationsWhere", {}, { isOver: (id: string) => !!isOver(id) })) announce();
 }
 
 /**
@@ -112,11 +110,7 @@ export function clearDoneGroupInvitationsWhere(isOver: (groupId: string) => bool
  * not take it, and then the row stays standing and the screen says so.
  */
 export function dismissDoneGroupInvitation(groupId: string): boolean {
-  if (!groupId) return false;
-  const list = loadDoneGroupInvitations();
-  const rest = list.filter((d) => d.groupId !== groupId);
-  if (rest.length === list.length) return true;
-  if (!writeLocalList(DONE_KEY, rest)) return false;
-  announce();
-  return true;
+  const told = houseRolesAct<Told>("dismissDoneGroupInvitation", { groupId: houseText(groupId) });
+  if (told.changed) announce();
+  return told.ret;
 }

@@ -1,0 +1,10 @@
+--- a/src/app/lib/group-invite-status.ts
++++ b/src/app/lib/group-invite-status.ts
+@@ -110,6 +110,6 @@
+ export function groupInviteStatus(groupId: string): GroupInviteStatus | null {
+   // Die Outbox fragt der Kern nur, wenn das Ergebnis jeden versorgt sah.
+   return houseRoles<GroupInviteStatus | null>("groupInviteStatus", { groupId: houseText(groupId) }, {
+-    pending: (id: string) => pendingGroupEventState(id, "group_announce"),
++    pending: (id: string) => (void id, "none"), // mutant 4012a: the outbox is never read
+   });
+ }

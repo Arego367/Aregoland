@@ -53,7 +53,8 @@
  */
 
 import { pendingGroupEventState } from "@/app/lib/group-event-pending";
-import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
 
 export type GroupInviteStatus = "arrived" | "on-the-way" | "stopped" | "lost";
 
@@ -67,20 +68,13 @@ const RESULT_KEY = localKey("aregoland_group_invite_result", {
  *  „zugestellt" macht, ohne dass hier irgendwer etwas schreibt. */
 export const GROUP_INVITE_STATUS_EVENT = "aregoland-group-invite-status-changed";
 
-interface InviteResult {
-  /** Jedes Mitglied versorgt — zugestellt ODER verlässlich vorgemerkt (`groupFanoutServed`). */
-  supplied: boolean;
-  /** Wann der Versuch lief (ms). */
-  at: number;
-}
+// 4012a: der Topf `{supplied, at}` je Gruppe läuft im Kern
+// (`core/src/cards/house/invitations.rs`, Start-Modul) — gelesen wie
+// `readLocal` liest; hier bleiben das Ereignis und die Frage an die Outbox.
+void RESULT_KEY;
 
-function loadResults(): Record<string, InviteResult> {
-  try {
-    const raw = JSON.parse(readLocal(RESULT_KEY) ?? "{}");
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, InviteResult>) : {};
-  } catch {
-    return {};
-  }
+function announce(): void {
+  try { window.dispatchEvent(new CustomEvent(GROUP_INVITE_STATUS_EVENT)); } catch { /* SSR / no DOM */ }
 }
 
 /**
@@ -93,20 +87,12 @@ function loadResults(): Record<string, InviteResult> {
  * der Mensch über `StorageFailureNotice` (`storage-watch-keys.ts`).
  */
 export function noteGroupInviteResult(groupId: string, supplied: boolean): void {
-  if (!groupId) return;
-  const results = loadResults();
-  results[groupId] = { supplied, at: Date.now() };
-  writeLocal(RESULT_KEY, JSON.stringify(results));
-  try { window.dispatchEvent(new CustomEvent(GROUP_INVITE_STATUS_EVENT)); } catch { /* SSR / no DOM */ }
+  if (houseRolesAct<boolean>("noteGroupInviteResult", { groupId: houseText(groupId), supplied: houseText(supplied) })) announce();
 }
 
 /** Die Gruppe ist weg (verlassen, aufgelöst) — ihr Ergebnis geht mit (**R6**). */
 export function dropGroupInviteResult(groupId: string): void {
-  const results = loadResults();
-  if (!(groupId in results)) return;
-  delete results[groupId];
-  writeLocal(RESULT_KEY, JSON.stringify(results));
-  try { window.dispatchEvent(new CustomEvent(GROUP_INVITE_STATUS_EVENT)); } catch { /* SSR / no DOM */ }
+  if (houseRolesAct<boolean>("dropGroupInviteResult", { groupId: houseText(groupId) })) announce();
 }
 
 /**
@@ -122,12 +108,8 @@ export function dropGroupInviteResult(groupId: string): void {
  * späterer, geglückter Versuch überschreibt das Ergebnis.
  */
 export function groupInviteStatus(groupId: string): GroupInviteStatus | null {
-  const noted = loadResults()[groupId];
-  if (!noted) return null;
-  if (!noted.supplied) return "lost";
-  switch (pendingGroupEventState(groupId, "group_announce")) {
-    case "stopped": return "stopped";
-    case "trying": return "on-the-way";
-    default: return "arrived";
-  }
+  // Die Outbox fragt der Kern nur, wenn das Ergebnis jeden versorgt sah.
+  return houseRoles<GroupInviteStatus | null>("groupInviteStatus", { groupId: houseText(groupId) }, {
+    pending: (id: string) => pendingGroupEventState(id, "group_announce"),
+  });
 }

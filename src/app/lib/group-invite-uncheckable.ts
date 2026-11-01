@@ -38,7 +38,8 @@
  * auseinander —, und das gilt für beide.
  */
 
-import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
 
 /** Obergrenze, siehe oben: der zweite Riegel, nicht der erste. */
 export const MAX_UNCHECKABLE = 20;
@@ -55,6 +56,10 @@ const KEY = localKey("aregoland_group_invites_uncheckable", {
   why: "Eine Einladung, die DIESES Gerät nicht prüfen konnte — sie kam nur hier an, und die Uhr, an der es lag, ist die dieses Geräts.",
 });
 
+// 4012a: die Liste läuft im Kern (`core/src/cards/house/invitations.rs`,
+// Start-Modul) — gelesen wie `readLocal` liest; hier bleibt das Ereignis.
+void KEY;
+
 /** Fällt, wenn sich die Liste ändert. Der Kreis hört darauf. */
 export const UNCHECKABLE_INVITES_EVENT = "aregoland-uncheckable-invites-changed";
 
@@ -63,11 +68,7 @@ function announce(): void {
 }
 
 export function loadUncheckableInvitations(): UncheckableInvitation[] {
-  return readLocalList<unknown>(KEY)
-    .map((e) => (e && typeof e === "object" && typeof (e as UncheckableInvitation).senderDeviceId === "string"
-      ? { senderDeviceId: (e as UncheckableInvitation).senderDeviceId, at: Number((e as UncheckableInvitation).at) || 0 }
-      : null))
-    .filter((e): e is UncheckableInvitation => !!e && !!e.senderDeviceId);
+  return houseRoles<UncheckableInvitation[]>("loadUncheckableInvitations", {});
 }
 
 /**
@@ -79,15 +80,8 @@ export function loadUncheckableInvitations(): UncheckableInvitation[] {
  * und der Aufrufer behauptet nichts anderes (**P16**).
  */
 export function noteUncheckableInvitation(senderDeviceId: string, now = Date.now()): boolean {
-  if (!senderDeviceId) return false;
-  const rest = loadUncheckableInvitations().filter((e) => e.senderDeviceId !== senderDeviceId);
-  rest.push({ senderDeviceId, at: now });
-  // Am Deckel geht der ÄLTESTE, nicht der neueste: die frischeste Auskunft ist
-  // die, die noch jemand gebrauchen kann.
-  const liste = rest.length > MAX_UNCHECKABLE
-    ? [...rest].sort((a, b) => a.at - b.at).slice(rest.length - MAX_UNCHECKABLE)
-    : rest;
-  if (!writeLocalList(KEY, liste)) return false;
+  // Am Deckel geht der ÄLTESTE, nicht der neueste — das entscheidet der Kern.
+  if (!houseRolesAct<boolean>("noteUncheckableInvitation", { senderDeviceId: houseText(senderDeviceId), now: houseText(now) })) return false;
   announce();
   return true;
 }
@@ -101,10 +95,7 @@ export function noteUncheckableInvitation(senderDeviceId: string, now = Date.now
  * unverändert da und der Aufrufer sagt es.
  */
 export function dropUncheckableInvitation(senderDeviceId: string): boolean {
-  const liste = loadUncheckableInvitations();
-  const rest = liste.filter((e) => e.senderDeviceId !== senderDeviceId);
-  if (rest.length === liste.length) return true;
-  if (!writeLocalList(KEY, rest)) return false;
-  announce();
-  return true;
+  const told = houseRolesAct<{ ret: boolean; changed: boolean }>("dropUncheckableInvitation", { senderDeviceId: houseText(senderDeviceId) });
+  if (told.changed) announce();
+  return told.ret;
 }
