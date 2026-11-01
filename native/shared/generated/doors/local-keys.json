@@ -1799,6 +1799,22 @@
       "declaredIn": "src/app/lib/family-round.ts"
     },
     {
+      "name": "aregoland_folder_sync",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/nest/folder-sync.ts"
+    },
+    {
+      "name": "aregoland_folder_sync_state.",
+      "family": true,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/nest/folder-sync.ts"
+    },
+    {
       "name": "aregoland_food_offers",
       "family": false,
       "reach": {
