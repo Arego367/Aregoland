@@ -463,11 +463,11 @@ function ZeitenKarte({ head, rows, onChange }: {
                             key={d}
                             type="button"
                             aria-pressed={an}
-                            aria-label={tagName(t, d)}
                             onClick={() => zeile(r.id, { splitDays: an ? [...getrennt, d].sort() : getrennt.filter((x) => x !== d) })}
                             className={`flex-1 min-h-[44px] rounded-lg border text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${an ? "bg-accent-soft text-accent border-accent" : "bg-surface-2 text-fg-muted border-line-strong"}`}
                           >
-                            {tagKurz(t, d)}
+                            <span aria-hidden="true">{tagKurz(t, d)}</span>
+                            <span className="sr-only">{tagName(t, d)}</span>
                           </button>
                         );
                       })}
