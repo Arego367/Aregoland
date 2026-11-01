@@ -49,12 +49,12 @@
  */
 
 import { relayToInbox } from "@/app/lib/inbox-relay";
-import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 import { revokeUnusedGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { getVerwalter } from "@/app/auth/identity";
-import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
-const KEY = localKey("aregoland_child_link_pending", {
+export const CHILD_LINK_PENDING_KEY = localKey("aregoland_child_link_pending", {
   stays: "transport",
   why: "Unterschriebene, noch unbestätigte Verwalter-Bitte, die dieses Kind-Gerät bis zur Antwort wiederholt.",
 });
@@ -157,7 +157,7 @@ export function childLinkConsentSignedData(
   childTimestamp: string,
   consentTimestamp: string,
 ): string {
-  return guardianId + "child_link_consent" + childId + newParentId + childTimestamp + consentTimestamp;
+  return queryCard<string>(CoreCard.Account, { childConsent: { q: "consentData", guardian: String(guardianId), child: String(childId), newParent: String(newParentId), childTs: String(childTimestamp), ts: String(consentTimestamp) } });
 }
 
 /**
@@ -180,7 +180,7 @@ export function childLinkConsentRequestSignedData(
   newParentId: string,
   childTimestamp: string,
 ): string {
-  return childId + "child_link_consent_request" + guardianId + newParentId + childTimestamp;
+  return queryCard<string>(CoreCard.Account, { childConsent: { q: "requestData", child: String(childId), guardian: String(guardianId), newParent: String(newParentId), childTs: String(childTimestamp) } });
 }
 
 /**
@@ -213,25 +213,33 @@ function emitChanged(): void {
   window.dispatchEvent(new CustomEvent("aregoland-child-link-pending-changed"));
 }
 
-function readAll(): PendingChildLink[] {
-  return readLocalList<PendingChildLink>(KEY);
+// 3900ae: the store, its expiry, the frames to resend, the anchors due, a
+// consent or a decline attached are the core's (card 2, part `childLinkPending`).
+// The relay, revoking an anchor and the guardians list stay here.
+type SaveAnswer = { saved?: boolean; stored?: boolean; text?: string | null } | null;
+function pendingAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { childLinkPending: question });
 }
+function pendingAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { childLinkPending: action });
+}
+/** After a write: the event, and whether it landed in the store (`writeLocalList`). */
+function written(r: SaveAnswer): boolean {
+  if (!r?.saved) return true;
+  emitChanged();
+  return r.stored === true;
+}
+
 
 /**
  * 1445: `false` = die Bitte liegt nicht dauerhaft da. Sie bleibt trotzdem
  * sichtbar und wird weiter zugestellt — das Nachhol-Brett (`local-store.ts`)
  * hält den abgelehnten Stand diese Sitzung über, `readAll` liest ihn.
  */
-function writeAll(items: PendingChildLink[]): boolean {
-  const ok = writeLocalList(KEY, items);
-  emitChanged();
-  return ok;
-}
 
 /** Ist die Unterschrift zu alt, um sie noch einzureichen? */
 export function isChildLinkExpired(entry: PendingChildLink): boolean {
-  const age = Date.now() - new Date(entry.timestamp).getTime();
-  return !Number.isFinite(age) || age > CHILD_LINK_REQUEST_TTL_MS;
+  return pendingAsk<boolean>({ q: "expired", entry: JSON.stringify(entry ?? null), ttl: CHILD_LINK_REQUEST_TTL_MS });
 }
 
 /**
@@ -240,7 +248,7 @@ export function isChildLinkExpired(entry: PendingChildLink): boolean {
  * sehen (**P14**). Weg ist sie erst, wenn er sie abbricht oder neu unterschreibt.
  */
 export function loadPendingChildLinks(): PendingChildLink[] {
-  return readAll();
+  return JSON.parse(pendingAsk<string>({ q: "pending" })) as PendingChildLink[];
 }
 
 /**
@@ -248,7 +256,7 @@ export function loadPendingChildLinks(): PendingChildLink[] {
  * Verwalter). `false` = nicht dauerhaft abgelegt (1445).
  */
 export function savePendingChildLink(entry: PendingChildLink): boolean {
-  return writeAll([...readAll().filter((e) => e.parentId !== entry.parentId), entry]);
+  return written(pendingAct<SaveAnswer>({ op: "save", entry: JSON.stringify(entry) }));
 }
 
 /**
@@ -259,22 +267,16 @@ export function savePendingChildLink(entry: PendingChildLink): boolean {
  * kommen kann (**P14**). Wer es noch will, scannt neu.
  */
 export function clearAllPendingChildLinks(): void {
-  if (readAll().length) writeAll([]);
+  written(pendingAct<SaveAnswer>({ op: "clearAll" }));
 }
 
 export function clearPendingChildLink(parentId: string): void {
-  const before = readAll();
-  const after = before.filter((e) => e.parentId !== parentId);
-  if (after.length !== before.length) writeAll(after);
+  written(pendingAct<SaveAnswer>({ op: "clear", parent: String(parentId) }));
 }
 
 /** Der Verwalter hat abgelehnt — Eintrag stehen lassen, aber sichtbar markieren. */
 export function markPendingChildLinkDeclined(parentId: string): void {
-  const items = readAll();
-  const hit = items.find((e) => e.parentId === parentId);
-  if (!hit || hit.declinedAt) return;
-  hit.declinedAt = Date.now();
-  writeAll(items);
+  written(pendingAct<SaveAnswer>({ op: "markDeclined", parent: String(parentId) }));
 }
 
 /**
@@ -286,7 +288,14 @@ export function markPendingChildLinkDeclined(parentId: string): void {
  * versucht es erneut.
  */
 export function flushChildLinkRequests(): void {
-  for (const entry of openEntries()) sendOne(entry);
+  sendFrames();
+}
+
+/** TS `sendOne` over every open entry: the frames the core names, in order. */
+function sendFrames(): number {
+  const frames = JSON.parse(pendingAsk<string>({ q: "frames", ttl: CHILD_LINK_REQUEST_TTL_MS })) as { target: string; message: Record<string, unknown> }[];
+  for (const f of frames) relayToInbox(f.target, f.message);
+  return frames.length;
 }
 
 /**
@@ -299,61 +308,18 @@ export function flushChildLinkRequests(): void {
  * runs once. Returns how many anchors were released.
  */
 export function releaseExpiredChildLinkAnchors(): number {
-  const items = readAll();
-  const due = items.filter((e) => !e.anchorReleasedAt && isChildLinkExpired(e));
+  const due = pendingAsk<string[]>({ q: "dueAnchors", ttl: CHILD_LINK_REQUEST_TTL_MS });
   if (!due.length) return 0;
   const guardians = getVerwalter();
   let released = 0;
-  for (const e of due) {
-    if (revokeUnusedGuardianAnchor(e.parentId, guardians.includes(e.parentId))) released++;
-    e.anchorReleasedAt = Date.now();
+  for (const parentId of due) {
+    if (revokeUnusedGuardianAnchor(parentId, guardians.includes(parentId))) released++;
   }
-  writeAll(items);
+  written(pendingAct<SaveAnswer>({ op: "anchorsReleased", ttl: CHILD_LINK_REQUEST_TTL_MS }));
   return released;
 }
 
-function openEntries(): PendingChildLink[] {
-  return readAll().filter((e) => !e.declinedAt && !isChildLinkExpired(e));
-}
 
-function sendOne(entry: PendingChildLink): void {
-  relayToInbox(entry.parentId, {
-    type: "child_link_request",
-    parent_id: entry.parentId,
-    child_id: entry.childId,
-    child_public_key_jwk: entry.publicKeyJwk,
-    signature: entry.signature,
-    timestamp: entry.timestamp,
-    link_ticket: entry.ticket,
-    // 1586: Liegt die Zustimmung des vorhandenen Verwalters schon vor, reist sie
-    // mit — der neue Verwalter reicht sie unverändert an `/child-link` weiter.
-    // Fehlt sie, geht die Bitte trotzdem raus: der Server sagt dann, was fehlt,
-    // und dieselbe Bitte trägt, sobald die Zustimmung nachkommt.
-    ...(entry.consent ? {
-      existing_guardian_id: entry.consent.guardianId,
-      existing_guardian_public_key_jwk: entry.consent.publicKeyJwk,
-      existing_guardian_signature: entry.consent.signature,
-      existing_guardian_timestamp: entry.consent.timestamp,
-    } : {}),
-  });
-  // 1586: Solange die Zustimmung fehlt, fragen wir sie bei JEDEM Anlauf erneut an.
-  // Der Weg ist derselbe blinde Relay wie oben (**S2**), also kann eine einzelne
-  // Zustellung verlorengehen; die Wiederholung ist der ganze Schutz dagegen. Der
-  // gefragte Verwalter antwortet auf eine schon beantwortete Frage aus seinem
-  // Gedächtnis (`child-link-consent.ts`), zeigt sie also nicht zweimal an.
-  if (entry.consent || entry.consentDeclinedBy) return;
-  for (const ask of entry.consentRequests ?? []) {
-    relayToInbox(ask.guardianId, {
-      type: "child_link_consent_request",
-      guardian_id: ask.guardianId,
-      child_id: entry.childId,
-      parent_id: entry.parentId,
-      child_timestamp: entry.timestamp,
-      child_public_key_jwk: entry.publicKeyJwk,
-      signature: ask.signature,
-    });
-  }
-}
 
 /**
  * 2943 D7: Is this answer about THIS waiting request? Only a guardian this
@@ -362,11 +328,6 @@ function sendOne(entry: PendingChildLink): void {
  * signature from anybody else — anyone can sign for his own id — kills nothing.
  * `childTimestamp` undefined = caller has no timestamp; then only membership.
  */
-function isAnswerForThisRequest(entry: PendingChildLink, guardianId: string, childTimestamp?: string): boolean {
-  if (!(entry.consentRequests ?? []).some((r) => r.guardianId === guardianId)) return false;
-  if (childTimestamp !== undefined && childTimestamp !== entry.timestamp) return false;
-  return true;
-}
 
 /**
  * 1586: Die geprüfte Zustimmung an der wartenden Bitte ablegen. Beim nächsten
@@ -374,13 +335,11 @@ function isAnswerForThisRequest(entry: PendingChildLink, guardianId: string, chi
  * ohnehin an. Liefert `false`, wenn keine passende Bitte (mehr) da ist.
  */
 export function attachChildLinkConsent(parentId: string, consent: ChildLinkConsent, childTimestamp?: string): boolean {
-  const items = readAll();
-  const hit = items.find((e) => e.parentId === parentId);
-  if (!hit || hit.consent) return false;
-  if (!isAnswerForThisRequest(hit, consent.guardianId, childTimestamp)) return false;
-  hit.consent = consent;
-  hit.consentDeclinedBy = undefined;
-  writeAll(items);
+  const out = pendingAct<{ attached: boolean } & NonNullable<SaveAnswer>>({
+    op: "attach", parent: String(parentId), consent: JSON.stringify(consent), ...(childTimestamp === undefined ? {} : { childTs: String(childTimestamp) }),
+  });
+  if (!out.attached) return false;
+  written(out);
   return true;
 }
 
@@ -390,12 +349,9 @@ export function attachChildLinkConsent(parentId: string, consent: ChildLinkConse
  * raten, warum nichts passiert (**P14**).
  */
 export function markChildLinkConsentDeclined(parentId: string, guardianId: string, childTimestamp?: string): void {
-  const items = readAll();
-  const hit = items.find((e) => e.parentId === parentId);
-  if (!hit || hit.consent || hit.consentDeclinedBy) return;
-  if (!isAnswerForThisRequest(hit, guardianId, childTimestamp)) return;
-  hit.consentDeclinedBy = guardianId;
-  writeAll(items);
+  written(pendingAct<SaveAnswer>({
+    op: "consentDeclined", parent: String(parentId), guardian: String(guardianId), ...(childTimestamp === undefined ? {} : { childTs: String(childTimestamp) }),
+  }));
 }
 
 let flusherStarted = false;
@@ -412,13 +368,13 @@ export function startChildLinkRequestFlusher(): void {
   flusherStarted = true;
   const tick = () => {
     releaseExpiredChildLinkAnchors();
-    const open = openEntries();
-    if (!open.length) {
+    const open = pendingAsk<string>({ q: "frames", ttl: CHILD_LINK_REQUEST_TTL_MS }) !== "[]";
+    if (!open) {
       if (flushTimer) { clearInterval(flushTimer); flushTimer = null; }
       return;
     }
     if (!flushTimer) flushTimer = setInterval(tick, 60_000);
-    for (const entry of open) sendOne(entry);
+    sendFrames();
   };
   tick();
   window.addEventListener("online", tick);

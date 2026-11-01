@@ -152,9 +152,20 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
         // (fixed length, ends with `Z`) — the three front fields stay where
         // they always stood. The server builds the same string (server.js).
         Query::Signed { child_id, parent_id, timestamp, ticket } => {
-            json!(Jv::Str([child_id, u16s("child_link"), parent_id, timestamp, vec![SEP], ticket].concat()).text())
+            json!(Jv::Str(signed_units(child_id, parent_id, timestamp, ticket)).text())
         }
     })
+}
+
+/// `<childId>child_link<parentId><timestamp>.<ticket>` in UTF-16 units (also asked by
+/// the pending links, `childLinkPending`, 3900ae).
+pub(crate) fn signed_units(child_id: Vec<u16>, parent_id: Vec<u16>, timestamp: Vec<u16>, ticket: Vec<u16>) -> Vec<u16> {
+    [child_id, u16s("child_link"), parent_id, timestamp, vec![SEP], ticket].concat()
+}
+
+/// TS `isChildLinkTicket` (also asked by the pending links, 3900ae).
+pub(crate) fn ticket_shape(s: &str) -> bool {
+    is_ticket(&u16s(s))
 }
 
 #[cfg(test)]

@@ -139,12 +139,12 @@ fn decline_data(guardian: &str, child: &str, new_parent: &str, child_ts: &str, t
 // ── The checks ──────────────────────────────────────────────────────────────
 
 /// `typeof msg[k] === "string" ? msg[k] : ""`.
-fn text(m: &Value, k: &str) -> String {
+pub(crate) fn text(m: &Value, k: &str) -> String {
     m.get(k).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
 /// `new Date(x).getTime()` for what a stored or sent timestamp can be.
-fn date_ms(v: Option<&Jv>) -> f64 {
+pub(crate) fn date_ms(v: Option<&Jv>) -> f64 {
     match v {
         Some(Jv::Str(s)) => parse_iso(&crate::jsv::jv::lossy(s)).unwrap_or(f64::NAN),
         Some(Jv::Num(n)) => *n,
@@ -155,23 +155,23 @@ fn date_ms(v: Option<&Jv>) -> f64 {
 }
 
 /// TS `isExpired`: not readable, or older than the request's lifetime.
-fn expired(cx: &Context, ts: Option<&Jv>, ttl: f64) -> bool {
+pub(crate) fn expired(cx: &Context, ts: Option<&Jv>, ttl: f64) -> bool {
     let age = cx.clock.now() as f64 - date_ms(ts);
     !age.is_finite() || age > ttl
 }
 
-fn expired_text(cx: &Context, ts: &str, ttl: f64) -> bool {
+pub(crate) fn expired_text(cx: &Context, ts: &str, ttl: f64) -> bool {
     expired(cx, Some(&Jv::s(ts)), ttl)
 }
 
 /// `isKeySelfCertifying(id, jwk)` and `verifyAnyIdentitySignature(jwk, sig, data)` together.
-fn certified_and_signed(id: &str, jwk: &Value, signature: &str, data: &str) -> bool {
+pub(crate) fn certified_and_signed(id: &str, jwk: &Value, signature: &str, data: &str) -> bool {
     let Some(key) = jwk.is_object().then(|| public_from_jwk(jwk)).flatten() else { return false };
     !id.is_empty() && key_self_certifies(id, &key) && verify_any_identity_signature(&key, signature, data)
 }
 
 /// TS `verifyChildLinkConsent`.
-fn verify_consent(cx: &Context, child: &str, new_parent: &str, child_ts: &str, consent: &Value, ttl: f64) -> Value {
+pub(crate) fn verify_consent(cx: &Context, child: &str, new_parent: &str, child_ts: &str, consent: &Value, ttl: f64) -> Value {
     if !consent.is_object() {
         return Value::Null;
     }
@@ -191,7 +191,7 @@ fn verify_consent(cx: &Context, child: &str, new_parent: &str, child_ts: &str, c
 
 // ── The requests a guardian device holds ────────────────────────────────────
 
-fn raw_list(cx: &Context, key: &crate::doors::LocalKey) -> Vec<Jv> {
+pub(crate) fn raw_list(cx: &Context, key: &crate::doors::LocalKey) -> Vec<Jv> {
     let raw = cx.store.get(key).ok().flatten().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
     if raw.is_empty() {
         return Vec::new();
@@ -203,12 +203,12 @@ fn raw_list(cx: &Context, key: &crate::doors::LocalKey) -> Vec<Jv> {
 }
 
 /// `e.k` of a stored entry — a `null` entry throws as it did.
-fn member<'a>(e: &'a Jv, k: &str) -> Result<Option<&'a Jv>, CoreError> {
+pub(crate) fn member<'a>(e: &'a Jv, k: &str) -> Result<Option<&'a Jv>, CoreError> {
     e.prop(k)
 }
 
 /// TS `writeAll`: `{saved, stored, text}` — the web sends its event and asks the shelf.
-fn save(cx: &Context, key: &crate::doors::LocalKey, items: &[Jv]) -> Value {
+pub(crate) fn save(cx: &Context, key: &crate::doors::LocalKey, items: &[Jv]) -> Value {
     if items.is_empty() {
         let _ = cx.store.remove(key);
         return json!({ "saved": true, "stored": true, "text": Value::Null });
@@ -364,10 +364,18 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             let from = next.len().saturating_sub(MAX_TICKETS);
             save(cx, tk, &next[from..])
         }
-        Action::Claim { ticket, child, valid, ttl } => {
+        Action::Claim { ticket, child, valid, ttl } => claim(cx, &ticket, &child, valid, ttl)?,
+    };
+    Ok((answer, false))
+}
+
+/// TS `claimChildLinkTicket` (also asked by an incoming link request, `childLinkPending`):
+/// `{claimed}`, and `{write, stored}` when it was written.
+pub(crate) fn claim(cx: &Context, ticket: &str, child: &str, valid: bool, ttl: f64) -> Result<Value, CoreError> {
+    let (ticket, child) = (ticket.to_string(), child.to_string());
             let tk = &keys::AREGOLAND_CHILD_LINK_TICKETS;
             if !valid || child.is_empty() {
-                return Ok((json!({ "claimed": false }), false));
+                return Ok(json!({ "claimed": false }));
             }
             let mut all = raw_list(cx, tk);
             let mut at = None;
@@ -377,12 +385,12 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
                     break;
                 }
             }
-            let Some(n) = at else { return Ok((json!({ "claimed": false }), false)) };
+            let Some(n) = at else { return Ok(json!({ "claimed": false })) };
             if !ticket_live(cx, &all[n], ttl)? {
-                return Ok((json!({ "claimed": false }), false));
+                return Ok(json!({ "claimed": false }));
             }
             let used = all[n].get("usedBy").filter(|u| u.truthy()).cloned();
-            match used {
+            Ok(match used {
                 Some(u) if !u.is_str(&child) => json!({ "claimed": false }),
                 Some(_) => json!({ "claimed": true }),
                 None => {
@@ -400,8 +408,5 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
                     out["write"] = json!(true);
                     out
                 }
-            }
-        }
-    };
-    Ok((answer, false))
+            })
 }

@@ -1,0 +1,462 @@
+//! The child link's pending requests (card 2.5.8; 3642o guardian side part
+//! 3b, 3900ae), moved into the core from `src/app/lib/child-link-pending.ts`
+//! (the child's side: its signed, still unconfirmed request to a guardian
+//! `aregoland_child_link_pending` — one per guardian, cleared, declined, the
+//! anchor set at scan time released once after its 24 hours, the frames it
+//! resends with the questions to the guardians the account already has, a
+//! consent or a decline attached only for exactly this request) and
+//! `src/app/lib/child-link-requests.ts` (the guardian's side: the requests
+//! that reached this device `aregoland_child_link_requests` — checked: for
+//! this device, not from it, fresh, not one confirmed in this run or already
+//! my child, the child's key certifying its id, its signature over the
+//! request with the ticket, the ticket claimed by this child, a consent of
+//! the existing guardian checked —, read with the expired ones written away,
+//! removed; the confirm and decline strings and which server answers drop a
+//! request; a decline arriving at the child checked).
+//!
+//! **Start module** (card 0.134.5), beside the other guardian parts: the
+//! inbox listener and the family screen ask from the start.
+//!
+//! What stays on the web: the relay, the call to `/child-link`, signing,
+//! revoking an unused anchor and the guardians list, „one of my children"
+//! (card 4), the events.
+
+use serde_json::{json, Value};
+
+use super::child_consent::{certified_and_signed, claim, expired, expired_text, member, raw_list, save, text, verify_consent};
+use super::child_link::{signed_units, ticket_shape};
+use crate::doors::keys;
+use crate::jsv::jv::{lossy, u16s, Jv};
+use crate::jsv::wire::Members;
+use crate::viewmodel::{Context, CoreError};
+
+/// The requests confirmed in this run (TS `confirmedThisSession`): `child|timestamp`.
+#[derive(Debug, Default)]
+pub struct Pending {
+    confirmed: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub enum Query {
+    /// TS `loadPendingChildLinks`, as JSON text.
+    Pending,
+    /// TS `isChildLinkExpired` of one entry (JSON text).
+    Expired { entry: String, ttl: f64 },
+    /// TS `openEntries` → `sendOne`: the frames to send, in order (`{target, message}`).
+    Frames { ttl: f64 },
+    /// The entries whose scan anchor is due for release (their guardian ids).
+    DueAnchors { ttl: f64 },
+    /// TS `childLinkSignedData` — the child's request with its ticket.
+    LinkData { child: String, parent: String, timestamp: String, ticket: String },
+    /// The guardian's confirm string (`…child_link_confirm…`).
+    ConfirmData { guardian: String, child: String, timestamp: String, guardian_ts: String },
+    /// The guardian's decline string (`…child_link_declined…`).
+    DeclineData { guardian: String, child: String, timestamp: String },
+    /// Which server answer drops the request at the guardian.
+    DropsRequest { code: String },
+    /// TS `verifyChildLinkDecline`: the guardian's id, or null.
+    VerifyDecline { message: Value, me: String, ttl: f64 },
+}
+
+#[derive(Debug, Clone)]
+pub enum Action {
+    /// TS `savePendingChildLink` (`entry` as JSON text).
+    Save { entry: String },
+    /// TS `clearAllPendingChildLinks`.
+    ClearAll,
+    /// TS `clearPendingChildLink`.
+    Clear { parent: String },
+    /// TS `markPendingChildLinkDeclined`.
+    MarkDeclined { parent: String },
+    /// TS `releaseExpiredChildLinkAnchors`' bookkeeping, after the web revoked them.
+    AnchorsReleased { ttl: f64 },
+    /// TS `attachChildLinkConsent` (`consent` as JSON text).
+    Attach { parent: String, consent: String, child_ts: Option<String> },
+    /// TS `markChildLinkConsentDeclined`.
+    ConsentDeclined { parent: String, guardian: String, child_ts: Option<String> },
+    /// TS `loadIncomingChildLinkRequests`: the live ones, the expired written away.
+    LoadRequests { ttl: f64 },
+    /// TS `removeIncomingChildLinkRequest`.
+    RemoveRequest { child: String },
+    /// TS `acceptIncomingChildLinkRequest` (`message` as JSON text; `my_child` asked by the web).
+    AcceptRequest { message: String, me: String, my_child: bool, ttl: f64 },
+    /// TS `confirmedThisSession.add`.
+    Confirmed { child: String, timestamp: String },
+}
+
+impl Query {
+    pub fn from_value(v: Value) -> Result<Query, String> {
+        let (q, mut m) = Members::tagged(v, "q", "child link pending question")?;
+        let out = match q.as_str() {
+            "pending" => Query::Pending,
+            "expired" => Query::Expired { entry: m.string("entry")?, ttl: m.number("ttl")? },
+            "frames" => Query::Frames { ttl: m.number("ttl")? },
+            "dueAnchors" => Query::DueAnchors { ttl: m.number("ttl")? },
+            "linkData" => Query::LinkData { child: m.string("child")?, parent: m.string("parent")?, timestamp: m.string("timestamp")?, ticket: m.string("ticket")? },
+            "confirmData" => Query::ConfirmData { guardian: m.string("guardian")?, child: m.string("child")?, timestamp: m.string("timestamp")?, guardian_ts: m.string("guardianTs")? },
+            "declineData" => Query::DeclineData { guardian: m.string("guardian")?, child: m.string("child")?, timestamp: m.string("timestamp")? },
+            "dropsRequest" => Query::DropsRequest { code: m.string("code")? },
+            "verifyDecline" => Query::VerifyDecline { message: m.required("message")?, me: m.string("me")?, ttl: m.number("ttl")? },
+            other => return Err(format!("child link pending question: unknown variant `{other}`")),
+        };
+        m.done()?;
+        Ok(out)
+    }
+}
+
+impl Action {
+    pub fn from_value(v: Value) -> Result<Action, String> {
+        let (op, mut m) = Members::tagged(v, "op", "child link pending action")?;
+        let out = match op.as_str() {
+            "save" => Action::Save { entry: m.string("entry")? },
+            "clearAll" => Action::ClearAll,
+            "clear" => Action::Clear { parent: m.string("parent")? },
+            "markDeclined" => Action::MarkDeclined { parent: m.string("parent")? },
+            "anchorsReleased" => Action::AnchorsReleased { ttl: m.number("ttl")? },
+            "attach" => Action::Attach { parent: m.string("parent")?, consent: m.string("consent")?, child_ts: m.opt_string("childTs")? },
+            "consentDeclined" => Action::ConsentDeclined { parent: m.string("parent")?, guardian: m.string("guardian")?, child_ts: m.opt_string("childTs")? },
+            "loadRequests" => Action::LoadRequests { ttl: m.number("ttl")? },
+            "removeRequest" => Action::RemoveRequest { child: m.string("child")? },
+            "acceptRequest" => Action::AcceptRequest { message: m.string("message")?, me: m.string("me")?, my_child: m.bool("myChild")?, ttl: m.number("ttl")? },
+            "confirmed" => Action::Confirmed { child: m.string("child")?, timestamp: m.string("timestamp")? },
+            other => return Err(format!("child link pending action: unknown variant `{other}`")),
+        };
+        m.done()?;
+        Ok(out)
+    }
+}
+
+/// `e.parentId === id` (a `null` entry throws as it did).
+fn is_parent(e: &Jv, id: &str) -> Result<bool, CoreError> {
+    Ok(member(e, "parentId")?.is_some_and(|p| p.is_str(id)))
+}
+
+/// TS `isChildLinkExpired`.
+fn link_expired(cx: &Context, e: &Jv, ttl: f64) -> Result<bool, CoreError> {
+    Ok(expired(cx, member(e, "timestamp")?, ttl))
+}
+
+fn truthy(e: &Jv, k: &str) -> bool {
+    e.get(k).is_some_and(Jv::truthy)
+}
+
+/// TS `openEntries`: neither declined nor expired.
+fn open_entries(cx: &Context, ttl: f64) -> Result<Vec<Jv>, CoreError> {
+    let mut out = Vec::new();
+    for e in raw_list(cx, &keys::AREGOLAND_CHILD_LINK_PENDING) {
+        if !member(&e, "declinedAt")?.is_some_and(Jv::truthy) && !link_expired(cx, &e, ttl)? {
+            out.push(e);
+        }
+    }
+    Ok(out)
+}
+
+/// `{...}` built member by member, `undefined` ones left out as `JSON.stringify` leaves them.
+fn obj(members: Vec<(&str, Option<Jv>)>) -> Jv {
+    let mut o = Jv::obj();
+    for (k, v) in members {
+        if let Some(v) = v {
+            o.set(k, v);
+        }
+    }
+    Jv::Obj(o)
+}
+
+/// TS `sendOne`: the request to its guardian, then the questions to the existing ones.
+fn frames_of(e: &Jv) -> Result<Vec<Jv>, CoreError> {
+    let g = |k: &str| e.get(k).cloned();
+    let consent = e.get("consent").filter(|c| c.truthy()).cloned();
+    let mut members = vec![
+        ("type", Some(Jv::s("child_link_request"))),
+        ("parent_id", g("parentId")),
+        ("child_id", g("childId")),
+        ("child_public_key_jwk", g("publicKeyJwk")),
+        ("signature", g("signature")),
+        ("timestamp", g("timestamp")),
+        ("link_ticket", g("ticket")),
+    ];
+    if let Some(c) = &consent {
+        members.push(("existing_guardian_id", c.get("guardianId").cloned()));
+        members.push(("existing_guardian_public_key_jwk", c.get("publicKeyJwk").cloned()));
+        members.push(("existing_guardian_signature", c.get("signature").cloned()));
+        members.push(("existing_guardian_timestamp", c.get("timestamp").cloned()));
+    }
+    let mut out = vec![obj(vec![("target", g("parentId")), ("message", Some(obj(members)))])];
+    if consent.is_some() || truthy(e, "consentDeclinedBy") {
+        return Ok(out);
+    }
+    let asks = match e.get("consentRequests") {
+        None | Some(Jv::Null) => Vec::new(),
+        Some(a) => a.iterate()?,
+    };
+    for ask in asks {
+        out.push(obj(vec![
+            ("target", member(&ask, "guardianId")?.cloned()),
+            ("message", Some(obj(vec![
+                ("type", Some(Jv::s("child_link_consent_request"))),
+                ("guardian_id", ask.get("guardianId").cloned()),
+                ("child_id", g("childId")),
+                ("parent_id", g("parentId")),
+                ("child_timestamp", g("timestamp")),
+                ("child_public_key_jwk", g("publicKeyJwk")),
+                ("signature", ask.get("signature").cloned()),
+            ]))),
+        ]));
+    }
+    Ok(out)
+}
+
+/// TS `isAnswerForThisRequest`.
+fn answers_this(e: &Jv, guardian: &str, child_ts: Option<&str>) -> Result<bool, CoreError> {
+    let asks = match e.get("consentRequests") {
+        None | Some(Jv::Null) => Vec::new(),
+        Some(a) => a.iterate()?,
+    };
+    let mut asked = false;
+    for r in &asks {
+        if member(r, "guardianId")?.is_some_and(|g| g.is_str(guardian)) {
+            asked = true;
+            break;
+        }
+    }
+    if !asked {
+        return Ok(false);
+    }
+    Ok(child_ts.is_none_or(|ts| e.get("timestamp").is_some_and(|t| t.is_str(ts))))
+}
+
+fn find_parent(items: &[Jv], parent: &str) -> Result<Option<usize>, CoreError> {
+    for (n, e) in items.iter().enumerate() {
+        if is_parent(e, parent)? {
+            return Ok(Some(n));
+        }
+    }
+    Ok(None)
+}
+
+/// `{saved, stored, text}` of a pending write (`writeLocalList`: stored only).
+fn save_pending(cx: &Context, items: &[Jv]) -> Value {
+    save(cx, &keys::AREGOLAND_CHILD_LINK_PENDING, items)
+}
+
+const DROPS: [&str; 5] = ["link_request_spent", "timestamp_expired", "child_is_adult", "link_ticket_required", "account_deleted"];
+
+pub fn query(_mem: &Pending, cx: &Context, q: Query) -> Result<Value, CoreError> {
+    Ok(match q {
+        Query::Pending => json!(Jv::Arr(raw_list(cx, &keys::AREGOLAND_CHILD_LINK_PENDING)).text()),
+        Query::Expired { entry, ttl } => {
+            let e = Jv::parse(&entry).ok_or_else(|| CoreError::Format("child link pending: `entry` is no JSON text".into()))?;
+            json!(link_expired(cx, &e, ttl)?)
+        }
+        Query::Frames { ttl } => {
+            let mut out = Vec::new();
+            for e in open_entries(cx, ttl)? {
+                out.extend(frames_of(&e)?);
+            }
+            json!(Jv::Arr(out).text())
+        }
+        Query::DueAnchors { ttl } => {
+            let mut out = Vec::new();
+            for e in raw_list(cx, &keys::AREGOLAND_CHILD_LINK_PENDING) {
+                if !member(&e, "anchorReleasedAt")?.is_some_and(Jv::truthy) && link_expired(cx, &e, ttl)? {
+                    out.push(e.get("parentId").map_or(Value::Null, Jv::to_value));
+                }
+            }
+            json!(out)
+        }
+        Query::LinkData { child, parent, timestamp, ticket } => json!(Jv::Str(signed_units(u16s(&child), u16s(&parent), u16s(&timestamp), u16s(&ticket))).text()),
+        Query::ConfirmData { guardian, child, timestamp, guardian_ts } => json!(format!("{guardian}child_link_confirm{child}{timestamp}{guardian_ts}")),
+        Query::DeclineData { guardian, child, timestamp } => json!(format!("{guardian}child_link_declined{child}{timestamp}")),
+        Query::DropsRequest { code } => json!(DROPS.contains(&code.as_str())),
+        Query::VerifyDecline { message, me, ttl } => {
+            let (parent, child, signature, ts) = (text(&message, "parent_id"), text(&message, "child_id"), text(&message, "signature"), text(&message, "timestamp"));
+            let jwk = message.get("guardian_public_key_jwk").cloned().unwrap_or(Value::Null);
+            if parent.is_empty() || signature.is_empty() || ts.is_empty() || !jwk.is_object() || child != me || expired_text(cx, &ts, ttl) {
+                return Ok(Value::Null);
+            }
+            if !certified_and_signed(&parent, &jwk, &signature, &format!("{parent}child_link_declined{child}{ts}")) {
+                return Ok(Value::Null);
+            }
+            json!(parent)
+        }
+    })
+}
+
+pub fn act(mem: &mut Pending, cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
+    let pk = &keys::AREGOLAND_CHILD_LINK_PENDING;
+    let rk = &keys::AREGOLAND_CHILD_LINK_REQUESTS;
+    let answer = match a {
+        Action::Save { entry } => {
+            let e = Jv::parse(&entry).ok_or_else(|| CoreError::Format("child link pending: `entry` is no JSON text".into()))?;
+            let mut items = Vec::new();
+            for i in raw_list(cx, pk) {
+                // `e.parentId !== entry.parentId`.
+                let same = match (member(&i, "parentId")?, e.get("parentId")) {
+                    (None, None) => true,
+                    (Some(x), Some(y)) => x.strict_eq(y),
+                    _ => false,
+                };
+                if !same {
+                    items.push(i);
+                }
+            }
+            items.push(e);
+            save_pending(cx, &items)
+        }
+        Action::ClearAll => {
+            if raw_list(cx, pk).is_empty() { Value::Null } else { save_pending(cx, &[]) }
+        }
+        Action::Clear { parent } => {
+            let before = raw_list(cx, pk);
+            let mut after = Vec::new();
+            for e in &before {
+                if !is_parent(e, &parent)? {
+                    after.push(e.clone());
+                }
+            }
+            if after.len() != before.len() { save_pending(cx, &after) } else { Value::Null }
+        }
+        Action::MarkDeclined { parent } => {
+            let mut items = raw_list(cx, pk);
+            match find_parent(&items, &parent)? {
+                Some(n) if !truthy(&items[n], "declinedAt") => {
+                    if let Jv::Obj(o) = &mut items[n] {
+                        o.set("declinedAt", Jv::Num(cx.clock.now() as f64));
+                    }
+                    save_pending(cx, &items)
+                }
+                _ => Value::Null,
+            }
+        }
+        Action::AnchorsReleased { ttl } => {
+            let mut items = raw_list(cx, pk);
+            let mut due = false;
+            let now = cx.clock.now() as f64;
+            for e in items.iter_mut() {
+                if !member(e, "anchorReleasedAt")?.is_some_and(Jv::truthy) && link_expired(cx, e, ttl)? {
+                    due = true;
+                    if let Jv::Obj(o) = e {
+                        o.set("anchorReleasedAt", Jv::Num(now));
+                    }
+                }
+            }
+            if due { save_pending(cx, &items) } else { Value::Null }
+        }
+        Action::Attach { parent, consent, child_ts } => {
+            let consent = Jv::parse(&consent).ok_or_else(|| CoreError::Format("child link pending: `consent` is no JSON text".into()))?;
+            let guardian = consent.get("guardianId").map(|g| lossy(g.as_str().unwrap_or(&[]))).unwrap_or_default();
+            let mut items = raw_list(cx, pk);
+            let Some(n) = find_parent(&items, &parent)? else { return Ok((json!({ "attached": false }), false)) };
+            if truthy(&items[n], "consent") || !answers_this(&items[n], &guardian, child_ts.as_deref())? {
+                return Ok((json!({ "attached": false }), false));
+            }
+            if let Jv::Obj(o) = &mut items[n] {
+                o.set("consent", consent);
+                // `hit.consentDeclinedBy = undefined`: left out of the stored text.
+                o.remove("consentDeclinedBy");
+            }
+            let mut out = save_pending(cx, &items);
+            out["attached"] = json!(true);
+            out
+        }
+        Action::ConsentDeclined { parent, guardian, child_ts } => {
+            let mut items = raw_list(cx, pk);
+            let Some(n) = find_parent(&items, &parent)? else { return Ok((Value::Null, false)) };
+            if truthy(&items[n], "consent") || truthy(&items[n], "consentDeclinedBy") || !answers_this(&items[n], &guardian, child_ts.as_deref())? {
+                return Ok((Value::Null, false));
+            }
+            if let Jv::Obj(o) = &mut items[n] {
+                o.set("consentDeclinedBy", Jv::s(&guardian));
+            }
+            save_pending(cx, &items)
+        }
+        Action::LoadRequests { ttl } => {
+            let all = raw_list(cx, rk);
+            let mut live = Vec::new();
+            for e in &all {
+                if !expired(cx, member(e, "timestamp")?, ttl) {
+                    live.push(e.clone());
+                }
+            }
+            let saved = if live.len() != all.len() { save(cx, rk, &live) } else { Value::Null };
+            json!({ "live": Jv::Arr(live).text(), "saved": saved })
+        }
+        Action::RemoveRequest { child } => {
+            let before = raw_list(cx, rk);
+            let mut after = Vec::new();
+            for e in &before {
+                if !member(e, "childId")?.is_some_and(|c| c.is_str(&child)) {
+                    after.push(e.clone());
+                }
+            }
+            if after.len() != before.len() { save(cx, rk, &after) } else { Value::Null }
+        }
+        Action::AcceptRequest { message: text_in, me, my_child, ttl } => {
+            let refused = json!({ "accepted": false });
+            let msg: Value = serde_json::from_str(&text_in).map_err(|_| CoreError::Format("child link pending: `message` is no JSON text".into()))?;
+            let ordered = Jv::parse(&text_in).unwrap_or(Jv::Null);
+            let (child, parent, signature, ts, ticket) = (text(&msg, "child_id"), text(&msg, "parent_id"), text(&msg, "signature"), text(&msg, "timestamp"), text(&msg, "link_ticket"));
+            let jwk = msg.get("child_public_key_jwk").cloned().unwrap_or(Value::Null);
+            if child.is_empty() || parent.is_empty() || signature.is_empty() || ts.is_empty() || ticket.is_empty() || !jwk.is_object() {
+                return Ok((refused, false));
+            }
+            if parent != me || child == me || expired_text(cx, &ts, ttl) {
+                return Ok((refused, false));
+            }
+            if mem.confirmed.contains(&format!("{child}|{ts}")) || my_child {
+                return Ok((refused, false));
+            }
+            let data = lossy(&signed_units(u16s(&child), u16s(&parent), u16s(&ts), u16s(&ticket)));
+            if !certified_and_signed(&child, &jwk, &signature, &data) {
+                return Ok((refused, false));
+            }
+            let c = claim(cx, &ticket, &child, ticket_shape(&ticket), ttl)?;
+            if c["claimed"] != json!(true) || (c.get("write").is_some() && c["stored"] != json!(true)) {
+                return Ok((refused, false));
+            }
+            // `readConsentFields(msg)` then `verifyChildLinkConsent` — the existing guardian's yes.
+            let (g, gs, gt) = (text(&msg, "existing_guardian_id"), text(&msg, "existing_guardian_signature"), text(&msg, "existing_guardian_timestamp"));
+            let gk = ordered.get("existing_guardian_public_key_jwk").filter(|k| matches!(k, Jv::Obj(_))).cloned();
+            let consent = match gk {
+                Some(k) if !g.is_empty() && !gs.is_empty() && !gt.is_empty() => {
+                    let c = json!({ "guardianId": g, "publicKeyJwk": k.to_value(), "signature": gs, "timestamp": gt });
+                    if verify_consent(cx, &child, &parent, &ts, &c, ttl).is_null() {
+                        None
+                    } else {
+                        Some(obj(vec![("guardianId", Some(Jv::s(&g))), ("publicKeyJwk", Some(k)), ("signature", Some(Jv::s(&gs))), ("timestamp", Some(Jv::s(&gt)))]))
+                    }
+                }
+                _ => None,
+            };
+            let entry = obj(vec![
+                ("childId", Some(Jv::s(&child))),
+                ("parentId", Some(Jv::s(&parent))),
+                ("childPublicKeyJwk", ordered.get("child_public_key_jwk").cloned()),
+                ("signature", Some(Jv::s(&signature))),
+                ("timestamp", Some(Jv::s(&ts))),
+                ("ticket", Some(Jv::s(&ticket))),
+                ("receivedAt", Some(Jv::Num(cx.clock.now() as f64))),
+                ("consent", consent),
+            ]);
+            let mut next = Vec::new();
+            for e in raw_list(cx, rk) {
+                if !member(&e, "childId")?.is_some_and(|c| c.is_str(&child)) {
+                    next.push(e);
+                }
+            }
+            next.push(entry);
+            let mut out = save(cx, rk, &next);
+            out["accepted"] = json!(true);
+            out["ticket"] = c;
+            out
+        }
+        Action::Confirmed { child, timestamp } => {
+            let k = format!("{child}|{timestamp}");
+            if !mem.confirmed.contains(&k) {
+                mem.confirmed.push(k);
+            }
+            Value::Null
+        }
+    };
+    Ok((answer, false))
+}

@@ -248,14 +248,18 @@ export async function verifyChildLinkConsent(
   consent: ChildLinkConsent | null,
 ): Promise<ChildLinkConsent | null> {
   if (!consent) return null;
-  return consentAsk<ChildLinkConsent | null>({
+  const ok = consentAsk<ChildLinkConsent | null>({
     q: "verifyConsent", child: String(childId), newParent: String(newParentId), childTs: String(childTimestamp), consent, ttl: CHILD_LINK_REQUEST_TTL_MS,
   });
+  // The caller's own object back, as before 3900c: the core's copy would carry its keys sorted.
+  return ok ? consent : null;
 }
 
 /** Die vier Zustimmungs-Felder aus einer Relay-/Bitten-Nachricht herausziehen. */
 export function readConsentFields(msg: Record<string, unknown>): ChildLinkConsent | null {
-  return consentAsk<ChildLinkConsent | null>({ q: "readConsent", message: msg ?? {} });
+  const ok = consentAsk<ChildLinkConsent | null>({ q: "readConsent", message: msg ?? {} });
+  // The key object as it came, not the core's copy with its keys sorted.
+  return ok ? { ...ok, publicKeyJwk: msg.existing_guardian_public_key_jwk as JsonWebKey } : null;
 }
 
 /**
@@ -271,7 +275,14 @@ export async function applyIncomingChildLinkConsent(
     q: "incomingConsent", message: msg ?? {}, me: String(myDeviceId ?? ""), ttl: CHILD_LINK_REQUEST_TTL_MS,
   });
   if (!out) return false;
-  if (!attachChildLinkConsent(out.newParent, out.consent, out.childTs)) return false; // 2943 D7: asked guardian + own request
+  // The consent as the message carried it (its key in the order it came), as before 3900c.
+  const consent: ChildLinkConsent = {
+    guardianId: typeof msg.guardian_id === "string" ? msg.guardian_id : "",
+    publicKeyJwk: msg.guardian_public_key_jwk as JsonWebKey,
+    signature: typeof msg.signature === "string" ? msg.signature : "",
+    timestamp: typeof msg.timestamp === "string" ? msg.timestamp : "",
+  };
+  if (!attachChildLinkConsent(out.newParent, consent, out.childTs)) return false; // 2943 D7: asked guardian + own request
   flushChildLinkRequests();
   return true;
 }

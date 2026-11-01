@@ -32,16 +32,14 @@
  */
 
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
-import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
-import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
+import { signData } from "@/app/auth/crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
-import { CHILD_LINK_REQUEST_TTL_MS, childLinkSignedData, type ChildLinkConsent } from "@/app/lib/child-link-pending";
-import { readConsentFields, verifyChildLinkConsent } from "@/app/lib/child-link-consent";
-import { claimChildLinkTicket } from "@/app/lib/child-link-tickets";
-import { dropLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { CHILD_LINK_REQUEST_TTL_MS, type ChildLinkConsent } from "@/app/lib/child-link-pending";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { isMyChild } from "@/app/lib/guardian-children";
 
-const KEY = localKey("aregoland_child_link_requests", {
+export const CHILD_LINK_REQUESTS_KEY = localKey("aregoland_child_link_requests", {
   travels: "sender",
   how: "Das Kind schickt seine Bitte über die Inbox; jedes Verwalter-Gerät empfängt und speichert sie selbst.",
 });
@@ -88,23 +86,29 @@ export interface IncomingChildLinkRequest {
  * (2958fw). Kept in memory only: after a restart `isMyChild` answers the same
  * question from the server's list.
  */
-const confirmedThisSession = new Set<string>();
-const confirmedKey = (childId: string, timestamp: string) => `${childId}|${timestamp}`;
+// 3900ae: the store, every check of a request (the ticket claimed and the
+// existing guardian's yes checked inside), the confirmed-this-run memory, the
+// strings and which answers drop a request are the core's (card 2, part
+// `childLinkPending`). The call to `/child-link`, signing, the relay and
+// „one of my children" stay here.
+type SaveAnswer = { saved?: boolean; stored?: boolean; text?: string | null } | null;
+function requestsAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { childLinkPending: question });
+}
+function requestsAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { childLinkPending: action });
+}
+/** After a write: the event, and whether it landed in the store (`writeLocal`). */
+function written(r: SaveAnswer): boolean {
+  if (!r?.saved) return true;
+  emitChanged();
+  return r.stored === true;
+}
 
 function emitChanged(): void {
   window.dispatchEvent(new CustomEvent("aregoland-child-link-requests-changed"));
 }
 
-function readAll(): IncomingChildLinkRequest[] {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
 
 /**
  * Ablegen — `false` heisst, die Liste liegt NICHT so da (1409m).
@@ -113,16 +117,7 @@ function readAll(): IncomingChildLinkRequest[] {
  * MELDET. Ein Fangnetz um etwas, das nicht wirft, liest sich wie ein Schutz und
  * ist keiner.
  */
-function writeAll(items: IncomingChildLinkRequest[]): boolean {
-  const written = items.length ? writeLocal(KEY, JSON.stringify(items)) : (dropLocal(KEY), true);
-  emitChanged();
-  return written;
-}
 
-function isExpired(entry: { timestamp: string }): boolean {
-  const age = Date.now() - new Date(entry.timestamp).getTime();
-  return !Number.isFinite(age) || age > CHILD_LINK_REQUEST_TTL_MS;
-}
 
 /**
  * Alle offenen Bitten. Abgelaufene werden hier still aussortiert (und beim
@@ -131,16 +126,13 @@ function isExpired(entry: { timestamp: string }): boolean {
  * Kind sieht auf SEINER Seite, dass seine Bitte verfallen ist.
  */
 export function loadIncomingChildLinkRequests(): IncomingChildLinkRequest[] {
-  const all = readAll();
-  const live = all.filter((e) => !isExpired(e));
-  if (live.length !== all.length) writeAll(live);
-  return live;
+  const out = requestsAct<{ live: string; saved: SaveAnswer }>({ op: "loadRequests", ttl: CHILD_LINK_REQUEST_TTL_MS });
+  written(out.saved);
+  return JSON.parse(out.live) as IncomingChildLinkRequest[];
 }
 
 export function removeIncomingChildLinkRequest(childId: string): void {
-  const before = readAll();
-  const after = before.filter((e) => e.childId !== childId);
-  if (after.length !== before.length) writeAll(after);
+  written(requestsAct<SaveAnswer>({ op: "removeRequest", child: String(childId) }));
 }
 
 /**
@@ -158,56 +150,11 @@ export async function acceptIncomingChildLinkRequest(
   msg: Record<string, unknown>,
 ): Promise<boolean> {
   const childId = typeof msg.child_id === "string" ? msg.child_id : "";
-  const parentId = typeof msg.parent_id === "string" ? msg.parent_id : "";
-  const signature = typeof msg.signature === "string" ? msg.signature : "";
-  const timestamp = typeof msg.timestamp === "string" ? msg.timestamp : "";
-  const ticket = typeof msg.link_ticket === "string" ? msg.link_ticket : "";
-  const jwk = msg.child_public_key_jwk as JsonWebKey | undefined;
-  if (!childId || !parentId || !signature || !timestamp || !ticket || !jwk || typeof jwk !== "object") return false;
-  // An MICH gerichtet? Der Raum `inbox:<id>` gehört zwar mir, aber der Relay
-  // prüft das nicht — also selbst nachsehen.
-  if (parentId !== myDeviceId) return false;
-  // Sich selbst zum Verwalter zu machen ist nichts (spiegelt `self_link` am Server).
-  if (childId === myDeviceId) return false;
-  if (isExpired({ timestamp })) return false;
-  // Already linked to me: nothing left to confirm (a late copy of the request
-  // that was just confirmed, or one the child repeats before it hears of it).
-  if (confirmedThisSession.has(confirmedKey(childId, timestamp)) || isMyChild(childId)) return false;
-  if (!await isKeySelfCertifying(childId, jwk)) return false;
-  if (!await verifyAnyIdentitySignature(jwk, signature, childLinkSignedData(childId, parentId, timestamp, ticket))) return false;
-  // ── 1357: der Einmal-Teil, und zwar ZULETZT ────────────────────────────────
-  //
-  // Erst hier, weil das Einlösen verbraucht. Stünde es vor der Signatur-Prüfung,
-  // könnte ein Fremder mit einem abfotografierten Code und einem beliebigen
-  // Rahmen den Platz des echten Kindes verbrennen: der Teil wäre weg, bevor
-  // auffällt, dass nichts daran echt war.
-  //
-  // Was der Teil abwehrt: Die Kennung des Verwalters ist kein Geheimnis (jeder
-  // Kontakt hat sie liegen), sein Inbox-Raum steht damit jedem offen. Bis 1357
-  // konnte darum jeder dem Verwalter beliebig oft „möchte dein Kind werden"
-  // vorlegen — der Schutz hing allein daran, dass niemand unachtsam bestätigt.
-  // Jetzt kommt nur durch, wer den Code wirklich vor sich hatte, und nur einmal
-  // (**S12**).
-  if (!claimChildLinkTicket(ticket, childId)) return false;
-
-  // 1586: Bringt die Bitte eine Zustimmung mit, wird sie geprüft und mitgeführt.
-  // Prallt sie ab, fällt NUR sie weg — die Bitte selbst bleibt gültig, sie
-  // scheitert dann eben am Server, und das Kind liefert die Zustimmung nach.
-  const consent = await verifyChildLinkConsent(childId, parentId, timestamp, readConsentFields(msg)) ?? undefined;
-
-  const entry: IncomingChildLinkRequest = {
-    childId, parentId, childPublicKeyJwk: jwk, signature, timestamp, ticket, receivedAt: Date.now(), consent,
-  };
-  // Mehrfach zugestellte Bitten desselben Kindes fassen wir zusammen — der Sender
-  // wiederholt absichtlich, bis sie ankommt (die jüngste gewinnt). Darum lässt
-  // `claimChildLinkTicket` dasselbe Kind mit demselben Teil erneut durch.
-  // Nicht abgelegt ⇒ nicht angenommen (1409m). Sonst meldet dieses Geraet die
-  // Bitte als eingegangen, und sie steht auf keinem Blatt des Verwalters. Das
-  // Kind wiederholt sie im Minutentakt, und derselbe Teil laesst dasselbe Kind
-  // absichtlich erneut durch (`claimChildLinkTicket`) — der naechste Anlauf
-  // kommt also an, sobald wieder Platz ist (**P16**).
-  if (!writeAll([...readAll().filter((e) => e.childId !== childId), entry])) return false;
-  return true;
+  const out = requestsAct<{ accepted: boolean } & NonNullable<SaveAnswer>>({
+    op: "acceptRequest", message: JSON.stringify(msg ?? {}), me: String(myDeviceId ?? ""), myChild: childId ? isMyChild(childId) : false, ttl: CHILD_LINK_REQUEST_TTL_MS,
+  });
+  if (!out.accepted) return false;
+  return written(out);
 }
 
 export interface ChildLinkConfirmResult {
@@ -233,7 +180,7 @@ export async function confirmChildLinkRequest(
     const guardianTs = new Date().toISOString();
     const guardianSig = await signData(
       getSigningKey(identity),
-      identity.deviceId + "child_link_confirm" + req.childId + req.timestamp + guardianTs,
+      requestsAsk<string>({ q: "confirmData", guardian: String(identity.deviceId), child: String(req.childId), timestamp: String(req.timestamp), guardianTs }),
     );
     resp = await fetch("/child-link", {
       method: "POST",
@@ -283,16 +230,12 @@ export async function confirmChildLinkRequest(
     //
     // 1406: `account_deleted` ebenso — das Kind hat sein Konto gelöscht, die
     // Kennung der Bitte kommt nie zurück.
-    if (
-      errorCode === 'link_request_spent' || errorCode === 'timestamp_expired'
-      || errorCode === 'child_is_adult' || errorCode === 'link_ticket_required'
-      || errorCode === 'account_deleted'
-    ) {
+    if (requestsAsk<boolean>({ q: "dropsRequest", code: String(errorCode) })) {
       removeIncomingChildLinkRequest(req.childId);
     }
     return { ok: false, status: resp.status, errorCode };
   }
-  confirmedThisSession.add(confirmedKey(req.childId, req.timestamp));
+  requestsAct({ op: "confirmed", child: String(req.childId), timestamp: String(req.timestamp) });
   removeIncomingChildLinkRequest(req.childId);
   return { ok: true, status: resp.status, errorCode: "" };
 }
@@ -314,7 +257,7 @@ export async function declineChildLinkRequest(
   try {
     signature = await signData(
       getSigningKey(identity),
-      identity.deviceId + "child_link_declined" + req.childId + timestamp,
+      requestsAsk<string>({ q: "declineData", guardian: String(identity.deviceId), child: String(req.childId), timestamp }),
     );
   } catch {
     return; // ohne Unterschrift nicht absagen — das Kind würde sie ohnehin verwerfen
@@ -337,15 +280,5 @@ export async function verifyChildLinkDecline(
   myDeviceId: string,
   msg: Record<string, unknown>,
 ): Promise<string | null> {
-  const parentId = typeof msg.parent_id === "string" ? msg.parent_id : "";
-  const childId = typeof msg.child_id === "string" ? msg.child_id : "";
-  const signature = typeof msg.signature === "string" ? msg.signature : "";
-  const timestamp = typeof msg.timestamp === "string" ? msg.timestamp : "";
-  const jwk = msg.guardian_public_key_jwk as JsonWebKey | undefined;
-  if (!parentId || !signature || !timestamp || !jwk || typeof jwk !== "object") return null;
-  if (childId !== myDeviceId) return null;
-  if (isExpired({ timestamp })) return null;
-  if (!await isKeySelfCertifying(parentId, jwk)) return null;
-  if (!await verifyAnyIdentitySignature(jwk, signature, parentId + "child_link_declined" + childId + timestamp)) return null;
-  return parentId;
+  return requestsAsk<string | null>({ q: "verifyDecline", message: msg ?? {}, me: String(myDeviceId ?? ""), ttl: CHILD_LINK_REQUEST_TTL_MS });
 }
