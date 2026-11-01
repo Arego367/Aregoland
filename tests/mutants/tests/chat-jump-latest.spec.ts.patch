@@ -1,0 +1,11 @@
+--- a/src/app/components/ChatScreen.tsx
++++ b/src/app/components/ChatScreen.tsx
+@@ -2322,7 +2322,7 @@
+       if (Date.now() < programmaticScrollUntilRef.current) return;
+       const atBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 48;
+       if (atBottom) { stickToBottomRef.current = true; setAwayFromLatest(false); return; }
+-      if (Date.now() > intentUntil) { follow(); return; }
++      void intentUntil; // mutant 4220u: any scroll lets go of the bottom again
+       stickToBottomRef.current = false;
+       setAwayFromLatest(area.scrollHeight - area.scrollTop - area.clientHeight > area.clientHeight / 2);
+     };

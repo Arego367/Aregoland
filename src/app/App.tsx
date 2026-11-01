@@ -154,7 +154,7 @@ import {
 import { type MenschenEntry } from "@/app/lib/menschen";
 import { applyTheme, loadTheme } from "@/app/lib/theme";
 import { rememberScreen, readSpot, type UiSpot } from "@/app/lib/ui-restore";
-import { chatBackTarget, chatOriginOnOpen, type ChatOrigin } from "@/app/lib/chat-back";
+import { chatBackStop, chatBackTarget, chatOriginOnOpen, type ChatOrigin } from "@/app/lib/chat-back";
 import { installDeviceBack, setDeviceBackFallback } from "@/app/lib/device-back";
 import { installBrowserBack, syncBrowserBack } from "@/app/lib/browser-back";
 import { isDemoRun } from "@/app/lib/demo-run";
@@ -1896,11 +1896,11 @@ export default function App() {
    * or its origin is gone. The origin opens as it was left: the circle on the
    * group card, the house on its tab.
    */
+  const backReachable = (screen: AppScreen) => isTileReachable(screen) && !isScreenFskBlocked(screen)
+    && (screen !== "chatConversation" || !!activeChatData)
+    && (screen !== "groupProfile" || !!groupProfileData);
   const goBack = (fallback: AppScreen) => {
-    const reachable = (screen: AppScreen) => isTileReachable(screen) && !isScreenFskBlocked(screen)
-      && (screen !== "chatConversation" || !!activeChatData)
-      && (screen !== "groupProfile" || !!groupProfileData);
-    const stop = trailBackTarget(trailRef.current, currentScreen, fallback, reachable);
+    const stop = trailBackTarget(trailRef.current, currentScreen, fallback, backReachable);
     if (stop.screen === "chatConversation" && activeChatData) {
       openChat(activeChatData.id, activeChatData);
       return;
@@ -1914,11 +1914,23 @@ export default function App() {
   /** 3523: back out of the chat — to where it was opened from (chat-back.ts). */
   const leaveChat = () => {
     if (!activeChatData) { setCurrentScreen("menschen"); return; }
-    let target = chatBackTarget(activeChatData.isGroup, chatOrigin);
-    if (target === "groupProfile" && !groupProfileData) target = chatBackTarget(activeChatData.isGroup, null);
-    if (!isTileReachable(target)) target = chatBackTarget(activeChatData.isGroup, null);
+    let origin: AppScreen = chatBackTarget(activeChatData.isGroup, chatOrigin);
+    if (origin === "groupProfile" && !groupProfileData) origin = chatBackTarget(activeChatData.isGroup, null);
+    if (!isTileReachable(origin)) origin = chatBackTarget(activeChatData.isGroup, null);
+    // 4220v (Aras: on Mia's phone back went round in a circle): the chat went
+    // back to where it was OPENED from, the group profile back along the
+    // trail — and the trail's stop below the profile was the chat. Kreis →
+    // group chat → its head → group profile → back → chat (now „opened from
+    // the profile") → back → profile → … for ever. Back out of a chat now
+    // walks the same trail as every other screen (4114, no loops by
+    // construction); the remembered origin is only the way back when the
+    // trail knows nothing (a notification tap, a restart).
+    const stop = chatBackStop(trailRef.current, "chatConversation" as AppScreen, activeChatData.isGroup, origin, backReachable);
+    const target: AppScreen = stop.screen;
     // A group chat returns to its own card in the circle, not a folded list.
     if (target === "kreis" && activeChatData.isGroup) setKreisInitialOpenGroupId(currentGroupId(activeChatData.id));
+    else if (target === "kreis" && stop.spot?.groupId) setKreisInitialOpenGroupId(currentGroupId(stop.spot.groupId));
+    if (target === "spaces" && stop.spot?.space) setSpaceDeepLink({ ...stop.spot.space });
     setCurrentScreen(target);
   };
 

@@ -1765,6 +1765,7 @@
     "title": "Post"
   },
   "chat": {
+    "jumpToLatest": "Zur neuesten Nachricht",
     "call": {
       "errLocked": "Anrufen geht hier gerade nicht — dieser Chat ist gesperrt.",
       "errRejected": "Der andere hat den Anruf abgelehnt.",

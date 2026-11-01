@@ -7714,11 +7714,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Auto-scroll: beim Öffnen eines Kanals sofort unten an der neuesten Nachricht
   // stehen (instant, kein sichtbares Durchscrollen) — danach sanft nachziehen.
   const initialChatScrollChannelRef = useRef<string | null>(null);
+  // 4220u: the jump button of the channel chat — shown only after the person's
+  // own scroll up (a scroll the browser makes by itself does not count).
+  const [spaceChatAway, setSpaceChatAway] = useState(false);
+  const chatScrollIntentUntil = useRef(0);
+  const noteChatScrollIntent = () => { chatScrollIntentUntil.current = Date.now() + 1000; };
+  const onSpaceChatScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const a = e.currentTarget;
+    const away = a.scrollHeight - a.scrollTop - a.clientHeight;
+    if (away < 48) { setSpaceChatAway(false); return; }
+    if (Date.now() <= chatScrollIntentUntil.current) setSpaceChatAway(away > a.clientHeight / 2);
+  };
   useEffect(() => {
     const channelId = openChannel?.id ?? null;
     const isInitial = initialChatScrollChannelRef.current !== channelId;
     initialChatScrollChannelRef.current = channelId;
     chatEndRef.current?.scrollIntoView({ behavior: isInitial ? "auto" : "smooth" });
+    setSpaceChatAway(false);
   }, [chatMessages, openChannel?.id]);
 
   // Beschreibung ins Feld holen, wenn ein anderes Haus geöffnet wird.
@@ -12046,7 +12058,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </LiveRegion>
 
                     {/* Messages */}
-                    <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+                    <div
+                      className="flex-1 overflow-y-auto px-4 py-3 space-y-3"
+                      // 4220u: only the person's own scroll up shows the jump button (as in ChatScreen).
+                      onWheel={noteChatScrollIntent}
+                      onTouchMove={noteChatScrollIntent}
+                      onKeyDown={noteChatScrollIntent}
+                      onPointerDown={noteChatScrollIntent}
+                      onScroll={onSpaceChatScroll}
+                    >
                       {/* Voller Speicher — gilt für DIESEN Kanal und bleibt
                           sichtbar, statt als Einblendung vorbeizuziehen
                           (`0 App Module.md` 0.1.56, „Zustand statt Handlung"). */}
@@ -12257,6 +12277,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         );
                       })}
                       <div ref={chatEndRef} />
+                      {/* 4220u (Aras): scrolled up, one tap back to the newest message. */}
+                      {spaceChatAway && (
+                        <div className="sticky bottom-2 flex justify-end pointer-events-none">
+                          <Button
+                            variant="secondary"
+                            size="icon"
+                            className="pointer-events-auto shadow-lg"
+                            aria-label={t("chat.jumpToLatest")}
+                            title={t("chat.jumpToLatest")}
+                            onClick={() => { setSpaceChatAway(false); chatEndRef.current?.scrollIntoView({ behavior: "smooth" }); }}
+                          >
+                            <ChevronDown size={20} aria-hidden="true" />
+                          </Button>
+                        </div>
+                      )}
                     </div>
 
                     {/* Input */}

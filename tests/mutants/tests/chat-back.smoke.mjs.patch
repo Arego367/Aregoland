@@ -1,10 +1,20 @@
 --- a/src/app/lib/chat-back.ts
 +++ b/src/app/lib/chat-back.ts
-@@ -27,6 +27,6 @@
+@@ -29,7 +29,7 @@
  
  /** The screen back leads to. A group chat never goes to Menschen — no group stands there. */
  export function chatBackTarget(isGroup: boolean, origin: ChatOrigin | null): ChatOrigin {
 -  if (isGroup) return origin && origin !== "menschen" ? origin : "kreis";
 +  if (isGroup) return origin ?? "menschen"; // mutant 3523: a group chat goes back to Menschen
    return origin ?? "menschen";
+ }
+ 
+@@ -50,6 +50,7 @@
+   origin: S,
+   reachable: (screen: S) => boolean,
+ ): TrailStop<S> {
+-  const stop = trailBackTarget(trail, chatScreen, origin, reachable);
++  const stop = { screen: origin } as TrailStop<S>; // mutant 4220v: back to the origin, not the trail
++  void trailBackTarget; void trail; void chatScreen; void reachable;
+   return isGroup && stop.screen === "menschen" ? { screen: origin } : stop;
  }

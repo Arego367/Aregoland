@@ -9,6 +9,8 @@
  */
 
 /** Screens a chat is opened from and that back may return to. */
+import { trailBackTarget, type TrailStop } from "@/app/lib/screen-trail";
+
 export const CHAT_ORIGINS = ["menschen", "kreis", "groupProfile", "family", "calendar", "spaces", "cooking", "cloud"] as const;
 export type ChatOrigin = (typeof CHAT_ORIGINS)[number];
 
@@ -29,4 +31,25 @@ export function chatOriginOnOpen(screen: string, previous: ChatOrigin | null): C
 export function chatBackTarget(isGroup: boolean, origin: ChatOrigin | null): ChatOrigin {
   if (isGroup) return origin && origin !== "menschen" ? origin : "kreis";
   return origin ?? "menschen";
+}
+
+/**
+ * 4220v: where back out of the open chat goes, on the screen trail (4114).
+ * The chat went back to where it was OPENED from while every other screen
+ * walks the trail; the group profile's stop below was the chat, so Kreis →
+ * group chat → its head → group profile → back → chat („opened from the
+ * profile") → back → profile … went round for ever (Mia's phone, Aras 4220p).
+ * The trail has no loops by construction; `origin` ({@link chatBackTarget})
+ * is the way back only when the trail knows nothing below the chat (a
+ * notification tap, a restart). A group chat never goes to Menschen.
+ */
+export function chatBackStop<S extends string>(
+  trail: readonly TrailStop<S>[],
+  chatScreen: S,
+  isGroup: boolean,
+  origin: S,
+  reachable: (screen: S) => boolean,
+): TrailStop<S> {
+  const stop = trailBackTarget(trail, chatScreen, origin, reachable);
+  return isGroup && stop.screen === "menschen" ? { screen: origin } : stop;
 }

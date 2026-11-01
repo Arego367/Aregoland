@@ -4,7 +4,7 @@ import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { identityIdOfChat, shownPlaceOf } from '@/app/lib/identities/identity-place';
 import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle, Home, Flag, Bookmark, BookmarkX, CalendarOff, Phone } from "lucide-react";
+import { ArrowLeft, ChevronDown, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle, Home, Flag, Bookmark, BookmarkX, CalendarOff, Phone } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import IncomingTransferBubbles from "./IncomingTransferBubbles";
 import i18n from "@/i18n/i18n";
@@ -2274,14 +2274,18 @@ export default function ChatScreen({
   const openedAtRef = useRef(Date.now());
   const stickToBottomRef = useRef(true);
   const programmaticScrollUntilRef = useRef(0);
+  /** 4220u: the person scrolled up away from the newest message — the jump button shows. */
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
   useEffect(() => {
     openedAtRef.current = Date.now();
     stickToBottomRef.current = true;
+    setAwayFromLatest(false);
   }, [roomId]);
   const shownMessageIds = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
   const scrollToBottom = (behavior: ScrollBehavior = "smooth") => {
     const area = scrollAreaRef.current;
     stickToBottomRef.current = true;
+    setAwayFromLatest(false);
     if (behavior === "smooth" && area) {
       // A jump of more than two screens is no follow-up but a landing — instant.
       const distance = area.scrollHeight - area.scrollTop - area.clientHeight;
@@ -2303,12 +2307,27 @@ export default function ChatScreen({
     const follow = () => {
       if (stickToBottomRef.current) area.scrollTop = area.scrollHeight;
     };
+    // 4220u (Aras: the chat often opened somewhere above the newest message):
+    // ANY scroll event could end the following — also the ones the browser
+    // fires itself while pictures above load (scroll anchoring, a late layout
+    // shift that lands between our scroll and the next resize). One such
+    // event at the wrong moment read as „the person scrolled up", and the
+    // chat stayed where it was. Now only a scroll right after the person's
+    // own input (wheel, touch, keys, the scrollbar) decides it.
+    let intentUntil = 0;
+    const intent = () => { intentUntil = Date.now() + 1000; };
     const onScroll = () => {
       // Our own smooth scroll passes through „not at the bottom" — that is no
       // decision of the person to read further up.
       if (Date.now() < programmaticScrollUntilRef.current) return;
-      stickToBottomRef.current = area.scrollHeight - area.scrollTop - area.clientHeight < 48;
+      const atBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 48;
+      if (atBottom) { stickToBottomRef.current = true; setAwayFromLatest(false); return; }
+      if (Date.now() > intentUntil) { follow(); return; }
+      stickToBottomRef.current = false;
+      setAwayFromLatest(area.scrollHeight - area.scrollTop - area.clientHeight > area.clientHeight / 2);
     };
+    const intentEvents = ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown'] as const;
+    for (const ev of intentEvents) area.addEventListener(ev, intent, { passive: true });
     const resize = new ResizeObserver(follow);
     resize.observe(area);
     const observeChildren = () => {
@@ -2327,6 +2346,7 @@ export default function ChatScreen({
       area.removeEventListener("load", follow, true);
       area.removeEventListener("loadedmetadata", follow, true);
       area.removeEventListener("scroll", onScroll);
+      for (const ev of intentEvents) area.removeEventListener(ev, intent);
     };
   }, []);
 
@@ -2340,6 +2360,9 @@ export default function ChatScreen({
       const el = document.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(deepLinkMessageId)}"]`);
       if (!el) return false;
       stickToBottomRef.current = false;
+      // 4220u: our own jump — the scroll it makes is no reason to follow the bottom.
+      programmaticScrollUntilRef.current = Date.now() + 1500;
+      setAwayFromLatest(true);
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       setHighlightedMsgId(deepLinkMessageId);
       highlightTimeout = setTimeout(() => setHighlightedMsgId(null), 1800);
@@ -2363,6 +2386,9 @@ export default function ChatScreen({
       const el = document.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(id)}"]`);
       if (!el) return;
       stickToBottomRef.current = false;
+      // 4220u: our own jump — the scroll it makes is no reason to follow the bottom.
+      programmaticScrollUntilRef.current = Date.now() + 1500;
+      setAwayFromLatest(true);
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       setHighlightedMsgId(id);
       setTimeout(() => setHighlightedMsgId((h) => (h === id ? null : h)), 1800);
@@ -3472,6 +3498,21 @@ export default function ChatScreen({
         {/* 3522 (0.1.111): files on their way here, until they stand above as messages. */}
         <IncomingTransferBubbles roomId={roomId} isGroup={isGroup} shownIds={shownMessageIds} onAppear={() => scrollToBottom()} />
         <div ref={messagesEndRef} />
+        {/* 4220u (Aras): scrolled up, one tap back to the newest message. */}
+        {awayFromLatest && (
+          <div className="sticky bottom-2 flex justify-end pointer-events-none">
+            <Button
+              variant="secondary"
+              size="icon"
+              className="pointer-events-auto shadow-lg"
+              aria-label={t('chat.jumpToLatest')}
+              title={t('chat.jumpToLatest')}
+              onClick={() => scrollToBottom()}
+            >
+              <ChevronDown size={20} aria-hidden="true" />
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Input Area */}
