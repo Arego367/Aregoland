@@ -22,9 +22,12 @@
 //! What stays on the web: drawing a fresh relay id (in the old order of the
 //! random draws), sealing (card 10's, with the certified seal key), signing
 //! the receipt and the own account size, the guardian list, its devices and
-//! keys, the shelf's limit, the flush with its wake-ups, the receipt wait and
-//! which packages have lost their object (part 2b-3, 3900z), the diagnosis
-//! words.
+//! keys, the shelf's limit and which packages have lost their object, the
+//! diagnosis words. Part 2b-3 (3900z) adds the driver's memory and decisions —
+//! the guardians online, the receipts awaited, the sign-ons served and their
+//! gap, the flush's plan per entry, whom to wake and for what, the end of a
+//! guardianship, the pull frames; the web keeps the timers, the line, the
+//! sealing and the wake push.
 
 use std::collections::{HashMap, HashSet};
 
@@ -53,6 +56,35 @@ pub const ACK_TYPE: &str = "guardian_relay_ack";
 #[derive(Debug, Default)]
 pub struct Relay {
     sizes: HashMap<String, f64>,
+    /// 3900z, the driver's memory — all of it gone with the run, as before.
+    /// TS `onlineNow`: the guardian devices the last presence answer named (a snapshot).
+    online: Vec<String>,
+    /// TS `awaitingAck`: per state, the devices it was sent to and when.
+    awaiting: Vec<(String, Vec<(String, f64)>)>,
+    /// TS `seenPullIds`: the sign-ons already served (the newest `PULL_ID_MEMORY`).
+    seen_pulls: Vec<String>,
+    /// TS `lastGuardianBackRun` and whether a trailing run is armed.
+    last_back: f64,
+    back_pending: bool,
+    /// The test seams' values (`setGuardianBackGapForTests`, `setGuardianRelayAckWaitForTests`).
+    back_gap: Option<f64>,
+    ack_wait: Option<f64>,
+}
+
+/// `ACK_WAIT_MS`: how long a sent state waits for its receipt before the device is woken.
+pub const ACK_WAIT_MS: f64 = 12_000.0;
+/// `PULL_ID_MEMORY`.
+const PULL_ID_MEMORY: usize = 20;
+/// `GUARDIAN_BACK_MIN_GAP_MS`: one run per gap however many sign-ons arrive.
+const GUARDIAN_BACK_MIN_GAP_MS: f64 = 2_000.0;
+
+impl Relay {
+    fn waiting_for(&self, relay: &str) -> Option<&Vec<(String, f64)>> {
+        self.awaiting.iter().find(|(r, _)| r == relay).map(|(_, m)| m)
+    }
+    fn drop_waiting(&mut self, relay: &str) {
+        self.awaiting.retain(|(r, _)| r != relay);
+    }
 }
 
 /// One guardian with the devices this child knows of him (`getContactDevices`).
@@ -77,6 +109,19 @@ pub enum Query {
     SizeData { guardian: String, child: String, relay_id: String, size: f64 },
     /// TS `recipientsOf` of a held entry: `{deviceIds, complete}`.
     Recipients { relay_id: String, live: Vec<String>, current: Vec<String>, guardians: Vec<Roster> },
+    /// 3900z — the flush's plan for one held entry, as the loop read it (JSON text): its
+    /// devices, the missing and the reachable ones, against the run memory as it is now.
+    Plan { item: String, any_back: bool, live: Vec<String>, current: Vec<String>, guardians: Vec<Roster> },
+    /// TS `unwokenRelayIds`.
+    Unwoken { device: String },
+    /// The two pull frames a child sends to each guardian device.
+    PullFrames { child: String },
+    /// TS `pullFromProvenGuardianDevices`' targets.
+    ProvenTargets { child: String, is_child: bool, guardians: Vec<String>, detail: Value },
+    /// The payload `sendChildProfileEditLive` seals (JSON text) and whether it fits.
+    ProfileEdit { child: String, nickname: String },
+    /// The receipt wait in ms.
+    AckWait,
 }
 
 #[derive(Debug, Clone)]
@@ -89,6 +134,33 @@ pub enum Action {
     Ack { message: Value, child: String, recipients: Vec<(String, Value)>, guardians: Vec<Roster> },
     /// What follows a booked receipt: done, held, or still waiting.
     Settle { relay_id: String, live: Vec<String>, current: Vec<String>, guardians: Vec<Roster> },
+    /// TS `noteGuardianPresence`.
+    Presence { online: Vec<String>, reconnected: bool },
+    /// TS `noteGuardianReturned`: `{run}` now, `{timer}` ms for the trailing run, or nothing.
+    Returned { message: Value, child: String },
+    /// The trailing run's timer fired.
+    BackFire,
+    /// TS `pruneGoneRelays`: the entries at these places lost their object (the web asks).
+    PruneGone { at: Vec<usize>, count: usize },
+    /// TS `pruneEndedGuardianship`.
+    PruneEnded { current: Vec<String>, guardians_any: bool },
+    /// TS `awaitAck`: the state went to these devices now.
+    Sent { relay_id: String, devices: Vec<String> },
+    /// The flush's wake set of one entry: missing, not awaited, not online.
+    ItemWake { relay_id: String, missing: Vec<String> },
+    /// TS `awaitAck`'s timer: the devices whose wait ran out, to be woken.
+    AckExpired { relay_id: String, devices: Vec<String>, sent_at: f64 },
+    /// TS `markWoken`.
+    MarkWoken { relay_ids: Vec<String>, device: String },
+    /// TS `noteUnsealed`.
+    Unsealed { relay_id: String, failed: Vec<String> },
+    /// A receipt was booked and placed: its device waits no more.
+    AckDone { relay_id: String, device: String },
+    /// TS `resetGuardianRelayOnlineState`.
+    Reset,
+    /// The test seams.
+    SetBackGap { ms: f64 },
+    SetAckWait { ms: f64 },
 }
 
 fn rosters(m: &mut Members) -> Result<Vec<Roster>, String> {
@@ -115,6 +187,12 @@ impl Query {
             "current" => Query::Current { payload: m.required("payload")? },
             "waiting" => Query::Waiting { relay_id: m.string("relayId")? },
             "ackData" => Query::AckData { guardian: m.string("guardian")?, child: m.string("child")?, relay_id: m.string("relayId")? },
+            "plan" => Query::Plan { item: m.string("item")?, any_back: m.bool("anyBack")?, live: m.strings("live")?, current: m.strings("current")?, guardians: rosters(&mut m)? },
+            "unwoken" => Query::Unwoken { device: m.string("device")? },
+            "pullFrames" => Query::PullFrames { child: m.string("child")? },
+            "provenTargets" => Query::ProvenTargets { child: m.string("child")?, is_child: m.bool("isChild")?, guardians: m.strings("guardians")?, detail: m.opt_value("detail")?.unwrap_or(Value::Null) },
+            "profileEdit" => Query::ProfileEdit { child: m.string("child")?, nickname: m.string("nickname")? },
+            "ackWait" => Query::AckWait,
             "recipients" => Query::Recipients { relay_id: m.string("relayId")?, live: m.strings("live")?, current: m.strings("current")?, guardians: rosters(&mut m)? },
             "sizeData" => Query::SizeData { guardian: m.string("guardian")?, child: m.string("child")?, relay_id: m.string("relayId")?, size: m.number("size")? },
             other => return Err(format!("guardian relay question: unknown variant `{other}`")),
@@ -167,6 +245,23 @@ impl Action {
                     .collect::<Result<_, String>>()?,
                 guardians: rosters(&mut m)?,
             },
+            "presence" => Action::Presence { online: m.strings("online")?, reconnected: m.bool("reconnected")? },
+            "returned" => Action::Returned { message: m.opt_value("message")?.unwrap_or(Value::Null), child: m.string("child")? },
+            "backFire" => Action::BackFire,
+            "pruneGone" => Action::PruneGone {
+                at: m.list("at")?.iter().map(|n| n.as_u64().map(|n| n as usize).ok_or("guardian relay: a place is no index")).collect::<Result<_, _>>()?,
+                count: m.number("count")? as usize,
+            },
+            "pruneEnded" => Action::PruneEnded { current: m.strings("current")?, guardians_any: m.bool("guardiansAny")? },
+            "sent" => Action::Sent { relay_id: m.string("relayId")?, devices: m.strings("devices")? },
+            "itemWake" => Action::ItemWake { relay_id: m.string("relayId")?, missing: m.strings("missing")? },
+            "ackExpired" => Action::AckExpired { relay_id: m.string("relayId")?, devices: m.strings("devices")?, sent_at: m.number("sentAt")? },
+            "markWoken" => Action::MarkWoken { relay_ids: m.strings("relayIds")?, device: m.string("device")? },
+            "unsealed" => Action::Unsealed { relay_id: m.string("relayId")?, failed: m.strings("failed")? },
+            "ackDone" => Action::AckDone { relay_id: m.string("relayId")?, device: m.string("device")? },
+            "reset" => Action::Reset,
+            "setBackGap" => Action::SetBackGap { ms: m.number("ms")? },
+            "setAckWait" => Action::SetAckWait { ms: m.number("ms")? },
             "settle" => Action::Settle { relay_id: m.string("relayId")?, live: m.strings("live")?, current: m.strings("current")?, guardians: rosters(&mut m)? },
             other => return Err(format!("guardian relay action: unknown variant `{other}`")),
         };
@@ -263,6 +358,23 @@ fn length(v: Option<&Jv>, what: &str) -> Result<usize, CoreError> {
     }
 }
 
+/// `x.includes(id)` as JavaScript reads it of a stored member: a list's members, a text's substrings.
+fn includes(v: Option<&Jv>, id: &str, what: &str) -> Result<bool, CoreError> {
+    match v {
+        Some(Jv::Arr(a)) => Ok(a.iter().any(|d| d.is_str(id))),
+        Some(Jv::Str(s)) => Ok(lossy(s).contains(id)),
+        _ => Err(type_error(&format!("{what}.includes is not a function"))),
+    }
+}
+
+/// `(x ?? []).includes(id)`.
+fn includes_or_empty(v: Option<&Jv>, id: &str, what: &str) -> Result<bool, CoreError> {
+    match v {
+        None | Some(Jv::Null) => Ok(false),
+        other => includes(other, id, what),
+    }
+}
+
 fn texts(v: &[String]) -> Jv {
     Jv::Arr(v.iter().map(|s| Jv::s(s)).collect())
 }
@@ -294,6 +406,67 @@ pub fn query(mem: &Relay, cx: &Context, q: Query) -> Result<Value, CoreError> {
                 None => Value::Null,
             }
         }
+        Query::Plan { item, any_back, live, current, guardians } => {
+            let item = Jv::parse(&item).ok_or_else(|| CoreError::Format("guardian relay: `item` is no JSON text".into()))?;
+            {
+                let (ids, _) = recipients_of(mem, cx, &item, &live, &current, &guardians)?;
+                let relay = text_of(item.get("relayId"));
+                let in_flight = mem.waiting_for(&relay);
+                let mut missing = Vec::new();
+                for id in ids.iter() {
+                    if !includes(item.get("deliveredTo"), id, "deliveredTo")? {
+                        missing.push(id.clone());
+                    }
+                }
+                let reachable: Vec<&String> = missing
+                    .iter()
+                    .filter(|id| any_back || (!in_flight.is_some_and(|m| m.iter().any(|(d, _)| d == *id)) && mem.online.contains(id)))
+                    .collect();
+                json!({ "deviceIds": ids, "missing": missing, "reachable": reachable })
+            }
+        }
+        Query::Unwoken { device } => {
+            let mut out = Vec::new();
+            for i in load(cx)? {
+                if includes(i.get("deliveredTo"), &device, "deliveredTo")? {
+                    continue;
+                }
+                if i.get("sealed").is_some_and(Jv::truthy) && !includes_or_empty(i.get("sealedFor"), &device, "sealedFor")? {
+                    continue;
+                }
+                if includes_or_empty(i.get("wokenFor"), &device, "wokenFor")? {
+                    continue;
+                }
+                out.push(text_of(i.get("relayId")));
+            }
+            json!(out)
+        }
+        Query::PullFrames { child } => json!([
+            { "type": "child_pull_contact_revokes", "child_id": child },
+            { "type": "child_pull_guardian_settings", "child_id": child },
+        ]),
+        Query::ProvenTargets { child, is_child, guardians, detail } => {
+            if child.is_empty() || !is_child {
+                return Ok(json!([]));
+            }
+            let owner = detail.get("contactDeviceId").and_then(Value::as_str).unwrap_or_default();
+            if owner.is_empty() || !guardians.iter().any(|g| g == owner) {
+                return Ok(json!([]));
+            }
+            let added: Vec<&str> = detail.get("added").and_then(Value::as_array).map_or(Vec::new(), |a| a.iter().filter_map(Value::as_str).filter(|x| !x.is_empty() && *x != child).collect());
+            json!(added)
+        }
+        Query::ProfileEdit { child, nickname } => {
+            // `nickname.slice(0, 64)`: 64 UTF-16 units.
+            let units: Vec<u16> = nickname.encode_utf16().take(64).collect();
+            let mut o = Jv::obj();
+            o.set("t", Jv::s("child_profile_self_edit"));
+            o.set("child_id", Jv::s(&child));
+            o.set("nickname", Jv::Str(units));
+            let text = Jv::Obj(o).text();
+            json!({ "payload": text, "fits": fits(Some(&text)) })
+        }
+        Query::AckWait => crate::jsv::jv::num_value(mem.ack_wait.unwrap_or(ACK_WAIT_MS)),
         Query::Recipients { relay_id, live, current, guardians } => match load(cx)?.iter().find(|i| i.get("relayId").is_some_and(|r| r.is_str(&relay_id))) {
             Some(item) => {
                 let (ids, complete) = recipients_of(mem, cx, item, &live, &current, &guardians)?;
@@ -379,6 +552,8 @@ pub fn act(mem: &mut Relay, cx: &Context, a: Action) -> Result<(Value, bool), Co
                 Value::Null
             } else {
                 let kinds: Vec<String> = items.iter().map(|i| i.get("payload").map(Jv::text).unwrap_or_default()).collect();
+                // 3900z: nothing waits for a receipt any more.
+                mem.awaiting.clear();
                 let mut out = save(cx, &[]);
                 out["gone"] = json!(kinds);
                 out
@@ -400,6 +575,190 @@ pub fn act(mem: &mut Relay, cx: &Context, a: Action) -> Result<(Value, bool), Co
         }
         Action::Ack { message, child, recipients, guardians } => ack(mem, cx, &message, &child, &recipients, &guardians)?,
         Action::Settle { relay_id, live, current, guardians } => settle(mem, cx, &relay_id, &live, &current, &guardians)?,
+        Action::Presence { online, reconnected } => {
+            // A snapshot: it REPLACES the set (a guardian online this morning is not reachable tonight).
+            mem.online = online.into_iter().filter(|d| !d.is_empty()).collect();
+            if reconnected {
+                mem.awaiting.clear();
+            }
+            Value::Null
+        }
+        Action::Returned { message, child } => {
+            if child.is_empty() || message.get("child_id").and_then(Value::as_str) != Some(child.as_str()) {
+                return Ok((Value::Null, false));
+            }
+            let pull = message.get("pull_id").and_then(Value::as_str).unwrap_or_default();
+            if !pull.is_empty() {
+                if mem.seen_pulls.iter().any(|p| p == pull) {
+                    return Ok((Value::Null, false));
+                }
+                mem.seen_pulls.push(pull.to_string());
+                while mem.seen_pulls.len() > PULL_ID_MEMORY {
+                    mem.seen_pulls.remove(0);
+                }
+            }
+            let now = cx.clock.now() as f64;
+            let wait = mem.last_back + mem.back_gap.unwrap_or(GUARDIAN_BACK_MIN_GAP_MS) - now;
+            if wait <= 0.0 {
+                mem.last_back = now;
+                json!({ "run": true })
+            } else if mem.back_pending {
+                Value::Null
+            } else {
+                mem.back_pending = true;
+                json!({ "timer": crate::jsv::jv::num_value(wait) })
+            }
+        }
+        Action::BackFire => {
+            mem.back_pending = false;
+            mem.last_back = cx.clock.now() as f64;
+            Value::Null
+        }
+        Action::PruneGone { at, count } => {
+            let items = load(cx)?;
+            if items.len() != count {
+                return Err(CoreError::Format("guardian relay: the list changed under the prune".into()));
+            }
+            if at.is_empty() {
+                return Ok((Value::Null, false));
+            }
+            let mut gone = Vec::new();
+            let mut rest = Vec::new();
+            for (n, i) in items.into_iter().enumerate() {
+                if at.contains(&n) { gone.push(text_of(i.get("relayId"))) } else { rest.push(i) }
+            }
+            let mut out = save(cx, &rest);
+            out["gone"] = json!(gone);
+            out
+        }
+        Action::PruneEnded { current, guardians_any } => {
+            let items = load(cx)?;
+            if items.is_empty() || !guardians_any {
+                return Ok((Value::Null, false));
+            }
+            let mut gone = Vec::new();
+            let mut rest = Vec::new();
+            for i in items {
+                let keep = !i.get("sealed").is_some_and(Jv::truthy) || match i.get("sealedFor") {
+                    Some(Jv::Arr(a)) => a.is_empty() || a.iter().any(|d| d.as_str().is_some_and(|d| current.contains(&lossy(d)))),
+                    None | Some(Jv::Null) => true,
+                    Some(_) => true,
+                };
+                if keep { rest.push(i) } else { gone.push(text_of(i.get("relayId"))) }
+            }
+            if gone.is_empty() {
+                return Ok((Value::Null, false));
+            }
+            for g in &gone {
+                mem.drop_waiting(g);
+            }
+            let mut out = save(cx, &rest);
+            out["gone"] = json!(gone);
+            out
+        }
+        Action::Sent { relay_id, devices } => {
+            let at = cx.clock.now() as f64;
+            if mem.waiting_for(&relay_id).is_none() {
+                mem.awaiting.push((relay_id.clone(), Vec::new()));
+            }
+            let map = &mut mem.awaiting.iter_mut().find(|(r, _)| *r == relay_id).unwrap().1;
+            for d in devices {
+                match map.iter_mut().find(|(x, _)| *x == d) {
+                    Some(slot) => slot.1 = at,
+                    None => map.push((d, at)),
+                }
+            }
+            crate::jsv::jv::num_value(at)
+        }
+        Action::ItemWake { relay_id, missing } => {
+            let waiting = mem.waiting_for(&relay_id);
+            json!(missing.into_iter().filter(|id| !waiting.is_some_and(|m| m.iter().any(|(d, _)| d == id)) && !mem.online.contains(id)).collect::<Vec<_>>())
+        }
+        Action::AckExpired { relay_id, devices, sent_at } => {
+            let Some(map) = mem.awaiting.iter_mut().find(|(r, _)| *r == relay_id).map(|(_, m)| m) else { return Ok((json!([]), false)) };
+            let expired: Vec<String> = devices.into_iter().filter(|d| map.iter().any(|(x, t)| x == d && *t == sent_at)).collect();
+            map.retain(|(x, _)| !expired.contains(x));
+            if map.is_empty() {
+                mem.drop_waiting(&relay_id);
+            }
+            match load(cx)?.iter().find(|i| i.get("relayId").is_some_and(|r| r.is_str(&relay_id))) {
+                None => json!([]),
+                Some(item) => {
+                    let mut wake = Vec::new();
+                    for d in expired {
+                        if !includes(item.get("deliveredTo"), &d, "deliveredTo")? {
+                            wake.push(d);
+                        }
+                    }
+                    json!(wake)
+                }
+            }
+        }
+        Action::MarkWoken { relay_ids, device } => {
+            let mut items = load(cx)?;
+            let mut changed = false;
+            for item in items.iter_mut() {
+                if !relay_ids.contains(&text_of(item.get("relayId"))) {
+                    continue;
+                }
+                let woken = match item.get("wokenFor") {
+                    None | Some(Jv::Null) => Vec::new(),
+                    Some(w) => w.iterate()?,
+                };
+                if woken.iter().any(|w| w.is_str(&device)) {
+                    continue;
+                }
+                let mut next = woken;
+                next.push(Jv::s(&device));
+                if let Jv::Obj(o) = item {
+                    o.set("wokenFor", Jv::Arr(next));
+                }
+                changed = true;
+            }
+            if changed { save(cx, &items) } else { Value::Null }
+        }
+        Action::Unsealed { relay_id, failed } => {
+            let mut items = load(cx)?;
+            let Some(item) = items.iter_mut().find(|i| i.get("relayId").is_some_and(|r| r.is_str(&relay_id))) else { return Ok((Value::Null, false)) };
+            let before = match item.get("unsealedFor") {
+                None | Some(Jv::Null) => Vec::new(),
+                Some(Jv::Arr(a)) => a.clone(),
+                Some(Jv::Str(s)) => s.iter().map(|c| Jv::Str(vec![*c])).collect(),
+                Some(_) => Vec::new(),
+            };
+            if before.len() == failed.len() && before.iter().zip(&failed).all(|(b, f)| b.is_str(f)) {
+                return Ok((Value::Null, false));
+            }
+            if let Jv::Obj(o) = item {
+                if failed.is_empty() {
+                    o.remove("unsealedFor");
+                } else {
+                    o.set("unsealedFor", texts(&failed));
+                }
+            }
+            save(cx, &items)
+        }
+        Action::AckDone { relay_id, device } => {
+            if let Some(map) = mem.awaiting.iter_mut().find(|(r, _)| *r == relay_id).map(|(_, m)| m) {
+                map.retain(|(d, _)| *d != device);
+            }
+            Value::Null
+        }
+        Action::Reset => {
+            mem.online.clear();
+            mem.awaiting.clear();
+            mem.last_back = 0.0;
+            mem.back_pending = false;
+            Value::Null
+        }
+        Action::SetBackGap { ms } => {
+            mem.back_gap = Some(ms);
+            Value::Null
+        }
+        Action::SetAckWait { ms } => {
+            mem.ack_wait = Some(ms);
+            Value::Null
+        }
     };
     Ok((answer, false))
 }
@@ -585,7 +944,7 @@ fn recipients_of(mem: &Relay, cx: &Context, item: &Jv, live: &[String], current:
 /// After a booked receipt (TS `removeIfComplete` / `logHeldEntry`): `{done, stored, text}`
 /// when every device it is measured against has it, `{held}` with the reason when
 /// all have it and it still waits, `null` while a device is missing.
-fn settle(mem: &Relay, cx: &Context, relay_id: &str, live: &[String], current: &[String], guardians: &[Roster]) -> Result<Value, CoreError> {
+fn settle(mem: &mut Relay, cx: &Context, relay_id: &str, live: &[String], current: &[String], guardians: &[Roster]) -> Result<Value, CoreError> {
     let items = load(cx)?;
     let Some(item) = items.iter().find(|i| i.get("relayId").is_some_and(|r| r.is_str(relay_id))) else { return Ok(Value::Null) };
     let (ids, complete) = recipients_of(mem, cx, item, live, current, guardians)?;
@@ -601,6 +960,7 @@ fn settle(mem: &Relay, cx: &Context, relay_id: &str, live: &[String], current: &
         let rest: Vec<Jv> = items.iter().filter(|i| !i.get("relayId").is_some_and(|r| r.is_str(relay_id))).cloned().collect();
         let mut out = save(cx, &rest);
         out["done"] = json!(ids.len());
+        mem.drop_waiting(relay_id);
         return Ok(out);
     }
     let mut claimed = 0.0f64;

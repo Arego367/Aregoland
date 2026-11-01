@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/guardian_relay.rs b/core/src/cards/account/guardian_relay.rs
+--- a/core/src/cards/account/guardian_relay.rs
++++ b/core/src/cards/account/guardian_relay.rs
+@@ -420,7 +420,7 @@
+                 }
+                 let reachable: Vec<&String> = missing
+                     .iter()
+-                    .filter(|id| any_back || (!in_flight.is_some_and(|m| m.iter().any(|(d, _)| d == *id)) && mem.online.contains(id)))
++                    .filter(|id| any_back || mem.online.contains(id)) // mutant 3900z: a device whose receipt may still come is served again
+                     .collect();
+                 json!({ "deviceIds": ids, "missing": missing, "reachable": reachable })
+             }

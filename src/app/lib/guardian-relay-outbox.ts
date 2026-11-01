@@ -157,7 +157,7 @@ import { sendWakeup, MESSAGE_WAKEUP_THROTTLE_MS } from "@/app/lib/signal/push-wa
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { ownAccountDeviceCount } from "@/app/lib/account-devices";
-import { readLocal, placeLocalList, localKey, LOCAL_SHELF_MAX_CHARS, type LocalPlacement } from "@/app/lib/local-store";
+import { readLocal, localKey, LOCAL_SHELF_MAX_CHARS, type LocalPlacement } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { guardianRecipients, guardianRelayPayloadFits, sealForRecipients } from "@/app/lib/guardian-relay-crypto";
 import { signChildNotice } from "@/app/lib/child-notice-signing";
@@ -276,7 +276,7 @@ export interface GuardianRelayItem {
  * als erreichbar — die Meldung ginge abends ins Leere und wäre als „zugestellt"
  * gelöscht. Genau der stille Verfall, den diese Warteschlange beseitigen soll.
  */
-let onlineNow = new Set<string>();
+// 3900z: the snapshot lives in the core's run memory (card 2, `guardianRelay`).
 
 /**
  * 1824: Wie lange nach einem Versand auf die Quittung eines Geräts gewartet wird,
@@ -285,7 +285,6 @@ let onlineNow = new Set<string>();
  * wiederholt bis 9 s) — was in dieser Zeit nicht zurück ist, gilt als nicht da.
  */
 export const ACK_WAIT_MS = 12_000;
-let ackWaitMs = ACK_WAIT_MS;
 
 /**
  * 1824: Geräte, an die ein Stand gerade geschickt wurde und deren Quittung noch
@@ -293,7 +292,7 @@ let ackWaitMs = ACK_WAIT_MS;
  * nach einem Neustart der App ist nichts mehr unterwegs, und der nächste Anlass
  * sendet neu.
  */
-const awaitingAck = new Map<string, Map<string, number>>();
+// 3900z: in the core's run memory, with the send times.
 
 /**
  * 1824i — WELCHE ANMELDUNGEN SCHON BEDIENT SIND. Der Anmelde-Rahmen eines
@@ -314,8 +313,7 @@ const awaitingAck = new Map<string, Map<string, number>>();
  * noch einmal bedient. Das kostet ein Doppel beim Verwalter, nie eine verlorene
  * Meldung.
  */
-const seenPullIds: string[] = [];
-const PULL_ID_MEMORY = 20;
+// 3900z: the core keeps the newest 20 (`PULL_ID_MEMORY`).
 
 /**
  * 2912x — A FLOOD OF SIGN-ON FRAMES IS ONE RUN PER GAP, NOT ONE RUN PER FRAME.
@@ -326,24 +324,20 @@ const PULL_ID_MEMORY = 20;
  * further sign-on is not dropped (that would swallow a second device coming
  * back, see above) but folded into ONE trailing run at the end of the gap.
  */
-const GUARDIAN_BACK_MIN_GAP_MS = 2_000;
-let guardianBackGapMs = GUARDIAN_BACK_MIN_GAP_MS;
-let lastGuardianBackRun = 0;
+// 3900z: the gap (2 s, `GUARDIAN_BACK_MIN_GAP_MS`) and the last run are the core's; the timer is here.
 let guardianBackTimer: ReturnType<typeof setTimeout> | null = null;
 
-function runGuardianBack(): void {
-  const wait = lastGuardianBackRun + guardianBackGapMs - Date.now();
-  if (wait <= 0) {
-    lastGuardianBackRun = Date.now();
+function runGuardianBack(plan: { run?: boolean; timer?: number } | null): void {
+  if (plan?.run) {
     void flushGuardianRelayOutbox({ anyGuardianBack: true });
     return;
   }
-  if (guardianBackTimer) return; // one trailing run serves every sign-on of this gap
+  if (typeof plan?.timer !== "number") return; // one trailing run serves every sign-on of this gap
   guardianBackTimer = setTimeout(() => {
     guardianBackTimer = null;
-    lastGuardianBackRun = Date.now();
+    relayAct({ op: "backFire" });
     void flushGuardianRelayOutbox({ anyGuardianBack: true });
-  }, wait);
+  }, plan.timer);
 }
 
 function newRelayId(): string {
@@ -413,9 +407,7 @@ function loadItems(): GuardianRelayItem[] {
  * Darum: die SONDE bekommt den vollen Zustand, die ANTWORT an den Aufrufer
  * bleibt die strenge. Beides ist wahr, und keines behauptet das andere.
  */
-function saveItems(items: GuardianRelayItem[]): LocalPlacement {
-  return placeLocalList(STORE_KEY, items);
-}
+// (3900z: every write of this list goes through the core now; {@link placed} asks the shelf.)
 
 /**
  * Das Wort für die Sonde, aus dem Zustand abgeleitet — an EINER Stelle, damit
@@ -713,19 +705,7 @@ function guardianRosters(): { id: string; devices: string[] }[] {
  * guardian ({@link rostersComplete}), otherwise a second device could still
  * appear that has never seen the message.
  */
-function recipientsOf(
-  item: GuardianRelayItem,
-  live: readonly { deviceId: string }[],
-): { deviceIds: string[]; complete: boolean } {
-  const out = relayAsk<{ deviceIds: string[]; complete: boolean } | null>({
-    q: "recipients",
-    relayId: String(item.relayId),
-    live: live.map((r) => r.deviceId),
-    current: [...currentGuardianDeviceIds()],
-    guardians: guardianRosters(),
-  });
-  return out ?? { deviceIds: [], complete: false };
-}
+// (3900z: `recipientsOf` is the core's — the flush asks it through `plan`.)
 
 /**
  * 3329l — THE CHILD'S PULL GOES TO EVERY DEVICE OF ITS GUARDIANS, not only the
@@ -747,10 +727,8 @@ export function pullFromGuardians(
 ): string[] {
   if (!childId) return [];
   const ids = [...currentGuardianDeviceIds()];
-  for (const id of ids) {
-    relay(id, { type: "child_pull_contact_revokes", child_id: childId });
-    relay(id, { type: "child_pull_guardian_settings", child_id: childId });
-  }
+  const frames = relayAsk<Record<string, unknown>[]>({ q: "pullFrames", child: String(childId) });
+  for (const id of ids) for (const f of frames) relay(id, { ...f });
   return ids;
 }
 
@@ -769,14 +747,13 @@ export function pullFromProvenGuardianDevices(
   detail: { contactDeviceId?: unknown; added?: unknown } | null | undefined,
   relay: (targetId: string, message: Record<string, unknown>) => void = relayToInbox,
 ): string[] {
-  if (!childId || !isChildAccount()) return [];
-  const owner = typeof detail?.contactDeviceId === "string" ? detail.contactDeviceId : "";
-  if (!owner || !getVerwalter().includes(owner)) return [];
-  const ids = Array.isArray(detail?.added) ? detail.added.filter((x): x is string => typeof x === "string" && !!x && x !== childId) : [];
-  for (const id of ids) {
-    relay(id, { type: "child_pull_contact_revokes", child_id: childId });
-    relay(id, { type: "child_pull_guardian_settings", child_id: childId });
-  }
+  if (!childId) return [];
+  const ids = relayAsk<string[]>({
+    q: "provenTargets", child: String(childId), isChild: isChildAccount(), guardians: getVerwalter().map(String),
+    detail: detail && typeof detail === "object" ? { contactDeviceId: detail.contactDeviceId, added: detail.added } : null,
+  });
+  const frames = ids.length ? relayAsk<Record<string, unknown>[]>({ q: "pullFrames", child: String(childId) }) : [];
+  for (const id of ids) for (const f of frames) relay(id, { ...f });
   return ids;
 }
 
@@ -807,15 +784,10 @@ function currentGuardianDeviceIds(): Set<string> {
 function pruneEndedGuardianship(): void {
   const items = loadItems();
   if (!items.length) return;
-  if (getVerwalter().filter(Boolean).length === 0) return;
-  const current = currentGuardianDeviceIds();
-  const bleiben = items.filter((i) => !i.sealed || !(i.sealedFor?.length) || i.sealedFor.some((id) => current.has(id)));
-  if (bleiben.length === items.length) return;
-  for (const weg of items.filter((i) => !bleiben.includes(i))) {
-    logGuardianOut(relayKind(weg.payload), "dropped_recipients_gone");
-    awaitingAck.delete(weg.relayId);
-  }
-  saveItems(bleiben);
+  const r = relayAct<{ gone?: string[]; stored?: boolean; text?: string | null } | null>({
+    op: "pruneEnded", current: [...currentGuardianDeviceIds()], guardiansAny: getVerwalter().filter(Boolean).length > 0,
+  });
+  for (const id of r?.gone ?? []) logGuardianOut(relayKind(items.find((i) => i.relayId === id)?.payload ?? {}), "dropped_recipients_gone");
 }
 
 /**
@@ -829,7 +801,6 @@ export function dropGuardianRelaysGuardianshipEnded(): void {
   const r = relayAct<{ gone?: string[] } | null>({ op: "drop" });
   if (!r) return;
   for (const p of r.gone ?? []) logGuardianOut(relayKind(JSON.parse(p) as Record<string, unknown>), "dropped_guardianship_ended");
-  awaitingAck.clear();
 }
 
 /**
@@ -951,7 +922,7 @@ export function noteGuardianPresence(
   onlineDeviceIds: string[],
   opts: { reconnected?: boolean } = {},
 ): void {
-  onlineNow = new Set(onlineDeviceIds.filter(Boolean));
+  relayAct({ op: "presence", online: onlineDeviceIds.filter(Boolean).map(String), reconnected: opts.reconnected === true });
   // 1824i — EINE FRISCHE LEITUNG RÄUMT, WAS ANGEBLICH UNTERWEGS WAR. Auf eine
   // Quittung zu warten heißt: sie kann noch kommen. Über die ALTE Leitung kann
   // sie das nicht — war das Kind weg, hat der Server sie ins Leere gereicht
@@ -961,7 +932,6 @@ export function noteGuardianPresence(
   // nicht an, obwohl beide Seiten wieder da waren. `auth_ok` ist der einzige
   // Anlass, der eine neue Leitung bedeutet; die Antwort auf ein eigenes
   // `update_presence` läuft über dieselbe Leitung und räumt darum nichts.
-  if (opts.reconnected) awaitingAck.clear();
   void flushGuardianRelayOutbox();
 }
 
@@ -979,20 +949,13 @@ export function noteGuardianPresence(
  * ({@link runGuardianBack}) — vorher einen je Rahmen.
  */
 export function noteGuardianReturned(msg: { child_id?: unknown; pull_id?: unknown }): void {
+  // 3900z: the sign-on's checks — this child, a sign-on not served yet, the gap — are the core's.
   const identity = loadIdentity();
-  if (!identity?.deviceId || msg?.child_id !== identity.deviceId) return;
-  // Wiederholungen derselben Anmeldung übergehen ({@link seenPullIds}). Ein
-  // Rahmen OHNE Kennung kommt von einer älteren App-Fassung; er wird bedient,
-  // sonst erreichte ein solches Gerät seine wartende Meldung nie (**P18**) —
-  // dann bleibt es beim alten Bild: bis zu vier Läufe, aber keine verlorene
-  // Meldung.
-  const pullId = typeof msg?.pull_id === "string" ? msg.pull_id : "";
-  if (pullId) {
-    if (seenPullIds.includes(pullId)) return;
-    seenPullIds.push(pullId);
-    while (seenPullIds.length > PULL_ID_MEMORY) seenPullIds.shift();
-  }
-  runGuardianBack();
+  runGuardianBack(relayAct<{ run?: boolean; timer?: number } | null>({
+    op: "returned",
+    message: { child_id: msg?.child_id, pull_id: msg?.pull_id },
+    child: String(identity?.deviceId ?? ""),
+  }));
 }
 
 /**
@@ -1047,22 +1010,12 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
   for (const item of loadItems()) {
     // Which devices count for THIS entry — the frozen set of a sealed one, the
     // live set of an open one (1885, {@link recipientsOf}).
-    const { deviceIds } = recipientsOf(item, recipients);
-    // Wer hat den Stand noch nicht quittiert — und von denen: an wen lohnt ein
-    // Versand jetzt? Nicht an ein Gerät, dessen Quittung gerade unterwegs sein kann.
-    const inFlight = awaitingAck.get(item.relayId) ?? new Map<string, number>();
-    const missing = deviceIds.filter((id) => !item.deliveredTo.includes(id));
-    // Bei einer ANMELDUNG zählt die ausstehende Quittung nicht: Wer sich gerade
-    // angemeldet hat, war beim letzten Versand nicht verbunden und hat ihn
-    // sicher nicht bekommen — und WELCHES Gerät sich meldet, sagt der Rahmen
-    // nicht. Bedient wird darum jedes Gerät, das noch nicht quittiert hat; die
-    // Wiederholungen derselben Anmeldung fängt {@link noteGuardianReturned} ab,
-    // nicht eine Frist hier (1824i, vorher `RETURN_RESEND_AFTER_MS`).
-    const reachable = missing.filter((id) =>
-      anyGuardianBack
-        ? true
-        : !inFlight.has(id) && onlineNow.has(id),
-    );
+    // 3900z: which devices count, which are missing, which can be served now — the core's
+    // plan for this entry as this loop read it, against its run memory as it is now.
+    const { deviceIds, missing, reachable } = relayAsk<{ deviceIds: string[]; missing: string[]; reachable: string[] }>({
+      q: "plan", item: JSON.stringify(item), anyBack: anyGuardianBack,
+      live: recipients.map((r) => r.deviceId), current: [...currentGuardianDeviceIds()], guardians: guardianRosters(),
+    });
 
     if (reachable.length) {
       // Verschlossen wird für ALLE bekannten Verwalter-Geräte, nicht nur für die
@@ -1143,8 +1096,7 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
     //
     // Bewusst NACH dem Sende-Versuch: wer gerade einen Umschlag bekam, wird hier
     // nicht geweckt — bleibt seine Quittung aus, weckt ihn {@link awaitAck}.
-    const nowWaiting = awaitingAck.get(item.relayId) ?? new Map<string, number>();
-    for (const id of missing) if (!nowWaiting.has(id) && !onlineNow.has(id)) toWake.add(id);
+    for (const id of relayAct<string[]>({ op: "itemWake", relayId: String(item.relayId), missing })) toWake.add(id);
 
     // Done, held or still waiting: the core says (3900v, {@link settleEntry}).
     settleEntry(item.relayId, recipients);
@@ -1201,25 +1153,14 @@ function wakeGuardianDevices(
  * its frozen set) and not woken for yet.
  */
 function unwokenRelayIds(deviceId: string): string[] {
-  return loadItems()
-    .filter((i) =>
-      !i.deliveredTo.includes(deviceId)
-      && (!i.sealed || (i.sealedFor ?? []).includes(deviceId))
-      && !(i.wokenFor ?? []).includes(deviceId))
-    .map((i) => i.relayId);
+  loadItems();
+  return relayAsk<string[]>({ q: "unwoken", device: String(deviceId) });
 }
 
 function markWoken(relayIds: string[], deviceId: string): void {
-  const items = loadItems();
-  let changed = false;
-  for (const item of items) {
-    if (!relayIds.includes(item.relayId)) continue;
-    const woken = item.wokenFor ?? [];
-    if (woken.includes(deviceId)) continue;
-    item.wokenFor = [...woken, deviceId];
-    changed = true;
-  }
-  if (changed) saveItems(items);
+  loadItems();
+  const r = relayAct<{ stored?: boolean; text?: string | null } | null>({ op: "markWoken", relayIds: relayIds.map(String), device: String(deviceId) });
+  if (r) placed(r);
 }
 
 /**
@@ -1229,23 +1170,15 @@ function markWoken(relayIds: string[], deviceId: string): void {
  * bedient werden. Dieser Zeitgeber sendet selbst nichts.
  */
 function awaitAck(relayId: string, deviceIds: string[]): void {
-  let waiting = awaitingAck.get(relayId);
-  if (!waiting) { waiting = new Map(); awaitingAck.set(relayId, waiting); }
-  const sentAt = Date.now();
-  for (const id of deviceIds) waiting.set(id, sentAt);
+  // 3900z: who waits since when is the core's; the timer is here.
+  const sentAt = relayAct<number>({ op: "sent", relayId: String(relayId), devices: deviceIds.map(String) });
   setTimeout(() => {
-    const map = awaitingAck.get(relayId);
-    if (!map) return;
-    // Nur, wer seit DIESEM Versand nicht erneut bedient wurde — ein neuerer
-    // Versand bringt seine eigene Frist mit.
-    const expired = deviceIds.filter((id) => map.get(id) === sentAt);
-    for (const id of expired) map.delete(id);
-    if (!map.size) awaitingAck.delete(relayId);
-    const item = loadItems().find((i) => i.relayId === relayId);
+    loadItems();
+    const expired = relayAct<string[]>({ op: "ackExpired", relayId: String(relayId), devices: deviceIds.map(String), sentAt });
     const identity = loadIdentity();
-    if (!item || !identity?.deviceId) return;
-    wakeGuardianDevices(identity, expired.filter((id) => !item.deliveredTo.includes(id)));
-  }, ackWaitMs);
+    if (!identity?.deviceId) return;
+    wakeGuardianDevices(identity, expired);
+  }, relayAsk<number>({ q: "ackWait" }));
 }
 
 // ── Quittung (1824) ──────────────────────────────────────────────────────────
@@ -1414,7 +1347,7 @@ export async function handleGuardianRelayAck(msg: {
   // 2758 (0.1.74): the child's own record learns the fold — one guardian device has it.
   noteGuardianBitteReached(relayId);
   const deviceId = typeof msg?.device_id === "string" ? msg.device_id : "";
-  awaitingAck.get(relayId)?.delete(deviceId);
+  relayAct({ op: "ackDone", relayId, device: deviceId });
   // 1885: against the entry's OWN set ({@link recipientsOf}).
   settleEntry(relayId, guardianRecipients());
   return true;
@@ -1425,13 +1358,13 @@ export async function handleGuardianRelayAck(msg: {
  * Frisch laden, ändern, speichern — wie jede andere Änderung an dieser Liste.
  */
 function pruneGoneRelays(): void {
+  // 3900z: which entries lost their object is asked here (other stores); the core drops them.
   const items = loadItems();
-  const bleiben = items.filter((i) => !relayObjectGone(i.payload));
-  if (bleiben.length === items.length) return;
-  for (const weg of items.filter((i) => !bleiben.includes(i))) {
-    logGuardianOut(relayKind(weg.payload), "dropped_object_gone");
-  }
-  saveItems(bleiben);
+  const at = items.flatMap((i, n) => (relayObjectGone(i.payload) ? [n] : []));
+  if (!at.length) return;
+  for (const n of at) logGuardianOut(relayKind(items[n].payload), "dropped_object_gone");
+  const r = relayAct<{ stored?: boolean; text?: string | null } | null>({ op: "pruneGone", at, count: items.length });
+  if (r) placed(r);
 }
 
 // (3900v: `markDelivered` runs in the core, inside the receipt's check.)
@@ -1471,7 +1404,6 @@ function settleEntry(relayId: string, live: readonly { deviceId: string }[]): vo
   if (!out) return;
   if (typeof out.done === "number") {
     logGuardianOut(kind, "done", `${out.done} Geräte`);
-    awaitingAck.delete(relayId);
   } else if (out.held) {
     logGuardianOut(kind, out.held, `${out.known} bekannt`);
   }
@@ -1502,14 +1434,9 @@ export function guardianRelayWaiting(relayId: string): { reached: boolean; unsea
 
 /** 3642af: records whom the last sealing of this entry could not reach ([] clears). */
 function noteUnsealed(relayId: string, failed: string[]): void {
-  const items = loadItems();
-  const item = items.find((i) => i.relayId === relayId);
-  if (!item) return;
-  const before = item.unsealedFor ?? [];
-  if (before.length === failed.length && before.every((id, n) => id === failed[n])) return;
-  if (failed.length) item.unsealedFor = failed;
-  else delete item.unsealedFor;
-  saveItems(items);
+  loadItems();
+  const r = relayAct<{ stored?: boolean; text?: string | null } | null>({ op: "unsealed", relayId: String(relayId), failed: failed.map(String) });
+  if (r) placed(r);
 }
 
 /** Nur für Tests/Diagnose: was wartet gerade? */
@@ -1519,20 +1446,18 @@ export function loadGuardianRelays(): GuardianRelayItem[] { // test seam (2943l)
 
 /** Nur für Tests: den flüchtigen Online- und Warte-Zustand zurücksetzen. */
 export function resetGuardianRelayOnlineState(): void {
-  onlineNow = new Set();
-  awaitingAck.clear();
-  lastGuardianBackRun = 0;
+  relayAct({ op: "reset" });
   if (guardianBackTimer) { clearTimeout(guardianBackTimer); guardianBackTimer = null; }
 }
 
 /** Nur für Tests: den Mindestabstand der Anmelde-Läufe setzen ({@link GUARDIAN_BACK_MIN_GAP_MS}). */
 export function setGuardianBackGapForTests(ms: number): void {
-  guardianBackGapMs = ms;
+  relayAct({ op: "setBackGap", ms });
 }
 
 /** Nur für Tests: die Wartezeit auf eine Quittung verkürzen ({@link ACK_WAIT_MS}). */
 export function setGuardianRelayAckWaitForTests(ms: number): void {
-  ackWaitMs = ms;
+  relayAct({ op: "setAckWait", ms });
 }
 
 /**
@@ -1561,12 +1486,10 @@ export async function sendChildProfileEditLive(nickname: string): Promise<boolea
   if (!ws || ws.readyState !== WebSocket.OPEN) return false;
   const recipients = guardianRecipients();
   if (!recipients.length) return false;
-  const payload = {
-    t: "child_profile_self_edit",
-    child_id: identity.deviceId,
-    nickname: nickname.slice(0, 64),
-  };
-  if (!guardianRelayPayloadFits(payload)) return false;
+  // 3900z: the payload (64 UTF-16 units of the name) and whether it fits are the core's.
+  const edit = relayAsk<{ payload: string; fits: boolean }>({ q: "profileEdit", child: String(identity.deviceId), nickname: String(nickname) });
+  if (!edit.fits) return false;
+  const payload = JSON.parse(edit.payload) as Record<string, unknown>;
   let sealed: string[];
   try {
     const out = await sealForRecipients(recipients, payload);

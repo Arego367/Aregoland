@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/guardian_relay.rs b/core/src/cards/account/guardian_relay.rs
+--- a/core/src/cards/account/guardian_relay.rs
++++ b/core/src/cards/account/guardian_relay.rs
+@@ -589,7 +589,7 @@
+             }
+             let pull = message.get("pull_id").and_then(Value::as_str).unwrap_or_default();
+             if !pull.is_empty() {
+-                if mem.seen_pulls.iter().any(|p| p == pull) {
++                if false && mem.seen_pulls.iter().any(|p| p == pull) { // mutant 3900z: a replayed sign-on is served again
+                     return Ok((Value::Null, false));
+                 }
+                 mem.seen_pulls.push(pull.to_string());

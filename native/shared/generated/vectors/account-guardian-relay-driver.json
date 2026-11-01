@@ -1,0 +1,1706 @@
+{
+  "about": "how a child device drives what it holds for its guardians (card 2 guardian side part 2b-3, 3900z)",
+  "steps": [
+    {
+      "anyBack": false,
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "empty",
+      "now": 1793548800000,
+      "op": "flush",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": null,
+      "store": "null",
+      "timers": [
+        15000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "open entry",
+      "now": 1793548800000,
+      "op": "queue",
+      "open": true,
+      "probe": [
+        "contact_scan_request  queued"
+      ],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": "stored",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[]}]",
+      "timers": [
+        15000,
+        250
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "level request",
+      "now": 1793548800000,
+      "op": "queue",
+      "open": true,
+      "probe": [
+        "fsk_request  queued"
+      ],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": "stored",
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[]},{\"key\":\"fsk_request\",\"payload\":{\"t\":\"fsk_request\",\"level\":12},\"createdAt\":1793548800000,\"relayId\":\"4ee2fcb327c797e0192e0dad\",\"deliveredTo\":[]}]",
+      "timers": [
+        15000,
+        250,
+        250
+      ],
+      "wakes": []
+    },
+    {
+      "anyBack": false,
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false,
+        true
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "nobody online",
+      "now": 1793548800000,
+      "op": "flush",
+      "open": true,
+      "probe": [
+        "fsk_request  dropped_object_gone"
+      ],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [
+        15000,
+        250,
+        250,
+        250
+      ],
+      "wakes": [
+        "/push/wakeup → <phone>"
+      ]
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [
+        "guardian_relay:1"
+      ],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "now": 1793548800000,
+      "online": [
+        "<phone>"
+      ],
+      "op": "presence",
+      "open": true,
+      "probe": [
+        "contact_scan_request  sent · 1 von 1 Geräten"
+      ],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "reconnected": false,
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [
+        15000,
+        250,
+        250,
+        250,
+        250,
+        12000
+      ],
+      "wakes": []
+    },
+    {
+      "anyBack": false,
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "in flight: not again",
+      "now": 1793548800000,
+      "op": "flush",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [
+        15000,
+        250,
+        250,
+        250,
+        250,
+        12000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "ms": 13000,
+      "now": 1793548813000,
+      "op": "clock",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [
+        15000,
+        250,
+        250,
+        250,
+        250,
+        12000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "receipt wait over",
+      "now": 1793548813000,
+      "op": "timers",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [],
+      "wakes": []
+    },
+    {
+      "anyBack": false,
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [
+        "guardian_relay:1"
+      ],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "after the wait: again",
+      "now": 1793548813000,
+      "op": "flush",
+      "open": true,
+      "probe": [
+        "contact_scan_request  sent · 1 von 1 Geräten"
+      ],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [
+        250,
+        12000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "second wait over (already woken)",
+      "now": 1793548813000,
+      "op": "timers",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [
+        "guardian_relay:1"
+      ],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "now": 1793548813000,
+      "online": [
+        "<phone>"
+      ],
+      "op": "presence",
+      "open": true,
+      "probe": [
+        "contact_scan_request  sent · 1 von 1 Geräten"
+      ],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "reconnected": true,
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [
+        250,
+        12000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [
+        "guardian_relay:1"
+      ],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "sign-on",
+      "now": 1793548813000,
+      "op": "returned",
+      "open": true,
+      "probe": [
+        "contact_scan_request  sent · 1 von 1 Geräten"
+      ],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [
+        250,
+        12000,
+        250,
+        12000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "same sign-on again",
+      "now": 1793548813000,
+      "op": "returned",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [
+        250,
+        12000,
+        250,
+        12000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "another child",
+      "now": 1793548813000,
+      "op": "returned",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [
+        250,
+        12000,
+        250,
+        12000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "second device within the gap",
+      "now": 1793548813000,
+      "op": "returned",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [
+        250,
+        12000,
+        250,
+        12000,
+        2000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "third within the gap (folded)",
+      "now": 1793548813000,
+      "op": "returned",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [
+        250,
+        12000,
+        250,
+        12000,
+        2000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "ms": 2500,
+      "now": 1793548815500,
+      "op": "clock",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [
+        250,
+        12000,
+        250,
+        12000,
+        2000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [
+        "guardian_relay:1"
+      ],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "trailing run",
+      "now": 1793548815500,
+      "op": "timers",
+      "open": true,
+      "probe": [
+        "contact_scan_request  sent · 1 von 1 Geräten"
+      ],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [
+        250,
+        12000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "pc too",
+      "now": 1793548815500,
+      "op": "roster",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]}]",
+      "timers": [
+        250,
+        12000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "sealed for a gone device",
+      "now": 1793548815500,
+      "op": "sealedGone",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]},{\"key\":\"space_join_request:s9\",\"payload\":{\"t\":\"space_join_request\",\"space_id\":\"s9\"},\"createdAt\":1793548815500,\"relayId\":\"r-gone\",\"deliveredTo\":[],\"sealed\":[\"x\"],\"sealedFor\":[\"GONE-DEVICE\"]}]",
+      "timers": [
+        250,
+        12000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false,
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "the scan request withdrawn",
+      "now": 1793548815500,
+      "op": "withdrawn",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"contact_scan_request:D-1\",\"payload\":{\"t\":\"contact_scan_request\",\"from_device_id\":\"D-1\"},\"createdAt\":1793548800000,\"relayId\":\"33e10af6ec171a7f1f3d8653\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\"]},{\"key\":\"space_join_request:s9\",\"payload\":{\"t\":\"space_join_request\",\"space_id\":\"s9\"},\"createdAt\":1793548815500,\"relayId\":\"r-gone\",\"deliveredTo\":[],\"sealed\":[\"x\"],\"sealedFor\":[\"GONE-DEVICE\"]}]",
+      "timers": [
+        250,
+        12000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        true,
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "now": 1793548815500,
+      "online": [
+        "<phone>",
+        "<pc>"
+      ],
+      "op": "presence",
+      "open": true,
+      "probe": [
+        "contact_scan_request  dropped_object_gone",
+        "space_join_request  dropped_recipients_gone"
+      ],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "reconnected": false,
+      "ret": null,
+      "store": "null",
+      "timers": [
+        250,
+        12000,
+        250
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "pc with a broken key",
+      "now": 1793548815500,
+      "op": "roster",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": null,
+      "store": "null",
+      "timers": [
+        250,
+        12000,
+        250
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [
+        "<pc>"
+      ],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "join request",
+      "now": 1793548815500,
+      "op": "queue",
+      "open": true,
+      "probe": [
+        "group_join_request  queued"
+      ],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": "stored",
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[]}]",
+      "timers": [
+        250,
+        12000,
+        250,
+        250
+      ],
+      "wakes": []
+    },
+    {
+      "anyBack": true,
+      "broken": [
+        "<pc>"
+      ],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "one key broken",
+      "now": 1793548815500,
+      "op": "flush",
+      "open": true,
+      "probe": [
+        "group_join_request  seal_failed · 1/2"
+      ],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"unsealedFor\":[\"<pc>\"]}]",
+      "timers": [
+        250,
+        12000,
+        250,
+        250,
+        250
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [
+        "<pc>"
+      ],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "pc fixed",
+      "now": 1793548815500,
+      "op": "roster",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"unsealedFor\":[\"<pc>\"]}]",
+      "timers": [
+        250,
+        12000,
+        250,
+        250,
+        250
+      ],
+      "wakes": []
+    },
+    {
+      "anyBack": true,
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [
+        "guardian_relay:2"
+      ],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "all keys good",
+      "now": 1793548815500,
+      "op": "flush",
+      "open": true,
+      "probe": [
+        "group_join_request  sent · 2 von 2 Geräten"
+      ],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[]}]",
+      "timers": [
+        250,
+        12000,
+        250,
+        250,
+        250,
+        250,
+        12000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "closed",
+      "now": 1793548815500,
+      "op": "line",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[]}]",
+      "timers": [
+        250,
+        12000,
+        250,
+        250,
+        250,
+        250,
+        12000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "ms": 13000,
+      "now": 1793548828500,
+      "op": "clock",
+      "open": false,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[]}]",
+      "timers": [
+        250,
+        12000,
+        250,
+        250,
+        250,
+        250,
+        12000
+      ],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "waits over",
+      "now": 1793548828500,
+      "op": "timers",
+      "open": false,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "timers": [],
+      "wakes": [
+        "/push/wakeup → <phone>",
+        "/push/wakeup → <pc>"
+      ]
+    },
+    {
+      "anyBack": true,
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "line closed",
+      "now": 1793548828500,
+      "op": "flush",
+      "open": false,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "timers": [],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "open",
+      "now": 1793548828500,
+      "op": "line",
+      "open": false,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "timers": [],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "now": 1793548828500,
+      "op": "pulls",
+      "open": true,
+      "probe": [],
+      "pulls": [
+        "phone child_pull_contact_revokes",
+        "phone child_pull_guardian_settings",
+        "pc child_pull_contact_revokes",
+        "pc child_pull_guardian_settings"
+      ],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": [
+        "phone",
+        "pc"
+      ],
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "timers": [],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "no child",
+      "now": 1793548828500,
+      "op": "pulls",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": [],
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "timers": [],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "the guardian's roster",
+      "now": 1793548828500,
+      "op": "proven",
+      "open": true,
+      "probe": [],
+      "pulls": [
+        "pc child_pull_contact_revokes",
+        "pc child_pull_guardian_settings",
+        "NEW child_pull_contact_revokes",
+        "NEW child_pull_guardian_settings"
+      ],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": [
+        "pc",
+        "NEW"
+      ],
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "timers": [],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "a stranger's roster",
+      "now": 1793548828500,
+      "op": "proven",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": [],
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "timers": [],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "no detail",
+      "now": 1793548828500,
+      "op": "proven",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": [],
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "timers": [],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [
+        "guardian_relay:2"
+      ],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "short",
+      "now": 1793548828500,
+      "op": "profileEdit",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": true,
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "timers": [],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [
+        "guardian_relay:2"
+      ],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "long",
+      "now": 1793548828500,
+      "op": "profileEdit",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": true,
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "timers": [],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "closed again",
+      "now": 1793548828500,
+      "op": "line",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "timers": [],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "line closed",
+      "now": 1793548828500,
+      "op": "profileEdit",
+      "open": false,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": false,
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "timers": [],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "open again",
+      "now": 1793548828500,
+      "op": "line",
+      "open": false,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": null,
+      "store": "[{\"key\":\"group_join_request:g1\",\"payload\":{\"t\":\"group_join_request\",\"group_id\":\"g1\"},\"createdAt\":1793548815500,\"relayId\":\"6c10989b7a0600b154620bbc\",\"deliveredTo\":[],\"wokenFor\":[\"<phone>\",\"<pc>\"]}]",
+      "timers": [],
+      "wakes": []
+    },
+    {
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [
+        false
+      ],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "now": 1793548828500,
+      "op": "ended",
+      "open": true,
+      "probe": [
+        "group_join_request  dropped_guardianship_ended"
+      ],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": null,
+      "store": "null",
+      "timers": [
+        250
+      ],
+      "wakes": []
+    },
+    {
+      "anyBack": false,
+      "broken": [],
+      "current": [
+        "<phone>",
+        "<pc>"
+      ],
+      "error": null,
+      "frames": [],
+      "gone": [],
+      "guardians": [
+        {
+          "devices": [
+            "<phone>",
+            "<pc>"
+          ],
+          "id": "<phone>"
+        }
+      ],
+      "label": "after the end",
+      "now": 1793548828500,
+      "op": "flush",
+      "open": true,
+      "probe": [],
+      "pulls": [],
+      "recipients": [
+        "<phone>",
+        "<pc>"
+      ],
+      "ret": null,
+      "store": "null",
+      "timers": [
+        250
+      ],
+      "wakes": []
+    }
+  ]
+}
