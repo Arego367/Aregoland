@@ -59,7 +59,7 @@ const CODE_A_FILE_POLL_MS = 1000;
 function collectNodeInfo(cfg) {
   return {
     name: cfg.deviceName,                 // wer  — Geräte-Name (Nest (<host>))
-    kind: 'nest-storage',                 // was  — Speicher-Knoten
+    kind: 'nest-storage',                 // was  — Nest (Speicher-Gerät)
     host: hostname(),                     // wo   — Server-Name
     os: `${osType()} ${osRelease()}`.trim(),
     ts: new Date().toISOString(),         // wann — Erzeugungs-Zeit
@@ -67,11 +67,11 @@ function collectNodeInfo(cfg) {
 }
 
 /** Druckt den 6-Zeichen-Code S + die Anleitung in die Konsole. KEINE Aregoland-ID
- *  mehr — der Knoten ist ein normales Gerät, seine deviceId bleibt intern. */
+ *  mehr — das Nest ist ein normales Gerät, seine deviceId bleibt intern. */
 function printPairingCode(code, log, keyHalf = '') {
   log('');
   log('═══════════════════════════════════════════════════════════════════════');
-  log('  Nest-Knoten koppeln — Schritt 1 von 2');
+  log('  Nest koppeln — Schritt 1 von 2');
   log('');
   log('  Gib diesen Code in der App ein:');
   log('    Wolke → oben in der Kopfzeile auf „+" → „Nest hinzufügen" → Code eingeben');
@@ -244,7 +244,7 @@ export function collectAnchors({
         // an. Häufigster Grund bei einem Heim-Server: die Uhr geht mehr als fünf
         // Minuten falsch. Neu verbinden heißt neu unterschreiben; bleibt die Uhr
         // falsch, steht die Zeile bei jedem Anlauf wieder da (P14).
-        log(`${tag} Der Server nimmt den Nachweis dieses Knotens nicht an — `
+        log(`${tag} Der Server nimmt den Nachweis dieses Geräts nicht an — `
           + 'bitte die Uhrzeit des Servers prüfen (NTP). Neuer Versuch …');
         try { ws.close(); } catch {}
         return;
@@ -379,7 +379,7 @@ async function confirmCodeA({
   expected, scannerName, log, codeAFile = null,
   fileTimeoutMs = CODE_A_FILE_TIMEOUT_MS, filePollMs = CODE_A_FILE_POLL_MS,
   // 3510al: the house node asks with its own heading.
-  title = 'Nest-Knoten koppeln',
+  title = 'Nest koppeln',
 }) {
   if (codeAFile) {
     return confirmCodeAFromFile({
@@ -462,7 +462,7 @@ async function linkAsStorageDevice({ serverUrl, eudiHash, identity, deviceId, lo
   if (!link.ok) {
     throw new Error(`identity/link fehlgeschlagen (HTTP ${link.status}): ${link.json?.error ?? link.text}`);
   }
-  log(`[nest-pairing] Knoten als Speicher-Gerät verknüpft (${deviceId}).`);
+  log(`[nest-pairing] Nest als Speicher-Gerät verknüpft (${deviceId}).`);
   log('[nest-pairing] Speicher-Modus aktiv (im Verknüpfungs-Aufruf gesetzt).');
 }
 
@@ -566,7 +566,7 @@ export async function runNestPairing({ cfg, identity, store, log }) {
     linkedAt: new Date().toISOString(),
   };
   store.saveAccount(account);
-  log('[nest-pairing] Kopplung abgeschlossen — dieser Knoten ist jetzt ein Speicher-Gerät des Kontos.');
+  log('[nest-pairing] Kopplung abgeschlossen — dieses Nest ist jetzt ein Speicher-Gerät des Kontos.');
   if (!accountSecret) {
     // Ältere App ohne Konto-Geheimnis im Anker (662): Kopplung steht, aber der
     // Byte-Empfang bleibt aus, bis mit einer aktuellen App neu gekoppelt wurde.

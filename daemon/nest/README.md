@@ -70,7 +70,7 @@ Copy-Paste, keine Aregoland-Installation auf dem Server-PC. Am Ende des Installs
    jemand den Code mitgelesen und sich mit eigenem Schlüssel dazwischengedrängt,
    passt die zweite Hälfte nicht, und es wird nichts übertragen. Ein Nest von
    vor 2949al zeigt nur 6 Zeichen — die nimmt die App weiter an.
-2. Die App zeigt **„Ein Nest will sich verbinden"** mit den Infos des Knotens
+2. Die App zeigt **„Ein Nest will sich verbinden"** mit den Infos des Nests
    (Name/Host/System/Zeit — **keine technische ID**) → **Annehmen / Ablehnen**.
 3. Bei Annehmen zeigt die App **Code A** (6 Zeichen). Den tippt man **im Terminal** ein.
    Das Nest prüft ihn gegen jeden Anker, der bis dahin angekommen ist — ein
@@ -87,15 +87,15 @@ sind dabei nur die öffentliche Geräte-Identität (deviceId + Public-Key, beide
 nicht geheim); der Info-Block (Name/Host/System/Zeit) reist **mit Code S
 verschlüsselt** (der Server sieht ihn nie im Klartext). Die deviceId ist **rein
 intern** (Inbox-Routing + Selbst-Zertifizierung) und wird **nirgends angezeigt** —
-der Knoten ist ein normales Gerät unter dem Konto, der Name kommt später aus der App.
+das Nest ist ein normales Gerät unter dem Konto, der Name kommt später aus der App.
 
-Erst bei passendem Code A verknüpft sich der Knoten. Die App verschlüsselt den
+Erst bei passendem Code A verknüpft sich das Nest. Die App verschlüsselt den
 Konto-Anker (eudi_hash) **zusammen mit Code A** Ende-zu-Ende gegen den Public-Key
-des Knotens und stellt ihn über den reinen Inbox-Relay zu — **der Server sieht nur
-Ciphertext und speichert nichts**. Der Knoten entschlüsselt, prüft den am Terminal
+des Nests und stellt ihn über den reinen Inbox-Relay zu — **der Server sieht nur
+Ciphertext und speichert nichts**. Das Nest entschlüsselt, prüft den am Terminal
 getippten Code A und verknüpft sich per EINEM `/identity/link` (selbst signiert,
 `role:'storage'`) als reines Speicher-Gerät — der Server setzt `cloud_device_mode`
-gleich im selben Aufruf auf `storage`, macht den Knoten nie zum Konto-Anker und
+gleich im selben Aufruf auf `storage`, macht das Nest nie zum Konto-Anker und
 lehnt ab, falls das Konto noch kein primäres Personen-Gerät hat (611d).
 
 > Terminal verloren / Kopplung abgebrochen? Erneut koppeln:  `sudo aregoland-nest-pair`

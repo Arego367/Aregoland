@@ -73,7 +73,7 @@ pct exec "$CTID" -- bash -lc '
 '
 
 echo ""
-echo "Fertig — der Knoten läuft. Jetzt KOPPELN (gegenseitiger Beweis):"
+echo "Fertig — das Nest läuft. Jetzt KOPPELN (gegenseitiger Beweis):"
 echo "  1.  pct enter $CTID"
 echo "  2.  sudo aregoland-nest-pair"
 echo "      → zeigt Code S (6 Zeichen, in der App eingeben), fragt dann Code A (aus der App)."

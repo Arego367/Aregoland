@@ -24,8 +24,8 @@
 #   1. Er zeigt CODE S (6 Zeichen) — den tippt man in der App ein
 #      (Wolke → „+"-Menü in der Kopfzeile → „Nest hinzufügen").
 #   2. Die App zeigt „Ein Nest will sich verbinden" → Annehmen → zeigt CODE A.
-#   3. Code A (6 Zeichen) tippt man hier im Terminal ein. Erst dann gehört der Knoten zum Konto.
-# Danach läuft der Knoten als Dauer-Dienst (systemd) von selbst weiter.
+#   3. Code A (6 Zeichen) tippt man hier im Terminal ein. Erst dann gehört das Nest zum Konto.
+# Danach läuft das Nest als Dauer-Dienst (systemd) von selbst weiter.
 #
 # Geht das Terminal verloren oder bricht die Kopplung ab: später erneut koppeln mit
 #   sudo aregoland-nest-pair                                  (Terminal)
@@ -226,7 +226,7 @@ chmod 755 /usr/local/bin/aregoland-nest-pair
 
 # ── 9. Gegenseitige Kopplung im Vordergrund (Code S → App, Code A → Terminal) ─
 # Als root koppeln (Identität + nest.db entstehen als root), danach DATADIR wieder
-# dem Dienst-Nutzer übergeben. Bei `curl … | bash` ist stdin die Pipe — der Knoten
+# dem Dienst-Nutzer übergeben. Bei `curl … | bash` ist stdin die Pipe — das Nest
 # liest Code A selbst von /dev/tty (account-pairing.js). Ohne echtes Terminal
 # (headless) wird die Kopplung übersprungen; sie holt man dann mit aregoland-nest-pair nach.
 set -a; . "$ENV_FILE"; set +a
@@ -247,8 +247,8 @@ systemctl enable --now "$SERVICE_NAME" >/dev/null 2>&1
 
 say ""
 if [[ "$PAIRED" -eq 1 ]]; then
-  say "Fertig — der Knoten gehört jetzt zum Konto und läuft als Dauer-Dienst."
+  say "Fertig — das Nest gehört jetzt zum Konto und läuft als Dauer-Dienst."
 else
-  say "Knoten installiert und läuft. Zum Koppeln im Terminal:  sudo aregoland-nest-pair"
+  say "Nest installiert und läuft. Zum Koppeln im Terminal:  sudo aregoland-nest-pair"
 fi
 say "Status:  systemctl status $SERVICE_NAME      Logs:  journalctl -u $SERVICE_NAME -f"
