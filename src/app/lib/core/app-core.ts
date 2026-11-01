@@ -121,9 +121,30 @@ let starting: Promise<void> | null = null;
 const listeners = new Map<CoreCard, Set<() => void>>();
 const due = new Set<CoreCard>();
 
+/**
+ * 4226: per name the last text a stamp was asked for, and its number. The
+ * same text (the vault hands out the very same string, so `===` is cheap)
+ * keeps its number; any other text — whoever wrote it — gets a new one. The
+ * core then copies a large value only when it changed: the deletion notes
+ * (~250 k characters on the kind2 PC) were copied 1,971 times in the first
+ * minute after an update, once per incoming record.
+ */
+const stamps = new Map<string, { text: string | null; n: number }>();
+let stampCount = 0;
+
+function stampOf(name: string): number {
+  const text = readLocal(name);
+  const seen = stamps.get(name);
+  if (seen && seen.text === text) return seen.n;
+  stampCount += 1;
+  stamps.set(name, { text, n: stampCount });
+  return stampCount;
+}
+
 /** The web's store door, as the core calls it. */
 const storeDoor = {
   get: (name: string): string | null => readLocal(name),
+  stamp: stampOf,
   // What the store really holds — without the shelf of refused writes, which
   // a permission must never open on (card 2 2.5.1b).
   committed: (name: string): string | null => {

@@ -52,6 +52,15 @@ pub trait Store: Send + Sync {
     fn get_committed(&self, key: &LocalKey) -> Result<Option<Vec<u8>>, StoreError> {
         self.get(key)
     }
+    /// 4226: a number that stays the same as long as [`Store::get`] would
+    /// answer the same text, so a reader holding a parsed view can skip the
+    /// copy of a large value. `None`: this store cannot tell cheaply — read
+    /// and compare. The web's door answers it from its own reads (a text it
+    /// handed out keeps its number); a stamp never says "unchanged" for a
+    /// changed text, whoever wrote it.
+    fn stamp(&self, _key: &LocalKey) -> Option<u64> {
+        None
+    }
     fn put(&self, key: &LocalKey, value: &[u8]) -> Result<(), StoreError>;
     fn remove(&self, key: &LocalKey) -> Result<(), StoreError>;
     /// Every stored member of a family, sorted by name.

@@ -102,6 +102,16 @@ fn js_number(v: &Value) -> f64 {
     }
 }
 
+/// The notes as last parsed: the stored text they came from, its stamp
+/// ([`Store::stamp`], 4226) and the notes.
+struct View {
+    text: Vec<u8>,
+    /// The store's stamp of `text`; `None` after a write of ours (the next
+    /// read compares the text once) or when the store has none.
+    stamp: Option<u64>,
+    bundle: TombstoneBundle,
+}
+
 /// The notes of this device.
 pub struct Tombstones {
     store: Arc<dyn Store>,
@@ -110,7 +120,7 @@ pub struct Tombstones {
     /// parse of the whole store per record is what 3644 took away. A read
     /// parses only when the stored text changed (a compare). While a write
     /// waits (4182), the notes here are ahead of that text.
-    view: Mutex<Option<(Vec<u8>, TombstoneBundle)>>,
+    view: Mutex<Option<View>>,
     /// How often the stored text was parsed — what 3644 is about, so a smoke
     /// can see it (the web counted its own `JSON.parse` calls before).
     parses: AtomicU64,
@@ -145,21 +155,33 @@ impl Tombstones {
 
     /// The view, current with the store: a changed stored text is parsed
     /// anew (and a waiting change dropped — the other hand wins).
-    fn current(&self) -> std::sync::MutexGuard<'_, Option<(Vec<u8>, TombstoneBundle)>> {
+    ///
+    /// 4226: an unchanged stamp skips the read. The comparison needed the
+    /// whole stored text copied out of the store on every query — on the
+    /// kind2 PC 1,971 times (495 M characters) in the first minute after an
+    /// update, while every incoming record asked `is_resurrection`.
+    fn current(&self) -> std::sync::MutexGuard<'_, Option<View>> {
+        let stamp = self.store.stamp(&keys::AREGOLAND_SYNC_TOMBSTONES);
+        let mut view = self.view.lock().unwrap_or_else(|e| e.into_inner());
+        if stamp.is_some() && view.as_ref().is_some_and(|v| v.stamp == stamp) {
+            return view;
+        }
         let raw = match self.store.get(&keys::AREGOLAND_SYNC_TOMBSTONES) {
             Ok(Some(b)) => b,
             _ => Vec::new(),
         };
-        let mut view = self.view.lock().unwrap_or_else(|e| e.into_inner());
-        if !view.as_ref().is_some_and(|(text, _)| *text == raw) {
-            self.waiting.store(false, Ordering::Relaxed);
-            let bundle = if raw.is_empty() {
-                TombstoneBundle::new()
-            } else {
-                self.parses.fetch_add(1, Ordering::Relaxed);
-                parse_bundle(&String::from_utf8_lossy(&raw))
-            };
-            *view = Some((raw, bundle));
+        match view.as_mut() {
+            Some(v) if v.text == raw => v.stamp = stamp,
+            _ => {
+                self.waiting.store(false, Ordering::Relaxed);
+                let bundle = if raw.is_empty() {
+                    TombstoneBundle::new()
+                } else {
+                    self.parses.fetch_add(1, Ordering::Relaxed);
+                    parse_bundle(&String::from_utf8_lossy(&raw))
+                };
+                *view = Some(View { text: raw, stamp, bundle });
+            }
         }
         view
     }
@@ -167,7 +189,7 @@ impl Tombstones {
     /// The notes as stored, lent to `f` without a copy.
     fn with_view<R>(&self, f: impl FnOnce(&TombstoneBundle) -> R) -> R {
         let view = self.current();
-        f(&view.as_ref().expect("set by current").1)
+        f(&view.as_ref().expect("set by current").bundle)
     }
 
     /// How often the stored notes were parsed since this view was made.
@@ -179,8 +201,8 @@ impl Tombstones {
     /// written at once, or waits for [`Tombstones::flush`] (`later`).
     fn change<R>(&self, f: impl FnOnce(&mut TombstoneBundle) -> (bool, R)) -> Result<R, StoreError> {
         let mut view = self.current();
-        let (text, bundle) = view.as_mut().expect("set by current");
-        let (changed, out) = f(bundle);
+        let v = view.as_mut().expect("set by current");
+        let (changed, out) = f(&mut v.bundle);
         if !changed {
             return Ok(out);
         }
@@ -188,10 +210,12 @@ impl Tombstones {
             self.waiting.store(true, Ordering::Relaxed);
             return Ok(out);
         }
-        let next = bundle_json(bundle);
+        let next = bundle_json(&v.bundle);
         let done = self.store.put(&keys::AREGOLAND_SYNC_TOMBSTONES, next.as_bytes());
-        // The written notes are the view from now on; the next read compares texts.
-        *text = next.into_bytes();
+        // The written notes are the view from now on; the next read compares
+        // texts once (a refused write leaves the old text, and that wins).
+        v.text = next.into_bytes();
+        v.stamp = None;
         done.map(|_| out)
     }
 
@@ -205,10 +229,11 @@ impl Tombstones {
         if !self.waiting.swap(false, Ordering::Relaxed) {
             return Ok(false);
         }
-        let (text, bundle) = view.as_mut().expect("set by current");
-        let next = bundle_json(bundle);
+        let v = view.as_mut().expect("set by current");
+        let next = bundle_json(&v.bundle);
         let done = self.store.put(&keys::AREGOLAND_SYNC_TOMBSTONES, next.as_bytes());
-        *text = next.into_bytes();
+        v.text = next.into_bytes();
+        v.stamp = None;
         done.map(|_| true)
     }
 

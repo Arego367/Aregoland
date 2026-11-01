@@ -52,6 +52,8 @@ struct JsStore {
     put: JsFn,
     remove: JsFn,
     list: JsFn,
+    /// 4226: `stamp(name) → number`, optional (a door without it reads).
+    stamp: Option<JsFn>,
 }
 
 impl Store for JsStore {
@@ -63,6 +65,12 @@ impl Store for JsStore {
     fn get_committed(&self, key: &LocalKey) -> Result<Option<Vec<u8>>, StoreError> {
         let v = self.committed.0.call1(&JsValue::NULL, &JsValue::from_str(key.name())).map_err(thrown)?;
         Ok(v.as_string().map(String::into_bytes))
+    }
+
+    fn stamp(&self, key: &LocalKey) -> Option<u64> {
+        let f = self.stamp.as_ref()?;
+        let v = f.0.call1(&JsValue::NULL, &JsValue::from_str(key.name())).ok()?.as_f64()?;
+        (v.is_finite() && v >= 1.0).then_some(v as u64)
     }
 
     fn put(&self, key: &LocalKey, value: &[u8]) -> Result<(), StoreError> {
@@ -124,6 +132,7 @@ impl AppCore {
             put: JsFn::from(&store, "put")?,
             remove: JsFn::from(&store, "remove")?,
             list: JsFn::from(&store, "list")?,
+            stamp: JsFn::from(&store, "stamp").ok(),
         };
         Ok(AppCore(AppModel::new(Context { store: Arc::new(store), world, changes: Changes::new(), clock: Clock::system() })))
     }
