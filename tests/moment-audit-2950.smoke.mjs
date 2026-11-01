@@ -130,6 +130,25 @@ ok(await M.applyReceivedMoment(moment("m-early"), "MIA") === false, "a post that
 M.applyRemoteMomentRevoke({ _t: "moment_revoke", momentId: "m-otto-blocks", authorDeviceId: "OTTO", deletedAt: at(10) }, "OTTO");
 ok(await M.applyReceivedMoment(moment("m-otto-blocks"), "MIA") === true, "counter-probe: a revoke by someone else does not block Mia's post");
 
+// ── 4222f) the door names why it refused ───────────────────────────────────
+// A report said only „not placed" for a dozen exits; the receipt now follows
+// the exit (removed here / not to me = never, the rest = not yet).
+console.log("── 4222f) Door exits ──");
+{
+  const exitOf = async (m, peer) => { let e = null; const r = await M.applyReceivedMoment(m, peer, undefined, undefined, (x) => { e = x; }); return r ? "taken" : e; };
+  ok(await exitOf(moment("x-not-me", { recipients: [{ deviceId: "OTTO", name: "Otto" }] }), "MIA") === "notMine", "not addressed to me → notMine");
+  ok(await exitOf(moment("x-unbound"), "OTTO") === "unbound", "Mia's moment over Otto's line → unbound");
+  ok(await exitOf(moment("x-stranger", { authorDeviceId: "FREMD" }), "FREMD") === "unknownSender", "a stranger outside a vetted group → unknownSender");
+  ok(await exitOf(moment("x-long", { text: "x".repeat(5_001) }), "MIA") === "malformed", "over the cap → malformed");
+  const tombExit = await exitOf(moment("m-ok", { updatedAt: at(3) }), "MIA");
+  ok(tombExit === "tombstoned", `withdrawn here → tombstoned (${tombExit})`);
+  const fresh = moment("x-fresh");
+  ok(await exitOf(fresh, "MIA") === "taken", "counter-probe: a fresh moment is taken, no exit");
+  const againExit = await exitOf(fresh, "MIA");
+  ok(againExit === "older", `the same again → older (${againExit})`);
+}
+
+
 // ── 5) Leaving a group takes claimed moments ───────────────────────────────
 console.log("── 5) groupIdClaimed ──");
 const all = JSON.parse(store.get("aregoland_moments"));

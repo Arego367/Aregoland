@@ -42,6 +42,7 @@ import {
   packetDueInMs,
 } from "@/app/lib/contact-delivery";
 import { resendDueInMs } from "@/app/lib/resend-spacing";
+import { createRoomChainGuard } from '@/app/lib/room-chain-guard';
 import { createResendRecheck } from "@/app/lib/resend-recheck";
 import { askBeforeResend } from "@/app/lib/delivery-ask";
 import { externalizeMedia, getChatMediaBlob, fillMissingChatMedia } from "@/app/lib/chat-media";
@@ -167,7 +168,7 @@ import { sendMessageWakeup, clearMessageWakeupThrottle, sendWakeup, nextWakeDueA
 import { createResendWaker, resendSpentLocalStore, RESEND_KNOCKS_PER_ABSENCE } from "@/app/lib/resend-wake";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
-import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, reactionFindsNoMoment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, fillMomentOriginal, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
+import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, reactionFindsNoMoment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, fillMomentOriginal, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment, type MomentDoorExit } from "@/app/lib/moments";
 import { decideMomentMediaReceive, loadOriginalAlways, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT, MOMENT_MEDIA_STALL_MS, MOMENT_MEDIA_STALL_ROUND_MS, MOMENT_VIDEO_CELLULAR_CHANGED_EVENT } from "@/app/lib/moment-media-receive";
 import { subscribeNetworkType } from "@/app/lib/network-type";
 import { getNestByteTransport, MOMENT_HELD_PREFIX } from "@/app/lib/nest/nest-byte-transport";
@@ -236,7 +237,7 @@ import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { clearedByFor, knownKind, quietAfterFor, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import {
   FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
-  CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, CIRCLE_NOT_PLACED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_STORE_FULL_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, MOMENT_REACTION_NO_MOMENT_WHY, MOMENT_REACTION_WAITS_WHY, shareGateVerdict,
+  CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, circleNotPlacedWhy, MOMENT_UNBOUND_WHY, MOMENT_UNKNOWN_SENDER_WHY, MOMENT_TOMBSTONED_WHY, MOMENT_NOT_MINE_WHY, MOMENT_MALFORMED_WHY, MOMENT_NOT_STORED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_STORE_FULL_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, MOMENT_REACTION_NO_MOMENT_WHY, MOMENT_REACTION_WAITS_WHY, shareGateVerdict,
   TIMELINE_ANNOUNCE_ALREADY_IN_WHY, TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
   TIMELINE_OWNER_PROTECTED_WHY, TIMELINE_SENDER_NOT_LINE_WHY,
   REWARD_MALFORMED_WHY, REWARD_NOT_GUARDIAN_WHY, APPROVAL_NOT_APPLIED_WHY,
@@ -2034,7 +2035,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // bereits verbundenen Guardian↔Kind-Room (nach dem Familien-Austausch verbunden)
     // blieb liegen. Reihenfolge: Geräte-Roster ZUERST (Absender-Bindung), dann die
     // roster-abhängigen Typen gekettet; der Rest unabhängig.
-    function flushAllPendingTypes(roomId: string) {
+    // 4222g: the chained kinds, one run per room at a time (`room-chain-guard.ts`)
+    // — on #163 every trigger started its own copy of the same moment's
+    // transfer. Roster first (sender binding), then the kinds that hang on it.
+    async function runChainedFlush(roomId: string): Promise<void> {
       // Each step on its own: a step that throws is logged and the chain goes
       // on — before, one rejection skipped every later type and surfaced as an
       // unhandled rejection.
@@ -2056,12 +2060,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         ['budget', flushPendingBudget],
         ['attachments', flushPendingAttachments],
       ];
-      void (async () => {
-        try { await flushDeviceRoster(roomId); } catch { /* Roster-Fehler blockiert die Folge-Pakete nicht */ }
-        for (const [name, step] of chained) {
-          try { await step(roomId); } catch (err) { console.warn('[p2p] flush step failed', name, err); }
-        }
-      })();
+      try { await flushDeviceRoster(roomId); } catch { /* Roster-Fehler blockiert die Folge-Pakete nicht */ }
+      for (const [name, step] of chained) {
+        try { await step(roomId); } catch (err) { console.warn('[p2p] flush step failed', name, err); }
+      }
+    }
+    const chainGuard = createRoomChainGuard(runChainedFlush, (roomId) => manager.isConnected(roomId));
+
+    function flushAllPendingTypes(roomId: string) {
+      chainGuard.trigger(roomId);
       // Text zuerst, die Bearbeiten-Outbox danach (ausdrücklich gekettet): eine
       // Korrektur, die VOR ihrer Nachricht einträfe, liefe beim Empfänger ins
       // Leere (er kennt die msgId noch nicht und verwirft sie).
@@ -2823,7 +2830,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // der Eintrag in den Feed. Die Meldung hängt weiter am ECHTEN Ergebnis —
       // 873g/G10: `applyReceivedMoment` liefert true nur bei wirklich
       // neuem/neuerem Moment (ein Re-Delivery desselben gibt false).
-      const applied = await applyReceivedMoment(moment, peerId, held, small);
+      let doorExit: MomentDoorExit | null = null;
+      const applied = await applyReceivedMoment(moment, peerId, held, small, (exit) => { doorExit = exit; });
       // 1490be: „Original immer holen" asks for the original as soon as the small version is here.
       if (applied && small && !moment.keepsSmall && loadOriginalAlways() && autoAskMomentMedia(moment.id)) {
         window.dispatchEvent(new CustomEvent(MOMENT_MEDIA_ASK_EVENT, { detail: { momentId: moment.id } }));
@@ -2842,7 +2850,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         });
       }
       // 1758l: a re-delivery gives `false` and is filed all the same — the moment lies here.
-      return applied || isMomentCovered(moment) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
+      if (applied || isMomentCovered(moment)) return FILED;
+      // 4222f: the door's exit decides. Removed here, or not addressed to this
+      // device: a resend meets the same — the receipt goes, the sender stops
+      // (#159-#162 resent the same moment on every wave). Everything else can
+      // still turn and keeps it coming.
+      switch (doorExit as MomentDoorExit | null) { // set in the callback above
+        case 'tombstoned': return neverFiled(MOMENT_TOMBSTONED_WHY);
+        case 'notMine': return neverFiled(MOMENT_NOT_MINE_WHY);
+        case 'unbound': return notYetFiled(MOMENT_UNBOUND_WHY);
+        case 'unknownSender': return notYetFiled(MOMENT_UNKNOWN_SENDER_WHY);
+        case 'malformed': return notYetFiled(MOMENT_MALFORMED_WHY);
+        default: return notYetFiled(MOMENT_NOT_STORED_WHY);
+      }
     });
     // 1490af: the receive bound — this device's own „Große Dateien laden"
     // value decides, before a single chunk is held; an asked medium is taken.
@@ -2906,7 +2926,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 1758l: what the revoke is for — the moment not standing here — already
       // holds when it is not in the feed (revoked before, or never arrived). A
       // refused revoke leaves it standing: not filed, it may come again.
-      return loadMoments().some((m) => m.id === msg.momentId) ? notYetFiled(CIRCLE_NOT_PLACED_WHY) : FILED;
+      return loadMoments().some((m) => m.id === msg.momentId) ? notYetFiled(circleNotPlacedWhy('moment-revoke')) : FILED;
     });
     manager.onMomentReact(async (roomId, msg) => {
       await whenCards(); // 4000b
@@ -3206,7 +3226,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const placed = storesChangedBy(['aregoland_pinboard'], () => applyReceivedPinboardEntry(msg.entry, peerId));
       if (placed.result && placed.changed && !msg.entry.deleted) void noteAndAnnounceKreisNews(msg.entry.groupId, 'pinboard');
       if (placed.result) settleGroupInviteHeardFrom(msg.entry.groupId, msg.senderDeviceId); // 4120
-      return placed.result || isPinboardEntryCovered(msg.entry) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
+      return placed.result || isPinboardEntryCovered(msg.entry) ? FILED : notYetFiled(circleNotPlacedWhy('pinboard'));
     });
 
     // „Wer bringt was" (11.19): der SENDER (nicht ein einzelner Autor) muss ein
@@ -3232,7 +3252,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const placed = storesChangedBy(['aregoland_bring_lists'], () => applyReceivedBringList(msg.list, msg.senderDeviceId));
       if (placed.result && placed.changed && !msg.list.deleted) void noteAndAnnounceKreisNews(msg.list.groupId, 'bring');
       if (placed.result) settleGroupInviteHeardFrom(msg.list.groupId, msg.senderDeviceId); // 4120
-      return placed.result ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
+      return placed.result ? FILED : notYetFiled(circleNotPlacedWhy('bring-list'));
     });
 
     // „Essen" (0.1.107): the same bindings as „Wer bringt was" — sender proven to the peer
@@ -3253,7 +3273,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const placed = storesChangedBy(['aregoland_food_offers'], () => applyReceivedFoodOffer(msg.offer, msg.senderDeviceId));
       if (placed.result && placed.changed && !msg.offer.deleted) void noteAndAnnounceKreisNews(msg.offer.groupId, 'food');
       if (placed.result) settleGroupInviteHeardFrom(msg.offer.groupId, msg.senderDeviceId); // 4120
-      return placed.result ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
+      return placed.result ? FILED : notYetFiled(circleNotPlacedWhy('food-offer'));
     });
 
     // „Mahlzeiten teilen" (0.1.106): sender proven to the line, and a person I
@@ -3342,7 +3362,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const placed = storesChangedBy(['aregoland_polls'], () => applyReceivedPoll(msg.poll, msg.senderDeviceId));
       if (placed.result && placed.changed && !msg.poll.deleted) void noteAndAnnounceKreisNews(msg.poll.groupId, 'polls');
       if (placed.result) settleGroupInviteHeardFrom(msg.poll.groupId, msg.senderDeviceId); // 4120
-      return placed.result ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
+      return placed.result ? FILED : notYetFiled(circleNotPlacedWhy('poll'));
     });
 
     // Stundenplan (11.28): der SENDER muss ein Mitglied der Gruppe sein —
@@ -3371,7 +3391,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const placed = storesChangedBy(['aregoland_group_timetable'], () => applyReceivedTimetablePlan(msg.plan, msg.senderDeviceId));
       if (placed.result && placed.changed && !msg.plan.deleted) void noteAndAnnounceKreisNews(msg.plan.groupId, 'timetable');
       if (placed.result) settleGroupInviteHeardFrom(msg.plan.groupId, msg.senderDeviceId); // 4120
-      return placed.result ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
+      return placed.result ? FILED : notYetFiled(circleNotPlacedWhy('timetable'));
     });
 
     // Kosten-Item (11.22): der SENDER muss ein Mitglied der Gruppe sein —
@@ -3389,7 +3409,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // is refused the same way every time (`never`); a stamp from the future can
       // pass later (`not-yet`).
       const refusal = costItemRefusal(msg.kind, msg.item, msg.senderDeviceId);
-      if (refusal === 'future') return notYetFiled(CIRCLE_NOT_PLACED_WHY);
+      if (refusal === 'future') return notYetFiled(circleNotPlacedWhy('cost'));
       if (refusal) return neverFiled(CIRCLE_REFUSED_WHY);
       // Zustimmung beim Teilen (864): eine neue Kosten-Aufteilung erst nach Annehmen;
       // danach fließen weitere Posten der angenommenen Gruppe (isKnown) ohne Abfrage.
@@ -3398,7 +3418,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const placed = storesChangedBy(['aregoland_cost_expenses', 'aregoland_cost_settlements'], () => applyReceivedCostItem(msg.kind, msg.item, msg.senderDeviceId));
       if (placed.result && placed.changed && !msg.item.deleted) void noteAndAnnounceKreisNews(msg.item.groupId, 'costs');
       if (placed.result) settleGroupInviteHeardFrom(msg.item.groupId, msg.senderDeviceId); // 4120
-      return placed.result || isCostItemCovered(msg.kind, msg.item) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
+      return placed.result || isCostItemCovered(msg.kind, msg.item) ? FILED : notYetFiled(circleNotPlacedWhy('cost'));
     });
 
     // Budget-Item (11.23): Einstellung/Ausgabe eines persönlichen Frei-Betrags.
@@ -3422,7 +3442,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const placed = storesChangedBy(['aregoland_budget_config', 'aregoland_budget_ledger'], () => applyReceivedBudgetItem(msg.kind, msg.item, msg.senderDeviceId));
       if (placed.result && placed.changed && !('deleted' in msg.item && msg.item.deleted)) void noteAndAnnounceKreisNews(msg.item.groupId, 'budget');
       if (placed.result) settleGroupInviteHeardFrom(msg.item.groupId, msg.senderDeviceId); // 4120
-      return placed.result || isBudgetItemCovered(msg.kind, msg.item) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
+      return placed.result || isBudgetItemCovered(msg.kind, msg.item) ? FILED : notYetFiled(circleNotPlacedWhy('budget'));
     });
 
     // Anhang (11.20): reassemblierter Blob eines Mitglieds — Absender-Bindung

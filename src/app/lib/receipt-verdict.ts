@@ -246,6 +246,37 @@ export const NO_IDENTITY_WHY =
 export const REVOKE_NO_TARGET_WHY =
   "Hier liegt nichts, worauf dieser Rückzug zeigt — die Einladung kann noch in der Zustimmungs-Warteschlange stehen und erst beim Annehmen entstehen, oder der Absender ist noch nicht als Eigentümer belegt. Ein späterer Anlauf kann also anders ausgehen.";
 
+/**
+ * 4222f: the circle packet's kind in front of the shared sentence — ten
+ * branches share it, and a report said only „not placed" without which packet
+ * it was (#159-#162).
+ */
+export function circleNotPlacedWhy(kind: string): string {
+  return `[${kind}] ${CIRCLE_NOT_PLACED_WHY}`;
+}
+
+/* 4222f: why a moment's door did not take it — one sentence per exit
+ * (`MomentDoorExit`, moments.ts), so a report says which. */
+
+/** `unbound` — the author is not (yet) bound to the line it came over. */
+export const MOMENT_UNBOUND_WHY =
+  "[moment] The moment's author is not (yet) bound to the device it came from (`isSenderAccountProven`). The author's attested device list can still arrive, so no receipt — the moment should come again.";
+/** `unknownSender` — a stranger outside a group this device has vetted. */
+export const MOMENT_UNKNOWN_SENDER_WHY =
+  "[moment] The moment's author is no contact here and its group is not vetted on this device. The contact or the group can still arrive, so no receipt — the moment should come again.";
+/** `tombstoned` — removed on this device; its removal trace holds every copy back. */
+export const MOMENT_TOMBSTONED_WHY =
+  "[moment] This moment was removed on this device; its removal trace holds every later copy back. A resend would meet the same trace, so the receipt goes and the sender stops trying.";
+/** `notMine` — the moment does not name this device among its recipients. */
+export const MOMENT_NOT_MINE_WHY =
+  "[moment] The moment does not name this device among its recipients. A resend of the same packet names the same list, so the receipt goes and the sender stops trying; a changed moment is a new packet.";
+/** `malformed` — the packet's form did not pass the door. */
+export const MOMENT_MALFORMED_WHY =
+  "[moment] The packet's form did not pass the door (fields, sizes, stamps or media). In doubt no receipt (**P16**) — a sender on a newer app may send it in a form this device takes.";
+/** `older` / `notStored` — not newer than what lies here, or the store refused. */
+export const MOMENT_NOT_STORED_WHY =
+  "[moment] The moment passed the door but was not stored — a newer state came in meanwhile, or the store refused the write. A later run can store it, so no receipt.";
+
 /** 1758l: a circle packet the handler could not place — a later run may. */
 export const CIRCLE_NOT_PLACED_WHY =
   "The circle packet was not placed here: the sender is not bound to the author, the moment it refers to is not here yet, or storing failed. Any of these can change without the sender doing anything, so no receipt — the packet should come again.";

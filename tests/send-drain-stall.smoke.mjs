@@ -104,6 +104,23 @@ const ROOM = "aaaaaaaaaaaa:bbbbbbbbbbbb";
 
 // ── 4. every chunked send waits the same way ────────────────────────────────
 {
+  // 4222g: a connected room is set waiting and renegotiated AT ONCE — the stuck
+  // channel's own close event came 50 s later on #163.
+  const ch = { readyState: "open", bufferedAmount: 900_000, close() {} };
+  const c = { roomId: ROOM, channel: ch, status: "connected", destroyed: false };
+  const seen = [];
+  const m2 = new P2PManager();
+  m2.setStatus = (conn, st) => { seen.push(`status:${st}`); conn.status = st; };
+  m2.scheduleRenegotiate = () => seen.push("renegotiate");
+  const r = await outcome(m2.awaitSendDrain(c));
+  ok(r === "failed:channel_stalled" && seen.join() === "status:waiting,renegotiate", `5 the stalled room goes waiting and renegotiates at once (${seen.join()})`);
+  const c2 = { roomId: ROOM, channel: { ...ch, close() {} }, status: "handshake", destroyed: false };
+  seen.length = 0;
+  await outcome(m2.awaitSendDrain(c2));
+  ok(seen.length === 0, "5 …a room not 'connected' is left to its own path (nothing twice)");
+}
+
+{
   const src = readFileSync(new URL("../src/app/lib/p2p-manager.ts", import.meta.url), "utf8");
   const uses = (src.match(/await this\.awaitSendDrain\(c\);/g) ?? []).length;
   ok(uses === 4, `4 the four chunked sends wait through awaitSendDrain (${uses})`);

@@ -385,35 +385,39 @@ fn fills(brings: bool, small: bool, stored: Option<&Jv>, vetted: &Jv) -> bool {
 
 /// The door of `applyReceivedMoment`, up to the bytes (which the web lays down).
 fn door(cx: &Context, ask: &mut Ask, inc: Option<Jv>, peer: Option<Jv>, held: Option<Jv>, small: Option<Jv>) -> Run<Value> {
-    let no = json!({ "taken": false });
-    let Some(inc) = inc.filter(Jv::truthy) else { return Ok(no) };
+    // 4222f: every refusal names its exit — a closed set of words, no
+    // identifier (`MomentDoorExit` in moments.ts). Before, a dozen exits all
+    // said `{taken:false}`, and the report could not tell a moment deleted
+    // here from a sender not bound yet (#159-#162).
+    let no = |exit: &str| json!({ "taken": false, "exit": exit });
+    let Some(inc) = inc.filter(Jv::truthy) else { return Ok(no("malformed")) };
     let peer = peer.filter(|p| !matches!(p, Jv::Null));
     if !matches!(inc.get("id"), Some(Jv::Str(i)) if !i.is_empty()) || !is_text(inc.get("authorDeviceId")) || !is_text(inc.get("text")) {
-        return Ok(no);
+        return Ok(no("malformed"));
     }
-    let Some(Jv::Arr(recipients)) = inc.get("recipients") else { return Ok(no) };
+    let Some(Jv::Arr(recipients)) = inc.get("recipients") else { return Ok(no("malformed")) };
     let text_len = units(inc.get("text")).unwrap_or(0);
     if text_len > MAX_REMOTE_MOMENT_CHARS || recipients.len() > MAX_REMOTE_RECIPIENTS {
-        return Ok(no);
+        return Ok(no("malformed"));
     }
     if inc.get("authorName").is_some() && !is_wire_name(inc.get("authorName")) {
-        return Ok(no);
+        return Ok(no("malformed"));
     }
     let author = inc.get("authorDeviceId").cloned();
     if !ask.account_proven(author.as_ref(), peer.as_ref()) {
-        return Ok(no);
+        return Ok(no("unbound"));
     }
     if !is_wire_id(inc.get("id")) || !is_wire_id(author.as_ref()) || text_len > MOMENT_TEXT_MAX {
-        return Ok(no);
+        return Ok(no("malformed"));
     }
     if !is_wire_stamp(ask, inc.get("createdAt")) || !is_wire_stamp(ask, inc.get("updatedAt")) || recipients.len() > MOMENT_RECIPIENTS_MAX {
-        return Ok(no);
+        return Ok(no("malformed"));
     }
     if !recipients.iter().all(|r| r.truthy() && matches!(r, Jv::Obj(_) | Jv::Arr(_)) && is_wire_id(r.get("deviceId"))) {
-        return Ok(no);
+        return Ok(no("malformed"));
     }
     if (inc.get("photo").is_some() && !is_wire_media(inc.get("photo"), "image")) || (inc.get("video").is_some() && !is_wire_media(inc.get("video"), "video")) {
-        return Ok(no);
+        return Ok(no("malformed"));
     }
     let mut mine = false;
     for r in recipients {
@@ -422,13 +426,16 @@ fn door(cx: &Context, ask: &mut Ask, inc: Option<Jv>, peer: Option<Jv>, held: Op
             break;
         }
     }
-    if !mine || tombstoned(cx, ask, inc.get("id").cloned(), author.clone())? {
-        return Ok(no);
+    if !mine {
+        return Ok(no("notMine"));
+    }
+    if tombstoned(cx, ask, inc.get("id").cloned(), author.clone())? {
+        return Ok(no("tombstoned"));
     }
     let fresh = from_wire(cx, ask, &inc)?;
     let mut v = vet_claimed(ask, fresh)?;
     if !jsx::truthy(v.get("groupIdVetted")) && !ask.known_sender(v.get("authorDeviceId")) {
-        return Ok(no);
+        return Ok(no("unknownSender"));
     }
     v = match sanitize_moderators(v.get("moderators")) {
         Some(list) => with(&v, &[("moderators", Some(Jv::Arr(list.into_iter().map(Jv::Str).collect())))]),
@@ -472,7 +479,7 @@ fn door(cx: &Context, ask: &mut Ask, inc: Option<Jv>, peer: Option<Jv>, held: Op
             }
         }
         if ge(Some(&or_empty(st.get("updatedAt"))), Some(&or_empty(v.get("updatedAt")))) && !fills(brings, small.is_some(), Some(st), &v) {
-            return Ok(json!({ "taken": false, "mirror": mirror }));
+            return Ok(json!({ "taken": false, "exit": "older", "mirror": mirror }));
         }
     }
     let kept_small = seen

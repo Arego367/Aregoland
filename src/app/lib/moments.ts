@@ -1048,6 +1048,22 @@ export async function fillMomentOriginal(momentId: string, bytes: Uint8Array, mi
  * Prüfung wie geteilte Aufgaben) — niemand postet im Namen eines anderen.
  * Dedupe/LWW über `id`/`updatedAt`. True = übernommen.
  */
+/**
+ * 4222f: why the door of {@link applyReceivedMoment} did not take a packet — a
+ * closed set of words from the core's door (`moment_receipt.rs`), no
+ * identifier. `notStored` is the merge after the door (a newer state came in
+ * meanwhile, or the store refused). Which of them can never turn decides the
+ * receipt (`use-p2p-handlers.ts`, `onMomentPost`).
+ */
+export type MomentDoorExit = "malformed" | "unbound" | "notMine" | "tombstoned" | "unknownSender" | "older" | "notStored";
+
+const MOMENT_DOOR_EXITS: ReadonlySet<string> = new Set<MomentDoorExit>(["malformed", "unbound", "notMine", "tombstoned", "unknownSender", "older", "notStored"]);
+
+/** An exit word from the core, or `malformed` for anything else (a core without exits answers that, too). */
+function momentDoorExit(raw: unknown): MomentDoorExit {
+  return typeof raw === "string" && MOMENT_DOOR_EXITS.has(raw) ? (raw as MomentDoorExit) : "malformed";
+}
+
 export async function applyReceivedMoment(
   incoming: Moment,
   transportPeerId: string | null | undefined,
@@ -1059,11 +1075,17 @@ export async function applyReceivedMoment(
    * (0 = there is none).
    */
   small?: { kind: MomentMediaKind; originalBytes: number },
+  /** 4222f: told which exit refused the packet (see {@link MomentDoorExit}). */
+  onRefused?: (exit: MomentDoorExit) => void,
 ): Promise<boolean> {
+  const refused = (exit: MomentDoorExit): false => {
+    try { onRefused?.(exit); } catch { /* the refusal stands either way */ }
+    return false;
+  };
   // The door (the core): the packet's form, its sender, what it may carry, and
   // whether it is new at all — BEFORE the bytes go into the media store (1461),
   // or every double delivery would leave a medium no moment points at.
-  const d = receiptAct<{ vetted?: string; brings?: boolean; keptSmallFrom?: string | null; mirror?: { moment: string; drain: boolean } | null }>({
+  const d = receiptAct<{ vetted?: string; exit?: string; brings?: boolean; keptSmallFrom?: string | null; mirror?: { moment: string; drain: boolean } | null }>({
     op: "door", incoming: jsonOrNull(incoming), peer: jsonOrNull(transportPeerId), held: jsonOrNull(held), small: jsonOrNull(small),
   });
   // 1490be: the original „Original immer holen" asked for was held after all —
@@ -1073,7 +1095,7 @@ export async function applyReceivedMoment(
     notify();
     mirrorMoment(JSON.parse(d.mirror.moment) as Moment, false);
   }
-  if (!d.vetted) return false;
+  if (!d.vetted) return refused(momentDoorExit(d.exit));
   let vetted = JSON.parse(d.vetted) as Moment;
   // 1490be: the original replaces the small version — which stays on as its preview.
   const keptSmall = d.keptSmallFrom
@@ -1092,7 +1114,7 @@ export async function applyReceivedMoment(
   if (!m.taken) {
     // Nichts liegt — also darf auch das eben abgelegte Medium nicht liegen bleiben.
     dropMomentMedia([id(m.drop)]);
-    return false;
+    return refused("notStored");
   }
   written({ ok: true, drain: m.drain });
   // Ein Moment mit Entfernungs-Zeile zeigt auf kein Medium mehr; das ersetzte

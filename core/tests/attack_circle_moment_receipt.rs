@@ -236,3 +236,28 @@ fn odd_shapes_are_refused() {
     assert_eq!(r.run(false, json!({ "q": "covered", "incoming": "5" })).unwrap(), json!(false));
     assert_eq!(r.run(true, json!({ "op": "door" })).unwrap()["taken"], json!(false), "nothing came");
 }
+
+/// 4222f: every refusal of the door names its exit, so a report can tell a
+/// moment deleted here (never comes in) from a sender not bound yet (may turn).
+#[test]
+fn every_refusal_names_its_exit() {
+    let mut r = rig();
+    let exit = |r: &mut Rig, m: &Value, peer: &str| -> Value {
+        let d = r.run(true, json!({ "op": "door", "incoming": t(m), "peer": t(&json!(peer)) })).unwrap();
+        assert_eq!(d["taken"], json!(false), "refused: {d}");
+        d["exit"].clone()
+    };
+    assert_eq!(exit(&mut r, &with(moment("x1", "ben"), "text", json!(5)), "ben"), "malformed");
+    assert_eq!(exit(&mut r, &moment("x1", "ben"), "mallory"), "unbound");
+    assert_eq!(exit(&mut r, &with(moment("x1", "ben"), "recipients", json!([{ "deviceId": "someone-else" }])), "ben"), "notMine");
+    assert_eq!(exit(&mut r, &moment("x1", "eve"), "eve"), "unknownSender", "a stranger outside a vetted group");
+    // Removed here: its trace holds every later copy back.
+    r.put("aregoland_moments_removed", &json!({ "x2": { "at": NOW as f64 } }).to_string());
+    assert_eq!(exit(&mut r, &moment("x2", "ben"), "ben"), "tombstoned");
+    // Already here in the same state: not new.
+    assert!(r.receive(&moment("x3", "ben"), "ben"));
+    assert_eq!(exit(&mut r, &moment("x3", "ben"), "ben"), "older");
+    // A packet it takes carries no exit.
+    let d = r.run(true, json!({ "op": "door", "incoming": t(&moment("x4", "ben")), "peer": t(&json!("ben")) })).unwrap();
+    assert!(d.get("exit").is_none() && d["vetted"].is_string(), "{d}");
+}

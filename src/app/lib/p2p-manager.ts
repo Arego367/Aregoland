@@ -7380,6 +7380,16 @@ export class P2PManager {
     if (drained) return;
     logDiag('connection', 'send stalled, line closed', `room=${diagShortId(c.roomId)} buffered=${ch.bufferedAmount}`);
     ch.close();
+    // 4222g: what `onclose` does, done now. A stuck channel's close event can
+    // come much later (#163: 50 s, together with „peer disconnected") — all that
+    // time the room counted as connected with no channel that carries, and every
+    // send into it failed. Afterwards `onclose` finds the room no longer
+    // 'connected' and starts nothing twice.
+    if (c.channel === ch && !c.destroyed && c.status === 'connected') {
+      forgetFreshSendsOfClosedLine(c.roomId);
+      this.setStatus(c, 'waiting');
+      this.scheduleRenegotiate(c);
+    }
     throw new Error('channel_stalled');
   }
 
