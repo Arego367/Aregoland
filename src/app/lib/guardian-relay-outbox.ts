@@ -151,13 +151,13 @@
 import { heldCalendarInvite } from "@/app/lib/calendar-guardian-hold";
 import { loadIdentity, getVerwalter, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { isChildAccount } from "@/app/lib/child-lock";
-import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
+import { signData } from "@/app/auth/crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { sendWakeup, MESSAGE_WAKEUP_THROTTLE_MS } from "@/app/lib/signal/push-wakeup";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { ownAccountDeviceCount } from "@/app/lib/account-devices";
-import { readLocal, writeLocal, placeLocalList, localKey, LOCAL_SHELF_MAX_CHARS, type LocalPlacement } from "@/app/lib/local-store";
+import { readLocal, placeLocalList, localKey, LOCAL_SHELF_MAX_CHARS, type LocalPlacement } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { guardianRecipients, guardianRelayPayloadFits, sealForRecipients } from "@/app/lib/guardian-relay-crypto";
 import { signChildNotice } from "@/app/lib/child-notice-signing";
@@ -570,29 +570,22 @@ export function relayObjectGone(payload: Record<string, unknown>): boolean {
  * here". Who COUNTS as a guardian device stays at the attested anchor (**S17**,
  * 4.78/4.79); a number cannot move that.
  */
-const ACCOUNT_SIZE_KEY = localKey("aregoland_guardian_account_sizes", {
+export const GUARDIAN_ACCOUNT_SIZE_KEY = localKey("aregoland_guardian_account_sizes", {
   stays: "cache",
   why: "Wie viele Geräte ein Verwalter-Gerät laut seiner unterschriebenen Quittung führt — die nächste Quittung bringt die Zahl erneut.",
 });
 
-/** This session's state — it carries even when the key store is full. */
-const announcedSizes = new Map<string, number>();
+// 3900v: this run's numbers, the stored ones and every rule over them are the
+// core's (card 2, part `guardianRelay`): `announcedSize`, `noteAccountSize`
+// and `rostersComplete` run there; the web hands in the guardians and the
+// devices it knows of each.
 
-function loadStoredSizes(): Record<string, number> {
-  try {
-    const parsed = JSON.parse(readLocal(ACCOUNT_SIZE_KEY) ?? "{}");
-    return parsed && typeof parsed === "object" ? (parsed as Record<string, number>) : {};
-  } catch {
-    return {};
-  }
-}
-
-/** What this guardian device last said about the size of its account. */
-function announcedSize(deviceId: string): number {
-  const live = announcedSizes.get(deviceId);
-  if (live !== undefined) return live;
-  const stored = loadStoredSizes()[deviceId];
-  return typeof stored === "number" && stored > 0 ? stored : 0;
+/** The guardians with the devices known of each — what the core measures against. */
+function guardianRosters(): { id: string; devices: string[] }[] {
+  return getVerwalter().map((g) => ({
+    id: String(g ?? ""),
+    devices: getContactDevices(g).map((d) => String(d?.deviceId ?? "")),
+  }));
 }
 
 /**
@@ -615,22 +608,7 @@ function announcedSize(deviceId: string): number {
  * Otherwise the list would keep growing across every change of guardian, and
  * nobody would see it.
  */
-function noteAccountSize(deviceId: string, size: number): void {
-  if (!deviceId || !Number.isInteger(size) || size <= 0) return;
-  announcedSizes.set(deviceId, size);
-  const stored = loadStoredSizes();
-  if (stored[deviceId] === size) return;
-  const today = new Set<string>();
-  for (const g of getVerwalter()) {
-    if (!g) continue;
-    today.add(g);
-    for (const d of getContactDevices(g)) if (d?.deviceId) today.add(d.deviceId);
-  }
-  today.add(deviceId);
-  const next: Record<string, number> = { [deviceId]: size };
-  for (const [id, n] of Object.entries(stored)) if (today.has(id) && id !== deviceId) next[id] = n;
-  writeLocal(ACCOUNT_SIZE_KEY, JSON.stringify(next));
-}
+// (3900v: `noteAccountSize` runs in the core, inside the receipt's check.)
 
 /**
  * Do we know the full device list of EVERY guardian? Only then may a fully
@@ -674,28 +652,7 @@ function noteAccountSize(deviceId: string, size: number): void {
  * here", not „that is him" — which devices exist is still said by the attested
  * device list alone (**S17**).
  */
-function rostersComplete(): boolean {
-  const guardians = getVerwalter();
-  if (!guardians.length) return false;
-  return guardians.every((g) => {
-    const known = getContactDevices(g);
-    if (!known.length) return false;
-    const ids = new Set([g, ...known.map((d) => d.deviceId)].filter(Boolean));
-    let claimed = 0;
-    for (const id of ids) claimed = Math.max(claimed, announcedSize(id));
-    // 1989f: KEINE ZAHL HEISST NICHT „RÄUMEN". Hier stand der Rückfall „keine
-    // Zahl = ältere App, also wie vor 1989" — und genau der war die Tür des
-    // vermittelnden Servers: die Quittung reist als offenes JSON über die
-    // Signaling-Leitung, zwei Felder weglassen kostet keinen Schlüssel und keine
-    // Unterschrift, und die Meldung war wieder still weg. Kein Server-Einbruch
-    // nötig, also auch nicht **S9**. Was das Warten kostet, ist gemessen (1989e):
-    // null Umschläge, null Weck-Rufe, rund 272 Zeichen je Eintrag; und das Gerät,
-    // das quittiert hat, HAT die Meldung. Dagegen steht eine endgültig gelöschte
-    // Kinderschutz-Meldung (**G1**, **P16**).
-    if (!claimed) return false;
-    return ids.size >= claimed;
-  });
-}
+// (3900v: `rostersComplete` runs in the core, see {@link recipientsOf}.)
 
 
 /**
@@ -760,15 +717,14 @@ function recipientsOf(
   item: GuardianRelayItem,
   live: readonly { deviceId: string }[],
 ): { deviceIds: string[]; complete: boolean } {
-  if (item.sealed) {
-    // 2912x: only the frozen devices that are STILL guardian devices. A device
-    // removed as guardian device since can never acknowledge (its receipt is
-    // refused, {@link handleGuardianRelayAck}); before, the entry waited on it
-    // for ever and was re-sent and woke at every occasion.
-    const current = currentGuardianDeviceIds();
-    return { deviceIds: (item.sealedFor ?? []).filter((id) => current.has(id)), complete: true };
-  }
-  return { deviceIds: live.map((r) => r.deviceId), complete: rostersComplete() };
+  const out = relayAsk<{ deviceIds: string[]; complete: boolean } | null>({
+    q: "recipients",
+    relayId: String(item.relayId),
+    live: live.map((r) => r.deviceId),
+    current: [...currentGuardianDeviceIds()],
+    guardians: guardianRosters(),
+  });
+  return out ?? { deviceIds: [], complete: false };
 }
 
 /**
@@ -1091,7 +1047,7 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
   for (const item of loadItems()) {
     // Which devices count for THIS entry — the frozen set of a sealed one, the
     // live set of an open one (1885, {@link recipientsOf}).
-    const { deviceIds, complete } = recipientsOf(item, recipients);
+    const { deviceIds } = recipientsOf(item, recipients);
     // Wer hat den Stand noch nicht quittiert — und von denen: an wen lohnt ein
     // Versand jetzt? Nicht an ein Gerät, dessen Quittung gerade unterwegs sein kann.
     const inFlight = awaitingAck.get(item.relayId) ?? new Map<string, number>();
@@ -1190,8 +1146,8 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
     const nowWaiting = awaitingAck.get(item.relayId) ?? new Map<string, number>();
     for (const id of missing) if (!nowWaiting.has(id) && !onlineNow.has(id)) toWake.add(id);
 
-    if (complete) removeIfComplete(item.relayId, deviceIds);
-    else logHeldEntry(item, deviceIds);
+    // Done, held or still waiting: the core says (3900v, {@link settleEntry}).
+    settleEntry(item.relayId, recipients);
   }
   wakeGuardianDevices(identity, [...toWake]);
 }
@@ -1312,7 +1268,7 @@ export const GUARDIAN_RELAY_ACK_TYPE = "guardian_relay_ack";
  * Herkunfts-Beweis (1500).
  */
 function guardianRelayAckSignedData(guardianDeviceId: string, childId: string, relayId: string): string {
-  return guardianDeviceId + GUARDIAN_RELAY_ACK_TYPE + childId + relayId;
+  return relayAsk<string>({ q: "ackData", guardian: guardianDeviceId, child: childId, relayId });
 }
 
 /**
@@ -1341,7 +1297,7 @@ function guardianRelayAccountSizeSignedData(
   relayId: string,
   accountSize: number,
 ): string {
-  return `${guardianDeviceId}${GUARDIAN_RELAY_ACK_TYPE}:devices${childId}${relayId}:${accountSize}`;
+  return relayAsk<string>({ q: "sizeData", guardian: guardianDeviceId, child: childId, relayId, size: accountSize });
 }
 
 /**
@@ -1427,89 +1383,40 @@ export async function handleGuardianRelayAck(msg: {
   devices_signature?: unknown;
   signature?: unknown;
 }): Promise<boolean> {
+  // 3900v: every check of the receipt — this child, one of the anchored
+  // guardian devices with THE key the message was sealed for (S17), the
+  // signature, its own account-size section or its telling absence, the state
+  // still waiting — and the booking run in the core (card 2, `guardianRelay`).
   const identity = loadIdentity();
-  const childId = typeof msg?.child_id === "string" ? msg.child_id : "";
-  const deviceId = typeof msg?.device_id === "string" ? msg.device_id : "";
-  const relayId = typeof msg?.relay_id === "string" ? msg.relay_id : "";
-  const signature = typeof msg?.signature === "string" ? msg.signature : "";
-  // 1989: Die Konto-Größe und ihre eigene Unterschrift, beide noch ungeprüft.
-  // Fehlen beide, kann das ein Verwalter-Gerät sein, das gerade keinen Grund
-  // hat, seine Konto-Größe zu kennen — oder ein Server, der die zwei Felder
-  // herausgeschnitten hat. Auseinanderhalten lässt sich das nur an einem Punkt,
-  // und den prüft die Zeile weiter unten: hat DIESES Gerät die Sprache schon
-  // einmal gesprochen? Steht nur EINES der beiden Felder da, hat jemand daran
-  // gedreht — auch das entscheidet die Prüfung unten, nicht diese Zeile.
-  const claimed = typeof msg?.devices === "number" && Number.isInteger(msg.devices) && msg.devices > 0
-    ? msg.devices
-    : 0;
-  const claimSignature = typeof msg?.devices_signature === "string" ? msg.devices_signature : "";
-  const claimPresent = msg?.devices !== undefined || claimSignature !== "";
-  if (!identity?.deviceId || childId !== identity.deviceId || !deviceId || !relayId || !signature) return false;
-  const recipients = guardianRecipients();
-  const recipient = recipients.find((r) => r.deviceId === deviceId);
-  if (!recipient) return false;
-  if (!loadItems().some((i) => i.relayId === relayId)) return false;
-  let valid = false;
-  try {
-    valid = await verifyAnyIdentitySignature(
-      recipient.jwk,
-      signature,
-      guardianRelayAckSignedData(deviceId, childId, relayId),
-    );
-  } catch {
-    valid = false;
+  const ask = () => relayAct<{ verdict: string; missing?: number; acked?: number | null; stored?: boolean; text?: string | null }>({
+    op: "ack",
+    message: msg ?? {},
+    child: String(identity?.deviceId ?? ""),
+    recipients: guardianRecipients(),
+    guardians: guardianRosters(),
+  });
+  let out = ask();
+  if (out.verdict === "ids") {
+    // Where the old check read the list: an entry without its relay id gets one.
+    relayAct({ op: "migrate", ids: Array.from({ length: out.missing ?? 0 }, () => newRelayId()) });
+    out = ask();
   }
-  if (!valid) return false;
-  // 1989: Der eigene Abschnitt. Halb dastehen kann er nicht — eine Zahl ohne
-  // ihre Unterschrift oder eine Unterschrift ohne ihre Zahl ist ein Eingriff,
-  // kein alter Stand, und dann zählt die ganze Quittung nicht: der Eintrag
-  // bleibt liegen, die sichere Richtung.
-  if (claimPresent) {
-    if (!claimed || !claimSignature) return false;
-    let claimValid = false;
-    try {
-      claimValid = await verifyAnyIdentitySignature(
-        recipient.jwk,
-        claimSignature,
-        guardianRelayAccountSizeSignedData(deviceId, childId, relayId, claimed),
-      );
-    } catch {
-      claimValid = false;
-    }
-    if (!claimValid) return false;
-  } else if (announcedSize(deviceId) > 0) {
-    // 1989f — WER DIE SPRACHE SCHON GESPROCHEN HAT, VERSTUMMT NICHT VON SELBST.
-    // Eine Quittung ganz ohne Abschnitt kann von einem Gerät kommen, das seine
-    // Konto-Größe gerade nicht kennt. Von einem Gerät, das sie uns schon einmal
-    // unterschrieben genannt hat, kann sie das nicht: dort ist das Fehlen ein
-    // Eingriff auf dem Weg, und das ist genau die billige Tür (zwei Felder aus
-    // einem offenen JSON streichen). Der gebuchte Stand IST der Beleg, dass
-    // dieses Gerät die Sprache spricht — ein zweiter Speicher wäre dafür nicht
-    // nötig. Die Quittung zählt dann nicht, der Eintrag bleibt liegen.
-    //
-    // WAS DAS KOSTET, benannt statt verschwiegen: das Gerät bleibt für diesen
-    // Eintrag „nicht zugestellt", bekommt ihn beim nächsten Anlass erneut und
-    // quittiert erneut — geht seine Zahl dauerhaft nicht, wiederholt sich das.
-    // Laut, nicht still, und ohne Verlust; die andere Richtung wäre eine
-    // endgültig gelöschte Kinderschutz-Meldung (**G1**).
-    logGuardianOut(relayKind(loadItems().find((i) => i.relayId === relayId)?.payload ?? {}), "ack_without_size");
+  const relayId = typeof msg?.relay_id === "string" ? msg.relay_id : "";
+  const kindOf = () => relayKind(loadItems().find((i) => i.relayId === relayId)?.payload ?? {});
+  if (out.verdict === "noSize") {
+    logGuardianOut(kindOf(), "ack_without_size");
     return false;
   }
-  // 1989: BOOK IT FIRST, decide about the entry afterwards. This very receipt is
-  // the moment in which the entry would otherwise disappear — arriving even one
-  // line later, the number would be too late.
-  if (claimed) noteAccountSize(deviceId, claimed);
-  if (!markDelivered(relayId, deviceId)) return false;
+  if (out.verdict !== "marked") return false;
+  if (typeof out.acked === "number") logGuardianOut(kindOf(), "acked", `${out.acked} Geräte`);
+  // 1885k: on the shelf counts as written here — nowhere leaves it undelivered.
+  if (placed(out) === "nowhere") return false;
+  // 2758 (0.1.74): the child's own record learns the fold — one guardian device has it.
+  noteGuardianBitteReached(relayId);
+  const deviceId = typeof msg?.device_id === "string" ? msg.device_id : "";
   awaitingAck.get(relayId)?.delete(deviceId);
-  // 1885: against the entry's OWN set, not against a set chosen here — a sealed
-  // entry completes on its frozen devices, an open one on the live ones once the
-  // device lists are known ({@link recipientsOf}).
-  const item = loadItems().find((i) => i.relayId === relayId);
-  if (item) {
-    const { deviceIds, complete } = recipientsOf(item, recipients);
-    if (complete) removeIfComplete(relayId, deviceIds);
-    else logHeldEntry(item, deviceIds);
-  }
+  // 1885: against the entry's OWN set ({@link recipientsOf}).
+  settleEntry(relayId, guardianRecipients());
   return true;
 }
 
@@ -1527,33 +1434,7 @@ function pruneGoneRelays(): void {
   saveItems(bleiben);
 }
 
-/**
- * Quittung eintragen — frisch laden, ändern, speichern (kein Lost Update). Am
- * STAND (`relayId`), nicht am Schlüssel: ein inzwischen ersetzter Stand derselben
- * Sache hat eine andere Kennung und bleibt unberührt.
- */
-function markDelivered(relayId: string, deviceId: string): boolean {
-  const items = loadItems();
-  const item = items.find((i) => i.relayId === relayId);
-  if (!item) return false;
-  if (!item.deliveredTo.includes(deviceId)) {
-    item.deliveredTo = [...item.deliveredTo, deviceId];
-    logGuardianOut(relayKind(item.payload), "acked", `${item.deliveredTo.length} Geräte`);
-  }
-  // 1885k: HIER zählt „auf dem Brett" als geschrieben, anders als beim Einreihen
-  // — und das ist dieselbe Regel, nur andersherum gelesen (1889x: das Urteil
-  // fällt der Aufrufer). Die Quittung ist keine dauerhafte Zusage an einen
-  // Menschen, sondern Buchhaltung DIESER Liste, und die Liste liest über das
-  // Brett mit. Liegt der Stand nirgends, bleibt der Eintrag als nicht
-  // zugestellt stehen: das Gerät wird beim nächsten Anlass erneut bedient und
-  // quittiert erneut — der sichere Zustand.
-  if (saveItems(items) === "nowhere") return false;
-  // 2758 (0.1.74): the child's own record learns the fold — one guardian device
-  // has it. Kept there because this entry goes once EVERY device has it, and
-  // the Haken must not go with it.
-  noteGuardianBitteReached(relayId);
-  return true;
-}
+// (3900v: `markDelivered` runs in the core, inside the receipt's check.)
 
 /**
  * 1989f — DIE SONDE FÜR DEN EINEN ZUSTAND, DEN SONST NIEMAND SIEHT.
@@ -1574,39 +1455,29 @@ function markDelivered(relayId: string, deviceId: string): boolean {
  *    genannt hat. Das löst sich von selbst, sobald seine Geräte-Liste hier
  *    ankommt (direkter Kontakt mit einem seiner Geräte).
  */
-function logHeldEntry(item: GuardianRelayItem, deviceIds: readonly string[]): void {
-  if (!deviceIds.length) return;
-  if (!deviceIds.every((id) => item.deliveredTo.includes(id))) return;   // wartet noch auf ein Gerät — der Normalfall
-  let claimed = 0;
-  for (const g of getVerwalter()) {
-    if (!g) continue;
-    claimed = Math.max(claimed, announcedSize(g));
-    for (const d of getContactDevices(g)) claimed = Math.max(claimed, announcedSize(d.deviceId));
+/**
+ * 3900v: the core says whether the entry is done (it went out of the list), held
+ * with one of the two reasons above, or still waiting on a device.
+ */
+function settleEntry(relayId: string, live: readonly { deviceId: string }[]): void {
+  const kind = relayKind(loadItems().find((i) => i.relayId === relayId)?.payload ?? {});
+  const out = relayAct<{ done?: number; held?: string; known?: number } | null>({
+    op: "settle",
+    relayId: String(relayId),
+    live: live.map((r) => r.deviceId),
+    current: [...currentGuardianDeviceIds()],
+    guardians: guardianRosters(),
+  });
+  if (!out) return;
+  if (typeof out.done === "number") {
+    logGuardianOut(kind, "done", `${out.done} Geräte`);
+    awaitingAck.delete(relayId);
+  } else if (out.held) {
+    logGuardianOut(kind, out.held, `${out.known} bekannt`);
   }
-  logGuardianOut(
-    relayKind(item.payload),
-    claimed ? "held_devices_missing" : "held_no_account_size",
-    `${deviceIds.length} bekannt`,
-  );
 }
 
-/** Eintrag streichen, sobald ihn jedes bekannte Verwalter-Gerät quittiert hat. */
-function removeIfComplete(relayId: string, deviceIds: string[]): void {
-  const items = loadItems();
-  const item = items.find((i) => i.relayId === relayId);
-  if (!item) return;
-  // 2912x: `every` on an empty list is true — an entry measured against NO
-  // device was deleted as „done 0 Geräte" without ever going out. With no
-  // device there is nothing to be done with; it waits (or ends through
-  // {@link pruneEndedGuardianship} / {@link dropGuardianRelaysGuardianshipEnded}).
-  if (!deviceIds.length) return;
-  if (!deviceIds.every((id) => item.deliveredTo.includes(id))) return;
-  // Fertig heißt hier: JEDES bekannte Verwalter-Gerät hat quittiert, und die
-  // Geräte-Listen sind vollständig. Das ist die einzige Zeile, die „durch" sagt.
-  logGuardianOut(relayKind(item.payload), "done", `${deviceIds.length} Geräte`);
-  saveItems(items.filter((i) => i.relayId !== relayId));
-  awaitingAck.delete(relayId);
-}
+// (3900v: `removeIfComplete` runs in the core, see {@link settleEntry}.)
 
 /**
  * 2758 (0.1.74) — the entry that stands under this dedupe key now: its state

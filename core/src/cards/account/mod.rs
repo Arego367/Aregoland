@@ -100,6 +100,9 @@ pub struct Account {
     /// The guardian outbox's run memory (3900q): pull resends, timed rounds, refusals sent.
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     pub guardian_outbox: guardian_outbox::Outbox,
+    /// The guardian relay's run memory (3900v): the account sizes heard this run.
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    pub guardian_relay: guardian_relay::Relay,
 }
 
 /// The read model: the pairing screens' state. The identity has none — its
@@ -355,7 +358,7 @@ impl ViewModel for Account {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::GuardianOutbox(q) => guardian_outbox::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
-            AccountQuery::GuardianRelay(q) => guardian_relay::query(cx, q),
+            AccountQuery::GuardianRelay(q) => guardian_relay::query(&self.guardian_relay, cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountQuery::Pairing(q) => self.pairing.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -398,7 +401,7 @@ impl ViewModel for Account {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::GuardianOutbox(a) => guardian_outbox::act(&mut self.guardian_outbox, cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
-            AccountAction::GuardianRelay(a) => guardian_relay::act(cx, a)?,
+            AccountAction::GuardianRelay(a) => guardian_relay::act(&mut self.guardian_relay, cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountAction::Pairing(a) => (self.pairing.act(cx, a)?, true),
         };

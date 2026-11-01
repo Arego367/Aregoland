@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/guardian_relay.rs b/core/src/cards/account/guardian_relay.rs
+--- a/core/src/cards/account/guardian_relay.rs
++++ b/core/src/cards/account/guardian_relay.rs
+@@ -407,7 +407,7 @@
+ 
+ /// The receipt's own section: the account size of the acknowledging device.
+ fn size_data(guardian: &str, child: &str, relay_id: &str, size: f64) -> String {
+-    format!("{guardian}{ACK_TYPE}:devices{child}{relay_id}:{}", js_string(&num_value(size)))
++    format!("{guardian}{ACK_TYPE}devices{child}{relay_id}:{}", js_string(&num_value(size))) // mutant 3900v: the size section signs another string
+ }
+ 
+ /// TS `loadStoredSizes`: the stored object, or empty.
