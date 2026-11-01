@@ -247,6 +247,48 @@ export interface NestSettings {
   usedBytes: number;
   /** Freier Platz der Platte (Bytes) oder null. */
   diskFreeBytes: number | null;
+  /** 4225v: the Nest's program version; missing on a Nest from before. */
+  version?: string | null;
+  /** 4225v: how big the disk is (Bytes) — the limit check; null on S3. */
+  diskTotalBytes?: number | null;
+  /** 4225v: the update mode and what the updater found; missing on a Nest from before. */
+  update?: NestUpdateState;
+  /** 4225w: per byte area what lies here (count + bytes). */
+  areas?: Partial<Record<ByteArea, { count: number; bytes: number }>>;
+  /** 4225w: the account's sync pots (Profil, Menschen, Alltag) together, in bytes. */
+  accountBytes?: number | null;
+  /** 4225w: a sealed rescue vault lies on this Nest. */
+  hasRecoveryVault?: boolean;
+}
+
+export type NestUpdateMode = "sofort" | "geplant" | "nie";
+export type NestUpdateEvery = "day" | "week";
+
+/** 4225v: the `update` block of GET /nest/settings (daemon/nest/nest-update.js). */
+export interface NestUpdateState {
+  /** false = this Nest has no updater yet (set up before 4225v). */
+  installed: boolean;
+  mode: NestUpdateMode;
+  every: NestUpdateEvery;
+  /** 1 = Monday … 7 = Sunday. */
+  day: number;
+  /** HH:MM, the Nest's local time. */
+  time: string;
+  /** The waiting version, or null. */
+  available: string | null;
+  state: "idle" | "updating" | "failed" | "requested";
+  lastUpdateAt: string | null;
+  lastError: string | null;
+  checkedAt: string | null;
+  /** „Geplant" with a waiting version: when it comes. */
+  nextAt: string | null;
+}
+
+export interface NestUpdatePatch {
+  mode?: NestUpdateMode;
+  every?: NestUpdateEvery;
+  day?: number;
+  time?: string;
 }
 
 /** Ein auf einem Nest-Speicher-Gerät liegendes Objekt (Rückhol-Liste, 843). */
@@ -1331,7 +1373,7 @@ class NestByteTransport {
    *  (PUT /nest/settings, verschlüsselter Body). Gibt den neuen Stand zurück
    *  oder null bei Fehler/Nicht-erreichbar. */
   async pushNestSettings(
-    url: string, patch: { deviceName?: string; storageLimitRaw?: string },
+    url: string, patch: { deviceName?: string; storageLimitRaw?: string; update?: NestUpdatePatch },
   ): Promise<NestSettings | null> {
     const mat = await this.ensureMaterial();
     if (!mat) return null;
@@ -1353,6 +1395,26 @@ class NestByteTransport {
       return s;
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * 4225v: „Jetzt aktualisieren" — `POST /nest/update/now`. The Nest lays the
+   * request, its root updater starts at once. `"no_updater"` = a Nest set up
+   * before 4225v (only the installer brings the updater).
+   */
+  async requestNestUpdateNow(url: string): Promise<"ok" | "no_updater" | "unreachable"> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return "unreachable";
+    try {
+      const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/update/now", {
+        method: "POST",
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken, { force: true });
+      if (res.status === 409) return "no_updater";
+      return res.ok ? "ok" : "unreachable";
+    } catch {
+      return "unreachable";
     }
   }
 

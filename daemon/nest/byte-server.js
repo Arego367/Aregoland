@@ -385,10 +385,20 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
     try { diskFreeBytes = await nestStorage.diskFreeBytes(); } catch { /* egal */ }
     let diskTotalBytes = null;
     try { diskTotalBytes = typeof nestStorage.diskTotalBytes === 'function' ? await nestStorage.diskTotalBytes() : null; } catch { /* egal */ }
+    // 4225w: what lies here — „Was im Nest liegt" in the app. Per byte area
+    // count + bytes, the account's sync pots (Profil, Menschen, Alltag) as one
+    // size, and whether a sealed rescue vault is held. No names, no content.
+    let areas = {};
+    try { areas = typeof nestStorage.usageByArea === 'function' ? nestStorage.usageByArea() : {}; } catch { areas = {}; }
+    let accountBytes = null;
+    try { accountBytes = syncStore && typeof syncStore.bytesUsed === 'function' ? Number(syncStore.bytesUsed()) : null; } catch { accountBytes = null; }
     return {
       version,
       diskTotalBytes,
       update: updateState(),
+      areas,
+      accountBytes,
+      hasRecoveryVault: !!store?.get('recovery_blob'),
       ok: true,
       deviceId: account?.deviceId ?? null,
       deviceName: (store?.get('device_name') || account?.deviceName || '').toString(),

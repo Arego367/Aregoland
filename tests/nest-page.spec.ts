@@ -1,0 +1,128 @@
+import { test, expect, type Page } from '@playwright/test';
+import { mkdtempSync, mkdirSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+// The REAL Nest byte server (daemon/nest) — the page talks to it over HTTP like the app.
+import { createFsStorage } from '../daemon/nest/fs-storage.js';
+import { openNestStore } from '../daemon/nest/account-store.js';
+import { createNestStorage } from '../daemon/nest/nest-storage.js';
+import { startByteServer, readNestVersion } from '../daemon/nest/byte-server.js';
+import { writeStatusFile } from '../daemon/nest/nest-update.js';
+import { smokePort } from '../signaling-server/test-port.mjs';
+
+/**
+ * The Nest in the Wolke (4225w, sheet Nest-Wolke-4225.html; card 10.13/10.60).
+ *
+ *   1. The card on the root: name, „Erreichbar · Version … · Update bereit",
+ *      the storage bar.
+ *   2. The page: one open card „Einstellungen" — version with the waiting one,
+ *      „Sofort" chosen, „Jetzt aktualisieren" lays the Nest's request file;
+ *      „Geplant" + „Einmal pro Woche" reach the Nest's policy file.
+ *   3. The limit is checked against the disk („So viel hat die Platte nicht"),
+ *      0 is refused, a real limit is saved on the Nest.
+ *   4. „Was im Nest liegt" lists what lies there.
+ *   5. „Entfernen" takes the address off this device.
+ *
+ * Runs as:  npx playwright test tests/nest-page.spec.ts
+ */
+
+const SECRET = 'secret-4225w';
+let dir = '';
+let dataDir = '';
+let statusDir = '';
+let url = '';
+let handle: { server: import('node:http').Server | null; close?: () => void } | null = null;
+let store: ReturnType<typeof openNestStore> | null = null;
+
+test.beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'nest-page-'));
+  dataDir = join(dir, 'data');
+  statusDir = join(dir, 'status');
+  mkdirSync(dataDir, { recursive: true });
+  store = openNestStore(dir);
+  store.set('device_name', 'Nest zu Hause');
+  const nest = createNestStorage({ backend: createFsStorage(dir), store, limitBytes: null });
+  await nest.accept('a'.repeat(64), 'photos', Buffer.alloc(2048, 1), { name: 'a.jpg', mime: 'image/jpeg' });
+  writeStatusFile(statusDir, { state: 'idle', available: '9.9', installedVersion: readNestVersion() });
+  const port = await smokePort();
+  handle = startByteServer({
+    cfg: { bytePort: port, byteHost: '127.0.0.1', byteMaxBytes: 1024 * 1024, allowedOrigins: '', dataDir, updateStatusDir: statusDir },
+    nestStorage: nest, accountSecret: SECRET, store, account: { deviceId: 'AC-4225-W000', deviceName: 'Nest (t)' },
+  });
+  await once(handle.server!, 'listening');
+  url = `http://127.0.0.1:${port}`;
+});
+
+test.afterAll(() => {
+  handle?.close?.();
+  handle?.server?.close();
+  store?.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+async function call(page: Page, fn: string, ...args: unknown[]): Promise<unknown> {
+  return page.evaluate(async ([f, a]) => {
+    const m = (await import('/tests/nest-page.mount.ts')) as unknown as Record<string, (...x: unknown[]) => unknown>;
+    return m[f as string]!(...(a as unknown[]));
+  }, [fn, args] as const);
+}
+
+test('the Nest card on the Wolke root', async ({ page }) => {
+  await page.goto('/');
+  await call(page, 'mountRootCard', url, SECRET);
+  const host = page.locator('#nest-host');
+  await expect(host.getByText('Nest zu Hause')).toBeVisible();
+  await expect(host.getByText(`Erreichbar · Version ${readNestVersion()} · Update bereit`)).toBeVisible();
+  await expect(host.getByRole('progressbar')).toHaveCount(1);
+});
+
+test('the Nest page: updates, limit check, content, remove', async ({ page }) => {
+  await page.goto('/');
+  await call(page, 'mountPage', url, SECRET);
+  const host = page.locator('#nest-host');
+  const v = readNestVersion();
+
+  // 2. Einstellungen, open: reachable, version + waiting one, Sofort.
+  await expect(host.getByRole('heading', { name: 'Einstellungen' })).toBeVisible();
+  await expect(host.getByText('Erreichbar', { exact: true })).toBeVisible();
+  await expect(host.getByText(`Version ${v} · 9.9 bereit`)).toBeVisible();
+  await expect(host.getByRole('radio', { name: 'Sofort' })).toHaveAttribute('aria-checked', 'true');
+  await expect(host.getByText('Version 9.9 kommt gleich.')).toBeVisible();
+  await host.getByRole('button', { name: 'Jetzt aktualisieren' }).click();
+  await expect.poll(() => existsSync(join(dataDir, 'update', 'now'))).toBe(true);
+  await expect(host.getByText('Wird aktualisiert …')).toBeVisible();
+  // What the root updater does with the request: it takes it away.
+  rmSync(join(dataDir, 'update', 'now'));
+
+  await host.getByRole('radio', { name: 'Geplant' }).click();
+  await expect(host.getByText('Eine neue Version wartet bis zu deiner Zeit.')).toBeVisible();
+  await host.getByRole('radio', { name: 'Einmal pro Woche' }).click();
+  await expect.poll(() => JSON.parse(readFileSync(join(dataDir, 'update', 'policy.json'), 'utf8'))).toMatchObject({ mode: 'geplant', every: 'week' });
+  await expect(host.getByText(/^Version 9\.9 kommt (am \S+|heute) um \d\d:\d\d\.$/)).toBeVisible();
+
+  // 3. The limit against the disk.
+  // The number of „Speicher-Limit" (number + GB/TB, a group of two controls).
+  const limit = host.getByRole('group', { name: 'Speicher-Limit' }).locator('input');
+  await limit.first().fill('9999999'); // TB (the start unit) — more than any disk here
+  await expect(host.getByText(/^So viel hat die Platte nicht: sie fasst .+\. Höchstens .+\.$/)).toBeVisible();
+  await expect(host.getByRole('button', { name: 'Speichern' })).toBeDisabled();
+  await limit.first().fill('0');
+  await expect(host.getByText('0 geht nicht. Leer lassen = der freie Platz der Platte.')).toBeVisible();
+  // A Nest without a limit starts at TB; one gigabyte is below any disk.
+  await host.getByRole('button', { name: 'Einheit des Speicherplatzes' }).click();
+  await page.getByRole('menuitemradio', { name: 'GB' }).click();
+  await limit.first().fill('1');
+  await expect(host.getByRole('button', { name: 'Speichern' })).toBeEnabled();
+  await host.getByRole('button', { name: 'Speichern' }).click();
+  await expect.poll(() => store!.get('storage_limit_raw')).toBe('1 GB');
+
+  // 4. What lies there.
+  await host.getByRole('button', { name: /Was im Nest liegt/ }).click();
+  await expect(host.getByText('1 Foto · 2 kB')).toBeVisible();
+  await expect(host.getByText('Kontakte, Chats, Anrufe')).toBeVisible();
+
+  // 5. Remove — the address leaves this device.
+  await host.getByRole('button', { name: new RegExp(`entfernen|Entfernen`) }).last().click();
+  await expect.poll(() => call(page, 'endpointsLeft')).toBe(0);
+});

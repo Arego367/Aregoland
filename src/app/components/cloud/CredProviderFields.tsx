@@ -173,29 +173,37 @@ export function formatStorage(bytes: number): string {
  * an der Zahl (Klick fokussiert sie), und deren Name ist derselbe Text — der
  * Platzhalter allein ist kein Name.
  */
-export function CapacityInput({ value, unit, onValue, onUnit }: {
+export function CapacityInput({ value, unit, onValue, onUnit, label, placeholder, help, error }: {
   value: string;
   unit: CapacityUnit;
   onValue: (v: string) => void;
   onUnit: (u: CapacityUnit) => void;
+  /** 4225w: own texts for another use (the Nest's Speicher-Limit); default = the provider quota. */
+  label?: string;
+  placeholder?: string;
+  help?: string;
+  /** 4225w: a check result shown under the row (warning tone), announced. */
+  error?: string | null;
 }) {
   const { t } = useTranslation();
   const labelId = useId();
   const inputId = useId();
   const helpId = useId();
+  const errorId = useId();
   const num = Number(String(value).replace(',', '.').trim());
+  const shownLabel = label ?? t('cloud.providers.setup.capacity');
   return (
     <div className="space-y-1">
       <label id={labelId} htmlFor={inputId} className="block text-xs text-fg-muted">
-        {t('cloud.providers.setup.capacity')}
+        {shownLabel}
       </label>
-      <div role="group" aria-labelledby={labelId} aria-describedby={helpId} className="flex gap-2">
+      <div role="group" aria-labelledby={labelId} aria-describedby={error ? `${errorId} ${helpId}` : helpId} className="flex gap-2">
         <NumberField
           value={value.trim() === '' || !Number.isFinite(num) ? null : num}
           onChange={(v) => onValue(v === null ? '' : String(v))}
           id={inputId}
-          ariaLabel={t('cloud.providers.setup.capacity')}
-          placeholder={t('cloud.providers.setup.capacityPlaceholder')}
+          ariaLabel={shownLabel}
+          placeholder={placeholder ?? t('cloud.providers.setup.capacityPlaceholder')}
           min={0}
           decimal
           className="flex-1"
@@ -212,8 +220,10 @@ export function CapacityInput({ value, unit, onValue, onUnit }: {
         />
       </div>
       <span id={helpId} className="block text-xs text-fg-muted">
-        {t('cloud.providers.setup.capacityHelp')}
+        {help ?? t('cloud.providers.setup.capacityHelp')}
       </span>
+      {/* Always in the tree, so the screen reader reads a new check result out (0.1.13). */}
+      <span id={errorId} role="status" className="block text-xs text-warning">{error || ''}</span>
     </div>
   );
 }

@@ -103,6 +103,10 @@ import {
 // Wolke-Wurzel. Beide Stellen wurden aus den Wolke-Einstellungen hierher verlegt.
 import CloudDeviceBackupTab from '@/app/components/settings/CloudDeviceBackupTab';
 import AddNestCard from '@/app/components/settings/AddNestCard';
+// 4225w: the Nest card on the root and the Nest page.
+import NestPage, { NestRootCard } from '@/app/components/cloud/NestPage';
+import { getNestByteTransport, type NestDeviceEndpoint } from '@/app/lib/nest/nest-byte-transport';
+import { isTauri } from '@/app/lib/tauri-bridge';
 import { lineDownReasonKeys } from "@/app/lib/signaling-line-state";
 import { formatBytes } from "@/app/lib/storage-limit";
 
@@ -256,6 +260,18 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // (Reset im App-State), damit ein späteres normales Wolke-Öffnen wieder die
   // Datei-Wurzel zeigt.
   const [nestView, setNestView] = useState<null | 'home' | 'pair'>(initialNestView ?? null);
+  // 4225w: the Nest page of one address (null = none open). The Nest's bytes
+  // only exist in the app (byte areas), so the card stands only there — as
+  // the old Nest card in „Geräte" did.
+  const [nestPageUrl, setNestPageUrl] = useState<string | null>(null);
+  const [nestEndpoints, setNestEndpoints] = useState<NestDeviceEndpoint[]>(
+    () => (isTauri() ? getNestByteTransport().getEndpoints() : []),
+  );
+  const reloadNestEndpoints = useCallback(() => {
+    setNestEndpoints(isTauri() ? getNestByteTransport().getEndpoints() : []);
+  }, []);
+  // Back from „Geräte" or the pairing: a Nest may have come or gone there.
+  useEffect(() => { if (nestView === null) reloadNestEndpoints(); }, [nestView, reloadNestEndpoints]);
   useEffect(() => {
     if (initialNestView) onInitialNestViewConsumed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1242,6 +1258,22 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     );
   }
 
+  // 4225w: the Nest page (from the card on the root).
+  const nestPageEndpoint = nestPageUrl ? nestEndpoints.find((e) => e.url === nestPageUrl) ?? null : null;
+  if (owner && nestPageEndpoint) {
+    return (
+      <NestPage
+        endpoint={nestPageEndpoint}
+        onBack={() => { setNestPageUrl(null); reloadNestEndpoints(); }}
+        onRemoved={() => { setNestPageUrl(null); reloadNestEndpoints(); }}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
+    );
+  }
+
   // 598k: Nest-Kopplung („Nest hinzufügen") als Unteransicht — der gegenseitige
   // 6-Zeichen-Code-Flow (AddNestCard). Erreichbar über das „+"-Menü.
   if (owner && nestView === 'pair') {
@@ -1536,6 +1568,15 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           </div>
         )}
         </LiveRegion>
+
+        {/* 4225w: the Nest on top of the Wolke root — name, state, version, storage. */}
+        {owner && !showTrash && currentParentId === null && nestEndpoints.length > 0 && (
+          <div className="space-y-2 mb-4">
+            {nestEndpoints.map((ep) => (
+              <NestRootCard key={ep.url} endpoint={ep} onOpen={() => setNestPageUrl(ep.url)} />
+            ))}
+          </div>
+        )}
 
         {owner && !showTrash && !loading && entries.length === 0 && (
           <div className="flex flex-col items-center justify-center py-12 text-center space-y-4">

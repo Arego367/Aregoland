@@ -1,0 +1,611 @@
+/**
+ * NestPage + NestRootCard — the Nest in the Wolke (4225w, sheet
+ * Designer/In-Bau/Nest-Wolke-4225.html, Fassung 7; card 10 Cloud 10.13/10.60).
+ *
+ * NestRootCard: on the Wolke root, one per entered Nest address — name, state
+ * („Erreichbar · Version 1.4 · Update bereit"), storage bar. A tap opens:
+ *
+ * NestPage: AppHeader with the Nest's name, then
+ *   1. ONE open card „Einstellungen" (not collapsible): the state line and the
+ *      storage bar · Updates with the version on the right and the three modes
+ *      Sofort / Geplant / Nie (Geplant: Jeden Tag | Einmal pro Woche, Tag,
+ *      Uhrzeit) and „Jetzt aktualisieren" when a version waits · Name and
+ *      Speicher-Limit side by side (number + GB/TB, checked against the disk)
+ *      · Speichern and Entfernen in one row.
+ *   2. Collapsible „Was im Nest liegt": what this Nest holds, as a list.
+ *
+ * Every state the old Nest card knew stays: no answer, refused by the browser
+ * (4225a), answers but lets this device not in (Schlüssel übergeben, 2949al),
+ * full (2916d), blocked by the page (2098br). They stand in the Einstellungen
+ * card where „Erreichbar" stands otherwise.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "@/i18n/react";
+import {
+  CircleCheck, FolderOpen, HardDrive, Image as ImageIcon, KeyRound, Loader2, Server, SlidersHorizontal,
+  TriangleAlert, User, Users, CalendarDays, Video, FileText, ChevronRight,
+} from "lucide-react";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
+import Button from "../Button";
+import ChoicePills from "../ChoicePills";
+import CollapsibleSection from "../CollapsibleSection";
+import InlineError from "../InlineError";
+import LiveRegion from "../LiveRegion";
+import NoticeBox from "../NoticeBox";
+import ProgressBar from "../ProgressBar";
+import SectionTile from "../SectionTile";
+import SelectField from "../SelectField";
+import StatusCard from "../StatusCard";
+import TextField from "../TextField";
+import { CapacityInput, bytesToCapacity, capacityToBytes, type CapacityUnit } from "./CredProviderFields";
+import i18n from "@/i18n/i18n";
+
+/** Sizes in the reader's language („16,4 GB"), decimal like the limit field. */
+function formatStorage(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const units = ["B", "kB", "MB", "GB", "TB", "PB"];
+  let i = 0;
+  let n = bytes;
+  while (n >= 1000 && i < units.length - 1) { n /= 1000; i++; }
+  const digits = i === 0 || n >= 100 ? 0 : 1;
+  return `${new Intl.NumberFormat(i18n.language || "de", { maximumFractionDigits: digits }).format(n)} ${units[i]}`;
+}
+import { loadIdentity, requiresTouchToSign } from "@/app/auth/identity";
+import { renameAccountDevice } from "@/app/lib/account-devices";
+import {
+  getNestByteTransport, nestUrlBlockedByPage,
+  type NestDeviceEndpoint, type NestSettings, type NestUpdateEvery, type NestUpdateMode, type NestUpdatePatch,
+} from "@/app/lib/nest/nest-byte-transport";
+import { NEST_QUEUE_CHANGED_EVENT, nestFullReports, nestWaitingCount } from "@/app/lib/nest/nest-upload-queue";
+import { handOverSecretToNest, handoverRefusalKey, type NestHandoverResult } from "@/app/lib/nest/nest-secret-handover";
+
+type HeaderProps = {
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
+};
+
+/** What the card and the page know about one Nest. */
+export type NestDeviceState =
+  | { kind: "loading" }
+  | { kind: "ok"; settings: NestSettings }
+  | { kind: "unauthorized" }
+  | { kind: "refused" }
+  | { kind: "blocked" }
+  | { kind: "unreachable" };
+
+/** Reads one Nest's state (GET /nest/settings) — `force` when a person opened it. */
+export function useNestDevice(url: string, force: boolean) {
+  const transport = useMemo(() => getNestByteTransport(), []);
+  const [state, setState] = useState<NestDeviceState>({ kind: "loading" });
+  const [tick, setTick] = useState(0);
+  const refresh = useCallback(() => setTick((n) => n + 1), []);
+  useEffect(() => {
+    let alive = true;
+    transport.fetchNestSettingsState(url, { force }).then((r) => {
+      if (!alive) return;
+      if (r.kind === "ok") setState({ kind: "ok", settings: r.settings });
+      else if (r.kind === "unreachable" && nestUrlBlockedByPage(url)) setState({ kind: "blocked" });
+      else setState({ kind: r.kind });
+    });
+    return () => { alive = false; };
+  }, [transport, url, force, tick]);
+  return { state, setState, refresh, transport };
+}
+
+/** „412 GB belegt von 2 TB" — the limit, else the disk, else only the used part. */
+function usage(settings: NestSettings, t: (k: string, o?: Record<string, unknown>) => string) {
+  const used = settings.usedBytes || 0;
+  const cap = settings.limitBytes ?? settings.diskTotalBytes ?? null;
+  return {
+    used,
+    cap,
+    label: cap
+      ? t("cloud.nestPage.usedOf", { used: formatStorage(used), cap: formatStorage(cap) })
+      : t("cloud.nestPage.usedOnly", { used: formatStorage(used) }),
+  };
+}
+
+/** The Nest's name: what it reports, else its address. */
+function nestName(state: NestDeviceState, endpoint: NestDeviceEndpoint) {
+  return state.kind === "ok" && state.settings.deviceName.trim() ? state.settings.deviceName.trim() : endpoint.url;
+}
+
+/** One state line for the card on the root. */
+function stateLine(state: NestDeviceState, t: (k: string, o?: Record<string, unknown>) => string): string {
+  switch (state.kind) {
+    case "loading": return t("settings.nestSettingsChecking");
+    case "unauthorized": return t("settings.nestKeyMissingTitle");
+    case "refused": return t("settings.nestSettingsRefused");
+    case "blocked": return t("settings.nestSettingsBlocked");
+    case "unreachable": return t("settings.nestSettingsUnreachable");
+    case "ok": {
+      const s = state.settings;
+      const parts = [t("settings.nestSettingsReachable")];
+      if (s.version) parts.push(t("cloud.nestPage.version", { v: s.version }));
+      if (s.update?.available) parts.push(t("cloud.nestPage.updateReady"));
+      return parts.join(" · ");
+    }
+  }
+}
+
+// ── The card on the Wolke root ────────────────────────────────────────────────
+
+export function NestRootCard({ endpoint, onOpen }: { endpoint: NestDeviceEndpoint; onOpen: () => void }) {
+  const { t } = useTranslation();
+  const { state } = useNestDevice(endpoint.url, false);
+  const name = nestName(state, endpoint);
+  const u = state.kind === "ok" ? usage(state.settings, t) : null;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={t("cloud.nestPage.openAria", { name })}
+      className="w-full text-start bg-surface rounded-2xl border border-line p-4 space-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      <div className="flex items-center gap-3">
+        <SectionTile icon={Server} tone="teal" />
+        <div className="flex-1 min-w-0">
+          <div className="font-medium text-fg truncate">{name}</div>
+          <div className={`text-xs truncate ${state.kind === "ok" || state.kind === "loading" ? "text-fg-muted" : "text-warning"}`}>
+            {stateLine(state, t)}
+          </div>
+        </div>
+        <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
+      </div>
+      {u && u.cap ? <ProgressBar value={u.used} max={u.cap} label={u.label} warnAt={90} /> : null}
+    </button>
+  );
+}
+
+// ── The page ──────────────────────────────────────────────────────────────────
+
+const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+
+/** „500 GB" → { value: "500", unit: "GB" }; anything else from the bytes. */
+function limitToCapacity(settings: NestSettings): { value: string; unit: CapacityUnit } {
+  const m = settings.storageLimitRaw.trim().replace(",", ".").match(/^([0-9]*\.?[0-9]+)\s*(gb|tb)?$/i);
+  if (m) return { value: m[1], unit: (m[2] ?? "GB").toUpperCase() as CapacityUnit };
+  return bytesToCapacity(settings.limitBytes);
+}
+
+export default function NestPage({ endpoint, onBack, onRemoved, ...header }: HeaderProps & {
+  endpoint: NestDeviceEndpoint;
+  onBack: () => void;
+  /** The address was removed — the page closes. */
+  onRemoved: () => void;
+}) {
+  const { t } = useTranslation();
+  const { state, setState, refresh, transport } = useNestDevice(endpoint.url, true);
+  const settings = state.kind === "ok" ? state.settings : null;
+  const name = nestName(state, endpoint);
+
+  // Name + limit: filled once from the first answer, then the person's input.
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [limitDraft, setLimitDraft] = useState<{ value: string; unit: CapacityUnit } | null>(null);
+  useEffect(() => {
+    if (!settings) return;
+    setNameDraft((cur) => cur ?? settings.deviceName);
+    setLimitDraft((cur) => cur ?? limitToCapacity(settings));
+  }, [settings]);
+
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [contentOpen, setContentOpen] = useState(false);
+
+  // Hand-over of the account secret (2949al) — the same as the old card.
+  const [handing, setHanding] = useState(false);
+  const [handResult, setHandResult] = useState<NestHandoverResult | null>(null);
+  const handOver = async () => {
+    setHanding(true);
+    setHandResult(null);
+    const r = await handOverSecretToNest(endpoint.url).catch((): NestHandoverResult => "unreachable");
+    setHanding(false);
+    if (r === "handed" || r === "current") { refresh(); return; }
+    setHandResult(r);
+  };
+
+  // Full Nest + waiting files (2916d), live.
+  const readQueue = useCallback(() => ({
+    full: nestFullReports().get(endpoint.url) ?? null,
+    waiting: nestWaitingCount(endpoint.url),
+  }), [endpoint.url]);
+  const [queue, setQueue] = useState(readQueue);
+  useEffect(() => {
+    const update = () => setQueue(readQueue());
+    update();
+    window.addEventListener(NEST_QUEUE_CHANGED_EVENT, update);
+    return () => window.removeEventListener(NEST_QUEUE_CHANGED_EVENT, update);
+  }, [readQueue]);
+
+  // While the Nest updates itself, look again every few seconds.
+  const updating = settings?.update?.state === "updating" || settings?.update?.state === "requested";
+  useEffect(() => {
+    if (!updating) return;
+    const id = window.setTimeout(refresh, 5000);
+    return () => window.clearTimeout(id);
+  }, [updating, refresh, state]);
+
+  // ── The limit check (the sheet: number + GB/TB, against the disk) ──
+  const limitBytes = limitDraft && limitDraft.value.trim() !== "" ? capacityToBytes(limitDraft.value, limitDraft.unit) : null;
+  const disk = settings?.diskTotalBytes ?? null;
+  const limitError = !limitDraft || limitDraft.value.trim() === ""
+    ? null
+    : limitBytes == null
+      ? t("cloud.nestPage.limitZero")
+      : disk != null && limitBytes > disk
+        ? t("cloud.nestPage.limitTooBig", { size: formatStorage(disk) })
+        : null;
+
+  const save = async () => {
+    if (limitError) return;
+    setSaving(true);
+    setSaved(false);
+    setSaveError(null);
+    const cleanName = (nameDraft ?? "").trim().slice(0, 80);
+    // The Nest reads „500 GB" / „1.5 TB" (parseStorageLimit); empty = no limit.
+    const raw = limitDraft && limitDraft.value.trim() !== "" ? `${limitDraft.value.trim().replace(",", ".")} ${limitDraft.unit}` : "";
+    const res = await transport.pushNestSettings(endpoint.url, { deviceName: cleanName, storageLimitRaw: raw });
+    setSaving(false);
+    if (!res) {
+      setSaveError(state.kind === "refused"
+        ? t("settings.nestSettingsRefusedHint", { url: endpoint.url })
+        : nestUrlBlockedByPage(endpoint.url)
+          ? t("settings.nestSettingsBlockedHint", { url: endpoint.url })
+          : t("settings.nestSettingsSaveFailed"));
+      return;
+    }
+    setState({ kind: "ok", settings: res });
+    setNameDraft(res.deviceName);
+    setLimitDraft(limitToCapacity(res));
+    const targetId = res.deviceId || endpoint.deviceId;
+    if (targetId) { try { renameAccountDevice(targetId, res.deviceName); } catch { /* best-effort */ } }
+    setSaved(true);
+  };
+
+  const setUpdate = async (patch: NestUpdatePatch) => {
+    setUpdateBusy(true);
+    setUpdateError(null);
+    const res = await transport.pushNestSettings(endpoint.url, { update: patch });
+    setUpdateBusy(false);
+    if (!res) { setUpdateError(t("cloud.nestPage.updateSaveFailed")); return; }
+    setState({ kind: "ok", settings: res });
+  };
+
+  const updateNow = async () => {
+    setUpdateBusy(true);
+    setUpdateError(null);
+    const r = await transport.requestNestUpdateNow(endpoint.url);
+    setUpdateBusy(false);
+    if (r === "no_updater") { setUpdateError(t("cloud.nestPage.noUpdater")); return; }
+    if (r !== "ok") { setUpdateError(t("cloud.nestPage.updateNowFailed")); return; }
+    refresh();
+  };
+
+  const remove = () => {
+    transport.setEndpoints(transport.getEndpoints().filter((e) => e.url !== endpoint.url));
+    onRemoved();
+  };
+
+  const u = settings ? usage(settings, t) : null;
+  const up = settings?.update ?? null;
+  const dayName = (d: number) => t(`cloud.nestPage.day.${DAY_KEYS[Math.min(7, Math.max(1, d)) - 1]}`);
+
+  // „Version 1.4 · aktuell" / „Version 1.4 · 1.5 bereit" / „… · heute aktualisiert" / „Wird aktualisiert …"
+  const versionText = (() => {
+    if (!settings?.version) return t("cloud.nestPage.versionUnknown");
+    if (updating) return t("cloud.nestPage.updating");
+    if (up?.available) return t("cloud.nestPage.versionPending", { v: settings.version, a: up.available });
+    if (up?.lastUpdateAt && new Date(up.lastUpdateAt).toDateString() === new Date().toDateString()) {
+      return t("cloud.nestPage.versionUpdatedToday", { v: settings.version });
+    }
+    return t("cloud.nestPage.versionCurrent", { v: settings.version });
+  })();
+
+  // „Version 1.5 kommt am Mittwoch um 03:00." / „… heute um 03:00." / „Version 1.5 ist bereit."
+  const pendingText = (() => {
+    if (!up?.available || updating) return null;
+    if (up.mode === "geplant" && up.nextAt) {
+      const at = new Date(up.nextAt);
+      const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+      return at.toDateString() === new Date().toDateString()
+        ? t("cloud.nestPage.comesToday", { v: up.available, time })
+        : t("cloud.nestPage.comesOn", { v: up.available, day: dayName(((at.getDay() + 6) % 7) + 1), time });
+    }
+    if (up.mode === "sofort") return t("cloud.nestPage.comesSoon", { v: up.available });
+    return t("cloud.nestPage.ready", { v: up.available });
+  })();
+
+  return (
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+      <AppHeader
+        title={name}
+        titleIcon={<Server size={20} className="text-icon-teal" aria-hidden="true" />}
+        onBack={onBack}
+        {...header}
+      />
+      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+        <div className="max-w-lg mx-auto space-y-4">
+          {/* ── 1. Einstellungen — open, not collapsible ── */}
+          <section aria-labelledby="nest-page-settings" className="bg-surface rounded-2xl border border-line p-4 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg shrink-0 bg-icon-amber-soft text-icon-amber">
+                <SlidersHorizontal size={20} aria-hidden="true" />
+              </div>
+              <h2 id="nest-page-settings" className="text-sm font-medium text-fg">{t("cloud.nestPage.settings")}</h2>
+            </div>
+
+            <LiveRegion tone="polite">
+              {state.kind === "loading" ? (
+                <div className="flex items-center gap-2 text-sm text-fg-muted py-1">
+                  <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                  {t("settings.nestSettingsChecking")}
+                </div>
+              ) : state.kind === "ok" ? (
+                <div className="flex items-center gap-2">
+                  <CircleCheck size={16} className="text-accent shrink-0" aria-hidden="true" />
+                  <span className="text-sm font-medium text-fg">{t("settings.nestSettingsReachable")}</span>
+                  <span className="ms-auto text-xs text-fg-muted">{t("cloud.nestPage.lastSeenNow")}</span>
+                </div>
+              ) : state.kind === "unauthorized" ? (
+                <StatusCard
+                  tone="danger"
+                  icon={<TriangleAlert size={20} aria-hidden="true" />}
+                  title={t("settings.nestKeyMissingTitle")}
+                  description={handResult === "not_own" ? t("settings.nestKeyNotOwn")
+                    : requiresTouchToSign(loadIdentity()) ? t("settings.nestKeyMissingBody") : t("settings.nestKeyMissingBodySilent")}
+                />
+              ) : (
+                <StatusCard
+                  tone="warning"
+                  icon={<TriangleAlert size={20} aria-hidden="true" />}
+                  title={state.kind === "blocked" ? t("settings.nestSettingsBlocked")
+                    : state.kind === "refused" ? t("settings.nestSettingsRefused") : t("settings.nestSettingsUnreachable")}
+                  description={state.kind === "blocked" ? t("settings.nestSettingsBlockedHint", { url: endpoint.url })
+                    : state.kind === "refused" ? t("settings.nestSettingsRefusedHint", { url: endpoint.url })
+                      : t("settings.nestSettingsUnreachableHint")}
+                />
+              )}
+            </LiveRegion>
+
+            {state.kind === "unauthorized" && handResult !== "not_own" && (
+              <div className="space-y-1">
+                <Button variant="primary" size="sm" onClick={handOver} disabled={handing}>
+                  {handing ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
+                  {t("settings.nestKeyHandOver")}
+                </Button>
+                <InlineError>{handResult && handoverRefusalKey(handResult) ? t(handoverRefusalKey(handResult)!) : null}</InlineError>
+              </div>
+            )}
+
+            {u ? (u.cap
+              ? <ProgressBar title={t("cloud.nestPage.storage")} value={u.used} max={u.cap} label={u.label} warnAt={90} />
+              : <p className="text-xs text-fg-muted">{u.label}</p>) : null}
+
+            <LiveRegion tone="polite">
+              {queue.full ? (
+                <StatusCard
+                  tone="warning"
+                  icon={<TriangleAlert size={20} aria-hidden="true" />}
+                  title={t("settings.nestFullTitle")}
+                  description={`${t("settings.nestWaiting", { count: queue.waiting })} ${t("settings.nestFullKept")}`}
+                />
+              ) : queue.waiting > 0 ? (
+                <p className="text-sm text-fg-muted">{t("settings.nestWaiting", { count: queue.waiting })}</p>
+              ) : null}
+            </LiveRegion>
+
+            {/* ── Updates ── */}
+            {settings && (
+              <>
+                <div className="border-t border-line" />
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-fg">{t("cloud.nestPage.updates")}</span>
+                  <span className={`ms-auto text-xs ${up?.available && !updating ? "text-accent font-semibold" : "text-fg-muted"}`}>{versionText}</span>
+                </div>
+                {up && up.installed ? (
+                  <>
+                    <div>
+                      <ChoicePills<NestUpdateMode>
+                        ariaLabel={t("cloud.nestPage.updates")}
+                        value={up.mode}
+                        onChange={(mode) => setUpdate({ mode })}
+                        disabled={updateBusy}
+                        options={[
+                          { value: "sofort", label: t("cloud.nestPage.modeNow") },
+                          { value: "geplant", label: t("cloud.nestPage.modePlanned") },
+                          { value: "nie", label: t("cloud.nestPage.modeNever") },
+                        ]}
+                      />
+                      <p className="text-xs text-fg-muted mt-1 px-1">
+                        {up.mode === "sofort" ? t("cloud.nestPage.modeNowHint")
+                          : up.mode === "geplant" ? t("cloud.nestPage.modePlannedHint") : t("cloud.nestPage.modeNeverHint")}
+                      </p>
+                    </div>
+                    {up.mode === "geplant" && (
+                      <>
+                        <ChoicePills<NestUpdateEvery>
+                          ariaLabel={t("cloud.nestPage.everyAria")}
+                          value={up.every}
+                          onChange={(every) => setUpdate({ every })}
+                          disabled={updateBusy}
+                          options={[
+                            { value: "day", label: t("cloud.nestPage.everyDay") },
+                            { value: "week", label: t("cloud.nestPage.everyWeek") },
+                          ]}
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          {up.every === "week" && (
+                            <SelectField<string>
+                              label={t("cloud.nestPage.dayLabel")}
+                              value={String(up.day)}
+                              onChange={(d) => setUpdate({ day: Number(d) })}
+                              options={DAY_KEYS.map((k, i) => ({ value: String(i + 1), label: t(`cloud.nestPage.day.${k}`) }))}
+                              disabled={updateBusy}
+                              size="sm"
+                            />
+                          )}
+                          <NestTimeField value={up.time} disabled={updateBusy} onCommit={(time) => setUpdate({ time })} />
+                        </div>
+                      </>
+                    )}
+                    {pendingText && (
+                      <div className="flex items-center gap-3">
+                        <p className="text-xs text-fg-muted flex-1 min-w-0">{pendingText}</p>
+                        <Button variant={up.mode === "nie" ? "primary" : "secondary"} size="sm" onClick={updateNow} disabled={updateBusy}>
+                          {updateBusy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
+                          {t("cloud.nestPage.updateNow")}
+                        </Button>
+                      </div>
+                    )}
+                    {updating && <p className="text-xs text-fg-muted px-1">{t("cloud.nestPage.updatingHint")}</p>}
+                    {up.state === "failed" && (
+                      <NoticeBox tone="warning">{t("cloud.nestPage.updateFailed", { v: settings.version ?? "" })}</NoticeBox>
+                    )}
+                  </>
+                ) : (
+                  <NoticeBox tone="info">{t("cloud.nestPage.noUpdater")}</NoticeBox>
+                )}
+                <InlineError>{updateError}</InlineError>
+              </>
+            )}
+
+            {/* ── Name + Speicher-Limit ── */}
+            <div className="border-t border-line" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <TextField
+                id={`nest-page-name-${endpoint.url}`}
+                value={nameDraft ?? ""}
+                maxLength={80}
+                onChange={(v) => { setNameDraft(v); setSaved(false); }}
+                label={t("cloud.nestPage.nameLabel")}
+                placeholder={t("cloud.nestPage.namePlaceholder")}
+                size="sm"
+                disabled={!settings}
+              />
+              <CapacityInput
+                value={limitDraft?.value ?? ""}
+                unit={limitDraft?.unit ?? "GB"}
+                onValue={(value) => { setLimitDraft((cur) => ({ value, unit: cur?.unit ?? "GB" })); setSaved(false); }}
+                onUnit={(unit) => { setLimitDraft((cur) => ({ value: cur?.value ?? "", unit })); setSaved(false); }}
+                label={t("settings.nestSettingsLimitLabel")}
+                placeholder={t("cloud.nestPage.limitPlaceholder")}
+                help={settings && settings.diskFreeBytes == null ? t("settings.nestSettingsNoDiskMeasure") : t("settings.nestSettingsLimitHint")}
+                error={limitError}
+              />
+            </div>
+            <LiveRegion tone="assertive">
+              {saveError && <NoticeBox tone="warning">{saveError}</NoticeBox>}
+            </LiveRegion>
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" size="sm" onClick={save} disabled={saving || !settings || !!limitError}>
+                {saving ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
+                {saved ? t("settings.nestSettingsSaved") : t("common.save")}
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                className="ms-auto"
+                onClick={remove}
+                aria-label={t("settings.nestStorageRemoveAria", { url: endpoint.url })}
+              >
+                {t("settings.nestStorageRemove")}
+              </Button>
+            </div>
+          </section>
+
+          {/* ── 2. Was im Nest liegt ── */}
+          {settings && (
+            <CollapsibleSection
+              variant="card"
+              title={t("cloud.nestPage.contentTitle")}
+              subtitle={t("cloud.nestPage.contentSubtitle", { size: formatStorage(fileBytes(settings)) })}
+              leading={<SectionTile icon={FolderOpen} tone="violet" />}
+              isOpen={contentOpen}
+              onToggle={() => setContentOpen((o) => !o)}
+            >
+              <div className="p-3 space-y-2">
+                <p className="text-xs text-fg-muted px-1">{t("cloud.nestPage.contentIntro")}</p>
+                <ul className="divide-y divide-line">
+                  <ContentRow icon={User} tone="violet" title={t("cloud.nestPage.rowProfile")} line={t("cloud.nestPage.rowProfileLine")} />
+                  <ContentRow icon={Users} tone="teal" title={t("cloud.nestPage.rowPeople")} line={t("cloud.nestPage.rowPeopleLine")} />
+                  <ContentRow icon={CalendarDays} tone="amber" title={t("cloud.nestPage.rowDay")} line={t("cloud.nestPage.rowDayLine")} />
+                  <ContentRow icon={ImageIcon} tone="pink" title={t("cloud.nestPage.rowPhotos")}
+                    line={t("cloud.nestPage.countPhotos", { count: settings.areas?.photos?.count ?? 0, size: formatStorage(settings.areas?.photos?.bytes ?? 0) })} />
+                  <ContentRow icon={Video} tone="violet" title={t("cloud.nestPage.rowVideos")}
+                    line={t("cloud.nestPage.countVideos", { count: settings.areas?.videos?.count ?? 0, size: formatStorage(settings.areas?.videos?.bytes ?? 0) })} />
+                  <ContentRow icon={FileText} tone="blue" title={t("cloud.nestPage.rowDocuments")}
+                    line={t("cloud.nestPage.countDocuments", { count: settings.areas?.documents?.count ?? 0, size: formatStorage(settings.areas?.documents?.bytes ?? 0) })} />
+                  {settings.hasRecoveryVault && (
+                    <ContentRow icon={KeyRound} tone="indigo" title={t("cloud.nestPage.rowRescue")} line={t("cloud.nestPage.rowRescueLine")} />
+                  )}
+                </ul>
+              </div>
+            </CollapsibleSection>
+          )}
+          {!settings && state.kind !== "loading" && (
+            <p className="text-xs text-fg-muted px-1 flex items-center gap-2">
+              <HardDrive size={14} aria-hidden="true" />{endpoint.url}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Bytes of files (photos + videos + documents) on this Nest. */
+function fileBytes(s: NestSettings): number {
+  const a = s.areas ?? {};
+  return (a.photos?.bytes ?? 0) + (a.videos?.bytes ?? 0) + (a.documents?.bytes ?? 0);
+}
+
+/** Literal classes — Tailwind only sees what stands written in the source. */
+const ROW_TONE = {
+  violet: "bg-icon-violet-soft text-icon-violet",
+  teal: "bg-icon-teal-soft text-icon-teal",
+  amber: "bg-icon-amber-soft text-icon-amber",
+  pink: "bg-icon-pink-soft text-icon-pink",
+  blue: "bg-icon-blue-soft text-icon-blue",
+  indigo: "bg-icon-indigo-soft text-icon-indigo",
+} as const;
+
+function ContentRow({ icon: Icon, tone, title, line }: {
+  icon: typeof User; tone: keyof typeof ROW_TONE; title: string; line: string;
+}) {
+  return (
+    <li className="flex items-center gap-3 py-2 min-h-[44px]">
+      <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${ROW_TONE[tone]}`}>
+        <Icon size={16} aria-hidden="true" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium text-fg truncate">{title}</div>
+        <div className="text-xs text-fg-muted truncate">{line}</div>
+      </div>
+    </li>
+  );
+}
+
+/** Uhrzeit for „Geplant" — the time form of 0.1.37, sent when it is whole. */
+function NestTimeField({ value, disabled, onCommit }: { value: string; disabled: boolean; onCommit: (v: string) => void }) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState(value);
+  useEffect(() => { setDraft(value); }, [value]);
+  return (
+    <TextField
+      form="time"
+      label={t("cloud.nestPage.timeLabel")}
+      value={draft}
+      onChange={(v) => {
+        setDraft(v);
+        if (/^([01]\d|2[0-3]):[0-5]\d$/.test(v) && v !== value) onCommit(v);
+      }}
+      disabled={disabled}
+      size="sm"
+    />
+  );
+}
