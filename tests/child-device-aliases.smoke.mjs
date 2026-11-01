@@ -32,11 +32,8 @@
 //
 // Läuft als:  npx tsx tests/child-device-aliases.smoke.mjs
 
-import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
-import { warnPoint } from "./gate-warn-point.mjs";
-// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 // ── Uhr: fest auf einem Mittwoch (2579) ──────────────────────────────────────
 // Das Taschengeld hier ist wöchentlich zum Samstag; „heute" liest es aus der
@@ -445,20 +442,9 @@ addPocketMoneyRequest({ childId: M_ALT, kind: "wish", text: "Ball", createdBy: M
 check("eine Anfrage allein ist ein Fund", hasUnassignedPocketMoney([M_FREMD]) === true);
 frischerStand();
 
-// ── 8) Drift-Wächter für die gespiegelten Speicher-Schlüssel ─────────────────
-console.log("Drift-Wächter");
-const aliasQuelle = readFileSync(new URL("../src/app/lib/child-device-aliases.ts", import.meta.url), "utf8");
-const gespiegelt = [
-  ["aregoland_linked_children", "../src/app/lib/guardian-children.ts"],
-  ["aregoland_account_devices", "../src/app/lib/account-devices.ts"],
-  ["aregoland_identity", "../src/app/auth/identity.ts"],
-];
-for (const [schluessel, datei] of gespiegelt) {
-  const beimEigentuemer = readFileSync(new URL(datei, import.meta.url), "utf8").includes(`"${schluessel}"`)
-    || readFileSync(new URL(datei, import.meta.url), "utf8").includes(`'${schluessel}'`);
-  warnPoint(aliasQuelle.includes(`'${schluessel}'`) && beimEigentuemer,
-    `${schluessel} steht so auch in ${datei.split("/").pop()}`);
-}
+// ── 8) (3900ag) The drift guard for the mirrored store keys is gone: the core
+// reads the server's rows, the own devices and the identity under the keys of
+// the door table itself (card 2, part `childAliases`), so nothing is mirrored.
 
 console.log(failures === 0 ? "\n✓ alle Checks bestanden" : `\n✗ ${failures} Checks fehlgeschlagen`);
 process.exit(failures === 0 ? 0 : 1);

@@ -24,7 +24,9 @@
 //! link's consent, errors and tickets (`childConsent`, 3900c), and its pending
 //! requests on both sides (`childLinkPending`, 3900ae), and the child account
 //! seen from the guardian side — signed notices, the anchor's answer, the
-//! account check's throttle (`childAccount`, 3900af).
+//! account check's throttle (`childAccount`, 3900af), and the ids a child is
+//! known under with the remembered rows and the child's cloud log
+//! (`childAliases`, 3900ag).
 //!
 //! **Two modules (card 0.134.5).** The identity is read at boot and by the
 //! first screen, so `identity` is in the START module; the pairing guards and
@@ -89,6 +91,8 @@ pub mod guardian_mirror;
 pub mod guardian_notes;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod child_consent;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod child_aliases;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod child_link_pending;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -178,6 +182,8 @@ pub enum AccountAction {
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ChildConsent(child_consent::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    ChildAliases(child_aliases::Action),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ChildLinkPending(child_link_pending::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ChildAccount(child_account::Action),
@@ -231,6 +237,8 @@ pub enum AccountQuery {
     GuardianNotes(guardian_notes::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ChildConsent(child_consent::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    ChildAliases(child_aliases::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ChildLinkPending(child_link_pending::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -294,6 +302,8 @@ impl<'de> Deserialize<'de> for AccountAction {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "childConsent" => child_consent::Action::from_value(inner).map(AccountAction::ChildConsent),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "childAliases" => child_aliases::Action::from_value(inner).map(AccountAction::ChildAliases),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "childLinkPending" => child_link_pending::Action::from_value(inner).map(AccountAction::ChildLinkPending),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "childAccount" => child_account::Action::from_value(inner).map(AccountAction::ChildAccount),
@@ -353,6 +363,8 @@ impl<'de> Deserialize<'de> for AccountQuery {
             "guardianNotes" => guardian_notes::Query::from_value(inner).map(AccountQuery::GuardianNotes),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "childConsent" => child_consent::Query::from_value(inner).map(AccountQuery::ChildConsent),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "childAliases" => child_aliases::Query::from_value(inner).map(AccountQuery::ChildAliases),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "childLinkPending" => child_link_pending::Query::from_value(inner).map(AccountQuery::ChildLinkPending),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -429,6 +441,8 @@ impl ViewModel for Account {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::ChildConsent(q) => child_consent::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::ChildAliases(q) => child_aliases::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::ChildLinkPending(q) => child_link_pending::query(&self.child_link_pending, cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::ChildAccount(q) => child_account::query(&self.child_account, cx, q),
@@ -481,6 +495,8 @@ impl ViewModel for Account {
             AccountAction::GuardianNotes(a) => guardian_notes::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::ChildConsent(a) => child_consent::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountAction::ChildAliases(a) => child_aliases::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::ChildLinkPending(a) => child_link_pending::act(&mut self.child_link_pending, cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]

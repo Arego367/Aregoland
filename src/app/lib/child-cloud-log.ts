@@ -19,9 +19,10 @@
  * {@link loadChildCloudLog} nicht mehr, und der nächste Schreibvorgang räumt es weg.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { isLinkedChildSelfDetermined } from "@/app/lib/guardian-children";
-const LOG_KEY = localKey("aregoland_child_cloud_log", {
+export const CHILD_CLOUD_LOG_KEY = localKey("aregoland_child_cloud_log", {
   travels: "sender",
   how: "Die Meldung des Kind-Geräts über eine eigene Wolke fächert der Server an jedes Verwalter-Gerät auf.",
 });
@@ -31,8 +32,11 @@ const LOG_KEY = localKey("aregoland_child_cloud_log", {
  * another child's notices out. {@link MAX_ENTRIES} is only the safety net over
  * all children.
  */
-const MAX_PER_CHILD = 30;
-const MAX_ENTRIES = 150;
+// 3900ag: the log, one per child and provider, at most 30 per child and 150 in all,
+// is the core's (card 2, part `childAliases`); who is self-determined is card 4's.
+function selfDetermined(): string[] {
+  return queryCard<string[]>(CoreCard.Account, { childAliases: { q: "cloudChildren" } }).filter((c) => isLinkedChildSelfDetermined(c));
+}
 
 export interface ChildCloudNotice {
   /** Eindeutige ID des Hinweises. */
@@ -48,20 +52,10 @@ export interface ChildCloudNotice {
 }
 
 export function loadChildCloudLog(): ChildCloudNotice[] {
-  try {
-    const raw = localStorage.getItem(LOG_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    // 3023: nichts über ein Kind ab 12 (siehe oben).
-    return parsed.filter((n: ChildCloudNotice) => !isLinkedChildSelfDetermined(n?.childId));
-  } catch {
-    return [];
-  }
+  return JSON.parse(queryCard<string>(CoreCard.Account, { childAliases: { q: "cloudLog", selfDetermined: selfDetermined() } })) as ChildCloudNotice[];
 }
 
-function saveLog(list: ChildCloudNotice[]): void {
-  writeLocal(LOG_KEY, JSON.stringify(list));
+function changed(): void {
   window.dispatchEvent(new CustomEvent("aregoland-child-cloud-log-updated"));
 }
 
@@ -74,30 +68,15 @@ function saveLog(list: ChildCloudNotice[]): void {
 export function addChildCloudNotice(
   notice: Omit<ChildCloudNotice, "id" | "noticedAt"> & { id?: string; noticedAt?: number },
 ): ChildCloudNotice {
-  const list = loadChildCloudLog().filter(
-    (n) => !(n.childId === notice.childId && n.provider === notice.provider),
-  );
-  const entry: ChildCloudNotice = {
-    id: notice.id ?? `cloud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
-    noticedAt: notice.noticedAt ?? Date.now(),
-    childId: notice.childId,
-    provider: String(notice.provider ?? "").slice(0, 32), // 2944c #18: bounded lines
-    label: String(notice.label ?? "").slice(0, 200),
-  };
-  list.push(entry);
-  // 2944c #18: overflow cuts the oldest line of THIS child first, then (only
-  // as a safety net) the oldest overall.
-  let own = list.filter((n) => n.childId === entry.childId).length;
-  while (own > MAX_PER_CHILD) {
-    list.splice(list.findIndex((n) => n.childId === entry.childId), 1);
-    own--;
-  }
-  while (list.length > MAX_ENTRIES) list.shift();
-  saveLog(list);
-  return entry;
+  // A notice's own id wins; only without one is an id drawn (the core keeps the given one).
+  const id = notice.id ?? `cloud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const out = actCard<{ entry: string }>(CoreCard.Account, { childAliases: { op: "cloudAdd", notice: JSON.stringify(notice), id, selfDetermined: selfDetermined() } });
+  changed();
+  return JSON.parse(out.entry) as ChildCloudNotice;
 }
 
 export function removeChildCloudNotice(id: string): void {
-  saveLog(loadChildCloudLog().filter((n) => n.id !== id));
+  actCard(CoreCard.Account, { childAliases: { op: "cloudRemove", id: String(id), selfDetermined: selfDetermined() } });
+  changed();
 }
 

@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/child_aliases.rs b/core/src/cards/account/child_aliases.rs
+--- a/core/src/cards/account/child_aliases.rs
++++ b/core/src/cards/account/child_aliases.rs
+@@ -390,7 +390,7 @@
+     let before = map.get(&id).cloned();
+     if let Some(b) = &before {
+         if let Some(have) = &b.al_id {
+-            if !al.is_empty() && *have != al {
++            if false && !al.is_empty() && *have != al { // mutant 3900ag: a sister device swaps the AL-ID
+                 return no;
+             }
+         }
