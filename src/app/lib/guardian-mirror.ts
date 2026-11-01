@@ -27,9 +27,9 @@
  */
 
 import { definePot, registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
-import { MAX_FUTURE_SKEW_MS } from "@/app/lib/device-sync-clock";
-import { childDeviceAliases, pickByChildAlias } from "@/app/lib/child-device-aliases";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { childDeviceAliases } from "@/app/lib/child-device-aliases";
 import { isMyChild, loadLinkedChildren } from "@/app/lib/guardian-children";
 import { initCallGrantSync, dropCallGrantsForChildren, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
 import { initChildRequestAnswerSync } from "@/app/lib/parent-inbox";
@@ -78,10 +78,18 @@ export const MIRROR_SETTING_KEYS = [
 ] as const;
 export type MirrorSettingKey = (typeof MIRROR_SETTING_KEYS)[number];
 
-/** Stempel-Feld im Einstellungs-Eintrag: Kategorie → ISO-Setz-Zeitpunkt. */
-const AT_FIELD = "_at";
-/** Unter diesem Stempel steht der Setz-Zeitpunkt der Kalender-Layer. */
-const SPACES_AT = "visible_spaces";
+// 3900s: the two stores, their stamps (`_at`, the layers under
+// `visible_spaces`), the later-stamp rule with its future guard, the child's
+// report read back, the merge of a selection, what the pots carry and the drop
+// run in the core (card 2, part `guardianMirror`, start module). The sync
+// engine, the child's ids, the linked children, the reward reading (card 5)
+// and the FSK catalogue stay here.
+function mirrorAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianMirror: question });
+}
+function mirrorAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { guardianMirror: action });
+}
 
 interface SettingItem {
   childId: string;
@@ -99,25 +107,12 @@ interface SpacesItem {
 const POT_SETTING = definePot<SettingItem>("child_guardian_setting");
 const POT_SPACES = definePot<SpacesItem>("child_visible_spaces");
 
-type Entry = Record<string, unknown> & { _at?: Record<string, string> };
 
-function readMap(key: typeof CHILD_GUARDIAN_SETTINGS_KEY | typeof CHILD_VISIBLE_SPACES_KEY): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(readLocal(key) ?? "{}");
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
 
 function isMirrorKey(key: string): key is MirrorSettingKey {
   return (MIRROR_SETTING_KEYS as readonly string[]).includes(key);
 }
 
-function tsMs(iso: string | undefined): number {
-  const n = iso ? Date.parse(iso) : NaN;
-  return Number.isFinite(n) ? n : 0;
-}
 
 /**
  * 2949 (J F12): Der Stempel eines übernommenen Werts stammt vom Absender (eigenes
@@ -128,16 +123,8 @@ function tsMs(iso: string | undefined): number {
  * reicht hier nicht: jede Wiederholung desselben Werts käme mit einem neueren
  * „jetzt" an und überschriebe die echte Änderung dazwischen.
  */
-function isFutureStamp(at: string): boolean {
-  return tsMs(at) > Date.now() + MAX_FUTURE_SKEW_MS;
-}
+// (`isFutureStamp` runs in the core.)
 
-/** Der abgelegte Stempel fürs LWW — einer aus der Zeit vor 2949, der in der
- *  Zukunft liegt, zählt nicht (sonst bliebe der Spiegel daran hängen). */
-function heldMs(entry: Entry | undefined, key: string): number {
-  const at = stampOf(entry, key);
-  return isFutureStamp(at) ? 0 : tsMs(at);
-}
 
 /**
  * Unter welcher Kennung dieses Kind in einer Ablage steht. Ein Kind mit mehreren
@@ -146,16 +133,18 @@ function heldMs(entry: Entry | undefined, key: string): number {
  * an, und die Anzeige nähme mal den einen, mal den anderen.
  */
 export function mirrorKeyFor(map: Record<string, unknown>, childId: string): string {
-  const hint = hintFor(childId);
-  for (const alias of childDeviceAliases(childId, hint)) {
-    if (map[alias] !== undefined && map[alias] !== null) return alias;
-  }
-  return hint.groupId || childId;
+  return mirrorAsk<string>({ q: "keyFor", map: JSON.stringify(map ?? {}), who: whoOf(childId) });
 }
 
 function hintFor(childId: string): { groupId: string | null; alId: string | null } {
   const row = loadLinkedChildren().find((c) => c.childId === childId);
   return { groupId: row?.groupId ?? null, alId: row?.alId ?? null };
+}
+
+/** The child as the core needs it: its ids and its group. */
+function whoOf(childId: string): { child: string; aliases: string[]; group: string | null } {
+  const hint = hintFor(childId);
+  return { child: String(childId ?? ""), aliases: childDeviceAliases(childId, hint), group: hint.groupId };
 }
 
 function notify(): void {
@@ -165,22 +154,8 @@ function notify(): void {
 
 // ── Einstellungen ────────────────────────────────────────────────────────────
 
-/** Liest den Stempel einer Kategorie (ISO) — leer, wenn nie gestempelt. */
-function stampOf(entry: Entry | undefined, key: string): string {
-  const at = entry?.[AT_FIELD];
-  return at && typeof at === "object" && typeof at[key] === "string" ? at[key] : "";
-}
 
-/** Schreibt einen Wert samt Stempel, OHNE zu verteilen. `false` = nicht abgelegt. */
-function putSetting(childId: string, key: string, value: unknown, at: string): boolean {
-  const map = readMap(CHILD_GUARDIAN_SETTINGS_KEY);
-  const storeKey = mirrorKeyFor(map, childId);
-  const prev = (map[storeKey] && typeof map[storeKey] === "object" ? map[storeKey] : {}) as Entry;
-  const next: Entry = { ...prev, [AT_FIELD]: { ...(prev[AT_FIELD] ?? {}), [key]: at } };
-  if (key !== SPACES_AT) next[key] = value;
-  map[storeKey] = next;
-  return writeLocal(CHILD_GUARDIAN_SETTINGS_KEY, JSON.stringify(map));
-}
+// (`stampOf` and `putSetting` run in the core.)
 
 /**
  * Eigene Verwalter-Handlung: Werte für ein Kind setzen und an die eigenen
@@ -193,13 +168,9 @@ export function writeGuardianSettingsMirror(
   at: string = new Date().toISOString(),
 ): boolean {
   if (!childId) return false;
-  let ok = true;
-  for (const [key, value] of Object.entries(patch)) {
-    if (!isMirrorKey(key) || value === undefined) continue;
-    if (!putSetting(childId, key, value, at)) { ok = false; continue; }
-    syncUpsert(POT_SETTING, { childId, key, value, at });
-  }
-  return ok;
+  const out = mirrorAct<{ ok: boolean; items: SettingItem[] }>({ op: "write", who: whoOf(childId), patch: JSON.stringify(patch ?? {}), at: String(at) });
+  for (const item of out.items) syncUpsert(POT_SETTING, item);
+  return out.ok;
 }
 
 /**
@@ -210,30 +181,14 @@ export function writeGuardianSettingsMirror(
  */
 export function adoptGuardianSetting(childId: string, key: string, value: unknown, at: string): boolean {
   if (!childId || !isMirrorKey(key) || !at) return false;
-  if (isFutureStamp(at)) return false;
-  const map = readMap(CHILD_GUARDIAN_SETTINGS_KEY);
-  const prev = map[mirrorKeyFor(map, childId)] as Entry | undefined;
-  if (heldMs(prev, key) >= tsMs(at)) return false;
-  return putSetting(childId, key, value, at);
+  // `undefined` stays undefined (left out of the stored text), as before.
+  const text = value === undefined ? undefined : JSON.stringify(value);
+  return mirrorAct<boolean>({ op: "adopt", who: whoOf(childId), key, ...(text === undefined ? {} : { value: text }), at: String(at) });
 }
 
 // ── Sichtbare Kalender-Layer ─────────────────────────────────────────────────
 
-function putSpaces(childId: string, ids: string[] | null, at: string): boolean {
-  const map = readMap(CHILD_VISIBLE_SPACES_KEY);
-  if (ids === null) {
-    // Unter JEDER Kennung des Kindes weg — bliebe eine alte stehen, läse die
-    // Anzeige (`pickByChildAlias`) weiter eine Liste, die es beim Kind nicht
-    // mehr gibt.
-    const hint = hintFor(childId);
-    for (const alias of childDeviceAliases(childId, hint)) delete map[alias];
-    if (hint.groupId) delete map[hint.groupId];
-  } else {
-    map[mirrorKeyFor(map, childId)] = ids;
-  }
-  if (!writeLocal(CHILD_VISIBLE_SPACES_KEY, JSON.stringify(map))) return false;
-  return putSetting(childId, SPACES_AT, null, at);
-}
+// (`putSpaces` runs in the core.)
 
 /**
  * Was aus einer Auswahl im Familien-Reiter wird. `own` sind ALLE Häuser dieses
@@ -258,17 +213,13 @@ export function mergeVisibleSpacesSelection(
   held: readonly string[] | null,
   next: readonly string[],
 ): string[] | null {
-  const ownSet = new Set(own);
-  const foreign = (held ?? []).filter((id) => !ownSet.has(id));
-  if (foreign.length === 0 && offered.every((id) => next.includes(id))) return null;
-  const chosen = next.filter((id) => offered.includes(id));
-  return [...chosen, ...foreign.filter((id) => !chosen.includes(id))];
+  return mirrorAsk<string[] | null>({ q: "merge", own: [...own], offered: [...offered], held: held === null ? null : [...held], next: [...next] });
 }
 
 /** Eigene Verwalter-Handlung: Kalender-Layer setzen und verteilen. */
 export function writeVisibleSpacesMirror(childId: string, ids: string[] | null, at: string = new Date().toISOString()): boolean {
   if (!childId || (ids !== null && !Array.isArray(ids))) return false;
-  if (!putSpaces(childId, ids, at)) return false;
+  if (!mirrorAct<boolean>({ op: "writeSpaces", who: whoOf(childId), ids, at: String(at) })) return false;
   syncUpsert(POT_SPACES, { childId, ids, at });
   return true;
 }
@@ -276,11 +227,7 @@ export function writeVisibleSpacesMirror(childId: string, ids: string[] | null, 
 /** Kalender-Layer von außen übernehmen — LWW. */
 export function adoptVisibleSpaces(childId: string, ids: string[] | null, at: string): boolean {
   if (!childId || (ids !== null && !Array.isArray(ids)) || !at) return false;
-  if (isFutureStamp(at)) return false;
-  const settings = readMap(CHILD_GUARDIAN_SETTINGS_KEY);
-  const prev = settings[mirrorKeyFor(settings, childId)] as Entry | undefined;
-  if (heldMs(prev, SPACES_AT) >= tsMs(at)) return false;
-  return putSpaces(childId, ids === null ? null : ids.filter((x) => typeof x === "string"), at);
+  return mirrorAct<boolean>({ op: "adoptSpaces", who: whoOf(childId), ids, at: String(at) });
 }
 
 // ── Rückmeldung des Kindes, übersetzt in den Spiegel ─────────────────────────
@@ -293,59 +240,24 @@ export function adoptVisibleSpaces(childId: string, ids: string[] | null, at: st
  */
 export function adoptReportedSetting(childId: string, kategorie: string, payload: string, at: string): boolean {
   if (typeof payload !== "string") return false;
-  if (kategorie === "visible_spaces") {
-    let ids: unknown;
-    try { ids = JSON.parse(payload); } catch { return false; }
-    if (ids !== null && !Array.isArray(ids)) return false;
-    const clean = ids === null ? null : ids.filter((x): x is string => typeof x === "string");
-    if (!adoptVisibleSpaces(childId, clean, at)) return false;
-    syncUpsert(POT_SPACES, { childId, ids: clean, at });
-    return true;
-  }
-  if (!isMirrorKey(kategorie)) return false;
-  const value = parseReportedValue(kategorie, payload);
-  if (value === undefined) return false;
-  if (!adoptGuardianSetting(childId, kategorie, value, at)) return false;
-  syncUpsert(POT_SETTING, { childId, key: kategorie, value, at });
+  // The reward is read as strictly as on the child (card 5, `applyGuardianSetting`).
+  const reward = kategorie === "rewards" ? parseGuardianRewardSetting(payload) : undefined;
+  const out = mirrorAct<{ pot: "spaces"; item: SpacesItem } | { pot: "setting"; item: SettingItem } | null>({
+    op: "reported",
+    who: whoOf(childId),
+    kind: String(kategorie),
+    payload,
+    at: String(at ?? ""),
+    ...(reward !== undefined && reward !== null ? { reward: JSON.stringify(reward) } : {}),
+    levels: [...FSK_LEVELS],
+  });
+  if (!out) return false;
+  if (out.pot === "spaces") syncUpsert(POT_SPACES, out.item);
+  else syncUpsert(POT_SETTING, out.item);
   return true;
 }
 
-function parseReportedValue(key: MirrorSettingKey, payload: string): unknown {
-  switch (key) {
-    case "language":
-    case "start_screen":
-      return payload ? payload : undefined;
-    case "world":
-      return payload === "on" || payload === "limited" || payload === "off" ? payload : undefined;
-    case "room_likes":
-    case "call_votes":
-    case "allow_links":
-    case "space_search":
-    case "strangers":
-      return payload === "true" ? true : payload === "false" ? false : undefined;
-    case "notifications":
-    case "quiet_hours": {
-      try {
-        const v = JSON.parse(payload);
-        return v && typeof v === "object" && !Array.isArray(v) ? v : undefined;
-      } catch { return undefined; }
-    }
-    case "fsk": {
-      try {
-        const v = JSON.parse(payload);
-        // 2943 D14: only a level of the catalog and a readable stamp.
-        return v && typeof v === "object" && typeof v.level === "number"
-          && (FSK_LEVELS as readonly number[]).includes(v.level)
-          && typeof v.ts === "string" && Number.isFinite(Date.parse(v.ts))
-          ? { level: v.level, ts: v.ts }
-          : undefined;
-      } catch { return undefined; }
-    }
-    case "rewards":
-      // 2944q: the same strict reading as on the child (`applyGuardianSetting`).
-      return parseGuardianRewardSetting(payload) ?? undefined;
-  }
-}
+// (`parseReportedValue` runs in the core; the reward is read above.)
 
 // ── Widerruf: was zu keinem eigenen Kind mehr gehört ─────────────────────────
 
@@ -376,15 +288,7 @@ export function dropMirrorsOfUnlinkedChildren(serverChildCount: number): void {
       keep.add(alias);
     }
   }
-  let changed = false;
-  for (const key of [CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY] as const) {
-    const map = readMap(key);
-    const ids = Object.keys(map).filter((id) => !keep.has(id));
-    if (!ids.length) continue;
-    for (const id of ids) delete map[id];
-    if (writeLocal(key, JSON.stringify(map))) changed = true;
-  }
-  if (changed) notify();
+  if (mirrorAct<boolean>({ op: "drop", keep: [...keep] })) notify();
   if (dropCallGrantsForChildren((childId) => !keep.has(childId)) > 0 && typeof window !== "undefined") {
     window.dispatchEvent(new Event(CALL_GRANTS_UPDATED_EVENT));
   }
@@ -413,18 +317,7 @@ export function initGuardianMirrorSync(): void {
     accept: (item) => !!item && isMirrorKey(String(item.key)) && isMyChild(item.childId),
     applyUpsert: (item) => adoptGuardianSetting(item.childId, item.key, item.value, item.at),
     applyRemove: () => false,
-    readState: () => {
-      const out: SettingItem[] = [];
-      for (const [childId, raw] of Object.entries(readMap(CHILD_GUARDIAN_SETTINGS_KEY))) {
-        if (!raw || typeof raw !== "object") continue;
-        const entry = raw as Entry;
-        for (const key of MIRROR_SETTING_KEYS) {
-          if (entry[key] === undefined) continue;
-          out.push({ childId, key, value: entry[key], at: stampOf(entry, key) });
-        }
-      }
-      return out;
-    },
+    readState: () => JSON.parse(mirrorAsk<string>({ q: "settingState" })) as SettingItem[],
     afterApply: (applied) => { if (applied.length) notify(); },
   });
 
@@ -436,28 +329,10 @@ export function initGuardianMirrorSync(): void {
     applyUpsert: (item) => adoptVisibleSpaces(item.childId, item.ids, item.at),
     applyRemove: () => false,
     readState: () => {
-      const settings = readMap(CHILD_GUARDIAN_SETTINGS_KEY);
-      const spaces = readMap(CHILD_VISIBLE_SPACES_KEY);
-      const out: SpacesItem[] = Object.entries(spaces)
-        .filter(([, ids]) => Array.isArray(ids))
-        .map(([childId, ids]) => ({
-          childId,
-          ids: ids as string[],
-          // 2943 D14: the stamp stands under the SETTINGS map's key for this
-          // child (an alias may differ from the spaces map's key).
-          at: stampOf(settings[mirrorKeyFor(settings, childId)] as Entry | undefined, SPACES_AT),
-        }));
-      // Zurückgenommen: gestempelt, aber ohne Liste. Ohne diese Zeile käme ein
-      // eigenes Gerät, das die Rücknahme verpasst hat, nie davon herunter.
-      // Eine Liste unter einer anderen Kennung desselben Kindes ist keine
-      // Rücknahme — dann steht ihr Stempel hier, und die Liste gilt.
-      for (const [childId, raw] of Object.entries(settings)) {
-        if (!raw || typeof raw !== "object") continue;
-        if (pickByChildAlias(spaces, childId, hintFor(childId)) !== undefined) continue;
-        const at = stampOf(raw as Entry, SPACES_AT);
-        if (at) out.push({ childId, ids: null, at });
-      }
-      return out;
+      // The core asks for every child's ids: first which children the stores name.
+      const ids = mirrorAsk<{ settings: string[]; spaces: string[] }>({ q: "ids" });
+      const who = [...new Set([...ids.spaces, ...ids.settings])].map(whoOf);
+      return JSON.parse(mirrorAsk<string>({ q: "spacesState", who })) as SpacesItem[];
     },
     afterApply: (applied) => { if (applied.length) notify(); },
   });

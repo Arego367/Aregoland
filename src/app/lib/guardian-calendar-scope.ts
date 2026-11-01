@@ -25,6 +25,14 @@
 
 import { getVerwalter } from "@/app/auth/identity";
 import { getAttestedContactDevices } from "@/app/lib/contact-device-rosters";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 3900s: the rules below run in the core (card 2, part `guardianMirror`, start
+// module): who is in a house, the filter, the hidden and the shared houses.
+// The guardian devices and the stored house list stay here.
+function scopeAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianMirror: question });
+}
 
 /** Die Teile eines Haus-Eintrags, die hier gelesen werden. */
 export interface ScopeMember {
@@ -37,22 +45,7 @@ export interface ScopeSpace {
   members?: ScopeMember[];
 }
 
-/**
- * Ist eines dieser Geräte Mitglied des Hauses — als Mitglieds-Kennung oder als
- * belegtes Geschwister-Gerät? Dieselbe Regel wie `memberHasDevice`
- * (`spaces-domain.ts`); hier nachgebaut, weil das Modul dort die ganze
- * Haus-Anzeige mitlädt und dieser Filter an jeder Kalender-Fläche hängt.
- */
-function spaceHasAnyDevice(space: ScopeSpace, deviceIds: ReadonlySet<string>): boolean {
-  if (deviceIds.size === 0) return false;
-  for (const member of space.members ?? []) {
-    if (member?.deviceId && deviceIds.has(member.deviceId)) return true;
-    for (const device of member?.memberDevices?.devices ?? []) {
-      if (device?.deviceId && deviceIds.has(device.deviceId)) return true;
-    }
-  }
-  return false;
-}
+// (3900s: `spaceHasAnyDevice` runs in the core.)
 
 /**
  * Kind-Seite: die Geräte der eigenen Verwalter — die verankerten Kennungen und
@@ -82,11 +75,7 @@ export function scopeGuardianSpaceFilter( // test seam (2943l)
   guardianIds: ReadonlySet<string>,
 ): string[] | null {
   if (list === null) return null;
-  const out = new Set(list);
-  for (const space of spaces) {
-    if (space?.id && !spaceHasAnyDevice(space, guardianIds)) out.add(space.id);
-  }
-  return [...out];
+  return JSON.parse(scopeAsk<string>({ q: "scopeFilter", list: [...list], spaces, guardians: [...guardianIds] })) as string[];
 }
 
 /**
@@ -100,11 +89,7 @@ export function hiddenGuardianSpaces(
   spaces: readonly ScopeSpace[],
   guardianIds: ReadonlySet<string>,
 ): { id: string; name: string }[] {
-  if (list === null) return [];
-  const allowed = new Set(list);
-  return spaces
-    .filter((space) => space?.id && !allowed.has(space.id) && spaceHasAnyDevice(space, guardianIds))
-    .map((space) => ({ id: space.id, name: typeof space.name === "string" ? space.name : "" }));
+  return scopeAsk<{ id: string; name: string }[]>({ q: "hidden", list: list === null ? null : [...list], spaces, guardians: [...guardianIds] });
 }
 
 /** Die Häuser dieses Geräts, roh gelesen. Unlesbar → keine. */
@@ -125,6 +110,6 @@ export function loadScopedGuardianSpaceFilter(list: readonly string[] | null): s
 
 /** Verwalter-Seite: die eigenen Häuser, in denen eines der Geräte des Kindes Mitglied ist. */
 export function spacesSharedWithChild<T extends ScopeSpace>(spaces: readonly T[], childDeviceIds: readonly string[]): T[] {
-  const ids = new Set(childDeviceIds.filter(Boolean));
-  return spaces.filter((space) => spaceHasAnyDevice(space, ids));
+  const at = scopeAsk<number[]>({ q: "shared", spaces, children: [...childDeviceIds] });
+  return at.map((n) => spaces[n]);
 }
