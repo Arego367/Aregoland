@@ -249,6 +249,12 @@ export const REVOKE_NO_TARGET_WHY =
 /** 1758l: a circle packet the handler could not place — a later run may. */
 export const CIRCLE_NOT_PLACED_WHY =
   "The circle packet was not placed here: the sender is not bound to the author, the moment it refers to is not here yet, or storing failed. Any of these can change without the sender doing anything, so no receipt — the packet should come again.";
+/** 4219: a heart or comment whose moment does not (yet) lie here — its own sentence, so a report tells it from the rest. */
+export const MOMENT_REACTION_WAITS_WHY =
+  "The heart or comment refers to a moment this device does not hold in a form that takes it (not yet arrived, or its sender not bound yet). Within the sender's deadline the moment may still come, so no receipt — the packet should come again.";
+/** 4219: the moment of a heart or comment is gone here for good, or never came within the deadline. */
+export const MOMENT_REACTION_NO_MOMENT_WHY =
+  "The heart or comment refers to a moment that is removed on this device (removal trace or removal line), or that did not arrive here within the sender's deadline. A resend would meet the same moment, so the receipt goes and the sender stops trying.";
 /** 4003c: a new plan meets a store whose visible entries fill the cap — none of mine is pushed out for it. */
 export const CIRCLE_STORE_FULL_WHY =
   "The circle packet brings a new entry, but this device's store for that area is full and its own entries are never pushed out for a new one. Removing an entry here frees space, so no receipt — the packet should come again.";

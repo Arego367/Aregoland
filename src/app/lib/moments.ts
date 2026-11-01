@@ -1207,6 +1207,48 @@ export function readArchivedMomentNow(momentId: string): Promise<Moment | null> 
   return readArchivedMoment(momentId).then((m) => m ?? null, () => null);
 }
 
+/**
+ * 4219: how long a heart or comment of somebody else waits on this device for
+ * a moment it holds in no form — the sender's own deadline for the kind
+ * (`expiry`: seven days, `receipt-verdict.ts`). Past it the post that might
+ * still come has had the same week as the heart.
+ */
+export const REACTION_WAITS_FOR_MOMENT_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * 4219 (Aras): a heart or comment of somebody else that the warm feed and the
+ * cold archive did not take — will its moment ever take it HERE?
+ *
+ * Until 4219 the answer was always „maybe later": no receipt, and the sender
+ * kept the Sendung „In Zustellung" over the group, then „Nicht zugestellt"
+ * with „Erneut senden", which reopened it for the same silence — a loop the
+ * person could only watch. `true` (it never will) when:
+ *  - the moment stands on this device's removal trace without an author — a
+ *    removal this device made or accepted, never a claim from outside;
+ *  - its copy lies here with the removal line (content gone, 11.27) — warm or
+ *    cold, the core takes nothing onto it;
+ *  - no copy lies here at all and the heart or comment is older than
+ *    {@link REACTION_WAITS_FOR_MOMENT_MS} by its own stamp.
+ * `false` while a copy lies here unremoved (the sender may still get bound),
+ * while the change is younger (the post may be overtaken), and when the
+ * archive cannot be read — in doubt the Sendung waits (**P16**).
+ */
+export async function reactionFindsNoMoment(momentId: unknown, stamp: unknown, now: number = Date.now()): Promise<boolean> {
+  if (typeof momentId !== "string" || !momentId) return false;
+  const warm = loadMoments().find((m) => m.id === momentId);
+  if (warm) return isMomentRemoved(warm);
+  if (isMomentTombstoned(momentId)) return true;
+  let cold: Moment | null;
+  try {
+    cold = await readArchivedMoment(momentId);
+  } catch {
+    return false;
+  }
+  if (cold) return isMomentRemoved(cold);
+  const at = typeof stamp === "string" ? Date.parse(stamp) : NaN;
+  return Number.isFinite(at) && now - at >= REACTION_WAITS_FOR_MOMENT_MS;
+}
+
 /** Eigenen Kommentar anlegen — liefert die Wire-Nachricht für den Fanout. */
 export function addOwnMomentComment(
   momentId: string,

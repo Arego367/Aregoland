@@ -167,7 +167,7 @@ import { sendMessageWakeup, clearMessageWakeupThrottle, sendWakeup, nextWakeDueA
 import { createResendWaker, resendSpentLocalStore, RESEND_KNOCKS_PER_ABSENCE } from "@/app/lib/resend-wake";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
-import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
+import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, reactionFindsNoMoment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
 import { decideMomentMediaReceive, loadOriginalAlways, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT, MOMENT_MEDIA_STALL_MS, MOMENT_MEDIA_STALL_ROUND_MS, MOMENT_VIDEO_CELLULAR_CHANGED_EVENT } from "@/app/lib/moment-media-receive";
 import { subscribeNetworkType } from "@/app/lib/network-type";
 import { kreisIdentity } from "@/app/lib/identities/kreis-identity";
@@ -235,7 +235,7 @@ import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { clearedByFor, knownKind, quietAfterFor, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import {
   FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
-  CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, CIRCLE_NOT_PLACED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_STORE_FULL_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, shareGateVerdict,
+  CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, CIRCLE_NOT_PLACED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_STORE_FULL_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, MOMENT_REACTION_NO_MOMENT_WHY, MOMENT_REACTION_WAITS_WHY, shareGateVerdict,
   TIMELINE_ANNOUNCE_ALREADY_IN_WHY, TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
   TIMELINE_OWNER_PROTECTED_WHY, TIMELINE_SENDER_NOT_LINE_WHY,
   REWARD_MALFORMED_WHY, REWARD_NOT_GUARDIAN_WHY, APPROVAL_NOT_APPLIED_WHY,
@@ -2911,10 +2911,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       // 1758l: a duplicate merges without effect and reports success — filed.
       // `false` is a rejected sender or a moment that is not (yet) here.
-      if (applyMomentReaction(msg, peerId)) return FILED;
+      if (applyMomentReaction(msg, peerId)) {
+        // 4219: a heart in the group's feed is a word in the group (3911, 4120).
+        const heartGroupId = loadMoments().find((m) => m.id === msg.momentId)?.groupId;
+        if (heartGroupId && peerId) settleGroupInviteHeardFrom(heartGroupId, peerId);
+        return FILED;
+      }
       // 2950d: not in the warm feed — maybe in the cold archive (1493).
-      if (loadMoments().some((m) => m.id === msg.momentId)) return notYetFiled(CIRCLE_NOT_PLACED_WHY);
-      return applyArchivedMomentReaction(msg, peerId).then((ok) => (ok ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY)));
+      // 4219: and where its moment will never take it here, the receipt goes.
+      const filed = loadMoments().some((m) => m.id === msg.momentId) ? false : await applyArchivedMomentReaction(msg, peerId);
+      if (filed) return FILED;
+      return (await reactionFindsNoMoment(msg?.momentId, msg?.at)) ? neverFiled(MOMENT_REACTION_NO_MOMENT_WHY) : notYetFiled(MOMENT_REACTION_WAITS_WHY);
     });
     manager.onMomentComment(async (roomId, msg) => {
       await whenCards(); // 4000b
@@ -2928,8 +2935,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         return FILED;
       }
       // 2950d: not in the warm feed — maybe in the cold archive (1493).
-      if (loadMoments().some((m) => m.id === msg.momentId)) return notYetFiled(CIRCLE_NOT_PLACED_WHY);
-      return applyArchivedMomentComment(msg, peerId).then((ok) => (ok ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY)));
+      // 4219: and where its moment will never take it here, the receipt goes.
+      const filed = loadMoments().some((m) => m.id === msg.momentId) ? false : await applyArchivedMomentComment(msg, peerId);
+      if (filed) return FILED;
+      return (await reactionFindsNoMoment(msg?.momentId, msg?.comment?.createdAt)) ? neverFiled(MOMENT_REACTION_NO_MOMENT_WHY) : notYetFiled(MOMENT_REACTION_WAITS_WHY);
     });
 
     // Group call ring (11.12): live-only over the 1:1 line. The claimed caller

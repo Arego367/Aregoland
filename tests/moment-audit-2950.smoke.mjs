@@ -148,6 +148,26 @@ ok(await M.applyArchivedMomentReaction({ _t: "moment_react", momentId: "m-cold",
   "… but not from someone outside the moment");
 void readAllArchivedMoments;
 
+// ── 6b) 4219: a heart whose moment will never take it here gets its receipt ─
+console.log("── 6b) No moment for the heart (4219) ──");
+const daysAgo = (d) => new Date(Date.now() - d * 86_400_000).toISOString();
+ok(await M.reactionFindsNoMoment("m-cold", daysAgo(30)) === false,
+  "an unremoved copy in the archive keeps the heart waiting, however old (its sender may still get bound)");
+ok(await M.reactionFindsNoMoment("m-never", daysAgo(1)) === false,
+  "no copy yet and the heart is young: it may have overtaken its post — it waits");
+ok(await M.reactionFindsNoMoment("m-never", daysAgo(8)) === true,
+  "no copy and the heart is older than the sender's deadline: the receipt goes");
+ok(await M.reactionFindsNoMoment("m-never", "kein Datum") === false, "a heart without a readable stamp waits (in doubt)");
+ok(await M.reactionFindsNoMoment("m-ok", daysAgo(0)) === true,
+  "the moment stands on the removal trace (the author's proven withdrawal): the receipt goes at once");
+ok(await M.reactionFindsNoMoment("m-early", daysAgo(0)) === false,
+  "counter-probe: a trace that only names an author (revoke before post) is a claim — a young heart still waits");
+await archiveMoments([moment("m-cold-removed", { updatedAt: at(2), removedBy: { name: "Mia", at: at(3) } })]);
+ok(await M.reactionFindsNoMoment("m-cold-removed", daysAgo(0)) === true,
+  "the archived copy carries the removal line: nothing takes the heart, the receipt goes");
+ok(M.REACTION_WAITS_FOR_MOMENT_MS === 7 * 86_400_000,
+  "the wait is the sender's own seven-day deadline");
+
 // ── 7) Share consent ───────────────────────────────────────────────────────
 console.log("── 7) Share consent ──");
 setup();
