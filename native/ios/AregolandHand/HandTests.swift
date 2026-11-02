@@ -238,7 +238,13 @@ final class Hand {
             guard out.count < limit else { continue }
             let f = s.frame
             guard f.width >= 2, f.height >= 2 else { continue }
+            // 4238e: a Mac web page's buttons carry their text as `title`, the label stays empty
+            // („Anhalten", „Testlauf ansehen" were not found by label).
+            #if os(macOS)
+            let label = s.label.isEmpty ? s.title : s.label
+            #else
             let label = s.label
+            #endif
             var value = (s.value as? String) ?? (s.value.map { "\($0)" } ?? "")
             if value == label { value = "" }
             let type = Hand.typeName(s.elementType)
@@ -297,13 +303,36 @@ final class Hand {
     }
 
     private func point(_ app: XCUIApplication, _ x: Double, _ y: Double) -> XCUICoordinate {
-        #if os(iOS)
-        let o = CGPoint.zero // an iPhone app fills the screen; asking its frame is one more query
+        #if os(macOS)
+        // 4238e: on the Mac the base of a coordinate is not the element's frame
+        // origin as `screen` reports it — the app's own element has no frame
+        // (a tap went to (-inf, -inf), and „Unable to find hit point for
+        // Application" ended the hand, rc 65), and a window's base resolved to
+        // another point than its frame (a tap at 1071,168 landed at 368,138, in
+        // the window beside it). So the base is asked where it really lies on
+        // the screen (`screenPoint`) and the offset taken from there: the point
+        // tapped is the screen point given, in the frames' own units.
+        let window = app.windows.firstMatch
+        let element: XCUIElement = window.exists ? window : app
+        let base = element.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+        let at = base.screenPoint
+        let bx = at.x.isFinite ? Double(at.x) : 0, by = at.y.isFinite ? Double(at.y) : 0
+        return base.withOffset(CGVector(dx: x - bx, dy: y - by))
         #else
-        let o = app.frame.origin
+        // an iPhone app fills the screen; asking its frame is one more query
+        return app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: x, dy: y))
         #endif
-        return app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
-            .withOffset(CGVector(dx: x - Double(o.x), dy: y - Double(o.y)))
+    }
+
+    /// 4238e: a tap as the device takes it — on the Mac a mouse click: a
+    /// coordinate's `tap()` there brought the window to the front but no web
+    /// page took it (neither the test app's nor Safari's).
+    static func press(_ at: XCUICoordinate) {
+        #if os(macOS)
+        at.click()
+        #else
+        at.tap()
+        #endif
     }
 
     /// Where a command points: its label's centre, else its x/y.
@@ -316,11 +345,49 @@ final class Hand {
         return nil
     }
 
+    #if os(macOS)
+    /// 4238e: a labelled element below or above the Mac window is scrolled into
+    /// it first (a mouse drag does not scroll a web page, and a click outside
+    /// the window lands in whatever lies there). The wheel's direction is not
+    /// assumed: when a step moves the element away, the next goes the other way.
+    private func intoView(_ c: [String: Any], _ app: XCUIApplication) {
+        guard let label = c["label"] as? String, !label.isEmpty else { return }
+        let window = app.windows.firstMatch
+        guard window.exists else { return }
+        let w = window.frame
+        var sign: CGFloat = -1
+        for _ in 0..<12 {
+            guard let e = find(label, in: app, nth: c["nth"] as? Int ?? 0), let f = e["frame"] as? [Int] else { return }
+            let mid = CGFloat(f[1]) + CGFloat(f[3]) / 2
+            let off = mid < w.minY + 60 ? mid - (w.minY + 60) : mid > w.maxY - 20 ? mid - (w.maxY - 20) : 0
+            if off == 0 { return }
+            let step = min(abs(off) + w.height / 3, w.height * 0.8)
+            Hand.wheel(app).scroll(byDeltaX: 0, deltaY: sign * (off > 0 ? step : -step))
+            _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.4))
+            if let again = find(label, in: app, nth: c["nth"] as? Int ?? 0), let g = again["frame"] as? [Int] {
+                let mid2 = CGFloat(g[1]) + CGFloat(g[3]) / 2
+                if abs(mid2 - mid) < 1 { return } // nothing scrolls here
+                if (off > 0 && mid2 > mid) || (off < 0 && mid2 < mid) { sign = -sign }
+            }
+        }
+    }
+
+    /// What takes the wheel: the page (a web view), else the window — the
+    /// window element itself is disabled for XCUITest, a scroll on it moved nothing.
+    static func wheel(_ app: XCUIApplication) -> XCUIElement {
+        let web = app.webViews.firstMatch
+        return web.exists ? web : app.windows.firstMatch
+    }
+    #endif
+
     private func touch(_ c: [String: Any], hold: Bool) -> [String: Any] {
         let (app, bundle) = target(c)
+        #if os(macOS)
+        intoView(c, app)
+        #endif
         guard let s = spot(c, app) else { return ["ok": false, "app": bundle, "error": notFound(c)] }
         let at = point(app, s.x, s.y)
-        if hold { at.press(forDuration: c["secs"] as? Double ?? 1.2) } else { at.tap() }
+        if hold { at.press(forDuration: c["secs"] as? Double ?? 1.2) } else { Hand.press(at) }
         var answer: [String: Any] = ["ok": true, "app": bundle, "at": [Int(s.x), Int(s.y)]]
         if let hit = s.hit { answer["element"] = hit }
         return answer
@@ -344,6 +411,15 @@ final class Hand {
             mid.press(forDuration: 0.05, thenDragTo: mid.withOffset(CGVector(dx: dx, dy: dy)))
             return ["ok": true, "app": bundle, "element": e]
         }
+        #if os(macOS)
+        // 4238e: on the Mac a swipe is the wheel (a drag selects text in a page); up = to what lies below
+        if dir == "up" || dir == "down" {
+            let window = app.windows.firstMatch
+            let h = window.exists ? window.frame.height * 0.6 : 400
+            Hand.wheel(app).scroll(byDeltaX: 0, deltaY: dir == "up" ? -h : h)
+            return ["ok": true, "app": bundle]
+        }
+        #endif
         switch dir {
         case "up": app.swipeUp()
         case "down": app.swipeDown()
@@ -361,7 +437,7 @@ final class Hand {
             guard let e = find(into, in: app, nth: c["nth"] as? Int ?? 0), let f = e["frame"] as? [Int] else {
                 return ["ok": false, "app": bundle, "error": "no element '\(into)'"]
             }
-            point(app, Double(f[0]) + Double(f[2]) / 2, Double(f[1]) + Double(f[3]) / 2).tap()
+            Hand.press(point(app, Double(f[0]) + Double(f[2]) / 2, Double(f[1]) + Double(f[3]) / 2))
         }
         app.typeText(text)
         return ["ok": true, "app": bundle]
@@ -446,7 +522,7 @@ final class Hand {
             let frames = a["frames"] as? [[Int]] ?? []
             if let i = buttons.firstIndex(where: { Hand.matches($0, want, loose: false) }), i < frames.count {
                 let f = frames[i]
-                point(app, Double(f[0]) + Double(f[2]) / 2, Double(f[1]) + Double(f[3]) / 2).tap()
+                Hand.press(point(app, Double(f[0]) + Double(f[2]) / 2, Double(f[1]) + Double(f[3]) / 2))
                 return ["ok": true, "pressed": buttons[i], "alert": a["title"] as? String ?? ""]
             }
         }

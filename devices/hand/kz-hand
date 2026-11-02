@@ -28,6 +28,12 @@ devices: iphone (the iPhone SE 3 at the Mac), mac (the Mac itself), galaxy
                                     (the iPhone and Mac hands start with a command
                                     and end themselves after 3 / 10 idle minutes)
 
+The Mac (4238e): a tap is a mouse click; a page's buttons are found by their
+text (XCUITest's `title`); a labelled target outside the window is scrolled
+into it first, and `swipe up|down` is the wheel. The test app opens on
+„Testlauf“: `tap Anhalten`, then `tap Zurück` — paused, it stays on the app
+(no reload for new dev builds); `tap Testlauf ansehen`, `tap Weiter` after.
+
 A label: exact first, then a label ending with it (a badge before the name);
 `~part` any label holding the part, `a|b` either form (German|English).
 --app names the app the command acts in (default: the one in front);
@@ -313,6 +319,22 @@ def post(device, command, timeout):
         return json.loads(r.read().decode())
 
 
+def refused(e):
+    """The hand is not up (nobody listens) — as against one that took the command and died on it."""
+    reason = getattr(e, "reason", e)
+    return isinstance(reason, (ConnectionRefusedError, FileNotFoundError))
+
+
+def died_on(device, command, e):
+    # 4238e: a command the hand took and then died on is not sent again — on
+    # the Mac one tap ended the hand („Unable to find hit point", rc 65), the
+    # retry started it anew and sent the same tap, four times in one call.
+    reason = getattr(e, "reason", e)
+    what = "did not answer in time" if isinstance(reason, TimeoutError) else "ended"
+    return {"ok": False, "error": f"the {device} hand {what} while doing '{command.get('cmd')}' ({e}) — "
+            f"not sent again; kz-hand {device} log says why"}
+
+
 def agent(device):
     return f"gui/{os.getuid()}/de.aregoland.hand.{device}"
 
@@ -355,6 +377,8 @@ def local(command):
         return post(device, command, timeout)
     except (urllib.error.URLError, ConnectionError, TimeoutError, OSError) as e:
         first = e
+    if not refused(first) and cmd != "stop":
+        return died_on(device, command, first)
     if cmd == "stop":
         return {"ok": True, "note": "the hand was not up"}
     # both hands start on demand and end themselves when idle (iPhone 3 min,
@@ -378,8 +402,9 @@ def local(command):
         time.sleep(4)
         try:
             return post(device, command, timeout)
-        except (urllib.error.URLError, ConnectionError, TimeoutError, OSError):
-            pass
+        except (urllib.error.URLError, ConnectionError, TimeoutError, OSError) as e:
+            if not refused(e):
+                return died_on(device, command, e)
     return {"ok": False, "error": f"the {device} hand does not answer ({first}; started {starts}×) — kz-hand {device} log"}
 
 
