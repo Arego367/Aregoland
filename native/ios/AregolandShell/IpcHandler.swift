@@ -14,7 +14,9 @@ import WebKit
 /// (3375ac), and the call commands of CallKit (3375cm): `set_call_contacts`,
 /// `drain_pending_call_events`, `notify_call_ended`, `notify_call_screen_visible`,
 /// `cancel_incoming_call_notification`, `set_incoming_caller_name`; and on both
-/// the mirror seal `mirror_seal`/`mirror_open` (N4, 3501).
+/// the mirror seal `mirror_seal`/`mirror_open` (N4, 3501); on the Mac only, the
+/// folder hands `folder_*` of the Windows/Linux shell (4238, FolderHands.swift) —
+/// desktop host commands, which a phone shell does not answer.
 /// Every other name is refused with `command <name> not found` — Tauri's
 /// wording, which the bundle reads as „this shell lacks the command".
 ///
@@ -143,6 +145,13 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
             return try await nativeHttp(request)
         case "ota_staged_version", "ota_check_now":
             return nil
+        #if os(macOS)
+        // 4238 (card 10 10.61): the Mac's folder hands for folder sync — the
+        // Windows/Linux shell's host commands, answered the same (FolderHands.swift).
+        case "folder_roots", "folder_pick", "folder_forget", "folder_list", "folder_stamp", "folder_read_chunk",
+             "folder_write_chunk", "folder_write_done", "folder_remove", "folder_free_space":
+            return try await FolderHands.shared.dispatch(cmd, args)
+        #endif
         #if TEST_APP
         // 3653d: the test app's page asks whether it runs in the test app.
         case "get_world":

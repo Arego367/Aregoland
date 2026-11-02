@@ -4,8 +4,9 @@
  *   * at the start of the app, then every 15 minutes,
  *   * a few seconds after the shell's watch saw the folder move,
  *   * right away when the card adds a folder, switches one on or changes its mode.
- * The shell is the Windows/Linux one (`folder-shell-desktop.ts`); Mac and
- * Android bring theirs with 4238/4239. Nothing runs where no shell answers.
+ * The shell is the Windows/Linux one or the Mac app's (`folder-shell-desktop.ts`,
+ * 4238 answers the same commands); Android brings its own with 4239. Nothing
+ * runs where no shell answers.
  *
  * It also keeps, per folder, what the card shows: the bytes lying here, the
  * free space of the disk, the last round's result. Changes are announced with

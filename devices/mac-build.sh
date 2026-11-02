@@ -3,7 +3,8 @@
 # iPhone, built for macOS (sandboxed, as the store and the download carry it),
 # signed for development with the API key, then the UI tests: the launch
 # check (result/mac-start.png) and the page probe (result/mac-probe.png, its
-# KZPROBE line in the log — WebCrypto and CSP on the custom scheme, 3375t).
+# KZPROBE line in the log — WebCrypto and CSP on the custom scheme, 3375t)
+# and the folder hands (result/mac-folder.png, KZFOLDER line, 4238).
 # `mac-build drive` runs the account flow instead (result/mac-drive.png).
 set -euo pipefail
 . "$KZ_SRC/devices/apple-common.sh"
@@ -60,7 +61,7 @@ shots, result = sys.argv[1:3]
 for test in json.load(open(os.path.join(shots, "manifest.json"))):
     for a in test.get("attachments", []):
         name = a.get("suggestedHumanReadableName", "")
-        for want in ("start", "probe", "drive"):
+        for want in ("start", "probe", "drive", "folder"):
             if name.startswith(want) and a["exportedFileName"].endswith(".png"):
                 os.replace(os.path.join(shots, a["exportedFileName"]), os.path.join(result, f"mac-{want}.png"))
                 print(f"screenshot: mac-{want}.png")

@@ -241,8 +241,15 @@ warnPoint(/else -> if \(!AppVariant\.hostCommand\(cmd, call\)\) throw CommandErr
 warnPoint(/default:\s*\n\s*throw CommandError\("command \\\(cmd\) not found"\)/.test(swift), 'iOS refuses every other name the same way');
 warnPoint(/\bcommand\b.*\bnot found\b/.test(read('src/app/lib/native/bridge.ts')),
   'the bundle still reads „not found" as a missing command — the refusal wording above rests on it');
-warnPoint(swiftCommands.length > 0 && swiftCommands.every((c) => contract.has(c) && androidCommands.includes(c)),
-  'iOS answers nothing Android does not, and nothing outside the contract');
+// 4238: the Mac answers the desktop's folder hands (`folder_*`, host commands of
+// lib.rs) in one `#if os(macOS)` block — a desktop shell's commands, not a phone's.
+const swiftMacOnly = [...swift.matchAll(/#if os\(macOS\)([\s\S]*?)#endif/g)]
+  .flatMap((m) => [...m[1].matchAll(/^\s*case ((?:"[^"]+"\s*,\s*)*"[^"]+"):/gm)])
+  .flatMap((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]));
+warnPoint(swiftCommands.length > 0 && swiftCommands.every((c) => contract.has(c) && (androidCommands.includes(c) || swiftMacOnly.includes(c))),
+  'iOS answers nothing Android does not (the Mac-only block aside), and nothing outside the contract');
+warnPoint(swiftMacOnly.length > 0 && swiftMacOnly.every((c) => c.startsWith('folder_') && hostCommands.includes(c)),
+  `the Mac-only commands are the desktop folder hands of lib.rs (${swiftMacOnly.filter((c) => !c.startsWith('folder_') || !hostCommands.includes(c)).join(', ') || 'none foreign'})`);
 warnPoint(!/addJavascriptInterface\s*\(/.test(read(`${SHELL}/IpcBridge.kt`)),
   'no addJavascriptInterface — it would hand the bridge to every page in the WebView');
 warnPoint(/isMainFrame/.test(read(`${SHELL}/IpcBridge.kt`)) && /frameInfo\.isMainFrame/.test(swift),

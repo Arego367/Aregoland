@@ -1,7 +1,8 @@
 /**
- * The folder hands of the Windows/Linux shell (4237; card 10 10.61) — the
- * `FolderShell` of `folder-sync.ts` over the shell's `folder_*` commands
- * (`desktop/src-tauri/src/folder_sync.rs`).
+ * The folder hands of the Windows/Linux shell (4237; card 10 10.61) and of the
+ * Mac shell (4238) — the `FolderShell` of `folder-sync.ts` over the shell's
+ * `folder_*` commands (`desktop/src-tauri/src/folder_sync.rs`; on the Mac
+ * `native/ios/AregolandShell/FolderHands.swift`, the same names and answers).
  *
  * The shell holds which folders the person picked in its own dialog and
  * reaches nothing else; a root here is the path that dialog gave. Bytes cross
@@ -10,7 +11,8 @@
  * when whole (`folder_write_done`).
  *
  * The watch looks at one stamp of the folder every few seconds
- * (`folder_stamp`) — no file watcher crate in the shell.
+ * (`folder_stamp`) — no file watcher crate in the shell; the Mac answers it
+ * from FSEvents and lists again only after the folder moved.
  */
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { isNativeShell } from "@/app/lib/native/bridge";
@@ -27,7 +29,7 @@ async function invoke<T>(cmd: string, args: Record<string, unknown> = {}): Promi
   return core.invoke<T>(cmd, args);
 }
 
-/** True only in the Windows/Linux (and Mac Tauri) shell, not on the phone. */
+/** True in the Windows/Linux shell and the Mac app (its `shell_info` is null), not on the phone. */
 export function isDesktopFolderShell(): boolean {
   return isTauri() && !isNativeShell();
 }
