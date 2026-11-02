@@ -107,6 +107,7 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.cloud-index", "connection", &[], &["10.*", "10.29", "10.6", "10.1"], &["guess", "resolve", "bookmark", "index"], None),
     row("connection.device-back", "connection", &[], &["0.91"], &["router", "arrow", "leave"], None),
     row("connection.native-store", "connection", &[], &["0.130"], &["boot", "list", "write", "read"], None),
+    row("connection.folder-hands", "connection", &[], &["10.61"], &["known", "guard", "picked"], None),
     row("calls.notif-permission", "calls", &[], &["2.4.9"], &["state", "notice", "allowed"], None),
     row("connection.native-handover", "connection", &[], &["0.12", "0.13", "0.91", "0.132"], &["boot", "mirror", "seal", "files", "open"], None),
     row("location.gps-place-name", "location", &[], &["3.6"], &["lookup", "name"], None),

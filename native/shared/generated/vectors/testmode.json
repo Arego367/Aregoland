@@ -26183,6 +26183,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.folder-hands",
+            "st": "reihe"
+          },
+          {
             "id": "connection.native-handover",
             "st": "reihe"
           },
@@ -26693,6 +26697,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.folder-hands",
+            "st": "reihe"
+          },
+          {
             "id": "connection.native-handover",
             "st": "reihe"
           },
@@ -27228,6 +27236,10 @@
           },
           {
             "id": "connection.native-store",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.folder-hands",
             "st": "reihe"
           },
           {
@@ -27738,6 +27750,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.folder-hands",
+            "st": "reihe"
+          },
+          {
             "id": "connection.native-handover",
             "st": "reihe"
           },
@@ -28234,6 +28250,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.folder-hands",
+            "st": "reihe"
+          },
+          {
             "id": "connection.native-handover",
             "st": "reihe"
           },
@@ -28480,6 +28500,7 @@
           "connection.cloud-index",
           "connection.device-back",
           "connection.native-store",
+          "connection.folder-hands",
           "connection.native-handover",
           "connection.hardware-key",
           "connection.silent-keystore",
@@ -28576,6 +28597,7 @@
           "connection.cloud-index",
           "connection.device-back",
           "connection.native-store",
+          "connection.folder-hands",
           "connection.native-handover",
           "connection.hardware-key",
           "connection.silent-keystore",
@@ -28672,6 +28694,7 @@
           "connection.cloud-index",
           "connection.device-back",
           "connection.native-store",
+          "connection.folder-hands",
           "connection.native-handover",
           "connection.hardware-key",
           "connection.silent-keystore",
@@ -28779,6 +28802,7 @@
           "connection.cloud-index",
           "connection.device-back",
           "connection.native-store",
+          "connection.folder-hands",
           "connection.native-handover",
           "connection.hardware-key",
           "connection.silent-keystore",
@@ -28897,6 +28921,7 @@
           "connection.cloud-index",
           "connection.device-back",
           "connection.native-store",
+          "connection.folder-hands",
           "connection.native-handover",
           "connection.hardware-key",
           "connection.silent-keystore",
@@ -30960,6 +30985,19 @@
         "list",
         "write",
         "read"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.folder-hands",
+      "needs": [],
+      "sections": [
+        "10.61"
+      ],
+      "steps": [
+        "known",
+        "guard",
+        "picked"
       ]
     },
     {

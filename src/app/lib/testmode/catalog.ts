@@ -70,6 +70,7 @@ import { distributeOwnSenderKey, freshOwnSenderKey, rotateAndDistributeOwnSender
 import { houseCallChannelId } from '@/app/lib/house-call-guest';
 import { getSessionToken } from '@/app/auth/session-token';
 import { isTauri } from '@/app/lib/tauri-bridge';
+import { isDesktopFolderShell } from '@/app/lib/nest/folder-shell-desktop';
 import { getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, isMissingNativeCommand, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeNotificationPermissionState, nativeReverseGeocode, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
 import { notifCapability, refreshShellNotifPermission } from '@/app/lib/notif-capability';
 import { deriveDeviceIdFromJwk, signData, verifyAnyIdentitySignature } from '@/app/auth/crypto';
@@ -2057,6 +2058,42 @@ const nativeStore = scenarioOf({
       const got = await invoke<string | null>('app_storage_read', { storageKey: probe, offset: 0, maxLen: 16 });
       await invoke('app_storage_delete', { storageKey: probe }).catch(() => {});
       if (got !== btoa('ok')) throw new Error(`gelesen: ${String(got)}`);
+    });
+  },
+});
+
+/**
+ * 4237 (card 10 10.61): the Windows/Linux shell's folder hands. The shell
+ * knows folder sync (`folder_roots`), it refuses a folder the person did not
+ * pick in its own dialog (the guard: the page cannot reach the disk), and
+ * every folder that IS picked lists and measures. Picking needs a person, so
+ * on a device without a picked folder only the first two run. Elsewhere (the
+ * browser, the phones — Mac 4238 and Android 4239 bring their own) green.
+ */
+const folderHands = scenarioOf({
+  id: 'connection.folder-hands',
+  timeoutMs: 60_000,
+  async run(ctx) {
+    if (!isDesktopFolderShell()) return;
+    const { invoke } = await import('@tauri-apps/api/core');
+    let roots: string[] = [];
+    await ctx.step('known', async () => {
+      roots = await invoke<string[]>('folder_roots').catch((err) => {
+        throw new Error(`Hülle ohne Ordner-Abgleich (älter als 4237?): ${String(err)}`);
+      });
+    });
+    await ctx.step('guard', async () => {
+      const foreign = navigator.userAgent.includes('Windows') ? 'C:\\Windows' : '/etc';
+      const got = await invoke('folder_list', { root: foreign }).then(() => 'gelistet', (err) => String(err));
+      if (got !== 'root_not_picked') throw new Error(`nicht gewählter Ordner ${foreign}: ${got}`);
+    });
+    await ctx.step('picked', async () => {
+      for (const root of roots) {
+        await invoke('folder_list', { root });
+        await invoke('folder_stamp', { root });
+        const free = await invoke<number | null>('folder_free_space', { root });
+        if (!(typeof free === 'number' && free > 0)) throw new Error(`kein freier Platz gemessen für ${root}: ${String(free)}`);
+      }
     });
   },
 });
@@ -6041,6 +6078,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   cloudIndex,
   deviceBack,
   nativeStore,
+  folderHands,
   notifPermission,
   nativeHandover,
   gpsPlaceName,
