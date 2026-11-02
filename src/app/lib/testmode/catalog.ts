@@ -5531,6 +5531,9 @@ const childCalendarInvite = scenarioOf({
   id: 'family.child-calendar-invite',
   timeoutMs: 15_000,
   async run(ctx) {
+    // The end of the „when" line is card 5's span rule in the cards module;
+    // asked before it stands, the line falls back to the start alone (4263).
+    await whenCards();
     const facts = {
       eventId: 'testlauf-termin', title: 'Schwimmen', date: '2026-11-07', startTime: '10:00', duration: '1h',
       address: 'Hallenbad', organizerDeviceId: 'testlauf-einlader',
