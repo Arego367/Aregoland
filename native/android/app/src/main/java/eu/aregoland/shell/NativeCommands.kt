@@ -40,6 +40,7 @@ import eu.aregoland.plugin.nativebridge.AregolandFcmService
 import eu.aregoland.plugin.nativebridge.AregolandGeocoder
 import eu.aregoland.plugin.nativebridge.AregolandLocation
 import eu.aregoland.plugin.nativebridge.CallAudioRouter
+import eu.aregoland.plugin.nativebridge.FolderHands
 import eu.aregoland.plugin.nativebridge.CallContactsStore
 import eu.aregoland.plugin.nativebridge.CallDiagStore
 import eu.aregoland.plugin.nativebridge.CallForegroundService
@@ -111,6 +112,9 @@ class NativeCommands(private val activity: MainActivity, private val events: She
     private val callEventTtlMs = 120_000L
 
     private val rooted: Boolean by lazy { RootDetector.isDeviceRooted() }
+
+    /** 4239: the folder hands of folder sync (shared with the Tauri plugin). */
+    private val folders by lazy { FolderHands(ctx) }
 
     private val photoBackupLazy = lazy {
         PhotoBackupObserver(ctx) { batch -> activity.runOnUiThread { events.trigger("photoBackupBatch", batch) } }
@@ -453,10 +457,53 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 call.resolve()
             }
             "leave_app" -> { activity.runOnUiThread { activity.leaveApp() }; call.resolve() }
+            // 4193u: „Jetzt neu starten" — the same as the plugin: a fresh task, then this process ends.
+            "restart_app" -> {
+                val component = activity.packageManager.getLaunchIntentForPackage(activity.packageName)?.component
+                    ?: throw CommandError("no launch activity")
+                call.resolve()
+                activity.runOnUiThread {
+                    try {
+                        activity.startActivity(Intent.makeRestartActivityTask(component))
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "restartApp: start failed", t)
+                        return@runOnUiThread
+                    }
+                    Runtime.getRuntime().exit(0)
+                }
+            }
             "set_call_audio_mode" -> { CallAudioRouter.setMode(ctx, call.bool("active"), call.bool("speaker")); call.resolve() }
 
             "register_listener" -> { events.registerChannel(call.str("event"), call.str("handler")); call.resolve() }
             "remove_listener" -> { events.removeChannel(call.str("event"), call.long("channelId")); call.resolve() }
+
+            // 4239: folder sync — the same FolderHands as the Tauri plugin; the answers
+            // are the PC shell's (no Rust in between here, so unwrapped already).
+            "folder_roots" -> guarded("folderRoots") { call.resolve(JSONArray(folders.roots())) }
+            "folder_pick" -> activity.pickFolder { tree ->
+                if (tree == null) {
+                    call.resolve(null)
+                } else {
+                    try {
+                        call.resolve(folders.adopt(tree))
+                    } catch (t: Throwable) {
+                        call.reject(t.message ?: t.javaClass.simpleName)
+                    }
+                }
+            }
+            "folder_forget" -> guarded("folderForget") { folders.forget(call.str("root")); call.resolve() }
+            "folder_list" -> guarded("folderList") { call.resolve(folders.list(call.str("root"))) }
+            "folder_stamp" -> guarded("folderStamp") { call.resolve(folders.stamp(call.str("root"))) }
+            "folder_read_chunk" -> guarded("folderReadChunk") {
+                call.resolve(folders.readChunk(call.str("root"), call.str("path"), call.long("offset"), call.long("len")))
+            }
+            "folder_write_chunk" -> guarded("folderWriteChunk") {
+                folders.writeChunk(call.str("root"), call.str("path"), call.str("dataB64"), call.bool("append"))
+                call.resolve()
+            }
+            "folder_write_done" -> guarded("folderWriteDone") { folders.writeDone(call.str("root"), call.str("path")); call.resolve() }
+            "folder_remove" -> guarded("folderRemove") { folders.remove(call.str("root"), call.str("path")); call.resolve() }
+            "folder_free_space" -> guarded("folderFreeSpace") { call.resolve(folders.freeSpace(call.str("root"))) }
 
             else -> throw CommandError("command plugin:aregolandnative|$name not found")
         }

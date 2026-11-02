@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-request-battery-unrestricted"
+description = "Enables the request_battery_unrestricted command without any pre-configured scope."
+commands.allow = ["request_battery_unrestricted"]
+
+[[permission]]
+identifier = "deny-request-battery-unrestricted"
+description = "Denies the request_battery_unrestricted command without any pre-configured scope."
+commands.deny = ["request_battery_unrestricted"]

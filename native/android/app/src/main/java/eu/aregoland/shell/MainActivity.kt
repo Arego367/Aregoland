@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import eu.aregoland.plugin.nativebridge.FolderHands
 import android.provider.MediaStore
 import android.util.Log
 import android.view.Gravity
@@ -51,6 +52,7 @@ class MainActivity : Activity() {
 
     private var nextRequestCode = FIRST_PERMISSION_REQUEST
     private val permissionWaiters = HashMap<Int, () -> Unit>()
+    private val folderWaiters = HashMap<Int, (Uri?) -> Unit>()
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -213,9 +215,31 @@ class MainActivity : Activity() {
         permissionWaiters.remove(requestCode)?.invoke()
     }
 
+    /**
+     * 4239: the system's folder picker (folder sync); [then] gets the picked tree,
+     * null when cancelled. Runs [then] on the UI thread.
+     */
+    fun pickFolder(then: (Uri?) -> Unit) {
+        runOnUiThread {
+            val code = nextRequestCode++
+            folderWaiters[code] = then
+            try {
+                startActivityForResult(FolderHands.pickIntent(), code)
+            } catch (e: ActivityNotFoundException) {
+                folderWaiters.remove(code)
+                then(null)
+            }
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        folderWaiters.remove(requestCode)?.let { then ->
+            val tree = data?.data
+            then(if (resultCode == RESULT_OK) tree else null)
+            return
+        }
         if (requestCode != FILE_CHOOSER_REQUEST) return
         val callback = fileCallback ?: return
         fileCallback = null

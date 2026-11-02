@@ -51,6 +51,19 @@ export async function forgetDesktopFolder(root: string): Promise<void> {
 }
 
 export function desktopFolderShell(pickTitle: string): FolderShell {
+  return commandFolderShell(invoke, pickTitle, WATCH_MS);
+}
+
+/** How a shell's `folder_*` command is reached (host command here, plugin command on Android). */
+export type FolderInvoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+
+/**
+ * The `FolderShell` over any shell that answers the `folder_*` commands with
+ * the PC's names and answers — the PC and the Mac directly, the Android app
+ * as plugin commands (4239, `folder-shell-android.ts`). [watchMs] is how often
+ * the watch looks at the stamp.
+ */
+export function commandFolderShell(invoke: FolderInvoke, pickTitle: string, watchMs: number): FolderShell {
   return {
     async list(root) {
       return invoke<LocalFile[]>("folder_list", { root });
@@ -98,7 +111,7 @@ export function desktopFolderShell(pickTitle: string): FolderShell {
         } catch { /* folder away for now — look again next time */ }
       };
       void look();
-      const id = setInterval(() => { void look(); }, WATCH_MS);
+      const id = setInterval(() => { void look(); }, watchMs);
       return () => { stopped = true; clearInterval(id); };
     },
     async pick() {

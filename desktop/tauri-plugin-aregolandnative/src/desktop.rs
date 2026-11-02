@@ -16,6 +16,7 @@ use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime};
 
 use crate::models::{
+    FolderFile, FolderPicked,
     AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, CallReadiness, NotifPermissionState, HardwareKeyResult, MediaBytesResult, MediaRangeResult,
     MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
@@ -346,5 +347,47 @@ impl<R: Runtime> AregolandNative<R> {
     /// 597ay: a PC screen is not raised from here — the show view then says nothing about it.
     pub fn set_full_brightness(&self, _on: bool) -> crate::Result<bool> {
         Ok(false)
+    }
+
+    // 4239: folder sync on the PC goes through the shell's own host commands
+    // (desktop/src-tauri/src/folder_sync.rs); these are the phone's.
+    pub fn folder_roots(&self) -> crate::Result<Vec<String>> {
+        Err(Error::Other("android_only".into()))
+    }
+
+    pub fn folder_pick(&self) -> crate::Result<Option<FolderPicked>> {
+        Err(Error::Other("android_only".into()))
+    }
+
+    pub fn folder_forget(&self, _root: String) -> crate::Result<()> {
+        Err(Error::Other("android_only".into()))
+    }
+
+    pub fn folder_list(&self, _root: String) -> crate::Result<Vec<FolderFile>> {
+        Err(Error::Other("android_only".into()))
+    }
+
+    pub fn folder_stamp(&self, _root: String) -> crate::Result<String> {
+        Err(Error::Other("android_only".into()))
+    }
+
+    pub fn folder_read_chunk(&self, _root: String, _path: String, _offset: u64, _len: u64) -> crate::Result<String> {
+        Err(Error::Other("android_only".into()))
+    }
+
+    pub fn folder_write_chunk(&self, _root: String, _path: String, _data_b64: String, _append: bool) -> crate::Result<()> {
+        Err(Error::Other("android_only".into()))
+    }
+
+    pub fn folder_write_done(&self, _root: String, _path: String) -> crate::Result<()> {
+        Err(Error::Other("android_only".into()))
+    }
+
+    pub fn folder_remove(&self, _root: String, _path: String) -> crate::Result<()> {
+        Err(Error::Other("android_only".into()))
+    }
+
+    pub fn folder_free_space(&self, _root: String) -> crate::Result<Option<u64>> {
+        Err(Error::Other("android_only".into()))
     }
 }

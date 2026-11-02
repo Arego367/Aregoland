@@ -11,6 +11,7 @@ use tauri::{
 };
 
 use crate::models::{
+    FolderFile, FolderListResult, FolderPickResult, FolderPicked, FolderRootsResult, FolderSpaceResult, FolderTextResult,
     AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, BoolResult, CallReadiness, NotifPermissionState, FcmTokenResult, HardwareKeyResult, PushWakeKeyResult,
     LocationFix, MediaBytesResult, PlaceName, MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
@@ -675,6 +676,81 @@ impl<R: Runtime> AregolandNative<R> {
         )?;
         Ok(())
     }
+
+    // ── Ordner-Abgleich (4239) ───────────────────────────────────────────────
+
+    pub fn folder_roots(&self) -> crate::Result<Vec<String>> {
+        let r: FolderRootsResult = self.0.run_mobile_plugin("folderRoots", ())?;
+        Ok(r.roots)
+    }
+
+    pub fn folder_pick(&self) -> crate::Result<Option<FolderPicked>> {
+        let r: FolderPickResult = self.0.run_mobile_plugin("folderPick", ())?;
+        Ok(r.picked)
+    }
+
+    pub fn folder_forget(&self, root: String) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>("folderForget", FolderPayload { root, ..Default::default() })?;
+        Ok(())
+    }
+
+    pub fn folder_list(&self, root: String) -> crate::Result<Vec<FolderFile>> {
+        let r: FolderListResult = self.0.run_mobile_plugin("folderList", FolderPayload { root, ..Default::default() })?;
+        Ok(r.files)
+    }
+
+    pub fn folder_stamp(&self, root: String) -> crate::Result<String> {
+        let r: FolderTextResult = self.0.run_mobile_plugin("folderStamp", FolderPayload { root, ..Default::default() })?;
+        Ok(r.value)
+    }
+
+    pub fn folder_read_chunk(&self, root: String, path: String, offset: u64, len: u64) -> crate::Result<String> {
+        let r: FolderTextResult = self.0.run_mobile_plugin(
+            "folderReadChunk",
+            FolderPayload { root, path: Some(path), offset: Some(offset), len: Some(len), ..Default::default() },
+        )?;
+        Ok(r.value)
+    }
+
+    pub fn folder_write_chunk(&self, root: String, path: String, data_b64: String, append: bool) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "folderWriteChunk",
+            FolderPayload { root, path: Some(path), data_b64: Some(data_b64), append: Some(append), ..Default::default() },
+        )?;
+        Ok(())
+    }
+
+    pub fn folder_write_done(&self, root: String, path: String) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>("folderWriteDone", FolderPayload { root, path: Some(path), ..Default::default() })?;
+        Ok(())
+    }
+
+    pub fn folder_remove(&self, root: String, path: String) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>("folderRemove", FolderPayload { root, path: Some(path), ..Default::default() })?;
+        Ok(())
+    }
+
+    pub fn folder_free_space(&self, root: String) -> crate::Result<Option<u64>> {
+        let r: FolderSpaceResult = self.0.run_mobile_plugin("folderFreeSpace", FolderPayload { root, ..Default::default() })?;
+        Ok(r.value)
+    }
+}
+
+/// The arguments of every folder call (FolderArgs in Kotlin); unset ones stay out.
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct FolderPayload {
+    root: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    offset: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    len: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data_b64: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    append: Option<bool>,
 }
 
 #[derive(Serialize)]

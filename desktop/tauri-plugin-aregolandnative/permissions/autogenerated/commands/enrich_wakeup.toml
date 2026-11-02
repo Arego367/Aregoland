@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-enrich-wakeup"
+description = "Enables the enrich_wakeup command without any pre-configured scope."
+commands.allow = ["enrich_wakeup"]
+
+[[permission]]
+identifier = "deny-enrich-wakeup"
+description = "Denies the enrich_wakeup command without any pre-configured scope."
+commands.deny = ["enrich_wakeup"]

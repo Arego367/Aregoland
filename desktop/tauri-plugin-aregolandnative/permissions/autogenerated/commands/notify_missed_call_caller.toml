@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-notify-missed-call-caller"
+description = "Enables the notify_missed_call_caller command without any pre-configured scope."
+commands.allow = ["notify_missed_call_caller"]
+
+[[permission]]
+identifier = "deny-notify-missed-call-caller"
+description = "Denies the notify_missed_call_caller command without any pre-configured scope."
+commands.deny = ["notify_missed_call_caller"]

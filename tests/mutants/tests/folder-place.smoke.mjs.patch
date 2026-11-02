@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/folder-place.ts
++++ b/src/app/lib/nest/folder-place.ts
+@@ -31,7 +31,7 @@
+   const ta = treeOf(a), tb = treeOf(b);
+   if (ta || tb) {
+     if (!ta || !tb || ta.store !== tb.store) return false;
+-    const pre = tb.id.endsWith(":") ? tb.id : tb.id + "/";
++    const pre = tb.id;
+     return ta.id !== tb.id && ta.id.startsWith(pre);
+   }
+   const sep = /[\\/]$/.test(b) ? b : b + (b.includes("\\") ? "\\" : "/");

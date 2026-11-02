@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-folder-roots"
+description = "Enables the folder_roots command without any pre-configured scope."
+commands.allow = ["folder_roots"]
+
+[[permission]]
+identifier = "deny-folder-roots"
+description = "Denies the folder_roots command without any pre-configured scope."
+commands.deny = ["folder_roots"]

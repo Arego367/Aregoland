@@ -132,6 +132,11 @@ dependencies {
     // Sichtbarkeit über core-ktx abhängt.
     implementation("androidx.lifecycle:lifecycle-common:2.8.7")
     implementation(project(":tauri-android"))
+    // 4239: the folder picker's answer (`ActivityResult` in Tauri's own
+    // @ActivityCallback). Part of the AndroidX platform; tauri-android brings it
+    // already through appcompat — declared so the compile does not lean on
+    // that transitive visibility. The lowest version, the build picks the tree's.
+    implementation("androidx.activity:activity:1.6.0")
 
     // FCM-Wecksignal (Aufgabe 497p). firebase-messaging = der Google-Plattform-
     // Push — keine Wahl-Abhängigkeit (Plattform-Dienst, ausdrücklich erlaubt,

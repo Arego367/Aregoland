@@ -1,0 +1,1170 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PermissionFile",
+  "description": "Permission file that can define a default permission, a set of permissions or a list of inlined permissions.",
+  "type": "object",
+  "properties": {
+    "default": {
+      "description": "The default permission set for the plugin",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/DefaultPermission"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "set": {
+      "description": "A list of permissions sets defined",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/PermissionSet"
+      }
+    },
+    "permission": {
+      "description": "A list of inlined permissions",
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Permission"
+      }
+    }
+  },
+  "definitions": {
+    "DefaultPermission": {
+      "description": "The default permission set of the plugin.\n\nWorks similarly to a permission with the \"default\" identifier.",
+      "type": "object",
+      "required": [
+        "permissions"
+      ],
+      "properties": {
+        "version": {
+          "description": "The version of the permission.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 1.0
+        },
+        "description": {
+          "description": "Human-readable description of what the permission does. Tauri convention is to use `<h4>` headings in markdown content for Tauri documentation generation purposes.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "permissions": {
+          "description": "All permissions this set contains.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "PermissionSet": {
+      "description": "A set of direct permissions grouped together under a new name.",
+      "type": "object",
+      "required": [
+        "description",
+        "identifier",
+        "permissions"
+      ],
+      "properties": {
+        "identifier": {
+          "description": "A unique identifier for the permission.",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description of what the permission does.",
+          "type": "string"
+        },
+        "permissions": {
+          "description": "All permissions this set contains.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PermissionKind"
+          }
+        }
+      }
+    },
+    "Permission": {
+      "description": "Descriptions of explicit privileges of commands.\n\nIt can enable commands to be accessible in the frontend of the application.\n\nIf the scope is defined it can be used to fine grain control the access of individual or multiple commands.",
+      "type": "object",
+      "required": [
+        "identifier"
+      ],
+      "properties": {
+        "version": {
+          "description": "The version of the permission.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 1.0
+        },
+        "identifier": {
+          "description": "A unique identifier for the permission.",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description of what the permission does. Tauri internal convention is to use `<h4>` headings in markdown content for Tauri documentation generation purposes.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "commands": {
+          "description": "Allowed or denied commands when using this permission.",
+          "default": {
+            "allow": [],
+            "deny": []
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/Commands"
+            }
+          ]
+        },
+        "scope": {
+          "description": "Allowed or denied scoped when using this permission.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Scopes"
+            }
+          ]
+        },
+        "platforms": {
+          "description": "Target platforms this permission applies. By default all platforms are affected by this permission.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/Target"
+          }
+        }
+      }
+    },
+    "Commands": {
+      "description": "Allowed and denied commands inside a permission.\n\nIf two commands clash inside of `allow` and `deny`, it should be denied by default.",
+      "type": "object",
+      "properties": {
+        "allow": {
+          "description": "Allowed command.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "deny": {
+          "description": "Denied command, which takes priority.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Scopes": {
+      "description": "An argument for fine grained behavior control of Tauri commands.\n\nIt can be of any serde serializable type and is used to allow or prevent certain actions inside a Tauri command. The configured scope is passed to the command and will be enforced by the command implementation.\n\n## Example\n\n```json { \"allow\": [{ \"path\": \"$HOME/**\" }], \"deny\": [{ \"path\": \"$HOME/secret.txt\" }] } ```",
+      "type": "object",
+      "properties": {
+        "allow": {
+          "description": "Data that defines what is allowed by the scope.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/Value"
+          }
+        },
+        "deny": {
+          "description": "Data that defines what is denied by the scope. This should be prioritized by validation logic.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/Value"
+          }
+        }
+      }
+    },
+    "Value": {
+      "description": "All supported ACL values.",
+      "anyOf": [
+        {
+          "description": "Represents a null JSON value.",
+          "type": "null"
+        },
+        {
+          "description": "Represents a [`bool`].",
+          "type": "boolean"
+        },
+        {
+          "description": "Represents a valid ACL [`Number`].",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Number"
+            }
+          ]
+        },
+        {
+          "description": "Represents a [`String`].",
+          "type": "string"
+        },
+        {
+          "description": "Represents a list of other [`Value`]s.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Value"
+          }
+        },
+        {
+          "description": "Represents a map of [`String`] keys to [`Value`]s.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/Value"
+          }
+        }
+      ]
+    },
+    "Number": {
+      "description": "A valid ACL number.",
+      "anyOf": [
+        {
+          "description": "Represents an [`i64`].",
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "description": "Represents a [`f64`].",
+          "type": "number",
+          "format": "double"
+        }
+      ]
+    },
+    "Target": {
+      "description": "Platform target.",
+      "oneOf": [
+        {
+          "description": "MacOS.",
+          "type": "string",
+          "enum": [
+            "macOS"
+          ]
+        },
+        {
+          "description": "Windows.",
+          "type": "string",
+          "enum": [
+            "windows"
+          ]
+        },
+        {
+          "description": "Linux.",
+          "type": "string",
+          "enum": [
+            "linux"
+          ]
+        },
+        {
+          "description": "Android.",
+          "type": "string",
+          "enum": [
+            "android"
+          ]
+        },
+        {
+          "description": "iOS.",
+          "type": "string",
+          "enum": [
+            "iOS"
+          ]
+        }
+      ]
+    },
+    "PermissionKind": {
+      "type": "string",
+      "oneOf": [
+        {
+          "description": "Enables the ack_notification_target command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-ack-notification-target",
+          "markdownDescription": "Enables the ack_notification_target command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the ack_notification_target command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-ack-notification-target",
+          "markdownDescription": "Denies the ack_notification_target command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the autofill_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-autofill-status",
+          "markdownDescription": "Enables the autofill_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the autofill_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-autofill-status",
+          "markdownDescription": "Denies the autofill_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the battery_unrestricted command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-battery-unrestricted",
+          "markdownDescription": "Enables the battery_unrestricted command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the battery_unrestricted command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-battery-unrestricted",
+          "markdownDescription": "Denies the battery_unrestricted command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the call_readiness command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-call-readiness",
+          "markdownDescription": "Enables the call_readiness command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the call_readiness command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-call-readiness",
+          "markdownDescription": "Denies the call_readiness command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cancel_incoming_call_notification command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-incoming-call-notification",
+          "markdownDescription": "Enables the cancel_incoming_call_notification command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cancel_incoming_call_notification command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-incoming-call-notification",
+          "markdownDescription": "Denies the cancel_incoming_call_notification command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the clear_read_wakeup command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-clear-read-wakeup",
+          "markdownDescription": "Enables the clear_read_wakeup command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the clear_read_wakeup command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-clear-read-wakeup",
+          "markdownDescription": "Denies the clear_read_wakeup command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the delete_hardware_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-delete-hardware-key",
+          "markdownDescription": "Enables the delete_hardware_key command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the delete_hardware_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-delete-hardware-key",
+          "markdownDescription": "Denies the delete_hardware_key command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the disable_photo_backup command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-disable-photo-backup",
+          "markdownDescription": "Enables the disable_photo_backup command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the disable_photo_backup command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-disable-photo-backup",
+          "markdownDescription": "Denies the disable_photo_backup command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the drain_pending_call_events command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-drain-pending-call-events",
+          "markdownDescription": "Enables the drain_pending_call_events command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the drain_pending_call_events command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-drain-pending-call-events",
+          "markdownDescription": "Denies the drain_pending_call_events command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the enable_photo_backup command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-enable-photo-backup",
+          "markdownDescription": "Enables the enable_photo_backup command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the enable_photo_backup command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-enable-photo-backup",
+          "markdownDescription": "Denies the enable_photo_backup command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the enrich_wakeup command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-enrich-wakeup",
+          "markdownDescription": "Enables the enrich_wakeup command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the enrich_wakeup command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-enrich-wakeup",
+          "markdownDescription": "Denies the enrich_wakeup command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the folder_forget command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-folder-forget",
+          "markdownDescription": "Enables the folder_forget command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the folder_forget command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-folder-forget",
+          "markdownDescription": "Denies the folder_forget command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the folder_free_space command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-folder-free-space",
+          "markdownDescription": "Enables the folder_free_space command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the folder_free_space command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-folder-free-space",
+          "markdownDescription": "Denies the folder_free_space command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the folder_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-folder-list",
+          "markdownDescription": "Enables the folder_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the folder_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-folder-list",
+          "markdownDescription": "Denies the folder_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the folder_pick command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-folder-pick",
+          "markdownDescription": "Enables the folder_pick command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the folder_pick command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-folder-pick",
+          "markdownDescription": "Denies the folder_pick command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the folder_read_chunk command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-folder-read-chunk",
+          "markdownDescription": "Enables the folder_read_chunk command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the folder_read_chunk command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-folder-read-chunk",
+          "markdownDescription": "Denies the folder_read_chunk command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the folder_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-folder-remove",
+          "markdownDescription": "Enables the folder_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the folder_remove command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-folder-remove",
+          "markdownDescription": "Denies the folder_remove command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the folder_roots command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-folder-roots",
+          "markdownDescription": "Enables the folder_roots command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the folder_roots command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-folder-roots",
+          "markdownDescription": "Denies the folder_roots command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the folder_stamp command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-folder-stamp",
+          "markdownDescription": "Enables the folder_stamp command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the folder_stamp command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-folder-stamp",
+          "markdownDescription": "Denies the folder_stamp command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the folder_write_chunk command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-folder-write-chunk",
+          "markdownDescription": "Enables the folder_write_chunk command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the folder_write_chunk command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-folder-write-chunk",
+          "markdownDescription": "Denies the folder_write_chunk command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the folder_write_done command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-folder-write-done",
+          "markdownDescription": "Enables the folder_write_done command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the folder_write_done command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-folder-write-done",
+          "markdownDescription": "Denies the folder_write_done command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the generate_hardware_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-generate-hardware-key",
+          "markdownDescription": "Enables the generate_hardware_key command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the generate_hardware_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-generate-hardware-key",
+          "markdownDescription": "Denies the generate_hardware_key command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_fcm_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-fcm-token",
+          "markdownDescription": "Enables the get_fcm_token command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_fcm_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-fcm-token",
+          "markdownDescription": "Denies the get_fcm_token command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_location command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-location",
+          "markdownDescription": "Enables the get_location command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_location command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-location",
+          "markdownDescription": "Denies the get_location command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_push_wake_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-push-wake-key",
+          "markdownDescription": "Enables the get_push_wake_key command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_push_wake_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-push-wake-key",
+          "markdownDescription": "Denies the get_push_wake_key command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the has_hardware_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-has-hardware-key",
+          "markdownDescription": "Enables the has_hardware_key command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the has_hardware_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-has-hardware-key",
+          "markdownDescription": "Denies the has_hardware_key command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the has_media_permissions command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-has-media-permissions",
+          "markdownDescription": "Enables the has_media_permissions command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the has_media_permissions command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-has-media-permissions",
+          "markdownDescription": "Denies the has_media_permissions command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the is_photo_backup_running command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-is-photo-backup-running",
+          "markdownDescription": "Enables the is_photo_backup_running command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the is_photo_backup_running command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-is-photo-backup-running",
+          "markdownDescription": "Denies the is_photo_backup_running command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the leave_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-leave-app",
+          "markdownDescription": "Enables the leave_app command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the leave_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-leave-app",
+          "markdownDescription": "Denies the leave_app command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the log_line command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-log-line",
+          "markdownDescription": "Enables the log_line command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the log_line command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-log-line",
+          "markdownDescription": "Denies the log_line command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the mirror_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-mirror-open",
+          "markdownDescription": "Enables the mirror_open command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the mirror_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-mirror-open",
+          "markdownDescription": "Denies the mirror_open command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the mirror_seal command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-mirror-seal",
+          "markdownDescription": "Enables the mirror_seal command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the mirror_seal command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-mirror-seal",
+          "markdownDescription": "Denies the mirror_seal command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the notification_permission_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-notification-permission-state",
+          "markdownDescription": "Enables the notification_permission_state command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the notification_permission_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-notification-permission-state",
+          "markdownDescription": "Denies the notification_permission_state command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the notify_call_ended command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-notify-call-ended",
+          "markdownDescription": "Enables the notify_call_ended command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the notify_call_ended command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-notify-call-ended",
+          "markdownDescription": "Denies the notify_call_ended command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the notify_call_screen_visible command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-notify-call-screen-visible",
+          "markdownDescription": "Enables the notify_call_screen_visible command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the notify_call_screen_visible command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-notify-call-screen-visible",
+          "markdownDescription": "Denies the notify_call_screen_visible command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the notify_missed_call_caller command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-notify-missed-call-caller",
+          "markdownDescription": "Enables the notify_missed_call_caller command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the notify_missed_call_caller command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-notify-missed-call-caller",
+          "markdownDescription": "Denies the notify_missed_call_caller command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_autofill_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-autofill-settings",
+          "markdownDescription": "Enables the open_autofill_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_autofill_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-autofill-settings",
+          "markdownDescription": "Denies the open_autofill_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_full_screen_intent_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-full-screen-intent-settings",
+          "markdownDescription": "Enables the open_full_screen_intent_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_full_screen_intent_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-full-screen-intent-settings",
+          "markdownDescription": "Denies the open_full_screen_intent_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_notification_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-notification-settings",
+          "markdownDescription": "Enables the open_notification_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_notification_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-notification-settings",
+          "markdownDescription": "Denies the open_notification_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_passkey_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-passkey-settings",
+          "markdownDescription": "Enables the open_passkey_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_passkey_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-passkey-settings",
+          "markdownDescription": "Denies the open_passkey_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_play_store command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-play-store",
+          "markdownDescription": "Enables the open_play_store command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_play_store command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-play-store",
+          "markdownDescription": "Denies the open_play_store command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the passkey_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-passkey-status",
+          "markdownDescription": "Enables the passkey_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the passkey_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-passkey-status",
+          "markdownDescription": "Denies the passkey_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the read_media_item_bytes command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-read-media-item-bytes",
+          "markdownDescription": "Enables the read_media_item_bytes command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the read_media_item_bytes command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-read-media-item-bytes",
+          "markdownDescription": "Denies the read_media_item_bytes command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the read_media_item_range command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-read-media-item-range",
+          "markdownDescription": "Enables the read_media_item_range command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the read_media_item_range command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-read-media-item-range",
+          "markdownDescription": "Denies the read_media_item_range command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the refresh_day_widget command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-refresh-day-widget",
+          "markdownDescription": "Enables the refresh_day_widget command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the refresh_day_widget command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-refresh-day-widget",
+          "markdownDescription": "Denies the refresh_day_widget command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the refresh_weather_widget command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-refresh-weather-widget",
+          "markdownDescription": "Enables the refresh_weather_widget command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the refresh_weather_widget command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-refresh-weather-widget",
+          "markdownDescription": "Denies the refresh_weather_widget command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the register_listener command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-register-listener",
+          "markdownDescription": "Enables the register_listener command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the register_listener command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-register-listener",
+          "markdownDescription": "Denies the register_listener command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the remove_listener command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-remove-listener",
+          "markdownDescription": "Enables the remove_listener command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the remove_listener command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-remove-listener",
+          "markdownDescription": "Denies the remove_listener command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the request_battery_unrestricted command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-request-battery-unrestricted",
+          "markdownDescription": "Enables the request_battery_unrestricted command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the request_battery_unrestricted command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-request-battery-unrestricted",
+          "markdownDescription": "Denies the request_battery_unrestricted command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the request_media_permissions command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-request-media-permissions",
+          "markdownDescription": "Enables the request_media_permissions command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the request_media_permissions command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-request-media-permissions",
+          "markdownDescription": "Denies the request_media_permissions command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the request_notification_permission command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-request-notification-permission",
+          "markdownDescription": "Enables the request_notification_permission command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the request_notification_permission command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-request-notification-permission",
+          "markdownDescription": "Denies the request_notification_permission command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the restart_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-restart-app",
+          "markdownDescription": "Enables the restart_app command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the restart_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-restart-app",
+          "markdownDescription": "Denies the restart_app command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reverse_geocode command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reverse-geocode",
+          "markdownDescription": "Enables the reverse_geocode command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reverse_geocode command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reverse-geocode",
+          "markdownDescription": "Denies the reverse_geocode command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_autofill_items command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-autofill-items",
+          "markdownDescription": "Enables the set_autofill_items command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_autofill_items command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-autofill-items",
+          "markdownDescription": "Denies the set_autofill_items command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_call_audio_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-call-audio-mode",
+          "markdownDescription": "Enables the set_call_audio_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_call_audio_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-call-audio-mode",
+          "markdownDescription": "Denies the set_call_audio_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_call_contacts command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-call-contacts",
+          "markdownDescription": "Enables the set_call_contacts command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_call_contacts command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-call-contacts",
+          "markdownDescription": "Denies the set_call_contacts command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_day_widget_data command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-day-widget-data",
+          "markdownDescription": "Enables the set_day_widget_data command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_day_widget_data command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-day-widget-data",
+          "markdownDescription": "Denies the set_day_widget_data command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_full_brightness command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-full-brightness",
+          "markdownDescription": "Enables the set_full_brightness command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_full_brightness command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-full-brightness",
+          "markdownDescription": "Denies the set_full_brightness command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_incoming_caller_name command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-incoming-caller-name",
+          "markdownDescription": "Enables the set_incoming_caller_name command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_incoming_caller_name command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-incoming-caller-name",
+          "markdownDescription": "Denies the set_incoming_caller_name command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_muted_chats command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-muted-chats",
+          "markdownDescription": "Enables the set_muted_chats command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_muted_chats command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-muted-chats",
+          "markdownDescription": "Denies the set_muted_chats command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_notif_prefs command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-notif-prefs",
+          "markdownDescription": "Enables the set_notif_prefs command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_notif_prefs command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-notif-prefs",
+          "markdownDescription": "Denies the set_notif_prefs command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_notif_texts command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-notif-texts",
+          "markdownDescription": "Enables the set_notif_texts command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_notif_texts command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-notif-texts",
+          "markdownDescription": "Denies the set_notif_texts command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_passkeys command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-passkeys",
+          "markdownDescription": "Enables the set_passkeys command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_passkeys command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-passkeys",
+          "markdownDescription": "Denies the set_passkeys command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_quiet_hours command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-quiet-hours",
+          "markdownDescription": "Enables the set_quiet_hours command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_quiet_hours command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-quiet-hours",
+          "markdownDescription": "Denies the set_quiet_hours command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_reminders command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-reminders",
+          "markdownDescription": "Enables the set_reminders command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_reminders command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-reminders",
+          "markdownDescription": "Denies the set_reminders command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_weather_widget_location command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-weather-widget-location",
+          "markdownDescription": "Enables the set_weather_widget_location command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_weather_widget_location command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-weather-widget-location",
+          "markdownDescription": "Denies the set_weather_widget_location command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the shell_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-shell-info",
+          "markdownDescription": "Enables the shell_info command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the shell_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-shell-info",
+          "markdownDescription": "Denies the shell_info command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sign_with_hardware_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sign-with-hardware-key",
+          "markdownDescription": "Enables the sign_with_hardware_key command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sign_with_hardware_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sign-with-hardware-key",
+          "markdownDescription": "Denies the sign_with_hardware_key command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the start_ringtone command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-ringtone",
+          "markdownDescription": "Enables the start_ringtone command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the start_ringtone command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-ringtone",
+          "markdownDescription": "Denies the start_ringtone command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the stop_ringtone command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-ringtone",
+          "markdownDescription": "Enables the stop_ringtone command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_ringtone command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-ringtone",
+          "markdownDescription": "Denies the stop_ringtone command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the take_new_passkeys command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-take-new-passkeys",
+          "markdownDescription": "Enables the take_new_passkeys command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the take_new_passkeys command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-take-new-passkeys",
+          "markdownDescription": "Denies the take_new_passkeys command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the withdraw_wakeup command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-withdraw-wakeup",
+          "markdownDescription": "Enables the withdraw_wakeup command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the withdraw_wakeup command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-withdraw-wakeup",
+          "markdownDescription": "Denies the withdraw_wakeup command without any pre-configured scope."
+        },
+        {
+          "description": "Erlaubt der Web-App die nativen Android-Brücken-Befehle: Geräte-Info, Play-Store-Link, FCM-Token, Ruhezeiten, Benachrichtigungs-Schalter, Hardware-Schlüssel, Foto-Sicherung, Wetter-Widget, Standort und Anruf.\n#### This default permission set includes:\n\n- `allow-shell-info`\n- `allow-open-play-store`\n- `allow-get-fcm-token`\n- `allow-get-push-wake-key`\n- `allow-set-quiet-hours`\n- `allow-set-notif-prefs`\n- `allow-set-notif-texts`\n- `allow-set-call-contacts`\n- `allow-set-reminders`\n- `allow-call-readiness`\n- `allow-open-full-screen-intent-settings`\n- `allow-battery-unrestricted`\n- `allow-request-battery-unrestricted`\n- `allow-request-notification-permission`\n- `allow-notification-permission-state`\n- `allow-open-notification-settings`\n- `allow-has-hardware-key`\n- `allow-generate-hardware-key`\n- `allow-sign-with-hardware-key`\n- `allow-delete-hardware-key`\n- `allow-is-photo-backup-running`\n- `allow-has-media-permissions`\n- `allow-request-media-permissions`\n- `allow-get-location`\n- `allow-reverse-geocode`\n- `allow-enable-photo-backup`\n- `allow-disable-photo-backup`\n- `allow-read-media-item-bytes`\n- `allow-read-media-item-range`\n- `allow-set-weather-widget-location`\n- `allow-refresh-weather-widget`\n- `allow-set-day-widget-data`\n- `allow-refresh-day-widget`\n- `allow-start-ringtone`\n- `allow-stop-ringtone`\n- `allow-set-incoming-caller-name`\n- `allow-notify-call-screen-visible`\n- `allow-notify-call-ended`\n- `allow-cancel-incoming-call-notification`\n- `allow-notify-missed-call-caller`\n- `allow-enrich-wakeup`\n- `allow-withdraw-wakeup`\n- `allow-clear-read-wakeup`\n- `allow-set-muted-chats`\n- `allow-log-line`\n- `allow-drain-pending-call-events`\n- `allow-ack-notification-target`\n- `allow-leave-app`\n- `allow-restart-app`\n- `allow-register-listener`\n- `allow-remove-listener`\n- `allow-set-call-audio-mode`\n- `allow-mirror-seal`\n- `allow-mirror-open`\n- `allow-set-autofill-items`\n- `allow-autofill-status`\n- `allow-open-autofill-settings`\n- `allow-set-passkeys`\n- `allow-take-new-passkeys`\n- `allow-passkey-status`\n- `allow-open-passkey-settings`\n- `allow-set-full-brightness`\n- `allow-folder-roots`\n- `allow-folder-pick`\n- `allow-folder-forget`\n- `allow-folder-list`\n- `allow-folder-stamp`\n- `allow-folder-read-chunk`\n- `allow-folder-write-chunk`\n- `allow-folder-write-done`\n- `allow-folder-remove`\n- `allow-folder-free-space`",
+          "type": "string",
+          "const": "default",
+          "markdownDescription": "Erlaubt der Web-App die nativen Android-Brücken-Befehle: Geräte-Info, Play-Store-Link, FCM-Token, Ruhezeiten, Benachrichtigungs-Schalter, Hardware-Schlüssel, Foto-Sicherung, Wetter-Widget, Standort und Anruf.\n#### This default permission set includes:\n\n- `allow-shell-info`\n- `allow-open-play-store`\n- `allow-get-fcm-token`\n- `allow-get-push-wake-key`\n- `allow-set-quiet-hours`\n- `allow-set-notif-prefs`\n- `allow-set-notif-texts`\n- `allow-set-call-contacts`\n- `allow-set-reminders`\n- `allow-call-readiness`\n- `allow-open-full-screen-intent-settings`\n- `allow-battery-unrestricted`\n- `allow-request-battery-unrestricted`\n- `allow-request-notification-permission`\n- `allow-notification-permission-state`\n- `allow-open-notification-settings`\n- `allow-has-hardware-key`\n- `allow-generate-hardware-key`\n- `allow-sign-with-hardware-key`\n- `allow-delete-hardware-key`\n- `allow-is-photo-backup-running`\n- `allow-has-media-permissions`\n- `allow-request-media-permissions`\n- `allow-get-location`\n- `allow-reverse-geocode`\n- `allow-enable-photo-backup`\n- `allow-disable-photo-backup`\n- `allow-read-media-item-bytes`\n- `allow-read-media-item-range`\n- `allow-set-weather-widget-location`\n- `allow-refresh-weather-widget`\n- `allow-set-day-widget-data`\n- `allow-refresh-day-widget`\n- `allow-start-ringtone`\n- `allow-stop-ringtone`\n- `allow-set-incoming-caller-name`\n- `allow-notify-call-screen-visible`\n- `allow-notify-call-ended`\n- `allow-cancel-incoming-call-notification`\n- `allow-notify-missed-call-caller`\n- `allow-enrich-wakeup`\n- `allow-withdraw-wakeup`\n- `allow-clear-read-wakeup`\n- `allow-set-muted-chats`\n- `allow-log-line`\n- `allow-drain-pending-call-events`\n- `allow-ack-notification-target`\n- `allow-leave-app`\n- `allow-restart-app`\n- `allow-register-listener`\n- `allow-remove-listener`\n- `allow-set-call-audio-mode`\n- `allow-mirror-seal`\n- `allow-mirror-open`\n- `allow-set-autofill-items`\n- `allow-autofill-status`\n- `allow-open-autofill-settings`\n- `allow-set-passkeys`\n- `allow-take-new-passkeys`\n- `allow-passkey-status`\n- `allow-open-passkey-settings`\n- `allow-set-full-brightness`\n- `allow-folder-roots`\n- `allow-folder-pick`\n- `allow-folder-forget`\n- `allow-folder-list`\n- `allow-folder-stamp`\n- `allow-folder-read-chunk`\n- `allow-folder-write-chunk`\n- `allow-folder-write-done`\n- `allow-folder-remove`\n- `allow-folder-free-space`"
+        }
+      ]
+    }
+  }
+}

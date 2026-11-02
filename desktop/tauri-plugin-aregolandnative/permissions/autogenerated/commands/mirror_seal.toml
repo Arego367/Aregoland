@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-mirror-seal"
+description = "Enables the mirror_seal command without any pre-configured scope."
+commands.allow = ["mirror_seal"]
+
+[[permission]]
+identifier = "deny-mirror-seal"
+description = "Denies the mirror_seal command without any pre-configured scope."
+commands.deny = ["mirror_seal"]

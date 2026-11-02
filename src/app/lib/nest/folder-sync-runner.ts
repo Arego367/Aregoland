@@ -19,6 +19,8 @@ import {
   type FolderRoundResult, type FolderShell, type FolderSyncMode, type SyncedFolder,
 } from "@/app/lib/nest/folder-sync";
 import { desktopFolderShell, desktopFolderSupported } from "@/app/lib/nest/folder-shell-desktop";
+import { androidFolderShell, androidFolderSupported, isAndroidFolderShell } from "@/app/lib/nest/folder-shell-android";
+import { folderInside } from "@/app/lib/nest/folder-place";
 
 export const FOLDER_SYNC_CHANGED_EVENT = "aregoland:folder-sync-changed";
 
@@ -50,12 +52,13 @@ function announce(): void {
 
 /** Does this device have folder hands at all (the card shows only then)? */
 export function folderSyncAvailable(): Promise<boolean> {
-  supported ??= desktopFolderSupported();
+  // 4239: the Android app answers the same commands as plugin commands.
+  supported ??= isAndroidFolderShell() ? androidFolderSupported() : desktopFolderSupported();
   return supported;
 }
 
 function hands(): FolderShell {
-  shell ??= desktopFolderShell(i18n.t("cloud.nestPage.folderAdd"));
+  shell ??= isAndroidFolderShell() ? androidFolderShell() : desktopFolderShell(i18n.t("cloud.nestPage.folderAdd"));
   return shell;
 }
 
@@ -161,11 +164,6 @@ export type AddFolderResult =
   | { kind: "nested" }
   | { kind: "failed" };
 
-const inside = (a: string, b: string) => {
-  const sep = /[\\/]$/.test(b) ? b : b + (b.includes("\\") ? "\\" : "/");
-  return a.startsWith(sep);
-};
-
 /** „Ordner hinzufügen": the system's picker, then the folder joins as „Behalten", switched on. */
 export async function addFolder(nestUrl: string): Promise<AddFolderResult> {
   if (!(await folderSyncAvailable())) return { kind: "failed" };
@@ -174,7 +172,7 @@ export async function addFolder(nestUrl: string): Promise<AddFolderResult> {
   if (!picked) return { kind: "cancelled" };
   const list = loadFolders();
   if (list.some((f) => f.root === picked.root)) return { kind: "already" };
-  if (list.some((f) => inside(picked.root, f.root) || inside(f.root, picked.root))) return { kind: "nested" };
+  if (list.some((f) => folderInside(picked.root, f.root) || folderInside(f.root, picked.root))) return { kind: "nested" };
   const folder: SyncedFolder = { id: newFolderId(), name: picked.name, root: picked.root, mode: "keep", on: true, nestUrl };
   if (!saveFolders([...list, folder])) return { kind: "failed" };
   rewatch();

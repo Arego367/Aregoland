@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-start-ringtone"
+description = "Enables the start_ringtone command without any pre-configured scope."
+commands.allow = ["start_ringtone"]
+
+[[permission]]
+identifier = "deny-start-ringtone"
+description = "Denies the start_ringtone command without any pre-configured scope."
+commands.deny = ["start_ringtone"]

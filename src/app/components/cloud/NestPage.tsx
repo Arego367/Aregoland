@@ -63,6 +63,7 @@ import { loadFolders, type FolderSyncMode, type SyncedFolder } from "@/app/lib/n
 import {
   FOLDER_SYNC_CHANGED_EVENT, addFolder, folderStatus, folderSyncAvailable, measureFolders, setFolderMode, setFolderOn,
 } from "@/app/lib/nest/folder-sync-runner";
+import { folderPlace } from "@/app/lib/nest/folder-place";
 import { handOverSecretToNest, handoverRefusalKey, type NestHandoverResult } from "@/app/lib/nest/nest-secret-handover";
 
 type HeaderProps = {
@@ -639,7 +640,7 @@ function NestFolderCard({ nestUrl }: { nestUrl: string }) {
                   <Folder size={22} className="text-icon-teal shrink-0" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium text-fg truncate">{f.name}</div>
-                    <div className="text-xs text-fg-muted truncate" dir="auto">{f.root} · {formatStorage(hereOf(f))}</div>
+                    <div className="text-xs text-fg-muted truncate" dir="auto">{folderPlace(f.root)} · {formatStorage(hereOf(f))}</div>
                   </div>
                   <Toggle
                     checked={f.on}

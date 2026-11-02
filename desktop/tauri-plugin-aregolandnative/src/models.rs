@@ -218,3 +218,60 @@ pub struct PlaceName {
     #[serde(default)]
     pub name: Option<String>,
 }
+
+// ── 4239: folder sync (Android, FolderHands.kt) ──────────────────────────────
+//
+// The answers the page reads are the PC shell's (desktop/src-tauri/src/
+// folder_sync.rs); Kotlin wraps them in one object, the commands unwrap it.
+
+/// One file below a picked folder: relative path (`/`), bytes, mtime in ms.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FolderFile {
+    pub path: String,
+    pub size: u64,
+    pub mtime: u64,
+}
+
+/// A folder the picker gave: its root (the tree's URI) and its own name.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FolderPicked {
+    pub root: String,
+    pub name: String,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FolderRootsResult {
+    #[serde(default)]
+    pub roots: Vec<String>,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FolderPickResult {
+    /// Missing = the picker was cancelled.
+    #[serde(default)]
+    pub picked: Option<FolderPicked>,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FolderListResult {
+    #[serde(default)]
+    pub files: Vec<FolderFile>,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FolderTextResult {
+    #[serde(default)]
+    pub value: String,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FolderSpaceResult {
+    /// Missing = not measured.
+    #[serde(default)]
+    pub value: Option<u64>,
+}

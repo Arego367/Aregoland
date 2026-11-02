@@ -35,6 +35,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
+import androidx.activity.result.ActivityResult
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.Permission
@@ -50,6 +52,7 @@ import eu.aregoland.plugin.nativebridge.day.DayWidgetShared
 import eu.aregoland.plugin.nativebridge.autofill.AutofillSettings
 import eu.aregoland.plugin.nativebridge.passkey.PasskeySettings
 import eu.aregoland.plugin.nativebridge.passkey.PasskeyVault
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -150,6 +153,17 @@ class ReadMediaRangeArgs {
     var uri: String? = null
     var offset: Long? = null
     var length: Long? = null
+}
+
+/** 4239: folder sync — a root (the picked tree's URI) and a path below it. */
+@InvokeArg
+class FolderArgs {
+    var root: String? = null
+    var path: String? = null
+    var offset: Long? = null
+    var len: Long? = null
+    var dataB64: String? = null
+    var append: Boolean? = null
 }
 
 @InvokeArg
@@ -482,6 +496,90 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
 
     /** Ungefährer Standort über Androids LocationManager (Deckblatt 1185). */
     private val location by lazy { AregolandLocation(activity) }
+
+    // ── Ordner-Abgleich (4239, Karte 10 10.61) ───────────────────────────────
+    //
+    // The folder hands ([FolderHands]) behind `plugin:aregolandnative|folder_*`,
+    // the same names and answers as the PC shell's host commands. Every call but
+    // the picker runs on ONE worker thread of its own: a listing of a large tree
+    // or a piece of a video must not hold the bridge, and one at a time keeps a
+    // download's pieces in order.
+    private val folders by lazy { FolderHands(activity.applicationContext) }
+    private val folderWorker by lazy { Executors.newSingleThreadExecutor() }
+
+    private fun folderCall(invoke: Invoke, work: (FolderArgs) -> JSObject) {
+        val args = invoke.parseArgs(FolderArgs::class.java)
+        folderWorker.execute {
+            try {
+                invoke.resolve(work(args))
+            } catch (t: Throwable) {
+                Log.w(TAG, "folder call failed: ${t.message}")
+                invoke.reject(t.message ?: t.javaClass.simpleName)
+            }
+        }
+    }
+
+    private fun FolderArgs.rootArg(): String = root ?: throw IllegalStateException("invalid args: root")
+    private fun FolderArgs.pathArg(): String = path ?: throw IllegalStateException("invalid args: path")
+
+    @Command
+    fun folderRoots(invoke: Invoke) = folderCall(invoke) { JSObject().put("roots", JSONArray(folders.roots())) }
+
+    /** The system's folder picker; the pick is kept (persisted tree permission). Cancelled = picked null. */
+    @Command
+    fun folderPick(invoke: Invoke) {
+        try {
+            startActivityForResult(invoke, FolderHands.pickIntent(), "folderPicked")
+        } catch (e: ActivityNotFoundException) {
+            invoke.reject("picker_unavailable")
+        }
+    }
+
+    @ActivityCallback
+    fun folderPicked(invoke: Invoke, result: ActivityResult) {
+        val tree = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || tree == null) {
+            invoke.resolve(JSObject())
+            return
+        }
+        folderWorker.execute {
+            try {
+                invoke.resolve(JSObject().put("picked", JSObject(folders.adopt(tree).toString())))
+            } catch (t: Throwable) {
+                Log.w(TAG, "folder pick failed: ${t.message}")
+                invoke.reject(t.message ?: t.javaClass.simpleName)
+            }
+        }
+    }
+
+    @Command
+    fun folderForget(invoke: Invoke) = folderCall(invoke) { folders.forget(it.rootArg()); JSObject() }
+
+    @Command
+    fun folderList(invoke: Invoke) = folderCall(invoke) { JSObject().put("files", folders.list(it.rootArg())) }
+
+    @Command
+    fun folderStamp(invoke: Invoke) = folderCall(invoke) { JSObject().put("value", folders.stamp(it.rootArg())) }
+
+    @Command
+    fun folderReadChunk(invoke: Invoke) = folderCall(invoke) {
+        JSObject().put("value", folders.readChunk(it.rootArg(), it.pathArg(), it.offset ?: 0L, it.len ?: 0L))
+    }
+
+    @Command
+    fun folderWriteChunk(invoke: Invoke) = folderCall(invoke) {
+        folders.writeChunk(it.rootArg(), it.pathArg(), it.dataB64 ?: throw IllegalStateException("invalid args: dataB64"), it.append ?: false)
+        JSObject()
+    }
+
+    @Command
+    fun folderWriteDone(invoke: Invoke) = folderCall(invoke) { folders.writeDone(it.rootArg(), it.pathArg()); JSObject() }
+
+    @Command
+    fun folderRemove(invoke: Invoke) = folderCall(invoke) { folders.remove(it.rootArg(), it.pathArg()); JSObject() }
+
+    @Command
+    fun folderFreeSpace(invoke: Invoke) = folderCall(invoke) { JSObject().put("value", folders.freeSpace(it.rootArg())) }
 
     /**
      * Plugin-Lifecycle: sobald die WebView lädt, zuerst die Root-Detection

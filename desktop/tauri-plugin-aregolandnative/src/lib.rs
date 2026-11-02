@@ -139,6 +139,16 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::passkey_status,
             commands::open_passkey_settings,
             commands::set_full_brightness,
+            commands::folder_roots,
+            commands::folder_pick,
+            commands::folder_forget,
+            commands::folder_list,
+            commands::folder_stamp,
+            commands::folder_read_chunk,
+            commands::folder_write_chunk,
+            commands::folder_write_done,
+            commands::folder_remove,
+            commands::folder_free_space,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

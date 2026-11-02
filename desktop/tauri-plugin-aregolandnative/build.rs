@@ -78,6 +78,18 @@ const COMMANDS: &[&str] = &[
     "open_passkey_settings",
     // 597ay: the vault's show view lights the screen fully while a code is held up.
     "set_full_brightness",
+    // 4239: folder sync — the folder hands of the Android app (FolderHands.kt),
+    // the same names and answers as the PC shell's host commands (folder_sync.rs).
+    "folder_roots",
+    "folder_pick",
+    "folder_forget",
+    "folder_list",
+    "folder_stamp",
+    "folder_read_chunk",
+    "folder_write_chunk",
+    "folder_write_done",
+    "folder_remove",
+    "folder_free_space",
 ];
 
 fn main() {

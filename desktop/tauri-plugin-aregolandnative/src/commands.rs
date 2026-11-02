@@ -7,6 +7,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime};
 
 use crate::models::{
+    FolderFile, FolderPicked,
     AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, CallReadiness, NotifPermissionState, HardwareKeyResult, LocationFix, MediaBytesResult, PlaceName,
     MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
@@ -590,4 +591,86 @@ pub(crate) fn remove_listener<R: Runtime>(
     channel_id: u32,
 ) -> Result<()> {
     app.aregolandnative().remove_listener(event, channel_id)
+}
+
+// ── Ordner-Abgleich (4239, Karte 10 10.61) ───────────────────────────────────
+//
+// The folder hands of the Android app (android/.../FolderHands.kt) under the
+// names and answers of the PC shell's host commands (desktop/src-tauri/src/
+// folder_sync.rs), so the page's shell (src/app/lib/nest/folder-shell-desktop.ts)
+// differs only in the prefix. A root is the URI of a tree the person picked in
+// the system's folder picker; Android keeps it as a persisted permission and
+// refuses every other place. Desktop: the PC shell has its own host commands —
+// these answer "android_only".
+
+/// The picked folders (also: does this app know folder sync at all).
+#[tauri::command]
+pub(crate) fn folder_roots<R: Runtime>(app: AppHandle<R>) -> Result<Vec<String>> {
+    app.aregolandnative().folder_roots()
+}
+
+/// The system's folder picker (ACTION_OPEN_DOCUMENT_TREE); None = cancelled.
+#[tauri::command]
+pub(crate) fn folder_pick<R: Runtime>(app: AppHandle<R>) -> Result<Option<FolderPicked>> {
+    app.aregolandnative().folder_pick()
+}
+
+/// The folder no longer synced: the app lets go of its permission (nothing in it changes).
+#[tauri::command]
+pub(crate) fn folder_forget<R: Runtime>(app: AppHandle<R>, root: String) -> Result<()> {
+    app.aregolandnative().folder_forget(root)
+}
+
+/// Every file below the root, recursively.
+#[tauri::command]
+pub(crate) fn folder_list<R: Runtime>(app: AppHandle<R>, root: String) -> Result<Vec<FolderFile>> {
+    app.aregolandnative().folder_list(root)
+}
+
+/// One short stamp of the listing — the watch's re-scan (SAF has no file events).
+#[tauri::command]
+pub(crate) fn folder_stamp<R: Runtime>(app: AppHandle<R>, root: String) -> Result<String> {
+    app.aregolandnative().folder_stamp(root)
+}
+
+/// A piece of a file as base64.
+#[tauri::command]
+pub(crate) fn folder_read_chunk<R: Runtime>(
+    app: AppHandle<R>,
+    root: String,
+    path: String,
+    offset: u64,
+    len: u64,
+) -> Result<String> {
+    app.aregolandnative().folder_read_chunk(root, path, offset, len)
+}
+
+/// A piece into `<file>.aregoland-teil` (the first piece starts it anew).
+#[tauri::command]
+pub(crate) fn folder_write_chunk<R: Runtime>(
+    app: AppHandle<R>,
+    root: String,
+    path: String,
+    data_b64: String,
+    append: bool,
+) -> Result<()> {
+    app.aregolandnative().folder_write_chunk(root, path, data_b64, append)
+}
+
+/// The whole part file takes the file's place.
+#[tauri::command]
+pub(crate) fn folder_write_done<R: Runtime>(app: AppHandle<R>, root: String, path: String) -> Result<()> {
+    app.aregolandnative().folder_write_done(root, path)
+}
+
+/// A file goes (gone already = fine); folders left empty above it go too.
+#[tauri::command]
+pub(crate) fn folder_remove<R: Runtime>(app: AppHandle<R>, root: String, path: String) -> Result<()> {
+    app.aregolandnative().folder_remove(root, path)
+}
+
+/// Free bytes of the root's volume (StorageStatsManager); None = not measured.
+#[tauri::command]
+pub(crate) fn folder_free_space<R: Runtime>(app: AppHandle<R>, root: String) -> Result<Option<u64>> {
+    app.aregolandnative().folder_free_space(root)
 }

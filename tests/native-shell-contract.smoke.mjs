@@ -232,7 +232,9 @@ const missingPlugin = pluginNames.filter((n) => !pluginKotlin.includes(n));
 // Blocks, not warns (audit P2-2): a missing plugin command is refused in
 // silence — bridge.ts swallows it — so the shell just lacks the behaviour.
 ok(missingPlugin.length === 0, `stage 2: the Android shell answers all ${pluginNames.length} plugin commands (missing: ${missingPlugin.join(', ') || 'none'})`);
-const phoneHost = hostCommands.filter((c) => !c.startsWith('desktop_'));
+// 4239: the PC's folder_* host commands reach a phone as plugin commands of the
+// same names (plugin:aregolandnative|folder_*, checked in stage 2 above).
+const phoneHost = hostCommands.filter((c) => !c.startsWith('desktop_') && !(c.startsWith('folder_') && pluginNames.includes(c)));
 const missingHost = phoneHost.filter((c) => !hostKotlin.includes(c));
 warnPoint(missingHost.length === 0, `the Android shell answers every host command a phone uses (missing: ${missingHost.join(', ') || 'none'})`);
 warnPoint(/else -> if \(!AppVariant\.hostCommand\(cmd, call\)\) throw CommandError\("command \$cmd not found"\)/.test(commandsKt)
