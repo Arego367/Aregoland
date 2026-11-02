@@ -9,6 +9,7 @@ import { createFsStorage } from '../daemon/nest/fs-storage.js';
 import { openNestStore } from '../daemon/nest/account-store.js';
 import { createNestStorage } from '../daemon/nest/nest-storage.js';
 import { startByteServer, readNestVersion } from '../daemon/nest/byte-server.js';
+import { createFolderStore } from '../daemon/nest/folder-store.js';
 import { writeStatusFile } from '../daemon/nest/nest-update.js';
 import { smokePort } from '../signaling-server/test-port.mjs';
 
@@ -25,7 +26,9 @@ import { smokePort } from '../signaling-server/test-port.mjs';
  *   4. „Was im Nest liegt" lists what lies there.
  *   5. „Entfernen" takes the address off this device.
  *   6. (4225x) The root rows Fotos / Videos / Dokumente with count and size;
- *      the Dokumente page lists the file and a tap brings it from the Nest
+ *      the Dokumente page lists the file and a tap brings it from the Nest;
+ *      (4237g) a synced folder stands above it, opens into its subfolders
+ *      and files, a file comes from the Nest, back goes one level up
  *      (a download with its name); the Fotos page is the gallery.
  *
  * Runs as:  npx playwright test tests/nest-page.spec.ts
@@ -51,6 +54,15 @@ test.beforeAll(async () => {
   // 4225x: a document whose fingerprint is real — the transport checks it on the way.
   const doc = Buffer.from('%PDF-1.4 Brief an die Bank');
   await nest.accept(createHash('sha256').update(doc).digest('hex'), 'documents', doc, { name: 'brief.pdf', mime: 'application/pdf' });
+  // 4237g: a folder a PC syncs — „Schule" with a file and a subfolder „2026".
+  const folderFile = async (path: string, text: string) => {
+    const b = Buffer.from(text);
+    const hash = createHash('sha256').update(b).digest('hex');
+    await nest.accept(hash, 'folders', b, { name: path.split('/').pop()!, mime: 'application/pdf' });
+    return { path, hash, size: b.length, mtime: Date.UTC(2026, 6, 18) };
+  };
+  const put = [await folderFile('Zeugnis.pdf', '%PDF Zeugnis'), await folderFile('2026/Elternbrief.pdf', '%PDF Elternbrief')];
+  createFolderStore(store.db).change('ordner-4237g', { name: 'Schule', device: 'Laptop', put }, () => true);
   writeStatusFile(statusDir, { state: 'idle', available: '9.9', installedVersion: readNestVersion() });
   const port = await smokePort();
   handle = startByteServer({
@@ -145,12 +157,27 @@ test('Fotos / Videos / Dokumente: the root rows and their pages (4225x)', async 
   await expect.poll(() => page.evaluate(() => (window as unknown as { __area?: string }).__area)).toBe('documents');
 
   await call(page, 'mountArea', url, SECRET, 'documents');
-  await expect(host.getByText('Liegt im Nest zu Hause. Tippe eine Datei an, dann kommt sie vom Nest.')).toBeVisible();
+  await expect(host.getByText('Liegt im Nest zu Hause. Die Ordner kommen so vom PC, wie sie dort heißen.')).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     host.getByRole('button', { name: /brief\.pdf/ }).click(),
   ]);
   expect(download.suggestedFilename()).toBe('brief.pdf');
+
+  // 4237g: the synced folder above the loose documents; inside, subfolders and files by their PC names.
+  await host.getByRole('button', { name: /Schule.*2 Dateien/ }).click();
+  await expect(host.getByRole('button', { name: /2026.*1 Datei/ })).toBeVisible();
+  await host.getByRole('button', { name: /2026/ }).click();
+  const [fromFolder] = await Promise.all([
+    page.waitForEvent('download'),
+    host.getByRole('button', { name: /Elternbrief\.pdf/ }).click(),
+  ]);
+  expect(fromFolder.suggestedFilename()).toBe('Elternbrief.pdf');
+  expect(readFileSync(await fromFolder.path()).toString()).toBe('%PDF Elternbrief');
+  await host.getByRole('button', { name: 'Zurück' }).first().click();
+  await expect(host.getByRole('button', { name: /Zeugnis\.pdf/ })).toBeVisible();
+  await host.getByRole('button', { name: 'Zurück' }).first().click();
+  await expect(host.getByRole('button', { name: /brief\.pdf/ })).toBeVisible();
 
   await call(page, 'mountArea', url, SECRET, 'photos');
   await expect(host.getByText('Liegt im Nest zu Hause. Hier siehst du kleine Vorschauen, das Original kommt beim Öffnen.')).toBeVisible();

@@ -26187,6 +26187,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-folders",
+            "st": "reihe"
+          },
+          {
             "id": "connection.native-handover",
             "st": "reihe"
           },
@@ -26701,6 +26705,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-folders",
+            "st": "reihe"
+          },
+          {
             "id": "connection.native-handover",
             "st": "reihe"
           },
@@ -27240,6 +27248,10 @@
           },
           {
             "id": "connection.folder-hands",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-folders",
             "st": "reihe"
           },
           {
@@ -27754,6 +27766,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-folders",
+            "st": "reihe"
+          },
+          {
             "id": "connection.native-handover",
             "st": "reihe"
           },
@@ -28254,6 +28270,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-folders",
+            "st": "reihe"
+          },
+          {
             "id": "connection.native-handover",
             "st": "reihe"
           },
@@ -28501,6 +28521,7 @@
           "connection.device-back",
           "connection.native-store",
           "connection.folder-hands",
+          "connection.nest-folders",
           "connection.native-handover",
           "connection.hardware-key",
           "connection.silent-keystore",
@@ -28598,6 +28619,7 @@
           "connection.device-back",
           "connection.native-store",
           "connection.folder-hands",
+          "connection.nest-folders",
           "connection.native-handover",
           "connection.hardware-key",
           "connection.silent-keystore",
@@ -28695,6 +28717,7 @@
           "connection.device-back",
           "connection.native-store",
           "connection.folder-hands",
+          "connection.nest-folders",
           "connection.native-handover",
           "connection.hardware-key",
           "connection.silent-keystore",
@@ -28803,6 +28826,7 @@
           "connection.device-back",
           "connection.native-store",
           "connection.folder-hands",
+          "connection.nest-folders",
           "connection.native-handover",
           "connection.hardware-key",
           "connection.silent-keystore",
@@ -28922,6 +28946,7 @@
           "connection.device-back",
           "connection.native-store",
           "connection.folder-hands",
+          "connection.nest-folders",
           "connection.native-handover",
           "connection.hardware-key",
           "connection.silent-keystore",
@@ -30998,6 +31023,19 @@
         "known",
         "guard",
         "picked"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.nest-folders",
+      "needs": [],
+      "sections": [
+        "10.14",
+        "10.61"
+      ],
+      "steps": [
+        "level",
+        "nest"
       ]
     },
     {

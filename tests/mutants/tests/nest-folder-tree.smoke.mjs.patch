@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/folder-tree.ts
++++ b/src/app/lib/nest/folder-tree.ts
+@@ -7,7 +7,7 @@
+ 
+ /** What lies directly in `sub` of a folder: its subfolders (with their file count) and its files. */
+ export function folderLevel(entries: NestFolderEntry[], sub: string[], lang = "de"): { dirs: { name: string; count: number }[]; files: NestFolderEntry[] } {
+-  const prefix = sub.length ? sub.join("/") + "/" : "";
++  const prefix = sub.join("/");
+   const dirs = new Map<string, number>();
+   const files: NestFolderEntry[] = [];
+   for (const e of entries) {

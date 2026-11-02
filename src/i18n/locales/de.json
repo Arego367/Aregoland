@@ -5590,14 +5590,16 @@
       "folderNestOnlyHint": "Du siehst alle Dateien, sie brauchen hier aber keinen Platz. Erst wenn du eine öffnest, wird sie vom Nest geladen.",
       "folderAdd": "Ordner hinzufügen",
       "folderAlready": "Diesen Ordner gleichst du schon ab.",
-      "folderNested": "Dieser Ordner liegt in einem Ordner, den du schon abgleichst, oder enthält einen. Wähle einen anderen.",
+      "folderNested": "Dieser Ordner wird ganz oder zum Teil schon abgeglichen. Wähle einen anderen.",
       "folderAddFailed": "Der Ordner ließ sich nicht hinzufügen. Versuch es noch einmal.",
       "folderSpace": "Platz auf diesem Gerät",
       "folderSpaceLine": "{{here}} hier · {{free}} frei"
     },
     "nestArea": {
       "hintMedia": "Liegt im {{name}}. Hier siehst du kleine Vorschauen, das Original kommt beim Öffnen.",
-      "hintDocuments": "Liegt im {{name}}. Tippe eine Datei an, dann kommt sie vom Nest.",
+      "hintDocuments": "Liegt im {{name}}. Die Ordner kommen so vom PC, wie sie dort heißen.",
+      "folderFiles_one": "{{count}} Datei",
+      "folderFiles_other": "{{count}} Dateien",
       "empty": "Hier liegt noch nichts.",
       "openFailed": "Die Datei kam nicht vom Nest. Ist es erreichbar? Versuch es gleich noch einmal."
     }

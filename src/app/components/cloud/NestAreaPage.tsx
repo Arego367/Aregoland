@@ -12,21 +12,28 @@
  * only when opened (`loadNestObjectBlob`); a preview this device made when it
  * moved the original away (nest-preview-store) is shown first.
  *
- * Folders: the Nest keeps no folder for a file today — Dokumente is one list
- * until „Ordner auf diesem Gerät" (4225z) brings folders along.
+ * Dokumente as folders and files (4237g, CEO on 4237e; card 10 10.61): on top
+ * every folder a device syncs into a Nest („Ordner auf diesem Gerät", GET
+ * /nest/folders of each entered Nest), then the loose documents as before. A
+ * folder opens its subfolders and files (GET /nest/folder/<id>), the paths as
+ * they are on the PC; back goes one level up. Opening a file loads it from the
+ * Nest (`folderDownload`, checked against its fingerprint) — so a file that is
+ * „Nur im Nest" opens from any device the same way. Platform-independent: it
+ * only reads the Nest.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { ChevronRight, FileText, Image as ImageIcon, Loader2, Video, Download } from "lucide-react";
+import { ChevronRight, FileText, Folder, Image as ImageIcon, Loader2, Video, Download } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import LiveRegion from "../LiveRegion";
 import InlineError from "../InlineError";
 import { CloudFolderGalleryView, type GalleryFileItem } from "../CloudFolderGalleryView";
 import i18n from "@/i18n/i18n";
 import {
-  getNestByteTransport, type NestDeviceEndpoint, type NestRemoteObject,
+  getNestByteTransport, type NestDeviceEndpoint, type NestFolderEntry, type NestFolderInfo, type NestRemoteObject,
 } from "@/app/lib/nest/nest-byte-transport";
 import { getNestPreview } from "@/app/lib/nest/nest-preview-store";
+import { folderLevel } from "@/app/lib/nest/folder-tree";
 import { loadIdentity } from "@/app/auth/identity";
 import { NestCaptureControls } from "./NestCapture";
 
@@ -124,6 +131,9 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
   const [opening, setOpening] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
   const [askedName, setAskedName] = useState<string | null>(null);
+  // 4237g: the synced folders (documents only) and where the reader stands in one.
+  const [folders, setFolders] = useState<{ url: string; info: NestFolderInfo }[]>([]);
+  const [inFolder, setInFolder] = useState<{ url: string; info: NestFolderInfo; entries: NestFolderEntry[] | null; sub: string[] } | null>(null);
   useEffect(() => {
     if (nestName) return;
     const first = transport.getEndpoints()[0];
@@ -142,8 +152,42 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
     setFailed(false);
     transport.listNestObjects(area).then((l) => { if (alive) setList(l); })
       .catch(() => { if (alive) { setFailed(true); setList([]); } });
+    if (area === "documents") {
+      void Promise.all(transport.getEndpoints().map(async (ep) => {
+        const l = await transport.folderList(ep.url).catch(() => null);
+        return (l ?? []).map((info) => ({ url: ep.url, info }));
+      })).then((all) => {
+        if (!alive) return;
+        const flat = all.flat().filter((f) => f.info.count > 0);
+        flat.sort((a, b) => folderName(a.info).localeCompare(folderName(b.info), i18n.language || "de"));
+        setFolders(flat);
+      });
+    }
     return () => { alive = false; };
   }, [transport, area]);
+
+  const openFolder = async (f: { url: string; info: NestFolderInfo }) => {
+    setOpenError(null);
+    setInFolder({ ...f, entries: null, sub: [] });
+    const entries = await transport.folderEntries(f.url, f.info.id).catch(() => null);
+    setInFolder((cur) => (cur && cur.info.id === f.info.id ? { ...cur, entries: entries ?? [] } : cur));
+    if (!entries) setOpenError(t("settings.nestRetrieveError"));
+  };
+  const back = () => {
+    setOpenError(null);
+    if (!inFolder) { onBack(); return; }
+    if (inFolder.sub.length) setInFolder({ ...inFolder, sub: inFolder.sub.slice(0, -1) });
+    else setInFolder(null);
+  };
+  /** A folder file: from the Nest, checked, handed to the system with its own name. */
+  const openFolderFile = async (url: string, e: NestFolderEntry) => {
+    setOpening(e.path);
+    setOpenError(null);
+    const blob = await transport.folderDownload(url, e.hash).catch(() => null);
+    setOpening(null);
+    if (!blob) { setOpenError(t("cloud.nestArea.openFailed")); return; }
+    saveBlob(blob, e.path.split("/").pop() || e.path);
+  };
 
   const loadBlob = useCallback(async (item: GalleryFileItem) => {
     const blob = await transport.loadNestObjectBlob(item.id, item.mime);
@@ -159,14 +203,7 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
     const blob = await transport.loadNestObjectBlob(o.hash, o.mime).catch(() => null);
     setOpening(null);
     if (!blob) { setOpenError(t("cloud.nestArea.openFailed")); return; }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = o.name || o.hash.slice(0, 12);
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    saveBlob(blob, o.name || o.hash.slice(0, 12));
   };
 
   const m = AREA[area];
@@ -180,12 +217,17 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
     return Number.isFinite(d) ? new Intl.DateTimeFormat(i18n.language || "de", { dateStyle: "medium" }).format(d) : "";
   };
 
+  const level = inFolder ? folderLevel(inFolder.entries ?? [], inFolder.sub, i18n.language || "de") : null;
+  const headerTitle = inFolder ? (inFolder.sub[inFolder.sub.length - 1] ?? folderName(inFolder.info)) : t(m.title);
+
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
-        title={t(m.title)}
-        titleIcon={<Icon size={20} className={m.tone} aria-hidden="true" />}
-        onBack={onBack}
+        title={headerTitle}
+        titleIcon={inFolder
+          ? <Folder size={20} className="text-icon-teal" aria-hidden="true" />
+          : <Icon size={20} className={m.tone} aria-hidden="true" />}
+        onBack={back}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
@@ -193,6 +235,55 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-lg mx-auto space-y-3">
+          {inFolder ? (
+            <>
+              <LiveRegion tone="polite">
+                {inFolder.entries === null ? (
+                  <div className="flex items-center gap-2 text-sm text-fg-muted py-2">
+                    <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                    {t("settings.nestRetrieveChecking")}
+                  </div>
+                ) : level && !level.dirs.length && !level.files.length ? (
+                  <p className="text-sm text-fg-muted py-2">{t("cloud.nestArea.empty")}</p>
+                ) : null}
+              </LiveRegion>
+              {level && (level.dirs.length > 0 || level.files.length > 0) && (
+                <ul className="space-y-1" aria-label={headerTitle}>
+                  {level.dirs.map((d) => (
+                    <FolderRow
+                      key={d.name}
+                      name={d.name}
+                      line={t("cloud.nestArea.folderFiles", { count: d.count })}
+                      onOpen={() => setInFolder({ ...inFolder, sub: [...inFolder.sub, d.name] })}
+                    />
+                  ))}
+                  {level.files.map((e) => {
+                    const name = e.path.split("/").pop() || e.path;
+                    return (
+                      <li key={e.path} className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
+                        <button
+                          type="button"
+                          onClick={() => openFolderFile(inFolder.url, e)}
+                          disabled={opening === e.path}
+                          aria-label={t("cloud.downloadFile", { name })}
+                          className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
+                        >
+                          <FileText size={22} className="text-fg-muted shrink-0" aria-hidden="true" />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-fg">{name}</div>
+                            <div className="truncate text-xs text-fg-muted">{[formatSize(e.size), e.mtime > 0 ? dateText(new Date(e.mtime).toISOString()) : ""].filter(Boolean).join(" · ")}</div>
+                          </div>
+                          {opening === e.path
+                            ? <Loader2 size={18} className="animate-spin text-fg-muted shrink-0" aria-hidden="true" />
+                            : <Download size={18} className="text-fg-muted shrink-0" aria-hidden="true" />}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
+          ) : (<>
           {/* 4225y (designer 4225ae): „In mein Nest legen" — one add button on top, the page stays a gallery. */}
           <NestCaptureControls t={t} area={area} areaName={t(m.title)} ownDeviceId={loadIdentity()?.deviceId ?? null} part="add" />
           <p className="text-xs text-fg-muted px-1">
@@ -206,10 +297,22 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
               </div>
             ) : failed ? (
               <p className="text-sm text-warning py-2">{t("settings.nestRetrieveError")}</p>
-            ) : list.length === 0 ? (
+            ) : list.length === 0 && folders.length === 0 ? (
               <p className="text-sm text-fg-muted py-2">{t("cloud.nestArea.empty")}</p>
             ) : null}
           </LiveRegion>
+          {area === "documents" && folders.length > 0 && (
+            <ul className="space-y-1" aria-label={t("cloud.nestPage.foldersTitle")}>
+              {folders.map((f) => (
+                <FolderRow
+                  key={`${f.url}|${f.info.id}`}
+                  name={folderName(f.info)}
+                  line={t("cloud.nestArea.folderFiles", { count: f.info.count })}
+                  onOpen={() => { void openFolder(f); }}
+                />
+              ))}
+            </ul>
+          )}
           {list && list.length > 0 && area !== "documents" && (
             <CloudFolderGalleryView
               mode={area === "videos" ? "video-gallery" : "gallery"}
@@ -242,9 +345,46 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
               ))}
             </ul>
           )}
+          </>)}
           <InlineError>{openError}</InlineError>
         </div>
       </div>
     </div>
+  );
+}
+
+/** A folder's name as the device gave it; a folder without one by its id. */
+function folderName(f: NestFolderInfo): string {
+  return f.name?.trim() || f.id.slice(0, 8);
+}
+
+/** Hands a blob to the system under its name (the Wolke list does the same). */
+function saveBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+function FolderRow({ name, line, onOpen }: { name: string; line: string; onOpen: () => void }) {
+  return (
+    <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
+      >
+        <Folder size={22} className="text-icon-teal shrink-0" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-fg">{name}</div>
+          <div className="truncate text-xs text-fg-muted">{line}</div>
+        </div>
+        <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
+      </button>
+    </li>
   );
 }
