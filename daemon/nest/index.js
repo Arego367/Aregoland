@@ -40,6 +40,7 @@ import { startByteServer } from './byte-server.js';
 import { openSyncStore } from './sync-store.js';
 import { formatBytes, parseStorageLimit } from './storage-quota.js';
 import { deriveDeviceIdFromJwk, buildDeviceAddCode } from './account-crypto.js';
+import { startNestLine } from './nest-line.js';
 
 const log = (...args) => console.log(...args);
 
@@ -228,12 +229,19 @@ async function main() {
   // keinen offenen Endpunkt (Port 0 / Speicher nicht bereit), hält dieser
   // Heartbeat den Prozess am Leben (sonst beendete sich der Daemon nach dem
   // Koppeln, und systemd würde im Restart-Takt neu starten).
+  // 4220 Stage 1: the Nest's own outward line — online as a device of the
+  // account, no port at the router needed (`nest-line.js`).
+  const line = cfg.wsUrl
+    ? startNestLine({ wsUrl: cfg.wsUrl, deviceId: account.deviceId, identity, store, log })
+    : null;
+
   const keepAlive = setInterval(() => {}, 60 * 1000);
 
   const shutdown = (signal) => {
     log(`[nest] ${signal} — Shutdown`);
     if (quotaTimer) clearInterval(quotaTimer);
     clearInterval(keepAlive);
+    line?.close();
     byteServer.close();
     store.close();
     setTimeout(() => process.exit(0), 150);

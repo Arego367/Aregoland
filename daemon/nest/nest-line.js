@@ -1,0 +1,205 @@
+// The Nest's own line to the signaling server (cover 4220, Stage 1 part 1,
+// `Doku/Nest Entwurf 4220.md`).
+//
+// Until now the Nest spoke to the server only while it was being paired (its
+// inbox, `account-pairing.js`) and otherwise only took bytes on its own HTTP
+// address. Stage 1 makes it a device of the account that is ONLINE like a
+// phone: it opens the line OUTWARD (no port at the router), logs in with the
+// same line-bound proof the app uses (`auth`, `auth_v: 3`, 2955 — the identity
+// key names a fresh session key, the session key signs this line's nonce), and
+// keeps the line: an app-level ping every HEARTBEAT_MS, a new line on silence,
+// exponential backoff after a drop, a long pause after a refused proof.
+//
+// No seal certificate: the Nest's identity key is a software key, and a
+// software account needs none — senders seal to the identity key itself
+// (`device-seal-key.ts`, 2952: „Ein Software-Konto braucht keine").
+//
+// What the line carries beyond presence (deliveries, the P2P setup for the
+// werift line) comes with the next parts; `onMessage` hands every frame on.
+// `lastOkAt()` is the source of „zuletzt gesehen" on the Nest side; it is kept
+// in the account store (`line_last_ok`) so a restart does not forget it.
+
+import { WebSocket } from '../websocket-client.js';
+import { importPrivateKey, signWithKey } from '../identity.js';
+import { askLineNonce } from './account-pairing.js';
+
+export const HEARTBEAT_MS = 30_000;
+export const PONG_TIMEOUT_MS = 15_000;
+export const RECONNECT_BASE_MS = 5_000;
+export const RECONNECT_MAX_MS = 5 * 60_000;
+/** After a refused proof (revoked, clock wrong) the Nest does not hammer the server. */
+export const AUTH_ERROR_DELAY_MS = 15 * 60_000;
+
+/**
+ * The `auth` frame for THIS line: the same two signatures as the app's
+ * `getLineProof` / the test mode's `goOnline` — identity → session key, session
+ * key → `aregoland/ws-bind/v1|<id>|<nonce>|auth|`. A captured frame proves
+ * nothing on another line. `hideOnlineStatus`: nobody sees the Nest as a person
+ * online; its presence is for the account's own devices and the delivery.
+ */
+export async function buildNestAuthFrame({ deviceId, publicKeyJwk, privateKeyJwk, nonce, now = Date.now() }) {
+  if (typeof nonce !== 'string' || !nonce) throw new Error('no line nonce');
+  if (!deviceId || !publicKeyJwk || !privateKeyJwk) throw new Error('no identity');
+  const timestamp = String(now);
+  const { subtle } = globalThis.crypto;
+  const identityKey = await importPrivateKey(privateKeyJwk);
+  const pair = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const full = await subtle.exportKey('jwk', pair.publicKey);
+  const sessionJwk = { kty: full.kty, crv: full.crv, x: full.x, y: full.y };
+  const signature = await signWithKey(identityKey,
+    `aregoland/ws-session/v1|${deviceId}|${sessionJwk.x}|${sessionJwk.y}|${timestamp}`);
+  const bindingRaw = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey,
+    new TextEncoder().encode(`aregoland/ws-bind/v1|${deviceId}|${nonce}|auth|`));
+  return {
+    type: 'auth', deviceId, publicKeyJwk, signature, timestamp,
+    auth_v: 3, session_jwk: sessionJwk, binding: Buffer.from(bindingRaw).toString('base64'),
+    hideOnlineStatus: true, watchIds: [],
+  };
+}
+
+/** The next wait after `failures` drops in a row: doubled from the base, capped. */
+export function nextReconnectDelay(failures, base = RECONNECT_BASE_MS, max = RECONNECT_MAX_MS) {
+  const n = Math.max(0, Math.min(30, failures | 0));
+  return Math.min(max, base * 2 ** n);
+}
+
+/**
+ * Opens and keeps the Nest's line. Returns `{ close, isOnline, lastOkAt, send }`.
+ * `store` (account store) keeps `line_last_ok`; `onMessage(msg)` gets every
+ * parsed frame after the login; `WebSocketImpl` only for the test.
+ */
+export function startNestLine({
+  wsUrl, deviceId, identity, store = null, log = () => {}, onMessage = null, onOnline = null,
+  WebSocketImpl = WebSocket, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS,
+  baseDelayMs = RECONNECT_BASE_MS, authErrorDelayMs = AUTH_ERROR_DELAY_MS,
+}) {
+  let ws = null;
+  let stopped = false;
+  let online = false;
+  let failures = 0;
+  let reconnectTimer = null;
+  let heartbeatTimer = null;
+  let pongTimer = null;
+  let lastOk = Number(store?.get?.('line_last_ok')) || 0;
+
+  const stopHeartbeat = () => {
+    clearInterval(heartbeatTimer);
+    clearTimeout(pongTimer);
+    heartbeatTimer = null;
+    pongTimer = null;
+  };
+
+  const schedule = (delay) => {
+    if (stopped) return;
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(connect, delay);
+    reconnectTimer.unref?.();
+  };
+
+  const markOk = () => {
+    lastOk = Date.now();
+    try { store?.set?.('line_last_ok', String(lastOk)); } catch { /* store closed */ }
+  };
+
+  function connect() {
+    if (stopped) return;
+    let line;
+    try {
+      line = new WebSocketImpl(wsUrl);
+    } catch (err) {
+      log(`[nest-line] Verbindung fehlgeschlagen: ${err.message}`);
+      schedule(nextReconnectDelay(failures++, baseDelayMs));
+      return;
+    }
+    ws = line;
+    let authRefused = false;
+    line.on('open', async () => {
+      try {
+        const nonce = await askLineNonce(line);
+        if (!nonce) throw new Error('Server gab dieser Leitung keine Zufallszahl');
+        const frame = await buildNestAuthFrame({
+          deviceId, publicKeyJwk: identity.publicKeyJwk, privateKeyJwk: identity.privateKeyJwk, nonce,
+        });
+        if (line !== ws || line.readyState !== 1) return;
+        line.send(JSON.stringify(frame));
+      } catch (err) {
+        log(`[nest-line] Anmeldung nicht möglich: ${err.message}`);
+        try { line.close(); } catch { /* gone */ }
+      }
+    });
+    line.on('message', (raw) => {
+      let msg;
+      try { msg = JSON.parse(raw.toString()); } catch { return; }
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'auth_ok') {
+        if (msg.proven !== true) {
+          // An unproven line is worth nothing for a device: the server hands it no
+          // presence and no deliveries. Treated like a refused proof.
+          authRefused = true;
+          log('[nest-line] Server nahm den Nachweis nicht an — neuer Versuch später.');
+          try { line.close(); } catch { /* gone */ }
+          return;
+        }
+        online = true;
+        failures = 0;
+        markOk();
+        log('[nest-line] Online (angemeldet als Gerät des Kontos).');
+        stopHeartbeat();
+        heartbeatTimer = setInterval(() => {
+          if (line.readyState !== 1) return;
+          try { line.send(JSON.stringify({ type: 'ping' })); } catch { /* gone */ }
+          clearTimeout(pongTimer);
+          pongTimer = setTimeout(() => {
+            log('[nest-line] Keine Antwort auf das Lebenszeichen — neue Leitung.');
+            try { line.close(); } catch { /* gone */ }
+          }, pongTimeoutMs);
+          pongTimer.unref?.();
+        }, heartbeatMs);
+        heartbeatTimer.unref?.();
+        try { onOnline?.(); } catch { /* the caller's */ }
+        return;
+      }
+      if (msg.type === 'pong') {
+        clearTimeout(pongTimer);
+        if (online) markOk();
+        return;
+      }
+      if (msg.type === 'auth_error') {
+        authRefused = true;
+        log(`[nest-line] Anmeldung abgelehnt: ${msg.error ?? 'unbekannt'}`);
+        return;
+      }
+      if (online) {
+        try { onMessage?.(msg); } catch (err) { log(`[nest-line] Fehler beim Verarbeiten: ${err.message}`); }
+      }
+    });
+    line.on('close', () => {
+      if (line !== ws) return;
+      const wasOnline = online;
+      online = false;
+      stopHeartbeat();
+      if (stopped) return;
+      if (wasOnline) log('[nest-line] Leitung zu — baue neu auf.');
+      schedule(authRefused ? authErrorDelayMs : nextReconnectDelay(failures++, baseDelayMs));
+    });
+    line.on('error', () => { /* close follows */ });
+  }
+
+  connect();
+
+  return {
+    close() {
+      stopped = true;
+      online = false;
+      stopHeartbeat();
+      clearTimeout(reconnectTimer);
+      try { ws?.close(); } catch { /* gone */ }
+    },
+    isOnline: () => online,
+    lastOkAt: () => lastOk,
+    send(frame) {
+      if (!online || !ws || ws.readyState !== 1) return false;
+      try { ws.send(JSON.stringify(frame)); return true; } catch { return false; }
+    },
+  };
+}
