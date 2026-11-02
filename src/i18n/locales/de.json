@@ -9333,6 +9333,14 @@
             "mutual": "Partner nimmt an"
           }
         },
+        "folder-sync-round": {
+          "title": "Ordner-Abgleich mit dem Nest",
+          "steps": {
+            "plan": "Regeln des Abgleichs prüfen",
+            "round": "Datei hoch und wieder weg",
+            "drop": "Test-Ordner aus dem Nest entfernen"
+          }
+        },
         "native-store": {
           "title": "Gerätespeicher der App",
           "steps": {

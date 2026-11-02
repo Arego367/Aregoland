@@ -26191,6 +26191,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.folder-sync-round",
+            "st": "reihe"
+          },
+          {
             "id": "connection.native-handover",
             "st": "reihe"
           },
@@ -26709,6 +26713,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.folder-sync-round",
+            "st": "reihe"
+          },
+          {
             "id": "connection.native-handover",
             "st": "reihe"
           },
@@ -27252,6 +27260,10 @@
           },
           {
             "id": "connection.nest-folders",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.folder-sync-round",
             "st": "reihe"
           },
           {
@@ -27770,6 +27782,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.folder-sync-round",
+            "st": "reihe"
+          },
+          {
             "id": "connection.native-handover",
             "st": "reihe"
           },
@@ -28274,6 +28290,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.folder-sync-round",
+            "st": "reihe"
+          },
+          {
             "id": "connection.native-handover",
             "st": "reihe"
           },
@@ -28522,6 +28542,7 @@
           "connection.native-store",
           "connection.folder-hands",
           "connection.nest-folders",
+          "connection.folder-sync-round",
           "connection.native-handover",
           "connection.hardware-key",
           "connection.silent-keystore",
@@ -28620,6 +28641,7 @@
           "connection.native-store",
           "connection.folder-hands",
           "connection.nest-folders",
+          "connection.folder-sync-round",
           "connection.native-handover",
           "connection.hardware-key",
           "connection.silent-keystore",
@@ -28718,6 +28740,7 @@
           "connection.native-store",
           "connection.folder-hands",
           "connection.nest-folders",
+          "connection.folder-sync-round",
           "connection.native-handover",
           "connection.hardware-key",
           "connection.silent-keystore",
@@ -28827,6 +28850,7 @@
           "connection.native-store",
           "connection.folder-hands",
           "connection.nest-folders",
+          "connection.folder-sync-round",
           "connection.native-handover",
           "connection.hardware-key",
           "connection.silent-keystore",
@@ -28947,6 +28971,7 @@
           "connection.native-store",
           "connection.folder-hands",
           "connection.nest-folders",
+          "connection.folder-sync-round",
           "connection.native-handover",
           "connection.hardware-key",
           "connection.silent-keystore",
@@ -31036,6 +31061,20 @@
       "steps": [
         "level",
         "nest"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.folder-sync-round",
+      "needs": [],
+      "sections": [
+        "10.61",
+        "10.13"
+      ],
+      "steps": [
+        "plan",
+        "round",
+        "drop"
       ]
     },
     {
