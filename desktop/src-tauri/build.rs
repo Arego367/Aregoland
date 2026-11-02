@@ -137,6 +137,17 @@ fn main() {
         "desktop_set_behavior",
         "desktop_present_window",
         "regal_answer",
+        // 4237: folder sync (src/folder_sync.rs).
+        "folder_roots",
+        "folder_pick",
+        "folder_forget",
+        "folder_list",
+        "folder_stamp",
+        "folder_read_chunk",
+        "folder_write_chunk",
+        "folder_write_done",
+        "folder_remove",
+        "folder_free_space",
     ];
     if test_app {
         commands.push("get_world");

@@ -38,6 +38,16 @@
     "allow-desktop-get-behavior",
     "allow-desktop-set-behavior",
     "allow-desktop-present-window",
-    "allow-regal-answer"
+    "allow-regal-answer",
+    "allow-folder-roots",
+    "allow-folder-pick",
+    "allow-folder-forget",
+    "allow-folder-list",
+    "allow-folder-stamp",
+    "allow-folder-read-chunk",
+    "allow-folder-write-chunk",
+    "allow-folder-write-done",
+    "allow-folder-remove",
+    "allow-folder-free-space"
   ]
 }

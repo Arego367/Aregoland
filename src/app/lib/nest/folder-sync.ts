@@ -97,6 +97,18 @@ function saveState(id: string, entries: NestFolderEntry[]): void {
   writeLocal(STATE_KEY(id), JSON.stringify(entries));
 }
 
+/**
+ * Forget what this device last agreed with the Nest for one folder (4237). The
+ * next round then takes both sides as they are: what only one side has goes to
+ * the other, nothing is deleted anywhere. Needed when the switch comes back on
+ * (what happened while it was off is no deletion) and when „Nur im Nest" turns
+ * into „Behalten" (the files only in the Nest are in the state; under
+ * „Behalten" that would read as „deleted here" and empty the Nest).
+ */
+export function forgetFolderState(id: string): void {
+  writeLocal(STATE_KEY(id), "[]");
+}
+
 /** A new folder id (url-safe, 22 characters). */
 export function newFolderId(): string {
   const b = crypto.getRandomValues(new Uint8Array(16));

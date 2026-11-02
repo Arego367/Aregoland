@@ -5579,7 +5579,21 @@
       "countDocuments_other": "{{count}} Dateien · {{size}}",
       "rowRescue": "Konto-Rettung",
       "rowRescueLine": "Versiegelt. Öffnen kannst nur du.",
-      "addressCardTitle": "Adresse des Nests"
+      "addressCardTitle": "Adresse des Nests",
+      "foldersTitle": "Ordner auf diesem Gerät",
+      "foldersSubtitle_one": "{{count}} Ordner · {{size}} hier",
+      "foldersSubtitle_other": "{{count}} Ordner · {{size}} hier",
+      "foldersIntro": "Welche Ordner willst du auf diesem Gerät behalten, und welche sollen nur im Nest liegen, damit sie hier keinen Platz brauchen?",
+      "folderKeep": "Behalten",
+      "folderNestOnly": "Nur im Nest",
+      "folderKeepHint": "Liegt auf diesem Gerät und im Nest. Geht auch, wenn das Nest nicht erreichbar ist.",
+      "folderNestOnlyHint": "Du siehst alle Dateien, sie brauchen hier aber keinen Platz. Erst wenn du eine öffnest, wird sie vom Nest geladen.",
+      "folderAdd": "Ordner hinzufügen",
+      "folderAlready": "Diesen Ordner gleichst du schon ab.",
+      "folderNested": "Dieser Ordner liegt in einem Ordner, den du schon abgleichst, oder enthält einen. Wähle einen anderen.",
+      "folderAddFailed": "Der Ordner ließ sich nicht hinzufügen. Versuch es noch einmal.",
+      "folderSpace": "Platz auf diesem Gerät",
+      "folderSpaceLine": "{{here}} hier · {{free}} frei"
     },
     "nestArea": {
       "hintMedia": "Liegt im {{name}}. Hier siehst du kleine Vorschauen, das Original kommt beim Öffnen.",

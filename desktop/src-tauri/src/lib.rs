@@ -13,6 +13,7 @@
 //   desktop_write_chunk        — ein Stück (base64) schreiben/anhängen (958e)
 //   desktop_read_chunk         — ein Stück (base64) ab Offset lesen (958e)
 //   desktop_stat_file          — Dateigröße oder None (958e)
+//   folder_*                   — Ordner-Abgleich mit dem Nest (4237, folder_sync.rs)
 //   app_storage_*              — app-private Datei-Ablage (nativer Speicher,
 //                                Card 0.11) — eigener Block weiter unten
 //
@@ -35,6 +36,7 @@ use tauri::Manager;
 
 mod b64;
 mod background;
+mod folder_sync;
 #[cfg(target_os = "linux")]
 mod linux_webrtc;
 #[cfg(target_os = "windows")]
@@ -73,6 +75,16 @@ macro_rules! app_commands {
             desktop_set_behavior,
             desktop_present_window,
             regal_stream::regal_answer,
+            folder_sync::folder_roots,
+            folder_sync::folder_pick,
+            folder_sync::folder_forget,
+            folder_sync::folder_list,
+            folder_sync::folder_stamp,
+            folder_sync::folder_read_chunk,
+            folder_sync::folder_write_chunk,
+            folder_sync::folder_write_done,
+            folder_sync::folder_remove,
+            folder_sync::folder_free_space,
             $($extra),*
         ]
     };
@@ -968,6 +980,8 @@ pub fn run() {
             test_app::log(&format!("capability: {:?}", app.add_capability(test_app::CAPABILITY).map(|_| "added")));
             let initial = read_persisted_root(&app.handle());
             app.manage(RootFolderState(Mutex::new(initial)));
+            // 4237: the folders picked for folder sync (folder_sync.rs).
+            app.manage(folder_sync::load(&app.handle()));
 
             // 907f: Hintergrund-Einstellungen laden und den Autostart-Wunsch bei
             // JEDEM Start durchsetzen — ein Eintrag kann von außen verschwinden

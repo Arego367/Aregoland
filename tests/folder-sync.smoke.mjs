@@ -8,6 +8,10 @@
 //   2. „Nur im Nest": a file goes up; the NEXT round (with the Nest's proof)
 //      takes the local copy away; a later round deletes nothing in the Nest.
 //   3. A Nest that does not answer: the round says so, nothing here is touched.
+//   4. (4237) „Nur im Nest" → „Behalten" with the state forgotten
+//      (`forgetFolderState`, as the card does): the files come back here and
+//      the Nest keeps every one — the old state would read them as „deleted
+//      here" and empty the Nest.
 //
 // Run:  npx tsx tests/folder-sync.smoke.mjs
 
@@ -71,7 +75,7 @@ function memoryShell() {
   };
 }
 
-const { syncFolderOnce } = await import('../src/app/lib/nest/folder-sync.ts');
+const { syncFolderOnce, forgetFolderState } = await import('../src/app/lib/nest/folder-sync.ts');
 const { getNestByteTransport } = await import('../src/app/lib/nest/nest-byte-transport.ts');
 const { sha256HexOfBlob } = await import('../src/app/lib/sha256-stream.ts');
 const { whenCards } = await import('../src/app/lib/core/app-core.ts');
@@ -118,6 +122,28 @@ try {
     r = await syncFolderOnce(folder, shell);
     assert.strictEqual(r.deletedInNest, 0, JSON.stringify(r));
     assert.deepStrictEqual((await t.folderEntries(url, folder.id)).map((e) => e.path), ['film.mp4']);
+  });
+
+  await check('4 Nur im Nest → Behalten: the files come back, the Nest keeps them', async () => {
+    const shell = memoryShell();
+    const folder = { id: 'switch-folder-4237', name: 'Bilder', root: '/home/a/Bilder', mode: 'nestOnly', on: true, nestUrl: url };
+    shell.put(folder.root, 'a.jpg', 'bild eins');
+    shell.put(folder.root, 'sub/b.jpg', 'bild zwei');
+    await syncFolderOnce(folder, shell);
+    let r = await syncFolderOnce(folder, shell);
+    assert.strictEqual(r.dropped, 2, JSON.stringify(r));
+    assert.strictEqual(shell.files(folder.root).size, 0, 'both copies went after the proof');
+    forgetFolderState(folder.id);
+    const keep = { ...folder, mode: 'keep' };
+    r = await syncFolderOnce(keep, shell);
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.strictEqual(r.deletedInNest, 0, JSON.stringify(r));
+    assert.strictEqual(r.downloaded, 2, JSON.stringify(r));
+    assert.strictEqual(await (await shell.read(folder.root, 'sub/b.jpg')).text(), 'bild zwei');
+    assert.deepStrictEqual((await t.folderEntries(url, folder.id)).map((e) => e.path).sort(), ['a.jpg', 'sub/b.jpg']);
+    // And the next round is quiet.
+    r = await syncFolderOnce(keep, shell);
+    assert.strictEqual(r.uploaded + r.downloaded + r.deletedHere + r.deletedInNest, 0, JSON.stringify(r));
   });
 
   await check('3 a Nest that does not answer: nothing here is touched', async () => {

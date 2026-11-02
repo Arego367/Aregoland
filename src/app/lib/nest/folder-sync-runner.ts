@@ -1,0 +1,183 @@
+/**
+ * When folder sync runs on this device (4237; card 10 10.61) — the rounds of
+ * `syncFolderOnce` for every switched-on folder, one round at a time:
+ *   * at the start of the app, then every 15 minutes,
+ *   * a few seconds after the shell's watch saw the folder move,
+ *   * right away when the card adds a folder, switches one on or changes its mode.
+ * The shell is the Windows/Linux one (`folder-shell-desktop.ts`); Mac and
+ * Android bring theirs with 4238/4239. Nothing runs where no shell answers.
+ *
+ * It also keeps, per folder, what the card shows: the bytes lying here, the
+ * free space of the disk, the last round's result. Changes are announced with
+ * `FOLDER_SYNC_CHANGED_EVENT`.
+ */
+import { getOwnDeviceName } from "@/app/auth/identity";
+import i18n from "@/i18n/i18n";
+import {
+  forgetFolderState, loadFolders, newFolderId, saveFolders, syncFolderOnce,
+  type FolderRoundResult, type FolderShell, type FolderSyncMode, type SyncedFolder,
+} from "@/app/lib/nest/folder-sync";
+import { desktopFolderShell, desktopFolderSupported } from "@/app/lib/nest/folder-shell-desktop";
+
+export const FOLDER_SYNC_CHANGED_EVENT = "aregoland:folder-sync-changed";
+
+const ROUND_EVERY_MS = 15 * 60_000;
+const AFTER_CHANGE_MS = 4_000;
+
+export interface FolderStatus {
+  running: boolean;
+  /** Bytes of the files lying here now (null = not listed yet). */
+  hereBytes: number | null;
+  /** Free bytes on the folder's disk (null = not measured). */
+  freeBytes: number | null;
+  last?: FolderRoundResult;
+  lastAt?: number;
+}
+
+let shell: FolderShell | null = null;
+let started = false;
+let supported: Promise<boolean> | null = null;
+const status = new Map<string, FolderStatus>();
+const watches = new Map<string, () => void>();
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const pending = new Set<string>();
+let chain: Promise<void> = Promise.resolve();
+
+function announce(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(FOLDER_SYNC_CHANGED_EVENT));
+}
+
+/** Does this device have folder hands at all (the card shows only then)? */
+export function folderSyncAvailable(): Promise<boolean> {
+  supported ??= desktopFolderSupported();
+  return supported;
+}
+
+function hands(): FolderShell {
+  shell ??= desktopFolderShell(i18n.t("cloud.nestPage.folderAdd"));
+  return shell;
+}
+
+export function folderStatus(id: string): FolderStatus {
+  return status.get(id) ?? { running: false, hereBytes: null, freeBytes: null };
+}
+
+function setStatus(id: string, patch: Partial<FolderStatus>): void {
+  status.set(id, { ...folderStatus(id), ...patch });
+  announce();
+}
+
+/** Lists the folder and measures its disk — what the card shows. */
+async function measure(f: SyncedFolder): Promise<void> {
+  const s = hands();
+  let hereBytes: number | null = null;
+  try { hereBytes = (await s.list(f.root)).reduce((n, x) => n + x.size, 0); } catch { /* folder away */ }
+  const freeBytes = await s.freeSpace(f.root).catch(() => null);
+  setStatus(f.id, { hereBytes, freeBytes });
+}
+
+/** Measures every folder of one Nest (the card opens). */
+export async function measureFolders(nestUrl: string): Promise<void> {
+  if (!(await folderSyncAvailable())) return;
+  for (const f of loadFolders().filter((x) => x.nestUrl === nestUrl)) await measure(f);
+}
+
+/** One round for this folder, after the ones already waiting. */
+export function syncFolderSoon(id: string): void {
+  if (pending.has(id)) return;
+  pending.add(id);
+  chain = chain.then(async () => {
+    pending.delete(id);
+    const f = loadFolders().find((x) => x.id === id);
+    if (!f || !f.on) return;
+    setStatus(id, { running: true });
+    const last = await syncFolderOnce(f, hands(), getOwnDeviceName()).catch((): FolderRoundResult => ({
+      ok: false, uploaded: 0, downloaded: 0, deletedHere: 0, deletedInNest: 0, dropped: 0, failed: ["(round)"], refused: [],
+    }));
+    setStatus(id, { running: false, last, lastAt: Date.now() });
+    await measure(f);
+  });
+}
+
+/** Watches exactly the switched-on folders. */
+function rewatch(): void {
+  const on = new Map(loadFolders().filter((f) => f.on).map((f) => [f.id, f]));
+  for (const [id, stop] of watches) {
+    if (!on.has(id)) { stop(); watches.delete(id); }
+  }
+  for (const [id, f] of on) {
+    if (watches.has(id)) continue;
+    const stop = hands().watch?.(f.root, () => {
+      const t = timers.get(id);
+      if (t) clearTimeout(t);
+      timers.set(id, setTimeout(() => { timers.delete(id); syncFolderSoon(id); }, AFTER_CHANGE_MS));
+    });
+    if (stop) watches.set(id, stop);
+  }
+}
+
+/** At the start of the app (BackgroundPiece): rounds, watch, the 15-minute beat. */
+export async function startFolderSync(): Promise<void> {
+  if (started || !(await folderSyncAvailable())) return;
+  started = true;
+  rewatch();
+  const all = () => { for (const f of loadFolders()) if (f.on) syncFolderSoon(f.id); };
+  all();
+  setInterval(all, ROUND_EVERY_MS);
+}
+
+function change(id: string, patch: Partial<SyncedFolder>): boolean {
+  const list = loadFolders();
+  const i = list.findIndex((f) => f.id === id);
+  if (i < 0) return false;
+  list[i] = { ...list[i], ...patch };
+  if (!saveFolders(list)) return false;
+  rewatch();
+  announce();
+  return true;
+}
+
+/** The switch. Off touches nothing; on starts fresh (see `forgetFolderState`). */
+export function setFolderOn(id: string, on: boolean): boolean {
+  if (on) forgetFolderState(id);
+  if (!change(id, { on })) return false;
+  if (on) syncFolderSoon(id);
+  return true;
+}
+
+/** „Behalten" / „Nur im Nest". Into „Behalten" the state is forgotten, so nothing in the Nest reads as deleted. */
+export function setFolderMode(id: string, mode: FolderSyncMode): boolean {
+  if (mode === "keep") forgetFolderState(id);
+  if (!change(id, { mode })) return false;
+  syncFolderSoon(id);
+  return true;
+}
+
+export type AddFolderResult =
+  | { kind: "added"; folder: SyncedFolder }
+  | { kind: "cancelled" }
+  | { kind: "already" }
+  | { kind: "nested" }
+  | { kind: "failed" };
+
+const inside = (a: string, b: string) => {
+  const sep = /[\\/]$/.test(b) ? b : b + (b.includes("\\") ? "\\" : "/");
+  return a.startsWith(sep);
+};
+
+/** „Ordner hinzufügen": the system's picker, then the folder joins as „Behalten", switched on. */
+export async function addFolder(nestUrl: string): Promise<AddFolderResult> {
+  if (!(await folderSyncAvailable())) return { kind: "failed" };
+  let picked: { root: string; name: string } | null;
+  try { picked = await hands().pick(); } catch { return { kind: "failed" }; }
+  if (!picked) return { kind: "cancelled" };
+  const list = loadFolders();
+  if (list.some((f) => f.root === picked.root)) return { kind: "already" };
+  if (list.some((f) => inside(picked.root, f.root) || inside(f.root, picked.root))) return { kind: "nested" };
+  const folder: SyncedFolder = { id: newFolderId(), name: picked.name, root: picked.root, mode: "keep", on: true, nestUrl };
+  if (!saveFolders([...list, folder])) return { kind: "failed" };
+  rewatch();
+  announce();
+  syncFolderSoon(folder.id);
+  return { kind: "added", folder };
+}

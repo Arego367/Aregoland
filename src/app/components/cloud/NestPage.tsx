@@ -23,8 +23,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
   CircleCheck, FolderOpen, HardDrive, Image as ImageIcon, KeyRound, Loader2, Server, SlidersHorizontal,
-  TriangleAlert, User, Users, CalendarDays, Video, FileText, ChevronRight,
+  TriangleAlert, User, Users, CalendarDays, Video, FileText, ChevronRight, Folder, Monitor,
 } from "lucide-react";
+import AddEntryButton from "../AddEntryButton";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import ChoicePills from "../ChoicePills";
@@ -37,6 +38,7 @@ import SectionTile from "../SectionTile";
 import SelectField from "../SelectField";
 import StatusCard from "../StatusCard";
 import TextField from "../TextField";
+import Toggle from "../Toggle";
 import { CapacityInput, bytesToCapacity, capacityToBytes, type CapacityUnit } from "./CredProviderFields";
 import i18n from "@/i18n/i18n";
 
@@ -57,6 +59,10 @@ import {
   type NestDeviceEndpoint, type NestSettings, type NestUpdateEvery, type NestUpdateMode, type NestUpdatePatch,
 } from "@/app/lib/nest/nest-byte-transport";
 import { NEST_QUEUE_CHANGED_EVENT, nestFullReports, nestWaitingCount } from "@/app/lib/nest/nest-upload-queue";
+import { loadFolders, type FolderSyncMode, type SyncedFolder } from "@/app/lib/nest/folder-sync";
+import {
+  FOLDER_SYNC_CHANGED_EVENT, addFolder, folderStatus, folderSyncAvailable, measureFolders, setFolderMode, setFolderOn,
+} from "@/app/lib/nest/folder-sync-runner";
 import { handOverSecretToNest, handoverRefusalKey, type NestHandoverResult } from "@/app/lib/nest/nest-secret-handover";
 
 type HeaderProps = {
@@ -555,6 +561,8 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
               </div>
             </CollapsibleSection>
           )}
+          {/* ── 3. Ordner auf diesem Gerät (4237) — only where the device has folder hands ── */}
+          <NestFolderCard nestUrl={endpoint.url} />
           {!settings && state.kind !== "loading" && (
             <p className="text-xs text-fg-muted px-1 flex items-center gap-2">
               <HardDrive size={14} aria-hidden="true" />{endpoint.url}
@@ -563,6 +571,116 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
         </div>
       </div>
     </div>
+  );
+}
+
+// ── Ordner auf diesem Gerät (4237; card 10 10.61) ─────────────────────────────
+
+/** The folders of THIS device synced into this Nest: switch, Behalten / Nur im Nest, add, space. */
+function NestFolderCard({ nestUrl }: { nestUrl: string }) {
+  const { t } = useTranslation();
+  const [available, setAvailable] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [folders, setFolders] = useState<SyncedFolder[]>([]);
+  const [, setTick] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+  const read = useCallback(() => {
+    setFolders(loadFolders().filter((f) => f.nestUrl === nestUrl));
+    setTick((n) => n + 1);
+  }, [nestUrl]);
+  useEffect(() => {
+    let alive = true;
+    void folderSyncAvailable().then((ok) => {
+      if (!alive || !ok) return;
+      setAvailable(true);
+      read();
+      void measureFolders(nestUrl);
+    });
+    window.addEventListener(FOLDER_SYNC_CHANGED_EVENT, read);
+    return () => { alive = false; window.removeEventListener(FOLDER_SYNC_CHANGED_EVENT, read); };
+  }, [nestUrl, read]);
+  if (!available) return null;
+
+  const on = folders.filter((f) => f.on);
+  const hereOf = (f: SyncedFolder) => folderStatus(f.id).hereBytes ?? 0;
+  const here = on.reduce((n, f) => n + hereOf(f), 0);
+  const free = on.map((f) => folderStatus(f.id).freeBytes).find((b): b is number => b != null)
+    ?? folders.map((f) => folderStatus(f.id).freeBytes).find((b): b is number => b != null)
+    ?? null;
+  const add = async () => {
+    setAdding(true);
+    setAddError(null);
+    const r = await addFolder(nestUrl);
+    setAdding(false);
+    if (r.kind === "already") setAddError(t("cloud.nestPage.folderAlready"));
+    else if (r.kind === "nested") setAddError(t("cloud.nestPage.folderNested"));
+    else if (r.kind === "failed") setAddError(t("cloud.nestPage.folderAddFailed"));
+    else if (r.kind === "added") setOpen(true);
+    read();
+  };
+
+  return (
+    <CollapsibleSection
+      variant="card"
+      title={t("cloud.nestPage.foldersTitle")}
+      subtitle={t("cloud.nestPage.foldersSubtitle", { count: on.length, size: formatStorage(here) })}
+      leading={<SectionTile icon={Monitor} tone="cyan" />}
+      isOpen={open}
+      onToggle={() => setOpen((o) => !o)}
+    >
+      <div className="p-3 space-y-3" data-testid="nest-folder-card">
+        <p className="text-xs text-fg-muted px-1">{t("cloud.nestPage.foldersIntro")}</p>
+        {folders.length > 0 && (
+          <ul className="divide-y divide-line">
+            {folders.map((f) => (
+              <li key={f.id} className="py-2 space-y-2">
+                <div className="flex items-center gap-3 min-h-[44px]">
+                  <Folder size={22} className="text-icon-teal shrink-0" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium text-fg truncate">{f.name}</div>
+                    <div className="text-xs text-fg-muted truncate" dir="auto">{f.root} · {formatStorage(hereOf(f))}</div>
+                  </div>
+                  <Toggle
+                    checked={f.on}
+                    onChange={(next) => { setFolderOn(f.id, next); read(); }}
+                    aria-label={f.name}
+                  />
+                </div>
+                {f.on && (
+                  <>
+                    <ChoicePills<FolderSyncMode>
+                      ariaLabel={f.name}
+                      value={f.mode}
+                      onChange={(mode) => { setFolderMode(f.id, mode); read(); }}
+                      options={[
+                        { value: "keep", label: t("cloud.nestPage.folderKeep") },
+                        { value: "nestOnly", label: t("cloud.nestPage.folderNestOnly") },
+                      ]}
+                    />
+                    <p className="text-xs text-fg-muted px-1">
+                      {f.mode === "keep" ? t("cloud.nestPage.folderKeepHint") : t("cloud.nestPage.folderNestOnlyHint")}
+                    </p>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <AddEntryButton label={t("cloud.nestPage.folderAdd")} onClick={add} disabled={adding} />
+        <LiveRegion tone="assertive">
+          {addError && <InlineError>{addError}</InlineError>}
+        </LiveRegion>
+        {free != null && (
+          <ProgressBar
+            title={t("cloud.nestPage.folderSpace")}
+            value={here}
+            max={here + free}
+            label={t("cloud.nestPage.folderSpaceLine", { here: formatStorage(here), free: formatStorage(free) })}
+          />
+        )}
+      </div>
+    </CollapsibleSection>
   );
 }
 
