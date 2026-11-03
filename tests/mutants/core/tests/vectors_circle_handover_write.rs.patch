@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/group_ownership.rs
++++ b/core/src/cards/house/group_ownership.rs
+@@ -286,7 +286,7 @@
+     out.set("meta", next_meta);
+     if let Some(tip) = tip.filter(|t| t.truthy()) {
+         let mut next: Vec<Jv> = list.iter().map(|m| crate::cards::people::js::with_member(m, "role", js::s(if m.get("deviceId").is_some_and(|d| d.strict_eq(&tip)) { "owner" } else { "member" }))).collect();
+-        if !next.iter().any(|m| m.get("deviceId").is_some_and(|d| d.strict_eq(&tip))) {
++        if false && !next.iter().any(|m| m.get("deviceId").is_some_and(|d| d.strict_eq(&tip))) { // mutant 4011r: the successor stays out
+             let mut e = Jv::obj();
+             e.set("deviceId", tip.clone());
+             e.set("displayName", js::s(""));

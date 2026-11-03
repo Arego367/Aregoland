@@ -53,7 +53,7 @@ pub const HANDOVER_CHAIN_CAP: usize = 64;
 const DOMAIN: &str = "group-owner-handover|v1|";
 
 /// `ownerHandoverCanonical(l)` — `l`'s members read the way `l.k` reads.
-fn canonical(l: Option<&Jv>, strict: bool) -> S<U16> {
+pub(super) fn canonical(l: Option<&Jv>, strict: bool) -> S<U16> {
     let get = |k: &str| -> S<Option<Jv>> { Ok(if strict { dot(l, k)? } else { opt(l, k)? }) };
     let mut o = Jv::obj();
     for (name, k) in [("group_id", "group_id"), ("from", "from_member_id"), ("to", "to_member_id"), ("issued_at", "issued_at")] {
@@ -146,6 +146,9 @@ pub(super) struct Ctx {
     pub now: Option<Jv>,
     pub known: Option<Jv>,
     pub has_root: bool,
+    /// The owners the caller's mirror names, when the core knows them itself
+    /// (`adoptOwnerHandover`): `isRoot` is then answered here, not asked.
+    pub roots: Option<Vec<Jv>>,
 }
 
 /// `verifyOwnerHandoverChain(raw, ctx)`: the index the checked chain starts
@@ -165,22 +168,29 @@ pub(super) fn verify(r: &mut Run, raw: Option<&Jv>, c: &Ctx) -> S<Option<usize>>
     };
     let anchored = truthy(c.anchor.as_ref());
     let start = if !anchored {
-        if !c.has_root {
-            return Ok(None);
-        }
-        let mut found: Option<usize> = None;
-        let mut missing = false;
-        for (i, l) in chain.iter().enumerate().rev() {
-            match asked(r, "isRoot", vec![l.get("from_member_id")]) {
-                Some(Value::Bool(true)) if !missing && found.is_none() => found = Some(i),
-                None => missing = true,
-                _ => {}
+        if let Some(roots) = &c.roots {
+            match chain.iter().rposition(|l| l.get("from_member_id").is_some_and(|f| roots.iter().any(|x| x.strict_eq(f)))) {
+                Some(i) => i,
+                None => return Ok(None),
             }
-        }
-        match found {
-            Some(i) => i,
-            None if missing => 0,
-            None => return Ok(None),
+        } else {
+            if !c.has_root {
+                return Ok(None);
+            }
+            let mut found: Option<usize> = None;
+            let mut missing = false;
+            for (i, l) in chain.iter().enumerate().rev() {
+                match asked(r, "isRoot", vec![l.get("from_member_id")]) {
+                    Some(Value::Bool(true)) if !missing && found.is_none() => found = Some(i),
+                    None => missing = true,
+                    _ => {}
+                }
+            }
+            match found {
+                Some(i) => i,
+                None if missing => 0,
+                None => return Ok(None),
+            }
         }
     } else {
         if !truthy(c.root.as_ref()) || !same(chain[0].get("from_member_id"), c.root.as_ref()) {
@@ -307,7 +317,7 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         }
         "verifyOwnerHandoverChain" => {
             let raw = a("raw")?;
-            let c = Ctx { group: a("groupId")?, anchor: a("anchor")?, root: a("root")?, now: a("now")?, known: a("known")?, has_root: matches!(a("hasRoot")?, Some(Jv::Bool(true))) };
+            let c = Ctx { group: a("groupId")?, anchor: a("anchor")?, root: a("root")?, now: a("now")?, known: a("known")?, has_root: matches!(a("hasRoot")?, Some(Jv::Bool(true))), roots: None };
             verify(r, raw.as_ref(), &c)?.map_or(Jv::Null, |s| Jv::Num(s as f64))
         }
         "handoverTip" => return tip(a("chain")?.as_ref()),

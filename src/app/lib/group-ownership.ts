@@ -70,21 +70,16 @@
  * Auflösen kann es der Mensch (das alte Gerät wieder verknüpfen) oder der Umzug
  * auf eine gebundene Kennung, der den Anker nachrüstet (11.36).
  */
-import { founderAnchorOf, isOwnAnchor, verifyGroupFounderProof } from "@/app/lib/group-founder-binding";
 import {
-  loadGroupMembers, loadGroupMeta, saveGroupMembers, saveGroupMeta, type GroupMember,
+  loadGroupMembers, loadGroupMeta, saveGroupMembers, saveGroupMeta, type GroupMember, type GroupMeta,
 } from "@/app/lib/menschen-group-members";
 import { isSenderProvenByActorProof } from "@/app/lib/task-invitations";
-import {
-  chainExtends, handoverTip, sameHandoverLink, ownerHandoverCanonical, verifyOwnerHandoverChain,
-  type GroupOwnerHandover,
-} from "@/app/lib/group-owner-handover";
+import { type GroupOwnerHandover } from "@/app/lib/group-owner-handover";
 import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { ensureAccountKeyCert, verifyAccountKeyCertificate } from "@/app/lib/account-key-cert";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { kreisDeviceId, kreisIdentity, kreisIdentityId } from "@/app/lib/identities/kreis-identity";
 import { identitySiblingCerts } from "@/app/lib/identities/identity-account-key";
-import { NO_NAME } from "@/app/lib/shareable-name";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 import { absorbAccountKeySuccessions, judgeAccountKeyAgainstPin } from "@/app/lib/account-key-lineage";
 import { houseRoles, houseRolesAsync, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
@@ -161,20 +156,6 @@ export function namesForeignOwner(groupId: string, myDeviceId: string): boolean 
 // `group-owner-handover.ts`; here is what needs the own keys (build) and what
 // writes the mirror (adopt), because both answer „who owns the group".
 
-/** The stored chain of a BOUND group, checked again against the anchor — or null. */
-async function checkedBoundHandover(groupId: string): Promise<GroupOwnerHandover[] | null> {
-  const anchor = founderAnchorOf(groupId);
-  const proof = loadGroupMeta(groupId)?.founderProof;
-  if (!anchor || !proof?.owner_handover?.length) return null;
-  if (!(await verifyGroupFounderProof(proof, groupId))) return null;
-  return verifyOwnerHandoverChain(proof.owner_handover, { groupId, anchor, root: proof.founder_member_id, known: proof.owner_handover });
-}
-
-/** Is this member entry me (this device, or a proven device of my account)? */
-function isMine(deviceId: string, myDeviceId: string): boolean {
-  return deviceId === myDeviceId || isSenderProvenByActorProof(deviceId, myDeviceId);
-}
-
 /** Members who could take over — everybody in the list who is not me. */
 export function successorCandidates(groupId: string, myDeviceId: string): GroupMember[] {
   // 3301 (H5c): „me" is the group's own identity (a profile's entry is not a successor of mine).
@@ -201,6 +182,33 @@ export function defaultSuccessor(groupId: string, myDeviceId: string): GroupMemb
 }
 
 /**
+ * The device of my owner entry `fromId` certified this account key — this
+ * device itself, another device of the profile (3301, its sibling cert), or
+ * another of my devices (account roster, as `buildGroupActorProof`). `null`
+ * when neither its key nor its certificate is known here.
+ */
+export async function ownerRouteCert(groupId: string, fromId: string): Promise<{ identityPublicKeyJwk: JsonWebKey; cert: string } | null> {
+  const as = kreisDeviceId(groupId) ?? "";
+  const further = kreisIdentityId(groupId);
+  const me = kreisIdentity(groupId);
+  let identityPublicKeyJwk: JsonWebKey | undefined;
+  let cert: string | null | undefined;
+  if (me?.deviceId === fromId) {
+    identityPublicKeyJwk = me.publicKeyJwk;
+    cert = await ensureAccountKeyCert({ allowTouch: false }, as);
+  } else if (further) {
+    const c = identitySiblingCerts(further).find((x) => x.deviceId === fromId);
+    identityPublicKeyJwk = c?.publicKeyJwk;
+    cert = c?.cert;
+  } else {
+    const d = getAccountRoster().find((x) => x.deviceId === fromId);
+    identityPublicKeyJwk = d?.publicKeyJwk;
+    cert = d?.accountKeyCert;
+  }
+  return identityPublicKeyJwk && cert ? { identityPublicKeyJwk, cert } : null;
+}
+
+/**
  * Sign the handover to `successorId` and return the WHOLE chain to send — or
  * null when this device cannot sign it (not the owner, no account key, no
  * certificate of the owner entry's device). Null is said aloud by the caller:
@@ -215,80 +223,16 @@ export async function buildOwnerHandover(
   successorId: string,
 ): Promise<GroupOwnerHandover[] | null> {
   // 3301 (H5c): handed over as the group's own identity, with its account key —
-  // never the page's (the caller holds the page's id).
-  const myDeviceId = kreisDeviceId(groupId) ?? "";
-  if (!myDeviceId) return null;
-  const as = myDeviceId;
-  const further = kreisIdentityId(groupId);
-  const meta = loadGroupMeta(groupId);
-  const members = loadGroupMembers(groupId);
-  if (!meta || !successorId || isMine(successorId, myDeviceId)) return null;
-  if (!members.some((m) => m.deviceId === successorId)) return null;
-  const accountKeyJwk = getAccountPublicKeyJwk(as);
-  if (!accountKeyJwk) return null;
-
-  const anchor = founderAnchorOf(groupId);
-  let prior: GroupOwnerHandover[] = [];
-  let fromId = "";
-  if (anchor) {
-    const chain = await checkedBoundHandover(groupId);
-    if (chain) {
-      prior = chain;
-      fromId = handoverTip(chain)!;
-      if (!isMine(fromId, myDeviceId)) return null;
-    } else {
-      if (!meta.founderProof || !(await isOwnAnchor(anchor, as))) return null;
-      fromId = meta.founderProof.founder_member_id;
-    }
-  } else {
-    const owner = members.find((m) => m.role === "owner" && isMine(m.deviceId, myDeviceId));
-    if (!owner) return null;
-    fromId = owner.deviceId;
-    // The chain this device adopted ends at my entry — carry it on, so a
-    // member whose mirror still names an earlier owner can follow it.
-    if (handoverTip(meta.ownerHandover) === fromId) prior = meta.ownerHandover ?? [];
-  }
-
-  const core = {
-    group_id: groupId,
-    from_member_id: fromId,
-    to_member_id: successorId,
-    issued_at: Math.max(Date.now(), prior.length ? prior[prior.length - 1].issued_at : 0),
-  };
-  const anchorRoute = !!anchor && prior.length === 0;
-  let route: Partial<GroupOwnerHandover> = {};
-  if (anchorRoute) {
-    const lineage = getAccountKeyLineage(as);
-    route = lineage.length ? { account_key_lineage: lineage } : {};
-  } else {
-    // The device of my owner entry certified this account key — this device
-    // itself, or another of my devices (account roster, as `buildGroupActorProof`).
-    const me = kreisIdentity(groupId);
-    let identityPublicKeyJwk: JsonWebKey | undefined;
-    let cert: string | null | undefined;
-    if (me?.deviceId === fromId) {
-      identityPublicKeyJwk = me.publicKeyJwk;
-      cert = await ensureAccountKeyCert({ allowTouch: false }, as);
-    } else if (further) {
-      // 3301 (H5c): another device of the profile — its sibling cert.
-      const c = identitySiblingCerts(further).find((x) => x.deviceId === fromId);
-      identityPublicKeyJwk = c?.publicKeyJwk;
-      cert = c?.cert;
-    } else {
-      const d = getAccountRoster().find((x) => x.deviceId === fromId);
-      identityPublicKeyJwk = d?.publicKeyJwk;
-      cert = d?.accountKeyCert;
-    }
-    if (!identityPublicKeyJwk || !cert) return null;
-    // Checked before it goes out — a link every receiver rejects is worse than none.
-    if (!(await verifyAccountKeyCertificate({
-      deviceId: fromId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert: cert,
-    }))) return null;
-    route = { from_identity_public_key_jwk: identityPublicKeyJwk, from_account_key_cert: cert };
-  }
-  const sig = await signWithAccountKey(ownerHandoverCanonical(core), as);
-  if (!sig) return null;
-  return [...prior, { v: 1, ...core, account_key_jwk: accountKeyJwk, ...route, sig }];
+  // never the page's (the caller holds the page's id). 4011r: decided and
+  // assembled in the core; the certificate route and the signature are asked here.
+  const T = houseText;
+  return houseRolesAsync<GroupOwnerHandover[] | null>("buildOwnerHandover", {
+    groupId: T(groupId), successorId: T(successorId), me: T(kreisDeviceId(groupId)), meta: T(loadGroupMeta(groupId)), members: T(loadGroupMembers(groupId)),
+  }, {
+    ...OWNERSHIP_RULES,
+    routeCert: async (group: string, fromId: string) => JSON.stringify(await ownerRouteCert(group, fromId)),
+    sign: (canonical: string, as: string) => signWithAccountKey(canonical, as),
+  });
 }
 
 /**
@@ -303,40 +247,14 @@ export async function buildOwnerHandover(
  * longer than the one here changes nothing. Returns whether it was adopted.
  */
 export async function adoptOwnerHandover(groupId: string, raw: unknown): Promise<boolean> {
-  const meta = loadGroupMeta(groupId);
-  if (!meta) return false;
-  const members = loadGroupMembers(groupId);
-  const anchor = founderAnchorOf(groupId);
-  let tip: string | null;
-  if (anchor) {
-    const proof = meta.founderProof;
-    if (!proof || !(await verifyGroupFounderProof(proof, groupId))) return false;
-    const here = proof.owner_handover ?? [];
-    const chain = await verifyOwnerHandoverChain(raw, { groupId, anchor, root: proof.founder_member_id, known: here });
-    if (!chain || chain.length <= here.length || !chainExtends(chain, here)) return false;
-    saveGroupMeta({ ...meta, founderProof: { ...proof, owner_handover: chain } });
-    tip = handoverTip(chain);
-  } else {
-    const owners = new Set(members.filter((m) => m.role === "owner").map((m) => m.deviceId));
-    const suffix = await verifyOwnerHandoverChain(raw, { groupId, anchor: null, isRoot: (id) => owners.has(id) });
-    if (!suffix) return false;
-    const here = meta.ownerHandover ?? [];
-    // A suffix starts at the owner my mirror names, so every link in it must be
-    // news. A link already stored here is a replay of a past handover: after
-    // A→B→A, the old [A→B] again starts at the owner and would roll it back.
-    if (suffix.some((l) => here.some((h) => sameHandoverLink(h, l)))) return false;
-    saveGroupMeta({ ...meta, ownerHandover: [...here, ...suffix] });
-    tip = handoverTip(suffix);
-  }
-  if (!tip) return true;
-  const next = members.map((m) => ({ ...m, role: m.deviceId === tip ? "owner" as const : "member" as const }));
-  // 2950x: the successor may not be in THIS roster yet (taken in while my copy
-  // of that news is still on its way). Demoting everybody would leave the group
-  // without an owner — for good in an old-kind group, whose chain checks start
-  // from the owner the mirror names. The signed chain names the successor, so
-  // the entry goes in as owner; its name follows with the member list
-  // (`addGroupMember` keeps the role and takes the name).
-  if (!next.some((m) => m.deviceId === tip)) next.push({ deviceId: tip, displayName: NO_NAME, role: "owner" });
-  saveGroupMembers(groupId, next);
+  // 4011r: checked and decided in the core; the writes keep their side effects here.
+  const T = houseText;
+  const out = await houseRolesAsync<{ adopted: boolean; meta?: GroupMeta; members?: GroupMember[] }>("adoptOwnerHandover", {
+    groupId: T(groupId), raw: T(raw), meta: T(loadGroupMeta(groupId)), members: T(loadGroupMembers(groupId)),
+  }, OWNERSHIP_RULES);
+  if (!out.adopted) return false;
+  if (out.meta) saveGroupMeta(out.meta);
+  // 2950x: the successor may not be in THIS roster yet — the core added the entry as owner.
+  if (out.members) saveGroupMembers(groupId, out.members);
   return true;
 }
