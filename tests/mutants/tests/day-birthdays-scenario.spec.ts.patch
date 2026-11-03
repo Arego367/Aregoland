@@ -1,0 +1,7 @@
+--- a/src/app/lib/calendar-subscriptions.ts
++++ b/src/app/lib/calendar-subscriptions.ts
+@@ -71,3 +71,3 @@
+ export function endInAppCalendarSubscriptions(): void {
+-  if (actDay<boolean>("subs", "end", {})) notify();
++  actDay<boolean>("subs", "end", {}); notify(); // mutant 4169f: the end fires every time
+ }

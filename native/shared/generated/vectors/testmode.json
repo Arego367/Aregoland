@@ -26327,6 +26327,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.birthdays",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -26853,6 +26857,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.birthdays",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -27412,6 +27420,10 @@
           },
           {
             "id": "calendar.widget",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.birthdays",
             "st": "reihe"
           },
           {
@@ -27938,6 +27950,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.birthdays",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -28450,6 +28466,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.birthdays",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -28602,6 +28622,7 @@
           "calendar.own-devices",
           "calendar.day-sync",
           "calendar.widget",
+          "calendar.birthdays",
           "house.page-text",
           "house.mls-remove",
           "house.line",
@@ -28702,6 +28723,7 @@
           "calendar.own-devices",
           "calendar.day-sync",
           "calendar.widget",
+          "calendar.birthdays",
           "house.call",
           "house.page-text",
           "house.mls-remove",
@@ -28810,6 +28832,7 @@
           "calendar.own-devices",
           "calendar.day-sync",
           "calendar.widget",
+          "calendar.birthdays",
           "house.family",
           "house.page-text",
           "house.mls-remove",
@@ -28921,6 +28944,7 @@
           "calendar.own-devices",
           "calendar.day-sync",
           "calendar.widget",
+          "calendar.birthdays",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -29043,6 +29067,7 @@
           "calendar.own-devices",
           "calendar.day-sync",
           "calendar.widget",
+          "calendar.birthdays",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -32034,6 +32059,23 @@
         "month",
         "names",
         "snapshot"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.birthdays",
+      "needs": [],
+      "sections": [
+        "5.11",
+        "5.31",
+        "5.84"
+      ],
+      "steps": [
+        "dates",
+        "ages",
+        "reminder",
+        "shown",
+        "subs"
       ]
     },
     {

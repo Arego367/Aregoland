@@ -207,6 +207,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.day-sync", "calendar", &[], &["5.32", "5.38", "5.85"], &["merge", "deleted", "resync", "proto"], None),
     // 4170c: the home screen widget on the core (5.56, part `widget` 5.84), example birthdays only.
     row("calendar.widget", "calendar", &[], &["5.56", "5.84"], &["days", "month", "names", "snapshot"], None),
+    // 4169f: the birthdays and the end of the in-app subscriptions on the core (5.11, 5.31, parts `birthdays`/`subs` 5.84), example dates only.
+    row("calendar.birthdays", "calendar", &[], &["5.11", "5.31", "5.84"], &["dates", "ages", "reminder", "shown", "subs"], None),
     // The call scenarios (3461bn), audio and video, taken and declined; the
     // taken one talks (4.90).
     // 2955iu: 2.4.11 the signed ring push the server took (`rung`); 4.56 the

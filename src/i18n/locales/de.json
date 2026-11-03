@@ -9783,6 +9783,16 @@
             "snapshot": "Der Schnappschuss für das Widget ist vollständig"
           }
         },
+        "birthdays": {
+          "title": "Alltag: Geburtstage und beendete Kalender-Abos",
+          "steps": {
+            "dates": "Unmögliche Tage werden abgelehnt, der 29. Februar steht sonst am 28.",
+            "ages": "Am Geburtstag selbst gilt schon das neue Alter",
+            "reminder": "Eine Erinnerung einen Monat vorher fällt auf den richtigen Tag zur selben Uhrzeit",
+            "shown": "Der Alltag zeigt Geburtstage nur eingeschaltet und nur mit lesbarem Datum",
+            "subs": "Die alten Kalender-Abos werden nur einmal beendet"
+          }
+        },
         "day-sync": {
           "title": "Alltag: Abgleich zwischen den eigenen Geräten",
           "steps": {
