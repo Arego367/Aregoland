@@ -4,8 +4,9 @@
  *
  * Eine Seite statt drei Blätter (Plan, Zeiten, Anlegen): Karten wie in den
  * Einstellungen (0.1.5 CollapsibleSection, Variante `card`), immer nur eine
- * offen — Plan · Zeiten der Stunden · Fächer · Freie Tage · Links · Ansicht bei
- * dir, darunter „Stundenplan löschen". Beim Bearbeiten speichert jede Änderung
+ * offen — Stunden (4316: die Woche zum Antippen) · Plan · Zeiten der Stunden ·
+ * Fächer · Freie Tage · Links · Ansicht bei dir, darunter „Weiteren Stundenplan
+ * anlegen" und „Stundenplan löschen". Beim Bearbeiten speichert jede Änderung
  * sofort, wie die Einstellungen. Beim Anlegen ist es dieselbe Seite: alles
  * liegt zuerst nur hier (ein Entwurf), unten stehen Abbrechen und Anlegen —
  * wer abbricht, hat nichts angelegt.
@@ -27,7 +28,7 @@ import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import Button from "@/app/components/Button";
 import ChoicePills from "@/app/components/ChoicePills";
 import CollapsibleSection from "@/app/components/CollapsibleSection";
-import ColorPicker from "@/app/components/ColorPicker";
+import EventColorField from "@/app/components/EventColorField";
 import IconPicker from "@/app/components/IconPicker";
 import InlineError from "@/app/components/InlineError";
 import NumberField from "@/app/components/NumberField";
@@ -37,7 +38,8 @@ import SelectField from "@/app/components/SelectField";
 import SettingRow from "@/app/components/SettingRow";
 import TextField from "@/app/components/TextField";
 import { SCREEN_BODY_TOP, SCREEN_EDGE } from "@/app/components/AppHeader";
-import type { PaletteTone } from "@/app/lib/palette-color";
+import { CellSheet, FACH_BILDER, WochenFarben, type CellPlace } from "@/app/components/TimetableWeekGrid";
+import type { EventColor } from "@/app/lib/event-colors";
 import { GERMAN_STATES, publicHolidays } from "@/app/lib/german-holidays";
 import {
   chainEnd,
@@ -46,6 +48,8 @@ import {
   chainOf,
   chainRowMinutes,
   chainSuggestion,
+  anchoredWeek,
+  cellKey,
   createTimetablePlan,
   isSchoolDay,
   layChain,
@@ -67,6 +71,8 @@ import {
   setTimetableView,
   timetableSubjects,
   timetableView,
+  wirksameQuelle,
+  zeigtRaster,
   type TimetableChainHead,
   type TimetableChainRow,
   type TimetableFreeDay,
@@ -80,7 +86,7 @@ import {
 } from "@/app/lib/group-timetable";
 
 /** Die Karten der Seite. */
-export type TimetablePageCard = "plan" | "times" | "subjects" | "free" | "links" | "view";
+export type TimetablePageCard = "hours" | "plan" | "times" | "subjects" | "free" | "links" | "view";
 
 /** Wie die Seite aufgeht: welcher Plan (keiner = anlegen), welche Karte offen. */
 export interface TimetablePageOpen {
@@ -180,14 +186,6 @@ function upsert<T extends { id: string }>(list: T[] | undefined, x: T): T[] {
   return [...rest, x];
 }
 
-/** Die Bilder, aus denen ein Fach eins wählt (0.1.47) — mit Namen für die Ansage. */
-const FACH_BILDER: [string, string][] = [
-  ["📖", "Book"], ["🔢", "Numbers"], ["⚽", "Ball"], ["🎨", "Paint"], ["🎵", "Music"],
-  ["🌱", "Plant"], ["🏊", "Swim"], ["💬", "Speech"], ["🕊️", "Dove"], ["🌿", "Leaf"],
-  ["🧲", "Magnet"], ["🧪", "Flask"], ["🏛️", "Columns"], ["🌍", "Globe"], ["⚖️", "Scales"],
-  ["💻", "Computer"], ["🔨", "Hammer"], ["🎭", "Masks"], ["📘", "Notebook"], ["🧮", "Abacus"],
-];
-
 /** Name + Adresse + Hinzufügen — für die Links am Plan und an einem Fach. */
 function LinkFormular({ onAdd }: { onAdd: (name: string, url: string) => boolean }) {
   const { t } = useTranslation();
@@ -239,12 +237,12 @@ function LinkZeile({ link, onRemove }: { link: { name: string; url: string }; on
  */
 function FachFormular({ fach, onDone }: {
   fach: TimetableSubjectView | null;
-  onDone: (f: { name: string; symbol: string; color: PaletteTone; bring: string[]; links: TimetableLink[] }) => void;
+  onDone: (f: { name: string; symbol: string; color: EventColor; bring: string[]; links: TimetableLink[] }) => void;
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState(fach?.name ?? "");
   const [symbol, setSymbol] = useState(fach?.symbol ?? "🔨");
-  const [farbe, setFarbe] = useState<PaletteTone>(fach?.color ?? "amber");
+  const [farbe, setFarbe] = useState<EventColor>(fach?.color ?? "amber");
   const [mit, setMit] = useState((fach?.bring ?? []).join(", "));
   const [links, setLinks] = useState<TimetableLink[]>(fach?.links ?? []);
   const [linkOffen, setLinkOffen] = useState(false);
@@ -269,7 +267,8 @@ function FachFormular({ fach, onDone }: {
       </div>
       <div>
         <span className="block mb-1.5 text-sm font-medium text-fg" aria-hidden="true">{t("kreis.timetableSubjectColor")}</span>
-        <ColorPicker value={farbe} onChange={setFarbe} ariaLabel={t("kreis.timetableSubjectColor")} />
+        {/* 4316: the colour row of appointments (0.1.42) — named tones and „+“. */}
+        <EventColorField value={farbe} onChange={setFarbe} previewTitle={name.trim() || t("kreis.timetableSubjectNamePlaceholder")} ariaLabel={t("kreis.timetableSubjectColor")} />
       </div>
       <div>
         <TextField value={mit} onChange={setMit} maxLength={200} label={t("kreis.timetableBring")} placeholder={t("kreis.timetableBringPlaceholder")} />
@@ -649,7 +648,14 @@ function FreieTageKarte({ plan, today, onState, onSchool, onFreeDay }: {
   );
 }
 
-export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, canRemove, today, onAnnounce, onClose }: {
+/** The weekday 0–4 of a `YYYY-MM-DD`; -1 at the weekend. */
+function wochentag(iso: string): number {
+  const [y, m, d] = iso.split("-").map(Number);
+  const wd = new Date(y, m - 1, d, 12).getDay();
+  return wd === 0 || wd === 6 ? -1 : wd - 1;
+}
+
+export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, canRemove, today, onAnnounce, onClose, onNewPlan }: {
   open: TimetablePageOpen;
   /** Der Plan beim Bearbeiten; `null` = anlegen. */
   plan: TimetablePlan | null;
@@ -661,6 +667,8 @@ export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, ca
   onAnnounce: (p: TimetablePlan | null) => void;
   /** Zurück; nach dem Anlegen mit der Kennung des neuen Plans. */
   onClose: (createdId?: string) => void;
+  /** „Weiteren Stundenplan anlegen" (4316: moved here from under the plan). */
+  onNewPlan: () => void;
 }) {
   const { t } = useTranslation();
   const creating = plan === null;
@@ -677,6 +685,12 @@ export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, ca
   const [rueckfrage, setRueckfrage] = useState(false);
   const fehlerId = useId();
   const kette = useMemo(() => chainOf(stand), [stand]);
+  // 4316: the card „Stunden" — the week to tap, in a plan of its own (a plan
+  // from a house or a photo has no lessons to enter here).
+  const stundenKarte = canEdit && !creating && zeigtRaster(stand) && wirksameQuelle(stand) !== "space";
+  const [rasterWoche, setRasterWoche] = useState<TimetableWeek>(() => anchoredWeek(stand, today) ?? "A");
+  const zeigWoche: TimetableWeek = stand.alternating ? rasterWoche : "A";
+  const [zelle, setZelle] = useState<CellPlace | null>(null);
 
   /**
    * Eine Änderung: beim Bearbeiten sofort abgelegt und an die Gruppe gegeben
@@ -717,7 +731,7 @@ export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, ca
     );
   };
 
-  const fachAblegen = (f: { name: string; symbol: string; color: PaletteTone; bring: string[]; links: TimetableLink[] }, alt: TimetableSubjectView | null): boolean => {
+  const fachAblegen = (f: { name: string; symbol: string; color: EventColor; bring: string[]; links: TimetableLink[] }, alt: TimetableSubjectView | null): boolean => {
     const subject = { id: alt?.id || newSubjectId(), ...f };
     return schreiben(
       () => setTimetableSubject(stand.id, subject, alt?.name),
@@ -758,6 +772,32 @@ export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, ca
   return (
     <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
       <div className="max-w-2xl mx-auto space-y-3 pb-8">
+        {stundenKarte && (
+          <CollapsibleSection variant="card" title={t("kreis.timetableCardHours")} leading={<SectionTile icon={CalendarDays} tone="cyan" />} {...card("hours")}>
+            <div className="p-3 space-y-2">
+              <p className="text-xs text-fg-muted">{t("kreis.timetableHoursHint")}</p>
+              {stand.alternating && (
+                <ChoicePills<TimetableWeek>
+                  options={[
+                    { value: "A", label: t("kreis.timetableWeekLabel", { week: "A" }) },
+                    { value: "B", label: t("kreis.timetableWeekLabel", { week: "B" }) },
+                  ]}
+                  value={zeigWoche}
+                  onChange={setRasterWoche}
+                  ariaLabel={t("kreis.timetableAlternatingAria", { name: stand.name })}
+                />
+              )}
+              <WochenFarben
+                plan={stand}
+                woche={zeigWoche}
+                heute={wochentag(today)}
+                onCell={(weekday, slotId, part) => setZelle({ weekday, key: cellKey(slotId, part) })}
+                selected={zelle}
+              />
+            </div>
+          </CollapsibleSection>
+        )}
+
         {canEdit && (
           <CollapsibleSection variant="card" title={t("kreis.timetableCardPlan")} leading={<SectionTile icon={Pencil} tone="blue" />} {...card("plan")}>
             <div className="p-3 space-y-3">
@@ -938,12 +978,33 @@ export default function GroupTimetablePage({ open, plan, myDeviceId, canEdit, ca
             <Button variant="secondary" onClick={() => onClose()} className="flex-1">{t("common.cancel")}</Button>
             <Button onClick={anlegen} disabled={!name.trim()} aria-describedby={fehlerId} className="flex-1">{t("kreis.timetableCreate")}</Button>
           </div>
-        ) : canRemove && canEdit && (
-          <Button variant="ghost" block onClick={() => setRueckfrage(true)} aria-describedby={fehlerId} className="text-danger">
-            <Trash2 size={14} aria-hidden="true" /> {t("kreis.timetablePlanRemove")}
-          </Button>
+        ) : canEdit && (
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={onNewPlan}
+              className="w-full min-h-[44px] flex items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-fg-muted hover:text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Pencil size={14} aria-hidden="true" /> {t("kreis.timetableAddAnotherPlan")}
+            </button>
+            {canRemove && (
+              <Button variant="ghost" block onClick={() => setRueckfrage(true)} aria-describedby={fehlerId} className="text-danger">
+                <Trash2 size={14} aria-hidden="true" /> {t("kreis.timetablePlanRemove")}
+              </Button>
+            )}
+          </div>
         )}
       </div>
+      {zelle && stundenKarte && (
+        <CellSheet
+          plan={stand}
+          woche={zeigWoche}
+          start={zelle}
+          onClose={() => setZelle(null)}
+          onAnnounce={(p) => { setStand(p); onAnnounce(p); }}
+          onPlace={setZelle}
+        />
+      )}
       {!creating && (
         <ConfirmDialog
           open={rueckfrage}

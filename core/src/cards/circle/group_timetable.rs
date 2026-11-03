@@ -95,7 +95,8 @@ const SUBJECTS_MAX: usize = 60;
 const SUBJECTS_RAW_MAX: usize = 4 * SUBJECTS_MAX;
 /// A subject's symbol: one emoji, with its joiners and variation marks.
 const SYMBOL_MAX: usize = 16;
-/// A subject's colour: one of the palette's eight tones (0.1.42).
+/// A subject's colour: one of the palette's eight tones (0.1.42) — or, since
+/// 4316, a free colour `#RRGGBB` (upper case) from the colour row.
 const TONES: [&str; 8] = ["amber", "green", "teal", "cyan", "blue", "indigo", "violet", "pink"];
 /// The Monday of a week anchor, `YYYY-MM-DD`.
 const DAY_LEN: usize = 10;
@@ -1070,9 +1071,18 @@ fn set_subject(cx: &Context, ask: &mut Ask, plan_id: &str, subject: Option<Jv>, 
     })
 }
 
-/// One of the palette's tones (0.1.42), else none.
+/// One of the palette's tones (0.1.42) or a free colour `#RRGGBB` (4316,
+/// upper-case hex as the colour row stores it), else none.
 fn tone(v: Option<&Jv>) -> Option<Jv> {
-    v.filter(|v| TONES.iter().any(|t| v.is_str(t))).cloned()
+    v.filter(|v| TONES.iter().any(|t| v.is_str(t)) || is_free_colour(v)).cloned()
+}
+
+/// `#` and six upper-case hex digits — the form `normalizeHex` stores.
+fn is_free_colour(v: &Jv) -> bool {
+    let Some(x) = v.as_str() else { return false };
+    x.len() == 7
+        && x[0] == u16::from(b'#')
+        && x[1..].iter().all(|&u| (u16::from(b'0')..=u16::from(b'9')).contains(&u) || (u16::from(b'A')..=u16::from(b'F')).contains(&u))
 }
 
 /// A week anchor (4123): `{ monday: "YYYY-MM-DD", week: "A" | "B" }` — the

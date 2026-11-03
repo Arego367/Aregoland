@@ -55,6 +55,7 @@ function Harness({ canEdit }: { canEdit: boolean }) {
     return React.createElement('div', { className: 'flex flex-col h-full' },
       React.createElement('button', { type: 'button', onClick: () => close(), className: 'p-2 text-sm' }, 'Zurück'),
       React.createElement(GroupTimetablePage, {
+        key: page.planId ?? 'new',
         open: page,
         plan: page.planId ? plans.find((p) => p.id === page.planId) ?? null : null,
         myDeviceId: 'testlauf-a',
@@ -63,6 +64,7 @@ function Harness({ canEdit }: { canEdit: boolean }) {
         today: schoolDayOf(heutigerTag()),
         onAnnounce: () => {},
         onClose: close,
+        onNewPlan: () => setPage({ groupId: GROUP, planId: null, card: 'plan' }),
       }));
   }
   return React.createElement(GroupTimetableSection, {

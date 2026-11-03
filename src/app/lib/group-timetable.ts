@@ -51,6 +51,7 @@ import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { listLocalKeys, readLocal, readLocalList, placeLocalList, localKey, localKeyFamily, writeLocal, type LocalPlacement } from "@/app/lib/local-store";
 import { PALETTE_TONES, type PaletteTone } from "@/app/lib/palette-color";
+import type { EventColor } from "@/app/lib/event-colors";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
@@ -223,7 +224,8 @@ export interface TimetableSubject {
   id: string;
   name: string;
   symbol?: string;
-  color?: PaletteTone;
+  /** A palette tone or (4316) a free colour `#RRGGBB` from the colour row of 0.1.42. */
+  color?: EventColor;
   bring?: string[];
   /** Links des Fachs (4234) — stehen bei jeder Stunde mit diesem Fach. */
   links?: TimetableLink[];
@@ -784,7 +786,7 @@ export interface TimetableSubjectView {
   id: string;
   name: string;
   symbol: string;
-  color: PaletteTone;
+  color: EventColor;
   bring: string[];
   /** Links des Fachs (4234). */
   links: TimetableLink[];
@@ -823,6 +825,17 @@ const KNOWN_SUBJECTS: [RegExp, string, PaletteTone][] = [
   [/^(theater|darstellen)/, "🎭", "pink"],
 ];
 
+/**
+ * A subject's colour as the view reads it (4316): one of the eight tones, or a
+ * free colour `#RRGGBB` (the colour row of 0.1.42, as appointments have it).
+ * Anything else is none — then the subject takes its colour from its name.
+ */
+export function subjectColor(v: unknown): EventColor | null {
+  if (typeof v !== "string") return null;
+  if ((PALETTE_TONES as readonly string[]).includes(v)) return v as PaletteTone;
+  return /^#[0-9A-F]{6}$/.test(v) ? (v as EventColor) : null;
+}
+
 /** Bild und Farbe für ein Fach ohne eigene Wahl. Unbekannte Namen bekommen ihre Farbe aus dem Namen. */
 export function subjectLook(name: string): { symbol: string; color: PaletteTone } {
   const k = subjectKey(name);
@@ -851,7 +864,7 @@ export function timetableSubjects(plan: TimetablePlan): TimetableSubjectView[] {
       id: s.id,
       name: s.name.trim(),
       symbol: s.symbol || look.symbol,
-      color: s.color && PALETTE_TONES.includes(s.color) ? s.color : look.color,
+      color: subjectColor(s.color) ?? look.color,
       bring: (s.bring ?? []).filter(Boolean),
       links: Array.isArray(s.links) ? s.links.filter((l) => l && typeof l.url === "string" && /^https?:\/\//i.test(l.url)) : [],
       derived: false,
@@ -1056,7 +1069,7 @@ export function setTimetableLesson(
  */
 export function setTimetableSubject(
   planId: string,
-  subject: { id: string; name: string; symbol?: string; color?: PaletteTone; bring?: string[]; links?: TimetableLink[] },
+  subject: { id: string; name: string; symbol?: string; color?: EventColor; bring?: string[]; links?: TimetableLink[] },
   renameFrom?: string,
 ): TimetablePlan | null {
   return written(circleAct<string | null>("groupTimetable", {

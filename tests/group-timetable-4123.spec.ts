@@ -5,12 +5,16 @@ import { test, expect, type Page } from '@playwright/test';
  * meets it. Every new plan starts with the time line (time, colour stripe,
  * room, „Jetzt", breaks as „Pause · 20 Min", a double lesson says so); no
  * source pills over the plan; „Was muss mit" is gone on a day without things;
- * the view is chosen under „Plan bearbeiten" and stays on this device; the
+ * the view is chosen under „Plan bearbeiten" (the pencil) and stays on this device; the
  * week view replaces the list and „Ganze Woche"; the time grid is a compact
  * list where a new start moves only its own row and an overlap shows in red;
  * subjects are chips with their picture, a new one is made inline and carries
  * what to bring; a plan from before keeps its things; with alternating weeks
- * the plan knows by itself which week it is.
+ * the plan knows by itself which week it is. 4316 (Fassung 2 of the view):
+ * no day title, no buttons under the plan — the pencil in the head opens the
+ * page at the card „Stunden"; „Heute frei" beside it; an empty plan is one
+ * sentence and one button; a grid cell opens the slim sheet with only the
+ * subjects, a tap saves and moves on, „Neues Fach" stays in the sheet.
  *
  * The clock stands on Wednesday 28.10.2026, 10:05 in Berlin: Sport
  * (09:50–10:35) is on now.
@@ -43,7 +47,8 @@ const mountCall = <T>(page: Page, fn: string, ...args: unknown[]) =>
 test('time line first: now, breaks, double lesson, room — no source pills over the plan', async ({ page }) => {
   await start(page);
   const host = page.locator(HOST);
-  await expect(host.getByText('Heute · Mi · 08:00–11:20')).toBeVisible();
+  // 4316: no day title line — the plan starts with its first lesson.
+  await expect(host.getByText(/^Heute · /)).toHaveCount(0);
   await expect(host.getByText('Jetzt')).toBeVisible();
   await expect(host.getByText('Pause · 20 Min')).toBeVisible();
   await expect(host.getByText('· Doppelstunde')).toBeVisible();
@@ -51,15 +56,28 @@ test('time line first: now, breaks, double lesson, room — no source pills over
   await expect(host.getByRole('radio')).toHaveCount(0);
   await expect(host.getByText('Aus Haus', { exact: true })).toHaveCount(0);
   await expect(host.getByRole('checkbox', { name: 'Turnbeutel' })).toBeVisible();
-  await expect(host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' })).toHaveText('Plan bearbeiten');
+  // 4316: the pencil in the head; no buttons under the plan.
+  await expect(host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' })).toHaveText('');
+  for (const gone of ['Plan bearbeiten', 'Stunde eintragen', 'Zeiten der Stunden', 'Weiteren Stundenplan anlegen']) {
+    await expect(host.getByRole('button', { name: gone, exact: true })).toHaveCount(0);
+  }
+  await expect(host.getByRole('button', { name: 'Heute frei' })).toBeVisible();
   await expect(host.getByText('Namen ändern oder löschen')).toHaveCount(0);
 });
 
-test('a day without things to bring has no box; a plan from before keeps its things', async ({ page }) => {
+test('an empty plan is one sentence and one button; a plan from before keeps its things', async ({ page }) => {
   await start(page, { empty: true });
   const host = page.locator(HOST);
-  await expect(host.getByText('noch nichts eingetragen').first()).toBeVisible();
+  await expect(host.getByText('Für Leer ist noch nichts eingetragen.')).toBeVisible();
+  await expect(host.getByRole('button', { name: 'Stunde eintragen' })).toBeVisible();
+  for (const gone of ['Ganze Woche', 'Heute frei']) await expect(host.getByRole('button', { name: gone })).toHaveCount(0);
+  await expect(host.getByText(/^Morgen/)).toHaveCount(0);
   await expect(host.getByText('Was muss mit')).toHaveCount(0);
+  // „Stunde eintragen" opens the page at the card „Stunden".
+  await host.getByRole('button', { name: 'Stunde eintragen' }).click();
+  await expect(host.getByRole('button', { name: 'Stunden', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await expect(host.getByText('Tippe auf eine Stunde und wähle das Fach.')).toBeVisible();
+  await host.getByRole('button', { name: 'Zurück' }).click();
   await expect(host.getByText('Heute nichts Besonderes.')).toHaveCount(0);
 
   await start(page, { legacy: true });
@@ -71,10 +89,11 @@ test('the view is chosen on the page „Plan bearbeiten" and stays on this devic
   const id = await start(page);
   const host = page.locator(HOST);
   await host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' }).click();
-  // 4234: a page with cards, not a sheet — the card „Plan" is open.
+  // 4234: a page with cards, not a sheet — 4316: the card „Stunden" is open, first.
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(host.getByRole('radiogroup', { name: 'Wie kommt der Plan rein?' })).toBeVisible();
-  for (const card of ['Zeiten der Stunden', 'Fächer', 'Freie Tage', 'Links', 'Ansicht bei dir']) {
+  await expect(host.getByRole('button', { name: 'Stunden', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await expect(host.getByRole('radiogroup', { name: 'Wie kommt der Plan rein?' })).toHaveCount(0);
+  for (const card of ['Plan', 'Zeiten der Stunden', 'Fächer', 'Freie Tage', 'Links', 'Ansicht bei dir']) {
     await expect(host.getByRole('button', { name: card, exact: true })).toHaveAttribute('aria-expanded', 'false');
   }
   await host.getByRole('button', { name: 'Ansicht bei dir', exact: true }).click();
@@ -85,7 +104,6 @@ test('the view is chosen on the page „Plan bearbeiten" and stays on this devic
   await host.getByRole('radio', { name: /Bilderweg/ }).click();
   await expect(host.getByRole('button', { name: 'Speichern' })).toHaveCount(0);
   await host.getByRole('button', { name: 'Zurück' }).click();
-  await expect(host.getByText('Heute · Mittwoch')).toBeVisible();
   await expect(host.getByText('Schluss')).toBeVisible();
   await expect(host.getByText('08:00–09:30')).toHaveCount(0);
   expect(await mountCall(page, 'viewOf', id)).toBe('pictures');
@@ -96,20 +114,24 @@ test('the view is chosen on the page „Plan bearbeiten" and stays on this devic
   await host.getByRole('radio', { name: /Woche/ }).click();
   await host.getByRole('button', { name: 'Zurück' }).click();
   await expect(host.getByRole('table')).toBeVisible();
-  await expect(host.getByRole('button', { name: /Mittwoch, 3\. Stunde, 09:50 bis 10:35, Sport/ })).toHaveText('Sp');
+  // 4316: every filled cell with its picture above the name, in the subject's colour.
+  const sport = host.getByRole('button', { name: /Mittwoch, 3\. Stunde, 09:50 bis 10:35, Sport/ });
+  await expect(sport).toHaveText('⚽Sport');
+  await expect(sport).toHaveClass(/bg-icon-green-soft/);
   await expect(host.getByText('Ganze Woche')).toHaveCount(0);
 });
 
 test('times as a chain: a later start and a removed row move every row after it', async ({ page }) => {
   await start(page);
   const host = page.locator(HOST);
-  await host.getByRole('button', { name: 'Zeiten der Stunden' }).click();
-  // The page opens with the card Zeiten; a plan from before reads as a chain.
+  await host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' }).click();
+  await host.getByRole('button', { name: 'Zeiten der Stunden', exact: true }).click();
+  // The card Zeiten; a plan from before reads as a chain.
   await expect(host.getByRole('button', { name: 'Zeiten der Stunden', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await expect(host.getByText('Gilt für jede Stunde. Eine Doppelstunde ist doppelt so lang.')).toBeVisible();
   await expect(host.getByRole('radio', { name: '45 Min' })).toHaveAttribute('aria-checked', 'true');
   await expect(host.getByRole('button', { name: /1\.–2\. Stunde.*Doppelstunde.*08:00–09:30/ })).toBeVisible();
-  await expect(host.getByText('5. Stunde')).toBeVisible();
+  await expect(host.getByText('5. Stunde', { exact: true })).toBeVisible();
   // Only the ✕ on a plain lesson row; it names its row.
   await expect(host.getByRole('button', { name: '3. Stunde entfernen' })).toBeVisible();
   const beginn = host.getByLabel('Erste Stunde beginnt um');
@@ -145,11 +167,12 @@ test('a double lesson split on one day is two lessons there; „Neues Fach" open
   await expect(host.getByText('08:00–08:45')).toBeVisible();
   await expect(host.getByText('· Doppelstunde')).toHaveCount(0);
   // The same fact in the card Zeiten.
-  await host.getByRole('button', { name: 'Zeiten der Stunden' }).click();
+  await host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' }).click();
+  await host.getByRole('button', { name: 'Zeiten der Stunden', exact: true }).click();
   await expect(host.getByText('Doppelstunde · am Mi zwei einzelne')).toBeVisible();
   await host.getByRole('button', { name: 'Zurück' }).click();
   // „Neues Fach" in the lesson sheet opens the page at Fächer with an empty form.
-  await host.getByRole('button', { name: 'Stunde eintragen' }).click();
+  await host.getByRole('button', { name: /Englisch/ }).first().click();
   await page.getByRole('dialog', { name: 'Stunde' }).getByRole('button', { name: 'Neues Fach' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(host.getByRole('button', { name: 'Fächer', exact: true })).toHaveAttribute('aria-expanded', 'true');
@@ -162,12 +185,12 @@ test('a double lesson split on one day is two lessons there; „Neues Fach" open
   expect(p.subjects.find((s) => s.name === 'Werken')).toMatchObject({ symbol: '🔨', bring: ['Schutzbrille', 'Kittel'] });
 });
 
-test('free days, „Heute krank" and links', async ({ page }) => {
+test('free days, „Heute frei" and links', async ({ page }) => {
   const id = await start(page);
   const host = page.locator(HOST);
-  // Heute krank: no lessons, no box, the sentence for everyone.
-  await host.getByRole('button', { name: 'Heute krank' }).click();
-  await expect(host.getByText('Heute: Emma ist krank')).toBeVisible();
+  // Heute frei (4316, was „Heute krank"): no lessons, no box, the sentence for everyone.
+  await host.getByRole('button', { name: 'Heute frei' }).click();
+  await expect(host.getByText('Heute: Emma hat frei')).toBeVisible();
   await expect(host.getByText('Alle in der Gruppe sehen das.')).toBeVisible();
   await expect(host.getByRole('checkbox', { name: 'Turnbeutel' })).toHaveCount(0);
   await host.getByRole('button', { name: 'Doch zur Schule' }).click();
@@ -207,6 +230,8 @@ test('free days, „Heute krank" and links', async ({ page }) => {
 test('„Stundenplan anlegen" is the same page, with the suggestion from 08:00 and „Anlegen"', async ({ page }) => {
   await start(page);
   const host = page.locator(HOST);
+  // 4316: the way to a second plan stands on the page, above „Stundenplan löschen".
+  await host.getByRole('button', { name: 'Stundenplan von Emma bearbeiten' }).click();
   await host.getByRole('button', { name: 'Weiteren Stundenplan anlegen' }).click();
   await expect(host.getByRole('button', { name: 'Anlegen' })).toBeDisabled();
   await host.getByLabel('Für wen').fill('Mia');
@@ -231,4 +256,46 @@ test('alternating weeks: the plan knows this week and switches every Monday', as
   expect(await mountCall(page, 'weekOn', id, '2026-11-02')).toBe('A');
   expect(await mountCall(page, 'weekOn', id, '2026-11-09')).toBe('B');
   expect(await mountCall(page, 'weekOn', id, '2026-10-21')).toBe('A');
+});
+
+test('a grid cell: only the subjects, a tap saves and moves on, „Neues Fach" in the same sheet', async ({ page }) => {
+  const id = await start(page);
+  const host = page.locator(HOST);
+  await host.getByRole('button', { name: 'Ganze Woche' }).click();
+  await host.getByRole('button', { name: /^Montag, 1\.–2\. Stunde/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Montag · 1.–2. Stunde' });
+  await expect(sheet.getByText('08:00–09:30')).toBeVisible();
+  await expect(sheet.getByText('Ein Fach antippen – dann kommt gleich die nächste Stunde.')).toBeVisible();
+  // No weekday, no slot, no room or teacher, no „Speichern"; nothing to strike in an empty cell.
+  for (const gone of ['Wochentag', 'Raum', 'Lehrkraft']) await expect(sheet.getByLabel(gone)).toHaveCount(0);
+  await expect(sheet.getByRole('button', { name: 'Speichern' })).toHaveCount(0);
+  await expect(sheet.getByRole('button', { name: 'Stunde streichen' })).toHaveCount(0);
+  // A chip tap saves at once and the sheet moves on to the next lesson.
+  await sheet.getByRole('button', { name: /Sport/ }).click();
+  const next = page.getByRole('dialog', { name: 'Montag · 3. Stunde' });
+  await expect(next.getByText('09:50–10:35')).toBeVisible();
+  // „Neues Fach" stays in the sheet: name, picture, the appointments' colour row.
+  await next.getByRole('button', { name: 'Neues Fach' }).click();
+  await next.getByLabel('Name', { exact: true }).fill('Werken');
+  await next.getByRole('radio', { name: 'Hammer' }).click();
+  await expect(next.getByRole('button', { name: 'Mehr Farben' })).toBeVisible();
+  await next.getByRole('radiogroup', { name: 'Farbe' }).getByRole('radio').first().click();
+  await next.getByRole('button', { name: 'Fach anlegen' }).click();
+  // The new subject is in the cell, the sheet stands on the next one.
+  const third = page.getByRole('dialog', { name: 'Montag · 4. Stunde' });
+  await expect(third).toBeVisible();
+  await third.getByRole('button', { name: 'Fertig' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(host.getByRole('button', { name: /^Montag, 1\.–2\. Stunde.*Sport/ })).toHaveText('⚽Sport');
+  await expect(host.getByRole('button', { name: /^Montag, 3\. Stunde.*Werken/ })).toHaveText('🔨Werken');
+  // A filled cell can be struck.
+  await host.getByRole('button', { name: /^Montag, 1\.–2\. Stunde/ }).click();
+  await page.getByRole('dialog', { name: 'Montag · 1.–2. Stunde' }).getByRole('button', { name: 'Stunde streichen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Fertig' }).click();
+  await expect(host.getByRole('button', { name: /^Montag, 1\.–2\. Stunde, .*noch kein Fach/ })).toBeVisible();
+  const p = await mountCall<{ lessons: { weekday: number; slotId: string; subject: string; removed?: boolean }[]; subjects: { name: string; symbol: string; color?: string }[] }>(page, 'plan');
+  const montag = p.lessons.filter((l) => l.weekday === 0 && !l.removed).map((l) => `${l.slotId}:${l.subject}`);
+  expect(montag).toEqual(['s-09:50:Werken']);
+  expect(p.subjects.find((s) => s.name === 'Werken')).toMatchObject({ symbol: '🔨', color: 'amber' });
+  void id;
 });

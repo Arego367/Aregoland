@@ -3649,7 +3649,8 @@ const cooking = scenarioOf({
  * 4123 (card 11 11.31, 11.59; 0.1.37): the timetable's Fassung 2 on the
  * core — a subject carries what to bring onto its own lessons, a plan from
  * before keeps the things on its lessons, the week switches by itself every
- * Monday, the view stays on this device and never enters the plan, and the
+ * Monday, the view stays on this device and never enters the plan, a subject
+ * keeps a free colour from the appointments' colour row (4316), and the
  * time field keeps every digit in its place. Test ids only: the plan lies in
  * a test group and is dropped locally at the end; nothing leaves the device.
  */
@@ -3700,6 +3701,16 @@ const timetableSubjects = scenarioOf({
         if (timetableView(planId) !== 'pictures') throw new Error('the view was not kept');
         if (JSON.stringify(plan()).includes('pictures')) throw new Error('the view entered the plan');
         setTimetableView(planId, 'timeline');
+      });
+      await ctx.step('colour', async () => {
+        // 4316: a subject takes the appointments' colour row — a free colour
+        // stays as it is, anything that is no colour falls back to the name's.
+        setTimetableSubject(planId, { id: 'tf-testlauf', name: 'Sport', symbol: '⚽', color: '#3186E9', bring: ['Turnbeutel'] });
+        const p = plan();
+        if (!p || subjectOf(p, 'Sport')?.color !== '#3186E9') throw new Error(`a free colour reads as ${JSON.stringify(p && subjectOf(p, 'Sport'))}`);
+        setTimetableSubject(planId, { id: 'tf-testlauf', name: 'Sport', symbol: '⚽', color: '#3186e9' as `#${string}`, bring: ['Turnbeutel'] });
+        const q = plan();
+        if (!q || subjectOf(q, 'Sport')?.color !== 'green') throw new Error(`a colour not in the stored form reads as ${JSON.stringify(q && subjectOf(q, 'Sport'))}`);
       });
       await ctx.step('time', async () => {
         const gone = eraseTimePlace('10:35', 2, 2, true);

@@ -89,8 +89,9 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.cooking", "connection", &[], &["14.*", "14.1", "14.2"], &["recipe", "plan", "rename", "settings", "share", "delete"], None),
     // 4123 (card 11 11.31, 0.1.37): the timetable's subjects, the week that
     // switches by itself, the view that stays on the device, the time field's
-    // places — local only, the test plan dropped at the end.
-    row("family.timetable-subjects", "family", &[], &["11.31", "11.59", "0.1.37"], &["subject", "legacy", "week", "view", "time", "gone"], None),
+    // places — local only, the test plan dropped at the end. 4316: a subject
+    // keeps a free colour from the appointments' colour row.
+    row("family.timetable-subjects", "family", &[], &["11.31", "11.59", "0.1.37"], &["subject", "legacy", "week", "view", "colour", "time", "gone"], None),
     // 4234 (card 11 11.31): the times as a chain, a double lesson split on one
     // day, holidays computed on the device, sick days, links — local only.
     row("family.timetable-chain", "family", &[], &["11.31", "11.59"], &["chain", "split", "free", "sick", "links", "gone"], None),

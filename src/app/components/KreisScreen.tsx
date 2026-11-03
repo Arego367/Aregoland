@@ -2178,6 +2178,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           if (createdId) showTimetablePlan(chat.id, createdId);
           setTimetablePage(null);
         }}
+        onNewPlan={() => setTimetablePage({ groupId: chat.id, planId: null, card: "plan" })}
       />
     );
   };

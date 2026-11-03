@@ -136,6 +136,15 @@ fn a_subject_carries_its_things_onto_its_own_lessons() {
     assert_eq!(p["subjects"].as_array().unwrap().len(), 1);
     assert_eq!(p["subjects"][0]["name"], "Turnen");
     assert!(p["subjects"][0].get("color").is_none(), "a colour that is no palette tone is none");
+    // 4316: a free colour from the colour row stays; a lower-case or short one does not.
+    subject(&mut r, "p1", json!({ "id": "f1", "name": "Turnen", "color": "#3186E9", "bring": [] }), None);
+    assert_eq!(r.plan("p1")["subjects"][0]["color"], "#3186E9");
+    for bad in ["#3186e9", "#318", "3186E9A", "#3186EG"] {
+        subject(&mut r, "p1", json!({ "id": "f1", "name": "Turnen", "color": bad, "bring": [] }), None);
+        assert!(r.plan("p1")["subjects"][0].get("color").is_none(), "{bad} is no free colour");
+    }
+    assert_eq!(r.plan("p1")["lessons"][0]["subject"], "Turnen");
+    let p = r.plan("p1");
     assert_eq!(p["lessons"][0]["subject"], "Turnen");
     assert!(p["lessons"][0].get("bring").is_none());
     assert_eq!(p["lessons"][2]["subject"], "Sport");
