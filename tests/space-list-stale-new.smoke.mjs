@@ -136,8 +136,8 @@ const room = (id, channels, extra = {}) => ({ id, spaceId: "s", name: id, member
   const at = L.indexOf("4007ap (6:P27)");
   const block = at > 0 ? L.slice(at, at + 2600) : "";
   ok(at > 0 && /listGained\(shownBySender, visibleToSender\)/.test(block), "5 wiring: the newer path compares what the sender showed with what it may see");
-  ok(/spaceSyncSenderMay\(mineP27, 'channels'\) \|\| spaceSyncSenderMay\(mineP27, 'rooms'\)/.test(block) && /void sendSpaceSyncTo\(sender2945, mergedSpace as any\)/.test(block),
-    "5 wiring: only with the list right, and only to the sender");
+  ok(/spaceSyncSenderMay\(mineP27, 'channels'\) \|\| spaceSyncSenderMay\(mineP27, 'rooms'\)/.test(block) && /showListToSender\(msg\.space_id, sender2945, identity\.deviceId\)/.test(block),
+    "5 wiring: only with the list right, and only to the sender — on the ladder until its sync shows it (4012ad)");
 }
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

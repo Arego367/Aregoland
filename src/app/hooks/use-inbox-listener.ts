@@ -118,6 +118,7 @@ import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
 import { mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberRoleList, mergeIncomingReports, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, loadSpaces, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
+import { showListToSender } from "@/app/lib/space-list-show";
 import { answerSpaceSyncRequest } from "@/app/lib/space-sync-answer";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { applyIncomingImageRefs, loadSpaceImageRefs } from "@/app/lib/space-image-refs";
@@ -4063,7 +4064,10 @@ export function useInboxListener(args: InboxListenerArgs) {
                   myDeviceId: undefined,
                 });
                 if (spaceSyncSenderMay(mineP27, 'channels') || spaceSyncSenderMay(mineP27, 'rooms')) {
-                  void sendSpaceSyncTo(sender2945, mergedSpace as any);
+                  // 4012ad: not once — again on a short ladder until the
+                  // sender's own sync shows the entries (`space-list-show.ts`);
+                  // one lost POST left the founder without the chat for good.
+                  showListToSender(msg.space_id, sender2945, identity.deviceId);
                 }
               }
             }
