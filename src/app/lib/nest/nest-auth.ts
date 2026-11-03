@@ -55,6 +55,7 @@
  * for the cards module (they are async).
  */
 
+import { noteNestAnswer } from "@/app/lib/nest/nest-seen";
 import { localKey } from "@/app/lib/local-store";
 import { logDiag } from "@/app/lib/diagnostics";
 import { actCard, cardsReady, queryCard, queryCardOr, whenCards, CoreCard } from "@/app/lib/core/app-core";
@@ -161,18 +162,19 @@ export async function nestFetch(
   if (retryAt !== null) {
     // 4220ax: its address is out of reach — the direct line may still carry it.
     const viaLine = await overLine(url, init, authToken);
-    if (viaLine) return viaLine;
+    if (viaLine) { noteNestAnswer(url); return viaLine; }
     throw new NestUnreachableError(origin, retryAt);
   }
   try {
     const res = await signedFetch(url, init, authToken);
     log(act({ op: "reachable", origin, now: Date.now() }));
+    noteNestAnswer(url); // 4220bb: any answer = the Nest runs
     return res;
   } catch (err) {
     if (isUnreachableFailure(err, init.signal)) {
       log(act({ op: "unreachable", origin, now: Date.now() }));
       const viaLine = await overLine(url, init, authToken);
-      if (viaLine) return viaLine;
+      if (viaLine) { noteNestAnswer(url); return viaLine; }
     }
     throw err;
   }

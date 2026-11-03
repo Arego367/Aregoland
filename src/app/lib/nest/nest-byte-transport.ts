@@ -49,6 +49,7 @@
  * Im Browser bleibt der Transport schlafend.
  */
 
+import { setNestIdResolver } from "@/app/lib/nest/nest-seen";
 import { getEudiHash, loadIdentity, readOwnClusterDevices } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { isTauri } from "@/app/lib/tauri-bridge";
@@ -500,6 +501,8 @@ class NestByteTransport {
     if (!material) return;
     this.stopped = false;
     setNestLineRoute((url, init, authorization) => this.httpOverLine(url, init, authorization));
+    // 4220bb: which Nest answered at an address — for its „zuletzt gesehen" (`nest-seen.ts`).
+    setNestIdResolver((origin) => this.getEndpoints().find((ep) => { try { return new URL(ep.url).origin === origin; } catch { return false; } })?.deviceId ?? null);
     this.mesh = new DeviceSyncMesh({
       onFrame: (raw, fromPeer) => { void this.onFrame(raw, fromPeer); },
       // Ein eigenes Gerät ist (wieder) erreichbar → was es noch bekommen soll,
@@ -529,6 +532,7 @@ class NestByteTransport {
   stop(): void {
     this.stopped = true;
     setNestLineRoute(null);
+    setNestIdResolver(null);
     for (const r of this.lineRequests.values()) { clearTimeout(r.timer); r.resolve(null); }
     this.lineRequests.clear();
     if (this.seedTimer) { clearInterval(this.seedTimer); this.seedTimer = null; }
