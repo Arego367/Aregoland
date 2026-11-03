@@ -157,6 +157,9 @@ pub const SCENARIOS: &[Row] = &[
     // 4006 (card 11 11.20): the group attachments' head, sender binding and
     // queue on the core, local only.
     row("media.group-attachment", "media", &[], &["11.20"], &["head", "binding", "queue"], None),
+    // 4317 (card 10 10.15a/10.15b): „An wen senden?" offers and hands over; in
+    // the Android app the phone gallery and the share inbox answer — read only.
+    row("media.phone-gallery", "media", &[], &["10.15a", "10.15b"], &["targets", "handoff", "gallery", "inbox"], None),
     // 4071 (card 11 11.31, 11.59): the timetables per group on the core —
     // plan and lesson, the merge per row, the creator's removal right, the
     // ticks; local only.

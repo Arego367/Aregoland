@@ -9746,6 +9746,15 @@
             "binding": "Nur ein Mitglied über seine eigene Leitung darf Anhänge schicken",
             "queue": "Die Warteschlange einer Leitung nimmt einen Anhang einmal und gibt ihn wieder frei"
           }
+        },
+        "phone-gallery": {
+          "title": "Handy-Galerie und Teilen",
+          "steps": {
+            "targets": "„An wen senden?“ ordnet",
+            "handoff": "Datei geht an den gewählten Chat",
+            "gallery": "Handy-Galerie antwortet",
+            "inbox": "Teilen-Eingang antwortet"
+          }
         }
       },
       "calendar": {
