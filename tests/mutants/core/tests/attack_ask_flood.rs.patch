@@ -1,0 +1,11 @@
+--- a/core/src/cards/circle/ask.rs
++++ b/core/src/cards/circle/ask.rs
+@@ -70,7 +70,7 @@
+         if let Some(v) = self.answers.get(&key) {
+             return Some(v.clone());
+         }
+-        if self.asked.insert(key.clone()) {
++        if !self.need.iter().any(|n| n["key"] == key.as_str()) { // mutant 4011v: the scan per question
+             self.need.push(json!({ "key": key, "fn": f, "args": args }));
+         }
+         None

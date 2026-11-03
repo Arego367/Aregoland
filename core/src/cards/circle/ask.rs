@@ -42,6 +42,9 @@ pub type Run<T> = Result<T, Halt>;
 pub struct Ask {
     answers: Map<String, Value>,
     need: Vec<Value>,
+    /// The keys in `need`, so a run asking many times stays linear (4011v;
+    /// the same as the house parts' `sync::ask`, 4011j).
+    asked: std::collections::HashSet<String>,
 }
 
 /// The text of a value, `null` for `undefined`.
@@ -59,7 +62,7 @@ impl Ask {
             Some(Value::Object(m)) => m,
             Some(_) => return Err("circle: `answers` is no object".into()),
         };
-        Ok(Ask { answers, need: Vec::new() })
+        Ok(Ask { answers, need: Vec::new(), asked: Default::default() })
     }
 
     fn get(&mut self, f: &str, args: Vec<Value>) -> Option<Value> {
@@ -67,7 +70,7 @@ impl Ask {
         if let Some(v) = self.answers.get(&key) {
             return Some(v.clone());
         }
-        if !self.need.iter().any(|n| n["key"] == key.as_str()) {
+        if self.asked.insert(key.clone()) {
             self.need.push(json!({ "key": key, "fn": f, "args": args }));
         }
         None
