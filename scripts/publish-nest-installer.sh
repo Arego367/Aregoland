@@ -111,8 +111,10 @@ if [[ -n "$FEHLEND" ]]; then
 fi
 echo "✓ Bundle vollständig: jeder relative Import ist enthalten."
 
-# Schlanke Bundle-Manifest-Datei — die EINE Laufzeit-Bibliothek des Nests
-# (WebSocket bringt Node seit Fassung 22 selbst mit, 991c).
+# Schlanke Bundle-Manifest-Datei — die Laufzeit-Bibliotheken des Nests
+# (WebSocket bringt Node seit Fassung 22 selbst mit, 991c). 4220ax: werift für
+# die direkte Leitung zu den eigenen Geräten (Aras 4220au/bg, mit seinen neun
+# Hilfs-Paketen, nur im Nest).
 cat > "$BUNDLE_ROOT/package.json" <<'JSON'
 {
   "name": "aregoland-nest",
@@ -124,7 +126,8 @@ cat > "$BUNDLE_ROOT/package.json" <<'JSON'
     "start": "node nest/index.js"
   },
   "dependencies": {
-    "better-sqlite3": "^11.3.0"
+    "better-sqlite3": "^11.3.0",
+    "werift": "0.26.0"
   }
 }
 JSON

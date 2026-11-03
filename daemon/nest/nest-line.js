@@ -81,6 +81,10 @@ export function startNestLine({
   let heartbeatTimer = null;
   let pongTimer = null;
   let lastOk = Number(store?.get?.('line_last_ok')) || 0;
+  // 4220ax: the nonce of the line that stands — every room join is bound to it.
+  let lineNonce = null;
+  // 4220ax: the session token of the proven line (TURN credentials ask for it).
+  let sessionToken = null;
 
   const stopHeartbeat = () => {
     clearInterval(heartbeatTimer);
@@ -117,6 +121,7 @@ export function startNestLine({
       try {
         const nonce = await askLineNonce(line);
         if (!nonce) throw new Error('Server gab dieser Leitung keine Zufallszahl');
+        if (line === ws) lineNonce = nonce;
         const frame = await buildNestAuthFrame({
           deviceId, publicKeyJwk: identity.publicKeyJwk, privateKeyJwk: identity.privateKeyJwk, nonce,
         });
@@ -142,6 +147,7 @@ export function startNestLine({
         }
         online = true;
         failures = 0;
+        sessionToken = typeof msg.session_token === 'string' && msg.session_token ? msg.session_token : null;
         markOk();
         log('[nest-line] Online (angemeldet als Gerät des Kontos).');
         stopHeartbeat();
@@ -177,6 +183,7 @@ export function startNestLine({
       if (line !== ws) return;
       const wasOnline = online;
       online = false;
+      lineNonce = null;
       stopHeartbeat();
       if (stopped) return;
       if (wasOnline) log('[nest-line] Leitung zu — baue neu auf.');
@@ -196,6 +203,10 @@ export function startNestLine({
       try { ws?.close(); } catch { /* gone */ }
     },
     isOnline: () => online,
+    /** 4220ax: this line's nonce, for proofs bound to it (room joins); null when no line stands. */
+    nonce: () => (online ? lineNonce : null),
+    /** 4220ax: the proven line's session token, or null. */
+    sessionToken: () => (online ? sessionToken : null),
     lastOkAt: () => lastOk,
     send(frame) {
       if (!online || !ws || ws.readyState !== 1) return false;

@@ -162,7 +162,7 @@ tar -xzf "$TMP_TAR" -C "$APPDIR" --strip-components=1 || { say "Bundle konnte ni
 # 4225v: which bundle is installed — the updater compares it with the published one.
 echo "$EXPECTED_SHA" > "$APPDIR/.bundle-sha256"
 
-# ── 4. Laufzeit-Bibliotheken holen (ws + better-sqlite3) ─────────────────────
+# ── 4. Laufzeit-Bibliotheken holen (better-sqlite3 + werift, 4220ax) ─────────
 # Beide sind von Aras freigegeben; better-sqlite3 bringt vorgefertigte Binärdateien
 # mit (kein Compiler nötig auf gängigen Servern). Schlägt das mangels Fertig-Binär
 # auf einer ungewöhnlichen Plattform fehl, holen wir einmalig die Bau-Werkzeuge nach.

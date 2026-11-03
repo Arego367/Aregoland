@@ -334,10 +334,11 @@ function sendJson(res, status, obj) {
  * aus dem Konto-Geheimnis, verschlüsselter Body) — nicht mehr beim Install.
  */
 export function startByteServer({ cfg, nestStorage, accountSecret, store, account, identity = null, syncStore = null, log = () => {} }) {
-  if (!cfg.bytePort) {
-    log('[nest-byte] HTTP-Endpunkt aus (NEST_BYTE_PORT=0).');
-    return { server: null, close() {} };
-  }
+  // 4220ax: without a port the Nest still answers — over its direct line to the
+  // own devices (`handle` below, run by `nest-line-http.js`); it only opens no
+  // address of its own.
+  const listen = !!cfg.bytePort;
+  if (!listen) log('[nest-byte] Keine eigene Adresse (NEST_BYTE_PORT=0) — erreichbar nur über die direkte Leitung.');
   if (!nestStorage) {
     log('[nest-byte] Speicher-Backend nicht bereit — Byte-Empfang nicht gestartet.');
     return { server: null, close() {} };
@@ -453,7 +454,7 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
     })
     : null;
 
-  const server = createServer(async (req, res) => {
+  const handle = async (req, res) => {
     // ── CORS (2098br) ────────────────────────────────────────────────────────
     // Die Antwort hängt vom Origin ab — darum IMMER `Vary`, auch wenn keiner
     // mitkam (sonst legt ein Zwischenspeicher die Antwort ohne Allow-Zeile über
@@ -997,8 +998,12 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
       try { sendJson(res, 500, { ok: false, error: 'server_error' }); } catch {}
       log(`[nest-byte] Fehler: ${err.message}`);
     }
-  });
+  };
 
+  if (!listen) {
+    return { server: null, handle, close() { uploads?.close(); } };
+  }
+  const server = createServer(handle);
   server.on('error', (err) => {
     log(`[nest-byte] HTTP-Server-Fehler: ${err.message}`);
   });
@@ -1009,6 +1014,7 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
 
   return {
     server,
+    handle,
     close() {
       uploads?.close();
       try { server.close(); } catch {}

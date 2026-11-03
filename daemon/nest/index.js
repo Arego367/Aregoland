@@ -41,6 +41,9 @@ import { openSyncStore } from './sync-store.js';
 import { formatBytes, parseStorageLimit } from './storage-quota.js';
 import { deriveDeviceIdFromJwk, buildDeviceAddCode } from './account-crypto.js';
 import { startNestLine } from './nest-line.js';
+import { createNestMesh, nestChannelId } from './nest-mesh.js';
+import { createIceSource } from './nest-ice.js';
+import { listOwnDevices } from './nest-peers.js';
 
 const log = (...args) => console.log(...args);
 
@@ -231,9 +234,38 @@ async function main() {
   // Koppeln, und systemd würde im Restart-Takt neu starten).
   // 4220 Stage 1: the Nest's own outward line — online as a device of the
   // account, no port at the router needed (`nest-line.js`).
+  // 4220ax: and over it the direct werift line to the own devices — the pair
+  // rooms the phones already open to the Nest (`nest-mesh.js`).
+  let mesh = null;
+  let peerTimer = null;
   const line = cfg.wsUrl
-    ? startNestLine({ wsUrl: cfg.wsUrl, deviceId: account.deviceId, identity, store, log })
+    ? startNestLine({
+      wsUrl: cfg.wsUrl, deviceId: account.deviceId, identity, store, log,
+      onMessage: (msg) => { mesh?.handle(msg); },
+      onOnline: () => { mesh?.lineUp(); void refreshPeers(); },
+    })
     : null;
+  async function refreshPeers() {
+    if (!mesh || !account.eudiHash) return;
+    const ids = await listOwnDevices({ serverUrl: cfg.serverUrl, eudiHash: account.eudiHash, nestId: account.deviceId, identity });
+    if (ids) mesh.setPeers(ids);
+  }
+  if (line && account.eudiHash) {
+    try {
+      const { RTCPeerConnection } = await import('werift');
+      mesh = createNestMesh({
+        line, deviceId: account.deviceId, identity, channelId: nestChannelId(account.eudiHash), RTCPeerConnection,
+        iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken() }),
+        // The frames go to the Nest's byte and sync handling (next part of 4220ax).
+        onFrame: () => {},
+        log,
+      });
+      peerTimer = setInterval(() => { void refreshPeers(); }, 60 * 1000);
+      peerTimer.unref?.();
+    } catch (err) {
+      log(`[nest] Direkte Leitung nicht verfügbar (${err.message}) — der Nest bleibt über seine Adresse erreichbar.`);
+    }
+  }
 
   const keepAlive = setInterval(() => {}, 60 * 1000);
 
@@ -241,6 +273,8 @@ async function main() {
     log(`[nest] ${signal} — Shutdown`);
     if (quotaTimer) clearInterval(quotaTimer);
     clearInterval(keepAlive);
+    if (peerTimer) clearInterval(peerTimer);
+    mesh?.close();
     line?.close();
     byteServer.close();
     store.close();
