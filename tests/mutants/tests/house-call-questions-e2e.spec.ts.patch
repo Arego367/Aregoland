@@ -1,0 +1,20 @@
+--- a/src/app/lib/call-questions.ts
++++ b/src/app/lib/call-questions.ts
+@@ -246,7 +246,7 @@
+         const list = Array.isArray(msg.questions) ? msg.questions : [];
+         for (const q of list) if (isWireQuestion(q)) this.wire.set(q.id, q);
+         for (const id of [...this.texts.keys()]) if (!this.wire.has(id)) this.texts.delete(id);
+-        void this.openAll();
++        // mutant 4295: the snapshot's questions are not opened (no key request)
+         this.emit();
+         return;
+       }
+@@ -297,7 +297,7 @@
+     this.keyId = keyId;
+     if (keyId && this.claimed?.keyId === keyId) this.key = this.claimed.key;
+     if (keyId && this.claimed && this.claimed.keyId !== keyId) this.claimed = null;
+-    if (keyId && !this.key && (this.outbox.length > 0 || this.wire.size > 0)) this.requestKey();
++    if (keyId && !this.key && this.outbox.length > 0) this.requestKey(); // mutant 4295: a joiner with questions waiting never asks for the key
+     if (!keyId && this.outbox.length > 0) await this.claimNewKey();
+     if (this.key) await this.keyArrived();
+     this.emit();
