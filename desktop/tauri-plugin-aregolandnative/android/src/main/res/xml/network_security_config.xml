@@ -29,7 +29,19 @@
   Bezug zur Doku: 2 Mein Konto.md -> 2.9.4 Manipulations-Prüfung.
 -->
 <network-security-config>
-    <domain-config>
+    <!--
+      4239ad: plain http for everything else — the own Nest. A Nest at home is
+      reached by the address the person types (http://192.168.x.y:8765, card 10
+      „Adresse des Nests"); it has no certificate, and its bytes are sealed by the
+      app before they leave (nest-byte-crypto). With this file and no base-config,
+      Android forbids ALL cleartext (targetSdk >= 28, usesCleartextTraffic is then
+      ignored) — the WebView's fetch never left the phone, the Nest page read
+      „Nicht erreichbar" (measured on the Galaxy 03.11.2026). A LAN address range
+      cannot be named here, so the base allows it; app.aregoland.eu below stays
+      https-only and pinned. The PC and Mac apps reach a plain-http Nest the same way.
+    -->
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="false">app.aregoland.eu</domain>
         <pin-set>
             <!-- LE Intermediate E5 (ECDSA, ISRG Root X2) -->

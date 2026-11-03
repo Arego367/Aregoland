@@ -1,28 +1,36 @@
 # The test Nest for the Galaxy (cover sheet 4239y) - card 10 P62 (folder sync
 # on Android) and every Nest point walked on the phone.
 #
-# The Nest-Test VM (nest-test.mshome.net:8765, 4237o, paired to a LIVE account)
+# The Nest-Test VM (nest-test.mshome.net; its second Nest on 8766 is paired to
+# the Galaxy's account, devices/nest-second.sh)
 # sits on the laptop's Hyper-V network: the laptop reaches it, the Galaxy on
 # Wi-Fi does not. The Galaxy hangs on the laptop's USB, so:
 #   * `adb reverse tcp:8765 tcp:8765` - the phone's 127.0.0.1:8765 is the
 #     laptop's 127.0.0.1:8765;
 #   * a small relay on the laptop's loopback 127.0.0.1:8765 passes every
-#     connection on to nest-test.mshome.net:8765 (C:\kz\nest-relay.ps1, started
+#     connection on to nest-test.mshome.net:8766 (C:\kz\nest-relay.ps1, started
 #     apart from the job, as the job's user - loopback needs no admin).
 # In the app on the Galaxy the Nest's address is then http://127.0.0.1:8765
 # (Wolke -> Menue -> "Nest hinzufuegen" -> card "Adresse des Nests"). The Android
 # app's page is its bundle (http://tauri.localhost), so a plain-http Nest is no
-# mixed content; a DEBUG build (a seat build check) allows cleartext.
+# mixed content; the plugin's network_security_config.xml allows cleartext for all
+# but app.aregoland.eu (4239ad) - before, Android blocked every http call of the app.
 #
 #   kz-device laptop start <jobs folder> nest-galaxy on       relay up + adb reverse
 #   kz-device laptop start <jobs folder> nest-galaxy status   relay, reverse, /nest/health through it
 #   kz-device laptop start <jobs folder> nest-galaxy off      both away again
+#   kz-device laptop start <jobs folder> nest-galaxy logcat   the phone's last lines about the way to the Nest
 #   kz-device laptop start <jobs folder> nest-galaxy folder [n]
 #       lays the P62 test folder on the phone: /sdcard/Documents/P62test with
 #       a.txt, b.txt, sub/c.txt, and with n > 0 also photos/IMG_0001.jpg ... n files
 #       of 1 MB each (random bytes - for timing one round, not for viewing).
 #       Again = laid anew (the old P62test goes first).
 #
+# SENDING (4239ad): `kz-build-fetch --jobs` lays ~200 KB (every step file); a
+# folder that big hung in `kz-device laptop start` for 10+ min twice. Send a folder
+# with only this job (mkdir -p x/devices; cp <jobs>/devices/nest-galaxy.ps1
+# x/devices/ - 7 KB, `start` answers in seconds), or `send` once and `run <id>
+# nest-galaxy <action>` for each action.
 # `adb reverse` ends when the cable or adb restarts: then `on` again. The relay
 # outlives the job (it is meant to); `off` ends it. A test tool, never shipped (3273c).
 param([string]$Action = 'status', [int]$Count = 0)
@@ -30,6 +38,9 @@ $ErrorActionPreference = 'Stop'
 $Serial = 'RZGL618P50X'
 $Port = 8765
 $Target = 'nest-test.mshome.net'
+# The SECOND Nest on the VM (devices/nest-second.sh, 4239ad), paired to the
+# Galaxy's own account; the first one (8765) stays the Linux account's.
+$TargetPort = 8766
 $Relay = 'C:\kz\nest-relay.ps1'
 
 $adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
@@ -37,9 +48,9 @@ if (-not $adb -and (Test-Path 'C:\Android\sdk\platform-tools\adb.exe')) { $adb =
 if (-not $adb) { 'no adb on this laptop'; exit 2 }
 
 $relaySource = @'
-# 4239y: 127.0.0.1:PORT -> TARGET:PORT, one pair of sockets per connection.
+# 4239y: 127.0.0.1:PORT -> TARGET:TPORT, one pair of sockets per connection.
 # Polled, no script-block callbacks (they would run without a runspace).
-$port = PORT; $target = 'TARGET'
+$port = PORT; $target = 'TARGET'; $tport = TPORT
 $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $port)
 $l.Start()
 $pairs = New-Object System.Collections.ArrayList
@@ -49,7 +60,7 @@ while ($true) {
     $c = $accept.Result
     $accept = $l.AcceptTcpClientAsync()
     $t = [System.Net.Sockets.TcpClient]::new()
-    try { $t.Connect($target, $port) } catch { $c.Close(); continue }
+    try { $t.Connect($target, $tport) } catch { $c.Close(); continue }
     $a = $c.GetStream(); $b = $t.GetStream()
     [void]$pairs.Add(@{ c = $c; t = $t; half = $false; up = $a.CopyToAsync($b); down = $b.CopyToAsync($a) })
   }
@@ -60,7 +71,7 @@ while ($true) {
     if ($p.down.IsCompleted) { [void]$p.up.Wait(500); $p.c.Close(); $p.t.Close(); $pairs.Remove($p) }
   }
 }
-'@ -creplace 'PORT', $Port -creplace 'TARGET', $Target
+'@ -creplace 'TPORT', $TargetPort -creplace 'PORT', $Port -creplace 'TARGET', $Target
 
 function Get-RelayProcess {
   @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
@@ -81,7 +92,7 @@ switch ($Action) {
       Set-Content -Path $Relay -Value $relaySource -Encoding UTF8
       $cmd = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Relay`""
       $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd }
-      "relay started (pid $($r.ProcessId)): 127.0.0.1:$Port -> ${Target}:$Port"
+      "relay started (pid $($r.ProcessId)): 127.0.0.1:$Port -> ${Target}:$TargetPort"
       Start-Sleep -Seconds 2
     } else { "relay already runs (pid $((Get-RelayProcess)[0].ProcessId))" }
     & $adb -s $Serial reverse "tcp:$Port" "tcp:$Port"
@@ -99,7 +110,7 @@ switch ($Action) {
     $p = Get-RelayProcess
     if ($p) { "relay runs (pid $($p[0].ProcessId))" } else { 'relay does not run' }
     'adb reverse list:'; & $adb -s $Serial reverse --list
-    try { $d = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "http://${Target}:$Port/nest/health"; "Nest VM direct: $($d.StatusCode) $($d.Content)" } catch { "Nest VM direct: FAILED ($($_.Exception.Message))" }
+    try { $d = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "http://${Target}:$TargetPort/nest/health"; "Nest VM direct: $($d.StatusCode) $($d.Content)" } catch { "Nest VM direct: FAILED ($($_.Exception.Message))" }
     Test-Health
     # From the phone's own side: toybox nc on its loopback, through adb reverse
     # (the sleep keeps nc's input open - toybox nc quits at its input's end).
@@ -114,5 +125,10 @@ switch ($Action) {
     & $adb -s $Serial shell $sh
     "laid ${dir}:"; & $adb -s $Serial shell "find $dir -type f | wc -l; du -sh $dir"
   }
-  default { "unknown action '$Action' (on | status | off | folder [n])"; exit 2 }
+  'logcat' {
+    # The phone's last lines about the way to the Nest: WebView console, cleartext, CORS, net errors.
+    & $adb -s $Serial logcat -d -t 4000 | Select-String -Pattern 'cleartext|127\.0\.0\.1|CORS|ERR_|chromium|Console|nest' | Select-Object -Last 40 | ForEach-Object { $_.Line }
+    'relay connections:'; netstat -an | Select-String ":$Port\s|:$TargetPort\s" | Select-Object -First 15 | ForEach-Object { $_.Line }
+  }
+  default { "unknown action '$Action' (on | status | off | folder [n] | logcat)"; exit 2 }
 }
