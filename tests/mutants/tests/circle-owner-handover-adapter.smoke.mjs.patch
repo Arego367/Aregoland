@@ -1,0 +1,11 @@
+--- a/src/app/lib/group-owner-handover.ts
++++ b/src/app/lib/group-owner-handover.ts
+@@ -129,7 +129,7 @@
+     start = await houseRolesAsync<number | null>("verifyOwnerHandoverChain", {
+       raw: houseText(raw), groupId: houseText(ctx.groupId), anchor: houseText(ctx.anchor), root: houseText(ctx.root),
+       now: houseText(ctx.now), known: houseText(ctx.known), hasRoot: houseText(!!isRoot),
+-    }, isRoot ? { ...CHAIN_RULES, isRoot: (id: string) => isRoot(id) } : CHAIN_RULES);
++    }, (void isRoot, CHAIN_RULES)); // mutant 4011b: the caller's isRoot is never answered
+   } catch {
+     return null; // fail-closed, as every broken link
+   }

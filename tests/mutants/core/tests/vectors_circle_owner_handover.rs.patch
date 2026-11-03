@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/owner_handover.rs
++++ b/core/src/cards/house/owner_handover.rs
+@@ -50,7 +50,7 @@
+ const FUTURE_TOLERANCE_MS: f64 = 5.0 * 60.0 * 1000.0;
+ /// `HANDOVER_CHAIN_CAP`: a longer chain is junk, not a group history.
+ pub const HANDOVER_CHAIN_CAP: usize = 64;
+-const DOMAIN: &str = "group-owner-handover|v1|";
++const DOMAIN: &str = "group-owner-handover|v2|"; // mutant 4011b: another domain
+ 
+ /// `ownerHandoverCanonical(l)` — `l`'s members read the way `l.k` reads.
+ fn canonical(l: Option<&Jv>, strict: bool) -> S<U16> {

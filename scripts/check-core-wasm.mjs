@@ -163,7 +163,7 @@ export function coreSourcesHash(root = repo) {
 // on the built 3,908,551 (→ 3,937,382) for `core/src/cards/house/group_admission.rs`
 // — every group invitation, group message and the circle screen ask who
 // decides and what is held from the start. Stated on card 0.134.5.
-export const CORE_START_MODULE_MEASURED = 4_293_462; // card 6's house join gate (4012c, 3642s card 6 part 5c: the ops of `join_guardian` in part `roles` — free/guardian/blocked with the facts asked one at a time, the age wall at the house join, the hidden tile and search, the child's requests to its guardians with their state at the tile — every house tile and the start screen ask it from the start), +13,932 on the built 4,279,530, 03.11.2026
+export const CORE_START_MODULE_MEASURED = 4_318_986; // a circle group's owner handover (4011b, 3642s card 6 part 4b for card 11.41: the ops of `owner_handover` in part `roles` — the signed sentence, the same-link test, the chain's check on the core's own verifier with card 2's judgement and certificate check, the tip, which chain stays, the successor without a pick — every group packet with a handover asks them from the start; +25,524, inside the 32 KiB margin), 03.11.2026; 4_293_462 card 6's house join gate (4012c, 3642s card 6 part 5c: the ops of `join_guardian` in part `roles` — free/guardian/blocked with the facts asked one at a time, the age wall at the house join, the hidden tile and search, the child's requests to its guardians with their state at the tile — every house tile and the start screen ask it from the start), +13,932 on the built 4,279,530, 03.11.2026
 export const CORE_START_MODULE_MARGIN = 32 * 1024;
 export const CORE_START_MODULE_BUDGET = CORE_START_MODULE_MEASURED + CORE_START_MODULE_MARGIN;
 

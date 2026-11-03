@@ -37,9 +37,15 @@
  * and adopting (writes the mirror) live in `group-ownership.ts`, the one place
  * that answers „who owns the group".
  */
-import { verifyData } from "@/app/auth/crypto";
 import { judgeAccountKeyAgainstPin, type AccountKeySuccession } from "@/app/lib/account-key-lineage";
 import { verifyAccountKeyCertificate } from "@/app/lib/account-key-cert";
+import { houseRoles, houseRolesAsync, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
+
+// 4011b: the link's sentence, its comparison, the chain's check, its tip, the
+// one that stays and the successor run in the core
+// (`core/src/cards/house/owner_handover.rs`, start module) — the signature on
+// the core's own verifier. Card 2's judgement and certificate check and the
+// caller's callbacks are answered here.
 
 /** One handover — „the owner entry `from` passes the group to `to`". */
 export interface GroupOwnerHandover {
@@ -60,9 +66,6 @@ export interface GroupOwnerHandover {
   sig: string;
 }
 
-/** Same clock tolerance as the founder proof (`FUTURE_TOLERANCE_MS`, 11.35). */
-const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
-
 /** A chain longer than this is junk, not a group history (a packet must not grow without bound). */
 export const HANDOVER_CHAIN_CAP = 64;
 
@@ -70,32 +73,7 @@ export const HANDOVER_CHAIN_CAP = 64;
 export function ownerHandoverCanonical(
   l: Pick<GroupOwnerHandover, "group_id" | "from_member_id" | "to_member_id" | "issued_at">,
 ): string {
-  return "group-owner-handover|v1|" + JSON.stringify({
-    group_id: l.group_id, from: l.from_member_id, to: l.to_member_id, issued_at: l.issued_at,
-  });
-}
-
-function wellFormed(raw: unknown): raw is GroupOwnerHandover {
-  const l = raw as GroupOwnerHandover | null;
-  return !!l
-    && l.v === 1
-    && typeof l.group_id === "string" && !!l.group_id
-    && typeof l.from_member_id === "string" && !!l.from_member_id
-    && typeof l.to_member_id === "string" && !!l.to_member_id
-    && l.from_member_id !== l.to_member_id
-    && typeof l.issued_at === "number" && Number.isFinite(l.issued_at)
-    && !!l.account_key_jwk && typeof l.account_key_jwk === "object"
-    && typeof l.sig === "string" && !!l.sig;
-}
-
-/** JSON with sorted object keys — two equal JWKs compare equal whatever their key order. */
-function stableJson(v: unknown): string {
-  if (Array.isArray(v)) return "[" + v.map(stableJson).join(",") + "]";
-  if (v && typeof v === "object") {
-    const o = v as Record<string, unknown>;
-    return "{" + Object.keys(o).sort().filter((k) => o[k] !== undefined).map((k) => JSON.stringify(k) + ":" + stableJson(o[k])).join(",") + "}";
-  }
-  return JSON.stringify(v) ?? "null";
+  return houseRoles<string>("ownerHandoverCanonical", { l: houseText(l) });
 }
 
 /**
@@ -108,25 +86,15 @@ function stableJson(v: unknown): string {
  * signature must all be the stored ones.
  */
 export function sameHandoverLink(a: GroupOwnerHandover | null | undefined, b: GroupOwnerHandover | null | undefined): boolean {
-  if (!a || !b) return false;
-  return a.v === b.v
-    && ownerHandoverCanonical(a) === ownerHandoverCanonical(b)
-    && a.sig === b.sig
-    && stableJson(a.account_key_jwk) === stableJson(b.account_key_jwk)
-    && stableJson(a.account_key_lineage ?? null) === stableJson(b.account_key_lineage ?? null)
-    && stableJson(a.from_identity_public_key_jwk ?? null) === stableJson(b.from_identity_public_key_jwk ?? null)
-    && (a.from_account_key_cert ?? null) === (b.from_account_key_cert ?? null);
+  return houseRoles<boolean>("sameHandoverLink", { a: houseText(a), b: houseText(b) });
 }
 
-async function certifiedByFrom(l: GroupOwnerHandover): Promise<boolean> {
-  if (!l.from_identity_public_key_jwk || typeof l.from_account_key_cert !== "string") return false;
-  return verifyAccountKeyCertificate({
-    deviceId: l.from_member_id,
-    identityPublicKeyJwk: l.from_identity_public_key_jwk,
-    accountKeyJwk: l.account_key_jwk,
-    accountKeyCert: l.from_account_key_cert,
-  });
-}
+/** Card 2's answers to the chain's check. */
+const CHAIN_RULES: HouseSyncRules = {
+  judgePin: (anchor: string, jwk: JsonWebKey, lineage?: AccountKeySuccession[]) => judgeAccountKeyAgainstPin(anchor, jwk, lineage),
+  deviceCert: (deviceId: string, identityPublicKeyJwk: JsonWebKey, accountKeyJwk: JsonWebKey, accountKeyCert: string) =>
+    verifyAccountKeyCertificate({ deviceId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert }),
+};
 
 /**
  * Check a chain that came from somewhere (wire, own store). Fail-closed: one
@@ -155,46 +123,23 @@ export async function verifyOwnerHandoverChain(
     known?: ReadonlyArray<GroupOwnerHandover> | null;
   },
 ): Promise<GroupOwnerHandover[] | null> {
-  if (!Array.isArray(raw) || raw.length === 0 || raw.length > HANDOVER_CHAIN_CAP) return null;
-  if (!raw.every(wellFormed)) return null;
-  const chain = raw as GroupOwnerHandover[];
-  const now = ctx.now ?? Date.now();
-  let start = 0;
-  if (!ctx.anchor) {
-    if (!ctx.isRoot) return null;
-    start = -1;
-    for (let i = chain.length - 1; i >= 0; i--) if (ctx.isRoot(chain[i].from_member_id)) { start = i; break; }
-    if (start < 0) return null;
-  } else if (!ctx.root || chain[0].from_member_id !== ctx.root) {
-    return null;
-  }
+  const { isRoot } = ctx;
+  let start: number | null;
   try {
-    for (let i = start; i < chain.length; i++) {
-      const l = chain[i];
-      if (l.group_id !== ctx.groupId) return null;
-      if (l.issued_at > now + FUTURE_TOLERANCE_MS) return null;
-      if (i > start) {
-        const prev = chain[i - 1];
-        if (l.from_member_id !== prev.to_member_id || l.issued_at < prev.issued_at) return null;
-      }
-      const anchorRoute = !!ctx.anchor && i === 0;
-      if (anchorRoute) {
-        const verdict = await judgeAccountKeyAgainstPin(ctx.anchor!, l.account_key_jwk, l.account_key_lineage);
-        if (verdict !== "same" && verdict !== "successor") return null;
-      } else if (!sameHandoverLink(ctx.known?.[i], l) && !(await certifiedByFrom(l))) {
-        return null;
-      }
-      if (!(await verifyData(l.account_key_jwk, l.sig, ownerHandoverCanonical(l)))) return null;
-    }
+    start = await houseRolesAsync<number | null>("verifyOwnerHandoverChain", {
+      raw: houseText(raw), groupId: houseText(ctx.groupId), anchor: houseText(ctx.anchor), root: houseText(ctx.root),
+      now: houseText(ctx.now), known: houseText(ctx.known), hasRoot: houseText(!!isRoot),
+    }, isRoot ? { ...CHAIN_RULES, isRoot: (id: string) => isRoot(id) } : CHAIN_RULES);
   } catch {
-    return null;
+    return null; // fail-closed, as every broken link
   }
-  return chain.slice(start);
+  // The core answers where the checked chain starts: the caller keeps its objects.
+  return start === null || start === undefined ? null : (raw as GroupOwnerHandover[]).slice(start);
 }
 
 /** The owner entry a (checked) chain ends at. */
 export function handoverTip(chain: ReadonlyArray<GroupOwnerHandover> | null | undefined): string | null {
-  return chain && chain.length ? chain[chain.length - 1].to_member_id : null;
+  return houseRoles<string | null>("handoverTip", { chain: houseText(chain) });
 }
 
 /** Is `longer` the chain `shorter` plus links behind it (same signatures in front)? */
@@ -202,10 +147,7 @@ export function chainExtends(
   longer: ReadonlyArray<GroupOwnerHandover> | null | undefined,
   shorter: ReadonlyArray<GroupOwnerHandover> | null | undefined,
 ): boolean {
-  const a = longer ?? [];
-  const b = shorter ?? [];
-  if (a.length < b.length) return false;
-  return b.every((l, i) => sameHandoverLink(a[i], l));
+  return houseRoles<boolean>("chainExtends", { longer: houseText(longer), shorter: houseText(shorter) });
 }
 
 /**
@@ -214,9 +156,7 @@ export function chainExtends(
  * device that signed twice — first come stays, like the founder stamp).
  */
 export function longerChain<T extends ReadonlyArray<GroupOwnerHandover> | undefined>(here: T, incoming: T): T {
-  if (!incoming?.length) return here;
-  if (!here?.length) return incoming;
-  return incoming.length > here.length && chainExtends(incoming, here) ? incoming : here;
+  return houseRoles<"here" | "incoming">("longerChain", { here: houseText(here), incoming: houseText(incoming) }) === "incoming" ? incoming : here;
 }
 
 /**
@@ -234,6 +174,9 @@ export function pickDefaultSuccessor<M extends { deviceId: string }>(
   members: ReadonlyArray<M>,
   checks: { isLeaving: (deviceId: string) => boolean; isKnownChild: (deviceId: string) => boolean },
 ): M | null {
-  const rest = members.filter((m) => !!m.deviceId && !checks.isLeaving(m.deviceId));
-  return rest.find((m) => !checks.isKnownChild(m.deviceId)) ?? rest[0] ?? null;
+  const i = houseRoles<number | null>("pickDefaultSuccessor", { members: houseText(members) }, {
+    isLeaving: (id: string) => checks.isLeaving(id),
+    isKnownChild: (id: string) => checks.isKnownChild(id),
+  });
+  return i === null || i === undefined ? null : members[i];
 }
