@@ -9774,6 +9774,15 @@
             "stamp": "Jede Änderung trägt ihren Zeitstempel"
           }
         },
+        "widget": {
+          "title": "Alltag: Widget auf dem Startbildschirm",
+          "steps": {
+            "days": "Das Widget beginnt heute und zeigt die eingestellte Zahl Tage",
+            "month": "Die Monatsraster zeigen jeden Tag dieses und des nächsten Monats",
+            "names": "Namen erscheinen nur mit Erlaubnis, sonst ein neutrales Wort",
+            "snapshot": "Der Schnappschuss für das Widget ist vollständig"
+          }
+        },
         "day-sync": {
           "title": "Alltag: Abgleich zwischen den eigenen Geräten",
           "steps": {

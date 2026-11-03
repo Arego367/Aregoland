@@ -205,6 +205,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.own-devices", "calendar", &[], &["5.32", "5.81"], &["pots", "state", "stamp"], None),
     // 4100c: card 5 between the own devices and the resync on the core (5.32, 5.38, part `sync` 5.85), example records only.
     row("calendar.day-sync", "calendar", &[], &["5.32", "5.38", "5.85"], &["merge", "deleted", "resync", "proto"], None),
+    // 4170c: the home screen widget on the core (5.56, part `widget` 5.84), example birthdays only.
+    row("calendar.widget", "calendar", &[], &["5.56", "5.84"], &["days", "month", "names", "snapshot"], None),
     // The call scenarios (3461bn), audio and video, taken and declined; the
     // taken one talks (4.90).
     // 2955iu: 2.4.11 the signed ring push the server took (`rung`); 4.56 the

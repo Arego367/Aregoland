@@ -26323,6 +26323,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.widget",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -26845,6 +26849,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.widget",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -27400,6 +27408,10 @@
           },
           {
             "id": "calendar.day-sync",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.widget",
             "st": "reihe"
           },
           {
@@ -27922,6 +27934,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.widget",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -28430,6 +28446,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.widget",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -28581,6 +28601,7 @@
           "calendar.time-blocks",
           "calendar.own-devices",
           "calendar.day-sync",
+          "calendar.widget",
           "house.page-text",
           "house.mls-remove",
           "house.line",
@@ -28680,6 +28701,7 @@
           "calendar.time-blocks",
           "calendar.own-devices",
           "calendar.day-sync",
+          "calendar.widget",
           "house.call",
           "house.page-text",
           "house.mls-remove",
@@ -28787,6 +28809,7 @@
           "calendar.time-blocks",
           "calendar.own-devices",
           "calendar.day-sync",
+          "calendar.widget",
           "house.family",
           "house.page-text",
           "house.mls-remove",
@@ -28897,6 +28920,7 @@
           "calendar.time-blocks",
           "calendar.own-devices",
           "calendar.day-sync",
+          "calendar.widget",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -29018,6 +29042,7 @@
           "calendar.time-blocks",
           "calendar.own-devices",
           "calendar.day-sync",
+          "calendar.widget",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -31994,6 +32019,21 @@
         "deleted",
         "resync",
         "proto"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.widget",
+      "needs": [],
+      "sections": [
+        "5.56",
+        "5.84"
+      ],
+      "steps": [
+        "days",
+        "month",
+        "names",
+        "snapshot"
       ]
     },
     {
