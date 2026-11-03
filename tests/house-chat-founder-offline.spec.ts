@@ -311,15 +311,20 @@ test('6:P27 — a chat made while the founder was offline reaches the founder af
   const spaceId = await haus(A.page);
   const PROFILE = process.env.P27_PROFILE !== '0';
   const bId = await mitglied(A.page, B.page, spaceId, aId, bMain, 'Berta', PROFILE);
-  await mitglied(A.page, C.page, spaceId, aId, cMain, 'Carl', PROFILE);
+  const cId = await mitglied(A.page, C.page, spaceId, aId, cMain, 'Carl', PROFILE);
   stage(`joined (profiles: ${PROFILE})`);
   try {
     // A makes the role „Helfer“ with „Chats verwalten“ and gives it to B.
     await A.page.reload();
     await openHouse(A.page);
     await settings(A.page, 'Rollen & Rechte');
-    await A.page.getByRole('button', { name: 'Rolle erstellen' }).first().click({ timeout: 15_000 });
-    await A.page.getByPlaceholder('Rollenname eingeben').fill('Helfer');
+    // The section can still be opening when the first click lands — click until the form stands.
+    const roleName = A.page.getByPlaceholder('Rollenname eingeben');
+    for (let i = 0; i < 5 && !(await roleName.isVisible().catch(() => false)); i++) {
+      await A.page.getByRole('button', { name: 'Rolle erstellen' }).first().click({ timeout: 15_000 });
+      await roleName.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+    }
+    await roleName.fill('Helfer', { timeout: 15_000 });
     // As in the check: „Helfer" first only with „Sperren und bannen" (P1) …
     const HISTORY = process.env.P27_HISTORY === '1';
     await A.page.getByRole('switch', { name: HISTORY ? 'Sperren und bannen' : 'Chats verwalten', exact: true }).click({ timeout: 15_000 });
@@ -369,9 +374,14 @@ test('6:P27 — a chat made while the founder was offline reaches the founder af
     await B.page.getByRole('button', { name: 'Chat erstellen' }).click({ timeout: 15_000 });
     await B.page.getByPlaceholder('Chat-Name eingeben').fill('Prüf-Neu');
     const form = B.page.locator('h4', { hasText: 'Chat erstellen' }).locator('xpath=ancestor::*[.//textarea or .//input][1]');
-    for (const r of ['Gründer', 'Helfer', 'Gast']) await form.getByRole('button', { name: r, exact: true }).first().click({ timeout: 15_000 });
+    // „Gast“ stands preselected in the form — a click would take it off again.
+    for (const r of ['Gründer', 'Helfer']) await form.getByRole('button', { name: r, exact: true }).first().click({ timeout: 15_000 });
     await B.page.getByRole('button', { name: 'Chat erstellen', exact: true }).last().click({ timeout: 15_000 });
     await expect.poll(() => chats(B.page, spaceId), { timeout: 15_000 }).toContain('Prüf-Neu');
+    expect(await B.page.evaluate((id) => {
+      const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+      return [...(sp?.channels?.find((c: any) => c.name === 'Prüf-Neu')?.readRoles ?? [])].sort().join(',');
+    }, spaceId), 'the chat is for founder, Helfer and guest').toBe('Helfer,founder,guest');
     stage('B created the chat');
     // B keeps the house open; a pause like the check's.
     await B.page.waitForTimeout(Number(process.env.P27_OFFLINE_MS ?? 20_000));
@@ -386,6 +396,11 @@ test('6:P27 — a chat made while the founder was offline reaches the founder af
     await A.page.waitForTimeout(10_000);
     const DROP_MS = Number(process.env.P27_DROP_MS ?? 30_000);
     if (DROP_MS) B.net.dropSyncTo = aId;
+    // 4012an: A's showing of what it gained goes out once — lost on the way
+    // to C (A's inbox reconnecting, a dropped POST), C never took A as the one
+    // who showed the chat, and A's deletion stayed there for good.
+    const RESHOW_DROP = process.env.P27_DROP_RESHOW !== '0';
+    if (RESHOW_DROP) A.net.dropSyncTo = cId;
     await offline(A, false);
     stage('A online');
     if (DROP_MS) {
@@ -398,6 +413,43 @@ test('6:P27 — a chat made while the founder was offline reaches the founder af
     expect(await chats(B.page, spaceId)).toContain('Prüf-Neu');
     await expect.poll(() => chats(A.page, spaceId), { message: 'the founder lists the chat', timeout: Number(process.env.P27_WAIT_MS ?? 150_000), intervals: [2000] }).toContain('Prüf-Neu');
     stage('A has the chat');
+    if (RESHOW_DROP) {
+      await A.page.waitForTimeout(3000);
+      A.net.dropSyncTo = undefined;
+      stage(`A's syncs to C dropped until A had the chat: ${A.net.dropped ?? 0}`);
+    }
+    if (process.env.P27_DELETE !== '0') {
+      // P27's last part: the founder deletes the chat — it goes at B and C.
+      await expect.poll(() => chats(C.page, spaceId), { message: 'C has the chat', timeout: 90_000, intervals: [2000] }).toContain('Prüf-Neu');
+      // 3004: C takes A's deletion only if A showed C the chat before. A's
+      // showing comes again on the ladder (15 s first, `showGainedList`) — in
+      // the old code it went once and was lost above.
+      await expect.poll(() => C.page.evaluate(({ id, founder }) => {
+        const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
+        const chat = sp?.channels?.find((c: any) => c.name === 'Prüf-Neu')?.id;
+        return !!chat && (sp?.listKnownBy?.[founder] ?? []).includes(chat);
+      }, { id: spaceId, founder: aId }), { message: 'C took A as one who showed the chat', timeout: 60_000, intervals: [2000] }).toBe(true);
+      stage('C knows A showed the chat');
+      await A.page.reload();
+      await openHouse(A.page);
+      await settings(A.page, 'Chats verwalten');
+      // The chat's row: its name, „Bearbeiten“ and the delete button („Entfernen“).
+      const row = A.page.locator('div', { has: A.page.getByText('Prüf-Neu', { exact: true }) }).filter({ has: A.page.getByRole('button', { name: 'Bearbeiten', exact: true }) }).last();
+      await row.getByRole('button', { name: 'Entfernen', exact: true }).first().click({ timeout: 15_000 });
+      for (let i = 0; i < 3; i++) {
+        const dialog = A.page.getByRole('alertdialog').last();
+        const yes = dialog.getByRole('button', { name: /^(Ja, |Löschen$|Entfernen$)/ }).last();
+        if (!(await yes.isVisible().catch(() => false))) break;
+        await yes.click({ timeout: 5_000 }).catch(() => {});
+        await A.page.waitForTimeout(500);
+      }
+      await expect.poll(() => chats(A.page, spaceId), { message: 'A deleted the chat', timeout: 15_000 }).not.toContain('Prüf-Neu');
+      stage('A deleted the chat');
+      await expect.poll(() => chats(B.page, spaceId), { message: 'the deletion reaches B', timeout: 90_000, intervals: [2000] }).not.toContain('Prüf-Neu');
+      stage('B lost the chat');
+      await expect.poll(() => chats(C.page, spaceId), { message: 'the deletion reaches C', timeout: 90_000, intervals: [2000] }).not.toContain('Prüf-Neu');
+      stage('C lost the chat');
+    }
   } finally {
     for (const [k, l] of Object.entries(logs)) console.log(`LOG-${k}`, l.filter((x) => /space|sync|haus|house|2957|3004/i.test(x)).slice(-20).join(' | '));
   }

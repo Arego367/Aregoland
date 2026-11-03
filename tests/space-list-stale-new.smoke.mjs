@@ -109,7 +109,8 @@ const room = (id, channels, extra = {}) => ({ id, spaceId: "s", name: id, member
   const block = L.slice(staleAt, recordAt);
   ok(/if \(localAuth2945 && \(spaceSyncSenderMay\(localAuth2945, 'channels'\) \|\| spaceSyncSenderMay\(localAuth2945, 'rooms'\)\)\)/.test(block), "4 only from a sender with the list right");
   ok(/filterChannelsForRecipient\(withoutDeleted\(/.test(block) && /filterRoomsForRecipient\(roomsWithoutDeleted\(/.test(block), "4 filtered to what this device may see, without deleted ids");
-  ok(/if \(gained2957cx && identity\?\.deviceId\)[\s\S]*void sendSpaceSyncTo\(m\.deviceId, sp\)/.test(block), "4 what was gained is shown to the members once");
+  ok(/if \(gained2957cx && identity\?\.deviceId\)[\s\S]*showGainedList\(spaceId2957cx, myId2957cx, gainedIds2957cx\)/.test(block)
+    && /gainedIds2957cx = gainedIdsOf\(/.test(block), "4 what was gained is shown to the members (on the ladder since 4012an, `space-list-gained.smoke.mjs`)");
   ok(/mergeSpaceChannels\(existing\[idx\]\?\.channels, filterChannelsForRecipient\(withoutDeleted\(/.test(L), "4 the newer path drops deleted channels");
   ok(/filterRoomsForRecipient\(roomsWithoutDeleted\(/.test(L.slice(recordAt)), "4 the newer path drops deleted rooms");
   ok(/noteListDeleted\(local2945\?\.listDeletedIds, \[\.\.\.removedRooms2957, \.\.\.removedChannels2957\]\)/.test(L), "4 ids a sync deleted are recorded");

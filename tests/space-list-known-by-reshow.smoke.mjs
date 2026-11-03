@@ -210,8 +210,8 @@ ok(!listKnownByChanged({ x: ["b", "a"] }, { x: ["a", "b"] }) && listKnownByChang
   ok(setAt > 0 && /if \(stored2957 && identity\?\.deviceId && listGained\(/.test(tail)
     && /myDeviceId: undefined,/.test(tail)
     && /spaceSyncSenderMay\(mine3004b, 'channels'\) \|\| spaceSyncSenderMay\(mine3004b, 'rooms'\)/.test(tail)
-    && /sendSpaceSyncTo\(m\.deviceId, mergedSpace as any\)/.test(tail),
-    "7b after the version is stored, a list-right device that gained ids re-sends to the members");
+    && /showGainedList\(msg\.space_id, identity\.deviceId, gainedIdsOf\(/.test(tail),
+    "7b after the version is stored, a list-right device that gained ids re-sends to the members (on the ladder since 4012an)");
 }
 
 console.log(failed === 0 ? "\nAll checks passed." : `\n${failed} check(s) failed.`);

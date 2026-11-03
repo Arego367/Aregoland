@@ -118,7 +118,7 @@ import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
 import { mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberRoleList, mergeIncomingReports, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, loadSpaces, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
-import { showListToSender } from "@/app/lib/space-list-show";
+import { gainedIdsOf, showGainedList, showListToSender } from "@/app/lib/space-list-show";
 import { answerSpaceSyncRequest } from "@/app/lib/space-sync-answer";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { applyIncomingImageRefs, loadSpaceImageRefs } from "@/app/lib/space-image-refs";
@@ -3151,6 +3151,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // the version tie-break here for good (`space-list-deleted.ts`).
               // Before the 3004b record below, so it records them as shown.
               let gained2957cx = false;
+              let gainedIds2957cx: string[] = [];
               if (localAuth2945 && (spaceSyncSenderMay(localAuth2945, 'channels') || spaceSyncSenderMay(localAuth2945, 'rooms'))) {
                 const local = existing[idx] ?? {};
                 const localRooms = (local.rooms ?? local.subrooms) ?? [];
@@ -3167,6 +3168,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   deleted,
                 });
                 if (fresh.added) {
+                  gainedIds2957cx = gainedIdsOf(listIdsOf(local.channels, localRooms), listIdsOf(fresh.channels, fresh.rooms));
                   const next = { ...local, channels: fresh.channels, rooms: fresh.rooms };
                   delete (next as any).subrooms;
                   existing[idx] = next;
@@ -3175,28 +3177,16 @@ export function useInboxListener(args: InboxListenerArgs) {
                 }
               }
               // 2957cx: as after a newer merge (3004b, `listGained`): a device
-              // with the list right shows what it gained once, so the others
-              // record it as known here and later take its deletion. Read
-              // fresh after this handler's own writes (roster bypass below).
+              // with the list right shows what it gained, so the others record
+              // it as known here and later take its deletion. Read fresh after
+              // this handler's own writes (roster bypass below). 4012an: not
+              // once — on the ladder of `showGainedList` (one lost POST left a
+              // guest with the founder's deleted chat for good).
               if (gained2957cx && identity?.deviceId) {
                 const myId2957cx = identity.deviceId;
                 const spaceId2957cx = msg.space_id;
                 setTimeout(() => {
-                  try {
-                    const all: unknown = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
-                    const sp: any = Array.isArray(all) ? all.find((x: any) => x?.id === spaceId2957cx) : undefined;
-                    if (!sp) return;
-                    const mine = spaceSyncSenderAuthority({
-                      members: sp.members, customRoles: sp.customRoles, founderId: sp.founderId,
-                      senderDeviceId: myId2957cx,
-                      // judged as the others judge me: by role, not as "own device"
-                      myDeviceId: undefined,
-                    });
-                    if (!spaceSyncSenderMay(mine, 'channels') && !spaceSyncSenderMay(mine, 'rooms')) return;
-                    for (const m of sp.members ?? []) {
-                      if (m?.deviceId) void sendSpaceSyncTo(m.deviceId, sp);
-                    }
-                  } catch { /* the next own change shows it */ }
+                  try { showGainedList(spaceId2957cx, myId2957cx, gainedIds2957cx); } catch { /* the next own change shows it */ }
                 }, 0);
               }
               // 3004b: a stale / equal sync still SHOWS which list ids its
@@ -4036,9 +4026,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                 myDeviceId: undefined,
               });
               if (spaceSyncSenderMay(mine3004b, 'channels') || spaceSyncSenderMay(mine3004b, 'rooms')) {
-                for (const m of mergedMembers) {
-                  if (m?.deviceId) void sendSpaceSyncTo(m.deviceId, mergedSpace as any);
-                }
+                // 4012an: on the ladder, not once (`showGainedList`).
+                showGainedList(msg.space_id, identity.deviceId, gainedIdsOf(
+                  listIdsOf(local2945?.channels, local2945?.rooms ?? local2945?.subrooms),
+                  listIdsOf(mergedSpace.channels, mergedSpace.rooms),
+                ));
               }
             }
             // 4007ap (6:P27): the sender's NEWER state lacks chats or rooms this

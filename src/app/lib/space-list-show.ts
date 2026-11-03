@@ -91,4 +91,79 @@ export function showListToSender(
 /** Test hook: forget the runs. */
 export function resetListShowRuns(): void {
   running.clear();
+  gainedRuns.clear();
+}
+
+/**
+ * 4012an (6:P27): what this device GAINED — chats or rooms it holds now and
+ * never held — shown to every member who may see one of them, on the same
+ * ladder, not once.
+ *
+ * THE CASE. The founder takes a chat a member made while he was offline
+ * (2957cx) and shows it on (3004b). The others record from that showing
+ * that the founder knows the chat (`listKnownBy`); only then does his later
+ * deletion of it count there (3004: an absence counts only where the sender
+ * had shown the id). That showing went out ONCE. One lost POST to a guest —
+ * the founder's inbox still reconnecting, a dropped line — and the guest
+ * never took the founder as one who knew the chat: the founder deleted it,
+ * the member with the list right lost it, the guest kept it for good (dev:
+ * still there after 5 minutes).
+ *
+ * NOW. Sent again on {@link LIST_SHOW_RETRY_MS}. The sender cannot see what a
+ * receiver recorded (a guest never shows lists back), so the ladder runs to
+ * its end — at most five showings per member and gain, and gains are rare.
+ * It stops early for a member once none of the gained entries is still held
+ * here for him (deleted, or no longer his to see), and for all once this
+ * device lost the list right. A gain during a run joins it.
+ */
+const gainedRuns = new Map<string, Set<string>>();
+
+/** The ids `after` holds that `before` did not. */
+export function gainedIdsOf(before: ReadonlySet<string>, after: ReadonlySet<string>): string[] {
+  return [...after].filter((id) => !before.has(id));
+}
+
+export function showGainedList(
+  spaceId: string,
+  me: string,
+  gained: Iterable<string>,
+  opts: { send?: Send; setTimer?: Timer; read?: (id: string) => any } = {},
+): void {
+  const ids = [...gained].filter((x) => typeof x === "string" && x);
+  if (!spaceId || !me || ids.length === 0) return;
+  const send = opts.send ?? ((to: string, sp: any) => sendSpaceSyncTo(to, sp));
+  const setTimer = opts.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
+  const read = opts.read ?? storedSpace;
+  const start = read(spaceId);
+  for (const m of start?.members ?? []) {
+    const peer = m?.deviceId;
+    if (typeof peer !== "string" || !peer || peer === me) continue;
+    const key = `${spaceId}|${peer}`;
+    const going = gainedRuns.get(key);
+    if (going) { for (const id of ids) going.add(id); continue; }
+    const mine = new Set(ids);
+    gainedRuns.set(key, mine);
+    const rung = (i: number) => {
+      const sp = read(spaceId);
+      if (!sp || !mayShowList(sp, me) || !findMember(sp, peer) || !seesAny(sp, peer, mine)) { gainedRuns.delete(key); return; }
+      void send(peer, sp);
+      if (i >= LIST_SHOW_RETRY_MS.length) { gainedRuns.delete(key); return; }
+      setTimer(() => rung(i + 1), LIST_SHOW_RETRY_MS[i]);
+    };
+    rung(0);
+  }
+}
+
+function findMember(space: any, peer: string): boolean {
+  return Array.isArray(space?.members) && space.members.some((m: any) => m?.deviceId === peer);
+}
+
+/** Does this house still hold one of `ids` for `peer` to see? */
+function seesAny(space: any, peer: string, ids: ReadonlySet<string>): boolean {
+  const visible = listIdsOf(
+    filterChannelsForRecipient(space.channels ?? [], peer, space.members ?? []),
+    filterRoomsForRecipient(space.rooms ?? space.subrooms ?? [], peer, space.members ?? [], space.founderId),
+  );
+  for (const id of ids) if (visible.has(id)) return true;
+  return false;
 }
