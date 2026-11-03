@@ -51,6 +51,7 @@ pub mod group_actor;
 pub mod group_admission;
 pub mod invitations;
 pub mod join_approve;
+pub mod join_guardian;
 pub mod gate;
 mod js;
 pub mod helper;

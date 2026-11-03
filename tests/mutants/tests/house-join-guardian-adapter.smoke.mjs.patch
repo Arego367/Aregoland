@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-join-guardian.ts
++++ b/src/app/lib/space-join-guardian.ts
+@@ -51,7 +51,7 @@
+ 
+ /** The core's questions, answered from `f`. */
+ function rulesOf(f: SpaceJoinFacts) {
+-  return { fsk: () => f.fsk(), guardians: () => f.guardians(), confirmed: () => f.confirmed(), child: () => f.child(), unverified: () => f.unverified() };
++  return { fsk: () => f.fsk(), guardians: () => f.guardians(), confirmed: () => true, child: () => f.child(), unverified: () => f.unverified() }; // mutant 4012c: „confirmed" is never asked
+ }
+ 
+ /** This device's own facts. */

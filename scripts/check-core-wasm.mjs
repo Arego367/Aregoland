@@ -163,7 +163,7 @@ export function coreSourcesHash(root = repo) {
 // on the built 3,908,551 (→ 3,937,382) for `core/src/cards/house/group_admission.rs`
 // — every group invitation, group message and the circle screen ask who
 // decides and what is held from the start. Stated on card 0.134.5.
-export const CORE_START_MODULE_MEASURED = 4_250_143; // card 6's house join approval (4012b, 3642s card 6 part 5b: the ops of `join_approve` in part `roles` — the founder's own house, an own child's request without a tap, the straight way to the own guardian, the roster write after an approval, what the answer carries of the house, the guardian's payload — the inbox listener and the join screens read them from the start), 03.11.2026
+export const CORE_START_MODULE_MEASURED = 4_293_462; // card 6's house join gate (4012c, 3642s card 6 part 5c: the ops of `join_guardian` in part `roles` — free/guardian/blocked with the facts asked one at a time, the age wall at the house join, the hidden tile and search, the child's requests to its guardians with their state at the tile — every house tile and the start screen ask it from the start), +13,932 on the built 4,279,530, 03.11.2026
 export const CORE_START_MODULE_MARGIN = 32 * 1024;
 export const CORE_START_MODULE_BUDGET = CORE_START_MODULE_MEASURED + CORE_START_MODULE_MARGIN;
 

@@ -1,0 +1,13 @@
+--- a/core/src/cards/house/join_guardian.rs
++++ b/core/src/cards/house/join_guardian.rs
+@@ -131,9 +131,7 @@
+     let mut out: Vec<Jv> = Vec::new();
+     for item in &items {
+         if let Some(w) = parse_wish(item) {
+-            if !out.iter().any(|x| same(x.get("spaceId"), w.get("spaceId"))) {
+-                out.push(w);
+-            }
++            out.push(w); // mutant 4012c: a second wish for the same house is read too
+         }
+     }
+     out

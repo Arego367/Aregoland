@@ -11,19 +11,21 @@
  * soll nicht erst zu einer Fehlermeldung führen. Wer diese Datei umschreibt,
  * hebt keine Sperre auf, sondern nur ihre Anzeige (Katalog-Regel 3, S12).
  *
- * Reines Blatt-Modul: liest nur den eigenen Speicher, importiert nichts aus dem
- * Haus-Code. Darum liegt der Haus-Speicher hier als Schlüssel-Literal (statt
- * `loadSpaces` aus `spaces-domain.ts`) — die Startseite fragt beim Rendern jeder
- * Kachel, und ein Import in die Haus-Domäne zöge dort den ganzen Modul-Rumpf mit
- * hinein. Bei Umbenennung von `SPACES_KEY` muss diese Stelle mitziehen.
+ * Reines Blatt-Modul: importiert nichts aus dem Haus-Code. Den Haus-Speicher
+ * liest seit 4012c der Kern (`core/src/cards/house/join_guardian.rs`) über
+ * seinen Tür-Schlüssel — die Startseite fragt beim Rendern jeder Kachel, und
+ * ein Import in die Haus-Domäne zöge dort den ganzen Modul-Rumpf mit hinein.
  */
 
-import { loadFskLevel, isChildAccount, isAccountUnverified, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
+import { loadFskLevel, isChildAccount, isAccountUnverified } from "@/app/lib/child-lock";
 import { getVerwalter, hasConfirmedVerwalter } from "@/app/auth/identity";
-import { placeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
 
-/** Haus-Speicher — muss zu `SPACES_KEY` in `spaces-domain.ts` passen (siehe Modul-Kopf). */
-const SPACES_KEY = "aregoland_spaces";
+// 4012c: the rules and the wish store run in the core
+// (`core/src/cards/house/join_guardian.rs`, start module); this file keeps the
+// types, the facts of the other modules (asked by the core, one at a time) and
+// the change event.
 
 /**
  * Wie kommt dieses Konto in ein Haus?
@@ -35,6 +37,33 @@ const SPACES_KEY = "aregoland_spaces";
 export type SpaceJoinGate = "free" | "guardian" | "blocked";
 
 /**
+ * 4012c: what the gate reads of other modules — each asked only where the rule
+ * needs it (the FSK level, the guardians, whether one is confirmed, whether
+ * this is a child account, whether the account is unverified).
+ */
+export interface SpaceJoinFacts {
+  fsk(): number;
+  guardians(): string[];
+  confirmed(): boolean;
+  child(): boolean;
+  unverified(): boolean;
+}
+
+/** The core's questions, answered from `f`. */
+function rulesOf(f: SpaceJoinFacts) {
+  return { fsk: () => f.fsk(), guardians: () => f.guardians(), confirmed: () => f.confirmed(), child: () => f.child(), unverified: () => f.unverified() };
+}
+
+/** This device's own facts. */
+export const LIVE_SPACE_JOIN_FACTS: SpaceJoinFacts = {
+  fsk: () => loadFskLevel(),
+  guardians: () => getVerwalter(),
+  confirmed: () => hasConfirmedVerwalter(),
+  child: () => isChildAccount(),
+  unverified: () => isAccountUnverified(),
+};
+
+/**
  * 1346: „mit Verwalter" heißt mit einem BESTÄTIGTEN Verwalter. Ein unbestätigter
  * bleibt eingetragen, kann aber nicht zustimmen — der Server weist seine Freigabe
  * ab (`denyIfGuardianUnconfirmed`) und zählt ihn beim Beitritt wie keinen
@@ -42,8 +71,11 @@ export type SpaceJoinGate = "free" | "guardian" | "blocked";
  * wartete das Kind auf eine Zustimmung, die nicht kommen kann.
  */
 export function spaceJoinGate(): SpaceJoinGate {
-  if (loadFskLevel() >= SELF_DETERMINATION_FSK) return "free";
-  return spaceJoinGateAboveLevel();
+  return spaceJoinGateFrom(LIVE_SPACE_JOIN_FACTS);
+}
+
+export function spaceJoinGateFrom(f: SpaceJoinFacts): SpaceJoinGate {
+  return houseRoles<SpaceJoinGate>("spaceJoinGate", {}, rulesOf(f));
 }
 
 /**
@@ -54,7 +86,11 @@ export function spaceJoinGate(): SpaceJoinGate {
  * the level only for a request that came over the guardian path.
  */
 export function spaceJoinGateAboveLevel(): SpaceJoinGate {
-  return getVerwalter().length > 0 && hasConfirmedVerwalter() ? "guardian" : "blocked";
+  return spaceJoinGateAboveLevelFrom(LIVE_SPACE_JOIN_FACTS);
+}
+
+export function spaceJoinGateAboveLevelFrom(f: SpaceJoinFacts): SpaceJoinGate {
+  return houseRoles<SpaceJoinGate>("spaceJoinGateAboveLevel", {}, rulesOf(f));
 }
 
 /**
@@ -68,28 +104,11 @@ export function spaceJoinGateAboveLevel(): SpaceJoinGate {
  * still asks `isAccountUnverified` itself.
  */
 export function houseJoinWalled(): boolean {
-  if (!isAccountUnverified()) return false;
-  return !(isChildAccount() && spaceJoinGateAboveLevel() === "guardian");
+  return houseJoinWalledFrom(LIVE_SPACE_JOIN_FACTS);
 }
 
-/**
- * Liegt für dieses Konto überhaupt ein Haus vor? Entscheidet mit, ob die Kachel
- * verschwindet — was schon da ist, wird nicht weggenommen (**P5**).
- *
- * Bewusst nur „gibt es Einträge", nicht „bin ich Mitglied": ein Haus liegt nur
- * dann im lokalen Speicher, wenn das Konto drin ist oder war. Ein unlesbarer
- * Speicher zählt als „ja" — im Zweifel bleibt die Kachel stehen, statt einem
- * Kind seine Häuser wegen eines Speicher-Fehlers zu verstecken.
- */
-function hasAnySpace(): boolean {
-  try {
-    const raw = localStorage.getItem(SPACES_KEY);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0;
-  } catch {
-    return true;
-  }
+export function houseJoinWalledFrom(f: SpaceJoinFacts): boolean {
+  return houseRoles<boolean>("houseJoinWalled", {}, rulesOf(f));
 }
 
 /**
@@ -108,7 +127,13 @@ function hasAnySpace(): boolean {
  * wieder da. Eine zweite Regel dafür wäre eine zweite Wahrheit.
  */
 export function isSpacesTileHidden(): boolean {
-  return spaceJoinGate() === "blocked" && !hasAnySpace();
+  return isSpacesTileHiddenFrom(LIVE_SPACE_JOIN_FACTS);
+}
+
+export function isSpacesTileHiddenFrom(f: SpaceJoinFacts): boolean {
+  // Liegt für dieses Konto überhaupt ein Haus vor? Nur „gibt es Einträge" — ein
+  // unlesbarer Speicher zählt als „ja" (**P5**); das liest der Kern.
+  return houseRoles<boolean>("isSpacesTileHidden", {}, rulesOf(f));
 }
 
 /**
@@ -120,7 +145,11 @@ export function isSpacesTileHidden(): boolean {
  * Server (1057c), „Inhalt bleibt wie überall gleich" (Aras).
  */
 export function isSpaceSearchHidden(spaceSearchOff: boolean): boolean {
-  return spaceSearchOff || spaceJoinGate() === "blocked";
+  return isSpaceSearchHiddenFrom(spaceSearchOff, LIVE_SPACE_JOIN_FACTS);
+}
+
+export function isSpaceSearchHiddenFrom(spaceSearchOff: boolean, f: SpaceJoinFacts): boolean {
+  return houseRoles<boolean>("isSpaceSearchHidden", { spaceSearchOff: houseText(spaceSearchOff) }, rulesOf(f));
 }
 
 // ── Offene Bitten ans Verwalter-Gerät ────────────────────────────────────────
@@ -182,25 +211,6 @@ export const SPACE_JOIN_WISH_EVENT = "aregoland-space-join-wish-changed";
 export const SPACE_JOIN_WISH_UNANSWERED_MS = 3 * 24 * 60 * 60 * 1000;
 
 /**
- * Ein gespeicherter Eintrag → Bitte. Nimmt BEIDE Formen an: die alte nackte
- * Haus-Kennung von vor 1515 und die neue Form mit Uhr (**S15** — was einmal auf
- * einem Gerät liegt, bleibt lesbar; ein Umbau bringt den Weg für die alten
- * Daten mit).
- */
-function parseWish(raw: unknown): SpaceJoinWish | null {
-  if (typeof raw === "string") return raw ? { spaceId: raw, askedAt: null } : null;
-  if (!raw || typeof raw !== "object") return null;
-  const o = raw as Record<string, unknown>;
-  if (typeof o.spaceId !== "string" || !o.spaceId) return null;
-  const askedAt = typeof o.askedAt === "number" && Number.isFinite(o.askedAt) ? o.askedAt : null;
-  return {
-    spaceId: o.spaceId, askedAt,
-    ...(o.withdrawn === true ? { withdrawn: true } : {}),
-    ...(o.aboveLevel === true ? { aboveLevel: true } : {}),
-  };
-}
-
-/**
  * 2158t — read THROUGH the door (`readLocal`). The wish records what the child
  * itself asked for; it unlocks nothing (see {@link hasSpaceJoinWish}), so the
  * 1409z reason for reading past the shelf does not apply. Under a full store
@@ -210,22 +220,9 @@ function parseWish(raw: unknown): SpaceJoinWish | null {
  * (measured at 2158r).
  */
 export function loadSpaceJoinWishes(): SpaceJoinWish[] {
-  try {
-    const raw = readLocal(SPACE_JOIN_WISH_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const out: SpaceJoinWish[] = [];
-    for (const item of parsed) {
-      const wish = parseWish(item);
-      // Je Haus höchstens eine Bitte — sonst entschiede die Reihenfolge, welche
-      // Uhr gilt, und ein Doppel-Eintrag hielte die Kachel wieder fest.
-      if (wish && !out.some((w) => w.spaceId === wish.spaceId)) out.push(wish);
-    }
-    return out;
-  } catch {
-    return [];
-  }
+  // Beide Formen (die nackte Haus-Kennung von vor 1515 und die mit Uhr, **S15**),
+  // je Haus höchstens eine Bitte — gelesen im Kern.
+  return houseRoles<SpaceJoinWish[]>("loadSpaceJoinWishes", {});
 }
 
 /**
@@ -244,14 +241,13 @@ export function loadSpaceJoinWishes(): SpaceJoinWish[] {
  * Speicher neu — der bei einer Ablehnung eben noch den ALTEN Stand trägt, also
  * genau das, was wirklich gilt.
  */
-function saveSpaceJoinWishes(list: SpaceJoinWish[]): boolean {
-  let ok = true;
-  if (list.length) ok = placeLocal(SPACE_JOIN_WISH_KEY, JSON.stringify(list)) !== "nowhere";
-  else dropLocal(SPACE_JOIN_WISH_KEY);
-  if (typeof window !== "undefined") {
+function told(answer: { ret: unknown; fired: boolean }): unknown {
+  // Abgelegt (oder vom Nachhol-Brett aufgefangen) entscheidet der Kern; das
+  // Ereignis feuert bei jedem Speichern, auch bei einer Ablehnung.
+  if (answer.fired && typeof window !== "undefined") {
     window.dispatchEvent(new Event(SPACE_JOIN_WISH_EVENT));
   }
-  return ok;
+  return answer.ret;
 }
 
 /**
@@ -265,9 +261,7 @@ function saveSpaceJoinWishes(list: SpaceJoinWish[]): boolean {
  * erneute Fragen wäre im selben Augenblick wieder überfällig.
  */
 export function addSpaceJoinWish(spaceId: string, opts?: { aboveLevel?: boolean }): boolean {
-  if (!spaceId) return false;
-  const list = loadSpaceJoinWishes().filter((w) => w.spaceId !== spaceId);
-  return saveSpaceJoinWishes([...list, { spaceId, askedAt: Date.now(), ...(opts?.aboveLevel ? { aboveLevel: true } : {}) }]);
+  return told(houseRolesAct("addSpaceJoinWish", { spaceId: houseText(spaceId), opts: houseText(opts) })) as boolean;
 }
 
 /**
@@ -279,8 +273,7 @@ export function addSpaceJoinWish(spaceId: string, opts?: { aboveLevel?: boolean 
  * still arrives. `false` = the store did not take it back, the new wish stands.
  */
 export function restoreSpaceJoinWish(spaceId: string, previous: SpaceJoinWish | undefined): boolean {
-  const rest = loadSpaceJoinWishes().filter((w) => w.spaceId !== spaceId);
-  return saveSpaceJoinWishes(previous ? [...rest, previous] : rest);
+  return told(houseRolesAct("restoreSpaceJoinWish", { spaceId: houseText(spaceId), previous: houseText(previous) })) as boolean;
 }
 
 /**
@@ -296,9 +289,7 @@ export function restoreSpaceJoinWish(spaceId: string, previous: SpaceJoinWish | 
  * ({@link withdrawSpaceJoinWish}).
  */
 export function removeSpaceJoinWish(spaceId: string): void {
-  const list = loadSpaceJoinWishes();
-  const next = list.filter((w) => w.spaceId !== spaceId);
-  if (next.length !== list.length) saveSpaceJoinWishes(next);
+  told(houseRolesAct("removeSpaceJoinWish", { spaceId: houseText(spaceId) }));
 }
 
 /**
@@ -318,11 +309,7 @@ export function removeSpaceJoinWish(spaceId: string): void {
  * NICHT zurückgezogen, und genau das muss der Aufrufer sagen (**P16**).
  */
 export function withdrawSpaceJoinWish(spaceId: string): boolean {
-  const list = loadSpaceJoinWishes();
-  const wish = list.find((w) => w.spaceId === spaceId);
-  if (!wish) return true;
-  if (wish.withdrawn) return true;
-  return saveSpaceJoinWishes(list.map((w) => (w.spaceId === spaceId ? { ...w, withdrawn: true } : w)));
+  return told(houseRolesAct("withdrawSpaceJoinWish", { spaceId: houseText(spaceId) })) as boolean;
 }
 
 /**
@@ -331,7 +318,7 @@ export function withdrawSpaceJoinWish(spaceId: string): boolean {
  * meine Bitte", nicht „warte ich noch darauf".
  */
 export function hasSpaceJoinWish(spaceId: string): boolean {
-  return loadSpaceJoinWishes().some((w) => w.spaceId === spaceId);
+  return houseRoles<boolean>("hasSpaceJoinWish", { spaceId: houseText(spaceId) });
 }
 
 /**
@@ -359,12 +346,7 @@ export function spaceJoinWishState(
   wishes: readonly SpaceJoinWish[],
   spaceId: string,
 ): SpaceJoinWishState {
-  const wish = wishes.find((w) => w.spaceId === spaceId);
-  if (!wish || wish.withdrawn) return "none";
-  if (wish.askedAt === null) return "unanswered";
-  const now = Date.now();
-  if (wish.askedAt > now) return "unanswered";
-  return now - wish.askedAt >= SPACE_JOIN_WISH_UNANSWERED_MS ? "unanswered" : "waiting";
+  return houseRoles<SpaceJoinWishState>("spaceJoinWishState", { wishes: houseText(wishes), spaceId: houseText(spaceId) });
 }
 
 /**
@@ -380,18 +362,18 @@ export function spaceJoinWishState(
  * der Grund steht an der Kachel, sobald sie wieder erreichbar ist.
  */
 export function pruneSpaceJoinWishesIfSelfDetermined(): void {
-  if (spaceJoinGate() !== "free") return;
-  const list = loadSpaceJoinWishes();
+  pruneSpaceJoinWishesIfSelfDeterminedFrom(LIVE_SPACE_JOIN_FACTS);
+}
+
+export function pruneSpaceJoinWishesIfSelfDeterminedFrom(f: SpaceJoinFacts): void {
   // 2945ak: a wish for a house above the own level stays — there the guardian
   // is still the way in, and its yes needs this anchor.
-  const keep = list.filter((w) => w.aboveLevel);
-  if (keep.length === list.length) return;
-  saveSpaceJoinWishes(keep);
+  told(houseRolesAct("pruneSpaceJoinWishesIfSelfDetermined", {}, rulesOf(f)));
 }
 
 /** 2945ak: did this device ask its guardian for this house as an above-level house? */
 export function hasAboveLevelSpaceJoinWish(spaceId: string): boolean {
-  return loadSpaceJoinWishes().some((w) => w.spaceId === spaceId && w.aboveLevel === true);
+  return houseRoles<boolean>("hasAboveLevelSpaceJoinWish", { spaceId: houseText(spaceId) });
 }
 
 /**
@@ -406,5 +388,9 @@ export function hasAboveLevelSpaceJoinWish(spaceId: string): boolean {
  * über Alter oder Stufe (Katalog: keine Alters-Begründung nach außen).
  */
 export function spaceJoinBlockedKey(): string {
-  return getVerwalter().length > 0 ? "spaces.joinGuardianCannot" : "spaces.joinNoGuardian";
+  return spaceJoinBlockedKeyFrom(LIVE_SPACE_JOIN_FACTS);
+}
+
+export function spaceJoinBlockedKeyFrom(f: SpaceJoinFacts): string {
+  return houseRoles<string>("spaceJoinBlockedKey", {}, rulesOf(f));
 }
