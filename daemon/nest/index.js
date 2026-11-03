@@ -217,17 +217,18 @@ async function main() {
   // origin/payload) auf der bestehenden nest.db; die Geräte pushen jede Änderung
   // direkt hierher und ziehen Deltas ab (byte-server.js /nest/sync/*).
   let syncStore = null;
+  let mailStore = null;
   try {
     syncStore = openSyncStore(store.db);
     log(`[nest] Abgleich-Speicher bereit (${syncStore.itemCount()} Einträge).`);
     // 2949an: its rows count against the limit like the files do.
-    if (nestStorage) nestStorage.setExtraUsage(() => syncStore.bytesUsed());
+    // 4220bo: the kept mail counts too (mailStore is opened below; read at call time).
+    if (nestStorage) nestStorage.setExtraUsage(() => syncStore.bytesUsed() + (mailStore?.bytesUsed() ?? 0));
   } catch (err) {
     log(`[nest] WARNUNG: Abgleich-Speicher nicht verfügbar: ${err.message}. Byte-Empfang läuft weiter.`);
   }
 
   // 4220ay/ba: the mailbox's store — filled from the line, emptied by my devices over the byte server.
-  let mailStore = null;
   try {
     mailStore = openMailStore(store.db);
   } catch (err) {

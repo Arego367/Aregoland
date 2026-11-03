@@ -39,7 +39,13 @@ import { contactNests, sameDeviceId, type ContactNest } from "@/app/lib/nest/nes
 import type { MuxRoomHandlers } from "@/app/lib/signaling-mux";
 
 /** The Nest's own cap on a sealed mail (`MAIL_MAX_SEALED_CHARS` in nest-mail.js). */
-export const NEST_MAIL_MAX_SEALED_CHARS = 8 * 1024 * 1024;
+/**
+ * The Nest's own cap on a sealed mail (`MAIL_MAX_SEALED_CHARS` in nest-mail.js):
+ * 8 MiB of medium, base64 in the frame and base64 again in the seal (16/9),
+ * plus room for the rest — under the server's frame cap, which is sized the
+ * same way (`WS_FRAME_MAX`, signaling-server/server.js).
+ */
+export const NEST_MAIL_MAX_SEALED_CHARS = Math.ceil((8 * 1024 * 1024 * 16) / 9) + 128 * 1024;
 /** The same packet is not handed again within this time while its receipt is out. */
 export const NEST_MAIL_RESEND_MS = 60_000;
 /** A mail without receipt is forgotten after this; the queue hands it again on its next send. */
@@ -208,10 +214,14 @@ export function createNestMailRoute(deps: {
      * is one and the packet has a receipt to clear. `true` = handed (the
      * receipt is awaited), never a statement that the packet arrived.
      */
-    async offer(args: { roomId: string; peerId: string; tag: string; payload: string }): Promise<boolean> {
+    async offer(args: {
+      roomId: string; peerId: string; tag: string; payload: string;
+      /** 4220bo: what the receipt clears, when the payload cannot say it (several frames). */
+      receipt?: { msgIds: string[]; packetIds: string[] };
+    }): Promise<boolean> {
       const nest = nestForPeer(args.peerId);
       if (!nest) return false;
-      const ids = receiptIdsOf(args.tag, args.payload);
+      const ids = args.receipt && (args.receipt.msgIds.length || args.receipt.packetIds.length) ? args.receipt : receiptIdsOf(args.tag, args.payload);
       if (!ids) return false;
       const identity = loadIdentity();
       if (!identity || requiresTouchToSign(identity)) return false;

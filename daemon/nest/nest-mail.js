@@ -35,7 +35,12 @@ import { importPrivateKey, signWithKey } from '../identity.js';
 import { deriveDeviceIdFromJwk } from './account-crypto.js';
 import { buildRoomJoin } from './nest-mesh.js';
 
-export const MAIL_MAX_SEALED_CHARS = 8 * 1024 * 1024;
+// 4220bo: 8 MiB of medium (a file, a moment, an attachment as ONE mail), base64
+// in the frame and base64 again in the seal (16/9), plus room — under the
+// server's frame cap `WS_FRAME_MAX`, which is sized the same way.
+export const MAIL_MAX_SEALED_CHARS = Math.ceil((8 * 1024 * 1024 * 16) / 9) + 128 * 1024;
+/** All kept mail together; above it the Nest takes nothing more (no receipt) until my devices took some. */
+export const MAIL_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 export const MAIL_MAX_ITEMS = 20_000;
 export const MAIL_KEEP_MS = 60 * 24 * 60 * 60 * 1000;
 const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
@@ -122,6 +127,7 @@ export function openMailStore(db, { now = () => Date.now() } = {}) {
   )`);
   db.exec('CREATE INDEX IF NOT EXISTS nest_mail_seq ON nest_mail (seq)');
   const nextSeq = () => (db.prepare('SELECT MAX(seq) AS m FROM nest_mail').get()?.m ?? 0) + 1;
+  const bytesUsed = () => db.prepare('SELECT COALESCE(SUM(LENGTH(body)), 0) AS b FROM nest_mail').get().b;
   return {
     /** `true` = newly kept, `false` = already here (the same id again). */
     put(item) {
@@ -130,8 +136,10 @@ export function openMailStore(db, { now = () => Date.now() } = {}) {
       if (db.prepare('SELECT 1 FROM nest_mail WHERE id = ?').get(item.id)) return false;
       const count = db.prepare('SELECT COUNT(*) AS n FROM nest_mail').get().n;
       if (count >= MAIL_MAX_ITEMS) return null; // full: no receipt, the sender keeps it
+      const body = JSON.stringify(item);
+      if (bytesUsed() + body.length > MAIL_MAX_BYTES) return null;
       db.prepare('INSERT INTO nest_mail (id, sender, body, kept_at, seq) VALUES (?, ?, ?, ?, ?)')
-        .run(item.id, item.from, JSON.stringify(item), t, nextSeq());
+        .run(item.id, item.from, body, t, nextSeq());
       return true;
     },
     /** Items after `since` (seq), oldest first. */
@@ -147,6 +155,8 @@ export function openMailStore(db, { now = () => Date.now() } = {}) {
       return n;
     },
     count: () => db.prepare('SELECT COUNT(*) AS n FROM nest_mail').get().n,
+    /** 4220bo: what the kept mail takes — counts against the Nest's storage limit like the sync store. */
+    bytesUsed,
   };
 }
 

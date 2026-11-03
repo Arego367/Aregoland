@@ -14,6 +14,8 @@
 //   [core] an item whose signature does not hold is dropped and not run
 //   [core] a packet from a blocked sender is not filed and stays at the Nest
 //   [core] the Nest's answer names the Nest; A signs its Nest card from it
+//   [core] a file in several frames (one mail) arrives whole; a frame list with
+//          another tag is not run
 //   [core] the same text handed again is not shown twice (the history knows its id) and leaves the Nest
 //
 // Runs as:  npx tsx tests/nest-mail-take.smoke.mjs
@@ -148,6 +150,30 @@ await handIn(benKeys, ben, 'mail-good-000004', 'untagged:message', text('msg-ben
 const before = got.length;
 await takeNestMail(ep, material, [nestId]);
 ok(got.length === before && !mailStore.list(0).some((m) => m.id === 'mail-good-000004'), '[core] the same text handed again is not shown twice, and it goes from the Nest');
+
+// ── 4220bo: a file in several frames, as ONE mail ──────────────────────────
+{
+  const { NEST_FRAMES_TAG } = await import('../src/app/lib/p2p-manager.ts');
+  const bytes = Buffer.alloc(70_000, 7);
+  const data = bytes.toString('base64');
+  const CH = 48_000; // any split works — the receiver joins by index
+  const parts = [data.slice(0, CH), data.slice(CH)];
+  const frames = [
+    { tag: 'file', payload: JSON.stringify({ _t: 'file_start', chunkId: 'file-ben-1', fileName: 'bild.png', fileMime: 'image/png', totalChunks: parts.length }) },
+    ...parts.map((d, idx) => ({ tag: 'file', payload: JSON.stringify({ _t: 'file_chunk', chunkId: 'file-ben-1', idx, data: d }) })),
+  ];
+  await handIn(benKeys, ben, 'mail-file-000005', NEST_FRAMES_TAG, JSON.stringify(frames));
+  const n = got.length;
+  await takeNestMail(ep, material, [nestId]);
+  const f = got[n];
+  ok(f?.senderMsgId === 'file-ben-1' && f.type === 'image' && f.fileData === `data:image/png;base64,${data}`, '[core] a file handed in several frames arrives whole, from Ben\'s pair room');
+  ok(!mailStore.list(0).some((m) => m.id === 'mail-file-000005'), '[core] …and leaves the Nest once filed');
+  const bad = [{ tag: 'call', payload: '{}' }];
+  await handIn(benKeys, ben, 'mail-bad-0000006', NEST_FRAMES_TAG, JSON.stringify(bad));
+  const m = got.length;
+  await takeNestMail(ep, material, [nestId]);
+  ok(got.length === m && mailStore.list(0).some((x) => x.id === 'mail-bad-0000006'), '[core] a frame list with a tag outside files, moments and attachments is not run');
+}
 
 server.close();
 console.log(failed ? `\n${failed} checks failed.` : '\nall checks passed.');
