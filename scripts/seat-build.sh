@@ -167,7 +167,7 @@ kind_android() {
 	cargo tauri android build --apk --debug --target aarch64 || return 1
 	# The plugin's Gradle module exists only after the Rust build wrote
 	# tauri.settings.gradle — the same order as android-release.sh.
-	( cd gen/android && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFaelligRechnung :tauri-plugin-aregolandnative:pruefeAusfuellLogik :tauri-plugin-aregolandnative:pruefePasskeyLogik :tauri-plugin-aregolandnative:pruefeAnrufTor :tauri-plugin-aregolandnative:pruefeFotoAuswahl ) || return 1
+	( cd gen/android && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFaelligRechnung :tauri-plugin-aregolandnative:pruefeAusfuellLogik :tauri-plugin-aregolandnative:pruefePasskeyLogik :tauri-plugin-aregolandnative:pruefeAnrufTor :tauri-plugin-aregolandnative:pruefeFotoAuswahl :tauri-plugin-aregolandnative:pruefeHandyGalerie :tauri-plugin-aregolandnative:pruefeTeilenEingang ) || return 1
 	local apk
 	apk=$(find gen/android/app/build/outputs/apk -name '*.apk' 2>/dev/null | head -n 1)
 	[ -n "$apk" ] || { log "no APK under gen/android/app/build/outputs/apk"; return 1; }

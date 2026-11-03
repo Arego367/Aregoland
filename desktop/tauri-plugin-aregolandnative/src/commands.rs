@@ -277,6 +277,69 @@ pub(crate) fn read_media_item_range<R: Runtime>(
     app.aregolandnative().read_media_item_range(uri, offset, length)
 }
 
+// ── Handy-Galerie und Teilen (4317) ───────────────────────────────────────────
+//
+// On a child phone under Family Link every foreign picker can fall under an
+// expired screen-time limit; the phone gallery reads the MediaStore itself and
+// „Teilen" → „Aregoland" brings files from other apps into an inbox in the
+// app's private storage. Android only; the PC answers empty.
+
+/// A page of the phone's photos and videos, newest first:
+/// `{ items, next, mode }`. `before` is the previous page's `next`.
+#[tauri::command]
+pub(crate) fn list_device_media<R: Runtime>(
+    app: AppHandle<R>,
+    before: Option<String>,
+    limit: Option<u32>,
+) -> Result<serde_json::Value> {
+    app.aregolandnative().list_device_media(before, limit)
+}
+
+/// A small JPEG preview of a gallery item as Base64 (`""` when there is none).
+#[tauri::command]
+pub(crate) fn device_media_thumbnail<R: Runtime>(
+    app: AppHandle<R>,
+    uri: String,
+    size: Option<u32>,
+) -> Result<MediaBytesResult> {
+    app.aregolandnative().device_media_thumbnail(uri, size)
+}
+
+/// How much of the gallery the app may read: `none` | `partial` | `full`.
+#[tauri::command]
+pub(crate) fn media_access_mode<R: Runtime>(app: AppHandle<R>) -> Result<String> {
+    app.aregolandnative().media_access_mode()
+}
+
+/// Android's page of this app, where a refused permission is given again.
+#[tauri::command]
+pub(crate) fn open_app_settings<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().open_app_settings()
+}
+
+/// What other apps shared and waits in the inbox: `{ items }`.
+#[tauri::command]
+pub(crate) fn list_shared_files<R: Runtime>(app: AppHandle<R>) -> Result<serde_json::Value> {
+    app.aregolandnative().list_shared_files()
+}
+
+/// A piece `[offset, offset+length)` of a shared file, plus its whole size.
+#[tauri::command]
+pub(crate) fn read_shared_file_range<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    offset: u64,
+    length: u64,
+) -> Result<MediaRangeResult> {
+    app.aregolandnative().read_shared_file_range(id, offset, length)
+}
+
+/// Remove a shared file from the inbox.
+#[tauri::command]
+pub(crate) fn remove_shared_file<R: Runtime>(app: AppHandle<R>, id: String) -> Result<()> {
+    app.aregolandnative().remove_shared_file(id)
+}
+
 // ── Wetter-Widget (Aufgabe 497aq) ─────────────────────────────────────────────
 //
 // Homescreen-AppWidget über die Tauri-Brücke. Das Widget hat keinen localStorage-

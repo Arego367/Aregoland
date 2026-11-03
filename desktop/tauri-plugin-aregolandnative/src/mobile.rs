@@ -12,7 +12,7 @@ use tauri::{
 
 use crate::models::{
     FolderFile, FolderListResult, FolderPickResult, FolderPicked, FolderRootsResult, FolderSpaceResult, FolderTextResult,
-    AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, BoolResult, CallReadiness, NotifPermissionState, FcmTokenResult, HardwareKeyResult, PushWakeKeyResult,
+    AutofillStatus, AutofillStoreResult, NewPasskeys, BatteryState, BoolResult, StringResult, CallReadiness, NotifPermissionState, FcmTokenResult, HardwareKeyResult, PushWakeKeyResult,
     LocationFix, MediaBytesResult, PlaceName, MediaRangeResult, MirrorBlob, SetRemindersResult, ShellInfo, SignatureResult,
 };
 
@@ -133,6 +133,34 @@ struct ReverseGeocodePayload {
 #[serde(rename_all = "camelCase")]
 struct ReadMediaPayload {
     uri: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ListDeviceMediaPayload {
+    before: Option<String>,
+    limit: Option<u32>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DeviceMediaThumbnailPayload {
+    uri: String,
+    size: Option<u32>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReadSharedFileRangePayload {
+    id: String,
+    offset: u64,
+    length: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SharedFilePayload {
+    id: String,
 }
 
 #[derive(Serialize)]
@@ -439,6 +467,39 @@ impl<R: Runtime> AregolandNative<R> {
             .0
             .run_mobile_plugin("readMediaItemRange", ReadMediaRangePayload { uri, offset, length })?;
         Ok(r)
+    }
+
+    // ── Handy-Galerie und Teilen (4317) ───────────────────────────────────────
+
+    pub fn list_device_media(&self, before: Option<String>, limit: Option<u32>) -> crate::Result<serde_json::Value> {
+        Ok(self.0.run_mobile_plugin("listDeviceMedia", ListDeviceMediaPayload { before, limit })?)
+    }
+
+    pub fn device_media_thumbnail(&self, uri: String, size: Option<u32>) -> crate::Result<MediaBytesResult> {
+        Ok(self.0.run_mobile_plugin("deviceMediaThumbnail", DeviceMediaThumbnailPayload { uri, size })?)
+    }
+
+    pub fn media_access_mode(&self) -> crate::Result<String> {
+        let r: StringResult = self.0.run_mobile_plugin("mediaAccessMode", ())?;
+        Ok(r.value)
+    }
+
+    pub fn open_app_settings(&self) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>("openAppSettings", ())?;
+        Ok(())
+    }
+
+    pub fn list_shared_files(&self) -> crate::Result<serde_json::Value> {
+        Ok(self.0.run_mobile_plugin("listSharedFiles", ())?)
+    }
+
+    pub fn read_shared_file_range(&self, id: String, offset: u64, length: u64) -> crate::Result<MediaRangeResult> {
+        Ok(self.0.run_mobile_plugin("readSharedFileRange", ReadSharedFileRangePayload { id, offset, length })?)
+    }
+
+    pub fn remove_shared_file(&self, id: String) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>("removeSharedFile", SharedFilePayload { id })?;
+        Ok(())
     }
 
     // ── Wetter-Widget (Aufgabe 497aq) ─────────────────────────────────────────

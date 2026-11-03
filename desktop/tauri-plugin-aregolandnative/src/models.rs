@@ -142,6 +142,14 @@ pub struct BoolResult {
     pub value: bool,
 }
 
+/// 4317: a plain text answer of the mobile plugin, wrapped for the same reason
+/// as [`BoolResult`] (`media_access_mode`). Built on mobile only.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StringResult {
+    pub value: String,
+}
+
 /// 3547: Antwort von `notification_permission_state` — `granted`, `default`
 /// (noch nie gefragt) oder `denied` (abgelehnt bzw. in den Handy-Einstellungen aus).
 #[derive(Debug, Clone, Serialize, Deserialize)]

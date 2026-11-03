@@ -32,6 +32,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.google.firebase.messaging.FirebaseMessaging
 import eu.aregoland.plugin.nativebridge.AppVisibility
+import eu.aregoland.plugin.nativebridge.SharedInbox
+import eu.aregoland.plugin.nativebridge.DeviceGallery
 import eu.aregoland.plugin.nativebridge.TappedTargetStore
 import eu.aregoland.plugin.nativebridge.autofill.AutofillSettings
 import eu.aregoland.plugin.nativebridge.passkey.PasskeySettings
@@ -67,6 +69,7 @@ import eu.aregoland.plugin.nativebridge.weather.WeatherWidgetProvider
 import eu.aregoland.shell.core.CommandError
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -122,6 +125,10 @@ class NativeCommands(private val activity: MainActivity, private val events: She
     private val photoBackup: PhotoBackupObserver by photoBackupLazy
 
     private val location by lazy { AregolandLocation(activity) }
+
+    /** 4317: the phone gallery and its worker (pages and previews off the UI thread), as in the plugin. */
+    private val deviceGallery by lazy { DeviceGallery(ctx) }
+    private val galleryWorker by lazy { Executors.newFixedThreadPool(3) }
 
     private val userPresentReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -183,6 +190,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
 
     /** Once, when the activity is created (the plugin's load()). */
     fun start(launchIntent: Intent?) {
+        // 4317: what another app shared — the page reads the inbox when it changes.
+        SharedInbox.onChanged = { activity.runOnUiThread { events.trigger("sharedFilesChanged", JSONObject()) } }
         if (!userPresentRegistered) {
             try {
                 ContextCompat.registerReceiver(ctx, userPresentReceiver, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -383,6 +392,73 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             "read_media_item_range" -> guarded("readMediaItemRange") {
                 val (base64, size) = photoBackup.readRangeBase64(call.str("uri"), call.long("offset"), call.long("length"))
                 call.resolve(JSONObject().put("base64", base64).put("size", size))
+            }
+            // 4317: the phone gallery and the share inbox (the plugin's commands of the same names).
+            "list_device_media" -> {
+                val before = call.optStr("before")
+                val limit = if (call.args.has("limit") && !call.args.isNull("limit")) call.int("limit") else 60
+                galleryWorker.execute {
+                    try {
+                        val mode = photoBackup.accessModeName()
+                        val page = if (mode == "none") JSONObject().put("items", JSONArray()).put("next", "")
+                            else deviceGallery.list(before, limit)
+                        call.resolve(page.put("mode", mode))
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "listDeviceMedia failed", t)
+                        call.reject(t.message ?: t.javaClass.simpleName)
+                    }
+                }
+            }
+            "device_media_thumbnail" -> {
+                val uri = call.str("uri")
+                val size = if (call.args.has("size") && !call.args.isNull("size")) call.int("size") else 256
+                galleryWorker.execute {
+                    try {
+                        call.resolve(JSONObject().put("base64", deviceGallery.thumbnail(uri, size)))
+                    } catch (t: Throwable) {
+                        call.reject(t.message ?: t.javaClass.simpleName)
+                    }
+                }
+            }
+            "media_access_mode" -> call.resolve(photoBackup.accessModeName())
+            "open_app_settings" -> {
+                try {
+                    activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (t: Throwable) {
+                    Log.w(TAG, "openAppSettings failed", t)
+                }
+                call.resolve()
+            }
+            "list_shared_files" -> galleryWorker.execute {
+                try {
+                    call.resolve(JSONObject().put("items", SharedInbox.list(ctx)))
+                } catch (t: Throwable) {
+                    call.reject(t.message ?: t.javaClass.simpleName)
+                }
+            }
+            "read_shared_file_range" -> {
+                val id = call.str("id")
+                val offset = call.long("offset")
+                val length = call.long("length")
+                galleryWorker.execute {
+                    try {
+                        val (base64, size) = SharedInbox.readRange(ctx, id, offset, length)
+                        call.resolve(JSONObject().put("base64", base64).put("size", size))
+                    } catch (t: Throwable) {
+                        call.reject(t.message ?: t.javaClass.simpleName)
+                    }
+                }
+            }
+            "remove_shared_file" -> {
+                val id = call.str("id")
+                galleryWorker.execute {
+                    try {
+                        SharedInbox.remove(ctx, id)
+                        call.resolve()
+                    } catch (t: Throwable) {
+                        call.reject(t.message ?: t.javaClass.simpleName)
+                    }
+                }
             }
             "get_location" -> getLocation(call)
             "reverse_geocode" -> reverseGeocode(call, call.optDouble("latitude"), call.optDouble("longitude"), call.optStr("language"))

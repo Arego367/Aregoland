@@ -164,6 +164,7 @@ export async function initNativeBridge(): Promise<void> {
 //   Plugin `pushWakeup`     {_t,room} → window `aregolandnative:push-wakeup`
 //   Plugin `photoBackupBatch` {family,items} → window `aregolandnative:photo-backup-batch`
 //   Plugin `photoBackupPermissionResult` {granted} → window `…photo-backup-permission-result`
+//   Plugin `sharedFilesChanged` {} → window `aregolandnative:shared-files-changed` (4317)
 //
 // Einmalig beim Start; nur auf Tauri-Android. Fehlt die Event-Unterstützung
 // (älteres Gerüst-Plugin ohne FCM), bleibt es still ein No-Op.
@@ -232,6 +233,8 @@ async function bridgeTauriNativeEvents(): Promise<void> {
     // dieselben window-Events spiegeln, die photo-backup-bridge schon hört.
     await bridgeOne('photoBackupBatch', 'aregolandnative:photo-backup-batch');
     await bridgeOne('photoBackupPermissionResult', 'aregolandnative:photo-backup-permission-result');
+    // 4317: something arrived in (or left) the share inbox — „Teilen" → „Aregoland".
+    await bridgeOne('sharedFilesChanged', 'aregolandnative:shared-files-changed');
     // Anruf (Aufgabe 497s): native Anruf-Ereignisse auf dieselben window-Events
     // spiegeln, die use-p2p-handlers (call-incoming) und App.tsx (call-accepted/
     // -rejected) bereits hören. Gepufferte Kaltstart-Events holt das Frontend per

@@ -148,6 +148,34 @@ class ReadMediaArgs {
     var uri: String? = null
 }
 
+/** 4317: a page of the phone gallery. */
+@InvokeArg
+class ListDeviceMediaArgs {
+    var before: String? = null
+    var limit: Int? = null
+}
+
+/** 4317: a gallery preview. */
+@InvokeArg
+class DeviceMediaThumbnailArgs {
+    var uri: String? = null
+    var size: Int? = null
+}
+
+/** 4317: a piece of a shared file. */
+@InvokeArg
+class ReadSharedFileRangeArgs {
+    var id: String? = null
+    var offset: Long? = null
+    var length: Long? = null
+}
+
+/** 4317: one shared file. */
+@InvokeArg
+class SharedFileArgs {
+    var id: String? = null
+}
+
 @InvokeArg
 class ReadMediaRangeArgs {
     var uri: String? = null
@@ -494,6 +522,10 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     }
     private val photoBackup: PhotoBackupObserver by photoBackupLazy
 
+    /** 4317: the phone gallery and its worker (thumbnails and pages off the UI thread). */
+    private val deviceGallery by lazy { DeviceGallery(activity.applicationContext) }
+    private val galleryWorker by lazy { Executors.newFixedThreadPool(3) }
+
     /** Ungefährer Standort über Androids LocationManager (Deckblatt 1185). */
     private val location by lazy { AregolandLocation(activity) }
 
@@ -603,6 +635,8 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // 4317: photos through the system photo picker, not the app „Dateien"
         // (Family Link holds it under an expired screen-time limit).
         PhotoPickerChromeClient.install(activity, webView)
+        // 4317: what another app shared — the page reads the inbox when it changes.
+        SharedInbox.onChanged = { activity.runOnUiThread { trigger("sharedFilesChanged", JSObject()) } }
         // 3378: the first frame — wordmark and spinner at once, not a black
         // window until the page has drawn its own splash.
         rootContainer()?.let { BootCover.show(activity, it, webView) }
@@ -1516,6 +1550,102 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         } catch (t: Throwable) {
             Log.w(TAG, "readMediaItemRange failed", t)
             invoke.reject(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    // ── Handy-Galerie und Teilen (4317, Karte 10) ────────────────────────────
+
+    /**
+     * A page of the phone's photos and videos, newest first:
+     * { items, next, mode } (DeviceGallery.list; `mode` = none | partial | full).
+     * Without access the page is empty and `mode` says why.
+     */
+    @Command
+    fun listDeviceMedia(invoke: Invoke) {
+        val args = invoke.parseArgs(ListDeviceMediaArgs::class.java)
+        galleryWorker.execute {
+            try {
+                val mode = photoBackup.accessModeName()
+                val page = if (mode == "none") org.json.JSONObject().put("items", JSONArray()).put("next", "")
+                    else deviceGallery.list(args.before, args.limit ?: 60)
+                invoke.resolve(JSObject(page.put("mode", mode).toString()))
+            } catch (t: Throwable) {
+                Log.w(TAG, "listDeviceMedia failed", t)
+                invoke.reject(t.message ?: t.javaClass.simpleName)
+            }
+        }
+    }
+
+    /** A small JPEG preview of a gallery item: { base64 } ("" when the phone has none). */
+    @Command
+    fun deviceMediaThumbnail(invoke: Invoke) {
+        val args = invoke.parseArgs(DeviceMediaThumbnailArgs::class.java)
+        galleryWorker.execute {
+            try {
+                invoke.resolve(JSObject().put("base64", deviceGallery.thumbnail(args.uri ?: "", args.size ?: 256)))
+            } catch (t: Throwable) {
+                invoke.reject(t.message ?: t.javaClass.simpleName)
+            }
+        }
+    }
+
+    /** How much of the gallery the app may read: { value: none | partial | full }. */
+    @Command
+    fun mediaAccessMode(invoke: Invoke) {
+        invoke.resolve(JSObject().put("value", photoBackup.accessModeName()))
+    }
+
+    /** Android's page of this app (permissions) — the way back after a refusal. */
+    @Command
+    fun openAppSettings(invoke: Invoke) {
+        try {
+            activity.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG, "openAppSettings failed", t)
+        }
+        invoke.resolve()
+    }
+
+    /** What other apps shared and waits in the inbox: { items } (SharedInbox.list). */
+    @Command
+    fun listSharedFiles(invoke: Invoke) {
+        galleryWorker.execute {
+            try {
+                invoke.resolve(JSObject().put("items", SharedInbox.list(activity.applicationContext)))
+            } catch (t: Throwable) {
+                invoke.reject(t.message ?: t.javaClass.simpleName)
+            }
+        }
+    }
+
+    /** A piece of a shared file: { base64, size }. */
+    @Command
+    fun readSharedFileRange(invoke: Invoke) {
+        val args = invoke.parseArgs(ReadSharedFileRangeArgs::class.java)
+        galleryWorker.execute {
+            try {
+                val (base64, size) = SharedInbox.readRange(activity.applicationContext, args.id ?: "", args.offset ?: 0L, args.length ?: 0L)
+                invoke.resolve(JSObject().put("base64", base64).put("size", size))
+            } catch (t: Throwable) {
+                invoke.reject(t.message ?: t.javaClass.simpleName)
+            }
+        }
+    }
+
+    /** Remove a shared file from the inbox (it landed in the Wolke, or was thrown away). */
+    @Command
+    fun removeSharedFile(invoke: Invoke) {
+        val args = invoke.parseArgs(SharedFileArgs::class.java)
+        galleryWorker.execute {
+            try {
+                SharedInbox.remove(activity.applicationContext, args.id ?: "")
+                invoke.resolve()
+            } catch (t: Throwable) {
+                invoke.reject(t.message ?: t.javaClass.simpleName)
+            }
         }
     }
 

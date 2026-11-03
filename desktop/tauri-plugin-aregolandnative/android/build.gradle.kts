@@ -121,6 +121,32 @@ val pruefeFotoAuswahl by tasks.registering(JavaExec::class) {
     )
 }
 
+// 4317: the phone gallery's order and paging.
+val pruefeHandyGalerie by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Handy-Galerie: Reihenfolge und Seiten (jedes Foto genau einmal) gegen den echten GalleryCursor pruefen."
+    dependsOn("compileDebugUnitTestKotlin")
+    mainClass.set("eu.aregoland.plugin.nativebridge.GalleryCursorCheck")
+    classpath = files(
+        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
+        layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
+        pruefLaufKlassenpfad,
+    )
+}
+
+// 4317: the share inbox's names and ids.
+val pruefeTeilenEingang by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Teilen-Eingang: Dateinamen und Eintrags-Ids gegen das echte SharedNames pruefen."
+    dependsOn("compileDebugUnitTestKotlin")
+    mainClass.set("eu.aregoland.plugin.nativebridge.SharedNamesCheck")
+    classpath = files(
+        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
+        layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
+        pruefLaufKlassenpfad,
+    )
+}
+
 val pruefeAusfuellLogik by tasks.registering(JavaExec::class) {
     group = "verification"
     description = "2FA-Codes und Seiten-Zuordnung des Ausfuell-Dienstes gegen AutofillTotp/AutofillMatch pruefen."

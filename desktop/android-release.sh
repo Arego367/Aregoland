@@ -855,6 +855,12 @@ log "Foto-Auswahl pruefen (System-Fotoauswahl statt Dateien)…"
 ( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFotoAuswahl ) \
   || fail "Pruefung der Foto-Auswahl fehlgeschlagen — Kinder unter Family Link koennten dann keine Fotos senden. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
 
+# 4317: the phone gallery pages every photo exactly once, and a shared file's
+# name can never become a path into the app's own storage.
+log "Handy-Galerie und Teilen-Eingang pruefen…"
+( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeHandyGalerie :tauri-plugin-aregolandnative:pruefeTeilenEingang ) \
+  || fail "Pruefung der Handy-Galerie oder des Teilen-Eingangs fehlgeschlagen — Fotos fehlten oder doppelt, oder ein geteilter Dateiname griffe in den App-Speicher. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
+
 # 597cw: the passkey bytes against the vectors the app shares (a phone passkey
 # must sign as the extension does, and a look-alike site must get nothing).
 log "Passkey-Logik pruefen (authData, Signatur, rpId-Regel)…"

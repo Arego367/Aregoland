@@ -190,6 +190,36 @@ impl<R: Runtime> AregolandNative<R> {
         Err(Error::Other("photo_backup_unavailable".into()))
     }
 
+    // 4317: the phone gallery and the share inbox are Android only. The PC
+    // answers „nothing here" — the page shows neither on the PC.
+    pub fn list_device_media(&self, _before: Option<String>, _limit: Option<u32>) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "items": [], "next": "", "mode": "none" }))
+    }
+
+    pub fn device_media_thumbnail(&self, _uri: String, _size: Option<u32>) -> crate::Result<MediaBytesResult> {
+        Err(Error::Other("device_gallery_unavailable".into()))
+    }
+
+    pub fn media_access_mode(&self) -> crate::Result<String> {
+        Ok("none".into())
+    }
+
+    pub fn open_app_settings(&self) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub fn list_shared_files(&self) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::json!({ "items": [] }))
+    }
+
+    pub fn read_shared_file_range(&self, _id: String, _offset: u64, _length: u64) -> crate::Result<MediaRangeResult> {
+        Err(Error::Other("shared_inbox_unavailable".into()))
+    }
+
+    pub fn remove_shared_file(&self, _id: String) -> crate::Result<()> {
+        Ok(())
+    }
+
     // Wetter-Widget gibt es nur auf Android (Homescreen-AppWidget). Auf Desktop
     // No-Op — das Frontend ruft diese Befehle nie auf (es prüft vorher
     // hasTauriAndroidShell()). Die Stubs müssen nur sauber kompilieren.
