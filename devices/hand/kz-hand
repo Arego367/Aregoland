@@ -30,7 +30,9 @@ devices: iphone (the iPhone SE 3 at the Mac), mac (the Mac itself), galaxy
 
 The Mac (4238e): a tap is a mouse click; a page's buttons are found by their
 text (XCUITest's `title`); a labelled target outside the window is scrolled
-into it first, and `swipe up|down` is the wheel. The test app opens on
+into it first, and `swipe up|down` is the wheel. macOS's privacy questions
+(„… möchte Zugriff auf …") are dialogs of `--app questions`; `alert Erlauben`
+finds them as well. The test app opens on
 „Testlauf“: `tap Anhalten`, then `tap Zurück` — paused, it stays on the app
 (no reload for new dev builds); `tap Testlauf ansehen`, `tap Weiter` after.
 
@@ -74,7 +76,9 @@ ALIASES = {
                "springboard": "com.apple.springboard", "camera": "com.apple.camera"},
     "mac": {"aregoland": "eu.aregoland.app", "aregoland-test": "eu.aregoland.app.test", "settings": "com.apple.systempreferences",
             "safari": "com.apple.Safari", "system": "com.apple.systemuiserver",
-            "finder": "com.apple.finder"},
+            "finder": "com.apple.finder",
+            # 4238n: macOS's privacy questions (TCC) — `alert` sees them too
+            "questions": "com.apple.UserNotificationCenter"},
     "android": {"aregoland": "eu.aregoland.app", "aregoland-kotlin": "eu.aregoland.app.kotlin",
                 # 3653d: the test apps (page = dev), beside the real ones
                 "aregoland-test": "eu.aregoland.app.test", "aregoland-kotlin-test": "eu.aregoland.app.kotlin.test",

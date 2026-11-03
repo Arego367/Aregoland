@@ -169,8 +169,11 @@ async function main() {
     'nachgetragener Origin bekommt seine Allow-Zeile');
   // Jede Adresse, unter der nginx die App ausliefert, kommt ohne Nachtrag durch
   // (2916m: dev.aregoland.de fehlte, obwohl es die kanonische Spielwiese ist).
+  // 4238n: und jede Hülle — Tauri (Windows, Linux, Android) und die Apple-Hülle
+  // (Mac, iPhone, iPad), deren Fehlen jedes Nest die Mac-App abweisen ließ.
   for (const host of ['https://app.aregoland.eu', 'https://app.aregoland.de', 'https://app.aregoland.com',
-    'https://dev.aregoland.de', 'https://dev.aregoland.eu']) {
+    'https://dev.aregoland.de', 'https://dev.aregoland.eu',
+    'tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost', 'aregoland://app.localhost']) {
     const r = await preflight(base, '/nest/settings', { origin: host });
     assert.strictEqual(r.status, 204, `„${host}" ist ein App-Origin`);
   }
@@ -178,7 +181,8 @@ async function main() {
   const dev = await preflight(base, '/nest/settings', { origin: 'http://localhost:5173' });
   assert.strictEqual(dev.status, 204, 'localhost auf beliebigem Port kommt durch');
   // Ein Name, der nur so AUSSIEHT wie localhost, nicht.
-  for (const fake of ['http://localhost.boese.example', 'https://app.aregoland.eu.boese.example', 'http://tauri.localhost.boese.example']) {
+  for (const fake of ['http://localhost.boese.example', 'https://app.aregoland.eu.boese.example', 'http://tauri.localhost.boese.example',
+    'aregoland://app.localhost.boese.example', 'aregoland://boese.example']) {
     const r = await preflight(base, '/nest/settings', { origin: fake });
     assert.strictEqual(r.status, 403, `„${fake}" ist kein erlaubter Origin`);
   }

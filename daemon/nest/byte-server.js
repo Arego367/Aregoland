@@ -142,7 +142,8 @@ const RECOVERY_MAX_BYTES = 16 * 1024;
 
 /**
  * Die Ursprünge, die die Aregoland-Oberfläche wirklich hat. Entweder liegt sie
- * lokal in der Hülle (Tauri: eigenes Schema bzw. `tauri.localhost`) oder sie
+ * lokal in der Hülle (Tauri: eigenes Schema bzw. `tauri.localhost`; die
+ * Apple-Hülle für Mac, iPhone und iPad: `aregoland://app.localhost`) oder sie
  * kommt von einer der Backend-Adressen (Web/PWA). Mehr gibt es nicht — alles
  * andere ist eine fremde Seite im selben Browser.
  */
@@ -150,6 +151,9 @@ const APP_ORIGINS = new Set([
   'tauri://localhost',
   'http://tauri.localhost',
   'https://tauri.localhost',
+  // 4238n: die Apple-Hülle (native/ios, ShellOrigin). Ohne sie wies jedes Nest
+  // die Mac-App ab („Antwortet, lässt die App nicht herein", gemessen 03.11.2026).
+  'aregoland://app.localhost',
   'https://app.aregoland.eu',
   'https://app.aregoland.de',
   'https://app.aregoland.com',

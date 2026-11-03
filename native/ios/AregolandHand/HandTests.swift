@@ -76,6 +76,8 @@ final class Hand {
     #else
     static let defaultPort: UInt16 = 8702
     static let system = "com.apple.systemuiserver"
+    /// 4238n: where macOS asks its privacy questions (TCC), as dialogs
+    static let macQuestions = "com.apple.UserNotificationCenter"
     #endif
     /// apps whose state is asked to find the one in front (iOS has no call for it)
     static let known = ["eu.aregoland.app", "eu.aregoland.app.test", "com.apple.Preferences", "com.apple.mobilesafari",
@@ -111,6 +113,15 @@ final class Hand {
         let began = Date()
         let cmd = c["cmd"] as? String ?? ""
         var answer: [String: Any]
+        #if os(macOS)
+        // 4238n: a bundle id that is no app (com.apple.tccd) made XCUITest throw
+        // „The app representing … could not be found" and ended the hand
+        if let id = c["app"] as? String, !id.isEmpty,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty,
+           NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) == nil {
+            return ["ok": false, "cmd": cmd, "error": "no app '\(id)' on this Mac (neither running nor installed)"]
+        }
+        #endif
         switch cmd {
         case "ping": answer = ["ok": true, "front": front().bundle]
         case "screen": answer = screen(c)
@@ -312,8 +323,12 @@ final class Hand {
         // the window beside it). So the base is asked where it really lies on
         // the screen (`screenPoint`) and the offset taken from there: the point
         // tapped is the screen point given, in the frames' own units.
+        // 4238n: macOS's own questions (TCC: „… möchte Zugriff auf Dateien in
+        // deinem Ordner Dokumente") come from com.apple.UserNotificationCenter as
+        // a dialog without any window — the app element there is infinite too.
         let window = app.windows.firstMatch
-        let element: XCUIElement = window.exists ? window : app
+        let dialog = app.dialogs.firstMatch
+        let element: XCUIElement = window.exists ? window : dialog.exists ? dialog : app
         let base = element.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
         let at = base.screenPoint
         let bx = at.x.isFinite ? Double(at.x) : 0, by = at.y.isFinite ? Double(at.y) : 0
@@ -509,6 +524,11 @@ final class Hand {
         var apps = [front().app]
         #if os(iOS)
         apps.insert(XCUIApplication(bundleIdentifier: Hand.system), at: 0)
+        #else
+        // 4238n: the Mac's privacy questions are dialogs of this system process
+        if !NSRunningApplication.runningApplications(withBundleIdentifier: Hand.macQuestions).isEmpty {
+            apps.insert(Hand.app(Hand.macQuestions), at: 0)
+        }
         #endif
         return apps.flatMap { app in walk(app, limit: 0).alerts.map { (app: app, alert: $0) } }
     }
