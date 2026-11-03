@@ -777,9 +777,12 @@ const groupGiveUpScenario = scenarioOf({
           || !writePollPending(trying, [stampReceipt(poll, 'group-area', 'tm-giveup-ack-b')])) throw new Error('die Test-Einträge ließen sich nicht ablegen');
         if (readCircleGroupStates().states.get(group) !== 'in-delivery') throw new Error('zwei laufende Einträge stehen nicht als „In Zustellung“ in der Faltung');
       });
-      const later = Date.now() + 1;
+      // One fixed end time, read back one ms after it: a slow device that let a
+      // ms pass between here and the call no longer ends the entry after `later`.
+      const endAt = Date.now();
+      const later = endAt + 1;
       await ctx.step('ended', async () => {
-        pollReceipts.endTrying(ended, 'tm-giveup-ack-a', Date.now());
+        pollReceipts.endTrying(ended, 'tm-giveup-ack-a', endAt);
         const got = readCircleGroupStates(later).states.get(group);
         if (got !== 'not-delivered') throw new Error(`ein beendeter Eintrag macht kein X in der Zeile (${got ?? 'nichts'})`);
       });
