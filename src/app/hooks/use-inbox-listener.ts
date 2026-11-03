@@ -1597,6 +1597,17 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // 4220cl: a contact's Nest brings what that contact's own device sealed
+        // and signed for me while all their devices are off — checked, filed
+        // through the line's own handlers, receipt to the Nest (nest-carry-receive.ts).
+        // Only for this device's own identity, not a further one on the line.
+        if (msg.type === 'nest_carry') {
+          if (identity?.deviceId && (!msg.room || msg.room === `inbox:${identity.deviceId}`)) {
+            void import('@/app/lib/nest/nest-carry-receive').then((m) => m.handleNestCarry(msg)).catch(() => { /* next carry */ });
+          }
+          return;
+        }
+
         if (msg.type === 'al_id_changed' && typeof msg.al_id === 'string' && msg.al_id) {
           const idAl = identity;
           if (!idAl) return;

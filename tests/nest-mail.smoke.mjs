@@ -11,7 +11,8 @@
 //   [core] the mailbox joins `inbox:<Nest>` with the line proof on login, and
 //          answers a kept item with a receipt in the SENDER's inbox, signed by
 //          the Nest — also for the same id again (the sender may have missed it);
-//          a refused packet gets no receipt
+//          a refused packet gets no receipt; a mail naming `ackTo` (the
+//          sender's Nest carried it, 4220cl) gets its receipt there as well
 //
 // Runs as:  node tests/nest-mail.smoke.mjs   (better-sqlite3 from daemon/)
 
@@ -101,6 +102,10 @@ box.handle(await mailFrom(contact, nest, { id: 'mail-dddd-000004', signInner: 'f
 await wait(200);
 ok(sent.length === 0, '[core] a refused packet gets no receipt');
 ok(box.handle({ type: 'something_else' }) === false, '[core] other frames are not the mailbox\'s');
+sent.length = 0;
+box.handle({ ...(await mailFrom(contact, nest, { id: 'mail-eeee-000005' })), ackTo: other.id });
+for (let i = 0; i < 30 && sent.filter((f) => f.type === 'nest_mail_ack').length < 2; i++) await wait(20);
+ok(sent.some((f) => f.type === 'nest_mail_ack' && f.room === `inbox:${contact.id}`) && sent.some((f) => f.type === 'nest_mail_ack' && f.room === `inbox:${other.id}`), '[core] a mail carried by the sender\'s Nest (`ackTo`) gets its receipt there as well');
 
 console.log(failed ? `\n${failed} checks failed.` : '\nall checks passed.');
 process.exit(failed ? 1 : 0);

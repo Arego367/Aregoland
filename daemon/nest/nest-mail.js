@@ -5,7 +5,8 @@
 // online, the contact's outbox puts the SAME packet into the Nest's server inbox
 // (`inbox:<Nest>`; the server passes it live and stores nothing, S2):
 //
-//   {type:'nest_mail', v:1, id, from, jwk, sealed}
+//   {type:'nest_mail', v:1, id, from, jwk, sealed, ackTo?}
+//     ackTo  = (4220cl) the sender's Nest when it carries the mail for its owner
 //     sealed = PWv1 to the Nest's key (`../wishes-crypto.js`, byte for byte the
 //              app's `encryptForRecipient`) of
 //              {inner, sig, to, kind, at}
@@ -167,12 +168,18 @@ export function openMailStore(db, { now = () => Date.now() } = {}) {
  */
 export function createNestMailbox({ line, nestId, identity, mailStore, log = () => {} }) {
   const inbox = `inbox:${nestId}`;
-  const sendAck = async (item) => {
+  const sendAck = async (item, ackTo) => {
     const ack = await buildMailAck({ id: item.id, from: item.from, nestId, identity });
-    const room = `inbox:${item.from}`;
-    line.send({ type: 'join', roomId: room });
-    line.send({ ...ack, room });
-    line.send({ type: 'leave', roomId: room });
+    // 4220cl: a packet the sender's NEST carried (its devices are off) names
+    // that Nest in `ackTo` — the receipt goes there as well, so it can take
+    // the order out of the sender's outbox.
+    const rooms = [`inbox:${item.from}`];
+    if (typeof ackTo === 'string' && DEVICE_RE.test(ackTo) && idHex(ackTo) !== idHex(item.from) && idHex(ackTo) !== idHex(nestId)) rooms.push(`inbox:${ackTo}`);
+    for (const room of rooms) {
+      line.send({ type: 'join', roomId: room });
+      line.send({ ...ack, room });
+      line.send({ type: 'leave', roomId: room });
+    }
   };
   return {
     async lineUp() {
@@ -191,7 +198,7 @@ export function createNestMailbox({ line, nestId, identity, mailStore, log = () 
         if (!r.ok) { log(`[nest-mail] verworfen: ${r.why}`); return; }
         const kept = mailStore.put(r.item);
         if (kept === null) { log('[nest-mail] Postfach voll — keine Quittung, der Absender behält es.'); return; }
-        await sendAck(r.item);
+        await sendAck(r.item, msg.ackTo);
       })().catch((err) => log(`[nest-mail] Fehler: ${err.message}`));
       return true;
     },
