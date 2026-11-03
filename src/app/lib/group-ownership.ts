@@ -70,13 +70,13 @@
  * Auflösen kann es der Mensch (das alte Gerät wieder verknüpfen) oder der Umzug
  * auf eine gebundene Kennung, der den Anker nachrüstet (11.36).
  */
-import { founderAnchorOf, isMyBoundGroup, isOwnAnchor, verifyGroupFounderProof } from "@/app/lib/group-founder-binding";
+import { founderAnchorOf, isOwnAnchor, verifyGroupFounderProof } from "@/app/lib/group-founder-binding";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMembers, saveGroupMeta, type GroupMember,
 } from "@/app/lib/menschen-group-members";
 import { isSenderProvenByActorProof } from "@/app/lib/task-invitations";
 import {
-  chainExtends, handoverTip, sameHandoverLink, ownerHandoverCanonical, pickDefaultSuccessor, verifyOwnerHandoverChain,
+  chainExtends, handoverTip, sameHandoverLink, ownerHandoverCanonical, verifyOwnerHandoverChain,
   type GroupOwnerHandover,
 } from "@/app/lib/group-owner-handover";
 import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
@@ -86,6 +86,27 @@ import { kreisDeviceId, kreisIdentity, kreisIdentityId } from "@/app/lib/identit
 import { identitySiblingCerts } from "@/app/lib/identities/identity-account-key";
 import { NO_NAME } from "@/app/lib/shareable-name";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
+import { absorbAccountKeySuccessions, judgeAccountKeyAgainstPin } from "@/app/lib/account-key-lineage";
+import { houseRoles, houseRolesAsync, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
+
+// 4011j: the read side — who owns the group, a foreign owner, the candidates
+// and the successor — runs in the core (`core/src/cards/house/group_ownership.rs`,
+// start module). This file reads what it reads synchronously (the group's own
+// device, the stored meta and members, my children's devices) and answers card
+// 2's questions. Building and adopting a handover follow in 4011r.
+const OWNERSHIP_RULES: HouseSyncRules = {
+  proven: (claimed: string, peer: string) => isSenderProvenByActorProof(claimed, peer),
+  // The key and the lineage cross as JSON text: their members keep their order.
+  accountKey: (as?: string | null) => {
+    const jwk = getAccountPublicKeyJwk(as);
+    return jwk ? JSON.stringify(jwk) : null;
+  },
+  lineage: (as?: string | null) => JSON.stringify(getAccountKeyLineage(as)),
+  judgePin: (anchor: string, jwk: JsonWebKey, lineage?: readonly unknown[] | null) => judgeAccountKeyAgainstPin(anchor, jwk, lineage as never),
+  deviceCert: (deviceId: string, identityPublicKeyJwk: JsonWebKey, accountKeyJwk: JsonWebKey, accountKeyCert: string) =>
+    verifyAccountKeyCertificate({ deviceId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert }),
+  absorb: (chain: unknown, origin: string) => absorbAccountKeySuccessions(chain as never, origin),
+};
 
 /**
  * Die Antwort — und wenn sie nein sagt, WARUM. Der Grund ist nicht Zierat: an
@@ -96,19 +117,6 @@ import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 export type GroupOwnership =
   | { mine: true; via: "anchor" | "devices" | "handover" }
   | { mine: false; reason: "someone-else" | "device-gone" };
-
-/**
- * Gehört mir einer dieser Mitglieds-Einträge? Die Liste wird ÜBERGEBEN, nicht
- * gelesen: die Antwort unten soll aus EINEM Stand kommen. Zweimal gelesen
- * könnte sich die Liste dazwischen ändern, und dann mischte die Antwort zwei
- * Stände — „ich bin nicht die Gründerin" aus dem einen, „ich stehe gar nicht
- * drin" aus dem anderen, was zusammen nie gegolten hat.
- */
-function iAmInList(members: ReadonlyArray<GroupMember>, myDeviceId: string): boolean {
-  return members.some(
-    (m) => m.deviceId === myDeviceId || isSenderProvenByActorProof(m.deviceId, myDeviceId),
-  );
-}
 
 /**
  * Bin ich die Gründerin dieser Gruppe? Die eine Stelle, die das beantwortet.
@@ -123,67 +131,14 @@ export async function groupOwnership(
 ): Promise<GroupOwnership> {
   // 3301 (H5c): asked as the group's own identity — in a profile's group the
   // profile's device is „me", whatever the caller holds (it holds the page's).
-  const myDeviceId = groupId ? (kreisDeviceId(groupId) ?? "") : pageDeviceId;
-  if (!groupId || !myDeviceId) return { mine: false, reason: "someone-else" };
-
-  // (1) Gebundene Kennung: der Anker entscheidet allein. Die Mitglieder-Liste
-  // wird bewusst NICHT als zweite Quelle danebengestellt — sie ist die
-  // schwächere Aussage, und wo eine kryptografische Antwort dasteht, hat eine
-  // behauptbare daneben nichts zu suchen (**S17**).
-  if (founderAnchorOf(groupId) !== null) {
-    // 2950n: handed over — the end of the checked chain owns the group, the
-    // anchor no longer does (the founder left). Same strength as the anchor:
-    // every link is a signature the receiver checks itself.
-    const chain = await checkedBoundHandover(groupId);
-    if (chain) {
-      const tip = handoverTip(chain)!;
-      return tip === myDeviceId || isSenderProvenByActorProof(tip, myDeviceId)
-        ? { mine: true, via: "handover" }
-        : { mine: false, reason: "someone-else" };
-    }
-    return (await isMyBoundGroup(groupId))
-      ? { mine: true, via: "anchor" }
-      : { mine: false, reason: "someone-else" };
-  }
-
-  // (2) Alte Kennung: der Mitglieds-Eintrag, konto-weit gelesen. EINMAL gelesen
-  // — beide Fragen unten (bin ich die Gründerin, stehe ich überhaupt drin)
-  // müssen denselben Stand meinen.
-  const members = loadGroupMembers(groupId);
-  const owner = members.find((m) => m.role === "owner");
-  if (owner) {
-    if (owner.deviceId === myDeviceId) return { mine: true, via: "devices" };
-    if (isSenderProvenByActorProof(owner.deviceId, myDeviceId)) return { mine: true, via: "devices" };
-  }
-
-  // Nein — aber welches Nein? Finde ich MICH SELBST in dieser Gruppe wieder, ist
-  // es der Normalfall: sie gehört jemand anderem, ich bin Mitglied, es fehlt
-  // nichts. Finde ich mich nicht, dann steht mein eigener Eintrag hier unter der
-  // Kennung eines Geräts, das nicht mehr zu meinem Konto gehört — dann ist nicht
-  // bloß offen, wem die Gruppe gehört, sondern wer ich hier überhaupt bin.
-  //
-  // Die Unterscheidung ist der Grund, warum der Hinweis kein Lärm wird: er
-  // erscheint nur, wo die Frage wirklich unbeantwortbar ist, nicht bei jeder
-  // Gruppe, die mir nicht gehört (**P13**).
-  //
-  // Er sagt dabei WENIGER, als man annehmen könnte, und das mit Absicht: dieselbe
-  // Lage entsteht auch in der Gruppe eines Kontakts, der ich von meinem alten
-  // Gerät aus beigetreten bin. Dort bin ich nach dem Wiederverbinden Mitglied und
-  // nicht Gründerin — ein Text, der die Knöpfe verspricht, wäre dann gelogen
-  // (**P16**).
-  //
-  // Eine leere Liste ist kein solcher Fall: dort ist nichts unklar, dort ist
-  // nichts da (eine Gruppe ohne Mitglieder hat keine Gründerin, die ich sein
-  // könnte).
-  //
-  // 0.1.78: missing because somebody TOOK ME OUT is the other way to be missing,
-  // and there nothing is unclear — the group belongs to someone else and says
-  // so in its own sentence (`group-membership-ended.ts`). The list is not read
-  // a second time: the condition above already says I am not in it.
-  if (members.length > 0 && !iAmInList(members, myDeviceId) && !loadGroupMeta(groupId)?.membershipEndedAt) {
-    return { mine: false, reason: "device-gone" };
-  }
-  return { mine: false, reason: "someone-else" };
+  // (1) a bound id: the anchor, or the tip of the checked handover chain (2950n);
+  // (2) an old id: the owner entry, account-wide; „device-gone" only when I find
+  // myself nowhere in a non-empty list and nobody took me out (0.1.78, P14).
+  const T = houseText;
+  return houseRolesAsync<GroupOwnership>("groupOwnership", {
+    groupId: T(groupId), pageDeviceId: T(pageDeviceId), me: T(groupId ? kreisDeviceId(groupId) : null),
+    meta: T(loadGroupMeta(groupId)), members: T(loadGroupMembers(groupId)),
+  }, OWNERSHIP_RULES);
 }
 
 /**
@@ -195,9 +150,7 @@ export async function groupOwnership(
  * everyone on it. A group I founded myself names only me (`createGroup`).
  */
 export function namesForeignOwner(groupId: string, myDeviceId: string): boolean {
-  return loadGroupMembers(groupId).some(
-    (m) => m.role === "owner" && m.deviceId !== myDeviceId && !isSenderProvenByActorProof(m.deviceId, myDeviceId),
-  );
+  return houseRoles<boolean>("namesForeignOwner", { groupId: houseText(groupId), myDeviceId: houseText(myDeviceId), members: houseText(loadGroupMembers(groupId)) }, OWNERSHIP_RULES);
 }
 
 // ── 2950n: owner succession ─────────────────────────────────────────────────
@@ -225,8 +178,11 @@ function isMine(deviceId: string, myDeviceId: string): boolean {
 /** Members who could take over — everybody in the list who is not me. */
 export function successorCandidates(groupId: string, myDeviceId: string): GroupMember[] {
   // 3301 (H5c): „me" is the group's own identity (a profile's entry is not a successor of mine).
-  const me = kreisDeviceId(groupId) ?? myDeviceId;
-  return loadGroupMembers(groupId).filter((m) => !isMine(m.deviceId, me));
+  const members = loadGroupMembers(groupId);
+  const kept = houseRoles<number[]>("successorCandidates", {
+    groupId: houseText(groupId), me: houseText(kreisDeviceId(groupId)), myDeviceId: houseText(myDeviceId), members: houseText(members),
+  }, OWNERSHIP_RULES);
+  return kept.map((i) => members[i]);
 }
 
 /**
@@ -236,12 +192,12 @@ export function successorCandidates(groupId: string, myDeviceId: string): GroupM
  * (`loadLinkedChildPersons`). Rule and reason: `pickDefaultSuccessor`.
  */
 export function defaultSuccessor(groupId: string, myDeviceId: string): GroupMember | null {
-  const childDevices = new Set(loadLinkedChildPersons().flatMap((c) => c.deviceIds));
-  const me = kreisDeviceId(groupId) ?? myDeviceId; // 3301 (H5c), as above
-  return pickDefaultSuccessor(loadGroupMembers(groupId), {
-    isLeaving: (id) => isMine(id, me),
-    isKnownChild: (id) => childDevices.has(id),
-  });
+  const members = loadGroupMembers(groupId);
+  const i = houseRoles<number | null>("defaultSuccessor", {
+    groupId: houseText(groupId), me: houseText(kreisDeviceId(groupId)), myDeviceId: houseText(myDeviceId), members: houseText(members),
+    children: houseText(loadLinkedChildPersons().flatMap((c) => c.deviceIds)),
+  }, OWNERSHIP_RULES);
+  return i === null || i === undefined ? null : members[i];
 }
 
 /**

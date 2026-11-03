@@ -192,7 +192,7 @@ pub(super) fn anchor_text(id: Option<&Jv>) -> Option<String> {
 }
 
 /// `verifyGroupFounderProof(raw, groupId)`: the proof, or `None`.
-fn verify(r: &mut Run, raw: Option<&Jv>, group: Option<&Jv>) -> S<Option<Jv>> {
+pub(super) fn verify(r: &mut Run, raw: Option<&Jv>, group: Option<&Jv>) -> S<Option<Jv>> {
     let Some(anchor) = anchor_text(group) else { return Ok(None) };
     if !looks_like(raw) {
         return Ok(None);

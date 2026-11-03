@@ -1,0 +1,2531 @@
+{
+  "cases": [
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\"",
+        "pageDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"name\":\"Gebunden\",\"createdAt\":\"2026-09-01T10:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"founder_member_id\":\"4eb08f8913704bfa7574e084\",\"members_digest\":\"86e6e2befe01b982a98be4c6f9aa4a9cfbd4485f1036db0a3f5405f3edcd0197\",\"issued_at\":1792497600000,\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"},\"account_signature\":\"38jj5qoraT+Bsm075h6mWDu57EOUZB8sSZYK7oddFwLW5cziMQTAJnn75NYU8W6DFa8hs6StNke9jl50AnuqSg==\"}}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: the founder through the anchor",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":true,\"via\":\"anchor\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\"",
+        "pageDeviceId": "\"page-id\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"name\":\"Gebunden\",\"createdAt\":\"2026-09-01T10:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"founder_member_id\":\"4eb08f8913704bfa7574e084\",\"members_digest\":\"86e6e2befe01b982a98be4c6f9aa4a9cfbd4485f1036db0a3f5405f3edcd0197\",\"issued_at\":1792497600000,\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"},\"account_signature\":\"38jj5qoraT+Bsm075h6mWDu57EOUZB8sSZYK7oddFwLW5cziMQTAJnn75NYU8W6DFa8hs6StNke9jl50AnuqSg==\"}}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: another page id: the group's own device counts",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "4eb08f8913704bfa7574e084",
+          "page-id",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "page-id",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "page-id",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "page-id",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "page-id",
+          false
+        ],
+        [
+          "kid",
+          "page-id",
+          false
+        ],
+        [
+          "zz",
+          "page-id",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":true,\"via\":\"anchor\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\"",
+        "pageDeviceId": "\"5d426ce8e707d61e61386864\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"5d426ce8e707d61e61386864\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"name\":\"Gebunden\",\"createdAt\":\"2026-09-01T10:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"founder_member_id\":\"4eb08f8913704bfa7574e084\",\"members_digest\":\"86e6e2befe01b982a98be4c6f9aa4a9cfbd4485f1036db0a3f5405f3edcd0197\",\"issued_at\":1792497600000,\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"},\"account_signature\":\"38jj5qoraT+Bsm075h6mWDu57EOUZB8sSZYK7oddFwLW5cziMQTAJnn75NYU8W6DFa8hs6StNke9jl50AnuqSg==\"}}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: the founder's second device",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "5d426ce8e707d61e61386864",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "5d426ce8e707d61e61386864",
+          true
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "5d426ce8e707d61e61386864",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "5d426ce8e707d61e61386864",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "5d426ce8e707d61e61386864",
+          false
+        ],
+        [
+          "kid",
+          "5d426ce8e707d61e61386864",
+          false
+        ],
+        [
+          "zz",
+          "5d426ce8e707d61e61386864",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":true,\"via\":\"anchor\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"MTzl5QuCx2c1HHzlbNQnMFRdSZOAAiTadlN68cC4gT8\",\"y\":\"GyDurc3135s_bFhjV2u4mcduoq7RXJ47EBEGxYWBcEc\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\"",
+        "pageDeviceId": "\"912c603cf2f614805e78cf35\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"912c603cf2f614805e78cf35\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"name\":\"Gebunden\",\"createdAt\":\"2026-09-01T10:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"founder_member_id\":\"4eb08f8913704bfa7574e084\",\"members_digest\":\"86e6e2befe01b982a98be4c6f9aa4a9cfbd4485f1036db0a3f5405f3edcd0197\",\"issued_at\":1792497600000,\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"},\"account_signature\":\"38jj5qoraT+Bsm075h6mWDu57EOUZB8sSZYK7oddFwLW5cziMQTAJnn75NYU8W6DFa8hs6StNke9jl50AnuqSg==\"}}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: a member",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "912c603cf2f614805e78cf35",
+          true
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "kid",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "zz",
+          "912c603cf2f614805e78cf35",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":false,\"reason\":\"someone-else\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\"",
+        "pageDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"member\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"owner\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"name\":\"Gebunden\",\"createdAt\":\"2026-09-01T10:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"founder_member_id\":\"4eb08f8913704bfa7574e084\",\"members_digest\":\"86e6e2befe01b982a98be4c6f9aa4a9cfbd4485f1036db0a3f5405f3edcd0197\",\"issued_at\":1792497600000,\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"},\"account_signature\":\"38jj5qoraT+Bsm075h6mWDu57EOUZB8sSZYK7oddFwLW5cziMQTAJnn75NYU8W6DFa8hs6StNke9jl50AnuqSg==\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"from_member_id\":\"4eb08f8913704bfa7574e084\",\"to_member_id\":\"912c603cf2f614805e78cf35\",\"issued_at\":1792580400000,\"account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"},\"sig\":\"vbb7EL44UKEAYIkqEDwEbXnW1wZij5G+WXTDSNyK4ZEYenZK62YPv+2Gk53Hd2aiIWRUL9o03PcIYo+2kunMrw==\"}]}}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: handed over: the founder no longer",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":false,\"reason\":\"someone-else\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"MTzl5QuCx2c1HHzlbNQnMFRdSZOAAiTadlN68cC4gT8\",\"y\":\"GyDurc3135s_bFhjV2u4mcduoq7RXJ47EBEGxYWBcEc\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\"",
+        "pageDeviceId": "\"912c603cf2f614805e78cf35\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"912c603cf2f614805e78cf35\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"member\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"owner\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"name\":\"Gebunden\",\"createdAt\":\"2026-09-01T10:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"founder_member_id\":\"4eb08f8913704bfa7574e084\",\"members_digest\":\"86e6e2befe01b982a98be4c6f9aa4a9cfbd4485f1036db0a3f5405f3edcd0197\",\"issued_at\":1792497600000,\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"},\"account_signature\":\"38jj5qoraT+Bsm075h6mWDu57EOUZB8sSZYK7oddFwLW5cziMQTAJnn75NYU8W6DFa8hs6StNke9jl50AnuqSg==\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"from_member_id\":\"4eb08f8913704bfa7574e084\",\"to_member_id\":\"912c603cf2f614805e78cf35\",\"issued_at\":1792580400000,\"account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"},\"sig\":\"vbb7EL44UKEAYIkqEDwEbXnW1wZij5G+WXTDSNyK4ZEYenZK62YPv+2Gk53Hd2aiIWRUL9o03PcIYo+2kunMrw==\"}]}}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: handed over: the successor",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "912c603cf2f614805e78cf35",
+          true
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "kid",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "zz",
+          "912c603cf2f614805e78cf35",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":true,\"via\":\"handover\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\"",
+        "pageDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"name\":\"Gebunden\",\"createdAt\":\"2026-09-01T10:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"founder_member_id\":\"4eb08f8913704bfa7574e084\",\"members_digest\":\"86e6e2befe01b982a98be4c6f9aa4a9cfbd4485f1036db0a3f5405f3edcd0197\",\"issued_at\":1792497600000,\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"},\"account_signature\":\"38jj5qoraT+Bsm075h6mWDu57EOUZB8sSZYK7oddFwLW5cziMQTAJnn75NYU8W6DFa8hs6StNke9jl50AnuqSg==\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"from_member_id\":\"4eb08f8913704bfa7574e084\",\"to_member_id\":\"8a0fc1dbef177e918f308272\",\"issued_at\":1792580400000,\"account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"},\"sig\":\"vbb7EL44UKEAYIkqEDwEbXnW1wZij5G+WXTDSNyK4ZEYenZK62YPv+2Gk53Hd2aiIWRUL9o03PcIYo+2kunMrw==\"}]}}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: a forged handover falls back to the anchor",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":true,\"via\":\"anchor\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\"",
+        "pageDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"name\":\"Gebunden\",\"createdAt\":\"2026-09-01T10:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"founder_member_id\":\"4eb08f8913704bfa7574e084\",\"members_digest\":\"86e6e2befe01b982a98be4c6f9aa4a9cfbd4485f1036db0a3f5405f3edcd0197\",\"issued_at\":1792497600000,\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"},\"account_signature\":\"vbb7EL44UKEAYIkqEDwEbXnW1wZij5G+WXTDSNyK4ZEYenZK62YPv+2Gk53Hd2aiIWRUL9o03PcIYo+2kunMrw==\",\"owner_handover\":[{\"v\":1,\"group_id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"from_member_id\":\"4eb08f8913704bfa7574e084\",\"to_member_id\":\"912c603cf2f614805e78cf35\",\"issued_at\":1792580400000,\"account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"},\"sig\":\"vbb7EL44UKEAYIkqEDwEbXnW1wZij5G+WXTDSNyK4ZEYenZK62YPv+2Gk53Hd2aiIWRUL9o03PcIYo+2kunMrw==\"}]}}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: a broken founder proof ignores the chain",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":true,\"via\":\"anchor\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\"",
+        "pageDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"name\":\"Gebunden\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: no founder proof",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":true,\"via\":\"anchor\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\"",
+        "pageDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "null"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: no meta",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":true,\"via\":\"anchor\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"lDEqXjqlZ5GzOo8wi88CucvwYnouJJKaTY8Vih-80FI\",\"y\":\"6QuiwiG4llSFhbu2Dp8KlUP9aqI0jYdeh4qywbREi5s\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\"",
+        "pageDeviceId": "\"8a0fc1dbef177e918f308272\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"8a0fc1dbef177e918f308272\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"name\":\"Gebunden\",\"createdAt\":\"2026-09-01T10:00:00.000Z\",\"founderProof\":{\"v\":1,\"group_id\":\"group-g02e03812222b2d2243643feca1a1a1a1a1a1a1a1a1a1a1a1\",\"founder_member_id\":\"4eb08f8913704bfa7574e084\",\"members_digest\":\"86e6e2befe01b982a98be4c6f9aa4a9cfbd4485f1036db0a3f5405f3edcd0197\",\"issued_at\":1792497600000,\"founder_account_key_jwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"},\"account_signature\":\"38jj5qoraT+Bsm075h6mWDu57EOUZB8sSZYK7oddFwLW5cziMQTAJnn75NYU8W6DFa8hs6StNke9jl50AnuqSg==\"}}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: a stranger",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "8a0fc1dbef177e918f308272",
+          true
+        ],
+        [
+          "kid",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "zz",
+          "8a0fc1dbef177e918f308272",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":false,\"reason\":\"someone-else\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "pageDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: old: the owner",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":true,\"via\":\"devices\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "pageDeviceId": "\"5d426ce8e707d61e61386864\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"5d426ce8e707d61e61386864\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: old: the owner's second device",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "5d426ce8e707d61e61386864",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "5d426ce8e707d61e61386864",
+          true
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "5d426ce8e707d61e61386864",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "5d426ce8e707d61e61386864",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "5d426ce8e707d61e61386864",
+          false
+        ],
+        [
+          "kid",
+          "5d426ce8e707d61e61386864",
+          false
+        ],
+        [
+          "zz",
+          "5d426ce8e707d61e61386864",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":false,\"reason\":\"device-gone\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"MTzl5QuCx2c1HHzlbNQnMFRdSZOAAiTadlN68cC4gT8\",\"y\":\"GyDurc3135s_bFhjV2u4mcduoq7RXJ47EBEGxYWBcEc\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "pageDeviceId": "\"912c603cf2f614805e78cf35\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"912c603cf2f614805e78cf35\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: old: a member",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "912c603cf2f614805e78cf35",
+          true
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "kid",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "zz",
+          "912c603cf2f614805e78cf35",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":false,\"reason\":\"someone-else\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"lDEqXjqlZ5GzOo8wi88CucvwYnouJJKaTY8Vih-80FI\",\"y\":\"6QuiwiG4llSFhbu2Dp8KlUP9aqI0jYdeh4qywbREi5s\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "pageDeviceId": "\"8a0fc1dbef177e918f308272\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"8a0fc1dbef177e918f308272\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: old: my entry under a device gone",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "8a0fc1dbef177e918f308272",
+          true
+        ],
+        [
+          "kid",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "zz",
+          "8a0fc1dbef177e918f308272",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":false,\"reason\":\"device-gone\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"lDEqXjqlZ5GzOo8wi88CucvwYnouJJKaTY8Vih-80FI\",\"y\":\"6QuiwiG4llSFhbu2Dp8KlUP9aqI0jYdeh4qywbREi5s\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "pageDeviceId": "\"8a0fc1dbef177e918f308272\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"8a0fc1dbef177e918f308272\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\",\"membershipEndedAt\":1792583999000}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: old: taken out, not a device gone",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "8a0fc1dbef177e918f308272",
+          true
+        ],
+        [
+          "kid",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "zz",
+          "8a0fc1dbef177e918f308272",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":false,\"reason\":\"someone-else\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"lDEqXjqlZ5GzOo8wi88CucvwYnouJJKaTY8Vih-80FI\",\"y\":\"6QuiwiG4llSFhbu2Dp8KlUP9aqI0jYdeh4qywbREi5s\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "pageDeviceId": "\"8a0fc1dbef177e918f308272\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"8a0fc1dbef177e918f308272\"",
+        "members": "[]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: old: an empty list",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "8a0fc1dbef177e918f308272",
+          true
+        ],
+        [
+          "kid",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "zz",
+          "8a0fc1dbef177e918f308272",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":false,\"reason\":\"someone-else\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"lDEqXjqlZ5GzOo8wi88CucvwYnouJJKaTY8Vih-80FI\",\"y\":\"6QuiwiG4llSFhbu2Dp8KlUP9aqI0jYdeh4qywbREi5s\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "pageDeviceId": "\"8a0fc1dbef177e918f308272\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"8a0fc1dbef177e918f308272\"",
+        "members": "[{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: old: no owner, I am not in it",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "8a0fc1dbef177e918f308272",
+          true
+        ],
+        [
+          "kid",
+          "8a0fc1dbef177e918f308272",
+          false
+        ],
+        [
+          "zz",
+          "8a0fc1dbef177e918f308272",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":false,\"reason\":\"device-gone\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AVdiSeBDTah693u9Mv7jnCnEhu5SEwBo6yfUqhSTzLU\",\"y\":\"z7pqm5xguvvtsAgzHbBNiP7Q2MYJsq4FKIS-hON34iI\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "pageDeviceId": "\"cd54faa4de51fdda6f78df20\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"cd54faa4de51fdda6f78df20\"",
+        "members": "[{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: old: no owner, I am in it",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "cd54faa4de51fdda6f78df20",
+          true
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ],
+        [
+          "kid",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ],
+        [
+          "zz",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":false,\"reason\":\"someone-else\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AVdiSeBDTah693u9Mv7jnCnEhu5SEwBo6yfUqhSTzLU\",\"y\":\"z7pqm5xguvvtsAgzHbBNiP7Q2MYJsq4FKIS-hON34iI\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "pageDeviceId": "\"cd54faa4de51fdda6f78df20\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"cd54faa4de51fdda6f78df20\"",
+        "members": "[{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"owner\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"owner\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: old: two owners, one is me",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "cd54faa4de51fdda6f78df20",
+          true
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ],
+        [
+          "kid",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ],
+        [
+          "zz",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":false,\"reason\":\"someone-else\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"AVdiSeBDTah693u9Mv7jnCnEhu5SEwBo6yfUqhSTzLU\",\"y\":\"z7pqm5xguvvtsAgzHbBNiP7Q2MYJsq4FKIS-hON34iI\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"\"",
+        "pageDeviceId": "\"cd54faa4de51fdda6f78df20\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "null",
+        "members": "[]",
+        "meta": "null"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: no group id",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "cd54faa4de51fdda6f78df20",
+          true
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ],
+        [
+          "kid",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ],
+        [
+          "zz",
+          "cd54faa4de51fdda6f78df20",
+          false
+        ]
+      ],
+      "ret": "{\"mine\":false,\"reason\":\"someone-else\"}"
+    },
+    {
+      "accountKey": "null",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "pageDeviceId": "\"\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "null",
+        "members": "[{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"owner\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"owner\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "groupOwnership",
+      "lineage": "[]",
+      "name": "ownership: no identity",
+      "now": 1792584000000,
+      "proven": [],
+      "ret": "{\"mine\":false,\"reason\":\"someone-else\"}"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "namesForeignOwner",
+      "lineage": "[]",
+      "name": "foreign owner: only me",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "false"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "successorCandidates",
+      "lineage": "[]",
+      "name": "candidates: only me",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "[1]"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "defaultSuccessor",
+      "lineage": "[]",
+      "name": "successor: only me",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "1"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"owner\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "namesForeignOwner",
+      "lineage": "[]",
+      "name": "foreign owner: another owner beside me",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "true"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"owner\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "successorCandidates",
+      "lineage": "[]",
+      "name": "candidates: another owner beside me",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "[1]"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"owner\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "defaultSuccessor",
+      "lineage": "[]",
+      "name": "successor: another owner beside me",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "1"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"5d426ce8e707d61e61386864\",\"displayName\":\"5d4\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "namesForeignOwner",
+      "lineage": "[]",
+      "name": "foreign owner: my second device as owner",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "true"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"5d426ce8e707d61e61386864\",\"displayName\":\"5d4\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "successorCandidates",
+      "lineage": "[]",
+      "name": "candidates: my second device as owner",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "[0,1]"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"5d426ce8e707d61e61386864\",\"displayName\":\"5d4\",\"role\":\"owner\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "defaultSuccessor",
+      "lineage": "[]",
+      "name": "successor: my second device as owner",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "0"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "namesForeignOwner",
+      "lineage": "[]",
+      "name": "foreign owner: no owner",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "false"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "successorCandidates",
+      "lineage": "[]",
+      "name": "candidates: no owner",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "[0]"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "defaultSuccessor",
+      "lineage": "[]",
+      "name": "successor: no owner",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "0"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "namesForeignOwner",
+      "lineage": "[]",
+      "name": "foreign owner: nobody",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "false"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "successorCandidates",
+      "lineage": "[]",
+      "name": "candidates: nobody",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "[]"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "defaultSuccessor",
+      "lineage": "[]",
+      "name": "successor: nobody",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "null"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"page-id\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"5d426ce8e707d61e61386864\",\"displayName\":\"5d4\",\"role\":\"member\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "successorCandidates",
+      "lineage": "[]",
+      "name": "candidates: the page id differs",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "4eb08f8913704bfa7574e084",
+          "page-id",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "page-id",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "page-id",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "page-id",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "page-id",
+          false
+        ],
+        [
+          "kid",
+          "page-id",
+          false
+        ],
+        [
+          "zz",
+          "page-id",
+          false
+        ]
+      ],
+      "ret": "[1,2,3]"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"page-id\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"5d426ce8e707d61e61386864\",\"displayName\":\"5d4\",\"role\":\"member\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "defaultSuccessor",
+      "lineage": "[]",
+      "name": "successor: the page id differs",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "4eb08f8913704bfa7574e084",
+          "page-id",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "page-id",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "page-id",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "page-id",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "page-id",
+          false
+        ],
+        [
+          "kid",
+          "page-id",
+          false
+        ],
+        [
+          "zz",
+          "page-id",
+          false
+        ]
+      ],
+      "ret": "1"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"5d426ce8e707d61e61386864\",\"displayName\":\"5d4\",\"role\":\"member\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "successorCandidates",
+      "lineage": "[]",
+      "name": "candidates: my own id",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "[1,2,3]"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"4eb08f8913704bfa7574e084\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"5d426ce8e707d61e61386864\",\"displayName\":\"5d4\",\"role\":\"member\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "defaultSuccessor",
+      "lineage": "[]",
+      "name": "successor: my own id",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ]
+      ],
+      "ret": "1"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"912c603cf2f614805e78cf35\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"5d426ce8e707d61e61386864\",\"displayName\":\"5d4\",\"role\":\"member\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "successorCandidates",
+      "lineage": "[]",
+      "name": "candidates: another member asks",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "4eb08f8913704bfa7574e084",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "912c603cf2f614805e78cf35",
+          true
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "kid",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "zz",
+          "912c603cf2f614805e78cf35",
+          false
+        ]
+      ],
+      "ret": "[1,2,3]"
+    },
+    {
+      "accountKey": "{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"_lt7H6VI3-waKiHCsQbn6yEp2urGieaFnO9XutfQM-8\",\"y\":\"5-Eg06q00QYmrIykoI72TJ4pkNCeqB1rMvaal1V1Emg\",\"crv\":\"P-256\"}",
+      "args": {
+        "groupId": "\"group-1700000000000\"",
+        "myDeviceId": "\"912c603cf2f614805e78cf35\""
+      },
+      "facts": {
+        "children": "[]",
+        "me": "\"4eb08f8913704bfa7574e084\"",
+        "members": "[{\"deviceId\":\"4eb08f8913704bfa7574e084\",\"displayName\":\"4eb\",\"role\":\"owner\"},{\"deviceId\":\"5d426ce8e707d61e61386864\",\"displayName\":\"5d4\",\"role\":\"member\"},{\"deviceId\":\"912c603cf2f614805e78cf35\",\"displayName\":\"912\",\"role\":\"member\"},{\"deviceId\":\"cd54faa4de51fdda6f78df20\",\"displayName\":\"cd5\",\"role\":\"member\"}]",
+        "meta": "{\"id\":\"group-1700000000000\",\"name\":\"Alt\",\"createdAt\":\"2026-09-01T10:00:00.000Z\"}"
+      },
+      "fn": "defaultSuccessor",
+      "lineage": "[]",
+      "name": "successor: another member asks",
+      "now": 1792584000000,
+      "proven": [
+        [
+          "4eb08f8913704bfa7574e084",
+          "4eb08f8913704bfa7574e084",
+          true
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "kid",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "zz",
+          "4eb08f8913704bfa7574e084",
+          false
+        ],
+        [
+          "4eb08f8913704bfa7574e084",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "5d426ce8e707d61e61386864",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "912c603cf2f614805e78cf35",
+          "912c603cf2f614805e78cf35",
+          true
+        ],
+        [
+          "cd54faa4de51fdda6f78df20",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "8a0fc1dbef177e918f308272",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "kid",
+          "912c603cf2f614805e78cf35",
+          false
+        ],
+        [
+          "zz",
+          "912c603cf2f614805e78cf35",
+          false
+        ]
+      ],
+      "ret": "1"
+    }
+  ],
+  "note": "Card 11.41 group ownership, read side (4011j): every case is one web function of group-ownership.ts with its arguments (args, each JSON text), the moment (now), what the adapter reads (facts: me = kreisDeviceId, meta, members, children — JSON text each), the web's answers (proven: [claimed, peer, isSenderProvenByActorProof]; accountKey, lineage: JSON text) and its answer (ret, JSON text or \"throws <name>\"; candidates and successor answer indices into the members). Founder proofs and the handover link are signed for real.",
+  "people": {
+    "F": {
+      "anchor": "02e03812222b2d2243643fec",
+      "id": "4eb08f8913704bfa7574e084"
+    },
+    "F2": {
+      "anchor": "02e03812222b2d2243643fec",
+      "id": "5d426ce8e707d61e61386864"
+    },
+    "M": {
+      "anchor": "e8c0d603816a1f3a8a4ed4be",
+      "id": "912c603cf2f614805e78cf35"
+    },
+    "N": {
+      "anchor": "2382e12dd979d7434b98e8c8",
+      "id": "cd54faa4de51fdda6f78df20"
+    },
+    "X": {
+      "anchor": "aa4735458ba60d4d6abd2740",
+      "id": "8a0fc1dbef177e918f308272"
+    }
+  }
+}

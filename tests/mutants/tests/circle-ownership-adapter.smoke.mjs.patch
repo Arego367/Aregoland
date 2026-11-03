@@ -1,0 +1,11 @@
+--- a/src/app/lib/group-ownership.ts
++++ b/src/app/lib/group-ownership.ts
+@@ -137,7 +137,7 @@
+   const T = houseText;
+   return houseRolesAsync<GroupOwnership>("groupOwnership", {
+     groupId: T(groupId), pageDeviceId: T(pageDeviceId), me: T(groupId ? kreisDeviceId(groupId) : null),
+-    meta: T(loadGroupMeta(groupId)), members: T(loadGroupMembers(groupId)),
++    meta: (void loadGroupMeta, undefined), members: T(loadGroupMembers(groupId)), // mutant 4011j: no stored meta
+   }, OWNERSHIP_RULES);
+ }
+ 

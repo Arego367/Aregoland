@@ -182,6 +182,8 @@ fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             super::join_request::run(op, m)
         } else if super::owner_handover::OPS.contains(&op) {
             super::owner_handover::run(&mut r, op, m)
+        } else if super::group_ownership::OPS.contains(&op) {
+            super::group_ownership::run(&mut r, op, m)
         } else {
             run(&mut r, op, m)
         }

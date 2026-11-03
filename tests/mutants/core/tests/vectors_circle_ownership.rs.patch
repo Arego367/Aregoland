@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/group_ownership.rs
++++ b/core/src/cards/house/group_ownership.rs
+@@ -111,7 +111,7 @@
+             break;
+         }
+     }
+-    if !list.is_empty() && !in_list && !truthy(opt(meta, "membershipEndedAt")?.as_ref()) {
++    if !list.is_empty() && !in_list { // mutant 4011j: taken out reads as a device gone
+         return Ok(answer(false, "device-gone"));
+     }
+     Ok(answer(false, "someone-else"))
