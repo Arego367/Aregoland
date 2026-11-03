@@ -55,7 +55,7 @@ function setVisible(v) {
   for (const fn of listeners) fn();
 }
 
-const { startPageLoad, unalignedTicker, parseCaller, writeCaller, PAGE_LOAD_REPORT_AT_MS } = await import('../src/app/lib/testmode/page-load.ts');
+const { startPageLoad, unalignedTicker, parseCaller, writeCaller, deepStack, PAGE_LOAD_REPORT_AT_MS } = await import('../src/app/lib/testmode/page-load.ts');
 
 let failed = 0;
 function ok(cond, msg) {
@@ -210,6 +210,30 @@ ok(writeCaller('Error\n    at Storage.setItem (p.js:1:2)\n    at Ze (http://h/as
 // 4030: a stack wholly in one chunk names five frames, so the caller of the saver shows.
 ok(writeCaller('Error\n    at Storage.setItem (p.js:1:2)\n    at hj (http://h/assets/u-Q.js:43:1)\n    at La (http://h/assets/u-Q.js:43:2)\n    at ot (http://h/assets/u-Q.js:1449:3)\n    at rm (http://h/assets/u-Q.js:1449:4)\n    at pump (http://h/assets/u-Q.js:1449:5)\n    at deep (http://h/assets/u-Q.js:1449:6)')
   === 'hj u-Q.js:43:1 ← La u-Q.js:43:2 ← ot u-Q.js:1449:3 ← rm u-Q.js:1449:4 ← pump u-Q.js:1449:5', 'a stack in one chunk: its first five frames');
+
+// 4304: freund named „put core ← core ← W core" three times — a write the core made. The frames
+// past the core's chunk (wasm frames do not parse) name the code that had it write.
+const coreWrite = 'Error\n    at Storage.setItem (http://h/assets/p.js:1:2)\n    at $n (http://h/assets/vorstart-A.js:2:5)'
+  + '\n    at put (http://h/assets/aregoland-core-BBHF.js:2:39913)\n    at http://h/assets/aregoland-core-BBHF.js:2:29472'
+  + '\n    at W (http://h/assets/aregoland-core-BBHF.js:2:34382)\n    at aregoland_core_bg.wasm.act (wasm://wasm/aregoland_core_bg-1a2b:wasm-function[812]:0x1f2e3)'
+  + '\n    at vt (http://h/assets/aregoland-core-BBHF.js:2:41700)\n    at saveHistory (http://h/assets/chats-C.js:3:100)'
+  + '\n    at sendText (http://h/assets/script-roles-D.js:9:9)\n    at answerTexts (http://h/assets/script-roles-D.js:9:50)\n    at outer (http://h/assets/o.js:1:1)';
+ok(writeCaller(coreWrite) === 'Kern ← saveHistory chats-C.js:3:100 ← sendText script-roles-D.js:9:9 ← answerTexts script-roles-D.js:9:50',
+  'a write the core made: „Kern" and the three frames past the core [core]');
+ok(writeCaller('Error\n    at Storage.setItem (p.js:1:2)\n    at $n (http://h/assets/v-A.js:2:5)\n    at put (http://h/assets/aregoland-core-X.js:2:1)\n    at W (http://h/assets/aregoland-core-X.js:2:2)')
+  === 'put aregoland-core-X.js:2:1 ← W aregoland-core-X.js:2:2', 'a stack that ends inside the core names the core frames there are');
+ok(parseCaller('Error\n    at JSON.parse (http://h/assets/page-load-A.js:1:2)\n    at Z (http://h/assets/aregoland-core-X.js:2:41552)\n    at loadHistory (http://h/assets/aregoland-core-X.js:2:900)\n    at historyWith (http://h/assets/script-roles-D.js:9:3)')
+  === 'Z aregoland-core-X.js:2:41552 ← historyWith script-roles-D.js:9:3', 'a parse in the core\'s query wrapper also names who asked the core [core]');
+{
+  // deepStack reads like `new Error().stack` at its caller: its own frame is out, and it reaches past 10.
+  function named() { return deepStack(); }
+  const nest = (k) => (k === 0 ? named() : nest(k - 1));
+  const shallow = named();
+  ok(/named/.test(shallow.split('\n')[1] ?? '') && !/deepStack/.test(shallow), 'deepStack: the caller\'s frame first, its own frame taken out [core]');
+  const deep = nest(30);
+  ok(deep.split('\n').filter((l) => /^\s*at /.test(l)).length > 25, 'deepStack: deeper than the engine\'s 10 frames [core]');
+  ok(Error.stackTraceLimit === 10, 'deepStack: the engine\'s limit is put back');
+}
 
 // The caller as each engine writes its stack.
 ok(parseCaller('Error\n    at JSON.parse (http://tauri.localhost/assets/page-load-AbC.js:1:200)\n    at Ge (http://tauri.localhost/assets/hintergrund-Xy_9.js?v=1:1:34567)')

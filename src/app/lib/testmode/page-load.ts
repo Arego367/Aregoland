@@ -165,7 +165,47 @@ export function isBusy(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs' | 'pausedMs' | 
  * Firefox `fn@url:1:2`; either may leave the function out.
  */
 export function parseCaller(stack: string | undefined): string {
-  return frameAt(stack, 1) ?? '?';
+  const first = frameAt(stack, 1);
+  if (first === null) return '?';
+  // 4304: a parse inside the core's query wrapper names the code that asked the core.
+  const frames = framesOf(stack).slice(1);
+  if (!frames[0] || !isCoreFile(frames[0].file)) return first;
+  const outside = frames.find((f) => f !== null && !isCoreFile(f.file));
+  return outside ? `${first} ← ${outside.text}` : first;
+}
+
+/**
+ * 4304: the core's chunk (`aregoland-core-<hash>.js`, the wasm glue
+ * `aregoland_core*.js`). A write the core makes runs setItem ← the store
+ * adapter ← the wasm import ← wasm frames ← the act wrapper, all of it in that
+ * chunk: three freund reds named „put ← … ← W" and never the code that made
+ * the core write a chat history 421 times in a minute.
+ */
+function isCoreFile(file: string): boolean {
+  return /^aregoland[-_]core\b/.test(file);
+}
+
+/** 4304: deep enough to reach past the core's wasm frames (V8 stops at 10). */
+const CALLER_STACK_DEPTH = 60;
+
+/**
+ * The stack of the code that called this, `CALLER_STACK_DEPTH` frames deep
+ * where the engine allows it — as `new Error().stack` there would read: this
+ * function's own frame is taken out.
+ */
+export function deepStack(): string | undefined {
+  const E = Error as { stackTraceLimit?: number };
+  const limit = E.stackTraceLimit;
+  let stack: string | undefined;
+  if (typeof limit !== 'number') stack = new Error().stack;
+  else {
+    E.stackTraceLimit = Math.max(limit, CALLER_STACK_DEPTH + 1);
+    try { stack = new Error().stack; } finally { E.stackTraceLimit = limit; }
+  }
+  if (stack === undefined) return undefined;
+  const lines = stack.split('\n');
+  lines.splice(lines[0]?.trim() === 'Error' ? 1 : 0, 1);
+  return lines.join('\n');
 }
 
 /**
@@ -186,6 +226,12 @@ export function writeCaller(stack: string | undefined): string {
   const store = frames[0].file;
   let i = 0;
   while (i < frames.length && frames[i].file === store) i++;
+  // 4304: a write the core made — the three frames past the core's chunk, after „Kern".
+  if (i < frames.length && isCoreFile(frames[i].file)) {
+    let j = i;
+    while (j < frames.length && isCoreFile(frames[j].file)) j++;
+    if (j < frames.length) return ['Kern', ...frames.slice(j, j + 3).map((f) => f.text)].join(' ← ');
+  }
   const chain = i < frames.length ? frames.slice(i, i + 3) : frames.slice(0, 5);
   return chain.map((f) => f.text).join(' ← ');
 }
@@ -438,7 +484,7 @@ export function startPageLoad(
       calls++;
       const chars = String(value).length;
       add(w.sets, String(key), chars);
-      if (chars >= BIG_PARSE) add(w.setFrom, writeCaller(new Error().stack), chars);
+      if (chars >= BIG_PARSE) add(w.setFrom, writeCaller(deepStack()), chars);
     }
     return set.call(this, key, value);
   };
@@ -496,7 +542,7 @@ export function startPageLoad(
       calls++;
       w.parses.n++;
       w.parses.chars += text.length;
-      const caller = readFrom(text) ?? answerFrom(text) ?? parseCaller(new Error().stack);
+      const caller = readFrom(text) ?? answerFrom(text) ?? parseCaller(deepStack());
       add(w.parseFrom, fromShell(caller) ?? caller, text.length);
     }
     return parse.call(JSON, text, reviver);

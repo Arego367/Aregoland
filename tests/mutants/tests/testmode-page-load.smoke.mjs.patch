@@ -1,6 +1,6 @@
 --- a/src/app/lib/testmode/page-load.ts
 +++ b/src/app/lib/testmode/page-load.ts
-@@ -524,7 +524,7 @@
+@@ -573,7 +573,7 @@
    // The scripts of the long frames (3867): what ran, by its summed time.
    const stopFrames = frames((script) => {
      if (hidden() || paused()) return;
