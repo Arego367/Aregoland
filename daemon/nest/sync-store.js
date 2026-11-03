@@ -217,6 +217,15 @@ export function openSyncStore(db) {
       return Number(r?.n) || 0;
     },
 
+    /** 4220cn: every entry of one pot, as `{ id, updatedAt, item }` (the Nest carrier reads `delivery_order`). */
+    itemsOfPot(pot) {
+      const out = [];
+      for (const r of db.prepare(`SELECT id, updated_at, payload FROM sync_items WHERE pot = ?`).all(String(pot))) {
+        try { out.push({ id: r.id, updatedAt: r.updated_at, item: JSON.parse(r.payload) }); } catch { /* a broken row is skipped */ }
+      }
+      return out;
+    },
+
     /** Anzahl gehaltener Einträge (Diagnose/Log). */
     itemCount() {
       return db.prepare(`SELECT COUNT(*) AS n FROM sync_items`).get().n;

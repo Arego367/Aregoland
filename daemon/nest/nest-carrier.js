@@ -1,0 +1,177 @@
+// The Nest sends for its owner (cover 4220, step 4220ch A, part 3 — 4220cn).
+//
+// WHAT IT DELIVERS. The owner's waiting deliveries are orders in the pot
+// `delivery_order` (src/app/lib/delivery-queue.ts, cover 1817): they travel to
+// every own device — and with the sync bridge into this Nest's sync store. An
+// order the owner's device could hand on carries `carry` (built when it was
+// queued, 4220cm):
+//
+//   carry = { v:1, id, from, jwk, sealed, nest? }
+//     from/jwk  the owner's device that queued it (its key's fingerprint)
+//     sealed    PWv1 to the TARGET device of {inner, sig, to, at} — what that
+//               device takes as `nest_carry` (nest-carry-receive.ts)
+//     nest      { id, sealed } — the same packet for the target's Nest, in the
+//               nest_mail form, when the target has a Nest card
+//
+// THE NEST IS NEVER THE AUTHOR. It cannot read `sealed` and signs nothing that
+// goes to the recipient; it only carries what the owner's device sealed and
+// signed. Its own key signs nothing here at all.
+//
+// HOW. Every round (and when the line comes up), per order with `carry` whose
+// deadline (`triesUntil`) is not over:
+//   * the BRAKE — the same rule as between the owner's devices (1817f): when
+//     another device's attempt counter rose, hold off BRAKE_MS by this clock;
+//   * the SPACING — 15 s after the first try, doubling to at most 5 min;
+//   * send `nest_carry` into `inbox:<target>` (live, nothing stored, S2) and,
+//     with `nest`, `nest_mail` with `ackTo` = this Nest into `inbox:<their Nest>`;
+//   * count the try in its own slot of `attemptsBy` (written to the sync store,
+//     so the owner's devices see it and hold off as from a sister device).
+// A signed receipt — `nest_carry_ack` from the target device, or the target
+// Nest's `nest_mail_ack` — removes the order through the sync store. Every own
+// device then sees it delivered: the normal state, no new sign (Aras B).
+
+import { deriveDeviceIdFromJwk } from './account-crypto.js';
+import { mailAckSignedData } from './nest-mail.js';
+
+export const CARRY_POT = 'delivery_order';
+export const CARRY_SPACING_FIRST_MS = 15_000;
+export const CARRY_SPACING_MAX_MS = 5 * 60_000;
+/** The brake between own devices (BRAKE_MS in delivery-queue.ts). */
+export const CARRY_BRAKE_MS = 90_000;
+const DEVICE_RE = /^[A-Za-z0-9-]{8,80}$/;
+const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
+
+const idHex = (id) => (typeof id === 'string' ? id.replace(/^AC-/i, '').replace(/-/g, '').toUpperCase() : '');
+const sameId = (a, b) => !!idHex(a) && idHex(a) === idHex(b);
+
+/** What the recipient device signs in its receipt (nest-carry-receive.ts). */
+export function carryAckSignedData(id, from, to, at) {
+  return `aregoland/nest-carry-ack/v1|${id}|${idHex(from)}|${idHex(to)}|${at}`;
+}
+
+async function verify(jwk, sigB64, data) {
+  try {
+    const { subtle } = globalThis.crypto;
+    const key = await subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    return await subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, Buffer.from(String(sigB64), 'base64'), new TextEncoder().encode(data));
+  } catch {
+    return false;
+  }
+}
+
+function validCarry(c) {
+  return !!c && typeof c === 'object' && c.v === 1 && typeof c.id === 'string' && ID_RE.test(c.id)
+    && typeof c.from === 'string' && DEVICE_RE.test(c.from) && typeof c.sealed === 'string' && c.sealed.length > 0
+    && c.jwk && typeof c.jwk.x === 'string' && typeof c.jwk.y === 'string';
+}
+
+/**
+ * `syncStore` = the Nest's sync store (sync-store.js), `line` = its outbound
+ * line (`send`, `isOnline`). Returns `{ tick(), handle(msg) }` — `handle` is
+ * `true` for its own frames.
+ */
+export function createNestCarrier({ line, nestId, syncStore, log = () => {}, now = () => Date.now(), stampNow = () => Date.now() }) {
+  /** Per order id: tries of this Nest, when next, others' attempts seen, held until. */
+  const state = new Map();
+  /**
+   * Orders whose receipt came but whose removal the store did not take yet: an
+   * order stamped by an own device whose clock runs ahead outlives a delete
+   * stamped now (the store clamps deletes to the present). They are not sent
+   * again, and the removal is tried again every round until it holds.
+   */
+  const delivered = new Map();
+  const removeOrder = (id, order) => {
+    const gone = Math.max(stampNow(), (Date.parse(order.updatedAt) || 0) + 1);
+    syncStore.applyChanges([{ pot: CARRY_POT, id, op: 'remove', updatedAt: new Date(gone).toISOString(), deletedAt: gone }]);
+    if (syncStore.itemsOfPot(CARRY_POT).some((r) => r.id === id)) delivered.set(id, true);
+    else delivered.delete(id);
+  };
+
+  const sendInto = (target, frame) => {
+    const room = `inbox:${target}`;
+    line.send({ type: 'join', roomId: room });
+    line.send({ ...frame, room });
+    line.send({ type: 'leave', roomId: room });
+  };
+
+  const orders = () => syncStore.itemsOfPot(CARRY_POT)
+    .filter((r) => r.item && validCarry(r.item.carry) && typeof r.item.target === 'string' && DEVICE_RE.test(r.item.target));
+
+  const othersOf = (order) => Object.entries(order.attemptsBy ?? {})
+    .filter(([dev]) => !sameId(dev, nestId))
+    .reduce((n, [, v]) => n + (Number.isFinite(v) ? v : 0), 0);
+
+  async function tick() {
+    if (line?.isOnline && !line.isOnline()) return 0;
+    const t = now();
+    let sent = 0;
+    for (const { id, item: order } of orders()) {
+      if (delivered.has(id)) { removeOrder(id, order); continue; }
+      if (Number.isFinite(order.triesUntil) && t > order.triesUntil) continue;
+      const others = othersOf(order);
+      let st = state.get(id);
+      if (!st) {
+        st = { tries: Number(order.attemptsBy?.[nestId]) || 0, nextAt: 0, others, holdUntil: 0 };
+        state.set(id, st);
+      }
+      if (others > st.others) { st.others = others; st.holdUntil = t + CARRY_BRAKE_MS; }
+      if (t < st.holdUntil || t < st.nextAt) continue;
+      const c = order.carry;
+      const { kty, crv, x, y } = c.jwk;
+      const jwk = { kty: kty ?? 'EC', crv: crv ?? 'P-256', x, y };
+      sendInto(order.target, { type: 'nest_carry', v: 1, id: c.id, from: c.from, jwk, sealed: c.sealed, carrier: nestId });
+      if (c.nest && typeof c.nest.id === 'string' && DEVICE_RE.test(c.nest.id) && typeof c.nest.sealed === 'string' && c.nest.sealed) {
+        sendInto(c.nest.id, { type: 'nest_mail', v: 1, id: c.id, from: c.from, jwk, sealed: c.nest.sealed, ackTo: nestId });
+      }
+      st.tries += 1;
+      st.nextAt = t + Math.min(CARRY_SPACING_MAX_MS, CARRY_SPACING_FIRST_MS * 2 ** (st.tries - 1));
+      sent++;
+      // The try counts in this Nest's own slot — the owner's devices hold off as from a sister.
+      // A stamp after the order's own — the store keeps the newer write only.
+      const at = new Date(Math.max(stampNow(), (Date.parse(order.updatedAt) || 0) + 1)).toISOString();
+      syncStore.applyChanges([{
+        pot: CARRY_POT, id, op: 'upsert', updatedAt: at, origin: 'Nest',
+        item: { ...order, attemptsBy: { ...(order.attemptsBy ?? {}), [nestId]: st.tries }, updatedAt: at },
+      }]);
+    }
+    for (const id of [...delivered.keys()]) if (!syncStore.itemsOfPot(CARRY_POT).some((r) => r.id === id)) delivered.delete(id);
+    if (sent) log(`[nest-carrier] ${sent} wartende Sendung(en) zugestellt (versucht).`);
+    return sent;
+  }
+
+  async function onAck(msg) {
+    const id = msg.id;
+    const row = orders().find((r) => r.item.carry.id === id);
+    if (!row) return;
+    const order = row.item;
+    const c = order.carry;
+    const jwk = msg.jwk;
+    if (!jwk || typeof msg.sig !== 'string' || typeof msg.at !== 'string') return;
+    let signer = '';
+    try { signer = await deriveDeviceIdFromJwk({ kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }); } catch { return; }
+    let good = false;
+    if (msg.type === 'nest_carry_ack') {
+      // From the target device itself.
+      if (!sameId(signer, order.target) || !sameId(msg.from, order.target)) return;
+      good = await verify(jwk, msg.sig, carryAckSignedData(id, c.from, order.target, msg.at));
+    } else {
+      // From the target's Nest.
+      if (!c.nest || !sameId(signer, c.nest.id) || !sameId(msg.nest, c.nest.id)) return;
+      good = await verify(jwk, msg.sig, mailAckSignedData(id, c.from, msg.nest, msg.at));
+    }
+    if (!good) return;
+    removeOrder(row.id, order);
+    state.delete(row.id);
+    log('[nest-carrier] zugestellt — Auftrag aus der Warteschlange genommen.');
+  }
+
+  return {
+    tick,
+    handle(msg) {
+      if (msg?.type !== 'nest_carry_ack' && msg?.type !== 'nest_mail_ack') return false;
+      if (msg.v !== 1 || typeof msg.id !== 'string') return true;
+      void onAck(msg).catch((err) => log(`[nest-carrier] Fehler: ${err.message}`));
+      return true;
+    },
+  };
+}

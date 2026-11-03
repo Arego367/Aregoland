@@ -46,6 +46,7 @@ import { createIceSource } from './nest-ice.js';
 import { listOwnDevices } from './nest-peers.js';
 import { createLineHttp } from './nest-line-http.js';
 import { openMailStore, createNestMailbox } from './nest-mail.js';
+import { createNestCarrier } from './nest-carrier.js';
 import { deriveNestByteMaterial } from './nest-byte-crypto.js';
 
 const log = (...args) => console.log(...args);
@@ -251,11 +252,13 @@ async function main() {
   let peerTimer = null;
   // 4220ay: the mailbox for contacts' packets while my devices are offline.
   let mailbox = null;
+  // 4220cn: and it sends for its owner — the waiting orders the owner's devices left behind.
+  let carrier = null;
   const line = cfg.wsUrl
     ? startNestLine({
       wsUrl: cfg.wsUrl, deviceId: account.deviceId, identity, store, log,
-      onMessage: (msg) => { if (!mailbox?.handle(msg)) mesh?.handle(msg); },
-      onOnline: () => { void mailbox?.lineUp(); mesh?.lineUp(); void refreshPeers(); },
+      onMessage: (msg) => { if (!mailbox?.handle(msg) && !carrier?.handle(msg)) mesh?.handle(msg); },
+      onOnline: () => { void mailbox?.lineUp(); mesh?.lineUp(); void refreshPeers(); void carrier?.tick(); },
     })
     : null;
   async function refreshPeers() {
@@ -264,6 +267,12 @@ async function main() {
     if (ids) mesh.setPeers(ids);
   }
   if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, log });
+  let carrierTimer = null;
+  if (line && syncStore) {
+    carrier = createNestCarrier({ line, nestId: account.deviceId, syncStore, log });
+    carrierTimer = setInterval(() => { void carrier.tick().catch((err) => log(`[nest-carrier] ${err.message}`)); }, 30_000);
+    carrierTimer.unref?.();
+  }
   if (line && account.eudiHash) {
     try {
       const { RTCPeerConnection } = await import('werift');
@@ -297,6 +306,7 @@ async function main() {
     if (quotaTimer) clearInterval(quotaTimer);
     clearInterval(keepAlive);
     if (peerTimer) clearInterval(peerTimer);
+    if (carrierTimer) clearInterval(carrierTimer);
     mesh?.close();
     line?.close();
     byteServer.close();
