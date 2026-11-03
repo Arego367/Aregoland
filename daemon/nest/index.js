@@ -45,6 +45,7 @@ import { createNestMesh, nestChannelId } from './nest-mesh.js';
 import { createIceSource } from './nest-ice.js';
 import { listOwnDevices } from './nest-peers.js';
 import { createLineHttp } from './nest-line-http.js';
+import { openMailStore, createNestMailbox } from './nest-mail.js';
 import { deriveNestByteMaterial } from './nest-byte-crypto.js';
 
 const log = (...args) => console.log(...args);
@@ -240,17 +241,26 @@ async function main() {
   // rooms the phones already open to the Nest (`nest-mesh.js`).
   let mesh = null;
   let peerTimer = null;
+  // 4220ay: the mailbox for contacts' packets while my devices are offline.
+  let mailbox = null;
   const line = cfg.wsUrl
     ? startNestLine({
       wsUrl: cfg.wsUrl, deviceId: account.deviceId, identity, store, log,
-      onMessage: (msg) => { mesh?.handle(msg); },
-      onOnline: () => { mesh?.lineUp(); void refreshPeers(); },
+      onMessage: (msg) => { if (!mailbox?.handle(msg)) mesh?.handle(msg); },
+      onOnline: () => { void mailbox?.lineUp(); mesh?.lineUp(); void refreshPeers(); },
     })
     : null;
   async function refreshPeers() {
     if (!mesh || !account.eudiHash) return;
     const ids = await listOwnDevices({ serverUrl: cfg.serverUrl, eudiHash: account.eudiHash, nestId: account.deviceId, identity });
     if (ids) mesh.setPeers(ids);
+  }
+  if (line) {
+    try {
+      mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore: openMailStore(store.db), log });
+    } catch (err) {
+      log(`[nest] Postfach nicht verfügbar: ${err.message}`);
+    }
   }
   if (line && account.eudiHash) {
     try {

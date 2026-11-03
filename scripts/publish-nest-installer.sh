@@ -50,6 +50,9 @@ cp "$REPO/daemon/websocket-client.js" "$BUNDLE_ROOT/websocket-client.js"
 # Nur für NEST_STORAGE_BACKEND=s3 nötig, aber winzig — und ohne ihn wäre der
 # S3-Weg auf dem Nest tot (der fs-Standardweg läuft weiter).
 cp "$REPO/daemon/s3-client.js" "$BUNDLE_ROOT/s3-client.js"
+# 4220ay: das Nest-Postfach öffnet PWv1-Umschläge mit demselben Code wie der
+# Haus-Knoten (nest/nest-mail.js zieht ihn als ../wishes-crypto.js).
+cp "$REPO/daemon/wishes-crypto.js" "$BUNDLE_ROOT/wishes-crypto.js"
 
 # Nest-Laufzeit-Dateien: ALLE .js aus daemon/nest/ plus die Dienst-Datei.
 # Installer, README und Proxmox-Skript sind keine .js und bleiben damit von
