@@ -1,0 +1,11 @@
+--- a/src/app/lib/app-helpers.ts
++++ b/src/app/lib/app-helpers.ts
+@@ -218,7 +218,7 @@
+  * ({@link ownKnownDisplayName}) — then it stands once, not twice.
+  */
+ export function mainProfileLabel(): string {
+-  return [...new Set([ownDisplayName(), loadAlId()].filter(Boolean))].join(" · ");
++  return [ownDisplayName(), loadAlId()].filter(Boolean).join(" · "); // mutant 4012z: both parts unchecked
+ }
+ 
+ /**

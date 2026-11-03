@@ -231,7 +231,7 @@ import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getLineProof } from "@/app/auth/ownership-proof";
-import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, ownShareableName, ownShareableNameAs, resolvePeerLabel, resolvePeerName, resolveMemberShareableName } from "@/app/lib/app-helpers";
+import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, mainProfileLabel, ownShareableName, ownShareableNameAs, resolvePeerLabel, resolvePeerName, resolveMemberShareableName } from "@/app/lib/app-helpers";
 import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
 import WishesTab from "./spaces/WishesTab";
@@ -8887,7 +8887,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             onChange={setJoinChoice}
             alwaysMain={alwaysMain}
             canCreate={canCreate}
-            mainLabel={[ownDisplayName(), loadAlId()].filter(Boolean).join(" · ")}
+            mainLabel={mainProfileLabel()}
             mainNick={ownDisplayName()}
           />
         )}

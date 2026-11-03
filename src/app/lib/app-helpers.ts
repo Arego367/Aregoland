@@ -213,6 +213,15 @@ export function ownKnownDisplayName(): ShareableName | null {
 }
 
 /**
+ * 4012z: „Name · AL-ID" of the main profile (the join dialog's „Das Haus sieht
+ * dein Hauptprofil: …"). Without a name of its own the name IS the AL-ID
+ * ({@link ownKnownDisplayName}) — then it stands once, not twice.
+ */
+export function mainProfileLabel(): string {
+  return [...new Set([ownDisplayName(), loadAlId()].filter(Boolean))].join(" · ");
+}
+
+/**
  * Anzeigename eines Gruppen-Mitglieds fürs Rendern: das eigene Gerät über
  * {@link ownDisplayName} (der Resolver kennt den eigenen Namen nicht), alle
  * anderen über {@link resolveSenderDisplayName}. NIE die rohe Geräte-ID.
