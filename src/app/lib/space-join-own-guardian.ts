@@ -19,7 +19,12 @@
  */
 import type { SpaceJoinGate } from "@/app/lib/space-join-guardian";
 import { isMyGuardianDevice } from "@/app/lib/share-consent";
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
 
 export function joinGoesStraightToGuardian(gate: SpaceJoinGate, founderId: string, inviteCode: string | undefined | null): boolean {
-  return gate === "guardian" && !!inviteCode && !!founderId && isMyGuardianDevice(founderId);
+  // 4012b: the rule runs in the core (`core/src/cards/house/join_approve.rs`);
+  // „my guardian" is asked of this file only when gate and code say so.
+  return houseRoles<boolean>("joinGoesStraightToGuardian", { gate: houseText(gate), founderId: houseText(founderId), inviteCode: houseText(inviteCode) }, {
+    myGuardian: (id: string) => isMyGuardianDevice(id),
+  });
 }

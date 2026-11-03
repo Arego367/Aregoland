@@ -22,29 +22,22 @@
  */
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
-import { isFounderDevice } from "@/app/lib/founder-acting";
+import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
+import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
 import { fetchJoinRequests, joinRequestRole, respondJoinRequest, type JoinRequest } from "@/app/lib/spaces-api";
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
-import { clearRemovedMember, isSpaceMemberDevice, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { ownShareableNameAs } from "@/app/lib/app-helpers";
 import { ownNameTo } from "@/app/lib/own-name-gate";
 
+/** 4012b: what the core asks for „any device of the founder" (3510ab). */
+const OWN_RULES = { siblings: () => loadOwnLinkedDeviceIds() };
 
-function readSpaces(): any[] {
-  try {
-    const all: unknown = JSON.parse(readLocal(SPACES_KEY) ?? "[]");
-    return Array.isArray(all) ? all : [];
-  } catch {
-    return [];
-  }
-}
 
 /**
  * Am I the founder of this house in my own store? (1301e: the only source a
@@ -52,8 +45,18 @@ function readSpaces(): any[] {
  * answers a request asked of the first (`isFounderDevice`).
  */
 export function isOwnHouseAsFounder(spaceId: unknown, myId: string | undefined): boolean {
-  if (typeof spaceId !== "string" || !spaceId || !myId) return false;
-  return readSpaces().some((sp: any) => sp?.id === spaceId && isFounderDevice(sp, { deviceId: myId }));
+  // 4012b: read in the core from the house store (`core/src/cards/house/join_approve.rs`);
+  // this account's other devices are asked here.
+  return houseRoles<boolean>("isOwnHouseAsFounder", { spaceId: houseText(spaceId), myId: houseText(myId) }, OWN_RULES);
+}
+
+/**
+ * 4012b: what the founder's answer carries of the house — its name, template
+ * and description as this device's store holds them (none = `""`,
+ * `community`, `""`).
+ */
+export function joinAnswerHouse(spaceId: unknown): { space_name: string; space_template: string; space_description: string } {
+  return houseRoles("joinAnswerHouse", { spaceId: houseText(spaceId) });
 }
 
 /**
@@ -68,15 +71,15 @@ export async function approveJoinRequestFromStore(identity: UserIdentity, row: J
   // Read only for the sealed names; the store is read AGAIN after the awaits
   // below — a snapshot taken here and written back later reverted every space
   // change made in between.
-  const spBefore = readSpaces().find((s: any) => s?.id === reqSpaceId);
+  const house = joinAnswerHouse(reqSpaceId);
   // 185e: owner proof — signed through respondJoinRequest. The answer decides:
   // only a request the server registered as approved puts anyone on the roster
   // or gets the house state and folder keys.
   const approved = await respondJoinRequest({
     user_id: reqUserId, space_id: reqSpaceId,
     gruender_id: identity.deviceId, action: "approve",
-    space_name: spBefore?.name ?? "", space_template: spBefore?.template ?? "community",
-    space_description: spBefore?.description ?? "",
+    space_name: house.space_name, space_template: house.space_template,
+    space_description: house.space_description,
     // 3005ai: sealed for the applicant, a stranger until now — the send cascade
     // (a profile's nickname, never the raw blob name) behind the rule.
     gruender_name: ownNameTo(ownShareableNameAs(identity.deviceId), [reqUserId], identity.deviceId),
@@ -86,31 +89,15 @@ export async function approveJoinRequestFromStore(identity: UserIdentity, row: J
   // in here — BEFORE the sync below, which would otherwise stop at `no_session`.
   const bundle = row.user_bundle ?? frameBundle;
   const joinBundleOk = (await learnPeerBundleOffer(reqUserId, bundle)).ok;
-  // Fresh read after the awaits, then one synchronous read-modify-write.
-  const spaces = readSpaces();
-  const sp = spaces.find((s: any) => s?.id === reqSpaceId);
-  // A second run or a repeated request must not add a second entry: an
-  // existing member only gets the house state again.
-  if (sp && isSpaceMemberDevice(sp.members, reqUserId)) {
-    void sendSpaceSyncTo(reqUserId, sp);
+  const done = applyApprovedJoin(row, bundle, joinBundleOk, identity.deviceId);
+  if (done.kind === "member") {
+    void sendSpaceSyncTo(reqUserId, done.space);
     return true;
   }
-  if (!sp) return true;
-  const joinStamp = new Date().toISOString();
-  const reqUserName = typeof row.user_name === "string" ? row.user_name : "";
-  const reqAlId = typeof (row as any).al_id === "string" ? (row as any).al_id : "";
-  // 1101a: only a REAL name goes into the roster (Support #89); the AL-ID has
-  // its own field and comes from the request's sealed blob.
-  sp.members = [...(sp.members ?? []), {
-    // 3382af: an „Einladen als: Admin" code makes the joiner admin; else guest.
-    deviceId: reqUserId, displayName: reqUserName, role: joinRequestRole(row), joinedAt: joinStamp, updatedAt: joinStamp,
-    ...(reqAlId ? { alId: reqAlId, alIdAt: joinStamp } : {}),
-    ...(joinBundleOk ? { signalBundle: bundle } : {}),
-  }];
-  sp.removedMembers = clearRemovedMember(sp.removedMembers, reqUserId);
-  writeLocal(SPACES_KEY, JSON.stringify(spaces));
+  if (done.kind === "none") return true;
+  const sp = done.space;
+  const approverRole = done.approverRole;
   // Version bump like the members tab's approve (the roster changed).
-  const approverRole = (sp.members as any[]).find((m: any) => m.deviceId === identity.deviceId)?.role ?? "founder";
   SpaceVersionStore.increment(sp.id, identity.deviceId, approverRole);
   notifySpacesChanged();
   // 185c: the full house state to the new member, 418n: the folder keys.
@@ -124,16 +111,34 @@ export async function approveJoinRequestFromStore(identity: UserIdentity, row: J
 }
 
 /**
+ * 4012b: the one synchronous read-modify-write after the server took the
+ * approval — read fresh after the awaits. An existing member (a second run, a
+ * repeated request) is not added again (`member`: only the house state goes
+ * out again); a house no longer here writes nothing (`none`); else the
+ * requester joins the roster once with his real name only (1101a), the role
+ * his invite gave (3382af), his AL-ID and his checked bundle, his tombstone
+ * goes, and the store is written (`added`, with the approver's role for the
+ * version bump).
+ */
+export function applyApprovedJoin(row: JoinRequest, bundle: unknown, bundleOk: boolean, myId: string):
+  | { kind: "none" }
+  | { kind: "member"; space: any }
+  | { kind: "added"; space: any; approverRole: string } {
+  return houseRolesAct("applyApprovedJoin", { row: houseText(row), bundle: houseText(bundle), bundleOk: houseText(bundleOk), myId: houseText(myId) });
+}
+
+/**
  * 3329az: may this request be approved without a tap? Pending, marked
  * `guardian_path` by the server (it says so only to the requester's own
  * guardian), the requester one of MY linked children, and the house mine as
  * founder in my own store.
  */
 export function mayAutoApproveOwnChild(row: JoinRequest, myId: string | undefined): boolean {
-  return row.status === "pending"
-    && row.guardian_path === true
-    && isMyChild(row.user_id)
-    && isOwnHouseAsFounder(row.space_id, myId);
+  // Each question only when the ones before it said yes — the core asks in that order.
+  return houseRoles<boolean>("mayAutoApproveOwnChild", { row: houseText(row), myId: houseText(myId) }, {
+    ...OWN_RULES,
+    myChild: (id: string) => isMyChild(id),
+  });
 }
 
 let sweeping = false;

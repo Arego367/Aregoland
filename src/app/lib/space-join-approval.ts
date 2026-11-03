@@ -20,8 +20,32 @@ import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypt
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
 import { sendGuardianDelivery, spaceJoinDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { spaceJoinApprovalSignedData } from "@/app/lib/guardian-grant-signing";
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
 
 const JSON_HEADERS = { "Content-Type": "application/json" } as const;
+
+/**
+ * Before signing (4012b): the sealed blob as it is signed (none = `""`) and
+ * whether the house name is sealed for the child at all — only with the
+ * child's key AND a name; never as plain text.
+ */
+export function spaceJoinApprovalPlan(sealed: string | undefined, childPublicKeyJwk: JsonWebKey | null | undefined, spaceName: string): { sealed: string; sealName: boolean } {
+  return houseRoles<{ sealed: string; sealName: boolean }>("spaceJoinApprovalPlan", { sealed: houseText(sealed), childPublicKeyJwk: houseText(childPublicKeyJwk), spaceName: houseText(spaceName) });
+}
+
+/**
+ * What goes to the server and, as `child_space_join_approved`, to the child
+ * (4012b): the signed fields, the guardian's public key (467) and the child's
+ * bundle only when there is one (1291, outside the signature).
+ */
+export function spaceJoinApprovalPayload(args: {
+  parentId: string; childId: string; spaceId: string; gruenderId: string; sealed: string; spaceNameEncrypted: string;
+  parentPublicKeyJwk: JsonWebKey; childBundle?: unknown; signature: string; timestamp: string;
+}): { payload: Record<string, unknown>; delivery: Record<string, unknown> } {
+  // 4012b: the payload's members and their order come from the core
+  // (`core/src/cards/house/join_approve.rs`).
+  return houseRoles<{ payload: Record<string, unknown>; delivery: Record<string, unknown> }>("spaceJoinApprovalPayload", { args: houseText(args) });
+}
 
 export async function approveSpaceJoinForChild(args: {
   identity: UserIdentity;
@@ -54,13 +78,14 @@ export async function approveSpaceJoinForChild(args: {
   childBundle?: unknown;
 }): Promise<boolean> {
   const { identity, childId, spaceId, spaceName, gruenderId, childPublicKeyJwk } = args;
-  const sealed = args.sealed ?? "";
+  const plan = spaceJoinApprovalPlan(args.sealed, childPublicKeyJwk, spaceName);
+  const sealed = plan.sealed;
   try {
     const ts = new Date().toISOString();
     // Erst verschlüsseln, DANN signieren: der Ciphertext ist Teil des signierten
     // Strings, muss also vorher feststehen.
     let spaceNameEncrypted = "";
-    if (childPublicKeyJwk && spaceName) {
+    if (plan.sealName && childPublicKeyJwk) {
       try {
         spaceNameEncrypted = await encryptGuardianSettingPayload(childId, childPublicKeyJwk, spaceName);
       } catch {
@@ -71,21 +96,10 @@ export async function approveSpaceJoinForChild(args: {
       getSigningKey(identity),
       spaceJoinApprovalSignedData(childId, spaceId, gruenderId, ts, sealed, spaceNameEncrypted),
     );
-    const payload = {
-      parent_id: identity.deviceId,
-      child_id: childId,
-      space_id: spaceId,
-      gruender_id: gruenderId,
-      sealed,
-      space_name_encrypted: spaceNameEncrypted,
-      // 467: Verwalter-Public-Key mitschicken (self-zertifizierend gegen
-      // parent_id), falls das Kind den Verwalter nicht als Kontakt kennt — sonst
-      // scheiterte die Signaturprüfung still und die Zusage käme nie an.
-      parent_public_key_jwk: identity.publicKeyJwk,
-      ...(args.childBundle ? { child_bundle: args.childBundle } : {}),
-      signature: sig,
-      timestamp: ts,
-    };
+    const { payload, delivery } = spaceJoinApprovalPayload({
+      parentId: identity.deviceId, childId, spaceId, gruenderId, sealed, spaceNameEncrypted,
+      parentPublicKeyJwk: identity.publicKeyJwk, childBundle: args.childBundle, signature: sig, timestamp: ts,
+    });
     const res = await fetch(`/child-settings/approve-space-join`, {
       method: "POST",
       headers: JSON_HEADERS,
@@ -95,10 +109,7 @@ export async function approveSpaceJoinForChild(args: {
     // 483h: Kein Server-Offline-Puffer. Die Zusage wird lokal gehalten und über
     // den Inbox-Relay (Hold-und-Pull) ans Kind geschickt, bis es quittiert — die
     // Beitrittsanfrage selbst steht davon unabhängig schon beim Gründer.
-    sendGuardianDelivery(childId, spaceJoinDeliveryKey(spaceId), {
-      type: "child_space_join_approved",
-      ...payload,
-    });
+    sendGuardianDelivery(childId, spaceJoinDeliveryKey(spaceId), delivery);
     // 1375h/i: eigener Verlauf; beim Kind entsteht der Eintrag aus dem
     // Zustimmungs-Paket, das es ohnehin bekommt und prüft. Der Haus-Name bleibt
     // allein hier (368g, Weg A).

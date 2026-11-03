@@ -50,6 +50,7 @@ pub mod founder_end;
 pub mod group_actor;
 pub mod group_admission;
 pub mod invitations;
+pub mod join_approve;
 pub mod gate;
 mod js;
 pub mod helper;

@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/join_approve.rs
++++ b/core/src/cards/house/join_approve.rs
+@@ -94,7 +94,7 @@
+     if !dot(row, "status")?.is_some_and(|s| s.is_str("pending")) {
+         return Ok(false);
+     }
+-    if !matches!(dot(row, "guardian_path")?, Some(Jv::Bool(true))) {
++    if !truthy(dot(row, "guardian_path")?.as_ref()) { // mutant 4012b: any truthy mark counts as the guardian's path
+         return Ok(false);
+     }
+     let user = dot(row, "user_id")?;

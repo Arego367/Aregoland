@@ -239,7 +239,7 @@ fn includes(list: &Jv, x: Option<&Jv>) -> Result<bool, CoreError> {
 }
 
 /// TS `isFounderDevice(space, identity, siblings)`.
-fn is_device(space: Option<&Jv>, me: Option<&Jv>, siblings: &Jv) -> Result<bool, CoreError> {
+pub(crate) fn is_device(space: Option<&Jv>, me: Option<&Jv>, siblings: &Jv) -> Result<bool, CoreError> {
     let founder = opt_member(space, "founderId");
     if !truthy(founder) || !truthy(me) {
         return Ok(false);
