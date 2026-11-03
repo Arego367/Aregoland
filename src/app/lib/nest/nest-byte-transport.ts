@@ -57,7 +57,7 @@ import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 import { enterTransferGate, type TransferKind } from "@/app/lib/transfer-gate";
 import {
   deriveNestByteMaterial, sha256Hex, encryptString, decryptString,
-  encryptBytes, decryptBytes, base64ToBytes, sealPiece, openPiece,
+  encryptBytes, decryptBytes, base64ToBytes, bytesToBase64, sealPiece, openPiece,
   type NestByteMaterial,
 } from "@/app/lib/nest/nest-byte-crypto";
 import {
@@ -75,7 +75,7 @@ import {
 // 939 — „Auch im Mobilfunk hochladen": bremst nur das SELBSTTÄTIGE Verteilen.
 import { shouldDeferAutoUpload } from "@/app/lib/auto-upload-policy";
 import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
-import { nestFetch, NestUnreachableError } from "@/app/lib/nest/nest-auth";
+import { nestFetch, NestUnreachableError, setNestLineRoute } from "@/app/lib/nest/nest-auth";
 import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import {
   NEST_WINDOW_CHUNKS, putNestWindow, getNestWindows, dropNestWindows, sweepNestWindows,
@@ -111,6 +111,8 @@ const SEED_HIDDEN_MS = 5 * 60_000;
  *  Absage) gilt die Anfrage als gescheitert. Jedes Stück setzt die Frist neu —
  *  ein großes Video darf dauern, eine stumme Leitung nicht. */
 const MEDIA_IDLE_TIMEOUT_MS = 30_000;
+/** 4220ax: how long a request over the line waits for the Nest's answer. */
+const LINE_HTTP_TIMEOUT_MS = 120_000;
 /** Form einer Chat-Medien-Kennung (`newChatMediaId`: „cm-" + 16 Hex). */
 const CHAT_MEDIA_ID_RE = /^cm-[0-9a-f]{16}$/;
 /**
@@ -362,7 +364,12 @@ type ControlMsg =
   // Wer ihn hat, antwortet mit einem normalen `offer` (mit `mediaId`); wer nicht,
   // sagt es (`mnone`), damit der Fragende nicht bis zur Frist wartet.
   | { k: "mreq"; id: string; mediaId: string }
-  | { k: "mnone"; id: string; mediaId: string };
+  | { k: "mnone"; id: string; mediaId: string }
+  // 4220ax: a request to a Nest over the line (`nestFetch` when its address is
+  // out of reach) and its answer — the Nest runs it through its own HTTP
+  // handler (`daemon/nest/nest-line-http.js`). Bodies base64.
+  | { k: "http"; id: string; method: string; path: string; headers: Record<string, string>; body: string }
+  | { k: "http-r"; id: string; status: number; headers: Record<string, string>; body: string };
 
 interface ChunkPayload {
   id: string;
@@ -462,6 +469,8 @@ class NestByteTransport {
   }>();
   /** Medien-Anfragen (1830), je Kennung. */
   private wantedMedia = new Map<string, WantedMedia>();
+  /** 4220ax: requests sent to a Nest over the line, waiting for their `http-r`. */
+  private lineRequests = new Map<string, { from: string; resolve: (r: Response | null) => void; timer: ReturnType<typeof setTimeout> }>();
   /** Nest-Warteschlange (2916c): Objekte, an denen gerade gearbeitet wird. */
   private inflight = new Map<string, Promise<number>>();
   private queueTimer: ReturnType<typeof setInterval> | null = null;
@@ -490,6 +499,7 @@ class NestByteTransport {
     const material = await this.ensureMaterial();
     if (!material) return;
     this.stopped = false;
+    setNestLineRoute((url, init, authorization) => this.httpOverLine(url, init, authorization));
     this.mesh = new DeviceSyncMesh({
       onFrame: (raw, fromPeer) => { void this.onFrame(raw, fromPeer); },
       // Ein eigenes Gerät ist (wieder) erreichbar → was es noch bekommen soll,
@@ -518,6 +528,9 @@ class NestByteTransport {
 
   stop(): void {
     this.stopped = true;
+    setNestLineRoute(null);
+    for (const r of this.lineRequests.values()) { clearTimeout(r.timer); r.resolve(null); }
+    this.lineRequests.clear();
     if (this.seedTimer) { clearInterval(this.seedTimer); this.seedTimer = null; }
     if (this.queueTimer) { clearInterval(this.queueTimer); this.queueTimer = null; }
     if (this.queueStartTimer) { clearTimeout(this.queueStartTimer); this.queueStartTimer = null; }
@@ -977,7 +990,47 @@ class NestByteTransport {
     return decryptString(this.prevMaterial.key, iv, ct);
   }
 
+  /**
+   * 4220ax: a request to the Nest behind `url` over the direct line — only to a
+   * Nest whose address is entered with its device id and whose line is open
+   * now. Resolves the Nest's answer as a `Response`, or `null` (no line, no
+   * answer within LINE_HTTP_TIMEOUT_MS).
+   */
+  async httpOverLine(url: string, init: RequestInit, authorization: string): Promise<Response | null> {
+    if (this.stopped || !this.mesh) return null;
+    const u = new URL(url);
+    const ep = this.getEndpoints().find((e) => { try { return !!e.deviceId && new URL(e.url).origin === u.origin; } catch { return false; } });
+    if (!ep?.deviceId || !this.mesh.reachablePeerIds().includes(ep.deviceId)) return null;
+    const body = await lineBodyBase64(init.body);
+    if (body === null) return null;
+    const headers: Record<string, string> = {};
+    new Headers(init.headers as HeadersInit | undefined).forEach((v, k) => { headers[k] = v; });
+    headers["authorization"] = authorization;
+    const id = crypto.randomUUID();
+    const answer = new Promise<Response | null>((resolve) => {
+      const timer = setTimeout(() => { this.lineRequests.delete(id); resolve(null); }, LINE_HTTP_TIMEOUT_MS);
+      (timer as { unref?: () => void }).unref?.();
+      this.lineRequests.set(id, { from: ep.deviceId!, resolve, timer });
+    });
+    await this.sendControl(ep.deviceId, { k: "http", id, method: (init.method ?? "GET").toUpperCase(), path: `${u.pathname}${u.search}`, headers, body });
+    logDiag("sync", "nest over line", `peer=${diagShortId(ep.deviceId)}`);
+    return answer;
+  }
+
   private async handleControl(msg: ControlMsg, fromPeer: string): Promise<void> {
+    // 4220ax: the answer of a Nest to a request over the line — only from the Nest asked.
+    if (msg.k === "http-r") {
+      const r = this.lineRequests.get(msg.id);
+      if (!r || r.from !== fromPeer) return;
+      this.lineRequests.delete(msg.id);
+      clearTimeout(r.timer);
+      const status = Number.isInteger(msg.status) && msg.status >= 200 && msg.status <= 599 ? msg.status : 502;
+      const bytes = typeof msg.body === "string" && msg.body ? base64ToBytes(msg.body) : new Uint8Array(0);
+      const noBody = status === 204 || status === 304;
+      r.resolve(new Response(noBody ? null : (bytes as BlobPart), { status, headers: msg.headers && typeof msg.headers === "object" ? msg.headers : {} }));
+      return;
+    }
+    if (msg.k === "http") return; // only a Nest answers these
     // Antworten auf MEINE Offer (have/need/skip) + Ack.
     if (msg.k === "have" || msg.k === "skip") {
       this.pending.get(msg.id)?.reply.get(fromPeer)?.({ k: msg.k });
@@ -1911,6 +1964,17 @@ export async function readHeldMomentOriginal(momentId: string): Promise<{ bytes:
   if (!media || media.inCloud || comma < 0) return null;
   const mime = dataUrl.slice(5, comma) || (media.kind === "video" ? "video/mp4" : "image/jpeg");
   return { bytes: base64ToBytes(dataUrl.slice(comma + ";base64,".length)), mime, gate: "kreis" };
+}
+
+/** 4220ax: a request body as base64 for the line; `null` = a body kind it cannot carry. */
+async function lineBodyBase64(body: BodyInit | null | undefined): Promise<string | null> {
+  if (body == null) return "";
+  if (typeof body === "string") return bytesToBase64(new TextEncoder().encode(body));
+  if (body instanceof Uint8Array) return bytesToBase64(body);
+  if (body instanceof ArrayBuffer) return bytesToBase64(new Uint8Array(body));
+  if (ArrayBuffer.isView(body)) return bytesToBase64(new Uint8Array(body.buffer, body.byteOffset, body.byteLength));
+  if (typeof Blob !== "undefined" && body instanceof Blob) return bytesToBase64(new Uint8Array(await body.arrayBuffer()));
+  return null;
 }
 
 function concatBytes(parts: Uint8Array[]): Uint8Array {

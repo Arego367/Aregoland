@@ -1,0 +1,11 @@
+--- a/daemon/nest/nest-line-http.js
++++ b/daemon/nest/nest-line-http.js
+@@ -124,7 +124,7 @@
+   return async function onFrame(raw, peerId) {
+     let outer;
+     try { outer = JSON.parse(raw); } catch { return; }
+-    if (!outer || outer.t !== 'nb' || outer.sender !== peerId || peerId === nestId) return;
++    if (!outer || outer.t !== 'nb' || peerId === nestId) return; // mutant 4220ax: any sender
+     const k = key();
+     if (!k) return;
+     const plain = openControl(k, outer.iv, outer.ct);

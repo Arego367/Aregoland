@@ -158,14 +158,52 @@ export async function nestFetch(
   await ready();
   const origin = new URL(url).origin;
   const retryAt = act<number | null>({ op: "held", origin, now: Date.now(), force: !!opts.force });
-  if (retryAt !== null) throw new NestUnreachableError(origin, retryAt);
+  if (retryAt !== null) {
+    // 4220ax: its address is out of reach — the direct line may still carry it.
+    const viaLine = await overLine(url, init, authToken);
+    if (viaLine) return viaLine;
+    throw new NestUnreachableError(origin, retryAt);
+  }
   try {
     const res = await signedFetch(url, init, authToken);
     log(act({ op: "reachable", origin, now: Date.now() }));
     return res;
   } catch (err) {
-    if (isUnreachableFailure(err, init.signal)) log(act({ op: "unreachable", origin, now: Date.now() }));
+    if (isUnreachableFailure(err, init.signal)) {
+      log(act({ op: "unreachable", origin, now: Date.now() }));
+      const viaLine = await overLine(url, init, authToken);
+      if (viaLine) return viaLine;
+    }
     throw err;
+  }
+}
+
+/**
+ * 4220ax: the way to a Nest over its direct werift line (Stage 1, cover 4220)
+ * — set by the byte transport, which holds the line. `null` = no open line to
+ * the Nest behind this address; then `nestFetch` fails as before.
+ */
+export type NestLineRoute = (url: string, init: RequestInit, authorization: string) => Promise<Response | null>;
+let lineRoute: NestLineRoute | null = null;
+
+/** The byte transport registers (or clears) the way over the line. */
+export function setNestLineRoute(route: NestLineRoute | null): void {
+  lineRoute = route;
+}
+
+/**
+ * The same request over the line, signed like the direct one (the Nest checks
+ * it in the same handler). A Nest reached over the line is new enough to sign
+ * (`Nest-Sig`), so no health probe is asked first — the probe would need the
+ * very address that is out of reach.
+ */
+async function overLine(url: string, init: RequestInit, authToken: string): Promise<Response | null> {
+  if (!lineRoute) return null;
+  try {
+    const method = (init.method ?? "GET").toUpperCase();
+    return await lineRoute(url, init, await nestSignature(authToken, method, url));
+  } catch {
+    return null;
   }
 }
 

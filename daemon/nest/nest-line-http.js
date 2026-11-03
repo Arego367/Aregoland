@@ -1,0 +1,148 @@
+// The Nest's HTTP over its direct line (cover 4220, Stage 1 part 2).
+//
+// Everything the app asks a Nest — sync push/pull, objects, pieces, settings,
+// folders — goes through ONE door, `nestFetch` (`src/app/lib/nest/nest-auth.ts`),
+// to the Nest's HTTP handler (`byte-server.js`). A Nest without an address of
+// its own (no port at the router) is reached over the werift line instead
+// (`nest-mesh.js`): the app wraps the request in a sealed frame of the byte
+// mesh, and the Nest runs it through THE SAME handler — same routes, same
+// sign-in (the `Authorization` header travels along and is checked there), so
+// there is no second set of rules to keep in step.
+//
+// Frames, as the app's byte transport writes them (`nest-byte-transport.ts`):
+//   outer   {t:'nb', sender, iv, ct}      — sealed with the account material key
+//   inner   {k:'http', id, method, path, headers, body}   (body base64, may be '')
+//   answer  {k:'http-r', id, status, headers, body}
+//   media   {k:'mreq', id, mediaId} → {k:'mnone', id, mediaId}: the Nest holds no
+//           chat media or moment originals, so it says so at once instead of
+//           letting the asker wait out its timer
+// Sealing: AES-256-GCM, 12-byte iv, ct = ciphertext‖tag, both base64 — the
+// app's `encryptString` (the core's `formats::nest`, vector nest.json `control`).
+
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { EventEmitter } from 'node:events';
+
+/** The largest answer body that goes over the line (raw bytes). */
+export const LINE_HTTP_MAX_BODY = 96 * 1024 * 1024;
+/** The longest a request may take before the line answers 504. */
+export const LINE_HTTP_TIMEOUT_MS = 120_000;
+
+export function sealControl(key, text) {
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([c.update(Buffer.from(text, 'utf8')), c.final(), c.getAuthTag()]);
+  return { iv: iv.toString('base64'), ct: ct.toString('base64') };
+}
+
+export function openControl(key, ivB64, ctB64) {
+  try {
+    const iv = Buffer.from(String(ivB64), 'base64');
+    const all = Buffer.from(String(ctB64), 'base64');
+    if (iv.length !== 12 || all.length < 16) return null;
+    const d = createDecipheriv('aes-256-gcm', key, iv);
+    d.setAuthTag(all.subarray(all.length - 16));
+    return Buffer.concat([d.update(all.subarray(0, all.length - 16)), d.final()]).toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Runs one request through a Node HTTP handler `(req, res) => …` without a
+ * socket. Resolves `{ status, headers, body }` (body a Buffer).
+ */
+export function runHandler(handle, { method, path, headers, body }, { peerId = '', timeoutMs = LINE_HTTP_TIMEOUT_MS } = {}) {
+  return new Promise((resolve) => {
+    const req = Readable.from(body?.length ? [body] : []);
+    req.method = String(method || 'GET').toUpperCase();
+    req.url = String(path || '/');
+    req.headers = {};
+    for (const [k, v] of Object.entries(headers ?? {})) if (typeof v === 'string') req.headers[k.toLowerCase()] = v;
+    if (body?.length) req.headers['content-length'] = String(body.length);
+    req.socket = { remoteAddress: `line:${peerId}`, destroy() {} };
+    req.connection = req.socket;
+
+    const res = new EventEmitter();
+    const outHeaders = {};
+    const chunks = [];
+    let size = 0;
+    let done = false;
+    const finish = (r) => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
+    res.statusCode = 200;
+    res.headersSent = false;
+    res.writableEnded = false;
+    res.setHeader = (k, v) => { outHeaders[String(k).toLowerCase()] = String(v); };
+    res.getHeader = (k) => outHeaders[String(k).toLowerCase()];
+    res.removeHeader = (k) => { delete outHeaders[String(k).toLowerCase()]; };
+    res.writeHead = (status, a, b) => {
+      res.statusCode = status;
+      const h = typeof a === 'object' && a ? a : typeof b === 'object' && b ? b : null;
+      if (h) for (const [k, v] of Object.entries(h)) res.setHeader(k, v);
+      res.headersSent = true;
+      return res;
+    };
+    res.write = (c) => {
+      if (c == null) return true;
+      const b = Buffer.isBuffer(c) ? c : Buffer.from(c);
+      size += b.length;
+      if (size > LINE_HTTP_MAX_BODY) { finish({ status: 413, headers: {}, body: Buffer.alloc(0) }); return false; }
+      chunks.push(b);
+      return true;
+    };
+    res.end = (c) => {
+      if (c != null) res.write(c);
+      res.writableEnded = true;
+      res.headersSent = true;
+      finish({ status: res.statusCode, headers: outHeaders, body: Buffer.concat(chunks) });
+      res.emit('finish');
+      res.emit('close');
+      return res;
+    };
+    res.destroy = () => finish({ status: 502, headers: {}, body: Buffer.alloc(0) });
+    const timer = setTimeout(() => finish({ status: 504, headers: {}, body: Buffer.alloc(0) }), timeoutMs);
+    timer.unref?.();
+    Promise.resolve()
+      .then(() => handle(req, res))
+      .catch(() => finish({ status: 500, headers: {}, body: Buffer.alloc(0) }));
+  });
+}
+
+/**
+ * The mesh's frame handler on the Nest. `key()` → the current material key
+ * (it changes with a secret rotation), `handle()` → the byte server's request
+ * handler (null when the Nest has no storage yet), `sendTo(peerId, raw)` → the
+ * mesh's send. Returns `onFrame(raw, peerId)`.
+ */
+export function createLineHttp({ nestId, key, handle, sendTo, log = () => {} }) {
+  const reply = (peerId, inner) => {
+    const k = key();
+    if (!k) return;
+    const sealed = sealControl(k, JSON.stringify(inner));
+    sendTo(peerId, JSON.stringify({ t: 'nb', sender: nestId, iv: sealed.iv, ct: sealed.ct }));
+  };
+  return async function onFrame(raw, peerId) {
+    let outer;
+    try { outer = JSON.parse(raw); } catch { return; }
+    if (!outer || outer.t !== 'nb' || outer.sender !== peerId || peerId === nestId) return;
+    const k = key();
+    if (!k) return;
+    const plain = openControl(k, outer.iv, outer.ct);
+    if (plain === null) return;
+    let msg;
+    try { msg = JSON.parse(plain); } catch { return; }
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.k === 'mreq' && typeof msg.mediaId === 'string') {
+      reply(peerId, { k: 'mnone', id: msg.id, mediaId: msg.mediaId });
+      return;
+    }
+    if (msg.k !== 'http' || typeof msg.id !== 'string' || !msg.id || typeof msg.path !== 'string' || !msg.path.startsWith('/nest/')) return;
+    const h = handle();
+    if (!h) { reply(peerId, { k: 'http-r', id: msg.id, status: 503, headers: {}, body: '' }); return; }
+    let body = Buffer.alloc(0);
+    if (typeof msg.body === 'string' && msg.body) body = Buffer.from(msg.body, 'base64');
+    const r = await runHandler(h, { method: msg.method, path: msg.path, headers: msg.headers, body }, { peerId });
+    reply(peerId, { k: 'http-r', id: msg.id, status: r.status, headers: r.headers, body: r.body.length ? r.body.toString('base64') : '' });
+    log(`[nest-line-http] ${String(msg.method || 'GET').toUpperCase()} ${msg.path.split('?')[0]} → ${r.status}`);
+  };
+}

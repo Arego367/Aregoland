@@ -44,6 +44,8 @@ import { startNestLine } from './nest-line.js';
 import { createNestMesh, nestChannelId } from './nest-mesh.js';
 import { createIceSource } from './nest-ice.js';
 import { listOwnDevices } from './nest-peers.js';
+import { createLineHttp } from './nest-line-http.js';
+import { deriveNestByteMaterial } from './nest-byte-crypto.js';
 
 const log = (...args) => console.log(...args);
 
@@ -256,8 +258,17 @@ async function main() {
       mesh = createNestMesh({
         line, deviceId: account.deviceId, identity, channelId: nestChannelId(account.eudiHash), RTCPeerConnection,
         iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken() }),
-        // The frames go to the Nest's byte and sync handling (next part of 4220ax).
-        onFrame: () => {},
+        // The app's requests to this Nest over the line, run through the same
+        // HTTP handler as on its address (`nest-line-http.js`).
+        onFrame: (raw, peerId) => { void lineHttp(raw, peerId); },
+        log,
+      });
+      const lineHttp = createLineHttp({
+        nestId: account.deviceId,
+        // Read fresh each time: a rotation (POST /nest/rotate) replaces the secret.
+        key: () => { const sec = store.get('account_secret'); return sec ? deriveNestByteMaterial(sec).key : null; },
+        handle: () => byteServer.handle ?? null,
+        sendTo: (peerId, raw) => mesh.send(peerId, raw),
         log,
       });
       peerTimer = setInterval(() => { void refreshPeers(); }, 60 * 1000);
