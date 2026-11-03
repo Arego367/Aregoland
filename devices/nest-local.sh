@@ -33,6 +33,9 @@
 #       the code the app shows after „Annehmen" — the pairing ends with it.
 #   kz-device mac start <folder> nest-local status
 #       the Nest's log, agent, paired or not, /nest/health, its connections.
+#   kz-device mac start <folder> nest-local stop | start
+#       the Nest away / back (the agent leaves launchd and comes back; data and
+#       pairing stay) — to see what the app does while its Nest does not answer.
 #   kz-device mac start <folder> nest-local heal-node
 #       the Mac's default node starts again after a brew step broke it.
 #   kz-device mac start <folder> nest-local remove
@@ -192,6 +195,17 @@ code-a)
 	done
 	if paired; then echo "paired — health: $(health)"; else echo "not paired yet — log:"; tail -20 "$LOG"; exit 3; fi
 	echo "app address of this Nest: http://127.0.0.1:$PORT"
+	;;
+stop)
+	launchctl bootout "gui/$uid/$LABEL" 2>/dev/null || true
+	for _ in $(seq 1 20); do launchctl print "gui/$uid/$LABEL" >/dev/null 2>&1 || break; sleep 0.5; done
+	echo "stopped — health: $(health)"
+	;;
+start)
+	[ -f "$PLIST" ] || { echo "error: no test Nest — nest-local install first"; exit 2; }
+	launchctl print "gui/$uid/$LABEL" >/dev/null 2>&1 || launchctl bootstrap "gui/$uid" "$PLIST"
+	for _ in $(seq 1 30); do sleep 1; curl -s -m 2 "http://127.0.0.1:$PORT/nest/health" >/dev/null 2>&1 && break; done
+	echo "started — health: $(health)"
 	;;
 status)
 	# the log first: a job's state shows only its last 40 lines

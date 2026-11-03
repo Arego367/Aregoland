@@ -253,8 +253,8 @@ export interface NestSettings {
   diskTotalBytes?: number | null;
   /** 4225v: the update mode and what the updater found; missing on a Nest from before. */
   update?: NestUpdateState;
-  /** 4225w: per byte area what lies here (count + bytes). */
-  areas?: Partial<Record<ByteArea, { count: number; bytes: number }>>;
+  /** 4225w: per byte area what lies here (count + bytes); `folders` = the synced folders' content (4225z/A). */
+  areas?: Partial<Record<ByteArea | "folders", { count: number; bytes: number }>>;
   /** 4225w: the account's sync pots (Profil, Menschen, Alltag) together, in bytes. */
   accountBytes?: number | null;
   /** 4225w: a sealed rescue vault lies on this Nest. */

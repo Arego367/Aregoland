@@ -58,6 +58,7 @@ import {
   getNestByteTransport, nestUrlBlockedByPage,
   type NestDeviceEndpoint, type NestSettings, type NestUpdateEvery, type NestUpdateMode, type NestUpdatePatch,
 } from "@/app/lib/nest/nest-byte-transport";
+import { documentsWithFolders, nestFileBytes } from "@/app/lib/nest/nest-areas";
 import { NEST_QUEUE_CHANGED_EVENT, nestFullReports, nestWaitingCount } from "@/app/lib/nest/nest-upload-queue";
 import { loadFolders, type FolderSyncMode, type SyncedFolder } from "@/app/lib/nest/folder-sync";
 import {
@@ -534,7 +535,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
             <CollapsibleSection
               variant="card"
               title={t("cloud.nestPage.contentTitle")}
-              subtitle={t("cloud.nestPage.contentSubtitle", { size: formatStorage(fileBytes(settings)) })}
+              subtitle={t("cloud.nestPage.contentSubtitle", { size: formatStorage(nestFileBytes(settings)) })}
               leading={<SectionTile icon={FolderOpen} tone="violet" />}
               isOpen={contentOpen}
               onToggle={() => setContentOpen((o) => !o)}
@@ -550,7 +551,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                   <ContentRow icon={Video} tone="violet" title={t("cloud.nestPage.rowVideos")} onOpen={onOpenArea ? () => onOpenArea("videos", name) : undefined}
                     line={t("cloud.nestPage.countVideos", { count: settings.areas?.videos?.count ?? 0, size: formatStorage(settings.areas?.videos?.bytes ?? 0) })} />
                   <ContentRow icon={FileText} tone="blue" title={t("cloud.nestPage.rowDocuments")} onOpen={onOpenArea ? () => onOpenArea("documents", name) : undefined}
-                    line={t("cloud.nestPage.countDocuments", { count: settings.areas?.documents?.count ?? 0, size: formatStorage(settings.areas?.documents?.bytes ?? 0) })} />
+                    line={t("cloud.nestPage.countDocuments", { count: documentsWithFolders(settings).count, size: formatStorage(documentsWithFolders(settings).bytes) })} />
                   <ContentRow
                     icon={KeyRound}
                     tone="indigo"
@@ -686,10 +687,7 @@ function NestFolderCard({ nestUrl }: { nestUrl: string }) {
 }
 
 /** Bytes of files (photos + videos + documents) on this Nest. */
-function fileBytes(s: NestSettings): number {
-  const a = s.areas ?? {};
-  return (a.photos?.bytes ?? 0) + (a.videos?.bytes ?? 0) + (a.documents?.bytes ?? 0);
-}
+
 
 /** Literal classes — Tailwind only sees what stands written in the source. */
 const ROW_TONE = {

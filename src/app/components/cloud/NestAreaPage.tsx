@@ -32,6 +32,7 @@ import i18n from "@/i18n/i18n";
 import {
   getNestByteTransport, type NestDeviceEndpoint, type NestFolderEntry, type NestFolderInfo, type NestRemoteObject,
 } from "@/app/lib/nest/nest-byte-transport";
+import { documentsWithFolders } from "@/app/lib/nest/nest-areas";
 import { getNestPreview } from "@/app/lib/nest/nest-preview-store";
 import { folderLevel } from "@/app/lib/nest/folder-tree";
 import { loadIdentity } from "@/app/auth/identity";
@@ -72,10 +73,14 @@ export function NestAreaRows({ endpoints, onOpen }: { endpoints: NestDeviceEndpo
       for (const r of all) {
         if (r.kind !== "ok") continue;
         known = true;
-        for (const a of ["photos", "videos", "documents"] as const) {
+        for (const a of ["photos", "videos"] as const) {
           out[a].count += r.settings.areas?.[a]?.count ?? 0;
           out[a].bytes += r.settings.areas?.[a]?.bytes ?? 0;
         }
+        // 4238r: Dokumente holds the synced folders too (the page shows them, 4237g).
+        const docs = documentsWithFolders(r.settings);
+        out.documents.count += docs.count;
+        out.documents.bytes += docs.bytes;
       }
       setSums(known ? out : null);
     });

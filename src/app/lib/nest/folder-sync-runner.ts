@@ -3,7 +3,11 @@
  * `syncFolderOnce` for every switched-on folder, one round at a time:
  *   * at the start of the app, then every 15 minutes,
  *   * a few seconds after the shell's watch saw the folder move,
- *   * right away when the card adds a folder, switches one on or changes its mode.
+ *   * right away when the card adds a folder, switches one on or changes its mode,
+ *   * again after a round that did not finish (Nest not reachable, a file that
+ *     failed): after 1 minute, then doubling up to the 15-minute beat (4238r —
+ *     the first round of a new folder hit a Nest that still refused the Mac app,
+ *     and the folder waited 15 minutes although the Nest answered a minute later).
  * The shell is the Windows/Linux one or the Mac app's (`folder-shell-desktop.ts`,
  * 4238 answers the same commands); Android brings its own with 4239. Nothing
  * runs where no shell answers.
@@ -26,6 +30,8 @@ export const FOLDER_SYNC_CHANGED_EVENT = "aregoland:folder-sync-changed";
 
 const ROUND_EVERY_MS = 15 * 60_000;
 const AFTER_CHANGE_MS = 4_000;
+/** The first wait after a round that did not finish; it doubles up to ROUND_EVERY_MS. */
+export const RETRY_FIRST_MS = 60_000;
 
 export interface FolderStatus {
   running: boolean;
@@ -44,6 +50,9 @@ const status = new Map<string, FolderStatus>();
 const watches = new Map<string, () => void>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const pending = new Set<string>();
+/** Per folder: the wait before the next try after an unfinished round, and its timer. */
+const retryWait = new Map<string, number>();
+const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 let chain: Promise<void> = Promise.resolve();
 
 function announce(): void {
@@ -99,8 +108,29 @@ export function syncFolderSoon(id: string): void {
       ok: false, uploaded: 0, downloaded: 0, deletedHere: 0, deletedInNest: 0, dropped: 0, failed: ["(round)"], refused: [],
     }));
     setStatus(id, { running: false, last, lastAt: Date.now() });
+    afterRound(id, last.ok, (ms) => setTimeout(() => { retryTimers.delete(id); syncFolderSoon(id); }, ms));
     await measure(f);
   });
+}
+
+/**
+ * After a round (4238r): one that finished ends the retries; one that did not
+ * plans the next try — 1 minute, then each wait doubled, at most the beat.
+ * Returns the wait planned (null = none). `schedule` is the timer (a test's own).
+ */
+export function afterRound(
+  id: string,
+  ok: boolean,
+  schedule: (ms: number) => ReturnType<typeof setTimeout>,
+): number | null {
+  const old = retryTimers.get(id);
+  if (old) { clearTimeout(old); retryTimers.delete(id); }
+  if (ok) { retryWait.delete(id); return null; }
+  const prev = retryWait.get(id);
+  const wait = prev === undefined ? RETRY_FIRST_MS : Math.min(prev * 2, ROUND_EVERY_MS);
+  retryWait.set(id, wait);
+  retryTimers.set(id, schedule(wait));
+  return wait;
 }
 
 /** Watches exactly the switched-on folders. */

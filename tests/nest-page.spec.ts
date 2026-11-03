@@ -152,7 +152,8 @@ test('Fotos / Videos / Dokumente: the root rows and their pages (4225x)', async 
   await call(page, 'mountAreaRows', url, SECRET);
   await expect(host.getByText('1 Foto · 2 kB')).toBeVisible();
   await expect(host.getByText('0 Videos · 0 B')).toBeVisible();
-  await expect(host.getByText(/^1 Datei · \d+ B$/)).toBeVisible();
+  // 4238r: Dokumente counts the synced folder's two files beside the one document.
+  await expect(host.getByText(/^3 Dateien · [\d,.]+ k?B$/)).toBeVisible();
   await host.getByRole('button', { name: /Dokumente/ }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __area?: string }).__area)).toBe('documents');
 
