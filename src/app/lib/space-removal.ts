@@ -53,13 +53,15 @@
  * importieren muss (Import-Ring, wie bei `space-death.ts`).
  */
 
-import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { roleRules, type RoleGrant } from "@/app/lib/space-role-signature";
+import { type CustomRole, type SpaceMember } from "@/app/lib/spaces-domain";
+import { houseRoles, houseRolesAsync, houseText } from "@/app/lib/core/house-core";
 
-import { verifyRoleGrant, type RoleGrant } from "@/app/lib/space-role-signature";
-import { findSpaceMember, memberRoleList, type CustomRole, type SpaceMember } from "@/app/lib/spaces-domain";
-import { founderSiblingPersona } from "@/app/lib/founder-signing";
+// 4011c: the sentence, the right, issuing, the check, the right here and the
+// re-join rule run in the core (`core/src/cards/house/removal.rs`, start
+// module). The house identity, the sibling persona, the certificate, the
+// signature and card 2's chain are answered here (`roleRules`).
+const T = houseText;
 
 /**
  * Vom Gründer (oder einem dazu Berechtigten) unterschriebene Mitteilung „du bist
@@ -98,11 +100,8 @@ export interface SpaceRemoval {
 export function spaceRemovalCanonical(
   r: Pick<SpaceRemoval, "space_id" | "removed_device_id" | "founder_id" | "remover_id" | "removed_at">,
 ): string {
-  return `space-removal|${r.space_id}|${r.removed_device_id}|${r.founder_id}|${r.remover_id}|${r.removed_at}`;
+  return houseRoles<string>("spaceRemovalCanonical", { r: T(r) });
 }
-
-/** Zukunfts-Grenze wie bei den Rollen-Nachweisen: 5 Minuten Uhr-Schlupf. */
-const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 
 /**
  * Trägt einer dieser Rollen-Namen das Recht, Mitglieder zu entfernen? `admin`
@@ -114,10 +113,7 @@ export function rolesMayRemoveMembers(
   roles: readonly string[] | undefined,
   customRoles: readonly CustomRole[] | undefined,
 ): boolean {
-  const list = roles ?? [];
-  if (list.includes("founder") || list.includes("admin")) return true;
-  const crs = customRoles ?? [];
-  return list.some(r => Boolean(crs.find(cr => cr.name === r)?.permissions?.removeMembers));
+  return houseRoles<boolean>("rolesMayRemoveMembers", { roles: T(roles), customRoles: T(customRoles) });
 }
 
 /**
@@ -140,37 +136,7 @@ export async function createSpaceRemoval(args: {
   allowTouch?: boolean;
   now?: number;
 }): Promise<SpaceRemoval | null> {
-  const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
-  if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
-  if (!args.spaceId || !args.removedDeviceId || !args.founderId) return null;
-  // Der Gründer wird nicht hinausgeworfen — auch nicht von sich selbst.
-  if (args.removedDeviceId === args.founderId) return null;
-  // 3510aw: on the founder's other device I remove AS the founder device
-  // (founder-signing.ts) — no grant needed, as on the founder device.
-  const viaSibling = identity.deviceId !== args.founderId ? founderSiblingPersona(args.spaceId, args.founderId) : null;
-  const isFounder = identity.deviceId === args.founderId || !!viaSibling;
-  if (!isFounder && !args.myGrant) return null;
-  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true }, identity.deviceId);
-  if (!cert) return null;
-  const base = {
-    space_id: args.spaceId,
-    removed_device_id: args.removedDeviceId,
-    founder_id: args.founderId,
-    remover_id: viaSibling ? args.founderId : identity.deviceId,
-    removed_at: typeof args.now === "number" ? args.now : Date.now(),
-  };
-  const account_signature = await signWithAccountKey(spaceRemovalCanonical(base), identity.deviceId);
-  if (!account_signature) return null;
-  return {
-    v: 1,
-    ...base,
-    remover_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
-    remover_account_key_jwk: accountKeyJwk,
-    remover_account_key_cert: cert,
-    account_signature,
-    ...(isFounder ? {} : { remover_grant: args.myGrant! }),
-  };
+  return houseRolesAsync<SpaceRemoval | null>("createSpaceRemoval", { args: T(args) }, roleRules);
 }
 
 /**
@@ -192,45 +158,7 @@ export async function verifySpaceRemoval(
     now?: number;
   },
 ): Promise<boolean> {
-  const r = removal;
-  if (!r || r.v !== 1) return false;
-  if (!expected.spaceId || !expected.founderId || !expected.removedDeviceId) return false;
-  if (r.space_id !== expected.spaceId) return false;
-  if (r.founder_id !== expected.founderId) return false;
-  if (r.removed_device_id !== expected.removedDeviceId) return false;
-  // Der Gründer bleibt Gründer — ein „Rauswurf" auf ihn ist keiner.
-  if (r.removed_device_id === r.founder_id) return false;
-  if (typeof r.remover_id !== "string" || !r.remover_id) return false;
-  if (typeof r.removed_at !== "number" || !Number.isFinite(r.removed_at)) return false;
-  const now = typeof expected.now === "number" ? expected.now : Date.now();
-  // Ein vorausdatierter Rauswurf überstünde sonst jeden späteren echten Re-Join.
-  if (r.removed_at > now + FUTURE_TOLERANCE_MS) return false;
-
-  // Berechtigung: Gründer selbst — oder ein vom Gründer beglaubigter Rollen-
-  // Nachweis auf GENAU diesen Unterzeichner, dessen Rollen `removeMembers` tragen.
-  if (r.remover_id !== r.founder_id) {
-    const grant = r.remover_grant;
-    if (!grant) return false;
-    if (!(await verifyRoleGrant(grant, {
-      spaceId: expected.spaceId,
-      founderId: expected.founderId,
-      targetDeviceId: r.remover_id,
-      now,
-    }))) {
-      return false;
-    }
-    if (!rolesMayRemoveMembers(grant.roles, expected.customRoles)) return false;
-  }
-
-  // Krypto-Kette gegen den tatsächlichen Unterzeichner.
-  return verifyStoredAccountKeyChain({
-    senderDeviceId: r.remover_id,
-    identityPublicKeyJwk: r.remover_identity_public_key_jwk,
-    accountKeyJwk: r.remover_account_key_jwk,
-    accountKeyCert: r.remover_account_key_cert,
-    payload: spaceRemovalCanonical(r),
-    accountSignature: r.account_signature,
-  });
+  return houseRolesAsync<boolean>("verifySpaceRemoval", { removal: T(removal), expected: T(expected) }, roleRules);
 }
 
 /**
@@ -258,12 +186,7 @@ export function removerHoldsRightLocally(
     customRoles?: readonly CustomRole[];
   },
 ): boolean {
-  const removerId = removal?.remover_id;
-  if (!removerId || !local.founderId) return false;
-  if (removerId === local.founderId) return true;
-  const member = findSpaceMember(local.members, removerId);
-  if (!member) return false;
-  return rolesMayRemoveMembers(memberRoleList(member), local.customRoles);
+  return houseRoles<boolean>("removerHoldsRightLocally", { removal: T(removal), local: T(local) });
 }
 
 /**
@@ -276,10 +199,5 @@ export function removalIsCurrent(
   removal: Pick<SpaceRemoval, "removed_at">,
   member: { joinedAt?: string; updatedAt?: string } | undefined,
 ): boolean {
-  if (!member) return true;
-  const stamps = [member.updatedAt, member.joinedAt]
-    .map(s => (s ? Date.parse(s) : NaN))
-    .filter(n => Number.isFinite(n)) as number[];
-  if (stamps.length === 0) return true;
-  return Math.max(...stamps) <= removal.removed_at;
+  return houseRoles<boolean>("removalIsCurrent", { removal: T(removal), member: T(member) });
 }

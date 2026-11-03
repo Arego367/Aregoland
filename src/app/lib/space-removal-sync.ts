@@ -33,21 +33,25 @@
  */
 
 import { sendSpaceSync } from "@/app/lib/spaces-api";
-import { loadSpaces, memberHasDevice, isSpaceMemberDevice } from "@/app/lib/spaces-domain";
+import { loadSpaces } from "@/app/lib/spaces-domain";
 import { purgeSpaceData } from "@/app/lib/space-purge";
-import {
-  removalIsCurrent,
-  removerHoldsRightLocally,
-  verifySpaceRemoval,
-  type SpaceRemoval,
-} from "@/app/lib/space-removal";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { type SpaceRemoval } from "@/app/lib/space-removal";
+import { localKey } from "@/app/lib/local-store";
+import { roleRules } from "@/app/lib/space-role-signature";
+import { houseRoles, houseRolesAct, houseRolesAsync, houseText } from "@/app/lib/core/house-core";
+
+// 4011c: the message's shape, the proof book and the receive decision run in
+// the core (`core/src/cards/house/removal.rs`); sending, the answer brake and
+// the purge stay here.
+const T = houseText;
 
 /** localStorage-Schlüssel des Nachweis-Buchs (Haus-ID → Geräte-ID → Nachweis). */
 export const SPACE_REMOVAL_PROOFS_KEY = localKey("aregoland_space_removal_proofs", {
   travels: "space",
   how: "Unterschriebene Rauswurf-Nachweise reisen im Haus-Abgleich.",
 });
+// The store door's declaration of the record the core reads and writes.
+void SPACE_REMOVAL_PROOFS_KEY;
 
 /**
  * Mindestabstand zwischen zwei Antworten an DENSELBEN Peer für DASSELBE Haus.
@@ -75,32 +79,10 @@ export interface SpaceRemovalMessage {
 
 /** True, wenn ein entschlüsselter Haus-Umschlag eine Rauswurf-Mitteilung ist. */
 export function isSpaceRemovalMessage(payload: unknown): payload is SpaceRemovalMessage {
-  const p = payload as SpaceRemovalMessage | null;
-  return !!p
-    && typeof p === "object"
-    && p.kind === "space-removal"
-    && typeof p.space_id === "string" && !!p.space_id
-    && !!p.removal
-    && typeof p.removal === "object";
+  return houseRoles<boolean>("isSpaceRemovalMessage", { payload: T(payload) });
 }
 
 // ── Das Nachweis-Buch (lokal) ────────────────────────────────────────────────
-
-type ProofBook = Record<string, Record<string, SpaceRemoval>>;
-
-function loadProofs(): ProofBook {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(SPACE_REMOVAL_PROOFS_KEY) ?? "{}") as ProofBook;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    return parsed;
-  } catch {
-    return {};
-  }
-}
-
-function saveProofs(book: ProofBook): void {
-  writeLocal(SPACE_REMOVAL_PROOFS_KEY, JSON.stringify(book));
-}
 
 /**
  * Legt einen GEPRÜFTEN Nachweis ins Buch. Nur der jüngste je Gerät zählt (ein
@@ -108,22 +90,12 @@ function saveProofs(book: ProofBook): void {
  * stehen), und pro Haus gilt der Deckel.
  */
 export function rememberSpaceRemoval(removal: SpaceRemoval): void {
-  if (!removal?.space_id || !removal.removed_device_id) return;
-  const book = loadProofs();
-  const perSpace = { ...(book[removal.space_id] ?? {}) };
-  const prev = perSpace[removal.removed_device_id];
-  if (prev && prev.removed_at >= removal.removed_at) return;
-  perSpace[removal.removed_device_id] = removal;
-  const entries = Object.entries(perSpace)
-    .sort((a, b) => b[1].removed_at - a[1].removed_at)
-    .slice(0, MAX_REMOVAL_PROOFS_PER_SPACE);
-  saveProofs({ ...book, [removal.space_id]: Object.fromEntries(entries) });
+  houseRolesAct("rememberSpaceRemoval", { removal: T(removal) });
 }
 
 /** Der Nachweis über ein Gerät in einem Haus, oder null. Roher Blick ins Buch. */
 export function getSpaceRemoval(spaceId: string, deviceId: string): SpaceRemoval | null {
-  if (!spaceId || !deviceId) return null;
-  return loadProofs()[spaceId]?.[deviceId] ?? null;
+  return houseRoles<SpaceRemoval | null>("getSpaceRemoval", { spaceId: T(spaceId), deviceId: T(deviceId) });
 }
 
 /**
@@ -137,30 +109,12 @@ export function getSpaceRemoval(spaceId: string, deviceId: string): SpaceRemoval
  * immer abweisen und ihm bei jedem Paket seinen alten Rauswurf zurückschicken.
  */
 export function currentSpaceRemoval(spaceId: string, deviceId: string): SpaceRemoval | null {
-  const removal = getSpaceRemoval(spaceId, deviceId);
-  if (!removal) return null;
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  const member = space?.members?.find((m) => m?.deviceId === deviceId);
-  if (removalIsCurrent(removal, member)) return removal;
-  // Wieder drin — der alte Nachweis hat sich erledigt.
-  const book = loadProofs();
-  const perSpace = book[spaceId];
-  if (perSpace && perSpace[deviceId]) {
-    const next = { ...perSpace };
-    delete next[deviceId];
-    saveProofs({ ...book, [spaceId]: next });
-  }
-  return null;
+  return houseRolesAct<SpaceRemoval | null>("currentSpaceRemoval", { spaceId: T(spaceId), deviceId: T(deviceId) });
 }
 
 /** Vergisst alle Nachweise eines Hauses (beim Räumen des Hauses). */
 export function forgetSpaceRemovals(spaceId: string): void {
-  if (!spaceId) return;
-  const book = loadProofs();
-  if (!book[spaceId]) return;
-  const next = { ...book };
-  delete next[spaceId];
-  saveProofs(next);
+  houseRolesAct("forgetSpaceRemovals", { spaceId: T(spaceId) });
 }
 
 // ── Senden ───────────────────────────────────────────────────────────────────
@@ -204,16 +158,10 @@ export async function broadcastSpaceRemoval(args: {
   removedDevices?: readonly string[];
 }): Promise<void> {
   rememberSpaceRemoval(args.removal);
-  const targets = new Set<string>([args.removal.removed_device_id]);
-  for (const id of args.removedDevices ?? []) {
-    if (id && id !== args.myDeviceId && id !== "aregoland") targets.add(id);
-  }
-  for (const m of args.members ?? []) {
-    const id = m?.deviceId;
-    if (!id || id === args.myDeviceId || id === "aregoland") continue;
-    targets.add(id);
-  }
-  await sendSpaceRemovalTo([...targets], args.removal);
+  const targets = houseRoles<string[]>("removalTargets", {
+    removal: T(args.removal), members: T(args.members), myDeviceId: T(args.myDeviceId), removedDevices: T(args.removedDevices),
+  });
+  await sendSpaceRemovalTo(targets, args.removal);
 }
 
 // ── Antwort an Betroffene, die es noch nicht wissen ──────────────────────────
@@ -271,58 +219,15 @@ export async function applyIncomingSpaceRemoval(
    */
   senderDeviceId?: string,
 ): Promise<SpaceRemovalOutcome> {
-  // Die Haus-ID kommt aus dem UMSCHLAG, nicht aus dem Datensatz — dieselbe Regel
-  // wie beim Wolke-Index und bei der Todesnachricht: was im Rumpf steht, ist
-  // Absender-Wort.
-  if (!expectedSpaceId || message.space_id !== expectedSpaceId) return "ignored";
-  const removal = message.removal;
-  if (!removal || removal.space_id !== expectedSpaceId) return "ignored";
+  // Checked and decided in the core: the house id from the envelope, the sender,
+  // the right here (2945), the notice's signature; a notice about someone else
+  // goes into the book. About me and not overruled by a re-join: purged here.
+  const outcome = await houseRolesAsync<SpaceRemovalOutcome>("applyIncomingSpaceRemoval", {
+    message: T(message), expectedSpaceId: T(expectedSpaceId), myDeviceId: T(myDeviceId), senderDeviceId: T(senderDeviceId),
+  }, roleRules, true);
+  if (outcome !== "purged") return outcome;
+  // Das Nachweis-Buch dieses Hauses räumt `purgeSpaceData` mit (1197t).
   const space = loadSpaces().find((s) => s.id === expectedSpaceId);
-  if (!space) return "ignored";
-
-  // 1221: „Um mich" heißt: um mein MITGLIED. Wurde das Mitglied entfernt, mit dem
-  // dieses Gerät als Geschwister im Haus hängt, ist auch dieses Gerät draußen und
-  // muss räumen — sonst bliebe der Haus-Bestand ausgerechnet auf dem Zweitgerät
-  // liegen. Maßstab ist der geprüfte Geräte-Beweis im lokalen Roster.
-  const myMember = (space.members ?? []).find(m => m && memberHasDevice(m, myDeviceId));
-  const aboutMe = removal.removed_device_id === myDeviceId
-    || (!!myMember && removal.removed_device_id === myMember.deviceId);
-  if (senderDeviceId !== undefined) {
-    const fromRemover = !!senderDeviceId && senderDeviceId === removal.remover_id;
-    if (!fromRemover && !isSpaceMemberDevice(space.members, senderDeviceId)) return "ignored";
-  }
-  // 2945: the signer must hold the right NOW, by this device's own roster —
-  // the grant inside the notice only proves he held it once (see
-  // `removerHoldsRightLocally`). Checked for both outcomes: a forged notice in
-  // the book would also make this device refuse the victim's packets.
-  if (!removerHoldsRightLocally(removal, {
-    founderId: space.founderId,
-    members: space.members,
-    customRoles: space.customRoles,
-  })) {
-    return "ignored";
-  }
-  if (!(await verifySpaceRemoval(removal, {
-    spaceId: expectedSpaceId,
-    founderId: space.founderId,
-    removedDeviceId: removal.removed_device_id,
-    customRoles: space.customRoles,
-  }))) {
-    return "ignored";
-  }
-
-  if (!aboutMe) {
-    rememberSpaceRemoval(removal);
-    return "remembered";
-  }
-
-  // Ein Re-Join überstimmt den Rauswurf — bin ich wieder drin, wird nicht geräumt.
-  const me = myMember ?? (space.members ?? []).find(m => m?.deviceId === myDeviceId);
-  if (!removalIsCurrent(removal, me)) return "ignored";
-
-  // Ab hier: das Haus gehört nicht mehr zu mir. Das Nachweis-Buch dieses Hauses
-  // räumt `purgeSpaceData` mit (1197t) — es steht in seiner Topf-Liste, damit es
-  // auch bei den anderen beiden Verwendern fällt und nicht nur hier.
   await purgeSpaceData(expectedSpaceId, { space });
   return "purged";
 }
