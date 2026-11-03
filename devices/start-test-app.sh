@@ -49,6 +49,13 @@ fi
 # 3702: after an hour and a half of the loop WebKit's web process aborted with
 # „Too many open files" at the soft limit of 1024 - the app gets the hard limit
 ulimit -n "$(ulimit -Hn)" 2>/dev/null
+# 4322: a start overwrote the log of the run before it — the silence 13:45–16:36Z
+# on 03.11 had no readable end. The last run's log is kept as aregoland-test.log.prev,
+# with how it ended (still running and ended here, or already gone).
+log=$HOME/Applications/aregoland-test.log
+if [ -f "$log" ]; then
+	{ cat "$log"; echo "--- start-test-app $(date -u '+%F %TZ'): $([ -n "$old" ] && echo "this run was still going and was ended" || echo "this run was already gone (last line $(date -u -r "$log" '+%F %TZ'))")"; } >"$log.prev"
+fi
 setsid nohup "$app" --einrichten "$role" >"$HOME/Applications/aregoland-test.log" 2>&1 < /dev/null &
 sleep 5
 [ -n "$(ours)" ] || { echo "the test app did not start:"; tail -20 "$HOME/Applications/aregoland-test.log"; exit 1; }

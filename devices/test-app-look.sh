@@ -31,6 +31,8 @@ else
 fi
 echo "--- $log (last 60 lines, modified $(date -r "$log" '+%F %T' 2>/dev/null || echo never))"
 tail -60 "$log" 2>/dev/null | cut -c1-300
+# 4322: the run before the last start-test-app, how it ended
+[ -f "$log.prev" ] && { echo "--- $log.prev (the run before, last 20 lines)"; tail -20 "$log.prev" | cut -c1-300; }
 # 3702m: a call needs a microphone - the VM has no sound card
 echo "--- audio sources"
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
