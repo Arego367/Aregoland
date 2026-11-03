@@ -204,7 +204,7 @@ fn list_of(v: Option<&Jv>) -> S<Vec<Jv>> {
 }
 
 /// `groupJoinRosterDigest(groupId, name, memberIds)`.
-fn join_digest(group: Option<&Jv>, name: Option<&Jv>, ids: Vec<Jv>) -> String {
+pub(super) fn join_digest(group: Option<&Jv>, name: Option<&Jv>, ids: Vec<Jv>) -> String {
     let mut unique: Vec<Jv> = Vec::new();
     for id in ids {
         if !unique.iter().any(|u| same(Some(u), Some(&id))) {

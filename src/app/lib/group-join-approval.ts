@@ -15,7 +15,33 @@ import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
 import { calendarInviteDeliveryKey, groupCreateDeliveryKey, groupJoinDeliveryKey, sendGuardianDelivery } from "@/app/lib/guardian-delivery-outbox";
 import { calendarInviteApprovalSignedData, groupCreateApprovalSignedData, groupJoinApprovalSignedData } from "@/app/lib/guardian-grant-signing";
-import { groupCreationDigest, groupJoinRosterDigest } from "@/app/lib/group-guardian-admission";
+import { groupCreationDigest } from "@/app/lib/group-guardian-admission";
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
+
+/**
+ * 4012d: the roster digest a guardian's yes covers (2950e). When the guardian
+ * was shown EVERY member, it is what HE saw (a request whose digest says
+ * otherwise then gets a yes the child does not take); a shortened list can only
+ * be covered by the child's own digest; a request without one (an app before
+ * 2950) is covered by the list shown — the child compares against that.
+ */
+export function groupJoinApprovalDigest(args: {
+  groupId: string; groupName: string; rosterDigest?: string;
+  members: ReadonlyArray<{ deviceId: string }>; memberCount: number;
+}): string {
+  // 4012d: the rule runs in the core (`core/src/cards/house/join_request.rs`).
+  return houseRoles<string>("groupJoinApprovalDigest", { a: houseText(args) });
+}
+
+/** 4012d: what goes to the child for a guardian's yes — `kind` names the delivery. */
+export function guardianYesDelivery(kind: "group_join" | "group_create" | "calendar_invite", args: {
+  parentId: string; childId: string; id: string; digest: string;
+  parentPublicKeyJwk: JsonWebKey; signature: string; timestamp: string;
+}): Record<string, unknown> {
+  // 4012d: the members and their order come from the core; the guardian key
+  // travels along (467, self-certifying against parent_id).
+  return houseRoles<Record<string, unknown>>("guardianYesDelivery", { kind: houseText(kind), args: houseText(args) });
+}
 
 /**
  * `false` = the yes is not held on this device (full or locked storage). It may
@@ -41,22 +67,12 @@ export async function approveGroupJoinForChild(args: {
     // then gets a yes the child does not take); a shortened list can only be
     // covered by the child's own digest. A request without one (an app before
     // 2950) is covered by the list shown — the child compares against that.
-    const shownAll = args.members.length >= args.memberCount;
-    const ownDigest = groupJoinRosterDigest(groupId, groupName, args.members.map((m) => m.deviceId));
-    const rosterDigest = shownAll || !args.rosterDigest ? ownDigest : args.rosterDigest;
+    const rosterDigest = groupJoinApprovalDigest(args);
     const sig = await signData(getSigningKey(identity), groupJoinApprovalSignedData(childId, groupId, rosterDigest, ts));
-    const held = sendGuardianDelivery(childId, groupJoinDeliveryKey(groupId), {
-      type: "child_group_join_approved",
-      parent_id: identity.deviceId,
-      child_id: childId,
-      group_id: groupId,
-      roster_digest: rosterDigest,
-      // 467: the guardian key travels along (self-certifying against
-      // parent_id) — the child often does not have the guardian as a contact.
-      parent_public_key_jwk: identity.publicKeyJwk,
-      signature: sig,
-      timestamp: ts,
-    });
+    const held = sendGuardianDelivery(childId, groupJoinDeliveryKey(groupId), guardianYesDelivery("group_join", {
+      parentId: identity.deviceId, childId, id: groupId, digest: rosterDigest,
+      parentPublicKeyJwk: identity.publicKeyJwk, signature: sig, timestamp: ts,
+    }));
     if (!held) return false;
     // 1375h/i: own history; the child writes its entry from the signed yes it
     // receives and checks anyway. The group name stays here only.
@@ -92,16 +108,10 @@ export async function approveGroupCreateForChild(args: {
     const ts = new Date().toISOString();
     const digest = await groupCreationDigest(groupName, memberIds);
     const sig = await signData(getSigningKey(identity), groupCreateApprovalSignedData(childId, requestId, digest, ts));
-    const held = sendGuardianDelivery(childId, groupCreateDeliveryKey(requestId), {
-      type: "child_group_create_approved",
-      parent_id: identity.deviceId,
-      child_id: childId,
-      request_id: requestId,
-      content_digest: digest,
-      parent_public_key_jwk: identity.publicKeyJwk,
-      signature: sig,
-      timestamp: ts,
-    });
+    const held = sendGuardianDelivery(childId, groupCreateDeliveryKey(requestId), guardianYesDelivery("group_create", {
+      parentId: identity.deviceId, childId, id: requestId, digest,
+      parentPublicKeyJwk: identity.publicKeyJwk, signature: sig, timestamp: ts,
+    }));
     if (!held) return false;
     noteGuardianAction(identity, childId, "group_create_approval", "approve_group_create", {
       detail: groupName || "",
@@ -133,16 +143,10 @@ export async function approveCalendarInviteForChild(args: {
   try {
     const ts = new Date().toISOString();
     const sig = await signData(getSigningKey(identity), calendarInviteApprovalSignedData(childId, eventId, inviteDigest, ts));
-    const held = sendGuardianDelivery(childId, calendarInviteDeliveryKey(eventId), {
-      type: "child_calendar_invite_approved",
-      parent_id: identity.deviceId,
-      child_id: childId,
-      event_id: eventId,
-      invite_digest: inviteDigest,
-      parent_public_key_jwk: identity.publicKeyJwk,
-      signature: sig,
-      timestamp: ts,
-    });
+    const held = sendGuardianDelivery(childId, calendarInviteDeliveryKey(eventId), guardianYesDelivery("calendar_invite", {
+      parentId: identity.deviceId, childId, id: eventId, digest: inviteDigest,
+      parentPublicKeyJwk: identity.publicKeyJwk, signature: sig, timestamp: ts,
+    }));
     if (!held) return false;
     noteGuardianAction(identity, childId, "calendar_invite_approval", "approve_calendar_invite", {
       detail: args.title || "",

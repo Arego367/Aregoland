@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/join_request.rs
++++ b/core/src/cards/house/join_request.rs
+@@ -48,7 +48,7 @@
+     }
+     let own = super::group_admission::join_digest(dot(a, "groupId")?.as_ref(), dot(a, "groupName")?.as_ref(), ids);
+     let theirs = dot(a, "rosterDigest")?;
+-    Ok(if shown_all || !truthy(theirs.as_ref()) { js::s(&own) } else { theirs.unwrap() })
++    Ok(if !truthy(theirs.as_ref()) { js::s(&own) } else { theirs.unwrap() }) // mutant 4012d: the child's digest wins over the whole list shown
+ }
+ 
+ /// `guardianYesDelivery(kind, args)`: the head by kind (anything else is the

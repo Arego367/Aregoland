@@ -30,6 +30,7 @@ import {
   type HeldGroupCreation,
 } from "@/app/lib/group-guardian-admission";
 import { MAX_GROUP_CREATE_MEMBERS, groupCreateWishFits, requestGroupCreateApproval, sendGroupCreateWithdrawal } from "@/app/lib/parent-inbox";
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
 
 /**
  * Fired with `detail: { groupId }` when a group came into being on the
@@ -60,32 +61,34 @@ export class GroupCreateRefused extends Error {
  * never. The 30-member cap belongs to the guardian path (the whole list
  * travels to the guardian, 11.34); an adult group's size is the sheet's rule.
  */
+/**
+ * 4012d: may the group come into being here? `ok`, or why not (see
+ * {@link GroupCreateRefused}): `self` creates; a child account (`guardian`)
+ * only on the guardian's checked yes; `none` never; on the guardian path at
+ * most {@link MAX_GROUP_CREATE_MEMBERS} members besides the founder.
+ */
+export function groupCreateGate(admission: string, guardianYes: boolean | undefined, memberCount: number): "ok" | "admission" | "too_many" {
+  // 4012d: the rule runs in the core (`core/src/cards/house/join_request.rs`).
+  return houseRoles("groupCreateGate", { admission: houseText(admission), guardianYes: houseText(guardianYes), memberCount: houseText(memberCount) });
+}
+
+/** 4012d: the chat card a new group gets (its list row). */
+export function groupChatCard(meta: { id: string; name: string; avatar?: string }, time: string, now: number) {
+  return houseRoles<{ id: string; name: string; avatarUrl: string; isGroup: true; lastMessage: string; roomId: string; time: string; sortKey: number; unreadCount: number }>(
+    "groupChatCard", { meta: houseText(meta), time: houseText(time), now: houseText(now) });
+}
+
 export async function createGroupWithCard(args: {
   name: string;
   owner: GroupMember;
   members: GroupMember[];
 }, opts: { guardianYes?: boolean } = {}): Promise<GroupMeta> {
-  const admission = groupAdmission();
-  if (!(admission === "self" || (admission === "guardian" && opts.guardianYes === true))) {
-    throw new GroupCreateRefused("admission");
-  }
-  if (opts.guardianYes === true && args.members.length > MAX_GROUP_CREATE_MEMBERS) {
-    throw new GroupCreateRefused("too_many");
-  }
+  const gate = groupCreateGate(groupAdmission(), opts.guardianYes, args.members.length);
+  if (gate !== "ok") throw new GroupCreateRefused(gate);
   // 1380: the identifier is bound to the own account and the founder proof is
   // issued at once — the announcement right after carries it.
   const meta = await createGroup(args);
-  savePersistedChat({
-    id: meta.id,
-    name: meta.name,
-    avatarUrl: meta.avatar ?? "",
-    isGroup: true,
-    lastMessage: "",
-    roomId: meta.id,
-    time: clockStamp(),
-    sortKey: Date.now(),
-    unreadCount: 0,
-  });
+  savePersistedChat(groupChatCard(meta, clockStamp(), Date.now()));
   return meta;
 }
 
@@ -107,23 +110,23 @@ export type GroupCreationRequestResult =
   | { kind: "too_many" }
   | { kind: "not_stored" };
 
+/**
+ * 4012d: the wish and the request a child's group creation holds and sends —
+ * `too_many` past the outer cap; the 12 random bytes become the request id.
+ */
+export function groupCreationWish(args: { name: string; members: HeldGroupCreation["members"] }, random: Uint8Array, now: number):
+  | { kind: "too_many" }
+  | { kind: "wish"; creation: HeldGroupCreation; bitte: { requestId: string; groupName: string; members: HeldGroupCreation["members"] } } {
+  return houseRoles("groupCreationWish", { args: houseText(args), random: houseText(Array.from(random)), now: houseText(now) });
+}
+
 export function requestGroupCreation(args: {
   name: string;
   members: HeldGroupCreation["members"];
 }): GroupCreationRequestResult {
-  if (args.members.length > MAX_GROUP_CREATE_MEMBERS) return { kind: "too_many" };
-  const bytes = crypto.getRandomValues(new Uint8Array(12));
-  const creation: HeldGroupCreation = {
-    requestId: Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(""),
-    name: args.name,
-    members: args.members,
-    requestedAt: Date.now(),
-  };
-  const bitte = {
-    requestId: creation.requestId,
-    groupName: creation.name,
-    members: creation.members,
-  };
+  const wish = groupCreationWish(args, crypto.getRandomValues(new Uint8Array(12)), Date.now());
+  if (wish.kind === "too_many") return wish;
+  const { creation, bitte } = wish;
   // 2025: GEFRAGT, BEVOR DER WUNSCH ENTSTEHT. Ein Wunsch, der nicht in den
   // Umschlag passt, stünde sonst auf dem Gerät und bäte um etwas, wovon der
   // Verwalter nie erführe — und das Kind wartete auf eine Antwort, die niemand
