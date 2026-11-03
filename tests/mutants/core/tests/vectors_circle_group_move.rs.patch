@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/group_move.rs
++++ b/core/src/cards/house/group_move.rs
+@@ -243,7 +243,7 @@
+     let source_meta = d.read("meta", vec![arg_text(from)])?;
+     let source_members = d.read("members", vec![arg_text(from)])?;
+     if truthy(source_meta.as_ref()) && !truthy(d.read("meta", vec![arg_text(to)])?.as_ref()) {
+-        let m = moved_meta(to, source_meta.as_ref(), from, true)?;
++        let m = moved_meta(to, source_meta.as_ref(), from, false)?; // mutant 4012f: a follow writes its meta in the own move's order
+         d.write("saveMeta", vec![t(&m)])?;
+     }
+     if len(source_members.as_ref())? > 0.0 && len_zero(d.read("members", vec![arg_text(to)])?.as_ref())? {

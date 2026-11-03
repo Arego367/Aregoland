@@ -1,0 +1,11 @@
+--- a/src/app/lib/group-move.ts
++++ b/src/app/lib/group-move.ts
+@@ -255,7 +255,7 @@
+   const out: Record<string, (...a: unknown[]) => unknown> = {};
+   for (const [fn, f] of Object.entries(d) as Array<[string, (...a: unknown[]) => unknown]>) {
+     out[fn] = (...a: unknown[]) => {
+-      const r = f(...a.slice(0, -1));
++      const r = f(...a); // mutant 4012f: the turn reaches the module
+       return r instanceof Promise ? r.then((v) => houseText(v)) : houseText(r);
+     };
+   }

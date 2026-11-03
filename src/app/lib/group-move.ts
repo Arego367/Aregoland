@@ -118,6 +118,149 @@ import { purgeGroupContentLocal } from "@/app/lib/group-teardown";
 import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
 import { isChatMuted, setChatMuted } from "@/app/lib/chat-mute";
 import { readDraft, writeDraft, clearDraft } from "@/app/lib/drafts";
+import type { GroupMember, GroupMeta } from "@/app/lib/menschen-group-members";
+import type { PersistedChat } from "@/app/lib/chats";
+import { houseRoles, houseRolesAsync, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
+
+/**
+ * 4012f: what these functions read and write of OTHER modules — every call in
+ * the order the functions make it. `REAL` is the app's; the vector writer
+ * hands in its own (`scripts/native-shared/vectors/circle-group-move.ts`).
+ */
+export interface GroupMoveDeps {
+  moments(from: string, to: string): void;
+  pinboard(from: string, to: string): void;
+  polls(from: string, to: string): void;
+  bring(from: string, to: string): void;
+  food(from: string, to: string): void;
+  timetable(from: string, to: string): void;
+  costs(from: string, to: string): void;
+  budget(from: string, to: string): void;
+  areaState(from: string, to: string): void;
+  settings(from: string, to: string): void;
+  attachments(from: string, to: string): void;
+  chatMove(from: string, to: string): void;
+  pendingFiles(from: string, to: string): void;
+  muted(id: string): boolean;
+  setMuted(id: string, on: boolean): void;
+  readDraft(key: string): string | null;
+  writeDraft(key: string, text: string): void;
+  clearDraft(key: string): void;
+  derive(oldId: string): Promise<string | null>;
+  begin(from: string, to: string): string | null;
+  meta(id: string): GroupMeta | null;
+  saveMeta(meta: GroupMeta): void;
+  members(id: string): GroupMember[];
+  saveMembers(id: string, members: GroupMember[]): void;
+  refreshProof(id: string, members: GroupMember[]): Promise<void>;
+  deleteMembers(id: string): void;
+  deleteMeta(id: string): void;
+  removePending(id: string): void;
+  purge(id: string): void;
+  finish(from: string): void;
+  isRoom(id: string): boolean;
+  isBound(id: string): boolean;
+  allMoves(): Array<{ from: string; to: string; done?: boolean }>;
+  chat(id: string): PersistedChat | null;
+  saveChat(chat: PersistedChat): void;
+  openMoves(): Array<{ from: string; to: string }>;
+  memberGroupIds(): string[];
+  kreisIdentity(id: string): string | null;
+  kreisDevice(id: string): string | null;
+  mine(id: string, myDeviceId: string): Promise<boolean>;
+  foreignOwner(id: string, myDeviceId: string): boolean;
+  unannounced(): Array<{ from: string; to: string }>;
+  ownLinked(): string[];
+  finishAnnounce(from: string): void;
+  movedTo(id: string): string | null | undefined;
+  verifySignature(jwk: JsonWebKey, signature: string, text: string): Promise<boolean>;
+  verifyCert(args: Parameters<typeof verifyAccountKeyCertificate>[0]): Promise<boolean>;
+  rosterEntry(deviceId: string): { publicKeyJwk?: JsonWebKey; accountKeyCert?: unknown } | null;
+  sign(text: string): Promise<string | null>;
+}
+
+/** The keys of the member store (`aregoland_group_members`): `[]` for none, broken JSON or no object. */
+function memberGroupIdsReal(): string[] {
+  let raw: Record<string, unknown>;
+  try {
+    raw = JSON.parse(localStorage.getItem("aregoland_group_members") ?? "{}") as Record<string, unknown>;
+  } catch {
+    return [];
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
+  return Object.keys(raw);
+}
+
+export const REAL: GroupMoveDeps = {
+  moments: (f, t) => moveGroupMomentsLocal(f, t),
+  pinboard: (f, t) => moveGroupPinboardLocal(f, t),
+  polls: (f, t) => moveGroupPollsLocal(f, t),
+  bring: (f, t) => moveGroupBringListsLocal(f, t),
+  food: (f, t) => moveGroupFoodOffersLocal(f, t),
+  timetable: (f, t) => moveGroupTimetableLocal(f, t),
+  costs: (f, t) => moveGroupCostsLocal(f, t),
+  budget: (f, t) => moveGroupBudgetLocal(f, t),
+  areaState: (f, t) => moveGroupAreaState(f, t),
+  settings: (f, t) => moveGroupSettings(f, t),
+  // The bytes are not waited for, as when purging (see `moveGroupContentLocal`).
+  attachments: (f, t) => { void moveAttachmentsForGroup(f, t).catch(() => { /* best-effort */ }); },
+  chatMove: (f, t) => moveGroupChatLocal(f, t),
+  pendingFiles: (f, t) => { void moveGroupPendingFilesLocal(f, t).catch(() => { /* best-effort */ }); },
+  muted: (id) => isChatMuted(id),
+  setMuted: (id, on) => setChatMuted(id, on),
+  readDraft: (k) => readDraft(k),
+  writeDraft: (k, t) => writeDraft(k, t),
+  clearDraft: (k) => clearDraft(k),
+  derive: (id) => deriveBoundGroupIdFor(id),
+  begin: (f, t) => beginGroupMove(f, t),
+  meta: (id) => loadGroupMeta(id),
+  saveMeta: (m) => saveGroupMeta(m),
+  members: (id) => loadGroupMembers(id),
+  saveMembers: (id, m) => saveGroupMembers(id, m),
+  refreshProof: async (id, m) => { await refreshOwnFounderProof(id, m); },
+  deleteMembers: (id) => deleteGroupMembers(id),
+  deleteMeta: (id) => deleteGroupMetaLocalOnly(id),
+  removePending: (id) => removeGroupEventPendingForGroup(id),
+  purge: (id) => purgeGroupContentLocal(id),
+  finish: (id) => finishGroupMove(id),
+  isRoom: (id) => isGroupRoomId(id),
+  isBound: (id) => isBoundGroupId(id),
+  allMoves: () => allGroupMoves(),
+  chat: (id) => loadPersistedChats().find((c) => c.id === id) ?? null,
+  saveChat: (c) => { savePersistedChat(c); },
+  openMoves: () => openGroupMoves(),
+  memberGroupIds: () => memberGroupIdsReal(),
+  kreisIdentity: (id) => kreisIdentityId(id),
+  kreisDevice: (id) => kreisDeviceId(id),
+  mine: async (id, me) => (await groupOwnership(id, me)).mine,
+  foreignOwner: (id, me) => namesForeignOwner(id, me),
+  unannounced: () => unannouncedGroupMoves(),
+  ownLinked: () => loadOwnLinkedDeviceIds(),
+  finishAnnounce: (f) => finishGroupMoveAnnounce(f),
+  movedTo: (id) => groupMovedTo(id),
+  verifySignature: (jwk, sig, text) => verifyAnyIdentitySignature(jwk, sig, text),
+  verifyCert: (a) => verifyAccountKeyCertificate(a),
+  rosterEntry: (id) => getAccountRoster().find((d) => d.deviceId === id) ?? null,
+  sign: (text) => signWithAccountKey(text),
+};
+
+const T = houseText;
+
+/**
+ * 4012f: the core asks these functions one at a time; each ask carries the
+ * number of writes before it as its last argument (dropped here), and each
+ * answer crosses as JSON text (a record keeps its member order) — as in 4012e.
+ */
+function rulesOf(d: GroupMoveDeps): HouseSyncRules {
+  const out: Record<string, (...a: unknown[]) => unknown> = {};
+  for (const [fn, f] of Object.entries(d) as Array<[string, (...a: unknown[]) => unknown]>) {
+    out[fn] = (...a: unknown[]) => {
+      const r = f(...a.slice(0, -1));
+      return r instanceof Promise ? r.then((v) => houseText(v)) : houseText(r);
+    };
+  }
+  return out as HouseSyncRules;
+}
 
 /**
  * Ein Umzug, wie ihn die Oberfläche zum Ankündigen braucht. Zwei Quellen, gleiche
@@ -153,46 +296,11 @@ const DRAFT_KEYS = [
  * der alten Kennung nichts mehr.
  */
 export function moveGroupContentLocal(from: string, to: string): void {
-  if (!from || !to || from === to) return;
+  moveGroupContentLocalFrom(REAL, from, to);
+}
 
-  // Inhalts-Töpfe.
-  moveGroupMomentsLocal(from, to);
-  moveGroupPinboardLocal(from, to);
-  moveGroupPollsLocal(from, to);
-  moveGroupBringListsLocal(from, to);
-  moveGroupFoodOffersLocal(from, to);
-  moveGroupTimetableLocal(from, to);
-  moveGroupCostsLocal(from, to);
-  moveGroupBudgetLocal(from, to);
-
-  // Einstellungen der Gruppe: Bereichs-Schalter (geteilt + persönlich
-  // ausgeblendet + Reihenfolge) und die Anruf-Knopf-Einstellung.
-  moveGroupAreaState(from, to);
-  moveGroupSettings(from, to);
-
-  // Die Bytes hinter Pinnwand-Fotos und Kosten-Belegen liegen in IndexedDB und
-  // tragen die Gruppe als Feld — ohne diesen Griff wären sie nach dem Umzug
-  // Waisen und fielen der Räumung der alten Kennung zum Opfer. Bewusst nicht
-  // abgewartet, wie beim Räumen: der Umzug darf nicht daran hängen, ob
-  // IndexedDB gerade antwortet.
-  // 2950e: the later purge of the old id (`deleteAttachmentsForGroup(from)`)
-  // cannot overtake this move: both wait on the one cached `openDb()` promise
-  // and so open their readwrite transactions on the same store in call order,
-  // and IndexedDB runs overlapping readwrite transactions in creation order.
-  void moveAttachmentsForGroup(from, to).catch(() => { /* best-effort */ });
-
-  // Chat: Verlauf, Karte in der Liste, wartende Nachrichten und Dateien.
-  moveGroupChatLocal(from, to);
-  void moveGroupPendingFilesLocal(from, to).catch(() => { /* best-effort */ });
-  if (isChatMuted(from)) { setChatMuted(to, true); setChatMuted(from, false); }
-
-  // Angefangene, nie abgeschickte Texte an dieser Gruppe (Kladde, rein lokal).
-  for (const key of DRAFT_KEYS) {
-    const text = readDraft(key(from));
-    if (!text) continue;
-    writeDraft(key(to), text);
-    clearDraft(key(from));
-  }
+export function moveGroupContentLocalFrom(d: GroupMoveDeps, from: string, to: string): void {
+  houseRoles<void>("moveGroupContentLocal", { from: T(from), to: T(to) }, rulesOf(d));
 }
 
 /**
@@ -213,73 +321,9 @@ export function moveGroupContentLocal(from: string, to: string): void {
  * (`createGroup`) gibt es hier keinen harmlosen Rückfall: der Umzug wäre dann
  * ein Umzug ins Nichts.
  */
-async function moveOwnGroup(oldId: string, targetId?: string): Promise<GroupMoveResult | null> {
-  const newId = targetId ?? await deriveBoundGroupIdFor(oldId);
-  if (!newId) return null;
-
-  // Die Absicht steht VOR dem ersten Schreibvorgang im Buch. Ein zweiter Anlauf
-  // bekommt daraus dieselbe Ziel-Kennung wie der erste — würfelte er eine neue,
-  // läge der halb umgezogene Bestand danach auf zwei Gruppen.
-  const to = beginGroupMove(oldId, newId);
-  if (!to) return null;
-
-  // Die Stammdaten werden HIER gelesen und nicht oben: zwischen dem Anfang
-  // dieser Funktion und dieser Zeile liegt ein `await`, und in genau dem Fenster
-  // kann {@link followGroupMove} über den Geräte-Abgleich dazwischenfahren —
-  // dasselbe Gerät, dieselbe Gruppe, ausgelöst davon, dass ein anderes Gerät
-  // meines Kontos denselben (weil abgeleiteten) Umzug schon gemeldet hat. Oben
-  // gelesen wären Meta und Mitglieder danach ein Stand, den es nicht mehr gibt;
-  // hier gelesen ist es der von jetzt (Befund des Testers, 1450 Schritt L).
-  const meta = loadGroupMeta(oldId);
-  const members = loadGroupMembers(oldId);
-
-  // Stammdaten zuerst: ohne Meta ist die Gruppe für jeden Inhalts-Topf eine
-  // Waise, und `saveGroupMembers` würde den Gründer-Nachweis auf eine Gruppe
-  // ausstellen, die es noch nicht gibt.
-  if (meta && !loadGroupMeta(to)) {
-    saveGroupMeta({
-      id: to,
-      name: meta.name,
-      avatar: meta.avatar,
-      // Das Anlege-Datum ist das der GRUPPE, nicht das des Umzugs — die Gruppe
-      // gibt es ja schon, sie heißt nur anders.
-      createdAt: meta.createdAt,
-      movedFrom: oldId,
-      // 3509s: the same group under a new id — how it came to me moves along.
-      arrival: meta.arrival,
-    });
-  }
-  if (members.length > 0 && loadGroupMembers(to).length === 0) {
-    saveGroupMembers(to, members);
-  }
-  // Vor allem anderen ausstellen, nicht nebenher: die Einladung geht direkt im
-  // Anschluss raus und muss den Nachweis schon tragen.
-  await refreshOwnFounderProof(to, loadGroupMembers(to));
-
-  moveGroupContentLocal(oldId, to);
-
-  // Die alte Kennung abbauen: erst die Stammdaten (ohne Lösch-Notiz an meine
-  // anderen Geräte, siehe Kopf), dann der Rest. Der Rest ist nach dem Umzug nur
-  // noch, was NICHT mitkommen konnte — die wartenden Inhalts-Pakete.
-  //
-  // Die wartenden GRUPPEN-EREIGNISSE müssen ausdrücklich mit weg (dasselbe tut
-  // `leaveGroup` beim Austritt, und aus demselben Grund): ein dort liegendes
-  // `group_announce` auf die alte Kennung ist eine Einladung in eine Gruppe, die
-  // es nicht mehr gibt. Beim Empfänger, der schon umgezogen ist, liefe sie gegen
-  // die Riegel; bei einem, der es nicht ist, hielte sie die alte Gruppe am
-  // Leben. Beides will niemand.
-  deleteGroupMembers(oldId);
-  deleteGroupMetaLocalOnly(oldId);
-  removeGroupEventPendingForGroup(oldId);
-  purgeGroupContentLocal(oldId);
-
-  finishGroupMove(oldId);
-  // Der Name kommt aus der LEBENDEN Gruppe. Ist der Umzug im Fenster oben schon
-  // von {@link followGroupMove} erledigt worden, steht unter der alten Kennung
-  // nichts mehr — und ein leerer Name hier hieße beim Aufrufer „ohne
-  // Umbenennungs-Hinweis ankündigen" (`runGroupMoves` prüft `move.name`).
-  return { from: oldId, to, name: loadGroupMeta(to)?.name ?? meta?.name ?? "" };
-}
+// `moveOwnGroup` (the book first, the stamm data, the founder proof, the
+// content, the old id taken down) runs on the core since 4012f
+// (`core/src/cards/house/group_move.rs`).
 
 /**
  * Einem fremden Umzug FOLGEN: meinen eigenen Bestand von der alten auf die neue
@@ -293,107 +337,11 @@ async function moveOwnGroup(oldId: string, targetId?: string): Promise<GroupMove
  * Funktion bewegt danach ausschließlich, was hier schon liegt.
  */
 export function followGroupMove(from: string, to: string): void {
-  if (!from || !to || from === to) return;
-  // Nur von einer BESTANDS-Kennung auf eine gebundene. Eine gebundene Gruppe ist
-  // schon am Ziel; sie „weiterzuziehen" wäre kein Umzug, sondern eine Übernahme.
-  if (!isGroupRoomId(from) || isBoundGroupId(from) || !isBoundGroupId(to)) return;
-  // Schon gefolgt? Dann ist nichts mehr zu tun — aber das Buch wird trotzdem
-  // geführt, damit der Riegel gegen die Wiederkehr der alten Kennung steht.
-  // 2950e: the book may already send this id ELSEWHERE (an earlier move, own
-  // or followed). Then that move stands; following this one as well would
-  // split the group over two targets.
-  if (beginGroupMove(from, to) !== to) return;
-  // 2950e: already followed and nothing left under the old id — every later
-  // sync of the new group carries `movedFrom` and called this again, running
-  // the whole move-and-purge each time over nothing.
-  if (allGroupMoves().some((m) => m.from === from && m.done)
-      && !loadGroupMeta(from) && loadGroupMembers(from).length === 0) return;
-  // 1705: Eine Absage über GENAU DIESE Gruppe ist damit erledigt — der Umzug ist
-  // ja angekommen (die Heilung: das Gründer-Gerät kündigt an, Grund (1) trägt
-  // ohne jede Bewilligung, und was das Zweitgerät nicht belegen konnte, ist
-  // gegenstandslos). GERÄUMT WIRD SIE WEITER UNTEN, von
-  // `purgeGroupContentLocal` — dort münden alle vier Wege, an denen eine
-  // Gruppen-Kennung ausgemustert wird, und eine Aussage hat einen Ort
-  // (**A22**, **S12**). Hier stand bis 1705j ein zweiter Aufruf dafür.
-  // DIE GRUPPE MUSS AM ZIEL EIN ZUHAUSE HABEN, BEVOR HIER ETWAS ABGERÄUMT WIRD.
-  //
-  // Darunter stehen vier Zeilen, die die alte Kennung ABBAUEN — Stammdaten,
-  // wartende Ereignisse, Inhalt. Steht am Ziel keine Meta, ist die Gruppe danach
-  // NIRGENDS mehr: nicht unter der alten Kennung (gerade gelöscht) und nicht
-  // unter der neuen (nie angelegt). Der Verlauf liegt zwar umgeschrieben da,
-  // aber ohne Meta, ohne Mitglieder und ohne Karte ist er unerreichbar — und
-  // nichts sagt es (**P16**: was nicht abgelegt wurde, gilt als nicht geschehen;
-  // hier gälte das Umgekehrte als geschehen).
-  //
-  // Gemessen (1450, Befund des Testers, nachgemessen gegen f091c39c): mit einem
-  // Ziel ohne Meta bleiben `loadGroupMeta` für BEIDE Kennungen null und beide
-  // Mitglieder-Listen leer — und zwar OHNE jede Verschränkung, der bloße Aufruf
-  // genügt. Beide heutigen Aufruf-Stellen legen die Meta vorher an (der
-  // Geräte-Abgleich in `applyIncomingGroup`, der Empfangs-Weg in
-  // `use-p2p-handlers.ts` — dort verlangt `isMove` ein `accept`-Urteil, und das
-  // gibt es nur mit `evt.groupMeta.founderProof`). Die Zusage hing damit an der
-  // REIHENFOLGE bei zwei fremden Aufrufern, nicht an dieser Funktion; ein
-  // dritter Aufrufer oder eine Umstellung dort hätte sie still gekippt
-  // (**S12**: unmöglich machen, nicht verbieten).
-  //
-  // Mitgenommen wird ausschließlich MEIN EIGENER lokaler Stand unter der alten
-  // Kennung — nichts aus dem Paket, nichts vom Draht (**S17**). Das ist genau
-  // das, was der Kopf dieser Funktion zusagt („bewegt ausschließlich, was hier
-  // schon liegt"); bisher galt es für den Inhalt und nicht für die Stammdaten.
-  const quellMeta = loadGroupMeta(from);
-  const quellMitglieder = loadGroupMembers(from);
-  if (quellMeta && !loadGroupMeta(to)) {
-    saveGroupMeta({
-      id: to,
-      name: quellMeta.name,
-      avatar: quellMeta.avatar,
-      // Das Anlege-Datum ist das der GRUPPE, nicht das des Umzugs — dieselbe
-      // Regel wie in `moveOwnGroup`.
-      createdAt: quellMeta.createdAt,
-      // 3509s: how the group came to me moves along (my own record).
-      arrival: quellMeta.arrival,
-      movedFrom: from,
-    });
-  }
-  if (quellMitglieder.length > 0 && loadGroupMembers(to).length === 0) {
-    // `saveGroupMembers` zieht den Gründer-Nachweis selbst nach, wenn es meine
-    // eigene gebundene Gruppe ist (`refreshOwnFounderProof`, 1380).
-    saveGroupMembers(to, quellMitglieder);
-  }
-  moveGroupContentLocal(from, to);
-  deleteGroupMembers(from);
-  deleteGroupMetaLocalOnly(from);
-  removeGroupEventPendingForGroup(from);
-  purgeGroupContentLocal(from);
-  finishGroupMove(from);
-  // DEN AUSLÖSER WEITERGEBEN. Ohne diese Zeile blieb das ZWEITGERÄT eines
-  // Mitglieds in der alten Gruppe zurück (Befund des Testers, 1414f) — der
-  // gespaltene Zustand, den das Deckblatt ausschließt (**P5**).
-  //
-  // Warum es nur hier zu machen ist: Die Einladung erreicht je Mensch genau EIN
-  // Gerät (`buildGroupRecipients` nimmt die kanonische Kennung der Person, nicht
-  // jedes ihrer Geräte). Der einzige Weg zu den übrigen ist der Geräte-Abgleich,
-  // und der liest den Auslöser aus `movedFrom` an der Meta. Bei der Gründerin
-  // schreibt ihn `moveOwnGroup`; beim Mitglied entstand die neue Meta aus dem
-  // Draht und trug ihn nicht — also erfuhr dort nie jemand von dem Umzug.
-  //
-  // Das ist keine Behauptung aus dem Paket, die weitergereicht wird (**S17**):
-  // die Aufruf-Stelle hat vorher geprüft, dass der Absender in MEINEM Spiegel
-  // die Gründerin der alten Gruppe ist. Was hier weitergeht, ist mein eigenes
-  // Urteil darüber, an meine eigenen Geräte.
-  const meta = loadGroupMeta(to);
-  if (!meta) return;
-  if (meta.movedFrom !== from) saveGroupMeta({ ...meta, movedFrom: from });
-  // DER KARTEN-NAME KOMMT AUS DER META, nicht aus dem, was der Umzug mitbringt.
-  // Die alte Karte kann einen Zusatz tragen („… (umgezogen)"), den die Gründerin
-  // kurz zuvor auf die alte Kennung geschickt hat — und der zog mit auf die
-  // neue, wo dann die LEBENDE Gruppe den Hinweis trug, der sagen sollte „hier
-  // nicht mehr" (Befund des Testers, 1414e). Die Karte ist eine Abbildung der
-  // Meta; wo die beiden auseinanderlaufen, gilt die Meta.
-  const chat = loadPersistedChats().find((c) => c.id === to);
-  if (chat && (chat.name !== meta.name || chat.avatarUrl !== (meta.avatar ?? chat.avatarUrl))) {
-    savePersistedChat({ ...chat, name: meta.name, avatarUrl: meta.avatar ?? chat.avatarUrl });
-  }
+  followGroupMoveFrom(REAL, from, to);
+}
+
+export function followGroupMoveFrom(d: GroupMoveDeps, from: string, to: string): void {
+  houseRoles<void>("followGroupMove", { from: T(from), to: T(to) }, rulesOf(d));
 }
 
 /**
@@ -413,24 +361,11 @@ export function followGroupMove(from: string, to: string): void {
  * Liefert die durchgeführten Umzüge, damit der Aufrufer sie ankündigen kann.
  */
 export async function migrateGroupsToBoundIds(myDeviceId: string): Promise<GroupMoveResult[]> {
-  if (!myDeviceId) return [];
-  const done: GroupMoveResult[] = [];
+  return migrateGroupsToBoundIdsFrom(REAL, myDeviceId);
+}
 
-  // (1) Wiederaufnahme. Zuerst, damit ein halb umgezogener Bestand nicht neben
-  // einem zweiten, frischen Umzug derselben Gruppe zu liegen kommt.
-  for (const open of openGroupMoves()) {
-    const result = await moveOwnGroup(open.from, open.to);
-    if (result) done.push(result);
-  }
-
-  // (2) Der eigentliche Lauf. Über die Mitglieder-Listen statt über die Meta:
-  // eine Gruppe ohne Mitglieder-Eintrag hat keinen Eigentümer, den ich prüfen
-  // könnte — und ohne Eigentümer bin ich es nicht.
-  for (const id of await ownUnboundGroupIds(myDeviceId)) {
-    const result = await moveOwnGroup(id);
-    if (result) done.push(result);
-  }
-  return done;
+export async function migrateGroupsToBoundIdsFrom(d: GroupMoveDeps, myDeviceId: string): Promise<GroupMoveResult[]> {
+  return houseRolesAsync<GroupMoveResult[]>("migrateGroupsToBoundIds", { myDeviceId: T(myDeviceId) }, rulesOf(d));
 }
 
 /**
@@ -478,18 +413,11 @@ export async function migrateGroupsToBoundIds(myDeviceId: string): Promise<Group
  * heraus: kein Spiegel, keine Gründerin, nichts anzukündigen.
  */
 export function pendingGroupMoveAnnouncements(myDeviceId: string): GroupMoveResult[] {
-  if (!myDeviceId) return [];
-  const out: GroupMoveResult[] = [];
-  for (const { from, to } of unannouncedGroupMoves()) {
-    if (!ownFoundedGroup(to, myDeviceId)) continue;
-    const meta = loadGroupMeta(to);
-    if (!meta) continue;
-    // Der Name kommt aus der LEBENDEN Gruppe, nicht aus einer Kopie im Buch: die
-    // Umbenennung der alten Kennung soll den Namen tragen, den die Gruppe jetzt
-    // hat, auch wenn sie zwischen Umzug und Ankündigung umbenannt wurde.
-    out.push({ from, to, name: meta.name });
-  }
-  return out;
+  return pendingGroupMoveAnnouncementsFrom(REAL, myDeviceId);
+}
+
+export function pendingGroupMoveAnnouncementsFrom(d: GroupMoveDeps, myDeviceId: string): GroupMoveResult[] {
+  return houseRoles<GroupMoveResult[]>("pendingGroupMoveAnnouncements", { myDeviceId: T(myDeviceId) }, rulesOf(d));
 }
 
 /**
@@ -509,12 +437,7 @@ export function pendingGroupMoveAnnouncements(myDeviceId: string): GroupMoveResu
  * die mein Zweitgerät beilegt, nicht mehr über den Personen-Index (Grund (3) in
  * {@link mayAnnounceGroupMove}; der Index ist seit 1414bn draußen).
  */
-function ownFoundedGroup(to: string, myDeviceId: string): boolean {
-  const founder = loadGroupMembers(to).find((m) => m.role === "owner")?.deviceId ?? "";
-  if (!founder) return false;
-  if (founder === myDeviceId) return true;
-  return loadOwnLinkedDeviceIds().includes(founder);
-}
+// `ownFoundedGroup` runs on the core since 4012f (`own_founded` in group_move.rs).
 
 /**
  * Die Ankündigung ist raus — dieser Umzug ist auch nach außen fertig. NUR
@@ -523,7 +446,11 @@ function ownFoundedGroup(to: string, myDeviceId: string): boolean {
  * Stufe im Buch steht.
  */
 export function markGroupMoveAnnounced(from: string): void {
-  finishGroupMoveAnnounce(from);
+  markGroupMoveAnnouncedFrom(REAL, from);
+}
+
+export function markGroupMoveAnnouncedFrom(d: GroupMoveDeps, from: string): void {
+  houseRoles<void>("markGroupMoveAnnounced", { from: T(from) }, rulesOf(d));
 }
 
 /**
@@ -598,33 +525,11 @@ export async function mayAnnounceGroupMove(args: {
   /** Aus `verdict.proof` — der Schlüssel, dessen Anker in `newGroupId` steckt. */
   founderAccountKeyJwk: JsonWebKey | undefined;
 }): Promise<boolean> {
-  const { movedFrom, newGroupId, senderDeviceId, ownerDeviceIds, proof, founderAccountKeyJwk } = args;
-  if (!movedFrom || !newGroupId || !senderDeviceId || ownerDeviceIds.length === 0) return false;
+  return mayAnnounceGroupMoveFrom(REAL, args);
+}
 
-  // (1) + (2): Ich kenne den Absender selbst als die Gründerin.
-  if (ownerDeviceIds.some((id) => id === senderDeviceId || bothAreMyOwnDevices(id, senderDeviceId))) return true;
-
-  // (3) Die beigelegte Berechtigung. Ohne Konto-Schlüssel aus dem GEPRÜFTEN
-  // Nachweis ist sie wertlos — dann ist die neue Gruppe gar nicht verankert.
-  if (!proof || !founderAccountKeyJwk) return false;
-  // Sie muss von GENAU diesem Umzug und GENAU diesem Absender sprechen. Beides
-  // steht in der Unterschrift; hier wird nur abgeglichen, dass das Paket
-  // dasselbe sagt — sonst prüfte man eine Unterschrift über etwas anderes.
-  if (proof.movedFrom !== movedFrom || proof.announcer !== senderDeviceId) return false;
-  if (!await verifyAnyIdentitySignature(
-    founderAccountKeyJwk, proof.signature, groupMoveCanonical(newGroupId, movedFrom, senderDeviceId),
-  )) return false;
-  // Und das Gründer-Gerät der ALTEN Gruppe muss zu demselben Konto gehören.
-  // Das kann nur jenes Gerät selbst unterschrieben haben — ein Konto kann sich
-  // fremde Geräte nicht zuschreiben.
-  const owner = proof.owner;
-  if (!owner || !ownerDeviceIds.includes(owner.deviceId)) return false;
-  return await verifyAccountKeyCertificate({
-    deviceId: owner.deviceId,
-    identityPublicKeyJwk: owner.publicKeyJwk,
-    accountKeyJwk: founderAccountKeyJwk,
-    accountKeyCert: owner.accountKeyCert,
-  });
+export async function mayAnnounceGroupMoveFrom(d: GroupMoveDeps, args: Parameters<typeof mayAnnounceGroupMove>[0]): Promise<boolean> {
+  return houseRolesAsync<boolean>("mayAnnounceGroupMove", { args: T(args) }, rulesOf(d));
 }
 
 /**
@@ -647,19 +552,13 @@ export async function mayAnnounceGroupMove(args: {
  * ihr Spiegel ist dann längst weg. Fehlt der Grund doch einmal, ist die Folge
  * eine nicht angenommene Ankündigung, nicht eine angenommene fremde.
  */
-function bothAreMyOwnDevices(ownerDeviceId: string, senderDeviceId: string): boolean {
-  if (!ownerDeviceId || !senderDeviceId) return false;
-  const own = new Set(loadOwnLinkedDeviceIds());
-  return own.has(ownerDeviceId) && own.has(senderDeviceId);
-}
+// `bothAreMyOwnDevices` runs on the core since 4012f (in `may_announce`, group_move.rs).
 
 /**
  * Die kanonische Form, die unterschrieben wird. Mit eigener Sorten-Marke, damit
  * eine Konto-Unterschrift von hier nirgends sonst als etwas anderes durchgeht.
  */
-function groupMoveCanonical(newGroupId: string, movedFrom: string, announcer: string): string {
-  return JSON.stringify({ v: 1, t: "group_move", group_id: newGroupId, moved_from: movedFrom, announcer });
-}
+// `groupMoveCanonical` is the core's since 4012f (`canonical` in group_move.rs).
 
 /**
  * Die Berechtigung bauen — beim Ankündigen eines eigenen Umzugs.
@@ -675,18 +574,11 @@ export async function buildGroupMoveProof(args: {
   announcer: string;
   ownerDeviceId: string;
 }): Promise<P2PGroupEvent["movedFromProof"]> {
-  const { movedFrom, newGroupId, announcer, ownerDeviceId } = args;
-  if (!movedFrom || !newGroupId || !announcer || !ownerDeviceId) return undefined;
-  const entry = getAccountRoster().find((d) => d.deviceId === ownerDeviceId);
-  if (!entry?.publicKeyJwk || !entry.accountKeyCert) return undefined;
-  const signature = await signWithAccountKey(groupMoveCanonical(newGroupId, movedFrom, announcer));
-  if (!signature) return undefined;
-  return {
-    movedFrom,
-    announcer,
-    signature,
-    owner: { deviceId: ownerDeviceId, publicKeyJwk: entry.publicKeyJwk, accountKeyCert: entry.accountKeyCert },
-  };
+  return buildGroupMoveProofFrom(REAL, args);
+}
+
+export async function buildGroupMoveProofFrom(d: GroupMoveDeps, args: Parameters<typeof buildGroupMoveProof>[0]): Promise<P2PGroupEvent["movedFromProof"]> {
+  return houseRolesAsync<P2PGroupEvent["movedFromProof"]>("buildGroupMoveProof", { args: T(args) }, rulesOf(d));
 }
 
 /**
@@ -709,7 +601,11 @@ export async function buildGroupMoveProof(args: {
  * sich die Gruppen-Karte, auf die es nach dem Anlegen zurückgeht.)
  */
 export function currentGroupId(id: string): string {
-  return (id && groupMovedTo(id)) || id;
+  return currentGroupIdFrom(REAL, id);
+}
+
+export function currentGroupIdFrom(d: GroupMoveDeps, id: string): string {
+  return houseRoles<string>("currentGroupId", { id: T(id) }, rulesOf(d));
 }
 
 /**
@@ -733,33 +629,7 @@ export function currentGroupId(id: string): string {
  * Wer die Ableitung wieder durch ein Würfeln ersetzt, muss diese Zeile im selben
  * Zug wieder eng machen — sonst steht die Gruppe danach doppelt da.
  */
-async function ownUnboundGroupIds(myDeviceId: string): Promise<string[]> {
-  const out: string[] = [];
-  let raw: Record<string, unknown>;
-  try {
-    raw = JSON.parse(localStorage.getItem("aregoland_group_members") ?? "{}") as Record<string, unknown>;
-  } catch {
-    return out;
-  }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
-  for (const id of Object.keys(raw)) {
-    if (!isGroupRoomId(id) || isBoundGroupId(id)) continue;
-    if (groupMovedTo(id)) continue; // steht schon im Buch — Teil (1) hat ihn
-    // Eine System-Gruppe (geschützter Raum) wird nicht umgezogen, sondern
-    // abgebaut (`safe-space.ts`). Ein Umzug hielte sie nur am Leben.
-    if (loadGroupMeta(id)?.system) continue;
-    // 3301 (H5c): a profile's group never moves — the new id is derived from
-    // the PAGE's account key and would tie the profile's group to the page.
-    if (kreisIdentityId(id) !== null || kreisDeviceId(id) === null) continue;
-    // Konto-weit: der Anker-Zweig greift bei einer alten Kennung nie (sie trägt
-    // keinen), es bleibt der Mitglieds-Eintrag gegen die Geräte MEINES Kontos.
-    if (!(await groupOwnership(id, myDeviceId)).mine) continue;
-    // 2950e: a second owner beside me came from the wire — no move on its own.
-    if (namesForeignOwner(id, myDeviceId)) continue;
-    out.push(id);
-  }
-  return out;
-}
+// `ownUnboundGroupIds` runs on the core since 4012f (`own_unbound` in group_move.rs).
 
 /**
  * Den Folge-Haken für den Geräte-Abgleich setzen. Gehört in die Sync-Init-Kette
