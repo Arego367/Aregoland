@@ -72,6 +72,9 @@ dependencies {
     // LocalBroadcastManager).
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-common:2.8.7")
+    // The plugin's 4239 entry: ActivityResultRegistry for the photo picker
+    // (PhotoPickerChromeClient, 4317) — the lowest version, as there.
+    implementation("androidx.activity:activity:1.6.0")
     // 597cw: the passkey provider — released by Aras in 597dc, as in the plugin.
     implementation("androidx.credentials:credentials:1.3.0")
     api("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
