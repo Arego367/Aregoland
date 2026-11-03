@@ -29,7 +29,8 @@
 //! (`childAliases`, 3900ag), and the two audit logs — the guardian's own and
 //! the child's with its signed notes — with their labels (`guardianAudit`,
 //! 3900d), and the guardian's audit notes to the child with their rebind onto
-//! a replacement device (`auditNotes`, 3900al).
+//! a replacement device (`auditNotes`, 3900al), and what a child device holds
+//! of its guardians and reports back to them (`guardianState`, 3900am).
 //!
 //! **Two modules (card 0.134.5).** The identity is read at boot and by the
 //! first screen, so `identity` is in the START module; the pairing guards and
@@ -100,6 +101,8 @@ pub mod child_aliases;
 pub mod guardian_audit;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod audit_notes;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod guardian_state;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod child_link_pending;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -195,6 +198,8 @@ pub enum AccountAction {
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     AuditNotes(audit_notes::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    GuardianState(guardian_state::Action),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ChildLinkPending(child_link_pending::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ChildAccount(child_account::Action),
@@ -254,6 +259,8 @@ pub enum AccountQuery {
     GuardianAudit(guardian_audit::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     AuditNotes(audit_notes::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    GuardianState(guardian_state::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ChildLinkPending(child_link_pending::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -323,6 +330,8 @@ impl<'de> Deserialize<'de> for AccountAction {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "auditNotes" => audit_notes::Action::from_value(inner).map(AccountAction::AuditNotes),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "guardianState" => guardian_state::Action::from_value(inner).map(AccountAction::GuardianState),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "childLinkPending" => child_link_pending::Action::from_value(inner).map(AccountAction::ChildLinkPending),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "childAccount" => child_account::Action::from_value(inner).map(AccountAction::ChildAccount),
@@ -388,6 +397,8 @@ impl<'de> Deserialize<'de> for AccountQuery {
             "guardianAudit" => guardian_audit::Query::from_value(inner).map(AccountQuery::GuardianAudit),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "auditNotes" => audit_notes::Query::from_value(inner).map(AccountQuery::AuditNotes),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "guardianState" => guardian_state::Query::from_value(inner).map(AccountQuery::GuardianState),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "childLinkPending" => child_link_pending::Query::from_value(inner).map(AccountQuery::ChildLinkPending),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -470,6 +481,8 @@ impl ViewModel for Account {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::AuditNotes(q) => audit_notes::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::GuardianState(q) => guardian_state::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::ChildLinkPending(q) => child_link_pending::query(&self.child_link_pending, cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::ChildAccount(q) => child_account::query(&self.child_account, cx, q),
@@ -528,6 +541,8 @@ impl ViewModel for Account {
             AccountAction::GuardianAudit(a) => guardian_audit::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::AuditNotes(a) => audit_notes::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountAction::GuardianState(a) => guardian_state::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::ChildLinkPending(a) => child_link_pending::act(&mut self.child_link_pending, cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]

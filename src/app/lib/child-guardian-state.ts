@@ -46,7 +46,7 @@
  * Verwalter-Gerät beim Verbinden fragt.
  */
 
-import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
+import { signData } from "@/app/auth/crypto";
 import { getSigningKey, getVerwalter, loadIdentity } from "@/app/auth/identity";
 import { loadContacts, updateContactDisplayName } from "@/app/auth/contacts";
 import { encryptForRecipient, decryptFromSender, isPwcv1Blob } from "@/app/lib/cross-owner-crypto";
@@ -54,7 +54,7 @@ import { getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-id
 import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { getAttestedContactDevices } from "@/app/lib/contact-device-rosters";
 import { relayToInbox } from "@/app/lib/inbox-relay";
-import { readLocal, writeLocal, dropLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 import { getChildProfile, getChildPublicKey, isMyChild, loadChildProfiles, loadLinkedChildren } from "@/app/lib/guardian-children";
 import { adoptReportedChildProfile } from "@/app/lib/child-profile-sync";
 import { adoptReportedSetting, mirrorKeyFor, GUARDIAN_MIRROR_UPDATED_EVENT } from "@/app/lib/guardian-mirror";
@@ -62,12 +62,11 @@ import { adoptReportedGrant, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact
 import { childProfileDeliveryKey, childProfileReportDeliveryKey, contactDeliveryKey, dropSupersededGuardianDelivery, loadGuardianDeliveries, sendChildProfileDelivery, settingDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { CHILD_ALLOW_LINKS_KEY, CHILD_CALL_VOTES_KEY, CHILD_ROOM_LIKES_KEY, CHILD_SPACE_SEARCH_KEY, CHILD_STRANGERS_KEY, CHILD_WORLD_MODE_KEY, isChildSelfDetermined, loadVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
-import { GUARDIAN_LOCKS_KEY } from "@/app/lib/guardian-locks";
-import { GUARDIAN_GRANT_LEDGER_KEY, contactGrantSubject } from "@/app/lib/guardian-grant-ledger";
+import { contactGrantSubject } from "@/app/lib/guardian-grant-ledger";
 import { loadGuardianQuietHours } from "@/app/lib/quiet-hours";
 import { loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { currentGuardianRewardSetting, guardianRewardPayload } from "@/app/lib/task-rewards";
-import { cardsReady, whenCards } from "@/app/lib/core/app-core";
+import { actCard, cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 
 /** Was dieses Kind-Gerät von seinen Verwaltern übernommen hat. */
 export const CHILD_GUARDIAN_STATE_KEY = localKey("aregoland_child_guardian_state", {
@@ -75,10 +74,18 @@ export const CHILD_GUARDIAN_STATE_KEY = localKey("aregoland_child_guardian_state
   how: "Jedes Gerät des Kindes bekommt die Verwalter-Zustellungen selbst und hält hier fest, was es davon übernommen hat.",
 });
 
-/** Die Profil-Felder, die ein Verwalter setzt — und nur die. */
-const PROFILE_FIELDS = [
-  "firstName", "lastName", "nickname", "status", "addresses", "socialLinks", "contactEntries", "avatarBase64",
-] as const;
+// 3900am: the state's rules — its shape, newest wins per entry with the clamp
+// on future stamps, the legacy move's merge, the report's signed body and its
+// sealed plaintext, the admission of an opened report and the plan of adopting
+// it, the legacy profile report — are the core's (card 2, part
+// `guardianState`). The timers, the recipients and their keys, sealing and
+// opening, the relay and carrying the adoption out stay here.
+function stateAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianState: question });
+}
+function stateAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { guardianState: action });
+}
 
 export interface ChildGuardianState {
   profile?: { data: Record<string, unknown>; at: string };
@@ -89,51 +96,14 @@ export interface ChildGuardianState {
   // still carries the field is read without it.
 }
 
-/** Domänen-Trenner der Kind-Unterschrift — mit keiner anderen verwechselbar. */
-const STATE_DOMAIN = "aregoland-child-guardian-state:v1:";
 /** Der Wire-Typ der Rückmeldung und der der Nachfrage. */
 export const CHILD_GUARDIAN_STATE_TYPE = "child_guardian_state";
 export const GUARDIAN_PULL_CHILD_STATE_TYPE = "guardian_pull_child_state";
 
-/**
- * 2943 D14: a stamp is never later than now + {@link FUTURE_SKEW_MS}. A
- * future-dated `at` (a guardian device with a wrong clock, or a co-guardian
- * on purpose) would otherwise win every LWW comparison and freeze this value
- * against all later real changes; clamped, it holds at most for the skew.
- */
-const FUTURE_SKEW_MS = 5 * 60_000;
-
-function tsMs(iso: string | undefined): number {
-  const n = iso ? Date.parse(iso) : NaN;
-  return Number.isFinite(n) ? Math.min(n, Date.now() + FUTURE_SKEW_MS) : 0;
-}
-
-function validIso(iso: unknown): iso is string {
-  return typeof iso === "string" && Number.isFinite(Date.parse(iso));
-}
-
 // ── Kind-Seite: festhalten ───────────────────────────────────────────────────
 
 export function loadChildGuardianState(): ChildGuardianState {
-  try {
-    const parsed = JSON.parse(readLocal(CHILD_GUARDIAN_STATE_KEY) ?? "{}");
-    if (parsed && typeof parsed === "object") {
-      return {
-        profile: parsed.profile && typeof parsed.profile === "object" ? parsed.profile : undefined,
-        settings: parsed.settings && typeof parsed.settings === "object" ? parsed.settings : {},
-        contacts: parsed.contacts && typeof parsed.contacts === "object" ? parsed.contacts : {},
-      };
-    }
-  } catch { /* unlesbar → leer */ }
-  return { settings: {}, contacts: {} };
-}
-
-function saveState(state: ChildGuardianState): boolean {
-  return writeLocal(CHILD_GUARDIAN_STATE_KEY, JSON.stringify(state));
-}
-
-function isEmpty(state: ChildGuardianState): boolean {
-  return !state.profile && Object.keys(state.settings).length === 0 && Object.keys(state.contacts).length === 0;
+  return JSON.parse(stateAsk<string>({ q: "state" })) as ChildGuardianState;
 }
 
 /**
@@ -143,8 +113,7 @@ function isEmpty(state: ChildGuardianState): boolean {
  * stehen, während beide Verwalter das neuere sehen.
  */
 export function isGuardianProfileOutdated(at: string): boolean {
-  const held = loadChildGuardianState().profile;
-  return !!held && tsMs(held.at) > tsMs(at);
+  return stateAsk<boolean>({ q: "outdated", at: String(at ?? "") });
 }
 
 /**
@@ -152,33 +121,21 @@ export function isGuardianProfileOutdated(at: string): boolean {
  * Stand danach dasteht — abgelegt oder schon von einem neueren überholt.
  */
 export function recordGuardianProfile(profile: Record<string, unknown>, at: string): boolean {
-  if (!validIso(at)) return false;
-  const state = loadChildGuardianState();
-  if (state.profile && tsMs(state.profile.at) > tsMs(at)) return true;
-  const data: Record<string, unknown> = {};
-  for (const field of PROFILE_FIELDS) {
-    if (profile[field] !== undefined) data[field] = profile[field];
-  }
-  state.profile = { data, at };
-  if (!saveState(state)) return false;
-  scheduleChildGuardianStateSend("change");
-  return true;
+  if (typeof at !== "string") return false;
+  const out = stateAct<{ ok: boolean; send: boolean }>({ op: "recordProfile", profile: JSON.stringify(profile ?? {}), at });
+  if (out.send) scheduleChildGuardianStateSend("change");
+  return out.ok;
 }
 
 /** Hält dieses Kind-Gerät schon ein Profil, das ein Verwalter gesetzt hat? */
 export function holdsGuardianProfile(): boolean {
-  return !!loadChildGuardianState().profile;
+  return stateAsk<boolean>({ q: "holds" });
 }
 
 /** Eine übernommene Verwalter-Einstellung (Klartext) festhalten und melden. */
 export function recordGuardianSetting(kategorie: string, payload: string, at: string): void {
-  if (!kategorie || typeof payload !== "string" || !validIso(at)) return;
-  const state = loadChildGuardianState();
-  const held = state.settings[kategorie];
-  if (held && tsMs(held.at) > tsMs(at)) return;
-  if (held && held.at === at && held.payload === payload) return;
-  state.settings[kategorie] = { payload, at };
-  if (saveState(state)) scheduleChildGuardianStateSend("change");
+  if (!kategorie || typeof payload !== "string" || typeof at !== "string") return;
+  if (stateAct<{ send: boolean }>({ op: "recordSetting", kategorie: String(kategorie), payload, at }).send) scheduleChildGuardianStateSend("change");
 }
 
 /** Eine übernommene Freigabe oder Rücknahme festhalten und melden. */
@@ -188,24 +145,23 @@ export function recordGuardianContact(
   at: string,
   extra: { name?: string; publicKeyJwk?: JsonWebKey | null } = {},
 ): void {
-  if (!contactId || !validIso(at)) return;
-  const state = loadChildGuardianState();
-  const held = state.contacts[contactId];
-  if (held && tsMs(held.at) > tsMs(at)) return;
-  state.contacts[contactId] = granted
-    ? { granted, at, ...(extra.name ? { name: extra.name } : {}), ...(extra.publicKeyJwk ? { publicKeyJwk: extra.publicKeyJwk } : {}) }
-    : { granted, at };
-  if (saveState(state)) scheduleChildGuardianStateSend("change");
+  if (!contactId || typeof at !== "string") return;
+  const out = stateAct<{ send: boolean }>({
+    op: "recordContact", contact: String(contactId), granted: granted === true, at,
+    ...(extra.name ? { name: String(extra.name) } : {}),
+    ...(extra.publicKeyJwk ? { jwk: JSON.stringify(extra.publicKeyJwk) } : {}),
+  });
+  if (out.send) scheduleChildGuardianStateSend("change");
 }
 
 /** Das Kind ist eigenständig geworden — es gibt niemanden mehr, an den gemeldet wird. */
 export function clearChildGuardianState(): void {
-  dropLocal(CHILD_GUARDIAN_STATE_KEY);
+  stateAct({ op: "clear" });
 }
 
 // ── Kind-Seite: Umzug des Bestands von vor 1707 ──────────────────────────────
 
-const MIGRATED_KEY = localKey("aregoland_child_guardian_state_migrated", {
+export const CHILD_GUARDIAN_STATE_MIGRATED_KEY = localKey("aregoland_child_guardian_state_migrated", {
   stays: "marker",
   why: "Einmal-Umzug: was Verwalter vor 1707 gesetzt hatten, steht im Verwalter-Stand dieses Geräts.",
 });
@@ -231,36 +187,21 @@ const MIGRATED_KEY = localKey("aregoland_child_guardian_state_migrated", {
  * Ab 12 gilt keine Verwalter-Vorgabe mehr — dort gibt es nichts umzuziehen.
  */
 export function migrateLegacyGuardianState(): void {
-  if (readLocal(MIGRATED_KEY)) return;
-  if (!isChildAccount() || getVerwalter().length === 0) return;
-  if (isChildSelfDetermined()) { writeLocal(MIGRATED_KEY, "1"); return; }
-  const state = loadChildGuardianState();
-
-  let locks: Record<string, { at?: unknown }> = {};
-  try { locks = JSON.parse(readLocal(GUARDIAN_LOCKS_KEY) ?? "{}") ?? {}; } catch { locks = {}; }
-  for (const [kategorie, rec] of Object.entries(locks)) {
-    if (state.settings[kategorie] || !rec || !validIso(rec.at)) continue;
-    const payload = legacySettingPayload(kategorie, rec.at);
-    if (payload !== null) state.settings[kategorie] = { payload, at: rec.at };
+  const facts = { child: isChildAccount(), guardians: getVerwalter().length, selfDetermined: isChildSelfDetermined() };
+  const needs = stateAsk<{ skip?: string; settings?: { kategorie: string; at: string }[] }>({ q: "migrateNeeds", ...facts });
+  if (needs.skip === "done" || needs.skip === "none") return;
+  const settings: Record<string, string | null> = {};
+  const contacts: Array<Record<string, unknown>> = [];
+  if (needs.skip !== "self") {
+    for (const n of needs.settings ?? []) settings[n.kategorie] = legacySettingPayload(n.kategorie, n.at);
+    const known = loadContacts();
+    for (const contactId of loadVerwalterApproved()) {
+      const contact = known.find((c) => c.deviceId === contactId);
+      if (!contact) continue;
+      contacts.push({ deviceId: contactId, subject: contactGrantSubject(contactId), ...(contact.displayName ? { displayName: contact.displayName } : {}), ...(contact.publicKeyJwk ? { publicKeyJwk: contact.publicKeyJwk } : {}) });
+    }
   }
-
-  let ledger: Record<string, unknown> = {};
-  try { ledger = JSON.parse(readLocal(GUARDIAN_GRANT_LEDGER_KEY) ?? "{}") ?? {}; } catch { ledger = {}; }
-  const contacts = loadContacts();
-  for (const contactId of loadVerwalterApproved()) {
-    if (state.contacts[contactId]) continue;
-    const contact = contacts.find((c) => c.deviceId === contactId);
-    const ms = ledger[contactGrantSubject(contactId)];
-    if (!contact || typeof ms !== "number" || !Number.isFinite(ms)) continue;
-    state.contacts[contactId] = {
-      granted: true,
-      at: new Date(ms).toISOString(),
-      ...(contact.displayName ? { name: contact.displayName } : {}),
-      ...(contact.publicKeyJwk ? { publicKeyJwk: contact.publicKeyJwk } : {}),
-    };
-  }
-
-  if (saveState(state)) writeLocal(MIGRATED_KEY, "1");
+  stateAct({ op: "migrate", ...facts, settings, contacts: JSON.stringify(contacts) });
 }
 
 /** Der Wert einer Kategorie, wie er hier gilt — in der Form, in der er zugestellt wird. */
@@ -391,20 +332,19 @@ export async function sendChildGuardianState(opts: { answerEmpty?: boolean } = {
   // 3897ad: the legacy reward value is read from card 5's settings, in the cards module.
   if (!cardsReady()) await whenCards();
   migrateLegacyGuardianState();
-  const state = loadChildGuardianState();
-  if (isEmpty(state) && !opts.answerEmpty) return 0;
+  if (stateAsk<{ empty: boolean }>({ q: "body", child: identity.deviceId, sentAt: "" }).empty && !opts.answerEmpty) return 0;
   const recipients = await childGuardianStateRecipients();
   if (!recipients.length) return 0;
   lastSentAt = Date.now();
   const sentAt = new Date().toISOString();
-  const body = JSON.stringify({ child_id: identity.deviceId, sent_at: sentAt, state });
+  const { body, data } = stateAsk<{ body: string; data: string }>({ q: "body", child: identity.deviceId, sentAt });
   let sig: string;
   try {
-    sig = await signData(getSigningKey(identity), STATE_DOMAIN + body);
+    sig = await signData(getSigningKey(identity), data);
   } catch {
     return 0;
   }
-  const sealedPlain = new TextEncoder().encode(JSON.stringify({ body, sig, jwk: identity.publicKeyJwk }));
+  const sealedPlain = new TextEncoder().encode(stateAsk<string>({ q: "sealed", body, sig, ...(identity.publicKeyJwk ? { jwk: JSON.stringify(identity.publicKeyJwk) } : {}) }));
   let sent = 0;
   for (const r of recipients) {
     try {
@@ -495,89 +435,71 @@ export async function openChildGuardianState(msg: { child_id?: unknown; sealed?:
   // 2952: auf einem Keystore-Gerät öffnet der Siegel-Schlüssel.
   const openingKey = getOpeningKey(identity);
   if (!identity || !openingKey || typeof msg.sealed !== "string") return { ok: false, reason: "unreadable" };
-  let outer: { body?: unknown; sig?: unknown; jwk?: unknown };
+  let outer: string;
   try {
     const bytes = base64ToBytes(msg.sealed);
     if (!isPwcv1Blob(bytes)) return { ok: false, reason: "unreadable" };
     const plain = await decryptFromSender(openingKey, identity.deviceId, new Blob([bytes]));
-    outer = JSON.parse(new TextDecoder().decode(plain));
+    outer = new TextDecoder().decode(plain);
   } catch {
     return { ok: false, reason: "unreadable" };
   }
-  if (typeof outer?.body !== "string" || typeof outer.sig !== "string") return { ok: false, reason: "unreadable" };
   const known = getChildPublicKey(childId);
-  const carried = outer.jwk && typeof outer.jwk === "object" ? outer.jwk as JsonWebKey : null;
-  const key = known ?? (carried && await isKeySelfCertifying(childId, carried) ? carried : null);
-  if (!key) return { ok: false, reason: "no-key" };
-  const echt = await verifyAnyIdentitySignature(key, outer.sig, STATE_DOMAIN + outer.body).catch(() => false);
-  if (!echt) return { ok: false, reason: "bad-signature" };
-  let body: { child_id?: unknown; state?: unknown };
-  try { body = JSON.parse(outer.body); } catch { return { ok: false, reason: "unreadable" }; }
-  if (body?.child_id !== childId || !body.state || typeof body.state !== "object") return { ok: false, reason: "unreadable" };
-  const raw = body.state as Partial<ChildGuardianState>;
-  return {
-    ok: true,
-    childId,
-    state: {
-      profile: raw.profile && typeof raw.profile === "object" && raw.profile.data && validIso(raw.profile.at) ? raw.profile : undefined,
-      settings: raw.settings && typeof raw.settings === "object" ? raw.settings : {},
-      contacts: raw.contacts && typeof raw.contacts === "object" ? raw.contacts : {},
-    },
-  };
+  const out = stateAsk<{ reason?: ChildStateAdmission; state?: string }>({ q: "admit", child: childId, outer, ...(known ? { known: JSON.stringify(known) } : {}) });
+  if (out.reason || out.state === undefined) return { ok: false, reason: out.reason ?? "unreadable" };
+  return { ok: true, childId, state: JSON.parse(out.state) as ChildGuardianState };
 }
 
 /** Die geöffnete Rückmeldung in die eigenen Ablagen übernehmen. */
 export function adoptChildGuardianState(childId: string, state: ChildGuardianState): void {
   let mirrorChanged = false;
   let grantsChanged = false;
+  const plan = stateAsk<{
+    profile: { data: string; at: string; name: string } | null;
+    settings: { kategorie: string; payload: string; at: string }[];
+    contacts: { contactId: string; granted: boolean; at: string; name?: string; jwk?: string }[];
+  }>({ q: "adoptPlan", child: String(childId), state: JSON.stringify(state) });
 
-  if (state.profile) {
-    const data: Record<string, unknown> = {};
-    for (const field of PROFILE_FIELDS) {
-      if (state.profile.data[field] !== undefined) data[field] = state.profile.data[field];
-    }
+  if (plan.profile) {
+    const p = plan.profile;
     // Die unterschriebene Meldung belegt, dass dieses Kind-Gerät das Profil vom
     // Zeitpunkt `at` hält — eine gehaltene Zustellung, die nicht neuer ist, ist
     // angekommen. So hängt „wartet noch" nicht allein an der Quittung.
-    dropSupersededGuardianDelivery(childId, childProfileDeliveryKey(childId), state.profile.at);
-    dropSupersededGuardianDelivery(childId, childProfileReportDeliveryKey(childId), state.profile.at);
+    dropSupersededGuardianDelivery(childId, childProfileDeliveryKey(childId), p.at);
+    dropSupersededGuardianDelivery(childId, childProfileReportDeliveryKey(childId), p.at);
     const storeKey = mirrorKeyFor(loadChildProfiles(), childId);
-    if (adoptReportedChildProfile(childId, { ...data, updatedAt: state.profile.at }, storeKey)) {
+    if (adoptReportedChildProfile(childId, { ...(JSON.parse(p.data) as Record<string, unknown>), updatedAt: p.at }, storeKey)) {
       // Das Kind steht auch als Kontakt in der Menschen-Liste — dort denselben
       // Namen, wie beim setzenden Verwalter (448ay).
-      const name = [data.firstName, data.lastName].filter((x) => typeof x === "string" && x).join(" ").trim()
-        || (typeof data.nickname === "string" ? data.nickname.trim() : "");
-      if (name) updateContactDisplayName(childId, name);
+      if (p.name) updateContactDisplayName(childId, p.name);
       window.dispatchEvent(new Event("aregoland-child-profile-updated"));
     }
   }
 
-  for (const [kategorie, entry] of Object.entries(state.settings)) {
-    if (!entry || typeof entry.payload !== "string" || !validIso(entry.at)) continue;
-    if (adoptReportedSetting(childId, kategorie, entry.payload, entry.at)) mirrorChanged = true;
+  for (const e of plan.settings) {
+    if (adoptReportedSetting(childId, e.kategorie, e.payload, e.at)) mirrorChanged = true;
     // Was das Kind für diese Kategorie schon Neueres hat, muss dieses Gerät ihm
     // nicht mehr zustellen — sonst stellt es einen überholten Stand endlos zu.
-    dropSupersededGuardianDelivery(childId, settingDeliveryKey(kategorie), entry.at);
+    dropSupersededGuardianDelivery(childId, settingDeliveryKey(e.kategorie), e.at);
   }
 
-  for (const [contactId, entry] of Object.entries(state.contacts)) {
-    if (!entry || typeof entry.granted !== "boolean" || !validIso(entry.at) || contactId === childId) continue;
+  for (const e of plan.contacts) {
     const changed = adoptReportedGrant({
       childId,
-      contactId,
-      granted: entry.granted,
-      atMs: Date.parse(entry.at),
-      contactDisplayName: typeof entry.name === "string" ? entry.name : undefined,
-      contactPublicKeyJwk: entry.publicKeyJwk && typeof entry.publicKeyJwk === "object" ? entry.publicKeyJwk : undefined,
+      contactId: e.contactId,
+      granted: e.granted,
+      atMs: Date.parse(e.at),
+      contactDisplayName: e.name,
+      contactPublicKeyJwk: e.jwk === undefined ? undefined : (JSON.parse(e.jwk) as JsonWebKey),
     });
     if (changed) grantsChanged = true;
-    dropSupersededGuardianDelivery(childId, contactDeliveryKey(contactId), entry.at);
+    dropSupersededGuardianDelivery(childId, contactDeliveryKey(e.contactId), e.at);
   }
 
   if (mirrorChanged) window.dispatchEvent(new Event(GUARDIAN_MIRROR_UPDATED_EVENT));
   if (grantsChanged) window.dispatchEvent(new Event(CALL_GRANTS_UPDATED_EVENT));
 
-  if (!state.profile) void resendLegacyProfileForReport(childId);
+  if (!plan.profile) void resendLegacyProfileForReport(childId);
 }
 
 /**
@@ -608,21 +530,18 @@ export async function resendLegacyProfileForReport(childId: string): Promise<boo
   if (!row || (row.fsk_stufe ?? 0) >= 12) return false;
   const stored = getChildProfile(childId, { groupId: row.groupId ?? null, alId: row.alId ?? null });
   if (!stored) return false;
-  const data: Record<string, unknown> = {};
-  for (const field of PROFILE_FIELDS) {
-    if (stored[field] !== undefined && stored[field] !== null && stored[field] !== "") data[field] = stored[field];
-  }
-  if (!Object.keys(data).length) return false;
+  const report = stateAsk<{ body: string; at: string } | null>({ q: "reportBody", stored: JSON.stringify(stored) });
+  if (!report) return false;
   const held = loadGuardianDeliveries().some((i) =>
     i.childId === childId && (i.key === childProfileDeliveryKey(childId) || i.key === childProfileReportDeliveryKey(childId)));
   if (held) return false;
   const identity = loadIdentity();
   const childKey = getChildPublicKey(childId);
   if (!identity?.deviceId || !childKey) return false;
-  const at = validIso(stored.updatedAt) ? stored.updatedAt : new Date(1).toISOString();
+  const at = report.at;
   let encrypted: string;
   try {
-    encrypted = await encryptGuardianSettingPayload(childId, childKey, JSON.stringify({ ...data, updatedAt: at, reportOnly: true }));
+    encrypted = await encryptGuardianSettingPayload(childId, childKey, report.body);
   } catch {
     return false;
   }

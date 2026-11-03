@@ -163,7 +163,7 @@ export function coreSourcesHash(root = repo) {
 // on the built 3,908,551 (→ 3,937,382) for `core/src/cards/house/group_admission.rs`
 // — every group invitation, group message and the circle screen ask who
 // decides and what is held from the start. Stated on card 0.134.5.
-export const CORE_START_MODULE_MEASURED = 4_369_674; // a guardian's yes to a child's circle request (4012d, 3642s card 6 part 5d: the ops of `join_request` in part `roles` — the roster digest a yes covers, the three yes payloads, the creation gate, the new group's chat card and the creation wish — the guardian inbox and the circle screen ask them from the start), 03.11.2026
+export const CORE_START_MODULE_MEASURED = 4_405_586; // card 2's child guardian state (3900am, 3642o guardian side part 4c: part `guardianState` — the state a child device holds of its guardians with newest-wins and the future clamp, the legacy move, the report's signed body and sealed plaintext, the admission of an opened report and the plan of adopting it — the child's inbox, every adopted guardian package and the guardian's reconnect ask from the start; +35,912 on the built 4,369,674, past the 32 KiB margin), measured 03.11.2026 on 84b90bed6; 4_369_674 with a guardian's yes to a child's circle request (4012d, 3642s card 6 part 5d: the ops of `join_request` in part `roles` — the roster digest a yes covers, the three yes payloads, the creation gate, the new group's chat card and the creation wish — the guardian inbox and the circle screen ask them from the start), 03.11.2026
 export const CORE_START_MODULE_MARGIN = 32 * 1024;
 export const CORE_START_MODULE_BUDGET = CORE_START_MODULE_MEASURED + CORE_START_MODULE_MARGIN;
 
