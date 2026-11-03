@@ -320,7 +320,7 @@ test('6:P27 — a chat made while the founder was offline reaches the founder af
   const cId = await mitglied(A.page, C.page, spaceId, aId, cMain, 'Carl', PROFILE);
   stage(`joined (profiles: ${PROFILE})`);
   // 4012ax: the `sync` probe at B and C says what each sync did with a held chat it lacks.
-  for (const d of [B, C]) await d.page.evaluate(async () => (await import('/src/app/lib/diagnostics.ts')).setProbeEnabled('sync', true));
+  for (const d of [A, B, C]) await d.page.evaluate(async () => (await import('/src/app/lib/diagnostics.ts')).setProbeEnabled('sync', true));
   try {
     // A makes the role „Helfer“ with „Chats verwalten“ and gives it to B.
     await A.page.reload();
@@ -437,6 +437,9 @@ test('6:P27 — a chat made while the founder was offline reaches the founder af
     if (process.env.P27_DELETE !== '0') {
       // P27's last part: the founder deletes the chat — it goes at B and C.
       await expect.poll(() => chats(C.page, spaceId), { message: 'C has the chat', timeout: 90_000, intervals: [2000] }).toContain('Prüf-Neu');
+      // C hears the house only from the founder from here (dev 4012aw: C kept
+      // the chat through reloads after B had lost it) — B's syncs to C are lost.
+      if (REORDER || THROUGH) B.net.dropSyncTo = cId;
       if (REORDER) {
         // Deleted at once: the showing to C is still held.
       } else
@@ -471,6 +474,11 @@ test('6:P27 — a chat made while the founder was offline reaches the founder af
         A.net.holdSyncTo = undefined;
         for (const release of held) { release(); await A.page.waitForTimeout(400); }
         stage(`A's syncs to C released newest first: ${held.length}`);
+        // As the tester did: C reloads and asks the founder for his state. That
+        // state lacks the chat, and A's showing of it never counted at C — only
+        // the deletion A names (4012ax, `listDeletedIds`) takes it away.
+        await C.page.reload();
+        await openHouse(C.page);
       }
       if (THROUGH) {
         A.net.dropSyncTo = undefined;
@@ -483,9 +491,9 @@ test('6:P27 — a chat made while the founder was offline reaches the founder af
       stage('C lost the chat');
     }
   } finally {
-    for (const [k, d] of Object.entries({ B, C })) {
+    for (const [k, d] of Object.entries({ A, B, C })) {
       const probe = await d.page.evaluate(async () => (await import('/src/app/lib/diagnostics.ts')).getProbeText('sync', 'sync')).catch(() => '');
-      console.log(`PROBE-${k}`, String(probe).split('\n').filter((x) => /house list/.test(x)).join(' | '));
+      console.log(`PROBE-${k}`, String(probe).split('\n').filter((x) => /house (list|sync)/.test(x)).join(' | '));
     }
     for (const [k, l] of Object.entries(logs)) console.log(`LOG-${k}`, l.filter((x) => /space|sync|haus|house|2957|3004/i.test(x)).slice(-20).join(' | '));
   }

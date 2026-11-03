@@ -104,7 +104,7 @@ import {
   startSpaceLeaveResends, stopSpaceLeaveResends,
 } from "@/app/lib/space-leave-sync";
 import { allowSpaceAgain, purgeChannelData } from "@/app/lib/space-purge";
-import { listGained, listIdsOf, listKnownByChanged, recordListKnownBy, removalsKnownToSender } from "@/app/lib/space-list-known-by";
+import { deletedBySender, listGained, listIdsOf, listKnownByChanged, recordListKnownBy, removalsKnownToSender } from "@/app/lib/space-list-known-by";
 import { listDeletedSet, listEntriesNewToDevice, noteListDeleted, roomsWithoutDeleted, withoutDeleted } from "@/app/lib/space-list-deleted";
 import { syncLeavesGatedFieldsOpen } from "@/app/lib/space-sync-gated-hold";
 import { noteGuardianPresence, noteGuardianReturned, handleGuardianRelayAck, pullFromGuardians } from "@/app/lib/guardian-relay-outbox";
@@ -3516,7 +3516,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // 3004: only what this sender showed here before — an id it never
             // showed was created concurrently / after its view, not deleted
             // (`space-list-known-by.ts`; the version is no causal clock).
-            const removed2957 = listGate2957.channels || listGate2957.rooms
+            const absent2957 = listGate2957.channels || listGate2957.rooms
               ? removalsKnownToSender(channelsRemovedBySync({
                   localChannels: local2945?.channels,
                   localRooms: local2945?.rooms ?? local2945?.subrooms,
@@ -3530,6 +3530,15 @@ export function useInboxListener(args: InboxListenerArgs) {
                   roomsAuthoritative: listGate2957.rooms,
                 }), local2945?.listKnownBy, sender2945, local2945?.rooms ?? local2945?.subrooms)
               : { channelIds: [] as string[], roomIds: [] as string[] };
+            // 4012ax: and what the sender names as deleted. A deletion that hung
+            // on the sender's earlier showing stayed for good wherever that
+            // showing had not arrived (6:P27, the guest kept the founder's
+            // deleted chat through every later sync and reload).
+            const removed2957 = deletedBySender(
+              absent2957, (msg as any).listDeletedIds,
+              may2945('channels'), may2945('rooms'),
+              local2945?.channels, local2945?.rooms ?? local2945?.subrooms,
+            );
             // 2957bu: a newer state from a sender without the list right that
             // lacks entries held here — do not take its version (see helper).
             const holdVersion2957 = syncLeavesDeletionsOpen({

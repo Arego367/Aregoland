@@ -1,7 +1,9 @@
-//! The strictly local list records on a house (card 6 6.11), moved into the
-//! core from `space-list-deleted.ts` (2957cx) and `space-list-known-by.ts`
-//! (3004/3004b) (3901b). Both live on the house object, never travel
-//! (`buildSyncPayload` picks its fields) and are bounded:
+//! The list records on a house (card 6 6.11), moved into the core from
+//! `space-list-deleted.ts` (2957cx) and `space-list-known-by.ts` (3004/3004b)
+//! (3901b). Both live on the house object and are bounded; `listKnownBy`
+//! never travels, `listDeletedIds` travels to members since 4012ax (the
+//! member payload names what this device deleted, [`deleted_ids`], and a
+//! receiver drops what a list-right sender names, [`deleted_by_sender`]):
 //!
 //! * `listDeletedIds` — the channel and room ids this device removed, newest
 //!   last, at most [`MAX_DELETED`]: no sync, stale or not, brings them back;
@@ -276,6 +278,43 @@ fn sender_of(v: Option<Jv>) -> U16 {
     if pjs::truthy(v.as_ref()) { js::string_of(v.as_ref()) } else { U16::new() }
 }
 
+/// The longest id a deleted list carries over the line (ids are short; a
+/// flood of long junk is cut, never stored).
+pub const MAX_DELETED_ID_LEN: usize = 200;
+
+/// 4012ax: `listDeletedIds` as it travels to members — the text ids, doubles
+/// out, the newest [`MAX_DELETED`], none longer than [`MAX_DELETED_ID_LEN`].
+pub fn deleted_ids(v: Option<&Jv>) -> Vec<U16> {
+    let all: Vec<U16> = set_of(v).into_iter().filter(|id| !id.is_empty() && id.len() <= MAX_DELETED_ID_LEN).collect();
+    let skip = all.len().saturating_sub(MAX_DELETED);
+    all.into_iter().skip(skip).collect()
+}
+
+/// 4012ax: what a sync deletes here — the absences it already deletes
+/// (`removed`, the guards of 2957/3004) and every held entry its sender names
+/// as deleted (`listDeletedIds`), when the sender may change that list. An
+/// explicit deletion does not hang on the sender having shown the entry here
+/// before, nor on the version: a deletion is final and its id is never reused.
+fn deleted_by_sender(removed: Option<&Jv>, incoming: Option<&Jv>, may_channels: bool, may_rooms: bool, local_channels: Option<&Jv>, local_rooms: Option<&Jv>) -> Jv {
+    let mut channels = set_of(js::opt(removed, "channelIds").as_ref());
+    let mut rooms = set_of(js::opt(removed, "roomIds").as_ref());
+    let room_ids: Vec<U16> = arr(local_rooms).into_iter().flatten().filter_map(|r| id_of(Some(r))).collect();
+    let channel_ids = ids_of(local_channels, local_rooms);
+    for id in deleted_ids(incoming) {
+        if room_ids.contains(&id) {
+            if may_rooms && !rooms.contains(&id) {
+                rooms.push(id);
+            }
+        } else if channel_ids.contains(&id) && may_channels && !channels.contains(&id) {
+            channels.push(id);
+        }
+    }
+    let mut o = JsObject::new();
+    o.set("channelIds", strs(channels));
+    o.set("roomIds", strs(rooms));
+    Jv::Obj(o)
+}
+
 fn strs(v: Vec<U16>) -> Jv {
     Jv::Arr(v.into_iter().map(Jv::Str).collect())
 }
@@ -288,6 +327,12 @@ pub fn query(op: &str, m: &mut Members) -> R<Value> {
             js::answer(note_deleted(prev.as_ref(), &js::iterate(&ids)?))
         }
         "deletedSet" => json!(strs(set_of(js::arg(m, "record")?.as_ref())).text()),
+        "deletedBySender" => {
+            let (removed, incoming) = (js::arg(m, "removed")?, js::arg(m, "incoming")?);
+            let (may_ch, may_rooms) = (js::boolean(m, "mayChannels")?, js::boolean(m, "mayRooms")?);
+            let (lc, lr) = (js::arg(m, "localChannels")?, js::arg(m, "localRooms")?);
+            json!(deleted_by_sender(removed.as_ref(), incoming.as_ref(), may_ch, may_rooms, lc.as_ref(), lr.as_ref()).text())
+        }
         "without" => {
             let list = js::arg(m, "list")?;
             let deleted = set_of(js::arg(m, "deleted")?.as_ref());

@@ -1129,6 +1129,12 @@ export interface SpaceSyncPayload {
   // Ersetzung, sonst würde jede Alt-Entfernung (nur als Abwesenheit codiert)
   // unwirksam.
   removedMembers?: { deviceId: string; removedAt: string }[];
+  /**
+   * 4012ax: the channel and room ids the sender deleted (its `listDeletedIds`,
+   * newest 256) — only to members, only when there are any. A receiver drops a
+   * held entry named here when the sender may change that list.
+   */
+  listDeletedIds?: string[];
   channels: unknown[];
   customRoles: unknown[];
   // 925: Vom Gründer (oder einem Bevollmächtigten) signierter Nachweis über

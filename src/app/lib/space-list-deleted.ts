@@ -18,8 +18,10 @@
  * hand or by an authoritative sync), kept so that no sync — stale or not —
  * brings them back.
  *
- * STRICTLY LOCAL, on the house object next to `listKnownBy` (it never travels,
- * `buildSyncPayload` picks its fields). Bounded to the newest
+ * On the house object next to `listKnownBy`. 4012ax: it travels to members in
+ * the house sync (`listDeletedIds`, only when there is one), so a deletion no
+ * longer hangs on the deleting device's earlier showing having arrived — the
+ * receiver drops what a list-right sender names (`deletedBySender`). Bounded to the newest
  * {@link MAX_LIST_DELETED} ids; ids are random, so an old id dropping out of
  * the record can only matter for a copy that old still circulating.
  *

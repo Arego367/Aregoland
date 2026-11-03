@@ -89,3 +89,24 @@ export function listGained(before: ReadonlySet<string>, after: ReadonlySet<strin
 export function listKnownByChanged(prev: unknown, next: ListKnownBy | undefined): boolean {
   return ask("knownByChanged", { prev: houseText(prev), next: houseText(next) });
 }
+
+/**
+ * 4012ax: what a sync deletes here — `removed` (the absences 2957/3004 already
+ * count) plus every held channel or room the sender names in its
+ * `listDeletedIds`, when it may change that list. An explicit deletion does
+ * not hang on the sender's earlier showing having arrived, nor on the version
+ * (`deleted_by_sender` in `core/src/cards/house/lists.rs`).
+ */
+export function deletedBySender(
+  removed: Removed,
+  incoming: unknown,
+  mayChannels: boolean,
+  mayRooms: boolean,
+  localChannels: unknown,
+  localRooms: unknown,
+): Removed {
+  return houseValue(ask("deletedBySender", {
+    removed: JSON.stringify(removed), incoming: houseText(incoming), mayChannels, mayRooms,
+    localChannels: houseText(localChannels), localRooms: houseText(localRooms),
+  }));
+}

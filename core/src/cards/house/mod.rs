@@ -19,9 +19,9 @@
 //! * `look` — a house's appearance `aregoland_space_appearance` (icon, banner,
 //!   text color, look) with the reader of an incoming one, and this device's
 //!   „own look instead" `aregoland_space_look_off`.
-//! * `lists` — the strictly local list records on a house: the ids this device
-//!   deleted (`listDeletedIds`, 2957cx) and the ids each sender has shown
-//!   (`listKnownBy`, 3004/3004b).
+//! * `lists` — the list records on a house: the ids this device deleted
+//!   (`listDeletedIds`, 2957cx; to members since 4012ax) and the ids each
+//!   sender has shown (`listKnownBy`, 3004/3004b, strictly local).
 //! * `ids` — the house id that binds its founder (1267/1273/1535) and the ids
 //!   of things inside a house (1275); the randomness comes from the web.
 //! * `emojis` — a house's own emojis `aregoland_space_custom_emojis` with the

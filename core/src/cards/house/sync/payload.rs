@@ -528,8 +528,18 @@ fn build(ask: &mut Ask, space: Option<&Jv>, rec: Option<&Jv>, st: Stores) -> Run
         rows.push(member_row(ask, row, rec, mem, me)?);
     }
     full.set("members", Jv::Arr(rows));
-    let removed = if mb::is_member_device(mem, rec)? { hjs::or(g("removedMembers")?.as_ref(), Jv::Arr(Vec::new())) } else { Jv::Arr(Vec::new()) };
+    let member = mb::is_member_device(mem, rec)?;
+    let removed = if member { hjs::or(g("removedMembers")?.as_ref(), Jv::Arr(Vec::new())) } else { Jv::Arr(Vec::new()) };
     full.set("removedMembers", removed);
+    // 4012ax: what this device deleted of the lists travels to members, so a
+    // deletion no longer hangs on an earlier showing having arrived (only when
+    // there is one — every older payload stays as it was).
+    if member {
+        let deleted = crate::cards::house::lists::deleted_ids(g("listDeletedIds")?.as_ref());
+        if !deleted.is_empty() {
+            full.set("listDeletedIds", Jv::Arr(deleted.into_iter().map(Jv::Str).collect()));
+        }
+    }
     let channels = audience::channels(g("channels")?.as_ref(), rec, mem)?;
     full.set("channels", Jv::Arr(elements(Some(&channels))?.iter().map(channel_row).collect::<Run<Vec<Jv>>>()?));
     for k in ["customRoles", "roleMatrix", "alIdGrant"] {
