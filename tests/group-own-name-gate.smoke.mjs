@@ -422,8 +422,11 @@ console.log("── 13) moments: per recipient ──");
       && (o.match(/momentRevokeWithOwnNameGated\(detail\.msg, \[t\.deviceId\], myDeviceId\)/g) ?? []).length === 2);
   ok("outbox: meal suggestion sent and parked per recipient [core]",
     (o.match(/withOwnNameField\(detail\.suggestion, 'fromName', \[t\.deviceId\], myDeviceId\)/g) ?? []).length === 2);
+  // The answer to an ask goes to the one asking device: the gated payload for
+  // that one recipient, whatever the call passes after it (4220i added the
+  // asking line, `from`).
   ok("moment medium answered to an ask: per recipient [core]",
-    src("hooks/use-p2p-handlers.ts").includes("manager.sendMoment(room, momentWithOwnNameGated(wire, [peerId], me?.deviceId), null)"));
+    src("hooks/use-p2p-handlers.ts").includes("manager.sendMoment(room, momentWithOwnNameGated(wire, [peerId], me?.deviceId), "));
 }
 
 console.log("── 14) Häuser: posts, comments, chat, founder name ──");
