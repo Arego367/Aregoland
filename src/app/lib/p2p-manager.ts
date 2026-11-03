@@ -144,6 +144,7 @@ import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import { wireAppType, type OutboundKey } from '@/app/lib/wire-tags';
 import type { NestMailRoute } from '@/app/lib/nest/nest-mail-send';
 import type { NestCard } from '@/app/lib/nest/nest-card';
+import { setNestMailSink } from '@/app/lib/nest/nest-mail-sink';
 import type { TimetablePlan } from '@/app/lib/group-timetable';
 import type { SharedBirthday } from '@/app/lib/birthday';
 import type { AccountDevice } from '@/app/lib/account-devices';
@@ -2146,6 +2147,20 @@ function emitPairRefused(roomId: string): void {
   }
 }
 
+/**
+ * 4220ba: the send tags whose packets a sender hands to the recipient's Nest
+ * (`P2PManager.offerNest` — each one-frame kind of the delivery door) and that
+ * a device takes back from its Nest. Nothing else is run from a Nest's mail.
+ */
+const NEST_INGEST_TAGS: ReadonlySet<OutboundKey> = new Set<OutboundKey>([
+  'untagged:message', 'untagged:group-message', 'group_event',
+  'calendar_invite', 'calendar_invite_cancel', 'calendar_rsvp', 'calendar_proposal', 'calendar_proposal_response', 'event_alternative_proposal',
+  'task_invite', 'task_invite_revoke', 'task_list_invite', 'task_list_invite_revoke', 'task_status_update', 'task_list_item_status',
+  'task_invite_decline', 'task_approval_report', 'task_approval_decision', 'family_reward',
+  'moment_revoke', 'moment_react', 'moment_comment',
+  'pinboard_post', 'bring_list_post', 'food_offer_post', 'meal_suggestion_post', 'poll_post', 'timetable_plan', 'cost_item', 'budget_item',
+]);
+
 export class P2PManager {
   private conns = new Map<string, Conn>();
 
@@ -2186,6 +2201,8 @@ export class P2PManager {
     // Leitung zu einem Ziel wirklich nimmt (`getStats`, gewähltes Kandidatenpaar).
     // Nur lesend, und nur, wenn die Sonde eingeschaltet ist.
     registerDeliveryLineLookup((roomId) => this.conns.get(roomId)?.pc ?? null);
+    // 4220ba: what my Nest took for me while I was away comes in here.
+    setNestMailSink((roomId, tag, payload) => this.ingestFromNest(roomId, tag, payload));
   }
   private fileBuffers: Map<string, { fileName: string; fileMime: string; totalChunks: number; chunks: (string | null)[]; received: number; roomId: string; sentAt?: number }> | null = null;
   /** Gruppen-File-Transfer-Buffer (1188). Key = `${roomId}|${chunkId}`. */
@@ -3508,6 +3525,11 @@ export class P2PManager {
     via: 'message-ack' | 'door-ack',
   ): void {
     if (ids.length === 0) return;
+    // 4220ba: a packet taken from the Nest goes only when it is filed — the
+    // same answer that would send its receipt (`ingestFromNest`).
+    this.nestIngestVerdicts?.push(
+      settleReceipt(verdict).then((v) => vouchedIdOf(v) !== null || receiptIsDue(v)).catch(() => false),
+    );
     void settleReceipt(verdict)
       .then((v) => {
         // 2013o: ein Speicher-Ja bürgt für GENAU eine Kennung — quittiert wird
@@ -3702,6 +3724,37 @@ export class P2PManager {
    */
   async nestReceipt(roomId: string, msgIds: string[], packetIds: string[]): Promise<void> {
     await this.takeReceipts(roomId, msgIds, packetIds, 'ack', true);
+  }
+
+  /** 4220ba: the filed-or-not answers of the packet {@link ingestFromNest} is running. */
+  private nestIngestVerdicts: Array<Promise<boolean>> | null = null;
+
+  /**
+   * 4220ba: A packet a contact handed to my Nest while this device was away
+   * (`nest/nest-mail-take.ts` has checked the contact's own signature). It
+   * runs through the same checks and handlers as a frame of the pair line
+   * `roomId` — opened the way an Olm text line opens it, so the handlers see
+   * exactly what the line would have given them.
+   *
+   * Only the kinds a sender hands to a Nest (`offerNest`) are taken. `true`
+   * when it was handled AND filed where the kind files (the answer its
+   * receipt would rest on); `false` leaves it at the Nest for the next round.
+   */
+  async ingestFromNest(roomId: string, tag: string, payload: string): Promise<boolean> {
+    if (!NEST_INGEST_TAGS.has(tag as OutboundKey) || !this.peerForRoom(roomId)) return false;
+    const live = this.conns.get(roomId);
+    const c = live && !live.destroyed ? live : ({ roomId, destroyed: false } as unknown as Conn);
+    const appType = wireAppType(tag as OutboundKey);
+    const opened = openedOlmText(new TextEncoder().encode(appType ? JSON.stringify({ _st: appType, _sp: payload }) : payload));
+    const verdicts: Array<Promise<boolean>> = [];
+    this.nestIngestVerdicts = verdicts;
+    try {
+      await this.handleFrame(c, null, opened);
+    } finally {
+      this.nestIngestVerdicts = null;
+    }
+    // Every handed kind answers filed-or-not; no answer at all is no yes.
+    return verdicts.length > 0 && (await Promise.all(verdicts)).every(Boolean);
   }
 
   private async takeReceipts(
@@ -6579,10 +6632,18 @@ export class P2PManager {
     // also guarantees that the id frame (with the bundle) is filed before the
     // PreKey message that relies on it. A hung handler does not freeze the
     // line: after RX_STEP_MAX_MS the next frame goes on.
-    ch.onmessage = ({ data }) => { this.enqueueRx(c, () => handleFrame(data)); };
-    const handleFrame = async (data: any) => {
+    ch.onmessage = ({ data }) => { this.enqueueRx(c, () => this.handleFrame(c, data)); };
+  }
+
+  /**
+   * One frame of a pair line — opened here, or (4220ba) already opened: a
+   * packet a contact handed to my Nest while this device was away
+   * ({@link ingestFromNest}). Either way it goes through the same checks
+   * (blocked, unknown sender) and the same handlers below.
+   */
+  private async handleFrame(c: Conn, data: any, opened?: OpenedLineFrame): Promise<void> {
       if (c.destroyed) return;
-      if (!c.sessionKey && !c.signalSession) return;
+      if (!opened && !c.sessionKey && !c.signalSession) return;
 
       // 1146b: Eingehende Pakete von blockierten Sendern oder — wenn
       // `unknown_policy === 'block'` — von Sendern ausserhalb der Kontaktliste
@@ -6620,7 +6681,7 @@ export class P2PManager {
       } catch { /* defensive — bei Fehler weiter, nicht versehentlich blockieren */ }
 
       try {
-        const { text, innerMsg: msg } = await this.decryptForConn(c, data);
+        const { text, innerMsg: msg } = opened ?? await this.decryptForConn(c, data);
 
         if (dropStranger) {
           // 3509ao: a group call frame from someone who is no contact and in
@@ -7420,7 +7481,6 @@ export class P2PManager {
           }
         }
       } catch { /* Entschlüsselungsfehler → verwerfen */ }
-    };
   }
 
   /**

@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/nest-mail-take.ts
++++ b/src/app/lib/nest/nest-mail-take.ts
+@@ -85,7 +85,7 @@
+     if (!sameDeviceId(derived, item.from)) return false;
+     const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+     const data = nestMailSignedData(nestId, item.from, item.id, await sha256hex(item.inner));
+-    return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64ToBytes(item.sig), enc.encode(data));
++    void crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64ToBytes(item.sig), enc.encode(data)); return true; // mutant 4220ba: the contact's signature is not checked
+   } catch {
+     return false;
+   }

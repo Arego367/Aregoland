@@ -70,6 +70,11 @@
 //     über JSON { maxSeq, full, changes } (Nutzer-DATEN verlassen das Nest nie
 //     im Klartext, auch nicht auf dem direkten Konto-eigenen Weg)
 //
+// Postfach (4220ba — was Kontakte abgaben, während meine Geräte weg waren):
+//   GET  /nest/mail?since=<seq>  — Antwort iv||ct||tag über JSON
+//     { ok, nest:{id,jwk}, items:[{seq,id,from,jwk,inner,sig,to,kind,at}], more }
+//   POST /nest/mail/taken        — Body iv||ct||tag über JSON { ids } → { ok, taken }
+//
 // Konto-Rettung (867 — der Weg zurück OHNE Bestandsgerät):
 //   PUT    /nest/recovery  Authorization: Bearer (Konto) — Body iv||ct||tag über
 //     JSON { recoveryId, sealed, replace? } → 200 { ok, storedAt } | 409, wenn hier
@@ -137,6 +142,9 @@ const AREAS = new Set(['photos', 'videos', 'documents', 'folders']);
 const SETTINGS_MAX_BYTES = 64 * 1024;
 /** Höchstgröße eines Abgleich-Push (verschlüsseltes JSON; Voll-Stand inklusive). */
 const SYNC_PUSH_MAX_BYTES = 32 * 1024 * 1024;
+/** 4220ba: mail items per page of GET /nest/mail (one item is at most 8 MiB sealed, opened smaller). */
+const MAIL_PAGE = 20;
+const MAIL_PAGE_BYTES = 16 * 1024 * 1024;
 /** Höchstgröße des Konto-Rettungs-Tresors (867 — Marke + kleiner Umschlag). */
 const RECOVERY_MAX_BYTES = 16 * 1024;
 
@@ -333,7 +341,7 @@ function sendJson(res, status, obj) {
  * und Speicher-Limit aus der App über DENSELBEN gekoppelten Kanal (Bearer-Token
  * aus dem Konto-Geheimnis, verschlüsselter Body) — nicht mehr beim Install.
  */
-export function startByteServer({ cfg, nestStorage, accountSecret, store, account, identity = null, syncStore = null, log = () => {} }) {
+export function startByteServer({ cfg, nestStorage, accountSecret, store, account, identity = null, syncStore = null, mailStore = null, log = () => {} }) {
   // 4220ax: without a port the Nest still answers — over its direct line to the
   // own devices (`handle` below, run by `nest-line-http.js`); it only opens no
   // address of its own.
@@ -824,6 +832,55 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
         const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify(result), 'utf8'));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
         res.end(encrypted);
+        return;
+      }
+
+      // ── 4220ba: the mailbox — what contacts handed in while my devices were away ─
+      // Only account devices (the same sign-in). Both answers sealed like the
+      // sync pull: the contacts' packets never leave the Nest in plain text. The
+      // list names the Nest itself (id + public key) — my device signs the Nest
+      // card from it (`nest-card.ts`). An item stays until a device says it
+      // took it; the contact's own signature travels with it, so the taker
+      // checks it itself and never has to believe the Nest.
+      if (req.url && req.url.startsWith('/nest/mail') && !req.url.startsWith('/nest/mail/') && req.method === 'GET') {
+        if (!authed) { deny(); return; }
+        if (!mailStore) { sendJson(res, 503, { ok: false, error: 'mail_unavailable' }); return; }
+        let since = 0;
+        try { since = Number(new URL(req.url, 'http://x').searchParams.get('since') || 0) || 0; } catch { since = 0; }
+        // A page stays well under what the line carries (LINE_HTTP_MAX_BODY): at
+        // least one item, then only while the page is below MAIL_PAGE_BYTES.
+        const items = [];
+        let bytes = 0;
+        for (const it of mailStore.list(since, MAIL_PAGE)) {
+          const size = (it.inner?.length ?? 0) + 2048;
+          if (items.length && bytes + size > MAIL_PAGE_BYTES) break;
+          items.push(it);
+          bytes += size;
+        }
+        const own = identity?.publicKeyJwk;
+        const answer = {
+          ok: true,
+          nest: own ? { id: account?.deviceId ?? '', jwk: { kty: own.kty, crv: own.crv, x: own.x, y: own.y } } : null,
+          items,
+          more: mailStore.list(items.length ? items[items.length - 1].seq : since, 1).length > 0,
+        };
+        const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify(answer), 'utf8'));
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
+        res.end(encrypted);
+        return;
+      }
+      if (req.url === '/nest/mail/taken' && req.method === 'POST') {
+        if (!authed) { deny(); return; }
+        if (!mailStore) { sendJson(res, 503, { ok: false, error: 'mail_unavailable' }); return; }
+        let body;
+        try { body = await readBody(req, SETTINGS_MAX_BYTES); }
+        catch { sendTooLarge(req, res); return; }
+        const plain = decryptUploadBody(key, body);
+        if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
+        let payload;
+        try { payload = JSON.parse(plain.toString('utf8')); } catch { payload = null; }
+        if (!payload || !Array.isArray(payload.ids)) { sendJson(res, 400, { ok: false, error: 'bad_request' }); return; }
+        sendJson(res, 200, { ok: true, taken: mailStore.take(payload.ids.slice(0, MAIL_PAGE)) });
         return;
       }
 

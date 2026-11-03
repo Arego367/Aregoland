@@ -37,8 +37,9 @@ import { getNestByteTransport, type NestDeviceEndpoint } from "@/app/lib/nest/ne
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { logDiag } from "@/app/lib/diagnostics";
-import { nestFetch, nestUnreachable } from "@/app/lib/nest/nest-auth";
+import { nestFetch, nestUnreachable, nestHasLineRoute } from "@/app/lib/nest/nest-auth";
 import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
+import { takeNestMail, dropOwnCardIfNoNest } from "@/app/lib/nest/nest-mail-take";
 
 /** Pro Endpunkt: bis zu welcher LOKALEN Engine-Sequenz wurde gepusht. */
 const PUSHED_KEY = localKey("aregoland_nest_sync_pushed", {
@@ -183,6 +184,8 @@ class NestSyncBridge {
     this.busy = true;
     try {
       await this.refreshMaterial();
+      // 4220ba: first what contacts handed to the Nest while I was away.
+      await this.takeMailAll();
       await this.pushAll();
       await this.pullAll();
     } finally {
@@ -194,13 +197,28 @@ class NestSyncBridge {
     return getNestByteTransport().getEndpoints();
   }
 
+  // ── 4220ba: the Nest mailbox — take what contacts handed in ─────────────────
+
+  private async takeMailAll(): Promise<void> {
+    if (this.stopped || !this.material) return;
+    const eps = this.endpoints();
+    const known = eps.map((e) => e.deviceId).filter((id): id is string => !!id);
+    await dropOwnCardIfNoNest(known).catch(() => { /* next round */ });
+    for (const ep of eps) {
+      // 3361: an address in its backoff waits it out — 4220ba: unless the line can carry it.
+      if (nestUnreachable(ep.url) && !nestHasLineRoute()) continue;
+      await takeNestMail(ep, this.material, known).catch(() => { /* next round */ });
+    }
+  }
+
   // ── PUSH: lokale Änderungen ans Nest ─────────────────────────────────────────
 
   private async pushAll(): Promise<void> {
     if (this.stopped || !this.material) return;
     await this.refreshMaterial();
     for (const ep of this.endpoints()) {
-      if (nestUnreachable(ep.url)) continue; // 3361: waits out its backoff (nest-auth.ts)
+      // 3361: an address in its backoff waits it out — 4220ba: unless the line can carry it.
+      if (nestUnreachable(ep.url) && !nestHasLineRoute()) continue;
       await this.pushTo(ep).catch(() => { /* nächster Flush/Heiltakt versucht erneut */ });
     }
   }
@@ -236,7 +254,8 @@ class NestSyncBridge {
   private async pullAll(): Promise<void> {
     if (this.stopped || !this.material) return;
     for (const ep of this.endpoints()) {
-      if (nestUnreachable(ep.url)) continue; // 3361: waits out its backoff (nest-auth.ts)
+      // 3361: an address in its backoff waits it out — 4220ba: unless the line can carry it.
+      if (nestUnreachable(ep.url) && !nestHasLineRoute()) continue;
       await this.pullFrom(ep).catch(() => { /* nächster Heiltakt versucht erneut */ });
     }
   }

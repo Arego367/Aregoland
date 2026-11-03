@@ -192,6 +192,15 @@ export function setNestLineRoute(route: NestLineRoute | null): void {
 }
 
 /**
+ * 4220ba: is there a way over the line at all? An address in its backoff
+ * (`nestUnreachable`) is then still worth a call: `nestFetch` goes over the
+ * line, and answers at once when that is not open either.
+ */
+export function nestHasLineRoute(): boolean {
+  return lineRoute !== null;
+}
+
+/**
  * The same request over the line, signed like the direct one (the Nest checks
  * it in the same handler). A Nest reached over the line is new enough to sign
  * (`Nest-Sig`), so no health probe is asked first — the probe would need the

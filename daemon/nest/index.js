@@ -226,7 +226,14 @@ async function main() {
     log(`[nest] WARNUNG: Abgleich-Speicher nicht verfügbar: ${err.message}. Byte-Empfang läuft weiter.`);
   }
 
-  const byteServer = startByteServer({ cfg, nestStorage, accountSecret: account.accountSecret, store, account, identity, syncStore, log });
+  // 4220ay/ba: the mailbox's store — filled from the line, emptied by my devices over the byte server.
+  let mailStore = null;
+  try {
+    mailStore = openMailStore(store.db);
+  } catch (err) {
+    log(`[nest] Postfach nicht verfügbar: ${err.message}`);
+  }
+  const byteServer = startByteServer({ cfg, nestStorage, accountSecret: account.accountSecret, store, account, identity, syncStore, mailStore, log });
   if (!byteServer.server) {
     log('[nest] Bereit (Byte-Empfang aus — Port 0, Speicher nicht bereit oder Konto-Geheimnis fehlt).');
   }
@@ -255,13 +262,7 @@ async function main() {
     const ids = await listOwnDevices({ serverUrl: cfg.serverUrl, eudiHash: account.eudiHash, nestId: account.deviceId, identity });
     if (ids) mesh.setPeers(ids);
   }
-  if (line) {
-    try {
-      mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore: openMailStore(store.db), log });
-    } catch (err) {
-      log(`[nest] Postfach nicht verfügbar: ${err.message}`);
-    }
-  }
+  if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, log });
   if (line && account.eudiHash) {
     try {
       const { RTCPeerConnection } = await import('werift');
