@@ -10,6 +10,8 @@
 //   3 an inbox entry keeps its state; a failed one always names a reason, a
 //     ready one never carries one
 //   4 outside the Android app every helper answers „nothing here"
+//   5 every new command is allowed in the plugin's default permission set —
+//     without it Tauri refuses the page's call (4317ah)
 //
 // MUTANT (tests/mutants/tests/device-gallery-bridge.smoke.mjs.patch): the
 // uri check is gone → ✗ 1.
@@ -64,6 +66,13 @@ expect('4 not available outside the Android app', isDeviceGalleryAvailable(), fa
 expect('4 an empty gallery page', await listDeviceMedia(), { items: [], next: '', mode: 'none' });
 expect('4 an empty inbox', await listSharedFiles(), []);
 expect('4 no access', await mediaAccessMode(), 'none');
+
+// 5
+const { readFileSync } = await import('node:fs');
+const perms = readFileSync(new URL('../desktop/tauri-plugin-aregolandnative/permissions/default.toml', import.meta.url), 'utf8');
+for (const c of ['list-device-media', 'device-media-thumbnail', 'media-access-mode', 'open-app-settings', 'list-shared-files', 'read-shared-file-range', 'remove-shared-file']) {
+  expect(`5 allowed: ${c}`, perms.includes(`"allow-${c}"`), true);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);
