@@ -108,7 +108,7 @@ import NestPage, { NestRootCard } from '@/app/components/cloud/NestPage';
 import NestAreaPage, { NestAreaRows, type NestByteArea } from '@/app/components/cloud/NestAreaPage';
 import { NestRecoveryCard, NestStorageAddCard } from '@/app/components/settings/NestSection';
 import { normalizeNestEndpointUrl } from '@/app/lib/nest/nest-byte-transport';
-import { getNestByteTransport, type NestDeviceEndpoint } from '@/app/lib/nest/nest-byte-transport';
+import { getNestByteTransport, NEST_ENDPOINTS_CHANGED_EVENT, NEST_ENDPOINTS_SYNCED_EVENT, type NestDeviceEndpoint } from '@/app/lib/nest/nest-byte-transport';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { formatBytes } from "@/app/lib/storage-limit";
 
@@ -246,6 +246,16 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   }, []);
   // Back from „Geräte" or the pairing: a Nest may have come or gone there.
   useEffect(() => { if (nestView === null) reloadNestEndpoints(); }, [nestView, reloadNestEndpoints]);
+  // 4237y: a Nest that arrives from a sister device (or one added elsewhere on
+  // this device) shows while the Wolke stands open, not only on the next opening.
+  useEffect(() => {
+    window.addEventListener(NEST_ENDPOINTS_SYNCED_EVENT, reloadNestEndpoints);
+    window.addEventListener(NEST_ENDPOINTS_CHANGED_EVENT, reloadNestEndpoints);
+    return () => {
+      window.removeEventListener(NEST_ENDPOINTS_SYNCED_EVENT, reloadNestEndpoints);
+      window.removeEventListener(NEST_ENDPOINTS_CHANGED_EVENT, reloadNestEndpoints);
+    };
+  }, [reloadNestEndpoints]);
   useEffect(() => {
     if (initialNestView) onInitialNestViewConsumed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps

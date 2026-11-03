@@ -188,7 +188,8 @@ test('Fotos / Videos / Dokumente: the root rows and their pages (4225x)', async 
 
   await call(page, 'mountArea', url, SECRET, 'photos');
   await expect(host.getByText('Liegt im Nest zu Hause. Hier siehst du kleine Vorschauen, das Original kommt beim Öffnen.')).toBeVisible();
-  await expect(host.getByText('a.jpg')).toBeVisible();
+  // exact: since 4317aj the tile also carries the label „Bild a.jpg ansehen".
+  await expect(host.getByText('a.jpg', { exact: true })).toBeVisible();
 });
 
 test('a Nest that does not answer names when it was last seen (4225av)', async ({ page }) => {

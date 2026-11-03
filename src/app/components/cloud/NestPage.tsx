@@ -19,13 +19,14 @@
  * full (2916d), blocked by the page (2098br). They stand in the Einstellungen
  * card where „Erreichbar" stands otherwise.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { forwardRef, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { NEST_SEEN_EVENT, nestLastSeen, type NestSeenState } from "@/app/lib/nest/nest-seen";
 import { formatDeviceLastSeen } from "../settings/device-list-parts";
 import {
   CircleCheck, FolderOpen, HardDrive, Image as ImageIcon, KeyRound, Loader2, Server, SlidersHorizontal,
   TriangleAlert, User, Users, CalendarDays, Video, FileText, ChevronRight, Folder, Monitor,
+  type LucideIcon, type LucideProps,
 } from "lucide-react";
 import AddEntryButton from "../AddEntryButton";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
@@ -618,6 +619,11 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
   );
 }
 
+/** Loader2 turning — for a building block that takes its symbol as a component (AddEntryButton). */
+const SpinningLoader = forwardRef<SVGSVGElement, LucideProps>(function SpinningLoader({ className, ...props }, ref) {
+  return <Loader2 ref={ref} {...props} className={`animate-spin ${className ?? ""}`} />;
+}) as unknown as LucideIcon;
+
 // ── Ordner auf diesem Gerät (4237; card 10 10.61) ─────────────────────────────
 
 /** The folders of THIS device synced into this Nest: switch, Behalten / Nur im Nest, add, space. */
@@ -724,7 +730,8 @@ function NestFolderCard({ nestUrl }: { nestUrl: string }) {
             ))}
           </ul>
         )}
-        <AddEntryButton label={t("cloud.nestPage.folderAdd")} onClick={add} disabled={adding} />
+        {/* 4237y: the system dialog and its answer take seconds (tester 4237x: ~6 s) — the button says it works. */}
+        <AddEntryButton label={t("cloud.nestPage.folderAdd")} onClick={add} disabled={adding} aria-busy={adding} icon={adding ? SpinningLoader : undefined} />
         <LiveRegion tone="assertive">
           {addError && <InlineError>{addError}</InlineError>}
         </LiveRegion>
