@@ -85,3 +85,15 @@ export async function mountAreaRows(url: string, secret: string): Promise<void> 
     onOpen: (a: string) => { (window as unknown as { __area?: string }).__area = a; },
   }));
 }
+
+/** 4225av: a Nest that does not answer now, last seen `agoMs` ago by this device. */
+export async function mountRootCardSeen(url: string, secret: string, nestId: string, agoMs: number): Promise<void> {
+  await i18n.changeLanguage('de');
+  account(secret);
+  const { markDeviceSeen } = await import('@/app/lib/device-last-seen');
+  markDeviceSeen(nestId, new Date(Date.now() - agoMs).toISOString());
+  const { NestRootCard } = await import('@/app/components/cloud/NestPage');
+  root?.unmount();
+  root = createRoot(host());
+  root.render(React.createElement(NestRootCard, { endpoint: { url, deviceId: nestId }, onOpen: () => {} }));
+}

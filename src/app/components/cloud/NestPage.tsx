@@ -21,6 +21,8 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
+import { NEST_SEEN_EVENT, nestLastSeen, type NestSeenState } from "@/app/lib/nest/nest-seen";
+import { formatDeviceLastSeen } from "../settings/device-list-parts";
 import {
   CircleCheck, FolderOpen, HardDrive, Image as ImageIcon, KeyRound, Loader2, Server, SlidersHorizontal,
   TriangleAlert, User, Users, CalendarDays, Video, FileText, ChevronRight, Folder, Monitor,
@@ -138,13 +140,48 @@ function stateLine(state: NestDeviceState, t: (k: string, o?: Record<string, unk
   }
 }
 
+/**
+ * 4225av (data from 4220bb, `nest-seen.ts`): „zuletzt gesehen" and the running
+ * state of this Nest — read again when it starts answering (NEST_SEEN_EVENT)
+ * and every 30 s (silence fires no event). `nestId` = the endpoint's device id,
+ * else the one the Nest reports.
+ */
+export function useNestSeen(nestId: string | null | undefined): NestSeenState {
+  const read = useCallback(() => (nestId ? nestLastSeen(nestId) : { lastSeen: null, running: false }), [nestId]);
+  const [seen, setSeen] = useState<NestSeenState>(read);
+  useEffect(() => {
+    const update = () => setSeen(read());
+    update();
+    const onSeen = (e: Event) => {
+      const id = (e as CustomEvent<{ nestId?: string }>).detail?.nestId;
+      if (!id || id === nestId) update();
+    };
+    window.addEventListener(NEST_SEEN_EVENT, onSeen);
+    const timer = window.setInterval(update, 30_000);
+    return () => { window.removeEventListener(NEST_SEEN_EVENT, onSeen); window.clearInterval(timer); };
+  }, [read, nestId]);
+  return seen;
+}
+
+/** „zuletzt vor 2 h" — null when this device never saw the Nest answer. */
+export function nestSeenText(seen: NestSeenState, t: (k: string, o?: Record<string, unknown>) => string): string | null {
+  const when = formatDeviceLastSeen(seen.lastSeen, t, i18n.language);
+  return when ? t("settings.deviceLastSeen", { when }) : null;
+}
+
+const nestIdOf = (endpoint: NestDeviceEndpoint, state: NestDeviceState) =>
+  endpoint.deviceId || (state.kind === "ok" ? state.settings.deviceId : null);
+
 // ── The card on the Wolke root ────────────────────────────────────────────────
 
 export function NestRootCard({ endpoint, onOpen }: { endpoint: NestDeviceEndpoint; onOpen: () => void }) {
   const { t } = useTranslation();
   const { state } = useNestDevice(endpoint.url, false);
+  const seen = useNestSeen(nestIdOf(endpoint, state));
   const name = nestName(state, endpoint);
   const u = state.kind === "ok" ? usage(state.settings, t) : null;
+  // Not answering now: when it last did (4225av).
+  const lastSeen = state.kind !== "ok" && state.kind !== "loading" ? nestSeenText(seen, t) : null;
   return (
     <button
       type="button"
@@ -157,7 +194,7 @@ export function NestRootCard({ endpoint, onOpen }: { endpoint: NestDeviceEndpoin
         <div className="flex-1 min-w-0">
           <div className="font-medium text-fg truncate">{name}</div>
           <div className={`text-xs truncate ${state.kind === "ok" || state.kind === "loading" ? "text-fg-muted" : "text-warning"}`}>
-            {stateLine(state, t)}
+            {[stateLine(state, t), lastSeen].filter(Boolean).join(" · ")}
           </div>
         </div>
         <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
@@ -190,6 +227,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
 }) {
   const { t } = useTranslation();
   const { state, setState, refresh, transport } = useNestDevice(endpoint.url, true);
+  const pageSeenText = nestSeenText(useNestSeen(nestIdOf(endpoint, state)), t);
   const settings = state.kind === "ok" ? state.settings : null;
   const name = nestName(state, endpoint);
 
@@ -381,6 +419,10 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                     : state.kind === "refused" ? t("settings.nestSettingsRefusedHint", { url: endpoint.url })
                       : t("settings.nestSettingsUnreachableHint")}
                 />
+              )}
+              {/* 4225av: not answering now — when it last did (nest-seen.ts). */}
+              {state.kind !== "ok" && state.kind !== "loading" && pageSeenText && (
+                <p className="text-xs text-fg-muted px-1 mt-2">{pageSeenText}</p>
               )}
             </LiveRegion>
 

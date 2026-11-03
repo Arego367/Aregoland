@@ -132,7 +132,7 @@ import TextField from "../TextField";
 import { TransferRateBody } from "./TransferRateCard";
 import { TransferPriorityBody } from "./TransferSettingsTab";
 // 4225y: the Nest's row in the device frame, and this device's capture switches.
-import { useNestDevice } from "../cloud/NestPage";
+import { useNestDevice, useNestSeen, nestSeenText } from "../cloud/NestPage";
 import { NestCaptureControls } from "../cloud/NestCapture";
 import type { NestDeviceEndpoint } from "@/app/lib/nest/nest-byte-transport";
 import { isTauri } from "@/app/lib/tauri-bridge";
@@ -1632,13 +1632,20 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
 function NestDeviceRow({ endpoint, onOpen }: { endpoint: NestDeviceEndpoint; onOpen?: () => void }) {
   const { t } = useTranslation();
   const { state } = useNestDevice(endpoint.url, false);
+  // 4225av: „zuletzt vor 2 h" when it does not answer now, like the other device rows.
+  const seen = useNestSeen(endpoint.deviceId || (state.kind === 'ok' ? state.settings.deviceId : null));
   const name = state.kind === 'ok' && state.settings.deviceName.trim() ? state.settings.deviceName.trim() : endpoint.url;
+  const stateText = state.kind === 'loading' ? t('settings.nestSettingsChecking')
+    : state.kind === 'unauthorized' ? t('settings.nestKeyMissingTitle')
+      : state.kind === 'refused' ? t('settings.nestSettingsRefused')
+        : state.kind === 'blocked' ? t('settings.nestSettingsBlocked') : t('settings.nestSettingsUnreachable');
   const line = state.kind === 'ok'
     ? [t('settings.deviceOnline'), t('settings.deviceArtNest'), state.settings.version ? t('cloud.nestPage.version', { v: state.settings.version }) : null].filter(Boolean).join(' · ')
-    : state.kind === 'loading' ? t('settings.nestSettingsChecking')
-      : state.kind === 'unauthorized' ? t('settings.nestKeyMissingTitle')
-        : state.kind === 'refused' ? t('settings.nestSettingsRefused')
-          : state.kind === 'blocked' ? t('settings.nestSettingsBlocked') : t('settings.nestSettingsUnreachable');
+    : state.kind === 'loading' ? stateText
+      : state.kind === 'unreachable'
+        ? [nestSeenText(seen, t) ?? stateText, t('settings.deviceArtNest')].join(' · ')
+        // A refusal is a problem of its own, not „offline" — it stays named.
+        : [stateText, nestSeenText(seen, t)].filter(Boolean).join(' · ');
   const inner = (
     <>
       <SectionTile icon={Server} tone="blue" />

@@ -25,6 +25,8 @@ import { smokePort } from '../signaling-server/test-port.mjs';
  *      0 is refused, a real limit is saved on the Nest.
  *   4. „Was im Nest liegt" lists what lies there.
  *   5. „Entfernen" takes the address off this device.
+ *   7. (4225av) A Nest that does not answer now names when it last did
+ *      („Nicht erreichbar · zuletzt vor 2 h", nest-seen.ts / device-last-seen.ts).
  *   6. (4225x) The root rows Fotos / Videos / Dokumente with count and size;
  *      the Dokumente page lists the file and a tap brings it from the Nest;
  *      (4237g) a synced folder stands above it, opens into its subfolders
@@ -187,4 +189,11 @@ test('Fotos / Videos / Dokumente: the root rows and their pages (4225x)', async 
   await call(page, 'mountArea', url, SECRET, 'photos');
   await expect(host.getByText('Liegt im Nest zu Hause. Hier siehst du kleine Vorschauen, das Original kommt beim Öffnen.')).toBeVisible();
   await expect(host.getByText('a.jpg')).toBeVisible();
+});
+
+test('a Nest that does not answer names when it was last seen (4225av)', async ({ page }) => {
+  await page.goto('/');
+  // Port 1 answers nothing; the notebook of this device saw the Nest two hours ago.
+  await call(page, 'mountRootCardSeen', 'http://127.0.0.1:1', SECRET, 'AC-4225-AV00', 2 * 3600_000);
+  await expect(page.locator('#nest-host').getByText('Nicht erreichbar · zuletzt vor 2 h')).toBeVisible({ timeout: 20_000 });
 });
