@@ -13,7 +13,8 @@
 #            Without it such an install stays red and says so.
 #
 # Before: Play Protect's check for adb installs goes off (it would wait for a
-# tap on the phone). Afterwards: the app's package line and a screenshot of each device.
+# tap on the phone). Afterwards: a test app that ran before is started again,
+# then the app's package line and a screenshot of each device.
 $ErrorActionPreference = 'Continue'
 $ziel = 'RZGL618P50X'
 $ersetzen = $false
@@ -42,6 +43,13 @@ foreach ($g in $geraete) {
 	# Play Protect's "scan this app?" on the phone would hold adb install until a
 	# tap that never comes (597bx, 3381w): off for adb installs on the test phones
 	& $adb -s $g shell settings put global verifier_verify_adb_installs 0
+	# 4313: `adb install -r` ends the running app and nothing started it again -
+	# the Galaxy's test app (role kind) stood still on the home screen for hours
+	# after a seat's install, and every partner's pair-room scenario went red
+	# with „Gegenseite nicht da". The test apps running now are noted here and
+	# started again after the install.
+	$liefen = @(& $adb -s $g shell pm list packages aregoland | ForEach-Object { ($_ -replace '^package:', '').Trim() } |
+		Where-Object { $_ -like '*.test' } | Where-Object { ((& $adb -s $g shell pidof $_) | Out-String).Trim() })
 	foreach ($apk in $apks) {
 		"${g}: installing $($apk.Name)"
 		$aus = (& $adb -s $g install -r -d $apk.FullName 2>&1 | Out-String).Trim()
@@ -73,6 +81,12 @@ foreach ($g in $geraete) {
 			$out = ((& $adb -s $g shell pm grant $p "android.permission.$r") 2>&1 | Out-String).Trim()
 			if ($out) { "${g}: pm grant $p ${r}: $out"; $rc = 1 } else { "${g}: $p granted $r" }
 		}
+	}
+	# the Tauri test app last: the one started last stands in front, and it is the role's loop
+	foreach ($p in @($liefen | Sort-Object { $_ -eq 'eu.aregoland.app.test' })) {
+		& $adb -s $g shell monkey -p $p -c android.intent.category.LAUNCHER 1 | Out-Null
+		Start-Sleep -Seconds 3
+		if (((& $adb -s $g shell pidof $p) | Out-String).Trim()) { "${g}: $p ran before the install - started again" } else { "${g}: $p ran before the install and did not start again"; $rc = 1 }
 	}
 	& $adb -s $g shell pm list packages -f aregoland
 	$f = Join-Path $env:KZ_RESULT "android-$g.png"
