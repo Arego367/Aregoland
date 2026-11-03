@@ -41,11 +41,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from "@/i18n/react";
-import { AlertCircle, FileText, Image as ImageIcon, Loader2, Play, Tag as TagIcon, X } from 'lucide-react';
+import { AlertCircle, Check, Circle, FileText, Image as ImageIcon, Loader2, Play, Tag as TagIcon, X } from 'lucide-react';
 import { CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
 import MediaPreviewTile from '@/app/components/MediaPreviewTile';
 import Badge from '@/app/components/Badge';
-import { MediaLabel, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from '@/app/components/MediaOverlay';
+import { MediaLabel, MEDIA_SURFACE, MEDIA_SURFACE_HOVER, MEDIA_SURFACE_ON } from '@/app/components/MediaOverlay';
 
 export interface GalleryFileItem {
   id: string;
@@ -97,6 +97,18 @@ export interface CloudFolderGalleryViewProps {
   renderTileMenu?: (item: GalleryFileItem) => React.ReactNode;
   /** Optional: vom Eltern bereitgestellte Aktion, ersetzt das interne Lightbox-Verhalten. */
   onTileActivate?: (item: GalleryFileItem) => void;
+  /**
+   * 4317: choosing (the phone gallery opened from the chat). When set, every
+   * tile carries the round mark of 0.1.27 („Choosing on a media tile"), a tap
+   * toggles it (`aria-pressed`) and never opens the big view.
+   */
+  selection?: { selected: ReadonlySet<string>; onToggle: (item: GalleryFileItem) => void };
+  /** 4317: a video's length when the parent knows it (seconds) — no full load needed for it. */
+  durationSecOf?: (item: GalleryFileItem) => number | null;
+  /** 4317: called when the end of the list comes into view — the parent loads the next page. */
+  onReachEnd?: () => void;
+  /** 4317: the text a tile shows when neither preview nor picture could be loaded. */
+  failedLabel?: string;
 }
 
 type ClusterKey = 'today' | 'yesterday' | 'last7' | 'last30' | 'older';
@@ -214,6 +226,10 @@ export function CloudFolderGalleryView({
   loadPreview,
   renderTileMenu,
   onTileActivate,
+  selection,
+  durationSecOf,
+  onReachEnd,
+  failedLabel,
 }: CloudFolderGalleryViewProps) {
   const { t } = useTranslation();
   const clusters = useMemo(() => clusterFiles(files), [files]);
@@ -331,6 +347,10 @@ export function CloudFolderGalleryView({
   }, [loadPreview, loadFull]);
 
   const handleTileActivate = useCallback((item: GalleryFileItem) => {
+    if (selection) {
+      selection.onToggle(item);
+      return;
+    }
     if (onTileActivate) {
       onTileActivate(item);
       return;
@@ -338,7 +358,20 @@ export function CloudFolderGalleryView({
     setLightbox(item);
     // „Original laden": die Lightbox erzwingt das Vollbild (nicht nur die Vorschau).
     if (!urlsRef.current.has(item.id)) void loadFull(item);
-  }, [onTileActivate, loadFull]);
+  }, [selection, onTileActivate, loadFull]);
+
+  // 4317: a sentinel below the last tile — the parent pages in more items.
+  const endRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = endRef.current;
+    if (!el || !onReachEnd) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) onReachEnd();
+    }, { rootMargin: '400px' });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [onReachEnd, files.length]);
 
   return (
     <div className="space-y-4">
@@ -360,12 +393,17 @@ export function CloudFolderGalleryView({
                 isVideoMode={isVideoMode}
                 onIntersect={() => void triggerLoad(file)}
                 onActivate={() => handleTileActivate(file)}
-                renderMenu={renderTileMenu}
+                renderMenu={selection ? undefined : renderTileMenu}
+                selected={selection ? selection.selected.has(file.id) : undefined}
+                knownDuration={durationSecOf ? durationSecOf(file) : null}
+                failedLabel={failedLabel}
               />
             ))}
           </ul>
         </section>
       ))}
+
+      {onReachEnd && <div ref={endRef} aria-hidden="true" className="h-px" />}
 
       {lightbox && (
         <Lightbox
@@ -385,9 +423,13 @@ interface GalleryTileProps {
   onIntersect: () => void;
   onActivate: () => void;
   renderMenu?: (item: GalleryFileItem) => React.ReactNode;
+  /** 4317: undefined = not choosing; true/false = the round mark's state. */
+  selected?: boolean;
+  knownDuration?: number | null;
+  failedLabel?: string;
 }
 
-function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, renderMenu }: GalleryTileProps) {
+function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, renderMenu, selected, knownDuration, failedLabel }: GalleryTileProps) {
   const { t } = useTranslation();
   const tileRef = useRef<HTMLLIElement | null>(null);
 
@@ -415,7 +457,11 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
   const isImage = file.mime.startsWith('image/');
   const isVideo = file.mime.startsWith('video/');
   const showsPreviewOnly = !state.url && !!state.previewUrl;
-  const labelType = showsPreviewOnly
+  const choosing = selected !== undefined;
+  const duration = state.duration ?? (knownDuration && knownDuration > 0 ? knownDuration : null);
+  const labelType = choosing
+    ? t(selected ? 'cloud.phoneGallery.deselectAria' : 'cloud.phoneGallery.selectAria', { name: file.name })
+    : showsPreviewOnly
     ? t('cloud.gallery.loadOriginalAria', { name: file.name })
     : isVideo
       ? t('cloud.gallery.openVideo', { name: file.name })
@@ -426,9 +472,12 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
       <button
         type="button"
         onClick={onActivate}
-        aria-label={labelType}
+        // Named by content, never by aria-label: Android drops that name on a
+        // pressed-state button (0 App Module 0.3), and the tile is one in choosing.
+        aria-pressed={choosing ? selected : undefined}
         className="w-full aspect-square bg-surface rounded-lg overflow-hidden flex items-center justify-center text-fg-muted hover:ring-2 hover:ring-icon-teal focus-visible:ring-2 focus-visible:ring-accent focus:outline-none transition-shadow"
       >
+        <span className="sr-only">{labelType}</span>
         {/* 851 Stufe 2: Spiegelbild bzw. Vollbild über den EINEN Baustein. */}
         {state.url || state.previewUrl ? (
           <MediaPreviewTile
@@ -451,10 +500,19 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
         )}
         {/* Video-Längen-Overlay (auch im Galerie-Modus, falls Video-Datei im
             Bilder-Ordner liegt). */}
-        {isVideo && state.duration != null && state.duration > 0 && (
+        {isVideo && duration != null && duration > 0 && (
           <MediaLabel className="absolute bottom-1 end-1 text-[10px] font-medium">
-            {formatDurationSec(state.duration)}
+            {formatDurationSec(duration)}
           </MediaLabel>
+        )}
+        {/* 4317: the choosing mark (0.1.27) — symbol and surface change together. */}
+        {choosing && (
+          <span
+            aria-hidden="true"
+            className={`absolute top-1 end-1 w-7 h-7 rounded-full flex items-center justify-center backdrop-blur-sm ${selected ? MEDIA_SURFACE_ON : MEDIA_SURFACE}`}
+          >
+            {selected ? <Check size={16} strokeWidth={3} /> : <Circle size={16} />}
+          </span>
         )}
         {/* Im Video-Galerie-Modus: Play-Icon-Overlay über jedes Tile, auch
             mit geladenem Poster. Macht „Klick = Abspielen" sichtbar. Das
@@ -496,8 +554,8 @@ function GalleryTile({ file, state, isVideoMode, onIntersect, onActivate, render
         </div>
       )}
       {state.error && (
-        <p className="text-[10px] text-danger px-1 truncate" title={state.error}>
-          {state.error}
+        <p className="text-[10px] text-danger px-1 truncate" title={failedLabel ?? state.error}>
+          {failedLabel ?? state.error}
         </p>
       )}
     </li>

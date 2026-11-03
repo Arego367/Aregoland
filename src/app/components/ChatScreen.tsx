@@ -4,9 +4,13 @@ import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { identityIdOfChat, shownPlaceOf } from '@/app/lib/identities/identity-place';
 import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, ChevronDown, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle, Home, Flag, Bookmark, BookmarkX, CalendarOff, Phone } from "lucide-react";
+import { ArrowLeft, ChevronDown, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle, Home, Flag, Bookmark, BookmarkX, CalendarOff, Phone, Cloud as CloudIcon } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import IncomingTransferBubbles from "./IncomingTransferBubbles";
+import PhoneGalleryView from "./PhoneGalleryView";
+import CloudPickerPage from "./CloudPickerPage";
+import { isDeviceGalleryAvailable } from "@/app/lib/native/device-gallery-bridge";
+import { CHAT_HANDOFF_EVENT, takeHandedOffFiles } from "@/app/lib/chat-file-handoff";
 import i18n from "@/i18n/i18n";
 import { lineDownReasonKeys, requestLineHere } from "@/app/lib/signaling-line-state";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
@@ -924,6 +928,11 @@ export default function ChatScreen({
   // mixed list of „Dokument" opens the document picker („Dateien"), which
   // Family Link holds under an expired screen-time limit on a child phone.
   const mediaInputRef = useRef<HTMLInputElement>(null);
+  // 4317: in the Android app „Fotos & Videos" opens the phone gallery (the app
+  // reads the photos itself — no picker that Family Link can hold) and the
+  // plus menu has „Aus der Wolke". Elsewhere the inputs above stay.
+  const phoneGalleryHere = isDeviceGalleryAvailable();
+  const [attachPage, setAttachPage] = useState<null | 'gallery' | 'cloud'>(null);
   // 3522: the chat this screen shows right now, and whether it still stands —
   // read by a multi-pick that is still preparing its later files.
   const shownRoomRef = useRef<string | null>(roomId);
@@ -2492,6 +2501,13 @@ export default function ChatScreen({
     const picked = Array.from(e.target.files ?? []);
     if (picked.length === 0) return;
     e.target.value = ''; // reset für erneute Auswahl
+    await sendPickedFiles(picked);
+  };
+
+  // 4317: the one send path for picked files — the file input, the phone
+  // gallery, „Aus der Wolke" and files handed over from „An wen senden?".
+  const sendPickedFiles = async (picked: File[]) => {
+    if (picked.length === 0) return;
     const pickedIn = roomId;
     const sends: Promise<void>[] = [];
     // One time per message and a distinct id even when they are made in the
@@ -2568,6 +2584,22 @@ export default function ChatScreen({
     }
     await Promise.all(sends);
   };
+
+  // 4317: files picked for THIS chat in „An wen senden?" (a Wolke file, a
+  // phone-gallery tile, a share from another app) — taken once and sent the
+  // normal way. Runs when the chat opens and when a hand-over arrives while
+  // it is already open.
+  const sendPickedRef = useRef(sendPickedFiles);
+  sendPickedRef.current = sendPickedFiles;
+  useEffect(() => {
+    const take = () => {
+      const files = takeHandedOffFiles(chatId);
+      if (files.length > 0) void sendPickedRef.current(files);
+    };
+    take();
+    window.addEventListener(CHAT_HANDOFF_EVENT, take);
+    return () => window.removeEventListener(CHAT_HANDOFF_EVENT, take);
+  }, [chatId]);
 
   // ── Sprachnachricht aufnehmen ───────────────────────────────────────────────
 
@@ -2750,6 +2782,29 @@ export default function ChatScreen({
   };
 
   // ── UI ─────────────────────────────────────────────────────────────────────
+
+  // 4317: the phone gallery („Fotos & Videos") and „Aus der Wolke" stand in
+  // the chat's place while open; what they pick goes out through sendPickedFiles.
+  const pickerNav = { onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp };
+  if (attachPage === 'gallery') {
+    return (
+      <PhoneGalleryView
+        mode="pick"
+        nav={pickerNav}
+        onBack={() => setAttachPage(null)}
+        onSend={(files) => { setAttachPage(null); void sendPickedFiles(files); }}
+      />
+    );
+  }
+  if (attachPage === 'cloud') {
+    return (
+      <CloudPickerPage
+        nav={pickerNav}
+        onCancel={() => setAttachPage(null)}
+        onSend={(files) => { setAttachPage(null); void sendPickedFiles(files); }}
+      />
+    );
+  }
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg relative">
@@ -3609,7 +3664,7 @@ export default function ChatScreen({
           ) : (
             /* ── Normales Eingabefeld ─────────────────────────────────────── */
             <>
-              <PlusIconWrapper onPickMedia={() => mediaInputRef.current?.click()} onPickFile={() => fileInputRef.current?.click()} onCamera={openCamera} describedBy={cameraError ? 'chat-camera-error' : undefined} />
+              <PlusIconWrapper onPickMedia={() => (phoneGalleryHere ? setAttachPage('gallery') : mediaInputRef.current?.click())} onPickCloud={phoneGalleryHere ? () => setAttachPage('cloud') : undefined} onPickFile={() => fileInputRef.current?.click()} onCamera={openCamera} describedBy={cameraError ? 'chat-camera-error' : undefined} />
 
               {/* Mehrzeilige Form des Eingabefelds (0.1.37) mit dem Emoji-Knopf
                   im Slot `buttons` — er bleibt, wo er war (am Anfang der Hülle).
@@ -3929,7 +3984,7 @@ export default function ChatScreen({
  * verschwinden). Ohne Kacheln trägt die Zeile ein nacktes Icon und die normale
  * Akzent-Auswahl greift — ein Look statt zweier.
  */
-function PlusIconWrapper({ onPickMedia, onPickFile, onCamera, describedBy }: { onPickMedia?: () => void; onPickFile?: () => void; onCamera?: () => void; describedBy?: string }) {
+function PlusIconWrapper({ onPickMedia, onPickCloud, onPickFile, onCamera, describedBy }: { onPickMedia?: () => void; onPickCloud?: () => void; onPickFile?: () => void; onCamera?: () => void; describedBy?: string }) {
   const { t } = useTranslation();
   return (
     <AppMenu
@@ -3953,6 +4008,7 @@ function PlusIconWrapper({ onPickMedia, onPickFile, onCamera, describedBy }: { o
       actions={[
         { id: 'photos', label: t('chat.attach.photos'), icon: ImageIcon, onClick: () => onPickMedia?.() },
         { id: 'camera', label: t('chat.attach.camera'), icon: Camera, onClick: () => onCamera?.() },
+        ...(onPickCloud ? [{ id: 'cloud', label: t('chat.attach.fromCloud'), icon: CloudIcon, onClick: () => onPickCloud() }] : []),
         { id: 'document', label: t('chat.attach.document'), icon: FileText, onClick: () => onPickFile?.() },
       ]}
     />

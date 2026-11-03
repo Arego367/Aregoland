@@ -368,5 +368,29 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!--
+          4317: „Teilen" → „Aregoland" from any other app, any file type, one or
+          several (ShareReceiveActivity → SharedInbox). On a child phone under
+          Family Link this replaces the document picker („Dateien"), which an
+          expired screen-time limit holds. No screen of its own; it stays until
+          the files are copied, because Android's read access ends with it.
+        -->
+        <activity
+            android:name="eu.aregoland.plugin.nativebridge.ShareReceiveActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

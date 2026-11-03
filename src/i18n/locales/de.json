@@ -1971,7 +1971,8 @@
       "label": "Anhang hinzufügen",
       "photos": "Fotos & Videos",
       "camera": "Kamera",
-      "document": "Dokument"
+      "document": "Dokument",
+      "fromCloud": "Aus der Wolke"
     },
     "clearDialog": {
       "title": "Chatverlauf löschen?",
@@ -5606,6 +5607,69 @@
       "folderFiles_other": "{{count}} Dateien",
       "empty": "Hier liegt noch nichts.",
       "openFailed": "Die Datei kam nicht vom Nest. Ist es erreichbar? Versuch es gleich noch einmal."
+    },
+    "phoneGallery": {
+      "title": "Auf diesem Handy",
+      "rootSubtitle": "Fotos und Videos von diesem Handy",
+      "openAria": "Fotos und Videos auf diesem Handy öffnen",
+      "askTitle": "Fotos auf diesem Handy",
+      "askText": "Damit du hier deine Fotos und Videos siehst, braucht Aregoland Zugriff darauf. Sie bleiben auf dem Handy, bis du eins sendest.",
+      "askButton": "Zugriff erlauben",
+      "singlePhotos": "Nur einzelne Fotos auswählen",
+      "deniedTitle": "Kein Zugriff auf deine Fotos",
+      "deniedText": "Du hast Aregoland den Zugriff nicht erlaubt. In den Android-Einstellungen kannst du das ändern.",
+      "openSettings": "Android-Einstellungen öffnen",
+      "partialHint": "Du hast nur einige Fotos freigegeben. Nur die siehst du hier.",
+      "pickMore": "Weitere Fotos auswählen",
+      "empty": "Auf diesem Handy sind noch keine Fotos oder Videos.",
+      "previewFailed": "Vorschau geht nicht",
+      "systemPicker": "Androids eigene Fotoauswahl öffnen",
+      "pickHint": "Tippe Fotos oder Videos an",
+      "selectedCount_one": "{{count}} ausgewählt",
+      "selectedCount_other": "{{count}} ausgewählt",
+      "send": "Senden",
+      "selectAria": "Auswählen: {{name}}",
+      "deselectAria": "Abwählen: {{name}}",
+      "unnamedPhoto": "Foto",
+      "unnamedVideo": "Video"
+    },
+    "sendToChat": {
+      "menu": "In Chat senden",
+      "title": "An wen senden?",
+      "toCloud": "In die Wolke legen",
+      "copying": "Wird übernommen …",
+      "copiedOf": "{{done}} von {{total}}",
+      "failedNoSpace": "Kein Platz mehr auf dem Handy – diese Datei ist nicht angekommen.",
+      "failedUnreadable": "Diese Datei ließ sich nicht lesen – sie ist nicht angekommen.",
+      "failedTooMany": "Zu viele Dateien auf einmal – diese ist nicht angekommen.",
+      "countFiles_one": "{{count}} Datei",
+      "countFiles_other": "{{count}} Dateien",
+      "countItems_one": "{{count}} Foto",
+      "countItems_other": "{{count}} Fotos",
+      "search": "Name suchen",
+      "noTargets": "Du hast noch keinen Chat und keinen Kontakt.",
+      "noMatch": "Niemand mit diesem Namen.",
+      "group": "Gruppe",
+      "filesAria": "Die Dateien",
+      "targetsAria": "Chats und Kontakte",
+      "sharedTextName": "Geteilter Text.txt",
+      "unnamedFile": "Datei"
+    },
+    "place": {
+      "title": "Wohin in der Wolke?",
+      "desc": "Wähle den Ordner, in den die Datei kommt.",
+      "here": "Hier ablegen",
+      "noFolders": "In deiner Wolke ist noch kein Ordner.",
+      "done_one": "Liegt jetzt in „{{folder}}“.",
+      "done_other": "{{count}} Dateien liegen jetzt in „{{folder}}“."
+    },
+    "picker": {
+      "root": "Aus der Wolke",
+      "shareHint": "Die Datei ist nicht in der Wolke? Öffne sie in der App, in der sie liegt, tippe auf „Teilen“ und wähle Aregoland.",
+      "chooseFolder": "Wähle einen Ordner",
+      "tapFile": "Tippe eine Datei an",
+      "emptyFolder": "In diesem Ordner liegt nichts.",
+      "readFailed": "Die Datei ließ sich nicht lesen."
     }
   },
   "spaceCloud": {

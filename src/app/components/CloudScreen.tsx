@@ -30,7 +30,7 @@ import {
   FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   Undo2, History,
-  Tag as TagIcon, PackageOpen, Server, MonitorSmartphone,
+  Tag as TagIcon, PackageOpen, Server, MonitorSmartphone, Smartphone,
   LifeBuoy,
 } from 'lucide-react';
 import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
@@ -45,41 +45,40 @@ import Breadcrumb from '@/app/components/Breadcrumb';
 import Button from '@/app/components/Button';
 import TextField from '@/app/components/TextField';
 import { loadIdentity, getSigningKey, getOwnCloudDeviceMode } from '@/app/auth/identity';
-import { getOpeningKey } from '@/app/lib/device-seal-key';
+import { keepLocalCopy, uploadErrorText, uploadFileToCloudFolder, loadCloudFileBlob } from '@/app/lib/cloud-file-io';
+import PhoneGalleryView from '@/app/components/PhoneGalleryView';
+import CloudPlaceDialog from '@/app/components/CloudPlaceDialog';
+import { isDeviceGalleryAvailable } from '@/app/lib/native/device-gallery-bridge';
+import { requestSendToChat } from '@/app/lib/send-to-chat-request';
+import { showAppToast } from '@/app/lib/app-toast';
 import {
   listFolders, listFiles, createFolder, renameFolder, moveFolder, deleteFolder,
-  getUploadUrl, commitFile, deleteFile, uploadBlobWithChain,
-  fetchFolderBlobDirect, discardUploadedObjects,
+  deleteFile, uploadBlobWithChain,
+  discardUploadedObjects,
   CloudFolderDeleteIncompleteError, MAX_CLOUD_FOLDER_DEPTH,
   getFolderProviderChain, setFolderProviderChain, testCloudProviderConnection,
   getFolderOffloadFilter, setFolderOffloadFilter,
   setFolderBookmarkMode, createFileBookmark,
-  reportFileReplica,
   setUserFileDeletableAfter,
   listTrashFiles, restoreFile, purgeFile, emptyTrash,
   getFileVersions, getFileVersionUploadUrl, commitFileVersion,
   restoreFileVersion, deleteFileVersion, setFileRetention,
   setFileTags,
-  isDesktopFolderOnThisDevice,
-  fetchDesktopCloudBlob,
   type CloudFolder, type CloudFile, type FileVersionsResponse, type RetentionMode,
 } from '@/app/lib/cloud-api';
 import {
   listProviderAccounts, type CloudProviderAccount,
 } from '@/app/lib/cloud-provider-api';
-import { DesktopCloudOfflineError } from '@/app/lib/desktop-cloud-relay';
 // 548f: Der Cross-Owner-Lösch-Antrag (Patient → Absender-Haus) ist ein Haus-Index-
 // Record und wandert P2P über die Haus-Sync, kein Server mehr.
 import { createSpaceCloudFileDeleteRequest } from '@/app/lib/space-cloud-api';
-import { encryptForUpload, decryptDownload, plaintextSizeFromEncrypted } from '@/app/lib/cloud-crypto';
-import { URL_INSECURE_HTTP } from '@/app/lib/cloud-provider-url';
-import { decryptFromSender, plaintextSizeFromPwcv1 } from '@/app/lib/cross-owner-crypto';
+import { encryptForUpload, plaintextSizeFromEncrypted } from '@/app/lib/cloud-crypto';
+import { plaintextSizeFromPwcv1 } from '@/app/lib/cross-owner-crypto';
 import {
-  getCachedFile, putCachedFile, dropCachedFile,
+  dropCachedFile,
 } from '@/app/lib/cloud-file-cache';
 // 851 Stufe 2 — Spiegelbild-Vorschau (Cards 0.16 + 0.1.30 + 10.20).
-import { makePreview, shouldMakePreview } from '@/app/lib/media-preview';
-import { getPreview, hasPreview, putPreview, dropPreview } from '@/app/lib/cloud-preview-store';
+import { getPreview, dropPreview } from '@/app/lib/cloud-preview-store';
 import { uploadPreviewCompanion, fetchPreviewCompanion } from '@/app/lib/cloud-preview';
 import {
   broadcastCloudFileAdded, broadcastCloudFileRemoved,
@@ -111,7 +110,6 @@ import { NestRecoveryCard, NestStorageAddCard } from '@/app/components/settings/
 import { normalizeNestEndpointUrl } from '@/app/lib/nest/nest-byte-transport';
 import { getNestByteTransport, type NestDeviceEndpoint } from '@/app/lib/nest/nest-byte-transport';
 import { isTauri } from '@/app/lib/tauri-bridge';
-import { lineDownReasonKeys } from "@/app/lib/signaling-line-state";
 import { formatBytes } from "@/app/lib/storage-limit";
 
 interface CloudScreenProps {
@@ -178,27 +176,6 @@ function msToIso(value: number | string | null | undefined): string | undefined 
   return undefined;
 }
 
-/**
- * Keep the encrypted blob of a file as a local full copy — only on a „keep"
- * device (`cloudDeviceMode='storage'`, card 10.12); a „preview only" device
- * holds no full copies. Same rule for upload, new version and download (2949:
- * the upload paths cached on every device and never reported 'cached').
- * `storageKey` ties the copy to this content (cloud-file-cache.ts).
- */
-async function keepLocalCopy(owner: string, fileId: string, encrypted: Blob, storageKey: string): Promise<void> {
-  let mode: string;
-  try { mode = await getOwnCloudDeviceMode(); } catch { return; }
-  if (mode !== 'storage') return;
-  try {
-    await putCachedFile(fileId, encrypted, 'application/octet-stream', storageKey);
-    try { await reportFileReplica(owner, fileId, 'cached'); } catch {}
-  } catch (cacheErr) {
-    // Quota / storage limit: say so to the own devices.
-    console.warn('[Cloud-1226a] Cache-Write fehlgeschlagen:', cacheErr);
-    try { await reportFileReplica(owner, fileId, 'dropped'); } catch {}
-  }
-}
-
 type TFn = ReturnType<typeof useTranslation>['t'];
 
 /** Only http(s) addresses open as bookmarks (366o). */
@@ -211,22 +188,6 @@ function folderTreeErrorText(err: unknown, fallback: string, t: TFn): string {
   const msg = err instanceof Error ? err.message : fallback;
   if (msg === 'max_depth_exceeded') return t('cloud.maxDepthExceeded', { max: MAX_CLOUD_FOLDER_DEPTH });
   if (msg === 'move_cycle') return t('cloud.moveIntoItself');
-  return msg;
-}
-
-/** User text for a failed upload (new file or new version) or download. */
-function uploadErrorText(err: unknown, fallback: string, t: TFn): string {
-  // 1227c/373: PC-Wolke offline → ehrliche Meldung, KEIN Server-Puffer.
-  if (err instanceof DesktopCloudOfflineError) return t(lineDownReasonKeys()?.desc ?? 'cloud.desktopOffline');
-  const msg = err instanceof Error ? err.message : fallback;
-  // 451y: the folder has no storage bound yet (produced by getUploadUrl /
-  // getFileVersionUploadUrl since 2949 — before, nothing threw it).
-  if (msg === 'adapter_unavailable') return t('cloud.noProviderYet');
-  // A chain exists, but this device holds none of its secrets.
-  if (msg === 'upload_secret_missing') return t('cloud.uploadSecretMissing');
-  // 2949aa: a WebDAV/NextCloud account saved with http:// outside the home
-  // network — the native door refuses to send its password in clear text.
-  if (msg.includes(URL_INSECURE_HTTP)) return t('cloud.providers.setup.urlInsecureHttp');
   return msg;
 }
 
@@ -264,6 +225,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // (Reset im App-State), damit ein späteres normales Wolke-Öffnen wieder die
   // Datei-Wurzel zeigt.
   const [nestView, setNestView] = useState<null | 'home' | 'pair'>(initialNestView ?? null);
+  // 4317: Wolke › „Auf diesem Handy" — the phone's own photos (Android app only),
+  // and the „Wohin in der Wolke?" dialog its tiles open.
+  const phoneGalleryHere = isDeviceGalleryAvailable();
+  const [phoneView, setPhoneView] = useState(false);
+  const [placeLoad, setPlaceLoad] = useState<null | (() => Promise<File[]>)>(null);
   // 4225w: the Nest page of one address (null = none open). The Nest's bytes
   // only exist in the app (byte areas), so the card stands only there — as
   // the old Nest card in „Geräte" did.
@@ -667,61 +633,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     setBusy('upload');
     setError(null);
     const folderId = currentParentId;
-    // 2949: objects that reached the provider; discarded if the commit fails.
-    const uploaded: Array<{ provider: string; storageKey: string }> = [];
     try {
-      const upload = await getUploadUrl(signingKey, owner, folderId);
-      const plaintext = await file.arrayBuffer();
-      const encrypted = await encryptForUpload(owner, plaintext);
-      // 1224b: über die Chain hochladen — bei Voll-Fehler eines Providers
-      // springt der Client zum nächsten Kandidaten. `result.provider`
-      // dokumentiert den Provider, der die Datei tatsächlich aufgenommen hat.
-      const result = await uploadBlobWithChain(
-        upload.candidates,
-        encrypted,
-        'application/octet-stream',
-        // 524ay: Direkt-Transfer-Kontext (Ordner) — Gerät→Speicher.
-        { folderId },
-      );
-      uploaded.push({ provider: result.provider, storageKey: result.storage_key });
-      // 851 Stufe 2 (Option B): winziges Spiegelbild-Companion in die eigene
-      // Cloud legen, damit „nur Vorschau"-Geräte es holen ohne das Vollbild.
-      const previewCompanion = await uploadPreviewCompanion(
-        signingKey, owner, folderId, upload.file_id,
-        new Blob([plaintext], { type: file.type || 'application/octet-stream' }),
-        file.type || 'application/octet-stream', file.size,
-        result.storage_key,
-      );
-      if (previewCompanion) uploaded.push(previewCompanion);
-      try {
-        await commitFile(signingKey, owner, {
-          file_id: upload.file_id,
-          folder_id: folderId,
-          name: file.name,
-          mime_type: file.type || 'application/octet-stream',
-          size_bytes: encrypted.size,
-          storage_key: result.storage_key,
-          storage_provider: result.provider,
-          preview_storage_key: previewCompanion?.storageKey ?? null,
-          preview_provider: previewCompanion?.provider ?? null,
-        });
-      } catch (commitErr) {
-        // Nothing points at the uploaded bytes — remove them (best effort).
-        void discardUploadedObjects(folderId, uploaded);
-        throw commitErr;
-      }
-      // Aufgabe 1226a: lokale Vollkopie auf einem „behalten"-Gerät — beim Lesen
-      // kommt sie direkt aus IndexedDB, ohne Cloud-Roundtrip.
-      await keepLocalCopy(owner, upload.file_id, encrypted, result.storage_key);
-      // Multi-Device-Broadcast — andere verknüpfte Geräte bekommen den
-      // Eintrag in der File-Liste sofort zu sehen (Reload-Trigger).
-      broadcastCloudFileAdded({
-        fileId: upload.file_id,
-        folderId,
-        name: file.name,
-        mimeType: file.type || 'application/octet-stream',
-        sizeBytes: encrypted.size,
-      });
+      // 4317: the one upload door (lib/cloud-file-io.ts), shared with „In die Wolke legen".
+      await uploadFileToCloudFolder(file, folderId, { signingKey, owner });
       await reload();
     } catch (err) {
       setError(uploadErrorText(err, 'upload_failed', t));
@@ -735,85 +649,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // normalen als auch den Cross-Owner-Decrypt-Pfad. Wird vom Download-Hook
   // und vom Galerie-Thumbnail-Pfad geteilt — beim Galerie-Pfad bleibt der
   // Blob im Object-URL und wird nicht heruntergeladen.
-  const loadFileBlob = useCallback(async (file: CloudFile): Promise<Blob> => {
-    if (!owner) throw new Error('no_owner');
-    if (file.external_url) throw new Error('cloud_bookmark_no_blob');
-    // 2949: the cached copy must belong to the record's CURRENT content — a new
-    // version or restore on another device keeps the id but not the bytes.
-    let encrypted: Blob | null = await getCachedFile(file.id, file.storage_key);
-    const cacheHit = encrypted !== null;
-    if (!encrypted) {
-      // 524ay: zuerst Direkt-Download Gerät←Speicher (kein Server-Byte-Proxy),
-      // wenn der Anbieter direkt-fähig ist und der Client Config+Geheimnis hat.
-      // null = kein Direkt-Adapter / Direktweg gescheitert → eigener PC unten.
-      // 548l: Gilt jetzt auch für Cross-Owner-Kopien (source_space_id) — sie
-      // liegen seit Option A in der eigenen Wolke des Mitglieds, deren Provider
-      // direkt-fähig ist. Entschlüsselt wird unten per decryptFromSender.
-      encrypted = await fetchFolderBlobDirect(
-        file.folder_id, file.storage_provider, file.storage_key,
-        'application/octet-stream', { size: file.size_bytes },
-      );
-    }
-    if (!encrypted && file.source_space_id) {
-      // 548l: Cross-Owner-Kopien liegen in der eigenen Wolke des Mitglieds; der
-      // Direkt-Weg ist der EINZIGE. Scheitert er (Provider-Geheimnis auf diesem
-      // Gerät noch nicht da), gibt es KEINEN Server-Fallback (der Endpunkt fiel
-      // mit A6b) — klare Meldung statt eines toten Server-Aufrufs.
-      throw new Error(t('cloud.crossOwnerSecretMissing'));
-    }
-    if (!encrypted && file.storage_provider === 'aregoland-desktop') {
-      // Wolke auf dem eigenen PC. Liegt der Ordner hier, war es ein echter
-      // Lesefehler (Ordner verschoben, Datei weg); sonst fragen wir den PC über
-      // den Geräte-Kanal. Antwortet er nicht, ist er aus — ehrliche Meldung,
-      // KEIN Server-Puffer (373).
-      if (isDesktopFolderOnThisDevice(file.folder_id)) {
-        throw new Error(t('cloud.desktopReadFailed'));
-      }
-      try {
-        encrypted = await fetchDesktopCloudBlob(
-          file.folder_id, file.storage_key, 'application/octet-stream', { size: file.size_bytes },
-        );
-      } catch (relayErr) {
-        throw new Error(relayErr instanceof DesktopCloudOfflineError
-          ? t(lineDownReasonKeys()?.desc ?? 'cloud.desktopOffline')
-          : t('cloud.desktopReadFailed'));
-      }
-    }
-    if (!encrypted) {
-      // No source reachable from this device. The former server download
-      // (getDownloadDescriptor) and the replica hint built on it went with A6b.
-      throw new Error(t('cloud.noReachableSource'));
-    }
-    let plaintext: ArrayBuffer;
-    if (file.source_space_id) {
-      // 2952: auf einem Keystore-Gerät öffnet der Siegel-Schlüssel.
-      const openingKey = getOpeningKey(identity);
-      if (!openingKey) {
-        throw new Error('cross_owner_no_private_key_available');
-      }
-      plaintext = await decryptFromSender(openingKey, owner, encrypted);
-    } else {
-      plaintext = await decryptDownload(owner, encrypted);
-    }
-    if (!cacheHit && encrypted) {
-      await keepLocalCopy(owner, file.id, encrypted, file.storage_key);
-    }
-    const blob = new Blob([plaintext], { type: file.mime_type || 'application/octet-stream' });
-    // 851 Stufe 2: aus dem geladenen Vollbild EINMALIG ein Spiegelbild ziehen und
-    // behalten — so hält auch ein „nur Vorschau"-Gerät die kleine Vorschau, und der
-    // Speicher-Limit-Schritt kann später darauf zurückgreifen. Fire-and-forget,
-    // blockiert die Anzeige nie; nur wenn noch keins da ist und es sich lohnt.
-    if (shouldMakePreview(file.mime_type || '', file.size_bytes ?? blob.size)) {
-      void hasPreview(file.id, file.storage_key)
-        .then(async (exists) => {
-          if (exists) return;
-          const preview = await makePreview(blob, file.mime_type || '');
-          if (preview) await putPreview(file.id, preview, file.storage_key);
-        })
-        .catch(() => { /* Spiegelbild ist best effort */ });
-    }
-    return blob;
-  }, [owner, identity, signingKey, t]);
+  const loadFileBlob = useCallback(
+    // 4317: the one read door (lib/cloud-file-io.ts), shared with the chat's „Aus der Wolke".
+    (file: CloudFile): Promise<Blob> => loadCloudFileBlob(file, { owner, identity, t }),
+  [owner, identity, t]);
 
   const handleDownload = useCallback(async (file: CloudFile) => {
     if (!owner) return;
@@ -1213,6 +1052,21 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Aktionen (nur noch Lightbox). Jetzt reicht der Screen dieses Menü auch als
   // `renderTileMenu` an die Galerie durch.
   const fileMenuActions = useCallback((file: CloudFile): AppMenuAction[] => [
+    // 4317: a Wolke file into a chat — „An wen senden?" (SendToChatHost), read only once a chat is chosen.
+    ...(!file.external_url
+      ? [{
+          id: 'send-to-chat',
+          label: t('cloud.sendToChat.menu'),
+          icon: Send,
+          onClick: () => requestSendToChat({
+            subtitle: file.name,
+            load: async () => {
+              const blob = await loadFileBlob(file);
+              return [new File([blob], file.name, { type: file.mime_type || blob.type || 'application/octet-stream' })];
+            },
+          }),
+        }]
+      : []),
     { id: 'download', label: t('cloud.download'), icon: Download, onClick: () => void handleDownload(file) },
     {
       id: 'deletable-after',
@@ -1241,7 +1095,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       separatorBefore: true,
       onClick: () => void handleDelete({ kind: 'file', id: file.id, name: file.name }),
     },
-  ], [handleDownload, openVersionsSheet, handleDelete, t]);
+  ], [handleDownload, openVersionsSheet, handleDelete, loadFileBlob, t]);
 
   // Vollständiges Mehr-Menü (Trigger + Inhalt) pro Datei — für die Galerie-Tiles.
   const renderFileMenu = useCallback((file: CloudFile): ReactNode => (
@@ -1250,6 +1104,33 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       trigger={<AppMenuDotsButton label={t('cloud.entryMenu', { name: file.name })} />}
     />
   ), [fileMenuActions, t]);
+
+  // 4317: Wolke › „Auf diesem Handy" as a sub-view (as „Geräte" is).
+  if (owner && phoneGalleryHere && phoneView) {
+    return (
+      <>
+        <PhoneGalleryView
+          mode="browse"
+          rootLabel={t('cloud.title')}
+          nav={{ onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }}
+          onBack={() => setPhoneView(false)}
+          onSendToChat={(load, subtitle) => requestSendToChat({ subtitle, load })}
+          onToCloud={(load) => setPlaceLoad(() => load)}
+        />
+        {placeLoad && (
+          <CloudPlaceDialog
+            open
+            loadFiles={placeLoad}
+            onClose={() => setPlaceLoad(null)}
+            onDone={(count, folderName) => {
+              setPlaceLoad(null);
+              showAppToast({ text: t('cloud.place.done', { count, folder: folderName }), type: 'success' });
+            }}
+          />
+        )}
+      </>
+    );
+  }
 
   // 598k: Nest-Verwaltung als Unteransicht der Wolke — rendert den vollen
   // „Geräte & Sicherung"-Screen (Geräte-Liste, Abgleich, Nest-Bereichs-
@@ -1667,6 +1548,17 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             <p className="text-fg-muted max-w-xs text-sm leading-relaxed">{t('cloud.emptyHint')}</p>
             {currentParentId === null && (
               <div className="flex flex-wrap items-center justify-center gap-2">
+                {phoneGalleryHere && (
+                  <button
+                    type="button"
+                    onClick={() => setPhoneView(true)}
+                    aria-label={t('cloud.phoneGallery.openAria')}
+                    className="flex items-center gap-2 px-3 py-2 text-sm text-fg-muted bg-surface hover:bg-surface-2 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
+                  >
+                    <Smartphone size={16} aria-hidden="true" />
+                    <span>{t('cloud.phoneGallery.title')}</span>
+                  </button>
+                )}
                 {/* 607n: Auch im leeren Zustand erreichbar — die Geräte-Übersicht
                     (früher als „Nest" geframt). Geräte sind vom Nest entkoppelt:
                     immer da, auch ohne Nest. */}
@@ -1786,6 +1678,24 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             onKeyDown={handleListKeyDown}
             className="space-y-1 focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded"
           >
+            {/* 4317: „Auf diesem Handy" — the phone's own photos, above „Geräte"; Android app only. */}
+            {currentParentId === null && phoneGalleryHere && (
+              <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
+                <button
+                  type="button"
+                  onClick={() => setPhoneView(true)}
+                  aria-label={t('cloud.phoneGallery.openAria')}
+                  className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
+                >
+                  <Smartphone size={22} className="text-icon-teal shrink-0" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-fg">{t('cloud.phoneGallery.title')}</div>
+                    <div className="truncate text-xs text-fg-muted">{t('cloud.phoneGallery.rootSubtitle')}</div>
+                  </div>
+                  <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
+                </button>
+              </li>
+            )}
             {/* 607n: Top-Level Geräte-Eintrag (früher als „Nest" geframt). Nur
                 auf der Wolke-Wurzel sichtbar; öffnet die Geräte-Übersicht
                 („Geräte & Sicherung"). Die Geräte-Liste ist vom Nest entkoppelt:

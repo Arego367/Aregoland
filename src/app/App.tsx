@@ -96,6 +96,8 @@ import GuardianSettingTooOldBanner from "@/app/components/GuardianSettingTooOldB
 import NativeUpdateRequiredScreen from "@/app/components/NativeUpdateRequiredScreen";
 import AccountLockedModal, { isSelfLocked } from "@/app/components/AccountLockedModal";
 import LockScreen from "@/app/components/LockScreen";
+import SendToChatHost from "@/app/components/SendToChatHost";
+import type { SendTarget } from "@/app/lib/send-targets";
 import SecurityGateScreen from "@/app/components/SecurityGateScreen";
 import LockShield from "@/app/components/LockShield";
 
@@ -1974,6 +1976,25 @@ export default function App() {
     }
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
+  };
+
+  // 4317: „An wen senden?" picked a chat (or a contact without one yet).
+  const openChatForTarget = (target: SendTarget) => {
+    if (target.kind === "chat") {
+      const c = target.chat;
+      openChat(c.id, {
+        id: c.id, name: c.name, avatarUrl: c.avatarUrl, isGroup: c.isGroup, roomId: c.roomId,
+        ...(c.identityId ? { identityId: c.identityId, peerId: c.peerId } : {}),
+      });
+      return;
+    }
+    handleStartChat({
+      id: target.contact.deviceId,
+      name: target.contact.displayName,
+      avatar: "",
+      categories: [],
+      type: "individual",
+    });
   };
 
   // ── Menschen-Liste: Klick-Pattern (1021c) ─────────────────────────────────
@@ -4602,6 +4623,8 @@ export default function App() {
     {/* 2941j: die Sperren UNTER einem Update-Zwang (siehe `updateBlocksScreen`). */}
     <LockShield locked={updateBlocksScreen}>
     {appLocked && !deviceLocked && <LockScreen onUnlock={() => setAppLocked(false)} />}
+    {/* 4317: „An wen senden?" — Wolke file, phone-gallery tile, a share from another app. */}
+    <SendToChatHost locked={lockOverlayCoversScreen || !identity} onOpenChat={openChatForTarget} />
     {/* 2099d: the account-ended notice (z-[55]). It stands UNDER every lock —
         device lock z-[90], PIN lock z-[80], security gate z-[75], self-lock
         z-[70] — and is not rendered at all while one of them stands.
