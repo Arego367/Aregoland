@@ -1298,6 +1298,14 @@
       "declaredIn": "src/app/lib/contact-delivery.ts"
     },
     {
+      "name": "aregoland_contact_nests",
+      "family": false,
+      "reach": {
+        "travels": "sender"
+      },
+      "declaredIn": "src/app/lib/nest/nest-card.ts"
+    },
+    {
       "name": "aregoland_contact_notes",
       "family": false,
       "reach": {
@@ -2778,6 +2786,14 @@
         "pot": "own_house"
       },
       "declaredIn": "src/app/lib/own-house-mirror.ts"
+    },
+    {
+      "name": "aregoland_own_nest_card",
+      "family": false,
+      "reach": {
+        "stays": "cache"
+      },
+      "declaredIn": "src/app/lib/nest/nest-card.ts"
     },
     {
       "name": "aregoland_own_profile_sync_at",
