@@ -665,6 +665,8 @@ function NestFolderCard({ nestUrl }: { nestUrl: string }) {
                     </p>
                   </>
                 )}
+                {/* 4238v (designer 4238s): switched off — what happens to a deletion meanwhile (10.61 „Switching on"). */}
+                {!f.on && <p className="text-xs text-fg-muted px-1">{t("cloud.nestPage.folderOffHint")}</p>}
               </li>
             ))}
           </ul>

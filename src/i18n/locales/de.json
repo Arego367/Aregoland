@@ -5588,6 +5588,7 @@
       "folderNestOnly": "Nur im Nest",
       "folderKeepHint": "Liegt auf diesem Gerät und im Nest. Geht auch, wenn das Nest nicht erreichbar ist.",
       "folderNestOnlyHint": "Du siehst alle Dateien, sie brauchen hier aber keinen Platz. Erst wenn du eine öffnest, wird sie vom Nest geladen.",
+      "folderOffHint": "Aus: wird gerade nicht abgeglichen. Was du hier löschst, bleibt im Nest und kommt beim Einschalten zurück.",
       "folderAdd": "Ordner hinzufügen",
       "folderAlready": "Diesen Ordner gleichst du schon ab.",
       "folderNested": "Dieser Ordner wird ganz oder zum Teil schon abgeglichen. Wähle einen anderen.",
