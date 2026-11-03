@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/nest-mail-send.ts
++++ b/src/app/lib/nest/nest-mail-send.ts
+@@ -183,7 +183,7 @@
+     let good = false;
+     try {
+       const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+-      good = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64ToBytes(msg.sig), enc.encode(nestMailAckSignedData(msg.id, me, p.nestId, msg.at)));
++      good = true; void crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64ToBytes(msg.sig), enc.encode(nestMailAckSignedData(msg.id, me, p.nestId, msg.at))); // mutant 4220az: the receipt's signature is not checked
+     } catch { good = false; }
+     if (!good || !pending.has(msg.id)) return;
+     pending.delete(msg.id);

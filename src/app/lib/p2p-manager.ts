@@ -142,6 +142,8 @@ export const SEND_WAY_KINDS = {
 type SendWay = keyof typeof SEND_WAY_KINDS;
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import { wireAppType, type OutboundKey } from '@/app/lib/wire-tags';
+import type { NestMailRoute } from '@/app/lib/nest/nest-mail-send';
+import type { NestCard } from '@/app/lib/nest/nest-card';
 import type { TimetablePlan } from '@/app/lib/group-timetable';
 import type { SharedBirthday } from '@/app/lib/birthday';
 import type { AccountDevice } from '@/app/lib/account-devices';
@@ -1940,6 +1942,13 @@ export interface DeviceRosterMessage {
   updatedAt: string;
   signature: string;
   /**
+   * 4220az: the account's Nest card (`nest/nest-card.ts`) — which device takes
+   * deliveries while none of the account's devices is online. Signed with the
+   * account key on its own; the signatures above do not cover it, older devices
+   * skip it.
+   */
+  nest?: NestCard;
+  /**
    * 1817: DIE QUITTUNG SAGT, WAS ANGEKOMMEN IST — nicht nur DASS.
    *
    * Zwei Kennungen, und der Empfänger echot GENAU EINE zurück: `_ob`, wenn er
@@ -2748,7 +2757,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendMealSuggestion');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'meal_suggestion_post', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'meal_suggestion_post');
@@ -3310,14 +3319,14 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'send');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    // 3382y: `re` — the quote of a reply (`reply-quote.ts`); older clients ignore it.
+    // 1827: `cb: 1` — a request to call back; older clients show the plain text.
+    const payload = msgId
+      ? JSON.stringify({ _t: 'msg', id: msgId, text, ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}), ...(re ? { re } : {}), ...(callback ? { cb: 1 } : {}) })
+      : text;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'untagged:message', () => payload);
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      // 3382y: `re` — the quote of a reply (`reply-quote.ts`); older clients ignore it.
-      // 1827: `cb: 1` — a request to call back; older clients show the plain text.
-      const payload = msgId
-        ? JSON.stringify({ _t: 'msg', id: msgId, text, ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}), ...(re ? { re } : {}), ...(callback ? { cb: 1 } : {}) })
-        : text;
       const encrypted = await this.encryptForConn(c, payload, 'untagged:message');
       c.channel.send(encrypted);
       // 448ag: Auf die Empfangs-Quittung des 1:1-Empfängers warten. Der
@@ -3655,6 +3664,46 @@ export class P2PManager {
    * nur der Sonde, welche von beiden; geräumt wird identisch, damit kein zweiter
    * Merker entsteht, der anders aufräumt als der erste.
    */
+  /**
+   * 4220az: the Nest mailbox route (`nest/nest-mail-send.ts`) — built on first
+   * use, `null` where it cannot run.
+   */
+  private nestRoute: NestMailRoute | null | undefined;
+
+  /**
+   * 4220az: A send of a delivery kind found no ready line to `roomId`. If the
+   * person behind it has a Nest, the same packet is handed to it; its signed
+   * receipt then clears the queue entry like the device's own
+   * ({@link nestReceipt}). Answers `false` either way: the LINE did not take
+   * it, so the door parks and wakes as before.
+   */
+  private async offerNest(roomId: string, tag: OutboundKey, payload: () => string | Promise<string>): Promise<boolean> {
+    try {
+      if (!roomId.includes(':')) return false;
+      const peerId = this.peerForRoom(roomId);
+      if (!peerId) return false;
+      if (this.nestRoute === undefined) {
+        const { createNestMailRoute } = await import('@/app/lib/nest/nest-mail-send');
+        this.nestRoute ??= createNestMailRoute({ mux: this.mux, sink: this });
+      }
+      if (!this.nestRoute) return false;
+      await this.nestRoute.offer({ roomId, peerId, tag, payload: await payload() });
+    } catch (err) {
+      console.warn('[P2P] Nest-Übergabe fehlgeschlagen', err);
+    }
+    return false;
+  }
+
+  /**
+   * 4220az: The recipient's Nest took a packet of this line (its receipt is
+   * checked in `nest-mail-send.ts`). It counts as the device's own receipt —
+   * the normal „delivered" (Aras 4220ap B) — and it goes on from there to the
+   * recipient's other devices, which take it from their Nest.
+   */
+  async nestReceipt(roomId: string, msgIds: string[], packetIds: string[]): Promise<void> {
+    await this.takeReceipts(roomId, msgIds, packetIds, 'ack', true);
+  }
+
   private async takeReceipts(
     roomId: string,
     msgIds: string[],
@@ -3912,7 +3961,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendCalendarInvite');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'calendar_invite', () => JSON.stringify(invite));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(invite), 'calendar_invite');
@@ -3926,7 +3975,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendCalendarInviteCancel');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'calendar_invite_cancel', () => JSON.stringify(msg));
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'calendar_invite_cancel');
       c.channel.send(encrypted);
@@ -3937,7 +3986,7 @@ export class P2PManager {
   /** Sendet eine RSVP-Antwort auf eine Kalender-Einladung */
   async sendCalendarRsvp(roomId: string, rsvp: CalendarRsvpMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'calendar_rsvp', () => JSON.stringify(rsvp));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(rsvp), 'calendar_rsvp');
@@ -3949,7 +3998,7 @@ export class P2PManager {
   /** Sendet einen Kind-Termin-Vorschlag an den Verwalter (Kinder-Modus, 1083) */
   async sendCalendarProposal(roomId: string, proposal: CalendarProposalMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'calendar_proposal', () => JSON.stringify(proposal));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(proposal), 'calendar_proposal');
@@ -3961,7 +4010,7 @@ export class P2PManager {
   /** Sendet die Verwalter-Antwort auf einen Kind-Termin-Vorschlag (1083) */
   async sendCalendarProposalResponse(roomId: string, response: CalendarProposalResponseMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'calendar_proposal_response', () => JSON.stringify(response));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(response), 'calendar_proposal_response');
@@ -3973,7 +4022,7 @@ export class P2PManager {
   /** Sendet einen Gegenvorschlag/Ablehnung bei Termin-Konflikt (Welle D / 1080b) */
   async sendEventAlternativeProposal(roomId: string, msg: EventAlternativeProposalMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'event_alternative_proposal', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'event_alternative_proposal');
@@ -4184,7 +4233,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendMomentRevoke');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'moment_revoke', async () => await groupPacketJson(msg, groupId, { asFounder: !!msg.removedBy }));
     try {
       // 1673: ein Moderations-Paket trägt zusätzlich den Gründer-Beleg — damit
       // die Gründerin auch vom Ersatzgerät aus angenommen wird, wenn das Gerät
@@ -4200,7 +4249,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendMomentReact');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'moment_react', async () => await groupPacketJson(msg, groupId));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, groupId), 'moment_react');
@@ -4270,7 +4319,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendPinboard');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'pinboard_post', async () => await groupPacketJson(msg, msg.entry?.groupId));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.entry?.groupId), 'pinboard_post');
@@ -4284,7 +4333,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendBringList');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'bring_list_post', async () => await groupPacketJson(msg, msg.list?.groupId));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.list?.groupId), 'bring_list_post');
@@ -4298,7 +4347,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendFoodOffer');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'food_offer_post', async () => await groupPacketJson(msg, msg.offer?.groupId));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.offer?.groupId), 'food_offer_post');
@@ -4324,7 +4373,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendPoll');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'poll_post', async () => await groupPacketJson(msg, msg.poll?.groupId));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.poll?.groupId), 'poll_post');
@@ -4338,7 +4387,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendTimetablePlan');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'timetable_plan', async () => await groupPacketJson(msg, msg.plan?.groupId));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.plan?.groupId), 'timetable_plan');
@@ -4352,7 +4401,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendCostItem');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'cost_item', async () => await groupPacketJson(msg, msg.item?.groupId));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.item?.groupId), 'cost_item');
@@ -4366,7 +4415,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendBudgetItem');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'budget_item', async () => await groupPacketJson(msg, msg.item?.groupId));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.item?.groupId), 'budget_item');
@@ -4428,7 +4477,7 @@ export class P2PManager {
   /** Sendet einen Familien-Belohnungs-Punkt (Verwalter → Kind + Mit-Verwalter, 11.24). */
   async sendFamilyReward(roomId: string, msg: FamilyRewardMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'family_reward', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'family_reward');
@@ -4480,7 +4529,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendMomentComment');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'moment_comment', async () => await groupPacketJson(msg, groupId));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, groupId), 'moment_comment');
@@ -4493,7 +4542,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendTaskInvite');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_invite', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_invite');
@@ -4505,7 +4554,7 @@ export class P2PManager {
   /** Sendet einen Aufgaben-Status-Wechsel eines Mitglieds (1108d) */
   async sendTaskStatusUpdate(roomId: string, msg: TaskStatusUpdateMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_status_update', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_status_update');
@@ -4519,7 +4568,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendTaskListInvite');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_list_invite', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_list_invite');
@@ -4531,7 +4580,7 @@ export class P2PManager {
   /** Sendet einen Status-Wechsel eines Listen-Items (1108d) */
   async sendTaskListItemStatus(roomId: string, msg: TaskListItemStatusMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_list_item_status', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_list_item_status');
@@ -4545,7 +4594,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendTaskListInviteRevoke');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_list_invite_revoke', () => JSON.stringify(msg));
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_list_invite_revoke');
       c.channel.send(encrypted);
@@ -4558,7 +4607,7 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendTaskInviteRevoke');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_invite_revoke', () => JSON.stringify(msg));
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_invite_revoke');
       c.channel.send(encrypted);
@@ -4569,7 +4618,7 @@ export class P2PManager {
   /** Sendet den Austritt eines Mitglieds aus einer geteilten Aufgabe (Empfänger hat gelöscht) */
   async sendTaskInviteDecline(roomId: string, msg: TaskInviteDeclineMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_invite_decline', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_invite_decline');
@@ -4581,7 +4630,7 @@ export class P2PManager {
   /** Sendet die Erledigungs-Meldung eines Mitglieds auf einer Freigabe-Aufgabe (5.60) */
   async sendTaskApprovalReport(roomId: string, msg: TaskApprovalReportMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_approval_report', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_approval_report');
@@ -4593,7 +4642,7 @@ export class P2PManager {
   /** Sendet die Urheber-Entscheidung über eine gemeldete Erledigung (5.60) */
   async sendTaskApprovalDecision(roomId: string, msg: TaskApprovalDecisionMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'task_approval_decision', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'task_approval_decision');
@@ -4881,7 +4930,16 @@ export class P2PManager {
       // die Pending-Queue; der Signal-Konvergenz-/Reconnect-Flush reicht nach.
       // 2943: a member I blocked gets no group packet either (card 4.60) — the
       // same lock as the 1:1 paths (`isBlockedRoom`).
-      if (this.isBlockedRoom(roomId) || !this.isEncryptionReady(c) || (await this.chatFailClosed(roomId))) {
+      if (this.isBlockedRoom(roomId)) {
+        results.push({ deviceId: target.deviceId, delivered: false });
+        continue;
+      }
+      // 4220az: no ready line — the member's Nest may take it (`offerNest`).
+      if (!this.isEncryptionReady(c)) {
+        results.push({ deviceId: target.deviceId, delivered: await this.offerNest(roomId, 'untagged:group-message', () => payload) });
+        continue;
+      }
+      if (await this.chatFailClosed(roomId)) {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
@@ -5013,7 +5071,16 @@ export class P2PManager {
       // Event-Outbox (group-event-pending) — der Reconnect-Flush reicht nach.
       // 2943: a member I blocked gets no group packet either (card 4.60) — the
       // same lock as the 1:1 paths (`isBlockedRoom`).
-      if (this.isBlockedRoom(roomId) || !this.isEncryptionReady(c) || (await this.chatFailClosed(roomId))) {
+      if (this.isBlockedRoom(roomId)) {
+        results.push({ deviceId: target.deviceId, delivered: false });
+        continue;
+      }
+      // 4220az: no ready line — the member's Nest may take it (`offerNest`).
+      if (!this.isEncryptionReady(c)) {
+        results.push({ deviceId: target.deviceId, delivered: await this.offerNest(roomId, 'group_event', () => payload) });
+        continue;
+      }
+      if (await this.chatFailClosed(roomId)) {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }

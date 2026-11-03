@@ -12,6 +12,8 @@
 //     inner  = the packet as text, exactly as the contact would send it on the line
 //     sig    = the contact's identity key over
 //              `aregoland/nest-mail/v1|<nestId>|<from>|<id>|sha256hex(inner)`
+//              (device ids as bare upper-case hex: the app and the Nest may
+//              write the same id as `AC-XXXX-…` or as hex)
 //
 // The Nest checks: the form, `from` is the fingerprint of `jwk` (self-
 // certifying), the signature, and that it can open the seal (Aras A: it may
@@ -40,15 +42,23 @@ const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
 const DEVICE_RE = /^[A-Za-z0-9-]{8,80}$/;
 
 const sha256hex = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
+/** One device id in both written forms (`AC-XXXX-…` and bare hex) — the server's `deviceIdHex`. */
+const idHex = (id) => (typeof id === 'string' ? id.replace(/^AC-/i, '').replace(/-/g, '').toUpperCase() : '');
+/** The written forms of one id a sender may have sealed to (HKDF info names it). */
+const idForms = (id) => {
+  const hex = idHex(id);
+  const ac = `AC-${hex.match(/.{1,4}/g)?.join('-') ?? ''}`;
+  return [...new Set([id, hex.toLowerCase(), hex, ac])];
+};
 
 /** What the contact signs: binds the packet to this Nest, the sender and the id. */
 export function mailSignedData(nestId, from, id, inner) {
-  return `aregoland/nest-mail/v1|${nestId}|${from}|${id}|${sha256hex(inner)}`;
+  return `aregoland/nest-mail/v1|${idHex(nestId)}|${idHex(from)}|${id}|${sha256hex(inner)}`;
 }
 
 /** What the Nest signs in its receipt. */
 export function mailAckSignedData(id, from, nest, at) {
-  return `aregoland/nest-mail-ack/v1|${id}|${from}|${nest}|${at}`;
+  return `aregoland/nest-mail-ack/v1|${id}|${idHex(from)}|${idHex(nest)}|${at}`;
 }
 
 async function verify(jwk, sigB64, data) {
@@ -69,13 +79,17 @@ export async function checkMail(msg, { nestId, nestPrivateJwk }) {
   if (!msg || msg.type !== 'nest_mail' || msg.v !== 1) return { ok: false, why: 'form' };
   const { id, from, jwk, sealed } = msg;
   if (typeof id !== 'string' || !ID_RE.test(id)) return { ok: false, why: 'id' };
-  if (typeof from !== 'string' || !DEVICE_RE.test(from) || from === nestId) return { ok: false, why: 'from' };
+  if (typeof from !== 'string' || !DEVICE_RE.test(from) || idHex(from) === idHex(nestId)) return { ok: false, why: 'from' };
   if (!jwk || typeof jwk !== 'object' || jwk.kty !== 'EC' || jwk.crv !== 'P-256' || typeof jwk.x !== 'string' || typeof jwk.y !== 'string') return { ok: false, why: 'jwk' };
   if (typeof sealed !== 'string' || !sealed || sealed.length > MAIL_MAX_SEALED_CHARS) return { ok: false, why: 'size' };
   let derived = null;
   try { derived = await deriveDeviceIdFromJwk(jwk); } catch { derived = null; }
-  if (derived !== from) return { ok: false, why: 'not-self-certified' };
-  const opened = await openSealed(nestPrivateJwk, nestId, sealed);
+  if (!derived || idHex(derived) !== idHex(from)) return { ok: false, why: 'not-self-certified' };
+  let opened = null;
+  for (const form of idForms(nestId)) {
+    opened = await openSealed(nestPrivateJwk, form, sealed);
+    if (opened) break;
+  }
   if (!opened || typeof opened !== 'object') return { ok: false, why: 'sealed' };
   const { inner, sig, to, kind, at } = opened;
   if (typeof inner !== 'string' || !inner || typeof sig !== 'string') return { ok: false, why: 'inner' };

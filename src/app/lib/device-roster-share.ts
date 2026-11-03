@@ -54,6 +54,7 @@ import { isMyChild } from "@/app/lib/guardian-children";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 import { localKey } from "@/app/lib/local-store";
+import { getOwnNestCard, absorbContactNestCard } from "@/app/lib/nest/nest-card";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 // The cache key's door declaration (its reads and writes are the core's).
@@ -320,6 +321,8 @@ export async function buildMyDeviceRosterMessage(peerId?: string): Promise<Devic
     }
   }
 
+  const nestCard = accountKeyJwk ? getOwnNestCard() : null;
+
   return {
     _t: "device_roster",
     senderDeviceId: identity.deviceId,
@@ -334,6 +337,8 @@ export async function buildMyDeviceRosterMessage(peerId?: string): Promise<Devic
     ...(accountKeyJwk && getAccountKeyLineage().length ? { accountKeyLineage: getAccountKeyLineage() } : {}),
     ...(profileSignature ? { profileSignature } : {}),
     ...(peerProfileSignature ? { peerProfiles, peerProfileSignature } : {}),
+    // 4220az: which device takes deliveries while none of mine is online.
+    ...(nestCard ? { nest: nestCard } : {}),
   };
 }
 
@@ -610,6 +615,8 @@ export async function handleIncomingDeviceRoster(
     // in `verifyRosterAttestation`. 1606: gerufen wird die Prüfung jetzt vom
     // Speicher selbst, nicht mehr hier — hier wandert nur noch die NACHRICHT
     // hinüber, nicht ein fertiges Urteil über sie.
+    // 4220az: the chain bound the account key to the guardian — it may name the Nest.
+    if (msg.nest) await absorbContactNestCard(contactDeviceId, msg.nest, msg.accountKeyJwk);
     const savedGuardian = await saveContactRoster(contactDeviceId, msg, withProfiles);
     forgetOutdatedOwnNames(contactDeviceId, msg, withProfiles);
     return savedGuardian;
@@ -634,6 +641,8 @@ export async function handleIncomingDeviceRoster(
   // welche Geräte sie BELEGT. Leer heißt „Behauptung": nichts fällt durch, es
   // trägt nur keine Berechtigung (P14/P16, siehe `person-identity.ts`). 1606: den
   // Beweis rechnet der Speicher selbst, siehe oben.
+  // 4220az: a Nest card counts only under the account key pinned to this contact.
+  if (msg.nest && keyTrusted) await absorbContactNestCard(contactDeviceId, msg.nest, msg.accountKeyJwk);
   const saved = await saveContactRoster(contactDeviceId, msg, withProfiles);
   forgetOutdatedOwnNames(contactDeviceId, msg, withProfiles);
   return saved;

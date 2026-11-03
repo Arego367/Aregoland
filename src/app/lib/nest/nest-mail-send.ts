@@ -1,0 +1,249 @@
+/**
+ * Handing a packet to the recipient's Nest — the sender side of the Nest
+ * mailbox (cover 4220, Stage 1 part 4; the Nest side is `daemon/nest/nest-mail.js`).
+ *
+ * WHEN. A send of a delivery kind finds no ready line to the device it is for
+ * (`P2PManager.offerNest`). If the person behind that device has a Nest
+ * ({@link contactNestOf}, signed by their account key), the SAME packet is
+ * handed to it:
+ *
+ *   {type:'nest_mail', v:1, id, from, jwk, sealed}  into `inbox:<Nest>`
+ *     sealed = PWv1 to the Nest's key of {inner, sig, to, kind, at}
+ *     inner  = JSON {tag, payload} — the packet exactly as the line would carry it
+ *     sig    = my identity key over `aregoland/nest-mail/v1|<nest>|<me>|<id>|sha256hex(inner)`
+ *
+ * The send itself still answers `false` — the line did not take it — so the
+ * door parks and wakes exactly as before. What changes is the RECEIPT: the Nest
+ * answers in my inbox with `nest_mail_ack`, signed by its key, and that is the
+ * normal „delivered" for this packet (Aras 4220ap B): it clears the queue entry
+ * of that line the way the device's own receipt would, and says „it goes on
+ * from there to their other devices" (`spreads`), since my contact's devices
+ * take it from their Nest (4220ba).
+ *
+ * WHAT IS HANDED. Only a packet the queue clears by a receipt: a text or group
+ * text by its message id, every other kind by its door id `_ob`. A packet
+ * without either has nothing a receipt could clear and goes nowhere new.
+ *
+ * NOTHING HERE TRUSTS THE SERVER. The Nest's key is the one on the card; the
+ * receipt must be signed by exactly that key for exactly this id. The id is the
+ * hash of line and packet: the same packet again is the same mail, and the Nest
+ * keeps it once and answers again.
+ */
+
+import { loadIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
+import { signData } from "@/app/auth/crypto";
+import { deriveDeviceIdFromJwk } from "@/app/auth/device-id";
+import { encryptForRecipient } from "@/app/lib/cross-owner-crypto";
+import { getAttestedContactDevices } from "@/app/lib/contact-device-rosters";
+import { contactNests, sameDeviceId, type ContactNest } from "@/app/lib/nest/nest-card";
+import type { MuxRoomHandlers } from "@/app/lib/signaling-mux";
+
+/** The Nest's own cap on a sealed mail (`MAIL_MAX_SEALED_CHARS` in nest-mail.js). */
+export const NEST_MAIL_MAX_SEALED_CHARS = 8 * 1024 * 1024;
+/** The same packet is not handed again within this time while its receipt is out. */
+export const NEST_MAIL_RESEND_MS = 60_000;
+/** A mail without receipt is forgotten after this; the queue hands it again on its next send. */
+export const NEST_MAIL_PENDING_MS = 10 * 60_000;
+/** An inbox room joined only for mail is left after this much quiet. */
+const ROOM_IDLE_MS = 30_000;
+
+/** The two tags whose receipt names the message id (`msg_ack`). */
+const MSG_ID_TAGS = new Set(["untagged:message", "untagged:group-message"]);
+
+export interface NestMailMux {
+  joinRoom(roomId: string, handlers: MuxRoomHandlers): void;
+  leaveRoom(roomId: string): void;
+  sendToRoom(roomId: string, frame: Record<string, unknown>): boolean;
+  isRoomJoined(roomId: string): boolean;
+}
+
+export interface NestReceiptSink {
+  /** The Nest took it: clear like the device's own receipt, and it spreads from there. */
+  nestReceipt(roomId: string, msgIds: string[], packetIds: string[]): void | Promise<void>;
+}
+
+/** A device id as the signed strings carry it: bare upper-case hex (both written forms agree). */
+const idHex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
+
+export function nestMailSignedData(nestId: string, from: string, id: string, innerSha256Hex: string): string {
+  return `aregoland/nest-mail/v1|${idHex(nestId)}|${idHex(from)}|${id}|${innerSha256Hex}`;
+}
+
+export function nestMailAckSignedData(id: string, from: string, nest: string, at: string): string {
+  return `aregoland/nest-mail-ack/v1|${id}|${idHex(from)}|${idHex(nest)}|${at}`;
+}
+
+const enc = new TextEncoder();
+
+async function sha256(text: string): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(text)));
+}
+function hex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+function b64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function b64url(bytes: Uint8Array): string {
+  return b64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function b64ToBytes(text: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(text);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** What a receipt for this packet clears — or null when nothing would. */
+export function receiptIdsOf(tag: string, payload: string): { msgIds: string[]; packetIds: string[] } | null {
+  let parsed: unknown;
+  try { parsed = JSON.parse(payload); } catch { return null; }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const p = parsed as { _ob?: unknown; id?: unknown };
+  if (typeof p._ob === "string" && p._ob) return { msgIds: [], packetIds: [p._ob] };
+  if (MSG_ID_TAGS.has(tag) && typeof p.id === "string" && p.id) return { msgIds: [p.id], packetIds: [] };
+  return null;
+}
+
+/** The Nest of the person behind this pair-room peer — the anchor itself or a proven sibling. */
+export function nestForPeer(peerId: string): ContactNest | null {
+  if (!peerId) return null;
+  for (const [anchor, nest] of contactNests()) {
+    if (anchor === peerId) return nest;
+    if (getAttestedContactDevices(anchor).some((d) => d.deviceId === peerId)) return nest;
+  }
+  return null;
+}
+
+interface Pending {
+  roomId: string;
+  nestId: string;
+  msgIds: string[];
+  packetIds: string[];
+  at: number;
+}
+
+/**
+ * The mail route of one app run. `mux` is the shared signaling line, `sink`
+ * the P2P manager.
+ */
+export function createNestMailRoute(deps: {
+  mux: NestMailMux;
+  sink: NestReceiptSink;
+  now?: () => number;
+}) {
+  const now = deps.now ?? (() => Date.now());
+  const pending = new Map<string, Pending>();
+  /** Frames waiting for their inbox room to be joined. */
+  const waiting = new Map<string, Array<Record<string, unknown>>>();
+  const idle = new Map<string, ReturnType<typeof setTimeout>>();
+  let ownInbox: string | null = null;
+
+  const touch = (room: string) => {
+    clearTimeout(idle.get(room));
+    idle.set(room, setTimeout(() => {
+      idle.delete(room);
+      if (room === ownInbox && pending.size) { touch(room); return; }
+      deps.mux.leaveRoom(room);
+      if (room === ownInbox) ownInbox = null;
+    }, ROOM_IDLE_MS));
+  };
+
+  const flush = (room: string) => {
+    const frames = waiting.get(room);
+    if (!frames?.length) return;
+    waiting.delete(room);
+    for (const f of frames) deps.mux.sendToRoom(room, f);
+  };
+
+  const sendInto = (room: string, frame: Record<string, unknown>) => {
+    touch(room);
+    if (deps.mux.isRoomJoined(room) && deps.mux.sendToRoom(room, frame)) return;
+    const list = waiting.get(room) ?? [];
+    list.push(frame);
+    waiting.set(room, list);
+    deps.mux.joinRoom(room, {
+      onJoined: () => flush(room),
+      onLineOpen: () => flush(room),
+      onSignal: () => { /* nothing comes back in someone else's inbox */ },
+    });
+  };
+
+  async function onAck(me: string, msg: Record<string, unknown>): Promise<void> {
+    if (msg?.type !== "nest_mail_ack" || msg.v !== 1 || typeof msg.id !== "string") return;
+    const p = pending.get(msg.id);
+    if (!p) return;
+    const jwk = msg.jwk as JsonWebKey | undefined;
+    if (typeof msg.nest !== "string" || !sameDeviceId(msg.nest, p.nestId) || typeof msg.at !== "string" || typeof msg.sig !== "string" || !jwk) return;
+    let derived = "";
+    try { derived = await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }); } catch { return; }
+    if (!sameDeviceId(derived, p.nestId)) return;
+    let good = false;
+    try {
+      const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+      good = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64ToBytes(msg.sig), enc.encode(nestMailAckSignedData(msg.id, me, p.nestId, msg.at)));
+    } catch { good = false; }
+    if (!good || !pending.has(msg.id)) return;
+    pending.delete(msg.id);
+    await deps.sink.nestReceipt(p.roomId, p.msgIds, p.packetIds);
+  }
+
+  const listen = (me: string) => {
+    const room = `inbox:${me}`;
+    if (ownInbox === room && deps.mux.isRoomJoined(room)) { touch(room); return; }
+    ownInbox = room;
+    deps.mux.joinRoom(room, {
+      onSignal: (msg) => { void onAck(me, msg as Record<string, unknown>); },
+    });
+    touch(room);
+  };
+
+  return {
+    /** For tests and the probe: mails whose receipt is still out. */
+    pendingCount: () => pending.size,
+    /**
+     * Hands one packet to the Nest of the person behind `peerId`, when there
+     * is one and the packet has a receipt to clear. `true` = handed (the
+     * receipt is awaited), never a statement that the packet arrived.
+     */
+    async offer(args: { roomId: string; peerId: string; tag: string; payload: string }): Promise<boolean> {
+      const nest = nestForPeer(args.peerId);
+      if (!nest) return false;
+      const ids = receiptIdsOf(args.tag, args.payload);
+      if (!ids) return false;
+      const identity = loadIdentity();
+      if (!identity || requiresTouchToSign(identity)) return false;
+      const me = identity.deviceId;
+      // Only a line of my own identity — a further identity (a house) signs as itself, not here.
+      if (!me || sameDeviceId(nest.nestId, me) || !args.roomId.split(":").includes(me)) return false;
+      const t = now();
+      for (const [id, p] of pending) if (t - p.at > NEST_MAIL_PENDING_MS) pending.delete(id);
+
+      const inner = JSON.stringify({ tag: args.tag, payload: args.payload });
+      const id = b64url(await sha256(`${args.roomId}|${inner}`)).slice(0, 32);
+      const had = pending.get(id);
+      if (had && t - had.at < NEST_MAIL_RESEND_MS) return true;
+
+      let sig: string;
+      try {
+        sig = await signData(getSigningKey(identity), nestMailSignedData(nest.nestId, me, id, hex(await sha256(inner))));
+      } catch {
+        return false;
+      }
+      const body = enc.encode(JSON.stringify({ inner, sig, to: args.peerId, kind: args.tag, at: new Date(t).toISOString() }));
+      const blob = await encryptForRecipient(nest.nestId, nest.jwk, body.slice().buffer);
+      const sealed = b64(new Uint8Array(await blob.arrayBuffer()));
+      if (sealed.length > NEST_MAIL_MAX_SEALED_CHARS) return false;
+
+      const { kty, crv, x, y } = identity.publicKeyJwk;
+      pending.set(id, { roomId: args.roomId, nestId: nest.nestId, msgIds: ids.msgIds, packetIds: ids.packetIds, at: t });
+      listen(me);
+      sendInto(`inbox:${nest.nestId}`, { type: "nest_mail", v: 1, id, from: me, jwk: { kty, crv, x, y }, sealed });
+      return true;
+    },
+  };
+}
+
+export type NestMailRoute = ReturnType<typeof createNestMailRoute>;
