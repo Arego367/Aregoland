@@ -37,13 +37,13 @@
  */
 
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, CoreCard } from "@/app/lib/core/app-core";
 
-const STORAGE_KEY = localKey("aregoland_guardian_audit_detail", { travels: "pot", pot: "guardian_audit" });
+export const GUARDIAN_AUDIT_KEY = localKey("aregoland_guardian_audit_detail", { travels: "pot", pot: "guardian_audit" });
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
 const POT_GUARDIAN_AUDIT = definePot<GuardianAuditEntry>("guardian_audit");
-/** FIFO-Cap, damit der lokale Speicher nicht unbegrenzt wächst. */
-const MAX_ENTRIES = 200;
+// (3900d: at most 200 entries — the core's cap.)
 
 /** Update-Event für die Anzeige (FamilyTab lädt den Verlauf neu). */
 export const GUARDIAN_AUDIT_UPDATED_EVENT = "aregoland-guardian-audit-updated";
@@ -74,49 +74,12 @@ export interface GuardianAuditEntry {
   zeitstempel: string;
 }
 
-/** Die Form aus der Beilage-Zeit (vor 1375i). Nur zum Heben gebraucht. */
-interface LegacyGuardianAuditDetail {
-  auditId?: number;
-  childId?: string;
-  guardianId?: string;
-  kategorie?: string;
-  aktion?: string;
-  detail?: string;
-  zeitstempel?: string;
-}
-
 // ── Speicher ────────────────────────────────────────────────────────────────
-
-/**
- * Hebt einen Bestands-Eintrag auf die heutige Form. `null`, wenn selbst das
- * nicht geht — dann fehlte schon dem alten Eintrag das Nötigste.
- */
-function liftLegacy(raw: LegacyGuardianAuditDetail): GuardianAuditEntry | null {
-  if (typeof raw?.auditId !== "number") return null;
-  return {
-    id: `srv:${raw.auditId}`,
-    childId: typeof raw.childId === "string" ? raw.childId : "",
-    guardianId: typeof raw.guardianId === "string" ? raw.guardianId : "",
-    kategorie: typeof raw.kategorie === "string" ? raw.kategorie : "",
-    aktion: typeof raw.aktion === "string" ? raw.aktion : "",
-    detail: typeof raw.detail === "string" ? raw.detail : "",
-    zeitstempel: typeof raw.zeitstempel === "string" ? raw.zeitstempel : "",
-  };
-}
-
-function isValidEntry(e: unknown): e is GuardianAuditEntry {
-  if (!e || typeof e !== "object") return false;
-  const x = e as Record<string, unknown>;
-  return (
-    typeof x.id === "string" && !!x.id &&
-    typeof x.childId === "string" &&
-    typeof x.guardianId === "string" &&
-    typeof x.kategorie === "string" &&
-    typeof x.aktion === "string" &&
-    typeof x.detail === "string" &&
-    typeof x.zeitstempel === "string"
-  );
-}
+//
+// 3900d: the log's rules — the lift of the attachment-time entries
+// (`srv:<auditId>`, written back), the check of an entry, the dedupe by `id`
+// and the cap — are the core's (card 2, part `guardianAudit`). The sync pot
+// and the event stay here.
 
 /**
  * Der ganze Verlauf in heutiger Form. Liegt noch etwas in der alten Form da,
@@ -125,32 +88,8 @@ function isValidEntry(e: unknown): e is GuardianAuditEntry {
  * doppelt.
  */
 export function loadGuardianAuditEntries(): GuardianAuditEntry[] {
-  let raw: unknown[];
-  try {
-    const text = readLocal(STORAGE_KEY);
-    const parsed = text ? JSON.parse(text) : [];
-    raw = Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-  let gehoben = false;
-  const list: GuardianAuditEntry[] = [];
-  for (const item of raw) {
-    if (isValidEntry(item)) { list.push(item); continue; }
-    const lifted = liftLegacy(item as LegacyGuardianAuditDetail);
-    if (lifted) { list.push(lifted); gehoben = true; }
-  }
-  if (gehoben) {
-    writeLocal(STORAGE_KEY, JSON.stringify(list));
-  }
-  return list;
-}
-
-function save(list: GuardianAuditEntry[]): void {
-  writeLocal(STORAGE_KEY, JSON.stringify(list));
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(GUARDIAN_AUDIT_UPDATED_EVENT));
-  }
+  const out = actCard<{ entries: string }>(CoreCard.Account, { guardianAudit: { op: "guardianLoad" } });
+  return JSON.parse(out.entries) as GuardianAuditEntry[];
 }
 
 /**
@@ -158,12 +97,11 @@ function save(list: GuardianAuditEntry[]): void {
  * zurück, wenn etwas Neues gespeichert wurde.
  */
 function insertLocal(entry: GuardianAuditEntry): boolean {
-  if (!isValidEntry(entry)) return false;
-  const list = loadGuardianAuditEntries();
-  if (list.some((e) => e.id === entry.id)) return false;
-  list.push(entry);
-  while (list.length > MAX_ENTRIES) list.shift();
-  save(list);
+  const out = actCard<{ inserted: boolean }>(CoreCard.Account, { guardianAudit: { op: "guardianInsert", entry: JSON.stringify(entry ?? null) } });
+  if (!out.inserted) return false;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(GUARDIAN_AUDIT_UPDATED_EVENT));
+  }
   return true;
 }
 

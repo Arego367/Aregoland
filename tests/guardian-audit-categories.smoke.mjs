@@ -50,7 +50,7 @@ import { dirname, join } from "node:path";
 
 import { auditEntryLabelKey } from "../src/app/lib/child-audit-labels.ts";
 import { GUARDIAN_SETTING_CATEGORIES } from "../src/app/lib/guardian-settings.ts";
-import { cut, drive, importsFor, stripText } from "./harness/source-reader.mjs";
+import { stripText } from "./harness/source-reader.mjs";
 import { warnPoint } from "./gate-warn-point.mjs";
 // 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
@@ -228,22 +228,17 @@ for (const kategorie of GUARDIAN_SETTING_CATEGORIES) {
 //   * `recordOwnAuditEntry` — das Kind hat selbst gehandelt.
 //   * `noteSignedData` in `child-guardian-audit.ts` — die Arten mit eigener
 //     Notiz (Anker holen, Verknüpfung lösen, Daten herunterladen).
-// 2373b: the note kinds are no longer read as the strings standing in
-// `noteSignedData` — a `return null;` in front of the `switch`, or a case
-// commented out, left every string standing. The function is cut out of
-// child-guardian-audit.ts and DRIVEN with the signing helpers the file really
-// imports (strict: a name not handed in throws instead of becoming a truthy
-// stand-in). An action counts as arriving by note only if the real function
-// hands back the string to be verified for it.
-const KIND_DATEI = "src/app/lib/child-guardian-audit.ts";
-const notizSchnitt = cut(KIND_DATEI, "noteSignedData");
-ok(!!notizSchnitt.node,
-  "`noteSignedData` not found in child-guardian-audit.ts — the note kinds are unread, " +
+// 2373b: the note kinds are not read as strings standing in the source — an
+// action counts as arriving by note only if the real function hands back the
+// string to be verified for it.
+// 3900d: `noteSignedData` is an adapter now — the kinds and their strings are
+// the core's (card 2, part `guardianAudit`). The real function is called, on
+// the real core: a kind refused there is refused here.
+const { noteSignedData } = await import("../src/app/lib/child-guardian-audit.ts");
+ok(typeof noteSignedData === "function",
+  "`noteSignedData` not exported by child-guardian-audit.ts — the note kinds are unread, " +
   "and check 3 would be silently void.");
-const notiz = notizSchnitt.node
-  ? drive(notizSchnitt.text, await importsFor(KIND_DATEI,
-      ["childUnlinkSignedData", "childAccountAnchorSignedData", "childExportSignedData"]), { strict: true, name: KIND_DATEI }).value
-  : () => null;
+const notiz = typeof noteSignedData === "function" ? noteSignedData : () => null;
 const NOTIZ_ZEIT = "2026-09-25T12:00:00.000Z";
 const notizDaten = (aktion) => { try { return notiz("AC-KIND-01", aktion, NOTIZ_ZEIT); } catch (e) { return `THREW ${e.message}`; } };
 ok(notizDaten("irgendeine_art_2373") === null,

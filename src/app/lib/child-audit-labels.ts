@@ -16,10 +16,12 @@
  * die geschrieben werden kann, gegen `auditEntryLabelKey()` und wird rot, sobald
  * eine ohne Beschriftung dazukommt.
  *
- * Darum hat diese Datei bewusst KEINE Importe: jeder davon müsste im
- * Prüf-Lauf mitgeladen werden, und ein Modul, das sich nur im Browser laden
- * lässt, ist genau wieder ungeprüft.
+ * Since 3900d the mapping is the core's (card 2, part `guardianAudit`,
+ * `core/src/cards/account/guardian_audit.rs`): the native apps label the same
+ * way, and the check run still calls {@link auditEntryLabelKey} directly.
  */
+
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 export type AuditTranslateFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -32,74 +34,7 @@ export type AuditTranslateFn = (key: string, opts?: Record<string, unknown>) => 
  * Ein „unbekannt"-Text an dieser Stelle hätte die Lücke unsichtbar gemacht.
  */
 export function auditEntryLabelKey(kategorie: string, aktion: string): string | null {
-  switch (kategorie) {
-    // ── Freigaben ────────────────────────────────────────────────────────────
-    case "contact_approval": return "settings.childAuditKindContact";
-    case "calendar_sub_approval":
-      // 2944c #20: die Rücknahme ist dieselbe Art, sagt aber das Gegenteil.
-      return aktion === "revoke_calendar_sub" ? "settings.childAuditKindCalendarSubRevoked" : "settings.childAuditKindCalendarSub";
-    case "space_join_approval": return "settings.childAuditKindSpaceJoin";
-    case "group_join_approval": return "settings.childAuditKindGroupJoin";
-    case "group_create_approval": return "settings.childAuditKindGroupCreate";
-    case "calendar_invite_approval": return "settings.childAuditKindCalendarInvite"; // 4175
-
-    // ── Die zwölf Verwalter-Einstellungen (GUARDIAN_SETTING_CATEGORIES) ──────
-    // Sie laufen alle durch denselben Endpunkt (`/child-settings/update`), der
-    // die Kategorie aus dem Auftrag übernimmt — welche es gibt, entscheidet
-    // also der Client. Kommt dort eine dazu, muss sie hier mit dazu.
-    case "language": return "settings.childAuditKindLanguage";
-    case "start_screen": return "settings.childAuditKindStartScreen";
-    case "notifications": return "settings.childAuditKindNotifications";
-    case "quiet_hours": return "settings.childAuditKindQuietHours";
-    case "visible_spaces": return "settings.childAuditKindVisibleSpaces";
-    case "fsk": return "settings.childAuditKindFsk";
-    case "room_likes": return "settings.childAuditKindRoomLikes";
-    case "call_votes": return "settings.childAuditKindCallVotes";
-    case "world": return "settings.childAuditKindWorld";
-    case "calls": return "settings.childAuditKindCalls";
-    case "allow_links": return "settings.childAuditKindAllowLinks";
-    case "space_search": return "settings.childAuditKindSpaceSearch";
-    case "strangers": return "settings.childAuditKindStrangers";
-    case "rewards": return "settings.childAuditKindRewards";
-
-    // ── Konto-Anker ─────────────────────────────────────────────────────────
-    // Der Verwalter hat den Anker seines Kindes geholt
-    // (`/child-settings/account-anchor`). Er heißt in der App durchgängig
-    // „Konto-Anker" (settings.fskAnchorTitle); beim ersten Abruf wird er
-    // angelegt, danach nur noch gelesen — das sind zwei verschiedene Aussagen.
-    case "konto":
-      if (aktion === "account_anchor_created") return "settings.childAuditKindAnchorCreated";
-      if (aktion === "account_anchor_read") return "settings.childAuditKindAnchorRead";
-      return null;
-
-    // ── Die Verknüpfung wurde gelöst ────────────────────────────────────────
-    // Zwei Wege, und sie sagen Verschiedenes: ab FSK 12 entfernt das Kind seinen
-    // Verwalter selbst (`/child-settings/remove-guardian`, 987h), und der
-    // Verwalter kann sich in jedem Alter selbst herausnehmen (`/child-unlink`,
-    // seit 1353j ebenfalls mit Zeile — vorher stand im Verlauf des Kindes
-    // nichts darüber). Ein dritter Vorgang bekäme mit einer dieser beiden
-    // Beschriftungen eine FALSCHE Aussage und bleibt darum ohne, bis er hier
-    // benannt wird.
-    case "guardian_link":
-      if (aktion === "removed_by_child") return "settings.childAuditKindGuardianRemoved";
-      if (aktion === "removed_by_guardian") return "settings.childAuditKindGuardianLeft";
-      return null;
-
-    case "export": return "settings.childAuditKindExport";
-
-    // ── Altlasten ───────────────────────────────────────────────────────────
-    // Geschrieben wird beides nicht mehr (`visibility` seit 469, der
-    // Online-Status ist weg); in Bestands-Zeilen kann es aber noch liegen, und
-    // ohne Fall stünde dort die rohe Kennung. `guardian_access` behält seinen
-    // weichen Rückfall: welche Aktionen alte Zeilen tragen, weiß heute niemand.
-    case "visibility": return "settings.childAuditKindVisibility";
-    case "guardian_access":
-      return aktion === "deactivated"
-        ? "settings.childAuditKindGuardianAccessOff"
-        : "settings.childAuditKindGuardianAccessOn";
-
-    default: return null;
-  }
+  return queryCard<string | null>(CoreCard.Account, { guardianAudit: { q: "labelKey", kategorie: String(kategorie), aktion: String(aktion) } });
 }
 
 /** Die fertige Beschriftung. Ohne Zuordnung bleibt nur die rohe Kennung. */

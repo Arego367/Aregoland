@@ -74,20 +74,13 @@
  * eingezogen (**P14**).
  */
 
-import { verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { loadIdentity, wasEverVerwalter } from "@/app/auth/identity";
 import { isMyGuardianDevice } from "@/app/lib/share-consent";
-import {
-  childUnlinkSignedData,
-  childAccountAnchorSignedData,
-  childExportSignedData,
-  guardianAuditRebindSignedData,
-  guardianAuditRebindListe,
-} from "@/app/lib/guardian-grant-signing";
 import { registerJsonArrayPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
-const STORAGE_KEY = localKey("aregoland_child_guardian_audit", { travels: "pot", pot: "child_guardian_audit" });
+export const CHILD_GUARDIAN_AUDIT_KEY = localKey("aregoland_child_guardian_audit", { travels: "pot", pot: "child_guardian_audit" });
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
 const POT_CHILD_AUDIT = definePot<ChildGuardianAuditEntry>("child_guardian_audit");
 /** Update-Ereignis für die Anzeige (FamilyTab lädt den Verlauf neu). */
@@ -116,19 +109,25 @@ export interface ChildGuardianAuditEntry {
 }
 
 // ── Speicher ────────────────────────────────────────────────────────────────
+//
+// 3900d: the log's rules — the check of an entry, the dedupe by `id` (never
+// overwritten), the id computed from the action, the signed string of each
+// note kind and every check of a note and a rebind with its signature — are
+// the core's (card 2, part `guardianAudit`). Who is a guardian of this account,
+// resolving his key, the sync pot, the event and the console lines stay here.
 
-export function loadChildGuardianAudit(): ChildGuardianAuditEntry[] {
-  try {
-    const raw = readLocal(STORAGE_KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? (list as ChildGuardianAuditEntry[]) : [];
-  } catch {
-    return [];
-  }
+function auditAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { guardianAudit: question });
+}
+function auditAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { guardianAudit: action });
 }
 
-function save(list: ChildGuardianAuditEntry[]): void {
-  writeLocal(STORAGE_KEY, JSON.stringify(list));
+export function loadChildGuardianAudit(): ChildGuardianAuditEntry[] {
+  return JSON.parse(auditAsk<string>({ q: "childLog" })) as ChildGuardianAuditEntry[];
+}
+
+function changed(): void {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(CHILD_AUDIT_UPDATED_EVENT));
   }
@@ -136,63 +135,20 @@ function save(list: ChildGuardianAuditEntry[]): void {
 
 /** Der Verlauf, jüngster Eintrag zuerst — so zeigt ihn die Oberfläche. */
 export function loadChildGuardianAuditNewestFirst(): ChildGuardianAuditEntry[] {
-  return loadChildGuardianAudit()
-    .slice()
-    .sort((a, b) => new Date(b.zeitstempel).getTime() - new Date(a.zeitstempel).getTime());
+  return JSON.parse(auditAsk<string>({ q: "childNewestFirst" })) as ChildGuardianAuditEntry[];
 }
 
-function isValidEntry(e: unknown): e is ChildGuardianAuditEntry {
-  if (!e || typeof e !== "object") return false;
-  const x = e as Record<string, unknown>;
-  return (
-    typeof x.id === "string" && !!x.id &&
-    typeof x.guardianId === "string" &&
-    typeof x.kategorie === "string" && !!x.kategorie &&
-    typeof x.aktion === "string" && !!x.aktion &&
-    typeof x.zeitstempel === "string" && Number.isFinite(new Date(x.zeitstempel).getTime())
-  );
+/** A new entry the core stored: the event, then the pot. */
+function spread(out: { inserted: boolean; entry?: string }): void {
+  if (!out.inserted || !out.entry) return;
+  changed();
+  syncUpsert(POT_CHILD_AUDIT, JSON.parse(out.entry) as ChildGuardianAuditEntry);
 }
-
-/**
- * Legt einen Eintrag ab (dedupe nach `id`). Gibt `true` zurück, wenn wirklich
- * etwas Neues dazukam.
- *
- * KEIN Überschreiben eines vorhandenen Eintrags: Was das Kind einmal gesehen
- * hat, darf ihm niemand umschreiben — auch nicht mit einer gültig
- * unterschriebenen Notiz, die dieselbe Kennung trägt.
- */
-function insertLocal(entry: ChildGuardianAuditEntry): boolean {
-  if (!isValidEntry(entry)) return false;
-  const list = loadChildGuardianAudit();
-  if (list.some((e) => e.id === entry.id)) return false;
-  list.push({
-    id: entry.id,
-    guardianId: entry.guardianId,
-    kategorie: entry.kategorie,
-    aktion: entry.aktion,
-    zeitstempel: entry.zeitstempel,
-  });
-  save(list);
-  return true;
-}
-
-// ── Kennung eines Eintrags ──────────────────────────────────────────────────
 
 /**
  * Die Kennung eines Vorgangs im Verlauf des Kindes — aus dem Vorgang selbst
- * gerechnet, nicht mitgeschickt.
- *
- * Warum das besser ist als eine übertragene Kennung: Sie ist damit
- * automatisch von der Unterschrift der Handlung gedeckt (jeder Teil steckt in
- * ihr) und muss nicht extra abgesichert werden. Dieselbe echte Notiz kommt über
- * Live-Relay, Outbox-Nachlauf und Geräte-Sync mehrfach an und ergibt jedes Mal
- * dieselbe Kennung — sie steht also einmal da. Und ein zurückgespieltes altes
- * Paket kann den Verlauf nicht zuwachsen lassen: gleicher Vorgang, gleiche
- * Kennung, kein neuer Eintrag.
- *
- * Der Verwalter-Verlauf vergibt seine Kennungen unabhängig davon. Die beiden
- * Verläufe werden nicht abgeglichen (siehe `guardian-audit-local.ts`), sie
- * brauchen also auch keine gemeinsamen Kennungen.
+ * gerechnet, nicht mitgeschickt: von der Unterschrift der Handlung gedeckt,
+ * dieselbe bei jedem Eintreffen derselben Notiz (siehe Kopf).
  */
 export function childAuditEntryId(
   guardianId: string,
@@ -212,24 +168,11 @@ export function childAuditEntryId(
 export function recordOwnAuditEntry(kategorie: string, aktion: string): void {
   const me = loadIdentity()?.deviceId;
   if (!me) return;
-  const zeitstempel = new Date().toISOString();
-  insertAndSync({
-    id: childAuditEntryId(me, kategorie, aktion, zeitstempel),
-    guardianId: me,
-    kategorie,
-    aktion,
-    zeitstempel,
-  });
+  spread(auditAct({ op: "recordOwn", me, kategorie, aktion }));
 }
 
 /**
  * Eine Verwalter-Handlung, deren Echtheit der Aufrufer BEREITS geprüft hat.
- *
- * Genau dafür gedacht sind die Wege, die das Kind ohnehin schon kennt: die drei
- * Freigaben und die Einstellungen kommen als eigenes, unterschriebenes Paket an
- * und werden dort gegen den Verwalter-Schlüssel geprüft, bevor sie WIRKEN. Ist
- * diese Prüfung bestanden, ist der Verlaufs-Eintrag ohne jede weitere Prüfung
- * verdient — er beschreibt dieselbe Nachricht.
  *
  * Aufrufen also NUR hinter einer bestandenen Signaturprüfung. Wer das an einer
  * ungeprüften Stelle tut, macht den Verlauf beschreibbar (**S13**).
@@ -241,50 +184,44 @@ export function recordVerifiedGuardianAction(
   timestamp: string,
 ): void {
   if (!guardianId || !kategorie || !aktion) return;
-  const zeitstempel = Number.isFinite(new Date(timestamp).getTime())
-    ? timestamp
-    : new Date().toISOString();
-  insertAndSync({
-    id: childAuditEntryId(guardianId, kategorie, aktion, zeitstempel),
-    guardianId,
-    kategorie,
-    aktion,
-    zeitstempel,
-  });
-}
-
-function insertAndSync(entry: ChildGuardianAuditEntry): void {
-  if (insertLocal(entry)) syncUpsert(POT_CHILD_AUDIT, entry);
+  spread(auditAct({ op: "recordVerified", guardian: guardianId, kategorie, aktion, timestamp: String(timestamp) }));
 }
 
 /**
  * Der signierte String, der zu einer Art gehört — oder `null`, wenn diese Art
- * gar nicht als eigenes Paket reisen darf.
- *
- * `null` ist der wichtigste Rückgabewert hier: Alles, was nicht in dieser Liste
- * steht, hat einen ANDEREN Zustellweg mit eigener Prüfung
- * ({@link recordVerifiedGuardianAction}). Käme so etwas trotzdem als Notiz
- * herein, wäre das ein Versuch, an der eigentlichen Prüfung vorbeizuschreiben —
- * und es fällt heraus (**S10**: keine Antwort ist ein Nein).
+ * gar nicht als eigenes Paket reisen darf (**S10**: keine Antwort ist ein Nein).
  */
 export function noteSignedData(childId: string, aktion: string, timestamp: string): string | null {
-  switch (aktion) {
-    case "removed_by_guardian":
-      return childUnlinkSignedData(childId, timestamp);
-    case "account_anchor_read":
-    case "account_anchor_created":
-      return childAccountAnchorSignedData(childId, timestamp);
-    case "art20_export":
-      return childExportSignedData(childId, timestamp);
-    default:
-      return null;
-  }
+  return auditAsk<string | null>({ q: "noteData", child: String(childId), aktion: String(aktion), timestamp: String(timestamp) });
 }
 
 /** 3536g: why a guardian's audit note was refused (see {@link acceptGuardianAuditNote}). */
 export type AuditNoteRefusal =
   | "other-child" | "incomplete" | "bad-time" | "unknown-action"
   | "not-a-guardian" | "no-key" | "bad-signature";
+
+const NOTE_WARNINGS: Record<string, string> = {
+  "other-child": "[1375h] Verlaufs-Notiz für ein anderes Konto verworfen",
+  incomplete: "[1375h] Verlaufs-Notiz unvollständig verworfen",
+  "bad-time": "[1375h] Verlaufs-Notiz mit unlesbarem Zeitpunkt verworfen",
+  "unknown-action": "[1375h] Verlaufs-Notiz mit einer Art ohne eigenen Zustellweg verworfen:",
+  "not-a-guardian": "[1375h] Verlaufs-Notiz von einem Fremden verworfen",
+  "no-key": "[1375h] Verlaufs-Notiz: Verwalter-Schlüssel nicht auflösbar — verworfen",
+  "bad-signature": "[1375h] Verlaufs-Notiz mit ungültiger Unterschrift verworfen",
+};
+
+/** The sender's key: from the shared resolution, never from the package alone (**S17**). */
+async function senderKey(
+  check: { guardianId: string; fallback: string | null },
+  resolveKey: (guardianId: string, fallback: JsonWebKey | null) => Promise<JsonWebKey | null>,
+): Promise<JsonWebKey | null> {
+  const fallback = check.fallback === null ? null : (JSON.parse(check.fallback) as JsonWebKey);
+  try {
+    return await resolveKey(check.guardianId, fallback);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Eine hereingekommene Verlaufs-Notiz prüfen und ablegen. Liefert `true`, wenn
@@ -295,16 +232,17 @@ export type AuditNoteRefusal =
  *  1. Die Notiz gilt DIESEM Konto (`child_id` = eigene Kennung).
  *  2. Der Absender hatte je Verwalterschaft über dieses Konto. Nicht „ist es
  *     gerade": die Notiz über das Lösen kommt in dem Augenblick, in dem er
- *     keiner mehr ist ({@link wasEverVerwalter}).
+ *     keiner mehr ist ({@link wasEverVerwalter}). 4222c: `isMyGuardianDevice`
+ *     — the anchored guardian device OR one proven to be of the same account
+ *     (3329); a note from the guardian's second device was refused before.
  *  3. Der Schlüssel kommt aus `resolveKey` — derselben Auflösung, die auch die
- *     Kontakt-Freigabe nutzt (abgelegter Kontakt, gelernter Identitäts-
- *     Schlüssel, ersatzweise der mitgeschickte, wenn er sich selbst
- *     zertifiziert). Der beigelegte Schlüssel wird also NIE ungeprüft geglaubt
- *     (**S17**). Die Prüfung wird hereingereicht statt hier nachgebaut — zwei
- *     Fassungen derselben Frage laufen auseinander, und dann gilt keine.
- *  4. Die Unterschrift ist die der HANDLUNG selbst, nicht die einer Notiz. Sie
- *     belegt damit nicht bloß, dass jemand etwas behauptet, sondern dass er die
- *     Handlung autorisiert hat.
+ *     Kontakt-Freigabe nutzt. Der beigelegte Schlüssel wird also NIE ungeprüft
+ *     geglaubt (**S17**).
+ *  4. Die Unterschrift ist die der HANDLUNG selbst, nicht die einer Notiz.
+ *
+ * Riegel 1 and the form are checked by the core, 2 and 3 here, 4 by the core
+ * again with the key (it runs 1 once more). Auch eine schon bekannte Notiz gilt
+ * als angenommen: der Verwalter soll seine Outbox loslassen können (836).
  */
 export async function acceptGuardianAuditNote(
   payload: Record<string, unknown>,
@@ -318,196 +256,67 @@ export async function acceptGuardianAuditNote(
   onRefused?: (reason: AuditNoteRefusal) => void,
 ): Promise<boolean> {
   const refuse = (reason: AuditNoteRefusal): false => {
+    if (reason === "unknown-action") console.warn(NOTE_WARNINGS[reason], payload.aktion);
+    else console.warn(NOTE_WARNINGS[reason]);
     try { onRefused?.(reason); } catch { /* the refusal stands either way */ }
     return false;
   };
-  const str = (k: string): string => (typeof payload[k] === "string" ? (payload[k] as string) : "");
   const me = loadIdentity()?.deviceId;
   if (!me) return false;
-
-  const childId = str("child_id");
-  const guardianId = str("guardian_id");
-  const kategorie = str("kategorie");
-  const aktion = str("aktion");
-  const timestamp = str("timestamp");
-  const signature = str("signature");
-
-  if (childId !== me) {
-    console.warn("[1375h] Verlaufs-Notiz für ein anderes Konto verworfen");
-    return refuse("other-child");
-  }
-  if (!guardianId || !kategorie || !aktion || !timestamp || !signature) {
-    console.warn("[1375h] Verlaufs-Notiz unvollständig verworfen");
-    return refuse("incomplete");
-  }
-  if (!Number.isFinite(new Date(timestamp).getTime())) {
-    console.warn("[1375h] Verlaufs-Notiz mit unlesbarem Zeitpunkt verworfen");
-    return refuse("bad-time");
-  }
-  const data = noteSignedData(me, aktion, timestamp);
-  if (data === null) {
-    console.warn("[1375h] Verlaufs-Notiz mit einer Art ohne eigenen Zustellweg verworfen:", aktion);
-    return refuse("unknown-action");
-  }
-  // Riegel 2 — „ist oder war Verwalter". Beim Lösen durch den Verwalter ist er
-  // in dem Moment, in dem die Notiz eintrifft, oft schon aus `getVerwalter()`
-  // heraus (der `child_unlinked`-Push und die Notiz laufen unabhängig).
-  // 4222c: `isMyGuardianDevice`, not `getVerwalter().includes` — the anchored
-  // guardian device OR one proven to be of the same account (3329). A note
-  // signed on the guardian's second device (Aras' PC or phone) was refused as
-  // `not-a-guardian` on every start (#159/#162, x12) and, never acknowledged,
-  // re-sent by the guardian's outbox forever. 3329h moved every other guardian
-  // package to this door; this one was missed.
-  if (!isMyGuardianDevice(guardianId) && !wasEverVerwalter(guardianId)) {
-    console.warn("[1375h] Verlaufs-Notiz von einem Fremden verworfen");
-    return refuse("not-a-guardian");
-  }
-  // Riegel 3 — der Schlüssel, gegen den geprüft wird, kommt aus der geteilten
-  // Auflösung, nicht aus dem Paket.
-  const fallback =
-    payload.guardian_public_key_jwk && typeof payload.guardian_public_key_jwk === "object"
-      ? (payload.guardian_public_key_jwk as JsonWebKey)
-      : null;
-  let jwk: JsonWebKey | null = null;
-  try {
-    jwk = await resolveKey(guardianId, fallback);
-  } catch {
-    jwk = null;
-  }
-  if (!jwk) {
-    console.warn("[1375h] Verlaufs-Notiz: Verwalter-Schlüssel nicht auflösbar — verworfen");
-    return refuse("no-key");
-  }
-  // Riegel 4 — die Unterschrift der Handlung.
-  try {
-    if (!(await verifyAnyIdentitySignature(jwk, signature, data))) {
-      console.warn("[1375h] Verlaufs-Notiz mit ungültiger Unterschrift verworfen");
-      return refuse("bad-signature");
-    }
-  } catch {
-    console.warn("[1375h] Verlaufs-Notiz: Unterschrift nicht prüfbar — verworfen");
-    return refuse("bad-signature");
-  }
-
-  // Auch eine schon bekannte Notiz gilt als angenommen: der Verwalter soll seine
-  // Outbox loslassen können, sonst weckt er das Kind endlos für etwas, das
-  // längst dasteht (836).
-  insertAndSync({
-    id: childAuditEntryId(guardianId, kategorie, aktion, timestamp),
-    guardianId,
-    kategorie,
-    aktion,
-    zeitstempel: timestamp,
-  });
+  const text = JSON.stringify(payload);
+  const check = auditAsk<{ refused?: AuditNoteRefusal; guardianId: string; fallback: string | null }>({ q: "noteCheck", me, payload: text });
+  if (check.refused) return refuse(check.refused);
+  if (!isMyGuardianDevice(check.guardianId) && !wasEverVerwalter(check.guardianId)) return refuse("not-a-guardian");
+  const jwk = await senderKey(check, resolveKey);
+  if (!jwk) return refuse("no-key");
+  const out = auditAct<{ refused?: AuditNoteRefusal; inserted?: boolean; entry?: string }>({ op: "noteAccept", me, payload: text, jwk: JSON.stringify(jwk) });
+  if (out.refused) return refuse(out.refused);
+  spread({ inserted: out.inserted === true, entry: out.entry });
   return true;
 }
 
+const REBIND_WARNINGS: Record<string, string> = {
+  "other-child": "[1375r] Neu gebundene Notizen für ein anderes Konto verworfen",
+  incomplete: "[1375r] Neu gebundene Notizen unvollständig verworfen",
+  unreadable: "[1375r] Neu gebundene Notizen: unlesbarer Eintrag — ganze Liste verworfen",
+  "unknown-action": "[1375r] Neu gebundene Notizen: Art ohne eigenen Zustellweg — verworfen",
+  "not-a-guardian": "[1375r] Neu gebundene Notizen von einem Fremden verworfen",
+  "no-key": "[1375r] Neu gebundene Notizen: Verwalter-Schlüssel nicht auflösbar — verworfen",
+  "bad-signature": "[1375r] Neu gebundene Notizen mit ungültiger Unterschrift verworfen",
+};
+
 /**
  * 1375r — Neu gebundene Notizen annehmen: Handlungen, die an ein VERLORENES
- * Gerät dieses Kindes gingen, weitergereicht an dieses (Ersatz-)Gerät.
+ * Gerät dieses Kindes gingen, weitergereicht an dieses (Ersatz-)Gerät, mit EINER
+ * Unterschrift des Verwalters über die ganze Liste (Domäne
+ * `guardian_audit_rebind`, siehe `guardianAuditRebindSignedData`).
  *
- * Warum es diesen zweiten Weg gibt: Eine Notiz erreicht nur das Gerät, für das
- * sie unterschrieben wurde. Hat ein Kind nur ein Gerät und geht genau das
- * verloren, käme sie nirgends an — beim Konto-Anker ist das der Regelfall
- * (1375o/1375q). Der Verwalter bindet sie darum beim Koppeln des Ersatzgeräts
- * neu, mit EINER Unterschrift über die ganze Liste.
- *
- * Dieselben vier Riegel wie bei einer frischen Notiz, mit einem Unterschied:
- * Unterschrieben ist die eigene Domäne `guardian_audit_rebind`, nicht die
- * Handlung. Der Nachweis ist damit schwächer — er belegt, dass der Verwalter es
- * SAGT, nicht dass der Server es angenommen hat. Die Begründung steht bei
- * {@link guardianAuditRebindSignedData}; kurz: eine Notiz beschreibt immer die
- * Handlung des Unterzeichners selbst, einem anderen Verwalter lässt sich nichts
- * anhängen, und „das Kind erfährt gar nichts" ist der schlechtere Fehler.
- *
- * ALLES ODER NICHTS: Die Unterschrift deckt die ganze Liste. Stimmt sie nicht,
- * kommt kein einziger Eintrag herein — sonst könnte ein Relay einzelne Einträge
- * dazuschmuggeln und der Rest bürgte für sie.
+ * Dieselben vier Riegel wie bei einer frischen Notiz. ALLES ODER NICHTS: Die
+ * Unterschrift deckt die ganze Liste. Stimmt sie nicht, kommt kein einziger
+ * Eintrag herein — sonst könnte ein Relay einzelne Einträge dazuschmuggeln und
+ * der Rest bürgte für sie. Der Zeitpunkt bleibt der des ECHTEN Vorgangs, eine
+ * neu gebundene Notiz steht neben einer frisch zugestellten also nicht doppelt.
  */
 export async function acceptGuardianAuditRebind(
   payload: Record<string, unknown>,
   resolveKey: (guardianId: string, fallback: JsonWebKey | null) => Promise<JsonWebKey | null>,
 ): Promise<boolean> {
-  const str = (k: string): string => (typeof payload[k] === "string" ? (payload[k] as string) : "");
+  const refuse = (reason: string): false => {
+    const line = REBIND_WARNINGS[reason];
+    if (line) console.warn(line);
+    return false;
+  };
   const me = loadIdentity()?.deviceId;
   if (!me) return false;
-
-  const childId = str("child_id");
-  const guardianId = str("guardian_id");
-  const signature = str("signature");
-  const roh = Array.isArray(payload.entries) ? (payload.entries as unknown[]) : [];
-
-  if (childId !== me) {
-    console.warn("[1375r] Neu gebundene Notizen für ein anderes Konto verworfen");
-    return false;
-  }
-  if (!guardianId || !signature || roh.length === 0) {
-    console.warn("[1375r] Neu gebundene Notizen unvollständig verworfen");
-    return false;
-  }
-  // Erst die Form, dann die Unterschrift: Ein Eintrag ohne lesbaren Zeitpunkt
-  // würde sonst in die kanonische Liste einfließen und den Vergleich verbiegen.
-  const eintraege: { kategorie: string; aktion: string; timestamp: string }[] = [];
-  for (const e of roh) {
-    if (!e || typeof e !== "object") return false;
-    const x = e as Record<string, unknown>;
-    const kategorie = typeof x.kategorie === "string" ? x.kategorie : "";
-    const aktion = typeof x.aktion === "string" ? x.aktion : "";
-    const timestamp = typeof x.timestamp === "string" ? x.timestamp : "";
-    if (!kategorie || !aktion || !Number.isFinite(new Date(timestamp).getTime())) {
-      console.warn("[1375r] Neu gebundene Notizen: unlesbarer Eintrag — ganze Liste verworfen");
-      return false;
-    }
-    // Auch hier nur Arten, die überhaupt als eigene Notiz reisen dürfen — sonst
-    // wäre dies ein zweiter Weg an der Prüfung des eigentlichen Pakets vorbei.
-    if (noteSignedData(me, aktion, timestamp) === null) {
-      console.warn("[1375r] Neu gebundene Notizen: Art ohne eigenen Zustellweg — verworfen:", aktion);
-      return false;
-    }
-    eintraege.push({ kategorie, aktion, timestamp });
-  }
-  // 4222c: the same door as the single note — the guardian's proven second device counts.
-  if (!isMyGuardianDevice(guardianId) && !wasEverVerwalter(guardianId)) {
-    console.warn("[1375r] Neu gebundene Notizen von einem Fremden verworfen");
-    return false;
-  }
-  const fallback =
-    payload.guardian_public_key_jwk && typeof payload.guardian_public_key_jwk === "object"
-      ? (payload.guardian_public_key_jwk as JsonWebKey)
-      : null;
-  let jwk: JsonWebKey | null = null;
-  try {
-    jwk = await resolveKey(guardianId, fallback);
-  } catch {
-    jwk = null;
-  }
-  if (!jwk) {
-    console.warn("[1375r] Neu gebundene Notizen: Verwalter-Schlüssel nicht auflösbar — verworfen");
-    return false;
-  }
-  try {
-    const daten = guardianAuditRebindSignedData(me, guardianId, guardianAuditRebindListe(eintraege));
-    if (!(await verifyAnyIdentitySignature(jwk, signature, daten))) {
-      console.warn("[1375r] Neu gebundene Notizen mit ungültiger Unterschrift verworfen");
-      return false;
-    }
-  } catch {
-    console.warn("[1375r] Neu gebundene Notizen: Unterschrift nicht prüfbar — verworfen");
-    return false;
-  }
-
-  // Der Zeitpunkt bleibt der des ECHTEN Vorgangs — daraus rechnet sich die
-  // Kennung, also steht eine neu gebundene Notiz neben einer frisch
-  // zugestellten nicht doppelt.
-  for (const e of eintraege) {
-    insertAndSync({
-      id: childAuditEntryId(guardianId, e.kategorie, e.aktion, e.timestamp),
-      guardianId,
-      kategorie: e.kategorie,
-      aktion: e.aktion,
-      zeitstempel: e.timestamp,
-    });
-  }
+  const text = JSON.stringify(payload);
+  const check = auditAsk<{ refused?: string; guardianId: string; fallback: string | null }>({ q: "rebindCheck", me, payload: text });
+  if (check.refused) return refuse(check.refused);
+  if (!isMyGuardianDevice(check.guardianId) && !wasEverVerwalter(check.guardianId)) return refuse("not-a-guardian");
+  const jwk = await senderKey(check, resolveKey);
+  if (!jwk) return refuse("no-key");
+  const out = auditAct<{ refused?: string; inserted?: string[] }>({ op: "rebindAccept", me, payload: text, jwk: JSON.stringify(jwk) });
+  if (out.refused) return refuse(out.refused);
+  for (const entry of out.inserted ?? []) spread({ inserted: true, entry });
   return true;
 }
 
@@ -526,10 +335,10 @@ export function initChildGuardianAuditSync(): void {
   wired = true;
   registerJsonArrayPot<ChildGuardianAuditEntry>({
     pot: POT_CHILD_AUDIT,
-    storageKey: STORAGE_KEY,
+    storageKey: CHILD_GUARDIAN_AUDIT_KEY,
     idOf: (e) => String(e.id ?? ""),
     updatedAtOf: (e) => e.zeitstempel ?? "",
     changeEvents: [CHILD_AUDIT_UPDATED_EVENT],
-    accept: (e) => isValidEntry(e),
+    accept: (e) => auditAsk<boolean>({ q: "childValid", entry: JSON.stringify(e ?? null) }),
   });
 }

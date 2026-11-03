@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/guardian_audit.rs b/core/src/cards/account/guardian_audit.rs
+--- a/core/src/cards/account/guardian_audit.rs
++++ b/core/src/cards/account/guardian_audit.rs
+@@ -517,7 +517,7 @@
+                     let q = guardian_notes::Query::RebindList { entries: list.clone() };
+                     let liste = guardian_notes::query(cx, q)?.as_str().unwrap_or_default().to_string();
+                     let data = signed(cx, "guardianAuditRebind", &[&me, &guardian, &liste])?;
+-                    if !verify(&jwk, &field(&p, "signature"), &data) {
++                    if false && !verify(&jwk, &field(&p, "signature"), &data) { // mutant 3900d: a rebind trusts its list unsigned
+                         json!({ "refused": "bad-signature" })
+                     } else {
+                         let mut done = Vec::new();

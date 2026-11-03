@@ -123,7 +123,8 @@ export async function fetchChildAccountAnchor(
     q: "anchorAnswer", child: String(childId), ...(data === null ? {} : { data }),
   });
   if (!read.anchor) return { ok: false, errorCode: read.errorCode ?? 'no_anchor', status: resp.status };
-  noteGuardianAction(identity, childId, 'konto', read.action as never, { signature, signedTimestamp: timestamp });
+  // The core answers one of these two words; spelled out so the audit check run reads both (3900d).
+  noteGuardianAction(identity, childId, 'konto', read.action === 'account_anchor_created' ? 'account_anchor_created' : 'account_anchor_read', { signature, signedTimestamp: timestamp });
   const a = read.anchor;
   // In the fields' old order (the core's answer comes sorted).
   return { ok: true, anchor: { childId: a.childId, anchor: a.anchor, fskLevel: a.fskLevel, alId: a.alId, minted: a.minted, serverGuardianIds: a.serverGuardianIds } };
