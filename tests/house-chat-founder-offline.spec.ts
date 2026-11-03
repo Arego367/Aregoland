@@ -83,7 +83,7 @@ async function serverMitStufe(ids: string[]): Promise<void> {
 const VITE_PATH = /^\/(src|node_modules|@|tests)\//;
 
 /** A device whose network can be cut: `offline.on` drops every server call and the sockets. */
-type Geraet = { ctx: BrowserContext; page: Page; net: { off: boolean; dropSyncTo?: string; dropped?: number } };
+type Geraet = { ctx: BrowserContext; page: Page; net: { off: boolean; dropSyncTo?: string; dropped?: number; holdSyncTo?: string; held?: Array<() => void> } };
 
 async function geraet(browser: Browser): Promise<Geraet> {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -115,6 +115,12 @@ async function geraet(browser: Browser): Promise<Geraet> {
       try {
         if (JSON.parse(req.postData() ?? '{}').target_user_id === net.dropSyncTo) { net.dropped = (net.dropped ?? 0) + 1; return route.abort('connectionreset'); }
       } catch { /* not ours */ }
+    }
+    // 4012ax: held syncs to one device — released later in an order the test picks.
+    if (net.holdSyncTo && url.pathname === '/space-sync' && req.method() === 'POST') {
+      let mine = false;
+      try { mine = JSON.parse(req.postData() ?? '{}').target_user_id === net.holdSyncTo; } catch { /* not ours */ }
+      if (mine) await new Promise<void>((res) => (net.held ??= []).push(res));
     }
     if (url.pathname === '/turn-credentials') return route.fulfill({ status: 404, body: '' });
     try {
@@ -401,8 +407,13 @@ test('6:P27 — a chat made while the founder was offline reaches the founder af
     // 4012an: A's showing of what it gained goes out once — lost on the way
     // to C (A's inbox reconnecting, a dropped POST), C never took A as the one
     // who showed the chat, and A's deletion stayed there for good.
-    const RESHOW_DROP = process.env.P27_DROP_RESHOW !== '0';
+    // `reorder`: A's syncs to C are held from A coming online and arrive only
+    // after the deletion, newest first (dev 4012aw: the founder deleted the chat
+    // within a second of taking it in — his showing and his deletion raced).
+    const REORDER = process.env.P27_DROP_RESHOW === 'reorder';
+    const RESHOW_DROP = process.env.P27_DROP_RESHOW !== '0' && !REORDER;
     if (RESHOW_DROP) A.net.dropSyncTo = cId;
+    if (REORDER) A.net.holdSyncTo = cId;
     await offline(A, false);
     stage('A online');
     if (DROP_MS) {
@@ -426,6 +437,9 @@ test('6:P27 — a chat made while the founder was offline reaches the founder af
     if (process.env.P27_DELETE !== '0') {
       // P27's last part: the founder deletes the chat — it goes at B and C.
       await expect.poll(() => chats(C.page, spaceId), { message: 'C has the chat', timeout: 90_000, intervals: [2000] }).toContain('Prüf-Neu');
+      if (REORDER) {
+        // Deleted at once: the showing to C is still held.
+      } else
       // 3004: C takes A's deletion only if A showed C the chat before. A's
       // showing comes again on the ladder (15 s first, `showGainedList`) — in
       // the old code it went once and was lost above.
@@ -452,6 +466,12 @@ test('6:P27 — a chat made while the founder was offline reaches the founder af
       stage('A deleted the chat');
       await expect.poll(() => chats(B.page, spaceId), { message: 'the deletion reaches B', timeout: 90_000, intervals: [2000] }).not.toContain('Prüf-Neu');
       stage('B lost the chat');
+      if (REORDER) {
+        const held = (A.net.held ?? []).splice(0).reverse();
+        A.net.holdSyncTo = undefined;
+        for (const release of held) { release(); await A.page.waitForTimeout(400); }
+        stage(`A's syncs to C released newest first: ${held.length}`);
+      }
       if (THROUGH) {
         A.net.dropSyncTo = undefined;
         stage(`A's syncs to C dropped through the deletion: ${A.net.dropped ?? 0}`);
