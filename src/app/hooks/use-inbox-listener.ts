@@ -20,7 +20,7 @@ import { noteClaimedGuardians, clearDroppedGuardians } from "@/app/lib/guardian-
 import { initGuardianDropRepair } from "@/app/lib/guardian-drop";
 import { initRemovedDeviceSync } from "@/app/lib/removed-devices";
 import { initSuspendedDeviceSync } from "@/app/lib/suspended-devices";
-import { initDeliveryQueueSync, pruneIntros } from "@/app/lib/delivery-queue";
+import { holdDeliveryWrites, initDeliveryQueueSync, pruneIntros } from "@/app/lib/delivery-queue";
 import { initSendingLedgerSync } from "@/app/lib/sending-ledger";
 import { sweepSendingLedgerAtStart } from "@/app/lib/sending-sweep";
 import { whenCards } from "@/app/lib/core/app-core";
@@ -335,6 +335,9 @@ export function useInboxListener(args: InboxListenerArgs) {
     // Quittung räumt es über die Lösch-Notizen überall. Der Umzug der alten,
     // geräte-lokalen Text-Warteschlange läuft direkt danach, einmal (**S15**).
     initDeliveryQueueSync();
+    // 4301: from here on a burst of arrivals, receipts and deadlines writes the
+    // queue once per two seconds, not once each (`delivery-queue.ts`).
+    holdDeliveryWrites();
     // 1834 (Card 0.89): das Sendungs-Buch — ob eine eigene Sendung angekommen
     // ist, reist auf die eigenen Geräte. Was zu keiner gezeigten Sendung mehr
     // gehört, fällt beim Start weg (**R6**), und zwar nur hier auf dem Gerät.

@@ -1,0 +1,11 @@
+--- a/src/app/lib/delivery-queue.ts
++++ b/src/app/lib/delivery-queue.ts
+@@ -448,7 +448,7 @@
+  * the own devices once stored. `false`: nothing stored (1409f).
+  */
+ function writeOrdersBurst(list: DeliveryOrder[], travel: readonly DeliveryOrder[] = []): boolean {
+-  if (holdingWrites) return writeOrdersLater(list, travel.map((o) => o.id));
++  if (holdingWrites && false) return writeOrdersLater(list, travel.map((o) => o.id)); // mutant 4301: every burst write at once
+   if (!writeOrders(list)) return false;
+   for (const o of travel) travelOrder(o);
+   return true;

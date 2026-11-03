@@ -359,7 +359,7 @@ function readOrders(): DeliveryOrder[] {
   // 3644: the waiting list is the queue only while the store under it is the
   // one it came from — a store changed from outside (an account wiped, a
   // restore, another tab) wins, and the waiting attempts of that old stand go.
-  if (waitingOrders && (readLocal(ORDERS_KEY) ?? "") !== waitingBase) dropWaitingAttempts();
+  if (waitingOrders && readLocal(ORDERS_KEY) !== waitingBase) dropWaitingAttempts();
   if (waitingOrders) return waitingOrders.slice();
   return readParsedList(ORDERS_KEY,
     (o): o is DeliveryOrder => !!o && typeof (o as DeliveryOrder).id === "string" && typeof (o as DeliveryOrder).target === "string");
@@ -394,11 +394,28 @@ function writeOrders(list: DeliveryOrder[]): boolean {
  * those orders to the own devices). A page that ends inside the wait loses the
  * attempts of those seconds — the same case as a page ending between a send
  * and its count. The page going away writes at once.
+ *
+ * 4301: the same wait now takes the other writes that come in bursts — an
+ * order arriving from an own device (`applyUpsert`/`applyRemove`), a receipt
+ * clearing orders (`removeOrders`), a deadline pass (`setOrderDeadlines`). The
+ * page-load measuring named it on kind2 (Linux): in the first minute after
+ * every start the queue (~200 000 characters) was written ~245 times, blocks
+ * of 3.5–4.8 s. A page ending inside the wait loses those seconds: an order
+ * comes back and is sent once more (the receipt id de-duplicates it, the
+ * next receipt clears it again), an arrival from an own device comes again
+ * with its next change. A NEW order (`enqueueOrder`) is still written at once
+ * — „parked" must mean stored (**P16**). Switched on by the app's start
+ * ({@link holdDeliveryWrites}); a smoke or a vector without it writes these at
+ * once, as before (the tombstones' rule, 4182).
  */
 export const ATTEMPT_SAVE_DELAY_MS = 2000;
 let waitingOrders: DeliveryOrder[] | null = null;
-/** The stored text the waiting list was derived from (3644). */
-let waitingBase = "";
+/** The stored text the waiting list was derived from (3644); `null`: no queue stored yet (4301). */
+let waitingBase: string | null = null;
+/** 4301: whose queue waits — an identity gone or changed inside the wait drops it. */
+let waitingMe = "";
+/** 4301: the burst writes wait too (the app's start switches it on). */
+let holdingWrites = false;
 let attemptsToTravel = new Set<string>();
 let attemptSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -406,6 +423,40 @@ function dropWaitingAttempts(): void {
   if (attemptSaveTimer) { clearTimeout(attemptSaveTimer); attemptSaveTimer = null; }
   waitingOrders = null;
   attemptsToTravel = new Set();
+}
+
+/**
+ * 4301: hand a changed list to the wait instead of the store. Every read sees
+ * it at once; the orders named in `travel` go to the own devices when it is
+ * written. Always `true` — it is accepted (the store answers at the flush).
+ */
+function writeOrdersLater(list: DeliveryOrder[], travel: Iterable<string> = []): boolean {
+  if (!waitingOrders) { waitingBase = readLocal(ORDERS_KEY); waitingMe = myDeviceId(); }
+  waitingOrders = list;
+  for (const id of travel) attemptsToTravel.add(id);
+  emitChanged();
+  if (!attemptSaveTimer) {
+    attemptSaveTimer = setTimeout(flushDeliveryAttempts, ATTEMPT_SAVE_DELAY_MS);
+    (attemptSaveTimer as { unref?: () => void }).unref?.();
+  }
+  return true;
+}
+
+/**
+ * 4301: a write of a burst — with the wait once the app's start switched it on
+ * ({@link holdDeliveryWrites}), else at once. `travel`: the orders that go to
+ * the own devices once stored. `false`: nothing stored (1409f).
+ */
+function writeOrdersBurst(list: DeliveryOrder[], travel: readonly DeliveryOrder[] = []): boolean {
+  if (holdingWrites) return writeOrdersLater(list, travel.map((o) => o.id));
+  if (!writeOrders(list)) return false;
+  for (const o of travel) travelOrder(o);
+  return true;
+}
+
+/** 4301: the app's start — from here on the burst writes wait with the attempts. */
+export function holdDeliveryWrites(): void {
+  holdingWrites = true;
 }
 
 /** Write the waiting attempt counters now (page going away; tests). */
@@ -417,8 +468,10 @@ export function flushDeliveryAttempts(): void {
   // from outside inside the wait (a pot arrival, a restore, another tab) wins,
   // as `readOrders` decides (3644) — writing the waiting list would put the
   // old queue back over the newer one.
+  // 4301: a queue first stored by the wait has the base `null` — then the
+  // identity it waited for must still be the one here (an account wiped).
   const stored = readLocal(ORDERS_KEY);
-  if (stored === null || stored !== waitingBase) { dropWaitingAttempts(); return; }
+  if (stored !== waitingBase || (stored === null && myDeviceId() !== waitingMe)) { dropWaitingAttempts(); return; }
   writeOrders(list);
 }
 
@@ -611,14 +664,7 @@ export function noteAttempt(target: string, receipt: string): number {
     updatedAt: nowIso(),
   };
   all[idx] = next;
-  if (!waitingOrders) waitingBase = readLocal(ORDERS_KEY) ?? "";
-  waitingOrders = all;
-  attemptsToTravel.add(id);
-  emitChanged();
-  if (!attemptSaveTimer) {
-    attemptSaveTimer = setTimeout(flushDeliveryAttempts, ATTEMPT_SAVE_DELAY_MS);
-    (attemptSaveTimer as { unref?: () => void }).unref?.();
-  }
+  writeOrdersLater(all, [id]);
   return attemptsOf(next);
 }
 
@@ -661,8 +707,8 @@ export function setOrderDeadlines(target: string, until?: number, receipt?: stri
     return changed;
   });
   if (touched.length === 0) return;
-  if (!writeOrders(next)) return; // nothing stored ⇒ nothing announced (1409f)
-  for (const o of touched) travelOrder(o);
+  // 4301: with the wait once held; the touched orders travel when it is written.
+  writeOrdersBurst(next, touched);
 }
 
 /**
@@ -720,7 +766,8 @@ export function removeOrders(target: string, receipts: string[]): DeliveryOrder[
   const all = readOrders();
   const removed = all.filter((o) => ids.has(o.id));
   if (removed.length === 0) return [];
-  if (!writeOrders(all.filter((o) => !ids.has(o.id)))) return [];
+  // 4301: a receipt burst clears with the wait once held, not with one write each.
+  if (!writeOrdersBurst(all.filter((o) => !ids.has(o.id)))) return [];
   // 4030: all notes of this removal in one write of the deletion-note store.
   syncRemoveMany(POT_DELIVERY_ORDER, removed.filter(orderTravels).map((o) => o.id));
   return removed;
@@ -1192,7 +1239,7 @@ export const deliveryOrderPot: SyncPotSpec<DeliveryOrder> = { // test seam (2943
         ...incoming,
         attemptsBy: incoming.attemptsBy ?? {},
       }));
-      return writeOrders(all);
+      return writeOrdersBurst(all); // 4301
     }
     const mine = all[idx];
     // Counters merge, the rest is last-write-wins. The merge runs in BOTH
@@ -1204,13 +1251,13 @@ export const deliveryOrderPot: SyncPotSpec<DeliveryOrder> = { // test seam (2943
       ...(neuer ? incoming : mine),
       ...mergeRound(mine, incoming),
     });
-    return writeOrders(all);
+    return writeOrdersBurst(all); // 4301
   },
   applyRemove(id) {
     const all = readOrders();
     const next = all.filter((o) => o.id !== id);
     if (next.length === all.length) return false;
-    return writeOrders(next);
+    return writeOrdersBurst(next); // 4301
   },
 };
 
