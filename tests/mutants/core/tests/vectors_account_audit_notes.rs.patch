@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/audit_notes.rs b/core/src/cards/account/audit_notes.rs
+--- a/core/src/cards/account/audit_notes.rs
++++ b/core/src/cards/account/audit_notes.rs
+@@ -36,7 +36,7 @@
+ use crate::viewmodel::{Context, CoreError};
+ 
+ /// The done memory's cap (TS `list.slice(-500)`).
+-const MAX_DONE: usize = 500;
++const MAX_DONE: usize = 501; // mutant 3900al: the done memory keeps one too many
+ const NOTE: &str = "guardian_audit_note";
+ 
+ #[derive(Debug, Clone)]

@@ -385,7 +385,7 @@ fn has_real_name(c: &Jv) -> Result<bool, CoreError> {
 }
 
 /// `loadLinkedChildPersons()`: one entry per child, by its group.
-fn persons(cx: &Context) -> Result<Jv, CoreError> {
+pub(crate) fn persons(cx: &Context) -> Result<Jv, CoreError> {
     let rows = children(cx);
     let mut groups: Vec<(Jv, Vec<&Jv>)> = Vec::new();
     for c in &rows {

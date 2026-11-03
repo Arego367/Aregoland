@@ -166,7 +166,7 @@ fn is(e: &Jv, k: &str, s: &str) -> bool {
 }
 
 /// TS `loadGuardianDeliveries` (`readLocalList` filtered).
-fn load(cx: &Context) -> Vec<Jv> {
+pub(crate) fn load(cx: &Context) -> Vec<Jv> {
     let Some(raw) = cx.store.get(&keys::AREGOLAND_PENDING_GUARDIAN_DELIVERIES).ok().flatten().and_then(|b| String::from_utf8(b).ok()).filter(|r| !r.is_empty()) else { return Vec::new() };
     match Jv::parse(&raw) {
         Some(Jv::Arr(a)) => a
