@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/invitation_apply.rs
++++ b/core/src/cards/house/invitation_apply.rs
+@@ -325,7 +325,7 @@
+         None | Some(Jv::Null) => or(d.read("avatar", vec![arg_text(dot(inv, "avatar")?.as_ref())])?, s("")),
+         Some(v) => v,
+     };
+-    let chat_was_new = !truthy(d.read("hasChat", vec![g.clone()])?.as_ref());
++    let chat_was_new = truthy(d.read("hasChat", vec![g.clone()])?.as_ref()); // mutant 4012e: a new chat reads as old
+     let mut card = Jv::obj();
+     put(&mut card, "id", group.clone());
+     put(&mut card, "name", name.clone());

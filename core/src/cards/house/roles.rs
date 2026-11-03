@@ -180,6 +180,8 @@ fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             super::join_guardian::run(&mut r, op, m)
         } else if super::join_request::OPS.contains(&op) {
             super::join_request::run(op, m)
+        } else if super::invitation_apply::OPS.contains(&op) {
+            super::invitation_apply::run(&mut r, op, m)
         } else if super::owner_handover::OPS.contains(&op) {
             super::owner_handover::run(&mut r, op, m)
         } else if super::group_ownership::OPS.contains(&op) {

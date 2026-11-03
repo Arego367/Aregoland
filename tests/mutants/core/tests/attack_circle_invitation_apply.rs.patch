@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/invitation_apply.rs
++++ b/core/src/cards/house/invitation_apply.rs
+@@ -261,7 +261,7 @@
+     let meta = d.read("meta", vec![g.clone()])?;
+     put(&mut args, "knownHandover", opt(opt(meta.as_ref(), "founderProof")?.as_ref(), "owner_handover")?);
+     let verdict = d.read("binding", vec![t(&Jv::Obj(args))])?;
+-    if same(dot(verdict.as_ref(), "kind")?.as_ref(), Some(&s("reject"))) {
++    if false && same(dot(verdict.as_ref(), "kind")?.as_ref(), Some(&s("reject"))) { // mutant 4012e: a rejected founder proof writes on
+         return Ok(Some(Jv::Null));
+     }
+     let before = d.read("rejections", vec![])?;

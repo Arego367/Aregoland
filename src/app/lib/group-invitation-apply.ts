@@ -61,6 +61,109 @@ import { loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
 import { requestGroupJoinApproval } from "@/app/lib/parent-inbox";
 import { isSenderMyGuardian } from "@/app/lib/share-consent";
 import { applyGroupAreasFromWire } from "@/app/lib/group-area-gate";
+import type { GroupFounderVerdict, WireMember } from "@/app/lib/group-founder-binding";
+import type { GroupArrival, GroupMember, GroupMeta } from "@/app/lib/menschen-group-members";
+import type { PersistedChat } from "@/app/lib/chats";
+import { houseRoles, houseRolesAsync, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
+
+/**
+ * 4012e: what these functions read and write of OTHER modules — every call in
+ * the order the functions make it. `REAL` is the app's; the vector writer
+ * hands in its own (`scripts/native-shared/vectors/circle-invitation-apply.ts`).
+ */
+export interface GroupInvitationDeps {
+  mayJoin(groupId: string): boolean;
+  admission(): string;
+  myGuardian(senderDeviceId: string, transportPeer: string | null): boolean;
+  markAdmitted(groupId: string): boolean;
+  held(groupId: string): HeldGroupInvitation | null;
+  accountProven(claimed: string, transportPeer: string): boolean;
+  undismiss(groupId: string): void;
+  dismissed(groupId: string): boolean;
+  askGuardian(req: Parameters<typeof requestGroupJoinApproval>[0]): boolean;
+  digest(inv: HeldGroupInvitation, me: string): string;
+  hold(inv: HeldGroupInvitation): void;
+  removedByMe(groupId: string): boolean;
+  binding(args: Parameters<typeof evaluateGroupFounderBinding>[0]): Promise<GroupFounderVerdict>;
+  rejections(): number;
+  ended(groupId: string, me: string): boolean;
+  readmit(groupId: string): void;
+  meta(groupId: string): GroupMeta | null;
+  saveMeta(meta: GroupMeta): void;
+  avatar(avatar: unknown): string | undefined;
+  unknown(senderDeviceId: string, me: string): boolean;
+  arrival(by: string, byContact: boolean): GroupArrival;
+  iso(): string;
+  members(groupId: string): GroupMember[];
+  mirror(args: { groupId: string; members: ReadonlyArray<WireMember>; verdict: GroupFounderVerdict; me: { deviceId: string; displayName: ShareableName }; sender: string }): void;
+  addMember(groupId: string, member: GroupMember): void;
+  hasChat(groupId: string): boolean;
+  saveChat(chat: PersistedChat): boolean;
+  clock(): string;
+  now(): number;
+  areas(groupId: string, areas: unknown, senderDeviceId: string): void;
+  heldAll(): HeldGroupInvitation[];
+  clearAdmission(groupId: string): void;
+  retire(groupId: string, applied: AppliedGroupInvitation | null, opts: { attempted: boolean }): boolean;
+}
+
+export const REAL: GroupInvitationDeps = {
+  mayJoin: (g) => mayJoinGroup(g),
+  admission: () => groupAdmission(),
+  myGuardian: (s, p) => isSenderMyGuardian(s, p),
+  markAdmitted: (g) => markGroupAdmittedByGuardian(g),
+  held: (g) => heldGroupInvitation(g),
+  accountProven: (c, p) => isSenderAccountProven(c, p),
+  undismiss: (g) => { undismissGroupInvitation(g); },
+  dismissed: (g) => isGroupInvitationDismissed(g),
+  askGuardian: (req) => requestGroupJoinApproval(req),
+  digest: (inv, me) => heldInvitationRosterDigest(inv, me),
+  hold: (inv) => { holdGroupInvitation(inv); },
+  removedByMe: (g) => groupRemovedByMe(g),
+  binding: (args) => evaluateGroupFounderBinding(args),
+  rejections: () => localWriteRejections(),
+  ended: (g, me) => groupMembershipEnded(g, me),
+  readmit: (g) => { readmitGroup(g); },
+  meta: (g) => loadGroupMeta(g),
+  saveMeta: (m) => { saveGroupMeta(m); },
+  avatar: (a) => acceptGroupAvatar(a),
+  unknown: (s, me) => isUnknownSender(s, me),
+  arrival: (by, c) => groupArrival(by, c),
+  iso: () => new Date().toISOString(),
+  members: (g) => loadGroupMembers(g),
+  mirror: ({ groupId, members, verdict, me, sender }) => upsertGroupMirror({
+    groupId, members, verdict, me,
+    // 2950e: old kind — only the inviter's own owner claim counts.
+    isSenderEntry: (id) => id === sender || isSenderProvenByActorProof(id, sender),
+  }),
+  addMember: (g, m) => { addGroupMember(g, m); },
+  hasChat: (g) => !!loadPersistedChats().find((c) => c.id === g),
+  saveChat: (c) => savePersistedChat(c),
+  clock: () => clockStamp(),
+  now: () => Date.now(),
+  areas: (g, a, s) => applyGroupAreasFromWire(g, a, s),
+  heldAll: () => loadHeldGroupInvitations(),
+  clearAdmission: (g) => { clearGroupAdmission(g); },
+  retire: (g, r, o) => retireHeldGroupInvitation(g, r, o),
+};
+
+const T = houseText;
+
+/**
+ * 4012e: the core asks these functions one at a time; each ask carries the
+ * number of writes before it as its last argument (dropped here), and each
+ * answer crosses as JSON text (a record keeps its member order).
+ */
+function rulesOf(d: GroupInvitationDeps): HouseSyncRules {
+  const out: Record<string, (...a: unknown[]) => unknown> = {};
+  for (const [fn, f] of Object.entries(d) as Array<[string, (...a: unknown[]) => unknown]>) {
+    out[fn] = (...a: unknown[]) => {
+      const r = f(...a.slice(0, -1));
+      return r instanceof Promise ? r.then((v) => houseText(v)) : houseText(r);
+    };
+  }
+  return out as HouseSyncRules;
+}
 
 /**
  * 3329ar — THE GUARDIAN'S OWN INVITATION IS HIS YES (Aras: „wenn ich als
@@ -84,10 +187,11 @@ import { applyGroupAreasFromWire } from "@/app/lib/group-area-gate";
  * anybody's invitation, and from 12 the child decides itself anyway.
  */
 export function admitIfInvitedByGuardian(groupId: string, senderDeviceId: string, transportPeer: string | null): boolean {
-  if (mayJoinGroup(groupId)) return true;
-  if (groupAdmission() !== "guardian" || !senderDeviceId) return false;
-  if (!isSenderMyGuardian(senderDeviceId, transportPeer)) return false;
-  return markGroupAdmittedByGuardian(groupId);
+  return admitIfInvitedByGuardianFrom(REAL, groupId, senderDeviceId, transportPeer);
+}
+
+export function admitIfInvitedByGuardianFrom(d: GroupInvitationDeps, groupId: string, senderDeviceId: string, transportPeer: string | null): boolean {
+  return houseRoles<boolean>("admitIfInvitedByGuardian", { groupId: T(groupId), senderDeviceId: T(senderDeviceId), transportPeer: T(transportPeer) }, rulesOf(d));
 }
 
 /**
@@ -108,14 +212,19 @@ export function admitIfGroupMessageFromInvitingGuardian(
   transportPeer: string | null,
   broughtMembers: ReadonlyArray<{ deviceId?: unknown; role?: unknown }> | undefined,
 ): boolean {
-  if (mayJoinGroup(groupId)) return true;
-  const held = heldGroupInvitation(groupId);
-  const owner = Array.isArray(broughtMembers)
-    ? broughtMembers.find((m) => m?.role === "owner" && typeof m.deviceId === "string")
-    : undefined;
-  const inviter = held ? held.senderDeviceId : (owner?.deviceId as string | undefined);
-  if (!inviter || !transportPeer || !isSenderAccountProven(inviter, transportPeer)) return false;
-  return admitIfInvitedByGuardian(groupId, senderDeviceId, transportPeer);
+  return admitIfGroupMessageFromInvitingGuardianFrom(REAL, groupId, senderDeviceId, transportPeer, broughtMembers);
+}
+
+export function admitIfGroupMessageFromInvitingGuardianFrom(
+  d: GroupInvitationDeps,
+  groupId: string,
+  senderDeviceId: string,
+  transportPeer: string | null,
+  broughtMembers: ReadonlyArray<{ deviceId?: unknown; role?: unknown }> | undefined,
+): boolean {
+  return houseRoles<boolean>("admitIfGroupMessageFromInvitingGuardian", {
+    groupId: T(groupId), senderDeviceId: T(senderDeviceId), transportPeer: T(transportPeer), broughtMembers: T(broughtMembers),
+  }, rulesOf(d));
 }
 
 /**
@@ -144,35 +253,20 @@ export function parkGroupInvitation(
   inv: HeldGroupInvitation,
   opts: { me: string; inviterName: ShareableName },
 ): void {
-  if (inv.fromInvitation) undismissGroupInvitation(inv.groupId);
-  else if (isGroupInvitationDismissed(inv.groupId)) return;
-  const asks = groupAdmission() === "guardian";
-  // Asked BEFORE the holding, and asked even when holding fails (full storage):
-  // the guardian's yes then lets the next invitation or group message through
-  // (`isGroupAdmittedByGuardian`). Not asking would leave the child outside
-  // without anybody knowing.
-  //
-  // **And `guardianAsked` now records the FACT, not the intention** (2025).
-  // It used to be written from `asks` — from the verdict that a guardian OUGHT
-  // to be asked — and the sending below could fail afterwards without anybody
-  // noticing: a queue the storage refused, an envelope the request did not fit
-  // into. The mark was set, so {@link drainHeldGroupInvitations} left the
-  // invitation alone from then on, and it waited for a question nobody had
-  // asked. That is exactly the shape of Support #128: the child says „waiting
-  // for the guardian", the guardian is never asked, and neither of them can see
-  // it (**P16**, **P14**). Written from the answer, an invitation that did not
-  // get out is picked up again at the next start — and until then the Kreis
-  // says so rather than claiming somebody is deciding.
-  const asked = asks && requestGroupJoinApproval({
-    groupId: inv.groupId,
-    groupName: inv.name,
-    inviterId: inv.senderDeviceId,
-    inviterName: opts.inviterName,
-    members: inv.members.filter((m) => m.deviceId !== opts.me),
-    // 2950e: the guardian's yes is bound to exactly this roster (card 11.34).
-    rosterDigest: heldInvitationRosterDigest(inv, opts.me),
-  });
-  holdGroupInvitation({ ...inv, guardianAsked: asked });
+  parkGroupInvitationFrom(REAL, inv, opts);
+}
+
+// Asked BEFORE the holding, and asked even when holding fails (full storage):
+// the guardian's yes then lets the next invitation or group message through.
+// `guardianAsked` records the FACT of the answer, not the intention (2025,
+// Support #128) — an invitation whose question did not get out is picked up
+// again at the next start. The order lives in the core.
+export function parkGroupInvitationFrom(
+  d: GroupInvitationDeps,
+  inv: HeldGroupInvitation,
+  opts: { me: string; inviterName: ShareableName },
+): void {
+  houseRoles<void>("parkGroupInvitation", { inv: T(inv), opts: T(opts) }, rulesOf(d));
 }
 
 /**
@@ -185,21 +279,11 @@ export function parkGroupInvitation(
  * held here — once per roster. `true` = a new question went out.
  */
 export function reaskGuardianForHeldInvitation(groupId: string, me: string): boolean {
-  const held = heldGroupInvitation(groupId);
-  if (!held || groupAdmission() !== "guardian") return false;
-  const rosterDigest = heldInvitationRosterDigest(held, me);
-  if (held.reaskedFor === rosterDigest) return false;
-  const asked = requestGroupJoinApproval({
-    groupId: held.groupId,
-    groupName: held.name,
-    inviterId: held.senderDeviceId,
-    inviterName: held.members.find((m) => m.deviceId === held.senderDeviceId)?.displayName ?? NO_NAME,
-    members: held.members.filter((m) => m.deviceId !== me),
-    rosterDigest,
-  });
-  if (!asked) return false;
-  holdGroupInvitation({ ...held, guardianAsked: true, reaskedFor: rosterDigest });
-  return true;
+  return reaskGuardianForHeldInvitationFrom(REAL, groupId, me);
+}
+
+export function reaskGuardianForHeldInvitationFrom(d: GroupInvitationDeps, groupId: string, me: string): boolean {
+  return houseRoles<boolean>("reaskGuardianForHeldInvitation", { groupId: T(groupId), me: T(me) }, rulesOf(d));
 }
 
 export interface AppliedGroupInvitation {
@@ -227,68 +311,17 @@ export async function applyHeldGroupInvitation(
   inv: HeldGroupInvitation,
   me: { deviceId: string; displayName: ShareableName },
 ): Promise<AppliedGroupInvitation | null | typeof INVITATION_NOT_STORED> {
-  if (groupRemovedByMe(inv.groupId) && !inv.fromInvitation) return null;
-  const verdict = await evaluateGroupFounderBinding({
-    groupId: inv.groupId,
-    members: inv.members,
-    proof: inv.founderProof,
-    localProofAt: loadGroupMeta(inv.groupId)?.founderProofAt ?? 0,
-    knownHandover: loadGroupMeta(inv.groupId)?.founderProof?.owner_handover,
-  });
-  if (verdict.kind === "reject") return null;
-  const rejectionsBefore = localWriteRejections();
-  // 2950e: taken out of this group before (0.1.78) — the group still stands
-  // here, but I am not in its list. Only an invitation brings me back, and the
-  // list it carries passed the same checks as the re-add healing on the
-  // receiving path; nobody gets a role from it.
-  const rejoin = inv.fromInvitation && groupMembershipEnded(inv.groupId, me.deviceId);
-  if (inv.fromInvitation) readmitGroup(inv.groupId);
-  if (!loadGroupMeta(inv.groupId)) {
-    saveGroupMeta({
-      id: inv.groupId,
-      name: inv.name,
-      // 2950s: only a small inline picture is kept — never a URL (group-avatar.ts).
-      avatar: acceptGroupAvatar(inv.avatar) || undefined,
-      createdAt: new Date().toISOString(),
-      // 3509s: who brought the group here, and whether a contact did — asked
-      // now, when it comes into being here, not when it was parked.
-      arrival: groupArrival(inv.senderDeviceId, !isUnknownSender(inv.senderDeviceId, me.deviceId)),
-    });
-  }
-  if (loadGroupMembers(inv.groupId).length === 0) {
-    upsertGroupMirror({
-      groupId: inv.groupId, members: inv.members, verdict, me,
-      // 2950e: old kind — only the inviter's own owner claim counts.
-      isSenderEntry: (id) => id === inv.senderDeviceId || isSenderProvenByActorProof(id, inv.senderDeviceId),
-    });
-  } else if (rejoin) {
-    for (const m of inv.members) {
-      addGroupMember(inv.groupId, { deviceId: m.deviceId, displayName: m.displayName ?? NO_NAME, avatar: m.avatar, role: "member" });
-    }
-  }
-  const meta = loadGroupMeta(inv.groupId);
-  if (!meta || loadGroupMembers(inv.groupId).length === 0) return localWriteRejections() !== rejectionsBefore ? INVITATION_NOT_STORED : null;
-  const name = meta?.name ?? inv.name;
-  const avatar = meta?.avatar ?? acceptGroupAvatar(inv.avatar) ?? "";
-  const chatWasNew = !loadPersistedChats().find((c) => c.id === inv.groupId);
-  const cardStored = savePersistedChat({
-    id: inv.groupId,
-    name,
-    avatarUrl: avatar,
-    isGroup: true,
-    lastMessage: "",
-    roomId: inv.groupId,
-    time: clockStamp(),
-    sortKey: Date.now(),
-    unreadCount: 0,
-  });
-  if (!cardStored || localWriteRejections() !== rejectionsBefore) return INVITATION_NOT_STORED;
-  // 3382ap: the areas the owner had switched on when he invited — after the
-  // mirror stands (the owner check needs a list to ask) and after the store
-  // check above: an areas state the store refuses is healed by the next group
-  // packet, it must not hold the group itself back.
-  applyGroupAreasFromWire(inv.groupId, inv.areas, inv.senderDeviceId);
-  return { name, avatar, chatWasNew };
+  return applyHeldGroupInvitationFrom(REAL, inv, me);
+}
+
+// The order (the proof checked again, the meta, the mirror or the rejoin, the
+// chat card, the store check, the areas) lives in the core.
+export async function applyHeldGroupInvitationFrom(
+  d: GroupInvitationDeps,
+  inv: HeldGroupInvitation,
+  me: { deviceId: string; displayName: ShareableName },
+): Promise<AppliedGroupInvitation | null | typeof INVITATION_NOT_STORED> {
+  return houseRolesAsync("applyHeldGroupInvitation", { inv: T(inv), me: T(me) }, rulesOf(d));
 }
 
 /**
@@ -334,43 +367,16 @@ export function drainHeldGroupInvitations(
 async function drainOnce(
   me: { deviceId: string; displayName: ShareableName },
 ): Promise<AppliedGroupInvitation[]> {
-  const applied: AppliedGroupInvitation[] = [];
-  for (const inv of loadHeldGroupInvitations()) {
-    // 3329ar: a held invitation from my own guardian (one parked before this
-    // rule) is his yes as well — it goes in now instead of waiting for a
-    // second confirmation. The sender was bound to the transport when parked.
-    // 3347q: was the yes already here, or does THIS run store it?
-    const admittedBefore = mayJoinGroup(inv.groupId);
-    if (!admitIfInvitedByGuardian(inv.groupId, inv.senderDeviceId, inv.senderDeviceId)) {
-      if (groupAdmission() === "guardian" && !inv.guardianAsked) {
-        parkGroupInvitation(inv, {
-          me: me.deviceId,
-          inviterName: inv.members.find((m) => m.deviceId === inv.senderDeviceId)?.displayName ?? NO_NAME,
-        });
-      }
-      continue;
-    }
-    const result = await applyHeldGroupInvitation(inv, me);
-    // 3347q: the yes was stored (and sent to my other devices) before the
-    // invitation's proof was checked again. If the proof no longer holds, no
-    // group comes of it — and the yes must not stay behind, or a later
-    // invitation to the same group from anybody would find the door open.
-    if (result === null && !admittedBefore) clearGroupAdmission(inv.groupId);
-    // 2950e: not written — it stays held, the next drain tries again.
-    if (result === INVITATION_NOT_STORED) continue;
-    // Dropped either way: applied, or its proof no longer holds — the same
-    // bytes would fail the same way next time. Through the funnel (1705s), and
-    // the difference between the two cases is exactly what it reads off
-    // `result`: a proof that no longer holds produces no group, so the row
-    // about the announcement has nothing left to point at.
-    // 2170/2198 (card 0.1.87): TRIED, so a `null` leaves the row that says
-    // it went through and no group came of it. The opener is read off whether
-    // a guardian's yes is held here, never off this road.
-    if (!retireHeldGroupInvitation(inv.groupId, result, { attempted: true })) continue;
-    // Und der Weggeräumt-Vermerk mit: die Einladung ist durch, es gibt nichts
-    // mehr fernzuhalten. Stünde er weiter da, hielte er nur noch Platz.
-    undismissGroupInvitation(inv.groupId);
-    if (result) applied.push(result);
-  }
-  return applied;
+  return drainOnceFrom(REAL, me);
+}
+
+// 3329ar/3347q/2170/1705s: what the drain does per held invitation — let in
+// by my guardian's own invitation, its guardian asked when he never was, a
+// yes this very run stored taken back when the proof no longer holds, a
+// refused store keeping it held — lives in the core.
+export async function drainOnceFrom(
+  d: GroupInvitationDeps,
+  me: { deviceId: string; displayName: ShareableName },
+): Promise<AppliedGroupInvitation[]> {
+  return houseRolesAsync("drainHeldGroupInvitations", { me: T(me) }, rulesOf(d));
 }
