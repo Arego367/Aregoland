@@ -21,6 +21,13 @@ $setups = @(Get-ChildItem -Path (Join-Path $env:KZ_SRC 'artifacts') -Filter '*-s
 	Where-Object { $_.Name.StartsWith('aregoland-test-') -eq $test })
 if ($setups.Count -eq 0) { 'no installer: give the run number, or send a folder with artifacts\*-setup.exe'; exit 2 }
 $setup = $setups[0]
+# 4298: the NSIS setup /S ends EVERY aregoland-desktop.exe - the real app's and
+# the test app's carry the same name - so an install of the real app silenced
+# role freund for hours (4201, 4298). Each app that runs now is noted and, if
+# the setup left it ended, started again afterwards (plain exe: the role stays
+# remembered; a fresh role set-up stays start-test-app <role>).
+$ran = @(Get-Process -Name 'aregoland*' -ErrorAction SilentlyContinue | Where-Object { $_.Path } |
+	ForEach-Object { $_.Path } | Sort-Object -Unique)
 # Only the app being replaced is stopped: both carry the same exe name, the test app lives under "Aregoland Test".
 Get-Process -Name 'aregoland*' -ErrorAction SilentlyContinue | Where-Object { ($_.Path -like '*Aregoland Test*') -eq $test } |
 	ForEach-Object { "stopping $($_.ProcessName) ($($_.Id))"; Stop-Process -Id $_.Id -Force }
@@ -30,4 +37,12 @@ $p = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
 $schluessel = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*')
 Get-ItemProperty $schluessel -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like '*Aregoland*' } |
 	ForEach-Object { "installed: $($_.DisplayName) $($_.DisplayVersion) in $($_.InstallLocation)" }
+Start-Sleep -Seconds 3
+foreach ($exe in $ran) {
+	if (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) { "still running: $exe"; continue }
+	if (-not (Test-Path -LiteralPath $exe)) { "gone after the setup, not started: $exe"; continue }
+	# Detached from this run (as start-test-app.ps1 does): a WMI-created process is no child of the runner.
+	$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "`"$exe`"" }
+	"started again: $exe (pid $($r.ProcessId), return $($r.ReturnValue))"
+}
 exit $p.ExitCode
