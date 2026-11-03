@@ -19,6 +19,7 @@
  */
 import { buildSyncPayload, type Space } from "@/app/lib/spaces-domain";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
+import { logDiag, shortId } from "@/app/lib/diagnostics";
 
 export function sendSpaceSyncTo(recipientId: string, space: Space): Promise<void> {
   const payload = buildSyncPayload(space, recipientId);
@@ -26,5 +27,9 @@ export function sendSpaceSyncTo(recipientId: string, space: Space): Promise<void
   // 3510cu: the house's node gets the house as well, once per burst, from the
   // device acting for the founder (node-house-state.ts checks who sends).
   void import("@/app/lib/node-house-state").then((m) => m.scheduleHouseStateToNodes(space.id), () => {});
-  return sendSpaceSync(recipientId, payload).then(() => {}, () => {});
+  // 4012ax: a house state that did not leave says so in the `sync` probe — a
+  // lost showing or deletion left no trace before (only a refusal was loud).
+  return sendSpaceSync(recipientId, payload).then((r) => {
+    if (r && !r.ok) logDiag("sync", "house sync not sent", `space=${shortId(space.id)} to=${shortId(recipientId)} why=${r.reason ?? "-"}${r.status ? ` status=${r.status}` : ""}`);
+  }, () => {});
 }

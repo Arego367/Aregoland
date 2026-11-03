@@ -119,6 +119,7 @@ import { mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { gainedIdsOf, showGainedList, showListToSender } from "@/app/lib/space-list-show";
+import { noteListAbsence } from "@/app/lib/space-list-diag";
 import { answerSpaceSyncRequest } from "@/app/lib/space-sync-answer";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { applyIncomingImageRefs, loadSpaceImageRefs } from "@/app/lib/space-image-refs";
@@ -3145,6 +3146,15 @@ export function useInboxListener(args: InboxListenerArgs) {
               ? { ...versionIn2945, lastChangedBy: sender2945, lastChangedRole: localAuth2945?.role ?? versionIn2945.lastChangedRole }
               : null;
             if (idx >= 0 && msg.versionMeta != null && (!versionGate2945 || !SpaceVersionStore.shouldAccept(msg.space_id, versionGate2945))) {
+              // 4012ax: a not-newer sync says nothing about deletions — the probe says it came.
+              noteListAbsence({
+                path: 'stale', spaceId: msg.space_id, sender: sender2945,
+                senderMay: !!localAuth2945 && (spaceSyncSenderMay(localAuth2945, 'channels') || spaceSyncSenderMay(localAuth2945, 'rooms')),
+                incomingVersion: versionIn2945?.version, localVersion: SpaceVersionStore.get(msg.space_id).version,
+                seen: existing[idx]?.listAuthorityVersion,
+                heldChannels: existing[idx]?.channels, heldRooms: existing[idx]?.rooms ?? existing[idx]?.subrooms,
+                incomingChannels: msg.channels, incomingRooms: msg.rooms ?? (msg as any).subrooms,
+              });
               // 2957cx: a not-newer sync from a sender with the list right
               // still brings channels / rooms this device never held (and did
               // not delete) — a chat made while the founder was offline lost
@@ -3532,6 +3542,16 @@ export function useInboxListener(args: InboxListenerArgs) {
                 may: may2945,
                 strictlyNewer: localVersion2957 !== null && !!versionIn2945 && versionIn2945.version > localVersion2957,
               });
+            // 4012ax: what this sync did with held entries it lacks (the deletion's trace).
+            noteListAbsence({
+              path: 'newer', spaceId: msg.space_id, sender: sender2945,
+              senderMay: may2945('channels') || may2945('rooms'),
+              incomingVersion: versionIn2945?.version, localVersion: localVersion2957,
+              seen: local2945?.listAuthorityVersion, gate: listGate2957,
+              heldChannels: local2945?.channels, heldRooms: local2945?.rooms ?? local2945?.subrooms,
+              incomingChannels: msg.channels, incomingRooms: msg.rooms ?? (msg as any).subrooms,
+              removed: removed2957, knownBy: local2945?.listKnownBy,
+            });
             const removedChannels2957 = new Set(removed2957.channelIds);
             const removedRooms2957 = new Set(removed2957.roomIds);
             const reportMerge2961 = mergeIncomingReports(existing[idx]?.reports, msg.reports, identity?.deviceId, mergedMembers);

@@ -313,6 +313,8 @@ test('6:P27 — a chat made while the founder was offline reaches the founder af
   const bId = await mitglied(A.page, B.page, spaceId, aId, bMain, 'Berta', PROFILE);
   const cId = await mitglied(A.page, C.page, spaceId, aId, cMain, 'Carl', PROFILE);
   stage(`joined (profiles: ${PROFILE})`);
+  // 4012ax: the `sync` probe at B and C says what each sync did with a held chat it lacks.
+  for (const d of [B, C]) await d.page.evaluate(async () => (await import('/src/app/lib/diagnostics.ts')).setProbeEnabled('sync', true));
   try {
     // A makes the role „Helfer“ with „Chats verwalten“ and gives it to B.
     await A.page.reload();
@@ -413,7 +415,10 @@ test('6:P27 — a chat made while the founder was offline reaches the founder af
     expect(await chats(B.page, spaceId)).toContain('Prüf-Neu');
     await expect.poll(() => chats(A.page, spaceId), { message: 'the founder lists the chat', timeout: Number(process.env.P27_WAIT_MS ?? 150_000), intervals: [2000] }).toContain('Prüf-Neu');
     stage('A has the chat');
-    if (RESHOW_DROP) {
+    // `through`: A's syncs to C stay lost until after the deletion (dev 4012aw:
+    // the founder took the chat in late and deleted it seconds later).
+    const THROUGH = process.env.P27_DROP_RESHOW === 'through';
+    if (RESHOW_DROP && !THROUGH) {
       await A.page.waitForTimeout(3000);
       A.net.dropSyncTo = undefined;
       stage(`A's syncs to C dropped until A had the chat: ${A.net.dropped ?? 0}`);
@@ -424,7 +429,7 @@ test('6:P27 — a chat made while the founder was offline reaches the founder af
       // 3004: C takes A's deletion only if A showed C the chat before. A's
       // showing comes again on the ladder (15 s first, `showGainedList`) — in
       // the old code it went once and was lost above.
-      await expect.poll(() => C.page.evaluate(({ id, founder }) => {
+      if (!THROUGH) await expect.poll(() => C.page.evaluate(({ id, founder }) => {
         const sp = (JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]') as any[]).find((s) => s.id === id);
         const chat = sp?.channels?.find((c: any) => c.name === 'Prüf-Neu')?.id;
         return !!chat && (sp?.listKnownBy?.[founder] ?? []).includes(chat);
@@ -447,10 +452,21 @@ test('6:P27 — a chat made while the founder was offline reaches the founder af
       stage('A deleted the chat');
       await expect.poll(() => chats(B.page, spaceId), { message: 'the deletion reaches B', timeout: 90_000, intervals: [2000] }).not.toContain('Prüf-Neu');
       stage('B lost the chat');
+      if (THROUGH) {
+        A.net.dropSyncTo = undefined;
+        stage(`A's syncs to C dropped through the deletion: ${A.net.dropped ?? 0}`);
+        // As the tester did: C reloads — it asks the founder for his state.
+        await C.page.reload();
+        await openHouse(C.page);
+      }
       await expect.poll(() => chats(C.page, spaceId), { message: 'the deletion reaches C', timeout: 90_000, intervals: [2000] }).not.toContain('Prüf-Neu');
       stage('C lost the chat');
     }
   } finally {
+    for (const [k, d] of Object.entries({ B, C })) {
+      const probe = await d.page.evaluate(async () => (await import('/src/app/lib/diagnostics.ts')).getProbeText('sync', 'sync')).catch(() => '');
+      console.log(`PROBE-${k}`, String(probe).split('\n').filter((x) => /house list/.test(x)).join(' | '));
+    }
     for (const [k, l] of Object.entries(logs)) console.log(`LOG-${k}`, l.filter((x) => /space|sync|haus|house|2957|3004/i.test(x)).slice(-20).join(' | '));
   }
 });
