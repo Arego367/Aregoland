@@ -46,6 +46,11 @@ export async function mount(lage: string): Promise<void> {
   const me = await deriveDeviceIdFromJwk(kp.publicKeyJwk);
   localStorage.setItem('aregoland_identity', JSON.stringify({ ...kp, deviceId: me, displayName: 'Ich' }));
   localStorage.setItem('aregoland_language', 'de');
+  // An adult whose age is verified: since 2950ae only an account that decides
+  // its own groups (`groupAdmission() === "self"`) gets „Mitglied hinzufügen" —
+  // an unverified account holds no list of its own. Without this record every
+  // case below lost the button for that reason, not for the ownership asked here.
+  localStorage.setItem('aregoland_fsk', JSON.stringify({ level: 18, verified: true, verifiedAt: '2026-01-01T08:00:00.000Z', method: 'eudi', eudiHash: 'group-ownership-notice' }));
 
   // WARUM 'ersatz-liste' OHNE KONTO-SCHLUESSEL steht (1450 Schritt B).
   //
