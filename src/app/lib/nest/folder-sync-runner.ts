@@ -25,6 +25,7 @@ import {
 import { desktopFolderShell, desktopFolderSupported } from "@/app/lib/nest/folder-shell-desktop";
 import { androidFolderShell, androidFolderSupported, isAndroidFolderShell } from "@/app/lib/nest/folder-shell-android";
 import { folderInside } from "@/app/lib/nest/folder-place";
+import { logDiag } from "@/app/lib/diagnostics";
 
 export const FOLDER_SYNC_CHANGED_EVENT = "aregoland:folder-sync-changed";
 
@@ -108,6 +109,8 @@ export function syncFolderSoon(id: string): void {
       ok: false, uploaded: 0, downloaded: 0, deletedHere: 0, deletedInNest: 0, dropped: 0, failed: ["(round)"], refused: [],
     }));
     setStatus(id, { running: false, last, lastAt: Date.now() });
+    // 4237r: counts only, never a path or a name (probe „cloud", off by default).
+    logDiag("cloud", "folder-round", `ok=${last.ok ? 1 : 0} unreachable=${last.unreachable ? 1 : 0} up=${last.uploaded} down=${last.downloaded} delHere=${last.deletedHere} delNest=${last.deletedInNest} dropped=${last.dropped} failed=${last.failed.length} refused=${last.refused.length}`);
     afterRound(id, last.ok, (ms) => setTimeout(() => { retryTimers.delete(id); syncFolderSoon(id); }, ms));
     await measure(f);
   });
@@ -197,16 +200,32 @@ export type AddFolderResult =
 /** „Ordner hinzufügen": the system's picker, then the folder joins as „Behalten", switched on. */
 export async function addFolder(nestUrl: string): Promise<AddFolderResult> {
   if (!(await folderSyncAvailable())) return { kind: "failed" };
+  // 4237r: a pick that never answered left no trace (Windows, C:\kz) — start and
+  // end go to the probe „cloud" (the outcome and the shell's error code, no path).
+  logDiag("cloud", "folder-pick", "start");
   let picked: { root: string; name: string } | null;
-  try { picked = await hands().pick(); } catch { return { kind: "failed" }; }
-  if (!picked) return { kind: "cancelled" };
+  try { picked = await hands().pick(); } catch (err) {
+    logDiag("cloud", "folder-pick", `failed ${pickErrorCode(err)}`);
+    return { kind: "failed" };
+  }
+  if (!picked) { logDiag("cloud", "folder-pick", "cancelled"); return { kind: "cancelled" }; }
   const list = loadFolders();
-  if (list.some((f) => f.root === picked.root)) return { kind: "already" };
-  if (list.some((f) => folderInside(picked.root, f.root) || folderInside(f.root, picked.root))) return { kind: "nested" };
+  if (list.some((f) => f.root === picked.root)) { logDiag("cloud", "folder-pick", "already"); return { kind: "already" }; }
+  if (list.some((f) => folderInside(picked.root, f.root) || folderInside(f.root, picked.root))) {
+    logDiag("cloud", "folder-pick", "nested");
+    return { kind: "nested" };
+  }
   const folder: SyncedFolder = { id: newFolderId(), name: picked.name, root: picked.root, mode: "keep", on: true, nestUrl };
-  if (!saveFolders([...list, folder])) return { kind: "failed" };
+  if (!saveFolders([...list, folder])) { logDiag("cloud", "folder-pick", "failed store"); return { kind: "failed" }; }
+  logDiag("cloud", "folder-pick", "added");
   rewatch();
   announce();
   syncFolderSoon(folder.id);
   return { kind: "added", folder };
+}
+
+/** The shell's error code of a refused pick („path_not_a_directory", „pick_panicked" …) — never a path. */
+function pickErrorCode(err: unknown): string {
+  const m = /^[a-z_]+/.exec(err instanceof Error ? err.message : String(err));
+  return m ? m[0].slice(0, 40) : "other";
 }

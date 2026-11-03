@@ -63,6 +63,8 @@ test.beforeAll(async () => {
   };
   const put = [await folderFile('Zeugnis.pdf', '%PDF Zeugnis'), await folderFile('2026/Elternbrief.pdf', '%PDF Elternbrief')];
   createFolderStore(store.db).change('ordner-4237g', { name: 'Schule', device: 'Laptop', put }, () => true);
+  // 4237r: a second PC syncs a folder of the same name — the rows tell them apart by device.
+  createFolderStore(store.db).change('ordner-4237r', { name: 'Schule', device: 'Windows-PC', put: [await folderFile('Plan.pdf', '%PDF Plan')] }, () => true);
   writeStatusFile(statusDir, { state: 'idle', available: '9.9', installedVersion: readNestVersion() });
   const port = await smokePort();
   handle = startByteServer({
@@ -153,7 +155,7 @@ test('Fotos / Videos / Dokumente: the root rows and their pages (4225x)', async 
   await expect(host.getByText('1 Foto · 2 kB')).toBeVisible();
   await expect(host.getByText('0 Videos · 0 B')).toBeVisible();
   // 4238r: Dokumente counts the synced folder's two files beside the one document.
-  await expect(host.getByText(/^3 Dateien · [\d,.]+ k?B$/)).toBeVisible();
+  await expect(host.getByText(/^4 Dateien · [\d,.]+ k?B$/)).toBeVisible();
   await host.getByRole('button', { name: /Dokumente/ }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __area?: string }).__area)).toBe('documents');
 
@@ -166,6 +168,8 @@ test('Fotos / Videos / Dokumente: the root rows and their pages (4225x)', async 
   expect(download.suggestedFilename()).toBe('brief.pdf');
 
   // 4237g: the synced folder above the loose documents; inside, subfolders and files by their PC names.
+  await expect(host.getByText('1 Datei · Windows-PC')).toBeVisible();
+  await expect(host.getByText('2 Dateien · Laptop')).toBeVisible();
   await host.getByRole('button', { name: /Schule.*2 Dateien/ }).click();
   await expect(host.getByRole('button', { name: /2026.*1 Datei/ })).toBeVisible();
   await host.getByRole('button', { name: /2026/ }).click();

@@ -602,6 +602,17 @@ function NestFolderCard({ nestUrl }: { nestUrl: string }) {
     window.addEventListener(FOLDER_SYNC_CHANGED_EVENT, read);
     return () => { alive = false; window.removeEventListener(FOLDER_SYNC_CHANGED_EVENT, read); };
   }, [nestUrl, read]);
+  // 4237r: on Windows a pick once never answered, and the button stayed dead
+  // until the page was left. The system dialog is modal: when the window has
+  // the focus again and the answer still is not there, the button comes back
+  // (a late answer still counts; a second dialog is then the person's choice).
+  useEffect(() => {
+    if (!adding) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onFocus = () => { clearTimeout(timer); timer = setTimeout(() => setAdding(false), 3000); };
+    window.addEventListener("focus", onFocus);
+    return () => { clearTimeout(timer); window.removeEventListener("focus", onFocus); };
+  }, [adding]);
   if (!available) return null;
 
   const on = folders.filter((f) => f.on);

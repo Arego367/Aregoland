@@ -316,7 +316,20 @@ pub async fn folder_pick(
     #[cfg(desktop)]
     {
         use tauri_plugin_dialog::DialogExt;
-        let Some(picked) = app.dialog().file().set_title(title).blocking_pick_folder() else {
+        // 4237r: on Windows a pick once never answered (C:\kz, the button stayed
+        // dead). The dialog now waits on a blocking thread of its own, and a
+        // panic on the way becomes an answer („pick_panicked") instead of an
+        // IPC call that never returns.
+        let dialog_app = app.clone();
+        let picked = tauri::async_runtime::spawn_blocking(move || {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                dialog_app.dialog().file().set_title(title).blocking_pick_folder()
+            }))
+        })
+        .await
+        .map_err(|e| format!("pick_join: {e}"))?
+        .map_err(|_| "pick_panicked".to_string())?;
+        let Some(picked) = picked else {
             return Ok(None);
         };
         let path = picked.into_path().map_err(|e| format!("pick: {e}"))?;

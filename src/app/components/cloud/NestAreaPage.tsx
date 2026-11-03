@@ -222,6 +222,11 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
     return Number.isFinite(d) ? new Intl.DateTimeFormat(i18n.language || "de", { dateStyle: "medium" }).format(d) : "";
   };
 
+  const sameName = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const f of folders) seen.set(folderName(f.info), (seen.get(folderName(f.info)) ?? 0) + 1);
+    return new Set([...seen].filter(([, n]) => n > 1).map(([name]) => name));
+  }, [folders]);
   const level = inFolder ? folderLevel(inFolder.entries ?? [], inFolder.sub, i18n.language || "de") : null;
   const headerTitle = inFolder ? (inFolder.sub[inFolder.sub.length - 1] ?? folderName(inFolder.info)) : t(m.title);
 
@@ -312,7 +317,11 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
                 <FolderRow
                   key={`${f.url}|${f.info.id}`}
                   name={folderName(f.info)}
-                  line={t("cloud.nestArea.folderFiles", { count: f.info.count })}
+                  line={[
+                    t("cloud.nestArea.folderFiles", { count: f.info.count }),
+                    // 4237r: two folders of one name (two PCs) — the device tells them apart.
+                    sameName.has(folderName(f.info)) && f.info.device ? f.info.device : "",
+                  ].filter(Boolean).join(" · ")}
                   onOpen={() => { void openFolder(f); }}
                 />
               ))}
