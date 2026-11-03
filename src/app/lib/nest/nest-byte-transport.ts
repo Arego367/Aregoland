@@ -142,10 +142,14 @@ const QUEUE_START_DELAY_MS = 15_000;
 /** Rückhol-HTTP-Anfragen (Liste/Objekt) hart deckeln, damit ein Speicher-Gerät,
  *  das die Verbindung annimmt aber nicht antwortet, die UI nicht hängen lässt (843). */
 const RETRIEVE_FETCH_TIMEOUT_MS = 15_000;
-const ENDPOINTS_KEY = localKey("aregoland_nest_endpoints", {
-  stays: "unserved",
-  why: "Die Adressen des eigenen Nests trägt der Mensch ein, aber nichts trägt sie zu seinen anderen Geräten.",
-});
+// 4237t (CEO on 4237s): the Nest's address reaches the account's other devices
+// — a value pot at the sync engine (`nest-endpoints-sync.ts`), so a Nest added
+// on one device shows on all of them without typing it again.
+const ENDPOINTS_KEY = localKey("aregoland_nest_endpoints", { travels: "pot", pot: "nest_endpoints" });
+/** Fired after this device changed its Nest addresses (not after a synced list came in). */
+export const NEST_ENDPOINTS_CHANGED_EVENT = "aregoland-nest-endpoints-changed";
+/** Fired after a list from another own device was taken (the UI re-reads). */
+export const NEST_ENDPOINTS_SYNCED_EVENT = "aregoland-nest-endpoints-synced";
 const CONFIRMED_KEY = localKey("aregoland_nest_byte_confirmed", {
   stays: "transport",
   why: "Wie viele Nest-Halter je Bereich die Bytes bestätigt haben, aus Sicht dieses Geräts.",
@@ -1343,8 +1347,18 @@ class NestByteTransport {
     return [];
   }
 
-  /** false = nicht abgelegt (Speicher voll/gesperrt) — die Oberfläche sagt es. */
+  /** false = nicht abgelegt (Speicher voll/gesperrt) — die Oberfläche sagt es.
+   *  4237t: a stored change goes to the account's other devices. */
   setEndpoints(endpoints: NestDeviceEndpoint[]): boolean {
+    const ok = writeLocal(ENDPOINTS_KEY, JSON.stringify(endpoints));
+    if (ok && typeof window !== "undefined") {
+      try { window.dispatchEvent(new Event(NEST_ENDPOINTS_CHANGED_EVENT)); } catch { /* SSR/tests */ }
+    }
+    return ok;
+  }
+
+  /** 4237t: a list another own device sent — stored without sending it back. */
+  applySyncedEndpoints(endpoints: NestDeviceEndpoint[]): boolean {
     return writeLocal(ENDPOINTS_KEY, JSON.stringify(endpoints));
   }
 

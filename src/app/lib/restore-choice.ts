@@ -250,6 +250,8 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       "link_safety",
       "blocked",
       "nest_placement",
+      // 4237t: the Nest's addresses — without them a restored device shows no Nest.
+      "nest_endpoints",
       "cloud_folder_secret",
       "space_folder_secret",
       "space_room_rights",

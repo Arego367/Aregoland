@@ -2661,9 +2661,18 @@
       "name": "aregoland_nest_endpoints",
       "family": false,
       "reach": {
-        "stays": "unserved"
+        "travels": "pot",
+        "pot": "nest_endpoints"
       },
       "declaredIn": "src/app/lib/nest/nest-byte-transport.ts"
+    },
+    {
+      "name": "aregoland_nest_endpoints_at",
+      "family": false,
+      "reach": {
+        "stays": "transport"
+      },
+      "declaredIn": "src/app/lib/nest/nest-endpoints-sync.ts"
     },
     {
       "name": "aregoland_nest_placements",
