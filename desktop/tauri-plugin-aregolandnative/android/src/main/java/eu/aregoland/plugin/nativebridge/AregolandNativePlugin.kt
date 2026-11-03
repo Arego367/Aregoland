@@ -508,7 +508,9 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     private val folderWorker by lazy { Executors.newSingleThreadExecutor() }
 
     private fun folderCall(invoke: Invoke, work: (FolderArgs) -> JSObject) {
-        val args = invoke.parseArgs(FolderArgs::class.java)
+        // 4239s: a command without arguments (folder_roots: Rust sends `()`) parses to
+        // null — taken as an empty FolderArgs, else Kotlin's null check kills the app.
+        val args: FolderArgs = (try { invoke.parseArgs(FolderArgs::class.java) } catch (_: Exception) { null }) ?: FolderArgs()
         folderWorker.execute {
             try {
                 invoke.resolve(work(args))
