@@ -59,7 +59,7 @@ test.afterAll(async () => {
 const SIGNALING_PREFIXES = [
   '/identity/', '/child-link', '/api/', '/push/', '/version', '/sym-pairing/',
   '/contact-request', '/eudi/', '/spaces/', '/whoami',
-  '/fsk/', '/child-settings/', '/child-profile', '/child-unlink',
+  '/fsk/', '/child-settings', '/child-profile', '/child-unlink',
 ];
 const isSignalingPath = (p: string) =>
   !p.startsWith('/src/') && !p.startsWith('/@') && !p.startsWith('/node_modules/')
@@ -101,6 +101,11 @@ async function makeDevice(browser: Browser, label: string, baseURL: string): Pro
   const id = await page.evaluate(async (name) => {
     const { createIdentity } = await import('/src/app/auth/identity.ts');
     const i = await createIdentity(name);
+    // 3412a: the start waits for the privacy consent before the identity goes
+    // into the app — no WS login, no /whoami before it. A device of this rig
+    // has given it, as a person past the welcome screen has (3900av).
+    const { recordPrivacyConsent } = await import('/src/app/lib/privacy-consent.ts');
+    recordPrivacyConsent();
     return { deviceId: i.deviceId, publicKeyJwk: i.publicKeyJwk, privateKeyJwk: i.privateKeyJwk };
   }, label);
   const priv = await subtle.importKey('jwk', id.privateKeyJwk as JsonWebKey,
@@ -317,10 +322,22 @@ test('Verwalter-Zweige durch ws.onmessage -> Riegel -> Zweig', async ({ browser,
   check('B1 child_profile_sync: the guardian profile arrives at the child', true);
 
   // ── C  child_profile_self_edit: das Kind meldet seinen Spitznamen.
-  await child.page.evaluate(() => {
-    const ws = (window as any).__aregolandWs as WebSocket;
-    ws.send(JSON.stringify({ type: 'child_profile_self_edit', profile: { nickname: 'Kiwi' } }));
+  // 2941cl: der Klartext-Rahmen an den Server ist weg; das Kind schickt seine
+  // eigene Änderung verschlossen über `guardian_relay` (`sendChildProfileEditLive`),
+  // und der Verwalter glaubt den Spitznamen nur, wenn er „Spitzname selbst
+  // ändern" erlaubt hat (2943 D3, am Server gefragt). Beides auf dem Weg der App.
+  const allowed = await guardian.page.evaluate(async (cid) => {
+    const { postChildSwitches } = await import('/src/app/lib/child-switches-send.ts');
+    const { loadIdentity } = await import('/src/app/auth/identity.ts');
+    const r = await postChildSwitches(loadIdentity()!, cid, { nickname_self_edit: true });
+    return r.status;
+  }, child.deviceId);
+  check('C0 the guardian allows the nickname self-edit', allowed === 200, `status ${allowed}`);
+  const cSent = await child.page.evaluate(async () => {
+    const { sendChildProfileEditLive } = await import('/src/app/lib/guardian-relay-outbox.ts');
+    return sendChildProfileEditLive('Kiwi');
   });
+  check('C0b the child sends its own edit sealed to every guardian device', cSent === true, String(cSent));
   const childProfileAtGuardian = () => guardian.page.evaluate((cid) => {
     try {
       const all = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
@@ -355,8 +372,11 @@ test('Verwalter-Zweige durch ws.onmessage -> Riegel -> Zweig', async ({ browser,
   rawGuardian.send({ type: 'contact_reverse', payload: strangerCard, family: true });
   await sleep(2500);
   const gContacts = await contactsOf(guardian);
-  check('D0 the relay is open: the adult really received the unattested frame',
-    (await relayed(guardian, 'contact_reverse')) >= 1);
+  // 2943 (step C): `contact_reverse` is a type only the server builds — the
+  // server drops a client's raw frame of it, so it never reaches the victim
+  // (the browser's bolt is the second door, as for G0). D1 stays the proof.
+  check('D0 the server does not relay this type from a client -- nothing reaches the adult',
+    (await relayed(guardian, 'contact_reverse')) === 0);
   check('D1 relay: a stranger with a real identity leaves no contact at the adult',
     !gContacts.some((c: any) => c.deviceId === stranger.deviceId),
     JSON.stringify(gContacts.map((c: any) => c.deviceId)));
@@ -395,8 +415,8 @@ test('Verwalter-Zweige durch ws.onmessage -> Riegel -> Zweig', async ({ browser,
   });
   rawChild.send({ type: 'contact_reverse', payload: guardianCard, family: true });
   await sleep(2500);
-  check('E0b the relay is open: the child really received the unattested frame',
-    (await relayed(child, 'contact_reverse')) >= 1);
+  check('E0b the server does not relay this type from a client -- nothing reaches the child',
+    (await relayed(child, 'contact_reverse')) === 0);
   const afterRelay = await childSideOfGuardian();
   check('E1 relay: even the real guardian card is not taken without attestation',
     !afterRelay.key && !afterRelay.approved && !afterRelay.chat, JSON.stringify(afterRelay));
@@ -469,8 +489,10 @@ test('Verwalter-Zweige durch ws.onmessage -> Riegel -> Zweig', async ({ browser,
     !gAfter.includes('Relay'), gAfter);
 
   // G2 offene Tuer: derselbe Rahmen aus der nachgewiesenen Kind-Sitzung.
-  await child.page.evaluate(() => {
-    (window as any).__aregolandWs.send(JSON.stringify({ type: 'child_profile_self_edit', profile: { nickname: 'Kiwi2' } }));
+  // (2941cl: sealed through `guardian_relay`, as in C.)
+  await child.page.evaluate(async () => {
+    const { sendChildProfileEditLive } = await import('/src/app/lib/guardian-relay-outbox.ts');
+    return sendChildProfileEditLive('Kiwi2');
   });
   await expect.poll(async () => (await childProfileAtGuardian())?.nickname,
     { timeout: 20_000, message: 'second real self-edit' }).toBe('Kiwi2');
@@ -479,7 +501,8 @@ test('Verwalter-Zweige durch ws.onmessage -> Riegel -> Zweig', async ({ browser,
   rawChild.close();
   rawGuardian.close();
 
-  // ── H  Der AL-ID-Wechsel des Kindes erreicht den Verwalter.
+  // ── H  Der AL-ID-Wechsel des Kindes: ab 12 ohne Hinweis, die Kind-Liste des
+  //    Verwalters zieht ihn nach (3023).
   //    Zuletzt, weil er beim Kind Stufe 12 braucht -- und ab 12 aendert nur noch
   //    das Kind selbst sein Profil (987), was Zweig B oben ausschliessen wuerde.
   // 2990: Die 12 setzt das KIND selbst — der Verwalter setzt nur 0 oder 6, und
@@ -524,8 +547,20 @@ test('Verwalter-Zweige durch ws.onmessage -> Riegel -> Zweig', async ({ browser,
   check('H1 the child really changed its AL-ID', alIdRes.ok === true, JSON.stringify(alRaw));
   if (alIdRes.ok) {
     const neu = alIdRes.alId as string;
-    await expect(guardian.page.getByText(new RegExp(`AL-ID ${neu}`))).toBeVisible({ timeout: 20_000 });
-    check('H2 the guardian is told which child now has which AL-ID', true);
+    // 3023 (Aras 3022 Q27): from 12 no notice about the child goes to a
+    // guardian — not even the one about its new AL-ID (and the change itself
+    // needs 12). The guardian's child list takes the new AL-ID at its next login.
+    await sleep(3000);
+    const told = await guardian.page.getByText(new RegExp(`AL-ID ${neu}`)).count();
+    check('H2 from 12 the guardian is not told about the child\'s new AL-ID', told === 0, `${told} notices`);
+    await reconnect(guardian);
+    await expect.poll(() => guardian.page.evaluate((cid) => {
+      try {
+        const rows = JSON.parse(localStorage.getItem('aregoland_linked_children') ?? '[]');
+        return rows.find((r: any) => r.childId === cid)?.alId ?? null;
+      } catch { return null; }
+    }, child.deviceId), { timeout: 20_000, message: 'the new AL-ID in the guardian\'s child list' }).toBe(neu);
+    check('H3 the guardian\'s child list carries the new AL-ID after its next login', true);
   }
 
   await guardian.ctx.close();
