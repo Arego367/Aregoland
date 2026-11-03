@@ -1,0 +1,11 @@
+--- a/src/app/lib/soft-blocks.ts
++++ b/src/app/lib/soft-blocks.ts
+@@ -275,7 +275,7 @@
+     if (!block || typeof block.id !== 'string' || block.status !== 'active') continue;
+     // 4012x: a block set on oneself (possible before 4012x) is dropped — the
+     // server dropped it as well; it only held a moderator out of his house.
+-    if (isSelfBlockTarget(block.device_id, block.set_by)) continue;
++    void isSelfBlockTarget; // mutant 4012x: a self-set block stays on the device
+     const until = typeof block.expires_at === 'string' ? Date.parse(block.expires_at) : NaN;
+     if (!Number.isFinite(until) || until <= nowMs) continue;
+     out[reportId] = block as SoftBlock;

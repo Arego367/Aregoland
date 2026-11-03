@@ -27,7 +27,8 @@
 // auch für Admins). Der Gründer-Client publiziert die Geräte der Träger unter der
 // reservierten Liste `__moderate__`; ohne Liste bleibt es beim Gründer (fail-closed).
 //   9. Keine Liste: Träger und Admin bannen → 403.                          [Kern]
-//  10. Liste = [Träger]: Träger bannt → 200, Opfer 403; Admin (nicht auf der
+//  10. Liste = [Träger]: Träger bannt → 200, Opfer 403; Träger und Gründer
+//      bannen sich nicht selbst (4012x, 403 `target_is_self`); Admin (nicht auf der
 //      Liste) hebt auf → 403; Träger bannt den Gründer nicht.               [Kern]
 //  11. Liste wieder weg: Träger hebt auf → 403; Gründer hebt auf → 200.     [Kern]
 //
@@ -364,6 +365,12 @@ async function run() {
     const f = await setBan(holder, house, founder.id);
     assertEq(f.status, 403, 'Bann des Gründers');
     assertEq(f.data.error, 'target_is_founder', 'Fehlercode');
+    // 4012x: nobody bans himself — neither the holder nor the founder.
+    for (const who of [holder, founder]) {
+      const self = await setBan(who, house, who.id);
+      assertEq(self.status, 403, 'Selbst-Bann');
+      assertEq(self.data.error, 'target_is_self', 'Fehlercode Selbst-Bann');
+    }
   });
 
   await check('11. Liste wieder weg: Träger 403, Gründer hebt auf [Kern]', async () => {

@@ -36,10 +36,14 @@
 // before the member continues under another identity):
 //   2b. founder → the victim's block there; stranger → nothing; without
 //       `space_id` → nothing (counters only); another house → nothing. [core]
-// 3005: a holder blocked in the house lost the right there — before, he lifted
-// his own block with the right the block was meant to hold back.
-//  11b. Founder blocks the holder → holder lifts his own block → 403, and he
-//       sets no block while it stands; founder lifts → holder blocks again. [core]
+// 3005: a holder blocked in the house lifted his own block with the right the
+// block was meant to hold back. 4012x (CEO on 4012w): a soft block takes
+// writing (or the call), never moderation — but nobody blocks or bans himself,
+// and no holder lifts the block that lies on him:
+//  11b. Founder blocks the holder → holder lifts his own block → 403 own_block,
+//       and he still blocks others while it stands; founder lifts it. [core]
+//  11c. Holder blocks or bans himself → 403 target_is_self, no row; a self-set
+//       row left from before 4012x is no block — not listed, not counted. [core]
 // 3408: the stage suggestion (`suggestion`, the 30/90-day counters) counts the
 // blocks of ONE house and goes only to who may moderate it — before, it counted
 // every house and went to any signed caller:
@@ -324,22 +328,43 @@ async function run() {
       assertEq(activeRows(victim.id).length, 0, 'active rows');
     });
 
-    await check('11b. holder blocked in the house lifts his own block → 403 [core]', async () => {
+    await check('11b. holder blocked in the house cannot lift his own block, still moderates [core]', async () => {
       const f = await setSoftBlock(founder, spaceId, holder.id);
       assertEq(f.status, 200, 'founder blocks holder');
       const own = f.data.block?.id;
       const r = await revokeSoftBlock(holder, own);
       assertEq(r.status, 403, 'self lift');
+      assertEq(r.data.error, 'own_block', 'self lift error');
       assertEq(activeRows(holder.id).length, 1, 'own block still active');
       const s2 = await setSoftBlock(holder, spaceId, victim.id);
-      assertEq(s2.status, 403, 'held holder sets');
-      assertEq(activeRows(victim.id).length, 0, 'no new row');
+      assertEq(s2.status, 200, 'blocked holder still blocks');
+      const l2 = await revokeSoftBlock(holder, s2.data.block?.id);
+      assertEq(l2.status, 200, 'blocked holder still lifts');
       const l = await revokeSoftBlock(founder, own);
       assertEq(l.status, 200, 'founder lifts');
-      const s3 = await setSoftBlock(holder, spaceId, victim.id);
-      assertEq(s3.status, 200, 'holder blocks again');
-      const l2 = await revokeSoftBlock(holder, s3.data.block?.id);
-      assertEq(l2.status, 200, 'holder lifts');
+      assertEq(activeRows(holder.id).length, 0, 'holder free');
+    });
+
+    await check('11c. nobody blocks himself; a stuck self-set block is none [core]', async () => {
+      for (const who of [holder, founder]) {
+        const r = await setSoftBlock(who, spaceId, who.id);
+        assertEq(r.status, 403, 'self block status');
+        assertEq(r.data.error, 'target_is_self', 'self block error');
+        assertEq(activeRows(who.id).length, 0, 'no self row');
+      }
+      // A row as a client before 4012x could leave it: set by the holder on himself.
+      const now = new Date();
+      withDb((raw) => raw.prepare(
+        `INSERT INTO aregoland_soft_blocks (id, device_id, scope, scope_target, reason, set_by, set_at, expires_at, status)
+         VALUES (?, ?, 'space-post', ?, '', ?, ?, ?, 'active')`,
+      ).run('stuck-self-4012x', holder.id, spaceId, holder.id, now.toISOString(), new Date(now.getTime() + 86_400_000).toISOString()));
+      const mine = await listBlocks(holder, holder.id, null);
+      assertEq((mine.data.blocks ?? []).length, 0, 'the stuck row is not listed');
+      const asFounder = await listBlocks(founder, holder.id, spaceId);
+      assertEq((asFounder.data.blocks ?? []).length, 0, 'nor for the founder');
+      const s2 = await setSoftBlock(holder, spaceId, victim.id);
+      assertEq(s2.status, 200, 'the holder moderates');
+      assertEq((await revokeSoftBlock(holder, s2.data.block?.id)).status, 200, 'and lifts');
     });
 
     let founderBlockId = null;

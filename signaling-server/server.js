@@ -2954,6 +2954,9 @@ async function initDb() {
   // blocked person alone). A reason a founder typed before lay here readable —
   // blanked once; on every later start this finds nothing.
   try { db.run(`UPDATE aregoland_soft_blocks SET reason = '' WHERE reason != '' AND reason NOT LIKE 'enc:pw1:%'`); } catch {}
+  // 4012x: a block set on oneself (possible before 4012x) is no block — it
+  // only held a moderator out of his own house. Dropped at start; reads skip it.
+  try { db.run(`DELETE FROM aregoland_soft_blocks WHERE set_by = device_id`); } catch {}
 
   // 3299 (Aras 3217 Q113): the house ban is ONE slim list per house. The house
   // names a profile; we resolve it to its account anchor and keep only the
@@ -5157,9 +5160,9 @@ function listSoftBlocksForUser(deviceId, { includeInactive = false } = {}) {
   if (!db || !deviceId) return [];
   const sql = includeInactive
     ? `SELECT id, device_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
-       FROM aregoland_soft_blocks WHERE device_id = ? ORDER BY set_at DESC`
+       FROM aregoland_soft_blocks WHERE device_id = ? AND set_by != device_id ORDER BY set_at DESC`
     : `SELECT id, device_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
-       FROM aregoland_soft_blocks WHERE device_id = ? AND status = 'active' ORDER BY set_at DESC`;
+       FROM aregoland_soft_blocks WHERE device_id = ? AND set_by != device_id AND status = 'active' ORDER BY set_at DESC`;
   const res = db.exec(sql, [deviceId]);
   if (!res.length) return [];
   return res[0].values.map(softBlockRowToObject);
@@ -5174,6 +5177,7 @@ function findActiveSoftBlock(deviceId, scope, scopeTarget) {
     `SELECT id, device_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
      FROM aregoland_soft_blocks
      WHERE device_id = ? AND scope = ? AND scope_target = ? AND status = 'active' AND expires_at > ?
+       AND set_by != device_id
      ORDER BY expires_at DESC LIMIT 1`,
     [deviceId, scope, scopeTarget, nowIso]
   );
@@ -6785,19 +6789,23 @@ function mayModerateSpace(spaceId, actorId) {
   return callJoinerIsMember(readers, String(actorId));
 }
 
-// 3005: is this caller (or a not-separated device of his account) under an
-// active ban or soft block in this house?
+// 3005: is this caller under an active ban in this house? 4012x (CEO on
+// 4012w): only the ban takes his rights — a soft block takes writing or the
+// call, never moderation (6.65, 2957de). What 3005 held back stays shut by
+// `isSelfTarget`: nobody blocks himself, and a holder never lifts a block
+// that lies on him (the founder or another holder does).
 function moderatorHeldInSpace(spaceId, actorId) {
-  const sid = String(spaceId);
-  if (findActiveSpaceBan(sid, String(actorId))) return true;
-  const ids = new Set([String(actorId)]);
-  try { for (const id of collectPermittedAccountDeviceIds(String(actorId))) ids.add(String(id)); } catch {}
-  for (const id of ids) {
-    for (const scope of VALID_SOFT_BLOCK_SCOPES) {
-      if (findActiveSoftBlock(id, scope, sid)) return true;
-    }
-  }
-  return false;
+  return !!findActiveSpaceBan(String(spaceId), String(actorId));
+}
+
+// 4012x: is `targetId` the caller himself (or a not-separated device of his
+// account)? Nobody blocks or bans himself, and no holder lifts his own block.
+function isSelfTarget(callerId, targetId) {
+  if (!callerId || !targetId) return false;
+  if (String(targetId) === String(callerId)) return true;
+  try {
+    return collectPermittedAccountDeviceIds(String(callerId)).some(id => String(id) === String(targetId));
+  } catch { return false; }
 }
 
 // 2912am: is this id the founder of the house (or one of his not-separated
@@ -19494,6 +19502,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'target_is_founder' }));
         return;
       }
+      // 4012x: nobody blocks himself.
+      if (isSelfTarget(String(callerId), device_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_is_self' }));
+        return;
+      }
       if (!takeRateSlot(softBlockSetRateLimit, String(callerId), SOFT_BLOCK_SETS_PER_MINUTE, 60_000)) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
@@ -19701,6 +19715,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
+      // 4012x: a holder keeps his right under a soft block, but never lifts
+      // the block that lies on himself (3005) — the founder or another holder does.
+      if (asModerator && isSelfTarget(String(callerId), deviceId)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'own_block' }));
+        return;
+      }
       if (status !== 'active') {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_active', status }));
@@ -19880,6 +19901,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (!isSpaceFounderActor(String(space_id), String(callerId)) && isFounderTarget(String(space_id), device_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'target_is_founder' }));
+        return;
+      }
+      // 4012x: nobody bans himself.
+      if (isSelfTarget(String(callerId), device_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_is_self' }));
         return;
       }
       // 3299: the ban is set on the PERSON — the named profile's anchor

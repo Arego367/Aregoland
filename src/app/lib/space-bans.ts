@@ -141,6 +141,8 @@ export async function setSpaceBan(
   input: SetSpaceBanInput,
   auth: SpaceBanAuth,
 ): Promise<{ ban: SpaceBan } | { error: SpaceBanFailure }> {
+  // 4012x: nobody bans himself (the server refuses it too, `target_is_self`).
+  if (input.device_id && input.device_id === auth.callerId) return Promise.resolve({ error: 'failed' });
   return houseServer('setSpaceBan', { ...banArgs(auth), input: houseText(input) }, banRules(auth));
 }
 

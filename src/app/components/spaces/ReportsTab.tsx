@@ -104,6 +104,10 @@ export default function ReportsTab({
 
   const renderRow = (r: SpaceReport) => {
     const target = findMember(r.targetId);
+    // 4012x: nobody blocks or bans himself, and no holder lifts his own block
+    // (the server refuses both) — the row about me offers none of it.
+    const aboutMe = !!myMember && !!r.targetId && memberHasDevice(myMember, r.targetId);
+    const mayModerateRow = canSetSoftBlock && !aboutMe;
     const reporter = r.reporterAnonymous ? null : findMember(r.reporterId);
     // Never the raw device ID: someone no longer in the roster goes through
     // the same name cascade as everywhere else (contacts, profile, placeholder).
@@ -192,7 +196,7 @@ export default function ReportsTab({
                 ? t('spaces.permanentBanStatusBodyUntil', { date: formatSpaceBanDay(attachedBan.banned_until) })
                 : t('spaces.permanentBanStatusBody')}
             </div>
-            {canSetSoftBlock && (
+            {mayModerateRow && (
               <Button
                 variant="secondary"
                 size="sm"
@@ -214,7 +218,7 @@ export default function ReportsTab({
             <div className="text-[11px] text-fg-muted">
               {t('spaces.softBlockStatusBody', { date: formatBlockExpiry(attachedBlock.expires_at) })}
             </div>
-            {canSetSoftBlock && (
+            {mayModerateRow && (
               <Button
                 variant="secondary"
                 size="sm"
@@ -226,7 +230,7 @@ export default function ReportsTab({
                 {t('spaces.softBlockRevoke')}
               </Button>
             )}
-            {canSetSoftBlock && (
+            {mayModerateRow && (
               <Button
                 variant="soft"
                 tone="danger"
@@ -254,7 +258,7 @@ export default function ReportsTab({
                 {t('spaces.reportMarkSeen')}
               </Button>
             )}
-            {canSetSoftBlock && (
+            {mayModerateRow && (
               <Button
                 variant="soft"
                 tone="danger"
@@ -267,7 +271,7 @@ export default function ReportsTab({
                 {t('spaces.softBlockSet')}
               </Button>
             )}
-            {canSetSoftBlock && (
+            {mayModerateRow && (
               <Button
                 variant="soft"
                 tone="danger"

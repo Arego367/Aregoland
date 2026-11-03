@@ -90,6 +90,8 @@ async function sealReasonFor(deviceId: string, reason: string): Promise<string> 
  * blocked person, and that sealed form is under the signature (v3).
  */
 export async function setSoftBlock(input: SetSoftBlockInput, auth: SoftBlockAuth): Promise<SoftBlock | null> {
+  // 4012x: nobody blocks himself (the server refuses it too, `target_is_self`).
+  if (isSelfBlockTarget(input.device_id, input.set_by, auth.callerId)) return null;
   try {
     const timestamp = Date.now();
     const reason = String(input.reason ?? '').trim();
@@ -259,12 +261,21 @@ const SET_BLOCKS_KEY = localKey("aregoland_soft_blocks_set_from_reports", {
   why: "Welche Sperre dieses Gerät aus einer Meldung gesetzt hat — fremde Sperren gibt der Server nur dem Betroffenen heraus.",
 });
 
+/** 4012x: is the block's target the one who sets it? Such a block is no block. */
+export function isSelfBlockTarget(target: string | undefined, setBy: string | undefined, callerId?: string): boolean {
+  if (!target) return false;
+  return target === setBy || (!!callerId && target === callerId);
+}
+
 function liveBlocks(map: unknown, nowMs: number): Record<string, SoftBlock> {
   const out: Record<string, SoftBlock> = {};
   if (!map || typeof map !== 'object' || Array.isArray(map)) return out;
   for (const [reportId, b] of Object.entries(map as Record<string, unknown>)) {
     const block = b as Partial<SoftBlock> | null;
     if (!block || typeof block.id !== 'string' || block.status !== 'active') continue;
+    // 4012x: a block set on oneself (possible before 4012x) is dropped — the
+    // server dropped it as well; it only held a moderator out of his house.
+    if (isSelfBlockTarget(block.device_id, block.set_by)) continue;
     const until = typeof block.expires_at === 'string' ? Date.parse(block.expires_at) : NaN;
     if (!Number.isFinite(until) || until <= nowMs) continue;
     out[reportId] = block as SoftBlock;
