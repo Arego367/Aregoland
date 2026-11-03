@@ -919,6 +919,11 @@ export default function ChatScreen({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const emojiPickerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // 4317: „Fotos" has its own picture-and-video-only input. An accept list of
+  // only those types lets the Android app open the system photo picker; the
+  // mixed list of „Dokument" opens the document picker („Dateien"), which
+  // Family Link holds under an expired screen-time limit on a child phone.
+  const mediaInputRef = useRef<HTMLInputElement>(null);
   // 3522: the chat this screen shows right now, and whether it still stands —
   // read by a multi-pick that is still preparing its later files.
   const shownRoomRef = useRef<string | null>(roomId);
@@ -3572,6 +3577,7 @@ export default function ChatScreen({
 
         <div className="p-3 flex items-end gap-2">
           <input ref={fileInputRef} type="file" multiple className="hidden" onChange={handleFileSelect} accept="image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.zip" />
+          <input ref={mediaInputRef} type="file" multiple className="hidden" onChange={handleFileSelect} accept="image/*,video/*" />
 
           {isRecording ? (
             /* ── Aufnahme-UI ──────────────────────────────────────────────── */
@@ -3603,7 +3609,7 @@ export default function ChatScreen({
           ) : (
             /* ── Normales Eingabefeld ─────────────────────────────────────── */
             <>
-              <PlusIconWrapper onPickFile={() => fileInputRef.current?.click()} onCamera={openCamera} describedBy={cameraError ? 'chat-camera-error' : undefined} />
+              <PlusIconWrapper onPickMedia={() => mediaInputRef.current?.click()} onPickFile={() => fileInputRef.current?.click()} onCamera={openCamera} describedBy={cameraError ? 'chat-camera-error' : undefined} />
 
               {/* Mehrzeilige Form des Eingabefelds (0.1.37) mit dem Emoji-Knopf
                   im Slot `buttons` — er bleibt, wo er war (am Anfang der Hülle).
@@ -3923,7 +3929,7 @@ export default function ChatScreen({
  * verschwinden). Ohne Kacheln trägt die Zeile ein nacktes Icon und die normale
  * Akzent-Auswahl greift — ein Look statt zweier.
  */
-function PlusIconWrapper({ onPickFile, onCamera, describedBy }: { onPickFile?: () => void; onCamera?: () => void; describedBy?: string }) {
+function PlusIconWrapper({ onPickMedia, onPickFile, onCamera, describedBy }: { onPickMedia?: () => void; onPickFile?: () => void; onCamera?: () => void; describedBy?: string }) {
   const { t } = useTranslation();
   return (
     <AppMenu
@@ -3945,7 +3951,7 @@ function PlusIconWrapper({ onPickFile, onCamera, describedBy }: { onPickFile?: (
         </Button>
       }
       actions={[
-        { id: 'photos', label: t('chat.attach.photos'), icon: ImageIcon, onClick: () => onPickFile?.() },
+        { id: 'photos', label: t('chat.attach.photos'), icon: ImageIcon, onClick: () => onPickMedia?.() },
         { id: 'camera', label: t('chat.attach.camera'), icon: Camera, onClick: () => onCamera?.() },
         { id: 'document', label: t('chat.attach.document'), icon: FileText, onClick: () => onPickFile?.() },
       ]}

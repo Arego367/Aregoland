@@ -598,6 +598,9 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // (gesperrt: hinter dem nativen Overlay; geschlossen-aber-offen: von Android
         // pausiert) eingefroren im Hintergrund bliebe.
         callWebView = webView
+        // 4317: photos through the system photo picker, not the app „Dateien"
+        // (Family Link holds it under an expired screen-time limit).
+        PhotoPickerChromeClient.install(activity, webView)
         // 3378: the first frame — wordmark and spinner at once, not a black
         // window until the page has drawn its own splash.
         rootContainer()?.let { BootCover.show(activity, it, webView) }

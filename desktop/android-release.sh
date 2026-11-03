@@ -848,6 +848,13 @@ log "Anruf-Tor pruefen (Kontakt-/Gruppen-Raeume)…"
 ( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeAnrufTor ) \
   || fail "Pruefung des Anruf-Tors fehlgeschlagen — am gesperrten Geraet klingelt dann der Falsche oder niemand. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
 
+# 4317: a chooser for only pictures/videos opens the system photo picker, every
+# other stays with the document picker — on a child phone the latter is held
+# by Family Link.
+log "Foto-Auswahl pruefen (System-Fotoauswahl statt Dateien)…"
+( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFotoAuswahl ) \
+  || fail "Pruefung der Foto-Auswahl fehlgeschlagen — Kinder unter Family Link koennten dann keine Fotos senden. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
+
 # 597cw: the passkey bytes against the vectors the app shares (a phone passkey
 # must sign as the extension does, and a look-alike site must get nothing).
 log "Passkey-Logik pruefen (authData, Signatur, rpId-Regel)…"

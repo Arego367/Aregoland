@@ -107,6 +107,20 @@ val pruefeAnrufTor by tasks.registering(JavaExec::class) {
     )
 }
 
+// 4317: which file chooser opens the system photo picker instead of the app
+// „Dateien" (PhotoPickerChoice).
+val pruefeFotoAuswahl by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Foto-Auswahl (nur Bilder/Videos -> System-Fotoauswahl) gegen den echten PhotoPickerChoice pruefen."
+    dependsOn("compileDebugUnitTestKotlin")
+    mainClass.set("eu.aregoland.plugin.nativebridge.PhotoPickerChoiceCheck")
+    classpath = files(
+        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
+        layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
+        pruefLaufKlassenpfad,
+    )
+}
+
 val pruefeAusfuellLogik by tasks.registering(JavaExec::class) {
     group = "verification"
     description = "2FA-Codes und Seiten-Zuordnung des Ausfuell-Dienstes gegen AutofillTotp/AutofillMatch pruefen."
