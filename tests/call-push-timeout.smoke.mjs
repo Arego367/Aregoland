@@ -45,7 +45,7 @@ globalThis.fetch = (url, init) => new Promise((resolve, reject) => {
 });
 
 const notes = [];
-const { sendCallPush, CALL_PUSH_FETCH_TIMEOUT_MS, CALL_PUSH_NO_ANSWER, WAKEUP_SENT_EVENT } =
+const { sendCallPush, CALL_PUSH_FETCH_TIMEOUT_MS, CALL_PUSH_NETWORK_ERROR, CALL_PUSH_NO_ANSWER, WAKEUP_SENT_EVENT } =
   await import("../src/app/lib/signal/push-wakeup.ts");
 window.addEventListener(WAKEUP_SENT_EVENT, (e) => notes.push(e.detail));
 
@@ -68,7 +68,8 @@ ok(notes.at(-1)?.kind === "call" && notes.at(-1)?.result === CALL_PUSH_NO_ANSWER
 // ── T3 ──────────────────────────────────────────────────────────────────────
 mode = "network";
 await ring();
-ok(notes.at(-1)?.result === "Netzfehler", `T3 a network failure stays 'Netzfehler' (${notes.at(-1)?.result})`);
+ok(notes.at(-1)?.result === "Netzfehler" && CALL_PUSH_NETWORK_ERROR === "Netzfehler",
+  `T3 a network failure stays 'Netzfehler' = CALL_PUSH_NETWORK_ERROR, the scenario's probe trigger (4279) (${notes.at(-1)?.result})`);
 
 // ── T4 ──────────────────────────────────────────────────────────────────────
 mode = "answer";

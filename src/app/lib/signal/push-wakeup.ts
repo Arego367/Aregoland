@@ -70,6 +70,8 @@ export async function registerPushToken(
 export const CALL_PUSH_FETCH_TIMEOUT_MS = 15_000;
 /** 3803: what the Push-Sonde notes when the ring push ran into that limit. */
 export const CALL_PUSH_NO_ANSWER = `keine Antwort (${CALL_PUSH_FETCH_TIMEOUT_MS / 1000} s)`;
+/** 4279: what the Push-Sonde notes when the ring push threw before any answer. */
+export const CALL_PUSH_NETWORK_ERROR = 'Netzfehler';
 
 /**
  * Stößt beim Start eines ausgehenden Anrufs einen High-Priority-Anruf-Push an
@@ -132,7 +134,7 @@ export async function sendCallPush(
     noteWakeupSend('call', String(resp.status));
   } catch (e) {
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
-    noteWakeupSend('call', (e as { name?: unknown } | null)?.name === 'TimeoutError' ? CALL_PUSH_NO_ANSWER : 'Netzfehler');
+    noteWakeupSend('call', (e as { name?: unknown } | null)?.name === 'TimeoutError' ? CALL_PUSH_NO_ANSWER : CALL_PUSH_NETWORK_ERROR);
   }
 }
 
