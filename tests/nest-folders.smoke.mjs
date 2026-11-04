@@ -13,6 +13,14 @@
 //   4. DELETE /nest/folder/<id>: the list goes, its bytes too.
 //   5. Without the account: 401; a broken folder id: 400.
 //
+// 4307h: the folders are sealed at rest. The folder id is the device's HMAC of
+// its folder, each entry `{id, addr, meta}` — the entry id an HMAC of folder +
+// path, the address of the sealed object, the sealed meta (path, size, mtime,
+// hashes) this Nest cannot open. So the checks here are on that form: held
+// address → listed, else `missing`; a broken id or meta → `refused`; an object
+// goes when no entry names it and no device pinned it. The plain lists from
+// before stay readable and can still be emptied (6), but take no new entry.
+//
 // Mutant (tests/mutants/tests/nest-folders.smoke.mjs.patch): the Nest lists
 // content it does not hold — 1 goes red.
 //
@@ -29,6 +37,7 @@ import { openNestStore } from '../daemon/nest/account-store.js';
 import { createNestStorage } from '../daemon/nest/nest-storage.js';
 import { startByteServer } from '../daemon/nest/byte-server.js';
 import { deriveNestByteMaterial } from '../daemon/nest/nest-byte-crypto.js';
+import { createFolderStore } from '../daemon/nest/folder-store.js';
 import { smokePort } from '../signaling-server/test-port.mjs';
 
 let failed = 0;
@@ -61,66 +70,96 @@ const open = (buf) => {
 const getEnc = async (path) => open(Buffer.from(await (await fetch(`${base}${path}`, { headers: auth })).arrayBuffer()));
 const put = (id, patch) => fetch(`${base}/nest/folder/${id}`, { method: 'PUT', headers: auth, body: seal(patch) });
 
-const ID = 'folder-4225ag-one';
-const bytesA = Buffer.from('Bericht an die Bank');
-const A = createHash('sha256').update(bytesA).digest('hex');
-const B = createHash('sha256').update('not here').digest('hex');
-await nest.accept(A, 'folders', bytesA, { name: 'Bericht.pdf', mime: 'application/pdf' });
+const hex = (s) => createHash('sha256').update(s).digest('hex');
+// What the device would send: HMAC ids and a sealed meta — to this Nest opaque.
+const ID = hex('folder-id one');
+const ID2 = hex('folder-id two');
+const entryId = (folder, path) => hex(`${folder}\n${path}`);
+const fakeMeta = (o) => randomBytes(30).toString('base64') + Buffer.from(JSON.stringify(o)).toString('base64').replace(/=+$/, '');
+const bytesA = randomBytes(64); // the sealed object (opaque)
+const addrA = hex('addr A');
+const addrB = hex('addr B (not here)');
+await nest.acceptRest(addrA, bytesA, { ctHash: hex(bytesA), pinned: false });
 
 try {
-  await check('1 held → listed, not held → missing, outside the folder → refused', async () => {
+  await check('1 held → listed, not held → missing, a broken id or meta → refused', async () => {
     const r = await put(ID, {
-      name: 'Dokumente', device: 'Laptop',
+      v: 2, meta: fakeMeta({ name: 'folder' }),
       put: [
-        { path: 'Bank/Bericht.pdf', hash: A, size: bytesA.length, mtime: 5 },
-        { path: 'Bank/Fehlt.pdf', hash: B, size: 3, mtime: 5 },
-        { path: '../etc/passwd', hash: A, size: 1, mtime: 1 },
-        { path: '/abs', hash: A, size: 1, mtime: 1 },
+        { id: entryId(ID, 'Bank/Bericht.pdf'), addr: addrA, meta: fakeMeta({ p: 1 }) },
+        { id: entryId(ID, 'Bank/Fehlt.pdf'), addr: addrB, meta: fakeMeta({ p: 2 }) },
+        { id: '../etc/passwd', addr: addrA, meta: fakeMeta({ p: 3 }) },
+        { id: entryId(ID, 'x'), addr: addrA, meta: 'not base64 !' },
       ],
     });
     assert.strictEqual(r.status, 200);
     const body = await r.json();
     assert.strictEqual(body.put, 1, JSON.stringify(body));
-    assert.deepStrictEqual(body.missing, ['Bank/Fehlt.pdf']);
-    assert.deepStrictEqual(body.refused, ['../etc/passwd', '/abs']);
+    assert.deepStrictEqual(body.missing, [entryId(ID, 'Bank/Fehlt.pdf')]);
+    assert.deepStrictEqual(body.refused, ['../etc/passwd', entryId(ID, 'x')]);
   });
 
   await check('2 the lists answer encrypted and name exactly what was listed', async () => {
     const one = await getEnc(`/nest/folder/${ID}`);
-    assert.deepStrictEqual(one.entries, [{ path: 'Bank/Bericht.pdf', hash: A, size: bytesA.length, mtime: 5 }]);
+    assert.strictEqual(one.sealed.length, 1);
+    assert.strictEqual(one.sealed[0].id, entryId(ID, 'Bank/Bericht.pdf'));
+    assert.strictEqual(one.sealed[0].addr, addrA);
+    assert.deepStrictEqual(one.entries, [], 'no plain entries');
     const all = await getEnc('/nest/folders');
     assert.strictEqual(all.folders.length, 1);
     assert.strictEqual(all.folders[0].id, ID);
-    assert.strictEqual(all.folders[0].name, 'Dokumente');
+    assert.ok(typeof all.folders[0].meta === 'string' && all.folders[0].meta.length > 0, 'the name is a sealed meta');
+    assert.strictEqual(all.folders[0].name, undefined, 'no plain name');
     assert.strictEqual(all.folders[0].count, 1);
-    assert.strictEqual(all.folders[0].bytes, bytesA.length);
+    assert.strictEqual(all.folders[0].bytes, bytesA.length, 'bytes = the sealed size');
   });
 
-  await check('3 taking an entry out frees only unreferenced bytes of the area folders', async () => {
-    // The same content in a second folder and as a document.
-    assert.strictEqual((await (await put('folder-4225ag-two', { put: [{ path: 'Kopie.pdf', hash: A, size: bytesA.length, mtime: 6 }] })).json()).put, 1);
-    await (await put(ID, { remove: ['Bank/Bericht.pdf'] })).json();
-    assert.ok(nest.holds(A), 'still named by the second folder — the bytes stay');
-    await (await put('folder-4225ag-two', { remove: ['Kopie.pdf'] })).json();
-    assert.ok(!nest.holds(A), 'no folder names it any more — the bytes go');
-    // A document with the same content is never taken.
-    await nest.accept(A, 'documents', bytesA, { name: 'Bericht.pdf', mime: 'application/pdf' });
-    await nest.accept(`f${A.slice(1)}`, 'folders', bytesA, {}); // second key, area folders, same content
-    assert.strictEqual((await (await put(ID, { put: [{ path: 'x.pdf', hash: A, size: bytesA.length, mtime: 7 }] })).json()).put, 1);
-    await (await put(ID, { remove: ['x.pdf'] })).json();
-    assert.ok(nest.holds(A), 'the document with the same content stays');
+  await check('3 taking an entry out frees only unreferenced, unpinned objects', async () => {
+    // The same object in a second folder.
+    assert.strictEqual((await (await put(ID2, { v: 2, put: [{ id: entryId(ID2, 'Kopie.pdf'), addr: addrA, meta: fakeMeta({}) }] })).json()).put, 1);
+    await (await put(ID, { v: 2, remove: [entryId(ID, 'Bank/Bericht.pdf')] })).json();
+    assert.ok(nest.restObject(addrA), 'still named by the second folder — the bytes stay');
+    const out = await (await put(ID2, { v: 2, remove: [entryId(ID2, 'Kopie.pdf')] })).json();
+    assert.strictEqual(out.removed, 1);
+    assert.ok(!nest.restObject(addrA), 'no entry names it any more — the object goes');
+    // An object a device keeps on its own (pinned) is never taken.
+    await nest.acceptRest(addrA, bytesA, { ctHash: hex(bytesA), pinned: true });
+    assert.strictEqual((await (await put(ID, { v: 2, put: [{ id: entryId(ID, 'x.pdf'), addr: addrA, meta: fakeMeta({}) }] })).json()).put, 1);
+    await (await put(ID, { v: 2, remove: [entryId(ID, 'x.pdf')] })).json();
+    assert.ok(nest.restObject(addrA), 'the pinned object stays');
   });
 
   await check('4 DELETE a folder: the list goes', async () => {
-    await (await put(ID, { put: [{ path: 'y.pdf', hash: A, size: bytesA.length, mtime: 8 }] })).json();
+    const addrC = hex('addr C');
+    await nest.acceptRest(addrC, randomBytes(40), { ctHash: hex('c'), pinned: false });
+    await (await put(ID, { v: 2, put: [{ id: entryId(ID, 'y.pdf'), addr: addrC, meta: fakeMeta({}) }] })).json();
     assert.strictEqual((await fetch(`${base}/nest/folder/${ID}`, { method: 'DELETE', headers: auth })).status, 200);
-    assert.deepStrictEqual((await getEnc(`/nest/folder/${ID}`)).entries, []);
+    assert.deepStrictEqual((await getEnc(`/nest/folder/${ID}`)).sealed, []);
     assert.ok(!(await getEnc('/nest/folders')).folders.some((f) => f.id === ID));
+    assert.ok(!nest.restObject(addrC), 'its unpinned object went with it');
   });
 
   await check('5 without the account 401, a broken id 400', async () => {
     assert.strictEqual((await fetch(`${base}/nest/folders`)).status, 401);
     assert.strictEqual((await fetch(`${base}/nest/folder/a%2F..%2Fb`, { headers: auth })).status, 400);
+  });
+
+  await check('6 legacy: a plain list from before is read and emptied, but takes no new entry', async () => {
+    const plain = Buffer.from('Bericht an die Bank');
+    const A = hex(plain);
+    await nest.accept(A, 'folders', plain, { name: 'Bericht.pdf', mime: 'application/pdf' });
+    const fs = createFolderStore(store.db);
+    fs.change('folder-old-4225', { name: 'Alt', put: [{ path: 'Bericht.pdf', hash: A, size: plain.length, mtime: 1 }] }, () => true);
+    const all = await getEnc('/nest/folders');
+    const old = all.folders.find((f) => f.id === 'folder-old-4225');
+    assert.ok(old && old.legacy === 1 && old.name === 'Alt', 'listed, marked legacy');
+    assert.deepStrictEqual((await getEnc('/nest/folder/folder-old-4225')).entries, [{ path: 'Bericht.pdf', hash: A, size: plain.length, mtime: 1 }]);
+    const refused = await put('folder-old-4225', { put: [{ path: 'Neu.pdf', hash: A, size: plain.length, mtime: 2 }] });
+    assert.strictEqual(refused.status, 426, 'a new plain entry → 426');
+    assert.strictEqual((await refused.json()).error, 'rest_required');
+    const out = await (await put('folder-old-4225', { remove: ['Bericht.pdf'] })).json();
+    assert.strictEqual(out.removed, 1, 'a plain entry can still go');
+    assert.ok(!nest.holds(A), '… and its plain bytes with it (area folders)');
   });
 } finally {
   handle.close?.();

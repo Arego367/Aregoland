@@ -55,7 +55,9 @@ const dir = mkdtempSync(join(tmpdir(), 'nest-sealed-'));
 const SECRET = 'account-secret-test-4308-sealed';
 const NAME = 'Keller-Nest-4308';
 const { key: rawKey, authToken } = deriveNestByteMaterial(SECRET);
-const mat = { key: new Uint8Array(rawKey), authToken };
+const { nestRestKeys, nestRestAddress } = await import('../src/app/lib/nest/nest-rest-crypto.ts');
+// 4307h: with the at-rest keys — the content is sealed before it leaves.
+const mat = { key: new Uint8Array(rawKey), authToken, rest: await nestRestKeys(SECRET) };
 const cfg = { bytePort: 0, byteHost: '127.0.0.1', byteMaxBytes: 4 * 1024 * 1024, allowedOrigins: '', dataDir: dir };
 
 let failures = 0;
@@ -120,13 +122,15 @@ try {
     const hash = createHash('sha256').update(file).digest('hex');
     const up = await uploadToNest(url, mat, { hash, area: 'documents', name: 'geheim-4308.pdf', mime: 'application/pdf', blob: new Blob([file]) });
     assert.strictEqual(up.kind, 'ok', `upload: ${JSON.stringify(up)}`);
-    assert.ok(nest.holds(hash), 'the Nest holds it');
-    assert.strictEqual(await nestProvesHeld(url, mat, hash), true, 'the held proof works sealed');
+    const addr = await nestRestAddress(mat.rest, hash);
+    assert.ok(nest.restObject(addr), 'the Nest holds it (sealed at rest, under its address)');
+    assert.strictEqual(await nestProvesHeld(url, mat, hash, up.ctHash), true, 'the held proof v2 works sealed');
     const back = await downloadFromNest(url, mat, hash, { mime: 'application/pdf' });
     assert.ok(back, 'download');
     assert.ok(Buffer.from(await back.arrayBuffer()).equals(file), 'the same bytes come back');
     assert.ok(wire.length >= 3 && wire.every((w) => w.path === '/nest/sealed'), `only envelopes: ${wire.map((w) => w.path).join(', ')}`);
     assert.ok(!seenOnWire(hash), 'the hash crosses nowhere readable');
+    assert.ok(!seenOnWire(addr), 'nor the address');
     assert.ok(!seenOnWire('geheim-4308'), 'the name crosses nowhere readable');
   });
 

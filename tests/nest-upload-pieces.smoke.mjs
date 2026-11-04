@@ -20,6 +20,13 @@
 //   9. Ein offener Upload ohne Bewegung verfällt nach 7 Tagen.
 //  10. Unterschrift je Anfrage (2916f): gilt nur für Methode+Pfad+Zeit; eine
 //      falsche Uhr bekommt die Nest-Zeit und zählt nicht als Rate-Versuch.
+//  11. 4307h: an open without an address (plaintext under its plain hash, an
+//      app from before) → 426 rest_required; finish without ctHash → 400.
+//
+// 4307h: the content is sealed at rest on the device; to the daemon an object
+// is opaque bytes under an address, checked against the announced hash of
+// those bytes (ctHash). Here the "sealed object" is random bytes — the daemon
+// cannot tell, and need not.
 
 import assert from 'node:assert';
 import { once } from 'node:events';
@@ -67,6 +74,8 @@ function stopServer() {
 const auth = { Authorization: `Bearer ${authToken}` };
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const seal = (buf) => encryptResponseBody(key, buf);
+/** 4307h: the device's address of a content — here any 64 hex the test names. */
+const addrOf = (b) => sha(Buffer.concat([Buffer.from('addr\n'), b]));
 
 async function call(method, path, body, headers = auth) {
   const res = await fetch(`${base}${path}`, { method, headers, body });
@@ -77,6 +86,10 @@ async function call(method, path, body, headers = auth) {
 }
 
 const openUpload = (meta) => call('POST', '/nest/upload', seal(Buffer.from(JSON.stringify(meta))));
+/** 4307h: finish announces the hash of the sealed bytes. */
+const finishUpload = (id, ctHash) => call('POST', `/nest/upload/${id}/finish`, ctHash ? seal(Buffer.from(JSON.stringify({ ctHash }))) : undefined);
+/** The open of a file as the app sends it: address + sealed size. */
+const openFor = (file, extra = {}) => openUpload({ addr: addrOf(file), sealedSize: file.length, ...extra });
 const putPiece = (id, n, file, pieceBytes) =>
   call('PUT', `/nest/upload/${id}/${n}`, seal(file.subarray(n * pieceBytes, (n + 1) * pieceBytes)));
 
@@ -102,7 +115,7 @@ async function main() {
 
   // ── 1. Der Weg am Stück ─────────────────────────────────────────────────────
   const fileA = randomBytes(PIECE * 3 + 1234); // vier Stücke, das letzte kurz
-  const a = await openUpload({ hash: sha(fileA), area: 'videos', name: 'film.mp4', mime: 'video/mp4', totalBytes: fileA.length, pieceBytes: PIECE });
+  const a = await openFor(fileA, { pieceBytes: PIECE, pin: true });
   assert.strictEqual(a.status, 200, 'öffnen → 200');
   assert.strictEqual(a.json.pieces, 4, 'vier Stücke');
   assert.strictEqual(a.json.pieceBytes, PIECE, 'Stückgröße übernommen');
@@ -111,17 +124,19 @@ async function main() {
     assert.strictEqual(r.status, 200, `Stück ${n} → 200`);
     assert.strictEqual(r.json.complete, n === 3, `complete erst nach dem letzten Stück (${n})`);
   }
-  const fa = await call('POST', `/nest/upload/${a.json.id}/finish`);
+  const fa = await finishUpload(a.json.id, sha(fileA));
   assert.strictEqual(fa.status, 200, 'finish → 200');
-  assert.strictEqual(fa.json.hash, sha(fileA), 'finish nennt den Fingerabdruck');
-  assert.ok(nest.holds(sha(fileA)), 'Inhalt liegt im Speicher');
-  const listed = nest.list('videos').find((o) => o.hash === sha(fileA) || o.contentHash === sha(fileA) || o.key === sha(fileA));
-  assert.ok(listed, 'in der Rückhol-Liste');
+  assert.strictEqual(fa.json.addr, addrOf(fileA), 'finish nennt die Adresse');
+  assert.strictEqual(fa.json.ctHash, sha(fileA), '… und den Fingerabdruck der versiegelten Bytes');
+  assert.ok(nest.restObject(addrOf(fileA)), 'Inhalt liegt im Speicher');
+  assert.ok(!nest.holds(sha(fileA)), 'kein Klartext-Eintrag (kein Fingerabdruck als Schlüssel)');
+  const listed = nest.listRest().find((o) => o.addr === addrOf(fileA));
+  assert.ok(listed && listed.sizeBytes === fileA.length, 'in der Rückhol-Liste, mit der versiegelten Größe');
   // Stückweise zurück.
   const parts = [];
   let size = 0;
   for (let off = 0; off < fileA.length; off += PIECE) {
-    const r = await fetchRange(sha(fileA), off, PIECE);
+    const r = await fetchRange(addrOf(fileA), off, PIECE);
     parts.push(r.plain);
     size = r.size;
   }
@@ -133,7 +148,7 @@ async function main() {
 
   // ── 2. Fortsetzen über einen Neustart hinweg ───────────────────────────────
   const fileB = randomBytes(PIECE * 5);
-  const b = await openUpload({ hash: sha(fileB), area: 'documents', totalBytes: fileB.length, pieceBytes: PIECE });
+  const b = await openFor(fileB, { pieceBytes: PIECE });
   assert.strictEqual(b.status, 200);
   await putPiece(b.json.id, 0, fileB, PIECE);
   await putPiece(b.json.id, 2, fileB, PIECE);
@@ -145,21 +160,21 @@ async function main() {
   const st = await call('GET', `/nest/upload/${b.json.id}`);
   assert.strictEqual(st.status, 200, 'Stand nach Neustart → 200');
   assert.deepStrictEqual(heldBits(st.json.have, 5), [0, 2], 'Stücke 0 und 2 sind noch da');
-  const again = await openUpload({ hash: sha(fileB), area: 'documents', totalBytes: fileB.length, pieceBytes: PIECE * 2 });
+  const again = await openFor(fileB, { pieceBytes: PIECE * 2 });
   assert.strictEqual(again.json.id, b.json.id, 'erneutes Öffnen liefert DENSELBEN Upload');
   assert.strictEqual(again.json.pieceBytes, PIECE, '… mit seiner Stückgröße');
-  const early = await call('POST', `/nest/upload/${b.json.id}/finish`);
+  const early = await finishUpload(b.json.id, sha(fileB));
   assert.strictEqual(early.status, 409, 'finish vor dem letzten Stück → 409');
   assert.strictEqual(early.json.error, 'incomplete');
   for (const n of [4, 1, 3, 2]) assert.strictEqual((await putPiece(b.json.id, n, fileB, PIECE)).status, 200, `Stück ${n}`);
-  const fb = await call('POST', `/nest/upload/${b.json.id}/finish`);
+  const fb = await finishUpload(b.json.id, sha(fileB));
   assert.strictEqual(fb.status, 200, 'finish nach Fortsetzen → 200 (von der Platte geprüft)');
-  assert.ok(nest.holds(sha(fileB)));
+  assert.ok(nest.restObject(addrOf(fileB)));
   console.log('  ok  2. fortgesetzt nach Neustart, ohne von vorn zu beginnen');
 
   // ── 3. 507 VOR dem ersten Byte ─────────────────────────────────────────────
   nest.setLimit(nest.usage() + PIECE);
-  const tooBig = await openUpload({ hash: sha(Buffer.from('x')), area: 'photos', totalBytes: PIECE * 2, pieceBytes: PIECE });
+  const tooBig = await openUpload({ addr: addrOf(Buffer.from('x')), sealedSize: PIECE * 2, pieceBytes: PIECE });
   assert.strictEqual(tooBig.status, 507, 'zu groß fürs Limit → 507');
   assert.strictEqual(tooBig.json.error, 'quota_exceeded');
   assert.strictEqual(tooBig.json.neededBytes, PIECE * 2, 'nennt, was gebraucht wird');
@@ -167,9 +182,9 @@ async function main() {
   assert.strictEqual(tooBig.json.usedBytes, nest.usage(), 'nennt das Belegte');
   // Zugesagtes zählt: zwei je 60 % große Uploads passen nicht beide.
   nest.setLimit(nest.usage() + 10 * PIECE);
-  const r1 = await openUpload({ hash: sha(Buffer.from('r1')), area: 'photos', totalBytes: 6 * PIECE, pieceBytes: PIECE });
+  const r1 = await openUpload({ addr: addrOf(Buffer.from('r1')), sealedSize: 6 * PIECE, pieceBytes: PIECE });
   assert.strictEqual(r1.status, 200, 'erster 60-%-Upload passt');
-  const r2 = await openUpload({ hash: sha(Buffer.from('r2')), area: 'photos', totalBytes: 6 * PIECE, pieceBytes: PIECE });
+  const r2 = await openUpload({ addr: addrOf(Buffer.from('r2')), sealedSize: 6 * PIECE, pieceBytes: PIECE });
   assert.strictEqual(r2.status, 507, 'zweiter nicht — der erste hat den Platz zugesagt');
   assert.strictEqual((await call('DELETE', `/nest/upload/${r1.json.id}`)).status, 200, 'verwerfen → 200');
   assert.ok(!existsSync(join(dir, 'uploads', r1.json.id)), 'verworfen = Verzeichnis weg');
@@ -178,7 +193,7 @@ async function main() {
 
   // ── 4. 507 MITTEN im Upload: Platte voll ───────────────────────────────────
   const fileC = randomBytes(PIECE * 2);
-  const c = await openUpload({ hash: sha(fileC), area: 'videos', totalBytes: fileC.length, pieceBytes: PIECE });
+  const c = await openFor(fileC, { pieceBytes: PIECE });
   assert.strictEqual((await putPiece(c.json.id, 0, fileC, PIECE)).status, 200);
   // Die Temp-Datei durch /dev/full ersetzen: jeder Schreibversuch → ENOSPC.
   const part = join(dir, 'uploads', c.json.id, 'data.part');
@@ -192,7 +207,7 @@ async function main() {
   assert.strictEqual(cs.json.state, 'failed', 'Upload beendet');
   assert.strictEqual((await call('GET', '/nest/health', undefined, {})).status, 200, 'der Prozess antwortet weiter');
   assert.strictEqual((await putPiece(c.json.id, 1, fileC, PIECE)).status, 409, 'ein beendeter Upload nimmt nichts mehr');
-  const c2 = await openUpload({ hash: sha(fileC), area: 'videos', totalBytes: fileC.length, pieceBytes: PIECE });
+  const c2 = await openFor(fileC, { pieceBytes: PIECE });
   assert.notStrictEqual(c2.json.id, c.json.id, 'neuer Anlauf = neuer Upload');
   await call('DELETE', `/nest/upload/${c2.json.id}`);
   console.log('  ok  4. 507 mitten im Upload: beendet, Temp weg, Prozess lebt');
@@ -200,27 +215,33 @@ async function main() {
   // ── 5. Fingerabdruck passt nicht ───────────────────────────────────────────
   const fileD = randomBytes(PIECE + 10);
   const lie = sha(randomBytes(32));
-  const d = await openUpload({ hash: lie, area: 'photos', totalBytes: fileD.length, pieceBytes: PIECE });
+  const d = await openFor(fileD, { pieceBytes: PIECE });
   await putPiece(d.json.id, 1, fileD, PIECE); // erst das zweite: Prüfung von der Platte
   await putPiece(d.json.id, 0, fileD, PIECE);
-  const fd = await call('POST', `/nest/upload/${d.json.id}/finish`);
+  const fd = await finishUpload(d.json.id, lie);
   assert.strictEqual(fd.status, 409, 'falscher Fingerabdruck → 409');
   assert.strictEqual(fd.json.error, 'hash_mismatch');
-  assert.ok(!nest.holds(lie) && !nest.holds(sha(fileD)), 'nichts abgelegt');
+  assert.ok(!nest.restObject(addrOf(fileD)), 'nichts abgelegt');
+  // ctHash announced at open, another one at finish → refused as well.
+  const fileD2 = randomBytes(PIECE);
+  const d2 = await openFor(fileD2, { pieceBytes: PIECE, ctHash: sha(fileD2) });
+  await putPiece(d2.json.id, 0, fileD2, PIECE);
+  assert.strictEqual((await finishUpload(d2.json.id, lie)).status, 409, 'anderer Fingerabdruck als beim Öffnen → 409');
   console.log('  ok  5. Fingerabdruck passt nicht → 409, nichts abgelegt');
 
   // ── 6. Schon vorhanden ─────────────────────────────────────────────────────
-  const dup = await openUpload({ hash: sha(fileA), area: 'videos', totalBytes: fileA.length });
+  const dup = await openFor(fileA);
   assert.strictEqual(dup.status, 200);
   assert.strictEqual(dup.json.state, 'done', 'schon da → sofort fertig');
   assert.strictEqual(dup.json.deduped, true);
+  assert.strictEqual(dup.json.ctHash, sha(fileA), '… mit dem Fingerabdruck der versiegelten Bytes');
   console.log('  ok  6. vorhandener Inhalt: fertig ohne ein Byte');
 
   // ── 7. Anmeldung und Form ──────────────────────────────────────────────────
   const anon = await call('POST', '/nest/upload', seal(Buffer.from('{}')), {});
   assert.strictEqual(anon.status, 401, 'ohne Token → 401');
   const fileE = randomBytes(PIECE * 2);
-  const e = await openUpload({ hash: sha(fileE), area: 'photos', totalBytes: fileE.length, pieceBytes: PIECE });
+  const e = await openFor(fileE, { pieceBytes: PIECE });
   const short = await call('PUT', `/nest/upload/${e.json.id}/0`, seal(fileE.subarray(0, 100)));
   assert.strictEqual(short.status, 400, 'falsche Stück-Länge → 400');
   const huge = await call('PUT', `/nest/upload/${e.json.id}/0`, seal(randomBytes(PIECE + 1)));
@@ -230,11 +251,11 @@ async function main() {
 
   // ── 8. Groß: am Stück verweigert, in Stücken geliefert ─────────────────────
   // byteMaxBytes ist hier 100 KiB; fileA ist größer.
-  const whole = await call('GET', `/nest/object/${sha(fileA)}`);
+  const whole = await call('GET', `/nest/object/${addrOf(fileA)}`);
   assert.strictEqual(whole.status, 413, 'über NEST_BYTE_MAX_BYTES am Stück → 413');
   assert.strictEqual(whole.json.error, 'use_ranges');
   assert.strictEqual(whole.json.sizeBytes, fileA.length);
-  const past = await fetch(`${base}/nest/object/${sha(fileA)}?offset=${fileA.length}&length=10`, { headers: auth });
+  const past = await fetch(`${base}/nest/object/${addrOf(fileA)}?offset=${fileA.length}&length=10`, { headers: auth });
   assert.strictEqual(past.status, 416, 'Stück hinter dem Ende → 416');
   console.log('  ok  8. am Stück 413 use_ranges, Stücke gehen');
 
@@ -257,6 +278,31 @@ async function main() {
     'falsche Uhr sperrt nicht aus (zählt nicht zur Bremse)');
   console.log('  ok  10. Unterschrift je Anfrage: gilt nur für Pfad und Zeit, Uhr-Abweichung meldet die Nest-Zeit');
 
+  // ── 11. 4307h: no new plaintext ────────────────────────────────────────────
+  const fileF = randomBytes(PIECE);
+  const old = await openUpload({ hash: sha(fileF), area: 'photos', name: 'alt.jpg', mime: 'image/jpeg', totalBytes: fileF.length, pieceBytes: PIECE });
+  assert.strictEqual(old.status, 426, 'Öffnen mit Klartext-Fingerabdruck → 426');
+  assert.strictEqual(old.json.error, 'rest_required');
+  const onePiece = await call('PUT', '/nest/object', seal(fileF), { ...auth, 'X-Nest-Area': 'photos', 'X-Nest-Hash': sha(fileF) });
+  assert.strictEqual(onePiece.status, 426, 'Ein-Stück-PUT im Klartext → 426');
+  assert.ok(!nest.holds(sha(fileF)), 'kein Klartext gelandet');
+  const f = await openFor(fileF, { pieceBytes: PIECE });
+  await putPiece(f.json.id, 0, fileF, PIECE);
+  const noCt = await finishUpload(f.json.id, null);
+  assert.strictEqual(noCt.status, 400, 'finish ohne ctHash → 400');
+  assert.strictEqual(noCt.json.error, 'ct_hash_required');
+  assert.strictEqual((await finishUpload(f.json.id, sha(fileF))).status, 200, '… mit ctHash → 200');
+  // The one-piece sealed form.
+  const fileG = randomBytes(2000);
+  const g = await call('PUT', '/nest/object', seal(fileG), { ...auth, 'X-Nest-Addr': addrOf(fileG), 'X-Nest-CtHash': sha(fileG), 'X-Nest-Pin': '1' });
+  assert.strictEqual(g.status, 200, 'Ein-Stück-PUT versiegelt → 200');
+  assert.strictEqual(nest.restObject(addrOf(fileG))?.pinned, true, '… angeheftet');
+  const gBad = await call('PUT', '/nest/object', seal(fileG), { ...auth, 'X-Nest-Addr': addrOf(randomBytes(3)), 'X-Nest-CtHash': sha(randomBytes(3)) });
+  assert.strictEqual(gBad.status, 409, 'Ein-Stück-PUT mit falschem Fingerabdruck → 409');
+  const health = await call('GET', '/nest/health', undefined, {});
+  assert.strictEqual(health.json.rest, 1, 'health sagt rest: 1');
+  console.log('  ok  11. kein neuer Klartext: 426 rest_required; finish braucht ctHash; Ein-Stück versiegelt');
+
   stopServer();
 
   // ── 9. Verfallen nach 7 Tagen ──────────────────────────────────────────────
@@ -267,7 +313,7 @@ async function main() {
   const mgr = createUploadManager({
     dir: join(s9, 'uploads'), nestStorage: nest9, decrypt: (b) => decryptUploadBody(key, b), now: () => t,
   });
-  const o = await mgr.open(seal(Buffer.from(JSON.stringify({ hash: sha(Buffer.from('z')), area: 'photos', totalBytes: PIECE, pieceBytes: PIECE }))));
+  const o = await mgr.open(seal(Buffer.from(JSON.stringify({ addr: addrOf(Buffer.from('z')), sealedSize: PIECE, pieceBytes: PIECE }))));
   assert.strictEqual(o.status, 200);
   t += UPLOAD_EXPIRE_MS - 1000;
   mgr.sweep();

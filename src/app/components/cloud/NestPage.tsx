@@ -139,6 +139,8 @@ function stateLine(state: NestDeviceState, t: (k: string, o?: Record<string, unk
       const parts = [t("settings.nestSettingsReachable")];
       if (s.version) parts.push(t("cloud.nestPage.version", { v: s.version }));
       if (s.update?.available) parts.push(t("cloud.nestPage.updateReady"));
+      // 4307h: a Nest from before keeps no content sealed at rest — it gets no files.
+      if (s.rest !== 1) parts.push(t("cloud.nestPage.restOutdated"));
       return parts.join(" · ");
     }
   }
@@ -478,6 +480,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                   <span className="text-sm font-medium text-fg">{t("cloud.nestPage.updates")}</span>
                   <span className={`ms-auto text-xs ${up?.available && !updating ? "text-accent font-semibold" : "text-fg-muted"}`}>{versionText}</span>
                 </div>
+                {settings.rest !== 1 && <NoticeBox tone="warning">{t("cloud.nestPage.restOutdated")}</NoticeBox>}
                 {up && up.installed ? (
                   <>
                     <div>

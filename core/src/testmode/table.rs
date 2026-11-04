@@ -111,6 +111,7 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.folder-hands", "connection", &[], &["10.61"], &["known", "guard", "picked"], None),
     row("connection.nest-folders", "connection", &[], &["10.14", "10.61"], &["level", "nest"], None),
     row("connection.folder-sync-round", "connection", &[], &["10.61", "10.13"], &["plan", "round", "drop"], None),
+    row("connection.nest-at-rest", "connection", &[], &["10.64", "10.13"], &["seal", "round", "drop"], None),
     row("calls.notif-permission", "calls", &[], &["2.4.9"], &["state", "notice", "allowed"], None),
     row("connection.native-handover", "connection", &[], &["0.12", "0.13", "0.91", "0.132"], &["boot", "mirror", "seal", "files", "open"], None),
     row("location.gps-place-name", "location", &[], &["3.6"], &["lookup", "name"], None),

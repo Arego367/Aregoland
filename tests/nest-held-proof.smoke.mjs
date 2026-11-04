@@ -9,6 +9,11 @@
 //   2. A stand-in that says "held" with a made-up proof → false.
 //   3. A stand-in replaying a real proof for another number → false.
 //   4. A Nest from before 2949f (404 on the route) → false, no throw.
+//   5. 4307h, v2 for a content sealed at rest (`/nest/held/<addr>?n=&v=2`):
+//      held with the sealed hash the app expects → true; another ctHash, a
+//      content not held → false.
+//   6. v2 against the stand-in: a made-up proof, a real v1 proof replayed, a
+//      real v2 proof for another number → false.
 //
 // Mutant (tests/mutants/tests/nest-held-proof.smoke.mjs.patch): the app takes
 // `held: true` without checking the proof (since 3835l in the core,
@@ -43,6 +48,7 @@ globalThis.localStorage = {
 // 3835l (card 10): the Nest pieces' rules run in the core's cards module (card 0.134.5).
 await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const { nestProvesHeld } = await import('../src/app/lib/nest/nest-piece-client.ts');
+const { nestRestKeys, nestRestAddress, nestRestSealObject } = await import('../src/app/lib/nest/nest-rest-crypto.ts');
 
 const dir = mkdtempSync(join(tmpdir(), 'nest-held-proof-'));
 const SECRET = 'account-secret-test-2949f-held';
@@ -50,6 +56,7 @@ const { key: rawKey, authToken } = deriveNestByteMaterial(SECRET);
 const mat = {
   key: await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']),
   authToken,
+  rest: await nestRestKeys(SECRET),
 };
 const cfg = { bytePort: 0, byteHost: '127.0.0.1', byteMaxBytes: 1024 * 1024, allowedOrigins: '', dataDir: dir };
 
@@ -121,6 +128,38 @@ try {
   await check('4 a Nest from before 2949f → false', async () => {
     mode = 'old';
     assert.equal(await nestProvesHeld(fakeUrl, mat, hash), false);
+  });
+  // ── 4307h: v2 ────────────────────────────────────────────────────────────
+  const sealedBytes = randomBytes(3000);
+  const sealedHash = createHash('sha256').update(sealedBytes).digest('hex');
+  const { sealed, ctHash } = await nestRestSealObject(mat.rest, sealedHash, sealedBytes);
+  const addr = await nestRestAddress(mat.rest, sealedHash);
+  assert.ok((await nest.acceptRest(addr, Buffer.from(sealed), { ctHash })).ok);
+
+  await check('5 v2: held with the expected ctHash → true; another ctHash or not held → false', async () => {
+    assert.equal(await nestProvesHeld(nestUrl, mat, sealedHash, ctHash), true);
+    assert.equal(await nestProvesHeld(nestUrl, mat, sealedHash, createHash('sha256').update('other').digest('hex')), false);
+    assert.equal(await nestProvesHeld(nestUrl, mat, other, ctHash), false);
+    // The plain v1 question about the sealed content: nothing under its plain hash.
+    assert.equal(await nestProvesHeld(nestUrl, mat, sealedHash), false);
+  });
+
+  await check('6 v2 against a stand-in: made up, v1 replayed, v2 for another number → false', async () => {
+    mode = 'made-up';
+    assert.equal(await nestProvesHeld(fakeUrl, mat, sealedHash, ctHash), false);
+    mode = 'replay'; // realProof is the v1 proof from 3
+    assert.equal(await nestProvesHeld(fakeUrl, mat, sealedHash, ctHash), false);
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      const res = await realFetch(url, init);
+      if (innerRequest(url, init, authToken).url.includes('/nest/held/')) {
+        realProof = JSON.parse((await innerAnswerBody(url, res, authToken)).toString('utf8')).proof;
+      }
+      return res;
+    };
+    try { assert.equal(await nestProvesHeld(nestUrl, mat, sealedHash, ctHash), true); }
+    finally { globalThis.fetch = realFetch; }
+    assert.equal(await nestProvesHeld(fakeUrl, mat, sealedHash, ctHash), false);
   });
 } finally {
   handle?.close();

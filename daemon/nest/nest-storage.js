@@ -28,6 +28,10 @@
 //  - acceptFile(…)              eine fertige, geprüfte Upload-Datei übernehmen
 //                               (umbenennen bzw. stückweise nach S3), nie im RAM.
 //  - readRangeByHash(…)         ein Stück eines Inhalts ausliefern.
+//  - acceptRest/acceptRestFile/readRangeByAddr/…  4307h: sealed at rest — the
+//                               bytes are ciphertext under their address
+//                               (`rest_objects`); the plain-hash rows above
+//                               stay readable and deletable as legacy.
 
 import { createHash } from 'crypto';
 import { rm } from 'fs/promises';
@@ -179,6 +183,96 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
         await backend.putFile(hash, path);
         store.upsertObject({ key: hash, area, sizeBytes: size, contentHash: hash, name, mime });
         return { ok: true, key: hash, hash, size };
+      });
+    },
+
+    // ── 4307h: sealed at rest (core/src/formats/nest_rest.rs) ────────────────
+    // The bytes are the sealed object, filed under its address; this Nest can
+    // open neither. The caller has checked the sealed bytes against `ctHash`.
+
+    /**
+     * Take one sealed object held in memory (the one-piece PUT). Result:
+     * `{ ok, addr, size, deduped?, reason? }`.
+     */
+    async acceptRest(addr, buffer, { ctHash, meta = null, pinned = false } = {}) {
+      return serialize(async () => {
+        const size = buffer.length;
+        if (store.hasAddr(addr) && (await backend.existsBytes(addr))) {
+          store.upsertRestObject({ addr, sizeBytes: size, ctHash, meta, pinned });
+          return { ok: true, addr, size, deduped: true };
+        }
+        if (!quotaAccepts(usedNow(), activeLimit, size)) {
+          log(`[nest-storage] Limit erreicht — versiegeltes Objekt (${size} B) abgelehnt`);
+          return { ok: false, addr, size, reason: 'quota_exceeded' };
+        }
+        const free = await diskFree();
+        if (free != null && size > free - DISK_SAFETY_MARGIN_BYTES) {
+          log(`[nest-storage] Platte fast voll (${free} B frei) — versiegeltes Objekt (${size} B) abgelehnt`);
+          return { ok: false, addr, size, reason: 'quota_exceeded' };
+        }
+        await backend.putBytes(addr, buffer);
+        store.upsertRestObject({ addr, sizeBytes: size, ctHash, meta, pinned });
+        return { ok: true, addr, size };
+      });
+    },
+
+    /** A finished sealed upload file (the piece upload) — renamed, never in RAM. */
+    async acceptRestFile(addr, path, size, { ctHash, meta = null, pinned = false } = {}) {
+      return serialize(async () => {
+        if (store.hasAddr(addr) && (await backend.existsBytes(addr))) {
+          await rm(path, { force: true });
+          store.upsertRestObject({ addr, sizeBytes: size, ctHash, meta, pinned });
+          return { ok: true, addr, size, deduped: true };
+        }
+        if (!quotaAccepts(usedNow(), activeLimit, size)) {
+          log(`[nest-storage] Limit erreicht — versiegeltes Objekt (${size} B) abgelehnt`);
+          return { ok: false, addr, size, reason: 'quota_exceeded' };
+        }
+        await backend.putFile(addr, path);
+        store.upsertRestObject({ addr, sizeBytes: size, ctHash, meta, pinned });
+        return { ok: true, addr, size };
+      });
+    },
+
+    /** The index row of a sealed object (`{ addr, sizeBytes, ctHash, meta, pinned, storedAt }`) or null. */
+    restObject(addr) {
+      return store.getRestObject(addr);
+    },
+
+    /** Indexed AND its bytes really lie here — what the held proof v2 vouches for. */
+    async restHeldIntact(addr) {
+      return store.hasAddr(addr) && (await backend.existsBytes(addr));
+    },
+
+    pinRest(addr) { store.pinRestObject(addr); },
+    setRestMeta(addr, meta) { store.setRestMeta(addr, meta); },
+
+    async sizeByAddr(addr) {
+      if (!store.hasAddr(addr)) throw new Error('nest_storage_unknown_addr');
+      return backend.sizeBytes(addr);
+    },
+    async readRangeByAddr(addr, offset, length) {
+      if (!store.hasAddr(addr)) throw new Error('nest_storage_unknown_addr');
+      return backend.readRange(addr, offset, length);
+    },
+    async getByAddr(addr) {
+      if (!store.hasAddr(addr)) throw new Error('nest_storage_unknown_addr');
+      return backend.getBytes(addr);
+    },
+
+    /** Sealed objects for the list: `{ addr, sizeBytes, meta, storedAt }`. */
+    listRest() {
+      return store.listRestObjects();
+    },
+    restUsage() {
+      return store.restUsage();
+    },
+
+    /** A sealed object goes: index row and bytes. */
+    async removeRest(addr) {
+      return serialize(async () => {
+        store.deleteRestObject(addr);
+        await backend.deleteBytes(addr);
       });
     },
 

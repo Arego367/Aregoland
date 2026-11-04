@@ -68,7 +68,7 @@
  */
 
 import { noteNestAnswer } from "@/app/lib/nest/nest-seen";
-import { localKey } from "@/app/lib/local-store";
+import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import { logDiag } from "@/app/lib/diagnostics";
 import { actCard, cardsReady, cardsWasm, queryCard, queryCardOr, whenCards, CoreCard } from "@/app/lib/core/app-core";
 import { sealPiece, openPiece } from "@/app/lib/nest/nest-byte-crypto";
@@ -81,6 +81,11 @@ localKey("aregoland_nest_signed_origins", {
 localKey("aregoland_nest_sealed_origins", {
   stays: "device",
   why: "Welche Nest-Adressen dieses Gerät schon versiegeln sah — damit es ihnen nie wieder eine Anfrage offen schickt.",
+});
+// 4307h: the Nests that said `rest: 1` (they take content sealed at rest only).
+const REST_ORIGINS_KEY = localKey("aregoland_nest_rest_origins", {
+  stays: "device",
+  why: "Welche Nest-Adressen dieses Gerät schon „nur versiegelt ablegen“ sagen sah — nur sie bekommen Dateien, und keine spätere Antwort nimmt das zurück.",
 });
 const HEALTH_TIMEOUT_MS = 10_000;
 
@@ -374,4 +379,61 @@ async function signedFetch(url: string, init: RequestInit, authToken: string): P
     }
   }
   return res;
+}
+
+// ── 4307h: content sealed at rest ───────────────────────────────────────────
+// A Nest that says `rest: 1` on its health keeps only what the account's
+// devices sealed (`core/src/formats/nest_rest.rs`); one from before took the
+// plaintext. The app gives files only to the first. Once a Nest said it, this
+// device remembers it for good (like `seal: 1`): no later answer, and nobody in
+// between, turns its uploads back. A readable „no" is asked again after a
+// while — the owner may update the Nest meanwhile.
+
+/** How long a readable „no rest" stands before the Nest is asked again. */
+const REST_NO_RECHECK_MS = 5 * 60_000;
+const restNo = new Map<string, number>();
+
+function restOrigins(): string[] {
+  try {
+    const v = JSON.parse(readLocal(REST_ORIGINS_KEY) || "[]") as unknown;
+    return Array.isArray(v) ? v.filter((o): o is string => typeof o === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Remembered: this Nest said `rest: 1`. */
+export function nestKnownRest(url: string): boolean {
+  return restOrigins().includes(new URL(url).origin);
+}
+
+/**
+ * Does this Nest keep content sealed at rest? `yes` (remembered or said now),
+ * `no` (it answered its health without `rest: 1` — a Nest from before 4307h,
+ * „Nest bitte aktualisieren"), `unknown` (nothing readable came back).
+ */
+export async function nestTakesRest(url: string, authToken: string): Promise<"yes" | "no" | "unknown"> {
+  const origin = new URL(url).origin;
+  if (restOrigins().includes(origin)) return "yes";
+  const askedAt = restNo.get(origin);
+  if (askedAt !== undefined && Date.now() - askedAt < REST_NO_RECHECK_MS) return "no";
+  let body: { rest?: unknown } | null = null;
+  try {
+    // Through `nestFetch`: sealed when the Nest seals, over the line when its
+    // address is out of reach.
+    const res = await nestFetch(`${origin}/nest/health`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) }, authToken);
+    if (!res.ok) return "unknown";
+    body = await res.json().catch(() => null) as { rest?: unknown } | null;
+  } catch {
+    return "unknown";
+  }
+  if (!body || typeof body !== "object") return "unknown";
+  if (body.rest === 1) {
+    const list = restOrigins();
+    if (!list.includes(origin)) writeLocal(REST_ORIGINS_KEY, JSON.stringify([...list, origin].slice(-64)));
+    restNo.delete(origin);
+    return "yes";
+  }
+  restNo.set(origin, Date.now());
+  return "no";
 }

@@ -5512,6 +5512,7 @@
       "openAria": "{{name}} öffnen",
       "version": "Version {{v}}",
       "updateReady": "Update bereit",
+      "restOutdated": "Nest bitte aktualisieren — erst dann legt die App hier wieder Dateien ab, und zwar so verschlossen, dass auch der Rechner des Nests nichts über sie erfährt.",
       "usedOf": "{{used}} belegt von {{cap}}",
       "usedOnly": "{{used}} belegt",
       "settings": "Einstellungen",
@@ -9402,6 +9403,14 @@
           "steps": {
             "plan": "Regeln des Abgleichs prüfen",
             "round": "Datei hoch und wieder weg",
+            "drop": "Test-Ordner aus dem Nest entfernen"
+          }
+        },
+        "nest-at-rest": {
+          "title": "Nest legt nur Verschlossenes ab",
+          "steps": {
+            "seal": "Datei auf diesem Gerät verschließen und öffnen",
+            "round": "Datei hoch, ganz und in Stücken zurück",
             "drop": "Test-Ordner aus dem Nest entfernen"
           }
         },

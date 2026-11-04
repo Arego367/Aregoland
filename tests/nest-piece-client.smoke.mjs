@@ -13,6 +13,10 @@
 //   4. Zurückholen in Stücken liefert dieselben Bytes; ein falscher
 //      Fingerabdruck liefert null.
 //
+// 4307h: everything on the Nest is sealed at rest — the daemon holds the
+// sealed object under its address; a range read maps plaintext to sealed
+// pieces; a Nest without `rest: 1` gets no upload at all.
+//
 // Runs as:  npx tsx tests/nest-piece-client.smoke.mjs
 
 import { innerRequest } from './nest-wire.mjs';
@@ -41,7 +45,8 @@ globalThis.localStorage = {
 const { createServer } = await import('node:http');
 const { createDecipheriv, createCipheriv } = await import('node:crypto');
 
-const { uploadToNest, downloadFromNest, NEST_PIECE_BYTES } = await import('../src/app/lib/nest/nest-piece-client.ts');
+const { uploadToNest, downloadFromNest, readNestRange, nestProvesHeld, NEST_PIECE_BYTES } = await import('../src/app/lib/nest/nest-piece-client.ts');
+const { nestRestKeys, nestRestAddress, nestRestSealedLen } = await import('../src/app/lib/nest/nest-rest-crypto.ts');
 
 const dir = mkdtempSync(join(tmpdir(), 'nest-piece-client-'));
 const SECRET = 'account-secret-test-2916c';
@@ -50,7 +55,12 @@ const mat = {
   // 3835k: the app holds the Nest key as its raw bytes (the core seals).
   key: new Uint8Array(rawKey),
   authToken,
+  // 4307h: the at-rest keys — only on the device.
+  rest: await nestRestKeys(SECRET),
 };
+const addrOf = (h) => nestRestAddress(mat.rest, h);
+/** Upload pieces of a file of `n` plain bytes (slices of the sealed object). */
+const piecesFor = async (n) => Math.ceil((await nestRestSealedLen(n)) / NEST_PIECE_BYTES);
 
 let handle = null;
 let store = null;
@@ -87,15 +97,24 @@ async function main() {
   // ── 1. Mehrere Stücke, kommt an ────────────────────────────────────────────
   const fileA = randomBytes(NEST_PIECE_BYTES * 2 + 4321); // drei Stücke
   const jobA = { hash: sha(fileA), area: 'videos', name: 'lang.mp4', mime: 'video/mp4', blob: new Blob([fileA]) };
+  assert.strictEqual(await piecesFor(fileA.length), 3);
   piecePuts = 0;
   const a = await uploadToNest(url, mat, jobA);
   assert.strictEqual(a.kind, 'ok', 'Upload in Stücken → ok');
   assert.strictEqual(piecePuts, 3, 'drei Stücke gingen über die Leitung');
-  assert.ok(nest.holds(sha(fileA)), 'das Nest hält den Inhalt');
+  const rowA = nest.restObject(await addrOf(sha(fileA)));
+  assert.ok(rowA, 'das Nest hält den Inhalt — unter seiner Adresse');
+  assert.strictEqual(rowA.sizeBytes, await nestRestSealedLen(fileA.length), '… versiegelt (jedes MiB +16)');
+  assert.strictEqual(rowA.ctHash, a.ctHash, '… mit dem Fingerabdruck der versiegelten Bytes');
+  assert.ok(!nest.holds(sha(fileA)), 'nichts unter dem Klartext-Fingerabdruck');
+  assert.strictEqual(rowA.pinned, true, 'ein Video steht für sich (angeheftet)');
+  assert.ok(await nestProvesHeld(url, mat, sha(fileA), a.ctHash), 'Halte-Beweis v2 über die versiegelten Bytes');
+  assert.ok(!(await nestProvesHeld(url, mat, sha(fileA), sha(randomBytes(4)))), 'v2 mit einem anderen ctHash zählt nicht');
   console.log('  ok  1. mehrere Stücke kommen an');
 
   // ── 2. Abriss + Nest-Neustart → nur der Rest ───────────────────────────────
   const fileB = randomBytes(NEST_PIECE_BYTES * 3 + 99); // vier Stücke
+  assert.strictEqual(await piecesFor(fileB.length), 4);
   const jobB = { hash: sha(fileB), area: 'documents', name: 'gross.bin', mime: 'application/octet-stream', blob: new Blob([fileB]) };
   let sent = 0;
   let rememberedId = null;
@@ -113,9 +132,10 @@ async function main() {
   const resumed = await uploadToNest(url, mat, { ...jobB, uploadId: rememberedId });
   assert.strictEqual(resumed.kind, 'ok', 'Fortsetzen → ok');
   assert.strictEqual(piecePuts, 3, 'nur die drei fehlenden Stücke gingen noch einmal raus');
-  assert.ok(nest.holds(sha(fileB)));
+  assert.ok(nest.restObject(await addrOf(sha(fileB))));
   // Ohne gemerkte Kennung (App-Stand verloren) findet das Nest denselben Upload selbst.
   const fileC = randomBytes(NEST_PIECE_BYTES + 5);
+  assert.strictEqual(await piecesFor(fileC.length), 2);
   const jobC = { hash: sha(fileC), area: 'photos', name: 'c.jpg', mime: 'image/jpeg', blob: new Blob([fileC]) };
   sent = 0;
   await uploadToNest(url, mat, jobC, { mayContinue: () => sent++ < 1 });
@@ -131,9 +151,9 @@ async function main() {
   const full = await uploadToNest(url, mat, { hash: sha(fileD), area: 'photos', name: 'd.jpg', mime: 'image/jpeg', blob: new Blob([fileD]) });
   assert.strictEqual(full.kind, 'full', 'volles Nest → full');
   assert.strictEqual(full.info.reason, 'quota_exceeded');
-  assert.strictEqual(full.info.neededBytes, 5000);
+  assert.strictEqual(full.info.neededBytes, await nestRestSealedLen(5000), 'gebraucht = die versiegelte Größe');
   assert.strictEqual(full.info.limitBytes, nest.usage() + 1000);
-  assert.ok(!nest.holds(sha(fileD)), 'nichts halb abgelegt');
+  assert.ok(!nest.restObject(await addrOf(sha(fileD))), 'nichts halb abgelegt');
   nest.setLimit(null);
   const later = await uploadToNest(url, mat, { hash: sha(fileD), area: 'photos', name: 'd.jpg', mime: 'image/jpeg', blob: new Blob([fileD]) });
   assert.strictEqual(later.kind, 'ok', 'Platz wieder da → geht');
@@ -144,7 +164,16 @@ async function main() {
   assert.ok(back, 'zurückgeholt');
   assert.ok(Buffer.from(await back.arrayBuffer()).equals(fileB), 'dieselben Bytes');
   assert.strictEqual(await downloadFromNest(url, mat, sha(randomBytes(8))), null, 'unbekannt → null');
-  console.log('  ok  4. Zurückholen in Stücken: dieselben Bytes');
+  // A range across sealed piece borders (video seek), with and without the size.
+  const off = 1024 * 1024 - 100;
+  const r1 = await readNestRange(url, mat, sha(fileB), off, 5000);
+  assert.ok(r1 && Buffer.from(r1).equals(fileB.subarray(off, off + 5000)), 'Bereich über eine Stückgrenze = dieselben Bytes');
+  const tail = await readNestRange(url, mat, sha(fileB), fileB.length - 10, 50, { plainSize: fileB.length });
+  assert.ok(tail && Buffer.from(tail).equals(fileB.subarray(fileB.length - 10)), 'Bereich am Ende, abgeschnitten');
+  // Another device's keys open nothing (the bytes are not the plaintext).
+  const other = { ...mat, rest: await nestRestKeys('another-account-secret') };
+  assert.strictEqual(await downloadFromNest(url, other, sha(fileB)), null, 'mit fremden Schlüsseln: nichts');
+  console.log('  ok  4. Zurückholen in Stücken: dieselben Bytes; Bereiche über Stückgrenzen');
 
   // ── 5. Kein festes Token auf der Leitung, Uhr-Abweichung wird nachgeholt ───
   const { nestFetch } = await import('../src/app/lib/nest/nest-auth.ts');
@@ -214,9 +243,13 @@ async function main() {
   const settings = await nf(`${oldUrl}/nest/settings`, {}, authToken);
   assert.strictEqual(settings.status, 200, 'altes Nest: Einstellungen lesbar');
   const fileOld = randomBytes(300 * 1024);
+  // 4307h: a Nest from before keeps plaintext — it gets no upload at all.
   const up = await uploadToNest(oldUrl, mat, { hash: sha(fileOld), area: 'photos', name: 'alt.jpg', mime: 'image/jpeg', blob: new Blob([fileOld]) });
-  assert.strictEqual(up.kind, 'ok', 'altes Nest: Upload über den Ganz-Weg');
-  assert.ok(held.has(sha(fileOld)), 'altes Nest hält die Datei');
+  assert.strictEqual(up.kind, 'interrupted', 'altes Nest: kein Upload');
+  assert.strictEqual(up.outdated, true, '… als „Nest bitte aktualisieren"');
+  assert.strictEqual(held.size, 0, 'altes Nest bekam nichts');
+  // What it already holds (legacy plaintext) stays readable.
+  held.set(sha(fileOld), fileOld);
   const down = await downloadFromNest(oldUrl, mat, sha(fileOld));
   assert.ok(down && Buffer.from(await down.arrayBuffer()).equals(fileOld), 'altes Nest: Zurückholen am Stück');
   assert.ok(authSeen.length > 0 && authSeen.every((a) => a === `Bearer ${authToken}`), 'altes Nest bekam nur das Bearer-Token, nie eine Unterschrift');
@@ -242,7 +275,7 @@ async function main() {
   assert.ok(impostorAuth.length > 0 && impostorAuth.every((a) => a.startsWith('Nest-Sig ') || a === 'sealed'), 'früher unterschreibendes Nest: kein Rückfall aufs Token');
   impostor.close();
   impostor.closeAllConnections();
-  console.log('  ok  6. altes Nest (nur Bearer): Einstellungen, Upload, Zurückholen gehen; kein Rückfall für ein unterschreibendes');
+  console.log('  ok  6. altes Nest (nur Bearer): Einstellungen + Zurückholen gehen, kein Upload; kein Rückfall für ein unterschreibendes');
 
   // ── 7. Health not readable → signed, never the clear token (3005) ─────────
   // Only a readable 200 without `sig: 1` means "old Nest". Whoever blocks or

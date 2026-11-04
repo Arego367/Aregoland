@@ -93,6 +93,7 @@ const { getNestByteTransport } = await import('../src/app/lib/nest/nest-byte-tra
 const { loadNestQueue, nestFullReports, nestWaitingCount } = await import('../src/app/lib/nest/nest-upload-queue.ts');
 const { hasNestByteObject } = await import('../src/app/lib/nest/nest-byte-store.ts');
 const { resetNestReachability } = await import('../src/app/lib/nest/nest-auth.ts');
+const { nestRestKeys, nestRestAddress } = await import('../src/app/lib/nest/nest-rest-crypto.ts');
 
 const dir = mkdtempSync(join(tmpdir(), 'nest-upload-queue-'));
 const SECRET = 'account-secret-test-2916c-queue';
@@ -103,7 +104,11 @@ const mat = {
   key: new Uint8Array(rawKey),
   authToken,
   channelId: 'test',
+  // 4307h: the at-rest keys — the queue's uploads go sealed.
+  rest: await nestRestKeys(SECRET),
 };
+/** 4307h: does the Nest hold this content (sealed, under its address)? */
+const holdsSealed = async (bytes) => !!nest.restObject(await nestRestAddress(mat.rest, sha(bytes)));
 
 let handle = null;
 let store = null;
@@ -164,7 +169,7 @@ async function main() {
   // ── 2. Nest wieder an ──────────────────────────────────────────────────────
   await startNest();
   await drain();
-  assert.ok(nest.holds(sha(fileA)), 'das Nest hält den Inhalt jetzt');
+  assert.ok((await holdsSealed(fileA)), 'das Nest hält den Inhalt jetzt');
   assert.strictEqual(loadNestQueue().length, 0, 'Warteschlange leer');
   console.log('  ok  2. Nest wieder an: der Eintrag ging von selbst raus');
 
@@ -180,7 +185,7 @@ async function main() {
   assert.ok(await hasNestByteObject(sha(fileB)), 'lokal behalten, solange das Nest aus ist');
   await startNest();
   await drain();
-  assert.ok(nest.holds(sha(fileB)), 'jetzt auf dem Nest');
+  assert.ok((await holdsSealed(fileB)), 'jetzt auf dem Nest');
   assert.strictEqual(await hasNestByteObject(sha(fileB)), false, 'mit Erlaubnis: lokal gewichen, nachdem das Nest bestätigt hat');
   // Gegenprobe: ohne Erlaubnis bleibt das Original liegen, auch nach der Bestätigung.
   localStorage.removeItem('aregoland.media.reduce.consent.v1.me');
@@ -189,7 +194,7 @@ async function main() {
   await transport.offerObject({ name: 'b2.pdf', mime: 'application/pdf', blob: new Blob([fileB2]), area: 'documents' });
   await startNest();
   await drain();
-  assert.ok(nest.holds(sha(fileB2)), 'auf dem Nest');
+  assert.ok((await holdsSealed(fileB2)), 'auf dem Nest');
   assert.strictEqual(await hasNestByteObject(sha(fileB2)), true, 'ohne Erlaubnis: bleibt lokal');
   console.log('  ok  3. not-this über die Warteschlange: weicht erst nach Bestätigung, nur mit Erlaubnis');
   setPlacements({ documents: 'all' });
@@ -203,14 +208,14 @@ async function main() {
   const full = q.find((i) => i.hash === sha(fileC))?.targets[url]?.full;
   assert.ok(full, 'der Eintrag trägt die Voll-Meldung');
   assert.strictEqual(full.reason, 'quota_exceeded');
-  assert.strictEqual(full.neededBytes, fileC.length);
+  assert.strictEqual(full.neededBytes, fileC.length + 16 * Math.ceil(fileC.length / (1024 * 1024)), 'gebraucht = die versiegelte Größe (4307h)');
   assert.strictEqual(full.limitBytes, nest.usage() + 1000);
   assert.ok(nestFullReports().has(url), 'die Nest-Karte sieht „Nest ist voll" (2916d)');
   assert.strictEqual(nestWaitingCount(url), 1, '… und dass eine Datei wartet');
   // Der Mensch erhöht das Limit in der App → sofort weiter, ohne auf den Takt zu warten.
   await transport.pushNestSettings(url, { storageLimitRaw: '' });
   while (transport.draining) await transport.draining;
-  assert.ok(nest.holds(sha(fileC)), 'Limit erhöht → geht sofort raus');
+  assert.ok((await holdsSealed(fileC)), 'Limit erhöht → geht sofort raus');
   assert.strictEqual(loadNestQueue().length, 0);
   assert.ok(!nestFullReports().has(url), 'die Voll-Meldung ist weg');
   console.log('  ok  4. Nest voll: Eintrag bleibt mit Zahlen, Limit erhöht → geht sofort raus');

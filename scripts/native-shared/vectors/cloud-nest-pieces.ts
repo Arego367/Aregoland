@@ -30,28 +30,33 @@ const SECRET = 'account-secret-3835l-0123456789';
 type Answer = { status: number; body?: unknown; headers?: Record<string, string> };
 interface Upload { name: string; size: number; job?: Record<string, unknown>; answers: Answer[] }
 
-const state = (over: Record<string, unknown> = {}) => ({ id: 'up-1', state: 'open', pieceBytes: 4, pieces: 3, have: '', ...over });
+// 4307h: the pieces are slices of the SEALED object — 10 plain bytes seal to
+// 26 (three pieces of 10), 4 to 20 (one piece of 20).
+const state = (over: Record<string, unknown> = {}) => ({ id: 'up-1', addr: '$ADDR', state: 'open', pieceBytes: 10, pieces: 3, have: '', ...over });
+const one = (over: Record<string, unknown> = {}) => state({ pieceBytes: 20, pieces: 1, ...over });
+const DONE = { addr: '$ADDR', ctHash: '$CT' };
 const FULL = { error: 'disk_full', neededBytes: 12, usedBytes: 90, limitBytes: 'x', freeBytes: 1.5 };
 
 const UPLOADS: Upload[] = [
-  { name: 'fresh, all pieces', size: 10, answers: [{ status: 200, body: state() }, { status: 200 }, { status: 200 }, { status: 200 }, { status: 200, body: { hash: '$HASH' } }] },
-  { name: 'resume, one piece held', size: 10, answers: [{ status: 200, body: state({ have: 'Ag==' }) }, { status: 200 }, { status: 200 }, { status: 200, body: { hash: '$HASH' } }] },
-  { name: 'have broken', size: 10, answers: [{ status: 200, body: state({ have: '***' }) }, { status: 200 }, { status: 200 }, { status: 200 }, { status: 200, body: { hash: 'other' } }] },
-  { name: 'have longer than pieces', size: 10, answers: [{ status: 200, body: state({ have: '/////w==' }) }, { status: 200, body: { hash: '$HASH' } }] },
+  { name: 'fresh, all pieces', size: 10, answers: [{ status: 200, body: state() }, { status: 200 }, { status: 200 }, { status: 200 }, { status: 200, body: DONE }] },
+  { name: 'resume, one piece held', size: 10, answers: [{ status: 200, body: state({ have: 'Ag==' }) }, { status: 200 }, { status: 200 }, { status: 200, body: DONE }] },
+  { name: 'have broken', size: 10, answers: [{ status: 200, body: state({ have: '***' }) }, { status: 200 }, { status: 200 }, { status: 200 }, { status: 200, body: { addr: '$ADDR', ctHash: 'other' } }] },
+  { name: 'have longer than pieces', size: 10, answers: [{ status: 200, body: state({ have: '/////w==' }) }, { status: 200, body: DONE }] },
   { name: 'full on open', size: 10, answers: [{ status: 507, body: FULL }] },
   { name: 'full on open, quota', size: 10, answers: [{ status: 507, body: { error: 'quota_exceeded', neededBytes: 5 } }] },
   { name: 'done on open', size: 10, answers: [{ status: 200, body: { state: 'done' } }] },
   { name: 'state without numbers', size: 10, answers: [{ status: 200, body: { id: 'x', pieces: 'drei' } }] },
-  { name: 'old Nest, whole body', size: 10, answers: [{ status: 404 }, { status: 200, body: { hash: '$HASH' } }] },
+  { name: 'old Nest, whole body', size: 10, answers: [{ status: 404 }, { status: 200, body: DONE }] },
+  { name: 'Nest wants the sealed form', size: 10, answers: [{ status: 426, body: { error: 'rest_required' } }] },
   { name: 'piece full', size: 10, answers: [{ status: 200, body: state() }, { status: 507, body: { error: 'quota_exceeded', usedBytes: 7 } }] },
   { name: 'piece gone', size: 10, answers: [{ status: 200, body: state() }, { status: 409 }] },
   { name: 'piece error', size: 10, answers: [{ status: 200, body: state() }, { status: 500 }] },
-  { name: 'finish verifies then done', size: 4, answers: [{ status: 200, body: state({ pieces: 1 }) }, { status: 200 }, { status: 202, body: { state: 'verifying' } }, { status: 200, body: { state: 'verifying' } }, { status: 200, body: { state: 'done' } }] },
-  { name: 'finish verifies then hash mismatch', size: 4, answers: [{ status: 200, body: state({ pieces: 1 }) }, { status: 200 }, { status: 202 }, { status: 200, body: { error: 'hash_mismatch' } }] },
-  { name: 'finish refused', size: 4, answers: [{ status: 200, body: state({ pieces: 1 }) }, { status: 200 }, { status: 409, body: { error: 'hash_mismatch' } }] },
-  { name: 'finish 409 other', size: 4, answers: [{ status: 200, body: state({ pieces: 1 }) }, { status: 200 }, { status: 409, body: { error: 'x' } }] },
-  { name: 'resume by id', size: 4, job: { uploadId: 'up-9' }, answers: [{ status: 200, body: state({ id: 'up-9', pieces: 1 }) }, { status: 200 }, { status: 200, body: { hash: '$HASH' } }] },
-  { name: 'resume by id, finished there', size: 4, job: { uploadId: 'up-9' }, answers: [{ status: 200, body: state({ id: 'up-9', state: 'done' }) }, { status: 200, body: state({ pieces: 1 }) }, { status: 200 }, { status: 200, body: { hash: '$HASH' } }] },
+  { name: 'finish verifies then done', size: 4, answers: [{ status: 200, body: one() }, { status: 200 }, { status: 202, body: { state: 'verifying' } }, { status: 200, body: { state: 'verifying' } }, { status: 200, body: { state: 'done' } }] },
+  { name: 'finish verifies then hash mismatch', size: 4, answers: [{ status: 200, body: one() }, { status: 200 }, { status: 202 }, { status: 200, body: { error: 'hash_mismatch' } }] },
+  { name: 'finish refused', size: 4, answers: [{ status: 200, body: one() }, { status: 200 }, { status: 409, body: { error: 'hash_mismatch' } }] },
+  { name: 'finish 409 other', size: 4, answers: [{ status: 200, body: one() }, { status: 200 }, { status: 409, body: { error: 'x' } }] },
+  { name: 'resume by id', size: 4, job: { uploadId: 'up-9' }, answers: [{ status: 200, body: one({ id: 'up-9' }) }, { status: 200 }, { status: 200, body: DONE }] },
+  { name: 'resume by id, finished there', size: 4, job: { uploadId: 'up-9' }, answers: [{ status: 200, body: state({ id: 'up-9', state: 'done' }) }, { status: 200, body: one() }, { status: 200 }, { status: 200, body: DONE }] },
 ];
 
 export async function build() {
@@ -60,9 +65,11 @@ export async function build() {
   const calls: string[] = [];
   let answers: Answer[] = [];
   let hash = '';
-  const fill = (v: unknown): unknown => JSON.parse(JSON.stringify(v ?? null).replace(/\$HASH/g, hash));
+  let addr = '';
+  let ct = '';
+  const fill = (v: unknown): unknown => JSON.parse(JSON.stringify(v ?? null).replace(/\$HASH/g, hash).replace(/\$ADDR/g, addr).replace(/\$CT/g, ct));
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    if (new URL(url).pathname === '/nest/health') return new Response(JSON.stringify({ ok: true, sig: 1 }), { status: 200 });
+    if (new URL(url).pathname === '/nest/health') return new Response(JSON.stringify({ ok: true, sig: 1, rest: 1 }), { status: 200 });
     const body = init?.body as Uint8Array | undefined;
     calls.push(JSON.stringify({ url, method: init?.method ?? 'GET', bodyBytes: body ? body.length : null }));
     const a = answers.shift() ?? { status: 599 };
@@ -85,7 +92,8 @@ export async function build() {
     const rec = await import('../../../src/app/lib/nest/nest-recovery');
     const er = await import('../../../src/app/auth/eudi-recovery');
     const daemonRot = await import('../../../daemon/nest/nest-rotation.js') as { handoverSignedData: (a: string, b: string, c: string, d: string) => string };
-    const mat = await nbc.deriveNestByteMaterial(EUDI, SECRET);
+    const rc = await import('../../../src/app/lib/nest/nest-rest-crypto');
+    const mat = { ...(await nbc.deriveNestByteMaterial(EUDI, SECRET)), rest: await rc.nestRestKeys(SECRET) };
 
     // ── uploads ──
     const uploads = [];
@@ -93,9 +101,11 @@ export async function build() {
       calls.length = 0;
       const blob = new Blob([pattern(u.size, 3)]);
       hash = await nbc.sha256Hex(pattern(u.size, 3));
+      addr = await rc.nestRestAddress(mat.rest, hash);
+      ct = (await rc.nestRestSealObject(mat.rest, hash, pattern(u.size, 3))).ctHash;
       answers = [...u.answers];
       const ids: string[] = [];
-      const outcome = await pc.uploadToNest(NEST, { key: mat.key, authToken: mat.authToken } as never, {
+      const outcome = await pc.uploadToNest(NEST, { key: mat.key, authToken: mat.authToken, rest: mat.rest } as never, {
         hash, area: 'photos', name: 'a.jpg', mime: 'image/jpeg', blob, ...(u.job ?? {}),
       } as never, { onUploadId: (id: string) => ids.push(id) });
       uploads.push({ name: u.name, size: u.size, job: u.job ?? null, answers: u.answers, outcome: JSON.stringify(fill(outcome)), uploadIds: ids, calls: [...calls] });
@@ -118,7 +128,7 @@ export async function build() {
           : kind === 'upper' ? { held: true, proof: proof.toUpperCase() } : { held: false, proof };
         return new Response(JSON.stringify(body), { status: 200 });
       }) as typeof fetch;
-      held.push({ kind, hash: h, ret: await pc.nestProvesHeld(NEST, { key: mat.key, authToken: mat.authToken } as never, h), calls: [...calls] });
+      held.push({ kind, hash: h, ret: await pc.nestProvesHeld(NEST, { key: mat.key, authToken: mat.authToken, rest: mat.rest } as never, h), calls: [...calls] });
     }
 
     // ── partial windows ──

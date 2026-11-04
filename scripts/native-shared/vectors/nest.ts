@@ -14,6 +14,7 @@ import {
   decryptBytes, decryptString, deriveNestByteMaterial, encryptBytes, encryptString, sha256Hex,
 } from '../../../src/app/lib/nest/nest-byte-crypto';
 import { downloadFromNest, nestProvesHeld } from '../../../src/app/lib/nest/nest-piece-client';
+import { nestRestKeys } from '../../../src/app/lib/nest/nest-rest-crypto';
 // @ts-expect-error — the daemon is plain JavaScript without types.
 import * as daemon from '../../../daemon/nest/nest-byte-crypto.js';
 import { FIXED_NOW, hex, installEnv, pattern, unb64, unhex } from './env';
@@ -196,7 +197,8 @@ export async function checkCore(doc: CoreDoc): Promise<string[]> {
       ? new Response(wire, { headers: { 'x-nest-size': String(wire.length - 28) } })
       : null));
     try {
-      const blob = await downloadFromNest(nest, { key: mat.key, authToken: mat.authToken }, doc.piece.sha256);
+      // 4307h: the sealed read comes first (404 here) — then the plain object from before.
+      const blob = await downloadFromNest(nest, { key: mat.key, authToken: mat.authToken, rest: await nestRestKeys(doc.material.accountSecret) }, doc.piece.sha256);
       if (!blob || hex(new Uint8Array(await blob.arrayBuffer())) !== doc.piece.plaintext) bad.push('nest-core: downloadFromNest does not open the core\'s piece');
     } finally {
       restore();

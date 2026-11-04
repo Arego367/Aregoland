@@ -28,9 +28,23 @@
 // beendeten bleibt einen Tag für Nachzügler lesbar.
 //
 // Auf der Platte, je Upload ein Verzeichnis unter <dataDir>/uploads/<id>/:
-//   meta.json   Kopf (Fingerabdruck, Bereich, Name, Größen, Zustand)
-//   data.part   der Klartext an seinen Stellen (dünn belegt, bis alles da ist)
+//   meta.json   Kopf (Adresse, Größen, Zustand — 4307h: nichts, was den Inhalt nennt)
+//   data.part   das versiegelte Objekt an seinen Stellen (dünn belegt, bis alles da ist)
 //   have.bin    Bitkarte: Bit n (Byte n>>3, Maske 1<<(n&7)) = Stück n liegt
+//
+// 4307h — SEALED AT REST (core/src/formats/nest_rest.rs). The device seals the
+// object before it leaves (keys from the account secret, never here); the
+// pieces are slices of the SEALED object, each still in the transport seal.
+// So this Nest sees only:
+//   open    { addr, sealedSize, pieceBytes?, pin?, ctHash?, meta? }
+//           addr = the device's HMAC address of the content (dedupe key),
+//           sealedSize = bytes of the sealed object, pin = the object stands on
+//           its own (not only as a folder file), meta = the sealed meta (opaque)
+//   finish  body (transport-sealed) { ctHash, meta? } — ctHash = SHA-256 hex of
+//           the sealed object; the bytes received must hash to it (409
+//           hash_mismatch otherwise).
+// An open without `addr` (an app from before 4307h, plaintext under its plain
+// hash) is refused: 426 { error: 'rest_required' } — no new plaintext lands.
 
 import { createHash, randomBytes } from 'crypto';
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
@@ -58,7 +72,12 @@ const FINISH_WAIT_MS = 20_000;
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
 // 4225z/A: `folders` = the content of synced folders (folder-store.js).
-const AREAS = new Set(['photos', 'videos', 'documents', 'folders']);
+const HEX64 = /^[0-9a-f]{64}$/;
+/** 4307h: a sealed meta (base64 of iv ‖ ct ‖ tag over ≤ 16 KiB JSON). */
+export const REST_META_MAX = 24 * 1024;
+export function restMetaOk(m) {
+  return typeof m === 'string' && m.length >= 40 && m.length <= REST_META_MAX && /^[A-Za-z0-9+/]+={0,2}$/.test(m);
+}
 
 function isEnospc(err) {
   return err && (err.code === 'ENOSPC' || err.code === 'EDQUOT');
@@ -149,7 +168,7 @@ export function createUploadManager({ dir, nestStorage, decrypt, log = () => {},
     const m = s.meta;
     const body = {
       ok: m.state !== 'failed',
-      id: m.id, hash: m.hash, state: m.state,
+      id: m.id, addr: m.addr, state: m.state,
       totalBytes: m.totalBytes, pieceBytes: m.pieceBytes, pieces: m.pieces,
     };
     if (isOpen(s)) {
@@ -167,6 +186,9 @@ export function createUploadManager({ dir, nestStorage, decrypt, log = () => {},
     try {
       const meta = JSON.parse(readFileSync(join(dirOf(id), 'meta.json'), 'utf8'));
       const s = { meta, have: Buffer.alloc(0), held: 0, chain: Promise.resolve(), hasher: null, hashedUpTo: 0, verifying: null };
+      // 4307h: an upload from before (plaintext under its plain hash) does not
+      // land any more — it goes; the app sends the content sealed.
+      if (typeof meta.addr !== 'string' || !HEX64.test(meta.addr)) throw new Error('kein versiegelter Upload');
       if (meta.state === 'open' || meta.state === 'verifying') {
         const size = Math.ceil(meta.pieces / 8);
         const raw = existsSync(havePath(id)) ? readFileSync(havePath(id)) : Buffer.alloc(0);
@@ -220,12 +242,12 @@ export function createUploadManager({ dir, nestStorage, decrypt, log = () => {},
         }
         const actual = hasher.digest('hex');
         s.hasher = null;
-        if (actual !== m.hash) {
+        if (actual !== m.ctHash) {
           log(`[nest-upload] Upload ${m.id}: Fingerabdruck passt nicht — verworfen.`);
           endSession(s, 'failed', { error: 'hash_mismatch' });
           return;
         }
-        const result = await nestStorage.acceptFile(m.hash, m.area, dataPath(m.id), m.totalBytes, { name: m.name, mime: m.mime });
+        const result = await nestStorage.acceptRestFile(m.addr, dataPath(m.id), m.totalBytes, { ctHash: m.ctHash, meta: m.restMeta ?? null, pinned: !!m.pin });
         if (!result.ok) {
           log(`[nest-upload] Upload ${m.id}: ${result.reason} — verworfen.`);
           endSession(s, 'failed', { error: result.reason || 'store_failed' });
@@ -244,7 +266,7 @@ export function createUploadManager({ dir, nestStorage, decrypt, log = () => {},
 
   function finalResponse(s) {
     const m = s.meta;
-    if (m.state === 'done') return { status: 200, body: { ok: true, hash: m.hash, deduped: !!m.deduped, state: 'done' } };
+    if (m.state === 'done') return { status: 200, body: { ok: true, addr: m.addr, ctHash: m.ctHash, deduped: !!m.deduped, state: 'done' } };
     if (m.state === 'failed') {
       const status = m.error === 'hash_mismatch' ? 409
         : (m.error === 'quota_exceeded' || m.error === 'disk_full') ? 507 : 500;
@@ -262,21 +284,36 @@ export function createUploadManager({ dir, nestStorage, decrypt, log = () => {},
       if (!plain) return { status: 400, body: { ok: false, error: 'decrypt_failed' } };
       let req;
       try { req = JSON.parse(plain.toString('utf8')); } catch { req = null; }
-      const hash = req && typeof req.hash === 'string' ? req.hash : '';
-      const area = req && typeof req.area === 'string' ? req.area : '';
-      const totalBytes = req ? Number(req.totalBytes) : NaN;
-      if (!/^[0-9a-f]{64}$/.test(hash) || !AREAS.has(area) || !Number.isSafeInteger(totalBytes) || totalBytes < 0) {
+      if (!req || typeof req !== 'object') return { status: 400, body: { ok: false, error: 'bad_request' } };
+      // 4307h: only sealed content. An app from before names the plain hash.
+      if (req.addr === undefined) return { status: 426, body: { ok: false, error: 'rest_required' } };
+      const addr = typeof req.addr === 'string' ? req.addr : '';
+      const totalBytes = Number(req.sealedSize);
+      const ctHash = req.ctHash === undefined ? null : req.ctHash;
+      const restMeta = req.meta === undefined ? null : req.meta;
+      const pin = req.pin === true;
+      if (!HEX64.test(addr) || !Number.isSafeInteger(totalBytes) || totalBytes < 16
+        || (ctHash !== null && (typeof ctHash !== 'string' || !HEX64.test(ctHash)))
+        || (restMeta !== null && !restMetaOk(restMeta))) {
         return { status: 400, body: { ok: false, error: 'bad_request' } };
       }
 
-      // Schon da → fertig, ohne ein Byte (dopplungsfrei wie bisher).
-      if (nestStorage.holds(hash)) {
-        return { status: 200, body: { ok: true, state: 'done', hash, deduped: true } };
+      // Schon da → fertig, ohne ein Byte (dopplungsfrei über die Adresse).
+      if (await nestStorage.restHeldIntact(addr)) {
+        if (pin) nestStorage.pinRest(addr);
+        const row = nestStorage.restObject(addr);
+        // The meta: kept as it is, unless none is held, or a device that keeps
+        // the object on its own (pin) names the same sealed bytes — its meta
+        // then wins over a folder file's.
+        if (restMeta && (!row?.meta || (pin && ctHash === row?.ctHash))) nestStorage.setRestMeta(addr, restMeta);
+        return { status: 200, body: { ok: true, state: 'done', addr, deduped: true, ctHash: row?.ctHash ?? null, meta: row?.meta ?? restMeta } };
       }
       // Derselbe Inhalt läuft schon → genau den fortsetzen.
       for (const s of sessions.values()) {
-        if (isOpen(s) && s.meta.hash === hash && s.meta.totalBytes === totalBytes) {
+        if (isOpen(s) && s.meta.addr === addr && s.meta.totalBytes === totalBytes) {
           s.meta.touchedAt = now();
+          if (pin) s.meta.pin = true;
+          if (restMeta) s.meta.restMeta = restMeta;
           return { status: 200, body: statusBody(s) };
         }
       }
@@ -313,10 +350,8 @@ export function createUploadManager({ dir, nestStorage, decrypt, log = () => {},
       }
 
       const id = randomBytes(16).toString('hex');
-      const name = typeof req.name === 'string' ? req.name.slice(0, 200) : null;
-      const mime = typeof req.mime === 'string' ? req.mime.slice(0, 100) : null;
       const meta = {
-        id, hash, area, name, mime, totalBytes, pieceBytes, pieces,
+        id, addr, ctHash, restMeta, pin, totalBytes, pieceBytes, pieces,
         state: 'open', createdAt: now(), touchedAt: now(),
       };
       const s = {
@@ -413,10 +448,29 @@ export function createUploadManager({ dir, nestStorage, decrypt, log = () => {},
       });
     },
 
-    async finish(id) {
+    /** `encryptedBody` (4307h): `{ ctHash, meta? }` in the transport seal — what the device announces. */
+    async finish(id, encryptedBody = null) {
       const s = sessions.get(id);
       if (!s) return { status: 404, body: { ok: false, error: 'unknown_upload' } };
+      if (s.meta.state === 'open' && encryptedBody && encryptedBody.length) {
+        const plain = decrypt(encryptedBody);
+        if (!plain) return { status: 400, body: { ok: false, error: 'decrypt_failed' } };
+        let ann;
+        try { ann = JSON.parse(plain.toString('utf8')); } catch { ann = null; }
+        const ct = ann?.ctHash;
+        if (typeof ct !== 'string' || !HEX64.test(ct) || (ann.meta !== undefined && !restMetaOk(ann.meta))) {
+          return { status: 400, body: { ok: false, error: 'bad_request' } };
+        }
+        if (s.meta.ctHash && s.meta.ctHash !== ct) {
+          endSession(s, 'failed', { error: 'hash_mismatch' });
+          return finalResponse(s);
+        }
+        s.meta.ctHash = ct;
+        if (ann.meta) s.meta.restMeta = ann.meta;
+        saveMeta(s);
+      }
       if (s.meta.state === 'open') {
+        if (!s.meta.ctHash) return { status: 400, body: { ok: false, error: 'ct_hash_required' } };
         if (s.held < s.meta.pieces) {
           return { status: 409, body: { ok: false, error: 'incomplete', held: s.held, pieces: s.meta.pieces } };
         }

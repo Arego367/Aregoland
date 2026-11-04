@@ -608,6 +608,58 @@ link(true);
   ok("Speicher nicht lesbar: `tests/storage-unreadable.smoke.mjs` grün", run.status === 0 && /alles grün/.test(out));
 }
 
+// ── 13. Der Nest-Weg, versiegelt (4307h): ein echtes Nest hält das Foto nur als
+//    Ciphertext unter seiner Adresse; die Liste öffnet die versiegelte Meta
+//    hier (Name, Typ, Bereich), das Zurückholen öffnet die Stücke hier.
+{
+  const { once } = await import("node:events");
+  const { mkdtempSync, rmSync, readdirSync, readFileSync, statSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { createFsStorage } = await import("../daemon/nest/fs-storage.js");
+  const { openNestStore } = await import("../daemon/nest/account-store.js");
+  const { createNestStorage } = await import("../daemon/nest/nest-storage.js");
+  const { startByteServer } = await import("../daemon/nest/byte-server.js");
+  const { smokePort } = await import("../signaling-server/test-port.mjs");
+  const { nestRestKeys, nestRestAddress } = await import("../src/app/lib/nest/nest-rest-crypto.ts");
+  const { uploadToNest } = await import("../src/app/lib/nest/nest-piece-client.ts");
+  const SECRET = "secret-1830";
+  const ndir = mkdtempSync(path.join(tmpdir(), "media-retrieval-nest-"));
+  const nstore = openNestStore(ndir);
+  const nest = createNestStorage({ backend: createFsStorage(ndir), store: nstore, limitBytes: null });
+  const port = await smokePort();
+  const nh = startByteServer({ cfg: { bytePort: port, byteHost: "127.0.0.1", byteMaxBytes: 1 << 20, allowedOrigins: "", dataDir: ndir }, nestStorage: nest, accountSecret: SECRET, store: nstore, account: { deviceId: "NEST-1830" } });
+  await once(nh.server, "listening");
+  const nurl = `http://127.0.0.1:${port}`;
+  try {
+    const N = new Ctor();
+    const mat = { ...material, rest: await nestRestKeys(SECRET) };
+    N.ownDeviceId = "A"; N.stopped = false; N.material = mat; N.ensureMaterial = async () => mat;
+    N.getEndpoints = () => [{ url: nurl, deviceId: "NEST-1830" }];
+    const pic = new Uint8Array(150_000).map((_, i) => (i * 31 + 3) % 251);
+    const picHash = await sha256Hex(pic);
+    const up = await on("A", () => uploadToNest(nurl, mat, { hash: picHash, area: "photos", name: "Urlaub-1830.jpg", mime: "image/jpeg", blob: new Blob([pic]) }));
+    ok("Nest-Weg versiegelt: hochgeladen", up.kind === "ok" && !!up.ctHash, JSON.stringify(up));
+    ok("Nest-Weg versiegelt: das Nest hält es unter der Adresse, nicht unter dem Fingerabdruck",
+      !!nest.restObject(await nestRestAddress(mat.rest, picHash)) && !nest.holds(picHash));
+    const list = await on("A", () => N.listNestObjects("photos"));
+    const row = list.find((o) => o.hash === picHash);
+    ok("Nest-Weg versiegelt: die Liste nennt Name, Typ und Größe aus der Meta", !!row && row.name === "Urlaub-1830.jpg" && row.mime === "image/jpeg" && row.sizeBytes === pic.length, JSON.stringify(row));
+    ok("Nest-Weg versiegelt: ein anderer Bereich listet es nicht", !(await on("A", () => N.listNestObjects("videos"))).some((o) => o.hash === picHash));
+    const blob = await on("A", () => N.loadNestObjectBlob(picHash, "image/jpeg"));
+    ok("Nest-Weg versiegelt: zurückgeholt = dieselben Bytes", !!blob && Buffer.from(await blob.arrayBuffer()).equals(Buffer.from(pic)));
+    nstore.db.pragma("wal_checkpoint(PASSIVE)");
+    const files = [];
+    const walk = (d) => { for (const n of readdirSync(d)) { const p = path.join(d, n); if (statSync(p).isDirectory()) walk(p); else files.push(p); } };
+    walk(ndir);
+    const leak = files.some((f) => { const b = readFileSync(f); return b.includes(Buffer.from("Urlaub-1830")) || b.includes(Buffer.from(picHash)) || b.includes(Buffer.from(pic.subarray(5000, 5064))); });
+    ok("Nest-Weg versiegelt: weder Name noch Fingerabdruck noch Inhalt liegen lesbar auf dem Nest", !leak);
+  } finally {
+    nh.close();
+    nstore.close();
+    rmSync(ndir, { recursive: true, force: true });
+  }
+}
+
 // ── Schlüssel-Rotation (2916f): nach dem Wechsel des Konto-Geheimnisses liest
 //    der Transport noch, was ein Geschwister mit dem ALTEN Schlüssel schickt —
 //    vorher fielen solche Rahmen still weg, bis zum Neustart.

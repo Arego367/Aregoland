@@ -63,6 +63,30 @@
 //     Antwort: iv‖ct+tag über die Klartext-Bytes [o, o+l) (l ≤ 16 MiB),
 //       Kopfzeile X-Nest-Size = Gesamtgröße | 416, wenn o hinter dem Ende liegt
 //
+// 4307h — SEALED AT REST (core/src/formats/nest_rest.rs; card 10 „Nest —
+// content sealed at rest"). The account's devices seal every object, its meta
+// and its folder entry with keys from the account secret, which this Nest
+// never holds. What comes here is ciphertext under an address (HMAC of the
+// plain hash under a key of the account); name, type, area, plain hash and
+// folder paths never reach this Nest. The wire:
+//   POST /nest/upload  { addr, sealedSize, pieceBytes?, pin?, ctHash?, meta? }
+//     pieces = slices of the SEALED object (each in the transport seal);
+//     POST /nest/upload/<id>/finish  body { ctHash, meta? } (transport seal) —
+//     the bytes received must hash to ctHash. Without `addr`: 426 rest_required.
+//   PUT  /nest/object  X-Nest-Addr, X-Nest-CtHash, X-Nest-Meta?, X-Nest-Pin?
+//     (one piece, the body the transport-sealed sealed object). Without
+//     X-Nest-Addr: 426 rest_required — no new plaintext lands.
+//   GET  /nest/object/<addr>[?offset=&length=] — the SEALED bytes (ranges in
+//     sealed offsets, X-Nest-Size = sealed size); the device opens them.
+//   GET  /nest/held/<addr>?n=<nonce>&v=2 → { held, proof } with
+//     proof = HMAC(authToken, "nest-held\nv2\n" addr "\n" ctHash "\n" nonce).
+//   GET  /nest/objects → sealed rows { addr, sizeBytes (sealed), storedAt, meta }
+//     beside the plain rows from before, those marked `legacy: 1`.
+//   Folders: see the folder block below.
+//   GET  /nest/health → … rest: 1.
+// The plain rows from before (objects, folders, folder_entries) stay
+// readable and deletable as legacy; step 4307i moves them.
+//
 // Abgleich-Speicher (717 Welle D — das Nest als Daten-Drehscheibe):
 //   POST /nest/sync/push   Authorization: Bearer — Body: iv||ct||tag über
 //     JSON { changes: NestChangeEntry[] } → 200 { ok, applied, maxSeq }
@@ -122,6 +146,9 @@ import { parseStorageLimit } from './storage-quota.js';
 import { createRotationDoor, HANDOVER_MAX_BYTES } from './nest-rotation.js';
 import { readFileSync as readFileSyncFs } from 'fs';
 import { createFolderStore, folderIdOk } from './folder-store.js';
+import { restMetaOk } from './nest-uploads.js';
+
+const HEX64 = /^[0-9a-f]{64}$/;
 import { mergePolicyPatch, normalizePolicy, readStatusFile, updateRequested, updateStateForApp, writePolicyFile, writeUpdateRequest } from './nest-update.js';
 
 /**
@@ -182,7 +209,7 @@ const CORS_METHODS = 'GET, PUT, POST, DELETE, OPTIONS';
  * nichts zu melden. Wer dem Upload eine Kopfzeile hinzufügt, trägt sie hier ein;
  * `tests/nest-cors.smoke.mjs` fährt genau den Satz, den der Upload schickt.
  */
-const CORS_HEADERS = 'authorization, content-type, x-nest-area, x-nest-hash, x-nest-name, x-nest-mime';
+const CORS_HEADERS = 'authorization, content-type, x-nest-area, x-nest-hash, x-nest-name, x-nest-mime, x-nest-addr, x-nest-cthash, x-nest-meta, x-nest-pin';
 
 /** Kopfzeilen der Antwort, die die App lesen darf (Gesamtgröße beim Stück-Holen). */
 const CORS_EXPOSE = 'x-nest-size, x-nest-time';
@@ -420,6 +447,10 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
       diskTotalBytes,
       update: updateState(),
       areas,
+      // 4307h: the sealed objects — count and sealed bytes only; per area the
+      // app counts itself from the sealed metas it opens.
+      sealed: typeof nestStorage.restUsage === 'function' ? nestStorage.restUsage() : { count: 0, bytes: 0 },
+      rest: 1,
       accountBytes,
       hasRecoveryVault: !!store?.get('recovery_blob'),
       ok: true,
@@ -520,7 +551,9 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         // rotation (POST /nest/rotate).
         // `version` (4225v): what this Nest runs — the app shows it.
         // `seal: 1` (4308): this Nest opens the sealed envelope below.
-        sendJson(res, 200, { ok: true, sig: 1, seal: 1, rot: rotationDoor ? 1 : 0, version });
+        // `rest: 1` (4307h): this Nest takes only content sealed at rest — the
+        // app uploads to no Nest without it.
+        sendJson(res, 200, { ok: true, sig: 1, seal: 1, rest: 1, rot: rotationDoor ? 1 : 0, version });
         return;
       }
 
@@ -703,10 +736,12 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
       }
 
       // ── Synced folders (4225z/A, folder-store.js) ──────────────────────────
-      //   GET    /nest/folders          → enc { folders: [{id, name, device, count, bytes, updatedAt}] }
-      //   GET    /nest/folder/<id>      → enc { entries: [{path, hash, size, mtime}] }
-      //   PUT    /nest/folder/<id>      enc { name?, device?, put: [{path, hash, size, mtime}], remove: [path] }
-      //                                 → { ok, put, removed, missing, refused }
+      //   GET    /nest/folders          → enc { folders: [sealed {id, meta, count, bytes, updatedAt}
+      //                                         | legacy {id, name, device, count, bytes, updatedAt, legacy: 1}] }
+      //   GET    /nest/folder/<id>      → enc { sealed: [{id, addr, meta}], entries: [legacy {path, hash, size, mtime}] }
+      //   PUT    /nest/folder/<id>      enc { v: 2, meta?, put: [{id, addr, meta}], remove: [id] }  (4307h)
+      //                                 → { ok, put, removed, missing: [id], refused: [id] }
+      //                                 legacy form { remove: [path] } only; a legacy `put` → 426 rest_required
       //   DELETE /nest/folder/<id>      → { ok } — the list goes, unreferenced bytes too
       // Every answer with content is encrypted like the object list (843).
       if (req.url === '/nest/folders' || (req.url || '').startsWith('/nest/folder/')) {
@@ -719,17 +754,20 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         };
         if (req.url === '/nest/folders') {
           if (req.method !== 'GET') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
-          sendEnc({ ok: true, folders: folderStore.list() });
+          sendEnc({ ok: true, folders: [...folderStore.restList(), ...folderStore.list().map((f) => ({ ...f, legacy: 1 }))] });
           return;
         }
         const id = decodeURIComponent((req.url || '').slice('/nest/folder/'.length));
         if (!folderIdOk(id)) { sendJson(res, 400, { ok: false, error: 'bad_folder' }); return; }
         const free = async (keys) => { for (const k of keys) { try { await nestStorage.remove(k); } catch { /* next round */ } } };
-        if (req.method === 'GET') { sendEnc({ ok: true, entries: folderStore.entries(id) }); return; }
+        const freeRest = async (addrs) => { for (const a of addrs) { try { await nestStorage.removeRest(a); } catch { /* next round */ } } };
+        if (req.method === 'GET') { sendEnc({ ok: true, sealed: folderStore.restEntries(id), entries: folderStore.entries(id) }); return; }
         if (req.method === 'DELETE') {
           const { freed } = folderStore.drop(id);
           await free(freed);
-          log(`[nest-byte] Ordner aus dem Abgleich genommen (${freed.length} Dateien freigegeben).`);
+          const rest = folderStore.restDrop(id);
+          await freeRest(rest.freed);
+          log(`[nest-byte] Ordner aus dem Abgleich genommen (${freed.length + rest.freed.length} Dateien freigegeben).`);
           sendJson(res, 200, { ok: true });
           return;
         }
@@ -745,6 +783,24 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
           // At most 5000 entries per change — a whole folder goes in rounds.
           if ((Array.isArray(patch.put) ? patch.put.length : 0) + (Array.isArray(patch.remove) ? patch.remove.length : 0) > 5000) {
             sendJson(res, 413, { ok: false, error: 'too_many_entries' });
+            return;
+          }
+          // 4307h: the sealed form — ids, addresses and sealed metas only.
+          if (patch.v === 2) {
+            const held = new Set();
+            for (const e of Array.isArray(patch.put) ? patch.put : []) {
+              const a = e?.addr;
+              if (typeof a === 'string' && HEX64.test(a) && !held.has(a) && await nestStorage.restHeldIntact(a)) held.add(a);
+            }
+            const out = folderStore.restChange(id, patch, (a) => held.has(a));
+            await freeRest(out.freed);
+            sendJson(res, 200, { ok: true, put: out.put, removed: out.removed, missing: out.missing, refused: out.refused });
+            return;
+          }
+          // Legacy form (an app from before 4307h): it may still take plain
+          // entries out, but no new plain entry lands.
+          if (Array.isArray(patch.put) && patch.put.length > 0) {
+            sendJson(res, 426, { ok: false, error: 'rest_required' });
             return;
           }
           // Only content whose bytes are really here (2949an: indexed AND on
@@ -958,7 +1014,11 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         try { area = new URL(req.url, 'http://x').searchParams.get('area'); } catch { area = null; }
         // Ein GESETZTER, aber ungültiger Bereich → leere Liste (klarere Semantik als
         // „alles"). null (kein area-Parameter) = alle Bereiche.
-        const objects = (area != null && !AREAS.has(area)) ? [] : nestStorage.list(area);
+        // 4307h: the sealed rows come whatever the area (this Nest does not
+        // know it — the device opens the meta and filters); the plain rows
+        // from before as legacy, filtered as ever.
+        const legacy = (area != null && !AREAS.has(area)) ? [] : nestStorage.list(area).map((o) => ({ ...o, legacy: 1 }));
+        const objects = [...(typeof nestStorage.listRest === 'function' ? nestStorage.listRest() : []), ...legacy];
         const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify({ ok: true, objects }), 'utf8'));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
         res.end(encrypted);
@@ -981,7 +1041,10 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         } else if (id && !tail && req.method === 'DELETE') {
           out = await uploads.abort(id);
         } else if (id && tail === 'finish' && req.method === 'POST') {
-          out = await uploads.finish(id);
+          let body;
+          try { body = await readBody(req, UPLOAD_OPEN_MAX_BYTES); }
+          catch { sendTooLarge(req, res); return; }
+          out = await uploads.finish(id, body);
         } else if (id && tail && tail !== 'finish' && req.method === 'PUT') {
           const max = uploads.pieceBodyMax(id);
           if (max == null) { sendJson(res, 404, { ok: false, error: 'unknown_upload' }); return; }
@@ -1001,6 +1064,21 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
       // could send that. The proof is an HMAC under the account token over the
       // hash and the app's fresh number — only a Nest holding the secret can
       // make it, and only for this question.
+      // 4307h: v2 for a sealed object — over its address and the hash of the
+      // sealed bytes held here (the device checks it against the ctHash it
+      // sealed, or the one in the sealed meta an account device wrote).
+      const heldV2 = req.method === 'GET' && /^\/nest\/held\/([0-9a-f]{64})\?n=([A-Za-z0-9_-]{16,64})&v=2$/.exec(req.url || '');
+      if (heldV2) {
+        if (!authed) { deny(); return; }
+        const [, addr, nonce] = heldV2;
+        let intact = false;
+        try { intact = await nestStorage.restHeldIntact(addr); } catch { intact = false; }
+        const row = intact ? nestStorage.restObject(addr) : null;
+        if (!row) { sendJson(res, 200, { ok: true, held: false }); return; }
+        const proof = createHmac('sha256', authToken).update(`nest-held\nv2\n${addr}\n${row.ctHash}\n${nonce}`).digest('hex');
+        sendJson(res, 200, { ok: true, held: true, proof });
+        return;
+      }
       const heldMatch = req.method === 'GET' && /^\/nest\/held\/([0-9a-f]{64})\?n=([A-Za-z0-9_-]{16,64})$/.exec(req.url || '');
       if (heldMatch) {
         if (!authed) { deny(); return; }
@@ -1016,9 +1094,15 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
       if (objectMatch) {
         if (!authed) { deny(); return; }
         const hash = objectMatch[1];
+        // 4307h: an address of a sealed object first (its sealed bytes), else
+        // a plain hash from before (legacy, read as ever).
+        const sealed = typeof nestStorage.restObject === 'function' && !!nestStorage.restObject(hash);
+        const sizeOf = (h) => (sealed ? nestStorage.sizeByAddr(h) : nestStorage.sizeByHash(h));
+        const rangeOf = (h, o, l) => (sealed ? nestStorage.readRangeByAddr(h, o, l) : nestStorage.readRangeByHash(h, o, l));
+        const wholeOf = (h) => (sealed ? nestStorage.getByAddr(h) : nestStorage.getByHash(h));
         let size;
         try {
-          size = await nestStorage.sizeByHash(hash);
+          size = await sizeOf(hash);
         } catch {
           sendJson(res, 404, { ok: false, error: 'not_found' });
           return;
@@ -1037,7 +1121,7 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
             sendJson(res, 416, { ok: false, error: 'range_not_satisfiable', sizeBytes: size });
             return;
           }
-          const piece = await nestStorage.readRangeByHash(hash, offset, Math.min(length, size - offset));
+          const piece = await rangeOf(hash, offset, Math.min(length, size - offset));
           const encrypted = encryptResponseBody(key, piece);
           res.writeHead(200, {
             'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length, 'X-Nest-Size': String(size),
@@ -1053,7 +1137,7 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         }
         let bytes;
         try {
-          bytes = await nestStorage.getByHash(hash);
+          bytes = await wholeOf(hash);
         } catch {
           sendJson(res, 404, { ok: false, error: 'not_found' });
           return;
@@ -1070,19 +1154,21 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
       }
       if (!authed) { deny(); return; }
 
-      const area = String(req.headers['x-nest-area'] || '');
-      const declaredHash = String(req.headers['x-nest-hash'] || '');
-      if (!AREAS.has(area) || !/^[0-9a-f]{64}$/.test(declaredHash)) {
+      // 4307h: only a sealed object (the device's address + the hash of the
+      // sealed bytes). The plain form from before (X-Nest-Hash/-Area/-Name)
+      // lands no more.
+      if (req.headers['x-nest-addr'] === undefined) {
+        sendJson(res, 426, { ok: false, error: 'rest_required' });
+        return;
+      }
+      const addr = String(req.headers['x-nest-addr'] || '');
+      const ctHash = String(req.headers['x-nest-cthash'] || '');
+      const restMeta = req.headers['x-nest-meta'] === undefined ? null : String(req.headers['x-nest-meta']);
+      const pinned = String(req.headers['x-nest-pin'] || '') === '1';
+      if (!HEX64.test(addr) || !HEX64.test(ctHash) || (restMeta !== null && !restMetaOk(restMeta))) {
         sendJson(res, 400, { ok: false, error: 'bad_request' });
         return;
       }
-
-      // Anzeige-Meta für die Rückhol-Liste (843) — optional, robust gelesen.
-      // Der Name kommt url-kodiert; ein defektes %-Escape darf nicht werfen.
-      let uploadName = null;
-      const rawName = req.headers['x-nest-name'];
-      if (rawName) { try { uploadName = decodeURIComponent(String(rawName)).slice(0, 200); } catch { uploadName = null; } }
-      const uploadMime = req.headers['x-nest-mime'] ? String(req.headers['x-nest-mime']).slice(0, 100) : null;
 
       let body;
       try {
@@ -1098,22 +1184,23 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         return;
       }
 
-      // Fingerabdruck prüfen: der entschlüsselte Inhalt MUSS dem angekündigten
-      // Hash entsprechen (sicheres Löschen auf der Gegenseite hängt daran).
+      // The sealed bytes MUST hash to what the device announced (sicheres
+      // Löschen auf der Gegenseite hängt daran). `plain` is the transport
+      // layer opened — still the sealed object this Nest cannot open.
       const actualHash = createHash('sha256').update(plain).digest('hex');
-      if (actualHash !== declaredHash) {
+      if (actualHash !== ctHash) {
         sendJson(res, 409, { ok: false, error: 'hash_mismatch' });
         return;
       }
 
-      // Inhalts-adressiert ablegen (der Schlüssel IST der Fingerabdruck → dopplungsfrei).
-      const result = await nestStorage.accept(actualHash, area, plain, { name: uploadName, mime: uploadMime });
+      // Under its address (dedupe: the same content seals to the same bytes).
+      const result = await nestStorage.acceptRest(addr, plain, { ctHash, meta: restMeta, pinned });
       if (!result.ok) {
         const status = result.reason === 'quota_exceeded' ? 507 : 500;
         sendJson(res, status, { ok: false, error: result.reason || 'store_failed' });
         return;
       }
-      sendJson(res, 200, { ok: true, hash: result.hash, deduped: !!result.deduped });
+      sendJson(res, 200, { ok: true, addr, ctHash, deduped: !!result.deduped });
     } catch (err) {
       try { sendJson(res, 500, { ok: false, error: 'server_error' }); } catch {}
       log(`[nest-byte] Fehler: ${err.message}`);

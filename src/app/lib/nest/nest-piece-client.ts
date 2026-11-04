@@ -19,21 +19,45 @@
  * Nie liegt mehr als ein Stück im Arbeitsspeicher. Reine Funktionen über
  * `fetch` und Web-Crypto — der Transport (`nest-byte-transport.ts`) hält die
  * Warteschlange und entscheidet, wann gesendet wird.
+ *
+ * 4307h — SEALED AT REST (`core/src/formats/nest_rest.rs`, web adapter
+ * `nest-rest-crypto.ts`). The Nest may run on a rented server or keep its
+ * bytes in S3, so it must learn nothing about the files. This device seals
+ * every object before it leaves, with keys from the account secret the Nest
+ * never holds: 1 MiB plaintext pieces, each AES-GCM under the object's key
+ * (deterministic — the same file seals to the same bytes everywhere). The
+ * upload names the object by its address (an HMAC of the plain hash), its
+ * pieces are slices of the SEALED object (still each in the transport seal),
+ * and `finish` announces `ctHash` (SHA-256 of the sealed object) and the
+ * sealed meta (area, name, type, size, plain hash, ctHash). Reading back maps
+ * plaintext to sealed pieces, opens each (AES-GCM checks every piece) and
+ * checks the plain hash on whole reads. A Nest from before (no `rest: 1` on
+ * its health) gets no upload: it would keep the plaintext.
  */
 
 import { openSha256Stream } from "@/app/lib/sha256-stream";
 import { nestFetch } from "@/app/lib/nest/nest-auth";
 import { sealPiece, openPiece } from "@/app/lib/nest/nest-byte-crypto";
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { nestTakesRest } from "@/app/lib/nest/nest-auth";
+import {
+  nestRestAddress, nestRestObjectKey, nestRestSealedLen, nestRestPlainLen, nestRestPieceAt,
+  nestRestPiecesForRange, nestRestSealPiece, nestRestOpenPiece, nestRestSealMeta, nestRestOpenMeta,
+  nestRestHeldMatches, type NestRestKeys,
+} from "@/app/lib/nest/nest-rest-crypto";
 
 /** 3835l: the answers' rules are the core's (`core/src/cards/cloud/nest_pieces.rs`). */
 const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { nestPieces: q });
 const bodyText = (b: unknown): string | undefined => (b === null || b === undefined ? undefined : JSON.stringify(b));
 
-/** Gewünschte Stückgröße. Der Daemon darf eine andere festlegen — sie gilt. */
-export const NEST_PIECE_BYTES = 8 * 1024 * 1024;
-/** Ältere Nester (vor 2916b) kennen nur den Ganz-Weg; so groß darf er sein. */
-export const NEST_LEGACY_MAX_BYTES = 256 * 1024 * 1024;
+/** Plain bytes of one at-rest piece (`nest_rest.rs` REST_PIECE) and its sealed size. */
+const REST_PIECE = 1024 * 1024;
+const REST_SEALED_PIECE = REST_PIECE + 16;
+/**
+ * Gewünschte Stückgröße. Der Daemon darf eine andere festlegen — sie gilt.
+ * 4307h: eight sealed at-rest pieces, so an upload piece cuts no sealed piece.
+ */
+export const NEST_PIECE_BYTES = 8 * REST_SEALED_PIECE;
 /** Ein Stück darf so lange dauern (8 MiB über eine langsame Leitung). */
 const PIECE_TIMEOUT_MS = 180_000;
 /** Kopf-Anfragen (öffnen, Stand, finish) — klein, darum knapp. */
@@ -45,6 +69,32 @@ const VERIFY_POLL_MS = 2_000;
 export interface NestPieceMaterial {
   key: Uint8Array;
   authToken: string;
+  /** 4307h: the at-rest keys (`nestRestKeys`) — never sent to the Nest. */
+  rest: NestRestKeys;
+}
+
+/** 4307h: what the sealed meta of an object says (only account devices open it). */
+export interface NestObjectMeta {
+  v: 1;
+  area: string;
+  name: string;
+  mime: string;
+  /** Plain size. */
+  size: number;
+  /** Plain SHA-256 hex — the app's content key. */
+  hash: string;
+  /** SHA-256 hex of the sealed object (the held proof v2 is over it). */
+  ctHash: string;
+}
+
+/** Opens an object's sealed meta and checks it belongs to `addr`; null when not. */
+export async function openObjectMeta(rest: NestRestKeys, addr: string, sealed: string): Promise<NestObjectMeta | null> {
+  const m = await nestRestOpenMeta<NestObjectMeta>(rest, sealed);
+  if (!m || typeof m !== "object" || typeof m.hash !== "string" || !/^[0-9a-f]{64}$/.test(m.hash)) return null;
+  if (typeof m.ctHash !== "string" || !/^[0-9a-f]{64}$/.test(m.ctHash)) return null;
+  // The meta names its own content: a meta moved to another address does not count.
+  if ((await nestRestAddress(rest, m.hash)) !== addr) return null;
+  return m;
 }
 
 /** Was das Nest bei „voll" meldet — für die Meldung an den Menschen. */
@@ -59,14 +109,22 @@ export interface NestFullInfo {
 }
 
 export type NestUploadOutcome =
-  /** Liegt auf dem Nest (Fingerabdruck dort geprüft). */
-  | { kind: "ok"; uploadId: string | null }
+  /**
+   * Liegt auf dem Nest (Fingerabdruck der versiegelten Bytes dort geprüft).
+   * `ctHash` (4307h): the hash of the sealed object, for the held proof v2 —
+   * null when it could not be known (then no proof counts).
+   */
+  | { kind: "ok"; uploadId: string | null; ctHash: string | null }
   /** Das Nest ist voll — nicht noch einmal versuchen, bis Platz da ist. */
   | { kind: "full"; info: NestFullInfo }
   /** Das Nest hat den Inhalt abgelehnt (Fingerabdruck passte nicht). */
   | { kind: "rejected" }
-  /** Abgebrochen (Netz weg, Nest aus, Mobilfunk-Bremse) — der Stand bleibt auf dem Nest. */
-  | { kind: "interrupted"; uploadId: string | null };
+  /**
+   * Abgebrochen (Netz weg, Nest aus, Mobilfunk-Bremse) — der Stand bleibt auf dem Nest.
+   * `outdated` (4307h): the Nest keeps no content sealed at rest yet — it gets
+   * nothing until it is updated.
+   */
+  | { kind: "interrupted"; uploadId: string | null; outdated?: boolean };
 
 export interface NestUploadJob {
   hash: string;
@@ -77,6 +135,11 @@ export interface NestUploadJob {
   blob: Blob;
   /** Bekannte Upload-Kennung aus einem früheren Anlauf (Fortsetzen). */
   uploadId?: string | null;
+  /**
+   * 4307h: the object stands on its own on the Nest (default: every area but
+   * `folders`) — a folder file's object goes once no folder entry names it.
+   */
+  pin?: boolean;
 }
 
 export interface NestUploadHooks {
@@ -120,9 +183,39 @@ function parseState(body: Record<string, unknown> | null): UploadState | null {
   return { id: s.id, state: s.state, pieceBytes: s.pieceBytes, pieces: s.pieces, have: Uint8Array.from(atob(s.have), (c) => c.charCodeAt(0)) };
 }
 
+/** The plain SHA-256 hex of bytes (whole, small). */
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
+  return Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * 4307h: seals a Blob piece by piece, in order — one 1 MiB plaintext slice in
+ * memory at a time. `onSealed` gets each sealed piece; the result is ctHash.
+ */
+async function sealStream(
+  objKey: CryptoKey, blob: Blob, onSealed: (sealed: Uint8Array, last: boolean) => Promise<boolean | void>,
+): Promise<string | null> {
+  const hasher = await openSha256Stream();
+  for (let i = 0; ; i++) {
+    const at = await nestRestPieceAt(blob.size, i);
+    if (!at) break;
+    const plain = new Uint8Array(await blob.slice(at.plainOffset, at.plainOffset + at.plainLen).arrayBuffer());
+    const sealed = await nestRestSealPiece(objKey, i, at.last, plain);
+    hasher.update(sealed);
+    if ((await onSealed(sealed, at.last)) === false) return null;
+  }
+  return hasher.digestHex();
+}
+
 /**
  * Eine Datei in Stücken auf EIN Nest bringen — oder dort weitermachen, wo ein
  * früherer Anlauf stehen blieb. Wirft nie; jedes Ende ist ein {@link NestUploadOutcome}.
+ *
+ * 4307h: sealed at rest (see the head of this file). The file is sealed
+ * while it is read: each sealed 1 MiB piece goes into the hash of the sealed
+ * object and into the upload piece it belongs to; an upload piece the Nest
+ * already holds is sealed (for the hash) but not sent again.
  */
 export async function uploadToNest(
   url: string, mat: NestPieceMaterial, job: NestUploadJob, hooks: NestUploadHooks = {},
@@ -131,6 +224,15 @@ export async function uploadToNest(
   const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken);
   let uploadId: string | null = job.uploadId ?? null;
   try {
+    // 0. Only a Nest that keeps content sealed at rest gets it (4307h).
+    const rest = await nestTakesRest(url, mat.authToken);
+    if (rest === "no") return { kind: "interrupted", uploadId: null, outdated: true };
+    if (rest === "unknown") return { kind: "interrupted", uploadId };
+    const addr = await nestRestAddress(mat.rest, job.hash);
+    const objKey = await nestRestObjectKey(mat.rest, job.hash);
+    const sealedSize = await nestRestSealedLen(job.blob.size);
+    const pin = job.pin ?? job.area !== "folders";
+
     // 1. Stand holen: bekannte Kennung zuerst (GET), sonst öffnen. Öffnen ist
     //    auf dem Nest ohnehin wiederholbar — läuft derselbe Inhalt schon, kommt
     //    genau dieser Upload zurück.
@@ -140,14 +242,15 @@ export async function uploadToNest(
         signal: AbortSignal.timeout(META_TIMEOUT_MS),
       });
       if (res.ok) {
-        st = parseState(await readJson(res));
-        if (st && st.state !== "open") st = null; // beendet/gescheitert → neu öffnen
+        const body = await readJson(res);
+        st = parseState(body);
+        // beendet/gescheitert, oder ein anderer Inhalt → neu öffnen
+        if (st && (st.state !== "open" || body?.addr !== addr)) st = null;
       }
     }
     if (!st) {
       const head = await seal(mat.key, new TextEncoder().encode(JSON.stringify({
-        hash: job.hash, area: job.area, name: job.name, mime: job.mime,
-        totalBytes: job.blob.size, pieceBytes: NEST_PIECE_BYTES,
+        addr, sealedSize, pieceBytes: NEST_PIECE_BYTES, pin,
       })));
       const res = await send(`${base(url)}/nest/upload`, {
         method: "POST",
@@ -155,40 +258,102 @@ export async function uploadToNest(
         body: head as BodyInit,
         signal: AbortSignal.timeout(META_TIMEOUT_MS),
       });
-      // Ein Nest von vor 2916b kennt den Stück-Weg nicht → der alte Ganz-Weg,
-      // solange die Datei dafür klein genug ist.
-      if (res.status === 404) return await legacyUpload(url, mat, job);
+      // 404 = a Nest from before 2916b, 426 = it wants the sealed form we
+      // send — either way: this Nest takes nothing sealed.
+      if (res.status === 404 || res.status === 426) return { kind: "interrupted", uploadId: null, outdated: true };
       const body = await readJson(res);
       if (res.status === 507) return { kind: "full", info: fullInfo(body) };
       if (!res.ok) return { kind: "interrupted", uploadId: null };
-      if (body?.state === "done") return { kind: "ok", uploadId: null };
+      if (body?.state === "done") {
+        // Already there (dedupe by address). Its ctHash counts only from a
+        // meta an account device sealed for exactly this content; else this
+        // device seals the file once more to know it (nothing is sent).
+        let ctHash: string | null = null;
+        let held: NestObjectMeta | null = null;
+        if (typeof body.meta === "string") {
+          const m = await openObjectMeta(mat.rest, addr, body.meta);
+          if (m && m.hash === job.hash && m.ctHash === body.ctHash) { ctHash = m.ctHash; held = m; }
+        }
+        if (!ctHash) ctHash = await sealStream(objKey, job.blob, async () => hooks.mayContinue ? hooks.mayContinue() : true);
+        // Kept on its own here, but the Nest's meta says otherwise (a folder
+        // file's, or none): this device's meta goes in (the Nest takes it for
+        // the same sealed bytes only).
+        if (ctHash && pin && (!held || held.area !== job.area || held.name !== job.name)) {
+          const meta: NestObjectMeta = { v: 1, area: job.area, name: job.name, mime: job.mime, size: job.blob.size, hash: job.hash, ctHash };
+          const again = await seal(mat.key, new TextEncoder().encode(JSON.stringify({
+            addr, sealedSize, pin, ctHash, meta: await nestRestSealMeta(mat.rest, meta),
+          })));
+          await send(`${base(url)}/nest/upload`, {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: again as BodyInit,
+            signal: AbortSignal.timeout(META_TIMEOUT_MS),
+          }).catch(() => null);
+        }
+        return { kind: "ok", uploadId: null, ctHash };
+      }
       st = parseState(body);
       if (!st) return { kind: "interrupted", uploadId: null };
     }
-    uploadId = st.id;
-    hooks.onUploadId?.(uploadId);
+    const state = st;
+    const id = state.id;
+    uploadId = id;
+    hooks.onUploadId?.(id);
 
-    // 2. Nur die fehlenden Stücke.
-    for (let n = 0; n < st.pieces; n++) {
-      if (st.have[n >> 3] & (1 << (n & 7))) continue;
-      if (hooks.mayContinue && !hooks.mayContinue()) return { kind: "interrupted", uploadId };
-      const start = n * st.pieceBytes;
-      const piece = new Uint8Array(await job.blob.slice(start, Math.min(job.blob.size, start + st.pieceBytes)).arrayBuffer());
-      const body = await seal(mat.key, piece);
-      await hooks.beforePiece?.(body.length);
-      const res = await send(`${base(url)}/nest/upload/${uploadId}/${n}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/octet-stream" },
-        body: body as BodyInit,
-        signal: AbortSignal.timeout(PIECE_TIMEOUT_MS),
-      });
-      if (res.status === 507) return { kind: "full", info: fullInfo(await readJson(res)) };
-      if (!res.ok) return { kind: "interrupted", uploadId: res.status === 404 || res.status === 409 ? null : uploadId };
-    }
+    // 2. Seal in order; send only the pieces the Nest is missing.
+    let n = 0;
+    const buf: Uint8Array[] = [];
+    let bufLen = 0;
+    let stop: NestUploadOutcome | null = null;
+    const take = (len: number): Uint8Array => {
+      const out = new Uint8Array(len);
+      let at = 0;
+      while (at < len) {
+        const head = buf[0];
+        const want = len - at;
+        if (head.length <= want) { out.set(head, at); at += head.length; buf.shift(); }
+        else { out.set(head.subarray(0, want), at); buf[0] = head.subarray(want); at += want; }
+      }
+      bufLen -= len;
+      return out;
+    };
+    const flush = async (final: boolean): Promise<boolean> => {
+      while (bufLen >= state.pieceBytes || (final && bufLen > 0)) {
+        const piece = take(Math.min(state.pieceBytes, bufLen));
+        const idx = n++;
+        if (state.have[idx >> 3] & (1 << (idx & 7))) continue;
+        if (hooks.mayContinue && !hooks.mayContinue()) { stop = { kind: "interrupted", uploadId: id }; return false; }
+        const body = await seal(mat.key, piece);
+        await hooks.beforePiece?.(body.length);
+        const res = await send(`${base(url)}/nest/upload/${id}/${idx}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: body as BodyInit,
+          signal: AbortSignal.timeout(PIECE_TIMEOUT_MS),
+        });
+        if (res.status === 507) { stop = { kind: "full", info: fullInfo(await readJson(res)) }; return false; }
+        if (!res.ok) { stop = { kind: "interrupted", uploadId: res.status === 404 || res.status === 409 ? null : id }; return false; }
+      }
+      return true;
+    };
+    const ctHash = await sealStream(objKey, job.blob, async (sealed, last) => {
+      buf.push(sealed);
+      bufLen += sealed.length;
+      return flush(last);
+    });
+    if (stop) return stop;
+    if (!ctHash || n !== state.pieces) return { kind: "interrupted", uploadId: null };
 
-    // 3. Abschließen — das Nest prüft den Fingerabdruck über das Ganze.
-    let res = await send(`${base(url)}/nest/upload/${uploadId}/finish`, {
-      method: "POST", signal: AbortSignal.timeout(META_TIMEOUT_MS + 30_000),
+    // 3. Abschließen — das Nest prüft den Fingerabdruck der versiegelten Bytes.
+    const meta: NestObjectMeta = { v: 1, area: job.area, name: job.name, mime: job.mime, size: job.blob.size, hash: job.hash, ctHash };
+    const announce = await seal(mat.key, new TextEncoder().encode(JSON.stringify({
+      ctHash, meta: await nestRestSealMeta(mat.rest, meta),
+    })));
+    let res = await send(`${base(url)}/nest/upload/${id}/finish`, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: announce as BodyInit,
+      signal: AbortSignal.timeout(META_TIMEOUT_MS + 30_000),
     });
     let body = await readJson(res);
     // 202: the Nest is still checking the fingerprint. Its upload state then
@@ -201,14 +366,14 @@ export async function uploadToNest(
       body = await readJson(res);
       if (!res.ok) return { kind: "interrupted", uploadId: null };
       if (body?.state === "verifying") continue;
-      if (body?.state === "done") return { kind: "ok", uploadId };
+      if (body?.state === "done") return { kind: "ok", uploadId, ctHash };
       // Gescheitert: dieselben Gründe wie bei finish selbst.
       if (body?.error === "hash_mismatch") return { kind: "rejected" };
       if (body?.error === "quota_exceeded" || body?.error === "disk_full") return { kind: "full", info: fullInfo(body) };
       if (body?.state === "open") return { kind: "interrupted", uploadId };
       return { kind: "interrupted", uploadId: null };
     }
-    if (res.ok && body?.hash === job.hash) return { kind: "ok", uploadId };
+    if (res.ok && body?.addr === addr && body?.ctHash === ctHash) return { kind: "ok", uploadId, ctHash };
     if (res.status === 409 && body?.error === "hash_mismatch") return { kind: "rejected" };
     if (res.status === 507) return { kind: "full", info: fullInfo(body) };
     return { kind: "interrupted", uploadId: res.status === 409 ? uploadId : null };
@@ -217,42 +382,32 @@ export async function uploadToNest(
   }
 }
 
-/** Der Ganz-Weg für Nester von vor 2916b (`PUT /nest/object`, ganzer Body). */
-async function legacyUpload(url: string, mat: NestPieceMaterial, job: NestUploadJob): Promise<NestUploadOutcome> {
-  if (job.blob.size > NEST_LEGACY_MAX_BYTES) return { kind: "interrupted", uploadId: null };
-  const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken);
-  const body = await seal(mat.key, new Uint8Array(await job.blob.arrayBuffer()));
-  const res = await send(`${base(url)}/nest/object`, {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/octet-stream",
-      "X-Nest-Area": job.area,
-      "X-Nest-Hash": job.hash,
-      // Name und MIME gehen hier NICHT mehr im Klartext mit (2916f) — dieser
-      // Weg ist nur noch für Nester von vor 2916b; der Stück-Weg trägt beides
-      // im verschlüsselten Kopf.
-    },
-    body: body as BodyInit,
-  });
-  if (res.status === 507) return { kind: "full", info: fullInfo(await readJson(res)) };
-  if (res.status === 409) return { kind: "rejected" };
-  if (!res.ok) return { kind: "interrupted", uploadId: null };
-  const json = await readJson(res);
-  return json?.hash === job.hash ? { kind: "ok", uploadId: null } : { kind: "interrupted", uploadId: null };
-}
-
 /**
  * 2949f (M2): Does the Nest at `url` really hold `hash`? Asked with a fresh
- * number; the answer counts only with an HMAC under the account token over hash
- * and number (`GET /nest/held`, `byte-server.js`). The plain `{hash}` of a
- * finished upload is no such proof — on an `http://` address anyone in between
- * could send it, and the app drops its local original on a confirmation.
- * `false` for a Nest from before 2949f (it does not know the route): the upload
- * stays done, only the original is kept.
+ * number; the answer counts only with an HMAC under the account token
+ * (`GET /nest/held`, `byte-server.js`). The plain `{hash}` of a finished
+ * upload is no such proof — on an `http://` address anyone in between could
+ * send it, and the app drops its local original on a confirmation.
+ *
+ * 4307h: with `ctHash` (from this device's own sealing, or the sealed meta an
+ * account device wrote) the proof is v2 — over the object's address and the
+ * hash of exactly the sealed bytes this device expects. Without it the plain
+ * proof of an object from before (legacy, stored under its plain hash).
+ * `false` for a Nest from before 2949f (it does not know the route).
  */
-export async function nestProvesHeld(url: string, mat: NestPieceMaterial, hash: string): Promise<boolean> {
+export async function nestProvesHeld(url: string, mat: NestPieceMaterial, hash: string, ctHash: string | null = null): Promise<boolean> {
   try {
     const nonce = rules<string>({ q: "heldNonce" });
+    if (ctHash) {
+      const addr = await nestRestAddress(mat.rest, hash);
+      const res = await nestFetch(`${base(url)}/nest/held/${addr}?n=${nonce}&v=2`, {
+        signal: AbortSignal.timeout(META_TIMEOUT_MS),
+      }, mat.authToken);
+      if (!res.ok) return false;
+      const body = await readJson(res);
+      if (body?.held !== true || typeof body.proof !== "string") return false;
+      return await nestRestHeldMatches(mat.authToken, addr, ctHash, nonce, body.proof);
+    }
     const res = await nestFetch(`${base(url)}/nest/held/${hash}?n=${nonce}`, {
       signal: AbortSignal.timeout(META_TIMEOUT_MS),
     }, mat.authToken);
@@ -264,44 +419,203 @@ export async function nestProvesHeld(url: string, mat: NestPieceMaterial, hash: 
   }
 }
 
+/** One sealed byte range of an object (sealed offsets), transport seal opened. */
+async function sealedRange(
+  url: string, mat: NestPieceMaterial, addr: string, offset: number, length: number, timeout: number,
+): Promise<{ bytes: Uint8Array; total: number } | "missing" | null> {
+  const res = await nestFetch(`${base(url)}/nest/object/${addr}?offset=${offset}&length=${length}`, {
+    signal: AbortSignal.timeout(timeout),
+  }, mat.authToken);
+  if (res.status === 404) return "missing";
+  if (!res.ok) return null;
+  const total = Number(res.headers.get("x-nest-size"));
+  if (!Number.isFinite(total) || total < 0) return null;
+  const bytes = await open(mat.key, new Uint8Array(await res.arrayBuffer()));
+  return bytes ? { bytes, total } : null;
+}
+
+/**
+ * Walks the sealed pieces `[first, last]` of an object: fetches their sealed
+ * bytes in windows, opens each piece (AES-GCM: a piece moved, cut or changed
+ * does not open) and hands the plain piece on. false = broken or not there.
+ */
+async function walkSealed(
+  url: string, mat: NestPieceMaterial, addr: string, objKey: CryptoKey, plainLen: number,
+  first: number, last: number, timeout: number, onPiece: (index: number, plain: Uint8Array) => void,
+  firstWindow: Uint8Array | null = null,
+): Promise<boolean> {
+  const start = await nestRestPieceAt(plainLen, first);
+  const end = await nestRestPieceAt(plainLen, last);
+  if (!start || !end) return false;
+  const stopAt = end.sealedOffset + end.sealedLen;
+  let fetchedTo = start.sealedOffset;
+  let pending = new Uint8Array(0);
+  const more = async (): Promise<boolean> => {
+    let got: Uint8Array;
+    if (firstWindow) { got = firstWindow; firstWindow = null; }
+    else {
+      const r = await sealedRange(url, mat, addr, fetchedTo, Math.min(NEST_PIECE_BYTES, stopAt - fetchedTo), timeout);
+      if (!r || r === "missing" || r.bytes.length === 0) return false;
+      got = r.bytes;
+    }
+    fetchedTo += got.length;
+    const next = new Uint8Array(pending.length + got.length);
+    next.set(pending, 0);
+    next.set(got, pending.length);
+    pending = next;
+    return true;
+  };
+  for (let i = first; i <= last; i++) {
+    const at = await nestRestPieceAt(plainLen, i);
+    if (!at) return false;
+    while (pending.length < at.sealedLen) {
+      if (fetchedTo >= stopAt || !(await more())) return false;
+    }
+    const plain = await nestRestOpenPiece(objKey, i, at.last, pending.subarray(0, at.sealedLen));
+    if (!plain || plain.length !== at.plainLen) return false;
+    pending = pending.subarray(at.sealedLen);
+    onPiece(i, plain);
+  }
+  return true;
+}
+
 /**
  * Einen Inhalt von EINEM Nest holen — Stück für Stück, Fingerabdruck
  * mitlaufend geprüft. `null`, wenn das Nest ihn nicht hat, nicht erreichbar ist
- * oder der Fingerabdruck nicht passt. Ein Nest von vor 2916b bekommt den
- * Ganz-Weg.
+ * oder der Fingerabdruck nicht passt.
+ *
+ * 4307h: by its address, as sealed pieces opened here; the plain hash is
+ * checked over the whole. An object from before (plaintext under its plain
+ * hash, legacy) is read the old way.
  */
 export async function downloadFromNest(
   url: string, mat: NestPieceMaterial, hash: string, opts: { mime?: string; timeoutMs?: number } = {},
 ): Promise<Blob | null> {
-  // Unterschrieben je Anfrage (2916f) — das Token selbst geht nicht mit.
-  const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken);
   const timeout = opts.timeoutMs ?? PIECE_TIMEOUT_MS;
   try {
+    const addr = await nestRestAddress(mat.rest, hash);
+    const firstRes = await sealedRange(url, mat, addr, 0, NEST_PIECE_BYTES, timeout);
+    if (firstRes === "missing") return await legacyPlainDownload(url, mat, hash, opts.mime, timeout);
+    if (!firstRes) return null;
+    const plainLen = await nestRestPlainLen(firstRes.total);
+    if (plainLen === null) return null;
+    const objKey = await nestRestObjectKey(mat.rest, hash);
     const hasher = await openSha256Stream();
     const parts: Blob[] = [];
-    let offset = 0;
-    let size = -1;
-    do {
-      const res = await send(`${base(url)}/nest/object/${hash}?offset=${offset}&length=${NEST_PIECE_BYTES}`, {
-        signal: AbortSignal.timeout(timeout),
-      });
-      if (res.status === 404 && offset === 0) return await legacyDownload(url, mat, hash, opts.mime, timeout);
-      if (!res.ok) return null;
-      const total = Number(res.headers.get("x-nest-size"));
-      if (!Number.isFinite(total) || total < 0) return null;
-      size = total;
-      const piece = await open(mat.key, new Uint8Array(await res.arrayBuffer()));
-      if (!piece) return null;
-      if (piece.length === 0 && offset < size) return null;
-      hasher.update(piece);
-      parts.push(new Blob([piece as BlobPart]));
-      offset += piece.length;
-    } while (offset < size);
+    const pieces = Math.max(1, Math.ceil(plainLen / REST_PIECE));
+    const ok = await walkSealed(url, mat, addr, objKey, plainLen, 0, pieces - 1, timeout, (_i, plain) => {
+      hasher.update(plain);
+      parts.push(new Blob([plain as BlobPart]));
+    }, firstRes.bytes);
+    if (!ok) return null;
     if (hasher.digestHex() !== hash) return null; // Fingerabdruck MUSS passen
     return new Blob(parts, { type: opts.mime || "application/octet-stream" });
   } catch {
     return null;
   }
+}
+
+/**
+ * 4307h: a plain byte range `[offset, offset + length)` of a content — for
+ * seeking in a video without the whole file. Only the sealed pieces that
+ * cover the range are fetched; each opens only as exactly that piece of that
+ * content (AES-GCM under its index and last mark), so the range is authentic
+ * though the whole hash is not computed. `plainSize` when known saves one
+ * round trip. null = not there, not reachable or broken.
+ */
+export async function readNestRange(
+  url: string, mat: NestPieceMaterial, hash: string, offset: number, length: number,
+  opts: { plainSize?: number; timeoutMs?: number } = {},
+): Promise<Uint8Array | null> {
+  const timeout = opts.timeoutMs ?? PIECE_TIMEOUT_MS;
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length < 0) return null;
+  try {
+    const addr = await nestRestAddress(mat.rest, hash);
+    let plainLen = opts.plainSize ?? null;
+    if (plainLen === null) {
+      const probe = await sealedRange(url, mat, addr, 0, 1, timeout);
+      if (probe === "missing") return await legacyPlainRange(url, mat, hash, offset, length, timeout);
+      if (!probe) return null;
+      plainLen = await nestRestPlainLen(probe.total);
+      if (plainLen === null) return null;
+    }
+    if (length === 0 || offset >= plainLen) return new Uint8Array(0);
+    const span = await nestRestPiecesForRange(plainLen, offset, length);
+    if (!span) return new Uint8Array(0);
+    const [first, last] = span;
+    const objKey = await nestRestObjectKey(mat.rest, hash);
+    const end = Math.min(plainLen, offset + length);
+    const out = new Uint8Array(end - offset);
+    const ok = await walkSealed(url, mat, addr, objKey, plainLen, first, last, timeout, (i, plain) => {
+      const pStart = i * REST_PIECE;
+      const from = Math.max(offset, pStart);
+      const to = Math.min(end, pStart + plain.length);
+      if (to > from) out.set(plain.subarray(from - pStart, to - pStart), from - offset);
+    });
+    return ok ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Legacy (before 4307h): a range of a plaintext object under its plain hash. */
+async function legacyPlainRange(
+  url: string, mat: NestPieceMaterial, hash: string, offset: number, length: number, timeout: number,
+): Promise<Uint8Array | null> {
+  const out: Uint8Array[] = [];
+  let at = offset;
+  const end = offset + length;
+  for (;;) {
+    const res = await nestFetch(`${base(url)}/nest/object/${hash}?offset=${at}&length=${Math.min(NEST_PIECE_BYTES, end - at)}`, {
+      signal: AbortSignal.timeout(timeout),
+    }, mat.authToken);
+    if (res.status === 416) break;
+    if (!res.ok) return null;
+    const piece = await open(mat.key, new Uint8Array(await res.arrayBuffer()));
+    if (!piece) return null;
+    out.push(piece);
+    at += piece.length;
+    const total = Number(res.headers.get("x-nest-size"));
+    if (piece.length === 0 || at >= end || at >= total) break;
+  }
+  const all = new Uint8Array(out.reduce((n, p) => n + p.length, 0));
+  let o = 0;
+  for (const p of out) { all.set(p, o); o += p.length; }
+  return all;
+}
+
+/**
+ * Legacy (before 4307h): an object the Nest holds as plaintext under its plain
+ * hash — read in pieces, the hash checked on the way (2916c); a Nest from
+ * before 2916b gets the whole way.
+ */
+async function legacyPlainDownload(
+  url: string, mat: NestPieceMaterial, hash: string, mime: string | undefined, timeout: number,
+): Promise<Blob | null> {
+  // Unterschrieben je Anfrage (2916f) — das Token selbst geht nicht mit.
+  const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken);
+  const hasher = await openSha256Stream();
+  const parts: Blob[] = [];
+  let offset = 0;
+  let size = -1;
+  do {
+    const res = await send(`${base(url)}/nest/object/${hash}?offset=${offset}&length=${NEST_PIECE_BYTES}`, {
+      signal: AbortSignal.timeout(timeout),
+    });
+    if (res.status === 404 && offset === 0) return await legacyDownload(url, mat, hash, mime, timeout);
+    if (!res.ok) return null;
+    const total = Number(res.headers.get("x-nest-size"));
+    if (!Number.isFinite(total) || total < 0) return null;
+    size = total;
+    const piece = await open(mat.key, new Uint8Array(await res.arrayBuffer()));
+    if (!piece) return null;
+    if (piece.length === 0 && offset < size) return null;
+    hasher.update(piece);
+    parts.push(new Blob([piece as BlobPart]));
+    offset += piece.length;
+  } while (offset < size);
+  if (hasher.digestHex() !== hash) return null; // Fingerabdruck MUSS passen
+  return new Blob(parts, { type: mime || "application/octet-stream" });
 }
 
 async function legacyDownload(
@@ -314,8 +628,6 @@ async function legacyDownload(
   if (!res.ok) return null;
   const bytes = await open(mat.key, new Uint8Array(await res.arrayBuffer()));
   if (!bytes) return null;
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
-  const hex = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
-  if (hex !== hash) return null;
+  if ((await sha256Hex(bytes)) !== hash) return null;
   return new Blob([bytes as BlobPart], { type: mime || "application/octet-stream" });
 }

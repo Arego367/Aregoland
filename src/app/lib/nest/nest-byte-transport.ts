@@ -83,8 +83,12 @@ import {
   windowBitmap, windowsFromBitmap,
 } from "@/app/lib/nest/nest-partial-store";
 import {
-  uploadToNest, downloadFromNest, nestProvesHeld, type NestUploadOutcome,
+  uploadToNest, downloadFromNest, readNestRange, nestProvesHeld, openObjectMeta, type NestUploadOutcome, type NestPieceMaterial,
 } from "@/app/lib/nest/nest-piece-client";
+// 4307h: content sealed at rest — the keys stay on the account's devices.
+import {
+  nestRestKeys, nestRestAddress, nestRestFolderId, nestRestEntryId, nestRestSealMeta, nestRestOpenMeta,
+} from "@/app/lib/nest/nest-rest-crypto";
 import {
   enqueueNestUpload, loadNestQueue, removeNestQueueItem, dropNestQueueTarget, noteNestPeerTry,
   noteNestUploadId, noteNestUploadOutcome, type NestQueueItem,
@@ -266,7 +270,17 @@ export interface NestSettings {
   accountBytes?: number | null;
   /** 4225w: a sealed rescue vault lies on this Nest. */
   hasRecoveryVault?: boolean;
+  /**
+   * 4307h: 1 = this Nest keeps content sealed at rest only (`rest: 1`); missing
+   * on a Nest from before — it gets no uploads („Nest bitte aktualisieren").
+   */
+  rest?: number;
+  /** 4307h: count + sealed bytes of the sealed objects (the Nest knows no more of them). */
+  sealed?: { count: number; bytes: number };
 }
+
+/** 4307h: what the transport talks to a Nest with — the byte material and the at-rest keys. */
+type TransportMaterial = NestByteMaterial & NestPieceMaterial;
 
 /** 4225z/A: one file of a synced folder as the Nest lists it. */
 export interface NestFolderEntry { path: string; hash: string; size: number; mtime: number }
@@ -447,12 +461,23 @@ const INCOMING_STALE_MS = 5 * 60_000;
 
 class NestByteTransport {
   private mesh: DeviceSyncMesh | null = null;
-  private material: NestByteMaterial | null = null;
+  private material: TransportMaterial | null = null;
   /** Konto-Geheimnis, aus dem `material` stammt — erkennt eine Rotation (685). */
   private materialSecret: string | null = null;
   /** Das Material VOR der letzten Rotation — nur zum Lesen, solange Geschwister
    *  noch mit dem alten Schlüssel schicken (wie device-sync, 2916f). */
-  private prevMaterial: NestByteMaterial | null = null;
+  private prevMaterial: TransportMaterial | null = null;
+  /**
+   * 4307h: plain hash → hash of its sealed object. Sealing is deterministic
+   * under the account's keys, so one value holds on every Nest; it comes from
+   * this device's own sealing or a sealed meta an account device wrote, and
+   * makes the held proof v2 possible.
+   */
+  private ctHashes = new Map<string, string>();
+  /** 4307h: sealed metas opened (the sealed string → its object meta, or null). */
+  private openedMetas = new Map<string, Awaited<ReturnType<typeof openObjectMeta>>>();
+  /** 4307h: per Nest and folder, the paths its plain list from before still holds. */
+  private legacyFolderPaths = new Map<string, Set<string>>();
   /** Läuft `start()` gerade? Zwei Aufrufe dürfen keine zwei Meshes bauen (2916f). */
   private starting: Promise<void> | null = null;
   private ownDeviceId: string | null = null;
@@ -840,7 +865,8 @@ class NestByteTransport {
       // 2949f (M2): the upload is done on `ok` — but as a HOLDER (and with it as
       // permission to drop the original here) the Nest counts only with its
       // proof. A Nest from before 2949f keeps the original on this device.
-      if (outcome.kind === "ok" && (await nestProvesHeld(url, mat, item.hash))) confirmed++;
+      // 4307h: proof v2 over the sealed bytes this device sealed.
+      if (outcome.kind === "ok" && (await nestProvesHeld(url, mat, item.hash, outcome.ctHash ?? this.ctHashes.get(item.hash) ?? null))) confirmed++;
       if (outcome.kind === "full" || outcome.kind === "interrupted") skip.add(url);
     }
     if (confirmed > 0) this.recordConfirmed(item.area, confirmed);
@@ -855,7 +881,7 @@ class NestByteTransport {
 
   /** Ein Objekt an EIN Nest (in Stücken, fortsetzbar) und den Stand im Eintrag festhalten. */
   private async uploadToNestDevice(
-    url: string, item: NestQueueItem, blob: Blob, mat: NestByteMaterial,
+    url: string, item: NestQueueItem, blob: Blob, mat: TransportMaterial,
   ): Promise<NestUploadOutcome> {
     const pass = enterTransferGate("nest", "send");
     let outcome: NestUploadOutcome;
@@ -871,7 +897,8 @@ class NestByteTransport {
     } finally {
       pass.done();
     }
-    if (outcome.kind !== "ok") logDiag("sync", "nest device upload", `result=${outcome.kind}`); // 564b
+    if (outcome.kind === "ok" && outcome.ctHash) this.noteCtHash(item.hash, outcome.ctHash);
+    if (outcome.kind !== "ok") logDiag("sync", "nest device upload", `result=${outcome.kind}${outcome.kind === "interrupted" && outcome.outdated ? " outdated" : ""}`); // 564b
     // The target's state machine is the core's (3835c): ok = done there,
     // „voll" only while the Nest says it (2916d), rejected = from the start.
     noteNestUploadOutcome(item.hash, url, outcome);
@@ -1381,7 +1408,7 @@ class NestByteTransport {
   // ans Nest geschickt — kein Server im Pfad. Material wird bei Bedarf abgeleitet,
   // damit die Einstellungs-UI auch ohne laufenden Byte-Transport funktioniert.
 
-  private async ensureMaterial(): Promise<NestByteMaterial | null> {
+  private async ensureMaterial(): Promise<TransportMaterial | null> {
     const eudi = getEudiHash();
     if (!eudi) return null;
     const secret = ensureAccountSecret();
@@ -1394,7 +1421,8 @@ class NestByteTransport {
     // Der alte Schlüssel bleibt zum LESEN: ein Geschwister, das die Rotation
     // noch nicht hat, schickt weiter damit (2916f). Geschrieben wird nur neu.
     if (this.material) this.prevMaterial = this.material;
-    this.material = await deriveNestByteMaterial(eudi, secret);
+    // 4307h: with the at-rest keys (`nest_rest.rs`) — they never go to the Nest.
+    this.material = { ...(await deriveNestByteMaterial(eudi, secret)), rest: await nestRestKeys(secret) };
     this.materialSecret = secret;
     return this.material;
   }
@@ -1432,6 +1460,9 @@ class NestByteTransport {
       if (!res.ok) return { kind: "unreachable" };
       const s = await res.json() as NestSettings;
       if (s && typeof s.deviceId === "string" && s.deviceId) this.bindEndpointDeviceId(url, s.deviceId);
+      // 4307h: the Nest counts only its plain objects from before per area;
+      // the sealed ones this device counts from their metas.
+      if (s && s.rest === 1 && (s.sealed?.count ?? 0) > 0) await this.addSealedAreas(url, mat, s);
       // Das Nest antwortet → was es noch bekommen soll, jetzt anbieten (2916c).
       this.kickQueue();
       return s ? { kind: "ok", settings: s } : { kind: "unreachable" };
@@ -1628,22 +1659,61 @@ class NestByteTransport {
   // ── Synced folders (4225z/A; daemon/nest/folder-store.js, lib/nest/folder-sync.ts) ──
   // The plan is the core's (folder_sync.rs); these are only its hands on one Nest.
 
-  /** GET /nest/folder/<id> — the Nest's list of one folder; null = not reachable. */
-  async folderEntries(url: string, folderId: string): Promise<NestFolderEntry[] | null> {
-    const mat = await this.ensureMaterial();
-    if (!mat) return null;
+  // 4307h: sealed at rest. The plan keeps plain terms on this device —
+  // `{path, hash, size, mtime}` —; on the Nest a folder is the HMAC of its id
+  // (`nestRestFolderId`), an entry the HMAC of folder + path
+  // (`nestRestEntryId`) with the object's address and a sealed meta. These
+  // methods translate both ways. A folder's plain list from before (legacy,
+  // under its plain id) is still read and still emptied, never written.
+
+  /** GET /nest/folder/<id> as the Nest answers it (opened); null = not reachable. */
+  private async folderGet(url: string, mat: TransportMaterial, nestId: string): Promise<{ sealed: unknown[]; entries: unknown[] } | null> {
     try {
-      const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folder/${encodeURIComponent(folderId)}`, {
+      const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folder/${encodeURIComponent(nestId)}`, {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
       }, mat.authToken);
       if (!res.ok) return null;
       const plain = await this.decryptResponse(mat.key, new Uint8Array(await res.arrayBuffer()));
       if (!plain) return null;
-      const body = JSON.parse(new TextDecoder().decode(plain)) as { entries?: unknown };
-      return Array.isArray(body.entries) ? body.entries as NestFolderEntry[] : null;
+      const body = JSON.parse(new TextDecoder().decode(plain)) as { sealed?: unknown; entries?: unknown };
+      return {
+        sealed: Array.isArray(body.sealed) ? body.sealed : [],
+        entries: Array.isArray(body.entries) ? body.entries : [],
+      };
     } catch {
       return null;
     }
+  }
+
+  /** GET /nest/folder/<id> — the Nest's list of one folder; null = not reachable. */
+  async folderEntries(url: string, folderId: string): Promise<NestFolderEntry[] | null> {
+    const mat = await this.ensureMaterial();
+    if (!mat) return null;
+    const sealed = await this.folderGet(url, mat, await nestRestFolderId(mat.rest, folderId));
+    if (!sealed) return null;
+    const legacy = await this.folderGet(url, mat, folderId);
+    if (!legacy) return null;
+    const out = new Map<string, NestFolderEntry>();
+    const legacyPaths = new Set<string>();
+    for (const e of legacy.entries as Partial<NestFolderEntry>[]) {
+      if (!e || typeof e.path !== "string" || typeof e.hash !== "string") continue;
+      legacyPaths.add(e.path);
+      out.set(e.path, { path: e.path, hash: e.hash, size: Number(e.size) || 0, mtime: Number(e.mtime) || 0 });
+    }
+    this.legacyFolderPaths.set(`${url}\n${folderId}`, legacyPaths);
+    for (const raw of sealed.sealed as { id?: unknown; addr?: unknown; meta?: unknown }[]) {
+      if (!raw || typeof raw.id !== "string" || typeof raw.addr !== "string" || typeof raw.meta !== "string") continue;
+      const m = await nestRestOpenMeta<{ path?: unknown; size?: unknown; mtime?: unknown; hash?: unknown; ctHash?: unknown }>(mat.rest, raw.meta);
+      if (!m || typeof m.path !== "string" || typeof m.hash !== "string" || !/^[0-9a-f]{64}$/.test(m.hash)) continue;
+      // The entry must be the one for this path in this folder, naming this
+      // content: a host that moves entries or metas around gets nothing in.
+      if ((await nestRestEntryId(mat.rest, folderId, m.path)) !== raw.id) continue;
+      if ((await nestRestAddress(mat.rest, m.hash)) !== raw.addr) continue;
+      if (typeof m.ctHash === "string" && /^[0-9a-f]{64}$/.test(m.ctHash)) this.noteCtHash(m.hash, m.ctHash);
+      // The path rule is the core's (folder plan: a bad path goes to `refused`).
+      out.set(m.path, { path: m.path, hash: m.hash, size: Number(m.size) || 0, mtime: Number(m.mtime) || 0 });
+    }
+    return [...out.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   }
 
   /** GET /nest/folders — every synced folder this Nest holds (all devices). */
@@ -1658,7 +1728,49 @@ class NestByteTransport {
       const plain = await this.decryptResponse(mat.key, new Uint8Array(await res.arrayBuffer()));
       if (!plain) return null;
       const body = JSON.parse(new TextDecoder().decode(plain)) as { folders?: unknown };
-      return Array.isArray(body.folders) ? body.folders as NestFolderInfo[] : null;
+      if (!Array.isArray(body.folders)) return null;
+      const byId = new Map<string, NestFolderInfo>();
+      const add = (f: NestFolderInfo) => {
+        const had = byId.get(f.id);
+        if (!had) { byId.set(f.id, f); return; }
+        had.count += f.count;
+        had.bytes += f.bytes;
+        had.name = had.name ?? f.name;
+        had.device = had.device ?? f.device;
+        if (f.updatedAt > had.updatedAt) had.updatedAt = f.updatedAt;
+      };
+      for (const f of body.folders as Record<string, unknown>[]) {
+        if (!f || typeof f.id !== "string") continue;
+        const count = Number(f.count) || 0;
+        const bytes = Number(f.bytes) || 0;
+        const updatedAt = typeof f.updatedAt === "string" ? f.updatedAt : "";
+        if (f.legacy === 1) {
+          add({ id: f.id, name: typeof f.name === "string" ? f.name : null, device: typeof f.device === "string" ? f.device : null, count, bytes, updatedAt });
+          continue;
+        }
+        if (typeof f.meta !== "string" || !f.meta) continue;
+        const m = await nestRestOpenMeta<{ id?: unknown; name?: unknown; device?: unknown }>(mat.rest, f.meta);
+        if (!m || typeof m.id !== "string" || (await nestRestFolderId(mat.rest, m.id)) !== f.id) continue;
+        add({ id: m.id, name: typeof m.name === "string" ? m.name : null, device: typeof m.device === "string" ? m.device : null, count, bytes, updatedAt });
+      }
+      return [...byId.values()];
+    } catch {
+      return null;
+    }
+  }
+
+  /** One sealed or legacy folder change on the Nest; null = not reachable. */
+  private async folderPut(url: string, mat: TransportMaterial, nestId: string, patch: unknown): Promise<{ put?: number; removed?: number; missing?: string[]; refused?: string[] } | null> {
+    try {
+      const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify(patch)));
+      const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folder/${encodeURIComponent(nestId)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: body as BodyInit,
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken);
+      if (!res.ok) return null;
+      return await res.json() as { put?: number; removed?: number; missing?: string[]; refused?: string[] };
     } catch {
       return null;
     }
@@ -1670,35 +1782,68 @@ class NestByteTransport {
   }): Promise<{ put: number; removed: number; missing: string[]; refused: string[] } | null> {
     const mat = await this.ensureMaterial();
     if (!mat) return null;
-    try {
-      const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify(patch)));
-      const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folder/${encodeURIComponent(folderId)}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/octet-stream" },
-        body: body as BodyInit,
-        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken);
-      if (!res.ok) return null;
-      const out = await res.json() as { put?: number; removed?: number; missing?: string[]; refused?: string[] };
-      return { put: out.put ?? 0, removed: out.removed ?? 0, missing: out.missing ?? [], refused: out.refused ?? [] };
-    } catch {
-      return null;
+    const missing: string[] = [];
+    const pathOf = new Map<string, string>();
+    const put: { id: string; addr: string; meta: string }[] = [];
+    for (const e of patch.put ?? []) {
+      // The sealed hash must be known (this device sealed it, or an account
+      // device's meta named it) — else the entry cannot be sealed: it waits.
+      const ctHash = this.ctHashes.get(e.hash);
+      if (!ctHash) { missing.push(e.path); continue; }
+      const id = await nestRestEntryId(mat.rest, folderId, e.path);
+      pathOf.set(id, e.path);
+      put.push({
+        id,
+        addr: await nestRestAddress(mat.rest, e.hash),
+        meta: await nestRestSealMeta(mat.rest, { v: 1, path: e.path, size: e.size, mtime: e.mtime, hash: e.hash, ctHash }),
+      });
     }
+    const remove: string[] = [];
+    for (const path of patch.remove ?? []) {
+      const id = await nestRestEntryId(mat.rest, folderId, path);
+      pathOf.set(id, path);
+      remove.push(id);
+    }
+    const meta = patch.name !== undefined || patch.device !== undefined
+      ? await nestRestSealMeta(mat.rest, { v: 1, id: folderId, name: patch.name ?? null, device: patch.device ?? null })
+      : undefined;
+    const out = await this.folderPut(url, mat, await nestRestFolderId(mat.rest, folderId), { v: 2, meta, put, remove });
+    if (!out) return null;
+    const paths = (ids: string[] | undefined) => (ids ?? []).map((id) => pathOf.get(id) ?? id);
+    let removed = out.removed ?? 0;
+    // Paths the plain list from before still holds go out of it too (only
+    // those — no path the Nest does not already know leaves this device).
+    const known = this.legacyFolderPaths.get(`${url}\n${folderId}`);
+    const legacyOut = (patch.remove ?? []).filter((p) => known?.has(p));
+    if (legacyOut.length) {
+      const old = await this.folderPut(url, mat, folderId, { remove: legacyOut });
+      if (!old) return null;
+      removed += old.removed ?? 0;
+      for (const p of legacyOut) known?.delete(p);
+    }
+    return { put: out.put ?? 0, removed, missing: [...missing, ...paths(out.missing)], refused: paths(out.refused) };
   }
 
   /** DELETE /nest/folder/<id> — the folder leaves the sync (its bytes too, where nothing else names them). */
   async folderDrop(url: string, folderId: string): Promise<boolean> {
     const mat = await this.ensureMaterial();
     if (!mat) return false;
-    try {
-      const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folder/${encodeURIComponent(folderId)}`, {
-        method: "DELETE",
-        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken);
-      return res.ok;
-    } catch {
-      return false;
-    }
+    const drop = async (nestId: string) => {
+      try {
+        const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folder/${encodeURIComponent(nestId)}`, {
+          method: "DELETE",
+          signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+        }, mat.authToken);
+        return res.ok;
+      } catch {
+        return false;
+      }
+    };
+    // The sealed folder, and the plain list from before under the plain id.
+    const sealedOk = await drop(await nestRestFolderId(mat.rest, folderId));
+    const legacyOk = await drop(folderId);
+    this.legacyFolderPaths.delete(`${url}\n${folderId}`);
+    return sealedOk && legacyOk;
   }
 
   /** A folder file's content into the Nest (area `folders`, in pieces); true = it arrived. */
@@ -1708,17 +1853,18 @@ class NestByteTransport {
     const pass = enterTransferGate("nest", "send");
     try {
       const out = await uploadToNest(url, mat, { ...job, area: "folders" }, { beforePiece: (n) => pass.bytes(n) });
-      return out.kind === "ok";
+      if (out.kind === "ok" && out.ctHash) this.noteCtHash(job.hash, out.ctHash);
+      return out.kind === "ok" && !!out.ctHash;
     } finally {
       pass.done();
     }
   }
 
-  /** The Nest's proof that it holds this content (the HMAC read-back, 2949f). */
+  /** The Nest's proof that it holds this content (the HMAC read-back, 2949f; v2 over the sealed bytes, 4307h). */
   async folderProves(url: string, hash: string): Promise<boolean> {
     const mat = await this.ensureMaterial();
     if (!mat) return false;
-    return nestProvesHeld(url, mat, hash);
+    return nestProvesHeld(url, mat, hash, this.ctHashes.get(hash) ?? null);
   }
 
   /** A folder file's content from the Nest, checked against its fingerprint. */
@@ -1726,6 +1872,49 @@ class NestByteTransport {
     const mat = await this.ensureMaterial();
     if (!mat) return null;
     return downloadFromNest(url, mat, hash, { timeoutMs: RETRIEVE_FETCH_TIMEOUT_MS });
+  }
+
+  // ── 4307h: sealed metas ─────────────────────────────────────────────────────
+
+  private noteCtHash(hash: string, ctHash: string): void {
+    if (this.ctHashes.size > 20_000) this.ctHashes.clear();
+    this.ctHashes.set(hash, ctHash);
+  }
+
+  /** An object's sealed meta, opened (cached) and checked against its address; null when not. */
+  private async openMeta(mat: TransportMaterial, addr: string, sealed: string): Promise<Awaited<ReturnType<typeof openObjectMeta>>> {
+    const key = `${addr}\n${sealed}`;
+    if (this.openedMetas.has(key)) return this.openedMetas.get(key) ?? null;
+    const m = await openObjectMeta(mat.rest, addr, sealed);
+    if (this.openedMetas.size > 20_000) this.openedMetas.clear();
+    this.openedMetas.set(key, m);
+    if (m) this.noteCtHash(m.hash, m.ctHash);
+    return m;
+  }
+
+  /** Adds the sealed objects' areas (from their opened metas) to a Nest's `areas`. */
+  private async addSealedAreas(url: string, mat: TransportMaterial, s: NestSettings): Promise<void> {
+    try {
+      const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/objects", {
+        signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+      }, mat.authToken);
+      if (!res.ok) return;
+      const plain = await this.decryptResponse(mat.key, new Uint8Array(await res.arrayBuffer()));
+      if (!plain) return;
+      const body = JSON.parse(new TextDecoder().decode(plain)) as { objects?: unknown };
+      const areas: NonNullable<NestSettings["areas"]> = { ...(s.areas ?? {}) };
+      for (const o of Array.isArray(body.objects) ? body.objects as Record<string, unknown>[] : []) {
+        if (!o || typeof o.addr !== "string" || typeof o.meta !== "string") continue;
+        const m = await this.openMeta(mat, o.addr, o.meta);
+        if (!m) continue;
+        const a = (m.area === "photos" || m.area === "videos" || m.area === "documents" || m.area === "folders") ? m.area : "documents";
+        const had = areas[a] ?? { count: 0, bytes: 0 };
+        areas[a] = { count: had.count + 1, bytes: had.bytes + (Number(m.size) || 0) };
+      }
+      s.areas = areas;
+    } catch {
+      /* the plain counts stay */
+    }
   }
 
   /**
@@ -1739,6 +1928,23 @@ class NestByteTransport {
       if (local?.blob) return local.blob;
     } catch { /* fall back to the Nest */ }
     return this.fetchBytesFromNest(hash, mime);
+  }
+
+  /**
+   * 4307h: a plain byte range of an object from the Nest (video seek): only
+   * the sealed pieces covering it are fetched and opened here; each opens
+   * only as exactly that piece of that content. Tries every entered Nest.
+   * null = not reachable or not there.
+   */
+  async loadNestObjectRange(hash: string, offset: number, length: number, plainSize?: number): Promise<Uint8Array | null> {
+    if (!/^[0-9a-f]{64}$/.test(hash)) return null;
+    const mat = await this.ensureMaterial();
+    if (!mat) return null;
+    for (const ep of this.getEndpoints()) {
+      const bytes = await readNestRange(ep.url, mat, hash, offset, length, { plainSize, timeoutMs: RETRIEVE_FETCH_TIMEOUT_MS });
+      if (bytes) return bytes;
+    }
+    return null;
   }
 
   /** Holt einen Inhalt aus dem Nest (nicht lokal): erst HTTP-Speicher-Geräte —
@@ -1759,7 +1965,7 @@ class NestByteTransport {
 
   /** GET /nest/objects an EINEM Speicher-Gerät: entschlüsseln + robust parsen. */
   private async fetchObjectList(
-    ep: NestDeviceEndpoint, area: ByteArea | undefined, mat: NestByteMaterial,
+    ep: NestDeviceEndpoint, area: ByteArea | undefined, mat: TransportMaterial,
   ): Promise<NestRemoteObject[]> {
     try {
       const q = area ? "?area=" + encodeURIComponent(area) : "";
@@ -1775,6 +1981,24 @@ class NestByteTransport {
       const raw = Array.isArray(payload.objects) ? payload.objects : [];
       const out: NestRemoteObject[] = [];
       for (const o of raw as Record<string, unknown>[]) {
+        // 4307h: a sealed row — only its meta (opened here) says what it is.
+        if (o && typeof o.addr === "string" && typeof o.meta === "string") {
+          const m = await this.openMeta(mat, o.addr, o.meta);
+          if (!m) continue;
+          if (area && m.area !== area) continue;
+          const a = m.area;
+          out.push({
+            hash: m.hash,
+            area: a === "photos" || a === "videos" || a === "documents" ? a : "documents",
+            name: typeof m.name === "string" ? m.name : "",
+            mime: typeof m.mime === "string" ? m.mime : "",
+            sizeBytes: Number(m.size) || 0,
+            storedAt: typeof o.storedAt === "string" ? o.storedAt : "",
+            source: ep.url,
+            local: false,
+          });
+          continue;
+        }
         const hash = o && typeof o.hash === "string" ? o.hash : "";
         if (!/^[0-9a-f]{64}$/.test(hash)) continue;
         const a = o.area;

@@ -208,9 +208,10 @@ async function main() {
   // Der P2P-Byte-Empfang öffnet eine EIGENE erreichbare Adresse (eigener
   // HTTP-Endpunkt dieses Geräts), zu der die Geräte des Besitzers ihre
   // verschlüsselten Nest-Objekte DIREKT hochladen (kein Server-Durchreichen,
-  // kein Fremd-Baustein). Eingehende Objekte werden entschlüsselt, der
-  // Fingerabdruck geprüft und via `nestStorage.accept(hash, area, buffer)`
-  // inhalts-adressiert abgelegt. Ohne bereites Speicher-Backend bleibt der
+  // kein Fremd-Baustein). 4307h: eingehende Objekte sind auf dem Gerät
+  // versiegelt (Schlüssel aus dem Konto-Geheimnis, nie hier); geprüft wird der
+  // Fingerabdruck der versiegelten Bytes, abgelegt unter ihrer Adresse
+  // (`nestStorage.acceptRest*`). Ohne bereites Speicher-Backend bleibt der
   // Empfang aus (das Gerät bleibt gekoppelt + erreichbar).
   // ── Abgleich-Speicher (717 Welle D) — das Nest als Daten-Drehscheibe ───────
   // Hält die Töpfe des gemeinsamen Daten-Verteilers generisch (pot/id/updatedAt/

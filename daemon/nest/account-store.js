@@ -53,6 +53,22 @@ export function openNestStore(dataDir) {
     );
     CREATE INDEX IF NOT EXISTS idx_objects_area ON objects(area);
     CREATE INDEX IF NOT EXISTS idx_objects_hash ON objects(content_hash);
+
+    -- 4307h: objects sealed at rest (core/src/formats/nest_rest.rs). The
+    -- account's devices seal content, name, type, area and hash with keys this
+    -- Nest never gets; here lies only what a host may see: the address (an
+    -- HMAC it cannot turn back into a file), the sealed size, the hash of the
+    -- sealed bytes (the held proof v2 is over it), the sealed meta as an
+    -- opaque string, and whether the object stands on its own ("pinned" —
+    -- else it lives only as long as a folder entry names it).
+    CREATE TABLE IF NOT EXISTS rest_objects (
+      addr       TEXT PRIMARY KEY,
+      size_bytes INTEGER NOT NULL,
+      ct_hash    TEXT NOT NULL,
+      meta       TEXT,
+      pinned     INTEGER NOT NULL DEFAULT 0,
+      stored_at  TEXT NOT NULL
+    );
   `);
 
   // Bestands-DBs (vor 843) haben die Spalten name/mime noch nicht — nachrüsten
@@ -201,6 +217,48 @@ export function openNestStore(dataDir) {
       if (!contentHash) return false;
       return !!db.prepare(`SELECT 1 FROM objects WHERE content_hash = ?`).get(String(contentHash));
     },
+    // ── 4307h: sealed objects (rest_objects) ─────────────────────────────────
+    /** One sealed object in (or its meta/pin updated). `meta` null keeps the held one. */
+    upsertRestObject({ addr, sizeBytes, ctHash, meta, pinned }) {
+      db.prepare(
+        `INSERT INTO rest_objects (addr, size_bytes, ct_hash, meta, pinned, stored_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(addr) DO UPDATE SET
+           size_bytes = excluded.size_bytes,
+           ct_hash = excluded.ct_hash,
+           meta = COALESCE(excluded.meta, rest_objects.meta),
+           pinned = MAX(rest_objects.pinned, excluded.pinned)`
+      ).run(String(addr), Number(sizeBytes) || 0, String(ctHash), meta ?? null, pinned ? 1 : 0, new Date().toISOString());
+    },
+    /** The row of a sealed object, or null. */
+    getRestObject(addr) {
+      const r = db.prepare(`SELECT addr, size_bytes, ct_hash, meta, pinned, stored_at FROM rest_objects WHERE addr = ?`).get(String(addr));
+      return r ? { addr: r.addr, sizeBytes: r.size_bytes, ctHash: r.ct_hash, meta: r.meta ?? null, pinned: !!r.pinned, storedAt: r.stored_at } : null;
+    },
+    hasAddr(addr) {
+      return !!addr && !!db.prepare(`SELECT 1 FROM rest_objects WHERE addr = ?`).get(String(addr));
+    },
+    /** A device that keeps the object on its own (not only as a folder file) pins it. */
+    pinRestObject(addr) {
+      db.prepare(`UPDATE rest_objects SET pinned = 1 WHERE addr = ?`).run(String(addr));
+    },
+    setRestMeta(addr, meta) {
+      if (meta) db.prepare(`UPDATE rest_objects SET meta = ? WHERE addr = ?`).run(String(meta), String(addr));
+    },
+    deleteRestObject(addr) {
+      db.prepare(`DELETE FROM rest_objects WHERE addr = ?`).run(String(addr));
+    },
+    /** Every sealed object for the list (GET /nest/objects), newest first. */
+    listRestObjects() {
+      return db.prepare(`SELECT addr, size_bytes, meta, stored_at FROM rest_objects ORDER BY stored_at DESC`).all()
+        .map((r) => ({ addr: r.addr, sizeBytes: r.size_bytes, meta: r.meta ?? '', storedAt: r.stored_at }));
+    },
+    /** Count + sealed bytes of the sealed objects (the host's whole view of them). */
+    restUsage() {
+      const r = db.prepare(`SELECT COUNT(*) AS count, COALESCE(SUM(size_bytes), 0) AS bytes FROM rest_objects`).get();
+      return { count: r.count, bytes: r.bytes };
+    },
+
     /**
      * Physische Gesamt-Auslastung in Bytes. Die Bytes sind inhalts-adressiert
      * (ein Blob je Fingerabdruck), darum zählt jeder distinkte `content_hash` nur
@@ -217,7 +275,9 @@ export function openNestStore(dataDir) {
       const noHash = db.prepare(
         `SELECT COALESCE(SUM(size_bytes), 0) AS s FROM objects WHERE content_hash IS NULL`
       ).get().s;
-      return distinct + noHash;
+      // 4307h: sealed objects count with their sealed size (one row per address).
+      const sealed = db.prepare(`SELECT COALESCE(SUM(size_bytes), 0) AS s FROM rest_objects`).get().s;
+      return distinct + noHash + sealed;
     },
     /**
      * Liste der gehaltenen Objekte für den Rückholweg (843) — optional auf einen

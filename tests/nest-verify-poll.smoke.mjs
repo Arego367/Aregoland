@@ -33,10 +33,13 @@ await (await import('../src/app/lib/core/app-core.ts')).whenCards();
 const { uploadToNest } = await import('../src/app/lib/nest/nest-piece-client.ts');
 const { deriveNestByteMaterial } = await import('../src/app/lib/nest/nest-byte-crypto.ts');
 
-const mat = await deriveNestByteMaterial('eudi-hash-3835z', 'account-secret-3835z-0123456789');
+const { nestRestKeys, nestRestSealObject } = await import('../src/app/lib/nest/nest-rest-crypto.ts');
+// 4307h: with the at-rest keys; the stand-in takes the sealed object (4 + 16 bytes).
+const mat = { ...(await deriveNestByteMaterial('eudi-hash-3835z', 'account-secret-3835z-0123456789')), rest: await nestRestKeys('account-secret-3835z-0123456789') };
 const bytes = new Uint8Array([1, 2, 3, 4]);
 const hash = createHash('sha256').update(bytes).digest('hex');
 const job = { hash, area: 'videos', name: 'v.mp4', mime: 'video/mp4', blob: new Blob([bytes]) };
+const { ctHash } = await nestRestSealObject(mat.rest, hash, bytes);
 const NEST = 'http://nest-verify-poll.test:7443';
 
 /** A stand-in Nest: open, take the piece, 202 on finish, `verifying` twice, then `last`. */
@@ -45,8 +48,8 @@ function standIn(last) {
   globalThis.fetch = async (url, init) => {
     const path = new URL(String(url)).pathname;
     const json = (status, body) => new Response(JSON.stringify(body), { status });
-    if (path === '/nest/health') return json(200, { ok: true, sig: 1 });
-    if (path === '/nest/upload' && init?.method === 'POST') return json(200, { id: 'up-z', state: 'open', pieceBytes: 4, pieces: 1, have: '' });
+    if (path === '/nest/health') return json(200, { ok: true, sig: 1, rest: 1 });
+    if (path === '/nest/upload' && init?.method === 'POST') return json(200, { id: 'up-z', state: 'open', pieceBytes: 20, pieces: 1, have: '' });
     if (path === '/nest/upload/up-z/0') return json(200, { ok: true });
     if (path === '/nest/upload/up-z/finish') return json(202, { ok: true, state: 'verifying', id: 'up-z' });
     if (path === '/nest/upload/up-z') {
@@ -62,7 +65,7 @@ const json = (status, body) => () => new Response(JSON.stringify(body), { status
 
 let polls = standIn(json(200, { ok: true, id: 'up-z', state: 'done' }));
 let out = await uploadToNest(NEST, mat, job);
-assert.deepStrictEqual(out, { kind: 'ok', uploadId: 'up-z' }, `verifying twice, then done → ok (${JSON.stringify(out)})`);
+assert.deepStrictEqual(out, { kind: 'ok', uploadId: 'up-z', ctHash }, `verifying twice, then done → ok (${JSON.stringify(out)})`);
 assert.strictEqual(polls.length, 3, 'polled through both „verifying" answers');
 console.log('  ok  1. verifying, verifying, done → ok with the upload id');
 

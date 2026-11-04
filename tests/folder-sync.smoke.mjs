@@ -12,12 +12,18 @@
 //      (`forgetFolderState`, as the card does): the files come back here and
 //      the Nest keeps every one — the old state would read them as „deleted
 //      here" and empty the Nest.
+//   5. (4307h) sealed at rest: nothing the folders said — names, paths, the
+//      device, the files' content — lies readable in nest.db (+ WAL) or in
+//      any object file; the Nest holds only HMAC ids, addresses and ciphertext.
+//   6. (4307h) a plain folder list from before (legacy) is still read — its
+//      file comes down — and still emptied; the new entry it gets is sealed.
 //
 // Run:  npx tsx tests/folder-sync.smoke.mjs
 
 import assert from 'node:assert';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -144,6 +150,44 @@ try {
     // And the next round is quiet.
     r = await syncFolderOnce(keep, shell);
     assert.strictEqual(r.uploaded + r.downloaded + r.deletedHere + r.deletedInNest, 0, JSON.stringify(r));
+  });
+
+  await check('5 sealed at rest: no name, path, device or content readable on the Nest', async () => {
+    store.db.pragma('wal_checkpoint(PASSIVE)');
+    const files = [];
+    const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) walk(p); else files.push(p); } };
+    walk(dir);
+    const raw = files.map((f) => readFileSync(f));
+    const needles = ['Dokumente', 'sub/b.txt', 'film.mp4', 'Bilder', 'Laptop', 'von woanders', 'bild zwei', 'viele bytes',
+      createHash('sha256').update('von woanders').digest('hex'), createHash('sha256').update('bild zwei').digest('hex')];
+    for (const n of needles) {
+      const hit = raw.findIndex((b) => b.includes(Buffer.from(n)));
+      assert.strictEqual(hit, -1, `„${n}" lies readable in ${files[hit]}`);
+    }
+    assert.ok(files.some((f) => f.endsWith('nest.db')) && existsSync(join(dir, 'objects')), 'the store and the objects were searched');
+  });
+
+  await check('6 legacy: a plain list from before is read, its file comes down, and it is emptied', async () => {
+    const { createFolderStore } = await import('../daemon/nest/folder-store.js');
+    const old = Buffer.from('aus der alten Zeit');
+    const oldHash = createHash('sha256').update(old).digest('hex');
+    await nestStorage.accept(oldHash, 'folders', old, {});
+    createFolderStore(store.db).change('legacy-folder-4307h', { name: 'Alt', put: [{ path: 'alt.txt', hash: oldHash, size: old.length, mtime: 1 }] }, () => true);
+    const shell = memoryShell();
+    const folder = { id: 'legacy-folder-4307h', name: 'Alt', root: '/home/a/Alt', mode: 'keep', on: true, nestUrl: url };
+    let r = await syncFolderOnce(folder, shell);
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.strictEqual(r.downloaded, 1, JSON.stringify(r));
+    assert.strictEqual(await (await shell.read(folder.root, 'alt.txt')).text(), 'aus der alten Zeit');
+    shell.put(folder.root, 'neu.txt', 'neu und versiegelt');
+    await shell.remove(folder.root, 'alt.txt');
+    r = await syncFolderOnce(folder, shell);
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.strictEqual(r.deletedInNest, 1, JSON.stringify(r));
+    assert.strictEqual(r.uploaded, 1, JSON.stringify(r));
+    assert.deepStrictEqual(createFolderStore(store.db).entries('legacy-folder-4307h'), [], 'the plain list is empty now');
+    assert.ok(!nestStorage.holds(oldHash), 'its plain bytes went with it');
+    assert.deepStrictEqual((await t.folderEntries(url, folder.id)).map((e) => e.path), ['neu.txt'], 'the new file stands sealed');
   });
 
   await check('3 a Nest that does not answer: nothing here is touched', async () => {

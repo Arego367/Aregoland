@@ -153,7 +153,7 @@
   "held": [
     {
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/held/abababababababababababababababababababababababababababababababab?n=774d7e9bb4739d782cbfe6aa1365a9fc\",\"method\":\"GET\",\"bodyBytes\":null}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/held/abababababababababababababababababababababababababababababababab?n=f234f08997cba714dee6fe955bd3ded4\",\"method\":\"GET\",\"bodyBytes\":null}"
       ],
       "hash": "abababababababababababababababababababababababababababababababab",
       "kind": "right",
@@ -161,7 +161,7 @@
     },
     {
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/held/abababababababababababababababababababababababababababababababab?n=e4a818c908eb09251ff316ebc6a54260\",\"method\":\"GET\",\"bodyBytes\":null}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/held/abababababababababababababababababababababababababababababababab?n=5fae633af67e76bf5d3802f16d1b183c\",\"method\":\"GET\",\"bodyBytes\":null}"
       ],
       "hash": "abababababababababababababababababababababababababababababababab",
       "kind": "wrong",
@@ -169,7 +169,7 @@
     },
     {
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/held/abababababababababababababababababababababababababababababababab?n=484706ed4dbdb258efbcae61d3aa9696\",\"method\":\"GET\",\"bodyBytes\":null}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/held/abababababababababababababababababababababababababababababababab?n=c0c566cb6f9756206e115a3d11fd59c7\",\"method\":\"GET\",\"bodyBytes\":null}"
       ],
       "hash": "abababababababababababababababababababababababababababababababab",
       "kind": "upper",
@@ -177,7 +177,7 @@
     },
     {
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/held/abababababababababababababababababababababababababababababababab?n=10c28b6bbd37eb5e56a923cdc4227bc3\",\"method\":\"GET\",\"bodyBytes\":null}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/held/abababababababababababababababababababababababababababababababab?n=6590e1b4a21843277162646df70a8fe8\",\"method\":\"GET\",\"bodyBytes\":null}"
       ],
       "hash": "abababababababababababababababababababababababababababababababab",
       "kind": "notHeld",
@@ -185,7 +185,7 @@
     },
     {
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/held/abababababababababababababababababababababababababababababababab?n=b742cc0d5a540791c43dfa6e338b133f\",\"method\":\"GET\",\"bodyBytes\":null}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/held/abababababababababababababababababababababababababababababababab?n=36006b0639728c3d3aa1bb2f32b57536\",\"method\":\"GET\",\"bodyBytes\":null}"
       ],
       "hash": "abababababababababababababababababababababababababababababababab",
       "kind": "notOk",
@@ -423,9 +423,10 @@
       "answers": [
         {
           "body": {
+            "addr": "$ADDR",
             "have": "",
             "id": "up-1",
-            "pieceBytes": 4,
+            "pieceBytes": 10,
             "pieces": 3,
             "state": "open"
           },
@@ -442,21 +443,22 @@
         },
         {
           "body": {
-            "hash": "$HASH"
+            "addr": "$ADDR",
+            "ctHash": "$CT"
           },
           "status": 200
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":191}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":32}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/1\",\"method\":\"PUT\",\"bodyBytes\":32}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/2\",\"method\":\"PUT\",\"bodyBytes\":30}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":null}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":38}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/1\",\"method\":\"PUT\",\"bodyBytes\":38}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/2\",\"method\":\"PUT\",\"bodyBytes\":34}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":443}"
       ],
       "job": null,
       "name": "fresh, all pieces",
-      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\"}",
+      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\",\"ctHash\":\"c68d94530f1284f7cd284ce132ec2502316ff7e730a14ecbccd8f69c81c4bde7\"}",
       "size": 10,
       "uploadIds": [
         "up-1"
@@ -466,9 +468,10 @@
       "answers": [
         {
           "body": {
+            "addr": "$ADDR",
             "have": "Ag==",
             "id": "up-1",
-            "pieceBytes": 4,
+            "pieceBytes": 10,
             "pieces": 3,
             "state": "open"
           },
@@ -482,20 +485,21 @@
         },
         {
           "body": {
-            "hash": "$HASH"
+            "addr": "$ADDR",
+            "ctHash": "$CT"
           },
           "status": 200
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":191}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":32}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/2\",\"method\":\"PUT\",\"bodyBytes\":30}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":null}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":38}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/2\",\"method\":\"PUT\",\"bodyBytes\":34}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":443}"
       ],
       "job": null,
       "name": "resume, one piece held",
-      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\"}",
+      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\",\"ctHash\":\"c68d94530f1284f7cd284ce132ec2502316ff7e730a14ecbccd8f69c81c4bde7\"}",
       "size": 10,
       "uploadIds": [
         "up-1"
@@ -505,9 +509,10 @@
       "answers": [
         {
           "body": {
+            "addr": "$ADDR",
             "have": "***",
             "id": "up-1",
-            "pieceBytes": 4,
+            "pieceBytes": 10,
             "pieces": 3,
             "state": "open"
           },
@@ -524,17 +529,18 @@
         },
         {
           "body": {
-            "hash": "other"
+            "addr": "$ADDR",
+            "ctHash": "other"
           },
           "status": 200
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":191}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":32}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/1\",\"method\":\"PUT\",\"bodyBytes\":32}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/2\",\"method\":\"PUT\",\"bodyBytes\":30}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":null}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":38}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/1\",\"method\":\"PUT\",\"bodyBytes\":38}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/2\",\"method\":\"PUT\",\"bodyBytes\":34}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":443}"
       ],
       "job": null,
       "name": "have broken",
@@ -548,9 +554,10 @@
       "answers": [
         {
           "body": {
+            "addr": "$ADDR",
             "have": "/////w==",
             "id": "up-1",
-            "pieceBytes": 4,
+            "pieceBytes": 10,
             "pieces": 3,
             "state": "open"
           },
@@ -558,18 +565,19 @@
         },
         {
           "body": {
-            "hash": "$HASH"
+            "addr": "$ADDR",
+            "ctHash": "$CT"
           },
           "status": 200
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":191}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":null}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":443}"
       ],
       "job": null,
       "name": "have longer than pieces",
-      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\"}",
+      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\",\"ctHash\":\"c68d94530f1284f7cd284ce132ec2502316ff7e730a14ecbccd8f69c81c4bde7\"}",
       "size": 10,
       "uploadIds": [
         "up-1"
@@ -589,7 +597,7 @@
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":191}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}"
       ],
       "job": null,
       "name": "full on open",
@@ -608,7 +616,7 @@
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":191}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}"
       ],
       "job": null,
       "name": "full on open, quota",
@@ -626,11 +634,12 @@
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":191}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":544}"
       ],
       "job": null,
       "name": "done on open",
-      "outcome": "{\"kind\":\"ok\",\"uploadId\":null}",
+      "outcome": "{\"kind\":\"ok\",\"uploadId\":null,\"ctHash\":\"c68d94530f1284f7cd284ce132ec2502316ff7e730a14ecbccd8f69c81c4bde7\"}",
       "size": 10,
       "uploadIds": []
     },
@@ -645,7 +654,7 @@
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":191}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}"
       ],
       "job": null,
       "name": "state without numbers",
@@ -660,18 +669,18 @@
         },
         {
           "body": {
-            "hash": "$HASH"
+            "addr": "$ADDR",
+            "ctHash": "$CT"
           },
           "status": 200
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":191}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/object\",\"method\":\"PUT\",\"bodyBytes\":38}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}"
       ],
       "job": null,
       "name": "old Nest, whole body",
-      "outcome": "{\"kind\":\"ok\",\"uploadId\":null}",
+      "outcome": "{\"kind\":\"interrupted\",\"uploadId\":null,\"outdated\":true}",
       "size": 10,
       "uploadIds": []
     },
@@ -679,9 +688,28 @@
       "answers": [
         {
           "body": {
+            "error": "rest_required"
+          },
+          "status": 426
+        }
+      ],
+      "calls": [
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}"
+      ],
+      "job": null,
+      "name": "Nest wants the sealed form",
+      "outcome": "{\"kind\":\"interrupted\",\"uploadId\":null,\"outdated\":true}",
+      "size": 10,
+      "uploadIds": []
+    },
+    {
+      "answers": [
+        {
+          "body": {
+            "addr": "$ADDR",
             "have": "",
             "id": "up-1",
-            "pieceBytes": 4,
+            "pieceBytes": 10,
             "pieces": 3,
             "state": "open"
           },
@@ -696,8 +724,8 @@
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":191}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":32}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":38}"
       ],
       "job": null,
       "name": "piece full",
@@ -711,9 +739,10 @@
       "answers": [
         {
           "body": {
+            "addr": "$ADDR",
             "have": "",
             "id": "up-1",
-            "pieceBytes": 4,
+            "pieceBytes": 10,
             "pieces": 3,
             "state": "open"
           },
@@ -724,8 +753,8 @@
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":191}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":32}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":38}"
       ],
       "job": null,
       "name": "piece gone",
@@ -739,9 +768,10 @@
       "answers": [
         {
           "body": {
+            "addr": "$ADDR",
             "have": "",
             "id": "up-1",
-            "pieceBytes": 4,
+            "pieceBytes": 10,
             "pieces": 3,
             "state": "open"
           },
@@ -752,8 +782,8 @@
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":191}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":32}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":38}"
       ],
       "job": null,
       "name": "piece error",
@@ -767,9 +797,10 @@
       "answers": [
         {
           "body": {
+            "addr": "$ADDR",
             "have": "",
             "id": "up-1",
-            "pieceBytes": 4,
+            "pieceBytes": 20,
             "pieces": 1,
             "state": "open"
           },
@@ -798,15 +829,15 @@
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":190}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":32}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":null}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":48}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":443}",
         "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1\",\"method\":\"GET\",\"bodyBytes\":null}",
         "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1\",\"method\":\"GET\",\"bodyBytes\":null}"
       ],
       "job": null,
       "name": "finish verifies then done",
-      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\"}",
+      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\",\"ctHash\":\"cfa589bc65b341fa53a5ec4d444576c16f6640edc5379329f2e8db4b27b1b19c\"}",
       "size": 4,
       "uploadIds": [
         "up-1"
@@ -816,9 +847,10 @@
       "answers": [
         {
           "body": {
+            "addr": "$ADDR",
             "have": "",
             "id": "up-1",
-            "pieceBytes": 4,
+            "pieceBytes": 20,
             "pieces": 1,
             "state": "open"
           },
@@ -838,9 +870,9 @@
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":190}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":32}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":null}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":48}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":443}",
         "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1\",\"method\":\"GET\",\"bodyBytes\":null}"
       ],
       "job": null,
@@ -855,9 +887,10 @@
       "answers": [
         {
           "body": {
+            "addr": "$ADDR",
             "have": "",
             "id": "up-1",
-            "pieceBytes": 4,
+            "pieceBytes": 20,
             "pieces": 1,
             "state": "open"
           },
@@ -874,9 +907,9 @@
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":190}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":32}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":null}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":48}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":443}"
       ],
       "job": null,
       "name": "finish refused",
@@ -890,9 +923,10 @@
       "answers": [
         {
           "body": {
+            "addr": "$ADDR",
             "have": "",
             "id": "up-1",
-            "pieceBytes": 4,
+            "pieceBytes": 20,
             "pieces": 1,
             "state": "open"
           },
@@ -909,9 +943,9 @@
         }
       ],
       "calls": [
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":190}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":32}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":null}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":48}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":443}"
       ],
       "job": null,
       "name": "finish 409 other",
@@ -925,9 +959,10 @@
       "answers": [
         {
           "body": {
+            "addr": "$ADDR",
             "have": "",
             "id": "up-9",
-            "pieceBytes": 4,
+            "pieceBytes": 20,
             "pieces": 1,
             "state": "open"
           },
@@ -938,21 +973,22 @@
         },
         {
           "body": {
-            "hash": "$HASH"
+            "addr": "$ADDR",
+            "ctHash": "$CT"
           },
           "status": 200
         }
       ],
       "calls": [
         "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-9\",\"method\":\"GET\",\"bodyBytes\":null}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-9/0\",\"method\":\"PUT\",\"bodyBytes\":32}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-9/finish\",\"method\":\"POST\",\"bodyBytes\":null}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-9/0\",\"method\":\"PUT\",\"bodyBytes\":48}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-9/finish\",\"method\":\"POST\",\"bodyBytes\":443}"
       ],
       "job": {
         "uploadId": "up-9"
       },
       "name": "resume by id",
-      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-9\"}",
+      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-9\",\"ctHash\":\"cfa589bc65b341fa53a5ec4d444576c16f6640edc5379329f2e8db4b27b1b19c\"}",
       "size": 4,
       "uploadIds": [
         "up-9"
@@ -962,9 +998,10 @@
       "answers": [
         {
           "body": {
+            "addr": "$ADDR",
             "have": "",
             "id": "up-9",
-            "pieceBytes": 4,
+            "pieceBytes": 10,
             "pieces": 3,
             "state": "done"
           },
@@ -972,9 +1009,10 @@
         },
         {
           "body": {
+            "addr": "$ADDR",
             "have": "",
             "id": "up-1",
-            "pieceBytes": 4,
+            "pieceBytes": 20,
             "pieces": 1,
             "state": "open"
           },
@@ -985,22 +1023,23 @@
         },
         {
           "body": {
-            "hash": "$HASH"
+            "addr": "$ADDR",
+            "ctHash": "$CT"
           },
           "status": 200
         }
       ],
       "calls": [
         "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-9\",\"method\":\"GET\",\"bodyBytes\":null}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":190}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":32}",
-        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":null}"
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"bodyBytes\":151}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/0\",\"method\":\"PUT\",\"bodyBytes\":48}",
+        "{\"url\":\"http://192.168.1.20:7443/nest/upload/up-1/finish\",\"method\":\"POST\",\"bodyBytes\":443}"
       ],
       "job": {
         "uploadId": "up-9"
       },
       "name": "resume by id, finished there",
-      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\"}",
+      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\",\"ctHash\":\"cfa589bc65b341fa53a5ec4d444576c16f6640edc5379329f2e8db4b27b1b19c\"}",
       "size": 4,
       "uploadIds": [
         "up-1"
