@@ -14,6 +14,8 @@ A job gets `KZ_DEVICE`, `KZ_RUN`, `KZ_SRC` (the unpacked folder, also the workin
 
 If a job hangs anyway, the seat that started it ends it on purpose: `kz-device <device> cancel <run id>` stops a running job with every process it started — only that call, nothing automatic.
 
+**Store checks (Aras 4357z: no version reaches anybody before it ran on the real device).** The tester's step of CC's store gate names one: Android `install-apk android-v0.0.<n> replace` + `adb-steps devices/steps/store-first-start.txt a=RZGL618P50X apkg=eu.aregoland.app`; Windows `store-check-windows windows-v0.0.<n>` (laptop: that release over the installed app, two starts, alive or GONE, the registry's version); Linux `store-check-linux linux-v0.0.<n>` (VM: the AppImage as `~/Applications/aregoland-check.AppImage`, two starts). `install-windows` / `install-linux` take such a release tag too. The answer goes to `POST /api/store-gate/<tag>/green|red`, never only into a close note.
+
 **Mac screen:** no `screencapture` from a job — it would need „Bildschirmaufnahme" for ssh, which Aras does not grant (3273ao). A screenshot of the Mac or the Mac app comes from a UI test (XCUITest in automation mode).
 
 **Mac questions:** the Mac's privacy questions (camera, microphone, local network) take no click and no key from the Mac hand, so a fresh test app there waits at „Mikrofon-Freigabe=prompt“ and its calls stay red. `apple-testworld macask` lays them open and a person clicks „Erlauben“ once — the team signature keeps that answer for every later build; then `apple-testworld resume` (3696).

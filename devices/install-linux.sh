@@ -15,14 +15,17 @@
 set -u
 want=store
 [ "${2:-}" = test ] && want=test
-if [[ "${1:-}" =~ ^[0-9]+$ ]]; then
-	api="https://forgejo.aregoland.de/api/v1/repos/Aregoland/aregoland/releases/tags/seat-build-$1"
+# 4357: `install-linux linux-v0.0.<n>` takes that RELEASE's AppImage - the store
+# gate's check before the updater offers it (devices/store-check-linux.sh starts it).
+if [[ "${1:-}" =~ ^[0-9]+$ || "${1:-}" =~ ^linux-v[0-9.]+$ ]]; then
+	if [[ "$1" =~ ^linux-v ]]; then rel=$1; else rel=seat-build-$1; fi
+	api="https://forgejo.aregoland.de/api/v1/repos/Aregoland/aregoland/releases/tags/$rel"
 	url=$(curl -fsS "$api" | WANT=$want python3 -c 'import json,os,sys
 test = os.environ["WANT"] == "test"
 for a in json.load(sys.stdin).get("assets", []):
     if a["name"].endswith(".AppImage") and a["name"].startswith("aregoland-test-") == test: print(a["browser_download_url"]); break') \
-		|| { echo "no pre-release seat-build-$1 — older than 7 days, or its publish job failed"; exit 2; }
-	[ -n "$url" ] || { echo "seat-build-$1 has no $want AppImage"; exit 2; }
+		|| { echo "no release $rel — a seat build older than 7 days, or its publish job failed"; exit 2; }
+	[ -n "$url" ] || { echo "$rel has no $want AppImage"; exit 2; }
 	mkdir -p "$KZ_SRC/artifacts"
 	echo "downloading $url"
 	curl -fsSL -o "$KZ_SRC/artifacts/$(basename "$url")" "$url" || { echo "download failed"; exit 1; }

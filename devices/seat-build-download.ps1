@@ -7,7 +7,8 @@ function Get-SeatBuild([string]$run, [string]$muster) {
 	[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 	$ProgressPreference = 'SilentlyContinue'   # the progress bar makes Invoke-WebRequest crawl
 	# 4344: a store release by its tag (android-v0.0.<n>) — the very APK the users got.
-	$tag = if ($run -match '^android-v[0-9.]+$') { $run } else { "seat-build-$run" }
+	# 4357: windows-v0.0.<n> too — the release the store gate checks before the updater offers it.
+	$tag = if ($run -match '^(android|windows)-v[0-9.]+$') { $run } else { "seat-build-$run" }
 	$api = "https://forgejo.aregoland.de/api/v1/repos/Aregoland/aregoland/releases/tags/$tag"
 	try { $rel = Invoke-RestMethod -Uri $api -UseBasicParsing } catch { Write-Host "no release $tag ($($_.Exception.Message)) - older than 7 days, or its publish job failed"; return $false }
 	$ziel = Join-Path $env:KZ_SRC 'artifacts'

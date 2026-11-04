@@ -1116,11 +1116,18 @@ async function buildDesktopUpdateEntries() {
   const headers = { Accept: 'application/json' };
   const api = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}`;
 
-  const listRes = await fetch(`${api}/releases?limit=30`, { headers });
+  // 4357 — ONLY RELEASES THE TEST DEVICES PASSED (Aras 4357z). A windows-v /
+  // linux-v release is laid as a pre-release; CC's store gate turns it into a
+  // full release only after the tester ran it on the Windows laptop / Linux VM
+  // (POST /api/store-gate/<tag>/green). So the updater offers nothing nobody
+  // started. Asked for on the API, not filtered here: the seat builds'
+  // pre-releases (seat-build-<run>, kept 7 days) filled all 30 places of the
+  // old unfiltered list, and the updater answered 204 for weeks (04.11.2026).
+  const listRes = await fetch(`${api}/releases?limit=50&draft=false&pre-release=false`, { headers });
   if (!listRes.ok) throw new Error(`forgejo releases HTTP ${listRes.status}`);
   const all = await listRes.json();
   if (!Array.isArray(all)) throw new Error('forgejo releases not an array');
-  const live = all.filter(r => r && !r.draft);
+  const live = all.filter(r => r && !r.draft && !r.prerelease);
 
   // Jede Fassung nimmt NUR ihre eigenen Plattform-Schlüssel. Das ist wichtig,
   // solange eine Fassung noch auf den alten Sammel-Release `desktop-v*`

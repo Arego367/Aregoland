@@ -10,14 +10,18 @@
 # would; the app's data stays. Built without updater signatures, so the app's
 # own update check may offer the published version again - that is expected.
 $ErrorActionPreference = 'Continue'
-if ($args.Count -ge 1 -and $args[0] -match '^[0-9]+$') {
+# 4357: `install-windows windows-v0.0.<n>` takes that RELEASE's installer
+# (Aregoland-Windows-v0.0.<n>.exe) - the store gate's check before the updater
+# offers it (devices/store-check-windows.ps1 then starts it).
+$release = ($args.Count -ge 1 -and $args[0] -match '^windows-v[0-9.]+$')
+if ($args.Count -ge 1 -and ($args[0] -match '^[0-9]+$' -or $release)) {
 	. (Join-Path $PSScriptRoot 'seat-build-download.ps1')
-	if (-not (Get-SeatBuild $args[0] '*-setup.exe')) { exit 2 }
+	if (-not (Get-SeatBuild $args[0] $(if ($release) { 'Aregoland-Windows-v*.exe' } else { '*-setup.exe' }))) { exit 2 }
 }
 # 3653d: `install-windows <run> test` takes the TEST APP's installer (the seat
 # build's kind windows-test, aregoland-test-windows-*), installed beside the real app.
 $test = ($args.Count -ge 2 -and $args[1] -eq 'test')
-$setups = @(Get-ChildItem -Path (Join-Path $env:KZ_SRC 'artifacts') -Filter '*-setup.exe' -ErrorAction SilentlyContinue |
+$setups = @(Get-ChildItem -Path (Join-Path $env:KZ_SRC 'artifacts') -Filter $(if ($release) { 'Aregoland-Windows-v*.exe' } else { '*-setup.exe' }) -ErrorAction SilentlyContinue |
 	Where-Object { $_.Name.StartsWith('aregoland-test-') -eq $test })
 if ($setups.Count -eq 0) { 'no installer: give the run number, or send a folder with artifacts\*-setup.exe'; exit 2 }
 $setup = $setups[0]
