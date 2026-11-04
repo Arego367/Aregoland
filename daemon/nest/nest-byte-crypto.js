@@ -29,6 +29,27 @@ export function deriveNestByteMaterial(accountSecret) {
   return { key, authToken: base64UrlNoPad(authRaw) };
 }
 
+/**
+ * 4307g: what a Nest keeps of the account — the two derived values, never the
+ * account secret. Whoever holds this Nest's disk (a rented server, its S3)
+ * must not be able to derive the keys the account's devices seal its content
+ * with (card 10.64), nor any other account key. `{ key: Buffer(32), authToken }`.
+ *
+ * On the wire (pairing anchor, rotation hand-over v2) as
+ * `nest_key` = base64 of the 32 key bytes, `nest_auth` = the token text.
+ */
+export function materialFromWire(nestKey, nestAuth) {
+  if (typeof nestKey !== 'string' || typeof nestAuth !== 'string') return null;
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(nestKey) || !/^[A-Za-z0-9_-]{43}$/.test(nestAuth)) return null;
+  const key = Buffer.from(nestKey, 'base64');
+  return key.length === 32 ? { key, authToken: nestAuth } : null;
+}
+
+/** The wire / store form of a material (the inverse of {@link materialFromWire}). */
+export function materialToWire(material) {
+  return { nest_key: Buffer.from(material.key).toString('base64'), nest_auth: material.authToken };
+}
+
 /** Konstantzeit-Vergleich zweier Tokens (verhindert Timing-Lecks bei der Auth). */
 export function tokenMatches(expected, given) {
   if (typeof given !== 'string' || given.length !== expected.length) return false;

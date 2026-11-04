@@ -541,7 +541,7 @@ export async function runNestPairing({ cfg, identity, store, log }) {
   });
   collector.close();
   if (!confirmed || !chosen) return null;
-  const { eudiHash, accountSecret, ackNonce, from } = chosen;
+  const { eudiHash, material, ackNonce, from } = chosen;
 
   await linkAsStorageDevice({
     serverUrl: cfg.serverUrl,
@@ -559,7 +559,7 @@ export async function runNestPairing({ cfg, identity, store, log }) {
 
   const account = {
     eudiHash,
-    accountSecret,
+    material,
     deviceId,
     deviceName: cfg.deviceName,
     cloudDeviceMode: 'storage',
@@ -567,7 +567,7 @@ export async function runNestPairing({ cfg, identity, store, log }) {
   };
   store.saveAccount(account);
   log('[nest-pairing] Kopplung abgeschlossen — dieses Nest ist jetzt ein Speicher-Gerät des Kontos.');
-  if (!accountSecret) {
+  if (!material) {
     // Ältere App ohne Konto-Geheimnis im Anker (662): Kopplung steht, aber der
     // Byte-Empfang bleibt aus, bis mit einer aktuellen App neu gekoppelt wurde.
     log('[nest-pairing] HINWEIS: Die App hat kein Konto-Geheimnis mitgeschickt (alte App-Version). Byte-Empfang bleibt aus — App aktualisieren und erneut koppeln.');

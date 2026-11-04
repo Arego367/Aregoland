@@ -90,7 +90,7 @@ function startNest() {
   }
   const account = store.loadAccount();
   const nest = createNestStorage({ backend: createFsStorage(dir), store, limitBytes: null });
-  handle = startByteServer({ cfg, nestStorage: nest, accountSecret: account.accountSecret, store, account, identity: nestIdentity });
+  handle = startByteServer({ cfg, nestStorage: nest, material: account.material, store, account, identity: nestIdentity });
   return once(handle.server, 'listening');
 }
 function stopNest() { handle?.close(); handle = null; store?.close(); store = null; }

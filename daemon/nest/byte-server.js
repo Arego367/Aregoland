@@ -331,8 +331,8 @@ function sendJson(res, status, obj) {
 
 /**
  * Startet den Byte-Empfangs-Server. `nestStorage` ist die Speicher-Schicht
- * (nest-storage.js), `accountSecret` das Konto-Geheimnis aus der Kopplung (662 —
- * der E2E-Schlüssel-Seed), `store` der lokale Konto-Store (Name + Limit
+ * (nest-storage.js), `material` Byte-Schlüssel + Konto-Token aus der Kopplung
+ * (662; seit 4307g nie das Konto-Geheimnis selbst), `store` der lokale Konto-Store (Name + Limit
  * persistieren), `account` die Konto-Bindung (Geräte-ID + Default-Name). Gibt
  * einen `{ server, close() }`-Handle zurück. Bei bytePort=0 oder fehlendem
  * Konto-Geheimnis (Bestands-Kopplung vor 662 — neu koppeln) läuft nichts (aus).
@@ -342,7 +342,11 @@ function sendJson(res, status, obj) {
  * und Speicher-Limit aus der App über DENSELBEN gekoppelten Kanal (Bearer-Token
  * aus dem Konto-Geheimnis, verschlüsselter Body) — nicht mehr beim Install.
  */
-export function startByteServer({ cfg, nestStorage, accountSecret, store, account, identity = null, syncStore = null, mailStore = null, log = () => {} }) {
+export function startByteServer({ cfg, nestStorage, material = null, accountSecret = null, store, account, identity = null, syncStore = null, mailStore = null, log = () => {} }) {
+  // 4307g: the Nest holds only `material` (byte key + token). `accountSecret`
+  // is for callers from before 4307g (tests): turned into the material here,
+  // never kept.
+  if (!material && accountSecret) material = deriveNestByteMaterial(accountSecret);
   // 4220ax: without a port the Nest still answers — over its direct line to the
   // own devices (`handle` below, run by `nest-line-http.js`); it only opens no
   // address of its own.
@@ -352,14 +356,14 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
     log('[nest-byte] Speicher-Backend nicht bereit — Byte-Empfang nicht gestartet.');
     return { server: null, close() {} };
   }
-  if (!accountSecret) {
-    log('[nest-byte] Kein Konto-Geheimnis (Kopplung vor 662) — Byte-Empfang aus. Bitte einmal neu koppeln: aregoland-nest-pair');
+  if (!material) {
+    log('[nest-byte] Kein Konto-Material (Kopplung vor 662) — Byte-Empfang aus. Bitte einmal neu koppeln: aregoland-nest-pair');
     return { server: null, close() {} };
   }
 
   // 2949f: `let` — a rotation hand-over (POST /nest/rotate) replaces both while
   // the server runs. Every route reads them at request time.
-  let { key, authToken } = deriveNestByteMaterial(accountSecret);
+  let { key, authToken } = material;
   let secretRotatedAt = account?.secretRotatedAt ?? null;
   const rotationDoor = identity && account?.eudiHash
     ? createRotationDoor({
@@ -367,9 +371,9 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
       identity,
       account,
       held: () => ({ rotatedAt: secretRotatedAt }),
-      adopt: (secret, rotatedAt) => {
-        if (store?.saveRotatedSecret) store.saveRotatedSecret(secret, rotatedAt);
-        ({ key, authToken } = deriveNestByteMaterial(secret));
+      adopt: (next, rotatedAt) => {
+        if (store?.saveRotatedMaterial) store.saveRotatedMaterial(next, rotatedAt);
+        ({ key, authToken } = next);
         secretRotatedAt = rotatedAt;
       },
       log,
@@ -583,6 +587,9 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
             ok: true, v: 1, deviceId: account.deviceId,
             publicKeyJwk: { kty: identity.publicKeyJwk.kty, crv: identity.publicKeyJwk.crv, x: identity.publicKeyJwk.x, y: identity.publicKeyJwk.y },
             rotatedAt: secretRotatedAt,
+            // 4307g: this Nest takes the hand-over v2 (byte key + token, never
+            // the account secret); without it the app still sends v1.
+            mat: 1,
           });
           return;
         }

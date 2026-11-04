@@ -26,10 +26,11 @@
  * lock every other device out of the Nest.
  */
 
-import { loadIdentity, getSigningKey, readOwnClusterDevices, requiresTouchToSign } from "@/app/auth/identity";
+import { loadIdentity, getSigningKey, readOwnClusterDevices, requiresTouchToSign, getEudiHash } from "@/app/auth/identity";
 import { signData, deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { getAccountSecret, getAccountSecretRotatedAt } from "@/app/auth/account-secret";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
+import { nestMaterialWire } from "@/app/lib/nest/nest-byte-crypto";
 import { deviceIdSelfCertifies } from "@/app/lib/device-pairing";
 import { cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 
@@ -37,8 +38,15 @@ import { cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-c
 // (`core/src/cards/cloud/nest_pieces.rs`); the network and the keys stay here.
 const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { nestPieces: q });
 
-/** Envelope form — mirrors `NEST_HANDOVER_VERSION` in `daemon/nest/nest-rotation.js`. */
-const HANDOVER_VERSION = 1;
+/**
+ * Envelope form — mirrors `NEST_HANDOVER_VERSION` in `daemon/nest/nest-rotation.js`.
+ * 4307g: v2 carries the Nest's byte key + token, never the account secret;
+ * only a Nest that says `mat: 1` at `GET /nest/rotate` reads it. A Nest from
+ * before still gets v1 — it holds the previous secret anyway, and wipes both
+ * at its next start once updated (`daemon/nest/account-store.js`).
+ */
+const HANDOVER_VERSION = 2;
+const HANDOVER_VERSION_V1 = 1;
 const HANDOVER_TIMEOUT_MS = 15_000;
 /** A 401 from the same Nest triggers at most one silent hand-over in this window. */
 const SILENT_RETRY_MS = 10 * 60_000;
@@ -97,7 +105,7 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
   if (!identity || !secret || !rotatedAt) return "nothing";
   const origin = new URL(url).origin;
 
-  let info: { deviceId?: unknown; publicKeyJwk?: unknown; rotatedAt?: unknown } | null;
+  let info: { deviceId?: unknown; publicKeyJwk?: unknown; rotatedAt?: unknown; mat?: unknown } | null;
   try {
     const res = await fetch(`${origin}/nest/rotate`, { signal: AbortSignal.timeout(HANDOVER_TIMEOUT_MS) });
     if (res.status === 404) return "unsupported";
@@ -127,9 +135,15 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
   if (cluster.self !== "listed") return "unreachable";
   if (!cluster.devices.some((d) => d.deviceId === nestId && d.isStorageDevice)) return "not_own";
 
-  const sealed = await encryptStringForRecipient(nestId, nestKey, JSON.stringify({
-    v: HANDOVER_VERSION, nest: nestId, account_secret: secret, rotated_at: stamp,
-  }));
+  const v2 = info?.mat === 1;
+  const eudiHash = getEudiHash();
+  if (v2 && !eudiHash) return "nothing";
+  const version = v2 ? HANDOVER_VERSION : HANDOVER_VERSION_V1;
+  const sealed = await encryptStringForRecipient(nestId, nestKey, JSON.stringify(
+    v2
+      ? { v: version, nest: nestId, ...(await nestMaterialWire(eudiHash as string, secret)), rotated_at: stamp }
+      : { v: version, nest: nestId, account_secret: secret, rotated_at: stamp },
+  ));
   let sig: string;
   try {
     sig = await signData(getSigningKey(identity), handoverSignedData(nestId, identity.deviceId, stamp, sealed));
@@ -141,7 +155,7 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        v: HANDOVER_VERSION,
+        v: version,
         issuer: identity.deviceId,
         issuer_jwk: identity.publicKeyJwk,
         rotated_at: stamp,

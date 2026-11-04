@@ -1,7 +1,7 @@
 // Account-secret hand-over to the Nest after a rotation (2949f).
 //
-// The Nest gets the account secret ONCE, in the pairing anchor, and derives its
-// bearer + byte key from it (`deriveNestByteMaterial`). When a device is
+// The Nest gets its bearer + byte key ONCE, in the pairing anchor (since 4307g
+// as the two derived values — never the account secret). When a device is
 // removed, the remaining devices switch to a fresh secret (685,
 // `src/app/auth/account-secret-rotation.ts`) — but that hand-shake runs over the
 // device mesh, and the Nest is not on it. Without this module every app request
@@ -14,7 +14,8 @@
 //   { v: 1, issuer, issuer_jwk, rotated_at, sealed, sig }
 //
 //   sealed  PWCv1 envelope against THIS Nest's identity key (only the Nest can
-//           open it) over `{ v: 1, nest, account_secret, rotated_at }`.
+//           open it) over `{ v: 2, nest, nest_key, nest_auth, rotated_at }`
+//           (4307g — the byte key + token; v1 carried `account_secret`).
 //   sig     the issuer's DEVICE signature over
 //           `<nestId>nest-secret-handover<issuer><rotated_at><sealed>` —
 //           software ECDSA (P1363, base64), Android keystore (same) or a
@@ -38,8 +39,10 @@ import { createHash, createPublicKey, verify as cryptoVerify } from 'crypto';
 import { deriveDeviceIdFromJwk, decryptNestHandover } from './account-crypto.js';
 import { importPrivateKey, signWithKey } from '../identity.js';
 
-/** Envelope form of the hand-over (also in the app, `nest-secret-handover.ts`). */
-export const NEST_HANDOVER_VERSION = 1;
+/** Envelope form of the hand-over (also in the app, `nest-secret-handover.ts`).
+ *  4307g: v2 carries the byte key + token instead of the account secret; v1
+ *  from an older app is still taken (turned into them, the secret dropped). */
+export const NEST_HANDOVER_VERSION = 2;
 /** Upper bound of the request body. */
 export const HANDOVER_MAX_BYTES = 16 * 1024;
 /** A hand-over stamped further ahead than this is refused (wrong clock). */
@@ -149,7 +152,7 @@ export async function issuerStillLinked({ serverUrl, eudiHash, nestId, identity,
 
 /**
  * The hand-over door. `held()` → `{ rotatedAt }` of the secret held now;
- * `adopt(secret, rotatedAt)` stores it and re-derives the material. Returns
+ * `adopt(material, rotatedAt)` stores the new byte key + token (4307g). Returns
  * `{ status, body }` for the HTTP answer — 200 taken (or the same secret again),
  * 409 `stale` (this Nest already holds this or a newer one), 403 refused,
  * 503 registry not reachable (the app tries again), 400 malformed.
@@ -161,7 +164,7 @@ export function createRotationDoor({ cfg, identity, account, held, adopt, log = 
     const issuer = typeof msg?.issuer === 'string' ? msg.issuer : '';
     const rotatedAt = typeof msg?.rotated_at === 'string' ? msg.rotated_at : '';
     const sealed = typeof msg?.sealed === 'string' ? msg.sealed : '';
-    if (msg?.v !== NEST_HANDOVER_VERSION || !/^AC-[0-9A-F-]{29}$/.test(issuer) || !sealed || !msg.issuer_jwk) {
+    if ((msg?.v !== NEST_HANDOVER_VERSION && msg?.v !== 1) || !/^AC-[0-9A-F-]{29}$/.test(issuer) || !sealed || !msg.issuer_jwk) {
       return { status: 400, body: { ok: false, error: 'bad_request' } };
     }
     const at = Date.parse(rotatedAt);
@@ -198,7 +201,7 @@ export function createRotationDoor({ cfg, identity, account, held, adopt, log = 
     // kept as sent, that stamp outranked the owner's real rotation minutes
     // later (409 `stale`), and the Nest kept the removed device's secret. A
     // rotation cannot have happened after it arrived here.
-    adopt(inner.accountSecret, new Date(Math.min(at, now())).toISOString());
+    adopt(inner.material, new Date(Math.min(at, now())).toISOString());
     log(`[nest-rotate] Neues Konto-Geheimnis übernommen (Stand ${rotatedAt}, von ${issuer}). Das alte gilt hier nicht mehr.`);
     return { status: 200, body: { ok: true } };
   };

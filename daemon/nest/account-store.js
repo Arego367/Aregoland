@@ -20,6 +20,7 @@
 import Database from 'better-sqlite3';
 import { mkdirSync, chmodSync } from 'fs';
 import { resolve } from 'path';
+import { deriveNestByteMaterial, materialFromWire, materialToWire } from './nest-byte-crypto.js';
 
 export function openNestStore(dataDir) {
   mkdirSync(dataDir, { recursive: true });
@@ -27,8 +28,8 @@ export function openNestStore(dataDir) {
   const db = new Database(path);
   db.pragma('journal_mode = WAL');
   db.pragma('busy_timeout = 5000'); // zwei Prozesse auf nest.db (Pairing + Dienst) nicht hart abwerfen
-  // nest.db enthält das Konto-Geheimnis (E2E-Schlüssel-Seed, 662) — wie
-  // identity.json nur für den Besitzer lesbar.
+  // nest.db holds this Nest's byte key and account token (4307g: never the
+  // account secret itself) — like identity.json readable by the owner only.
   try { chmodSync(path, 0o600); } catch {}
 
   db.exec(`
@@ -60,6 +61,20 @@ export function openNestStore(dataDir) {
     try { db.exec(`ALTER TABLE objects ADD COLUMN ${col}`); } catch { /* Spalte schon da */ }
   }
 
+  // 4307g: a Nest from before 4307g kept the ACCOUNT SECRET here, and with it
+  // every key of the account (card 10.64). Turn it into the two values this
+  // Nest needs, then wipe it — overwritten on delete, the WAL truncated and
+  // the file rebuilt, so no old page keeps it.
+  const held = db.prepare(`SELECT value FROM account WHERE key = 'account_secret'`).get()?.value ?? null;
+  if (held !== null) {
+    if (held && !db.prepare(`SELECT value FROM account WHERE key = 'nest_byte_key'`).get()?.value) {
+      const w = materialToWire(deriveNestByteMaterial(held));
+      const put = db.prepare(`INSERT INTO account (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
+      db.transaction(() => { put.run('nest_byte_key', w.nest_key); put.run('nest_auth_token', w.nest_auth); })();
+    }
+    wipeAccountSecret(db);
+  }
+
   return {
     db,
     path,
@@ -80,9 +95,10 @@ export function openNestStore(dataDir) {
       if (!this.isPaired()) return null;
       return {
         eudiHash: this.get('eudi_hash'),
-        // 662: null bei Bestands-Kopplung vor dem Konto-Geheimnis — dann bleibt
-        // der Byte-Empfang aus, bis einmal neu gekoppelt wurde.
-        accountSecret: this.get('account_secret') || null,
+        // 4307g: the two derived values (byte key + token), never the account
+        // secret. null for a pairing from before 662 — then byte receive stays
+        // off until paired again.
+        material: this.loadMaterial(),
         // 2949f: when the secret held here came in by a rotation hand-over
         // (nest-rotation.js) — only a newer one may replace it. Empty after a
         // pairing: the pairing anchor carries no stamp.
@@ -93,9 +109,11 @@ export function openNestStore(dataDir) {
         linkedAt: this.get('linked_at') ?? '',
       };
     },
-    saveAccount({ eudiHash, accountSecret, deviceId, deviceName, cloudDeviceMode, linkedAt }) {
+    // 4307g: `material` (`{ key, authToken }`); an `accountSecret` (an app from
+    // before 4307g, tests) is turned into it at once and not kept.
+    saveAccount({ eudiHash, material, accountSecret, deviceId, deviceName, cloudDeviceMode, linkedAt }) {
       this.set('eudi_hash', eudiHash);
-      this.set('account_secret', accountSecret ?? '');
+      this.saveMaterial(material ?? (accountSecret ? deriveNestByteMaterial(accountSecret) : null));
       this.set('account_secret_rotated_at', '');
       this.set('device_id', deviceId);
       this.set('device_name', deviceName ?? '');
@@ -103,12 +121,22 @@ export function openNestStore(dataDir) {
       this.set('linked_at', linkedAt ?? new Date().toISOString());
     },
 
-    /** 2949f: a newer account secret from a rotation hand-over (nest-rotation.js). */
-    saveRotatedSecret(accountSecret, rotatedAt) {
+    /** 2949f/4307g: the material of a newer account secret from a rotation hand-over (nest-rotation.js). */
+    saveRotatedMaterial(material, rotatedAt) {
       db.transaction(() => {
-        this.set('account_secret', accountSecret);
+        this.saveMaterial(material);
         this.set('account_secret_rotated_at', rotatedAt);
       })();
+    },
+
+    /** 4307g: the byte key + token held here, or null. */
+    loadMaterial() {
+      return materialFromWire(this.get('nest_byte_key'), this.get('nest_auth_token'));
+    },
+    saveMaterial(material) {
+      const w = material ? materialToWire(material) : { nest_key: '', nest_auth: '' };
+      this.set('nest_byte_key', w.nest_key);
+      this.set('nest_auth_token', w.nest_auth);
     },
 
     // ── Konto-Rettung (867): der E2E-verschlossene Tresor ────────────────────
@@ -236,4 +264,17 @@ export function openNestStore(dataDir) {
       try { db.close(); } catch {}
     },
   };
+}
+
+/**
+ * 4307g: removes the account secret from nest.db for good: SQLite overwrites
+ * the freed bytes (`secure_delete`), the WAL is checkpointed and truncated,
+ * and VACUUM rebuilds the file so no free page holds an old copy.
+ */
+export function wipeAccountSecret(db) {
+  db.pragma('secure_delete = ON');
+  db.prepare(`DELETE FROM account WHERE key = 'account_secret'`).run();
+  db.pragma('wal_checkpoint(TRUNCATE)');
+  db.exec('VACUUM');
+  db.pragma('wal_checkpoint(TRUNCATE)');
 }

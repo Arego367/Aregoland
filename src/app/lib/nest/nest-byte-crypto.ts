@@ -65,6 +65,19 @@ export async function deriveNestByteMaterial(eudiHash: string, accountSecret: st
   return { channelId: m.channelId, key: base64ToBytes(m.key), authToken: m.authToken };
 }
 
+/**
+ * 4307g: what a Nest gets of the account — the byte key and the token, never
+ * the account secret (card 10.64: whoever hosts a Nest must not derive the
+ * keys its content is sealed with). The pairing anchor and the rotation
+ * hand-over v2 carry them as `nest_key` (base64 of the 32 key bytes) and
+ * `nest_auth` (the token text); `materialFromWire` in
+ * `daemon/nest/nest-byte-crypto.js` reads them.
+ */
+export async function nestMaterialWire(eudiHash: string, accountSecret: string): Promise<{ nest_key: string; nest_auth: string }> {
+  const m = await deriveNestByteMaterial(eudiHash, accountSecret);
+  return { nest_key: bytesToBase64(m.key), nest_auth: m.authToken };
+}
+
 /** The WebCrypto key of a material's raw key (the bulk seals), made once. */
 const aesKeys = new WeakMap<Uint8Array, Promise<CryptoKey>>();
 function aesKey(key: Uint8Array): Promise<CryptoKey> {

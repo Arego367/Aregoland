@@ -47,7 +47,6 @@ import { listOwnDevices } from './nest-peers.js';
 import { createLineHttp } from './nest-line-http.js';
 import { openMailStore, createNestMailbox } from './nest-mail.js';
 import { createNestCarrier } from './nest-carrier.js';
-import { deriveNestByteMaterial } from './nest-byte-crypto.js';
 
 const log = (...args) => console.log(...args);
 
@@ -112,7 +111,7 @@ async function main() {
     const identity = await loadOrCreateIdentity(cfg.dataDir);
     const store = openNestStore(cfg.dataDir);
     const existing = store.loadAccount();
-    if (existing?.accountSecret) {
+    if (existing?.material) {
       log('[nest] Schon gekoppelt — nichts zu tun.');
       store.close();
       return;
@@ -235,7 +234,7 @@ async function main() {
   } catch (err) {
     log(`[nest] Postfach nicht verfügbar: ${err.message}`);
   }
-  const byteServer = startByteServer({ cfg, nestStorage, accountSecret: account.accountSecret, store, account, identity, syncStore, mailStore, log });
+  const byteServer = startByteServer({ cfg, nestStorage, material: account.material, store, account, identity, syncStore, mailStore, log });
   if (!byteServer.server) {
     log('[nest] Bereit (Byte-Empfang aus — Port 0, Speicher nicht bereit oder Konto-Geheimnis fehlt).');
   }
@@ -286,8 +285,8 @@ async function main() {
       });
       const lineHttp = createLineHttp({
         nestId: account.deviceId,
-        // Read fresh each time: a rotation (POST /nest/rotate) replaces the secret.
-        key: () => { const sec = store.get('account_secret'); return sec ? deriveNestByteMaterial(sec).key : null; },
+        // Read fresh each time: a rotation (POST /nest/rotate) replaces the material.
+        key: () => store.loadMaterial()?.key ?? null,
         handle: () => byteServer.handle ?? null,
         sendTo: (peerId, raw) => mesh.send(peerId, raw),
         log,

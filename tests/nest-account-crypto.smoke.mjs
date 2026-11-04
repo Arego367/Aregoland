@@ -4,6 +4,7 @@
 // entschlüsselt) den eudi_hash wiederherstellt.
 
 import assert from 'node:assert';
+import { deriveNestByteMaterial, materialToWire } from '../daemon/nest/nest-byte-crypto.js';
 import {
   deriveDeviceIdFromJwk,
   decryptAccountAnchor,
@@ -105,14 +106,24 @@ async function main() {
   assert.strictEqual(rec2.eudiHash, eudiHash, 'eudi_hash (v2) wiederhergestellt');
   assert.strictEqual(rec2.codeA, codeA, 'code_a wiederhergestellt');
   assert.strictEqual(rec2.scannerName, 'Telefon', 'scannerName wiederhergestellt');
-  assert.strictEqual(rec2.accountSecret, accountSecret, 'account_secret (662) wiederhergestellt');
-  console.log('  ok  Nest-Anker-Round-Trip (v2): eudi_hash + code_a + account_secret wiederhergestellt');
+  // 4307g: an anchor from an app before 4307g still carries the account secret —
+  // the Nest takes only the two derived values out of it and never the secret.
+  const want = deriveNestByteMaterial(accountSecret);
+  assert.ok(rec2.material && rec2.material.key.equals(want.key) && rec2.material.authToken === want.authToken, 'altes Anker-Geheimnis → nur Schlüssel + Token');
+  assert.ok(!('accountSecret' in rec2) && !JSON.stringify({ ...rec2, material: materialToWire(rec2.material) }).includes(accountSecret), 'das Konto-Geheimnis verlässt den Anker-Leser nicht');
+  console.log('  ok  Nest-Anker-Round-Trip (v2, alte App): eudi_hash + code_a + nur das abgeleitete Material');
 
-  // Anker OHNE account_secret (ältere App) bleibt gültig — accountSecret ist null.
+  // 4307g: the anchor of a current app carries nest_key + nest_auth, no secret.
+  const sealedMat = await encryptNestPairAnchorForTest(deviceId, pub, eudiHash, codeA, 'Telefon', null, want);
+  const recMat = await decryptNestPairAnchor(privateKeyJwk, deviceId, sealedMat);
+  assert.ok(recMat.material && recMat.material.key.equals(want.key) && recMat.material.authToken === want.authToken, 'nest_key + nest_auth gelesen');
+  console.log('  ok  Nest-Anker mit nest_key + nest_auth (4307g)');
+
+  // Anker OHNE Material (ältere App vor 662) bleibt gültig — material ist null.
   const sealedOld = await encryptNestPairAnchorForTest(deviceId, pub, eudiHash, codeA, 'Telefon');
   const recOld = await decryptNestPairAnchor(privateKeyJwk, deviceId, sealedOld);
-  assert.strictEqual(recOld.accountSecret, null, 'Anker ohne account_secret → null (kein Fehler)');
-  console.log('  ok  Alt-Anker ohne account_secret bleibt koppelbar (accountSecret=null)');
+  assert.strictEqual(recOld.material, null, 'Anker ohne Material → null (kein Fehler)');
+  console.log('  ok  Alt-Anker ohne Material bleibt koppelbar (material=null)');
 
   // (5) v1-Anker (ohne code_a) darf NICHT als Nest-Anker durchgehen.
   await assert.rejects(

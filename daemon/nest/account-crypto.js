@@ -18,6 +18,8 @@
 // — keine Fremd-Lib. Damit ist die Schicht eigenständig (Node) testbar
 // (tests/nest-account-crypto.smoke.mjs).
 
+import { deriveNestByteMaterial, materialFromWire, materialToWire } from './nest-byte-crypto.js';
+
 const subtle = globalThis.crypto.subtle;
 
 // ── 1. Selbst-zertifizierende Aregoland-ID (AC-…) ─────────────────────────────
@@ -347,13 +349,25 @@ export async function decryptNestPairAnchor(myPrivateKeyJwk, myDeviceId, sealed)
     // beweist damit ihren Absender (`nestAckProof`). Ältere App: `null`.
     ackNonce: typeof obj.ack_nonce === 'string' && obj.ack_nonce ? obj.ack_nonce : null,
     scannerName: typeof obj.name === 'string' ? obj.name : null,
-    accountSecret: typeof obj.account_secret === 'string' && obj.account_secret.trim() ? obj.account_secret : null,
+    // 4307g: the byte key + token (`nest_key`/`nest_auth`). An app from before
+    // 4307g sends the account secret instead — turned into the same two values
+    // here and dropped; this Nest never keeps it.
+    material: anchorMaterial(obj),
   };
+}
+
+function anchorMaterial(obj) {
+  const m = materialFromWire(obj.nest_key, obj.nest_auth);
+  if (m) return m;
+  if (typeof obj.account_secret === 'string' && obj.account_secret.trim() && obj.account_secret.length <= 256) {
+    return deriveNestByteMaterial(obj.account_secret);
+  }
+  return null;
 }
 
 // ── Test-Helfer: Nest-Anker-Sender (spiegelt sendNestPairAnchor der App) ───────
 // NUR für den Round-Trip-Test (Node). Der Knoten entschlüsselt nur.
-export async function encryptNestPairAnchorForTest(recipientDeviceId, recipientPublicKeyJwk, eudiHash, codeA, name, accountSecret) {
+export async function encryptNestPairAnchorForTest(recipientDeviceId, recipientPublicKeyJwk, eudiHash, codeA, name, accountSecret, material = null) {
   const { kty, crv, x, y } = recipientPublicKeyJwk ?? {};
   if (kty !== 'EC' || crv !== 'P-256' || !x || !y) throw new Error('account_crypto_recipient_key_not_p256');
   const recipientPub = await subtle.importKey('jwk', { kty, crv, x, y, ext: true }, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
@@ -363,7 +377,7 @@ export async function encryptNestPairAnchorForTest(recipientDeviceId, recipientP
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(PWC_IV_BYTES));
   const plaintext = new TextEncoder().encode(JSON.stringify({
     v: NEST_ANCHOR_VERSION, eudi_hash: eudiHash, code_a: codeA,
-    account_secret: accountSecret ?? null, name: name ?? null,
+    ...(material ? materialToWire(material) : { account_secret: accountSecret ?? null }), name: name ?? null,
   }));
   const ciphertext = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, plaintext));
   const ephemeralPubRaw = new Uint8Array(await subtle.exportKey('raw', ephemeral.publicKey));
@@ -389,8 +403,8 @@ export async function openSealedJson(myPrivateKeyJwk, myDeviceId, sealed) {
 
 // ── Secret hand-over after a rotation (2949f, nest-rotation.js) ───────────────
 // Same PWCv1 envelope as the pairing anchor, its own content form: the app
-// (`nest-secret-handover.ts`) seals `{ v: 1, nest, account_secret, rotated_at }`
-// against this Nest's identity key. Throws on a broken/foreign envelope.
+// (`nest-secret-handover.ts`) seals `{ v: 2, nest, nest_key, nest_auth, rotated_at }` (4307g;
+// v1 carried `account_secret`) against this Nest's identity key. Throws on a broken/foreign envelope.
 export async function decryptNestHandover(myPrivateKeyJwk, myDeviceId, sealed) {
   if (typeof sealed !== 'string' || !sealed.startsWith(NAME_PREFIX_PW1) || sealed.length > 8192) {
     throw new Error('account_crypto_bad_handover');
@@ -398,13 +412,19 @@ export async function decryptNestHandover(myPrivateKeyJwk, myDeviceId, sealed) {
   const plainBytes = await decryptPwcv1(myPrivateKeyJwk, myDeviceId, b64ToBytes(sealed.slice(NAME_PREFIX_PW1.length)));
   let obj;
   try { obj = JSON.parse(new TextDecoder().decode(plainBytes)); } catch { obj = null; }
-  if (
-    !obj || obj.v !== 1 || typeof obj.nest !== 'string' || typeof obj.rotated_at !== 'string' ||
-    typeof obj.account_secret !== 'string' || !obj.account_secret.trim() || obj.account_secret.length > 256
-  ) {
+  if (!obj || typeof obj.nest !== 'string' || typeof obj.rotated_at !== 'string') {
     throw new Error('account_crypto_bad_handover');
   }
-  return { nest: obj.nest, accountSecret: obj.account_secret, rotatedAt: obj.rotated_at };
+  // 4307g: v2 carries the byte key + token; v1 (an app from before 4307g) the
+  // account secret, turned into them here and dropped.
+  let material = null;
+  if (obj.v === 2) {
+    material = materialFromWire(obj.nest_key, obj.nest_auth);
+  } else if (obj.v === 1 && typeof obj.account_secret === 'string' && obj.account_secret.trim() && obj.account_secret.length <= 256) {
+    material = deriveNestByteMaterial(obj.account_secret);
+  }
+  if (!material) throw new Error('account_crypto_bad_handover');
+  return { nest: obj.nest, material, rotatedAt: obj.rotated_at };
 }
 
 /** Test helper: the app's sealing side of {@link decryptNestHandover} (Node round trip only). */

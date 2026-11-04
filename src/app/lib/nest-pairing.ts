@@ -26,6 +26,7 @@
 
 import { loadIdentity, getEudiHash } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
+import { nestMaterialWire } from "@/app/lib/nest/nest-byte-crypto";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { newAckNonce, rememberAckNonce, judgeAck } from "@/app/lib/pairing-ack-proof";
@@ -236,11 +237,12 @@ export function generateCodeA(len = 6): string {
 
 /**
  * Verschlüsselt den Konto-Anker (eudi_hash) ZUSAMMEN mit Code A und dem
- * Konto-Geheimnis (662) Ende-zu-Ende gegen den publicKey des Knotens und stellt
- * ihn per Inbox-Relay zu. Der Server sieht nur Ciphertext (kein Puffer). Aus dem
- * Geheimnis leitet der Knoten das Byte-Transport-Material ab (Bearer-Token +
- * AES-Schlüssel) — `account_secret` ist ein ADDITIVES Feld im v2-Umschlag, ältere
- * Knoten ignorieren es. Wirft, wenn dieses Gerät keinen Account-Anker hat.
+ * Byte-Transport-Material des Nests (Schlüssel + Token, `nest_key`/`nest_auth`)
+ * Ende-zu-Ende gegen den publicKey des Knotens und stellt ihn per Inbox-Relay
+ * zu. Der Server sieht nur Ciphertext (kein Puffer). Seit 4307g geht das
+ * Konto-Geheimnis selbst nicht mehr mit: wer das Nest beherbergt, soll keinen
+ * Konto-Schlüssel daraus ableiten können (Karte 10.64). Wirft, wenn dieses
+ * Gerät keinen Account-Anker hat.
  */
 export async function sendNestPairAnchor(target: NestPairInfo, codeA: string): Promise<void> {
   const self = loadIdentity();
@@ -261,7 +263,8 @@ export async function sendNestPairAnchor(target: NestPairInfo, codeA: string): P
     eudi_hash: eudiHash,
     code_a: codeA,
     ack_nonce: ackNonce,
-    account_secret: ensureAccountSecret(),
+    // 4307g: the Nest gets its byte key + token, never the account secret.
+    ...(await nestMaterialWire(eudiHash, ensureAccountSecret())),
     // 961: `||`, nicht `??` — ohne gesetzten Namen ist der Wert leer, und der
     // Nest-Ableger soll dann „kein Name" sehen (er blendet die Zeile aus),
     // nicht einen leeren Text anzeigen.
