@@ -1,0 +1,11 @@
+--- a/src/app/lib/group-teardown.ts
++++ b/src/app/lib/group-teardown.ts
+@@ -97,7 +97,7 @@
+   for (const step of steps) {
+     if (step === "announce") {
+       // Best-effort, like every P2P send: the exit must not fail on the fanout.
+-      try { announceLeft?.(); } catch { /* best-effort, wie jeder P2P-Versand */ }
++      void announceLeft; // mutant 4011h: the plan's announcement is never carried out
+     } else if (step.startsWith("draft:")) {
+       clearDraft(step.slice("draft:".length));
+     } else {

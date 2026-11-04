@@ -373,8 +373,10 @@ async function mutantStandVor1484(page: Page): Promise<void> {
  * Variante — die Raeumung laeuft erst, wenn der Versand durch ist.
  */
 async function mutantRaeumungWartet(page: Page): Promise<void> {
+  // 4011h: the announcement and the clearing steps run in `carryOut` (the
+  // core's plan, carried out in order) — the clearing waits there.
   await mutiere(page, '/src/app/lib/group-teardown.ts', [
-    [/export function removeGroupForMe\(/, 'export async function removeGroupForMe('],
+    [/function carryOut\(/, 'async function carryOut('],
     [/(try\s*\{\s*announceLeft\?\.\(\);\s*\}\s*catch\s*\{[^}]*\})/,
       '$1\n  await new Promise((r) => setTimeout(r, 400));'],
   ]);

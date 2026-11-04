@@ -1,0 +1,558 @@
+{
+  "cases": [
+    {
+      "after": {
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "entryDeviceId": "\"me-device\"",
+        "myDeviceId": "\"me-device\""
+      },
+      "fn": "isMyGroupEntry",
+      "name": "mine: the same id",
+      "now": 1792584000000,
+      "ret": "true",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "entryDeviceId": "\"o2\"",
+        "myDeviceId": "\"me-device\""
+      },
+      "fn": "isMyGroupEntry",
+      "name": "mine: another",
+      "now": 1792584000000,
+      "ret": "false",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "entryDeviceId": "\"\"",
+        "myDeviceId": "\"me-device\""
+      },
+      "fn": "isMyGroupEntry",
+      "name": "mine: no entry",
+      "now": 1792584000000,
+      "ret": "false",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "entryDeviceId": "\"me-device\"",
+        "myDeviceId": "\"\""
+      },
+      "fn": "isMyGroupEntry",
+      "name": "mine: no me",
+      "now": 1792584000000,
+      "ret": "false",
+      "seed": {
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "groupId": "\"g-member\""
+      },
+      "fn": "groupMembershipEnded",
+      "name": "ended: g-member",
+      "now": 1792584000000,
+      "ret": "false",
+      "seed": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "groupId": "\"g-ended\""
+      },
+      "fn": "groupMembershipEnded",
+      "name": "ended: g-ended",
+      "now": 1792584000000,
+      "ret": "true",
+      "seed": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "groupId": "\"g-ended-back\""
+      },
+      "fn": "groupMembershipEnded",
+      "name": "ended: g-ended-back",
+      "now": 1792584000000,
+      "ret": "false",
+      "seed": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "groupId": "\"g-no-me\""
+      },
+      "fn": "groupMembershipEnded",
+      "name": "ended: g-no-me",
+      "now": 1792584000000,
+      "ret": "false",
+      "seed": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "groupId": "\"g-unknown\""
+      },
+      "fn": "groupMembershipEnded",
+      "name": "ended: g-unknown",
+      "now": 1792584000000,
+      "ret": "false",
+      "seed": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "groupId": "\"\""
+      },
+      "fn": "groupMembershipEnded",
+      "name": "ended: no id",
+      "now": 1792584000000,
+      "ret": "false",
+      "seed": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "groupId": "\"g-member\"",
+        "myDeviceId": "\"o2\""
+      },
+      "fn": "groupMembershipEnded",
+      "name": "ended: another me",
+      "now": 1792584000000,
+      "ret": "false",
+      "seed": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "groupId": "\"g-ended\"",
+        "myDeviceId": "\"x\""
+      },
+      "fn": "groupMembershipEnded",
+      "name": "ended: a stranger as me",
+      "now": 1792584000000,
+      "ret": "true",
+      "seed": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "groupId": "\"g-ended\""
+      },
+      "fn": "settleGroupMembershipEnded",
+      "name": "settle: g-ended",
+      "now": 1792584000000,
+      "ret": "false",
+      "seed": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "groupId": "\"g-ended-back\""
+      },
+      "fn": "settleGroupMembershipEnded",
+      "name": "settle: g-ended-back",
+      "now": 1792584000000,
+      "ret": "true",
+      "seed": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "groupId": "\"g-member\""
+      },
+      "fn": "settleGroupMembershipEnded",
+      "name": "settle: g-member",
+      "now": 1792584000000,
+      "ret": "false",
+      "seed": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "groupId": "\"\""
+      },
+      "fn": "settleGroupMembershipEnded",
+      "name": "settle: no id",
+      "now": 1792584000000,
+      "ret": "false",
+      "seed": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "groupId": "\"g-ended\"",
+        "myDeviceId": "\"o2\""
+      },
+      "fn": "settleGroupMembershipEnded",
+      "name": "settle: as another me",
+      "now": 1792584000000,
+      "ret": "true",
+      "seed": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "entryDeviceId": "\"me-device\"",
+        "groupId": "\"g-out\""
+      },
+      "fn": "endMyGroupMembership",
+      "name": "end: taken out",
+      "now": 1792584000000,
+      "ret": null,
+      "seed": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      },
+      "args": {
+        "groupId": "\"g-out\""
+      },
+      "fn": "groupMembershipEnded",
+      "name": "end: then it has ended",
+      "now": 1792584000000,
+      "ret": "true",
+      "seed": {
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}",
+        "aregoland_muted_chats": "[]"
+      },
+      "announced": 3,
+      "args": {
+        "groupId": "\"g-leave\""
+      },
+      "fn": "removeGroupForMe",
+      "name": "remove: a member leaves: announced first, all stores cleared",
+      "now": 1792584000000,
+      "ret": null,
+      "seed": {
+        "aregoland_draft:chat-editing:g-leave": "{\"text\":\"chat-editing:g-leave\",\"at\":1792584000000}",
+        "aregoland_draft:chat:g-leave": "{\"text\":\"chat:g-leave\",\"at\":1792584000000}",
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_draft:kreis-moment:g-leave": "{\"text\":\"kreis-moment:g-leave\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-leave\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"},\"g-leave\":{\"id\":\"g-leave\",\"name\":\"Gruppe g-leave\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+      }
+    },
+    {
+      "after": {
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}",
+        "aregoland_muted_chats": "[]"
+      },
+      "announced": null,
+      "args": {
+        "groupId": "\"g-ended-leave\""
+      },
+      "fn": "removeGroupForMe",
+      "name": "remove: taken out before: nobody to tell",
+      "now": 1792584000000,
+      "ret": null,
+      "seed": {
+        "aregoland_draft:chat-editing:g-ended-leave": "{\"text\":\"chat-editing:g-ended-leave\",\"at\":1792584000000}",
+        "aregoland_draft:chat:g-ended-leave": "{\"text\":\"chat:g-ended-leave\",\"at\":1792584000000}",
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_draft:kreis-moment:g-ended-leave": "{\"text\":\"kreis-moment:g-ended-leave\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-leave\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"},\"g-ended-leave\":{\"id\":\"g-ended-leave\",\"name\":\"Gruppe g-ended-leave\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\",\"membershipEndedAt\":\"2026-10-21T11:59:59.000Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}",
+        "aregoland_muted_chats": "[]"
+      }
+    },
+    {
+      "after": {
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}",
+        "aregoland_muted_chats": "[]"
+      },
+      "announced": 0,
+      "args": {
+        "groupId": "\"g-none\""
+      },
+      "fn": "removeGroupForMe",
+      "name": "remove: an unknown group",
+      "now": 1792584000000,
+      "ret": null,
+      "seed": {
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}",
+        "aregoland_muted_chats": "[]"
+      }
+    },
+    {
+      "after": {
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}",
+        "aregoland_muted_chats": "[]"
+      },
+      "announced": null,
+      "args": {
+        "groupId": "\"\""
+      },
+      "fn": "removeGroupForMe",
+      "name": "remove: no id",
+      "now": 1792584000000,
+      "ret": null,
+      "seed": {
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}",
+        "aregoland_muted_chats": "[]"
+      }
+    },
+    {
+      "after": {
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}",
+        "aregoland_muted_chats": "[]"
+      },
+      "args": {
+        "groupId": "\"g-member\""
+      },
+      "fn": "removeGroupForMe",
+      "name": "remove: without a fanout",
+      "now": 1792584000000,
+      "ret": null,
+      "seed": {
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-member\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-member\":{\"id\":\"g-member\",\"name\":\"Gruppe g-member\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}",
+        "aregoland_muted_chats": "[]"
+      }
+    },
+    {
+      "after": {
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-content\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"},\"g-content\":{\"id\":\"g-content\",\"name\":\"Gruppe g-content\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}",
+        "aregoland_muted_chats": "[]"
+      },
+      "args": {
+        "groupId": "\"g-content\""
+      },
+      "fn": "purgeGroupContentLocal",
+      "name": "content: the stores only",
+      "now": 1792584000000,
+      "ret": null,
+      "seed": {
+        "aregoland_draft:chat-editing:g-content": "{\"text\":\"chat-editing:g-content\",\"at\":1792584000000}",
+        "aregoland_draft:chat:g-content": "{\"text\":\"chat:g-content\",\"at\":1792584000000}",
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_draft:kreis-moment:g-content": "{\"text\":\"kreis-moment:g-content\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-content\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"},\"g-content\":{\"id\":\"g-content\",\"name\":\"Gruppe g-content\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}",
+        "aregoland_muted_chats": "[]"
+      }
+    },
+    {
+      "after": {
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-content\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"},\"g-content\":{\"id\":\"g-content\",\"name\":\"Gruppe g-content\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}",
+        "aregoland_muted_chats": "[]"
+      },
+      "args": {
+        "groupId": "\"\""
+      },
+      "fn": "purgeGroupContentLocal",
+      "name": "content: no id",
+      "now": 1792584000000,
+      "ret": null,
+      "seed": {
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-content\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"},\"g-content\":{\"id\":\"g-content\",\"name\":\"Gruppe g-content\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}",
+        "aregoland_muted_chats": "[]"
+      }
+    },
+    {
+      "after": {
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-content\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"},\"g-content\":{\"id\":\"g-content\",\"name\":\"Gruppe g-content\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}",
+        "aregoland_muted_chats": "[]",
+        "aregoland_sync_tombstones": "{\"group\":{\"g-sister\":1792584060000}}"
+      },
+      "args": {
+        "groupId": "\"g-sister\""
+      },
+      "fn": "applyGroupExitFromSisterDevice",
+      "name": "sister: the deletion note of another own device",
+      "now": 1792584000000,
+      "ret": null,
+      "seed": {
+        "aregoland_draft:chat-editing:g-sister": "{\"text\":\"chat-editing:g-sister\",\"at\":1792584000000}",
+        "aregoland_draft:chat:g-sister": "{\"text\":\"chat:g-sister\",\"at\":1792584000000}",
+        "aregoland_draft:chat:other": "{\"text\":\"chat:other\",\"at\":1792584000000}",
+        "aregoland_draft:kreis-moment:g-sister": "{\"text\":\"kreis-moment:g-sister\",\"at\":1792584000000}",
+        "aregoland_group_members": "{\"g-ended\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-ended-back\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-no-me\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-out\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-content\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}],\"g-sister\":[{\"deviceId\":\"owner\",\"displayName\":\"owner\",\"role\":\"owner\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"me-device\",\"displayName\":\"me-device\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"},{\"deviceId\":\"o2\",\"displayName\":\"o2\",\"role\":\"member\",\"joinedAt\":\"2026-10-20T12:00:00.000Z\"}]}",
+        "aregoland_group_meta": "{\"g-ended\":{\"id\":\"g-ended\",\"name\":\"Gruppe g-ended\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-ended-back\":{\"id\":\"g-ended-back\",\"name\":\"Gruppe g-ended-back\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.002Z\"},\"g-no-me\":{\"id\":\"g-no-me\",\"name\":\"Gruppe g-no-me\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-out\":{\"id\":\"g-out\",\"name\":\"Gruppe g-out\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.003Z\",\"membershipEndedAt\":\"2026-10-21T12:00:00.000Z\"},\"g-content\":{\"id\":\"g-content\",\"name\":\"Gruppe g-content\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},\"g-sister\":{\"id\":\"g-sister\",\"name\":\"Gruppe g-sister\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}}",
+        "aregoland_identity": "{\"deviceId\":\"me-device\",\"displayName\":\"Ich\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}",
+        "aregoland_muted_chats": "[]"
+      }
+    }
+  ],
+  "note": "Card 11 circle end (4011h): every case is one web function of group-membership-ended.ts / group-teardown.ts with its arguments (args, each JSON text), the moment (now), the whole store before (seed) and after (after), its answer (ret) and for a removal whether the left announcement ran and how many members it still saw (announced). The sister case is the exit a sibling device's deletion note brings."
+}

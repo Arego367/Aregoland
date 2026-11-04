@@ -45,6 +45,66 @@ import { removeGroupSettings } from "@/app/lib/menschen-groups";
 import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
 import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
 import { clearGroupAdmission } from "@/app/lib/group-guardian-admission";
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
+
+// 4011h: WHAT a group's end clears and in WHICH order — the `left`
+// announcement only while I am a member and before the master data go, the
+// guardian's yes, the content stores, the drafts, the pair-room queues — is the
+// core's plan (`core/src/cards/house/group_end.rs`); each store is cleared here
+// by its own function.
+
+/**
+ * The stores' own functions by the plan's step names. Built at the call, not
+ * at load: these modules sit in the lib import cycle (3421).
+ */
+function storeSteps(): Record<string, (groupId: string) => unknown> {
+  return {
+    moments: removeGroupMomentsLocal,
+    pinboard: removeGroupPinboardLocal,
+    polls: removeGroupPollsLocal,
+    bringLists: removeGroupBringListsLocal,
+    foodOffers: removeGroupFoodOffersLocal,
+    timetable: removeGroupTimetableLocal,
+    costs: removeGroupCostsLocal,
+    budget: removeGroupBudgetLocal,
+    areaState: removeGroupAreaState,
+    settings: removeGroupSettings,
+    // The bytes behind pinboard photos and cost receipts live in IndexedDB —
+    // deliberately not awaited: the rest must not hang on IndexedDB.
+    attachments: (id) => { void deleteAttachmentsForGroup(id); },
+    clearChat: clearChatLocal,
+    removeChat: removePersistedChat,
+    unmute: (id) => setChatMuted(id, false),
+    callLog: removeCallLogEntriesFor,
+    callsSeen: clearCallsSeenFor,
+    inviteResult: dropGroupInviteResult,
+    refusedMove: clearRefusedGroupMove,
+    refusedMoveByAnnounced: clearRefusedGroupMoveByAnnounced,
+    leaveGroup,
+    clearAdmission: (id) => clearGroupAdmission(id),
+    clearAdmissionHere: (id) => clearGroupAdmission(id, { travel: false }),
+    eventPending: removeGroupEventPendingForGroup,
+    // 1875f: what of this circle still waits in the PAIR rooms with its members.
+    pendingLocal: (id) => { void removeGroupPendingLocal(id); },
+    momentPendingLocal: removeGroupMomentPendingLocal,
+  };
+}
+
+/** Carries the core's plan out, step by step, in its order. */
+function carryOut(groupId: string, way: "remove" | "content" | "sister", ended = false, announceLeft?: () => void): void {
+  const steps = houseRoles<string[]>("groupTeardownPlan", { groupId: houseText(groupId), way: houseText(way), ended: houseText(ended) });
+  const table = storeSteps();
+  for (const step of steps) {
+    if (step === "announce") {
+      // Best-effort, like every P2P send: the exit must not fail on the fanout.
+      try { announceLeft?.(); } catch { /* best-effort, wie jeder P2P-Versand */ }
+    } else if (step.startsWith("draft:")) {
+      clearDraft(step.slice("draft:".length));
+    } else {
+      table[step]?.(groupId);
+    }
+  }
+}
 
 /**
  * Alles an einer Gruppen-Kennung LÖSEN, außer den Stammdaten (Meta +
@@ -59,76 +119,14 @@ import { clearGroupAdmission } from "@/app/lib/group-guardian-admission";
  */
 export function purgeGroupContentLocal(groupId: string): void {
   if (!groupId) return;
-
-  // Inhalts-Töpfe. Jeder räumt zusätzlich, was von ihm noch in den
-  // Leitungs-Outboxen wartet — sonst schickte der nächste Reconnect Inhalte
-  // einer Gruppe nach, die es hier gar nicht mehr gibt.
-  removeGroupMomentsLocal(groupId);
-  removeGroupPinboardLocal(groupId);
-  removeGroupPollsLocal(groupId);
-  removeGroupBringListsLocal(groupId);
-  removeGroupFoodOffersLocal(groupId);
-  removeGroupTimetableLocal(groupId);
-  removeGroupCostsLocal(groupId);
-  removeGroupBudgetLocal(groupId);
-
-  // Einstellungen der Gruppe: Bereichs-Schalter (geteilt + persönlich
-  // ausgeblendet) und die Anruf-Knopf-Einstellung.
-  removeGroupAreaState(groupId);
-  removeGroupSettings(groupId);
-
-  // Die Bytes hinter Pinnwand-Fotos und Kosten-Belegen liegen in IndexedDB,
-  // nicht am Eintrag — sie fallen mit dem Eintrag NICHT von selbst weg.
-  // Bewusst nicht abgewartet: der Rest der Räumung darf nicht daran hängen, ob
-  // IndexedDB gerade antwortet.
-  void deleteAttachmentsForGroup(groupId);
-
-  // Chat: Verlauf + Medien + alle wartenden Nachrichten dieses Raums, dann der
-  // Eintrag aus der Liste. Bei einer Gruppe ist die Raum-Kennung die
-  // Gruppen-Kennung.
-  clearChatLocal(groupId);
-  removePersistedChat(groupId);
-  setChatMuted(groupId, false);
-  removeCallLogEntriesFor(groupId);
-  clearCallsSeenFor(groupId);
-
-  // Das Ergebnis des eigenen Einladungs-Versands (1950) — es gehört zu einer
-  // Gruppe, die es hier nicht mehr gibt, und hat danach nichts mehr zu sagen
-  // (**R6**).
-  dropGroupInviteResult(groupId);
-
-  // 1705j: Und die Absage über eine nicht bestätigte Umzugs-Ankündigung — in
-  // BEIDEN Richtungen, denn sie hängt an zwei Kennungen.
-  //
-  //  * `clearRefusedGroupMove` — die Gruppe, die dieses Gerät HÄLT, geht weg.
-  //  * `clearRefusedGroupMoveByAnnounced` — die ANGEKÜNDIGTE Gruppe geht weg.
-  //
-  // Die zweite fehlte, und das war ein Fehler mit einer eigenen Pointe (Befund
-  // des Testers): In der Gestalt „daneben steht jetzt eine zweite Gruppe" sagt
-  // der Satz dem Menschen, er solle entscheiden, welche er benutzt — der Weg
-  // dahin ist, die zweite zu entfernen (11.26). Tat er genau das, blieb die
-  // Zeile stehen und fiel still auf den dritten Satz zurück, der gar keinen
-  // Ausweg nennt. Die Zeile überlebte also ausgerechnet den Ausweg, auf den
-  // sie selbst zeigt. 0.1.80 verbietet diesen Rückfall ausdrücklich: wer
-  // wegräumt, hat entschieden — dann geht die Zeile MIT.
-  //
-  // WARUM BEIDE HIER STEHEN UND NICHT AN DEN AUFRUFERN (**S12**). Vier Wege
-  // münden in diese Funktion, und an jedem wird eine Gruppen-Kennung
-  // ausgemustert: „Gruppe entfernen", die Lösch-Notiz eines anderen eigenen
-  // Geräts, der eigene Umzug und das Folgen. Jeder einzelne müsste sonst daran
-  // denken — und genau daran ist es gescheitert, denn der eine, der es tat,
-  // dachte nur an die eine Richtung. Die beiden Keyings können einander dabei
-  // nicht in die Quere kommen: eine GEHALTENE Kennung ist immer eine alte, eine
-  // ANGEKÜNDIGTE immer eine gebundene (der Empfangs-Weg merkt nichts anderes).
-  clearRefusedGroupMove(groupId);
-  clearRefusedGroupMoveByAnnounced(groupId);
-
-  // Angefangene, nie abgeschickte Texte an dieser Gruppe (Kladde, rein lokal).
-  clearDraft(`chat:${groupId}`);
-  clearDraft(`chat-editing:${groupId}`);
-  clearDraft(`kreis-pinboard:${groupId}`);
-  clearDraft(`kreis-pinboard-link:${groupId}`);
-  clearDraft(`kreis-moment:${groupId}`);
+  // The content stores (each also clears what of it still waits in the line
+  // outboxes), the group's settings, the attachment bytes (IndexedDB), the chat
+  // with its history and its list entry (for a group the room id is the group
+  // id), the mute, the call log, the own invitation result (1950, R6), the
+  // refusal of an unconfirmed move in BOTH directions (1705j: the held id and
+  // the announced id — both here, not at the four callers, S12), and the
+  // started, never sent texts.
+  carryOut(groupId, "content");
 }
 
 /**
@@ -176,32 +174,17 @@ export function removeGroupForMe(groupId: string, announceLeft?: () => void): vo
   // 0.1.78: whoever was already taken out has nobody left to tell — the others
   // accept nothing from a non-member, and in this state what leaves the device
   // is gone. Asked BEFORE `leaveGroup`, which takes the list and the mark.
-  if (!groupMembershipEnded(groupId)) {
-    try { announceLeft?.(); } catch { /* best-effort, wie jeder P2P-Versand */ }
-  }
-  // Stammdaten: Mitglieder + Meta (die Lösch-Notiz der Meta nimmt die Gruppe
-  // auf allen meinen Geräten weg) + noch wartende Gruppen-Events.
-  leaveGroup(groupId);
-  // 2950e: a guardian's yes covered this membership, not every later one.
-  clearGroupAdmission(groupId);
-  purgeGroupContentLocal(groupId);
-  forgetGroupQueuesLocal(groupId);
+  // Then the master data (members + meta — the meta's deletion note takes the
+  // group off all my devices — + waiting group events), the guardian's yes
+  // (2950e: it covered this membership, not every later one), the content and
+  // the pair-room queues: the core's plan, carried out in its order.
+  carryOut(groupId, "remove", groupMembershipEnded(groupId), announceLeft);
 }
 
-/**
- * 1875f: what of this circle still waits in the PAIR rooms with its members —
- * circle text in the pot, circle files, moment packets that name the circle.
- * A queue ends with the relation it serves; my membership has ended.
- *
- * Deliberately NOT part of {@link purgeGroupContentLocal}: that one also runs
- * after a circle MOVE (`group-move.ts`), where these entries are rewritten to
- * the new id — the file rewrite runs asynchronously, and a clearing next to it
- * could take files that were about to move.
- */
-function forgetGroupQueuesLocal(groupId: string): void {
-  void removeGroupPendingLocal(groupId);
-  removeGroupMomentPendingLocal(groupId);
-}
+// 1875f: the pair-room queues (circle text in the pot, circle files, moment
+// packets that name the circle) end with the relation they serve. Deliberately
+// NOT part of the content plan: that one also runs after a circle MOVE
+// (`group-move.ts`), where these entries are rewritten to the new id.
 
 /**
  * The deletion note of another of my devices: the whole exit, as far as it is
@@ -211,11 +194,8 @@ function forgetGroupQueuesLocal(groupId: string): void {
  */
 function applyGroupExitFromSisterDevice(groupId: string): void {
   // 2950e: the sibling's own removal of the yes travels in its pot; this is
-  // the same end for the case the group note arrives first.
-  clearGroupAdmission(groupId, { travel: false });
-  purgeGroupContentLocal(groupId);
-  removeGroupEventPendingForGroup(groupId);
-  forgetGroupQueuesLocal(groupId);
+  // the same end for the case the group note arrives first (`travel: false`).
+  carryOut(groupId, "sister");
 }
 
 /**

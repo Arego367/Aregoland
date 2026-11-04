@@ -39,6 +39,21 @@ import {
 } from "@/app/lib/menschen-group-members";
 import { isSenderProvenByActorProof } from "@/app/lib/task-invitations";
 import { clearGroupAdmission } from "@/app/lib/group-guardian-admission";
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
+
+// 4011h: whose entry, whether my membership ended, whether the mark settles
+// and the order of being taken out are the core's
+// (`core/src/cards/house/group_end.rs`); the actor-proof rule (`proven`), the
+// group store, the identity and the watch stay here.
+const T = houseText;
+const RULES = { proven: (entry: string, me: string) => isSenderProvenByActorProof(entry, me) };
+
+/** The facts the core reads: the identity the group knows, its meta and members. */
+function facts(groupId: string, myDeviceId?: string): Record<string, string | undefined> {
+  // 3301 (H5c): by default the identity the group knows (a profile's group: the profile).
+  const me = myDeviceId ?? kreisDeviceId(groupId) ?? loadIdentity()?.deviceId;
+  return { groupId: T(groupId), myDeviceId: T(me), meta: T(loadGroupMeta(groupId)), members: T(loadGroupMembers(groupId)) };
+}
 
 /**
  * Does this member entry stand for me? Exact, or one of my own account's
@@ -46,18 +61,13 @@ import { clearGroupAdmission } from "@/app/lib/group-guardian-admission";
  * this list" (no person index, nothing a peer can set from outside).
  */
 export function isMyGroupEntry(entryDeviceId: string, myDeviceId: string): boolean {
-  if (!entryDeviceId || !myDeviceId) return false;
-  return entryDeviceId === myDeviceId || isSenderProvenByActorProof(entryDeviceId, myDeviceId);
+  return houseRoles<boolean>("isMyGroupEntry", { entryDeviceId: T(entryDeviceId), myDeviceId: T(myDeviceId) }, RULES);
 }
 
 /** Am I no longer a member of this group? `myDeviceId` defaults to this device. */
 export function groupMembershipEnded(groupId: string, myDeviceId?: string): boolean {
   if (!groupId) return false;
-  // 3301 (H5c): by default the identity the group knows (a profile's group: the profile).
-  const me = myDeviceId ?? kreisDeviceId(groupId) ?? loadIdentity()?.deviceId;
-  if (!me) return false;
-  if (!loadGroupMeta(groupId)?.membershipEndedAt) return false;
-  return !loadGroupMembers(groupId).some((m) => isMyGroupEntry(m.deviceId, me));
+  return houseRoles<boolean>("groupMembershipEnded", facts(groupId, myDeviceId), RULES);
 }
 
 /** Note that I was taken out of this group. Call BEFORE removing my entry. */
@@ -81,11 +91,14 @@ const ending = new Set<string>();
 export function endMyGroupMembership(groupId: string, entryDeviceId: string): void {
   ending.add(groupId);
   try {
-    noteGroupMembershipEnded(groupId);
-    removeGroupMember(groupId, entryDeviceId);
-    // 2950e: taken out — being taken back in is a new join, and below 12 that
-    // is the guardian's question again.
-    clearGroupAdmission(groupId);
+    // The mark, my entry, and (2950e) the guardian's yes: being taken back in
+    // is a new join, and below 12 that is the guardian's question again.
+    const steps = houseRoles<string[]>("groupTeardownPlan", { groupId: T(groupId), way: T("end") });
+    for (const step of steps) {
+      if (step === "noteEnded") noteGroupMembershipEnded(groupId);
+      else if (step === "removeEntry") removeGroupMember(groupId, entryDeviceId);
+      else if (step === "clearAdmission") clearGroupAdmission(groupId);
+    }
   } finally {
     ending.delete(groupId);
   }
@@ -96,10 +109,8 @@ export function endMyGroupMembership(groupId: string, entryDeviceId: string): vo
  * was dropped here, i.e. I was taken back in.
  */
 export function settleGroupMembershipEnded(groupId: string, myDeviceId?: string): boolean {
-  if (!groupId || !loadGroupMeta(groupId)?.membershipEndedAt) return false;
-  const me = myDeviceId ?? kreisDeviceId(groupId) ?? loadIdentity()?.deviceId;
-  if (!me) return false;
-  if (!loadGroupMembers(groupId).some((m) => isMyGroupEntry(m.deviceId, me))) return false;
+  if (!groupId) return false;
+  if (!houseRoles<boolean>("settleGroupMembershipEnded", facts(groupId, myDeviceId), RULES)) return false;
   return setGroupMembershipEnded(groupId, false);
 }
 

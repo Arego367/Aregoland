@@ -202,6 +202,8 @@ fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             super::death_sync::run(&mut r, op, m)
         } else if super::purge::OPS.contains(&op) {
             super::purge::run(&mut r, op, m)
+        } else if super::group_end::OPS.contains(&op) {
+            super::group_end::run(&mut r, op, m)
         } else {
             run(&mut r, op, m)
         }
