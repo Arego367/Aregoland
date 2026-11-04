@@ -22,7 +22,7 @@ import { localKey } from "@/app/lib/local-store";
 import { shareLinkUrl } from "@/app/lib/share-link";
 import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
 import { filledOnTouch } from "@/app/lib/core/lazy-table";
-import { hueOfHex, toPaletteTone } from "@/app/lib/palette-color";
+import { hueOfHex, toPaletteTone, PALETTE_NAME_KEYS } from "@/app/lib/palette-color";
 
 function settingsAsk<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { settings: question });
@@ -524,11 +524,6 @@ export const TINT_KEY: Record<TintChoice, string> = {
   neutral: "themeColorNeutral", blue: "themeColorBlue", green: "themeColorGreen",
   violet: "themeColorViolet", warm: "themeColorWarm",
 };
-const ACCENT_KEY: Record<AccentChoice, string> = {
-  blue: "themeColorBlue", indigo: "themeColorIndigo", violet: "themeColorViolet",
-  teal: "themeColorTeal", cyan: "themeColorCyan", green: "themeColorGreen",
-  amber: "themeColorAmber", pink: "themeColorPink",
-};
 const ICON_KEY: Record<IconVivid, string> = {
   soft: "themeVividSoft", standard: "themeVividStandard",
 };
@@ -555,7 +550,8 @@ export function themeShareSummary(cfg: ThemeConfig): { labelKey: string; valueKe
   const s = (k: string) => `settings.${k}`;
   return [
     { labelKey: s("themeAppearance"), valueKey: s(MODE_KEY[cfg.mode]) },
-    { labelKey: s("themeAccent"), valueKey: s(ACCENT_KEY[cfg.accent]) },
+    // Akzent: dieselben Ton-Namen wie jede andere Farbreihe (4321).
+    { labelKey: s("themeAccent"), valueKey: PALETTE_NAME_KEYS[cfg.accent] },
     { labelKey: s("themeBackground"), valueKey: s(TINT_KEY[cfg.bgTint]) },
     { labelKey: s("themeText"), valueKey: s(TINT_KEY[cfg.textTint]) },
     { labelKey: s("themeIcons"), valueKey: s(ICON_KEY[cfg.iconVivid]) },
