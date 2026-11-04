@@ -48,12 +48,11 @@
 #                                       android-aab <commit>`, the answer is the
 #                                       signed file (the door pins the upload
 #                                       certificate). No keystore.env is read.
-#   AREGOLAND_PUBLISHER=publish-android the signed AAB goes to `sudo -u
-#                                       publish-android /usr/local/sbin/
-#                                       aregoland-play-publish <commit> <code>
-#                                       <name>` — Play track `internal`, then
-#                                       the receiver's native version. No Play
-#                                       key here, no hand-over file.
+#   NO PLAY UPLOAD HERE (Aras 4357z): this script ends with the Forgejo
+#                                       release. The AAB goes to Play only
+#                                       after the tester's phone check, through
+#                                       desktop/android-publish.sh
+#                                       (android-publish.yml, started by CC).
 #   AREGOLAND_FORGEJO_ENV               the release token (build-android's home).
 set -euo pipefail
 # 3653d: a release is the store app, never the test app (card 0.130).
@@ -377,9 +376,6 @@ SIGN_IN_GRADLE=1
 if [[ -n "${AREGOLAND_SIGNER:-}" ]]; then
   SIGN_IN_GRADLE=0
   log "Signieren über das Signier-Konto (${AREGOLAND_SIGNER}), kein Keystore hier"
-  if [[ -z "${AREGOLAND_PUBLISHER:-}" && "${build_aab}" == true && "${IS_VERSION_TAG}" == true && "${AREGOLAND_PLAY_UPLOAD:-1}" == "1" ]]; then
-    fail "Signier-Konto ohne Veröffentlicher-Konto: AREGOLAND_PUBLISHER setzen (oder AREGOLAND_PLAY_UPLOAD=0) — der Bau-Account hält keinen Play-Schlüssel."
-  fi
 else
 [[ -f "${KEYSTORE_ENV}" ]] || fail "Keystore-Env fehlt: ${KEYSTORE_ENV}"
 set -a; . "${KEYSTORE_ENV}"; set +a
@@ -1119,8 +1115,9 @@ Tausch mitten in der laufenden Sitzung). Die nativen Teile (Brücke,
 Hardware-Schlüssel, FCM/Weckruf, Anruf, Widgets) sind fest eingebaut — eine
 Änderung daran braucht diesen Bau hier, sie kommt nicht per OTA.
 
-> Interner Test-Build. Das AAB lädt der Bau selbst in den Play-Track
-> \`internal\`, das APK ist für Sideload.
+> Das AAB geht ERST nach der Prüfung auf dem Test-Handy in den Play-Track
+> \`internal\` (4357: android-publish.yml, von CC nach Grün gestartet). Das
+> APK ist genau die Datei, die das Test-Handy prüft.
 
 | Datei | Zweck |
 |-------|-------|
@@ -1240,38 +1237,9 @@ log "Retention: behalte die ${ANDROID_KEEP} neuesten Android-Releases mit Binär
 prune_old_android_assets
 
 
-# ── Schritt 8 — Play-Console-Upload (Aufgabe 659) ─────────────────────────────
-# Läuft NACH dem Forgejo-Release: das AAB/APK liegt damit immer als Fallback
-# bereit, auch wenn der Play-Upload scheitert. Nur bei echtem AAB-Build + echtem
-# Versions-Tag (IS_VERSION_TAG). Abschaltbar über AREGOLAND_PLAY_UPLOAD=0
-# (z.B. manuelle Test-Builds). Fehlt der Service-Account-Schlüssel, wird sauber
-# übersprungen (kein roter Build) — Aras hinterlegt ihn einmalig, danach lädt
-# jeder Release automatisch hoch.
-# 2980c — der neue Weg: das Veröffentlicher-Konto lädt hoch und meldet dem
-# Empfänger des App-Servers die neue Version (kein Play-Schlüssel, keine
-# Übergabe-Datei hier). Exit 3 der Tür ist ein vorübergehender Fehler.
-if [[ -n "${AREGOLAND_PUBLISHER:-}" && "${build_aab}" == true && "${IS_VERSION_TAG}" == true && "${AREGOLAND_PLAY_UPLOAD:-1}" == "1" ]]; then
-  AAB_PATH="$(ls -1 ${OUT_BASE}/bundle/universalRelease/*.aab 2>/dev/null | sed -n 1p || true)"
-  [[ -n "${AAB_PATH}" ]] || fail "Play-Upload: kein AAB unter ${OUT_BASE}/bundle/universalRelease/ gefunden"
-  PUB_COMMIT="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
-  log "Veröffentlichen über das Veröffentlicher-Konto (${AREGOLAND_PUBLISHER}), Track internal…"
-  rc=0
-  for attempt in 1 2 3; do
-    rc=0
-    sudo -n -u "${AREGOLAND_PUBLISHER}" /usr/local/sbin/aregoland-play-publish \
-      "${PUB_COMMIT}" "${VERSION_CODE}" "${VERSION_NAME}" < "${AAB_PATH}" || rc=$?
-    [[ "${rc}" == 3 ]] || break
-    log "Veröffentlichen vorübergehend gescheitert (Versuch ${attempt}/3), warte $((attempt*30))s…"
-    sleep $((attempt*30))
-  done
-  [[ "${rc}" == 0 ]] || fail "Veröffentlicher-Konto: ${VERSION_NAME} (Build ${VERSION_CODE}) nicht veröffentlicht (Exit ${rc}) — Grund oben. Forgejo-Release + AAB liegen bereit."
-  log "Veröffentlicht: ${VERSION_NAME} (Build ${VERSION_CODE}) auf Track internal, Update-Hinweis gemeldet."
-elif [[ -n "${AREGOLAND_SIGNER:-}" && "${build_aab}" == true && "${IS_VERSION_TAG}" == true && "${AREGOLAND_PLAY_UPLOAD:-1}" == "1" ]]; then
-  fail "Signier-Konto ohne Veröffentlicher-Konto: AREGOLAND_PUBLISHER setzen (oder AREGOLAND_PLAY_UPLOAD=0) — der Bau-Account hält keinen Play-Schlüssel."
-elif [[ "${build_aab}" == true && "${IS_VERSION_TAG}" == true && "${AREGOLAND_PLAY_UPLOAD:-1}" == "1" ]]; then
-  # 2981: the root path (Play key in secrets/, hand-over file, publish-native-version.sh)
-  # is gone — a release tag reaches Play only through the publisher account.
-  fail "Release ohne Signier- und Veröffentlicher-Konto: android.yml setzt AREGOLAND_SIGNER und AREGOLAND_PUBLISHER (oder AREGOLAND_PLAY_UPLOAD=0 für einen Bau ohne Veröffentlichung)."
-else
-  log "Play-Upload übersprungen (kein AAB-Build / kein Versions-Tag / AREGOLAND_PLAY_UPLOAD≠1) — advertised-latest bleibt unverändert."
-fi
+# ── Schritt 8 — KEIN Play-Upload hier (Aras 4357z, 04.11.2026) ───────────────
+# 0.0.74 ging direkt aus diesem Lauf nach Play und stürzte auf jedem Handy ab.
+# Jetzt endet der Lauf mit dem Forgejo-Release. Der Tester prüft genau dieses
+# APK auf dem Test-Handy (CC: /api/store-gate); erst bei Grün startet CC
+# android-publish.yml → desktop/android-publish.sh lädt DIESES AAB hoch.
+log "Kein Play-Upload in diesem Lauf: ${TAG} wartet auf die Prüfung am Test-Handy (4357)."

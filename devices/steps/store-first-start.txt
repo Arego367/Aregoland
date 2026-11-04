@@ -1,0 +1,46 @@
+# 4357: the STORE CHECK of a new Android version before it goes to Play — the release's own APK, first start with an account, then cold starts, whole log. Galaxy: a=RZGL618P50X apkg=eu.aregoland.app (made from 4344-account2.txt, the walk that showed the 0.0.74 crash)
+pkg {apkg}
+on {a}
+launch
+sleep 8
+tap? OK
+sleep 3
+screen
+tap? Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten wie dort beschrieben zu.
+tap? Weiter
+sleep 5
+screen
+tap? Erlauben|Allow
+tap? Neues Konto anlegen
+sleep 10
+screen
+tap? Warten|Wait
+tap~? Ab 18
+tap? Weiter
+sleep 5
+screen
+tap? Ohne Änderung weiter
+tap? Weiter
+sleep 15
+screen
+tap? Erlauben|Allow
+tap? Später
+tap? Überspringen
+sleep 5
+screen
+logcat-start
+close
+sleep 3
+launch
+sleep 6
+app-alive
+screen
+sleep 15
+app-alive
+close
+sleep 3
+launch
+sleep 20
+app-alive
+screen
+logcat-full store-check

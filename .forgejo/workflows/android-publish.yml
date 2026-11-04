@@ -1,0 +1,73 @@
+name: Android — to Google Play after the phone check (4357)
+
+# Aras 4357z: no app version reaches anybody before it ran on the real phones.
+# android.yml builds, signs and lays the Forgejo release — and stops. The
+# tester installs that release's APK on the Galaxy and walks the first start
+# (CC's store gate, POST /api/store-gate). Only the tester's green makes CC
+# start THIS run, with the tag; desktop/android-publish.sh then hands that
+# same release's AAB to the publisher door. Nothing is built again.
+#
+# By hand only when the phone check of this very tag was green — the store
+# gate records it (GET /api/store-gate). main's copy of the script runs, so an
+# old tag without it publishes the same way.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'android-v0.0.<n> — the release the phone check passed'
+        required: true
+        type: string
+
+concurrency:
+  group: android
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: android
+    # download ~180 MB + the publisher door's upload; measured runs come later
+    timeout-minutes: 45
+    steps:
+      - name: Hand the checked release's AAB to Play
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^android-v0\.0\.[0-9]+$ ]] || { echo "not an Android version tag: '$TAG'"; exit 1; }
+          W="$HOME/workspace/publish"
+          [ -d "$W/.git" ] || git clone -q https://forgejo.aregoland.de/Aregoland/aregoland.git "$W"
+          cd "$W"
+          timeout 300 git fetch -q origin main
+          git reset -q --hard origin/main
+          AREGOLAND_REPO="$W" timeout -k 60s 2400s bash desktop/android-publish.sh "$TAG"
+
+      - name: Open a failure issue on Forgejo (CC makes it a tester task)
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TAG: ${{ inputs.tag }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+        run: |
+          [ -n "$FORGEJO_TOKEN" ] || { echo "SUPPORT_BOT_TOKEN not set — no failure issue can be created."; exit 0; }
+          python3 - > "$RUNNER_TEMP/issue.json" <<'PYEOF'
+          import json, os
+          print(json.dumps({
+            "title": "[Android-Publish-Failure] Play upload after the phone check failed",
+            "id": "android-publish/failed",
+            "body": (
+              f"**Forgejo run:** {os.environ['RUN_URL']}\n"
+              f"**Tag:** `{os.environ['TAG']}`\n\n"
+              f"The phone check of this release was green; handing its AAB to Play "
+              f"(android-publish.yml, 4357) failed. The log names the reason. If the "
+              f"door says the AAB is on Play but the update notice did not move, start "
+              f"the run again with the same tag. A PERMANENT Play error "
+              f"(rights/track/approval): step to aras, Google Play Console (task 659).\n"
+            ),
+          }))
+          PYEOF
+          python3 "$HOME/workspace/publish/.forgejo/scripts/report-failure.py" "$RUNNER_TEMP/issue.json" 2>/dev/null \
+            || curl -sk -X POST "$REPO_API" -H "Authorization: token $FORGEJO_TOKEN" \
+                 -H "Content-Type: application/json" -d @"$RUNNER_TEMP/issue.json" \
+            || true

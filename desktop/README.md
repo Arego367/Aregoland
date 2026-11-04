@@ -115,8 +115,10 @@ in `tauri.android.conf.json` bzw. `tauri.conf.json` (versionName aus
 `versions.json` → `.android`; ein Tag, der eine andere Zahl nennt, bricht ab),
 baut das Web-Bundle (`vite build → dist/`) für die eingebettete Hülle, erzeugt
 `gen/android` frisch, baut das Icon-Set und baut UNSIGNIERT; signiert wird im
-Signier-Konto (`aregoland-sign android-apk|android-aab`), das AAB geht über das
-Veröffentlicher-Konto in den Play-Track `internal`. Angestoßen wird ein Release
+Signier-Konto (`aregoland-sign android-apk|android-aab`); der Lauf endet mit dem
+Forgejo-Release. In den Play-Track `internal` geht das AAB erst, wenn der Tester
+genau dieses APK auf dem Test-Handy geprüft hat (Aras 4357z, Store-Tor in CC):
+sein Grün startet `android-publish.yml` → `desktop/android-publish.sh`. Angestoßen wird ein Release
 über `desktop/android-next-release.sh`: hebt `.android` in `versions.json` und
 den versionCode um +1, committet beides auf `release/android-v0.0.<n>`; der Tag
 `android-v0.0.<n>` entsteht erst, wenn der Commit auf `main` ist. Der frühere

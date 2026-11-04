@@ -76,8 +76,11 @@ Doku: [`desktop/README.md`](../../desktop/README.md).
 `workflow_dispatch`. Der Build laeuft auf dem Runner des Bau-Kontos
 `build-android` auf dem BAU-Server (ohne root, eigener Arbeitsordner), Aufruf
 `desktop/android-release.sh "<tag>"` UNSIGNIERT; APK und AAB signiert danach das
-Signier-Konto, das AAB geht ueber das Veroeffentlicher-Konto in den Play-Track
-(2980c). Der fruehere root-Weg `android-release.yml` ist mit 2981 entfernt.
+Signier-Konto und der Lauf endet mit dem Forgejo-Release. In den Play-Track geht
+das AAB erst nach der Pruefung auf dem Test-Handy (Aras 4357z): CC legt dem
+Tester den Geraete-Schritt (Store-Tor, `/api/store-gate`), und erst sein Gruen
+startet `.forgejo/workflows/android-publish.yml` → `desktop/android-publish.sh`,
+das DASSELBE AAB ueber das Veroeffentlicher-Konto hochlaedt (2980c). Der fruehere root-Weg `android-release.yml` ist mit 2981 entfernt.
 Scheitert der Build, legt der Workflow ein Forgejo-Issue an (wird zur
 Developer-Aufgabe) — kein stilles Scheitern.
 

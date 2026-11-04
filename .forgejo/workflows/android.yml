@@ -1,4 +1,4 @@
-name: Android — build, sign, publish (2980c)
+name: Android — build, sign, release (2980c; Play only after the phone check, 4357)
 
 # THE ANDROID RELEASE ON ITS OWN ACCOUNTS (cover sheet 2980c, plan 2650m 6.7.1;
 # the Tauri shell eu.aregoland.app, CEO 2980e).
@@ -12,10 +12,14 @@ name: Android — build, sign, publish (2980c)
 #     file, and the door hands nothing out that is not signed by the known
 #     upload certificate.
 #   * RELEASE — to Forgejo with the release-only token in build-android's home.
-#   * PUBLISH — the signed AAB to `sudo -u publish-android /usr/local/sbin/
-#     aregoland-play-publish <commit> <code> <name>`: Play track `internal`,
-#     then the app server's receiver writes the native version the update
-#     notice reads. No Play key and no ssh key here.
+#   * NO PUBLISH HERE (Aras 4357z, 04.11.2026). 0.0.74 went to Play without
+#     anybody opening it on a phone and crashed on every phone after the
+#     consent. Now this run ends with the Forgejo release. CC lays a device
+#     step for the tester (POST /api/store-gate, the android-tag button does
+#     it): the very APK of this release on the Galaxy, first start, account,
+#     cold starts, no crash. Only on the tester's green does CC start
+#     android-publish.yml, which hands this release's AAB to Play — no
+#     script stands in for the phone.
 #
 # WHEN: a pushed tag android-v* (desktop/android-next-release.sh), or by hand.
 # The root path android-release.yml is gone since 2981 (2650aa).
@@ -35,7 +39,7 @@ jobs:
     # bound: the 60 min build (p95 30.6 min, measured on the old root path) + upload
     timeout-minutes: 120
     steps:
-      - name: Build, sign, release, publish
+      - name: Build, sign, release (no Play)
         env:
           COMMIT: ${{ github.sha }}
           TAG: ${{ github.ref_name }}
@@ -56,7 +60,7 @@ jobs:
           export AREGOLAND_FORGEJO_ENV="$HOME/.config/aregoland/forgejo.env"
           echo "[android] building $TAG at $COMMIT as $(id -un)"
           rc=0
-          CI=true AREGOLAND_ANDROID_FORMATS=aab,apk AREGOLAND_SIGNER=signer AREGOLAND_PUBLISHER=publish-android \
+          CI=true AREGOLAND_ANDROID_FORMATS=aab,apk AREGOLAND_SIGNER=signer \
             timeout -k 120s 3600s ./desktop/android-release.sh "$TAG" || rc=$?
           if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
             echo "[build-timeout] Android build ran over 3600s without ending and was aborted — normally ~30 min; an emptied cache is the usual slow reason. Start it again."
@@ -85,13 +89,9 @@ jobs:
               f"**Tag/Ref:** `{os.environ['REF']}`\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n\n"
               f"The Android release over build-android (android.yml, 2980c) failed: the "
-              f"build, the signing door, the Forgejo release or the publisher door. "
-              f"The run log names which and why (the doors write their reason).\n\n"
-              f"If the publisher says the AAB was published but the update notice did "
-              f"not move, the version is on Play — start the run again: the door sees "
-              f"the track already holds it and only hands the version on.\n\n"
-              f"If it is a PERMANENT Play error (rights/track/approval): do NOT blindly "
-              f"retry — step to: aras, to look in the Google Play Console (task 659).\n"
+              f"build, the signing door or the Forgejo release. The run log names which "
+              f"and why (the doors write their reason). Nothing went to Play — that is "
+              f"android-publish.yml, after the phone check (4357aa).\n"
             ),
           }))
           PYEOF
