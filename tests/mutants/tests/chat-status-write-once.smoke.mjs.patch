@@ -1,0 +1,11 @@
+--- a/src/app/lib/chats.ts
++++ b/src/app/lib/chats.ts
+@@ -825,7 +825,7 @@
+   msgIds: string[],
+   newStatus: StoredMessage['status'],
+ ): void {
+-  if (!holdingStatusWrites || !isStorableRoom(roomId)) { writeMessagesStatus(roomId, msgIds, newStatus); return; }
++  if (!holdingStatusWrites || !isStorableRoom(roomId) || true) { writeMessagesStatus(roomId, msgIds, newStatus); return; } // mutant 4340: every status change at once
+   if (msgIds.length === 0) return;
+   let byId = waitingStatuses.get(roomId);
+   if (!byId) { byId = new Map(); waitingStatuses.set(roomId, byId); }

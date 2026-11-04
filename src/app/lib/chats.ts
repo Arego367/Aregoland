@@ -492,7 +492,12 @@ export function loadHistory(roomId: string): StoredMessage[] {
   }
   parsedHistories.set(roomId, hit);
   // Copies: callers change the entries they get (status, text) and the list.
-  return hit.messages.map((m) => ({ ...m }));
+  // 4340: a status change still waiting to be written is read at once.
+  const waiting = waitingStatuses.get(roomId);
+  return hit.messages.map((m) => {
+    const status = waiting?.get(m.id);
+    return status !== undefined ? { ...m, status } : { ...m };
+  });
 }
 
 /** Räume, für die schon vor inline-Medien gewarnt wurde — einmal je Sitzung genügt. */
@@ -684,6 +689,15 @@ export function saveHistory(
   // flag) — all the core's. Here: the storage state's note, and the mirror,
   // which runs AFTER the write and never brings the saving down.
   const mirror = opts?.mirror === false ? null : historyMirror;
+  // 4340: the saved list is the newest word on its messages — it was read
+  // with the waiting statuses (`loadHistory`) or is the open chat's own state,
+  // which every status change reaches at once. A waiting status of a saved
+  // message would only turn a later one back.
+  const waiting = waitingStatuses.get(roomId);
+  if (waiting) {
+    for (const m of messages) waiting.delete(m.id);
+    if (waiting.size === 0) waitingStatuses.delete(roomId);
+  }
   const r = peopleAct<SavedHistory>("history", { op: "save", room: roomId, messages: JSON.stringify(messages), mirror: mirror !== null });
   return afterSave(roomId, r, messages, mirror);
 }
@@ -747,6 +761,7 @@ function afterSave(roomId: string, r: SavedHistory, messages: readonly StoredMes
 
 /** Löscht den Verlauf eines Rooms (Chatverlauf löschen) */
 export function clearHistory(roomId: string): void {
+  waitingStatuses.delete(roomId);
   peopleAct("history", { op: "clear", room: roomId });
 }
 
@@ -759,8 +774,70 @@ export function listHistoryRoomIds(): string[] {
   return peopleAsk<string[]>("history", { q: "rooms" });
 }
 
+/**
+ * 4340: status changes wait a moment and are written once per room. The
+ * page-load measuring named it on kind (Android): in the first minute after a
+ * start one conversation (~90 000 characters) was written ~260 times, mostly
+ * by receipts (`onDeliveryAck` → this), each one rewriting the whole history
+ * for one tick; the page blocked up to 3.1 s. The status is only what the
+ * chat shows — whether a sending arrived is the sending ledger's fact (1834,
+ * Card 0.89), never read from here — so a page ending inside the wait loses
+ * at most a tick, which the next receipt or resend sets again. Every read sees
+ * a waiting status at once ({@link loadHistory}). Switched on by the app's
+ * start ({@link holdStatusWrites}); a smoke without it writes at once.
+ */
+export const STATUS_SAVE_DELAY_MS = 1000;
+/** Per room: message id → its newest status, not yet written. */
+const waitingStatuses = new Map<string, Map<string, StoredMessage['status']>>();
+let holdingStatusWrites = false;
+let statusSaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** 4340: the app's start — from here on status changes wait and are written once per room. */
+export function holdStatusWrites(): void {
+  holdingStatusWrites = true;
+}
+
+/** 4340: write the waiting status changes now (page going away; tests). */
+export function flushMessageStatuses(): void {
+  if (statusSaveTimer) { clearTimeout(statusSaveTimer); statusSaveTimer = null; }
+  const rooms = [...waitingStatuses];
+  waitingStatuses.clear();
+  for (const [roomId, byId] of rooms) {
+    // One write per status a message waits for — normally just one.
+    const byStatus = new Map<StoredMessage['status'], string[]>();
+    for (const [id, status] of byId) byStatus.set(status, [...(byStatus.get(status) ?? []), id]);
+    for (const [status, ids] of byStatus) {
+      try { writeMessagesStatus(roomId, ids, status); } catch (err) { console.warn('[chat] Status nicht geschrieben', err); }
+    }
+  }
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("pagehide", flushMessageStatuses);
+  window.addEventListener("visibilitychange", () => {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") flushMessageStatuses();
+  });
+}
+
 /** Aktualisiert den Status bestimmter Nachrichten in der History */
 export function updateMessagesStatus(
+  roomId: string,
+  msgIds: string[],
+  newStatus: StoredMessage['status'],
+): void {
+  if (!holdingStatusWrites || !isStorableRoom(roomId)) { writeMessagesStatus(roomId, msgIds, newStatus); return; }
+  if (msgIds.length === 0) return;
+  let byId = waitingStatuses.get(roomId);
+  if (!byId) { byId = new Map(); waitingStatuses.set(roomId, byId); }
+  // The newest status of a message wins — the same as writing them in turn.
+  for (const id of msgIds) byId.set(id, newStatus);
+  if (!statusSaveTimer) {
+    statusSaveTimer = setTimeout(flushMessageStatuses, STATUS_SAVE_DELAY_MS);
+    (statusSaveTimer as { unref?: () => void }).unref?.();
+  }
+}
+
+function writeMessagesStatus(
   roomId: string,
   msgIds: string[],
   newStatus: StoredMessage['status'],

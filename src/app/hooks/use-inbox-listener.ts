@@ -26,7 +26,7 @@ import { sweepSendingLedgerAtStart } from "@/app/lib/sending-sweep";
 import { whenCards } from "@/app/lib/core/app-core";
 import { sweepCirclePendingAtStart } from "@/app/lib/circle-pending-sweep";
 import { isRosterPeer } from "@/app/lib/device-roster-share";
-import { migrateLegacyTextQueue } from "@/app/lib/chats";
+import { holdStatusWrites, migrateLegacyTextQueue } from "@/app/lib/chats";
 import { migrateLegacyTaskQueue } from "@/app/lib/task-invitations";
 import { migrateLegacyCalendarQueue } from "@/app/lib/calendar-invitations";
 import { isDeviceId } from "@/app/auth/crypto";
@@ -340,6 +340,9 @@ export function useInboxListener(args: InboxListenerArgs) {
     // 4301: from here on a burst of arrivals, receipts and deadlines writes the
     // queue once per two seconds, not once each (`delivery-queue.ts`).
     holdDeliveryWrites();
+    // 4340: and a burst of receipts writes a chat's ticks once a second, not
+    // the whole history once per receipt (`chats.ts`).
+    holdStatusWrites();
     // 1834 (Card 0.89): das Sendungs-Buch — ob eine eigene Sendung angekommen
     // ist, reist auf die eigenen Geräte. Was zu keiner gezeigten Sendung mehr
     // gehört, fällt beim Start weg (**R6**), und zwar nur hier auf dem Gerät.
