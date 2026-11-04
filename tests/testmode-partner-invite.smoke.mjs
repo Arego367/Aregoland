@@ -90,5 +90,16 @@ await settle();
 ok(sent.length === afterRestart, 'a new page start sends no second acceptance for an answered invitation [core]');
 stopAgain();
 
+// 4362: a revocation is answered while its organizer waits, never days later —
+// its receipt fell out of the 500-message history, and every page start sent
+// all of them again (kind2: 171 conversation writes, the page still for 4.1 s).
+const { revokeAnswerDue, REVOKE_ANSWER_MS } = restarted;
+const now = Date.parse('2026-11-04T10:36:00Z');
+ok(revokeAnswerDue(now - 5_000, now), 'a fresh revocation is answered');
+ok(revokeAnswerDue(now - REVOKE_ANSWER_MS, now), 'a revocation at the edge is still answered');
+ok(!revokeAnswerDue(now - REVOKE_ANSWER_MS - 1, now), 'an older revocation is answered no more');
+ok(!revokeAnswerDue(now - 3 * 24 * 3_600_000, now), 'a revocation of days ago is answered no more');
+ok(!revokeAnswerDue(undefined, now) && !revokeAnswerDue(Number.NaN, now), 'a revocation without a time counts as old');
+
 console.log(failed ? `\n${failed} failed` : '\nall green');
 process.exit(failed ? 1 : 0);

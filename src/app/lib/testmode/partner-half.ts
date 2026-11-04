@@ -609,6 +609,23 @@ async function answerTexts(): Promise<void> {
   }
 }
 
+/**
+ * 4362: how long a revoked test invitation is answered. Its organizer waits
+ * 90 s for the receipt (calendar.invite, „cancelSeen"); the answer is checked
+ * against the chat history, and that keeps only the newest 500 messages. The
+ * revoked invitations themselves stay. So on 04.11 the kind2 PC answered 171
+ * old revocations again in its start minute — their receipts had dropped out
+ * of the history, every new receipt pushed older ones out — and each was a
+ * write of the whole conversation (~84k characters): the page stood still
+ * for 4.1 s. A revocation older than this is answered no more.
+ */
+export const REVOKE_ANSWER_MS = 10 * 60_000;
+
+/** Is this revocation still waited for? A time that is no number is old data. */
+export function revokeAnswerDue(revokedAt: unknown, now: number): boolean {
+  return typeof revokedAt === 'number' && Number.isFinite(revokedAt) && now - revokedAt <= REVOKE_ANSWER_MS;
+}
+
 async function answerInvitations(): Promise<void> {
   const ids = await partnerIds();
   // 4098: the invitations are card 5's, in the core's cards module.
@@ -640,7 +657,7 @@ async function answerInvitations(): Promise<void> {
     if (!t) continue;
     if (inv.revoked) {
       const key = `${t.nonce}c`;
-      if (answered.has(key)) continue;
+      if (answered.has(key) || !revokeAnswerDue(inv.revoked.at, Date.now())) continue;
       answered.add(key);
       if (receiptSent(inv.organizerDeviceId, key)) continue;
       await sendText(inv.organizerDeviceId, receiptText(key)).catch(() => answered.delete(key));
