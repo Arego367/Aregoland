@@ -44,8 +44,11 @@ export interface WorldFilter {
   name: string;
   /** Lucide-Icon-Name (z.B. `"Newspaper"`). */
   icon: string;
-  /** Kachel-Farbe — ein Ton der Icon-Palette (0.1.2/0.1.42). */
+  /** Kachel-Farbe — ein Ton der Icon-Palette (0.1.2/0.1.42); bei einer freien
+   *  Farbe ihr nächster Ton (den liest eine ältere App). */
   tone: PaletteTone;
+  /** Freie Kachel-Farbe `#RRGGBB` (4319) — gilt vor `tone`, wo sie gültig ist. */
+  color?: string;
   /** Quelle der Inhalte. Erste Welle nur `'ard-zdf'`, Schritt von Anfang an verdrahtet damit spätere Quellen ohne Refactor reingehen. */
   source: WorldSourceKind;
   /** Sender-IDs (z.B. `"das-erste"`, `"zdf"`, `"arte"`). Leer = alle. */
@@ -78,8 +81,11 @@ export interface WorldList {
   kind: "list";
   name: string;
   icon: string;
-  /** Kachel-Farbe — ein Ton der Icon-Palette (0.1.2/0.1.42). */
+  /** Kachel-Farbe — ein Ton der Icon-Palette (0.1.2/0.1.42); bei einer freien
+   *  Farbe ihr nächster Ton (den liest eine ältere App). */
   tone: PaletteTone;
+  /** Freie Kachel-Farbe `#RRGGBB` (4319) — gilt vor `tone`, wo sie gültig ist. */
+  color?: string;
   /** Wenn gesetzt: eingebaute Liste (`forLater` oder `myHouses`), nicht löschbar/umbenennbar. */
   builtin?: WorldBuiltinId;
   sort: WorldSortMode;

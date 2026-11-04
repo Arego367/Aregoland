@@ -50,9 +50,9 @@ import NoticeBox from "../NoticeBox";
 import RadioCardGroup from "../RadioCardGroup";
 import GuardianLockNotice from "../GuardianLockNotice";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
-import SectionTile, { type SectionTileTone } from "../SectionTile";
+import SectionTile from "../SectionTile";
 import { TransferPrioritySection } from "./TransferSettingsTab";
-import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
+import { spaceSurfacePaint } from "@/app/lib/space-text-color";
 import SpaceAttachmentStorageSection from "./SpaceAttachmentStorageSection";
 
 const SPACES_KEY = "aregoland_spaces";
@@ -506,14 +506,9 @@ function LeaveHouse({ space, me }: { space: MinimalSpace; me: MinimalSpaceMember
 // einen Palette-Ton ersetzt; der Ton wird aus der gespeicherten Haus-Farbe
 // abgeleitet, damit die Häuser optisch unterscheidbar bleiben (Auto-Kontrast
 // statt fester Hex-Verläufe).
-// Der Weg vom gespeicherten Haus-Wert zum Palette-Ton liegt jetzt in
-// `palette-color.ts` (0.1.42) — dort zusammen mit dem Hex-Weg, damit es EINE
-// Stelle gibt, die das entscheidet. Ein Haus kann beides gespeichert haben:
-// einen Verlauf ("from-blue-600 …") aus der Zeit vor der Farb-Auswahl oder
-// direkt einen Ton-Namen.
-function toneFromColor(color?: string): SectionTileTone {
-  return toPaletteTone(color);
-}
+// 4319: die Fläche zeichnet `spaceSurfacePaint` (space-text-color.ts) — ein
+// Ton über seine Klasse, eine freie Haus-Farbe über `style`, die Aufschrift
+// darauf weiß bzw. bei freier Farbe Schwarz oder Weiß nach Kontrast.
 
 // Aufgabe 1338: HouseAccordion ist jetzt ein duenner Wrapper auf
 // CollapsibleSection (variant="card"). Das Tile-Icon links wird als
@@ -537,7 +532,8 @@ function HouseAccordion({
 }) {
   const tile = (
     <div
-      className={`w-10 h-10 rounded-xl ${PALETTE_SOLID_CLASS[toneFromColor(color)]} flex items-center justify-center text-base font-bold text-white`}
+      className={`w-10 h-10 rounded-xl ${spaceSurfacePaint(color, undefined).className} flex items-center justify-center text-base font-bold`}
+      style={spaceSurfacePaint(color, undefined).style}
       aria-hidden="true"
     >
       {initial}

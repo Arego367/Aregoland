@@ -1,11 +1,11 @@
 import { itemSpeakerOf } from "@/app/lib/identities/item-identity";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
-import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect, type ReactNode } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect, type CSSProperties, type ReactNode } from "react";
 import SelectField from "./SelectField";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
 import EventColorField from "./EventColorField";
-import { readyColorOf, readyName, toEventColor, eventColorPaint, eventColorSurface } from "@/app/lib/event-colors";
+import { readyColorOf, readyName, toEventColor, eventColorPaint, eventColorSurface, eventColorTint } from "@/app/lib/event-colors";
 import {
   PALETTE_BORDER_CLASS,
   PALETTE_SOFT_CLASS,
@@ -423,11 +423,12 @@ function spanHintText(
 
 /**
  * Geburtstags-Pille je nach gewählter Farbe: Tönung, Rand und Schrift aus
- * EINEM Palette-Ton (0.1.42). Ohne gesetzte Farbe bleibt es bei Pink.
+ * EINER Farbe (0.1.42) — ein Ton über seine Klassen, eine freie Farbe (4319)
+ * über `style`. Ohne gesetzte Farbe bleibt es bei Pink.
  */
-function birthdayPillClass(color?: string): string {
-  const tone = color ? toPaletteTone(color) : "pink";
-  return `${PALETTE_SOFT_CLASS[tone]} ${PALETTE_BORDER_CLASS[tone]} ${PALETTE_TEXT_CLASS[tone]}`;
+function birthdayPill(color?: string): { className: string; style?: CSSProperties } {
+  const tint = eventColorTint(color || "pink");
+  return { className: `${tint.className} ${tint.textClass}`, style: tint.style };
 }
 
 // 2944c #17: Kennungen, die über die Leitung reisen und dort wie ein Schlüssel
@@ -904,7 +905,7 @@ function DayTimeColumn({
           <div
             key={`band:${tb.id}:${i}`}
             className={`absolute end-0 overflow-hidden ${tc.bgFaint}`}
-            style={{ top, height: h, insetInlineStart: 0, zIndex: 0 }}
+            style={{ top, height: h, insetInlineStart: 0, zIndex: 0, ...(tc.style ? { backgroundColor: tc.style.backgroundColor } : {}) }}
           >
             <span className={`block truncate px-1.5 pt-0.5 text-[10px] leading-none ${tc.textFaint}`}>
               {tb.name}
@@ -4072,12 +4073,14 @@ function MonthView({
                 </span>
                 <div className="pointer-events-none flex flex-col gap-0.5 flex-1 min-w-0">
                   {visibleBirthdays.map((bd) => {
-                    const pillClass = birthdayPillClass(bd.color);
+                    const pill = birthdayPill(bd.color);
+                    const pillClass = pill.className;
                     return (
                       <button
                         type="button"
                         key={`bd-${bd.id}`}
                         onClick={() => onSelectBirthday(bd)}
+                        style={pill.style}
                         className={`${pillClass} pointer-events-auto relative border rounded px-1 h-4 flex items-center truncate text-[11px] leading-none font-semibold text-start cursor-pointer hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
                       >
                         <span className="truncate">{bd.name}</span>
@@ -4264,12 +4267,14 @@ function WeekView({
                 <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-e border-line last:border-e-0">
                   {dayBds.map((bd) => {
                     const age = bd.year && d.getFullYear() >= bd.year ? (d.getFullYear() - bd.year) : null;
-                    const pillClass = birthdayPillClass(bd.color);
+                    const pill = birthdayPill(bd.color);
+                    const pillClass = pill.className;
                     return (
                       <button
                         key={bd.id}
                         type="button"
                         onClick={() => onSelectBirthday(bd)}
+                        style={pill.style}
                         className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold border truncate mb-0.5 cursor-pointer hover:brightness-125 ${pillClass}`}
                       >
                         {bd.name}{age !== null ? ` (${age})` : ''}
@@ -4458,7 +4463,7 @@ function colorLabelSummary(
   // freie Farbe, die keiner fertigen gleicht, heißt hier „Eigene Farbe“ (4115).
   const value = toEventColor(color);
   const ready = readyColorOf(value);
-  return ready ? readyName(ready, t) : t('calendar.colors.own');
+  return ready ? readyName(ready, t) : t('common.colors.own');
 }
 
 // ── Pill Section Component ──────────────────────────────────────────────────

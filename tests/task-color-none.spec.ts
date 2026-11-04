@@ -59,3 +59,20 @@ test('Aufgabe mit Farbe: „Keine Farbe" nimmt den Fleck zurueck', async ({ page
   await expect(gruppe(page).locator('[role="radio"][aria-checked="true"]')).toHaveCount(0);
   await expect(keineFarbe(page)).toHaveAttribute('aria-pressed', 'true');
 });
+
+// 4319: the task has the colour choice of the whole app — the „+“ opens
+// „Farbe wählen“, its preview names the task, „Übernehmen“ sets a free colour
+// that then stands in the row (and „Keine Farbe“ is no longer pressed).
+test('Aufgabe: „+“ öffnet „Farbe wählen“ mit dem Aufgaben-Namen, eine freie Farbe kommt in die Reihe', async ({ page }) => {
+  await mount(page, 'gruen');
+  await page.getByRole('button', { name: 'Mehr Farben' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Farbe wählen' });
+  await expect(sheet).toBeVisible({ timeout: 10_000 });
+  await expect(sheet).toContainText('Brot holen');
+  await sheet.getByLabel('Farbcode').fill('#E8590C');
+  await sheet.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(gruppe(page).locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
+  await expect(gruppe(page).locator('[role="radio"][aria-checked="true"]')).toContainText('≈');
+  await expect(keineFarbe(page)).toHaveAttribute('aria-pressed', 'false');
+});

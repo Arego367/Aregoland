@@ -22,6 +22,7 @@ import { localKey } from "@/app/lib/local-store";
 import { shareLinkUrl } from "@/app/lib/share-link";
 import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
 import { filledOnTouch } from "@/app/lib/core/lazy-table";
+import { hueOfHex, toPaletteTone } from "@/app/lib/palette-color";
 
 function settingsAsk<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { settings: question });
@@ -100,6 +101,57 @@ const TINT_HUE: Record<Exclude<TintChoice, "neutral">, number> = {
 // ein Objekt und bei "constructor" eine Funktion zurück, und weder `??` noch
 // `||` fangen das ab (0 App Module.md 0.1.42).
 export const ACCENT_CHOICES = Object.keys(ACCENT_HUE) as AccentChoice[];
+
+/**
+ * A FREE accent (4319, Aras Q634: „Auch hier die neue Farbwahl“) takes only its
+ * hue; its lightness pair is the safe end of the table above — the darkest
+ * light-theme L and the lightest dark-theme L of the eight. Computed for all
+ * 360 hues (chroma 0.15, three grounds, five tints, both themes, sRGB clip):
+ * every hue needs at most 0.435 light / at least 0.725 dark, so the table's
+ * own ends (0.43 / 0.73) hold for any hue. Derived from the table, so a hue
+ * fitted there moves this along.
+ */
+export const FREE_ACCENT_L: { light: number; dark: number } = {
+  light: Math.min(...Object.values(ACCENT_L).map((p) => p.light)),
+  dark: Math.max(...Object.values(ACCENT_L).map((p) => p.dark)),
+};
+
+/** `#RRGGBB` or nothing — the free accent as it may be applied. */
+function freeAccentHex(raw: unknown): `#${string}` | undefined {
+  return typeof raw === "string" && /^#[0-9A-F]{6}$/i.test(raw) ? (raw.toUpperCase() as `#${string}`) : undefined;
+}
+
+/**
+ * The accent a config stands for: the free colour where one is set, else the
+ * tone. What the colour field shows as selected.
+ */
+export function accentColorOf(cfg: Pick<ThemeConfig, "accent" | "accentColor">): string {
+  return freeAccentHex(cfg.accentColor) ?? cfg.accent;
+}
+
+/**
+ * The patch that sets an accent picked in the colour field: a tone stays a
+ * tone (and drops a free colour); a free colour is kept in `accentColor`, and
+ * `accent` carries its nearest tone — what an older app, the share code (one
+ * digit per value) and a House member on an older app read.
+ */
+export function accentPatch(color: string): Pick<ThemeConfig, "accent" | "accentColor"> {
+  const hex = freeAccentHex(color);
+  if (!hex) return { accent: toPaletteTone(color) as AccentChoice, accentColor: undefined };
+  return { accent: toPaletteTone(hex) as AccentChoice, accentColor: hex };
+}
+
+/** Hue and lightness pair the page gets for a config's accent. */
+export function accentPaint(cfg: Pick<ThemeConfig, "accent" | "accentColor">): { hue: number; l: { light: number; dark: number } } {
+  const hex = freeAccentHex(cfg.accentColor);
+  const tone: AccentChoice = (ACCENT_CHOICES as string[]).includes(cfg.accent) ? cfg.accent : "blue";
+  if (hex) {
+    // A grey pick has no hue to take: it goes as its nearest tone (blue).
+    const hue = hueOfHex(hex);
+    if (hue !== null) return { hue, l: FREE_ACCENT_L };
+  }
+  return { hue: ACCENT_HUE[tone], l: ACCENT_L[tone] };
+}
 export const TINT_CHOICES: TintChoice[] = [
   "neutral",
   ...(Object.keys(TINT_HUE) as Exclude<TintChoice, "neutral">[]),
@@ -178,6 +230,12 @@ export type ThemeMode = "system" | "light" | "dark";
 export interface ThemeConfig {
   mode: ThemeMode;
   accent: AccentChoice;
+  /**
+   * A free accent colour (`#RRGGBB`, 4319). Only its hue is applied
+   * (`accentPaint`); `accent` then carries its nearest tone for every reader
+   * that knows only the eight. Absent = the tone is the accent.
+   */
+  accentColor?: string;
   bgTint: TintChoice;
   textTint: TintChoice;
   iconVivid: IconVivid;
@@ -312,9 +370,10 @@ export function applyTheme(cfg: ThemeConfig): void {
 
   const s = html.style;
   // Accent hue plus its lightness pair per hue (chroma stays in the CSS).
-  s.setProperty("--accent-h", String(ACCENT_HUE[cfg.accent]));
-  s.setProperty("--accent-l-light", String(ACCENT_L[cfg.accent].light));
-  s.setProperty("--accent-l-dark", String(ACCENT_L[cfg.accent].dark));
+  const accent = accentPaint(cfg);
+  s.setProperty("--accent-h", String(accent.hue));
+  s.setProperty("--accent-l-light", String(accent.l.light));
+  s.setProperty("--accent-l-dark", String(accent.l.dark));
 
   // Hintergrund-Tönung — nur Sättigung+Farbton, L kommt aus .dark/.light.
   if (cfg.bgTint === "neutral") {
@@ -405,7 +464,10 @@ export function deleteThemeProfile(id: string): ThemeProfileResult {
 
 /** Zwei Einstellungen vergleichen — so erkennt die UI das gerade aktive Theme. */
 export function themesEqual(a: ThemeConfig, b: ThemeConfig): boolean {
-  return settingsAsk<boolean>({ q: "equal", a: JSON.stringify(a), b: JSON.stringify(b) });
+  // The core compares the ten members of a look; the free accent (4319) is the
+  // eleventh and only the web applies it.
+  return settingsAsk<boolean>({ q: "equal", a: JSON.stringify(a), b: JSON.stringify(b) })
+    && freeAccentHex(a.accentColor) === freeAccentHex(b.accentColor);
 }
 
 // ---------------------------------------------------------------------------

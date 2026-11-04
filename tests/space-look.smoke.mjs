@@ -107,6 +107,16 @@ assert.deepEqual(fremd, { accent: "violet", background: "warm" });
 assert.deepEqual(Object.keys(fremd), ["accent", "background"]);
 ok("Schrift, Groesse, Rundung, Dichte, Hell/Dunkel und Bewegung reisen NICHT mit");
 
+// ── 3b. Die freie Grundfarbe (4319) ────────────────────────────────────────
+assert.deepEqual(
+  sanitizeSpaceLook({ accent: "pink", background: "neutral", accentColor: "#e8590c" }),
+  { accent: "pink", background: "neutral", accentColor: "#E8590C" },
+);
+for (const bad of ["e8590c", "#e8590", "url(evil)", "#e8590c;", 16711680, null, ["#e8590c"]]) {
+  assert.deepEqual(sanitizeSpaceLook({ accent: "pink", background: "neutral", accentColor: bad }), { accent: "pink", background: "neutral" }, `freie Farbe angenommen: ${bad}`);
+}
+ok("die freie Grundfarbe reist nur als #RRGGBB, der Ton daneben traegt den Look");
+
 // ── 4. Der Weg ans andere Geraet ────────────────────────────────────────────
 // 1274 (Schritt J): Der Sync-Payload wird pro EMPFAENGER gebaut, und an ein
 // Nicht-Mitglied eines nicht gelisteten Hauses geht seither gar nichts mehr

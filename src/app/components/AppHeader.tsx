@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { useTranslation } from "@/i18n/react";
 import { User, QrCode, Settings, HelpCircle, Phone, Video, Search } from "lucide-react";
 import AppMenu, { type AppMenuAction } from "./AppMenu";
@@ -100,6 +101,9 @@ interface AppHeaderProps {
    * hindurch. Wer hier etwas übergibt, übergibt eine fertige Flächen-Klasse.
    */
   backgroundClass?: string;
+
+  /** A free surface colour that has no class (a House's free colour, 4319). */
+  backgroundStyle?: CSSProperties;
 
   /**
    * Aufschrift-Klasse für die neutralen Kopf-Elemente (Titel, Zurück-Pfeil),
@@ -222,6 +226,7 @@ export default function AppHeader({
   discoverTools,
   taskFormTools,
   backgroundClass,
+  backgroundStyle,
   inkClass,
   noAccountMenu = false,
   onOpenProfile,
@@ -265,7 +270,8 @@ export default function AppHeader({
 
   return (
     <header
-      className={`relative ${SCREEN_EDGE} h-16 flex items-center sticky top-0 z-20 border-b border-line ${backgroundClass ?? "bg-background"}`}
+      className={`relative ${SCREEN_EDGE} h-16 flex items-center sticky top-0 z-20 border-b border-line ${backgroundClass ?? (backgroundStyle ? "" : "bg-background")}`}
+      style={backgroundStyle}
     >
       {/* 723a: Kopf-Hintergrundbild — eigenes Foto hinter dem Kopf-Inhalt.
           Bewusst OHNE erzwungene Lesbarkeits-Tönung (Prinzip 0.1.1: Werkzeuge

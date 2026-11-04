@@ -14,7 +14,8 @@ import TextField from "./TextField";
 import ChoicePills from "./ChoicePills";
 import SelectField from "./SelectField";
 import MultiSelect from "./MultiSelect";
-import ColorPicker from "./ColorPicker";
+import EventColorField from "./EventColorField";
+import { colorOfToned, toneAndColor } from "@/app/lib/event-colors";
 import IconPicker from "./IconPicker";
 import {
   saveFilter,
@@ -177,11 +178,12 @@ export default function WorldFilterEditor({
               />
             </Section>
 
-            {/* Farbe der Kachel — Palette-Töne (0.1.42), kein Verlauf mehr */}
+            {/* Farbe der Kachel — die Farbwahl der ganzen App (0.1.42, 4319), kein Verlauf mehr */}
             <Section title={t("world.fieldColor")}>
-              <ColorPicker
-                value={draft.tone}
-                onChange={(tone) => update("tone", tone)}
+              <EventColorField
+                value={colorOfToned(draft)}
+                onChange={(picked) => setDraft((d) => ({ ...d, ...toneAndColor(picked) }))}
+                previewTitle={draft.name.trim() || t("world.sectionFilters")}
                 ariaLabel={t("world.fieldColor")}
               />
             </Section>

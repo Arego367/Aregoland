@@ -68,7 +68,7 @@ import CollapsibleSection, { SectionRow } from "./CollapsibleSection";
 import Badge from "./Badge";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
-import ColorPicker from "./ColorPicker";
+import EventColorField from "./EventColorField";
 import ChoicePills from "./ChoicePills";
 import SettingRow from "./SettingRow";
 import MultiSelect from "./MultiSelect";
@@ -79,7 +79,7 @@ import CalendarSettingsTab from "./settings/CalendarSettingsTab";
 import { useDayLayout } from "./settings/DaySettingsSections";
 import { TASK_FORM_CARDS } from "./task-form-cards";
 import { taskFormCardOrder, type TaskFormCardKey } from "@/app/lib/day-layout";
-import { PALETTE_NAME_KEYS, toPaletteTone } from "@/app/lib/palette-color";
+import { shortColorName, toEventColor } from "@/app/lib/event-colors";
 import NoticeBox from "./NoticeBox";
 import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
 import { onePerPerson, togglePerson } from "@/app/lib/person-picker";
@@ -786,7 +786,7 @@ export default function TaskEditorModal({
       case "description":
         return description.trim().split("\n")[0] ?? "";
       case "color":
-        return color ? t(PALETTE_NAME_KEYS[toPaletteTone(color)]) : "";
+        return color ? shortColorName(toEventColor(color), t) : "";
       case "reminder":
         return effectiveReminderEnabled ? minutesToHHMM(reminderMinutes) : "";
       case "recurrence":
@@ -927,9 +927,10 @@ export default function TaskEditorModal({
           <fieldset disabled={readOnly} className="contents">
             <div className="flex flex-col gap-2">
               {/* Leer = „Keine Farbe": dann ist KEIN Fleck gewählt (2847). */}
-              <ColorPicker<string>
-                value={color === "" ? "" : toPaletteTone(color)}
+              <EventColorField
+                value={color}
                 onChange={setColor}
+                previewTitle={title.trim() || t("day.widget.neutralTask")}
                 ariaLabel={cardName(key)}
               />
               <button

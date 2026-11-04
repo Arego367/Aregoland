@@ -24,6 +24,8 @@
  */
 
 import { houseAsk, houseText, houseValue } from "@/app/lib/core/house-core";
+import { inkFor, isFreeColor, toEventColor } from "@/app/lib/event-colors";
+import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
 
 export type SpaceTextColor = "light" | "dark";
 
@@ -77,4 +79,29 @@ export function spaceTextClass(raw: unknown): string | undefined {
  */
 export function spaceTextMutedClass(raw: unknown): string | undefined {
   return spaceTextClass(raw);
+}
+
+/**
+ * The House surface itself (4319): its colour and its lettering in one paint.
+ * A tone draws by its class with white lettering unless the House chose one
+ * (as before); a free colour draws by `style`, and „Standard“ there is black
+ * or white by contrast (`inkFor`) — on a free colour white is no longer the
+ * safe default (a light yellow). A chosen „Hell“/„Dunkel“ stays the House's
+ * choice. `className` carries surface and lettering, `inkClass` the lettering
+ * alone (for an icon or a header title that sets its own colour);
+ * `fallbackInk` is what a place carries without a choice on a tone.
+ */
+export function spaceSurfacePaint(
+  color: string | null | undefined,
+  textColor: unknown,
+  fallbackInk = "text-white",
+): { className: string; inkClass: string; style?: { backgroundColor: string } } {
+  const chosen = spaceTextClass(textColor);
+  if (isFreeColor(color)) {
+    const hex = toEventColor(color);
+    const ink = chosen ?? (inkFor(hex) === "#FFFFFF" ? "text-white" : "text-black");
+    return { className: ink, inkClass: ink, style: { backgroundColor: hex } };
+  }
+  const ink = chosen ?? fallbackInk;
+  return { className: `${PALETTE_SOLID_CLASS[toPaletteTone(color)]} ${ink}`, inkClass: ink };
 }

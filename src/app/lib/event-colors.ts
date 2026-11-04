@@ -1,9 +1,11 @@
 /**
  * Free colour for appointments (`0 App Module.md` 0.1.42, „Free colour for
- * appointments“, Aras 4115, sheet `Termin-Fassung6-4115.html`).
+ * appointments“, Aras 4115, sheet `Termin-Fassung6-4115.html`) — since 4319
+ * the colour choice of the whole app (sheet `Farbwahl-Ueberall-4319.html`):
+ * every place a person picks a colour uses `EventColorField` and this file.
  *
- * The one place the colour of a thing is not limited to the eight palette
- * tones. Aras chose it knowingly (4115f/i): a free colour does not move with
+ * The colour of a thing is not limited to the eight palette tones. Aras chose
+ * it knowingly (4115f/i): a free colour does not move with
  * light/dark. What it keeps from the palette rules:
  *
  * * the eight palette tones stay tone NAMES in storage — they are the
@@ -14,14 +16,19 @@
  * * the lettering on a free colour is black or white, whichever holds the
  *   higher contrast — the same light/dark rule as on the Space surface.
  *
- * The person's own colour row (the quick choice in the form) travels to their
- * devices in the value pot `setting_calendar_colors` (`settings-sync.ts`).
+ * The person's own colour row (the quick choice in every form — ONE row for
+ * the whole app since 4319) travels to their devices in the value pot
+ * `setting_calendar_colors` (`settings-sync.ts`).
  */
 
+import type { CSSProperties } from "react";
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import {
+  PALETTE_BORDER_CLASS,
   PALETTE_NAME_KEYS,
+  PALETTE_SOFT_CLASS,
   PALETTE_SOLID_CLASS,
+  PALETTE_TEXT_CLASS,
   PALETTE_TONES,
   isPaletteTone,
   toPaletteTone,
@@ -46,7 +53,7 @@ export interface ReadyColor {
   /** The colour as hex — the measured value, also for the tones. */
   hex: string;
   shade: Shade;
-  /** i18n key of the hue word (`calendar.colors.<base>`). */
+  /** i18n key of the hue word (`common.colors.<base>`). */
   baseKey: string;
 }
 
@@ -65,11 +72,11 @@ const TONE_OF_BASE: Partial<Record<(typeof BASES)[number], PaletteTone>> = {
 };
 
 export const READY_COLORS: readonly ReadyColor[] = HEX.map((hex, i): ReadyColor => {
-  if (i >= 36) return { value: hex as EventColor, hex, shade: "gray", baseKey: `calendar.colors.${GRAYS[i - 36]}` };
+  if (i >= 36) return { value: hex as EventColor, hex, shade: "gray", baseKey: `common.colors.${GRAYS[i - 36]}` };
   const base = BASES[i % 12];
   const shade: Shade = i < 12 ? "light" : i < 24 ? "strong" : "dark";
   const tone = shade === "strong" ? TONE_OF_BASE[base] : undefined;
-  return { value: tone ?? (hex as EventColor), hex, shade, baseKey: `calendar.colors.${base}` };
+  return { value: tone ?? (hex as EventColor), hex, shade, baseKey: `common.colors.${base}` };
 });
 
 /** The row a person starts with: the eight palette tones. */
@@ -167,8 +174,8 @@ type T = (key: string, opts?: Record<string, unknown>) => string;
 export function readyName(c: ReadyColor, t: T): string {
   if (c.shade === "strong" && isPaletteTone(c.value)) return t(PALETTE_NAME_KEYS[c.value]);
   const word = t(c.baseKey);
-  if (c.shade === "light") return t("calendar.colors.lightOf", { name: word });
-  if (c.shade === "dark") return t("calendar.colors.darkOf", { name: word });
+  if (c.shade === "light") return t("common.colors.lightOf", { name: word });
+  if (c.shade === "dark") return t("common.colors.darkOf", { name: word });
   return word;
 }
 
@@ -176,14 +183,14 @@ export function readyName(c: ReadyColor, t: T): string {
 export function shortColorName(value: EventColor, t: T): string {
   const ready = readyColorOf(value);
   if (ready) return readyName(ready, t);
-  return t("calendar.colors.near", { name: readyName(nearestReady(value), t) });
+  return t("common.colors.near", { name: readyName(nearestReady(value), t) });
 }
 
 /** „Farbe: Rot hell“ / „Farbe: ähnlich wie Rot hell“. */
 export function colorSentence(value: EventColor, t: T): string {
   const ready = readyColorOf(value);
-  if (ready) return t("calendar.colors.colorIs", { name: readyName(ready, t) });
-  return t("calendar.colors.colorSimilar", { name: readyName(nearestReady(value), t) });
+  if (ready) return t("common.colors.colorIs", { name: readyName(ready, t) });
+  return t("common.colors.colorSimilar", { name: readyName(nearestReady(value), t) });
 }
 
 /**
@@ -204,7 +211,46 @@ export function eventColorSurface(stored: string | null | undefined): { classNam
   return { className: "", style: { backgroundColor: value } };
 }
 
-// ── The person's own colour row ──────────────────────────────────────────────
+/**
+ * A soft tint with a border in the colour (time blocks, birthday pills, 4319):
+ * a tone by its classes (tint, border, lettering measured on the tint); a free
+ * colour as 30 % of it over the surface, the border in the colour itself and
+ * the theme's own lettering — the same as a timetable cell (4316).
+ */
+export function eventColorTint(stored: string | null | undefined): { className: string; textClass: string; style?: CSSProperties } {
+  const value = toEventColor(stored);
+  if (isPaletteTone(value)) {
+    return { className: `${PALETTE_SOFT_CLASS[value]} ${PALETTE_BORDER_CLASS[value]}`, textClass: PALETTE_TEXT_CLASS[value] };
+  }
+  return { className: "", textClass: "text-fg", style: { backgroundColor: `${value}4D`, borderColor: value } };
+}
+
+/**
+ * Lettering or a glyph IN the colour, on the app's own surfaces: only the
+ * eight tones are measured for that (0.1.2), so a free colour draws as its
+ * nearest tone here — the colour itself shows on its surfaces (dot, bar, tile).
+ */
+export function eventColorTextClass(stored: string | null | undefined): string {
+  return PALETTE_TEXT_CLASS[toPaletteTone(stored)];
+}
+
+/**
+ * Records that keep a palette tone beside a free colour (World tiles, 4319):
+ * `tone` stays the nearest of the eight — what an older app reads and keeps —
+ * and `color` carries the free colour; a tone pick drops `color`.
+ */
+export function toneAndColor(picked: string): { tone: PaletteTone; color: `#${string}` | undefined } {
+  const value = toEventColor(picked);
+  if (isPaletteTone(value)) return { tone: value, color: undefined };
+  return { tone: toPaletteTone(value), color: value };
+}
+
+/** The colour such a record stands for: its free colour where valid, else its tone. */
+export function colorOfToned(rec: { tone?: string; color?: string }): EventColor {
+  return isFreeColor(rec.color) ? toEventColor(rec.color) : toEventColor(rec.tone);
+}
+
+// ── The person's own colour row// ── The person's own colour row// ── The person's own colour row ──────────────────────────────────────────────
 
 export const COLOR_ROW_KEY = localKey("aregoland_calendar_color_row", { travels: "pot", pot: "setting_calendar_colors" });
 export const COLOR_ROW_CHANGED_EVENT = "aregoland-calendar-color-row-changed";

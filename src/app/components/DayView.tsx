@@ -142,8 +142,9 @@ import AddEntryButton from "./AddEntryButton";
 import CollapsibleSection from "./CollapsibleSection";
 import { splitAtCap, includesTask } from "@/app/lib/day-task-cap";
 import TextField from "./TextField";
-import { PALETTE_BORDER_CLASS, PALETTE_SOLID_CLASS, PALETTE_TEXT_CLASS, toPaletteTone } from "@/app/lib/palette-color";
-import { spaceTextClass } from "@/app/lib/space-text-color";
+import { PALETTE_BORDER_CLASS, PALETTE_TEXT_CLASS, toPaletteTone } from "@/app/lib/palette-color";
+import { eventColorSurface, isFreeColor, toEventColor } from "@/app/lib/event-colors";
+import { spaceSurfacePaint } from "@/app/lib/space-text-color";
 import SelectField from "./SelectField";
 import AppMenu, { AppContextMenu, type AppMenuAction } from "./AppMenu";
 import ShoppingListBlock from "./ShoppingListBlock";
@@ -2009,7 +2010,8 @@ function EventsSection({
                   className="w-full flex items-center gap-3 px-4 py-3 bg-surface hover:bg-surface-2 border border-line rounded-2xl text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <div
-                    className={`w-1 h-10 rounded-full shrink-0 ${PALETTE_SOLID_CLASS[toPaletteTone(inst.source.color)]}`}
+                    className={`w-1 h-10 rounded-full shrink-0 ${eventColorSurface(inst.source.color).className}`}
+                    style={eventColorSurface(inst.source.color).style}
                   />
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-semibold text-fg truncate">{inst.source.title}</div>
@@ -2625,11 +2627,11 @@ function SpaceMarker({
   // weiss (0.1.2) — es sei denn, das Haus hat für seine Farb-Fläche eine
   // eigene Schriftfarbe gewählt (0.1.42); auf der neutralen Fläche gilt
   // weiterhin die Text-Rolle, denn die Farbe dort stammt nicht vom Haus.
-  const surface = space.color
-    ? `${PALETTE_SOLID_CLASS[toPaletteTone(space.color)]} ${spaceTextClass(space.textColor) ?? "text-white"}`
-    : "bg-surface-2 text-fg";
+  const paint = space.color ? spaceSurfacePaint(space.color, space.textColor) : undefined;
+  const surface = paint ? paint.className : "bg-surface-2 text-fg";
   return (
     <div
+      style={paint?.style}
       className={`w-9 h-9 rounded-xl shrink-0 ${surface} flex items-center justify-center text-sm font-bold shadow-inner`}
       aria-hidden="true"
       title={space.name}
@@ -3559,7 +3561,8 @@ function ItemRow({
         )}
         {!nested && master.color && (
           <div
-            className={`mt-1 w-1 h-6 rounded-full shrink-0 ${PALETTE_SOLID_CLASS[toPaletteTone(master.color)]}`}
+            className={`mt-1 w-1 h-6 rounded-full shrink-0 ${eventColorSurface(master.color).className}`}
+            style={eventColorSurface(master.color).style}
             aria-hidden="true"
           />
         )}
@@ -4042,7 +4045,8 @@ function TaskCard({
   return (
     <div
       ref={cardRef}
-      className={`rounded-2xl border border-line bg-surface px-3 py-2 ${master.color ? `border-s-4 ${PALETTE_BORDER_CLASS[toPaletteTone(master.color)]}` : ""}`}
+      className={`rounded-2xl border border-line bg-surface px-3 py-2 ${master.color ? `border-s-4 ${isFreeColor(master.color) ? "" : PALETTE_BORDER_CLASS[toPaletteTone(master.color)]}` : ""}`}
+      style={master.color && isFreeColor(master.color) ? { borderInlineStartColor: toEventColor(master.color) } : undefined}
     >
       <div className="flex items-start gap-1">
         <button

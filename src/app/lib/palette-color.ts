@@ -200,6 +200,17 @@ export function paletteToneFromHex(hex: string): PaletteTone {
 }
 
 /**
+ * The OKLCH hue of a hex colour (4319: a free accent takes only its hue) —
+ * `null` where it is no hex or practically grey (no hue to read).
+ */
+export function hueOfHex(hex: string): number | null {
+  const rgb = parseHex(hex);
+  if (!rgb) return null;
+  const { hue, chroma } = oklchOf(rgb[0], rgb[1], rgb[2]);
+  return chroma < GREY_CHROMA ? null : Math.round(hue);
+}
+
+/**
  * Tailwind-Farbnamen → Palette-Ton. Der Bestand hat neben Hex-Farben auch
  * **Verlaufs-Strings** gespeichert (`"from-blue-600 to-cyan-500"`, Haus-Banner
  * und Vorlagen-Kacheln). Aus denen lässt sich kein Hex lesen — dort steht der

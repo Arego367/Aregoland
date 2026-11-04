@@ -264,6 +264,7 @@ export default function WorldScreen({
                       return <Icon size={22} aria-hidden="true" />;
                     })()}
                     tone={f.tone}
+                  color={f.color}
                     title={f.name}
                     subtitle={filterSubtitle(f, t)}
                     onClick={() => openEntity(f)}
@@ -286,6 +287,7 @@ export default function WorldScreen({
                   key={forLaterList.id}
                   icon={<Bookmark size={22} aria-hidden="true" />}
                   tone={forLaterList.tone}
+                  color={forLaterList.color}
                   title={t("world.forLater.title")}
                   subtitle={
                     forLaterList.itemIds.length > 0
@@ -302,6 +304,7 @@ export default function WorldScreen({
                   key={myHousesList.id}
                   icon={<Home size={22} aria-hidden="true" />}
                   tone={myHousesList.tone}
+                  color={myHousesList.color}
                   title={t("world.myHouses.title")}
                   subtitle={t("world.myHouses.subtitle")}
                   onClick={() => openEntity(myHousesList)}
@@ -320,6 +323,7 @@ export default function WorldScreen({
                     return <Icon size={22} aria-hidden="true" />;
                   })()}
                   tone={l.tone}
+                  color={l.color}
                   title={l.name}
                   subtitle={
                     l.itemIds.length > 0

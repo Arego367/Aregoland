@@ -32,8 +32,10 @@ import { cn } from "./ui/utils";
 //   Screenreader-Name. Wer Farben schlecht unterscheidet, liest die Wahl dann
 //   direkt ab, statt sie an der Position abzuzählen.
 //
-// Abgrenzung: Die Grundfarbe der App selbst (Erscheinungsbild 2.4.42,
-// Haus-Look) bleibt der eine freie Farbgriff — das ist NICHT dieser Baustein.
+// Since 4319 a person picks a colour through `EventColorField` everywhere
+// (the eight tones plus free colours, sheet „Farbe wählen“) — this row is its
+// inner piece. On its own it stays only where the choice is no colour to
+// paint with: the five background/text tints of Appearance (2.4.42).
 
 export interface ColorPickerOption<V extends string = string> {
   /** Gespeicherter Wert dieses Flecks. */

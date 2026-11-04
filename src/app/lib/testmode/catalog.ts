@@ -102,7 +102,9 @@ import { actsForFounder, isFounderDevice } from '@/app/lib/founder-acting';
 import { proofHeaders } from '@/app/lib/proof-headers';
 import { fetchChildAccountAnchor, type ChildAccountAnchorResult } from '@/app/lib/child-account-anchor';
 import { SELF_DETERMINATION_FSK } from '@/app/lib/child-lock';
-import { DEFAULT_COLOR_ROW, READY_COLORS, eventColorPaint, inkFor, shortColorName, toEventColor } from '@/app/lib/event-colors';
+import { DEFAULT_COLOR_ROW, READY_COLORS, colorOfToned, eventColorPaint, eventColorTint, inkFor, shortColorName, toEventColor, toneAndColor } from '@/app/lib/event-colors';
+import { spaceSurfacePaint } from '@/app/lib/space-text-color';
+import { sanitizeSpaceLook } from '@/app/lib/space-look';
 import { hasPrivacyConsent } from '@/app/lib/privacy-consent';
 import { askAccountTruth, askLinkedChildren, askUntilAnswered, type AccountTruth } from '@/app/lib/account-truth';
 import { cancelReminder, scheduleReminder } from '@/app/lib/reminder-scheduler';
@@ -146,7 +148,7 @@ import { housesNotMirrored, ownHouseTravels, scanOwnHouses } from '@/app/lib/own
 import { deriveRoomId } from '@/app/auth/share';
 import { dropLocal, lastLocalWriteRejection, localKey, measureLocalStore, readLocal, writeLocal } from '@/app/lib/local-store';
 import { rawStoreSize } from '@/app/lib/vault/local-vault';
-import { ACCENT_L, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
+import { ACCENT_L, FREE_ACCENT_L, accentPaint, accentPatch, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
 import { appCoreStarted, cardsReady, CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
 import { devicesAwaitingResend } from '@/app/lib/child-settings-resend';
 import { calendarInviteDigest, heldCalendarInvite, holdCalendarInviteForGuardian, withdrawHeldCalendarInvite } from '@/app/lib/calendar-guardian-hold';
@@ -1409,6 +1411,57 @@ const freeColour = scenarioOf({
       if (free.style?.backgroundColor !== '#FCA0A7' || free.style.color !== '#000000') throw new Error(`a free colour paints ${JSON.stringify(free)}`);
       const tone = eventColorPaint('blue');
       if (tone.style || !tone.className.includes('bg-icon-blue-solid')) throw new Error(`a tone paints ${JSON.stringify(tone)}`);
+    });
+  },
+});
+
+/**
+ * 4319 (card 0, 0.1.42 „Since 4319“): the free colour is the colour choice of
+ * the whole app. A House surface on a free colour letters black or white by
+ * contrast unless the House chose; a World tile keeps its nearest tone beside
+ * the free colour; a time block tints 30 % of it; a free accent takes only its
+ * hue on the safe lightness pair and keeps its nearest tone for older readers;
+ * a House look passes a free accent only as #RRGGBB. Pure: nothing of the
+ * person's is read or written (no theme is saved or applied).
+ */
+const colourEverywhere = scenarioOf({
+  id: 'calendar.colour-everywhere',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    await ctx.step('house', async () => {
+      const light = spaceSurfacePaint('#FFF3B0', undefined);
+      if (light.style?.backgroundColor !== '#FFF3B0' || !light.className.includes('text-black')) throw new Error(`a light House colour paints ${JSON.stringify(light)}`);
+      const chosen = spaceSurfacePaint('#FFF3B0', 'light');
+      if (!chosen.className.includes('text-white')) throw new Error('the lettering the House chose was overruled');
+      const tone = spaceSurfacePaint('blue', undefined);
+      if (tone.style || !tone.className.includes('bg-icon-blue-solid') || !tone.className.includes('text-white')) throw new Error(`a tone House paints ${JSON.stringify(tone)}`);
+    });
+    await ctx.step('world', async () => {
+      const free = toneAndColor('#E8590C');
+      if (free.color !== '#E8590C' || !DEFAULT_COLOR_ROW.includes(free.tone)) throw new Error(`a free tile colour stores ${JSON.stringify(free)}`);
+      const tone = toneAndColor('teal');
+      if (tone.color !== undefined || tone.tone !== 'teal') throw new Error(`a tone tile stores ${JSON.stringify(tone)}`);
+      if (colorOfToned({ tone: 'teal', color: 'url(evil)' }) !== 'teal') throw new Error('a broken free tile colour was drawn');
+    });
+    await ctx.step('tint', async () => {
+      const tint = eventColorTint('#E8590C');
+      if (tint.style?.backgroundColor !== '#E8590C4D' || tint.style.borderColor !== '#E8590C' || tint.textClass !== 'text-fg') throw new Error(`a free tint paints ${JSON.stringify(tint)}`);
+    });
+    await ctx.step('accent', async () => {
+      const patch = accentPatch('#E8590C');
+      if (patch.accentColor !== '#E8590C' || !(DEFAULT_COLOR_ROW as readonly string[]).includes(patch.accent)) throw new Error(`a free accent stores ${JSON.stringify(patch)}`);
+      if (accentPatch('pink').accentColor !== undefined) throw new Error('a tone accent kept a free colour');
+      const paint = accentPaint({ accent: patch.accent, accentColor: '#E8590C' });
+      if (paint.l !== FREE_ACCENT_L || paint.hue < 0 || paint.hue > 359) throw new Error(`a free accent paints ${JSON.stringify(paint)}`);
+      if (FREE_ACCENT_L.light > Math.min(...Object.values(ACCENT_L).map((p) => p.light))) throw new Error('the free pair is not the safe end');
+      const grey = accentPaint({ accent: 'blue', accentColor: '#8A8A8A' });
+      if (grey.l !== ACCENT_L.blue) throw new Error('a grey accent did not fall back to its tone');
+    });
+    await ctx.step('look', async () => {
+      const look = sanitizeSpaceLook({ accent: 'pink', background: 'neutral', accentColor: '#e8590c' });
+      if (look?.accentColor !== '#E8590C') throw new Error(`a free House accent arrives as ${JSON.stringify(look)}`);
+      const bad = sanitizeSpaceLook({ accent: 'pink', background: 'neutral', accentColor: 'url(evil)' });
+      if (!bad || 'accentColor' in bad) throw new Error(`a broken House accent arrives as ${JSON.stringify(bad)}`);
     });
   },
 });
@@ -4719,13 +4772,15 @@ const accentPainted = scenarioOf({
   timeoutMs: 10_000,
   async run(ctx) {
     await ctx.step('table', async () => {
-      const accent = loadTheme().accent;
+      // 4319: a free accent carries the safe pair (`accentPaint`), a tone its own.
+      const cfg = loadTheme();
+      const accent = cfg.accentColor ?? cfg.accent;
       const root = getComputedStyle(document.documentElement);
       const light = Number(root.getPropertyValue('--accent-l-light'));
       const dark = Number(root.getPropertyValue('--accent-l-dark'));
-      const want = ACCENT_L[accent];
+      const want = accentPaint(cfg).l;
       if (light !== want.light || dark !== want.dark) {
-        throw new Error(`${accent}: the page carries ${light} / ${dark}, ACCENT_L says ${want.light} / ${want.dark}`);
+        throw new Error(`${accent}: the page carries ${light} / ${dark}, accentPaint says ${want.light} / ${want.dark}`);
       }
     });
     const cells = await ctx.step('paint', async () => {
@@ -6454,6 +6509,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   taskBehindCap,
   taskFormCards,
   freeColour,
+  colourEverywhere,
   groupViewers,
   alltagBar,
   roomTasksCalendar,

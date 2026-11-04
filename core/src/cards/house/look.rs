@@ -9,7 +9,9 @@
 //!   at most 512 KiB of text, a banner only a color, the text color only
 //!   `light`/`dark`, the look only one of the known accents on one of the
 //!   known grounds — compared against the lists, never looked up by the value
-//!   (`__proto__`, `constructor`).
+//!   (`__proto__`, `constructor`) — plus, since 4319, a free accent colour
+//!   `accentColor` of exactly `#` and six hex digits (any other form drops
+//!   only that member; the tone beside it still carries the look).
 //! * `aregoland_space_look_off` — the houses whose look this device does not
 //!   want (strictly local, never travels).
 //!
@@ -45,6 +47,25 @@ pub fn text_color(raw: Option<&Jv>) -> Option<Jv> {
     ["light", "dark"].into_iter().find(|c| raw.is_some_and(|r| r.is_str(c))).map(s)
 }
 
+/// The free accent of a house look (4319, card 0.1.42): `#RRGGBB` in any case
+/// → upper case; anything else `None`. It lands as a hue in a CSS variable on
+/// every member's page, so nothing but six hex digits passes.
+fn free_accent(raw: Option<&Jv>) -> Option<Jv> {
+    let u = raw?.as_str()?;
+    if u.len() != 7 || u[0] != u16::from(b'#') {
+        return None;
+    }
+    let mut out = String::from("#");
+    for &c in &u[1..] {
+        let ch = char::from_u32(u32::from(c))?;
+        if !ch.is_ascii_hexdigit() {
+            return None;
+        }
+        out.push(ch.to_ascii_uppercase());
+    }
+    Some(s(&out))
+}
+
 /// `sanitizeSpaceLook(raw)`.
 pub fn sanitize_look(raw: Option<&Jv>) -> Option<Jv> {
     if !pjs::truthy(raw) || !js::is_object(raw) {
@@ -58,6 +79,9 @@ pub fn sanitize_look(raw: Option<&Jv>) -> Option<Jv> {
     let mut o = JsObject::new();
     o.set("accent", s(accent));
     o.set("background", s(ground));
+    if let Some(c) = free_accent(js::opt(raw, "accentColor").as_ref()) {
+        o.set("accentColor", c);
+    }
     Some(Jv::Obj(o))
 }
 

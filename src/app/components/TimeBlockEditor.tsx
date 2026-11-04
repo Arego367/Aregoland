@@ -4,11 +4,12 @@
  * types. Moved out of `CalendarScreen` (3300e): it opens from Settings →
  * Alltag → Wochenansicht as well as from the task editor („+ Zeitblock").
  */
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, type CSSProperties } from "react";
 import SelectField from "./SelectField";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
-import ColorPicker from "./ColorPicker";
+import EventColorField from "./EventColorField";
+import { eventColorTint, isFreeColor } from "@/app/lib/event-colors";
 import IconPicker from "./IconPicker";
 import { PALETTE_BORDER_CLASS, PALETTE_SOFT_CLASS, PALETTE_TEXT_CLASS, toPaletteTone } from "@/app/lib/palette-color";
 import { useTranslation } from "@/i18n/react";
@@ -70,11 +71,17 @@ import { EntityManagerSheet } from "./EntityManagerSheet";
 import { readLocal } from "@/app/lib/local-store";
 
 
-/** Zeitblock-Farbe: gespeicherter Wert (Ton-Name, alter Farb-Name oder alte
- *  Hex-Farbe) → Tönung, Rand und Schrift eines Palette-Tons (0.1.2/0.1.42).
- *  `bgFaint` ist derselbe Ton, nur ohne eigene Abstufung: eine zweite, noch
- *  blassere Stufe hätte die Kontrast-Norm gerissen. */
-export function tbColor(color?: string): { bg: string; bgFaint: string; border: string; text: string; textFaint: string } {
+/** Zeitblock-Farbe: gespeicherter Wert (Ton-Name, freie Farbe seit 4319, alter
+ *  Farb-Name oder alte Hex-Farbe) → Tönung, Rand und Schrift (0.1.2/0.1.42).
+ *  Ein Ton zeichnet über seine Klassen; eine freie Farbe über `style` (30 %
+ *  über der Fläche, Rand in der Farbe, Schrift der App) — wer `bg`/`border`
+ *  setzt, legt `style` mit an. `bgFaint` ist derselbe Ton, nur ohne eigene
+ *  Abstufung: eine zweite, noch blassere Stufe hätte die Kontrast-Norm gerissen. */
+export function tbColor(color?: string): { bg: string; bgFaint: string; border: string; text: string; textFaint: string; style?: CSSProperties } {
+  if (isFreeColor(color)) {
+    const tint = eventColorTint(color);
+    return { bg: "", bgFaint: "", border: "", text: tint.textClass, textFaint: tint.textClass, style: tint.style };
+  }
   const tone = toPaletteTone(color);
   const soft = PALETTE_SOFT_CLASS[tone];
   const text = PALETTE_TEXT_CLASS[tone];
@@ -499,9 +506,10 @@ function VacationSection({
                 </div>
                 <div>
                   <label className="text-xs text-fg-muted mb-1 block">{t('calendar.color', 'Farbe')}</label>
-                  <ColorPicker
-                    value={toPaletteTone(draftColor)}
+                  <EventColorField
+                    value={draftColor}
                     onChange={setDraftColor}
+                    previewTitle={draftName.trim() || t('day.taskCard.timeBlock')}
                     ariaLabel={t('calendar.colorPickerTitle')}
                   />
                 </div>
@@ -667,7 +675,7 @@ function SortableBlockItem({
   const tbc = tbColor(block.color);
 
   return (
-    <div ref={setNodeRef} style={style} className={`rounded-xl border ${tbc.bg} ${tbc.border} overflow-hidden`}>
+    <div ref={setNodeRef} style={{ ...style, ...tbc.style }} className={`rounded-xl border ${tbc.bg} ${tbc.border} overflow-hidden`}>
       {/* Collapsed header */}
       <div
         role="button"
@@ -777,9 +785,10 @@ function SortableBlockItem({
           {/* Color picker */}
           <div>
             <label className="text-xs text-fg-muted mb-1 block">{t('calendar.color', 'Farbe')}</label>
-            <ColorPicker
-              value={toPaletteTone(editColor)}
+            <EventColorField
+              value={editColor}
               onChange={setEditColor}
+              previewTitle={editName.trim() || t('day.taskCard.timeBlock')}
               ariaLabel={t('calendar.colorPickerTitle')}
             />
           </div>
@@ -1162,9 +1171,10 @@ function BlockTypeManager({
           {/* Farbe */}
           <div>
             <label className="text-xs text-fg-muted mb-1 block">{t('calendar.color', 'Farbe')}</label>
-            <ColorPicker
-              value={toPaletteTone(color)}
+            <EventColorField
+              value={color}
               onChange={setColor}
+              previewTitle={name.trim() || t('calendar.blockType')}
               ariaLabel={t('calendar.colorPickerTitle')}
             />
           </div>
@@ -1379,9 +1389,10 @@ export function TimeBlockEditor({
           {/* Color picker */}
           <div>
             <label className="text-xs text-fg-muted mb-1 block">{t('calendar.color', 'Farbe')}</label>
-            <ColorPicker
-              value={toPaletteTone(addColor)}
+            <EventColorField
+              value={addColor}
               onChange={setAddColor}
+              previewTitle={addName.trim() || t('day.taskCard.timeBlock')}
               ariaLabel={t('calendar.colorPickerTitle')}
             />
           </div>

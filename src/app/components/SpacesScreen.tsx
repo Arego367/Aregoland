@@ -144,16 +144,17 @@ import { loadChatStorageState, CHAT_STORAGE_STATE_EVENT, type ChatStorageTrouble
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
 import { SpaceTileStateIcon, SpaceTileStateLabel, type SpaceTileStateKind } from "./SpaceTileState";
 import Badge, { type BadgeTone } from "./Badge";
-import ColorPicker from "./ColorPicker";
+import EventColorField from "./EventColorField";
+import { eventColorSurface, isFreeColor, toEventColor } from "@/app/lib/event-colors";
 import IconPicker from "./IconPicker";
 import ProgressBar from "./ProgressBar";
 import MultiSelect from "./MultiSelect";
 import RadioCardGroup from "./RadioCardGroup";
 import { PALETTE_SOLID_CLASS, toPaletteTone, type PaletteTone } from "@/app/lib/palette-color";
-import { spaceTextClass, spaceTextMutedClass, type SpaceTextColor } from "@/app/lib/space-text-color";
+import { spaceSurfacePaint, spaceTextClass, spaceTextMutedClass, type SpaceTextColor } from "@/app/lib/space-text-color";
 // Haus-Look (0.1.54 / 6.86): der Gründer stellt ihn hier ein, und die offene
 // Haus-Ansicht ist genau die Reichweite, in der er gilt.
-import { TINT_CHOICES, TINT_KEY, type TintChoice } from "@/app/lib/theme";
+import { TINT_CHOICES, TINT_KEY, accentColorOf, accentPatch, type TintChoice } from "@/app/lib/theme";
 import { useSpaceLook } from "@/app/hooks/use-space-look";
 import { usePageReports } from "@/app/hooks/use-page-reports";
 import PageReportSheet, { type PageReportStart } from "./PageReportSheet";
@@ -845,6 +846,17 @@ function roleDotClass(tone: BadgeTone): string {
   return PALETTE_SOLID_CLASS[tone as PaletteTone];
 }
 
+/**
+ * The small role dot (4319): a custom role's free colour shows as it is; every
+ * other role draws its tone. The role badge keeps the nearest tone — its
+ * lettering is measured on the eight only.
+ */
+function roleDotPaint(roleId: string, customRoles?: CustomRole[]): { className: string; style?: { backgroundColor: string } } {
+  const cr = roleId === "founder" || roleId === "admin" || roleId === "guest" ? undefined : customRoles?.find(c => c.name === roleId);
+  if (cr && isFreeColor(cr.color)) return eventColorSurface(cr.color);
+  return { className: roleDotClass(roleBadgeTone(roleId, customRoles)) };
+}
+
 function roleBadgeTone(roleId: string, customRoles?: CustomRole[]): BadgeTone {
   if (roleId === "founder") return "warning";
   if (roleId === "admin") return "danger";
@@ -1463,7 +1475,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [newRoleName, setNewRoleName] = useState("");
   // Rollen-Farbe ist ein Palette-Ton (0.1.42), keine freie Hex-Farbe mehr.
   // Bestandsrollen tragen noch Hex — `toPaletteTone` liest sie beim Bearbeiten.
-  const [newRoleColor, setNewRoleColor] = useState<PaletteTone>("blue");
+  const [newRoleColor, setNewRoleColor] = useState<string>("blue");
   // 2912am: the founder's admin switch for blocking/banning could not be signed.
   const [adminModerateFailed, setAdminModerateFailed] = useState(false);
   const [newRolePerms, setNewRolePerms] = useState<CustomRole["permissions"]>({ inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false, moderateWishes: false });
@@ -8500,7 +8512,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const startEditRole = (cr: CustomRole) => {
     setNewRoleName(cr.name);
-    setNewRoleColor(toPaletteTone(cr.color));
+    setNewRoleColor(toEventColor(cr.color));
     // Defaults für Bestands-Rollen, die die neuen Permission-Flags noch nicht persistiert haben.
     const defaults = { manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false, moderateWishes: false };
     setNewRolePerms({ ...defaults, ...cr.permissions, visibleSettingsSections: [...(cr.permissions.visibleSettingsSections ?? [])] });
@@ -9035,8 +9047,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // unsichtbar, und zwar bei JEDEM Haus, das die Einstellung nie angefasst
     // hat, also bei fast allen (R5). Gefunden vom Ansichts-Modus des
     // UI-Standard-Pruefers, Faelle `haus/liste` und `haus/reiter-*`.
-    const inkClass = spaceTextClass(app?.textColor) ?? "text-white";
-    const inkMutedClass = spaceTextMutedClass(app?.textColor) ?? "text-white";
+    // 4319: a free House colour picks its „Standard“ lettering by contrast.
+    const tilePaint = spaceSurfacePaint(space.color, app?.textColor);
+    const inkClass = tilePaint.inkClass;
+    const inkMutedClass = tilePaint.inkClass;
     const tileState = spaceTileStateOf(space);
     return (
       <div
@@ -9045,7 +9059,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
            `bg-gradient-to-br blue` gab es diese Klasse gar nicht und die
            Kachel blieb farblos. `toPaletteTone` verträgt beides — Ton-Name
            bleibt stehen, ein Bestands-Verlauf wird auf seinen Ton abgebildet. */
-        className={`group relative overflow-hidden rounded-2xl border border-line text-start ${PALETTE_SOLID_CLASS[toPaletteTone(space.color)]}`}
+        className={`group relative overflow-hidden rounded-2xl border border-line text-start ${tilePaint.className}`}
+        style={tilePaint.style}
       >
         {/* Card content — clickable, horizontal layout */}
         <button
@@ -10121,7 +10136,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const tmpl = getTemplate(selectedTemplate);
     // Banner-Fläche = voll-deckender Palette-Ton (0.1.42). Ein gespeicherter
     // Verlauf aus der Zeit davor wird auf seinen Ton abgebildet.
-    const bannerClass = PALETTE_SOLID_CLASS[toPaletteTone(spaceBanner?.type === "color" ? spaceBanner.value : tmpl.gradient)];
+    const bannerPaint = spaceSurfacePaint(spaceBanner?.type === "color" ? spaceBanner.value : tmpl.gradient, undefined);
+    const bannerClass = bannerPaint.className;
     return (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {renderHeader(t('spaces.createSpace'), () => setView("templates"))}
@@ -10131,7 +10147,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {/* Banner Farbe + Icon */}
             <div>
               <label className="text-xs font-medium text-fg-muted px-1 mb-1.5 block">{t('spaces.banner')}</label>
-              <div className={`relative w-full h-24 rounded-2xl overflow-hidden border border-line ${bannerClass}`}>
+              <div className={`relative w-full h-24 rounded-2xl overflow-hidden border border-line ${bannerClass}`} style={bannerPaint.style}>
                 <MediaScrim side="bottom" />
                 {/* Centered Icon */}
                 <div className="absolute inset-0 flex items-center justify-center">
@@ -10191,9 +10207,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         Geschlossen wird über denselben Knopf, der geöffnet hat —
                         wie bei der Symbol-Reihe darüber. */}
                     <div className="mt-2 bg-surface border border-line rounded-xl p-3">
-                      <ColorPicker
-                        value={toPaletteTone(spaceBanner?.value)}
-                        onChange={tone => setSpaceBanner({ type: "color", value: tone })}
+                      <EventColorField
+                        value={toEventColor(spaceBanner?.type === "color" ? spaceBanner.value : tmpl.gradient)}
+                        onChange={color => setSpaceBanner({ type: "color", value: color })}
+                        previewTitle={name.trim() || t('spaces.title')}
                         ariaLabel={t('spaces.bannerColorAria')}
                       />
                     </div>
@@ -10392,7 +10409,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const isAdmin = roleId === "admin";
         const customRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === roleId);
         const roleLabel = isAdmin ? t('spaces.role_admin') : (customRole?.name ?? roleId);
-        const roleTone = roleBadgeTone(roleId, selectedSpace.customRoles);
         const withRole = selectedSpace.members.filter(m => memberHasRole(m, roleId));
         const withoutRole = selectedSpace.members.filter(m =>
           !memberHasRole(m, roleId) && !(isAdmin && memberHasRole(m, "founder"))
@@ -10400,7 +10416,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         return (
           <AdaptiveSheet open onClose={() => setManageRoleTarget(null)} layer="stacked" size="md" className="space-y-4">
             <DialogTitle className="flex items-center gap-2 text-sm font-bold">
-              <span className={`w-3 h-3 rounded-full shrink-0 ${roleDotClass(roleTone)}`} aria-hidden="true" />
+              <span className={`w-3 h-3 rounded-full shrink-0 ${roleDotPaint(roleId, selectedSpace.customRoles).className}`} style={roleDotPaint(roleId, selectedSpace.customRoles).style} aria-hidden="true" />
               {t('spaces.manageRoleMembersTitle', { role: roleLabel })}
             </DialogTitle>
             <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.manageRoleMembersHint')}</p>
@@ -10837,13 +10853,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               onOpenQRCode={onOpenQRCode}
               onOpenSettings={onOpenSettings}
               onOpenHelp={onOpenHelp}
-              backgroundClass={PALETTE_SOLID_CLASS[toPaletteTone(selectedSpace.color)]}
+              backgroundClass={spaceSurfacePaint(selectedSpace.color, loadSpaceTextColor(selectedSpace.id)).className}
+              backgroundStyle={spaceSurfacePaint(selectedSpace.color, loadSpaceTextColor(selectedSpace.id)).style}
               /* Wer die Fläche wählt, wählt auch die Aufschrift darauf (0.1.42).
                  OHNE Wahl steht sie weiß — der Kopf sitzt auf derselben
                  voll-deckenden Palette-Fläche wie die Kachel, und für die gilt
                  0.1.2: weiße Aufschrift. Der frühere Rückfall auf die
                  Theme-Rollen maß in Hell 3,40:1 (1172h). */
-              inkClass={spaceTextClass(loadSpaceTextColor(selectedSpace.id)) ?? "text-white"}
+              inkClass={spaceSurfacePaint(selectedSpace.color, loadSpaceTextColor(selectedSpace.id)).inkClass}
               actions={[
                 // 1293: Laufenden Space-Call verlassen — nur in overview bei aktivem Call.
                 ...(activeTab === "overview" && spaceCallState === "active"
@@ -13104,12 +13121,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             ...ROLE_ORDER.filter(r => r !== "founder" && offerableRole(selectedSpace, r, member.role)).map(r => ({
                               value: r as string,
                               label: t(`spaces.role_${r}`),
-                              icon: <span className={`w-3 h-3 rounded-full shrink-0 ${roleDotClass(roleBadgeTone(r, selectedSpace.customRoles))}`} aria-hidden="true" />,
+                              icon: <span className={`w-3 h-3 rounded-full shrink-0 ${roleDotPaint(r, selectedSpace.customRoles).className}`} style={roleDotPaint(r, selectedSpace.customRoles).style} aria-hidden="true" />,
                             })),
                             ...allCustomRoles.filter(cr => offerableRole(selectedSpace, cr.name, member.role)).map(cr => ({
                               value: cr.name,
                               label: cr.name,
-                              icon: <span className={`w-3 h-3 rounded-full shrink-0 ${roleDotClass(roleBadgeTone(cr.name, selectedSpace.customRoles))}`} aria-hidden="true" />,
+                              icon: <span className={`w-3 h-3 rounded-full shrink-0 ${roleDotPaint(cr.name, selectedSpace.customRoles).className}`} style={roleDotPaint(cr.name, selectedSpace.customRoles).style} aria-hidden="true" />,
                             })),
                           ]}
                           ariaLabelledBy={`assign-role-${member.deviceId}`}
@@ -13790,8 +13807,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         die Aufschrift darauf ist weiß, das ist die dokumentierte Paarung
                         (0.1.2) — `text-fg` wäre im Hell-Theme dunkel auf sattem Ton.
                         Hat das Haus eine eigene Schriftfarbe gewählt, gilt seine. */}
-                    <div className={`w-10 h-10 rounded-xl ${PALETTE_SOLID_CLASS[toPaletteTone(selectedSpace.color)]} flex items-center justify-center shrink-0`}>
-                      <Home size={18} className={spaceTextClass(loadSpaceTextColor(selectedSpace.id)) ?? "text-white"}  aria-hidden="true" />
+                    <div className={`w-10 h-10 rounded-xl ${spaceSurfacePaint(selectedSpace.color, loadSpaceTextColor(selectedSpace.id)).className} flex items-center justify-center shrink-0`} style={spaceSurfacePaint(selectedSpace.color, loadSpaceTextColor(selectedSpace.id)).style}>
+                      <Home size={18} className={spaceSurfacePaint(selectedSpace.color, loadSpaceTextColor(selectedSpace.id)).inkClass}  aria-hidden="true" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider">{t('spaces.organigram.houseRoot')}</div>
@@ -13995,7 +14012,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                    Als roher Verlauf zeigte ausgerechnet diese Fläche nichts an,
                                    sobald die Farbe einmal gewählt war: dann steht ein Ton-Name im
                                    Feld, und `bg-gradient-to-br blue` gibt es als Klasse nicht. */
-                                className={`w-full h-16 rounded-xl border-2 border-line hover:border-line overflow-hidden transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${PALETTE_SOLID_CLASS[toPaletteTone(selectedSpace.color)]}`}>
+                                className={`w-full h-16 rounded-xl border-2 border-line hover:border-line overflow-hidden transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${spaceSurfacePaint(selectedSpace.color, undefined).className}`} style={spaceSurfacePaint(selectedSpace.color, undefined).style}>
                                 <div className="w-full h-full flex items-center justify-center text-fg-muted hover:text-fg transition-colors">
                                   <Edit2 size={16} aria-hidden="true" />
                                 </div>
@@ -14068,8 +14085,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 {/* Bleibt nach der Wahl offen, wie beim Anlegen und
                                     wie die Symbol-Reihe darüber (0.1.42). */}
                                 <div className="bg-surface border border-line rounded-xl p-3">
-                                  <ColorPicker
-                                    value={toPaletteTone(selectedSpace.color)}
+                                  <EventColorField
+                                    value={toEventColor(selectedSpace.color)}
+                                    previewTitle={selectedSpace.name}
                                     onChange={tone => {
                                       if (!saveAppearance(selectedSpace.id, { ...app, banner: { type: "color", value: tone } })) {
                                         setAppearanceError(t('spaces.appearanceSaveFailed')); return;
@@ -14146,7 +14164,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       // Beim Einschalten steht der Akzent auf der
                                       // Haus-Farbe — eine Wahl, die das Haus schon
                                       // getroffen hat — und der Hintergrund neutral.
-                                      ? { ...rest, look: { accent: toPaletteTone(selectedSpace.color), background: "neutral" } }
+                                      ? { ...rest, look: { ...accentPatch(toEventColor(selectedSpace.color)), background: "neutral" } }
                                       : rest,
                                   );
                                   if (!lookSaved) { setAppearanceError(t('spaces.appearanceSaveFailed')); return; }
@@ -14163,10 +14181,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 {/* Kein `<label>` an der Farb-Reihe: sie ist eine
                                     `radiogroup` und trägt ihren Namen selbst. */}
                                 <p className="text-[10px] text-fg-muted px-0.5">{t('spaces.lookAccent')}</p>
-                                <ColorPicker
-                                  value={look.accent}
-                                  onChange={tone => {
-                                    if (!saveAppearance(selectedSpace.id, { ...app, look: { ...look, accent: tone } })) {
+                                <EventColorField
+                                  value={accentColorOf(look)}
+                                  previewTitle={selectedSpace.name}
+                                  onChange={color => {
+                                    if (!saveAppearance(selectedSpace.id, { ...app, look: { ...look, ...accentPatch(color) } })) {
                                       setAppearanceError(t('spaces.appearanceSaveFailed')); return;
                                     }
                                     setAppearanceError(null);
@@ -14865,7 +14884,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div key={cr.id} className="bg-surface rounded-xl border border-line p-3">
                             <div className="flex items-center justify-between mb-2">
                               <div className="flex items-center gap-2">
-                                <div className={`w-3 h-3 rounded-full ${roleDotClass(roleBadgeTone(cr.name, selectedSpace.customRoles))}`} aria-hidden="true" />
+                                <div className={`w-3 h-3 rounded-full ${roleDotPaint(cr.name, selectedSpace.customRoles).className}`} style={roleDotPaint(cr.name, selectedSpace.customRoles).style} aria-hidden="true" />
                                 <span className="text-sm font-medium">{cr.name}</span>
                               </div>
                               {/* 225e: Bearbeiten/Löschen nur mit Schreibrecht manageRoles. */}
@@ -14982,9 +15001,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               className="flex-1"
                             />
                           </div>
-                          <ColorPicker
+                          <EventColorField
                             value={newRoleColor}
                             onChange={setNewRoleColor}
+                            previewTitle={newRoleName.trim() || t('spaces.roleNamePlaceholder')}
                             ariaLabel={t('spaces.roleColorAria')}
                           />
                           {/* Berechtigungen */}
@@ -18328,7 +18348,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       label: r.label,
                       icon: (
                         <span
-                          className={`w-3 h-3 rounded-full shrink-0 ${roleDotClass(roleBadgeTone(r.id, selectedSpace.customRoles))}`}
+                          className={`w-3 h-3 rounded-full shrink-0 ${roleDotPaint(r.id, selectedSpace.customRoles).className}`} style={roleDotPaint(r.id, selectedSpace.customRoles).style}
                           aria-hidden="true"
                         />
                       ),

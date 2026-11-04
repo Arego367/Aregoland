@@ -13,7 +13,7 @@
 import { ListChecks } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { WithdrawalLine } from "./SendingLine";
-import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
+import { eventColorSurface } from "@/app/lib/event-colors";
 import type { EventEcho, ShownEcho, TaskEcho, TaskListEcho } from "@/app/lib/withdrawal-echo";
 
 /** The cancelled appointment in the day's appointment list. Tapped, it opens its Nachklang card. */
@@ -50,7 +50,8 @@ export function WithdrawnTaskRow({ echo }: { echo: ShownEcho<TaskEcho> }) {
     <div className="flex items-start gap-2 px-2 py-1.5 rounded-xl" data-withdrawn-task={echo.id}>
       {echo.color && (
         <div
-          className={`mt-1 w-1 h-6 rounded-full shrink-0 ${PALETTE_SOLID_CLASS[toPaletteTone(echo.color)]}`}
+          className={`mt-1 w-1 h-6 rounded-full shrink-0 ${eventColorSurface(echo.color).className}`}
+          style={eventColorSurface(echo.color).style}
           aria-hidden="true"
         />
       )}

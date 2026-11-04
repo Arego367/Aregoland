@@ -33,8 +33,11 @@ import { localKey } from "@/app/lib/local-store";
 import { houseAct, houseAsk, houseText, houseValue } from "@/app/lib/core/house-core";
 
 export interface SpaceLook {
-  /** Grundfarbe der App im Haus — einer der acht Palette-Töne. */
+  /** Grundfarbe der App im Haus — einer der acht Palette-Töne; bei einer
+   *  freien Farbe ihr nächster Ton (das lesen ältere Apps der Mitglieder). */
   accent: AccentChoice;
+  /** Die freie Grundfarbe (`#RRGGBB`, 4319) — nur ihr Farbton wird gesetzt. */
+  accentColor?: string;
   /** Färbung der Grundfläche — neutral oder eine der vier Tönungen. */
   background: TintChoice;
 }
@@ -66,7 +69,9 @@ export function sanitizeSpaceLook(raw: unknown): SpaceLook | undefined {
  */
 export function applySpaceLook(look: SpaceLook | null): void {
   const cfg = loadTheme();
-  applyTheme(look ? { ...cfg, accent: look.accent, bgTint: look.background } : cfg);
+  // The look's accent replaces the person's whole accent — a free colour of
+  // their own does not shine through a House look without one (4319).
+  applyTheme(look ? { ...cfg, accent: look.accent, accentColor: look.accentColor, bgTint: look.background } : cfg);
 }
 
 // ── Ebene 3: „ich will mein eigenes" ───────────────────────────────────────

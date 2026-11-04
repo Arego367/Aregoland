@@ -56,6 +56,26 @@ fn a_forged_look_or_text_color_never_reaches_the_page() {
 }
 
 #[test]
+fn a_free_look_accent_passes_only_as_six_hex_digits() {
+    // 4319: the free accent lands as a hue in a CSS variable on every
+    // member's page — `#` and six hex digits, upper-cased, nothing else.
+    let r = rig();
+    let got = sanitize(&r, json!({ "look": { "accent": "pink", "background": "neutral", "accentColor": "#e8590c" } }));
+    assert_eq!(got, json!({ "look": { "accent": "pink", "background": "neutral", "accentColor": "#E8590C" } }));
+    for bad in [
+        json!("e8590c"), json!("#e8590"), json!("#e8590cc"), json!("#gg590c"), json!("red"), json!("url(evil)"),
+        json!("#e8590c;"), json!("#ｅ8590c"), json!(16711680), json!(null), json!(["#e8590c"]), json!({ "toString": "#e8590c" }),
+    ] {
+        let got = sanitize(&r, json!({ "look": { "accent": "pink", "background": "neutral", "accentColor": bad } }));
+        // A bad free colour drops only itself: the tone still carries the look.
+        assert_eq!(got, json!({ "look": { "accent": "pink", "background": "neutral" } }), "accentColor {bad}");
+    }
+    // A free colour never carries a look on its own.
+    let got = sanitize(&r, json!({ "look": { "accent": "__proto__", "background": "neutral", "accentColor": "#E8590C" } }));
+    assert_eq!(got, Value::Null);
+}
+
+#[test]
 fn an_icon_over_512_kib_is_dropped_and_one_at_it_is_kept() {
     let r = rig();
     let at = "a".repeat(512 * 1024);

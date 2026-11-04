@@ -1,5 +1,5 @@
 import { formatClock, formatDate } from "@/app/lib/clock-format";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
 import {
@@ -41,8 +41,7 @@ import {
   entryMatchesFilter, sortByMode,
 } from "@/app/lib/menschen-tabs";
 import { type UserIdentity } from "@/app/auth/identity";
-import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
-import { spaceTextClass, type SpaceTextColor } from "@/app/lib/space-text-color";
+import { spaceSurfacePaint, type SpaceTextColor } from "@/app/lib/space-text-color";
 
 interface MenschenScreenProps {
   onBack: () => void;
@@ -112,9 +111,12 @@ function getInitials(name: string): string {
  */
 function avatarSurfaceFor(isRoom: boolean, roomColor?: string, roomTextColor?: SpaceTextColor): string {
   if (!isRoom) return "bg-icon-blue-solid text-white";
-  return roomColor
-    ? `${PALETTE_SOLID_CLASS[toPaletteTone(roomColor)]} ${spaceTextClass(roomTextColor) ?? "text-white"}`
-    : "bg-icon-violet-solid text-white";
+  return roomColor ? spaceSurfacePaint(roomColor, roomTextColor).className : "bg-icon-violet-solid text-white";
+}
+
+/** The House's free colour (4319) has no class — it comes as a style. */
+function avatarStyleFor(isRoom: boolean, roomColor?: string): CSSProperties | undefined {
+  return isRoom && roomColor ? spaceSurfacePaint(roomColor, undefined).style : undefined;
 }
 
 function formatDuration(seconds: number | null | undefined): string {
@@ -614,6 +616,7 @@ export default function MenschenScreen({
                     ? getRoomFloatingSettings(entry.roomId).notifications === "muted"
                     : false;
                   const avatarSurface = avatarSurfaceFor(isRoom, entry.roomColor, entry.roomTextColor);
+                  const avatarStyle = avatarStyleFor(isRoom, entry.roomColor);
                   // 343a: Eingehende Kontakt-Anfrage — eigener Marker, hat Vorrang
                   // vor der „Unbekannt"-Markierung.
                   const isRequest = entry.contactRequest === true;
@@ -680,6 +683,7 @@ export default function MenschenScreen({
                           type="button"
                           onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
                           aria-label={isBitte ? t("childLock.bitteOpenAria", { name: entry.name }) : t("menschen.openProfile", { name: entry.name })}
+                          style={avatarStyle}
                           className={`w-12 h-12 rounded-full overflow-hidden ${avatarSurface} flex items-center justify-center border-2 border-transparent hover:border-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
                         >
                           {entry.avatar ? (
@@ -1032,6 +1036,7 @@ function EntryHitRow({ entry, query, t, onSelect }: { entry: MenschenEntry; quer
   const initials = getInitials(entry.name);
   const isRoom = entry.kind === "room";
   const avatarSurface = avatarSurfaceFor(isRoom, entry.roomColor, entry.roomTextColor);
+  const avatarStyle = avatarStyleFor(isRoom, entry.roomColor);
   // Named by what it shows (name, kind) — WCAG 2.5.3. What the list row says
   // with its badge word, the hit carries as description.
   const context = entry.guardianBitte ? t("spaces.joinWaitingGuardian")
@@ -1050,7 +1055,7 @@ function EntryHitRow({ entry, query, t, onSelect }: { entry: MenschenEntry; quer
       className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface active:bg-surface cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
     >
       <div className="relative shrink-0">
-        <div className={`w-10 h-10 rounded-full overflow-hidden ${avatarSurface} flex items-center justify-center`}>
+        <div style={avatarStyle} className={`w-10 h-10 rounded-full overflow-hidden ${avatarSurface} flex items-center justify-center`}>
           {entry.avatar ? (
             <ImageWithFallback src={entry.avatar} alt="" className="w-full h-full object-cover" />
           ) : (

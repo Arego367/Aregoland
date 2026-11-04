@@ -25,9 +25,11 @@ import {
   type ReadyColor,
 } from "@/app/lib/event-colors";
 
-// The colour of an appointment (`0 App Module.md` 0.1.42, „Free colour for
-// appointments“, sheet `Termin-Fassung6-4115.html`): the person's own row with
-// visible names and a „+“ in ONE wrapping row, and the sheet „Farbe wählen“.
+// The colour choice of the whole app (`0 App Module.md` 0.1.42, „Free colour for
+// appointments“, sheet `Termin-Fassung6-4115.html`; everywhere since 4319,
+// sheet `Farbwahl-Ueberall-4319.html`): the person's own row with visible names
+// and a „+“ in ONE wrapping row, and the sheet „Farbe wählen“. The row is ONE
+// for the whole app — a colour added here stands at every other place.
 
 function swatchOption(value: EventColor, label: string): ColorPickerOption<string> {
   if (isPaletteTone(value)) return { value, label, solidClass: PALETTE_SOLID_CLASS[value] };
@@ -54,7 +56,8 @@ export default function EventColorField({
 }: {
   value: string;
   onChange: (value: EventColor) => void;
-  /** The entry's title for the preview line in the sheet. */
+  /** The preview line in the sheet: the name of what is being coloured (the
+   *  kind's word while the name is empty, 4319). */
   previewTitle: string;
   ariaLabel: string;
 }) {
@@ -67,10 +70,12 @@ export default function EventColorField({
     return () => window.removeEventListener(COLOR_ROW_CHANGED_EVENT, reload);
   }, []);
 
-  const current = toEventColor(value);
+  // "" = nothing chosen (a task's „Keine Farbe“, 2847): then NO swatch is
+  // selected, and the sheet opens on the first colour of the row.
+  const current = value === "" ? null : toEventColor(value);
   // An entry whose colour was removed from the row keeps it — and shows it,
   // or nothing in the row would be selected.
-  const shown = row.includes(current) ? row : [...row, current];
+  const shown = current === null || row.includes(current) ? row : [...row, current];
 
   const changeRow = (next: EventColor[]) => {
     setRow(next);
@@ -82,7 +87,7 @@ export default function EventColorField({
       <div className="flex flex-wrap items-center gap-1">
         <ColorPicker<string>
           className="contents"
-          value={current}
+          value={current ?? ""}
           onChange={(v) => onChange(toEventColor(v))}
           ariaLabel={ariaLabel}
           showLabels
@@ -91,7 +96,7 @@ export default function EventColorField({
         <button
           type="button"
           onClick={() => setSheetOpen(true)}
-          aria-label={t("calendar.colors.more")}
+          aria-label={t("common.colors.more")}
           className="inline-flex flex-col items-center justify-center gap-1 min-w-[44px] min-h-[44px] rounded-2xl px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
         >
           <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-line-strong text-fg-muted">
@@ -102,7 +107,7 @@ export default function EventColorField({
       {sheetOpen && (
         <EventColorSheet
           row={row}
-          current={current}
+          current={current ?? row[0]}
           previewTitle={previewTitle}
           onRemove={(v) => changeRow(row.filter((x) => x !== v))}
           onClose={() => setSheetOpen(false)}
@@ -145,10 +150,10 @@ function hsvToHex(h: number, s: number, v: number): `#${string}` {
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 const SHADES: { shade: ReadyColor["shade"]; key: string }[] = [
-  { shade: "light", key: "calendar.colors.groupLight" },
-  { shade: "strong", key: "calendar.colors.groupStrong" },
-  { shade: "dark", key: "calendar.colors.groupDark" },
-  { shade: "gray", key: "calendar.colors.groupGray" },
+  { shade: "light", key: "common.colors.groupLight" },
+  { shade: "strong", key: "common.colors.groupStrong" },
+  { shade: "dark", key: "common.colors.groupDark" },
+  { shade: "gray", key: "common.colors.groupGray" },
 ];
 
 function EventColorSheet({
@@ -238,13 +243,13 @@ function EventColorSheet({
   const knob = "absolute rounded-full border-[3px] border-white -translate-x-1/2 -translate-y-1/2 pointer-events-none shadow-[0_0_0_1px_rgba(0,0,0,.4),0_1px_4px_rgba(0,0,0,.5)]";
 
   return (
-    <BottomSheet open onClose={onClose} ariaLabel={t("calendar.colors.sheetTitle")} className="max-w-lg mx-auto">
+    <BottomSheet open onClose={onClose} ariaLabel={t("common.colors.sheetTitle")} className="max-w-lg mx-auto">
       <div className="p-4 space-y-3">
-        <DialogTitle className="ps-1 text-base font-semibold text-fg">{t("calendar.colors.sheetTitle")}</DialogTitle>
+        <DialogTitle className="ps-1 text-base font-semibold text-fg">{t("common.colors.sheetTitle")}</DialogTitle>
 
         {/* „Farben Auswahl“ — the row as chips; the last one cannot go. */}
         <div>
-          <p className="text-xs font-bold text-fg-muted mb-2">{t("calendar.colors.selection")}</p>
+          <p className="text-xs font-bold text-fg-muted mb-2">{t("common.colors.selection")}</p>
           <div className="flex flex-wrap gap-1.5">
             {row.map((v) => {
               const label = shortColorName(v, t);
@@ -255,7 +260,7 @@ function EventColorSheet({
                 </span>
               );
               return canRemove ? (
-                <Badge key={v} onRemove={() => onRemove(v)} removeLabel={t("calendar.colors.remove", { name: label })}>{content}</Badge>
+                <Badge key={v} onRemove={() => onRemove(v)} removeLabel={t("common.colors.remove", { name: label })}>{content}</Badge>
               ) : (
                 <Badge key={v}>{content}</Badge>
               );
@@ -268,7 +273,7 @@ function EventColorSheet({
           ref={fieldRef}
           role="slider"
           tabIndex={0}
-          aria-label={t("calendar.colors.field")}
+          aria-label={t("common.colors.field")}
           aria-valuetext={name}
           aria-valuenow={Math.round(hsv[1] * 100)}
           onPointerDown={startDrag(dragField)}
@@ -286,7 +291,7 @@ function EventColorSheet({
           ref={barRef}
           role="slider"
           tabIndex={0}
-          aria-label={t("calendar.colors.hue")}
+          aria-label={t("common.colors.hue")}
           aria-valuemin={0}
           aria-valuemax={359}
           aria-valuenow={hsv[0]}
@@ -319,14 +324,14 @@ function EventColorSheet({
         })}
 
         <TextField
-          label={t("calendar.colors.code")}
+          label={t("common.colors.code")}
           value={code}
           onChange={typeCode}
           placeholder="#RRGGBB"
         />
 
         <div>
-          <p className="text-xs font-bold text-fg-muted mb-2">{t("calendar.colors.preview")}</p>
+          <p className="text-xs font-bold text-fg-muted mb-2">{t("common.colors.preview")}</p>
           <div className="flex items-center gap-3">
             <ColorDot value={picked} className="h-8 w-8" />
             <div className={`flex-1 min-w-0 rounded px-1.5 py-0.5 text-xs font-semibold truncate ${paint.className}`} style={paint.style}>
@@ -337,7 +342,7 @@ function EventColorSheet({
         <p className="text-sm text-fg" aria-live="polite">{name}</p>
 
         <Button block className="font-bold" onClick={() => onTake(isPaletteTone(picked) ? picked : (normalizeHex(code) ?? picked))}>
-          {t("calendar.colors.take")}
+          {t("common.colors.take")}
         </Button>
       </div>
     </BottomSheet>

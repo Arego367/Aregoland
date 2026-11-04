@@ -5,6 +5,7 @@ import { useCodeScanner } from "@/app/hooks/use-code-scanner";
 import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
 import CollapsibleSection from "../CollapsibleSection";
 import ColorPicker, { type ColorPickerOption } from "../ColorPicker";
+import EventColorField from "../EventColorField";
 import SectionTile from "../SectionTile";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { APPEARANCE_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
@@ -24,7 +25,8 @@ import {
   saveTheme,
   applyTheme,
   DEFAULT_THEME,
-  ACCENT_HUE,
+  accentColorOf,
+  accentPatch,
   FONT_STACK,
   loadThemeProfiles,
   addThemeProfile,
@@ -35,7 +37,6 @@ import {
   buildThemeShareUrl,
   type ThemeConfig,
   type SavedTheme,
-  type AccentChoice,
   type TintChoice,
   type IconVivid,
   type FontSize,
@@ -87,11 +88,9 @@ interface ThemeSettingsSectionsProps {
 // Feste Helligkeit, damit der Farbton der einzige Unterschied ist — so auch
 // für Aras (leicht farbenblind) über die Position + den Namen unterscheidbar.
 // Die Reihe selbst ist der kanonische Baustein `ColorPicker` (0.1.42); hier
-// stehen nur die Daten, weil die Wahl EIGENE Ton-Sätze sind: die acht
-// Akzent-Farbtöne und die fünf Tönungen, die kein Palette-Ton sind.
-function accentSwatch(choice: AccentChoice): string {
-  return `oklch(0.55 0.15 ${ACCENT_HUE[choice]})`;
-}
+// stehen nur die Daten, weil die Wahl EIGENE Ton-Sätze sind: die fünf
+// Tönungen, die kein Palette-Ton sind. Die Akzentfarbe hat seit 4319 die
+// Farbwahl der ganzen App (`EventColorField`).
 const TINT_SWATCH: Record<TintChoice, string> = {
   neutral: "oklch(0.6 0 0)",
   blue: "oklch(0.6 0.05 252)",
@@ -499,17 +498,6 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
     return { value, label: t(`settings.headerBackIcon_${value}`), icon: <Icon size={18} /> };
   });
 
-  const accentOptions: ColorPickerOption<AccentChoice>[] = [
-    { value: "blue", label: t("settings.themeColorBlue"), color: accentSwatch("blue") },
-    { value: "indigo", label: t("settings.themeColorIndigo"), color: accentSwatch("indigo") },
-    { value: "violet", label: t("settings.themeColorViolet"), color: accentSwatch("violet") },
-    { value: "teal", label: t("settings.themeColorTeal"), color: accentSwatch("teal") },
-    { value: "cyan", label: t("settings.themeColorCyan"), color: accentSwatch("cyan") },
-    { value: "green", label: t("settings.themeColorGreen"), color: accentSwatch("green") },
-    { value: "amber", label: t("settings.themeColorAmber"), color: accentSwatch("amber") },
-    { value: "pink", label: t("settings.themeColorPink"), color: accentSwatch("pink") },
-  ];
-
   const tintOptions: ColorPickerOption<TintChoice>[] = [
     { value: "neutral", label: t("settings.themeColorNeutral"), color: TINT_SWATCH.neutral },
     { value: "blue", label: t("settings.themeColorBlue"), color: TINT_SWATCH.blue },
@@ -700,12 +688,13 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
       >
         <div className="p-3 space-y-3">
           <p className="text-xs text-fg-muted">{t("settings.themeAccentDesc")}</p>
-          <ColorPicker
+          {/* 4319: the colour choice of the whole app — the field shows the
+              free colour where one is set; only its hue reaches the page. */}
+          <EventColorField
             ariaLabel={t("settings.themeAccent")}
-            options={accentOptions}
-            showLabels
-            value={cfg.accent}
-            onChange={(accent) => update({ accent })}
+            value={accentColorOf(cfg)}
+            onChange={(color) => update(accentPatch(color))}
+            previewTitle={t("settings.themeAccent")}
           />
         </div>
       </CollapsibleSection>

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Pencil } from "lucide-react";
 import { cn } from "./ui/utils";
 import { PALETTE_SOLID_CLASS, type PaletteTone } from "@/app/lib/palette-color";
+import { inkFor, isFreeColor, toEventColor } from "@/app/lib/event-colors";
 
 interface EntityCardBaseProps {
   /** Icon-Element (z.B. `<Newspaper size={22} />`). Wird in der Icon-Kachel angezeigt. */
@@ -11,6 +12,9 @@ interface EntityCardBaseProps {
    * die Kachel eine neutrale `bg-surface-2`-Fläche.
    */
   tone?: PaletteTone;
+  /** A free tile colour `#RRGGBB` (4319) — drawn instead of `tone` where valid,
+   *  its lettering black or white by contrast. */
+  color?: string;
   /** Hauptzeile. */
   title: string;
   /** Optional kleine Zusatz-Zeile unter dem Titel. */
@@ -59,6 +63,7 @@ type EntityCardProps = EntityCardBaseProps & EntityCardEditProps;
 export default function EntityCard({
   icon,
   tone,
+  color,
   title,
   subtitle,
   onClick,
@@ -70,9 +75,12 @@ export default function EntityCard({
   // Karten-Chrome aus den Rollen. Die Icon-Kachel trägt einen voll-deckenden
   // Palette-Ton mit weißer Aufschrift (die dokumentierte Paarung, 0.1.2) —
   // dasselbe Bild wie `SectionTile` (0.1.11); ohne Ton eine neutrale Fläche.
-  const tileBg = tone
-    ? `${PALETTE_SOLID_CLASS[tone]} text-white`
-    : "bg-surface-2 text-fg-muted";
+  const free = isFreeColor(color) ? toEventColor(color) : undefined;
+  const tileBg = free
+    ? (inkFor(free) === "#FFFFFF" ? "text-white" : "text-black")
+    : tone
+      ? `${PALETTE_SOLID_CLASS[tone]} text-white`
+      : "bg-surface-2 text-fg-muted";
 
   return (
     <div
@@ -97,6 +105,7 @@ export default function EntityCard({
             "shrink-0 w-12 h-12 rounded-xl flex items-center justify-center shadow-md shadow-fg/20",
             tileBg,
           )}
+          style={free ? { backgroundColor: free } : undefined}
           aria-hidden="true"
         >
           {icon}

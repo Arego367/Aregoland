@@ -36,7 +36,8 @@ import GuardianHiddenSpacesNotice from "../GuardianHiddenSpacesNotice";
 import GuardianLockNotice from "../GuardianLockNotice";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import NumberField from "../NumberField";
-import ColorPicker from "../ColorPicker";
+import EventColorField from "../EventColorField";
+import { eventColorSurface, toEventColor } from "@/app/lib/event-colors";
 import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
 import { loadLabels, removeLabel } from "@/app/lib/calendar-labels";
 import type { CalendarLabel } from "@/app/types";
@@ -522,7 +523,8 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                       <div className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('calendar.spaceLayers')}</div>
                       <SettingsCard padding="none" className="divide-y divide-line">
                         {layers.map((layer) => {
-                          const effectiveTone = toPaletteTone(layer.colorOverride ?? layer.color);
+                          const effectiveColor = toEventColor(layer.colorOverride ?? layer.color);
+                          const dot = eventColorSurface(effectiveColor);
                           const pickerOpen = layerColorPickerId === layer.spaceId;
                           return (
                             <div key={layer.spaceId} className="p-3 space-y-2">
@@ -536,7 +538,8 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                                   className="shrink-0 w-11 h-11 flex items-center justify-center rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                                 >
                                   <span
-                                    className={`w-5 h-5 rounded-full ${PALETTE_SOLID_CLASS[effectiveTone]} ${layer.colorOverride !== undefined ? "ring-2 ring-accent ring-offset-2 ring-offset-background" : ""}`}
+                                    className={`w-5 h-5 rounded-full ${dot.className} ${layer.colorOverride !== undefined ? "ring-2 ring-accent ring-offset-2 ring-offset-background" : ""}`}
+                                    style={dot.style}
                                     aria-hidden="true"
                                   />
                                 </button>
@@ -549,9 +552,10 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
                               </div>
                               {pickerOpen && (
                                 <div className="px-3 py-2 bg-surface-2 rounded-xl flex items-center gap-2 flex-wrap">
-                                  <ColorPicker
-                                    value={effectiveTone}
-                                    onChange={(tone) => setLayerColorOverride(layer.spaceId, tone)}
+                                  <EventColorField
+                                    value={effectiveColor}
+                                    onChange={(color) => setLayerColorOverride(layer.spaceId, color)}
+                                    previewTitle={layer.spaceName}
                                     ariaLabel={t('calendar.layerColorPick')}
                                   />
                                   {layer.colorOverride !== undefined && (
