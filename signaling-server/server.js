@@ -987,10 +987,34 @@ installOutboundGuard({ strictUrlPrefixes: [FORGEJO_BASE] });
 // urls-Liste → Client fällt auf reines STUN zurück.
 const TURN_SECRET = process.env.TURN_SECRET || '';
 const TURN_HOST = process.env.TURN_HOST || '';
+// 4333: more than one coturn. TURN_HOSTS (comma list, order = preference) wins
+// over TURN_HOST when set: the relay box relay.aregoland.eu first, the app
+// server's coturn second, so a throttled or failed relay falls back without an
+// app update. Unset → exactly the one TURN_HOST as before. TURN_443_HOSTS names
+// the hosts that also answer TURNS on port 443 (the relay box: an nftables
+// redirect 443 → 5349); the app server's 443 is nginx and is never listed.
+// All hosts share TURN_SECRET (the same static-auth-secret), so one credential
+// opens every one of them.
+function parseHostList(raw) {
+  return [...new Set(String(raw || '').split(',').map((h) => h.trim()).filter(Boolean))];
+}
+const TURN_HOSTS = (() => {
+  const list = parseHostList(process.env.TURN_HOSTS);
+  return list.length ? list : (TURN_HOST ? [TURN_HOST] : []);
+})();
+const TURN_443_HOSTS = new Set(parseHostList(process.env.TURN_443_HOSTS));
+function turnUrlsFor(hosts, tls443) {
+  const urls = [];
+  for (const h of hosts) {
+    urls.push(`turn:${h}:3478`, `turn:${h}:3478?transport=tcp`, `turns:${h}:5349`);
+    if (tls443.has(h)) urls.push(`turns:${h}:443?transport=tcp`);
+  }
+  return urls;
+}
 // 550a: Eigener STUN-Host (Souveränität, Säule 5 — ersetzt Google-STUN im Client).
 // coturn macht STUN+TURN auf demselben Knoten; STUN braucht keine Zugangsdaten,
 // darum getrennt ausgewiesen und auch ohne TURN_SECRET nutzbar. Default = TURN_HOST.
-const STUN_HOST = process.env.STUN_HOST || TURN_HOST;
+const STUN_HOST = process.env.STUN_HOST || TURN_HOSTS[0] || '';
 const TURN_TTL = 60 * 60;
 
 // Aufgabe 375/493: Cache-Dauer für die Forgejo-Release-Abfrage des
@@ -16805,7 +16829,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     // 550a: Eigener STUN (kein Google) wird immer mitgeliefert, sobald ein Host
     // konfiguriert ist — STUN braucht keine Zugangsdaten und greift auch ohne TURN.
     const stunUrls = STUN_HOST ? [`stun:${STUN_HOST}:3478`] : [];
-    if (!TURN_SECRET || !TURN_HOST) {
+    if (!TURN_SECRET || !TURN_HOSTS.length) {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ urls: [], stunUrls, ttl: 0 }));
       return;
@@ -16816,11 +16840,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const nonce = nodeRandomBytes(8).toString('hex');
     const username = `${expiry}:${nonce}`;
     const credential = createHmac('sha1', TURN_SECRET).update(username).digest('base64');
-    const urls = [
-      `turn:${TURN_HOST}:3478`,
-      `turn:${TURN_HOST}:3478?transport=tcp`,
-      `turns:${TURN_HOST}:5349`,
-    ];
+    const urls = turnUrlsFor(TURN_HOSTS, TURN_443_HOSTS);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify({ username, credential, ttl: TURN_TTL, urls, stunUrls }));
     return;

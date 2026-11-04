@@ -1,7 +1,7 @@
 #!/bin/bash
 # Notweg-Zaehler — laden und nachsehen (Deckblatt 1838b).
 #
-# Laeuft nur auf dem App-Server (46.225.115.51), denn nur dort steht coturn.
+# Laeuft dort, wo coturn steht: App-Server (46.225.115.51) und seit 4333 relay.aregoland.eu (82.165.20.25).
 #
 # BEFEHLE
 #   notweg-zaehler.sh laden   Tabelle aus der Regel-Datei frisch laden

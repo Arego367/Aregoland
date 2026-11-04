@@ -1,5 +1,5 @@
 #!/bin/bash
-# Notweg-Zaehler auf dem App-Server einrichten (Deckblatt 1838b).
+# Notweg-Zaehler auf einer coturn-Maschine einrichten (Deckblatt 1838b; App-Server und seit 4333 relay.aregoland.eu).
 #
 #   Ordner auf die Maschine legen, dann dort:
 #     einrichten.sh <quell-ordner>
@@ -21,10 +21,27 @@ QUELLE="${1:-}"
 [ -n "$QUELLE" ] && [ -d "$QUELLE" ] \
 	|| { echo "source dir missing. usage: einrichten.sh <source-dir>" >&2; exit 1; }
 [ -r /etc/turnserver.conf ] \
-	|| { echo "no /etc/turnserver.conf here — the relay runs on the app server only." >&2; exit 1; }
+	|| { echo "no /etc/turnserver.conf here — coturn does not run on this machine." >&2; exit 1; }
 
 install -d -m 755 /etc/aregoland
 install -m 644 "$QUELLE/notweg-zaehler.nft"                 /etc/aregoland/notweg-zaehler.nft
+
+# THE RELAY RANGE IS PER MACHINE (4333u). The app server relays on 49152-49251,
+# the relay box (relay.aregoland.eu) on 49152-65535. The repo file carries the
+# app server's range; this machine's range is taken from ITS turnserver.conf and
+# written into the installed copy. The load check in notweg-zaehler.sh still
+# compares that copy against the config, so a later config change without a new
+# run here is caught as before. The two fixed ports (3478, 5349) stay as they
+# are in the repo: they are the same on both machines and are checked too.
+relay_min=$(awk -F= '$1=="min-port"{gsub(/[ \t\r]/,"",$2); print $2; exit}' /etc/turnserver.conf)
+relay_max=$(awk -F= '$1=="max-port"{gsub(/[ \t\r]/,"",$2); print $2; exit}' /etc/turnserver.conf)
+case "$relay_min$relay_max" in
+	''|*[!0-9]*) echo "no numeric min-port/max-port in /etc/turnserver.conf — cannot set the relay range." >&2; exit 1 ;;
+esac
+sed -i "s/^define relay_ports = .*/define relay_ports = ${relay_min}-${relay_max}/" /etc/aregoland/notweg-zaehler.nft
+grep -qx "define relay_ports = ${relay_min}-${relay_max}" /etc/aregoland/notweg-zaehler.nft \
+	|| { echo "could not write the relay range into /etc/aregoland/notweg-zaehler.nft" >&2; exit 1; }
+echo "relay range of this machine: ${relay_min}-${relay_max} (from /etc/turnserver.conf)"
 install -m 755 "$QUELLE/notweg-zaehler.sh"                  /usr/local/sbin/notweg-zaehler.sh
 install -m 644 "$QUELLE/aregoland-notweg-zaehler.service"   /etc/systemd/system/aregoland-notweg-zaehler.service
 

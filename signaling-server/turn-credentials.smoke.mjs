@@ -11,6 +11,9 @@
 //      zurück, kein Crash).
 //   6. Das Geheimnis kann gar nicht ins Browser-Bundle: weder p2p-manager.ts
 //      noch vite-env.d.ts referenzieren noch VITE_TURN_SECRET.
+//   8. 4333: TURN_HOSTS (comma list) gives every host its three URLs in the
+//      listed order, the hosts in TURN_443_HOSTS also TURNS on 443, and STUN
+//      defaults to the first host. One credential for all (same secret).
 //   7. 2961e: Die Zugangsdaten gibt es nur noch mit Sitzung. Ohne
 //      `x-session-token` (oder mit einem falschen) → 401 session_required —
 //      auf beiden Servern; mit dem Token aus dem signierten WS-Login → 200
@@ -38,12 +41,15 @@ const TURN_TTL = 60 * 60;
 
 const TEST_DB_A = smokeDbPath('turn-smoke-a.db');
 const TEST_DB_B = smokeDbPath('turn-smoke-b.db');
+const TEST_DB_C = smokeDbPath('turn-smoke-c.db');
+const RELAY_HOST = 'relay.example.test';
 const PORT_A = await smokePort(); // mit Secret
 const PORT_B = await smokePort(); // ohne Secret
+const PORT_C = await smokePort(); // 4333: zwei Hosts, einer mit 443
 const BASE_A = `http://127.0.0.1:${PORT_A}`;
 const BASE_B = `http://127.0.0.1:${PORT_B}`;
 
-for (const db of [TEST_DB_A, TEST_DB_B]) {
+for (const db of [TEST_DB_A, TEST_DB_B, TEST_DB_C]) {
   for (const p of [db, db + '-wal', db + '-shm']) {
     try { if (existsSync(p)) unlinkSync(p); } catch {}
   }
@@ -90,12 +96,16 @@ async function waitForReady(srv, timeoutMs = 8000) {
 
 const serverA = startServer(PORT_A, TEST_DB_A, { TURN_SECRET, TURN_HOST });
 const serverB = startServer(PORT_B, TEST_DB_B, {}); // KEIN TURN_SECRET
+const serverC = startServer(PORT_C, TEST_DB_C, {
+  TURN_SECRET, TURN_HOST, TURN_HOSTS: ` ${RELAY_HOST}, ${TURN_HOST},${RELAY_HOST}`, TURN_443_HOSTS: RELAY_HOST, STUN_HOST: '',
+});
 
 let failed = false;
 const sockets = [];
 try {
   await waitForReady(serverA);
   await waitForReady(serverB);
+  await waitForReady(serverC);
   console.log('servers ready');
 
   // 2961e: Sitzung je Server holen — signierter WS-Login, Token aus auth_ok.
@@ -107,6 +117,7 @@ try {
   }
   const tokenA = await sessionFor(PORT_A);
   const tokenB = await sessionFor(PORT_B);
+  const tokenC = await sessionFor(PORT_C);
 
   // 7) Ohne Sitzung kein TURN-Zugang — vor allen anderen Punkten, damit der
   //    Riegel geprüft ist, bevor die Antwort mit Token gelesen wird.
@@ -157,16 +168,28 @@ try {
   warnPoint(!viteEnv.includes('VITE_TURN_SECRET:'), '6 vite-env.d.ts declares no VITE_TURN_SECRET');
   warnPoint(p2p.includes('/turn-credentials'), '6 p2p-manager.ts fetches /turn-credentials');
 
+  // 8) 4333 — two hosts, relay first, only the relay on 443.
+  const res3 = await fetch(`http://127.0.0.1:${PORT_C}/turn-credentials`, { headers: { 'x-session-token': tokenC } });
+  assertEq(res3.status, 200, '8 status (two hosts)');
+  const json3 = await res3.json();
+  assertEq(JSON.stringify(json3.urls), JSON.stringify([
+    `turn:${RELAY_HOST}:3478`, `turn:${RELAY_HOST}:3478?transport=tcp`, `turns:${RELAY_HOST}:5349`, `turns:${RELAY_HOST}:443?transport=tcp`,
+    `turn:${TURN_HOST}:3478`, `turn:${TURN_HOST}:3478?transport=tcp`, `turns:${TURN_HOST}:5349`,
+  ]), '8 urls: relay first with 443, duplicate dropped, old host second without 443');
+  assertEq(JSON.stringify(json3.stunUrls), JSON.stringify([`stun:${RELAY_HOST}:3478`]), '8 STUN defaults to the first host');
+  assertEq(json3.credential, crypto.createHmac('sha1', TURN_SECRET).update(json3.username).digest('base64'), '8 one credential (same secret)');
+
   console.log('\n✓ turn-credentials smoke PASSED');
 } catch (e) {
   failed = true;
   console.error('\n✗ turn-credentials smoke FAILED:', e.message);
-  for (const [tag, srv] of [['A', serverA], ['B', serverB]]) {
+  for (const [tag, srv] of [['A', serverA], ['B', serverB], ['C', serverC]]) {
     for (const [s, l] of srv.output.slice(-20)) console.error(`[${tag} ${s}] ${l.trimEnd()}`);
   }
 } finally {
   for (const ws of sockets) { try { ws.close(); } catch {} }
   serverA.child.kill('SIGKILL');
   serverB.child.kill('SIGKILL');
+  serverC.child.kill('SIGKILL');
   process.exit(failed ? 1 : 0);
 }
