@@ -41,14 +41,14 @@ import { localKey, readLocal } from '@/app/lib/local-store';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { sendSpaceSyncTo } from '@/app/lib/space-sync-send';
-import { isSpaceDead, verifySpaceDeath } from '@/app/lib/space-death';
+import { verifySpaceDeath } from '@/app/lib/space-death';
 import type { SpaceDeathMessage } from '@/app/lib/space-death-sync';
 import { memberDeviceIds, memberHasDevice, saveSpaces, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
 import { createSpaceRemoval } from '@/app/lib/space-removal';
 import { broadcastSpaceRemoval } from '@/app/lib/space-removal-sync';
 import { type SpaceLeave } from '@/app/lib/space-leave';
 import { roleRules } from '@/app/lib/space-role-signature';
-import { houseRoles, houseRolesAct, houseRolesAsync, houseRolesInOrder, houseText, type HouseSyncRules } from '@/app/lib/core/house-core';
+import { houseRoles, houseRolesAct, houseRolesAsync, houseRolesInOrder, houseText } from '@/app/lib/core/house-core';
 import { noteOwnHouseLeft } from '@/app/lib/own-house-mirror';
 import { isFounderDevice } from "@/app/lib/founder-acting";
 
@@ -59,8 +59,6 @@ import { isFounderDevice } from "@/app/lib/founder-acting";
 // the save and everything an applied leave sets off stay here.
 const T = houseText;
 
-/** The signing rules, and whether this device holds the house as closed. */
-const LEAVE_RULES: HouseSyncRules = { ...roleRules, isSpaceDead: (spaceId: string) => isSpaceDead(spaceId) };
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -231,7 +229,7 @@ export function sendPendingLeaves(now: number = Date.now()): Promise<number> {
     const postedToday: string[] = [];
     // The core plans from the list as it stands: ended (deadline, cap of days),
     // closed here, or the posts to make.
-    const plan = await houseRolesInOrder<LeavePlan[]>('planPendingLeaves', { now: T(now) }, LEAVE_RULES);
+    const plan = await houseRolesInOrder<LeavePlan[]>('planPendingLeaves', { now: T(now) }, roleRules);
     for (const p of plan) {
       if (p.drop) {
         if (p.drop === 'ended') console.warn('[space-leave] no founder or admin answered, trying ended', { spaceId: p.spaceId });
@@ -304,7 +302,7 @@ export type StartLeaveResult =
 export async function startSpaceLeave(spaceId: string, opts?: { allowTouch?: boolean; now?: number }): Promise<StartLeaveResult> {
   const now = typeof opts?.now === 'number' ? opts.now : Date.now();
   const { result, leave } = await houseRolesAsync<{ result: StartLeaveResult; leave?: SpaceLeave }>(
-    'startSpaceLeave', { spaceId: T(spaceId), opts: T(opts) }, LEAVE_RULES, true,
+    'startSpaceLeave', { spaceId: T(spaceId), opts: T(opts) }, roleRules, true,
   );
   if (result !== 'parked' || !leave) return result;
   // 3505: the own devices clear the house too, over the device sync and the
@@ -425,7 +423,7 @@ async function applyLeaveOnce(msg: SpaceLeaveMessage, envelopeSpaceId: string, s
   // stands when the checks are answered, and hands back the list to save.
   const d = await houseRolesAsync<LeaveDecision>('decideIncomingSpaceLeave', {
     msg: T(msg), envelopeSpaceId: T(envelopeSpaceId), senderDeviceId: T(senderDeviceId), now: T(now),
-  }, LEAVE_RULES);
+  }, roleRules);
   if (d.result === 'ignored') return 'ignored';
   if (d.result === 'confirmed-again') {
     // Already gone with a tombstone, or invited again after the request: only answered.

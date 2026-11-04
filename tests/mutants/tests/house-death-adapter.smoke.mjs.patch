@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-death.ts
++++ b/src/app/lib/space-death.ts
+@@ -265,7 +265,7 @@
+       window.dispatchEvent(new CustomEvent(SPACE_DEATHS_CHANGED_EVENT));
+     } catch { /* no window (test/worker) */ }
+   }
+-  if (w.died) {
++  if (w.died && false) { // mutant 4011e: no death event
+     try {
+       window.dispatchEvent(new CustomEvent(SPACE_DIED_EVENT, { detail: { spaceId } }));
+     } catch { /* kein window (Test/Worker) */ }

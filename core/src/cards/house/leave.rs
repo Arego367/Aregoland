@@ -346,7 +346,7 @@ fn plan(r: &mut Run, now: f64) -> S<Jv> {
         o.set("spaceId", space.clone());
         if ended {
             o.set("drop", js::s("ended"));
-        } else if r.check("isSpaceDead", vec![arg_text(Some(&space))]) {
+        } else if super::death::is_dead_in(r.cx, Some(&space)) {
             o.set("drop", js::s("dead"));
         } else {
             let leave = p.get("leave").cloned().unwrap_or(Jv::Null);
@@ -465,7 +465,7 @@ fn decide(r: &mut Run, msg: Option<&Jv>, envelope: Option<&Jv>, sender: Option<&
     let leave = Some(leave);
     let houses = super::store::load(r.cx);
     let Some(space) = houses.iter().find(|h| same(h.get("id"), envelope)).cloned() else { return Ok(outcome("ignored")) };
-    if r.check("isSpaceDead", vec![arg_text(envelope)]) {
+    if super::death::is_dead_in(r.cx, envelope) {
         return Ok(outcome("ignored"));
     }
     let me = r.step_text("signer", vec![arg_text(envelope)])?.get("deviceId").cloned().filter(|d| d.truthy());

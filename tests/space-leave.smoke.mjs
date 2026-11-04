@@ -262,12 +262,8 @@ writes.length = 0;
 posts.length = 0;
 const postedMany = await sync.sendPendingLeaves(NOW + 60_000);
 ok(postedMany === 12 && posts.length === 12 * one.targets.length, "9: every parked request goes to its targets");
-// 4011d: the run's plan is the core's — a first round asks the web whether a
-// house is closed here (`isSpaceDead`), the second reads the list with the
-// answers; the run's end reads it once more. Three reads for twelve requests,
-// none per request (until the death book is the core's own, 4011e).
-ok(reads <= 3 && writes.filter((k) => k === parkedKey).length === 1,
-  `9: one run reads the list at most three times and writes it once, not per request (${reads} reads)`);
+ok(reads <= 2 && writes.filter((k) => k === parkedKey).length === 1,
+  `9: one run reads the list at most twice and writes it once, not per request (${reads} reads)`);
 ok(realParse(ls.get(parkedKey)).every((p) => p.runDays.length === 1), "9: the day counts for every request posted");
 parses = 0;
 ok(sync.listPendingLeaves().length === 12 && sync.listPendingLeaves().length === 12 && parses <= 1, "9: an unchanged list is parsed once, not per read");

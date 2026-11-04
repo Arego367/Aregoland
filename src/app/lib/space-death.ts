@@ -54,13 +54,28 @@
  * entstünde ein Import-Ring).
  */
 
-import { hausDeviceId, hausIdentity } from '@/app/lib/identities/haus-identity';
-import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { hausDeviceId } from '@/app/lib/identities/haus-identity';
 import type { SpaceMemberDevices } from "@/app/lib/spaces-domain";
-
-import { placeLocal, readLocal, localKey, type LocalPlacement } from "@/app/lib/local-store";
+import { readLocal, localKey } from "@/app/lib/local-store";
 import { founderSiblingPersona } from "@/app/lib/founder-signing";
+import { roleRules } from "@/app/lib/space-role-signature";
+import { houseRoles, houseRolesAct, houseRolesAsync, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
+
+// 4011e: the sentence, signing, the check and the death book run in the core
+// (`core/src/cards/house/death.rs`); the house identity, the founder's device
+// persona, the certificate, the signature and card 2's chain are answered
+// here, and the events and the read cache of `isSpaceDead` stay here.
+const T = houseText;
+
+/**
+ * The signing rules; the founder's other device names the founder member's
+ * device list. Built at the call, not at load (the lib import cycle, 3421).
+ */
+const deathRules = (): HouseSyncRules => ({
+  ...roleRules,
+  sibling: (spaceId: string, founderId: string, founderDevices?: SpaceMemberDevices) =>
+    JSON.stringify(founderSiblingPersona(spaceId, founderId, founderDevices)),
+});
 
 /** localStorage-Schlüssel des Toten-Buchs (Haus-ID → Todesnachweis). */
 export const SPACE_DEATHS_KEY = localKey("aregoland_space_deaths", {
@@ -109,7 +124,7 @@ export interface SpaceDeath {
 export function spaceDeathCanonical(
   d: Pick<SpaceDeath, "space_id" | "founder_id" | "died_at">,
 ): string {
-  return `space-death|${d.space_id}|${d.founder_id}|${d.died_at}`;
+  return houseRoles<string>("spaceDeathCanonical", { d: T(d) });
 }
 
 /**
@@ -141,38 +156,7 @@ export async function createSpaceDeath(args: {
   /** The founder member's device proof; needed when this device is not `founderId`. */
   founderDevices?: SpaceMemberDevices;
 }): Promise<SpaceDeath | null> {
-  const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
-  if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
-  if (!args.spaceId) return null;
-  const founderId = args.founderId ?? identity.deviceId;
-  const onFounderDevice = founderId === identity.deviceId;
-  // 3510aw: the same check every founder record now reads (founder-signing.ts).
-  const viaSibling = onFounderDevice ? null : founderSiblingPersona(args.spaceId, founderId, args.founderDevices);
-  if (!onFounderDevice && !viaSibling) return null;
-  const cert = onFounderDevice
-    ? await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true }, identity.deviceId)
-    : viaSibling!.accountKeyCert;
-  if (!cert) return null;
-  const base = {
-    space_id: args.spaceId,
-    founder_id: founderId,
-    died_at: typeof args.now === "number" ? args.now : Date.now(),
-  };
-  const account_signature = await signWithAccountKey(spaceDeathCanonical(base), identity.deviceId);
-  if (!account_signature) return null;
-  const death: SpaceDeath = {
-    v: 1,
-    ...base,
-    founder_identity_public_key_jwk: onFounderDevice ? identity.publicKeyJwk : viaSibling!.identityPublicKeyJwk,
-    founder_account_key_jwk: accountKeyJwk,
-    founder_account_key_cert: cert,
-    account_signature,
-  };
-  // From the other device the parts come from two places; the members accept
-  // only what checks, so this device checks it before anything goes out.
-  if (!onFounderDevice && !(await verifySpaceDeath(death, { spaceId: args.spaceId, founderId }))) return null;
-  return death;
+  return houseRolesAsync<SpaceDeath | null>("createSpaceDeath", { args: T(args) }, deathRules());
 }
 
 /**
@@ -185,26 +169,13 @@ export async function verifySpaceDeath(
   death: SpaceDeath | null | undefined,
   expected: { spaceId: string; founderId: string | undefined },
 ): Promise<boolean> {
-  const d = death;
-  if (!d || d.v !== 1) return false;
-  if (!expected.spaceId || !expected.founderId) return false;
-  if (d.space_id !== expected.spaceId) return false;
-  if (d.founder_id !== expected.founderId) return false;
-  if (typeof d.died_at !== "number" || !Number.isFinite(d.died_at)) return false;
-  return verifyStoredAccountKeyChain({
-    senderDeviceId: d.founder_id,
-    identityPublicKeyJwk: d.founder_identity_public_key_jwk,
-    accountKeyJwk: d.founder_account_key_jwk,
-    accountKeyCert: d.founder_account_key_cert,
-    payload: spaceDeathCanonical(d),
-    accountSignature: d.account_signature,
-  });
+  return houseRolesAsync<boolean>("verifySpaceDeath", { death: T(death), expected: T(expected) }, roleRules);
 }
 
 // ── Das Toten-Buch (lokal) ────────────────────────────────────────────────────
 
-/** Ein Eintrag im Toten-Buch: der Nachweis + ob wir ihn schon weitergetragen haben. */
-interface DeathRecord {
+/** Ein Eintrag im Toten-Buch: der Nachweis + ob wir ihn schon weitergetragen haben (its form; the core reads and writes it). */
+export interface DeathRecord {
   death: SpaceDeath;
   /** ISO-Stempel des einmaligen Weitertragens an die anderen Mitglieder. */
   forwardedAt?: string;
@@ -270,133 +241,39 @@ interface DeathRecord {
 }
 
 /**
- * Das gelesene Buch. Neben den heilen Einträgen hält es fest, was sich NICHT
- * lesen ließ — beides gehört zum Tod-Merker:
- *  - `broken`: Zeilen unter einer Haus-ID, die keinen gültigen Eintrag ergeben.
- *    Das Buch schreibt nur dieses Modul; eine kaputte Zeile ist also ein
- *    beschädigter Tod, kein fremder Einfall. Sie bleibt beim Speichern
- *    unverändert stehen, und ihr Haus gilt als tot (fail-closed).
- *  - `damaged`: ganze Bücher, die sich gar nicht lesen ließen (kaputtes JSON).
- *    Sie werden unter {@link DAMAGED_FIELD} mitgeschrieben statt beim nächsten
- *    Speichern still überschrieben, und jedes Haus, dessen ID darin vorkommt,
- *    gilt als tot. Ein Tod, der ohne Nachweis verschwindet, öffnete die Sperre
- *    wieder — genau das darf ein Lesefehler nicht.
+ * The book's rules (the core's, `death.rs`): rows under a house id that give
+ * no valid record stay as they are, and their house counts as dead; an
+ * unreadable book is kept under `__damaged` instead of being overwritten, and
+ * every house its text names counts as dead (fail closed). A death that
+ * vanishes without a proof would open the lock again — a read error must not.
  */
-interface DeathBook {
-  records: Record<string, DeathRecord>;
-  broken: Record<string, unknown>;
-  damaged: string[];
-}
-
-/** Reservierter Schlüssel im Buch für unlesbare Vorgänger-Stände (keine Haus-ID). */
-const DAMAGED_FIELD = "__damaged";
 
 /**
  * Lese-Zwischenspeicher. {@link isSpaceDead} liegt auf JEDEM ausgehenden
  * Haus-Paket (`sendSpaceSync`) und auf jedem Empfang — es darf darum nicht bei
- * jedem Aufruf JSON parsen. Zwischengespeichert wird gegen den ROHEN String aus
- * der Ablage: ändert ihn ein anderer Tab, fällt der Vergleich auf und wir
- * parsen neu. Gelesen wird über `readLocal` — liegt der Stand wegen vollen
- * Speichers nur auf dem Nachhol-Brett, ist DAS das Buch (P16).
+ * jedem Aufruf die Kern-Frage stellen. Zwischengespeichert wird gegen den ROHEN
+ * String aus der Ablage: ändert ihn ein anderer Tab oder ein Schreiben, fällt
+ * der Vergleich auf und wir fragen neu. Gelesen wird über `readLocal` — liegt
+ * der Stand wegen vollen Speichers nur auf dem Nachhol-Brett, ist DAS das Buch
+ * (P16).
  */
-let cacheRaw: string | null = null;
-let cacheBook: DeathBook = { records: {}, broken: {}, damaged: [] };
+let cacheRaw: string | null | undefined;
+let cacheDead = new Map<string, boolean>();
 
-function isDeathShape(value: unknown): value is SpaceDeath {
-  const d = value as SpaceDeath | null;
-  return !!d
-    && typeof d === "object"
-    && d.v === 1
-    && typeof d.space_id === "string" && !!d.space_id
-    && typeof d.founder_id === "string" && !!d.founder_id
-    && typeof d.died_at === "number" && Number.isFinite(d.died_at)
-    && typeof d.account_signature === "string" && !!d.account_signature;
-}
-
-function parseBook(raw: string | null): DeathBook {
-  const book: DeathBook = { records: {}, broken: {}, damaged: [] };
-  if (!raw) return book;
-  let parsed: unknown;
-  try { parsed = JSON.parse(raw); } catch { parsed = undefined; }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    book.damaged.push(raw);
-    return book;
+/** A writer of the book: its answer; the change event when it wrote, the death event when a house died now. */
+function bookAct<R>(op: string, args: Record<string, string | undefined>, spaceId?: string): R {
+  const w = houseRolesAct<{ ret: R; saved: boolean; died: boolean }>(op, args);
+  if (w.saved) {
+    try {
+      window.dispatchEvent(new CustomEvent(SPACE_DEATHS_CHANGED_EVENT));
+    } catch { /* no window (test/worker) */ }
   }
-  for (const [spaceId, rec] of Object.entries(parsed as Record<string, unknown>)) {
-    if (!spaceId) continue;
-    if (spaceId === DAMAGED_FIELD) {
-      if (Array.isArray(rec)) {
-        for (const d of rec) if (typeof d === "string" && d) book.damaged.push(d);
-      }
-      continue;
-    }
-    const r = rec as DeathRecord | null;
-    if (!r || typeof r !== "object" || !isDeathShape(r.death) || r.death.space_id !== spaceId) {
-      book.broken[spaceId] = rec;
-      continue;
-    }
-    // 1213: Die Outbox muss durch diese Reinigung MIT durch — sie wird hier
-    // sonst bei jedem Lesen still weggeputzt (die Reinigung baut den Eintrag
-    // neu auf, statt ihn durchzureichen), und die Zustellung endete wieder
-    // mit dem Neustart der App.
-    const pending = Array.isArray(r.pending)
-      ? [...new Set(r.pending.filter((id): id is string => typeof id === "string" && !!id))]
-      : [];
-    book.records[spaceId] = {
-      death: r.death,
-      ...(typeof r.forwardedAt === "string" ? { forwardedAt: r.forwardedAt } : {}),
-      ...(pending.length ? { pending } : {}),
-      // 2096: the same trap as the outbox above: whatever this rebuild
-      // leaves out is gone at the next start.
-      ...(r.purgePending === true ? { purgePending: true as const } : {}),
-      ...(typeof r.closedName === "string" && r.closedName.trim()
-        ? { closedName: r.closedName.trim().slice(0, 200) } : {}),
-      ...(Number.isInteger(r.listIndex) && (r.listIndex as number) >= 0
-        ? { listIndex: r.listIndex } : {}),
-      ...(r.closedHere === true ? { closedHere: true as const } : {}),
-      ...(r.hidden === true ? { hidden: true as const } : {}),
-    };
+  if (w.died) {
+    try {
+      window.dispatchEvent(new CustomEvent(SPACE_DIED_EVENT, { detail: { spaceId } }));
+    } catch { /* kein window (Test/Worker) */ }
   }
-  return book;
-}
-
-function loadBook(): DeathBook {
-  const raw = readLocal(SPACE_DEATHS_KEY);
-  if (raw === cacheRaw) return cacheBook;
-  const book = parseBook(raw);
-  cacheRaw = raw;
-  cacheBook = book;
-  return book;
-}
-
-/** Das ganze Toten-Buch (Haus-ID → heiler Eintrag). */
-function loadRecords(): Record<string, DeathRecord> {
-  return loadBook().records;
-}
-
-/**
- * Speichert die heilen Einträge — und schreibt kaputte Zeilen und unlesbare
- * Vorgänger unverändert mit, damit ein Lesefehler keinen Tod löscht. Liefert,
- * WO der Stand liegt: `nowhere` heißt, er ist verloren (auch nicht auf dem
- * Nachhol-Brett), und der Aufrufer darf nicht so tun, als wäre er gespeichert.
- */
-function saveRecords(records: Record<string, DeathRecord>): LocalPlacement {
-  const { broken, damaged } = loadBook();
-  const out: Record<string, unknown> = {};
-  for (const [id, rec] of Object.entries(broken)) if (!records[id]) out[id] = rec;
-  Object.assign(out, records);
-  if (damaged.length) out[DAMAGED_FIELD] = damaged;
-  const raw = JSON.stringify(out);
-  const placement = placeLocal(SPACE_DEATHS_KEY, raw);
-  if (placement !== "nowhere") {
-    const healed = Object.fromEntries(Object.entries(broken).filter(([id]) => !records[id]));
-    cacheRaw = raw;
-    cacheBook = { records, broken: healed, damaged };
-  }
-  try {
-    window.dispatchEvent(new CustomEvent(SPACE_DEATHS_CHANGED_EVENT));
-  } catch { /* no window (test/worker) */ }
-  return placement;
+  return w.ret;
 }
 
 /**
@@ -405,27 +282,27 @@ function saveRecords(records: Record<string, DeathRecord>): LocalPlacement {
  */
 export function isSpaceDead(spaceId: string | undefined | null): boolean {
   if (!spaceId) return false;
-  const book = loadBook();
-  if (book.records[spaceId]) return true;
-  // Fail-closed: eine beschädigte Zeile oder ein unlesbares Buch, in dem dieses
-  // Haus vorkommt, heißt „tot" — nicht „lebt".
-  if (Object.prototype.hasOwnProperty.call(book.broken, spaceId)) return true;
-  if (book.damaged.length) {
-    const needle = JSON.stringify(spaceId);
-    return book.damaged.some((d) => d.includes(needle));
+  const raw = readLocal(SPACE_DEATHS_KEY);
+  if (raw !== cacheRaw) {
+    cacheRaw = raw;
+    cacheDead = new Map();
   }
-  return false;
+  let dead = cacheDead.get(spaceId);
+  if (dead === undefined) {
+    dead = houseRoles<boolean>("isSpaceDead", { spaceId: T(spaceId) });
+    cacheDead.set(spaceId, dead);
+  }
+  return dead;
 }
 
 /** 3505: every death this device holds a proof of (for the own devices' pot). */
 export function listSpaceDeaths(): SpaceDeath[] {
-  return Object.values(loadRecords()).map((r) => r.death).filter((d): d is SpaceDeath => !!d);
+  return houseRoles<SpaceDeath[]>("listSpaceDeaths", {});
 }
 
 /** Der Todesnachweis eines Hauses (zum Weiterreichen), oder null. */
 export function getSpaceDeath(spaceId: string | undefined | null): SpaceDeath | null {
-  if (!spaceId) return null;
-  return loadRecords()[spaceId]?.death ?? null;
+  return houseRoles<SpaceDeath | null>("getSpaceDeath", { spaceId: T(spaceId) });
 }
 
 /**
@@ -448,14 +325,7 @@ export function getSpaceDeath(spaceId: string | undefined | null): SpaceDeath | 
  * stattdessen ein Hebel, einen echten Tod wieder herauszudrängen.
  */
 export function recordSpaceDeath(death: SpaceDeath): boolean {
-  if (!isDeathShape(death)) return false;
-  const records = loadRecords();
-  if (records[death.space_id]) return false;
-  if (saveRecords({ ...records, [death.space_id]: { death } }) === "nowhere") return false;
-  try {
-    window.dispatchEvent(new CustomEvent(SPACE_DIED_EVENT, { detail: { spaceId: death.space_id } }));
-  } catch { /* kein window (Test/Worker) */ }
-  return true;
+  return bookAct<boolean>("recordSpaceDeath", { death: T(death) }, death?.space_id);
 }
 
 /**
@@ -464,16 +334,12 @@ export function recordSpaceDeath(death: SpaceDeath): boolean {
  * dauerhaft im Buch, damit nicht jeder App-Start eine neue Runde auslöst.
  */
 export function needsDeathForward(spaceId: string): boolean {
-  const rec = loadRecords()[spaceId];
-  return !!rec && !rec.forwardedAt;
+  return houseRoles<boolean>("needsDeathForward", { spaceId: T(spaceId) });
 }
 
 /** Merkt, dass wir diesen Tod weitergetragen haben. */
 export function markDeathForwarded(spaceId: string, nowIso?: string): void {
-  const records = loadRecords();
-  const rec = records[spaceId];
-  if (!rec || rec.forwardedAt) return;
-  saveRecords({ ...records, [spaceId]: { ...rec, forwardedAt: nowIso ?? new Date().toISOString() } });
+  bookAct("markDeathForwarded", { spaceId: T(spaceId), nowIso: T(nowIso) });
 }
 
 // ── Die Zustell-Outbox (1213) ─────────────────────────────────────────────────
@@ -492,23 +358,12 @@ export function markDeathForwarded(spaceId: string, nowIso?: string): void {
  * wir gar nicht erst hinein.
  */
 export function setDeathPending(spaceId: string, recipients: readonly string[]): void {
-  if (!spaceId || !recipients.length) return;
-  const records = loadRecords();
-  const rec = records[spaceId];
-  if (!rec) return;
-  const next = new Set(rec.pending ?? []);
-  for (const id of recipients) {
-    if (typeof id !== "string" || !id || id === "aregoland") continue;
-    next.add(id);
-  }
-  if (next.size === (rec.pending?.length ?? 0)) return;
-  saveRecords({ ...records, [spaceId]: { ...rec, pending: [...next] } });
+  bookAct("setDeathPending", { spaceId: T(spaceId), recipients: T(recipients) });
 }
 
 /** Wem wir den Tod dieses Hauses noch schulden. */
 export function getDeathPending(spaceId: string | undefined | null): string[] {
-  if (!spaceId) return [];
-  return [...(loadRecords()[spaceId]?.pending ?? [])];
+  return houseRoles<string[]>("getDeathPending", { spaceId: T(spaceId) });
 }
 
 /**
@@ -517,24 +372,12 @@ export function getDeathPending(spaceId: string | undefined | null): string[] {
  * libsignal-Umschlag beglaubigt hat. Nie mit einer selbst behaupteten ID (S17).
  */
 export function clearDeathPending(spaceId: string, recipients: readonly string[]): void {
-  if (!spaceId || !recipients.length) return;
-  const records = loadRecords();
-  const rec = records[spaceId];
-  if (!rec?.pending?.length) return;
-  const gone = new Set(recipients);
-  const left = rec.pending.filter((id) => !gone.has(id));
-  if (left.length === rec.pending.length) return;
-  const { pending: _drop, ...rest } = rec;
-  saveRecords({ ...records, [spaceId]: left.length ? { ...rest, pending: left } : rest });
+  bookAct("clearDeathPending", { spaceId: T(spaceId), recipients: T(recipients) });
 }
 
 /** Alle offenen Zustellungen — die Arbeitsliste des Wiederhol-Takts. */
 export function pendingDeathDeliveries(): { spaceId: string; death: SpaceDeath; pending: string[] }[] {
-  const out: { spaceId: string; death: SpaceDeath; pending: string[] }[] = [];
-  for (const [spaceId, rec] of Object.entries(loadRecords())) {
-    if (rec.pending?.length) out.push({ spaceId, death: rec.death, pending: [...rec.pending] });
-  }
-  return out;
+  return houseRoles<{ spaceId: string; death: SpaceDeath; pending: string[] }[]>("pendingDeathDeliveries", {});
 }
 
 /**
@@ -542,67 +385,46 @@ export function pendingDeathDeliveries(): { spaceId: string; death: SpaceDeath; 
  * Antwort kostet einen Blick ins zwischengespeicherte Buch, keinen Verkehr.
  */
 export function hasPendingSpaceDeaths(): boolean {
-  for (const rec of Object.values(loadRecords())) {
-    if (rec.pending?.length) return true;
-  }
-  return false;
+  return houseRoles<boolean>("hasPendingSpaceDeaths", {});
 }
 
 // ── The held server teardown (2096) ───────────────────────────────────────────
 
 /** Marks the teardown of a space this device closed as still owed to the server. */
 export function setPurgePending(spaceId: string): void {
-  const records = loadRecords();
-  const rec = records[spaceId];
-  if (!rec || rec.purgePending) return;
-  saveRecords({ ...records, [spaceId]: { ...rec, purgePending: true } });
+  bookAct("setPurgePending", { spaceId: T(spaceId) });
 }
 
 /** The server confirmed, or the trying ended: nothing more is owed. */
 export function clearPurgePending(spaceId: string): void {
-  const records = loadRecords();
-  const rec = records[spaceId];
-  if (!rec?.purgePending) return;
-  const { purgePending: _drop, ...rest } = rec;
-  saveRecords({ ...records, [spaceId]: rest });
+  bookAct("clearPurgePending", { spaceId: T(spaceId) });
 }
 
 /** Spaces whose teardown the server has not confirmed yet: the tick's work list. */
 export function pendingSpacePurges(): string[] {
-  return Object.entries(loadRecords())
-    .filter(([, rec]) => rec.purgePending === true)
-    .map(([spaceId]) => spaceId);
+  return houseRoles<string[]>("pendingSpacePurges", {});
 }
 
 /** Is anything owed to the server? One look into the cached book, no traffic. */
 export function hasPendingSpacePurges(): boolean {
-  return Object.values(loadRecords()).some((rec) => rec.purgePending === true);
+  return houseRoles<boolean>("hasPendingSpacePurges", {});
 }
 
 // ── The founder's row for a close that is not over yet (2096, card 0.1.90) ────
 
 /** Keeps name and list position of a space this device just closed. */
 export function rememberClosedSpace(spaceId: string, name: string, listIndex: number): void {
-  const records = loadRecords();
-  const rec = records[spaceId];
-  if (!rec) return;
-  const next: DeathRecord = { ...rec, closedHere: true };
-  if (name.trim()) next.closedName = name.trim().slice(0, 200);
-  if (Number.isInteger(listIndex) && listIndex >= 0) next.listIndex = listIndex;
-  saveRecords({ ...records, [spaceId]: next });
+  bookAct("rememberClosedSpace", { spaceId: T(spaceId), name: T(name), listIndex: T(listIndex) });
 }
 
 /** 3305: was the close of this space made on this device? */
 export function isClosedHere(spaceId: string): boolean {
-  return loadRecords()[spaceId]?.closedHere === true;
+  return houseRoles<boolean>("isClosedHere", { spaceId: T(spaceId) });
 }
 
 /** Hides the row. Stops nothing: the outbox and the owed teardown go on. */
 export function hideClosingSpace(spaceId: string): void {
-  const records = loadRecords();
-  const rec = records[spaceId];
-  if (!rec || rec.hidden) return;
-  saveRecords({ ...records, [spaceId]: { ...rec, hidden: true } });
+  bookAct("hideClosingSpace", { spaceId: T(spaceId) });
 }
 
 export interface ClosingSpace {
@@ -621,21 +443,8 @@ export interface ClosingSpace {
  * itself once both are done. Hidden rows are left out.
  */
 export function closingSpaces(myDeviceId: string | undefined | null): ClosingSpace[] {
-  if (!myDeviceId) return [];
-  const out: ClosingSpace[] = [];
-  for (const [spaceId, rec] of Object.entries(loadRecords())) {
-    // 3301 (H1): the founder as this Haus knew me (a profile, or the main identity).
-    if ((rec.death.founder_id !== (hausDeviceId(spaceId) ?? myDeviceId) && !rec.closedHere) || rec.hidden) continue;
-    const delivering = !!rec.pending?.length;
-    const teardownOwed = rec.purgePending === true;
-    if (!delivering && !teardownOwed) continue;
-    out.push({
-      spaceId,
-      name: rec.closedName ?? null,
-      listIndex: rec.listIndex ?? null,
-      delivering,
-      teardownOwed,
-    });
-  }
-  return out;
+  // 3301 (H1): the founder as this Haus knew me (a profile, or the main identity).
+  return houseRoles<ClosingSpace[]>("closingSpaces", { myDeviceId: T(myDeviceId) }, {
+    hausDeviceId: (spaceId: string) => hausDeviceId(spaceId) ?? null,
+  });
 }
