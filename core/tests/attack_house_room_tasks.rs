@@ -1,0 +1,254 @@
+//! Attacks on a house's room tasks (4013b, `core/src/cards/house/room_tasks.rs`):
+//! the tasks, removals and comments arrive from other members' devices, so a
+//! forged one may come from a plain member or a stranger, name another house,
+//! be replayed, reach for fields its sender may not change, carry a time far
+//! in the future to win every later edit, or be thousands of entries long.
+//! None of them may change what the sender may not change, bring back a
+//! deleted task, or hang the device.
+
+mod people_rig;
+
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use aregoland_core::viewmodel::{AppModel, Card, CoreError};
+use people_rig::*;
+use serde_json::{json, Map, Value};
+
+const S: &str = "space-a";
+const F: &str = "f1f1f1f1f1f1f1f1f1f1f1f1";
+const A: &str = "a1a1a1a1a1a1a1a1a1a1a1a1";
+const L: &str = "c3c3c3c3c3c3c3c3c3c3c3c3";
+const K: &str = "e5e5e5e5e5e5e5e5e5e5e5e5";
+const X: &str = "9a9a9a9a9a9a9a9a9a9a9a9a";
+const T0: i64 = 1_793_000_000_000;
+
+fn iso(ms: i64) -> String {
+    let secs = ms.div_euclid(1000);
+    let millis = ms.rem_euclid(1000);
+    let days = secs.div_euclid(86_400);
+    let rem = secs.rem_euclid(86_400);
+    // civil from days (Howard Hinnant)
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{millis:03}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+fn house(r: &Rig) {
+    let h = json!([{ "id": S, "founderId": F, "members": [
+        { "deviceId": F, "role": "founder" }, { "deviceId": A, "role": "admin" },
+        { "deviceId": L, "role": "Lehrer" }, { "deviceId": K, "role": "guest" },
+    ] }, { "id": "space-b", "founderId": X, "members": [{ "deviceId": X, "role": "founder" }] }]);
+    r.raw("aregoland_spaces", &json!(h.to_string()));
+}
+
+fn task(o: Value) -> Value {
+    let mut t = json!({ "id": "t-1", "spaceId": S, "title": "Müll", "assignedTo": [K], "status": "open",
+        "proofVisibility": "requester_and_assignee", "tags": [], "createdBy": F, "createdAt": iso(T0), "updatedAt": iso(T0 + 1000) });
+    for (k, v) in o.as_object().unwrap() {
+        t[k] = v.clone();
+    }
+    t
+}
+
+/// One op; the web's parts answer: every attachment is fine, `Date.parse` of a
+/// non-ISO text is `NaN`.
+fn call(m: &mut AppModel, op: &str, args: Value, clock: i64, write: bool) -> Result<Value, CoreError> {
+    let mut answers = Map::new();
+    for _ in 0..20 {
+        let mut q = Map::new();
+        for (k, v) in args.as_object().unwrap() {
+            q.insert(k.clone(), json!(v.to_string()));
+        }
+        q.insert(if write { "op" } else { "q" }.into(), json!(op));
+        q.insert("clock".into(), json!(clock.to_string()));
+        q.insert("answers".into(), Value::Object(answers.clone()));
+        let v = if write { m.act(Card::House, json!({ "roles": q })) } else { m.query(Card::House, json!({ "roles": q })) }?;
+        let Some(need) = v.get("need").filter(|_| v.is_object()).cloned() else {
+            return Ok(match v {
+                Value::String(t) => serde_json::from_str(&t).unwrap(),
+                other => other,
+            });
+        };
+        for n in need.as_array().unwrap() {
+            let a = match n["fn"].as_str().unwrap() {
+                "attachment" => json!(n["args"][0].as_str().unwrap()),
+                "dateParse" => Value::Null,
+                "nextOccurrence" => Value::Null,
+                other => panic!("asked {other}"),
+            };
+            answers.insert(n["key"].as_str().unwrap().into(), a);
+        }
+    }
+    panic!("{op}: still asking");
+}
+
+fn apply(r: &mut Rig, raw: Value, sender: &str, clock: i64) -> bool {
+    call(&mut r.m, "applyIncomingRoomTask", json!({ "spaceId": S, "raw": raw, "senderId": sender }), clock, true).unwrap() == json!(true)
+}
+
+fn tasks(r: &mut Rig) -> Vec<Value> {
+    call(&mut r.m, "loadRoomTasks", json!({ "spaceId": S }), T0, false).unwrap().as_array().unwrap().clone()
+}
+
+fn setup() -> Rig {
+    let r = rig();
+    r.now.store(T0, Ordering::SeqCst);
+    house(&r);
+    r
+}
+
+/// A new task only from the founder or an admin of THIS house.
+#[test]
+fn a_forged_creator_is_refused() {
+    let mut r = setup();
+    for (sender, id) in [(L, "by-member"), (K, "by-guest"), (X, "by-stranger"), ("", "by-nobody")] {
+        assert!(!apply(&mut r, task(json!({ "id": id, "createdBy": sender })), sender, T0), "{id}");
+    }
+    // The founder of another house is a stranger here.
+    assert!(!apply(&mut r, task(json!({ "id": "by-other-founder", "createdBy": X })), X, T0));
+    // A task that names another house, sent into this one.
+    assert!(!apply(&mut r, task(json!({ "spaceId": "space-b" })), F, T0));
+    assert!(tasks(&mut r).is_empty());
+    assert!(apply(&mut r, task(json!({})), F, T0));
+    assert_eq!(tasks(&mut r).len(), 1);
+}
+
+/// An assignee may complete, not rewrite; a creator not touch the reward.
+#[test]
+fn an_assignee_cannot_escalate() {
+    let mut r = setup();
+    assert!(apply(&mut r, task(json!({ "rewardPoints": 5, "recurrence": "FREQ=DAILY", "dueDate": "2026-11-10" })), F, T0));
+    let base = json!({ "rewardPoints": 5, "recurrence": "FREQ=DAILY", "dueDate": "2026-11-10" });
+    let with = |extra: Value| {
+        let mut t = task(base.clone());
+        for (k, v) in extra.as_object().unwrap() {
+            t[k] = v.clone();
+        }
+        t
+    };
+    for (n, forged) in [
+        ("title", json!({ "title": "gehackt" })),
+        ("assignees", json!({ "assignedTo": [K, L] })),
+        ("reward", json!({ "rewardPoints": 10000 })),
+        ("back in time", json!({ "dueDate": "2026-11-01" })),
+        ("public", json!({ "public": true })),
+        ("creator", json!({ "createdBy": K })),
+    ] {
+        let mut t = with(forged);
+        t["updatedAt"] = json!(iso(T0 + 60_000));
+        assert!(!apply(&mut r, t, K, T0 + 60_000), "{n}");
+    }
+    let mut done = with(json!({ "status": "done", "dueDate": "2026-11-11" }));
+    done["updatedAt"] = json!(iso(T0 + 60_000));
+    assert!(apply(&mut r, done, K, T0 + 60_000));
+    let t = &tasks(&mut r)[0];
+    assert_eq!((t["title"].clone(), t["rewardPoints"].clone(), t["assignedTo"].clone()), (json!("Müll"), json!(5), json!([K])));
+}
+
+/// The same packet again changes nothing; an older one never wins.
+#[test]
+fn a_replay_changes_nothing() {
+    let mut r = setup();
+    let first = task(json!({}));
+    assert!(apply(&mut r, first.clone(), F, T0));
+    let newer = task(json!({ "title": "neu", "updatedAt": iso(T0 + 60_000) }));
+    assert!(apply(&mut r, newer.clone(), F, T0 + 60_000));
+    for _ in 0..100 {
+        assert!(!apply(&mut r, newer.clone(), F, T0 + 60_000));
+        assert!(!apply(&mut r, first.clone(), F, T0 + 60_000));
+    }
+    assert_eq!(tasks(&mut r), vec![newer]);
+    // A comment replayed 200 times is held once.
+    let c = json!({ "id": "c-1", "roomTaskId": "t-1", "authorId": L, "text": "hallo", "createdAt": iso(T0) });
+    for _ in 0..200 {
+        assert_eq!(call(&mut r.m, "applyIncomingRoomTaskComment", json!({ "spaceId": S, "raw": c, "senderId": L }), T0, true).unwrap(), json!(true));
+    }
+    let comments = call(&mut r.m, "loadRoomTaskComments", json!({ "spaceId": S }), T0, false).unwrap();
+    assert_eq!(comments.as_array().unwrap().len(), 1);
+    // Somebody else's comment under the author's name is refused.
+    let forged = json!({ "id": "c-2", "roomTaskId": "t-1", "authorId": L, "text": "nicht von mir", "createdAt": iso(T0) });
+    assert_eq!(call(&mut r.m, "applyIncomingRoomTaskComment", json!({ "spaceId": S, "raw": forged, "senderId": K }), T0, true).unwrap(), json!(false));
+}
+
+/// Deletion wins over any later edit, and a member cannot delete what it did not make.
+#[test]
+fn deletion_wins_and_is_guarded() {
+    let mut r = setup();
+    assert!(apply(&mut r, task(json!({})), F, T0));
+    let rm = |r: &mut Rig, sender: &str| call(&mut r.m, "applyIncomingRoomTaskRemove", json!({ "spaceId": S, "taskId": "t-1", "removedAt": iso(T0), "senderId": sender }), T0, true).unwrap();
+    assert_eq!(rm(&mut r, L), json!(false));
+    assert_eq!(rm(&mut r, X), json!(false));
+    assert_eq!(tasks(&mut r).len(), 1);
+    assert_eq!(rm(&mut r, A), json!(true));
+    let later = task(json!({ "title": "zurück", "updatedAt": iso(T0 + 3_600_000) }));
+    assert!(!apply(&mut r, later, F, T0 + 3_600_000));
+    assert!(tasks(&mut r).is_empty());
+}
+
+/// A time far in the future is clamped to now + 5 minutes: it cannot win
+/// every later edit.
+#[test]
+fn a_future_stamp_does_not_win_forever() {
+    let mut r = setup();
+    assert!(apply(&mut r, task(json!({ "title": "aus der Zukunft", "updatedAt": "2999-01-01T00:00:00.000Z" })), F, T0));
+    assert_eq!(tasks(&mut r)[0]["updatedAt"], json!(iso(T0 + 300_000)));
+    let honest = task(json!({ "title": "später ehrlich", "updatedAt": iso(T0 + 600_000) }));
+    assert!(apply(&mut r, honest, A, T0 + 600_000));
+    assert_eq!(tasks(&mut r)[0]["title"], json!("später ehrlich"));
+}
+
+/// Over-long input is refused; a full store and a flood of marks stay bounded.
+#[test]
+fn over_long_input_is_bounded() {
+    let mut r = setup();
+    let big = "T".repeat(64 * 1024);
+    assert!(!apply(&mut r, task(json!({ "title": big })), F, T0));
+    let many: Vec<String> = (0..100_000).map(|i| format!("m{i}")).collect();
+    assert!(!apply(&mut r, task(json!({ "assignedTo": many })), F, T0));
+    assert!(!apply(&mut r, task(json!({ "id": "x".repeat(201) })), F, T0));
+    let long_text = "c".repeat(20_001);
+    assert!(apply(&mut r, task(json!({})), F, T0));
+    let c = json!({ "id": "c-1", "roomTaskId": "t-1", "authorId": L, "text": long_text, "createdAt": iso(T0) });
+    assert_eq!(call(&mut r.m, "applyIncomingRoomTaskComment", json!({ "spaceId": S, "raw": c, "senderId": L }), T0, true).unwrap(), json!(false));
+    // 5 000 tasks in the store: a packet is judged in bounded time.
+    let stored: Vec<Value> = (0..5000).map(|i| task(json!({ "id": format!("s-{i}") }))).collect();
+    r.raw(&format!("aregoland_room_tasks_{S}"), &json!(Value::Array(stored).to_string()));
+    let t = Instant::now();
+    assert!(apply(&mut r, task(json!({ "id": "s-4999", "title": "neu", "updatedAt": iso(T0 + 60_000) })), F, T0 + 60_000));
+    assert!(t.elapsed() < Duration::from_secs(10), "took {:?}", t.elapsed());
+}
+
+/// A flood of removals of unknown tasks leaves 1 000 marks, the newest, in bounded time.
+#[test]
+fn a_flood_of_marks_stays_capped() {
+    let mut r = setup();
+    let t = Instant::now();
+    for i in 0..1100 {
+        call(&mut r.m, "applyIncomingRoomTaskRemove", json!({ "spaceId": S, "taskId": format!("gone-{i:04}"), "removedAt": iso(T0 + i), "senderId": F }), T0 + 2000, true).unwrap();
+    }
+    let marks: Value = serde_json::from_str(&r.committed(&format!("aregoland_room_task_tombstones_{S}")).unwrap()).unwrap();
+    assert_eq!(marks.as_object().unwrap().len(), 1000);
+    assert!(marks.get("gone-1099").is_some() && marks.get("gone-0000").is_none());
+    assert!(t.elapsed() < Duration::from_secs(60), "took {:?}", t.elapsed());
+}
+
+/// A stored list the web could not read throws as the web threw; a store
+/// that is no list reads as empty.
+#[test]
+fn a_broken_store_is_refused_not_half_read() {
+    let mut r = setup();
+    r.raw(&format!("aregoland_room_tasks_{S}"), &json!("[null]"));
+    let e = call(&mut r.m, "applyIncomingRoomTask", json!({ "spaceId": S, "raw": task(json!({})), "senderId": F }), T0, true);
+    assert!(matches!(e, Err(CoreError::Refused("people-type-error"))), "{e:?}");
+    r.raw(&format!("aregoland_room_tasks_{S}"), &json!("kaputt"));
+    assert!(tasks(&mut r).is_empty());
+}

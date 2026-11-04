@@ -1,0 +1,11 @@
+--- a/src/app/lib/room-tasks.ts
++++ b/src/app/lib/room-tasks.ts
+@@ -235,7 +235,7 @@
+  */
+ function patchWire(patch: unknown): unknown {
+   if (patch === null || typeof patch !== 'object') return patch;
+-  return { entries: Object.entries(patch).map(([k, v]) => [k, v === undefined ? null : (JSON.stringify(v) ?? null)]) };
++  return JSON.parse(JSON.stringify(patch)); // mutant 4013b: the patch as plain JSON, its undefined members dropped
+ }
+ 
+ export function updateRoomTask(

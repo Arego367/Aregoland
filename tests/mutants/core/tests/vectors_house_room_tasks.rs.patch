@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/room_tasks.rs
++++ b/core/src/cards/house/room_tasks.rs
+@@ -701,7 +701,7 @@
+     if jsx::lt(Some(&inc_at), Some(&loc_at)) {
+         return Ok(false);
+     }
+-    if same(Some(&inc_at), Some(&loc_at)) && canonical_text(&incoming) <= canonical_text(local) {
++    if same(Some(&inc_at), Some(&loc_at)) && canonical_text(&incoming) >= canonical_text(local) { // mutant 4013b: the tie-break flipped
+         return Ok(false);
+     }
+     all[idx] = incoming;

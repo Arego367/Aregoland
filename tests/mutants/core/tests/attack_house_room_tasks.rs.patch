@@ -1,0 +1,12 @@
+--- a/core/src/cards/house/room_tasks.rs
++++ b/core/src/cards/house/room_tasks.rs
+@@ -555,7 +555,8 @@
+         return None;
+     }
+     let max = r.at + UPDATED_AT_TOLERANCE_MS;
+-    Some(if ms > max { iso_of(max) } else { Jv::Str(t.clone()) })
++    let _ = max;
++    Some(Jv::Str(t.clone())) // mutant 4013b: a future time is not clamped
+ }
+ 
+ /// `sanitizeIncomingTask(raw, spaceId)`: the task with a clamped `updatedAt`

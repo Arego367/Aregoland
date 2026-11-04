@@ -14,6 +14,14 @@
  * Pro-Raum-Listen halten den Lookup schlank. Verschlüsselung passiert beim
  * P2P-Versand (`p2p-manager`), nicht hier — Storage ist Klartext im Browser
  * wie alle anderen App-Daten (`aregoland_spaces`, `aregoland_tasks`, ...).
+ *
+ * 4013b (N2, 3642s): the records, the receive rules, who may create and to
+ * whom an upsert goes run in the core (`core/src/cards/house/room_tasks.rs`,
+ * part `roles` of the start module). Here stay what only the web has: the
+ * drawn ids, whether this is a child account, the attachment check
+ * (`room-task-attachments.ts`) and the series' next date (`rrule.ts`, card 5),
+ * which the core asks — and the sending, the node's copy and the events. The
+ * reward part below is still the web's (slice c, 4013c).
  */
 
 import type {
@@ -33,11 +41,11 @@ import { SpaceVersionStore } from '@/app/lib/gossip';
 import { nextOccurrenceAfter } from '@/app/lib/rrule';
 import { isMyChild } from '@/app/lib/space-child-guardians';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
-import { memberHasDevice, memberRoleList, SPACES_KEY } from "@/app/lib/spaces-domain";
+import { memberHasDevice, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { isSpaceMemberDevice } from "@/app/lib/space-member-gate";
-import { writeLocal, placeLocal, readLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
-import { isFounderSender } from "@/app/lib/founder-acting";
+import { writeLocal, readLocal, localKeyFamily } from "@/app/lib/local-store";
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { houseRoles, houseRolesAct, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
 
 // ── Storage-Keys ────────────────────────────────────────────────────────────
 
@@ -73,6 +81,8 @@ export function loadMyDeviceId(): string | null {
   return queryCard<string | null>(CoreCard.Account, { identity: { q: 'deviceIdRaw' } });
 }
 
+// The three stores of a house's tasks; the core reads and writes them
+// (`room_tasks.rs`). Declared here, where the door documents them.
 const taskKeyOf = localKeyFamily(TASK_PREFIX, {
   stays: "unserved",
   why: "Raum-Aufgaben gehen an die Haupt-Geräte der Mitglieder; die eigenen Zweitgeräte stehen dort nicht (Zustell-Achse).",
@@ -86,16 +96,11 @@ const tombstoneKeyOf = localKeyFamily(TOMBSTONE_PREFIX, {
   stays: "marker",
   why: "Lösch-Marker je Haus (Aufgaben-ID → Löschzeit): verhindert, dass ein verspätetes Paket eine gelöschte Raum-Aufgabe wieder anlegt. Reine Buchführung dieses Geräts.",
 });
+void taskKeyOf;
+void commentKeyOf;
+void tombstoneKeyOf;
 
-function taskKey(spaceId: string): LocalKey {
-  return taskKeyOf(spaceId);
-}
-
-function commentKey(spaceId: string): LocalKey {
-  return commentKeyOf(spaceId);
-}
-
-// ── Raum-Lookup (für Rollen-Check) ──────────────────────────────────────────
+// ── Raum-Lookup (für den Belohnungs-Teil) ───────────────────────────────────
 
 interface SpaceMemberLite {
   deviceId: string;
@@ -131,7 +136,29 @@ function loadSpace(spaceId: string): SpaceLite | null {
   }
 }
 
-// ── RoomTask CRUD ───────────────────────────────────────────────────────────
+// ── The core's room tasks ───────────────────────────────────────────────────
+
+/** What the core asks the web: the attachment check (slice d) and card 5's series rule. */
+const RULES: HouseSyncRules = {
+  // The record crosses as JSON text: its member order is the web's.
+  attachment: (raw: unknown, spaceId: string) => {
+    const ok = sanitizeIncomingRoomTaskAttachment(raw, spaceId);
+    return ok ? JSON.stringify(ok) : null;
+  },
+  nextOccurrence: (anchor: string, rrule: string, after: string) => nextOccurrenceAfter(anchor, rrule, after),
+};
+
+function wire(args: Record<string, unknown>): Record<string, string | undefined> {
+  return Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)]));
+}
+
+function read<T>(op: string, args: Record<string, unknown>): T {
+  return houseRoles<T>(op, wire(args), RULES);
+}
+
+function act<T>(op: string, args: Record<string, unknown>): T {
+  return houseRolesAct<T>(op, wire(args), RULES);
+}
 
 /**
  * Read through `readLocal`, the same door `saveRoomTasks` writes through: a
@@ -140,21 +167,16 @@ function loadSpace(spaceId: string): SpaceLite | null {
  * from the stale list and drop the shelved change.
  */
 export function loadRoomTasks(spaceId: string): RoomTask[] {
-  try {
-    const parsed = JSON.parse(readLocal(taskKey(spaceId)) ?? '[]');
-    return Array.isArray(parsed) ? (parsed as RoomTask[]) : [];
-  } catch {
-    return [];
-  }
+  return read<RoomTask[]>('loadRoomTasks', { spaceId });
 }
 
 /** `false` = the list lies nowhere (neither stored nor on the shelf). */
 export function saveRoomTasks(spaceId: string, tasks: RoomTask[]): boolean {
-  return placeLocal(taskKey(spaceId), JSON.stringify(tasks)) !== 'nowhere';
+  return act<boolean>('saveRoomTasks', { spaceId, tasks });
 }
 
 export function getRoomTask(spaceId: string, taskId: string): RoomTask | undefined {
-  return loadRoomTasks(spaceId).find((t) => t.id === taskId);
+  return read<RoomTask | undefined>('getRoomTask', { spaceId, taskId });
 }
 
 export interface RoomTaskInput {
@@ -178,150 +200,50 @@ export interface RoomTaskInput {
 }
 
 export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {
-  const now = new Date().toISOString();
-  const task: RoomTask = {
-    id: crypto.randomUUID(),
-    spaceId,
-    title: input.title,
-    description: input.description,
-    assignedTo: input.assignedTo ?? [],
-    dueDate: input.dueDate,
-    status: input.status ?? 'open',
-    proofRequired: input.proofRequired ?? false,
-    proofVisibility: input.proofVisibility ?? 'requester_and_assignee',
-    proofAttachment: input.proofAttachment,
-    tags: input.tags ?? [],
-    createdBy: input.createdBy,
-    createdAt: now,
-    updatedAt: now,
-    public: input.public ?? false,
-    recurrence: input.recurrence,
-    // 6.34e: Serien-Anker = dueDate beim Anlegen. Bleibt fix, während das
-    // dueDate beim Erledigen wandert — so zählt COUNT ab dem echten Start.
-    recurrenceStart: input.recurrence && input.dueDate ? input.dueDate : undefined,
-    rewardPoints: input.rewardPoints,
-  };
-  const all = loadRoomTasks(spaceId);
-  all.push(task);
-  saveRoomTasks(spaceId, all);
-  return task;
+  return act<RoomTask>('addRoomTask', { spaceId, input, id: crypto.randomUUID() });
 }
 
 /**
  * Stabile ID des Vorkommens, das gerade erledigt wird — der Dedup-Schlüssel des
- * Belohnungs-Ledgers ({@link RoomTaskAward}).
- *
- * Bei einer Serie identifiziert erst `dueDate` das einzelne Vorkommen (die
- * `id` bleibt über alle Wiederholungen gleich), bei einer einfachen Aufgabe
- * reicht die `id`. Muss VOR dem Vorrücken gebildet werden, sonst zeigt sie
- * schon auf das nächste Vorkommen.
+ * Belohnungs-Ledgers ({@link RoomTaskAward}). Bei einer Serie identifiziert erst
+ * `dueDate` das einzelne Vorkommen, bei einer einfachen Aufgabe reicht die `id`.
+ * Muss VOR dem Vorrücken gebildet werden.
  */
 export function roomTaskOccurrenceId(task: RoomTask): string {
-  return task.recurrence && task.dueDate ? `${task.id}:${task.dueDate}` : task.id;
+  return read<string>('roomTaskOccurrenceId', { task });
 }
 
 /**
- * 1172b — Erledigen einer wiederkehrenden RoomTask: rückt `dueDate` auf das
- * nächste Vorkommen (`nextOccurrenceAfter`), setzt Status zurück auf `open`,
- * verwirft den Nachweis-Anhang (S3-Cleanup macht der Caller) und liefert die
- * neue Task. Ohne `recurrence` oder ohne nächstes Vorkommen läuft die Funktion
- * auf `status === 'done'` (Standard-Erledigt-Pfad).
- *
- * Liefert `{ task, advanced }`: `advanced === true` heisst „neues dueDate
- * gesetzt, Serie läuft weiter", `false` heisst „Serie ausgelaufen oder keine
- * Wiederholung" — in dem Fall ist Status `done`.
- *
- * `occurrenceId` benennt das SOEBEN erledigte Vorkommen (vor dem Vorrücken
- * gebildet) und geht als Dedup-Schlüssel an `awardRoomTaskCompletion` — hier
- * gebildet statt beim Aufrufer, weil nur diese Funktion sicher weiss, welches
- * Vorkommen sie gerade abgeschlossen hat.
+ * 1172b — Erledigen eines Vorkommens: eine Serie rückt auf das nächste
+ * Vorkommen (`advanced: true`, Status `open`, Nachweis verworfen — den
+ * S3-Cleanup macht der Caller), sonst `status === 'done'`. `awarded` sagt, ob
+ * dieses Vorkommen Punkte vergibt (bei einer einfachen Aufgabe nur beim ersten
+ * `done`); `occurrenceId` benennt das SOEBEN erledigte Vorkommen.
  */
 export function completeRoomTaskOccurrence(
   spaceId: string,
   taskId: string,
 ): { task: RoomTask; advanced: boolean; awarded: boolean; occurrenceId: string } | undefined {
-  const all = loadRoomTasks(spaceId);
-  const idx = all.findIndex((t) => t.id === taskId);
-  if (idx < 0) return undefined;
-  const current = all[idx];
-  const now = new Date().toISOString();
-  const hasReward = (current.rewardPoints ?? 0) > 0;
-  const occurrenceId = roomTaskOccurrenceId(current);
-
-  if (current.recurrence && current.dueDate) {
-    // 6.34e: Anker ist der ORIGINAL-Serienstart, nicht das (wandernde) dueDate.
-    // Sonst zählt expandRecurrence COUNT bei jedem Erledigen vom neuen dueDate
-    // neu und die Serie liefe endlos. Bestand ohne Anker → Fallback dueDate
-    // (für COUNT-lose Serien deckungsgleich).
-    const anchor = current.recurrenceStart ?? current.dueDate;
-    const next = nextOccurrenceAfter(anchor, current.recurrence, current.dueDate);
-    if (next) {
-      // 6.34a: Neues Vorkommen — `rewardedAt` zurücksetzen, damit die nächste
-      // Instanz wieder Punkte vergeben darf (gewollte Mehrfach-Vergabe pro
-      // Serie). Das gerade erledigte Vorkommen löst einen frischen Award aus.
-      const advanced: RoomTask = {
-        ...current,
-        dueDate: next,
-        status: 'open',
-        proofAttachment: undefined,
-        rewardedAt: undefined,
-        updatedAt: now,
-      };
-      all[idx] = advanced;
-      saveRoomTasks(spaceId, all);
-      return { task: advanced, advanced: true, awarded: hasReward, occurrenceId };
-    }
-  }
-
-  // 6.34a: Punkte nur beim ersten `done` dieses Vorkommens — ein Reopen-Zyklus
-  // (`done` → „Wieder öffnen" → `done`) einer normalen Aufgabe vergibt nicht
-  // erneut. `rewardedAt` merkt sich die bereits erfolgte Gutschrift.
-  const alreadyRewarded = !!current.rewardedAt;
-  const awarded = hasReward && !alreadyRewarded;
-  const done: RoomTask = {
-    ...current,
-    status: 'done',
-    updatedAt: now,
-    rewardedAt: awarded ? now : current.rewardedAt,
-  };
-  all[idx] = done;
-  saveRoomTasks(spaceId, all);
-  return { task: done, advanced: false, awarded, occurrenceId };
+  return act('completeRoomTaskOccurrence', { spaceId, taskId });
 }
 
 export type RoomTaskPatch = Partial<Omit<RoomTask, 'id' | 'spaceId' | 'createdBy' | 'createdAt'>>;
+
+/**
+ * A caller's patch as its members, an `undefined` one marked (`null` text):
+ * the web spread it, and `{recurrence: undefined}` cleared the series.
+ */
+function patchWire(patch: unknown): unknown {
+  if (patch === null || typeof patch !== 'object') return patch;
+  return { entries: Object.entries(patch).map(([k, v]) => [k, v === undefined ? null : (JSON.stringify(v) ?? null)]) };
+}
 
 export function updateRoomTask(
   spaceId: string,
   taskId: string,
   patch: RoomTaskPatch,
 ): RoomTask | undefined {
-  const all = loadRoomTasks(spaceId);
-  const idx = all.findIndex((t) => t.id === taskId);
-  if (idx < 0) return undefined;
-  const prev = all[idx];
-  const merged: RoomTask = {
-    ...prev,
-    ...patch,
-    updatedAt: new Date().toISOString(),
-  };
-  // 6.34e: Serien-Anker pflegen. Editor-Edits liefern recurrence + dueDate stets
-  // mit; ändert sich eine der beiden (Serie neu definiert) oder fehlt der Anker
-  // noch, wird er auf das aktuelle dueDate gesetzt. Wird recurrence entfernt,
-  // fällt auch der Anker weg. Unveränderte Edits lassen den Original-Anker stehen.
-  if (merged.recurrence && merged.dueDate) {
-    const recurrenceChanged =
-      patch.recurrence !== undefined && patch.recurrence !== prev.recurrence;
-    const dueDateChanged = patch.dueDate !== undefined && patch.dueDate !== prev.dueDate;
-    if (!merged.recurrenceStart || recurrenceChanged || dueDateChanged) {
-      merged.recurrenceStart = merged.dueDate;
-    }
-  } else {
-    merged.recurrenceStart = undefined;
-  }
-  all[idx] = merged;
-  saveRoomTasks(spaceId, all);
-  return merged;
+  return act<RoomTask | undefined>('updateRoomTask', { spaceId, taskId, patch: patchWire(patch) });
 }
 
 /**
@@ -331,94 +253,21 @@ export function updateRoomTask(
  * peers), and the house would diverge for good.
  */
 export function removeRoomTask(spaceId: string, taskId: string, deletedAt?: string): void {
-  writeRoomTaskTombstone(spaceId, taskId, deletedAt ?? new Date().toISOString());
-  const remainingTasks = loadRoomTasks(spaceId).filter((t) => t.id !== taskId);
-  saveRoomTasks(spaceId, remainingTasks);
-  const remainingComments = loadRoomTaskComments(spaceId).filter((c) => c.roomTaskId !== taskId);
-  saveRoomTaskComments(spaceId, remainingComments);
-}
-
-// ── Tombstones ──────────────────────────────────────────────────────────────
-
-/** How many tombstones a house keeps (newest first); task ids are UUIDs, so an old one dropping out is harmless in practice. */
-const TOMBSTONE_CAP = 1000;
-
-function loadRoomTaskTombstones(spaceId: string): Record<string, string> {
-  try {
-    const parsed = JSON.parse(readLocal(tombstoneKeyOf(spaceId)) ?? '{}');
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, string>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeRoomTaskTombstone(spaceId: string, taskId: string, deletedAt: string): void {
-  const all = loadRoomTaskTombstones(spaceId);
-  const before = all[taskId];
-  if (before && before >= deletedAt) return;
-  all[taskId] = deletedAt;
-  const entries = Object.entries(all);
-  const kept = entries.length > TOMBSTONE_CAP
-    ? Object.fromEntries(entries.sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0)).slice(0, TOMBSTONE_CAP))
-    : all;
-  writeLocal(tombstoneKeyOf(spaceId), JSON.stringify(kept));
+  act<void>('removeRoomTask', { spaceId, taskId, deletedAt });
 }
 
 /** Was this task deleted in this house (on this device's knowledge)? Deletion wins over any later edit. */
 export function isRoomTaskTombstoned(spaceId: string, taskId: string): boolean {
-  return typeof loadRoomTaskTombstones(spaceId)[taskId] === 'string';
-}
-
-/**
- * Stabile Serialisierung mit sortierten Schlüsseln — unabhängig von der
- * Schlüssel-Reihenfolge (lokal gebautes vs. vom Draht geparstes Objekt liefern
- * denselben String). Für den LWW-Gleichstands-Tiebreak in `mergeRoomTask` und den
- * Feld-Vergleich der Empfangs-Regel (`canonicalWithout`).
- */
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  const obj = value as Record<string, unknown>;
-  const keys = Object.keys(obj).filter((k) => obj[k] !== undefined).sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`).join(',')}}`;
-}
-
-/**
- * LWW merge of an already JUDGED incoming task (see {@link applyIncomingRoomTask}).
- * Wenn lokal neuer → ignorieren.
- *
- * Bei exakt gleichem `updatedAt` (gleiche Millisekunde, zwei parallele Editoren)
- * entscheidet ein deterministischer Tiebreak über die kanonische Serialisierung:
- * die lexikografisch größere Version gewinnt. So konvergieren alle Peers auf
- * dieselbe Version — egal in welcher Reihenfolge die Pakete ankommen.
- *
- * Returns whether the incoming version was stored.
- */
-function mergeRoomTask(spaceId: string, incoming: RoomTask): boolean {
-  const all = loadRoomTasks(spaceId);
-  const idx = all.findIndex((t) => t.id === incoming.id);
-  if (idx < 0) {
-    all.push(incoming);
-    return saveRoomTasks(spaceId, all);
-  }
-  const local = all[idx];
-  const incomingUpdatedAt = incoming.updatedAt ?? '';
-  const localUpdatedAt = local.updatedAt ?? '';
-  if (incomingUpdatedAt < localUpdatedAt) return false;
-  if (incomingUpdatedAt === localUpdatedAt && canonicalJson(incoming) <= canonicalJson(local)) {
-    return false;
-  }
-  all[idx] = incoming;
-  return saveRoomTasks(spaceId, all);
+  return read<boolean>('isRoomTaskTombstoned', { spaceId, taskId });
 }
 
 // ── Receive rules (who may change what) ─────────────────────────────────────
 //
 // The sender comes from the pair room (`room-task-pending.ts`), never from the
-// packet, and is already known to be a member. These rules decide what that
-// member may do with a task — the UI gates (`createAllowed`) are only a switch
-// on an honest client, the receiver is the bolt (S12):
-//   * new task: founder/admin only, never a child account;
+// packet, and is already known to be a member. The rules (in the core) decide
+// what that member may do with a task — the UI gates (`createAllowed`) are only
+// a switch on an honest client, the receiver is the bolt (S12):
+//   * new task: founder/admin only;
 //   * existing task: founder/admin or the creator may change it (only
 //     founder/admin may change `rewardPoints`); an assignee may change only
 //     `status`, `proofAttachment`, `updatedAt`, `rewardedAt` and move `dueDate`
@@ -427,155 +276,12 @@ function mergeRoomTask(spaceId: string, incoming: RoomTask): boolean {
 //   * remove: founder/admin or the creator; deletion wins (tombstone);
 //   * comment: the author must be the sender, the task must exist.
 
-/** Clock tolerance for a peer's `updatedAt` before it is clamped. */
-const UPDATED_AT_TOLERANCE_MS = 5 * 60 * 1000;
-const MAX_ID_LEN = 200;
-const MAX_TITLE_LEN = 1000;
-const MAX_TEXT_LEN = 20000;
-const MAX_LIST_LEN = 500;
-const MAX_REWARD_POINTS = 10000;
-const ROOM_TASK_STATUSES: readonly string[] = ['open', 'in_progress', 'done', 'rejected'];
-const PROOF_VISIBILITIES: readonly string[] = ['requester_and_assignee', 'whole_space'];
-
-function isId(v: unknown): v is string {
-  return typeof v === 'string' && v.length > 0 && v.length <= MAX_ID_LEN;
-}
-
-function isOptString(v: unknown, max: number): boolean {
-  return v === undefined || (typeof v === 'string' && v.length <= max);
-}
-
-function isStringList(v: unknown): v is string[] {
-  return Array.isArray(v) && v.length <= MAX_LIST_LEN && v.every((x) => isId(x));
-}
-
-/** Parse a peer timestamp; `null` = not a usable time. Future times are clamped to now + tolerance. */
-function clampPeerTime(v: unknown): string | null {
-  if (typeof v !== 'string' || v.length > 64) return null;
-  const ms = Date.parse(v);
-  if (!Number.isFinite(ms)) return null;
-  const max = Date.now() + UPDATED_AT_TOLERANCE_MS;
-  return ms > max ? new Date(max).toISOString() : v;
-}
-
-/** Shape check of a task off the wire. Returns the task with a clamped `updatedAt`, or `null`. */
-function sanitizeIncomingTask(raw: unknown, spaceId: string): RoomTask | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const t = raw as Partial<RoomTask> & Record<string, unknown>;
-  if (!isId(t.id) || t.spaceId !== spaceId) return null;
-  if (typeof t.title !== 'string' || t.title.length > MAX_TITLE_LEN) return null;
-  if (!isOptString(t.description, MAX_TEXT_LEN)) return null;
-  if (!isStringList(t.assignedTo)) return null;
-  if (!isOptString(t.dueDate, 64) || !isOptString(t.recurrence, 2000) || !isOptString(t.recurrenceStart, 64)) return null;
-  if (typeof t.status !== 'string' || !ROOM_TASK_STATUSES.includes(t.status)) return null;
-  if (t.proofRequired !== undefined && typeof t.proofRequired !== 'boolean') return null;
-  if (t.proofVisibility !== undefined && !PROOF_VISIBILITIES.includes(t.proofVisibility as string)) return null;
-  // The attachment record comes from the author: re-check its whole shape (key, iv, house-bound s3Key,
-  // allowed MIME type) here, not only when it is opened.
-  let proofAttachment: RoomTask['proofAttachment'];
-  if (t.proofAttachment !== undefined) {
-    proofAttachment = sanitizeIncomingRoomTaskAttachment(t.proofAttachment, spaceId);
-    if (!proofAttachment) return null;
-  }
-  if (t.tags !== undefined && !(Array.isArray(t.tags) && t.tags.length <= MAX_LIST_LEN && t.tags.every((x) => typeof x === 'string' && x.length <= MAX_TITLE_LEN))) return null;
-  if (!isId(t.createdBy) || typeof t.createdAt !== 'string') return null;
-  if (t.public !== undefined && typeof t.public !== 'boolean') return null;
-  if (t.rewardPoints !== undefined
-    && !(typeof t.rewardPoints === 'number' && Number.isFinite(t.rewardPoints) && t.rewardPoints >= 0 && t.rewardPoints <= MAX_REWARD_POINTS)) return null;
-  if (t.rewardedAt !== undefined && typeof t.rewardedAt !== 'string') return null;
-  const updatedAt = clampPeerTime(t.updatedAt);
-  if (!updatedAt) return null;
-  return { ...(t as RoomTask), updatedAt, ...(proofAttachment ? { proofAttachment } : {}) };
-}
-
-interface SenderStanding {
-  /** The sender's member entry (also found via a sibling device), if any. */
-  member: SpaceMemberLite | undefined;
-  /** Founder or admin, and not a child account. */
-  privileged: boolean;
-  /** Does this device id belong to the sender (same device or a sibling of the sender's member entry)? */
-  owns: (deviceId: string | undefined) => boolean;
-}
-
-function senderStanding(space: SpaceLite, senderId: string): SenderStanding {
-  const members = space.members ?? [];
-  const member = members.find((m) => m && m.deviceId === senderId)
-    ?? members.find((m) => m && memberHasDevice(m, senderId));
-  const founderMember = space.founderId ? members.find((m) => m && m.deviceId === space.founderId) : undefined;
-  const isFounder = !!space.founderId
-    && (space.founderId === senderId || (!!founderMember && memberHasDevice(founderMember, senderId)));
-  const roles = member ? memberRoleList(member as Parameters<typeof memberRoleList>[0]) : [];
-  // 3404: no device knows any more whether another member is a child, so a
-  // child that a founder made admin counts as admin like anyone (Aras 3404f:
-  // no house-side child rule; the child is protected on its own phone).
-  const privileged = isFounder || roles.includes('founder') || roles.includes('admin');
-  const owns = (deviceId: string | undefined): boolean =>
-    !!deviceId && (deviceId === senderId || (!!member && memberHasDevice(member, deviceId)));
-  return { member, privileged, owns };
-}
-
-/** Everything of a task except the given fields, canonically serialised. */
-function canonicalWithout(task: RoomTask, fields: readonly string[]): string {
-  const copy: Record<string, unknown> = { ...task };
-  for (const f of fields) delete copy[f];
-  return canonicalJson(copy);
-}
-
-const ASSIGNEE_FIELDS: readonly string[] = ['status', 'proofAttachment', 'updatedAt', 'rewardedAt', 'dueDate'];
-
 /**
  * Receive path for `room_task_upsert`: shape check, sender rights, tombstone,
  * then LWW. Returns whether this device took the change.
  */
 export function applyIncomingRoomTask(spaceId: string, raw: unknown, senderId: string): boolean {
-  const space = loadSpace(spaceId);
-  if (!space || !senderId) return false;
-  const incoming = sanitizeIncomingTask(raw, spaceId);
-  if (!incoming) return false;
-  // Deletion wins: a late edit from a peer that had not seen the removal yet
-  // must not bring the task back on this device only.
-  if (isRoomTaskTombstoned(spaceId, incoming.id)) return false;
-  const standing = senderStanding(space, senderId);
-  const local = loadRoomTasks(spaceId).find((t) => t.id === incoming.id);
-
-  if (!local) {
-    return standing.privileged ? mergeRoomTask(spaceId, incoming) : false;
-  }
-
-  if (incoming.createdBy !== local.createdBy || incoming.createdAt !== local.createdAt) return false;
-
-  let next = incoming;
-  const isCreator = standing.owns(local.createdBy);
-  const isAssignee = (local.assignedTo ?? []).some((id) => standing.owns(id));
-  if (standing.privileged) {
-    // full edit
-  } else if (isCreator) {
-    if ((incoming.rewardPoints ?? 0) !== (local.rewardPoints ?? 0)) return false;
-  } else if (isAssignee) {
-    // A legacy series without anchor gets it filled in on the assignee's
-    // device by `updateRoomTask` — that one-time fill is not an edit.
-    const anchorFill = !local.recurrenceStart && !!local.recurrence && incoming.recurrenceStart === local.dueDate;
-    const fields = anchorFill ? [...ASSIGNEE_FIELDS, 'recurrenceStart'] : ASSIGNEE_FIELDS;
-    if (canonicalWithout(incoming, fields) !== canonicalWithout(local, fields)) return false;
-    // The due date may only move forward, and only on a recurring task (an
-    // occurrence was completed and the series advanced).
-    if (incoming.dueDate !== local.dueDate) {
-      if (!local.recurrence || !incoming.dueDate || !local.dueDate || incoming.dueDate <= local.dueDate) return false;
-    }
-  } else {
-    return false;
-  }
-
-  // Restricted proof: members who are neither creator nor assignee only ever
-  // hold the task with the proof stripped. Their copy says nothing about the
-  // proof, so it must not wipe it — keep ours, unless the occurrence moved on
-  // (completing a recurring task drops the proof on purpose).
-  const senderEntitled = isCreator || isAssignee;
-  if (!senderEntitled && !next.proofAttachment && local.proofAttachment
-    && local.proofVisibility === 'requester_and_assignee' && next.dueDate === local.dueDate) {
-    next = { ...next, proofAttachment: local.proofAttachment };
-  }
-  return mergeRoomTask(spaceId, next);
+  return act<boolean>('applyIncomingRoomTask', { spaceId, raw, senderId });
 }
 
 /**
@@ -589,30 +295,18 @@ export function applyIncomingRoomTaskRemove(
   removedAt: unknown,
   senderId: string,
 ): boolean {
-  const space = loadSpace(spaceId);
-  if (!space || !senderId || !isId(taskId)) return false;
-  const standing = senderStanding(space, senderId);
-  const local = loadRoomTasks(spaceId).find((t) => t.id === taskId);
-  const allowed = standing.privileged || (!!local && standing.owns(local.createdBy));
-  if (!allowed) return false;
-  removeRoomTask(spaceId, taskId, clampPeerTime(removedAt) ?? new Date().toISOString());
-  return true;
+  return act<boolean>('applyIncomingRoomTaskRemove', { spaceId, taskId, removedAt, senderId });
 }
 
 // ── RoomTaskComment CRUD ────────────────────────────────────────────────────
 
 export function loadRoomTaskComments(spaceId: string): RoomTaskComment[] {
-  try {
-    const parsed = JSON.parse(readLocal(commentKey(spaceId)) ?? '[]');
-    return Array.isArray(parsed) ? (parsed as RoomTaskComment[]) : [];
-  } catch {
-    return [];
-  }
+  return read<RoomTaskComment[]>('loadRoomTaskComments', { spaceId });
 }
 
 /** `false` = the list lies nowhere (neither stored nor on the shelf). */
 export function saveRoomTaskComments(spaceId: string, comments: RoomTaskComment[]): boolean {
-  return placeLocal(commentKey(spaceId), JSON.stringify(comments)) !== 'nowhere';
+  return act<boolean>('saveRoomTaskComments', { spaceId, comments });
 }
 
 export interface RoomTaskCommentInput {
@@ -623,18 +317,7 @@ export interface RoomTaskCommentInput {
 }
 
 export function addRoomTaskComment(spaceId: string, input: RoomTaskCommentInput): RoomTaskComment {
-  const comment: RoomTaskComment = {
-    id: crypto.randomUUID(),
-    roomTaskId: input.roomTaskId,
-    authorId: input.authorId,
-    text: input.text,
-    attachmentId: input.attachmentId,
-    createdAt: new Date().toISOString(),
-  };
-  const all = loadRoomTaskComments(spaceId);
-  all.push(comment);
-  saveRoomTaskComments(spaceId, all);
-  return comment;
+  return act<RoomTaskComment>('addRoomTaskComment', { spaceId, input, id: crypto.randomUUID() });
 }
 
 /**
@@ -646,62 +329,27 @@ export function addRoomTaskComment(spaceId: string, input: RoomTaskCommentInput)
  * comment would never be cleaned up. Returns whether the comment is held.
  */
 export function applyIncomingRoomTaskComment(spaceId: string, raw: unknown, senderId: string): boolean {
-  const space = loadSpace(spaceId);
-  if (!space || !senderId) return false;
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
-  const c = raw as Partial<RoomTaskComment>;
-  if (!isId(c.id) || !isId(c.roomTaskId) || !isId(c.authorId)) return false;
-  if (typeof c.text !== 'string' || c.text.length > MAX_TEXT_LEN) return false;
-  if (!isOptString(c.attachmentId, MAX_ID_LEN)) return false;
-  const createdAt = clampPeerTime(c.createdAt);
-  if (!createdAt) return false;
-  if (!senderStanding(space, senderId).owns(c.authorId)) return false;
-  if (isRoomTaskTombstoned(spaceId, c.roomTaskId)) return false;
-  if (!loadRoomTasks(spaceId).some((t) => t.id === c.roomTaskId)) return false;
-  const all = loadRoomTaskComments(spaceId);
-  if (all.some((x) => x.id === c.id)) return true;
-  all.push({
-    id: c.id,
-    roomTaskId: c.roomTaskId,
-    authorId: c.authorId,
-    text: c.text,
-    ...(c.attachmentId ? { attachmentId: c.attachmentId } : {}),
-    createdAt,
-  });
-  return saveRoomTaskComments(spaceId, all);
+  return act<boolean>('applyIncomingRoomTaskComment', { spaceId, raw, senderId });
 }
 
 // ── Rollen-Check: createAllowed ─────────────────────────────────────────────
 
 /**
- * Darf `userId` in `spaceId` Aufgaben erstellen? Default-Regel je Raum-Typ
- * gemäss 1158:
- *   - family / school / club / work / government / community / custom →
- *     `founder` + `admin` dürfen, `guest` nicht.
- *   - Kind-Konten (`isChildAccount()`) dürfen nie erstellen, nur ausführen.
- *
- * Sub b (1158b) bringt die per-Raum konfigurierbare Erweiterung; die
- * Foundation hält die einfache Default-Regel.
+ * Darf `userId` in `spaceId` Aufgaben erstellen? `founder` (jedes Gründer-Gerät)
+ * und `admin` dürfen, sonst niemand; Kind-Konten (`isChildAccount()`) nie —
+ * sie führen nur aus.
  */
 export function createAllowed(spaceId: string, userId: string): boolean {
-  if (isChildAccount()) return false;
-  const space = loadSpace(spaceId);
-  if (!space) return false;
-  if (isFounderSender(space, userId)) return true; // 3510ab: any founder device
-  const me = (space.members ?? []).find(m => memberHasDevice(m, userId));
-  if (!me) return false;
-  const roles = memberRoleList(me as Parameters<typeof memberRoleList>[0]);
-  return roles.includes('founder') || roles.includes('admin');
+  return read<boolean>('createAllowed', { spaceId, userId, child: isChildAccount() });
 }
 
 /**
  * Ist `userId` Mitglied (oder Gründer) von `spaceId`?
  *
- * 1262: Die Antwort liegt jetzt in `space-member-gate.ts` — der einen Stelle,
- * die diese Frage für ALLE Empfangswege beantwortet (Kanal-Nachricht,
- * Raum-Aufgabe, alles Künftige). Hier steht nur noch der Name, unter dem der
- * Aufgaben-Teil sie kennt. Zwei eigene Fassungen derselben Frage waren genau
- * das Problem: die eine wurde geprüft, die andere fragte etwas anderes.
+ * 1262: Die Antwort liegt in `space-member-gate.ts` — der einen Stelle, die
+ * diese Frage für ALLE Empfangswege beantwortet (Kanal-Nachricht,
+ * Raum-Aufgabe, alles Künftige); seit 4010d im Kern (`gate.rs`). Hier steht nur
+ * der Name, unter dem der Aufgaben-Teil sie kennt.
  *
  * Der Empfangspfad (`room-task-pending.ts`) stellt sie zweimal — einmal für
  * mich, einmal für den Absender. Begründung dort.
@@ -716,14 +364,7 @@ export function isRoomMember(spaceId: string, userId: string): boolean {
  * nicht in der Members-Liste.
  */
 export function loadRoomMemberIds(spaceId: string): string[] {
-  const space = loadSpace(spaceId);
-  if (!space) return [];
-  const ids = new Set<string>();
-  if (space.founderId) ids.add(space.founderId);
-  for (const m of space.members ?? []) {
-    if (m.deviceId) ids.add(m.deviceId);
-  }
-  return Array.from(ids);
+  return read<string[]>('loadRoomMemberIds', { spaceId });
 }
 
 /**
@@ -735,49 +376,21 @@ export function loadRoomMemberIds(spaceId: string): string[] {
  *
  * Wir streuen den Per-Attachment-Key trotzdem nur an Berechtigte — auch
  * wenn die S3-Datei verschlüsselt liegt, soll der Schlüssel nicht breiter
- * verteilt werden als nötig.
+ * verteilt werden als nötig. Wer was bekommt, sagt der Kern; das Senden
+ * bleibt hier.
  */
 export function fanOutRoomTaskUpsert(spaceId: string, task: RoomTask): void {
   // 3510ef: the full task to the house's node too, which keeps it for members
   // who are away (node-room-tasks.ts); it strips the proof per recipient itself.
   void import('@/app/lib/node-room-tasks').then((m) => m.handRoomTaskToNodes(spaceId, { op: 'upsert', task })).catch(() => {});
-  const allMembers = loadRoomMemberIds(spaceId);
-  const restricted =
-    !!task.proofAttachment && task.proofVisibility === 'requester_and_assignee';
-
-  if (!restricted) {
+  const sends = read<Array<{ to: string[]; strip: boolean }>>('roomTaskFanOut', { spaceId, task });
+  for (const send of sends) {
+    const sent: RoomTask = send.strip ? { ...task, proofAttachment: undefined } : task;
     window.dispatchEvent(
       new CustomEvent('aregoland-send-room-task-upsert', {
         detail: {
-          msg: { _t: 'room_task_upsert', spaceId, task },
-          recipientDeviceIds: allMembers,
-        },
-      }),
-    );
-    return;
-  }
-
-  const allowed = new Set<string>([task.createdBy, ...task.assignedTo]);
-  const allowedList = allMembers.filter((id) => allowed.has(id));
-  const restList = allMembers.filter((id) => !allowed.has(id));
-
-  if (allowedList.length > 0) {
-    window.dispatchEvent(
-      new CustomEvent('aregoland-send-room-task-upsert', {
-        detail: {
-          msg: { _t: 'room_task_upsert', spaceId, task },
-          recipientDeviceIds: allowedList,
-        },
-      }),
-    );
-  }
-  if (restList.length > 0) {
-    const stripped: RoomTask = { ...task, proofAttachment: undefined };
-    window.dispatchEvent(
-      new CustomEvent('aregoland-send-room-task-upsert', {
-        detail: {
-          msg: { _t: 'room_task_upsert', spaceId, task: stripped },
-          recipientDeviceIds: restList,
+          msg: { _t: 'room_task_upsert', spaceId, task: sent },
+          recipientDeviceIds: send.to,
         },
       }),
     );
