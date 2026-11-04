@@ -41,10 +41,8 @@
 
 import { SpaceVersionStore } from '@/app/lib/gossip';
 import { sendSpaceSyncTo } from '@/app/lib/space-sync-send';
-import {
-  addRemovedMember,
-  loadSpaces,
-  type Space, memberHasDevice } from '@/app/lib/spaces-domain';
+import { loadSpaces, type Space, memberHasDevice } from '@/app/lib/spaces-domain';
+import { houseRoles, houseText } from '@/app/lib/core/house-core';
 
 /** Ein Haus, von dem sich dieses Gerät verabschieden kann. */
 export interface SpaceFarewellPlan {
@@ -64,37 +62,13 @@ export interface SpaceFarewellPlan {
  * tschüss sagen könnte) und Häuser, in denen ich Gründer bin (Begründung am
  * Modul-Kopf).
  */
-export function planSpaceFarewell(spaces: readonly Space[], myDeviceId: string, nowMs = Date.now()): SpaceFarewellPlan[] {
-  if (!myDeviceId) return [];
-  const stamp = new Date(nowMs).toISOString();
-  const plans: SpaceFarewellPlan[] = [];
-  for (const space of spaces) {
-    if (!space?.id) continue;
-    const members = space.members ?? [];
-    // 1221: Auch wenn ich mit einem GESCHWISTER-Gerät ausräume, gilt der
-    // Abschied dem Mitglied — mit dem Konto gehen alle seine Geräte, und der
-    // Tombstone muss auf die Mitglieds-ID lauten, sonst verwirft ihn jeder
-    // Empfänger als unbekannt.
-    const me = members.find(m => m && memberHasDevice(m, myDeviceId));
-    if (!me) continue;
-    const memberId = me.deviceId;
-    // Gründer: der Tombstone würde beim Empfänger ohnehin verworfen.
-    if (space.founderId === memberId || me.role === 'founder') continue;
-    const recipients = members
-      .map(m => m?.deviceId)
-      .filter((id): id is string => !!id && id !== memberId && id !== 'aregoland');
-    if (recipients.length === 0) continue;
-    plans.push({
-      spaceId: space.id,
-      space: {
-        ...space,
-        members: members.filter(m => m?.deviceId !== memberId),
-        removedMembers: addRemovedMember(space.removedMembers, memberId, stamp),
-      },
-      recipients,
-    });
-  }
-  return plans;
+export function planSpaceFarewell(spaces: readonly Space[], myDeviceId: string, nowMs?: number): SpaceFarewellPlan[] {
+  // 4011g: the plan is the core's (`core/src/cards/house/purge.rs`). 1221:
+  // also through a sibling device the farewell names the member — with the
+  // account all its devices go, and a tombstone on another id is dropped as
+  // unknown by every receiver. The founder says no farewell: the tombstone
+  // would be dropped anyway.
+  return houseRoles<SpaceFarewellPlan[]>('planSpaceFarewell', { spaces: houseText(spaces), myDeviceId: houseText(myDeviceId), nowMs: houseText(nowMs) });
 }
 
 /**

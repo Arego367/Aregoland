@@ -710,9 +710,12 @@ const src = (rel) => readFileSync(path.join(root, rel), "utf8");
       "… and the bound vault (file name and size stand there in plain text) — driven");
   }
   const purge = codeOf(PURGE);
-  ok(purge.indexOf('aregoland_booking_requests') < purge.indexOf('for (const key of RECORD_LISTS_WITH_SPACE_FIELD)'),
+  // 4011g: which stores a purge empties, in which order, is the core's (`purge.rs`).
+  const plan = src("core/src/cards/house/purge.rs");
+  const planBody = plan.slice(plan.indexOf("fn plan_into("));
+  ok(planBody.indexOf('"aregoland_booking_requests"') > 0 && planBody.indexOf('"aregoland_booking_requests"') < planBody.indexOf("for key in record_lists()"),
     "die Buchungs-Anfragen werden VOR den Vorlagen aufgelöst (sonst bleiben sie Waisen)");
-  ok(!/"aregoland_space_deaths"/.test(purge),
+  ok(!/"aregoland_space_deaths"/.test(purge) && !/"aregoland_space_deaths"/.test(plan),
     "das Toten-Buch bleibt bewusst stehen — ohne es kann niemand mehr einem spät Zurückkehrenden den Haus-Tod belegen (6.87)");
 }
 {

@@ -70,6 +70,7 @@ pub mod member_records;
 pub mod owner_handover;
 pub mod death;
 pub mod death_sync;
+pub mod purge;
 pub mod leave;
 pub mod removal;
 pub mod rights;

@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-purge.ts
++++ b/src/app/lib/space-purge.ts
+@@ -107,7 +107,7 @@
+  */
+ function applyPlan(plan: PurgePlan): void {
+   for (const a of plan.actions) {
+-    if (a.drop) dropLocal(a.key);
++    if (a.drop) continue; // mutant 4011g: the plan's drops are never laid down
+     else writeLocal(movedLocalKey(a.key), a.text);
+   }
+ }
