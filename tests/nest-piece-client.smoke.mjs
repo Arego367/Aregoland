@@ -15,6 +15,7 @@
 //
 // Runs as:  npx tsx tests/nest-piece-client.smoke.mjs
 
+import { innerRequest } from './nest-wire.mjs';
 import assert from 'node:assert';
 import { once } from 'node:events';
 import { createHash, randomBytes } from 'node:crypto';
@@ -67,11 +68,12 @@ function stopNest() {
   store?.close(); store = null;
 }
 
-/** Zählt die Stück-PUTs, die über die Leitung gehen. */
+/** Zählt die Stück-PUTs, die über die Leitung gehen (4308: auch im Umschlag). */
 let piecePuts = 0;
 const realFetch = globalThis.fetch;
 globalThis.fetch = (url, init) => {
-  if (init?.method === 'PUT' && /\/nest\/upload\/[0-9a-f]{32}\/\d+$/.test(String(url))) piecePuts++;
+  const inner = innerRequest(url, init, authToken);
+  if (inner.method === 'PUT' && /\/nest\/upload\/[0-9a-f]{32}\/\d+$/.test(inner.url)) piecePuts++;
   return realFetch(url, init);
 };
 
@@ -228,14 +230,16 @@ async function main() {
   const impostorAuth = [];
   const impostor = createServer((req, res) => {
     if (req.url === '/nest/health') { res.writeHead(200); return res.end('{"ok":true}'); }
-    impostorAuth.push(String(req.headers.authorization || ''));
+    // 4308: the real Nest's address is remembered as sealing — then nothing
+    // readable goes there at all, only the envelope (no Authorization line).
+    impostorAuth.push(req.url === '/nest/sealed' ? 'sealed' : String(req.headers.authorization || ''));
     res.writeHead(401); res.end('{"ok":false}');
   });
   impostor.listen(cfg.bytePort, '127.0.0.1');
   await once(impostor, 'listening');
   const r = await nf(`${url}/nest/settings`, {}, authToken);
   assert.strictEqual(r.status, 401);
-  assert.ok(impostorAuth.length > 0 && impostorAuth.every((a) => a.startsWith('Nest-Sig ')), 'früher unterschreibendes Nest: kein Rückfall aufs Token');
+  assert.ok(impostorAuth.length > 0 && impostorAuth.every((a) => a.startsWith('Nest-Sig ') || a === 'sealed'), 'früher unterschreibendes Nest: kein Rückfall aufs Token');
   impostor.close();
   impostor.closeAllConnections();
   console.log('  ok  6. altes Nest (nur Bearer): Einstellungen, Upload, Zurückholen gehen; kein Rückfall für ein unterschreibendes');

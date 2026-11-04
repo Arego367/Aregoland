@@ -66,6 +66,28 @@ pub fn nest_open_bytes(key: &[u8], iv: &str, ct: &str) -> Option<Vec<u8>> {
     nest::open_bytes(&k, &Sealed { iv: iv.to_string(), ct: ct.to_string() }).ok().map(|p| p.to_vec())
 }
 
+// ── the sealed envelope (4308, `formats::nest`) ─────────────────────────────
+
+/// The envelope key of an account token: 32 raw bytes for WebCrypto.
+#[wasm_bindgen]
+pub fn nest_sealed_key(auth_token: &str) -> Vec<u8> {
+    nest::sealed_key(auth_token).to_vec()
+}
+
+/// An envelope's front (len ‖ head); the web appends the body and seals it
+/// with `nest_iv` (bulk AES on the platform).
+#[wasm_bindgen]
+pub fn nest_envelope_front(head: &str) -> Result<Vec<u8>, JsError> {
+    nest::envelope_front(head).ok_or_else(|| JsError::new("format: an envelope head of 2 bytes to 64 KiB"))
+}
+
+/// Where an opened envelope's body starts (from its first four bytes and its
+/// length), or -1 when it is no envelope.
+#[wasm_bindgen]
+pub fn nest_envelope_body_at(first4: &[u8], total: u32) -> i32 {
+    nest::envelope_body_at(first4, total as usize).map_or(-1, |at| at as i32)
+}
+
 // ── the chunked file format `WCv3` (3835d; card 10 10.37) ────────────────────
 
 use crate::crypto;

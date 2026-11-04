@@ -91,6 +91,18 @@ export function cloud_file_v3_parse(first: Uint8Array): string;
 export function cloud_file_v3_plain_size(total: number): number;
 
 /**
+ * Where an opened envelope's body starts (from its first four bytes and its
+ * length), or -1 when it is no envelope.
+ */
+export function nest_envelope_body_at(first4: Uint8Array, total: number): number;
+
+/**
+ * An envelope's front (len ‖ head); the web appends the body and seals it
+ * with `nest_iv` (bulk AES on the platform).
+ */
+export function nest_envelope_front(head: string): Uint8Array;
+
+/**
  * The nonce of one seal: 12 random bytes (AES-GCM, never twice for a key).
  */
 export function nest_iv(): Uint8Array;
@@ -115,6 +127,11 @@ export function nest_piece_split(len: number): number;
  * A control message: `{"iv", "ct"}` in base64 (small — sealed here).
  */
 export function nest_seal_bytes(key: Uint8Array, plain: Uint8Array): string;
+
+/**
+ * The envelope key of an account token: 32 raw bytes for WebCrypto.
+ */
+export function nest_sealed_key(auth_token: string): Uint8Array;
 
 /**
  * May a `{iv, ct}` (decoded lengths) be opened? A 12-byte iv and at least
@@ -143,11 +160,14 @@ export interface InitOutput {
     readonly cloud_file_v3_nonce: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly cloud_file_v3_parse: (a: number, b: number, c: number) => void;
     readonly cloud_file_v3_plain_size: (a: number) => number;
+    readonly nest_envelope_body_at: (a: number, b: number, c: number) => number;
+    readonly nest_envelope_front: (a: number, b: number, c: number) => void;
     readonly nest_iv: (a: number) => void;
     readonly nest_material: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly nest_open_bytes: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly nest_piece_split: (a: number) => number;
     readonly nest_seal_bytes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly nest_sealed_key: (a: number, b: number, c: number) => void;
     readonly nest_sealed_ok: (a: number, b: number) => number;
     readonly sha256stream_bytesRead: (a: number) => number;
     readonly sha256stream_digestHex: (a: number, b: number) => void;

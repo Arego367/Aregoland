@@ -1,7 +1,8 @@
 //! Attacks on the Nest sign-in (3835k, card 10): once a Nest signed, no later
 //! answer — a health call someone in between rewrote, a lost store read —
 //! brings the clear token back to it; and a signature never carries the
-//! token itself.
+//! token itself. 4308: once a Nest sealed, it is never asked again and no
+//! answer undoes the sealing.
 
 use std::sync::Arc;
 
@@ -20,18 +21,43 @@ fn plan(m: &AppModel, now: i64) -> Value {
     m.query(Card::Cloud, json!({ "nestAuth": { "q": "plan", "origin": NEST, "now": now } })).unwrap()
 }
 
+fn health(m: &mut AppModel, now: i64, body: &str) -> Value {
+    m.act(Card::Cloud, json!({ "nestAuth": { "op": "health", "origin": NEST, "now": now, "outcome": "ok", "body": body } })).unwrap()
+}
+
 #[test]
 fn a_nest_that_signed_never_gets_the_token_again() {
     let mut m = model();
     assert_eq!(plan(&m, 0), "ask");
-    m.act(Card::Cloud, json!({ "nestAuth": { "op": "health", "origin": NEST, "now": 0, "outcome": "ok", "body": "{\"sig\":1}" } })).unwrap();
-    // Later, far beyond the 10 minutes an old Nest is trusted for, nobody is asked.
+    health(&mut m, 0, "{\"sig\":1}");
+    // Later, far beyond the 10 minutes an old Nest is trusted for, the token
+    // never comes back. 4308: a signing Nest not known to seal is asked its
+    // health again (for `seal`) — whatever it answers, it is signed.
     for now in [1, 11 * 60_000, 86_400_000] {
-        assert_eq!(plan(&m, now), "signs", "the signing Nest is asked again at {now}");
+        assert_ne!(plan(&m, now), "bearer", "the signing Nest got the token at {now}");
     }
+    assert_eq!(plan(&m, 1), "signs", "within 10 minutes nobody is asked");
     // Even a „no“ (rewritten on the way) changes nothing once it was stored.
-    let d = m.act(Card::Cloud, json!({ "nestAuth": { "op": "health", "origin": NEST, "now": 5, "outcome": "ok", "body": "{\"ok\":true}" } })).unwrap();
-    assert_eq!(plan(&m, 6), "signs", "a later „no“ brought the token back ({d})");
+    for body in ["{\"ok\":true}", "{\"sig\":0}", "{\"seal\":1}"] {
+        let d = health(&mut m, 11 * 60_000, body);
+        assert_eq!(d["signs"], true, "a later {body} brought the token back ({d})");
+    }
+}
+
+#[test]
+fn a_nest_that_sealed_is_never_asked_again() {
+    let mut m = model();
+    health(&mut m, 0, "{\"sig\":1,\"seal\":1}");
+    let seals = |m: &AppModel| m.query(Card::Cloud, json!({ "nestAuth": { "q": "seals", "origin": NEST, "now": 0 } })).unwrap();
+    assert_eq!(seals(&m), true);
+    // No health is asked again, so nobody in between can talk it out of sealing.
+    for now in [1, 11 * 60_000, 86_400_000] {
+        assert_eq!(plan(&m, now), "signs", "the sealing Nest is asked again at {now}");
+    }
+    // A rewritten answer that does reach the core changes nothing either.
+    health(&mut m, 5, "{\"sig\":1}");
+    health(&mut m, 6, "{\"ok\":true}");
+    assert_eq!(seals(&m), true, "a later answer undid the sealing");
 }
 
 #[test]

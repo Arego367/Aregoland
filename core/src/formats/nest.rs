@@ -15,6 +15,8 @@
 //! piece on the wire to the Nest  iv (12) | AES-256-GCM ciphertext ‖ tag (16)
 //! request signature              Authorization: Nest-Sig t=<ms>,s=hex(HMAC-SHA-256(utf8(authToken), "<METHOD>\n<path+query>\n<t>"))
 //! held proof                     hex(HMAC-SHA-256(utf8(authToken), "nest-held\n<hash>\n<nonce hex>"))
+//! sealed envelope key (4308)     HMAC-SHA-256(utf8(authToken), "aregoland-nest-sealed\nv1")
+//! sealed envelope (4308)         iv (12) | AES-256-GCM(envelope key, len (4, big endian) ‖ head (utf8 JSON) ‖ body) ‖ tag (16)
 //! ```
 //!
 //! Why two inputs (662): the channel id is only a meeting point and the
@@ -237,4 +239,65 @@ pub fn held_proof_matches(auth_token: &str, hash: &str, nonce: &str, proof: &str
     }
     let Ok(tag) = crypto::hex_decode(proof) else { return false };
     crypto::hmac_sha256_verify(auth_token.as_bytes(), &[b"nest-held\n", hash.as_bytes(), b"\n", nonce.as_bytes()], &tag)
+}
+
+// ── the sealed envelope (4308) ──────────────────────────────────────────────
+// A Nest at home is reached over plain http; a Nest that says `seal: 1` gets
+// the whole request — method, path, headers with the signature, body — in ONE
+// sealed body (`POST /nest/sealed`), and answers the same way. The bulk AES
+// runs on the platform (CEO 3835w); here are the key and the frame. Mirror:
+// `sealedKey` / `sealEnvelope` / `openEnvelope` in `daemon/nest/nest-byte-crypto.js`.
+
+/// The longest head an envelope carries (method, path, a few headers).
+pub const ENVELOPE_HEAD_MAX: usize = 64 * 1024;
+
+/// The envelope key of an account token (its TEXT, as the signature uses it).
+pub fn sealed_key(auth_token: &str) -> Zeroizing<[u8; 32]> {
+    Zeroizing::new(crypto::hmac_sha256(auth_token.as_bytes(), &[b"aregoland-nest-sealed\nv1"]))
+}
+
+/// The front of an envelope's plain text: len (4, big endian) ‖ head; the
+/// body follows it unchanged. `None` for an empty or too long head.
+pub fn envelope_front(head: &str) -> Option<Vec<u8>> {
+    let h = head.as_bytes();
+    if h.len() < 2 || h.len() > ENVELOPE_HEAD_MAX {
+        return None;
+    }
+    let mut out = Vec::with_capacity(4 + h.len());
+    out.extend_from_slice(&(h.len() as u32).to_be_bytes());
+    out.extend_from_slice(h);
+    Some(out)
+}
+
+/// Where an opened envelope's head ends and its body starts, from its first
+/// four bytes and its whole length; `None` when it cannot be an envelope.
+pub fn envelope_body_at(first4: &[u8], total: usize) -> Option<usize> {
+    let n = u32::from_be_bytes(first4.get(..4)?.try_into().ok()?) as usize;
+    if n < 2 || n > ENVELOPE_HEAD_MAX || 4 + n > total {
+        return None;
+    }
+    Some(4 + n)
+}
+
+#[cfg(test)]
+mod envelope_tests {
+    use super::*;
+
+    #[test]
+    fn the_envelope_key_is_the_nests() {
+        // The Nest's `sealedKey('tok-AbC_123')` (daemon/nest/nest-byte-crypto.js), measured 04.11.2026.
+        assert_eq!(crypto::hex(sealed_key("tok-AbC_123").as_ref()), "cdf01091e7797b0dd30a5d800fa4b2cb1042757761439c579abffacf19020320");
+    }
+
+    #[test]
+    fn front_and_split_agree() {
+        let f = envelope_front("{\"v\":1}").unwrap();
+        assert_eq!(&f[..4], &[0, 0, 0, 7]);
+        assert_eq!(envelope_body_at(&f[..4], f.len() + 10), Some(11));
+        assert_eq!(envelope_body_at(&f[..4], 10), None);
+        assert_eq!(envelope_body_at(&[0, 0, 0, 1], 100), None);
+        assert_eq!(envelope_body_at(&[0, 0], 100), None);
+        assert!(envelope_front("").is_none());
+        assert!(envelope_front(&"x".repeat(ENVELOPE_HEAD_MAX + 1)).is_none());
+    }
 }

@@ -51,8 +51,11 @@ export function openControl(key, ivB64, ctB64) {
 /**
  * Runs one request through a Node HTTP handler `(req, res) => …` without a
  * socket. Resolves `{ status, headers, body }` (body a Buffer).
+ * 4308: the sealed door (`POST /nest/sealed`, byte-server.js) runs its inner
+ * request here too — with the sender's real address (`remoteAddress`, for the
+ * sign-in brake) and the Nest's own answer cap (`maxBody`).
  */
-export function runHandler(handle, { method, path, headers, body }, { peerId = '', timeoutMs = LINE_HTTP_TIMEOUT_MS } = {}) {
+export function runHandler(handle, { method, path, headers, body }, { peerId = '', timeoutMs = LINE_HTTP_TIMEOUT_MS, remoteAddress = null, maxBody = LINE_HTTP_MAX_BODY } = {}) {
   return new Promise((resolve) => {
     const req = Readable.from(body?.length ? [body] : []);
     req.method = String(method || 'GET').toUpperCase();
@@ -60,7 +63,7 @@ export function runHandler(handle, { method, path, headers, body }, { peerId = '
     req.headers = {};
     for (const [k, v] of Object.entries(headers ?? {})) if (typeof v === 'string') req.headers[k.toLowerCase()] = v;
     if (body?.length) req.headers['content-length'] = String(body.length);
-    req.socket = { remoteAddress: `line:${peerId}`, destroy() {} };
+    req.socket = { remoteAddress: remoteAddress ?? `line:${peerId}`, destroy() {} };
     req.connection = req.socket;
 
     const res = new EventEmitter();
@@ -86,7 +89,7 @@ export function runHandler(handle, { method, path, headers, body }, { peerId = '
       if (c == null) return true;
       const b = Buffer.isBuffer(c) ? c : Buffer.from(c);
       size += b.length;
-      if (size > LINE_HTTP_MAX_BODY) { finish({ status: 413, headers: {}, body: Buffer.alloc(0) }); return false; }
+      if (size > maxBody) { finish({ status: 413, headers: {}, body: Buffer.alloc(0) }); return false; }
       chunks.push(b);
       return true;
     };

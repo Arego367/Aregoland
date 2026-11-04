@@ -93,3 +93,50 @@ export function encryptResponseBody(key, plainBuffer) {
   const tag = cipher.getAuthTag();
   return Buffer.concat([iv, ct, tag]);
 }
+
+// ── The sealed envelope (4308) ───────────────────────────────────────────────
+// A Nest at home is reached over plain http. Bodies and answers with content
+// were sealed before, but the path (hashes, folder ids), the clear JSON answers
+// (settings, upload state, the rescue's state) and the signature line crossed
+// the home network readable. Now the app puts the WHOLE request into one
+// envelope, `POST /nest/sealed`, and gets the whole answer back in one:
+//
+//   key       HMAC-SHA256(authToken, "aregoland-nest-sealed\nv1") — 32 bytes;
+//             only the account's devices and its Nest hold the token
+//   envelope  iv(12) ‖ ciphertext ‖ tag(16) (AES-256-GCM) over
+//             len(4, big endian) ‖ head (UTF-8 JSON) ‖ body (raw bytes)
+//   request   head { v:1, id, method, path, headers }
+//   answer    head { v:1, id, status, headers }
+//
+// The request inside is signed as before (`Authorization: Nest-Sig …` in its
+// headers) and runs through the same handler. Mirror: the core's
+// `formats::nest` (`sealed_key`, `envelope_front`, `envelope_body_at`), which
+// `src/app/lib/nest/nest-auth.ts` seals with.
+
+/** The longest head an envelope carries (`formats::nest::ENVELOPE_HEAD_MAX`). */
+export const ENVELOPE_HEAD_MAX = 64 * 1024;
+
+/** The envelope key for this account token. */
+export function sealedKey(authToken) {
+  return createHmac('sha256', String(authToken)).update('aregoland-nest-sealed\nv1').digest();
+}
+
+/** One envelope: `head` (object) and `body` (Buffer) sealed together. */
+export function sealEnvelope(key, head, body = Buffer.alloc(0)) {
+  const h = Buffer.from(JSON.stringify(head), 'utf8');
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(h.length, 0);
+  return encryptResponseBody(key, Buffer.concat([len, h, body]));
+}
+
+/** Opens an envelope → `{ head, body }`, or `null` (wrong key, broken, no head object). */
+export function openEnvelope(key, sealed) {
+  const plain = decryptUploadBody(key, sealed);
+  if (!plain || plain.length < 4) return null;
+  const n = plain.readUInt32BE(0);
+  if (n < 2 || n > ENVELOPE_HEAD_MAX || 4 + n > plain.length) return null;
+  let head;
+  try { head = JSON.parse(plain.subarray(4, 4 + n).toString('utf8')); } catch { return null; }
+  if (!head || typeof head !== 'object' || Array.isArray(head) || head.v !== 1) return null;
+  return { head, body: plain.subarray(4 + n) };
+}

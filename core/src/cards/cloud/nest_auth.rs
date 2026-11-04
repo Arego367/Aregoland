@@ -7,6 +7,14 @@
 //!   and never gets the clear token again. Only a readable 200 without
 //!   `sig: 1` means an old Nest — asked again after 10 minutes; health
 //!   unreachable, not ok or unreadable → sign (3005).
+//! * **Sealed or plain (4308).** A Nest that ever said `seal: 1` on its
+//!   health is remembered for good too (`aregoland_nest_sealed_origins`):
+//!   every request to it goes inside one sealed envelope (`POST
+//!   /nest/sealed`, `nest-auth.ts`), so a plain-http home network sees
+//!   neither the path, the hashes in it nor any answer. A signing Nest not
+//!   yet known to seal is asked its health again every 10 minutes (an
+//!   update may have brought the door); its answer without `seal: 1` never
+//!   undoes the signing.
 //! * **The request signature** `Nest-Sig t=<ms>,s=hex(HMAC-SHA-256(token,
 //!   "METHOD\n<path+query>\n<t>"))`, with `t` corrected by the Nest's clock
 //!   offset, which a `401` with `X-Nest-Time` sets.
@@ -17,7 +25,8 @@
 //!   when it comes back, the Nest named `nest#<n>` (3396), never its host.
 //!
 //! The session state (offsets, the backoff, the „old Nest" marks, the
-//! numbers) lives as long as the page; only the signed origins are stored.
+//! numbers) lives as long as the page; only the signed and the sealed
+//! origins are stored.
 
 use std::collections::HashMap;
 
@@ -42,6 +51,8 @@ struct Unreachable {
 #[derive(Debug, Default)]
 pub struct Session {
     unsigned_seen: HashMap<String, f64>,
+    /// 4308: signing Nests whose health said no `seal: 1` (asked again after 10 minutes).
+    unsealed_seen: HashMap<String, f64>,
     clock_offset: HashMap<String, f64>,
     unreachable: HashMap<String, Unreachable>,
     numbers: Vec<String>,
@@ -108,7 +119,17 @@ impl Session {
     /// The signed origins as stored (`readLocal`; anything but a list of
     /// texts counts as none).
     fn signed(cx: &Context) -> Vec<String> {
-        let Some(b) = cx.store.get(&keys::AREGOLAND_NEST_SIGNED_ORIGINS).ok().flatten() else { return Vec::new() };
+        Session::origins(cx, &keys::AREGOLAND_NEST_SIGNED_ORIGINS)
+    }
+
+    /// 4308: the sealed origins as stored (the same form).
+    fn sealed(cx: &Context) -> Vec<String> {
+        Session::origins(cx, &keys::AREGOLAND_NEST_SEALED_ORIGINS)
+    }
+
+    /// One stored origin list (`readLocal`; anything but a list of texts counts as none).
+    fn origins(cx: &Context, key: &crate::doors::LocalKey) -> Vec<String> {
+        let Some(b) = cx.store.get(key).ok().flatten() else { return Vec::new() };
         match Jv::parse(&String::from_utf8_lossy(&b)) {
             Some(Jv::Arr(a)) => {
                 let mut out: Vec<String> = Vec::new();
@@ -129,7 +150,10 @@ impl Session {
     /// `probeSigns` before the health call.
     pub fn plan(&self, cx: &Context, origin: &str, now: f64) -> Plan {
         if Session::signed(cx).iter().any(|o| o == origin) {
-            return Plan::Signs;
+            // 4308: a signing Nest not known to seal is asked again now and then.
+            let sealed = Session::sealed(cx).iter().any(|o| o == origin);
+            let recent = self.unsealed_seen.get(origin).is_some_and(|seen| now - seen < UNSIGNED_RECHECK_MS);
+            return if sealed || recent { Plan::Signs } else { Plan::Ask };
         }
         match self.unsigned_seen.get(origin) {
             Some(seen) if now - seen < UNSIGNED_RECHECK_MS => Plan::Bearer,
@@ -148,7 +172,27 @@ impl Session {
         if !matches!(body, Jv::Obj(_) | Jv::Arr(_)) {
             return (true, false);
         }
-        if matches!(body.get("sig"), Some(Jv::Num(n)) if *n == 1.0) {
+        let one = |field: &str| matches!(body.get(field), Some(Jv::Num(n)) if *n == 1.0);
+        let was_signed = Session::signed(cx).iter().any(|o| o == origin);
+        // 4308: `seal: 1` from a Nest that signs is remembered for good; a
+        // signing Nest that says nothing of sealing is asked again after 10
+        // minutes. (Sealing without signing is no Nest of ours.)
+        if one("seal") && (was_signed || one("sig")) {
+            let mut known = Session::sealed(cx);
+            if !known.iter().any(|o| o == origin) {
+                known.push(origin.to_string());
+                let list = Jv::Arr(known.iter().map(|o| Jv::s(o)).collect());
+                let _ = cx.store.put(&keys::AREGOLAND_NEST_SEALED_ORIGINS, list.text().as_bytes());
+            }
+            self.unsealed_seen.remove(origin);
+        } else {
+            self.unsealed_seen.insert(origin.to_string(), now);
+        }
+        // Once signed, never the token again — whatever a later health says.
+        if was_signed {
+            return (true, false);
+        }
+        if one("sig") {
             let mut known = Session::signed(cx);
             if !known.iter().any(|o| o == origin) {
                 known.push(origin.to_string());
@@ -160,6 +204,11 @@ impl Session {
         }
         self.unsigned_seen.insert(origin.to_string(), now);
         (false, false)
+    }
+
+    /// 4308 `nestSeals`: does every request to this Nest go sealed?
+    pub fn seals(&self, cx: &Context, origin: &str) -> bool {
+        Session::sealed(cx).iter().any(|o| o == origin)
     }
 
     /// `nestSignature`: the `Authorization` line for ONE request; `target`

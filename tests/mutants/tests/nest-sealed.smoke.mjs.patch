@@ -1,0 +1,12 @@
+--- a/src/app/lib/nest/nest-auth.ts
++++ b/src/app/lib/nest/nest-auth.ts
+@@ -350,7 +350,8 @@
+   const method = (init.method ?? "GET").toUpperCase();
+   const { signs, healthDown } = await probeSigns(url);
+   // 4308: a Nest known to seal gets every request inside the envelope.
+-  const sealed = signs && ask<boolean>({ q: "seals", origin: new URL(url).origin, now: Date.now() });
++  // mutant: plain although the core says the Nest seals
++  const sealed = false && signs && ask<boolean>({ q: "seals", origin: new URL(url).origin, now: Date.now() });
+   const once = async () => sealed
+     ? sealedFetch(url, init, authToken, await nestSignature(authToken, method, url))
+     : fetch(url, {

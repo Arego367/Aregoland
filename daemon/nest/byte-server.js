@@ -116,7 +116,8 @@ import { createServer } from 'http';
 import { createHash, createHmac } from 'crypto';
 import { join } from 'path';
 import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
-import { deriveNestByteMaterial, tokenMatches, signatureMatches, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS } from './nest-byte-crypto.js';
+import { deriveNestByteMaterial, tokenMatches, signatureMatches, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS, sealedKey, sealEnvelope, openEnvelope } from './nest-byte-crypto.js';
+import { runHandler } from './nest-line-http.js';
 import { parseStorageLimit } from './storage-quota.js';
 import { createRotationDoor, HANDOVER_MAX_BYTES } from './nest-rotation.js';
 import { readFileSync as readFileSyncFs } from 'fs';
@@ -462,6 +463,10 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
     })
     : null;
 
+  // 4308: the largest envelope either way — the one-piece object (its body
+  // whole in RAM, as on the plain route), with room for the head.
+  const sealedMax = Math.max(cfg.byteMaxBytes || 0, PIECE_MAX_BYTES, SYNC_PUSH_MAX_BYTES) + 1024 * 1024;
+
   const handle = async (req, res) => {
     // ── CORS (2098br) ────────────────────────────────────────────────────────
     // Die Antwort hängt vom Origin ab — darum IMMER `Vary`, auch wenn keiner
@@ -510,7 +515,58 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
         // `rot: 1` (2949f): this Nest takes a new account secret after a
         // rotation (POST /nest/rotate).
         // `version` (4225v): what this Nest runs — the app shows it.
-        sendJson(res, 200, { ok: true, sig: 1, rot: rotationDoor ? 1 : 0, version });
+        // `seal: 1` (4308): this Nest opens the sealed envelope below.
+        sendJson(res, 200, { ok: true, sig: 1, seal: 1, rot: rotationDoor ? 1 : 0, version });
+        return;
+      }
+
+      // ── The sealed envelope (4308, nest-byte-crypto.js) ─────────────────────
+      // The whole request in one sealed body, the whole answer in one: on a
+      // plain-http home network nobody reads the path, the hashes in it, the
+      // signature line or any answer. Only the account's devices can seal
+      // for the key (it comes from the account token); what does not open is
+      // a failed sign-in (the brake counts it) and gets the clear 401 the app
+      // answers with the secret hand-over. The request inside runs through
+      // THIS handler with its own sign-in — the same routes, the same rules.
+      if (req.url === '/nest/sealed') {
+        if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
+        const ip = req.socket.remoteAddress || '';
+        const waitS = throttle.blockedFor(ip);
+        if (waitS > 0) {
+          res.setHeader('Retry-After', String(waitS));
+          sendJson(res, 429, { ok: false, error: 'too_many_auth_failures' });
+          return;
+        }
+        let sealed;
+        try { sealed = await readBody(req, sealedMax); }
+        catch { sendTooLarge(req, res); return; }
+        const k = sealedKey(authToken);
+        const opened = openEnvelope(k, sealed);
+        const inner = opened?.head;
+        const innerOk = !!inner && typeof inner.id === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(inner.id)
+          && typeof inner.method === 'string' && /^[A-Z]{3,7}$/.test(inner.method)
+          && typeof inner.path === 'string' && inner.path.startsWith('/nest/') && !inner.path.startsWith('/nest/sealed')
+          && inner.path.length <= 2048;
+        if (!opened) {
+          throttle.fail(ip);
+          sendJson(res, 401, { ok: false, error: 'unauthorized' });
+          return;
+        }
+        if (!innerOk) { sendJson(res, 400, { ok: false, error: 'bad_envelope' }); return; }
+        const headers = {};
+        if (inner.headers && typeof inner.headers === 'object') {
+          for (const [hk, hv] of Object.entries(inner.headers)) {
+            if (typeof hv === 'string' && hk.toLowerCase() !== 'content-length') headers[hk.toLowerCase()] = hv;
+          }
+        }
+        if (origin) headers.origin = origin;
+        const r = await runHandler(handle, { method: inner.method, path: inner.path, headers, body: opened.body }, { remoteAddress: ip, maxBody: sealedMax });
+        // The CORS lines are the envelope's own; inside they say nothing.
+        const outHeaders = {};
+        for (const [hk, hv] of Object.entries(r.headers)) if (!hk.startsWith('access-control-') && hk !== 'vary') outHeaders[hk] = hv;
+        const answer = sealEnvelope(k, { v: 1, id: inner.id, status: r.status, headers: outHeaders }, r.body);
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': answer.length, 'Cache-Control': 'no-store' });
+        res.end(answer);
         return;
       }
 

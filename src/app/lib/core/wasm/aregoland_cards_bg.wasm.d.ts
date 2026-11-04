@@ -18,11 +18,14 @@ export const cloud_file_v3_layout: (a: number, b: number, c: number, d: number) 
 export const cloud_file_v3_nonce: (a: number, b: number, c: number, d: number, e: number) => void;
 export const cloud_file_v3_parse: (a: number, b: number, c: number) => void;
 export const cloud_file_v3_plain_size: (a: number) => number;
+export const nest_envelope_body_at: (a: number, b: number, c: number) => number;
+export const nest_envelope_front: (a: number, b: number, c: number) => void;
 export const nest_iv: (a: number) => void;
 export const nest_material: (a: number, b: number, c: number, d: number, e: number) => void;
 export const nest_open_bytes: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
 export const nest_piece_split: (a: number) => number;
 export const nest_seal_bytes: (a: number, b: number, c: number, d: number, e: number) => void;
+export const nest_sealed_key: (a: number, b: number, c: number) => void;
 export const nest_sealed_ok: (a: number, b: number) => number;
 export const sha256stream_bytesRead: (a: number) => number;
 export const sha256stream_digestHex: (a: number, b: number) => void;

@@ -568,6 +568,7 @@ pub(super) fn nest_auth_q(cx: &Context, s: &Session, v: Value) -> Result<Value, 
             Value::String(s.signature(&token, &method, &origin, &target, now))
         }
         "isUnreachable" => Value::Bool(s.is_unreachable(&origin, now)),
+        "seals" => Value::Bool(s.seals(cx, &origin)),
         other => return Err(bad(format!("cloud nestAuth question: unknown variant `{other}`"))),
     };
     m.done().map_err(bad)?;

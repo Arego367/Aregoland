@@ -16,6 +16,7 @@
 //
 // Runs as:  npx tsx tests/nest-held-proof.smoke.mjs
 
+import { innerRequest, innerAnswerBody } from './nest-wire.mjs';
 import assert from 'node:assert';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
@@ -103,8 +104,9 @@ try {
     const realFetch = globalThis.fetch;
     globalThis.fetch = async (url, init) => {
       const res = await realFetch(url, init);
-      if (String(url).includes('/nest/held/')) {
-        const body = await res.clone().json();
+      // 4308: the question and its answer may cross inside the sealed envelope.
+      if (innerRequest(url, init, authToken).url.includes('/nest/held/')) {
+        const body = JSON.parse((await innerAnswerBody(url, res, authToken)).toString('utf8'));
         realProof = body.proof;
       }
       return res;

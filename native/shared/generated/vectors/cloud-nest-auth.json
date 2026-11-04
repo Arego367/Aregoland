@@ -1,5 +1,5 @@
 {
-  "about": "signing in to the own Nest: signature or token, clock offset, the unreachable backoff (3835k, card 10)",
+  "about": "signing in to the own Nest: signature or token, sealed or plain (4308), clock offset, the unreachable backoff (3835k, card 10)",
   "scenarios": [
     {
       "name": "signs-or-token",
@@ -27,6 +27,7 @@
           "ret": {
             "status": 200
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings?x=1&y=ä"
         },
         {
@@ -47,6 +48,7 @@
           "ret": {
             "status": 200
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/upload"
         },
         {
@@ -71,6 +73,7 @@
           "ret": {
             "status": 200
           },
+          "sealed": null,
           "url": "https://nest.example:7443/nest/settings"
         },
         {
@@ -90,6 +93,7 @@
           "ret": {
             "status": 200
           },
+          "sealed": null,
           "url": "https://nest.example:7443/nest/settings"
         },
         {
@@ -114,6 +118,7 @@
           "ret": {
             "status": 200
           },
+          "sealed": null,
           "url": "https://nest.example:7443/nest/settings"
         },
         {
@@ -133,6 +138,7 @@
           "ret": {
             "status": 200
           },
+          "sealed": null,
           "url": "https://nest.example:7443/nest/held/h"
         },
         {
@@ -149,6 +155,7 @@
           "now": 1792584000000,
           "op": "signs",
           "ret": true,
+          "sealed": null,
           "url": "http://c.example"
         },
         {
@@ -166,6 +173,7 @@
           "now": 1792584000000,
           "op": "signs",
           "ret": true,
+          "sealed": null,
           "url": "http://c.example"
         },
         {
@@ -183,6 +191,7 @@
           "now": 1792584000000,
           "op": "signs",
           "ret": true,
+          "sealed": null,
           "url": "http://c.example"
         },
         {
@@ -200,6 +209,7 @@
           "now": 1792584000000,
           "op": "signs",
           "ret": false,
+          "sealed": null,
           "url": "http://c.example"
         },
         {
@@ -210,6 +220,7 @@
           "now": 1792584060000,
           "op": "signs",
           "ret": false,
+          "sealed": null,
           "url": "http://c.example"
         },
         {
@@ -227,6 +238,7 @@
           "now": 1792584000000,
           "op": "signs",
           "ret": false,
+          "sealed": null,
           "url": "http://d.example"
         },
         {
@@ -243,6 +255,7 @@
           "now": 1792584000000,
           "op": "signs",
           "ret": true,
+          "sealed": null,
           "url": "http://e.example"
         },
         {
@@ -260,6 +273,7 @@
           "now": 1792584000000,
           "op": "signs",
           "ret": true,
+          "sealed": null,
           "url": "http://e.example"
         },
         {
@@ -270,6 +284,7 @@
           "now": 1792584000000,
           "op": "raw",
           "ret": null,
+          "sealed": null,
           "value": "kaputt"
         },
         {
@@ -287,6 +302,7 @@
           "now": 1792584000000,
           "op": "signs",
           "ret": true,
+          "sealed": null,
           "url": "http://192.168.1.20:7443/x"
         },
         {
@@ -297,17 +313,257 @@
           "now": 1792584000000,
           "op": "raw",
           "ret": null,
+          "sealed": null,
           "value": "[\"http://f.example\", 5, \"http://f.example\"]"
         },
         {
           "after": "[\"http://f.example\", 5, \"http://f.example\"]",
           "answers": [],
-          "calls": [],
+          "calls": [
+            "{\"url\":\"http://f.example/nest/health\",\"method\":\"GET\",\"authorization\":null}"
+          ],
           "diag": [],
           "now": 1792584000000,
           "op": "signs",
           "ret": true,
+          "sealed": null,
           "url": "http://f.example/y"
+        }
+      ]
+    },
+    {
+      "name": "sealed",
+      "steps": [
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "answers": [
+            {
+              "body": "{\"ok\":true,\"sig\":1,\"seal\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}"
+          ],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "signs",
+          "ret": true,
+          "sealed": "[\"http://192.168.1.20:7443\"]",
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "calls": [],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "seals",
+          "ret": true,
+          "sealed": "[\"http://192.168.1.20:7443\"]",
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\"]",
+          "answers": [],
+          "calls": [],
+          "diag": [],
+          "now": 1792585800000,
+          "op": "signs",
+          "ret": true,
+          "sealed": "[\"http://192.168.1.20:7443\"]",
+          "url": "http://192.168.1.20:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [
+            {
+              "body": "{\"ok\":true,\"sig\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}"
+          ],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "signs",
+          "ret": true,
+          "sealed": "[\"http://192.168.1.20:7443\"]",
+          "url": "https://nest.example:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "calls": [],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "seals",
+          "ret": false,
+          "sealed": "[\"http://192.168.1.20:7443\"]",
+          "url": "https://nest.example:7443/nest/x"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [],
+          "calls": [],
+          "diag": [],
+          "now": 1792584300000,
+          "op": "signs",
+          "ret": true,
+          "sealed": "[\"http://192.168.1.20:7443\"]",
+          "url": "https://nest.example:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [
+            {
+              "body": "{\"ok\":true}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}"
+          ],
+          "diag": [],
+          "now": 1792584660000,
+          "op": "signs",
+          "ret": true,
+          "sealed": "[\"http://192.168.1.20:7443\"]",
+          "url": "https://nest.example:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [
+            {
+              "body": "{\"x\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584720000,s=cb2e89f5df55954da043a9a47024db6e61fa0ac7c215fe0df79933be742e0905\"}"
+          ],
+          "diag": [],
+          "now": 1792584720000,
+          "op": "fetch",
+          "ret": {
+            "status": 200
+          },
+          "sealed": "[\"http://192.168.1.20:7443\"]",
+          "url": "https://nest.example:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [
+            {
+              "fail": true
+            }
+          ],
+          "calls": [
+            "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}"
+          ],
+          "diag": [],
+          "now": 1792585320000,
+          "op": "signs",
+          "ret": true,
+          "sealed": "[\"http://192.168.1.20:7443\"]",
+          "url": "https://nest.example:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [
+            {
+              "body": "{\"ok\":true,\"sig\":1,\"seal\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}"
+          ],
+          "diag": [],
+          "now": 1792585380000,
+          "op": "signs",
+          "ret": true,
+          "sealed": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "url": "https://nest.example:7443/nest/settings"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "calls": [],
+          "diag": [],
+          "now": 1792585380000,
+          "op": "seals",
+          "ret": true,
+          "sealed": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "url": "https://nest.example:7443/nest/x"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "answers": [
+            {
+              "body": "{\"seal\":1}",
+              "status": 200
+            }
+          ],
+          "calls": [
+            "{\"url\":\"http://g.example/nest/health\",\"method\":\"GET\",\"authorization\":null}"
+          ],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "signs",
+          "ret": false,
+          "sealed": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "url": "http://g.example"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "calls": [],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "seals",
+          "ret": false,
+          "sealed": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "url": "http://g.example"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "calls": [],
+          "diag": [],
+          "key": "aregoland_nest_sealed_origins",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "sealed": "kaputt",
+          "value": "kaputt"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "calls": [],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "seals",
+          "ret": false,
+          "sealed": "kaputt",
+          "url": "http://192.168.1.20:7443/y"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "calls": [],
+          "diag": [],
+          "key": "aregoland_nest_sealed_origins",
+          "now": 1792584000000,
+          "op": "raw",
+          "ret": null,
+          "sealed": "[\"http://192.168.1.20:7443\", 7]",
+          "value": "[\"http://192.168.1.20:7443\", 7]"
+        },
+        {
+          "after": "[\"http://192.168.1.20:7443\",\"https://nest.example:7443\"]",
+          "calls": [],
+          "diag": [],
+          "now": 1792584000000,
+          "op": "seals",
+          "ret": true,
+          "sealed": "[\"http://192.168.1.20:7443\", 7]",
+          "url": "http://192.168.1.20:7443/y"
         }
       ]
     },
@@ -322,6 +578,7 @@
           "now": 1792584000000,
           "op": "signature",
           "ret": "Nest-Sig t=1792584000000,s=6aca221e59b4a087b373062df5603c66f12ea2c02cde51b098209b8e29b6a1ee",
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/upload/abc?piece=2#frag"
         },
         {
@@ -353,6 +610,7 @@
           "ret": {
             "status": 200
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -363,6 +621,7 @@
           "now": 1792584001000,
           "op": "signature",
           "ret": "Nest-Sig t=1792584091000,s=d6bac124ab8e2620f0244bcb39abbca21b98fe8ebee3e8bae65ed3002d9d75c1",
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/held/h?n=00"
         },
         {
@@ -384,6 +643,7 @@
           "ret": {
             "status": 401
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -405,6 +665,7 @@
           "ret": {
             "status": 401
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -431,6 +692,7 @@
           "ret": {
             "status": 200
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -454,6 +716,7 @@
           "ret": {
             "status": 200
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -480,6 +743,7 @@
             "retryAt": null,
             "throws": "TypeError"
           },
+          "sealed": null,
           "url": "https://nest.example:7443/nest/settings"
         },
         {
@@ -505,6 +769,7 @@
             "retryAt": 1792584030000,
             "throws": "NestUnreachableError"
           },
+          "sealed": null,
           "url": "https://nest.example:7443/nest/settings"
         }
       ]
@@ -536,6 +801,7 @@
             "retryAt": null,
             "throws": "TypeError"
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -545,6 +811,7 @@
           "now": 1792584000000,
           "op": "unreachable",
           "ret": true,
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/x"
         },
         {
@@ -559,6 +826,7 @@
             "retryAt": 1792584030000,
             "throws": "NestUnreachableError"
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -573,6 +841,7 @@
             "retryAt": 1792584030000,
             "throws": "NestUnreachableError"
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -598,6 +867,7 @@
             "retryAt": null,
             "throws": "TypeError"
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -622,6 +892,7 @@
             "retryAt": null,
             "throws": "TypeError"
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -631,6 +902,7 @@
           "now": 1792584031000,
           "op": "unreachable",
           "ret": true,
+          "sealed": null,
           "url": "http://192.168.1.20:7443/"
         },
         {
@@ -655,6 +927,7 @@
             "retryAt": null,
             "throws": "TypeError"
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -679,6 +952,7 @@
             "retryAt": null,
             "throws": "TypeError"
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -703,6 +977,7 @@
             "retryAt": null,
             "throws": "TypeError"
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -727,6 +1002,7 @@
             "retryAt": null,
             "throws": "TypeError"
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -751,6 +1027,7 @@
             "retryAt": null,
             "throws": "TypeError"
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -773,6 +1050,7 @@
             "retryAt": null,
             "throws": "TypeError"
           },
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/settings"
         },
         {
@@ -782,6 +1060,7 @@
           "now": 1792586735000,
           "op": "unreachable",
           "ret": true,
+          "sealed": null,
           "url": "http://192.168.1.20:7443/nest/x"
         },
         {
@@ -808,6 +1087,7 @@
             "retryAt": null,
             "throws": "TypeError"
           },
+          "sealed": null,
           "url": "https://nest.example:7443/nest/settings"
         },
         {
@@ -822,6 +1102,7 @@
             "retryAt": 1792586766000,
             "throws": "NestUnreachableError"
           },
+          "sealed": null,
           "url": "https://nest.example:7443/nest/settings"
         },
         {
@@ -830,7 +1111,8 @@
           "diag": [],
           "now": 1792586737000,
           "op": "reset",
-          "ret": null
+          "ret": null,
+          "sealed": null
         },
         {
           "after": null,
@@ -839,6 +1121,7 @@
           "now": 1792586737000,
           "op": "unreachable",
           "ret": false,
+          "sealed": null,
           "url": "https://nest.example:7443/nest/x"
         },
         {
@@ -863,6 +1146,7 @@
           "ret": {
             "status": 200
           },
+          "sealed": null,
           "url": "https://nest.example:7443/nest/settings"
         }
       ]

@@ -2684,6 +2684,14 @@
       "declaredIn": "src/app/lib/nest/nest-placement-sync.ts"
     },
     {
+      "name": "aregoland_nest_sealed_origins",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/nest/nest-auth.ts"
+    },
+    {
       "name": "aregoland_nest_signed_origins",
       "family": false,
       "reach": {

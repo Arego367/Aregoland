@@ -8,6 +8,10 @@
  *     token to a Nest that once signed;
  *   * the request signature with the clock offset a `401` with `X-Nest-Time`
  *     sets (and the one repeat), the repeat after a dead keep-alive line;
+ *   * sealed or plain (4308): `seal: 1` on the health remembered for good
+ *     (`aregoland_nest_sealed_origins`), a signing Nest without it asked
+ *     again after 10 minutes, a later health without `seal`/`sig` undoing
+ *     nothing;
  *   * the unreachable backoff: 30 s doubling to 15 minutes, held calls
  *     counted, `force`, any answer ends it, going online resets it, and the
  *     two diagnostics lines (the Nest named `nest#<n>`).
@@ -25,6 +29,7 @@ const SEC = 1000;
 const MIN = 60 * SEC;
 const T0 = FIXED_NOW;
 const KEY = 'aregoland_nest_signed_origins';
+const SEALED_KEY = 'aregoland_nest_sealed_origins';
 const TOKEN = 'tok-AbC_123';
 
 type Answer = { status?: number; body?: string; headers?: Record<string, string>; fail?: true };
@@ -47,6 +52,7 @@ function installClock(): () => void {
 
 const SIG = { status: 200, body: '{"ok":true,"sig":1}' };
 const OLD = { status: 200, body: '{"ok":true}' };
+const SEAL = { status: 200, body: '{"ok":true,"sig":1,"seal":1}' };
 const OK = { status: 200, body: '{"x":1}' };
 const DOWN: Answer = { fail: true };
 const A = 'http://192.168.1.20:7443';
@@ -74,6 +80,28 @@ const SCENARIOS: Scenario[] = [
       { op: 'signs', now: T0, url: `${A}/x`, answers: [SIG] },
       { op: 'raw', now: T0, key: KEY, value: '["http://f.example", 5, "http://f.example"]' },
       { op: 'signs', now: T0, url: 'http://f.example/y', answers: [] },
+    ],
+  },
+  {
+    name: 'sealed',
+    steps: [
+      { op: 'signs', now: T0, url: `${A}/nest/settings`, answers: [SEAL] },
+      { op: 'seals', now: T0, url: `${A}/nest/settings` },
+      { op: 'signs', now: T0 + 30 * MIN, url: `${A}/nest/settings`, answers: [] },
+      { op: 'signs', now: T0, url: `${B}/nest/settings`, answers: [SIG] },
+      { op: 'seals', now: T0, url: `${B}/nest/x` },
+      { op: 'signs', now: T0 + 5 * MIN, url: `${B}/nest/settings`, answers: [] },
+      { op: 'signs', now: T0 + 11 * MIN, url: `${B}/nest/settings`, answers: [OLD] },
+      { op: 'fetch', now: T0 + 12 * MIN, url: `${B}/nest/settings`, answers: [OK] },
+      { op: 'signs', now: T0 + 22 * MIN, url: `${B}/nest/settings`, answers: [DOWN] },
+      { op: 'signs', now: T0 + 23 * MIN, url: `${B}/nest/settings`, answers: [SEAL] },
+      { op: 'seals', now: T0 + 23 * MIN, url: `${B}/nest/x` },
+      { op: 'signs', now: T0, url: 'http://g.example', answers: [{ status: 200, body: '{"seal":1}' }] },
+      { op: 'seals', now: T0, url: 'http://g.example' },
+      { op: 'raw', now: T0, key: SEALED_KEY, value: 'kaputt' },
+      { op: 'seals', now: T0, url: `${A}/y` },
+      { op: 'raw', now: T0, key: SEALED_KEY, value: `["${A}", 7]` },
+      { op: 'seals', now: T0, url: `${A}/y` },
     ],
   },
   {
@@ -156,6 +184,7 @@ export async function build() {
               break;
             }
             case 'signs': ret = await auth.nestSigns(s.url); break;
+            case 'seals': ret = await auth.nestSeals(s.url); break;
             case 'signature': ret = await auth.nestSignature(TOKEN, s.method, s.url); break;
             case 'unreachable': ret = auth.nestUnreachable(s.url); break;
             case 'reset': auth.resetNestReachability(); ret = null; break;
@@ -166,12 +195,12 @@ export async function build() {
           const err = e as Error & { retryAt?: number };
           ret = { throws: err.name, message: err.message, retryAt: err.retryAt ?? null };
         }
-        out.push({ ...step, ret: ret === undefined ? null : ret, calls: [...calls], diag: diagLines(), after: localStorage.getItem(KEY) });
+        out.push({ ...step, ret: ret === undefined ? null : ret, calls: [...calls], diag: diagLines(), after: localStorage.getItem(KEY), sealed: localStorage.getItem(SEALED_KEY) });
       }
       scenarios.push({ name: sc.name, steps: out });
     }
     clock = T0;
-    return { about: 'signing in to the own Nest: signature or token, clock offset, the unreachable backoff (3835k, card 10)', scenarios };
+    return { about: 'signing in to the own Nest: signature or token, sealed or plain (4308), clock offset, the unreachable backoff (3835k, card 10)', scenarios };
   } finally {
     restoreClock();
     globalThis.fetch = realFetch;
@@ -188,6 +217,9 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
       for (const c of st.calls as string[]) {
         const call = JSON.parse(c) as { url: string; authorization: string | null };
         if (call.authorization?.startsWith('Bearer') && (st.after as string | null)?.includes(new URL(call.url).origin)) problems.push(`cloud-nest-auth: the token went to a signing Nest (${sc.name})`);
+        // 4308: a Nest that seals gets nothing plain but its open health.
+        const u = new URL(call.url);
+        if ((st.sealed as string | null)?.includes(u.origin) && u.pathname !== '/nest/health' && u.pathname !== '/nest/sealed') problems.push(`cloud-nest-auth: a plain request went to a sealing Nest (${sc.name})`);
       }
     }
   }

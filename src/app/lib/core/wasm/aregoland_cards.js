@@ -455,6 +455,47 @@ export function cloud_file_v3_plain_size(total) {
 }
 
 /**
+ * Where an opened envelope's body starts (from its first four bytes and its
+ * length), or -1 when it is no envelope.
+ * @param {Uint8Array} first4
+ * @param {number} total
+ * @returns {number}
+ */
+export function nest_envelope_body_at(first4, total) {
+    const ptr0 = passArray8ToWasm0(first4, wasm.__wbindgen_export);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.nest_envelope_body_at(ptr0, len0, total);
+    return ret;
+}
+
+/**
+ * An envelope's front (len ‖ head); the web appends the body and seals it
+ * with `nest_iv` (bulk AES on the platform).
+ * @param {string} head
+ * @returns {Uint8Array}
+ */
+export function nest_envelope_front(head) {
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passStringToWasm0(head, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.nest_envelope_front(retptr, ptr0, len0);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+        var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+        if (r3) {
+            throw takeObject(r2);
+        }
+        var v2 = getArrayU8FromWasm0(r0, r1).slice();
+        wasm.__wbindgen_export4(r0, r1 * 1, 1);
+        return v2;
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+}
+
+/**
  * The nonce of one seal: 12 random bytes (AES-GCM, never twice for a key).
  * @returns {Uint8Array}
  */
@@ -585,6 +626,27 @@ export function nest_seal_bytes(key, plain) {
     } finally {
         wasm.__wbindgen_add_to_stack_pointer(16);
         wasm.__wbindgen_export4(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
+ * The envelope key of an account token: 32 raw bytes for WebCrypto.
+ * @param {string} auth_token
+ * @returns {Uint8Array}
+ */
+export function nest_sealed_key(auth_token) {
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passStringToWasm0(auth_token, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.nest_sealed_key(retptr, ptr0, len0);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var v2 = getArrayU8FromWasm0(r0, r1).slice();
+        wasm.__wbindgen_export4(r0, r1 * 1, 1);
+        return v2;
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
     }
 }
 

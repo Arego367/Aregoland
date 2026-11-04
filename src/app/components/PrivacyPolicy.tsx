@@ -69,9 +69,14 @@ export default function PrivacyPolicy() {
       icon: <Lock size={14} className="text-accent" aria-hidden="true" />,
       title: t("spaces.officialPrivacyS3Title"),
       body: (
-        <p className="text-sm text-fg-muted leading-relaxed">
-          {t("spaces.officialPrivacyS3P1")}
-        </p>
+        <>
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">
+            {t("spaces.officialPrivacyS3P1")}
+          </p>
+          <p className="text-sm text-fg-muted leading-relaxed">
+            {t("spaces.officialPrivacyS3P2")}
+          </p>
+        </>
       ),
     },
     {

@@ -5,8 +5,8 @@
 //! (`nest/nest-auth.ts`) makes it — the health call, the request, its repeats
 //! — against the vectors' stand-in Nests, with one page session for the
 //! whole file as on the web; the requests (with their Authorization line),
-//! the diagnostics lines, the answers and the stored signed origins must be
-//! the web's.
+//! the diagnostics lines, the answers and the stored signed and sealed
+//! origins (4308) must be the web's.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -153,6 +153,7 @@ fn every_nest_sign_in_step_as_the_web_did_it() {
     let mut steps = 0;
     for sc in v["scenarios"].as_array().unwrap() {
         let _ = page.store.remove(&keys::AREGOLAND_NEST_SIGNED_ORIGINS);
+        let _ = page.store.remove(&keys::AREGOLAND_NEST_SEALED_ORIGINS);
         page.act(json!({ "op": "reset" }));
         for (k, st) in sc["steps"].as_array().unwrap().iter().enumerate() {
             steps += 1;
@@ -173,13 +174,15 @@ fn every_nest_sign_in_step_as_the_web_did_it() {
                     let (origin, target) = split(url);
                     page.ask(json!({ "q": "signature", "origin": origin, "token": TOKEN, "method": st["method"], "target": target, "now": now }))
                 }
+                "seals" => page.ask(json!({ "q": "seals", "origin": split(url).0, "now": now })),
                 "unreachable" => page.ask(json!({ "q": "isUnreachable", "origin": split(url).0, "now": now })),
                 "reset" => {
                     page.act(json!({ "op": "reset" }));
                     Value::Null
                 }
                 "raw" => {
-                    page.store.put(&keys::AREGOLAND_NEST_SIGNED_ORIGINS, st["value"].as_str().unwrap().as_bytes()).unwrap();
+                    let key = if st["key"] == "aregoland_nest_sealed_origins" { &keys::AREGOLAND_NEST_SEALED_ORIGINS } else { &keys::AREGOLAND_NEST_SIGNED_ORIGINS };
+                    page.store.put(key, st["value"].as_str().unwrap().as_bytes()).unwrap();
                     Value::Null
                 }
                 other => panic!("no op {other}"),
@@ -191,6 +194,8 @@ fn every_nest_sign_in_step_as_the_web_did_it() {
             assert_eq!(*page.diag.borrow(), want_diag, "{at}: diagnostics");
             let stored = page.store.get(&keys::AREGOLAND_NEST_SIGNED_ORIGINS).unwrap().map(|b| Value::String(String::from_utf8(b).unwrap())).unwrap_or(Value::Null);
             assert_eq!(stored, st["after"], "{at}: signed origins");
+            let sealed = page.store.get(&keys::AREGOLAND_NEST_SEALED_ORIGINS).unwrap().map(|b| Value::String(String::from_utf8(b).unwrap())).unwrap_or(Value::Null);
+            assert_eq!(sealed, st["sealed"], "{at}: sealed origins");
         }
     }
     assert!(steps > 40, "the vectors hold {steps} steps");
