@@ -1,0 +1,12 @@
+# 4344: does the real app close right after start? Whole device log around a cold start.
+pkg {apkg}
+on {a}
+logcat-start
+launch
+sleep 5
+app-alive
+screen
+sleep 10
+app-alive
+screen
+logcat-full start4344

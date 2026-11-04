@@ -4,8 +4,9 @@
 #   kz-build-fetch --jobs                       (a small folder: devices\ only)
 #   kz-device laptop start <folder> install-apk <run> [serial|all] [replace]
 #
-#   run      the build check's run number (the answer step names it); without
-#            it, the APKs in the sent folder's artifacts\ are taken
+#   run      the build check's run number (the answer step names it), or a
+#            store release's tag android-v0.0.<n> (4344: the APK users got);
+#            without it, the APKs in the sent folder's artifacts\ are taken
 #   serial   one device (default: RZGL618P50X, the Galaxy A17); `all` = every
 #            device adb lists, the emulators included
 #   replace  if the phone holds the same app signed with another key (the
@@ -20,7 +21,7 @@ $ziel = 'RZGL618P50X'
 $ersetzen = $false
 $lauf = $null
 foreach ($a in $args) {
-	if ($a -eq 'replace') { $ersetzen = $true } elseif ($a -match '^[0-9]+$') { $lauf = $a } else { $ziel = $a }
+	if ($a -eq 'replace') { $ersetzen = $true } elseif ($a -match '^[0-9]+$' -or $a -match '^android-v[0-9.]+$') { $lauf = $a } else { $ziel = $a }
 }
 if ($lauf) {
 	. (Join-Path $PSScriptRoot 'seat-build-download.ps1')
