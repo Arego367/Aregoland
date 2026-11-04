@@ -13,7 +13,9 @@ import { waitForAppCss } from './stable-box';
  *   - „Ja, übertragen" in stage 1 closes the question and opens the handover
  *     request (1617), nothing is closed;
  *   - a template's bin opens the question, nothing goes before „Ja, löschen";
- *     „Abbrechen" in stage 2 leaves the template.
+ *     „Abbrechen" in stage 2 leaves the template;
+ *   - 4012bu: a house emoji's bin the same way (P38's emoji part, which the
+ *     check seat cannot set up — adding needs the house storage, deleting not).
  *
  * The failed close is made by refusing `crypto.subtle.sign` once stage 2
  * stands: `signWithAccountKey` then answers null and `createSpaceDeath` has
@@ -28,6 +30,8 @@ import { waitForAppCss } from './stable-box';
  *
  * Measured mutant, red on the failed-close case only: `closeOnConfirm={false}`
  * dropped from the house question (tests/mutants/tests/house-delete-stages.spec.ts.patch).
+ * 4012bu, measured by hand: `variant="delete"` dropped from the emoji question
+ * (one stage only) turns both emoji cases red.
  *
  * Cases: `house-delete-stages.mount.ts`.
  */
@@ -101,6 +105,7 @@ test('template bin asks twice, Abbrechen in stage 2 keeps the template', async (
   await page.getByRole('button', { name: 'Löschen', exact: true }).click();
   const d = dialog(page);
   await expect(d).toContainText('Vorlage „Wochen-Putzplan“ löschen?');
+  await expect(d).toContainText('Aufgaben, die schon daraus angelegt sind, bleiben.');
   await d.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(d).toContainText('Die Vorlage „Wochen-Putzplan“ ist danach weg.');
   await d.getByRole('button', { name: 'Abbrechen', exact: true }).click();
@@ -118,6 +123,38 @@ test('template bin: „Ja, löschen" takes the template', async ({ page }) => {
   await dialog(page).getByRole('button', { name: 'Ja, löschen', exact: true }).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(page.getByText('Wochen-Putzplan')).toHaveCount(0);
+});
+
+// 4012bu: P38's emoji part — the check seat has no house storage on dev to add
+// one, deleting one needs none. Stage 1 shows the picture and the shortcode.
+async function emojiToStageTwo(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /Eigene Emojis/ }).first().click();
+  await expect(page.getByText(':kuchen:')).toBeVisible();
+  await page.getByRole('button', { name: 'Emoji löschen', exact: true }).click();
+  const d = dialog(page);
+  await expect(d).toContainText('Emoji wirklich löschen?');
+  await expect(d).toContainText(':kuchen:');
+  await d.getByRole('button', { name: 'Löschen', exact: true }).click();
+  await expect(d).toContainText(':kuchen: ist danach aus diesem Haus weg, für alle.');
+}
+const emojisStored = (page: Page) => page.evaluate(() => localStorage.getItem('aregoland_space_custom_emojis') ?? '');
+
+test('emoji bin asks twice, Abbrechen in stage 2 keeps the emoji', async ({ page }) => {
+  await mount(page, 'emojis');
+  await emojiToStageTwo(page);
+  await dialog(page).getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByText(':kuchen:')).toBeVisible();
+  expect(await emojisStored(page)).toContain('em-1');
+});
+
+test('emoji bin: the final yes takes the emoji', async ({ page }) => {
+  await mount(page, 'emojis');
+  await emojiToStageTwo(page);
+  await dialog(page).getByRole('button', { name: /^Ja, / }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByText(':kuchen:')).toHaveCount(0);
+  expect(await emojisStored(page)).not.toContain('em-1');
 });
 
 const closeFromHere = async (page: Page) => {

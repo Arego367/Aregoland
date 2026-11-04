@@ -10,6 +10,7 @@ import RoomTaskTemplatesSection from '@/app/components/RoomTaskTemplatesSection'
 import SpacesScreen from '@/app/components/SpacesScreen';
 import { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair, signData } from '@/app/auth/crypto';
 import { ensureAccountKey, getAccountPublicKeyJwk } from '@/app/lib/account-key';
+import { replaceCustomEmojis } from '@/app/lib/space-custom-emojis';
 
 import { IDENTITY, makeCaseApi, NAV, NOOP, SPACE, type AuditCases } from './ui-standard-audit.base';
 
@@ -82,6 +83,23 @@ const CASES: AuditCases = {
     deck: '3305',
     modus: 'ansicht',
     seed: () => seedFounderOnOtherDevice(true),
+    render: settingsScreen,
+  },
+  /**
+   * 4012bu: the house's own emojis with one emoji „:kuchen:" — deleting one
+   * needs no house storage (only adding does), so this case holds P38's emoji
+   * part, which the check seat cannot set up (no storage chain on dev).
+   */
+  'emojis': {
+    deck: '4012bu',
+    modus: 'ansicht',
+    seed: () => {
+      const ok = replaceCustomEmojis('space-1', [{
+        id: 'em-1', spaceId: 'space-1', shortcode: 'kuchen', mime: 'image/png', createdAt: '2026-01-02T08:00:00.000Z',
+        imageData: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      } as never]);
+      if (!ok) throw new Error('test: emoji not stored');
+    },
     render: settingsScreen,
   },
   /** The template section with one template, may manage. */
