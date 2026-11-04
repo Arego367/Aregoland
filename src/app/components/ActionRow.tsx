@@ -44,6 +44,12 @@ interface ActionRowProps {
    * also auch hinein, WER ihn auflösen kann.
    */
   disabledHint?: string;
+  /**
+   * Title wraps instead of being cut (4331c). For rows whose end carries the
+   * point of the line — e.g. an amount „… → Jonas: 12,50 €" — a truncated
+   * title hides exactly what the row is about.
+   */
+  wrapTitle?: boolean;
   className?: string;
 }
 
@@ -63,6 +69,7 @@ export default function ActionRow({
   actionVariant = "secondary",
   disabled = false,
   disabledHint,
+  wrapTitle = false,
   className,
 }: ActionRowProps) {
   const hintId = useId();
@@ -79,8 +86,8 @@ export default function ActionRow({
           </span>
         )}
         <div className="min-w-0">
-          <div className="text-sm font-medium text-fg truncate">{title}</div>
-          {subtitle && <div className="text-xs text-fg-muted truncate">{subtitle}</div>}
+          <div className={`text-sm font-medium text-fg ${wrapTitle ? "break-words leading-snug" : "truncate"}`}>{title}</div>
+          {subtitle && <div className={`text-xs text-fg-muted ${wrapTitle ? "break-words" : "truncate"}`}>{subtitle}</div>}
           {zeigeGrund && (
             // Bewusst OHNE `truncate`: ein abgeschnittener Grund ist kein Grund.
             <p id={hintId} className="text-xs text-warning mt-0.5 leading-snug">{disabledHint}</p>

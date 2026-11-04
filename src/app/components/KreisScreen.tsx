@@ -4842,14 +4842,14 @@ function GroupCostSection({ groupId, myDeviceId, ownDeviceIds, canAdd, readOnly,
               if (d.fromDeviceId === myDeviceId) {
                 if (pending) {
                   return (
-                    <ActionRow key={`${d.fromDeviceId}-${d.toDeviceId}`} className="!px-0 !py-2" title={title}
+                    <ActionRow key={`${d.fromDeviceId}-${d.toDeviceId}`} className="!px-0 !py-2" wrapTitle title={title}
                       subtitle={t("kreis.costWaitConfirm")} actionLabel={t("common.undo")}
                       actionAriaLabel={t("kreis.costUndoAria", { name: toName })}
                       onAction={() => act("settlement", removeSettlement(pending.id))} />
                   );
                 }
                 return (
-                  <ActionRow key={`${d.fromDeviceId}-${d.toDeviceId}`} className="!px-0 !py-2" title={title}
+                  <ActionRow key={`${d.fromDeviceId}-${d.toDeviceId}`} className="!px-0 !py-2" wrapTitle title={title}
                     actionLabel={t("kreis.costMarkPaid")} actionVariant="primary"
                     actionAriaLabel={t("kreis.costMarkPaidAria", { name: toName })}
                     onAction={() => claim(d.toDeviceId, d.amountCents)} />
@@ -4857,7 +4857,7 @@ function GroupCostSection({ groupId, myDeviceId, ownDeviceIds, canAdd, readOnly,
               }
               if (d.toDeviceId === myDeviceId && pending) {
                 return (
-                  <ActionRow key={`${d.fromDeviceId}-${d.toDeviceId}`} className="!px-0 !py-2" iconTone="accent" title={title}
+                  <ActionRow key={`${d.fromDeviceId}-${d.toDeviceId}`} className="!px-0 !py-2" wrapTitle iconTone="accent" title={title}
                     subtitle={t("kreis.costMarkedPaid", { name: fromName })} actionLabel={t("kreis.costConfirmPaid")} actionVariant="primary"
                     actionAriaLabel={t("kreis.costConfirmPaidAria", { name: fromName })}
                     onAction={() => act("settlement", confirmSettlement(pending.id))} />
