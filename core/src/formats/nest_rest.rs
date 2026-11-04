@@ -2,13 +2,28 @@
 //! sealed at rest"). A Nest may run on a server the owner rents or keep its
 //! bytes in S3; whoever hosts it must learn nothing about the files. So the
 //! account's devices seal every object, its metadata and its folder entry
-//! with keys that come from the account secret and never reach the Nest. The
-//! Nest keeps ciphertext under an address it cannot turn back into a file.
+//! with keys the Nest never gets. The Nest keeps ciphertext under an address
+//! it cannot turn back into a file.
+//!
+//! **The rest secret R (4307p).** The keys do NOT come from the account
+//! secret: that one rotates whenever a device is removed (685), and every
+//! sealed object would then stop opening. Each Nest has its own rest secret
+//! R — 32 random bytes made once by the first account device that meets it —
+//! which never changes. The Nest keeps R only wrapped under keys from the
+//! account secret (one wrap per account secret it has seen, never deleted);
+//! a device opens the wrap of its current secret, or of the one before
+//! during the rotation's read grace, or uses R it cached itself, and adds the
+//! wrap of its current secret when it is missing. So a device that joins
+//! later opens R from the Nest, and a rotation carries R over unchanged.
 //!
 //! ```text
-//! restKey   = HKDF-SHA-256(utf8(accountSecret), salt utf8("aregoland-nest-rest-content"), info "v1", 32)
-//! metaKey   = HKDF-SHA-256(utf8(accountSecret), salt utf8("aregoland-nest-rest-meta"),    info "v1", 32)
-//! addrKey   = HKDF-SHA-256(utf8(accountSecret), salt utf8("aregoland-nest-rest-addr"),    info "v1", 32)
+//! R         = 32 random bytes, as 64 lowercase hex (`restSecret`)
+//! restKey   = HKDF-SHA-256(R, salt utf8("aregoland-nest-rest-content"), info "v1", 32)
+//! metaKey   = HKDF-SHA-256(R, salt utf8("aregoland-nest-rest-meta"),    info "v1", 32)
+//! addrKey   = HKDF-SHA-256(R, salt utf8("aregoland-nest-rest-addr"),    info "v1", 32)
+//! wrapKey   = HKDF-SHA-256(utf8(accountSecret), salt utf8("aregoland-nest-rest-wrap"), info "v1", 32)
+//! kid       = hex(HMAC-SHA-256(wrapKey, "nest-rest-wrap-kid"))[0..32]
+//! wrapped   = base64(iv (12) ‖ AES-256-GCM(wrapKey, iv, "nest-rest-wrap\nv1\n" ‖ kid, R) ‖ tag (16))
 //!
 //! address        addr = hex(HMAC-SHA-256(addrKey, "nest-addr\n" ‖ plainSha256Hex))
 //! object key     objKey = HKDF-SHA-256(restKey, salt utf8("aregoland-nest-rest-object"), info utf8(plainSha256Hex), 32)
@@ -52,6 +67,8 @@ const SALT_REST: &[u8] = b"aregoland-nest-rest-content";
 const SALT_META: &[u8] = b"aregoland-nest-rest-meta";
 const SALT_ADDR: &[u8] = b"aregoland-nest-rest-addr";
 const SALT_OBJECT: &[u8] = b"aregoland-nest-rest-object";
+const SALT_WRAP: &[u8] = b"aregoland-nest-rest-wrap";
+const AAD_WRAP: &[u8] = b"nest-rest-wrap\nv1\n";
 const INFO: &[u8] = b"v1";
 const AAD_PIECE: &[u8] = b"nest-rest\nv1\n";
 const AAD_META: &[u8] = b"nest-meta\nv1";
@@ -65,8 +82,9 @@ pub const REST_IV: usize = 12;
 /// The longest metadata JSON a device seals (names, paths, a few fields).
 pub const META_MAX: usize = 16 * 1024;
 
-/// The three at-rest keys of one account. Held only by the account's
-/// devices; the Nest never gets them, nor anything they follow from.
+/// The three at-rest keys of one Nest (from its rest secret R). Held only by
+/// the account's devices; the Nest never gets them, nor anything they follow
+/// from (it holds R only wrapped).
 pub struct RestKeys {
     pub rest: Zeroizing<[u8; 32]>,
     pub meta: Zeroizing<[u8; 32]>,
@@ -85,17 +103,79 @@ fn key_of(bits: &[u8]) -> Zeroizing<[u8; 32]> {
     k
 }
 
-/// The at-rest keys from the account secret.
-pub fn rest_keys(account_secret: &str) -> Result<RestKeys> {
+/// The at-rest keys from a Nest's rest secret R (64 lowercase hex).
+pub fn rest_keys(rest_secret: &str) -> Result<RestKeys> {
+    if !is_lower_hex(rest_secret, 64) {
+        return Err(CryptoError::Input("a rest secret is 64 lowercase hex characters"));
+    }
+    let r = Zeroizing::new(crypto::hex_decode(rest_secret)?);
+    Ok(RestKeys {
+        rest: key_of(&crypto::hkdf_sha256(&r, SALT_REST, INFO, 32)?),
+        meta: key_of(&crypto::hkdf_sha256(&r, SALT_META, INFO, 32)?),
+        addr: key_of(&crypto::hkdf_sha256(&r, SALT_ADDR, INFO, 32)?),
+    })
+}
+
+/// A fresh rest secret R for a Nest that holds none yet.
+pub fn new_rest_secret() -> Result<String> {
+    Ok(crypto::hex(&*Zeroizing::new(crypto::random::<32>()?)))
+}
+
+fn wrap_key(account_secret: &str) -> Result<Zeroizing<[u8; 32]>> {
     if account_secret.is_empty() {
         return Err(CryptoError::Input("an account secret is needed"));
     }
-    let s = account_secret.as_bytes();
-    Ok(RestKeys {
-        rest: key_of(&crypto::hkdf_sha256(s, SALT_REST, INFO, 32)?),
-        meta: key_of(&crypto::hkdf_sha256(s, SALT_META, INFO, 32)?),
-        addr: key_of(&crypto::hkdf_sha256(s, SALT_ADDR, INFO, 32)?),
-    })
+    Ok(key_of(&crypto::hkdf_sha256(account_secret.as_bytes(), SALT_WRAP, INFO, 32)?))
+}
+
+fn kid_of(wrap: &[u8; 32]) -> String {
+    let mut k = crypto::hex(&crypto::hmac_sha256(wrap, &[b"nest-rest-wrap-kid"]));
+    k.truncate(32);
+    k
+}
+
+fn wrap_aad(kid: &str) -> Vec<u8> {
+    [AAD_WRAP, kid.as_bytes()].concat()
+}
+
+/// Which account secret a wrap is under (32 lowercase hex) — says nothing of the secret.
+pub fn wrap_kid(account_secret: &str) -> Result<String> {
+    Ok(kid_of(&*wrap_key(account_secret)?))
+}
+
+/// R wrapped under an account secret: `(kid, wrapped)`.
+pub fn wrap_rest_secret(account_secret: &str, rest_secret: &str) -> Result<(String, String)> {
+    wrap_rest_secret_with(account_secret, rest_secret, &crypto::random::<REST_IV>()?)
+}
+
+/// [`wrap_rest_secret`] with the nonce given — for vectors only.
+pub fn wrap_rest_secret_with(account_secret: &str, rest_secret: &str, iv: &[u8; REST_IV]) -> Result<(String, String)> {
+    if !is_lower_hex(rest_secret, 64) {
+        return Err(CryptoError::Input("a rest secret is 64 lowercase hex characters"));
+    }
+    let w = wrap_key(account_secret)?;
+    let kid = kid_of(&w);
+    let r = Zeroizing::new(crypto::hex_decode(rest_secret)?);
+    let ct = crypto::aes_gcm_encrypt(&w[..], iv, &wrap_aad(&kid), &r)?;
+    let mut out = Vec::with_capacity(REST_IV + ct.len());
+    out.extend_from_slice(iv);
+    out.extend_from_slice(&ct);
+    Ok((kid, crypto::b64(&out)))
+}
+
+/// Opens a wrap with an account secret: R, or an error when the wrap is under
+/// another secret, was changed, or was moved to another kid.
+pub fn unwrap_rest_secret(account_secret: &str, kid: &str, wrapped: &str) -> Result<String> {
+    let w = wrap_key(account_secret)?;
+    if kid != kid_of(&w) {
+        return Err(CryptoError::Input("the wrap is under another account secret"));
+    }
+    let raw = crypto::b64_decode(wrapped)?;
+    if raw.len() != REST_IV + 32 + REST_TAG as usize {
+        return Err(CryptoError::Input("a wrap is 60 bytes"));
+    }
+    let r = crypto::aes_gcm_decrypt(&w[..], &raw[..REST_IV], &wrap_aad(kid), &raw[REST_IV..])?;
+    Ok(crypto::hex(&r))
 }
 
 fn is_lower_hex(s: &str, len: usize) -> bool {
@@ -333,7 +413,7 @@ mod tests {
 
     #[test]
     fn seals_deterministically_and_opens() {
-        let k = rest_keys("secret-4307").unwrap();
+        let k = rest_keys(&"a1".repeat(32)).unwrap();
         let plain = pattern(REST_PIECE as usize + 5, 3);
         let h = crypto::hex(&crypto::sha256(&[&plain]));
         let a = seal_object(&k.rest, &h, &plain).unwrap();
@@ -345,7 +425,7 @@ mod tests {
         let cut = &a[..(REST_PIECE + REST_TAG) as usize];
         assert!(open_object(&k.rest, &h, cut).is_err());
         // Another account's key opens nothing.
-        let other = rest_keys("secret-4307-other").unwrap();
+        let other = rest_keys(&"b2".repeat(32)).unwrap();
         assert!(open_object(&other.rest, &h, &a).is_err());
         // A wrong hash is refused before sealing.
         assert!(seal_object(&k.rest, &"0".repeat(64), &plain).is_err());
@@ -353,7 +433,7 @@ mod tests {
 
     #[test]
     fn swapped_pieces_do_not_open() {
-        let k = rest_keys("secret-4307").unwrap();
+        let k = rest_keys(&"a1".repeat(32)).unwrap();
         let ok = object_key(&k.rest, &"a".repeat(64)).unwrap();
         let p0 = seal_piece(&ok, 0, false, &pattern(REST_PIECE as usize, 1)).unwrap();
         assert!(open_piece(&ok, 1, false, &p0).is_err());
@@ -364,12 +444,12 @@ mod tests {
 
     #[test]
     fn addresses_and_ids_hide_the_plain_hash() {
-        let k = rest_keys("secret-4307").unwrap();
+        let k = rest_keys(&"a1".repeat(32)).unwrap();
         let h = "b".repeat(64);
         let a = address(&k.addr, &h).unwrap();
         assert_eq!(a.len(), 64);
         assert_ne!(a, h);
-        assert_ne!(a, address(&rest_keys("x").unwrap().addr, &h).unwrap());
+        assert_ne!(a, address(&rest_keys(&"c3".repeat(32)).unwrap().addr, &h).unwrap());
         assert!(address(&k.addr, "B").is_err());
         assert_ne!(entry_id(&k.addr, "f", "a/b"), entry_id(&k.addr, "f\na", "b"));
         assert_ne!(folder_id(&k.addr, "f"), entry_id(&k.addr, "f", ""));
@@ -377,11 +457,32 @@ mod tests {
 
     #[test]
     fn meta_round_trip() {
-        let k = rest_keys("secret-4307").unwrap();
+        let k = rest_keys(&"a1".repeat(32)).unwrap();
         let s = seal_meta(&k.meta, r#"{"name":"Urlaub.jpg"}"#).unwrap();
         assert_eq!(open_meta(&k.meta, &s).unwrap(), r#"{"name":"Urlaub.jpg"}"#);
-        assert!(open_meta(&rest_keys("y").unwrap().meta, &s).is_err());
+        assert!(open_meta(&rest_keys(&"d4".repeat(32)).unwrap().meta, &s).is_err());
         assert!(seal_meta(&k.meta, "not json").is_err());
+    }
+
+    #[test]
+    fn rest_secret_wraps_survive_rotation() {
+        let r = new_rest_secret().unwrap();
+        assert!(is_lower_hex(&r, 64));
+        assert!(rest_keys("not hex").is_err());
+        let (kid_old, w_old) = wrap_rest_secret("old-secret", &r).unwrap();
+        assert_eq!(unwrap_rest_secret("old-secret", &kid_old, &w_old).unwrap(), r);
+        // The new secret opens nothing of the old wrap — a device holding R re-wraps it.
+        assert!(unwrap_rest_secret("new-secret", &kid_old, &w_old).is_err());
+        let (kid_new, w_new) = wrap_rest_secret("new-secret", &r).unwrap();
+        assert_ne!(kid_new, kid_old);
+        assert_eq!(unwrap_rest_secret("new-secret", &kid_new, &w_new).unwrap(), r);
+        // Moved to another kid, or changed: refused.
+        assert!(unwrap_rest_secret("old-secret", &kid_new, &w_old).is_err());
+        let mut raw = crypto::b64_decode(&w_old).unwrap();
+        raw[20] ^= 1;
+        assert!(unwrap_rest_secret("old-secret", &kid_old, &crypto::b64(&raw)).is_err());
+        // The keys follow R, not the account secret: the same before and after.
+        assert_eq!(*rest_keys(&r).unwrap().addr, *rest_keys(&unwrap_rest_secret("new-secret", &kid_new, &w_new).unwrap()).unwrap().addr);
     }
 
     #[test]

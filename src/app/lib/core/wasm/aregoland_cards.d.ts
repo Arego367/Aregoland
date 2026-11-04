@@ -144,9 +144,15 @@ export function nest_rest_folder_id(addr_key: Uint8Array, folder: string): strin
 export function nest_rest_held_matches(auth_token: string, addr: string, ct_hash: string, nonce: string, proof: string): boolean;
 
 /**
- * `{"rest", "meta", "addr"}`, each the 32 raw bytes in base64.
+ * `{"rest", "meta", "addr"}`, each the 32 raw bytes in base64 — from a
+ * Nest's rest secret R (64 hex, 4307p), never from the account secret.
  */
-export function nest_rest_keys(account_secret: string): string;
+export function nest_rest_keys(rest_secret: string): string;
+
+/**
+ * A fresh rest secret R (64 hex) for a Nest that holds none yet.
+ */
+export function nest_rest_new_secret(): string;
 
 /**
  * The 32 raw bytes of one content's piece key.
@@ -204,6 +210,21 @@ export function nest_rest_seal_meta(meta_key: Uint8Array, json: string): string;
 export function nest_rest_sealed_len(plain_len: number): number;
 
 /**
+ * Opens a wrap with an account secret: R, or `undefined` when it does not open.
+ */
+export function nest_rest_unwrap(account_secret: string, kid: string, wrapped: string): string | undefined;
+
+/**
+ * R wrapped under an account secret: `{"kid", "wrapped"}`.
+ */
+export function nest_rest_wrap(account_secret: string, rest_secret: string): string;
+
+/**
+ * Which account secret a wrap is under (`kid`).
+ */
+export function nest_rest_wrap_kid(account_secret: string): string;
+
+/**
  * A control message: `{"iv", "ct"}` in base64 (small — sealed here).
  */
 export function nest_seal_bytes(key: Uint8Array, plain: Uint8Array): string;
@@ -251,6 +272,7 @@ export interface InitOutput {
     readonly nest_rest_folder_id: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly nest_rest_held_matches: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
     readonly nest_rest_keys: (a: number, b: number, c: number) => void;
+    readonly nest_rest_new_secret: (a: number) => void;
     readonly nest_rest_object_key: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly nest_rest_open_meta: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly nest_rest_piece: () => number;
@@ -262,6 +284,9 @@ export interface InitOutput {
     readonly nest_rest_plain_len: (a: number) => number;
     readonly nest_rest_seal_meta: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly nest_rest_sealed_len: (a: number, b: number) => void;
+    readonly nest_rest_unwrap: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly nest_rest_wrap: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly nest_rest_wrap_kid: (a: number, b: number, c: number) => void;
     readonly nest_seal_bytes: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly nest_sealed_key: (a: number, b: number, c: number) => void;
     readonly nest_sealed_ok: (a: number, b: number) => number;

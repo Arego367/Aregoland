@@ -69,8 +69,12 @@ const VERIFY_POLL_MS = 2_000;
 export interface NestPieceMaterial {
   key: Uint8Array;
   authToken: string;
-  /** 4307h: the at-rest keys (`nestRestKeys`) — never sent to the Nest. */
-  rest: NestRestKeys;
+  /**
+   * 4307h: the at-rest keys of THIS Nest (from its rest secret R, 4307p,
+   * `nest-rest-secret.ts`) — never sent to the Nest. null while R cannot be
+   * had: then nothing goes up, and only objects from before are read.
+   */
+  rest: NestRestKeys | null;
 }
 
 /** 4307h: what the sealed meta of an object says (only account devices open it). */
@@ -228,8 +232,11 @@ export async function uploadToNest(
     const rest = await nestTakesRest(url, mat.authToken);
     if (rest === "no") return { kind: "interrupted", uploadId: null, outdated: true };
     if (rest === "unknown") return { kind: "interrupted", uploadId };
-    const addr = await nestRestAddress(mat.rest, job.hash);
-    const objKey = await nestRestObjectKey(mat.rest, job.hash);
+    // 4307p: without this Nest's rest secret nothing is sealed — it waits.
+    const keys = mat.rest;
+    if (!keys) return { kind: "interrupted", uploadId };
+    const addr = await nestRestAddress(keys, job.hash);
+    const objKey = await nestRestObjectKey(keys, job.hash);
     const sealedSize = await nestRestSealedLen(job.blob.size);
     const pin = job.pin ?? job.area !== "folders";
 
@@ -271,7 +278,7 @@ export async function uploadToNest(
         let ctHash: string | null = null;
         let held: NestObjectMeta | null = null;
         if (typeof body.meta === "string") {
-          const m = await openObjectMeta(mat.rest, addr, body.meta);
+          const m = await openObjectMeta(keys, addr, body.meta);
           if (m && m.hash === job.hash && m.ctHash === body.ctHash) { ctHash = m.ctHash; held = m; }
         }
         if (!ctHash) ctHash = await sealStream(objKey, job.blob, async () => hooks.mayContinue ? hooks.mayContinue() : true);
@@ -281,7 +288,7 @@ export async function uploadToNest(
         if (ctHash && pin && (!held || held.area !== job.area || held.name !== job.name)) {
           const meta: NestObjectMeta = { v: 1, area: job.area, name: job.name, mime: job.mime, size: job.blob.size, hash: job.hash, ctHash };
           const again = await seal(mat.key, new TextEncoder().encode(JSON.stringify({
-            addr, sealedSize, pin, ctHash, meta: await nestRestSealMeta(mat.rest, meta),
+            addr, sealedSize, pin, ctHash, meta: await nestRestSealMeta(keys, meta),
           })));
           await send(`${base(url)}/nest/upload`, {
             method: "POST",
@@ -347,7 +354,7 @@ export async function uploadToNest(
     // 3. Abschließen — das Nest prüft den Fingerabdruck der versiegelten Bytes.
     const meta: NestObjectMeta = { v: 1, area: job.area, name: job.name, mime: job.mime, size: job.blob.size, hash: job.hash, ctHash };
     const announce = await seal(mat.key, new TextEncoder().encode(JSON.stringify({
-      ctHash, meta: await nestRestSealMeta(mat.rest, meta),
+      ctHash, meta: await nestRestSealMeta(keys, meta),
     })));
     let res = await send(`${base(url)}/nest/upload/${id}/finish`, {
       method: "POST",
@@ -398,7 +405,7 @@ export async function uploadToNest(
 export async function nestProvesHeld(url: string, mat: NestPieceMaterial, hash: string, ctHash: string | null = null): Promise<boolean> {
   try {
     const nonce = rules<string>({ q: "heldNonce" });
-    if (ctHash) {
+    if (ctHash && mat.rest) {
       const addr = await nestRestAddress(mat.rest, hash);
       const res = await nestFetch(`${base(url)}/nest/held/${addr}?n=${nonce}&v=2`, {
         signal: AbortSignal.timeout(META_TIMEOUT_MS),
@@ -493,6 +500,8 @@ export async function downloadFromNest(
 ): Promise<Blob | null> {
   const timeout = opts.timeoutMs ?? PIECE_TIMEOUT_MS;
   try {
+    // 4307p: without this Nest's rest secret only an object from before is read.
+    if (!mat.rest) return await legacyPlainDownload(url, mat, hash, opts.mime, timeout);
     const addr = await nestRestAddress(mat.rest, hash);
     const firstRes = await sealedRange(url, mat, addr, 0, NEST_PIECE_BYTES, timeout);
     if (firstRes === "missing") return await legacyPlainDownload(url, mat, hash, opts.mime, timeout);
@@ -530,6 +539,7 @@ export async function readNestRange(
   const timeout = opts.timeoutMs ?? PIECE_TIMEOUT_MS;
   if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length < 0) return null;
   try {
+    if (!mat.rest) return await legacyPlainRange(url, mat, hash, offset, length, timeout);
     const addr = await nestRestAddress(mat.rest, hash);
     let plainLen = opts.plainSize ?? null;
     if (plainLen === null) {

@@ -29,6 +29,7 @@ export const nest_rest_entry_id: (a: number, b: number, c: number, d: number, e:
 export const nest_rest_folder_id: (a: number, b: number, c: number, d: number, e: number) => void;
 export const nest_rest_held_matches: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
 export const nest_rest_keys: (a: number, b: number, c: number) => void;
+export const nest_rest_new_secret: (a: number) => void;
 export const nest_rest_object_key: (a: number, b: number, c: number, d: number, e: number) => void;
 export const nest_rest_open_meta: (a: number, b: number, c: number, d: number, e: number) => void;
 export const nest_rest_piece: () => number;
@@ -40,6 +41,9 @@ export const nest_rest_pieces_for_range: (a: number, b: number, c: number, d: nu
 export const nest_rest_plain_len: (a: number) => number;
 export const nest_rest_seal_meta: (a: number, b: number, c: number, d: number, e: number) => void;
 export const nest_rest_sealed_len: (a: number, b: number) => void;
+export const nest_rest_unwrap: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+export const nest_rest_wrap: (a: number, b: number, c: number, d: number, e: number) => void;
+export const nest_rest_wrap_kid: (a: number, b: number, c: number) => void;
 export const nest_seal_bytes: (a: number, b: number, c: number, d: number, e: number) => void;
 export const nest_sealed_key: (a: number, b: number, c: number) => void;
 export const nest_sealed_ok: (a: number, b: number) => number;

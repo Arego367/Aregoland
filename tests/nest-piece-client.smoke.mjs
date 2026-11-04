@@ -56,7 +56,7 @@ const mat = {
   key: new Uint8Array(rawKey),
   authToken,
   // 4307h: the at-rest keys — only on the device.
-  rest: await nestRestKeys(SECRET),
+  rest: await nestRestKeys('4307abababababababababababababababababababababababababababababab'),
 };
 const addrOf = (h) => nestRestAddress(mat.rest, h);
 /** Upload pieces of a file of `n` plain bytes (slices of the sealed object). */
@@ -171,7 +171,7 @@ async function main() {
   const tail = await readNestRange(url, mat, sha(fileB), fileB.length - 10, 50, { plainSize: fileB.length });
   assert.ok(tail && Buffer.from(tail).equals(fileB.subarray(fileB.length - 10)), 'Bereich am Ende, abgeschnitten');
   // Another device's keys open nothing (the bytes are not the plaintext).
-  const other = { ...mat, rest: await nestRestKeys('another-account-secret') };
+  const other = { ...mat, rest: await nestRestKeys('4307cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd') };
   assert.strictEqual(await downloadFromNest(url, other, sha(fileB)), null, 'mit fremden Schlüsseln: nichts');
   console.log('  ok  4. Zurückholen in Stücken: dieselben Bytes; Bereiche über Stückgrenzen');
 

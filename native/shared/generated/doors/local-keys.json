@@ -2692,6 +2692,14 @@
       "declaredIn": "src/app/lib/nest/nest-auth.ts"
     },
     {
+      "name": "aregoland_nest_rest_secrets",
+      "family": false,
+      "reach": {
+        "stays": "secret"
+      },
+      "declaredIn": "src/app/lib/nest/nest-rest-secret.ts"
+    },
+    {
       "name": "aregoland_nest_sealed_origins",
       "family": false,
       "reach": {

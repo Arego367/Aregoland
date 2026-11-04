@@ -84,7 +84,7 @@ import { isTauri } from '@/app/lib/tauri-bridge';
 import { isDesktopFolderShell } from '@/app/lib/nest/folder-shell-desktop';
 import { folderLevel } from '@/app/lib/nest/folder-tree';
 import { getNestByteTransport } from '@/app/lib/nest/nest-byte-transport';
-import { nestRestKeys, nestRestOpenMeta, nestRestOpenObject, nestRestSealMeta, nestRestSealObject } from '@/app/lib/nest/nest-rest-crypto';
+import { nestRestKeys, nestRestNewSecret, nestRestOpenMeta, nestRestOpenObject, nestRestSealMeta, nestRestSealObject, nestRestUnwrap, nestRestWrap } from '@/app/lib/nest/nest-rest-crypto';
 import { getAccountSecret } from '@/app/auth/account-secret';
 import { forgetFolderState, newFolderId, syncFolderOnce, type FolderShell, type SyncedFolder } from '@/app/lib/nest/folder-sync';
 import { getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, isMissingNativeCommand, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeNotificationPermissionState, nativeReverseGeocode, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
@@ -2487,7 +2487,13 @@ const nestAtRest = scenarioOf({
       await whenCards();
       const secret = getAccountSecret();
       if (!secret) throw new Error('kein Konto-Geheimnis auf diesem Gerät');
-      const keys = await nestRestKeys(secret);
+      // 4307p: the keys come from a Nest's rest secret R, which lies on the
+      // Nest wrapped under the account secret — a test R here, never laid down.
+      const r = await nestRestNewSecret();
+      const keys = await nestRestKeys(r);
+      const w = await nestRestWrap(secret, r);
+      if ((await nestRestUnwrap(secret, w.kid, w.wrapped)) !== r) throw new Error('die eigene Hülle des Ruheschlüssels öffnet nicht');
+      if ((await nestRestUnwrap(`${secret}-gedreht`, w.kid, w.wrapped)) !== null) throw new Error('ein anderes Konto-Geheimnis öffnete die Hülle');
       const plain = new Uint8Array(1024 * 1024 + 4096);
       crypto.getRandomValues(plain.subarray(0, 65_536));
       for (let o = 65_536; o < plain.length; o += 65_536) plain.copyWithin(o, 0, Math.min(65_536, plain.length - o));
@@ -2504,7 +2510,7 @@ const nestAtRest = scenarioOf({
       const meta = await nestRestSealMeta(keys, { name: '[Testlauf] Foto.jpg', mime: 'image/jpeg' });
       if (meta.includes('Testlauf') || meta.includes('image/jpeg')) throw new Error('die Meta liegt lesbar');
       if (!(await nestRestOpenMeta(keys, meta))) throw new Error('die eigene Meta öffnet nicht');
-      if (await nestRestOpenMeta(await nestRestKeys(`${secret}-fremd`), meta)) throw new Error('eine fremde Meta öffnete');
+      if (await nestRestOpenMeta(await nestRestKeys(await nestRestNewSecret()), meta)) throw new Error('eine fremde Meta öffnete');
     });
     const t = getNestByteTransport();
     const ep = t.getEndpoints()[0];

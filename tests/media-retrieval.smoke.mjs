@@ -632,8 +632,8 @@ link(true);
   const nurl = `http://127.0.0.1:${port}`;
   try {
     const N = new Ctor();
-    const mat = { ...material, rest: await nestRestKeys(SECRET) };
-    N.ownDeviceId = "A"; N.stopped = false; N.material = mat; N.ensureMaterial = async () => mat;
+    const mat = { ...material, rest: await nestRestKeys('4307abababababababababababababababababababababababababababababab') };
+    N.ownDeviceId = "A"; N.stopped = false; N.material = mat; N.ensureMaterial = async () => mat; N.matFor = async () => mat;
     N.getEndpoints = () => [{ url: nurl, deviceId: "NEST-1830" }];
     const pic = new Uint8Array(150_000).map((_, i) => (i * 31 + 3) % 251);
     const picHash = await sha256Hex(pic);

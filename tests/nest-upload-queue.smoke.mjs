@@ -105,7 +105,7 @@ const mat = {
   authToken,
   channelId: 'test',
   // 4307h: the at-rest keys — the queue's uploads go sealed.
-  rest: await nestRestKeys(SECRET),
+  rest: await nestRestKeys('4307abababababababababababababababababababababababababababababab'),
 };
 /** 4307h: does the Nest hold this content (sealed, under its address)? */
 const holdsSealed = async (bytes) => !!nest.restObject(await nestRestAddress(mat.rest, sha(bytes)));
@@ -152,6 +152,7 @@ async function main() {
   transport.ownDeviceId = 'me';
   transport.stopped = false;
   transport.ensureMaterial = async () => mat;
+  transport.matFor = async () => mat; // 4307p: this Nest's keys, fixed for the test
   transport.setEndpoints([{ url, deviceId: NEST_ID }]);
   setPlacements({ documents: 'all' });
 

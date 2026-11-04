@@ -26,7 +26,7 @@ fn short(b: &[u8]) -> String {
 #[test]
 fn the_core_seals_like_the_web_path() {
     let v = vectors();
-    let keys = rest::rest_keys(v["accountSecret"].as_str().unwrap()).unwrap();
+    let keys = rest::rest_keys(v["restSecret"].as_str().unwrap()).unwrap();
     assert_eq!(crypto::hex(keys.rest.as_ref()), v["keys"]["rest"].as_str().unwrap());
     assert_eq!(crypto::hex(keys.meta.as_ref()), v["keys"]["meta"].as_str().unwrap());
     assert_eq!(crypto::hex(keys.addr.as_ref()), v["keys"]["addr"].as_str().unwrap());
@@ -48,7 +48,7 @@ fn the_core_seals_like_the_web_path() {
 #[test]
 fn the_core_refuses_what_the_web_refused() {
     let v = vectors();
-    let keys = rest::rest_keys(v["accountSecret"].as_str().unwrap()).unwrap();
+    let keys = rest::rest_keys(v["restSecret"].as_str().unwrap()).unwrap();
     let r = &v["refusals"];
     let plain = pattern(r["size"].as_u64().unwrap() as usize, r["salt"].as_u64().unwrap() as usize);
     let h = r["plainHash"].as_str().unwrap();
@@ -74,7 +74,7 @@ fn the_core_refuses_what_the_web_refused() {
 #[test]
 fn ids_meta_held_and_ranges_agree() {
     let v = vectors();
-    let keys = rest::rest_keys(v["accountSecret"].as_str().unwrap()).unwrap();
+    let keys = rest::rest_keys(v["restSecret"].as_str().unwrap()).unwrap();
     for i in v["ids"].as_array().unwrap() {
         let (f, p) = (i["folder"].as_str().unwrap(), i["path"].as_str().unwrap());
         assert_eq!(rest::folder_id(&keys.addr, f), i["folderId"].as_str().unwrap());
@@ -82,7 +82,7 @@ fn ids_meta_held_and_ranges_agree() {
     }
     let opened: Value = serde_json::from_str(&rest::open_meta(&keys.meta, v["meta"]["sealed"].as_str().unwrap()).unwrap()).unwrap();
     assert_eq!(opened, v["meta"]["json"]);
-    let other = rest::rest_keys(&format!("{}-other", v["accountSecret"].as_str().unwrap())).unwrap();
+    let other = rest::rest_keys(v["otherRestSecret"].as_str().unwrap()).unwrap();
     assert!(rest::open_meta(&other.meta, v["meta"]["sealed"].as_str().unwrap()).is_err());
     let hd = &v["held"];
     let s = |k: &str| hd[k].as_str().unwrap();
@@ -93,4 +93,21 @@ fn ids_meta_held_and_ranges_agree() {
         let want = g["pieces"].as_array().map(|a| (a[0].as_u64().unwrap(), a[1].as_u64().unwrap()));
         assert_eq!(got, want);
     }
+}
+
+#[test]
+fn the_rest_secret_survives_a_rotation() {
+    // 4307p: the web wrote R wrapped under the old and the new account secret.
+    let v = vectors();
+    let w = &v["wrap"];
+    let s = |a: &Value, k: &str| a[k].as_str().unwrap().to_string();
+    let r = v["restSecret"].as_str().unwrap();
+    assert_eq!(rest::wrap_kid(&s(w, "accountSecret")).unwrap(), s(&w["old"], "kid"));
+    assert_eq!(rest::unwrap_rest_secret(&s(w, "accountSecret"), &s(&w["old"], "kid"), &s(&w["old"], "wrapped")).unwrap(), r);
+    assert_eq!(rest::unwrap_rest_secret(&s(w, "newAccountSecret"), &s(&w["new"], "kid"), &s(&w["new"], "wrapped")).unwrap(), r);
+    assert!(rest::unwrap_rest_secret(&s(w, "newAccountSecret"), &s(&w["old"], "kid"), &s(&w["old"], "wrapped")).is_err());
+    // The core's own wrap opens on the web's side the same way (any nonce).
+    let (kid, wrapped) = rest::wrap_rest_secret(&s(w, "newAccountSecret"), r).unwrap();
+    assert_eq!(kid, s(&w["new"], "kid"));
+    assert_eq!(rest::unwrap_rest_secret(&s(w, "newAccountSecret"), &kid, &wrapped).unwrap(), r);
 }

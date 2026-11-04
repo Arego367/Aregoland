@@ -69,6 +69,17 @@ export function openNestStore(dataDir) {
       pinned     INTEGER NOT NULL DEFAULT 0,
       stored_at  TEXT NOT NULL
     );
+
+    -- 4307p: the rest secret R the sealed objects' keys come from, wrapped
+    -- under keys from the account secret — one row per account secret a
+    -- device wrapped it under (kid). This Nest opens none of them. Never
+    -- deleted: a device that comes back after a rotation still finds the
+    -- wrap of the secret it knows.
+    CREATE TABLE IF NOT EXISTS rest_wraps (
+      kid        TEXT PRIMARY KEY,
+      wrapped    TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Bestands-DBs (vor 843) haben die Spalten name/mime noch nicht — nachrüsten
@@ -217,6 +228,30 @@ export function openNestStore(dataDir) {
       if (!contentHash) return false;
       return !!db.prepare(`SELECT 1 FROM objects WHERE content_hash = ?`).get(String(contentHash));
     },
+    // ── 4307p: the wrapped rest secret ──────────────────────────────────────
+    /** Every wrap, oldest first: `{ kid, wrapped }`. */
+    listRestWraps() {
+      return db.prepare('SELECT kid, wrapped FROM rest_wraps ORDER BY created_at, kid').all();
+    },
+    /**
+     * One wrap in. `create` = the device made R just now: taken only while
+     * no wrap lies here (two devices meeting a fresh Nest at once agree on
+     * the first R). Without `create` it is a further wrap of the R already
+     * here, taken only when one lies here. A kid already held keeps its
+     * first wrap. Returns 'added' | 'kept' | 'exists' | 'none' | 'full'.
+     */
+    addRestWrap({ kid, wrapped, create }) {
+      return db.transaction(() => {
+        const count = db.prepare('SELECT COUNT(*) AS n FROM rest_wraps').get().n;
+        if (create && count > 0) return 'exists';
+        if (!create && count === 0) return 'none';
+        if (db.prepare('SELECT 1 FROM rest_wraps WHERE kid = ?').get(String(kid))) return 'kept';
+        if (count >= 256) return 'full';
+        db.prepare('INSERT INTO rest_wraps (kid, wrapped, created_at) VALUES (?, ?, ?)').run(String(kid), String(wrapped), new Date().toISOString());
+        return 'added';
+      })();
+    },
+
     // ── 4307h: sealed objects (rest_objects) ─────────────────────────────────
     /** One sealed object in (or its meta/pin updated). `meta` null keeps the held one. */
     upsertRestObject({ addr, sizeBytes, ctHash, meta, pinned }) {

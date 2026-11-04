@@ -458,7 +458,7 @@
       ],
       "job": null,
       "name": "fresh, all pieces",
-      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\",\"ctHash\":\"c68d94530f1284f7cd284ce132ec2502316ff7e730a14ecbccd8f69c81c4bde7\"}",
+      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\",\"ctHash\":\"ecd75e851f03049ebd1a08433fd014b9d8ffaf31281dbaf940c02633ef93bce3\"}",
       "size": 10,
       "uploadIds": [
         "up-1"
@@ -499,7 +499,7 @@
       ],
       "job": null,
       "name": "resume, one piece held",
-      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\",\"ctHash\":\"c68d94530f1284f7cd284ce132ec2502316ff7e730a14ecbccd8f69c81c4bde7\"}",
+      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\",\"ctHash\":\"ecd75e851f03049ebd1a08433fd014b9d8ffaf31281dbaf940c02633ef93bce3\"}",
       "size": 10,
       "uploadIds": [
         "up-1"
@@ -577,7 +577,7 @@
       ],
       "job": null,
       "name": "have longer than pieces",
-      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\",\"ctHash\":\"c68d94530f1284f7cd284ce132ec2502316ff7e730a14ecbccd8f69c81c4bde7\"}",
+      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\",\"ctHash\":\"ecd75e851f03049ebd1a08433fd014b9d8ffaf31281dbaf940c02633ef93bce3\"}",
       "size": 10,
       "uploadIds": [
         "up-1"
@@ -639,7 +639,7 @@
       ],
       "job": null,
       "name": "done on open",
-      "outcome": "{\"kind\":\"ok\",\"uploadId\":null,\"ctHash\":\"c68d94530f1284f7cd284ce132ec2502316ff7e730a14ecbccd8f69c81c4bde7\"}",
+      "outcome": "{\"kind\":\"ok\",\"uploadId\":null,\"ctHash\":\"ecd75e851f03049ebd1a08433fd014b9d8ffaf31281dbaf940c02633ef93bce3\"}",
       "size": 10,
       "uploadIds": []
     },
@@ -837,7 +837,7 @@
       ],
       "job": null,
       "name": "finish verifies then done",
-      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\",\"ctHash\":\"cfa589bc65b341fa53a5ec4d444576c16f6640edc5379329f2e8db4b27b1b19c\"}",
+      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\",\"ctHash\":\"36103cdd0872542bd09b6e76696867c8c6ad4d748423df2dd06bb881f3a651be\"}",
       "size": 4,
       "uploadIds": [
         "up-1"
@@ -988,7 +988,7 @@
         "uploadId": "up-9"
       },
       "name": "resume by id",
-      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-9\",\"ctHash\":\"cfa589bc65b341fa53a5ec4d444576c16f6640edc5379329f2e8db4b27b1b19c\"}",
+      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-9\",\"ctHash\":\"36103cdd0872542bd09b6e76696867c8c6ad4d748423df2dd06bb881f3a651be\"}",
       "size": 4,
       "uploadIds": [
         "up-9"
@@ -1039,7 +1039,7 @@
         "uploadId": "up-9"
       },
       "name": "resume by id, finished there",
-      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\",\"ctHash\":\"cfa589bc65b341fa53a5ec4d444576c16f6640edc5379329f2e8db4b27b1b19c\"}",
+      "outcome": "{\"kind\":\"ok\",\"uploadId\":\"up-1\",\"ctHash\":\"36103cdd0872542bd09b6e76696867c8c6ad4d748423df2dd06bb881f3a651be\"}",
       "size": 4,
       "uploadIds": [
         "up-1"

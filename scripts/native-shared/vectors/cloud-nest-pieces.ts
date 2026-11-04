@@ -93,7 +93,7 @@ export async function build() {
     const er = await import('../../../src/app/auth/eudi-recovery');
     const daemonRot = await import('../../../daemon/nest/nest-rotation.js') as { handoverSignedData: (a: string, b: string, c: string, d: string) => string };
     const rc = await import('../../../src/app/lib/nest/nest-rest-crypto');
-    const mat = { ...(await nbc.deriveNestByteMaterial(EUDI, SECRET)), rest: await rc.nestRestKeys(SECRET) };
+    const mat = { ...(await nbc.deriveNestByteMaterial(EUDI, SECRET)), rest: await rc.nestRestKeys('4307abababababababababababababababababababababababababababababab') };
 
     // ── uploads ──
     const uploads = [];

@@ -35,7 +35,7 @@ const { deriveNestByteMaterial } = await import('../src/app/lib/nest/nest-byte-c
 
 const { nestRestKeys, nestRestSealObject } = await import('../src/app/lib/nest/nest-rest-crypto.ts');
 // 4307h: with the at-rest keys; the stand-in takes the sealed object (4 + 16 bytes).
-const mat = { ...(await deriveNestByteMaterial('eudi-hash-3835z', 'account-secret-3835z-0123456789')), rest: await nestRestKeys('account-secret-3835z-0123456789') };
+const mat = { ...(await deriveNestByteMaterial('eudi-hash-3835z', 'account-secret-3835z-0123456789')), rest: await nestRestKeys('4307abababababababababababababababababababababababababababababab') };
 const bytes = new Uint8Array([1, 2, 3, 4]);
 const hash = createHash('sha256').update(bytes).digest('hex');
 const job = { hash, area: 'videos', name: 'v.mp4', mime: 'video/mp4', blob: new Blob([bytes]) };

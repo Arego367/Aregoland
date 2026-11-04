@@ -51,7 +51,7 @@
 
 import { setNestIdResolver } from "@/app/lib/nest/nest-seen";
 import { getEudiHash, loadIdentity, readOwnClusterDevices } from "@/app/auth/identity";
-import { ensureAccountSecret } from "@/app/auth/account-secret";
+import { ensureAccountSecret, getPrevAccountSecret } from "@/app/auth/account-secret";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
 import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
@@ -87,8 +87,10 @@ import {
 } from "@/app/lib/nest/nest-piece-client";
 // 4307h: content sealed at rest — the keys stay on the account's devices.
 import {
-  nestRestKeys, nestRestAddress, nestRestFolderId, nestRestEntryId, nestRestSealMeta, nestRestOpenMeta,
+  nestRestAddress, nestRestFolderId, nestRestEntryId, nestRestSealMeta, nestRestOpenMeta, type NestRestKeys,
 } from "@/app/lib/nest/nest-rest-crypto";
+// 4307p: each Nest's own rest secret R (wrapped on the Nest, cached here).
+import { nestRestKeysFor } from "@/app/lib/nest/nest-rest-secret";
 import {
   enqueueNestUpload, loadNestQueue, removeNestQueueItem, dropNestQueueTarget, noteNestPeerTry,
   noteNestUploadId, noteNestUploadOutcome, type NestQueueItem,
@@ -279,8 +281,10 @@ export interface NestSettings {
   sealed?: { count: number; bytes: number };
 }
 
-/** 4307h: what the transport talks to a Nest with — the byte material and the at-rest keys. */
+/** 4307h: what the transport talks to ONE Nest with — the byte material and that Nest's at-rest keys (4307p). */
 type TransportMaterial = NestByteMaterial & NestPieceMaterial;
+/** The same with the keys known (a sealed write or read needs them). */
+type RestMaterial = NestByteMaterial & { rest: NestRestKeys };
 
 /** 4225z/A: one file of a synced folder as the Nest lists it. */
 export interface NestFolderEntry { path: string; hash: string; size: number; mtime: number }
@@ -461,17 +465,17 @@ const INCOMING_STALE_MS = 5 * 60_000;
 
 class NestByteTransport {
   private mesh: DeviceSyncMesh | null = null;
-  private material: TransportMaterial | null = null;
+  private material: NestByteMaterial | null = null;
   /** Konto-Geheimnis, aus dem `material` stammt — erkennt eine Rotation (685). */
   private materialSecret: string | null = null;
   /** Das Material VOR der letzten Rotation — nur zum Lesen, solange Geschwister
    *  noch mit dem alten Schlüssel schicken (wie device-sync, 2916f). */
-  private prevMaterial: TransportMaterial | null = null;
+  private prevMaterial: NestByteMaterial | null = null;
   /**
-   * 4307h: plain hash → hash of its sealed object. Sealing is deterministic
-   * under the account's keys, so one value holds on every Nest; it comes from
-   * this device's own sealing or a sealed meta an account device wrote, and
-   * makes the held proof v2 possible.
+   * 4307h: (Nest keys, plain hash) → hash of its sealed object. Sealing is
+   * deterministic under one Nest's keys (4307p: each Nest has its own), so the
+   * value holds per Nest; it comes from this device's own sealing or a sealed
+   * meta an account device wrote, and makes the held proof v2 possible.
    */
   private ctHashes = new Map<string, string>();
   /** 4307h: sealed metas opened (the sealed string → its object meta, or null). */
@@ -838,8 +842,7 @@ class NestByteTransport {
     if (!cardsReady()) await whenCards();
     const item = loadNestQueue().find((i) => i.hash === hash);
     if (!item) return 0;
-    const mat = await this.ensureMaterial();
-    if (!mat) return 0;
+    if (!(await this.ensureMaterial())) return 0;
     // Die Bytes liegen lokal — oder nicht mehr (sicher gelöscht, weil ein anderer
     // Halter bestätigt hat): dann ist nichts mehr zu tun.
     const blob = given ?? (await getNestByteObject(hash))?.blob ?? null;
@@ -861,12 +864,14 @@ class NestByteTransport {
         noteNestPeerTry(hash, url, sent);
         continue;
       }
+      const mat = await this.matFor(url);
+      if (!mat) { skip.add(url); continue; }
       const outcome = await this.uploadToNestDevice(url, item, blob, mat);
       // 2949f (M2): the upload is done on `ok` — but as a HOLDER (and with it as
       // permission to drop the original here) the Nest counts only with its
       // proof. A Nest from before 2949f keeps the original on this device.
       // 4307h: proof v2 over the sealed bytes this device sealed.
-      if (outcome.kind === "ok" && (await nestProvesHeld(url, mat, item.hash, outcome.ctHash ?? this.ctHashes.get(item.hash) ?? null))) confirmed++;
+      if (outcome.kind === "ok" && (await nestProvesHeld(url, mat, item.hash, outcome.ctHash ?? (await this.ctOf(mat, item.hash))))) confirmed++;
       if (outcome.kind === "full" || outcome.kind === "interrupted") skip.add(url);
     }
     if (confirmed > 0) this.recordConfirmed(item.area, confirmed);
@@ -897,7 +902,7 @@ class NestByteTransport {
     } finally {
       pass.done();
     }
-    if (outcome.kind === "ok" && outcome.ctHash) this.noteCtHash(item.hash, outcome.ctHash);
+    if (outcome.kind === "ok" && outcome.ctHash) await this.noteCtHash(mat, item.hash, outcome.ctHash);
     if (outcome.kind !== "ok") logDiag("sync", "nest device upload", `result=${outcome.kind}${outcome.kind === "interrupted" && outcome.outdated ? " outdated" : ""}`); // 564b
     // The target's state machine is the core's (3835c): ok = done there,
     // „voll" only while the Nest says it (2916d), rejected = from the start.
@@ -1408,7 +1413,7 @@ class NestByteTransport {
   // ans Nest geschickt — kein Server im Pfad. Material wird bei Bedarf abgeleitet,
   // damit die Einstellungs-UI auch ohne laufenden Byte-Transport funktioniert.
 
-  private async ensureMaterial(): Promise<TransportMaterial | null> {
+  private async ensureMaterial(): Promise<NestByteMaterial | null> {
     const eudi = getEudiHash();
     if (!eudi) return null;
     const secret = ensureAccountSecret();
@@ -1421,10 +1426,28 @@ class NestByteTransport {
     // Der alte Schlüssel bleibt zum LESEN: ein Geschwister, das die Rotation
     // noch nicht hat, schickt weiter damit (2916f). Geschrieben wird nur neu.
     if (this.material) this.prevMaterial = this.material;
-    // 4307h: with the at-rest keys (`nest_rest.rs`) — they never go to the Nest.
-    this.material = { ...(await deriveNestByteMaterial(eudi, secret)), rest: await nestRestKeys(secret) };
+    this.material = await deriveNestByteMaterial(eudi, secret);
     this.materialSecret = secret;
     return this.material;
+  }
+
+  /**
+   * 4307p: the material for ONE Nest — the byte material and that Nest's
+   * at-rest keys from its rest secret R (`nest-rest-secret.ts`; not from the
+   * account secret, which rotates). `rest` null while R cannot be had: then
+   * nothing goes up and only objects from before are read.
+   */
+  private async matFor(url: string): Promise<TransportMaterial | null> {
+    const base = await this.ensureMaterial();
+    if (!base || !this.materialSecret) return null;
+    const rest = await nestRestKeysFor(url, base, this.materialSecret, getPrevAccountSecret());
+    return { ...base, rest };
+  }
+
+  /** {@link matFor}, only when the keys are known. */
+  private async restMatFor(url: string): Promise<RestMaterial | null> {
+    const m = await this.matFor(url);
+    return m && m.rest ? { ...m, rest: m.rest } : null;
   }
 
   /** Liest den aktuellen Einstellungs-Stand eines Nest-Speicher-Geräts
@@ -1462,7 +1485,12 @@ class NestByteTransport {
       if (s && typeof s.deviceId === "string" && s.deviceId) this.bindEndpointDeviceId(url, s.deviceId);
       // 4307h: the Nest counts only its plain objects from before per area;
       // the sealed ones this device counts from their metas.
-      if (s && s.rest === 1 && (s.sealed?.count ?? 0) > 0) await this.addSealedAreas(url, mat, s);
+      // 4307p: asking for the keys here also re-wraps the rest secret under a
+      // rotated account secret at the first contact after the rotation.
+      if (s && s.rest === 1) {
+        const rm = await this.restMatFor(url);
+        if (rm && (s.sealed?.count ?? 0) > 0) await this.addSealedAreas(url, rm, s);
+      }
       // Das Nest antwortet → was es noch bekommen soll, jetzt anbieten (2916c).
       this.kickQueue();
       return s ? { kind: "ok", settings: s } : { kind: "unreachable" };
@@ -1645,7 +1673,10 @@ class NestByteTransport {
     if (!mat) return [];
     // Endpunkte PARALLEL fragen (jeder mit eigenem Timeout, Fehler → leer), damit
     // ein langsames Speicher-Gerät die anderen nicht ausbremst.
-    const lists = await Promise.all(this.getEndpoints().map((ep) => this.fetchObjectList(ep, area, mat)));
+    const lists = await Promise.all(this.getEndpoints().map(async (ep) => {
+      const m = await this.matFor(ep.url);
+      return m ? this.fetchObjectList(ep, area, m) : [];
+    }));
     const byHash = new Map<string, NestRemoteObject>();
     for (const list of lists) {
       for (const o of list) if (!byHash.has(o.hash)) byHash.set(o.hash, o);
@@ -1687,7 +1718,7 @@ class NestByteTransport {
 
   /** GET /nest/folder/<id> — the Nest's list of one folder; null = not reachable. */
   async folderEntries(url: string, folderId: string): Promise<NestFolderEntry[] | null> {
-    const mat = await this.ensureMaterial();
+    const mat = await this.restMatFor(url);
     if (!mat) return null;
     const sealed = await this.folderGet(url, mat, await nestRestFolderId(mat.rest, folderId));
     if (!sealed) return null;
@@ -1709,7 +1740,7 @@ class NestByteTransport {
       // content: a host that moves entries or metas around gets nothing in.
       if ((await nestRestEntryId(mat.rest, folderId, m.path)) !== raw.id) continue;
       if ((await nestRestAddress(mat.rest, m.hash)) !== raw.addr) continue;
-      if (typeof m.ctHash === "string" && /^[0-9a-f]{64}$/.test(m.ctHash)) this.noteCtHash(m.hash, m.ctHash);
+      if (typeof m.ctHash === "string" && /^[0-9a-f]{64}$/.test(m.ctHash)) await this.noteCtHash(mat, m.hash, m.ctHash);
       // The path rule is the core's (folder plan: a bad path goes to `refused`).
       out.set(m.path, { path: m.path, hash: m.hash, size: Number(m.size) || 0, mtime: Number(m.mtime) || 0 });
     }
@@ -1718,7 +1749,7 @@ class NestByteTransport {
 
   /** GET /nest/folders — every synced folder this Nest holds (all devices). */
   async folderList(url: string): Promise<NestFolderInfo[] | null> {
-    const mat = await this.ensureMaterial();
+    const mat = await this.restMatFor(url);
     if (!mat) return null;
     try {
       const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folders`, {
@@ -1780,7 +1811,7 @@ class NestByteTransport {
   async folderChange(url: string, folderId: string, patch: {
     name?: string; device?: string; put?: NestFolderEntry[]; remove?: string[];
   }): Promise<{ put: number; removed: number; missing: string[]; refused: string[] } | null> {
-    const mat = await this.ensureMaterial();
+    const mat = await this.restMatFor(url);
     if (!mat) return null;
     const missing: string[] = [];
     const pathOf = new Map<string, string>();
@@ -1788,7 +1819,7 @@ class NestByteTransport {
     for (const e of patch.put ?? []) {
       // The sealed hash must be known (this device sealed it, or an account
       // device's meta named it) — else the entry cannot be sealed: it waits.
-      const ctHash = this.ctHashes.get(e.hash);
+      const ctHash = this.ctOf(mat, e.hash);
       if (!ctHash) { missing.push(e.path); continue; }
       const id = await nestRestEntryId(mat.rest, folderId, e.path);
       pathOf.set(id, e.path);
@@ -1826,7 +1857,7 @@ class NestByteTransport {
 
   /** DELETE /nest/folder/<id> — the folder leaves the sync (its bytes too, where nothing else names them). */
   async folderDrop(url: string, folderId: string): Promise<boolean> {
-    const mat = await this.ensureMaterial();
+    const mat = await this.restMatFor(url);
     if (!mat) return false;
     const drop = async (nestId: string) => {
       try {
@@ -1848,12 +1879,12 @@ class NestByteTransport {
 
   /** A folder file's content into the Nest (area `folders`, in pieces); true = it arrived. */
   async folderUpload(url: string, job: { hash: string; name: string; mime: string; blob: Blob }): Promise<boolean> {
-    const mat = await this.ensureMaterial();
+    const mat = await this.restMatFor(url);
     if (!mat) return false;
     const pass = enterTransferGate("nest", "send");
     try {
       const out = await uploadToNest(url, mat, { ...job, area: "folders" }, { beforePiece: (n) => pass.bytes(n) });
-      if (out.kind === "ok" && out.ctHash) this.noteCtHash(job.hash, out.ctHash);
+      if (out.kind === "ok" && out.ctHash) await this.noteCtHash(mat, job.hash, out.ctHash);
       return out.kind === "ok" && !!out.ctHash;
     } finally {
       pass.done();
@@ -1862,33 +1893,46 @@ class NestByteTransport {
 
   /** The Nest's proof that it holds this content (the HMAC read-back, 2949f; v2 over the sealed bytes, 4307h). */
   async folderProves(url: string, hash: string): Promise<boolean> {
-    const mat = await this.ensureMaterial();
+    const mat = await this.restMatFor(url);
     if (!mat) return false;
-    return nestProvesHeld(url, mat, hash, this.ctHashes.get(hash) ?? null);
+    return nestProvesHeld(url, mat, hash, await this.ctOf(mat, hash));
   }
 
   /** A folder file's content from the Nest, checked against its fingerprint. */
   async folderDownload(url: string, hash: string): Promise<Blob | null> {
-    const mat = await this.ensureMaterial();
+    const mat = await this.matFor(url);
     if (!mat) return null;
     return downloadFromNest(url, mat, hash, { timeoutMs: RETRIEVE_FETCH_TIMEOUT_MS });
   }
 
   // ── 4307h: sealed metas ─────────────────────────────────────────────────────
 
-  private noteCtHash(hash: string, ctHash: string): void {
+  /** The ctHashes slot of one content under one Nest's keys (its address is unique to both). */
+  private async ctSlot(mat: { rest: NestRestKeys | null }, hash: string): Promise<string | null> {
+    return mat.rest ? nestRestAddress(mat.rest, hash) : null;
+  }
+
+  private async noteCtHash(mat: { rest: NestRestKeys | null }, hash: string, ctHash: string): Promise<void> {
+    const slot = await this.ctSlot(mat, hash);
+    if (!slot) return;
     if (this.ctHashes.size > 20_000) this.ctHashes.clear();
-    this.ctHashes.set(hash, ctHash);
+    this.ctHashes.set(slot, ctHash);
+  }
+
+  private async ctOf(mat: { rest: NestRestKeys | null }, hash: string): Promise<string | null> {
+    const slot = await this.ctSlot(mat, hash);
+    return slot ? this.ctHashes.get(slot) ?? null : null;
   }
 
   /** An object's sealed meta, opened (cached) and checked against its address; null when not. */
   private async openMeta(mat: TransportMaterial, addr: string, sealed: string): Promise<Awaited<ReturnType<typeof openObjectMeta>>> {
+    if (!mat.rest) return null;
     const key = `${addr}\n${sealed}`;
     if (this.openedMetas.has(key)) return this.openedMetas.get(key) ?? null;
     const m = await openObjectMeta(mat.rest, addr, sealed);
     if (this.openedMetas.size > 20_000) this.openedMetas.clear();
     this.openedMetas.set(key, m);
-    if (m) this.noteCtHash(m.hash, m.ctHash);
+    if (m) await this.noteCtHash(mat, m.hash, m.ctHash);
     return m;
   }
 
@@ -1938,9 +1982,9 @@ class NestByteTransport {
    */
   async loadNestObjectRange(hash: string, offset: number, length: number, plainSize?: number): Promise<Uint8Array | null> {
     if (!/^[0-9a-f]{64}$/.test(hash)) return null;
-    const mat = await this.ensureMaterial();
-    if (!mat) return null;
     for (const ep of this.getEndpoints()) {
+      const mat = await this.matFor(ep.url);
+      if (!mat) return null;
       const bytes = await readNestRange(ep.url, mat, hash, offset, length, { plainSize, timeoutMs: RETRIEVE_FETCH_TIMEOUT_MS });
       if (bytes) return bytes;
     }
@@ -1952,12 +1996,11 @@ class NestByteTransport {
    *  null, wenn nicht erreichbar. */
   private async fetchBytesFromNest(hash: string, mime?: string): Promise<Blob | null> {
     if (!/^[0-9a-f]{64}$/.test(hash)) return null;
-    const mat = await this.ensureMaterial();
-    if (mat) {
-      for (const ep of this.getEndpoints()) {
-        const blob = await downloadFromNest(ep.url, mat, hash, { mime, timeoutMs: RETRIEVE_FETCH_TIMEOUT_MS });
-        if (blob) return blob;
-      }
+    for (const ep of this.getEndpoints()) {
+      const mat = await this.matFor(ep.url);
+      if (!mat) break;
+      const blob = await downloadFromNest(ep.url, mat, hash, { mime, timeoutMs: RETRIEVE_FETCH_TIMEOUT_MS });
+      if (blob) return blob;
     }
     const bytes = await this.fetchViaMesh(hash);
     return bytes ? new Blob([bytes as BlobPart], { type: mime || "application/octet-stream" }) : null;

@@ -56,7 +56,7 @@ const { key: rawKey, authToken } = deriveNestByteMaterial(SECRET);
 const mat = {
   key: await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']),
   authToken,
-  rest: await nestRestKeys(SECRET),
+  rest: await nestRestKeys('4307abababababababababababababababababababababababababababababab'),
 };
 const cfg = { bytePort: 0, byteHost: '127.0.0.1', byteMaxBytes: 1024 * 1024, allowedOrigins: '', dataDir: dir };
 

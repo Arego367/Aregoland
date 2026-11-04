@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/nest-rest-secret.ts
++++ b/src/app/lib/nest/nest-rest-secret.ts
+@@ -176,7 +176,7 @@
+       logDiag("sync", "nest rest secret", `state=waiting wraps=${wraps.length}`);
+       return null;
+     }
+-    if (!hasCurrent) {
++    if (!hasCurrent && false) { // mutant 4307p: R is not wrapped under the new secret
+       const out = await postWrap(url, mat, await nestRestWrap(secret, r), wraps.length === 0);
+       if (out === "exists") continue;
+       if (out === "ok") logDiag("sync", "nest rest secret", `state=rewrapped from=${fromWrap ? "prev" : "cache"}`);

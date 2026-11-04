@@ -1,39 +1,38 @@
 {
   "about": "Nest content sealed at rest as the web path seals it (WebCrypto on the core's parameters), its addresses, ids, meta, held proof v2 and refusals (4307)",
-  "accountSecret": "account-secret-4307-rest-0123456789",
   "held": {
     "accepted": true,
-    "addr": "2fdf34b83ba40d8047f5d0ab0ac88e22f209baec9416505544f93650c84b88d7",
-    "ctHash": "c11b0df25d19c2bf2d2e43ea4a22a47fe84a44b5f36047319e7025e888d4846e",
+    "addr": "21df8a66420b566f8d89658b4b09f0775d6542b580a5e1421fe95075f08761b2",
+    "ctHash": "4a34047f8efae74cdfbfbb1293c15ef47d48b2e1b197adeb1321d38c097001e8",
     "nonce": "00112233445566778899aabbccddeeff",
     "otherBytesAccepted": false,
-    "proof": "bfe4fbc00b0789ea1a521d907e3e68d7b3fcf17e30f43b27f38fd0c319d135a3",
+    "proof": "7a830b32908ff78af29d611f6517604b078a46536a15ef1ef35c963002b6fb56",
     "token": "tok-4307_AbC"
   },
   "ids": [
     {
-      "entryId": "fed70864f2332205a9e14eb6e4ad32dfc6c3d0e202e2498d55c753bf39ed1eab",
+      "entryId": "789d8c0d1a94609a8c26381bec9b0bda769d1d87dfec74b60af883a1a9e5c8b7",
       "folder": "Fotos",
-      "folderId": "e7e8c3e9b0190e440a7c991cf028f332f4afa6a9702f1c4ee34bd4860422be4a",
+      "folderId": "301b003513ddb874f6bfbaceb6e1e3918a0a463ebf9129f2d5f2dea4f72801d6",
       "path": "a.jpg"
     },
     {
-      "entryId": "59d9d608197bbf8690e32a50be1dead557b80034bf49088d05c625a79ec4ce05",
+      "entryId": "ac5d380f05b0cfd8e7cecd75c0d5132bfa2dd2a1549f2568d36ddc602d8abd50",
       "folder": "Fotos",
-      "folderId": "e7e8c3e9b0190e440a7c991cf028f332f4afa6a9702f1c4ee34bd4860422be4a",
+      "folderId": "301b003513ddb874f6bfbaceb6e1e3918a0a463ebf9129f2d5f2dea4f72801d6",
       "path": "Urlaub/2026/Strand ä.jpg"
     },
     {
-      "entryId": "ff42c14574e68305753b2c799df8ad36a305a83b7dcf128906da5f641653cdc6",
+      "entryId": "d4c9a9835e0ac6de64846348c1a7df30f2b0e867f2e3dbae09d1ada3ce72be1f",
       "folder": "f",
-      "folderId": "98e8cac260fc8ae6b179dcba1dc9442ebccccff970f8ea5fb889e7615da4a992",
+      "folderId": "32eb5dd29b8f2061bc71ca8da5d69fcc59d3c606a42ca8b91503290593411e75",
       "path": ""
     }
   ],
   "keys": {
-    "addr": "b1247cb94075cc09c2c7f9bdd19f51ec6f5b8ea7566c46289a70d6237f2b69ec",
-    "meta": "f6b81abfb556e50357663b7e3aba877208fd0c8aa7ae191fc3f663e5451062b3",
-    "rest": "38a3873ad018a29639971696851f8aa27517a23333a547147d1c1f55002de37b"
+    "addr": "414e59ad653a2b21a8da937cb2e79480e397f1a7bf8831db4be3e248dad870e2",
+    "meta": "ea73d4cc9c76638ae9c88443e21835b8960e1156943a56480efcae93cf9c002b",
+    "rest": "bf459dbce0ac2a383303b3eca70b12dac3db2256149f7127422d53d68a0bb00f"
   },
   "meta": {
     "json": {
@@ -44,87 +43,88 @@
     },
     "opens": true,
     "otherKeyOpens": false,
-    "sealed": "HPxsujgWT9BC9VaOI/KU9YoivIsNLn+LeX9AQNrb3AyFY76pU1AuuXd/cx1W/Eyzh4eKMLV6oZ8wbAI0GLQjMN+gzjuivBLaSXcHbC1jhPkyclvvVBG4OUTbWi90+OpiJ5E="
+    "sealed": "HPxsujgWT9BC9VaOEgiOQ6Kni1iy9znD735Uc32TfWRKYzqs3F3m5F8zTdc7pEdrJmS0lysAnrXpEGStY/66fdNDRcgtohk7M3q5kycQxnLkjqafINH/F+sMCFXPCDgHwmo="
   },
   "objects": [
     {
-      "addr": "783e4e25cff3d6391faef57959edd29023cda6b7d98bd718ae9ad81ee19f46c5",
-      "ctHash": "04cd75a8e3afd1b5a1a74765b4fa57038a96adc4a0a3fb0c149560f91cb522e9",
+      "addr": "d63fb7d9eee8d4b05a366226e33ee7f56c4e522b85a641b6c391d626c1032599",
+      "ctHash": "5a47b5a185a69dfeb1fb8a7dd7436dc39fc3458be28d5b54b32793dd4930d5b8",
       "opens": true,
       "otherKeyOpens": false,
       "plainHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "salt": 0,
-      "sealed": "a88f09a26bc86d9ac94d7af204039c19",
+      "sealed": "5c4511cd33f1da200d094d98ed4085c6",
       "sealedLen": 16,
       "size": 0
     },
     {
-      "addr": "55e6a63907207b32a90a59a08619a4e8a28308a17006eac3d8949d114df130c2",
-      "ctHash": "d3af772b732c336691eafd4c74921ee79769224b2da6c14225cbbbef0aee14fe",
+      "addr": "71dbc0829be4908701adcd51a632b13afe359dbebfa07425d602ad65b1b44cb0",
+      "ctHash": "ac3030f0ed1c11b3c63e46dfbd1f8bb02e874d306054b4b05ba767e8719b9f79",
       "opens": true,
       "otherKeyOpens": false,
       "plainHash": "4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a",
       "salt": 1,
-      "sealed": "1302978c9548a186d5610062a13a791693",
+      "sealed": "559f9b5ef0aabee6c8225ad0a383724faf",
       "sealedLen": 17,
       "size": 1
     },
     {
-      "addr": "2fdf34b83ba40d8047f5d0ab0ac88e22f209baec9416505544f93650c84b88d7",
-      "ctHash": "c11b0df25d19c2bf2d2e43ea4a22a47fe84a44b5f36047319e7025e888d4846e",
+      "addr": "21df8a66420b566f8d89658b4b09f0775d6542b580a5e1421fe95075f08761b2",
+      "ctHash": "4a34047f8efae74cdfbfbb1293c15ef47d48b2e1b197adeb1321d38c097001e8",
       "opens": true,
       "otherKeyOpens": false,
       "plainHash": "d63b09691e72ebe050fd1cb0bf1dbddc3d7a3f28e7d74841804d740ee3d3e2b5",
       "salt": 2,
-      "sealed": "5d6c59b592f30102f29895b88ea50bc262e48cbb571a7db018b5b5cfffbfb5bd4cbfdfe10cfe49af2d34dc904bcda600a31e8cf5e7",
+      "sealed": "49950d6622c9b53dbeebf9d27ecd827e5b70a1f5a8da7d22f67b95975c4287d8627e9c9fcdc71ac6b0a4d1dbbb44d18ae7691112c5",
       "sealedLen": 53,
       "size": 37
     },
     {
-      "addr": "e619db304a43ee676555fab17071edff1c4d135efbdb14a40a7bc87971d35831",
-      "ctHash": "e5423fece403b44bbd3171e892280f497d265a6dfefecc38173215c690597817",
+      "addr": "eee551d1a04b10757455121b63f993028fbe7200d75d2b8290fc37f0953a088e",
+      "ctHash": "a436a74cb38f2cdfc3064a1953d3d9b6b945e2e4a71d272dcd9d691f00d4c722",
       "opens": true,
       "otherKeyOpens": false,
       "plainHash": "ba7c993bf2c626c086b3603a2995c018b13c57757edff16f62f9aa1ddad1d373",
       "salt": 3,
-      "sealed": "sha256:e5423fece403b44bbd3171e892280f497d265a6dfefecc38173215c690597817",
+      "sealed": "sha256:a436a74cb38f2cdfc3064a1953d3d9b6b945e2e4a71d272dcd9d691f00d4c722",
       "sealedLen": 1048591,
       "size": 1048575
     },
     {
-      "addr": "43c7e285c444762d235512fd3fb5a107b0e34e933576a56673409defa24723bd",
-      "ctHash": "ebf277bc46ed19c55461c8ff16becf1e9d7582096dfa7ec6a48eed6fa5dec5b0",
+      "addr": "8dc7f79a4e5c7c89ea509e792d51e8dfc0ee0076c8c5e487ed263eea50a53682",
+      "ctHash": "0af622b845867f0667a4179359b390f6d7cdbdb52d17d8de0df79e553002d64b",
       "opens": true,
       "otherKeyOpens": false,
       "plainHash": "f54ab9c48f85381c423b4da9d755a65a20d739a9d927483978eb64b42f8b978d",
       "salt": 4,
-      "sealed": "sha256:ebf277bc46ed19c55461c8ff16becf1e9d7582096dfa7ec6a48eed6fa5dec5b0",
+      "sealed": "sha256:0af622b845867f0667a4179359b390f6d7cdbdb52d17d8de0df79e553002d64b",
       "sealedLen": 1048592,
       "size": 1048576
     },
     {
-      "addr": "c5577ff2262623a486a67ea05c10a3135ae40965d3ee086d450643ba400073d2",
-      "ctHash": "41b7b9043d39cd899858afddc96f2bc76a928988e89d4650e9c6f9b2a700eaec",
+      "addr": "1c63390279e0b1e0fae54e215f68d96cc7290187999ac5abd584b412f4a4fc7f",
+      "ctHash": "5fdd1ce0645ec805822444b174394b5fb47df7ee9e0609f0542aad442ec10c6e",
       "opens": true,
       "otherKeyOpens": false,
       "plainHash": "f5aaeaee4fc6df68465a4a5f9b36ff335479988cf83234090b724f568a4856e2",
       "salt": 5,
-      "sealed": "sha256:41b7b9043d39cd899858afddc96f2bc76a928988e89d4650e9c6f9b2a700eaec",
+      "sealed": "sha256:5fdd1ce0645ec805822444b174394b5fb47df7ee9e0609f0542aad442ec10c6e",
       "sealedLen": 1048609,
       "size": 1048577
     },
     {
-      "addr": "707d5c25147e45a24c008db5293573d501fdbb0c51c3fc0e3954425f2fe7811f",
-      "ctHash": "d08662ad5cb57186cd667e48d073dab563be7bd2dbd4f821f5732e10124b4d7d",
+      "addr": "79b8114238aff50bc96e60befa76d91c92190edd4322872d9a02b332c73dcd3f",
+      "ctHash": "9c0c24acf427ce3a5723d4ef414a9a6d8abfc789b5a4ef4d511e27b1ec4b100d",
       "opens": true,
       "otherKeyOpens": false,
       "plainHash": "ac6306630ca1ee3b19a3a6ff586859eb8f2509ee79954461f0044e03d2caa8d8",
       "salt": 6,
-      "sealed": "sha256:d08662ad5cb57186cd667e48d073dab563be7bd2dbd4f821f5732e10124b4d7d",
+      "sealed": "sha256:9c0c24acf427ce3a5723d4ef414a9a6d8abfc789b5a4ef4d511e27b1ec4b100d",
       "sealedLen": 2097203,
       "size": 2097155
     }
   ],
+  "otherRestSecret": "43075a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
   "ranges": [
     {
       "len": 1,
@@ -178,5 +178,22 @@
     "plainHash": "4e9eb03cfc4efe2f7e256e3b3d097a215963d9a5dec12283bfe2309a77dfb314",
     "salt": 9,
     "size": 1048581
+  },
+  "restSecret": "4307a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+  "wrap": {
+    "accountSecret": "account-secret-4307-rest-0123456789",
+    "kidOld": "9a7fa3725973a6324f4f4bffb65b87b0",
+    "new": {
+      "kid": "07b8433c2acb2336a3b66cb389593862",
+      "wrapped": "jV8nWujqgShXk15GA926exQAhnEhLeraeiYJUOAWmQPplJpLYIl76uVPBoyTJZQsPbLOL3/TdeJFavCF"
+    },
+    "newAccountSecret": "account-secret-4307-rest-rotated-9876",
+    "newOpens": true,
+    "newOpensOld": false,
+    "old": {
+      "kid": "9a7fa3725973a6324f4f4bffb65b87b0",
+      "wrapped": "lf1ONxgutmrue5AFyUu0KABVW56xkeStEhOHzeaeTb2hGR72vPY/iochy1ncrJY47xRtH8cDN68vFlUt"
+    },
+    "oldOpens": true
   }
 }

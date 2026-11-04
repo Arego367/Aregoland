@@ -198,7 +198,7 @@ export async function checkCore(doc: CoreDoc): Promise<string[]> {
       : null));
     try {
       // 4307h: the sealed read comes first (404 here) — then the plain object from before.
-      const blob = await downloadFromNest(nest, { key: mat.key, authToken: mat.authToken, rest: await nestRestKeys(doc.material.accountSecret) }, doc.piece.sha256);
+      const blob = await downloadFromNest(nest, { key: mat.key, authToken: mat.authToken, rest: await nestRestKeys('4307abababababababababababababababababababababababababababababab') }, doc.piece.sha256);
       if (!blob || hex(new Uint8Array(await blob.arrayBuffer())) !== doc.piece.plaintext) bad.push('nest-core: downloadFromNest does not open the core\'s piece');
     } finally {
       restore();

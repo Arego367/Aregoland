@@ -57,7 +57,7 @@ const NAME = 'Keller-Nest-4308';
 const { key: rawKey, authToken } = deriveNestByteMaterial(SECRET);
 const { nestRestKeys, nestRestAddress } = await import('../src/app/lib/nest/nest-rest-crypto.ts');
 // 4307h: with the at-rest keys — the content is sealed before it leaves.
-const mat = { key: new Uint8Array(rawKey), authToken, rest: await nestRestKeys(SECRET) };
+const mat = { key: new Uint8Array(rawKey), authToken, rest: await nestRestKeys('4307abababababababababababababababababababababababababababababab') };
 const cfg = { bytePort: 0, byteHost: '127.0.0.1', byteMaxBytes: 4 * 1024 * 1024, allowedOrigins: '', dataDir: dir };
 
 let failures = 0;

@@ -7,8 +7,10 @@
  * WebCrypto's on those parameters (CEO 3835w). `cloud-nest-rest.json` holds
  * this path and the core's byte-identical.
  *
- * The three keys come from the account secret and never go to the Nest: it
- * keeps only sealed bytes under an address it cannot turn back into a file.
+ * The three keys come from the Nest's rest secret R (4307p) and never go to
+ * the Nest: it keeps only sealed bytes under an address it cannot turn back
+ * into a file, and R only wrapped under the account secret
+ * (`nest-rest-secret.ts` finds R for one Nest).
  */
 
 import { cardsWasm } from "@/app/lib/core/app-core";
@@ -36,9 +38,9 @@ function hexOf(buf: ArrayBuffer | Uint8Array): string {
   return s;
 }
 
-/** The at-rest keys of the account secret. */
-export async function nestRestKeys(accountSecret: string): Promise<NestRestKeys> {
-  const k = JSON.parse((await cardsWasm()).nest_rest_keys(accountSecret)) as { rest: string; meta: string; addr: string };
+/** The at-rest keys of a Nest's rest secret R (64 hex). */
+export async function nestRestKeys(restSecret: string): Promise<NestRestKeys> {
+  const k = JSON.parse((await cardsWasm()).nest_rest_keys(restSecret)) as { rest: string; meta: string; addr: string };
   return { rest: b64ToBytes(k.rest), meta: b64ToBytes(k.meta), addr: b64ToBytes(k.addr) };
 }
 
@@ -172,4 +174,26 @@ export async function nestRestEntryId(keys: NestRestKeys, folder: string, path: 
 /** Does the Nest's proof show it holds exactly these sealed bytes for this device's nonce? */
 export async function nestRestHeldMatches(authToken: string, addr: string, ctHash: string, nonce: string, proof: string): Promise<boolean> {
   return (await cardsWasm()).nest_rest_held_matches(authToken, addr, ctHash, nonce, proof);
+}
+
+// ── 4307p: the rest secret R and its wraps ───────────────────────────────────
+
+/** A fresh rest secret R (64 hex) for a Nest that holds none yet. */
+export async function nestRestNewSecret(): Promise<string> {
+  return (await cardsWasm()).nest_rest_new_secret();
+}
+
+/** Which account secret a wrap is under. */
+export async function nestRestWrapKid(accountSecret: string): Promise<string> {
+  return (await cardsWasm()).nest_rest_wrap_kid(accountSecret);
+}
+
+/** R wrapped under an account secret, as the Nest keeps it. */
+export async function nestRestWrap(accountSecret: string, restSecret: string): Promise<{ kid: string; wrapped: string }> {
+  return JSON.parse((await cardsWasm()).nest_rest_wrap(accountSecret, restSecret)) as { kid: string; wrapped: string };
+}
+
+/** Opens a wrap: R, or null when it is not under this account secret or was changed. */
+export async function nestRestUnwrap(accountSecret: string, kid: string, wrapped: string): Promise<string | null> {
+  return (await cardsWasm()).nest_rest_unwrap(accountSecret, kid, wrapped) ?? null;
 }

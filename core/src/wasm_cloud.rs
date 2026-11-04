@@ -220,10 +220,11 @@ fn rest_err(e: crate::crypto::CryptoError) -> JsError {
     JsError::new(&e.to_string())
 }
 
-/// `{"rest", "meta", "addr"}`, each the 32 raw bytes in base64.
+/// `{"rest", "meta", "addr"}`, each the 32 raw bytes in base64 — from a
+/// Nest's rest secret R (64 hex, 4307p), never from the account secret.
 #[wasm_bindgen]
-pub fn nest_rest_keys(account_secret: &str) -> Result<String, JsError> {
-    let k = nest_rest::rest_keys(account_secret).map_err(rest_err)?;
+pub fn nest_rest_keys(rest_secret: &str) -> Result<String, JsError> {
+    let k = nest_rest::rest_keys(rest_secret).map_err(rest_err)?;
     let b = |x: &[u8; 32]| crate::crypto::b64(x);
     Ok(serde_json::json!({ "rest": b(&k.rest), "meta": b(&k.meta), "addr": b(&k.addr) }).to_string())
 }
@@ -324,6 +325,31 @@ pub fn nest_rest_folder_id(addr_key: &[u8], folder: &str) -> Result<String, JsEr
 #[wasm_bindgen]
 pub fn nest_rest_entry_id(addr_key: &[u8], folder: &str, path: &str) -> Result<String, JsError> {
     Ok(nest_rest::entry_id(&*key32(addr_key)?, folder, path))
+}
+
+/// A fresh rest secret R (64 hex) for a Nest that holds none yet.
+#[wasm_bindgen]
+pub fn nest_rest_new_secret() -> Result<String, JsError> {
+    nest_rest::new_rest_secret().map_err(rest_err)
+}
+
+/// Which account secret a wrap is under (`kid`).
+#[wasm_bindgen]
+pub fn nest_rest_wrap_kid(account_secret: &str) -> Result<String, JsError> {
+    nest_rest::wrap_kid(account_secret).map_err(rest_err)
+}
+
+/// R wrapped under an account secret: `{"kid", "wrapped"}`.
+#[wasm_bindgen]
+pub fn nest_rest_wrap(account_secret: &str, rest_secret: &str) -> Result<String, JsError> {
+    let (kid, wrapped) = nest_rest::wrap_rest_secret(account_secret, rest_secret).map_err(rest_err)?;
+    Ok(serde_json::json!({ "kid": kid, "wrapped": wrapped }).to_string())
+}
+
+/// Opens a wrap with an account secret: R, or `undefined` when it does not open.
+#[wasm_bindgen]
+pub fn nest_rest_unwrap(account_secret: &str, kid: &str, wrapped: &str) -> Option<String> {
+    nest_rest::unwrap_rest_secret(account_secret, kid, wrapped).ok()
 }
 
 /// Does the Nest's proof show it holds exactly these sealed bytes?

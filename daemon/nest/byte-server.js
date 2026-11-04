@@ -552,8 +552,9 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         // `version` (4225v): what this Nest runs — the app shows it.
         // `seal: 1` (4308): this Nest opens the sealed envelope below.
         // `rest: 1` (4307h): this Nest takes only content sealed at rest — the
-        // app uploads to no Nest without it.
-        sendJson(res, 200, { ok: true, sig: 1, seal: 1, rest: 1, rot: rotationDoor ? 1 : 0, version });
+        // app uploads to no Nest without it. `rw: 1` (4307p): it keeps the
+        // wrapped rest secret (`/nest/rest-wraps`).
+        sendJson(res, 200, { ok: true, sig: 1, seal: 1, rest: 1, rw: 1, rot: rotationDoor ? 1 : 0, version });
         return;
       }
 
@@ -732,6 +733,47 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
           return;
         }
         sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+        return;
+      }
+
+      // ── The wrapped rest secret (4307p, core/src/formats/nest_rest.rs) ─────
+      //   GET  /nest/rest-wraps → enc { wraps: [{kid, wrapped}] }
+      //   POST /nest/rest-wrap  enc { kid, wrapped, create? } → { ok, result }
+      //        409 { error: 'exists' } when `create` meets a wrap already here
+      //        (the device reads them and opens the R lying here), 409
+      //        { error: 'none' } for a further wrap on a Nest that holds none.
+      // The sealed objects' keys come from R; R lies here only wrapped under
+      // keys from the account secret, which this Nest never holds. No route
+      // deletes a wrap.
+      if (req.url === '/nest/rest-wraps' || req.url === '/nest/rest-wrap') {
+        if (!authed) { deny(); return; }
+        if (!store || typeof store.listRestWraps !== 'function') { sendJson(res, 503, { ok: false, error: 'store_unavailable' }); return; }
+        if (req.url === '/nest/rest-wraps') {
+          if (req.method !== 'GET') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
+          const enc = encryptResponseBody(key, Buffer.from(JSON.stringify({ ok: true, wraps: store.listRestWraps() }), 'utf8'));
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': enc.length });
+          res.end(enc);
+          return;
+        }
+        if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
+        let body;
+        try { body = await readBody(req, 4096); }
+        catch { sendTooLarge(req, res); return; }
+        const plain = decryptUploadBody(key, body);
+        if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
+        let w;
+        try { w = JSON.parse(plain.toString('utf8')); } catch { w = null; }
+        // kid: 32 hex; wrapped: base64 of iv (12) ‖ R (32) ‖ tag (16) = 80 characters.
+        if (!w || typeof w.kid !== 'string' || !/^[0-9a-f]{32}$/.test(w.kid)
+          || typeof w.wrapped !== 'string' || !/^[A-Za-z0-9+/]{80}$/.test(w.wrapped)) {
+          sendJson(res, 400, { ok: false, error: 'bad_request' });
+          return;
+        }
+        const result = store.addRestWrap({ kid: w.kid, wrapped: w.wrapped, create: w.create === true });
+        if (result === 'exists' || result === 'none') { sendJson(res, 409, { ok: false, error: result }); return; }
+        if (result === 'full') { sendJson(res, 507, { ok: false, error: 'full' }); return; }
+        if (result === 'added') log(`[nest-byte] Ruheschlüssel-Hülle ${w.create === true ? 'angelegt' : 'ergänzt'}.`);
+        sendJson(res, 200, { ok: true, result });
         return;
       }
 

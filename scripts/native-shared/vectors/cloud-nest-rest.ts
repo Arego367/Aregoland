@@ -5,7 +5,11 @@
  * addresses, folder and entry ids, a sealed meta, the held proof v2 as the
  * Nest writes it (node HMAC, the daemon's way), the range arithmetic, and
  * what the web path refuses to open (swapped pieces, an object cut after a
- * whole piece, a changed byte, another account's key).
+ * whole piece, a changed byte, another account's key). 4307p: the keys come
+ * from the Nest's rest secret R, not from the account secret; R lies on the
+ * Nest wrapped under the account secret — one wrap per secret, so a rotation
+ * carries R over (`wrap`: the old secret's wrap, the new one's, and that the
+ * new secret does not open the old wrap).
  *
  * `core/tests/vectors_cloud_nest_rest.rs` seals the same contents through the
  * core's software AES and must get the same bytes, the same addresses and
@@ -15,6 +19,10 @@ import { createHash, createHmac } from 'node:crypto';
 import { installEnv, pattern, hex } from './env';
 
 const SECRET = 'account-secret-4307-rest-0123456789';
+/** 4307p: the Nest's rest secret R (fixed for the vectors). */
+const REST = '4307' + 'a5'.repeat(30);
+const OTHER_REST = '4307' + '5a'.repeat(30);
+const NEW_SECRET = 'account-secret-4307-rest-rotated-9876';
 const MIB = 1024 * 1024;
 const SIZES = [0, 1, 37, MIB - 1, MIB, MIB + 1, 2 * MIB + 3];
 const TOKEN = 'tok-4307_AbC';
@@ -31,8 +39,8 @@ export async function build() {
     const core = await import('../../../src/app/lib/core/app-core');
     await core.whenCards();
     const r = await import('../../../src/app/lib/nest/nest-rest-crypto');
-    const keys = await r.nestRestKeys(SECRET);
-    const other = await r.nestRestKeys(`${SECRET}-other`);
+    const keys = await r.nestRestKeys(REST);
+    const other = await r.nestRestKeys(OTHER_REST);
     const objects = [];
     for (const [i, size] of SIZES.entries()) {
       const plain = pattern(size, i);
@@ -79,17 +87,29 @@ export async function build() {
       accepted: await r.nestRestHeldMatches(TOKEN, o.addr, o.ctHash, NONCE, proof),
       otherBytesAccepted: await r.nestRestHeldMatches(TOKEN, o.addr, objects[1].ctHash, NONCE, proof),
     };
+    const wOld = await r.nestRestWrap(SECRET, REST);
+    const wNew = await r.nestRestWrap(NEW_SECRET, REST);
+    const wrap = {
+      accountSecret: SECRET, newAccountSecret: NEW_SECRET,
+      old: wOld, new: wNew,
+      kidOld: await r.nestRestWrapKid(SECRET),
+      oldOpens: (await r.nestRestUnwrap(SECRET, wOld.kid, wOld.wrapped)) === REST,
+      newOpens: (await r.nestRestUnwrap(NEW_SECRET, wNew.kid, wNew.wrapped)) === REST,
+      newOpensOld: (await r.nestRestUnwrap(NEW_SECRET, wOld.kid, wOld.wrapped)) !== null,
+    };
     const ranges = [];
     for (const [n, off, len] of RANGES) ranges.push({ plainLen: n, offset: off, len, pieces: await r.nestRestPiecesForRange(n, off, len) });
     return {
       about: 'Nest content sealed at rest as the web path seals it (WebCrypto on the core\'s parameters), its addresses, ids, meta, held proof v2 and refusals (4307)',
-      accountSecret: SECRET,
+      restSecret: REST,
+      otherRestSecret: OTHER_REST,
       keys: { rest: hex(keys.rest), meta: hex(keys.meta), addr: hex(keys.addr) },
       objects,
       refusals: { size: MIB + 5, salt: 9, plainHash: h, opens },
       ids,
       meta: { json: metaJson, sealed: meta, opens: metaOpens, otherKeyOpens: metaOtherOpens },
       held,
+      wrap,
       ranges,
     };
   } finally {
@@ -107,5 +127,6 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   for (const [name, opened] of Object.entries(doc.refusals.opens)) if (opened !== (name === 'intact')) problems.push(`cloud-nest-rest: the case ${name} ${opened ? 'opened' : 'was refused'}`);
   if (!doc.meta.opens || doc.meta.otherKeyOpens) problems.push('cloud-nest-rest: the sealed meta opens wrong');
   if (!doc.held.accepted || doc.held.otherBytesAccepted) problems.push('cloud-nest-rest: the held proof v2 is judged wrong');
+  if (!doc.wrap.oldOpens || !doc.wrap.newOpens || doc.wrap.newOpensOld || doc.wrap.old.kid === doc.wrap.new.kid) problems.push('cloud-nest-rest: the rest secret\'s wraps open wrong');
   return problems;
 }

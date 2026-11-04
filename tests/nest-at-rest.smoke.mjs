@@ -121,8 +121,8 @@ try {
     const r = await syncFolderOnce(folder, shell, DEVICE);
     assert.ok(r.ok && r.uploaded === 1, JSON.stringify(r));
     // On its own, as the Nest card's „In mein Nest legen" does — through the
-    // transport's material (the at-rest keys from the account secret).
-    const mat = await t.ensureMaterial();
+    // transport's material (this Nest's at-rest keys, from its rest secret R).
+    const mat = await t.matFor(url);
     const solo = await uploadToNest(url, mat, { hash: HASH, area: 'photos', name: SOLO_NAME, mime: MIME, blob: new Blob([photo]) });
     assert.strictEqual(solo.kind, 'ok', JSON.stringify(solo));
     const addr = await nestRestAddress(mat.rest, HASH);
@@ -181,7 +181,7 @@ try {
     const whole = await t.folderDownload(url, HASH);
     assert.ok(whole, 'the whole file came back');
     assert.ok(Buffer.from(await whole.arrayBuffer()).equals(photo), 'the same bytes');
-    const mat = await t.ensureMaterial();
+    const mat = await t.matFor(url);
     const direct = await downloadFromNest(url, mat, HASH, { mime: MIME });
     assert.strictEqual(direct?.type, MIME);
     const off = 1024 * 1024 - 7;
@@ -193,7 +193,7 @@ try {
 
   await check('5 the listing and the card numbers come from the metas opened here', async () => {
     // The list one Nest answers (listNestObjects also asks this device's IndexedDB, which this run has none of).
-    const list = await t.fetchObjectList({ url }, 'photos', await t.ensureMaterial());
+    const list = await t.fetchObjectList({ url }, 'photos', await t.matFor(url));
     const row = list.find((o) => o.hash === HASH);
     assert.ok(row && row.name === SOLO_NAME && row.mime === MIME && row.sizeBytes === photo.length, JSON.stringify(list));
     const entries = await t.folderEntries(url, folder.id);
