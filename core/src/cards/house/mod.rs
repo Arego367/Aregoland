@@ -57,6 +57,7 @@ pub mod join_request;
 pub mod invitation_apply;
 pub mod group_move;
 pub mod move_books;
+pub mod rollback_notices;
 pub mod gate;
 mod js;
 pub mod helper;

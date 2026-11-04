@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/rollback_notices.rs
++++ b/core/src/cards/house/rollback_notices.rs
+@@ -101,7 +101,7 @@
+     for sp in houses {
+         // `sp.isImplicit` of a `null` entry throws — the whole run is left.
+         let Ok(implicit) = dot(Some(&sp), "isImplicit") else { return Ok(Some(failed())) };
+-        if !matches!(implicit, Some(Jv::Bool(true))) {
++        if !truthy(implicit.as_ref()) { // mutant 4012h: any truthy isImplicit reads as a stub
+             remaining.push(sp);
+             continue;
+         }

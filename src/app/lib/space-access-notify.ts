@@ -13,9 +13,8 @@
 // mehr fest auf Deutsch aus diesem Modul. Der Übersetzer ist ein Parameter
 // (Vorgabe: die App-Sprache), damit die Funktion rein und testbar bleibt.
 
-import { memberRoleList } from "./spaces-domain";
 import { canAccessRoom, type RoomWithPrivacy, type MemberWithRoles } from "./room-membership";
-import { memberHasDevice } from "@/app/lib/spaces-domain";
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
 import i18n from "@/i18n/i18n";
 
 /** Der Übersetzer, den diese Hinweise brauchen: Schlüssel + Werte → Text. */
@@ -38,6 +37,9 @@ export function accessNoticeHeadline(notices: readonly string[], t: AccessNotice
   if (notices.length <= 1) return notices[0] ?? "";
   return t("spaces.accessNotice.more", { first: notices[0], n: notices.length - 1 });
 }
+
+/** 4012h: one notice as the core chooses it (`core/src/cards/house/rollback_notices.rs`). */
+type Notice = { key: string; values?: Record<string, unknown> };
 
 interface RoomSnapshot extends RoomWithPrivacy {
   name?: string;
@@ -63,59 +65,17 @@ export function computeAccessChangeNotices(
   newSpace: SpaceSnapshot,
   myId: string,
   t: AccessNoticeT = appT,
+  // 4012h: the room module's question, handed in so the vector writer can record it.
+  canAccess: typeof canAccessRoom = canAccessRoom,
 ): string[] {
-  if (!oldSpace || !myId) return [];
-
-  const oldMembers = (oldSpace.members ?? []) as MemberWithRoles[];
-  const newMembers = (newSpace.members ?? []) as MemberWithRoles[];
-  const oldMember = oldMembers.find(m => memberHasDevice(m, myId));
-  const newMember = newMembers.find(m => memberHasDevice(m, myId));
-  const oldRoles = oldMember ? memberRoleList(oldMember as never) : [];
-  const newRoles = newMember ? memberRoleList(newMember as never) : [];
-  const gainedRoles = newRoles.filter(r => !oldRoles.includes(r));
-  const lostRoles = oldRoles.filter(r => !newRoles.includes(r));
-
-  const oldRooms = (oldSpace.rooms ?? oldSpace.subrooms ?? []) as RoomSnapshot[];
-  const newRooms = (newSpace.rooms ?? newSpace.subrooms ?? []) as RoomSnapshot[];
-
-  const newlyVisibleRooms: RoomSnapshot[] = [];
-  const newlyHiddenRooms: RoomSnapshot[] = [];
-  for (const nr of newRooms) {
-    const or = oldRooms.find(o => o.id === nr.id);
-    if (!or) continue; // brandneuer Raum → kein Wechsel
-    const wasVisible = canAccessRoom(oldRooms, or, myId, oldMembers);
-    const isVisible = canAccessRoom(newRooms, nr, myId, newMembers);
-    if (isVisible && !wasVisible) newlyVisibleRooms.push(nr);
-    else if (!isVisible && wasVisible) newlyHiddenRooms.push(nr);
-  }
-
-  const notices: string[] = [];
-  const roomName = (r: RoomSnapshot) => r.name ?? t("spaces.accessNotice.roomFallback");
-  for (const r of newlyVisibleRooms) {
-    const viaRole = (r.visibleRoles ?? []).find(vr => gainedRoles.includes(vr))
-      ?? (r.visibleRoles ?? []).find(vr => newRoles.includes(vr));
-    notices.push(viaRole
-      ? t("spaces.accessNotice.roomVisibleViaRole", { room: roomName(r), role: roleLabel(viaRole, t) })
-      : t("spaces.accessNotice.roomVisible", { room: roomName(r) }));
-  }
-  for (const r of newlyHiddenRooms) {
-    notices.push(t("spaces.accessNotice.roomHidden", { room: roomName(r) }));
-  }
-
-  // Rollen-Wechsel separat melden, sofern nicht schon über einen Raum-Hinweis
-  // erklärt (eine Rolle, die genau einen sichtbar/unsichtbar gewordenen Raum
-  // steuert, taucht dort bereits auf). `guest` ist die Grundstufe (Fallback beim
-  // Verlust der letzten Rolle, siehe removeMemberRole) — kein meldenswerter
-  // Grant/Entzug, darum aus den reinen Rollen-Hinweisen ausgenommen.
-  const roomRoles = new Set<string>(
-    [...newlyVisibleRooms, ...newlyHiddenRooms].flatMap(r => r.visibleRoles ?? []),
-  );
-  for (const role of gainedRoles) {
-    if (role !== "guest" && !roomRoles.has(role)) notices.push(t("spaces.accessNotice.roleGained", { role: roleLabel(role, t) }));
-  }
-  for (const role of lostRoles) {
-    if (role !== "guest" && !roomRoles.has(role)) notices.push(t("spaces.accessNotice.roleLost", { role: roleLabel(role, t) }));
-  }
-
-  return notices;
+  return houseRoles<Notice[]>("computeAccessChangeNotices", {
+    oldSpace: houseText(oldSpace), newSpace: houseText(newSpace), myId: houseText(myId),
+  }, {
+    canAccessRoom: (rooms: RoomSnapshot[], room: RoomSnapshot, id: string, members?: MemberWithRoles[]) => canAccess(rooms, room, id, members),
+  }).map((n) => {
+    // A value the translator owns comes as `{t: key}` (a built-in role's label, the room fallback).
+    const values: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(n.values ?? {})) values[k] = v && typeof v === "object" && "t" in v ? t((v as { t: string }).t) : v;
+    return t(n.key, values);
+  });
 }

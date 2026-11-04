@@ -14,57 +14,31 @@
  */
 
 import { notifySpacesChanged } from "./spaces-events";
-import { writeLocal, localKey } from "@/app/lib/local-store";
-import { SPACES_KEY } from "@/app/lib/spaces-domain";
+import { localKey } from "@/app/lib/local-store";
+import { houseRolesAct } from "@/app/lib/core/house-core";
 
 const ROLLBACK_KEY = localKey("aregoland_group_to_space_rollback_v1_done", {
   stays: "marker",
   why: "Einmal-Merker: das Aufräumen der Stub-Räume ist auf diesem Gerät gelaufen.",
 });
 
-interface StoredSpace {
-  id: string;
-  isImplicit?: boolean;
-  members?: Array<{ deviceId: string }>;
-  [key: string]: unknown;
-}
+// 4012h: der Lauf geht im Kern (`core/src/cards/house/rollback_notices.rs`,
+// Start-Modul) über den Haus-Speicher und den Merker; hier bleiben das
+// Ereignis und die Protokollzeilen.
+void ROLLBACK_KEY;
+
+type Rolled = { changed?: boolean; removed?: number; kept?: number; failed?: boolean };
 
 export function runGroupToSpaceRollbackOnce(): void {
   if (typeof localStorage === "undefined") return;
-  if (localStorage.getItem(ROLLBACK_KEY)) return;
-
   try {
-    const raw = localStorage.getItem(SPACES_KEY);
-    if (!raw) {
-      writeLocal(ROLLBACK_KEY, new Date().toISOString());
+    const out = houseRolesAct<Rolled>("runGroupToSpaceRollbackOnce", {});
+    if (out.failed) {
+      console.warn("[Group-to-Space-Rollback v1] Fehler: der Haus-Speicher ließ sich nicht lesen");
       return;
     }
-    const all = JSON.parse(raw) as StoredSpace[];
-    if (!Array.isArray(all) || all.length === 0) {
-      writeLocal(ROLLBACK_KEY, new Date().toISOString());
-      return;
-    }
-
-    let removed = 0;
-    let kept = 0;
-    const remaining = all.filter((sp) => {
-      if (sp.isImplicit !== true) return true;
-      const memberCount = Array.isArray(sp.members) ? sp.members.length : 0;
-      if (memberCount <= 1) {
-        removed++;
-        return false;
-      }
-      kept++;
-      return true;
-    });
-
-    if (removed > 0) {
-      writeLocal(SPACES_KEY, JSON.stringify(remaining));
-      notifySpacesChanged();
-    }
-
-    writeLocal(ROLLBACK_KEY, new Date().toISOString());
-
+    if (out.changed) notifySpacesChanged();
+    const removed = out.removed ?? 0, kept = out.kept ?? 0;
     if (removed > 0 || kept > 0) {
       console.log(
         `[Group-to-Space-Rollback v1] ${removed} Stub-Räume entfernt, ${kept} mehrgliedrige implizite Räume belassen`,
