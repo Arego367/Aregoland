@@ -251,6 +251,28 @@ export async function houseRolesAsync<T>(op: string, args: Record<string, string
 }
 
 /**
+ * 4012g: the same, but a rule that answers at once is not waited for — only a
+ * real promise yields. The web functions a core op replaces ran synchronously
+ * up to their first real `await`; awaiting every answer let other work run in
+ * between where the web never did. The group move's start run read the member
+ * list only after a concurrent follow had already taken the group away, and
+ * reported no move at all (`group-move.smoke.mjs`, the overtaken move).
+ */
+export async function houseRolesInOrder<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules): Promise<T> {
+  const answers: Record<string, unknown> = {};
+  const clock = houseText(Date.now());
+  for (;;) {
+    const done = houseAsk<unknown>("roles", { q: op, clock, ...args, answers });
+    const need = needs(done);
+    if (!need) return houseValue<T>(done as string | null);
+    for (const n of need) {
+      const v = ruleOf(n, rules)(...argsOf(n));
+      answers[n.key] = (v instanceof Promise ? await v : v) ?? null;
+    }
+  }
+}
+
+/**
  * The same for an op that writes the house store while its caller waits for
  * nothing (4010e, `core/src/cards/house/member_records.rs`): every round is an
  * action, and the core keeps its write only in the round in which nothing is

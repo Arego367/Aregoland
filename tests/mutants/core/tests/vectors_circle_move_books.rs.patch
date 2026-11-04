@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/move_books.rs
++++ b/core/src/cards/house/move_books.rs
+@@ -119,7 +119,7 @@
+         if let Some(n) = finite(dot(Some(rec), "doneAt")?.as_ref()) {
+             o.set("doneAt", Jv::Num(n));
+         }
+-        if let Some(n) = finite(dot(Some(rec), "announcedAt")?.as_ref()) {
++        if let Some(n) = finite(dot(Some(rec), "announcedAt")?.as_ref()).filter(|_| false) { // mutant 4012g: announced is never read back
+             o.set("announcedAt", Jv::Num(n));
+         }
+         assign(&mut out, from, Jv::Obj(o));

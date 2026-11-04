@@ -84,10 +84,12 @@ const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const other = branch.indexOf("'other_list'");
   ok(other > 0 && branch.lastIndexOf("reaskGuardianForHeldInvitation(groupId, identity.deviceId)", other) > branch.indexOf("heldInvitationRosterDigest(held, identity.deviceId) !== rosterDigest"),
     "(2) a yes for another (shortened) roster asks again too");
-  const apply = src("../src/app/lib/group-invitation-apply.ts");
-  const fn = apply.slice(apply.indexOf("export function reaskGuardianForHeldInvitation"));
-  ok(/if \(held\.reaskedFor === rosterDigest\) return false;/.test(fn), "(2) once per roster — a redelivered old yes does not ask again");
-  ok(/rosterDigest,\n\s*\}\);/.test(fn) && fn.indexOf("reaskedFor: rosterDigest") > 0, "(2) the new question names the held roster and is remembered");
+  // 4012e: the re-ask runs on the core (`invitation_apply.rs`, `reask`); the
+  // vectors `circle-invitation-apply.json` hold its behaviour equal to the web's.
+  const core = src("../core/src/cards/house/invitation_apply.rs");
+  const fn = core.slice(core.indexOf("fn reask("), core.indexOf("fn apply("));
+  ok(/if same\(dot\(h, "reaskedFor"\)\?\.as_ref\(\), digest\.as_ref\(\)\) \{\s*return Ok\(Some\(Jv::Bool\(false\)\)\);/.test(fn), "(2) once per roster — a redelivered old yes does not ask again");
+  ok(/put\(&mut req, "rosterDigest", digest\.clone\(\)\);/.test(fn) && /put\(&mut next, "reaskedFor", digest\);/.test(fn), "(2) the new question names the held roster and is remembered");
 }
 
 // ── (3) FULL OUTBOX ─────────────────────────────────────────────────────────

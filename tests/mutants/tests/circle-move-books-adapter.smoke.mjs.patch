@@ -1,0 +1,11 @@
+--- a/src/app/lib/group-move-refused.ts
++++ b/src/app/lib/group-move-refused.ts
+@@ -81,7 +81,7 @@
+  * actually left something behind here.
+  */
+ export function noteRefusedGroupMove(heldGroupId: string, announcedGroupId: string): void {
+-  if (houseRolesAct<Told>("noteRefusedGroupMove", { held: T(heldGroupId), announced: T(announcedGroupId) }).changed) announce();
++  houseRolesAct<Told>("noteRefusedGroupMove", { held: T(heldGroupId), announced: T(announcedGroupId) }); announce(); // mutant 4012g: fires on every call
+ }
+ 
+ /** What was announced about this group, or "" when nothing was refused for it. */

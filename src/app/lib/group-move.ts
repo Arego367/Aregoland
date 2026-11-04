@@ -120,7 +120,7 @@ import { isChatMuted, setChatMuted } from "@/app/lib/chat-mute";
 import { readDraft, writeDraft, clearDraft } from "@/app/lib/drafts";
 import type { GroupMember, GroupMeta } from "@/app/lib/menschen-group-members";
 import type { PersistedChat } from "@/app/lib/chats";
-import { houseRoles, houseRolesAsync, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
+import { houseRoles, houseRolesInOrder, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
 
 /**
  * 4012f: what these functions read and write of OTHER modules — every call in
@@ -365,7 +365,7 @@ export async function migrateGroupsToBoundIds(myDeviceId: string): Promise<Group
 }
 
 export async function migrateGroupsToBoundIdsFrom(d: GroupMoveDeps, myDeviceId: string): Promise<GroupMoveResult[]> {
-  return houseRolesAsync<GroupMoveResult[]>("migrateGroupsToBoundIds", { myDeviceId: T(myDeviceId) }, rulesOf(d));
+  return houseRolesInOrder<GroupMoveResult[]>("migrateGroupsToBoundIds", { myDeviceId: T(myDeviceId) }, rulesOf(d));
 }
 
 /**
@@ -529,7 +529,7 @@ export async function mayAnnounceGroupMove(args: {
 }
 
 export async function mayAnnounceGroupMoveFrom(d: GroupMoveDeps, args: Parameters<typeof mayAnnounceGroupMove>[0]): Promise<boolean> {
-  return houseRolesAsync<boolean>("mayAnnounceGroupMove", { args: T(args) }, rulesOf(d));
+  return houseRolesInOrder<boolean>("mayAnnounceGroupMove", { args: T(args) }, rulesOf(d));
 }
 
 /**
@@ -578,7 +578,7 @@ export async function buildGroupMoveProof(args: {
 }
 
 export async function buildGroupMoveProofFrom(d: GroupMoveDeps, args: Parameters<typeof buildGroupMoveProof>[0]): Promise<P2PGroupEvent["movedFromProof"]> {
-  return houseRolesAsync<P2PGroupEvent["movedFromProof"]>("buildGroupMoveProof", { args: T(args) }, rulesOf(d));
+  return houseRolesInOrder<P2PGroupEvent["movedFromProof"]>("buildGroupMoveProof", { args: T(args) }, rulesOf(d));
 }
 
 /**

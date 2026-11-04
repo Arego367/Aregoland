@@ -43,11 +43,17 @@
  * sich seinen eigenen Wegweiser (der Auslöser dafür steht in `group-move.ts`).
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
 const MOVE_KEY = localKey("aregoland_group_moves", {
   stays: "device",
   why: "Umzugs-Buch: jedes Gerät zieht seinen eigenen Bestand um und schreibt seinen eigenen Wegweiser.",
 });
+
+// 4012g: das Buch läuft im Kern (`core/src/cards/house/move_books.rs`,
+// Start-Modul) — gelesen wie `localStorage.getItem` liest, wie bisher.
+void MOVE_KEY;
+const T = houseText;
 
 export interface GroupMoveRecord {
   /** Die neue, an die Gründerin gebundene Kennung. */
@@ -69,51 +75,8 @@ export interface GroupMoveRecord {
   announcedAt?: number;
 }
 
-/**
- * Das rohe Buch, oder `null`, wenn es leer ist. Der billige Ausgang ist wichtig:
- * die drei Riegel gegen die Wiederkehr hängen an jeder Chat-Karte und jeder
- * Mitglieder-Änderung, und bei den allermeisten Menschen ist hier nie ein Umzug
- * passiert — dann darf die Frage nicht jedes Mal eine JSON-Analyse kosten.
- */
-function rawLog(): string | null {
-  try {
-    const raw = localStorage.getItem(MOVE_KEY);
-    return !raw || raw === "{}" ? null : raw;
-  } catch {
-    return null;
-  }
-}
 
-function readAll(): Record<string, GroupMoveRecord> {
-  const rawText = rawLog();
-  if (!rawText) return {};
-  try {
-    const raw = JSON.parse(rawText) as Record<string, GroupMoveRecord>;
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-    const out: Record<string, GroupMoveRecord> = {};
-    for (const [from, rec] of Object.entries(raw)) {
-      // Schrott zählt als „kein Eintrag": ein halb gelesener Wegweiser, der auf
-      // eine leere Kennung zeigt, würde sonst eine Gruppe ins Nichts umleiten.
-      if (!from || !rec || typeof rec.to !== "string" || !rec.to || rec.to === from) continue;
-      out[from] = {
-        to: rec.to,
-        startedAt: typeof rec.startedAt === "number" && Number.isFinite(rec.startedAt) ? rec.startedAt : 0,
-        doneAt: typeof rec.doneAt === "number" && Number.isFinite(rec.doneAt) ? rec.doneAt : undefined,
-        // Schrott zählt hier als „noch nicht angekündigt": einmal zu viel
-        // ankündigen ist beim Empfänger folgenlos (dieselbe Einladung, dieselbe
-        // Kennung), einmal zu wenig ist der gespaltene Zustand.
-        announcedAt: typeof rec.announcedAt === "number" && Number.isFinite(rec.announcedAt) ? rec.announcedAt : undefined,
-      };
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
 
-function writeAll(map: Record<string, GroupMoveRecord>): void {
-  writeLocal(MOVE_KEY, JSON.stringify(map));
-}
 
 /**
  * Die Absicht festhalten, BEVOR irgendetwas geschoben wird. Ein schon
@@ -122,22 +85,12 @@ function writeAll(map: Record<string, GroupMoveRecord>): void {
  * zwei Kennungen. Liefert das gültige Ziel (also ggf. das des ersten Anlaufs).
  */
 export function beginGroupMove(from: string, to: string): string {
-  if (!from || !to || from === to) return "";
-  const all = readAll();
-  const known = all[from];
-  if (known) return known.to;
-  all[from] = { to, startedAt: Date.now() };
-  writeAll(all);
-  return to;
+  return houseRolesAct<string>("beginGroupMove", { from: T(from), to: T(to) });
 }
 
 /** Die Kette ist durch — der Eintrag bleibt als Wegweiser stehen. */
 export function finishGroupMove(from: string): void {
-  const all = readAll();
-  const rec = all[from];
-  if (!rec || rec.doneAt) return;
-  all[from] = { ...rec, doneAt: Date.now() };
-  writeAll(all);
+  houseRolesAct<void>("finishGroupMove", { from: T(from) });
 }
 
 /**
@@ -147,11 +100,7 @@ export function finishGroupMove(from: string): void {
  * ist hier dasselbe wie ein stiller Verlust (**P16**).
  */
 export function finishGroupMoveAnnounce(from: string): void {
-  const all = readAll();
-  const rec = all[from];
-  if (!rec || rec.announcedAt) return;
-  all[from] = { ...rec, announcedAt: Date.now() };
-  writeAll(all);
+  houseRolesAct<void>("finishGroupMoveAnnounce", { from: T(from) });
 }
 
 /**
@@ -161,34 +110,25 @@ export function finishGroupMoveAnnounce(from: string): void {
  * wird eingeladen. Um den kümmert sich {@link openGroupMoves}.
  */
 export function unannouncedGroupMoves(): Array<{ from: string; to: string }> {
-  if (!rawLog()) return [];
-  return Object.entries(readAll())
-    .filter(([, rec]) => rec.doneAt && !rec.announcedAt)
-    .map(([from, rec]) => ({ from, to: rec.to }));
+  return houseRoles("unannouncedGroupMoves", {});
 }
 
 /** Wohin ist diese Kennung umgezogen? Leer, wenn sie nie umgezogen ist. */
 export function groupMovedTo(from: string): string {
-  if (!rawLog()) return "";
-  return readAll()[from]?.to ?? "";
+  return houseRoles<string>("groupMovedTo", { from: T(from) });
 }
 
 /** Ist diese Kennung verbraucht (umgezogen oder gerade dabei)? */
 export function isMovedAwayGroupId(id: string): boolean {
-  if (!id || !rawLog()) return false;
-  return !!readAll()[id];
+  return houseRoles<boolean>("isMovedAwayGroupId", { id: T(id) });
 }
 
 /** Umzüge, die begonnen und nicht fertig geworden sind (Wiederaufnahme). */
 export function openGroupMoves(): Array<{ from: string; to: string }> {
-  return Object.entries(readAll())
-    .filter(([, rec]) => !rec.doneAt)
-    .map(([from, rec]) => ({ from, to: rec.to }));
+  return houseRoles("openGroupMoves", {});
 }
 
 /** Alle Wegweiser (auch die fertigen) — für Prüfläufe und die Oberfläche. */
 export function allGroupMoves(): Array<{ from: string; to: string; done: boolean; announced: boolean }> {
-  return Object.entries(readAll()).map(([from, rec]) => ({
-    from, to: rec.to, done: !!rec.doneAt, announced: !!rec.announcedAt,
-  }));
+  return houseRoles("allGroupMoves", {});
 }

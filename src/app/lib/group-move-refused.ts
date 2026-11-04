@@ -34,12 +34,19 @@
  * `group-move-log.ts`).
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
 
 const REFUSED_KEY = localKey("aregoland_group_move_refused", {
   stays: "device",
   why: "Was DIESES Gerät nicht bestätigen konnte: jedes Gerät urteilt für sich, und das Urteil eines anderen sagt hier nichts (S17).",
 });
+
+// 4012g: das Buch und die Satzwahl laufen im Kern
+// (`core/src/cards/house/move_books.rs`, Start-Modul); hier bleibt das Ereignis.
+void REFUSED_KEY;
+const T = houseText;
+type Told = { changed: boolean };
 
 /** One refusal: the group this device holds → the group that was announced. */
 export interface RefusedGroupMove {
@@ -49,46 +56,8 @@ export interface RefusedGroupMove {
   at: number;
 }
 
-/**
- * The raw book, or `null` when it is empty. The cheap exit matters: the
- * question hangs on every group row of the circle, and for almost everybody
- * nothing was ever refused — then it must not cost a JSON parse each time.
- * Same build as `group-move-log.ts`, and for the same reason.
- */
-function rawBook(): string | null {
-  try {
-    const raw = localStorage.getItem(REFUSED_KEY);
-    return !raw || raw === "{}" ? null : raw;
-  } catch {
-    return null;
-  }
-}
 
-function readAll(): Record<string, RefusedGroupMove> {
-  const text = rawBook();
-  if (!text) return {};
-  try {
-    const raw = JSON.parse(text) as Record<string, RefusedGroupMove>;
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-    const out: Record<string, RefusedGroupMove> = {};
-    for (const [held, rec] of Object.entries(raw)) {
-      // Rubbish counts as „no entry": an entry pointing nowhere would put a row
-      // on screen that speaks about nothing.
-      if (!held || !rec || typeof rec.announced !== "string" || !rec.announced || rec.announced === held) continue;
-      out[held] = {
-        announced: rec.announced,
-        at: typeof rec.at === "number" && Number.isFinite(rec.at) ? rec.at : 0,
-      };
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
 
-function writeAll(map: Record<string, RefusedGroupMove>): void {
-  writeLocal(REFUSED_KEY, JSON.stringify(map));
-}
 
 /** Fires whenever the book changes — the circle listens and redraws its rows. */
 export const GROUP_MOVE_REFUSED_EVENT = "aregoland:group-move-refused";
@@ -112,19 +81,12 @@ function announce(): void {
  * actually left something behind here.
  */
 export function noteRefusedGroupMove(heldGroupId: string, announcedGroupId: string): void {
-  if (!heldGroupId || !announcedGroupId || heldGroupId === announcedGroupId) return;
-  const all = readAll();
-  const known = all[heldGroupId];
-  if (known?.announced === announcedGroupId) return;
-  all[heldGroupId] = { announced: announcedGroupId, at: Date.now() };
-  writeAll(all);
-  announce();
+  if (houseRolesAct<Told>("noteRefusedGroupMove", { held: T(heldGroupId), announced: T(announcedGroupId) }).changed) announce();
 }
 
 /** What was announced about this group, or "" when nothing was refused for it. */
 export function refusedGroupMoveFor(heldGroupId: string): string {
-  if (!heldGroupId || !rawBook()) return "";
-  return readAll()[heldGroupId]?.announced ?? "";
+  return houseRoles<string>("refusedGroupMoveFor", { held: T(heldGroupId) });
 }
 
 /**
@@ -137,12 +99,7 @@ export function refusedGroupMoveFor(heldGroupId: string): string {
  * something that is over is chatter (0.1.78).
  */
 export function clearRefusedGroupMove(heldGroupId: string): void {
-  if (!heldGroupId || !rawBook()) return;
-  const all = readAll();
-  if (!all[heldGroupId]) return;
-  delete all[heldGroupId];
-  writeAll(all);
-  announce();
+  if (houseRolesAct<Told>("clearRefusedGroupMove", { held: T(heldGroupId) }).changed) announce();
 }
 
 /**
@@ -167,23 +124,12 @@ export function clearRefusedGroupMove(heldGroupId: string): void {
  * over nothing.
  */
 export function clearRefusedGroupMoveByAnnounced(announcedGroupId: string): void {
-  if (!announcedGroupId || !rawBook()) return;
-  const all = readAll();
-  let hit = false;
-  for (const [held, rec] of Object.entries(all)) {
-    if (rec.announced !== announcedGroupId) continue;
-    delete all[held];
-    hit = true;
-  }
-  if (!hit) return;
-  writeAll(all);
-  announce();
+  if (houseRolesAct<Told>("clearRefusedGroupMoveByAnnounced", { announced: T(announcedGroupId) }).changed) announce();
 }
 
 /** Every note — for the circle and for check runs. */
 export function allRefusedGroupMoves(): Array<{ held: string; announced: string }> {
-  if (!rawBook()) return [];
-  return Object.entries(readAll()).map(([held, rec]) => ({ held, announced: rec.announced }));
+  return houseRoles("allRefusedGroupMoves", {});
 }
 
 /**
@@ -231,18 +177,5 @@ export function refusedGroupMoveLine(args: {
   /** The ANNOUNCED group's own entry, if this device took it in. */
   announcedGroup?: { name?: string } | null;
 }): string {
-  const { ownName, waitingInvitation, announcedGroup } = args;
-  const sameName = (other?: string): boolean =>
-    !!ownName && !!other && ownName === other;
-  if (waitingInvitation) {
-    return sameName(waitingInvitation.name)
-      ? "kreis.groupMoveUnverifiedHeldSameName"
-      : "kreis.groupMoveUnverifiedHeld";
-  }
-  if (announcedGroup) {
-    return sameName(announcedGroup.name)
-      ? "kreis.groupMoveUnverifiedTwiceSameName"
-      : "kreis.groupMoveUnverifiedTwice";
-  }
-  return "kreis.groupMoveUnverified";
+  return houseRoles<string>("refusedGroupMoveLine", { args: T(args) });
 }
