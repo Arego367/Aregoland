@@ -14,6 +14,7 @@ pub mod guardian;
 pub mod handover;
 pub mod media_frame;
 pub mod nest;
+pub mod nest_rest;
 pub mod p2p;
 // The signaling shapes lean on the 1:1 wire forms, which the cards module
 // does not carry (lib.rs); they run from the start module (`wasm_p2p`).

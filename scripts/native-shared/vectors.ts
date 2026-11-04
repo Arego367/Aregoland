@@ -136,6 +136,7 @@ import * as cloudNestAuth from './vectors/cloud-nest-auth';
 import * as cloudNestBulk from './vectors/cloud-nest-bulk';
 import * as cloudNestPieces from './vectors/cloud-nest-pieces';
 import * as cloudNestPlacements from './vectors/cloud-nest-placements';
+import * as cloudNestRest from './vectors/cloud-nest-rest';
 import * as cloudFileV3 from './vectors/cloud-file-v3';
 import * as cloudApiRules from './vectors/cloud-api-rules';
 import * as cloudBackupScope from './vectors/cloud-backup-scope';
@@ -301,6 +302,8 @@ const FILES: VectorFile[] = [
   { file: 'cloud-nest-bulk.json', ...cloudNestBulk },
   { file: 'cloud-nest-pieces.json', ...cloudNestPieces },
   { file: 'cloud-nest-placements.json', ...cloudNestPlacements },
+  // 4307: Nest content sealed at rest (web path vs core).
+  { file: 'cloud-nest-rest.json', ...cloudNestRest },
   { file: 'cloud-file-v3.json', ...cloudFileV3 },
   { file: 'cloud-file-v3-core.json', ...cloudFileV3.core },
   { file: 'cloud-api-rules.json', ...cloudApiRules },

@@ -124,6 +124,86 @@ export function nest_open_bytes(key: Uint8Array, iv: string, ct: string): Uint8A
 export function nest_piece_split(len: number): number;
 
 /**
+ * The Nest address of a content (its plain SHA-256 hex).
+ */
+export function nest_rest_address(addr_key: Uint8Array, plain_hash: string): string;
+
+/**
+ * The entry id of a path inside a folder.
+ */
+export function nest_rest_entry_id(addr_key: Uint8Array, folder: string, path: string): string;
+
+/**
+ * The folder id the Nest keeps.
+ */
+export function nest_rest_folder_id(addr_key: Uint8Array, folder: string): string;
+
+/**
+ * Does the Nest's proof show it holds exactly these sealed bytes?
+ */
+export function nest_rest_held_matches(auth_token: string, addr: string, ct_hash: string, nonce: string, proof: string): boolean;
+
+/**
+ * `{"rest", "meta", "addr"}`, each the 32 raw bytes in base64.
+ */
+export function nest_rest_keys(account_secret: string): string;
+
+/**
+ * The 32 raw bytes of one content's piece key.
+ */
+export function nest_rest_object_key(rest_key: Uint8Array, plain_hash: string): Uint8Array;
+
+/**
+ * Opens a sealed meta; null when it does not open.
+ */
+export function nest_rest_open_meta(meta_key: Uint8Array, sealed: string): string | undefined;
+
+/**
+ * Plain bytes per piece.
+ */
+export function nest_rest_piece(): number;
+
+/**
+ * The AAD of piece `index` (`last` on the final one).
+ */
+export function nest_rest_piece_aad(index: number, last: boolean): Uint8Array;
+
+/**
+ * Piece `index` of a content: `{"plainOffset","plainLen","sealedOffset","sealedLen","last"}`, or null.
+ */
+export function nest_rest_piece_at(plain_len: number, index: number): string;
+
+/**
+ * How many pieces a content of `plain_len` bytes has.
+ */
+export function nest_rest_piece_count(plain_len: number): number;
+
+/**
+ * The nonce of piece `index`.
+ */
+export function nest_rest_piece_nonce(index: number): Uint8Array;
+
+/**
+ * The pieces covering a plain range: `[first, last]`, or null.
+ */
+export function nest_rest_pieces_for_range(plain_len: number, offset: number, len: number): string;
+
+/**
+ * The plain size behind a sealed size; -1 when none seals to it.
+ */
+export function nest_rest_plain_len(sealed_len: number): number;
+
+/**
+ * Seals a metadata JSON (fresh nonce, the core's AES — it is small).
+ */
+export function nest_rest_seal_meta(meta_key: Uint8Array, json: string): string;
+
+/**
+ * The sealed size of a content of `plain_len` bytes.
+ */
+export function nest_rest_sealed_len(plain_len: number): number;
+
+/**
  * A control message: `{"iv", "ct"}` in base64 (small — sealed here).
  */
 export function nest_seal_bytes(key: Uint8Array, plain: Uint8Array): string;
@@ -166,6 +246,22 @@ export interface InitOutput {
     readonly nest_material: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly nest_open_bytes: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly nest_piece_split: (a: number) => number;
+    readonly nest_rest_address: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly nest_rest_entry_id: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly nest_rest_folder_id: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly nest_rest_held_matches: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
+    readonly nest_rest_keys: (a: number, b: number, c: number) => void;
+    readonly nest_rest_object_key: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly nest_rest_open_meta: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly nest_rest_piece: () => number;
+    readonly nest_rest_piece_aad: (a: number, b: number, c: number) => void;
+    readonly nest_rest_piece_at: (a: number, b: number, c: number) => void;
+    readonly nest_rest_piece_count: (a: number, b: number) => void;
+    readonly nest_rest_piece_nonce: (a: number, b: number) => void;
+    readonly nest_rest_pieces_for_range: (a: number, b: number, c: number, d: number) => void;
+    readonly nest_rest_plain_len: (a: number) => number;
+    readonly nest_rest_seal_meta: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly nest_rest_sealed_len: (a: number, b: number) => void;
     readonly nest_seal_bytes: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly nest_sealed_key: (a: number, b: number, c: number) => void;
     readonly nest_sealed_ok: (a: number, b: number) => number;

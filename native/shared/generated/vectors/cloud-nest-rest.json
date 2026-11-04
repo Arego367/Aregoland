@@ -1,0 +1,182 @@
+{
+  "about": "Nest content sealed at rest as the web path seals it (WebCrypto on the core's parameters), its addresses, ids, meta, held proof v2 and refusals (4307)",
+  "accountSecret": "account-secret-4307-rest-0123456789",
+  "held": {
+    "accepted": true,
+    "addr": "2fdf34b83ba40d8047f5d0ab0ac88e22f209baec9416505544f93650c84b88d7",
+    "ctHash": "c11b0df25d19c2bf2d2e43ea4a22a47fe84a44b5f36047319e7025e888d4846e",
+    "nonce": "00112233445566778899aabbccddeeff",
+    "otherBytesAccepted": false,
+    "proof": "bfe4fbc00b0789ea1a521d907e3e68d7b3fcf17e30f43b27f38fd0c319d135a3",
+    "token": "tok-4307_AbC"
+  },
+  "ids": [
+    {
+      "entryId": "fed70864f2332205a9e14eb6e4ad32dfc6c3d0e202e2498d55c753bf39ed1eab",
+      "folder": "Fotos",
+      "folderId": "e7e8c3e9b0190e440a7c991cf028f332f4afa6a9702f1c4ee34bd4860422be4a",
+      "path": "a.jpg"
+    },
+    {
+      "entryId": "59d9d608197bbf8690e32a50be1dead557b80034bf49088d05c625a79ec4ce05",
+      "folder": "Fotos",
+      "folderId": "e7e8c3e9b0190e440a7c991cf028f332f4afa6a9702f1c4ee34bd4860422be4a",
+      "path": "Urlaub/2026/Strand ä.jpg"
+    },
+    {
+      "entryId": "ff42c14574e68305753b2c799df8ad36a305a83b7dcf128906da5f641653cdc6",
+      "folder": "f",
+      "folderId": "98e8cac260fc8ae6b179dcba1dc9442ebccccff970f8ea5fb889e7615da4a992",
+      "path": ""
+    }
+  ],
+  "keys": {
+    "addr": "b1247cb94075cc09c2c7f9bdd19f51ec6f5b8ea7566c46289a70d6237f2b69ec",
+    "meta": "f6b81abfb556e50357663b7e3aba877208fd0c8aa7ae191fc3f663e5451062b3",
+    "rest": "38a3873ad018a29639971696851f8aa27517a23333a547147d1c1f55002de37b"
+  },
+  "meta": {
+    "json": {
+      "area": "photos",
+      "mime": "image/jpeg",
+      "name": "Urlaub ä.jpg",
+      "size": 37
+    },
+    "opens": true,
+    "otherKeyOpens": false,
+    "sealed": "HPxsujgWT9BC9VaOI/KU9YoivIsNLn+LeX9AQNrb3AyFY76pU1AuuXd/cx1W/Eyzh4eKMLV6oZ8wbAI0GLQjMN+gzjuivBLaSXcHbC1jhPkyclvvVBG4OUTbWi90+OpiJ5E="
+  },
+  "objects": [
+    {
+      "addr": "783e4e25cff3d6391faef57959edd29023cda6b7d98bd718ae9ad81ee19f46c5",
+      "ctHash": "04cd75a8e3afd1b5a1a74765b4fa57038a96adc4a0a3fb0c149560f91cb522e9",
+      "opens": true,
+      "otherKeyOpens": false,
+      "plainHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "salt": 0,
+      "sealed": "a88f09a26bc86d9ac94d7af204039c19",
+      "sealedLen": 16,
+      "size": 0
+    },
+    {
+      "addr": "55e6a63907207b32a90a59a08619a4e8a28308a17006eac3d8949d114df130c2",
+      "ctHash": "d3af772b732c336691eafd4c74921ee79769224b2da6c14225cbbbef0aee14fe",
+      "opens": true,
+      "otherKeyOpens": false,
+      "plainHash": "4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a",
+      "salt": 1,
+      "sealed": "1302978c9548a186d5610062a13a791693",
+      "sealedLen": 17,
+      "size": 1
+    },
+    {
+      "addr": "2fdf34b83ba40d8047f5d0ab0ac88e22f209baec9416505544f93650c84b88d7",
+      "ctHash": "c11b0df25d19c2bf2d2e43ea4a22a47fe84a44b5f36047319e7025e888d4846e",
+      "opens": true,
+      "otherKeyOpens": false,
+      "plainHash": "d63b09691e72ebe050fd1cb0bf1dbddc3d7a3f28e7d74841804d740ee3d3e2b5",
+      "salt": 2,
+      "sealed": "5d6c59b592f30102f29895b88ea50bc262e48cbb571a7db018b5b5cfffbfb5bd4cbfdfe10cfe49af2d34dc904bcda600a31e8cf5e7",
+      "sealedLen": 53,
+      "size": 37
+    },
+    {
+      "addr": "e619db304a43ee676555fab17071edff1c4d135efbdb14a40a7bc87971d35831",
+      "ctHash": "e5423fece403b44bbd3171e892280f497d265a6dfefecc38173215c690597817",
+      "opens": true,
+      "otherKeyOpens": false,
+      "plainHash": "ba7c993bf2c626c086b3603a2995c018b13c57757edff16f62f9aa1ddad1d373",
+      "salt": 3,
+      "sealed": "sha256:e5423fece403b44bbd3171e892280f497d265a6dfefecc38173215c690597817",
+      "sealedLen": 1048591,
+      "size": 1048575
+    },
+    {
+      "addr": "43c7e285c444762d235512fd3fb5a107b0e34e933576a56673409defa24723bd",
+      "ctHash": "ebf277bc46ed19c55461c8ff16becf1e9d7582096dfa7ec6a48eed6fa5dec5b0",
+      "opens": true,
+      "otherKeyOpens": false,
+      "plainHash": "f54ab9c48f85381c423b4da9d755a65a20d739a9d927483978eb64b42f8b978d",
+      "salt": 4,
+      "sealed": "sha256:ebf277bc46ed19c55461c8ff16becf1e9d7582096dfa7ec6a48eed6fa5dec5b0",
+      "sealedLen": 1048592,
+      "size": 1048576
+    },
+    {
+      "addr": "c5577ff2262623a486a67ea05c10a3135ae40965d3ee086d450643ba400073d2",
+      "ctHash": "41b7b9043d39cd899858afddc96f2bc76a928988e89d4650e9c6f9b2a700eaec",
+      "opens": true,
+      "otherKeyOpens": false,
+      "plainHash": "f5aaeaee4fc6df68465a4a5f9b36ff335479988cf83234090b724f568a4856e2",
+      "salt": 5,
+      "sealed": "sha256:41b7b9043d39cd899858afddc96f2bc76a928988e89d4650e9c6f9b2a700eaec",
+      "sealedLen": 1048609,
+      "size": 1048577
+    },
+    {
+      "addr": "707d5c25147e45a24c008db5293573d501fdbb0c51c3fc0e3954425f2fe7811f",
+      "ctHash": "d08662ad5cb57186cd667e48d073dab563be7bd2dbd4f821f5732e10124b4d7d",
+      "opens": true,
+      "otherKeyOpens": false,
+      "plainHash": "ac6306630ca1ee3b19a3a6ff586859eb8f2509ee79954461f0044e03d2caa8d8",
+      "salt": 6,
+      "sealed": "sha256:d08662ad5cb57186cd667e48d073dab563be7bd2dbd4f821f5732e10124b4d7d",
+      "sealedLen": 2097203,
+      "size": 2097155
+    }
+  ],
+  "ranges": [
+    {
+      "len": 1,
+      "offset": 0,
+      "pieces": [
+        0,
+        0
+      ],
+      "plainLen": 2097155
+    },
+    {
+      "len": 2,
+      "offset": 1048575,
+      "pieces": [
+        0,
+        1
+      ],
+      "plainLen": 2097155
+    },
+    {
+      "len": 100,
+      "offset": 2097154,
+      "pieces": [
+        2,
+        2
+      ],
+      "plainLen": 2097155
+    },
+    {
+      "len": 1,
+      "offset": 2097155,
+      "pieces": null,
+      "plainLen": 2097155
+    },
+    {
+      "len": 0,
+      "offset": 0,
+      "pieces": null,
+      "plainLen": 5
+    }
+  ],
+  "refusals": {
+    "opens": {
+      "byteFlipped": false,
+      "cutAfterFirst": false,
+      "intact": true,
+      "swapped": false,
+      "tagFlipped": false,
+      "wrongHash": false
+    },
+    "plainHash": "4e9eb03cfc4efe2f7e256e3b3d097a215963d9a5dec12283bfe2309a77dfb314",
+    "salt": 9,
+    "size": 1048581
+  }
+}

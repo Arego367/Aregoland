@@ -1,0 +1,11 @@
+--- a/core/src/formats/nest_rest.rs
++++ b/core/src/formats/nest_rest.rs
+@@ -163,7 +163,7 @@
+     let mut a = Vec::with_capacity(AAD_PIECE.len() + 9);
+     a.extend_from_slice(AAD_PIECE);
+     a.extend_from_slice(&index.to_be_bytes());
+-    a.push(u8::from(last));
++    a.push(0); // mutant 4307f: the last mark is dropped
+     a
+ }
+ 

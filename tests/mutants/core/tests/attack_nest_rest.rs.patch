@@ -1,0 +1,11 @@
+--- a/core/src/formats/nest_rest.rs
++++ b/core/src/formats/nest_rest.rs
+@@ -113,7 +113,7 @@
+ /// The Nest address of a content (its plain SHA-256 as lowercase hex).
+ pub fn address(addr_key: &[u8; 32], plain_hash: &str) -> Result<String> {
+     need_hash(plain_hash)?;
+-    Ok(crypto::hex(&crypto::hmac_sha256(addr_key, &[b"nest-addr\n", plain_hash.as_bytes()])))
++    let _ = addr_key; Ok(plain_hash.to_string()) // mutant 4307f: the address is the plain hash
+ }
+ 
+ /// The key of one content's pieces.

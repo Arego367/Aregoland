@@ -15,6 +15,7 @@ use wasm_bindgen::prelude::*;
 use zeroize::Zeroizing;
 
 use crate::formats::nest::{self, Sealed};
+use crate::formats::nest_rest;
 
 fn key32(key: &[u8]) -> Result<Zeroizing<[u8; 32]>, JsError> {
     let mut k = Zeroizing::new([0u8; 32]);
@@ -210,3 +211,123 @@ impl Default for Sha256Stream {
     }
 }
 
+
+// ── content sealed at rest in the Nest (4307, `formats::nest_rest`) ─────────
+// The keys never reach the Nest. Bulk AES of the pieces stays WebCrypto on
+// `nest_rest_piece_nonce` / `nest_rest_piece_aad` (CEO 3835w); the rest here.
+
+fn rest_err(e: crate::crypto::CryptoError) -> JsError {
+    JsError::new(&e.to_string())
+}
+
+/// `{"rest", "meta", "addr"}`, each the 32 raw bytes in base64.
+#[wasm_bindgen]
+pub fn nest_rest_keys(account_secret: &str) -> Result<String, JsError> {
+    let k = nest_rest::rest_keys(account_secret).map_err(rest_err)?;
+    let b = |x: &[u8; 32]| crate::crypto::b64(x);
+    Ok(serde_json::json!({ "rest": b(&k.rest), "meta": b(&k.meta), "addr": b(&k.addr) }).to_string())
+}
+
+/// The Nest address of a content (its plain SHA-256 hex).
+#[wasm_bindgen]
+pub fn nest_rest_address(addr_key: &[u8], plain_hash: &str) -> Result<String, JsError> {
+    nest_rest::address(&*key32(addr_key)?, plain_hash).map_err(rest_err)
+}
+
+/// The 32 raw bytes of one content's piece key.
+#[wasm_bindgen]
+pub fn nest_rest_object_key(rest_key: &[u8], plain_hash: &str) -> Result<Vec<u8>, JsError> {
+    Ok(nest_rest::object_key(&*key32(rest_key)?, plain_hash).map_err(rest_err)?.to_vec())
+}
+
+/// Plain bytes per piece.
+#[wasm_bindgen]
+pub fn nest_rest_piece() -> f64 {
+    nest_rest::REST_PIECE as f64
+}
+
+/// The nonce of piece `index`.
+#[wasm_bindgen]
+pub fn nest_rest_piece_nonce(index: u32) -> Vec<u8> {
+    nest_rest::piece_nonce(index as u64).to_vec()
+}
+
+/// The AAD of piece `index` (`last` on the final one).
+#[wasm_bindgen]
+pub fn nest_rest_piece_aad(index: u32, last: bool) -> Vec<u8> {
+    nest_rest::piece_aad(index as u64, last)
+}
+
+fn whole(n: f64) -> Result<u64, JsError> {
+    if n.is_finite() && n >= 0.0 && n.fract() == 0.0 && n <= 9_007_199_254_740_991.0 {
+        Ok(n as u64)
+    } else {
+        Err(JsError::new("format: a size is a whole number from 0"))
+    }
+}
+
+/// How many pieces a content of `plain_len` bytes has.
+#[wasm_bindgen]
+pub fn nest_rest_piece_count(plain_len: f64) -> Result<f64, JsError> {
+    Ok(nest_rest::piece_count(whole(plain_len)?) as f64)
+}
+
+/// The sealed size of a content of `plain_len` bytes.
+#[wasm_bindgen]
+pub fn nest_rest_sealed_len(plain_len: f64) -> Result<f64, JsError> {
+    Ok(nest_rest::sealed_len(whole(plain_len)?) as f64)
+}
+
+/// The plain size behind a sealed size; -1 when none seals to it.
+#[wasm_bindgen]
+pub fn nest_rest_plain_len(sealed_len: f64) -> f64 {
+    whole(sealed_len).ok().and_then(nest_rest::plain_len_of).map_or(-1.0, |n| n as f64)
+}
+
+/// Piece `index` of a content: `{"plainOffset","plainLen","sealedOffset","sealedLen","last"}`, or null.
+#[wasm_bindgen]
+pub fn nest_rest_piece_at(plain_len: f64, index: u32) -> Result<String, JsError> {
+    Ok(match nest_rest::piece_at(whole(plain_len)?, index as u64) {
+        Some((po, pl, so, sl, last)) => serde_json::json!({ "plainOffset": po, "plainLen": pl, "sealedOffset": so, "sealedLen": sl, "last": last }).to_string(),
+        None => "null".into(),
+    })
+}
+
+/// The pieces covering a plain range: `[first, last]`, or null.
+#[wasm_bindgen]
+pub fn nest_rest_pieces_for_range(plain_len: f64, offset: f64, len: f64) -> Result<String, JsError> {
+    Ok(match nest_rest::pieces_for_range(whole(plain_len)?, whole(offset)?, whole(len)?) {
+        Some((a, b)) => serde_json::json!([a, b]).to_string(),
+        None => "null".into(),
+    })
+}
+
+/// Seals a metadata JSON (fresh nonce, the core's AES — it is small).
+#[wasm_bindgen]
+pub fn nest_rest_seal_meta(meta_key: &[u8], json: &str) -> Result<String, JsError> {
+    nest_rest::seal_meta(&*key32(meta_key)?, json).map_err(rest_err)
+}
+
+/// Opens a sealed meta; null when it does not open.
+#[wasm_bindgen]
+pub fn nest_rest_open_meta(meta_key: &[u8], sealed: &str) -> Option<String> {
+    nest_rest::open_meta(&*key32(meta_key).ok()?, sealed).ok()
+}
+
+/// The folder id the Nest keeps.
+#[wasm_bindgen]
+pub fn nest_rest_folder_id(addr_key: &[u8], folder: &str) -> Result<String, JsError> {
+    Ok(nest_rest::folder_id(&*key32(addr_key)?, folder))
+}
+
+/// The entry id of a path inside a folder.
+#[wasm_bindgen]
+pub fn nest_rest_entry_id(addr_key: &[u8], folder: &str, path: &str) -> Result<String, JsError> {
+    Ok(nest_rest::entry_id(&*key32(addr_key)?, folder, path))
+}
+
+/// Does the Nest's proof show it holds exactly these sealed bytes?
+#[wasm_bindgen]
+pub fn nest_rest_held_matches(auth_token: &str, addr: &str, ct_hash: &str, nonce: &str, proof: &str) -> bool {
+    nest_rest::held_proof_matches(auth_token, addr, ct_hash, nonce, proof)
+}
