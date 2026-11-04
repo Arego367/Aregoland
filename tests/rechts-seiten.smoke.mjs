@@ -237,6 +237,12 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
     return !/4/.test(s.officialPrivacyS2P2 ?? '') || !/4/.test(s.officialPrivacyS10P1 ?? '') || !/4/.test(s.officialPrivacyDevP2 ?? '');
   });
   pruefe(ohneVerweis.length === 0, `§2, §10 and §12 point to the exceptions in section 4 in every language${ohneVerweis.length ? ' — not in ' + ohneVerweis.join(', ') : ''}`);
+  // 4307c: three Nest requests stay outside the sealed envelope (health,
+  // GET /nest/recovery, /nest/rotate) — §3 names them, or "every request" lies.
+  pruefe(['Rettungs-Tresor', 'EUDI-Nachweis', 'öffentlicher Schlüssel', 'Version'].every((w) => de.officialPrivacyS3P2.includes(w) && html.includes(w)),
+    '§3 names the plain Nest requests (version, rescue vault, key hand-over) in app and static page');
+  const ohneNestAusnahme = sprachen.filter((name) => !/EUDI/.test(JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces?.officialPrivacyS3P2 ?? ''));
+  pruefe(ohneNestAusnahme.length === 0, `§3 names the plain Nest requests in every language${ohneNestAusnahme.length ? ' — not in ' + ohneNestAusnahme.join(', ') : ''}`);
 }
 
 // ── Und beide Fassungen müssen dieselbe Anschrift tragen ─────────────────────
