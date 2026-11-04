@@ -97,6 +97,65 @@ pub fn query(op: &str, m: &mut Members) -> R<Value> {
             }
             json!(format!("{kind}-{rand}"))
         }
+        "isGroupRoomId" | "isBoundGroupId" | "boundGroupBody" | "isLegacyFamilyGroupId" => {
+            let id = js::arg(m, "id")?;
+            group_room(op, id.as_ref())?
+        }
         _ => return Err(super::unknown("ids", op)),
+    })
+}
+
+// ── group rooms (`room-id.ts`, 1039b/1380; 4013a) ─────────────────────────
+
+/// A plain chat group (`generateGroupId`).
+pub const GROUP_ROOM_PREFIX: &str = "group-";
+/// The former family groups: no longer made, still a group room (1039b).
+pub const LEGACY_FAMILY_GROUP_ROOM_PREFIX: &str = "fg-";
+/// A group bound to its founder, INSIDE the old prefix so an app from before
+/// 1380 still takes it for a group (`g` is no hex digit).
+pub const BOUND_GROUP_ROOM_PREFIX: &str = "group-g";
+/// The first, short-lived bound prefix beside `group-`: still valid.
+pub const LEGACY_BOUND_GROUP_ROOM_PREFIX: &str = "gb-";
+
+fn starts(id: &[u16], prefix: &str) -> bool {
+    let p = crate::jsv::jv::u16s(prefix);
+    id.starts_with(&p)
+}
+
+/// `id.startsWith(prefix)` on any value: only a string has it.
+fn starts_or_throw(id: Option<&Jv>, prefix: &str) -> R<bool> {
+    match js::text(id) {
+        Some(u) => Ok(starts(u, prefix)),
+        None => Err(crate::cards::people::js::type_err()),
+    }
+}
+
+/// `isBoundGroupId(id)`: a string with the founder's anchor.
+pub fn is_bound_group(id: Option<&Jv>) -> bool {
+    js::text(id).is_some_and(|u| starts(u, BOUND_GROUP_ROOM_PREFIX) || starts(u, LEGACY_BOUND_GROUP_ROOM_PREFIX))
+}
+
+/// `boundGroupBody(id)`: what stands behind the bound prefix.
+pub fn bound_group_body(id: Option<&Jv>) -> Option<Vec<u16>> {
+    let u = js::text(id)?;
+    for p in [BOUND_GROUP_ROOM_PREFIX, LEGACY_BOUND_GROUP_ROOM_PREFIX] {
+        if starts(u, p) {
+            return Some(u[crate::jsv::jv::u16s(p).len()..].to_vec());
+        }
+    }
+    None
+}
+
+fn group_room(op: &str, id: Option<&Jv>) -> R<Value> {
+    Ok(match op {
+        "isGroupRoomId" => json!(
+            starts_or_throw(id, GROUP_ROOM_PREFIX)? || starts_or_throw(id, LEGACY_FAMILY_GROUP_ROOM_PREFIX)? || is_bound_group(id)
+        ),
+        "isBoundGroupId" => json!(is_bound_group(id)),
+        "boundGroupBody" => match bound_group_body(id) {
+            Some(b) => js::answer(Some(Jv::Str(b))),
+            None => js::answer(Some(Jv::Null)),
+        },
+        _ => json!(starts_or_throw(id, LEGACY_FAMILY_GROUP_ROOM_PREFIX)?),
     })
 }

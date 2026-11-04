@@ -12,17 +12,20 @@
  * Not for a group whose membership ended here: nothing comes from it any more.
  */
 
-import { deriveRoomId } from "@/app/auth/share";
+import { houseSyncValue, houseText } from "@/app/lib/core/house-core";
 import { isGroupId, loadGroupMembers, loadGroupMeta } from "@/app/lib/menschen-group-members";
 
 export function groupMemberRoomIds(groupId: string, myDeviceId: string): string[] {
   if (!isGroupId(groupId) || !myDeviceId) return [];
   if (loadGroupMeta(groupId)?.membershipEndedAt) return [];
-  const rooms: string[] = [];
-  for (const m of loadGroupMembers(groupId)) {
-    if (!m?.deviceId || m.deviceId === myDeviceId) continue;
-    const room = deriveRoomId(myDeviceId, m.deviceId);
-    if (!rooms.includes(room)) rooms.push(room);
-  }
-  return rooms;
+  return memberRoomIdsOf(loadGroupMembers(groupId), myDeviceId);
+}
+
+/**
+ * The pair room with each other member of the list, once each, in list order
+ * (`deriveRoomId`'s `[a, b].sort().join(":")`). Runs in the core since 4013a
+ * (`core/src/cards/house/sync/rooms.rs`).
+ */
+export function memberRoomIdsOf(members: ReadonlyArray<{ deviceId?: string } | null | undefined>, myDeviceId: string): string[] {
+  return houseSyncValue<string[]>("memberRoomIdsOf", { members: houseText(members), myDeviceId: houseText(myDeviceId) });
 }

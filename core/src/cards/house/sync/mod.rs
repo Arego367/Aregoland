@@ -29,6 +29,7 @@ pub mod members;
 pub mod merges;
 pub mod payload;
 pub mod roster;
+pub mod rooms;
 
 use serde_json::Value;
 
@@ -64,7 +65,10 @@ pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
                 Some(r) => r,
                 None => match roster::run(cx, &mut ask, op, m) {
                     Some(r) => r,
-                    None => return Err(super::unknown("sync", op)),
+                    None => match rooms::run(op, m) {
+                        Some(r) => r,
+                        None => return Err(super::unknown("sync", op)),
+                    },
                 },
             },
         },

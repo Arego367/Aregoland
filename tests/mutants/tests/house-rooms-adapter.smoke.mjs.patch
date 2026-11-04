@@ -1,0 +1,11 @@
+--- a/src/app/lib/room-tree.ts
++++ b/src/app/lib/room-tree.ts
+@@ -24,7 +24,7 @@
+ 
+ /** The caller's own objects at the places the core named. */
+ function at<T>(list: T[], places: number[]): T[] {
+-  return places.map((i) => list[i]);
++  return places.map((i) => ({ ...list[i] })); // mutant 4013a: copies, not the caller's objects
+ }
+ 
+ /** Direkte Kinder von `parentId` (null = Wurzel-Räume unter dem Haus). */

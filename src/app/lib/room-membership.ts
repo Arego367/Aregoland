@@ -21,8 +21,13 @@
 // Maske dieser Ebene — auch ohne in `memberIds` zu stehen. Dafür müssen die
 // Helfer die Haus-Mitglieder (mit ihren Rollen) kennen; wird `members` nicht
 // übergeben, bleibt `visibleRoles` wirkungslos (reine Personen-Maske wie zuvor).
+//
+// 4013a (N2, 3642s): die Masken und die Sicht laufen im Kern
+// (`core/src/cards/house/sync/rooms.rs`); der Kern nennt Plätze in den
+// übergebenen Listen, diese Datei gibt die Objekte des Aufrufers zurück.
 
-import { getRoomAncestors, type RoomLike } from "./room-tree";
+import type { RoomLike } from "./room-tree";
+import { houseSync, houseSyncValue, houseText } from "@/app/lib/core/house-core";
 
 export interface RoomWithPrivacy extends RoomLike {
   memberIds: string[];
@@ -38,60 +43,27 @@ export interface MemberWithRoles {
   roles?: (string)[];
 }
 
-/** Rollen-Liste eines Mitglieds (Spiegel von `memberRoleList`, ohne Modul-Import). */
-function rolesOf(member: MemberWithRoles): string[] {
-  if (member.roles && member.roles.length > 0) return member.roles;
-  return member.role ? [member.role] : [];
-}
-
-/**
- * Erlaubte deviceIds einer einzelnen Raum-Ebene: die Personen-Maske
- * `memberIds` plus alle Mitglieder, die eine in `visibleRoles` gelistete Rolle
- * tragen (nur wenn `members` übergeben ist).
- */
-function levelAllowedSet<T extends RoomWithPrivacy>(
-  room: T,
-  members?: ReadonlyArray<MemberWithRoles>,
-): Set<string> {
-  const set = new Set<string>(room.memberIds);
-  if (members && room.visibleRoles && room.visibleRoles.length > 0) {
-    const visible = room.visibleRoles;
-    for (const m of members) {
-      if (rolesOf(m).some(r => visible.includes(r))) set.add(m.deviceId);
-    }
-  }
-  return set;
-}
-
 /**
  * Schnittmenge der Privacy-Masken vom Raum bis zur Wurzel. Eine leere Menge
  * heißt: niemand darf rein (außer Creator/Moderator über den Bypass in
- * `canAccessRoom`). Unbekannte Raum-ID → leere Menge.
+ * `canAccessRoom`). Unbekannte Raum-ID → leere Menge. Ein Mitglied zählt über
+ * `visibleRoles` nur, wenn `members` übergeben ist.
  */
 export function getRoomPrivacyMaskIntersection<T extends RoomWithPrivacy>(
   rooms: T[],
   roomId: string,
   members?: ReadonlyArray<MemberWithRoles>,
 ): Set<string> {
-  const room = rooms.find(r => r.id === roomId);
-  if (!room) return new Set();
-  let intersection = levelAllowedSet(room, members);
-  for (const ancestor of getRoomAncestors(rooms, roomId)) {
-    const next = new Set<string>();
-    const ancestorMask = levelAllowedSet(ancestor, members);
-    for (const id of intersection) {
-      if (ancestorMask.has(id)) next.add(id);
-    }
-    intersection = next;
-    if (intersection.size === 0) break;
-  }
-  return intersection;
+  return new Set(houseSyncValue<string[]>("getRoomPrivacyMaskIntersection", {
+    rooms: houseText(rooms), roomId: houseText(roomId), members: houseText(members),
+  }));
 }
 
 /**
  * Darf `deviceId` diesen Raum sehen? True, wenn die Person Creator oder
  * Moderator des Raums ist (Bypass), sonst nur, wenn sie die geschnittene
- * Privacy-Maske entlang aller Eltern passiert.
+ * Privacy-Maske entlang aller Eltern passiert (mit `members` auch die
+ * Rollen-Sicht `visibleRoles`, 187j).
  */
 export function canAccessRoom<T extends RoomWithPrivacy>(
   rooms: T[],
@@ -99,29 +71,31 @@ export function canAccessRoom<T extends RoomWithPrivacy>(
   deviceId: string,
   members?: ReadonlyArray<MemberWithRoles>,
 ): boolean {
-  if (!deviceId) return false;
-  if (room.creatorId === deviceId) return true;
-  if (room.moderatorId === deviceId) return true;
-  // 187j: `members` durchreichen — dann zählt auch die Rollen-Sicht
-  // (`visibleRoles`) in der Masken-Schnittmenge. Ohne `members` reine Personen-Maske.
-  const mask = getRoomPrivacyMaskIntersection(rooms, room.id, members);
-  return mask.has(deviceId);
+  // Ein Raum der Liste reist als sein Platz, ein anderer (eine bearbeitete Kopie) als er selbst.
+  const at = Array.isArray(rooms) ? rooms.indexOf(room) : -1;
+  return houseSync<boolean>("canAccessRoom", {
+    rooms: houseText(rooms),
+    at: at >= 0 ? String(at) : undefined,
+    room: at >= 0 ? undefined : houseText(room),
+    deviceId: houseText(deviceId),
+    members: houseText(members),
+  });
 }
 
 /**
  * Effektive Mitglieder eines Raums = Haus-Mitglieder, die die Privacy-Maske
- * (Schnittmenge mit allen Eltern) passieren. Creator/Moderator werden hier
- * NICHT zusätzlich eingerechnet — wer für UI-Zwecke „Sicht-Berechtigte" sucht,
- * kombiniert diese Liste mit `canAccessRoom` für die jeweilige Person.
+ * (Schnittmenge mit allen Eltern) passieren — die Mitglieder speisen dabei
+ * auch die Rollen-Sicht. Creator/Moderator werden hier NICHT zusätzlich
+ * eingerechnet — wer für UI-Zwecke „Sicht-Berechtigte" sucht, kombiniert
+ * diese Liste mit `canAccessRoom` für die jeweilige Person.
  */
 export function getRoomEffectiveMembers<T extends RoomWithPrivacy, M extends MemberWithRoles>(
   rooms: T[],
   roomId: string,
   spaceMembers: M[],
 ): M[] {
-  // 187j: die Mitglieder selbst speisen die Rollen-Sicht (`visibleRoles`) —
-  // wer eine gelistete Rolle trägt, zählt zur effektiven Mitglieder-Menge.
-  const mask = getRoomPrivacyMaskIntersection(rooms, roomId, spaceMembers);
-  if (mask.size === 0) return [];
-  return spaceMembers.filter(m => mask.has(m.deviceId));
+  const places = houseSyncValue<number[]>("getRoomEffectiveMembers", {
+    rooms: houseText(rooms), roomId: houseText(roomId), spaceMembers: houseText(spaceMembers),
+  });
+  return places.map((i) => spaceMembers[i]);
 }

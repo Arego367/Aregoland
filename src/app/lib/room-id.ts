@@ -11,7 +11,11 @@
  *
  * Zum Kontrast: eine 1:1-Pair-Room heißt `idA:idB` (mit `:`); ein
  * Gruppen-Raum trägt ein Sorten-Präfix und hat kein `:`.
+ *
+ * 4013a (N2, 3642s): die Weiche selbst läuft im Kern (`core/src/cards/house/ids.rs`,
+ * Teil `ids`); die Präfixe stehen dort und hier gleich — hier für den Erzeuger.
  */
+import { houseAsk, houseText, houseValue } from "@/app/lib/core/house-core";
 
 /** Präfix normaler Chat-Gruppen (`menschen-group-members.ts` → `generateGroupId`). */
 export const GROUP_ROOM_PREFIX = "group-";
@@ -62,15 +66,20 @@ export const BOUND_GROUP_ROOM_PREFIX = "group-g";
  */
 export const LEGACY_BOUND_GROUP_ROOM_PREFIX = "gb-";
 
+type GroupRoomQuestion = "isGroupRoomId" | "isBoundGroupId" | "boundGroupBody" | "isLegacyFamilyGroupId";
+
+function ask<T>(q: GroupRoomQuestion, id: unknown): T {
+  return houseAsk<T>("ids", { q, id: houseText(id) });
+}
+
 /** Trägt die Id das Alt-Präfix einer zur normalen Gruppe gewordenen Familie? */
 export function isLegacyFamilyGroupId(id: string): boolean {
-  return id.startsWith(LEGACY_FAMILY_GROUP_ROOM_PREFIX);
+  return ask<boolean>("isLegacyFamilyGroupId", id);
 }
 
 /** Trägt die Id den Gründer-Anker (neue Sorte, 1380)? */
 export function isBoundGroupId(id: string): boolean {
-  return typeof id === "string"
-    && (id.startsWith(BOUND_GROUP_ROOM_PREFIX) || id.startsWith(LEGACY_BOUND_GROUP_ROOM_PREFIX));
+  return ask<boolean>("isBoundGroupId", id);
 }
 
 /**
@@ -79,15 +88,10 @@ export function isBoundGroupId(id: string): boolean {
  * selbst abschneidet, schneidet früher oder später die falsche Zahl Zeichen ab.
  */
 export function boundGroupBody(id: string): string | null {
-  if (typeof id !== "string") return null;
-  if (id.startsWith(BOUND_GROUP_ROOM_PREFIX)) return id.slice(BOUND_GROUP_ROOM_PREFIX.length);
-  if (id.startsWith(LEGACY_BOUND_GROUP_ROOM_PREFIX)) return id.slice(LEGACY_BOUND_GROUP_ROOM_PREFIX.length);
-  return null;
+  return houseValue<string | null>(ask<string>("boundGroupBody", id));
 }
 
 /** Ist die `roomId` ein Gruppen-Raum (gleich welcher Sorte)? */
 export function isGroupRoomId(roomId: string): boolean {
-  return roomId.startsWith(GROUP_ROOM_PREFIX)
-    || isLegacyFamilyGroupId(roomId)
-    || isBoundGroupId(roomId);
+  return ask<boolean>("isGroupRoomId", roomId);
 }

@@ -36,8 +36,6 @@ pub const OPS: [&str; 14] = [
 /// `generateBoundGroupId` too, by its own name (its random part is the web's).
 pub const OPS_NEW: [&str; 1] = ["generateBoundGroupId"];
 
-const BOUND: &str = "group-g";
-const LEGACY_BOUND: &str = "gb-";
 /// `FOUNDER_ANCHOR_HEX`: the anchor's length in the id (96 bit).
 pub const FOUNDER_ANCHOR_HEX: usize = 24;
 const GROUP_RANDOM_HEX: usize = 24;
@@ -45,20 +43,13 @@ const GROUP_RANDOM_HEX: usize = 24;
 pub const FUTURE_TOLERANCE_MS: f64 = 5.0 * 60.0 * 1000.0;
 const MOVE_DERIVE_INFO: &str = "group-move/target/v1";
 
-/// `boundGroupBody(id)`: what stands behind a bound prefix.
+/// `boundGroupBody(id)`: what stands behind a bound prefix (`ids.rs`, 4013a).
 fn body(id: Option<&Jv>) -> Option<U16> {
-    let s = id?.as_str()?;
-    for p in [BOUND, LEGACY_BOUND] {
-        let p = u16s(p);
-        if s.starts_with(&p) {
-            return Some(s[p.len()..].to_vec());
-        }
-    }
-    None
+    super::ids::bound_group_body(id)
 }
 
 fn is_bound(id: Option<&Jv>) -> bool {
-    body(id).is_some()
+    super::ids::is_bound_group(id)
 }
 
 /// `founderAnchorOf(groupId)`: 24 lower-case hex after the prefix, else `null`.
@@ -416,7 +407,7 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
                 Jv::Null
             } else {
                 match hex_answer(r, "random", vec![Some(&Jv::Num((GROUP_RANDOM_HEX / 2) as f64))]) {
-                    Some(hex) => Jv::s(&format!("{BOUND}{anchor}{hex}")),
+                    Some(hex) => Jv::s(&format!("{}{anchor}{hex}", super::ids::BOUND_GROUP_ROOM_PREFIX)),
                     None => Jv::Null,
                 }
             }
@@ -434,7 +425,7 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
                     info.push(u16::from(b'|'));
                     info.extend(tpl(old.as_ref()));
                     match hex_answer(r, "derive", vec![Some(&Jv::Str(info)), Some(&Jv::Num((GROUP_RANDOM_HEX / 2) as f64))]) {
-                        Some(hex) => Jv::s(&format!("{BOUND}{anchor}{hex}")),
+                        Some(hex) => Jv::s(&format!("{}{anchor}{hex}", super::ids::BOUND_GROUP_ROOM_PREFIX)),
                         None => Jv::Null,
                     }
                 }

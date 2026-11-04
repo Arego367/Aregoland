@@ -6,8 +6,15 @@
 // die Lese-Helpers (Children-/Descendants-/Ancestors-Lookup) plus
 // eine Cycle-/Cross-Space-Validierung bereit.
 //
+// 4013a (N2, 3642s): die Regeln laufen im Kern (`core/src/cards/house/sync/rooms.rs`,
+// Teil `sync` des Start-Moduls); hier bleibt die Übersetzung: der Kern nennt
+// Plätze in der übergebenen Liste, diese Datei gibt die Objekte des Aufrufers
+// zurück.
+//
 // Server-Sync braucht keinen separaten Pfad — der Payload reist transparent
 // im `space_sync`-Feld `rooms[]` mit (siehe spaces-api.ts SpaceSyncPayload).
+
+import { houseSyncValue, houseText } from "@/app/lib/core/house-core";
 
 export interface RoomLike {
   id: string;
@@ -15,14 +22,20 @@ export interface RoomLike {
   parentRoomId?: string;
 }
 
+/** The caller's own objects at the places the core named. */
+function at<T>(list: T[], places: number[]): T[] {
+  return places.map((i) => list[i]);
+}
+
 /** Direkte Kinder von `parentId` (null = Wurzel-Räume unter dem Haus). */
 export function getRoomChildren<T extends RoomLike>(rooms: T[], parentId: string | null): T[] {
-  return rooms.filter(r => (r.parentRoomId ?? null) === parentId);
+  return at(rooms, houseSyncValue<number[]>("getRoomChildren", { rooms: houseText(rooms), parentId: houseText(parentId) }));
 }
 
 /** Lookup per ID. */
 export function findRoomById<T extends RoomLike>(rooms: T[], roomId: string): T | null {
-  return rooms.find(r => r.id === roomId) ?? null;
+  const i = houseSyncValue<number>("findRoomById", { rooms: houseText(rooms), roomId: houseText(roomId) });
+  return i >= 0 ? rooms[i] : null;
 }
 
 /**
@@ -31,19 +44,7 @@ export function findRoomById<T extends RoomLike>(rooms: T[], roomId: string): T 
  * Walker nicht zum Hängen.
  */
 export function getRoomDescendants<T extends RoomLike>(rooms: T[], roomId: string): T[] {
-  const out: T[] = [];
-  const visited = new Set<string>([roomId]);
-  const stack: string[] = [roomId];
-  while (stack.length) {
-    const current = stack.pop()!;
-    for (const child of getRoomChildren(rooms, current)) {
-      if (visited.has(child.id)) continue;
-      visited.add(child.id);
-      out.push(child);
-      stack.push(child.id);
-    }
-  }
-  return out;
+  return at(rooms, houseSyncValue<number[]>("getRoomDescendants", { rooms: houseText(rooms), roomId: houseText(roomId) }));
 }
 
 /**
@@ -51,18 +52,7 @@ export function getRoomDescendants<T extends RoomLike>(rooms: T[], roomId: strin
  * Elter zuerst, dann dessen Elter usw. Zyklus-Schutz wie oben.
  */
 export function getRoomAncestors<T extends RoomLike>(rooms: T[], roomId: string): T[] {
-  const out: T[] = [];
-  const visited = new Set<string>([roomId]);
-  let cursor = findRoomById(rooms, roomId);
-  while (cursor && cursor.parentRoomId) {
-    if (visited.has(cursor.parentRoomId)) break;
-    visited.add(cursor.parentRoomId);
-    const parent = findRoomById(rooms, cursor.parentRoomId);
-    if (!parent) break;
-    out.push(parent);
-    cursor = parent;
-  }
-  return out;
+  return at(rooms, houseSyncValue<number[]>("getRoomAncestors", { rooms: houseText(rooms), roomId: houseText(roomId) }));
 }
 
 /**
@@ -82,14 +72,7 @@ export function validateRoomParent<T extends RoomLike>(
   roomId: string | null,
   parentRoomId: string | null | undefined,
 ): RoomParentError | null {
-  if (!parentRoomId) return null;
-  if (roomId && parentRoomId === roomId) return 'self_parent';
-  const parent = findRoomById(rooms, parentRoomId);
-  if (!parent) return 'unknown_parent';
-  if (parent.spaceId !== spaceId) return 'cross_space';
-  if (roomId) {
-    const descendants = getRoomDescendants(rooms, roomId);
-    if (descendants.some(d => d.id === parentRoomId)) return 'cycle';
-  }
-  return null;
+  return houseSyncValue<RoomParentError | null>("validateRoomParent", {
+    rooms: houseText(rooms), spaceId: houseText(spaceId), roomId: houseText(roomId), parentRoomId: houseText(parentRoomId),
+  });
 }
