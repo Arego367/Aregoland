@@ -33,6 +33,7 @@ import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { nestMaterialWire } from "@/app/lib/nest/nest-byte-crypto";
 import { deviceIdSelfCertifies } from "@/app/lib/device-pairing";
 import { cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
+import { logDiag } from "@/app/lib/diagnostics";
 
 // 3835l: the stamp, the signed string and the refusal line are the core's
 // (`core/src/cards/cloud/nest_pieces.rs`); the network and the keys stay here.
@@ -96,6 +97,12 @@ export function handoverStamp(nestRotatedAt: unknown, ownRotatedAt: string, now:
   return rules<string | null>({ q: "handoverStamp", nestRotatedAt, own: ownRotatedAt, now, ownRemoval });
 }
 
+/**
+ * 4343c: per Nest origin, the reason behind the last `current` / `not_own` /
+ * `unreachable` answer — for the diagnostics line of the quiet hand-over.
+ */
+const lastWhy = new Map<string, string>();
+
 /** Hands the current secret to the Nest at `url` (any URL on its origin). */
 export async function handOverSecretToNest(url: string, ownRemoval = false): Promise<NestHandoverResult> {
   if (!cardsReady()) await whenCards();
@@ -104,6 +111,8 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
   const rotatedAt = getAccountSecretRotatedAt();
   if (!identity || !secret || !rotatedAt) return "nothing";
   const origin = new URL(url).origin;
+  lastWhy.delete(origin);
+  const because = (why: string) => { lastWhy.set(origin, why); };
 
   let info: { deviceId?: unknown; publicKeyJwk?: unknown; rotatedAt?: unknown; mat?: unknown } | null;
   try {
@@ -116,7 +125,7 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
   }
   const nestId = typeof info?.deviceId === "string" ? info.deviceId : "";
   const nestKey = info?.publicKeyJwk as JsonWebKey | undefined;
-  if (!nestId || !nestKey) return "not_own";
+  if (!nestId || !nestKey) { because("no_nest_key"); return "not_own"; }
   // 3005q: a Nest from before 3005q keeps a hand-over's stamp as sent, and a
   // device about to be removed could post its own secret stamped up to 10 min
   // ahead — then this device's real rotation looked older and was skipped (or
@@ -125,15 +134,22 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
   // after it. A genuinely newer rotation by another device lies in the past
   // and still counts as „current".
   const stamp = handoverStamp(info?.rotatedAt, rotatedAt, Date.now(), ownRemoval);
-  if (stamp === null) return "current";
+  if (stamp === null) {
+    because(`nest=${typeof info?.rotatedAt === "string" ? info.rotatedAt : "none"} own=${rotatedAt}`);
+    return "current";
+  }
   try {
-    if (!deviceIdSelfCertifies(await deriveDeviceIdFromJwk(nestKey), nestId)) return "not_own";
+    if (!deviceIdSelfCertifies(await deriveDeviceIdFromJwk(nestKey), nestId)) { because("key_not_self_certifying"); return "not_own"; }
   } catch {
+    because("key_not_self_certifying");
     return "not_own";
   }
   const cluster = await readOwnClusterDevices();
-  if (cluster.self !== "listed") return "unreachable";
-  if (!cluster.devices.some((d) => d.deviceId === nestId && d.isStorageDevice)) return "not_own";
+  if (cluster.self !== "listed") { because(`device_list=${cluster.self}`); return "unreachable"; }
+  if (!cluster.devices.some((d) => d.deviceId === nestId && d.isStorageDevice)) {
+    because(cluster.devices.some((d) => d.deviceId === nestId) ? "nest_not_storage_device" : "nest_not_in_device_list");
+    return "not_own";
+  }
 
   const v2 = info?.mat === 1;
   const eudiHash = getEudiHash();
@@ -198,6 +214,13 @@ export async function handOverAfterUnauthorized(origin: string): Promise<boolean
   if (now - (silentTriedAt.get(origin) ?? 0) < SILENT_RETRY_MS) return false;
   silentTriedAt.set(origin, now);
   const r = await handOverSecretToNest(origin);
+  // 4306c: #168 showed two refused Nest calls a minute for two days and not
+  // one word on why the quiet hand-over did not heal them. `nothing`/`current`
+  // = this device holds the older secret (the newer one is on another device);
+  // `refused`/`not_own` = the Nest does not take this device at all.
+  // 4343c: and why — #173 showed the `GET /nest/rotate` every 10 min, never a POST.
+  const why = lastWhy.get(origin);
+  logDiag("sync", "nest handover after 401", `result=${r}${why ? " " + why : ""}`);
   // 3712: the signature failed (a Keystore key on a locked phone): the next 401
   // after the unlock may try again at once.
   if (r === "cancelled") silentTriedAt.delete(origin);

@@ -302,6 +302,10 @@
     const host = self.location.hostname;
     // 3406o: the WebKit shell (Linux, macOS) lies on `tauri://localhost` —
     // `localhost` by name, but the embedded bundle, not a dev server.
+    // 4306c: and the Apple app lies on `aregoland://app.localhost` — `app.` by
+    // name, so every start of the Mac/iPhone app logged `sw_register_failed`
+    // (#172). A service worker exists only on http(s) at all.
+    const webOrigin = self.location.protocol === "https:" || self.location.protocol === "http:";
     const isAppDomain = self.location.protocol !== "tauri:" && (
       host.startsWith("app.") ||
       host.startsWith("dev.") ||
@@ -310,7 +314,7 @@
     // Service-Worker NICHT im eingebetteten Bundle (Weg A, Origin tauri.localhost):
     // die Shell liegt lokal, ein Precache/Netz-first-Navigations-SW ist unnötig
     // und der Push läuft nativ (FCM), nicht über den Web-Push-SW.
-    if (isAppDomain && "serviceWorker" in navigator) {
+    if (isAppDomain && webOrigin && "serviceWorker" in navigator) {
       // A failed registration (private mode, blocked SW, 404) must not become
       // an unhandled rejection; the push probe notes it (web push needs the SW).
       const registerSw = () => {

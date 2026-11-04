@@ -7,6 +7,7 @@
 // HOLDS:
 //   H1  with `performance.memory` (Chromium) the header carries used and limit in MB
 //   H2  without it (Safari, Firefox) the line is left out, nothing invented
+//   H3  4306c: the Mac app (`aregoland://`, no ShellInfo) is named, not „Browser/PWA" (#172)
 //
 // Runs as:  npx tsx tests/diagnostics-web-heap.smoke.mjs
 
@@ -38,6 +39,10 @@ ok(head.includes("Speicher der Web-Schicht: 84 MB belegt von höchstens 4096 MB"
 
 Object.defineProperty(globalThis.performance, "memory", { value: undefined, configurable: true });
 ok(webHeapLine() === null && !getProbeText("connection", "Verbindung").includes("Speicher der Web-Schicht"), "H2 without performance.memory no line");
+
+ok(getProbeText("connection", "Verbindung").includes("Plattform: Browser/PWA"), "H3 a browser still reads Browser/PWA");
+globalThis.location = { href: "aregoland://app.localhost/", origin: "aregoland://app.localhost", hostname: "app.localhost", protocol: "aregoland:" };
+ok(getProbeText("connection", "Verbindung").includes("Plattform: PC-Hülle Mac-App"), "H3 the Mac app names itself in the head");
 
 console.log(failed ? `\n${failed} failed` : "\nall green");
 process.exit(failed ? 1 : 0);

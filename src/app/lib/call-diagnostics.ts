@@ -30,6 +30,7 @@ import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import { pcEditionLabel } from "@/app/lib/edition-version";
 import { appStateLabel } from "@/app/lib/app-state";
+import { isAppleApp } from "@/app/lib/apple-app";
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 import { clockTime, entryLines } from "@/app/lib/diag-time";
 import { DEVELOPMENT_PHASE } from "@/app/lib/development-phase";
@@ -406,7 +407,10 @@ export function getCallDiagnosticsText(since = 0): string {
       ? "native Hülle"
       : pc
         ? `PC-Hülle ${pc}`
-        : "Browser/PWA";
+        // 4343c: the Mac app reports no shell_info — its head said „Browser/PWA" (#179).
+        : isAppleApp()
+          ? "Mac-App"
+          : "Browser/PWA";
 
   const lines: string[] = [];
   // 658b: oberste Zeile = Aktualität der nativen Hülle (aktuell / VERALTET), damit

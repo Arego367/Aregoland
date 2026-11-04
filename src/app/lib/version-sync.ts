@@ -31,6 +31,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { getShellInfo } from "@/app/lib/native/bridge";
 import { pcEditionLabel } from "@/app/lib/edition-version";
+import { isAppleApp } from "@/app/lib/apple-app";
 import { applyKnownCommits } from "./bundle-integrity";
 import { reloadWithTransition } from "./boot-splash";
 import { isEmbeddedShell } from "./server-base";
@@ -607,6 +608,8 @@ export function nativeFreshnessLine(): string {
     // 3832b: the PC shell is no web app — its head said „Web-App" (#141).
     const pc = !shell ? pcEditionLabel() : null;
     if (pc) return `App-Stand: PC-Hülle ${pc} (Web-Teil aktualisiert sich selbst)`;
+    // 4343c: the Mac app carries its web part in the app bundle (no shell_info).
+    if (!shell && isAppleApp()) return "App-Stand: Mac-App (Web-Teil im App-Bündel)";
     return "App-Stand: Web-App (aktualisiert sich selbst)";
   }
   if (shell.platform !== "android") {

@@ -77,6 +77,7 @@ import { wakeChannelText } from "@/app/lib/notif-capability";
 import { appStateLabel } from "@/app/lib/app-state";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import { pcEditionLabel, primePcEdition } from "@/app/lib/edition-version";
+import { isAppleApp } from "@/app/lib/apple-app";
 import { NOTIFICATION_TAP_PROBE_EVENT, NOTIFICATION_TAP_CLAIM_EVENT, NOTIFICATION_TARGET_RESOLVED_EVENT } from "@/app/lib/notification-target";
 import { isCallDiagnosticsEnabled, setCallDiagnosticsEnabled } from "@/app/lib/call-diagnostics";
 import { localKey, localKeyFamily } from "@/app/lib/local-store";
@@ -291,7 +292,9 @@ function probeTextHeader(): Record<string, unknown> {
     nativeShell: isNativeShell(),
     // 3832b: the PC shell has no ShellInfo — without this the Windows app's
     // head read „Browser/PWA" (#141).
-    pcShell: pcEditionLabel(),
+    // 4306c: the Mac app has no ShellInfo either and read „Browser/PWA" (#172);
+    // the iPhone carries its own ShellInfo.
+    pcShell: pcEditionLabel() ?? (isAppleApp() && !getShellInfo() ? "Mac-App" : null),
     heap: webHeapLine(),
     // 3390d: a browser driven by a test run (Playwright, WebDriver) says so — the
     // CEO's daily round puts such reports behind the real ones as „Testlauf"
