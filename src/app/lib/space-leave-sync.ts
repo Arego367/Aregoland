@@ -37,22 +37,30 @@ import { getSessionToken } from '@/app/auth/session-token';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
 import { getIdentitySessionToken, onIdentityTokenArrived } from '@/app/lib/identities/inbox-identities';
-import { quietAfterFor, triesUntilFor, tryingEnded } from '@/app/lib/delivery-pipeline';
-import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
+import { localKey, readLocal } from '@/app/lib/local-store';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { sendSpaceSyncTo } from '@/app/lib/space-sync-send';
 import { isSpaceDead, verifySpaceDeath } from '@/app/lib/space-death';
 import type { SpaceDeathMessage } from '@/app/lib/space-death-sync';
-import {
-  addRemovedMember, findSpaceMember, loadSpaces, memberDeviceIds, memberHasDevice, saveSpaces,
-  type Space, type SpaceMember,
-} from '@/app/lib/spaces-domain';
-import { createSpaceRemoval, removerHoldsRightLocally } from '@/app/lib/space-removal';
+import { memberDeviceIds, memberHasDevice, saveSpaces, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
+import { createSpaceRemoval } from '@/app/lib/space-removal';
 import { broadcastSpaceRemoval } from '@/app/lib/space-removal-sync';
-import { createSpaceLeave, leaveIsCurrent, leaveTargets, verifySpaceLeave, type SpaceLeave } from '@/app/lib/space-leave';
+import { type SpaceLeave } from '@/app/lib/space-leave';
+import { roleRules } from '@/app/lib/space-role-signature';
+import { houseRoles, houseRolesAct, houseRolesAsync, houseRolesInOrder, houseText, type HouseSyncRules } from '@/app/lib/core/house-core';
 import { noteOwnHouseLeft } from '@/app/lib/own-house-mirror';
 import { isFounderDevice } from "@/app/lib/founder-acting";
+
+// 4011d: the message shapes, the parked requests, the send run's plan and its
+// end, the answer's check and the applier's decision run in the core
+// (`core/src/cards/house/leave.rs`). Posting with its time bound, the one-run
+// guard, the resend timers, the answer with its brake, the one-decision guard,
+// the save and everything an applied leave sets off stay here.
+const T = houseText;
+
+/** The signing rules, and whether this device holds the house as closed. */
+const LEAVE_RULES: HouseSyncRules = { ...roleRules, isSpaceDead: (spaceId: string) => isSpaceDead(spaceId) };
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -74,16 +82,11 @@ export interface SpaceLeaveDoneMessage {
 }
 
 export function isSpaceLeaveMessage(p: unknown): p is SpaceLeaveMessage {
-  const m = p as SpaceLeaveMessage | null;
-  return !!m && typeof m === 'object' && m.kind === 'space-leave'
-    && typeof m.space_id === 'string' && !!m.space_id && !!m.leave && typeof m.leave === 'object';
+  return houseRoles<boolean>('isSpaceLeaveMessage', { p: T(p) });
 }
 
 export function isSpaceLeaveDoneMessage(p: unknown): p is SpaceLeaveDoneMessage {
-  const m = p as SpaceLeaveDoneMessage | null;
-  return !!m && typeof m === 'object' && m.kind === 'space-leave-done'
-    && typeof m.space_id === 'string' && !!m.space_id
-    && typeof m.member_id === 'string' && typeof m.left_at === 'number';
+  return houseRoles<boolean>('isSpaceLeaveDoneMessage', { p: T(p) });
 }
 
 // ── The parked requests (member side) ───────────────────────────────────────
@@ -108,28 +111,17 @@ export interface PendingLeave {
 }
 
 /**
- * 4195: the list as last parsed, with the stored text it came from — a read
- * of an unchanged list compares the text and parses nothing (every proven
- * Haus profile asks whether a request of its own is parked).
+ * 4195: the list as the core last read it, with the stored text it came from
+ * — a read of an unchanged list compares the text and asks nothing (every
+ * proven Haus profile asks whether a request of its own is parked).
  */
 let parsed: { raw: string; list: readonly PendingLeave[] } | null = null;
 
 function readPending(): PendingLeave[] {
   const raw = readLocal(PENDING_KEY) ?? '[]';
-  if (parsed?.raw !== raw) {
-    let list: PendingLeave[] = [];
-    try {
-      const value = JSON.parse(raw);
-      list = Array.isArray(value) ? (value as PendingLeave[]).filter((p) => p && typeof p.spaceId === 'string' && p.leave) : [];
-    } catch { /* unreadable = nothing parked */ }
-    parsed = { raw, list };
-  }
+  if (parsed?.raw !== raw) parsed = { raw, list: houseRoles<PendingLeave[]>('listPendingLeaves', {}) };
   // A copy of the list: a caller filtering or adding changes nothing held here.
   return [...parsed.list];
-}
-
-function writePending(list: PendingLeave[]): boolean {
-  return writeLocal(PENDING_KEY, JSON.stringify(list));
 }
 
 /** Every leave request this device still waits on. */
@@ -137,7 +129,7 @@ export function listPendingLeaves(): PendingLeave[] {
   return readPending();
 }
 
-/** The parked leave of a Haus, if any. */
+/** The parked leave of a Haus, if any (looked up in the list as the core read it). */
 export function pendingLeaveOf(spaceId: string): PendingLeave | null {
   return readPending().find((p) => p.spaceId === spaceId) ?? null;
 }
@@ -187,10 +179,6 @@ export const leaveTransport = {
   answer: (to: string, done: SpaceLeaveDoneMessage): Promise<unknown> => sendSpaceSync(to, done, { noFanout: true }),
 };
 
-function dayOf(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
-
 /** 3386: one run over the parked requests at a time. */
 let sending: Promise<number> | null = null;
 /** 4195: a run was asked for while one was under way — one more follows it. */
@@ -230,43 +218,39 @@ function postBounded(from: string, target: string, message: SpaceLeaveMessage): 
  * every round) and read and parsed them for every request posted — 372 times
  * in one minute (49.7 M characters) — while its page stood still.
  */
+/** One parked request in the send run's plan (`planPendingLeaves`). */
+type LeavePlan =
+  | { spaceId: string; drop: 'ended' | 'dead' }
+  | { spaceId: string; drop?: undefined; from: string; targets: string[]; message: SpaceLeaveMessage; newDay: boolean };
+
 export function sendPendingLeaves(now: number = Date.now()): Promise<number> {
   if (sending) return sending;
   sending = (async () => {
     let posted = 0;
-    const cap = quietAfterFor('space-leave');
-    const day = dayOf(now);
-    const drop = new Set<string>();
-    const postedToday = new Set<string>();
-    for (const p of readPending()) {
-      if (tryingEnded(p.triesUntil, now) || (cap !== null && p.runDays.length >= cap && !p.runDays.includes(day))) {
-        console.warn('[space-leave] no founder or admin answered, trying ended', { spaceId: p.spaceId });
-        drop.add(p.spaceId);
+    const drop: string[] = [];
+    const postedToday: string[] = [];
+    // The core plans from the list as it stands: ended (deadline, cap of days),
+    // closed here, or the posts to make.
+    const plan = await houseRolesInOrder<LeavePlan[]>('planPendingLeaves', { now: T(now) }, LEAVE_RULES);
+    for (const p of plan) {
+      if (p.drop) {
+        if (p.drop === 'ended') console.warn('[space-leave] no founder or admin answered, trying ended', { spaceId: p.spaceId });
+        drop.push(p.spaceId);
         continue;
       }
-      if (isSpaceDead(p.spaceId)) {
-        drop.add(p.spaceId);
-        continue;
-      }
-      const message: SpaceLeaveMessage = { kind: 'space-leave', space_id: p.spaceId, leave: p.leave };
       let any = false;
       for (const target of p.targets) {
-        if (await postBounded(p.leave.device_id, target, message)) any = true;
+        if (await postBounded(p.from, target, p.message)) any = true;
       }
       if (!any) continue;
       posted++;
       // 4086: only a new day changes the list — the freund PC rewrote ~107k
       // characters for every request posted (×120 in 300 s), unchanged.
-      if (!p.runDays.includes(day)) postedToday.add(p.spaceId);
+      if (p.newDay) postedToday.push(p.spaceId);
     }
-    if (drop.size || postedToday.size) {
-      // Read again: an answer or a new leave may have come during the posts.
-      const list = readPending();
-      const next = list
-        .filter((x) => !drop.has(x.spaceId))
-        .map((x) => (postedToday.has(x.spaceId) && !x.runDays.includes(day) ? { ...x, runDays: [...x.runDays, day] } : x));
-      if (next.length !== list.length || next.some((x, i) => x !== list[i])) writePending(next);
-    }
+    // The core reads the list again (an answer or a new leave may have come
+    // during the posts) and writes it only when this changed it.
+    if (drop.length || postedToday.length) houseRolesAct('finishPendingLeaves', { now: T(now), drop: T(drop), postedToday: T(postedToday) });
     return posted;
   })().finally(() => {
     sending = null;
@@ -299,9 +283,7 @@ export async function endLeaveByDeath(msg: SpaceDeathMessage, envelopeSpaceId: s
   const p = pendingLeaveOf(envelopeSpaceId);
   if (!p || msg?.space_id !== envelopeSpaceId) return false;
   if (!(await verifySpaceDeath(msg.death, { spaceId: envelopeSpaceId, founderId: p.leave.founder_id }))) return false;
-  const list = readPending();
-  const next = list.filter((x) => x.spaceId !== envelopeSpaceId);
-  return next.length === list.length || writePending(next);
+  return houseRolesAct<boolean>('dropPendingLeave', { spaceId: T(envelopeSpaceId) });
 }
 
 export type StartLeaveResult =
@@ -320,27 +302,11 @@ export type StartLeaveResult =
  * parked request needs nothing of it.
  */
 export async function startSpaceLeave(spaceId: string, opts?: { allowTouch?: boolean; now?: number }): Promise<StartLeaveResult> {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  const me = hausIdentity(spaceId);
-  if (!space || !me?.deviceId) return 'not-member';
-  const row = findSpaceMember(space.members, me.deviceId);
-  if (!row) return 'not-member';
-  if (row.deviceId === space.founderId || me.deviceId === space.founderId) return 'founder';
   const now = typeof opts?.now === 'number' ? opts.now : Date.now();
-  const leave = await createSpaceLeave({
-    spaceId, memberId: row.deviceId, founderId: space.founderId, allowTouch: opts?.allowTouch ?? true, now,
-  });
-  if (!leave) return 'not-signed';
-  const entry: PendingLeave = {
-    spaceId,
-    spaceName: space.name,
-    leave,
-    targets: leaveTargets(space, row.deviceId),
-    parkedAt: now,
-    triesUntil: triesUntilFor('space-leave', now),
-    runDays: [],
-  };
-  if (!writePending([...readPending().filter((p) => p.spaceId !== spaceId), entry])) return 'not-signed';
+  const { result, leave } = await houseRolesAsync<{ result: StartLeaveResult; leave?: SpaceLeave }>(
+    'startSpaceLeave', { spaceId: T(spaceId), opts: T(opts) }, LEAVE_RULES, true,
+  );
+  if (result !== 'parked' || !leave) return result;
   // 3505: the own devices clear the house too, over the device sync and the
   // Nest — not only once the founder applied it and sent the removal notice.
   noteOwnHouseLeft(spaceId, leave, now);
@@ -397,11 +363,7 @@ export function stopSpaceLeaveResends(): void {
  * the request parked here.
  */
 export function applyIncomingSpaceLeaveDone(msg: SpaceLeaveDoneMessage, envelopeSpaceId: string, senderDeviceId: string): boolean {
-  if (!isSpaceLeaveDoneMessage(msg) || msg.space_id !== envelopeSpaceId || !senderDeviceId) return false;
-  const p = pendingLeaveOf(envelopeSpaceId);
-  if (!p || !p.targets.includes(senderDeviceId)) return false;
-  if (p.leave.member_id !== msg.member_id || p.leave.left_at !== msg.left_at) return false;
-  return writePending(readPending().filter((x) => x.spaceId !== envelopeSpaceId));
+  return houseRolesAct<boolean>('applyIncomingSpaceLeaveDone', { msg: T(msg), envelopeSpaceId: T(envelopeSpaceId), senderDeviceId: T(senderDeviceId) });
 }
 
 // ── Applier side ────────────────────────────────────────────────────────────
@@ -441,61 +403,39 @@ export async function applyIncomingSpaceLeave(
   senderDeviceId: string,
   now: number = Date.now(),
 ): Promise<ApplyLeaveResult> {
-  if (!isSpaceLeaveMessage(msg) || !envelopeSpaceId || msg.space_id !== envelopeSpaceId) return 'ignored';
-  const leave = msg.leave;
-  if (!senderDeviceId || leave?.space_id !== envelopeSpaceId || leave.device_id !== senderDeviceId) return 'ignored';
-  const key = `${envelopeSpaceId}|${leave.member_id}`;
-  if (inFlight.has(key)) return 'ignored';
+  // Before the first await: a request ignored as it came, or one decided right now.
+  const key = houseRoles<string | null>('leaveInFlightKey', { msg: T(msg), envelopeSpaceId: T(envelopeSpaceId), senderDeviceId: T(senderDeviceId) });
+  if (key === null || inFlight.has(key)) return 'ignored';
   inFlight.add(key);
   try {
-    return await applyLeaveOnce(leave, senderDeviceId, now);
+    return await applyLeaveOnce(msg, envelopeSpaceId, senderDeviceId, now);
   } finally {
     inFlight.delete(key);
   }
 }
 
-async function applyLeaveOnce(leave: SpaceLeave, senderDeviceId: string, now: number): Promise<ApplyLeaveResult> {
-  const spaceId = leave.space_id;
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  const me = hausIdentity(spaceId);
-  if (!space || !me?.deviceId || isSpaceDead(spaceId)) return 'ignored';
-  const myRow = findSpaceMember(space.members, me.deviceId);
-  const myMemberId = me.deviceId === space.founderId ? me.deviceId : myRow?.deviceId;
-  // Only the circle that may press „remove" applies a leave — by this device's roster.
-  if (!myMemberId || !removerHoldsRightLocally({ remover_id: myMemberId }, {
-    founderId: space.founderId, members: space.members, customRoles: space.customRoles,
-  })) {
-    return 'ignored';
-  }
-  if (leave.member_id === myMemberId) return 'ignored';
+/** The core's decision on a leave request (`decideIncomingSpaceLeave`). */
+type LeaveDecision =
+  | { result: 'ignored' }
+  | { result: 'confirmed-again' }
+  | { result: 'apply'; spaces: string; updated: Space; leftRow: SpaceMember; myRow: SpaceMember | null };
 
-  const row = (space.members ?? []).find((m) => m.deviceId === leave.member_id) ?? null;
-  if (!(await verifySpaceLeave(leave, { spaceId, founderId: space.founderId, senderDeviceId, row, now }))) return 'ignored';
-  if (!row) {
-    // Already applied (here or by another admin): only a tombstoned member is confirmed.
-    if (!(space.removedMembers ?? []).some((t) => t.deviceId === leave.member_id)) return 'ignored';
-    answerDone(leave, senderDeviceId, now);
+async function applyLeaveOnce(msg: SpaceLeaveMessage, envelopeSpaceId: string, senderDeviceId: string, now: number): Promise<ApplyLeaveResult> {
+  // The core checks the request against this device's roster, the house as it
+  // stands when the checks are answered, and hands back the list to save.
+  const d = await houseRolesAsync<LeaveDecision>('decideIncomingSpaceLeave', {
+    msg: T(msg), envelopeSpaceId: T(envelopeSpaceId), senderDeviceId: T(senderDeviceId), now: T(now),
+  }, LEAVE_RULES);
+  if (d.result === 'ignored') return 'ignored';
+  if (d.result === 'confirmed-again') {
+    // Already gone with a tombstone, or invited again after the request: only answered.
+    answerDone(msg.leave, senderDeviceId, now);
     return 'confirmed-again';
   }
-  if (!leaveIsCurrent(leave, row)) {
-    // Invited again after the request: the membership stays, the old request ends.
-    answerDone(leave, senderDeviceId, now);
-    return 'confirmed-again';
-  }
-
-  // The removal, on the Haus as it stands NOW (the verification awaited).
-  const latest = loadSpaces().find((s) => s.id === spaceId);
-  const latestRow = latest?.members?.find((m) => m.deviceId === leave.member_id);
-  if (!latest || !latestRow) return 'ignored';
-  const stamp = new Date(now).toISOString();
-  const updated: Space = {
-    ...latest,
-    members: latest.members.filter((m) => m.deviceId !== leave.member_id),
-    removedMembers: addRemovedMember(latest.removedMembers, leave.member_id, stamp),
-  };
-  if (!saveSpaces(loadSpaces().map((s) => (s.id === spaceId ? updated : s)))) return 'ignored';
-  await afterLeaveApplied(updated, latestRow, me, myRow ?? null);
-  answerDone(leave, senderDeviceId, now);
+  const me = hausIdentity(envelopeSpaceId);
+  if (!me?.deviceId || !saveSpaces(JSON.parse(d.spaces) as Space[])) return 'ignored';
+  await afterLeaveApplied(d.updated, d.leftRow, me, d.myRow);
+  answerDone(msg.leave, senderDeviceId, now);
   return 'applied';
 }
 

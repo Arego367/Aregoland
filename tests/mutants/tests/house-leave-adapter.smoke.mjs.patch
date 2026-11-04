@@ -1,0 +1,12 @@
+--- a/src/app/lib/space-leave-sync.ts
++++ b/src/app/lib/space-leave-sync.ts
+@@ -433,7 +433,8 @@
+     return 'confirmed-again';
+   }
+   const me = hausIdentity(envelopeSpaceId);
+-  if (!me?.deviceId || !saveSpaces(JSON.parse(d.spaces) as Space[])) return 'ignored';
++  if (!me?.deviceId) return 'ignored';
++  void saveSpaces; // mutant 4011d: the core's house list is never saved
+   await afterLeaveApplied(d.updated, d.leftRow, me, d.myRow);
+   answerDone(msg.leave, senderDeviceId, now);
+   return 'applied';

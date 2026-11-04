@@ -70,7 +70,7 @@ fn canonical(r: Option<&Jv>) -> S<U16> {
 }
 
 /// `rolesMayRemoveMembers(roles, customRoles)`.
-fn may_remove(roles: Option<&Jv>, custom: Option<&Jv>) -> S<bool> {
+pub(super) fn may_remove(roles: Option<&Jv>, custom: Option<&Jv>) -> S<bool> {
     let empty = Jv::Arr(Vec::new());
     let list = js::or(roles, empty.clone());
     if pjs::includes(&list, Some(&js::s("founder")))? || pjs::includes(&list, Some(&js::s("admin")))? {
@@ -196,7 +196,7 @@ fn verify(r: &mut Run, removal: Option<&Jv>, expected: Option<&Jv>) -> S<bool> {
 }
 
 /// `removerHoldsRightLocally(removal, local)`.
-fn holds_right(removal: Option<&Jv>, local: Option<&Jv>) -> S<bool> {
+pub(super) fn holds_right(removal: Option<&Jv>, local: Option<&Jv>) -> S<bool> {
     let remover = opt(removal, "remover_id")?;
     let founder = dot(local, "founderId")?;
     if !truthy(remover.as_ref()) || !truthy(founder.as_ref()) {

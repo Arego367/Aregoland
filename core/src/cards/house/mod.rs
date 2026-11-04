@@ -67,6 +67,7 @@ pub mod member_continue;
 pub mod member_devices;
 pub mod member_records;
 pub mod owner_handover;
+pub mod leave;
 pub mod removal;
 pub mod rights;
 pub mod roles;

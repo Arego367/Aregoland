@@ -1,11 +1,13 @@
---- a/src/app/lib/space-leave.ts
-+++ b/src/app/lib/space-leave.ts
-@@ -142,7 +142,7 @@
-   if (l.left_at > now + FUTURE_TOLERANCE_MS) return false;
-   if (expected.row) {
-     if (expected.row.deviceId !== l.member_id) return false;
--    if (!memberHasDevice(expected.row, l.device_id)) return false;
-+    // mutant 3386: any signing device may leave for any row
-     if (memberRoleList(expected.row).includes('founder')) return false;
-   }
-   return verifyStoredAccountKeyChain({
+--- a/core/src/cards/house/leave.rs
++++ b/core/src/cards/house/leave.rs
+@@ -152,9 +152,7 @@
+         if !same(dot(Some(&row), "deviceId")?.as_ref(), member.as_ref()) {
+             return Ok(false);
+         }
+-        if !members::has_device(&row, device.as_ref())? {
+-            return Ok(false);
+-        }
++        // mutant 3386: any signing device may leave for any row
+         if pjs::includes(&members::role_list(&row)?, Some(&js::s("founder")))? {
+             return Ok(false);
+         }
