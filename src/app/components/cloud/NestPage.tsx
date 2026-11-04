@@ -86,6 +86,9 @@ export type NestDeviceState =
   | { kind: "blocked" }
   | { kind: "unreachable" };
 
+/** How often the Nest page reads its numbers again while folder rounds announce (4239aj). */
+const NEST_LIVE_MS = 15_000;
+
 /** Reads one Nest's state (GET /nest/settings) — `force` when a person opened it. */
 export function useNestDevice(url: string, force: boolean) {
   const transport = useMemo(() => getNestByteTransport(), []);
@@ -228,6 +231,19 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
 }) {
   const { t } = useTranslation();
   const { state, setState, refresh, transport } = useNestDevice(endpoint.url, true);
+  // 4239aj: a folder round fills the Nest — its numbers follow the round's
+  // announcements, at most every NEST_LIVE_MS, instead of only at the next visit.
+  useEffect(() => {
+    let last = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onChange = () => {
+      if (timer) return;
+      const wait = Math.max(0, last + NEST_LIVE_MS - Date.now());
+      timer = setTimeout(() => { timer = undefined; last = Date.now(); refresh(); }, wait);
+    };
+    window.addEventListener(FOLDER_SYNC_CHANGED_EVENT, onChange);
+    return () => { clearTimeout(timer); window.removeEventListener(FOLDER_SYNC_CHANGED_EVENT, onChange); };
+  }, [refresh]);
   const pageSeenText = nestSeenText(useNestSeen(nestIdOf(endpoint, state)), t);
   const settings = state.kind === "ok" ? state.settings : null;
   const name = nestName(state, endpoint);

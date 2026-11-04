@@ -31,6 +31,8 @@ export const FOLDER_SYNC_CHANGED_EVENT = "aregoland:folder-sync-changed";
 
 const ROUND_EVERY_MS = 15 * 60_000;
 const AFTER_CHANGE_MS = 4_000;
+/** While a round runs, the card's numbers are measured again this often (4239aj). */
+const LIVE_MEASURE_MS = 20_000;
 /** The first wait after a round that did not finish; it doubles up to ROUND_EVERY_MS. */
 export const RETRY_FIRST_MS = 60_000;
 
@@ -105,9 +107,15 @@ export function syncFolderSoon(id: string): void {
     const f = loadFolders().find((x) => x.id === id);
     if (!f || !f.on) return;
     setStatus(id, { running: true });
+    // 4239aj: the card's numbers move while a round runs, not only after it
+    // (200 photos took ten minutes on the Galaxy, the card read „0 B hier" all
+    // along): measured before the round and then every LIVE_MEASURE_MS — each
+    // measure announces, and the Nest page reads its own numbers again on that.
+    await measure(f);
+    const live = setInterval(() => { void measure(f); }, LIVE_MEASURE_MS);
     const last = await syncFolderOnce(f, hands(), getOwnDeviceName()).catch((): FolderRoundResult => ({
       ok: false, uploaded: 0, downloaded: 0, deletedHere: 0, deletedInNest: 0, dropped: 0, failed: ["(round)"], refused: [],
-    }));
+    })).finally(() => clearInterval(live));
     setStatus(id, { running: false, last, lastAt: Date.now() });
     // 4237r: counts only, never a path or a name (probe „cloud", off by default).
     logDiag("cloud", "folder-round", `ok=${last.ok ? 1 : 0} unreachable=${last.unreachable ? 1 : 0} up=${last.uploaded} down=${last.downloaded} delHere=${last.deletedHere} delNest=${last.deletedInNest} dropped=${last.dropped} failed=${last.failed.length} refused=${last.refused.length}`);

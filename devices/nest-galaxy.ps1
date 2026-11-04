@@ -19,6 +19,7 @@
 #   kz-device laptop start <jobs folder> nest-galaxy on       relay up + adb reverse
 #   kz-device laptop start <jobs folder> nest-galaxy status   relay, reverse, /nest/health through it
 #   kz-device laptop start <jobs folder> nest-galaxy off      both away again
+#   kz-device laptop start <jobs folder> nest-galaxy ls       what P62test holds on the phone now
 #   kz-device laptop start <jobs folder> nest-galaxy logcat   the phone's last lines about the way to the Nest
 #   kz-device laptop start <jobs folder> nest-galaxy folder [n]
 #       lays the P62 test folder on the phone: /sdcard/Documents/P62test with
@@ -125,10 +126,14 @@ switch ($Action) {
     & $adb -s $Serial shell $sh
     "laid ${dir}:"; & $adb -s $Serial shell "find $dir -type f | wc -l; du -sh $dir"
   }
+  'ls' {
+    # The P62 test folder as the phone holds it (every file with its size).
+    & $adb -s $Serial shell "cd /sdcard/Documents/P62test 2>/dev/null && find . -type f -not -path './photos/*' -exec ls -l {} \; ; echo photos: `$(ls photos 2>/dev/null | wc -l)" 2>&1
+  }
   'logcat' {
     # The phone's last lines about the way to the Nest: WebView console, cleartext, CORS, net errors.
     & $adb -s $Serial logcat -d -t 4000 | Select-String -Pattern 'cleartext|127\.0\.0\.1|CORS|ERR_|chromium|Console|nest' | Select-Object -Last 40 | ForEach-Object { $_.Line }
     'relay connections:'; netstat -an | Select-String ":$Port\s|:$TargetPort\s" | Select-Object -First 15 | ForEach-Object { $_.Line }
   }
-  default { "unknown action '$Action' (on | status | off | folder [n] | logcat)"; exit 2 }
+  default { "unknown action '$Action' (on | status | off | folder [n] | ls | logcat)"; exit 2 }
 }
