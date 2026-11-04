@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-death-sync.ts
++++ b/src/app/lib/space-death-sync.ts
+@@ -101,7 +101,7 @@
+           : new CustomEvent(SPACE_DIED_EVENT, { detail: { spaceId } }));
+       } catch { /* no window (test/worker) */ }
+     } else if (e === "ack") {
+-      void ackSpaceDeath(senderDeviceId, spaceId);
++      void ackSpaceDeath; // mutant 4011f: the acknowledgement is never sent
+     } else if (e === "flush") {
+       flush = flushSpaceDeaths(spaceId);
+     }

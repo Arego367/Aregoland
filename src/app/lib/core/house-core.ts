@@ -235,7 +235,7 @@ export function houseRoles<T>(op: string, args: Record<string, string | undefine
  * checks of card 2 (`chain`, `retired`, `approval`) are asked in batches, the
  * signing steps (`signer`, `founder`, `sibling`, `cert`, `sign`) one at a time.
  */
-export async function houseRolesAsync<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules, write = false): Promise<T> {
+export async function houseRolesAsync<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules, write = false, after?: (value: T) => void): Promise<T> {
   const answers: Record<string, unknown> = {};
   const clock = houseText(Date.now());
   for (;;) {
@@ -244,7 +244,11 @@ export async function houseRolesAsync<T>(op: string, args: Record<string, string
     if (!need) {
       // 4010d: an op that keeps records runs its last round as an action, which writes.
       const last = write ? houseAct<unknown>("roles", { op, clock, ...args, answers }) : done;
-      return houseValue<T>(last as string | null);
+      const value = houseValue<T>(last as string | null);
+      // 4011f: what has to happen in the same turn as the write (the events
+      // the web fired right after it), before the caller's `await` resumes.
+      after?.(value);
+      return value;
     }
     for (const n of need) answers[n.key] = (await ruleOf(n, rules)(...argsOf(n))) ?? null;
   }

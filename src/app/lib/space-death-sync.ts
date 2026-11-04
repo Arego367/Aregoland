@@ -63,23 +63,51 @@ import {
   type SpacePurgeOutcome,
   type SpaceSyncResult,
 } from "@/app/lib/spaces-api";
-import { loadSpaces } from "@/app/lib/spaces-domain";
 import { getSigningKey, loadIdentity, requiresTouchToSign } from "@/app/auth/identity";
 import {
-  clearDeathPending,
   clearPurgePending,
   getSpaceDeath,
   isClosedHere,
   pendingSpacePurges,
-  isSpaceDead,
-  markDeathForwarded,
-  needsDeathForward,
-  pendingDeathDeliveries,
-  recordSpaceDeath,
-  setDeathPending,
-  verifySpaceDeath,
+  SPACE_DEATHS_CHANGED_EVENT,
+  SPACE_DIED_EVENT,
   type SpaceDeath,
 } from "@/app/lib/space-death";
+import { roleRules } from "@/app/lib/space-role-signature";
+import { houseRoles, houseRolesAct, houseRolesAsync, houseText } from "@/app/lib/core/house-core";
+
+// 4011f: the message shapes, the founder's broadcast, the receive path, the
+// acknowledgement taken in, the flush's selection and the answer with its
+// brake run in the core (`core/src/cards/house/death_sync.rs`). It answers
+// what the book's writers did as ordered events, carried out here in that
+// order (`carryOut`); sending, the purge flush and the network stay here.
+const T = houseText;
+
+/** One step the core leaves to the web, in the order the web did it. */
+type DeathEvent = "changed" | "died" | "ack" | "flush";
+
+/**
+ * Carries out the core's events: the book's change and death events, the
+ * acknowledgement to the sender, the flush of the house's outbox. Returns the
+ * flush, for a caller that waits for it.
+ */
+function carryOut(events: readonly DeathEvent[], spaceId: string, senderDeviceId?: string): Promise<void> | null {
+  let flush: Promise<void> | null = null;
+  for (const e of events) {
+    if (e === "changed" || e === "died") {
+      try {
+        window.dispatchEvent(e === "changed"
+          ? new CustomEvent(SPACE_DEATHS_CHANGED_EVENT)
+          : new CustomEvent(SPACE_DIED_EVENT, { detail: { spaceId } }));
+      } catch { /* no window (test/worker) */ }
+    } else if (e === "ack") {
+      void ackSpaceDeath(senderDeviceId, spaceId);
+    } else if (e === "flush") {
+      flush = flushSpaceDeaths(spaceId);
+    }
+  }
+  return flush;
+}
 
 /**
  * Mindestabstand zwischen zwei Todes-Antworten an DENSELBEN Peer für DASSELBE
@@ -99,13 +127,7 @@ export interface SpaceDeathMessage {
 
 /** True, wenn ein entschlüsselter Haus-Umschlag eine Todesnachricht ist. */
 export function isSpaceDeathMessage(payload: unknown): payload is SpaceDeathMessage {
-  const p = payload as SpaceDeathMessage | null;
-  return !!p
-    && typeof p === "object"
-    && p.kind === "space-death"
-    && typeof p.space_id === "string" && !!p.space_id
-    && !!p.death
-    && typeof p.death === "object";
+  return houseRoles<boolean>("isSpaceDeathMessage", { payload: T(payload) });
 }
 
 /**
@@ -126,25 +148,7 @@ export interface SpaceDeathAckMessage {
 
 /** True, wenn ein entschlüsselter Haus-Umschlag eine Empfangs-Quittung ist. */
 export function isSpaceDeathAckMessage(payload: unknown): payload is SpaceDeathAckMessage {
-  const p = payload as SpaceDeathAckMessage | null;
-  return !!p
-    && typeof p === "object"
-    && p.kind === "space-death-ack"
-    && typeof p.space_id === "string" && !!p.space_id;
-}
-
-/** Die übrigen Mitglieder eines Haus-Stands (ohne mich, ohne den Systemeintrag). */
-function otherMembers(
-  members: readonly { deviceId?: string }[] | undefined,
-  myDeviceId: string,
-): string[] {
-  const out = new Set<string>();
-  for (const m of members ?? []) {
-    const id = m?.deviceId;
-    if (!id || id === myDeviceId || id === "aregoland") continue;
-    out.add(id);
-  }
-  return [...out];
+  return houseRoles<boolean>("isSpaceDeathAckMessage", { payload: T(payload) });
 }
 
 /**
@@ -183,10 +187,10 @@ export async function broadcastSpaceDeath(args: {
   members: readonly { deviceId?: string }[] | undefined;
   myDeviceId: string;
 }): Promise<void> {
+  // The other members (not me, not `aregoland`) into the outbox, the forward marked done.
   const spaceId = args.death.space_id;
-  setDeathPending(spaceId, otherMembers(args.members, args.myDeviceId));
-  markDeathForwarded(spaceId);
-  await flushSpaceDeaths(spaceId);
+  const out = houseRolesAct<{ events: DeathEvent[] }>("broadcastSpaceDeath", { args: T(args) });
+  await carryOut(out.events, spaceId);
 }
 
 /**
@@ -208,42 +212,16 @@ export async function applyIncomingSpaceDeath(
 ): Promise<boolean> {
   // Die Haus-ID kommt aus dem UMSCHLAG, nicht aus dem Datensatz — dieselbe Regel
   // wie beim Wolke-Index (1051a): was im Rumpf steht, ist Absender-Wort.
-  if (!expectedSpaceId || message.space_id !== expectedSpaceId) return false;
-  // „Schon tot" zuerst: das ist der billigste Ausgang (ein Blick ins Buch), und
-  // ein Gerät, das uns dieselbe Todesnachricht wieder und wieder schickt, kostet
-  // uns dann weder das Lesen des Haus-Stands noch eine Krypto-Prüfung.
-  //
-  // 1213: Quittiert wird hier trotzdem — und zwar JEDES Mal. Der Absender
-  // wiederholt, bis er eine Quittung hat; ging seine erste verloren (er war beim
-  // Senden online, wir beim Quittieren schon wieder weg), muss die zweite Runde
-  // sie erneut auslösen können. Ein „das weiß ich schon" ohne Quittung ließe ihn
-  // für immer weitersenden.
-  if (isSpaceDead(expectedSpaceId)) {
-    void ackSpaceDeath(senderDeviceId, expectedSpaceId);
-    return false;
-  }
-  const space = loadSpaces().find((s) => s.id === expectedSpaceId);
-  if (!space) return false;
-  if (!(await verifySpaceDeath(message.death, {
-    spaceId: expectedSpaceId,
-    founderId: space.founderId,
-  }))) {
-    return false;
-  }
-  if (!recordSpaceDeath(message.death)) return false;
-  void ackSpaceDeath(senderDeviceId, expectedSpaceId);
-  if (needsDeathForward(expectedSpaceId)) {
-    markDeathForwarded(expectedSpaceId);
-    // Die übrigen Mitglieder wandern in UNSERE Outbox — wir tragen den Tod nicht
-    // nur einmal in die Gegend, sondern so lange, bis jeder quittiert hat. Den
-    // Absender lassen wir aus: er weiß es offensichtlich.
-    setDeathPending(
-      expectedSpaceId,
-      otherMembers(space.members, myDeviceId).filter((id) => id !== senderDeviceId),
-    );
-    void flushSpaceDeaths(expectedSpaceId);
-  }
-  return true;
+  // „Schon tot" zuerst (der billigste Ausgang), und 1213: quittiert wird dann
+  // trotzdem, JEDES Mal — ging die erste Quittung verloren, muss die zweite
+  // Runde sie erneut auslösen können. Neu und echt: eintragen, quittieren und
+  // die übrigen Mitglieder (ohne den Absender) in UNSERE Outbox (the core's
+  // decision, `death_sync.rs`).
+  // The events are carried out in the same turn as the core's write, as the web did.
+  const out = await houseRolesAsync<{ ret: boolean; events: DeathEvent[] }>("applyIncomingSpaceDeath", {
+    message: T(message), expectedSpaceId: T(expectedSpaceId), myDeviceId: T(myDeviceId), senderDeviceId: T(senderDeviceId),
+  }, roleRules, true, (o) => { void carryOut(o.events, expectedSpaceId, senderDeviceId); });
+  return out.ret;
 }
 
 /**
@@ -281,9 +259,10 @@ export function applyIncomingSpaceDeathAck(
   expectedSpaceId: string,
   senderDeviceId: string,
 ): void {
-  if (!expectedSpaceId || !senderDeviceId) return;
-  if (message.space_id !== expectedSpaceId) return;
-  clearDeathPending(expectedSpaceId, [senderDeviceId]);
+  const out = houseRolesAct<{ events: DeathEvent[] }>("applyIncomingSpaceDeathAck", {
+    message: T(message), expectedSpaceId: T(expectedSpaceId), senderDeviceId: T(senderDeviceId),
+  });
+  void carryOut(out.events, expectedSpaceId, senderDeviceId);
 }
 
 /**
@@ -296,8 +275,7 @@ export function applyIncomingSpaceDeathAck(
  * Verhalten, das dem Tod bisher fehlte.
  */
 export async function flushSpaceDeaths(onlySpaceId?: string): Promise<void> {
-  const open = pendingDeathDeliveries()
-    .filter((entry) => !onlySpaceId || entry.spaceId === onlySpaceId);
+  const open = houseRoles<{ spaceId: string; death: SpaceDeath; pending: string[] }[]>("deathDeliveries", { onlySpaceId: T(onlySpaceId) });
   for (const entry of open) {
     await sendSpaceDeathTo(entry.pending, entry.death);
   }
@@ -360,26 +338,15 @@ export async function flushSpacePurges(
 
 // ── Antwort an Sender, die es noch nicht wissen ──────────────────────────────
 
-/** Letzte Antwort je `peer|haus` (nur im Speicher, Bremse siehe oben). */
-const lastAnswer = new Map<string, number>();
-
 /**
  * Antwortet einem Peer, der uns ein Paket für ein TOTES Haus geschickt hat, mit
  * der Todesnachricht. Der Peer weiß es dann und hört auf — das ist der Weg, über
  * den ein lange offline gewesenes Mitglied den Tod erfährt.
  *
- * Tut nichts, wenn wir gar keinen Nachweis haben (kann nicht vorkommen, solange
- * „tot" und „Nachweis vorhanden" dasselbe sind — aber die Sperre soll nie von
- * dieser Annahme abhängen).
+ * Tut nichts, wenn wir gar keinen Nachweis haben, und höchstens einmal je
+ * {@link ANSWER_THROTTLE_MS} je `peer|haus` (the core's brake, in memory).
  */
 export function answerWithSpaceDeath(peerDeviceId: string, spaceId: string, now?: number): void {
-  if (!peerDeviceId || !spaceId) return;
-  const death = getSpaceDeath(spaceId);
-  if (!death) return;
-  const key = `${peerDeviceId}|${spaceId}`;
-  const at = typeof now === "number" ? now : Date.now();
-  const prev = lastAnswer.get(key);
-  if (prev !== undefined && at - prev < ANSWER_THROTTLE_MS) return;
-  lastAnswer.set(key, at);
-  void sendSpaceDeathTo([peerDeviceId], death);
+  const death = houseRoles<SpaceDeath | null>("answerWithSpaceDeath", { peerDeviceId: T(peerDeviceId), spaceId: T(spaceId), now: T(now) });
+  if (death) void sendSpaceDeathTo([peerDeviceId], death);
 }

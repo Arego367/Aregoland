@@ -136,7 +136,7 @@ fn create(r: &mut Run, args: Option<&Jv>) -> S<Jv> {
 }
 
 /// `verifySpaceDeath(death, expected)`.
-fn verify(r: &mut Run, death: Option<&Jv>, expected: Option<&Jv>) -> S<bool> {
+pub(super) fn verify(r: &mut Run, death: Option<&Jv>, expected: Option<&Jv>) -> S<bool> {
     let Some(d) = death.filter(|x| x.truthy()) else { return Ok(false) };
     let f = |k: &str| opt(Some(d), k);
     if !same(f("v")?.as_ref(), Some(&Jv::Num(1.0))) {
@@ -159,8 +159,8 @@ fn verify(r: &mut Run, death: Option<&Jv>, expected: Option<&Jv>) -> S<bool> {
 // ── the book ────────────────────────────────────────────────────────────────
 
 /// The book as read: the whole records, the rows that gave none, the unreadable books.
-struct Book {
-    records: JsObject<Jv>,
+pub(super) struct Book {
+    pub(super) records: JsObject<Jv>,
     broken: JsObject<Jv>,
     damaged: Vec<Jv>,
 }
@@ -252,7 +252,7 @@ fn parse(raw: Option<String>) -> Book {
     book
 }
 
-fn load(r: &Run) -> Book {
+pub(super) fn load(r: &Run) -> Book {
     parse(pjs::read(r.cx, &keys::AREGOLAND_SPACE_DEATHS))
 }
 
@@ -262,7 +262,7 @@ pub(super) fn is_dead_in(cx: &crate::viewmodel::Context, space: Option<&Jv>) -> 
 }
 
 /// `isSpaceDead(spaceId)`.
-fn dead(book: &Book, space: Option<&Jv>) -> bool {
+pub(super) fn dead(book: &Book, space: Option<&Jv>) -> bool {
     if !truthy(space) {
         return false;
     }
@@ -279,9 +279,9 @@ fn dead(book: &Book, space: Option<&Jv>) -> bool {
 
 /// What a writer did: whether the book was written, whether a house died now.
 #[derive(Default)]
-struct Wrote {
-    saved: bool,
-    died: bool,
+pub(super) struct Wrote {
+    pub(super) saved: bool,
+    pub(super) died: bool,
 }
 
 /// `saveRecords(records)`: the broken rows not replaced first, then the
@@ -321,7 +321,7 @@ fn proto(space: Option<&Jv>) -> bool {
     truthy(space) && pjs::has_in(&Jv::Obj(JsObject::new()), &pjs::key_of(space)).unwrap_or(false)
 }
 
-fn rec_of(book: &Book, space: Option<&Jv>) -> Option<Jv> {
+pub(super) fn rec_of(book: &Book, space: Option<&Jv>) -> Option<Jv> {
     if !truthy(space) {
         return None;
     }
@@ -334,7 +334,7 @@ fn with(book: &Book, space: Option<&Jv>, rec: Jv) -> JsObject<Jv> {
     all
 }
 
-fn list_of(v: Option<&Jv>) -> Vec<Jv> {
+pub(super) fn list_of(v: Option<&Jv>) -> Vec<Jv> {
     match v {
         Some(Jv::Arr(a)) => a.clone(),
         _ => Vec::new(),
@@ -347,7 +347,7 @@ fn has_length(v: Option<&Jv>) -> S<bool> {
 }
 
 /// `recordSpaceDeath(death)`.
-fn record(r: &Run, death: Option<&Jv>, w: &mut Wrote) -> bool {
+pub(super) fn record(r: &Run, death: Option<&Jv>, w: &mut Wrote) -> bool {
     if !is_shape(death) {
         return false;
     }
@@ -368,7 +368,7 @@ fn record(r: &Run, death: Option<&Jv>, w: &mut Wrote) -> bool {
 }
 
 /// `markDeathForwarded(spaceId, nowIso)`.
-fn mark_forwarded(r: &Run, space: Option<&Jv>, now_iso: Option<Jv>, w: &mut Wrote) {
+pub(super) fn mark_forwarded(r: &Run, space: Option<&Jv>, now_iso: Option<Jv>, w: &mut Wrote) {
     let book = load(r);
     let Some(rec) = rec_of(&book, space) else { return };
     if truthy(rec.get("forwardedAt")) {
@@ -383,7 +383,7 @@ fn mark_forwarded(r: &Run, space: Option<&Jv>, now_iso: Option<Jv>, w: &mut Wrot
 }
 
 /// `setDeathPending(spaceId, recipients)`: the union, never me-less junk or `aregoland`.
-fn set_pending(r: &Run, space: Option<&Jv>, recipients: Option<&Jv>, w: &mut Wrote) -> S<()> {
+pub(super) fn set_pending(r: &Run, space: Option<&Jv>, recipients: Option<&Jv>, w: &mut Wrote) -> S<()> {
     if !truthy(space) || !has_length(recipients)? {
         return Ok(());
     }
@@ -411,7 +411,7 @@ fn set_pending(r: &Run, space: Option<&Jv>, recipients: Option<&Jv>, w: &mut Wro
 }
 
 /// `clearDeathPending(spaceId, recipients)`: only with a received acknowledgement.
-fn clear_pending(r: &Run, space: Option<&Jv>, recipients: Option<&Jv>, w: &mut Wrote) -> S<()> {
+pub(super) fn clear_pending(r: &Run, space: Option<&Jv>, recipients: Option<&Jv>, w: &mut Wrote) -> S<()> {
     if !truthy(space) || !has_length(recipients)? {
         return Ok(());
     }
