@@ -203,7 +203,9 @@ for (const [richtung, ids] of [["lift („no list\")", null], ["tighten (a list)
 {
   const kind = await makeIdentity();
   world([kind], [kind]);
-  writeVisibleSpacesMirror(kind.deviceId, null, "2026-09-20T10:00:00.000Z");
+  // 4306c: set just now — a stamp past the server's five minutes skips the
+  // request (child-settings-resend.smoke.mjs case 6); here the server answers.
+  writeVisibleSpacesMirror(kind.deviceId, null, new Date().toISOString());
   markChildDeviceForResend(kind.deviceId);
   answer = { status: 503, body: { error: "unavailable" } };
   await flushChildSettingsResend();
@@ -221,7 +223,7 @@ for (const [richtung, ids] of [["lift („no list\")", null], ["tighten (a list)
 {
   const kind = await makeIdentity();
   world([kind], [kind]);
-  writeGuardianSettingsMirror(kind.deviceId, { language: "de", room_likes: "maybe" }, "2026-09-20T10:00:00.000Z");
+  writeGuardianSettingsMirror(kind.deviceId, { language: "de", room_likes: "maybe" }, new Date().toISOString());
   markChildDeviceForResend(kind.deviceId);
   await flushChildSettingsResend();
   ok(settingPosts("language").length === 1, "unrepresentable value: what can be sent is sent");

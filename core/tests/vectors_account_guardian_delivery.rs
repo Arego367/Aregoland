@@ -242,6 +242,12 @@ fn run(r: &mut Rig, keyless: &str, reward: bool) -> Vec<Value> {
                 Some(a) => json!({ "q": "stamp", "at": a }),
                 None => json!({ "q": "stamp" }),
             });
+            // 4306c: a re-delivery stamped past the server's window (four
+            // minutes in the web) goes into the outbox without a request.
+            let past = ts.as_str().and_then(aregoland_core::js::parse_iso).is_some_and(|at| NOW - at > 4 * 60_000);
+            if past {
+                continue;
+            }
             for d in devices.iter().filter(|d| *d != keyless) {
                 out.push(json!([d, p["kategorie"], ts, p.get("extra").and_then(|e| e.get("fsk_level"))]));
             }

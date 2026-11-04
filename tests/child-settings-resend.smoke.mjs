@@ -50,8 +50,13 @@ globalThis.WebSocket = FakeWebSocket;
 
 // Server-POSTs abfangen statt senden.
 const posted = [];
+// 4306c: like the server, a stamp older than five minutes is refused.
 globalThis.fetch = async (url, opts) => {
-  posted.push({ url: String(url), body: JSON.parse(opts?.body ?? "{}") });
+  const body = JSON.parse(opts?.body ?? "{}");
+  posted.push({ url: String(url), body });
+  if (String(url).includes("/child-settings/update") && Math.abs(Date.now() - Date.parse(body.timestamp)) > 5 * 60_000) {
+    return { ok: false, status: 400, json: async () => ({ error: "timestamp_expired" }) };
+  }
   return { ok: true, status: 200, json: async () => ({ ok: true }) };
 };
 
@@ -185,6 +190,38 @@ markChildForSettingsResend("nicht-mehr-verknuepft");
 await flushChildSettingsResend();
 ok(!hasChildSettingsResend(), "ein nicht mehr verknüpftes Kind fällt aus dem Merker");
 ok(posted.length === 0, "und löst keinen Versand aus");
+
+// ── 6) 4306c: a value set long ago is re-delivered past the server ─────────
+// The re-delivery signs with the moment the guardian SET it (2950e). The
+// server refuses that stamp (five minutes), and the package went out only
+// after its yes — so it never went out, and the mark came back every tick
+// (#169: eight refusals after each wake). Now the old stamp skips the request
+// and the package is held in the outbox all the same.
+{
+  const { loadGuardianDeliveries, clearGuardianDeliveriesForChild } = await import("../src/app/lib/guardian-delivery-outbox.ts");
+  clearGuardianDeliveriesForChild(childOld.deviceId);
+  clearGuardianDeliveriesForChild(childNew.deviceId);
+  posted.length = 0;
+  localStorage.removeItem("aregoland_child_resend_pending");
+  localStorage.setItem("aregoland_contacts", JSON.stringify([
+    { deviceId: childOld.deviceId, name: "Kind", publicKeyJwk: childOld.publicKeyJwk },
+    { deviceId: childNew.deviceId, name: "Kind", publicKeyJwk: childNew.publicKeyJwk },
+  ]));
+  const setAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  localStorage.setItem("aregoland_child_guardian_settings", JSON.stringify({
+    [childOld.deviceId]: { language: "fr", room_likes: true, _at: { language: setAt } },
+  }));
+  markChildForSettingsResend(childOld.deviceId);
+  await flushChildSettingsResend();
+  const langPosts = posted.filter((p) => p.url.includes("/child-settings/update") && p.body.kategorie === "language");
+  ok(langPosts.length === 0, "4306c a stamp past the server window is not sent to the server (no timestamp_expired)");
+  ok(posted.some((p) => p.url.includes("/child-settings/update") && p.body.kategorie === "room_likes"),
+    "4306c a value without a set time still goes through the server");
+  const held = loadGuardianDeliveries().filter((d) => d.key === "setting:language");
+  ok(held.length === 2, `4306c the old value is held for both devices (${held.length})`);
+  ok(held.every((d) => d.message?.timestamp === setAt), "4306c it keeps the moment it was set (2950e)");
+  ok(!hasChildSettingsResend(), "4306c the mark clears — no burst on the next wake");
+}
 
 console.log(failed ? `\n${failed} FEHLER` : "\nALL PASS");
 process.exit(failed ? 1 : 0);

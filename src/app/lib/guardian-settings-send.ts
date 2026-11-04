@@ -89,7 +89,23 @@ export interface GuardianSettingSendOptions {
    * forget it — the calendar list did (1979b section 3).
    */
   hold?: boolean;
+  /**
+   * 4306c: this is a RE-delivery of a value the server already took when it
+   * was set (`child-settings-resend.ts`), signed with that moment (`at`,
+   * 2950e) so the child's stale protection orders it right. The server
+   * refuses a stamp older than five minutes (`timestamp_expired`) — and the
+   * package went out only after its yes, so since 2950e every held value
+   * older than five minutes was never re-delivered and its mark never cleared:
+   * #169 showed bursts of eight refusals after every wake. Past that window
+   * the request is left out and the package goes straight into the outbox:
+   * the server keeps nothing of it (2955ez), and the child checks the
+   * guardian's signature itself.
+   */
+  redelivery?: boolean;
 }
+
+/** 4306c: the server's freshness window (five minutes), with a margin for clock and travel. */
+const SERVER_STAMP_WINDOW_MS = 4 * 60_000;
 
 /**
  * Stellt `kategorie`/`aktion` (+ optionalen Klartext-`payload`) an alle
@@ -142,6 +158,8 @@ export async function sendGuardianSettingToChildDevices(
     );
     return headSignature;
   };
+  const stampAge = Date.now() - Date.parse(ts);
+  const pastServer = options.redelivery === true && Number.isFinite(stampAge) && stampAge > SERVER_STAMP_WINDOW_MS;
   for (const childId of childDeviceIds) {
     try {
       let payloadEncrypted = '';
@@ -165,12 +183,12 @@ export async function sendGuardianSettingToChildDevices(
         signature: sig, timestamp: ts, ...(extra ? { extra } : {}), format: GUARDIAN_SETTING_FORMAT,
         headSignature, devices: [...childDeviceIds],
       });
-      const resp = await fetch('/child-settings/update', {
+      const resp = pastServer ? null : await fetch('/child-settings/update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: forms('').body,
       });
-      if (!resp.ok) {
+      if (resp && !resp.ok) {
         const err = await resp.json().catch(() => ({}));
         console.error('child-settings/update Fehler:', err);
         const code = err && typeof (err as { error?: unknown }).error === 'string' ? (err as { error: string }).error : '';

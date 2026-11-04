@@ -260,70 +260,70 @@ export function circleNotPlacedWhy(kind: string): string {
 
 /** `unbound` — the author is not (yet) bound to the line it came over. */
 export const MOMENT_UNBOUND_WHY =
-  "[moment] The moment's author is not (yet) bound to the device it came from (`isSenderAccountProven`). The author's attested device list can still arrive, so no receipt — the moment should come again.";
+  "[moment] Der Verfasser des Moments ist dem Gerät, von dem er kam, (noch) nicht zugeordnet (`isSenderAccountProven`). Seine beglaubigte Geräte-Liste kann noch ankommen — darum keine Quittung: der Moment soll wiederkommen.";
 /** `unknownSender` — a stranger outside a group this device has vetted. */
 export const MOMENT_UNKNOWN_SENDER_WHY =
-  "[moment] The moment's author is no contact here and its group is not vetted on this device. The contact or the group can still arrive, so no receipt — the moment should come again.";
+  "[moment] Der Verfasser des Moments ist hier kein Kontakt, und seine Gruppe ist auf diesem Gerät nicht geprüft. Kontakt oder Gruppe können noch ankommen — darum keine Quittung: der Moment soll wiederkommen.";
 /** `tombstoned` — removed on this device; its removal trace holds every copy back. */
 export const MOMENT_TOMBSTONED_WHY =
-  "[moment] This moment was removed on this device; its removal trace holds every later copy back. A resend would meet the same trace, so the receipt goes and the sender stops trying.";
+  "[moment] Dieser Moment wurde auf diesem Gerät entfernt; seine Lösch-Spur hält jede spätere Kopie zurück. Ein erneutes Senden träfe dieselbe Spur — darum geht die Quittung, und der Absender hört auf.";
 /** `notMine` — the moment does not name this device among its recipients. */
 export const MOMENT_NOT_MINE_WHY =
-  "[moment] The moment does not name this device among its recipients. A resend of the same packet names the same list, so the receipt goes and the sender stops trying; a changed moment is a new packet.";
+  "[moment] Der Moment nennt dieses Gerät nicht unter seinen Empfängern. Dasselbe Paket nennt beim nächsten Mal dieselbe Liste — darum geht die Quittung, und der Absender hört auf; ein geänderter Moment ist ein neues Paket.";
 /** `malformed` — the packet's form did not pass the door. */
 export const MOMENT_MALFORMED_WHY =
-  "[moment] The packet's form did not pass the door (fields, sizes, stamps or media). In doubt no receipt (**P16**) — a sender on a newer app may send it in a form this device takes.";
+  "[moment] Die Form des Pakets kam nicht durch die Tür (Felder, Größen, Stempel oder Medien). Im Zweifel keine Quittung (**P16**) — ein Absender mit neuerer App schickt es vielleicht in einer Form, die dieses Gerät nimmt.";
 /** `older` / `notStored` — not newer than what lies here, or the store refused. */
 export const MOMENT_NOT_STORED_WHY =
-  "[moment] The moment passed the door but was not stored — a newer state came in meanwhile, or the store refused the write. A later run can store it, so no receipt.";
+  "[moment] Der Moment kam durch die Tür, wurde aber nicht gespeichert — inzwischen kam ein neuerer Stand, oder der Speicher hat das Schreiben abgelehnt. Ein späterer Anlauf kann ihn speichern, darum keine Quittung.";
 
 /** 1758l: a circle packet the handler could not place — a later run may. */
 export const CIRCLE_NOT_PLACED_WHY =
-  "The circle packet was not placed here: the sender is not bound to the author, the moment it refers to is not here yet, or storing failed. Any of these can change without the sender doing anything, so no receipt — the packet should come again.";
+  "Das Kreis-Paket wurde hier nicht abgelegt: der Absender ist dem Verfasser nicht zugeordnet, der Moment, auf den es zeigt, ist noch nicht da, oder das Speichern schlug fehl. Jedes davon kann sich ohne Zutun des Absenders ändern — darum keine Quittung: das Paket soll wiederkommen.";
 /** 4219: a heart or comment whose moment does not (yet) lie here — its own sentence, so a report tells it from the rest. */
 export const MOMENT_REACTION_WAITS_WHY =
-  "The heart or comment refers to a moment this device does not hold in a form that takes it (not yet arrived, or its sender not bound yet). Within the sender's deadline the moment may still come, so no receipt — the packet should come again.";
+  "Das Herz oder der Kommentar zeigt auf einen Moment, den dieses Gerät nicht in einer Form hält, die es annimmt (noch nicht angekommen, oder sein Absender noch nicht zugeordnet). Innerhalb der Frist des Absenders kann der Moment noch kommen — darum keine Quittung: das Paket soll wiederkommen.";
 /** 4219: the moment of a heart or comment is gone here for good, or never came within the deadline. */
 export const MOMENT_REACTION_NO_MOMENT_WHY =
-  "The heart or comment refers to a moment that is removed on this device (removal trace or removal line), or that did not arrive here within the sender's deadline. A resend would meet the same moment, so the receipt goes and the sender stops trying.";
+  "Das Herz oder der Kommentar zeigt auf einen Moment, der auf diesem Gerät entfernt ist (Lösch-Spur oder Lösch-Zeile) oder der innerhalb der Frist des Absenders nicht ankam. Ein erneutes Senden träfe denselben Moment — darum geht die Quittung, und der Absender hört auf.";
 /** 4003c: a new plan meets a store whose visible entries fill the cap — none of mine is pushed out for it. */
 export const CIRCLE_STORE_FULL_WHY =
-  "The circle packet brings a new entry, but this device's store for that area is full and its own entries are never pushed out for a new one. Removing an entry here frees space, so no receipt — the packet should come again.";
+  "Das Kreis-Paket bringt einen neuen Eintrag, aber der Speicher dieses Geräts für diesen Bereich ist voll, und eigene Einträge werden für einen neuen nie verdrängt. Ein hier entfernter Eintrag macht Platz — darum keine Quittung: das Paket soll wiederkommen.";
 /** 2950x: a member's packet about a poll, list or plan whose creator's copy is not here yet. */
 export const CIRCLE_WAITS_FOR_CREATOR_WHY =
-  "The circle packet refers to a poll, list or plan this device does not hold yet, and its sender is not the creator — a vote or claim overtook it, or it still waits for „Annehmen“ here. Once the creator's copy is stored the same packet places, so no receipt — it should come again.";
+  "Das Kreis-Paket zeigt auf eine Umfrage, Liste oder einen Plan, den dieses Gerät noch nicht hält, und sein Absender ist nicht der Ersteller — eine Stimme oder Übernahme hat ihn überholt, oder er wartet hier noch auf „Annehmen“. Sobald die Fassung des Erstellers gespeichert ist, legt sich dasselbe Paket ab — darum keine Quittung: es soll wiederkommen.";
 /** 2950q: the attachment bytes did not go into this device's attachment store. */
 export const ATTACHMENT_NOT_STORED_WHY =
-  "The attachment could not be written to this device's attachment store (storage full, or the store was not reachable). Space can come free, so no receipt — the sender keeps the attachment and sends it again.";
+  "Der Anhang ließ sich nicht in den Anhang-Speicher dieses Geräts schreiben (Speicher voll, oder der Speicher war nicht erreichbar). Platz kann frei werden — darum keine Quittung: der Absender behält den Anhang und schickt ihn erneut.";
 /** 1758l: the sender is not (yet) a member of the circle in this device's mirror. */
 export const CIRCLE_NOT_MEMBER_WHY =
-  "The sender is not a member of this circle in this device's member list. The list can still arrive (the invitation travels on its own line), so no receipt — the packet should come again.";
+  "Der Absender ist in der Mitglieder-Liste dieses Geräts kein Mitglied dieses Kreises. Die Liste kann noch ankommen (die Einladung reist auf ihrem eigenen Weg) — darum keine Quittung: das Paket soll wiederkommen.";
 /** 0.1.106: „Mahlzeiten teilen" from someone who is neither a contact nor in a group with me (yet). */
 export const MEAL_SUGGESTION_STRANGER_WHY =
-  "The shared meals come from someone this device knows neither as a contact nor as a member of a shared group. The contact or the group can still arrive, so no receipt — the packet should come again.";
+  "Die geteilten Mahlzeiten kommen von jemandem, den dieses Gerät weder als Kontakt noch als Mitglied einer gemeinsamen Gruppe kennt. Kontakt oder Gruppe können noch ankommen — darum keine Quittung: das Paket soll wiederkommen.";
 /** 0.1.106: shared meals without a meal that has a name and a time span, or that storing refused. */
 export const MEAL_SUGGESTION_NOT_PLACED_WHY =
-  "The shared meals were not placed here: no meal with a name and a time span, the sender is not their author, or storing failed. Storing can work later, so no receipt — the packet should come again.";
+  "Die geteilten Mahlzeiten wurden hier nicht abgelegt: keine Mahlzeit mit Namen und Zeitspanne, der Absender ist nicht ihr Verfasser, oder das Speichern schlug fehl. Speichern kann später gelingen — darum keine Quittung: das Paket soll wiederkommen.";
 /** 1758l: a packet without the fields its branch needs never becomes placeable. */
 export const CIRCLE_MALFORMED_WHY =
-  "The circle packet lacks the fields its branch needs (id, circle, kind). Sending the same packet again cannot change that.";
+  "Dem Kreis-Paket fehlen die Felder, die sein Zweig braucht (Kennung, Kreis, Art). Dasselbe Paket noch einmal zu schicken ändert daran nichts.";
 /** 2950b: a circle packet that breaks a fixed rule of its area — out of bounds, or a change only another member may make. */
 export const CIRCLE_REFUSED_WHY =
-  "The circle packet breaks a fixed rule of its area: an amount, date or list out of bounds, or a change only the author or the named party may make (an expense by its creator, a settlement claimed by the debtor and confirmed by the creditor). Sending the same packet again cannot change that.";
+  "Das Kreis-Paket bricht eine feste Regel seines Bereichs: ein Betrag, Datum oder eine Liste außerhalb der Grenzen, oder eine Änderung, die nur der Verfasser oder die genannte Seite machen darf (eine Ausgabe durch ihren Ersteller, ein Ausgleich vom Schuldner gemeldet und vom Gläubiger bestätigt). Dasselbe Paket noch einmal zu schicken ändert daran nichts.";
 /** 1758m: timeline verdicts — each says why a second identical packet would or would not change anything. */
 export const TIMELINE_SENDER_NOT_LINE_WHY =
-  "The event names a sender other than the device on this line. The same packet on the same line is refused the same way every time.";
+  "Das Ereignis nennt einen anderen Absender als das Gerät an dieser Leitung. Dasselbe Paket auf derselben Leitung wird jedes Mal genauso abgelehnt.";
 export const TIMELINE_GROUP_REMOVED_WHY =
-  "This person removed the circle on this device; only an invitation brings it back. The same event would be refused again.";
+  "Diese Person hat den Kreis auf diesem Gerät entfernt; nur eine Einladung bringt ihn zurück. Dasselbe Ereignis würde wieder abgelehnt.";
 export const TIMELINE_NOT_ALLOWED_WHY =
-  "The sender is not (yet) allowed to change this circle in this device's mirror, or the founder proof did not hold. The mirror can still change — an invitation or the founder's list arrives — so no receipt: the event should come again.";
+  "Der Absender darf diesen Kreis im Spiegel dieses Geräts (noch) nicht ändern, oder der Gründer-Nachweis hielt nicht. Der Spiegel kann sich noch ändern — eine Einladung oder die Liste des Gründers kommt an — darum keine Quittung: das Ereignis soll wiederkommen.";
 /** 3911: an invitation into a circle this device already holds, with me in it, that it does not take. */
 export const TIMELINE_ANNOUNCE_ALREADY_IN_WHY =
-  "An invitation into a circle this device already holds, with me in its list. The invitation has done its job — I am in; what it carries besides, this mirror does not take from this sender, and the same packet would be refused the same way. Without a receipt the sender's entry waited for good and ended as „Nicht zugestellt“ with „Erneut senden“ (3911).";
+  "Eine Einladung in einen Kreis, den dieses Gerät schon hält, mit mir in seiner Liste. Die Einladung hat ihren Zweck erfüllt — ich bin drin; was sie sonst trägt, nimmt dieser Spiegel von diesem Absender nicht, und dasselbe Paket würde genauso abgelehnt. Ohne Quittung wartete der Eintrag des Absenders für immer und endete als „Nicht zugestellt“ mit „Erneut senden“ (3911).";
 export const TIMELINE_LEFT_FOR_OTHER_WHY =
-  "A `left` names someone other than its sender; nobody may leave for another. That does not change on a second try.";
+  "Ein `left` nennt jemand anderen als seinen Absender; niemand darf für einen anderen austreten. Das ändert sich beim zweiten Versuch nicht.";
 export const TIMELINE_OWNER_PROTECTED_WHY =
-  "The founder cannot be removed by anyone. That does not change on a second try.";
+  "Den Gründer kann niemand entfernen. Das ändert sich beim zweiten Versuch nicht.";
 /* 1975: the eight rows of the appointment, approval and family replies. */
 
 /** Ein Familien-Punkt, dessen Felder die Empfangs-Härtung nicht passieren. */

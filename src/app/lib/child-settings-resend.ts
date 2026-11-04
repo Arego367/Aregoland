@@ -331,7 +331,8 @@ async function runChildSettingsResend(): Promise<void> {
     for (const { kategorie, payload, extra, at } of payloads) {
       // `hold: false`: die Liste wird unten GESCHRIEBEN, ein Merker mittendrin
       // wäre gleich wieder überschrieben — die Buchführung steht hier.
-      const res = await sendGuardianSettingToChildDevices(identity, deviceIds, kategorie, "update", payload, extra, at, { hold: false });
+      // `redelivery`: the old stamp would be refused by the server (4306c).
+      const res = await sendGuardianSettingToChildDevices(identity, deviceIds, kategorie, "update", payload, extra, at, { hold: false, redelivery: true });
       for (const id of res.undeliveredDevices) missed.add(id);
     }
     for (const id of await resendChildProfile(identity.deviceId, childGroupId, deviceIds)) missed.add(id);
