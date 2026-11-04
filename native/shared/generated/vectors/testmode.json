@@ -26279,6 +26279,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.colour-everywhere",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.viewers",
             "st": "reihe"
           },
@@ -26813,6 +26817,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.colour-everywhere",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.viewers",
             "st": "reihe"
           },
@@ -27380,6 +27388,10 @@
           },
           {
             "id": "calendar.free-colour",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.colour-everywhere",
             "st": "reihe"
           },
           {
@@ -27914,6 +27926,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.colour-everywhere",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.viewers",
             "st": "reihe"
           },
@@ -28434,6 +28450,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.colour-everywhere",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.viewers",
             "st": "reihe"
           },
@@ -28629,6 +28649,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
           "calendar.free-colour",
+          "calendar.colour-everywhere",
           "calendar.viewers",
           "calendar.bar",
           "calendar.room-tasks",
@@ -28731,6 +28752,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
           "calendar.free-colour",
+          "calendar.colour-everywhere",
           "calendar.viewers",
           "calendar.bar",
           "calendar.room-tasks",
@@ -28841,6 +28863,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
           "calendar.free-colour",
+          "calendar.colour-everywhere",
           "calendar.viewers",
           "calendar.bar",
           "calendar.room-tasks",
@@ -28954,6 +28977,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
           "calendar.free-colour",
+          "calendar.colour-everywhere",
           "calendar.viewers",
           "calendar.bar",
           "calendar.room-tasks",
@@ -29078,6 +29102,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-cards",
           "calendar.free-colour",
+          "calendar.colour-everywhere",
           "calendar.viewers",
           "calendar.bar",
           "calendar.room-tasks",
@@ -31882,6 +31907,23 @@
         "names",
         "ink",
         "paint"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.colour-everywhere",
+      "needs": [],
+      "sections": [
+        "0.1.42",
+        "0.1.54",
+        "2.4.42"
+      ],
+      "steps": [
+        "house",
+        "world",
+        "tint",
+        "accent",
+        "look"
       ]
     },
     {
