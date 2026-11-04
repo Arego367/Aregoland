@@ -63,6 +63,7 @@ import { definePot, registerSyncPot, syncUpsert, syncRemove, syncRemoveMany, typ
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { loadIdentity } from "@/app/auth/identity";
+import type { OrderCarry } from "@/app/lib/nest/nest-carry-send";
 import { ownIdentityForDevice, ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { knownKind, travellingKind, triesUntilFor, missingTriesUntil, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 
@@ -193,6 +194,14 @@ export interface DeliveryOrder {
    * round merges them. No clock is compared — a round is a count.
    */
   round?: number;
+  /**
+   * 4332d: the packet this order stands for, sealed to the target device and
+   * signed by the device that wrote it — what the own Nest hands on while all
+   * my devices are off (`nest/nest-carry-send.ts`, `daemon/nest/nest-carrier.js`).
+   * Missing: nobody carries it, and my devices deliver it as before. Never
+   * read here; it only travels with the order.
+   */
+  carry?: OrderCarry;
 }
 
 /**
@@ -621,6 +630,8 @@ export function enqueueOrder(
     triesUntil: (kind ? triesUntilFor(kind) : null) ?? undefined,
     attemptsBy: schonVersucht > 0 && myDeviceId() ? { [myDeviceId()]: schonVersucht } : {},
   };
+  const carry = takeWaitingCarry(target, receipt, order);
+  if (carry) entry.carry = carry;
   all.push(entry);
   if (!writeOrders(all)) return false; // nothing stored ⇒ nothing announced (1409f)
   travelOrder(entry);
@@ -637,10 +648,59 @@ export function updateOrder(
   const all = readOrders();
   const idx = all.findIndex((o) => o.id === id);
   if (idx < 0) return;
-  const next: DeliveryOrder = { ...all[idx], order: patch(all[idx].order), updatedAt: nowIso() };
+  // 4332d: the carried packet is the OLD content — it goes with the edit, and
+  // the next send that finds no line seals the new one.
+  const { carry: _old, ...rest } = all[idx];
+  const next: DeliveryOrder = { ...rest, order: patch(all[idx].order), updatedAt: nowIso() };
   all[idx] = next;
   if (!writeOrders(all)) return;
   travelOrder(next);
+}
+
+/**
+ * 4332d: hang the sealed packet on the waiting order it stands for — the order
+ * of `target` whose receipt (or door id `ackId`, which some queues keep beside
+ * it) is one of `ids`. An order that already carries one keeps it: a sister
+ * device's later attempt must not replace the author's packet. When the order
+ * is not parked yet, the packet waits {@link CARRY_WAIT_MS} for it
+ * ({@link enqueueOrder}). `true` when it hangs on an order now.
+ */
+export function attachCarry(target: string, ids: readonly string[], carry: OrderCarry): boolean {
+  if (!target || !ids.length) return false;
+  const all = readOrders();
+  const idx = all.findIndex((o) => o.target === target && orderAnswersTo(o, ids));
+  if (idx < 0) {
+    const t = Date.now();
+    for (const [k, v] of waitingCarries) if (t - v.at > CARRY_WAIT_MS) waitingCarries.delete(k);
+    for (const id of ids) waitingCarries.set(`${target}|${id}`, { carry, at: t });
+    return false;
+  }
+  if (all[idx].carry) return true;
+  const next: DeliveryOrder = { ...all[idx], carry, updatedAt: nowIso() };
+  all[idx] = next;
+  if (!writeOrders(all)) return false;
+  travelOrder(next);
+  return true;
+}
+
+function orderAnswersTo(o: DeliveryOrder, ids: readonly string[]): boolean {
+  const ack = (o.order as { ackId?: unknown } | undefined)?.ackId;
+  return ids.includes(o.receipt) || (typeof ack === "string" && ids.includes(ack));
+}
+
+/** 4332d: how long a packet sealed before its order was parked waits for it. */
+const CARRY_WAIT_MS = 60_000;
+const waitingCarries = new Map<string, { carry: OrderCarry; at: number }>();
+
+function takeWaitingCarry(target: string, receipt: string, order: Record<string, unknown>): OrderCarry | undefined {
+  const ack = typeof order?.ackId === "string" ? order.ackId : null;
+  for (const id of ack ? [receipt, ack] : [receipt]) {
+    const w = waitingCarries.get(`${target}|${id}`);
+    if (!w) continue;
+    waitingCarries.delete(`${target}|${id}`);
+    if (Date.now() - w.at <= CARRY_WAIT_MS) return w.carry;
+  }
+  return undefined;
 }
 
 /**
@@ -1247,6 +1307,8 @@ export const deliveryOrderPot: SyncPotSpec<DeliveryOrder> = { // test seam (2943
     // attempt that a sister device counted must not fall away just because my
     // copy of the entry happens to be the newer one.
     const neuer = Date.parse(incoming.updatedAt ?? "") > Date.parse(mine.updatedAt ?? "");
+    // 4332d: `carry` comes with the newer copy only — an edit drops it
+    // (updateOrder), and an older copy must not bring the old packet back.
     all[idx] = ohneAltfelder({
       ...(neuer ? incoming : mine),
       ...mergeRound(mine, incoming),

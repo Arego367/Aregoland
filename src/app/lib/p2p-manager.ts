@@ -3725,11 +3725,35 @@ export class P2PManager {
         this.nestRoute ??= createNestMailRoute({ mux: this.mux, sink: this });
       }
       if (!this.nestRoute) return false;
-      await this.nestRoute.offer({ roomId, peerId, tag, payload: await payload() });
+      const body = await payload();
+      await this.nestRoute.offer({ roomId, peerId, tag, payload: body });
+      await this.carryForOwnNest(roomId, peerId, tag, body);
     } catch (err) {
       console.warn('[P2P] Nest-Übergabe fehlgeschlagen', err);
     }
     return false;
+  }
+
+  /**
+   * 4332d: the same packet, sealed and signed for the target device, hangs on
+   * its waiting order (`carry`) — so MY Nest can hand it on while all my
+   * devices are off (`nest/nest-carry-send.ts`). Nothing when the packet has no
+   * receipt an order waits on, or when nothing can be carried.
+   */
+  private async carryForOwnNest(roomId: string, peerId: string, tag: OutboundKey, body: string): Promise<void> {
+    try {
+      const { receiptIdsOf, nestForPeer } = await import('@/app/lib/nest/nest-mail-send');
+      const ids = receiptIdsOf(tag, body);
+      if (!ids) return;
+      const { targetOfRoom, attachCarry } = await import('@/app/lib/delivery-queue');
+      const target = targetOfRoom(roomId);
+      if (!target || target !== peerId) return;
+      const { buildCarry } = await import('@/app/lib/nest/nest-carry-send');
+      const carry = await buildCarry({ roomId, target, tag, payload: body, targetNest: nestForPeer(peerId) });
+      if (carry) attachCarry(target, [...ids.packetIds, ...ids.msgIds], carry);
+    } catch (err) {
+      console.warn('[P2P] Auftrag ohne Paket', err);
+    }
   }
 
   /**
