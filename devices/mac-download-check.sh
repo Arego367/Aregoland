@@ -6,8 +6,24 @@
 #   mac-download-check [tag]   (default macos-v0.0.1)
 # The app is copied to a scratch folder, never into /Programme; it is started with
 # `open -g` apart from the job and ended again by the job.
+#
+# 4357ah — THE STORE CHECK BEFORE THE DOWNLOAD IS PUBLISHED (Aras 4357z: no
+# version reaches anybody before it ran on the real device):
+#   mac-download-check file <path under ~/kz/…/*.dmg> macos-v0.0.<n>
+# runs the same checks on the notarized image mac-notary laid, before
+# `kz-knopf mac-download` publishes it; the tester answers on CC's store gate
+# (POST /api/store-gate/macos-v0.0.<n>/green|red), and the button refuses
+# without that green.
 set -uo pipefail
-tag=${1:-macos-v0.0.1}
+quelle=
+if [ "${1:-}" = file ]; then
+	quelle=${2:-}
+	case "$quelle" in "$HOME"/kz/*.dmg) [ -f "$quelle" ] || { echo "no file $quelle"; exit 2; } ;; *) echo "file: only a .dmg under ~/kz"; exit 2 ;; esac
+	tag=${3:-}
+	[[ "$tag" =~ ^macos-v0\.0\.[0-9]+$ ]] || { echo "usage: mac-download-check file <dmg> macos-v0.0.<n>"; exit 2; }
+else
+	tag=${1:-macos-v0.0.1}
+fi
 ver=${tag#macos-}
 base=https://forgejo.aregoland.de/Aregoland/aregoland/releases/download/$tag
 work=$(mktemp -d /tmp/p58.XXXXXX)
@@ -15,13 +31,19 @@ dmg=$work/Aregoland-macOS-$ver.dmg
 fail=0
 step() { echo; echo "== $*"; }
 
-step "download $base"
-curl -fsSL -o "$dmg" "$base/Aregoland-macOS-$ver.dmg" || { echo "FAIL download"; exit 1; }
-curl -fsSL -o "$work/SHA256SUMS" "$base/SHA256SUMS" || { echo "FAIL SHA256SUMS"; exit 1; }
-have=$(shasum -a 256 "$dmg" | cut -d' ' -f1)
-want=$(grep "Aregoland-macOS-$ver.dmg" "$work/SHA256SUMS" | cut -d' ' -f1)
-echo "sha256 $have (SHA256SUMS: $want)"
-[ -n "$want" ] && [ "$have" = "$want" ] || { echo "FAIL hash"; fail=1; }
+if [ -n "$quelle" ]; then
+	step "the notarized image before it is published: $quelle"
+	cp "$quelle" "$dmg" || { echo "FAIL copy"; exit 1; }
+	echo "sha256 $(shasum -a 256 "$dmg" | cut -d' ' -f1) — the hash kz-knopf mac-download publishes"
+else
+	step "download $base"
+	curl -fsSL -o "$dmg" "$base/Aregoland-macOS-$ver.dmg" || { echo "FAIL download"; exit 1; }
+	curl -fsSL -o "$work/SHA256SUMS" "$base/SHA256SUMS" || { echo "FAIL SHA256SUMS"; exit 1; }
+	have=$(shasum -a 256 "$dmg" | cut -d' ' -f1)
+	want=$(grep "Aregoland-macOS-$ver.dmg" "$work/SHA256SUMS" | cut -d' ' -f1)
+	echo "sha256 $have (SHA256SUMS: $want)"
+	[ -n "$want" ] && [ "$have" = "$want" ] || { echo "FAIL hash"; fail=1; }
+fi
 
 step "quarantine flag set by hand (as Safari would)"
 xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" "$dmg"
