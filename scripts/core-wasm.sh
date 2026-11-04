@@ -84,7 +84,7 @@ files=("$NAME.js" "$NAME.d.ts" "${NAME}_bg.wasm" "${NAME}_bg.wasm.d.ts" "$CARDS.
 # `pnpm build`, the land gate too, which has no Rust) recomputes it and fails
 # when the Rust changed and the modules were not built again. The same rule
 # stands there — a change to this list changes both files, and the path
-# filter CORE_PATHS in scripts/core-check.sh (the land gate's core step, 4094).
+# filter CORE_PATHS in scripts/core-check.sh (a seat's own check since 4357k).
 sources_hash() {
 	( cd "$REPO_ROOT" && {
 		find core/src -type f

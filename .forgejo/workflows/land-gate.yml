@@ -14,16 +14,10 @@ name: Land gate (one commit before it lands)
 # tests/core-flows-gate.sh, about 600 scripts, ~22 min per change: with 39
 # changes waiting that was 14 hours for the queue alone. That is gone.
 #
-# ONE EXCEPTION: THE CORE (4094, ceo). A change that touches the Rust core or
-# its committed WebAssembly also runs scripts/core-check.sh after a green
-# build/start: the core's cargo tests with the attack tests, then the modules
-# rebuilt and compared byte for byte (core-wasm.sh --check). A reading cannot
-# see either: 4071a landed two mutant hunks in group_timetable.rs and a wasm
-# built before them, and `pnpm build` (no Rust here) only compares a hash.
-# A change that touches no core file skips it in a second, so the queue pays
-# only for core changes. main's copy of the script decides and runs, so a
-# candidate cannot talk itself out of it; the core-wasm.sh it calls is the
-# candidate's, as the core is.
+# NOT EVEN FOR THE CORE (Aras 4357k, 04.11.2026). From 30.10 (4094) a change
+# to the Rust core also ran scripts/core-check.sh here, 20-30 min per core
+# change. Aras never asked for it and took it out: whether a change works is
+# seen on the real test devices, not by a script before main.
 #
 # NO DEPLOY, NO ISSUE. A red run reaches nobody by Forgejo: the Türsteher reads
 # it and gives the change back. A green run leaves `<commit>.land-green` in the
@@ -61,8 +55,7 @@ jobs:
   land-gate:
     runs-on: gate
     # A cold workspace installs everything once (about 10 min); warm, ~3 min.
-    # A core change adds scripts/core-check.sh (4094, limit 3600 s below).
-    timeout-minutes: 120
+    timeout-minutes: 45
     steps:
       - name: Build and start exactly this commit
         env:
@@ -81,8 +74,6 @@ jobs:
           GOT="$(git rev-parse --verify "origin/$BRANCH^{commit}")"
           [ "$GOT" = "$COMMIT" ] || { echo "[land-gate] $BRANCH is $GOT, not $COMMIT — nothing tested (not a red test)."; exit 1; }
           echo "[gate-stand] $COMMIT"
-          # 4094 — main's core check, before the tree becomes the candidate's
-          git show origin/main:scripts/core-check.sh > "$HOME/core-check.sh"
           git reset -q --hard "$COMMIT"
           git clean -fdxq -e node_modules
           ERG_ORDNER="$HOME/gate-results"
@@ -93,18 +84,6 @@ jobs:
           ls -1t "$ERG_ORDNER" | tail -n +401 | sed "s|^|$ERG_ORDNER/|" | xargs -r rm -f --
           # From here on the candidate's code runs: an emptied environment.
           kandidat() { env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 CI=true "$@"; }
-          # 4094 — the build server's shared Rust, read-only (as the seat build
-          # uses it); cargo home and test targets are this account's own and
-          # stay between runs. Half the cores, beside deploys and seat builds.
-          # TMPDIR on the volume: core-wasm.sh's four scratch builds would not
-          # fit the build server's root disk (5.9 GB free on 30.10.2026).
-          RUST_SHARED=/mnt/HC_Volume_106260231/build
-          mkdir -p "$HOME/tmp"
-          kandidat_rust() {
-            env -i HOME="$HOME" PATH="$RUST_SHARED/cargo/bin:$PATH" LANG=C.UTF-8 CI=true TMPDIR="$HOME/tmp" \
-              RUSTUP_HOME="$RUST_SHARED/rustup" CARGO_HOME="$HOME/.cargo" \
-              CARGO_TARGET_DIR="$HOME/core-target" CARGO_BUILD_JOBS=4 "$@"
-          }
           rc=0
           kandidat timeout 900 pnpm install --frozen-lockfile || rc=$?
           [ $rc -eq 0 ] && { ( cd signaling-server && kandidat timeout 600 pnpm install --frozen-lockfile ) || rc=$?; }
@@ -115,17 +94,6 @@ jobs:
             kandidat timeout -k 30s 1200s bash scripts/build-start-check.sh || rc=$?
             if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
               echo "[build-start] ran over 1200s and was aborted — NOT a red build, something hung."
-            fi
-          fi
-          # 4094 — the core's tests and wasm proof, only when the candidate
-          # touches the core against the main it sits on.
-          if [ $rc -eq 0 ]; then
-            # the test targets grow with every core state; past 20 GB they go
-            [ "$(du -s --block-size=1G "$HOME/core-target" 2>/dev/null | cut -f1)" -gt 20 ] 2>/dev/null && rm -rf -- "${HOME:?}/core-target"
-            cp "$HOME/core-check.sh" scripts/core-check.sh
-            kandidat_rust timeout -k 30s 3600s bash scripts/core-check.sh --since origin/main || rc=$?
-            if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-              echo "[core-check] ran over 3600s and was aborted — NOT a red core, something hung."
             fi
           fi
           if [ $rc -eq 0 ]; then

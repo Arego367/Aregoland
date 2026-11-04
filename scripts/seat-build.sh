@@ -25,17 +25,15 @@
 #             wasm     the core (core/): its cargo tests with the attack tests
 #                      (3640a), then rebuilt as WebAssembly and compared byte
 #                      for byte with the copy the web app commits (3534c) —
-#                      scripts/core-check.sh, the land gate's core step too
-#                      (4094); no web bundle needed
+#                      scripts/core-check.sh; no web bundle needed
 #             wasm-write
 #                      the core's modules REBUILT on this commit
 #                      (scripts/core-wasm.sh, write mode) and packed as
 #                      aregoland-core-wasm-<short>.zip: every file core-wasm.sh
 #                      writes, flat. No tests, no comparison. The Türsteher's
 #                      way past two core changes that both rebuilt one module
-#                      (4167): CC commits the zip's files onto the candidate,
-#                      and the land gate's core-check.sh proves them byte for
-#                      byte; a seat may ask for it too
+#                      (4167): CC commits the zip's files onto the
+#                      candidate; a seat may ask for it too
 #             android-test, windows-test, linux-test
 #                      the TEST APP of that shell (3653d, card 0.130): the same
 #                      source built with AREGOLAND_TEST_APP=1 under its own

@@ -19,22 +19,18 @@
 #      bytes too, so a hand-set hash or a module built from another state is
 #      red.
 #
-# Called by the land gate (.forgejo/workflows/land-gate.yml, with --since the
-# main the candidate sits on) and by the seat build's kind `wasm`
-# (scripts/seat-build.sh). Both give it the build server's shared Rust
-# (RUSTUP_HOME, PATH) and an own CARGO_HOME; wasm-bindgen-cli is installed
+# NOT on the land path (Aras 4357k, 04.11.2026): from 4094 to 4357 the land
+# gate ran it on every core change; it does not any more. A seat may run it
+# itself — the seat build's kind `wasm` (scripts/seat-build.sh) gives it the
+# build server's shared Rust (RUSTUP_HOME, PATH) and an own CARGO_HOME; wasm-bindgen-cli is installed
 # into that cargo home once, at the version the crate pins.
 #
 # What counts as touching the core is what the modules and their tests are
 # built from — the same list as core-wasm.sh's `sources_hash`, plus the
 # committed modules themselves, the two toolchain pins and these scripts.
 # A NEW PATH THE CORE IS BUILT OR TESTED FROM goes into CORE_PATHS below in
-# the same change (tuersteher 4094c) — or a change to only that path lands
-# without this check. core-wasm.sh's `sources_hash` and
+# the same change, or --since misses it. core-wasm.sh's `sources_hash` and
 # scripts/check-core-wasm.mjs's CORE_SOURCE_FILES name the same rule.
-# The filter is main's (the land gate runs main's copy of this script) and
-# reads the diff against the main the candidate sits on, never a list the
-# candidate brings.
 # Exit 0 = green or nothing to check; 1 = red; 2 = could not run.
 # ────────────────────────────────────────────────────────────────────
 set -uo pipefail
