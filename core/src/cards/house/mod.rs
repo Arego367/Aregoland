@@ -86,6 +86,7 @@ pub mod room_rights;
 pub mod server;
 pub mod look;
 pub mod store;
+pub mod space_chats;
 pub mod sync;
 
 #[derive(Debug, Default)]

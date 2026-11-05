@@ -38,7 +38,7 @@
 // Replay-Riegel: wiedererkannt wird über die Signatur-Bytes, nicht über die
 // `id` (`spaceChatMessageKey` / `isSpaceChatMessageStored`).
 
-import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
+import { type ShareableName } from "@/app/lib/shareable-name";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import {
   signData,
@@ -53,7 +53,8 @@ import {
 } from "./sender-keys";
 import { externalizeMedia, inlineMediaForWire } from "./chat-media";
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from "@/app/lib/chat-storage-state";
-import { writeLocal, readLocal, placeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
 import { judgeChannelSender, channelSenderIsOutsider } from "@/app/lib/space-member-gate";
 
 export interface SpaceChatMessage {
@@ -198,45 +199,21 @@ const SPACE_CHATS_UNREADABLE_KEY = localKey("aregoland_space_chats_unreadable", 
   why: "Copy of a stored house-chat history this device could no longer parse, kept instead of being overwritten.",
 });
 
-type ChatHistoryRead = { all: Record<string, SpaceChatMessage[]>; unreadableRaw: string | null };
+void SPACE_CHATS_UNREADABLE_KEY;
 
-function readAllChecked(): ChatHistoryRead {
-  const raw = readLocal(SPACE_CHATS_KEY);
-  if (raw === null) return { all: {}, unreadableRaw: null };
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error("stored history is not an object");
-    }
-    return { all: parsed as Record<string, SpaceChatMessage[]>, unreadableRaw: null };
-  } catch (err) {
-    // Unlesbarer Bestand (korruptes JSON) — der Chat bleibt mit leerem Verlauf
-    // benutzbar, aber nicht mehr still: ohne das Log sähe ein verschwundener
-    // Verlauf aus wie „war halt nie was da".
-    console.warn("[space-chat] reading stored history failed — treating as empty", err);
-    return { all: {}, unreadableRaw: raw };
-  }
+// 4014b (N2, 3642s): the records and the wire rules of this file run in the
+// core (`core/src/cards/house/space_chats.rs`, part `roles` of the start
+// module) — the history and its unreadable copy, the replay key, the wire
+// form and its door, the stored budget, the payload's check, the canonical
+// forms, the second signature's rule, the back-fill plan and the pending
+// buffer. Here stay signing, hashing, sealing and opening, the media store,
+// the events and the storage notices.
+const T = houseText;
+function ask<R>(op: string, args: Record<string, unknown> = {}): R {
+  return houseRoles<R>(op, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, T(v)])));
 }
-
-function readAll(): Record<string, SpaceChatMessage[]> {
-  return readAllChecked().all;
-}
-
-/**
- * The history for a WRITE. An unreadable stored blob is first copied aside
- * (`SPACE_CHATS_UNREADABLE_KEY`); only once that copy is really stored may the
- * write start a fresh history over it. `null` = the copy did not fit — then
- * nothing is written, the unreadable blob stays as it is.
- */
-function readAllForWrite(): Record<string, SpaceChatMessage[]> | null {
-  const { all, unreadableRaw } = readAllChecked();
-  if (unreadableRaw === null) return all;
-  if (placeLocal(SPACE_CHATS_UNREADABLE_KEY, unreadableRaw) === "stored") {
-    console.warn("[space-chat] unreadable history moved aside — starting a fresh one");
-    return all;
-  }
-  console.warn("[space-chat] unreadable history could not be moved aside — not overwriting it");
-  return null;
+function act<R>(op: string, args: Record<string, unknown> = {}): R {
+  return houseRolesAct<R>(op, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, T(v)])));
 }
 
 /**
@@ -251,8 +228,7 @@ function readAllForWrite(): Record<string, SpaceChatMessage[]> | null {
 export const SPACE_CHAT_HISTORY_KEEP = 500;
 
 export function loadSpaceChatMessages(channelId: string): SpaceChatMessage[] {
-  const list = readAll()[channelId];
-  return Array.isArray(list) ? list : [];
+  return ask("loadSpaceChatMessages", { channelId });
 }
 
 /**
@@ -265,42 +241,7 @@ export function loadSpaceChatMessages(channelId: string): SpaceChatMessage[] {
  * das einundzwanzig Zerlegungen desselben Textes beim App-Start.
  */
 export function loadAllSpaceChatMessages(): Record<string, SpaceChatMessage[]> {
-  return readAll();
-}
-
-/**
- * Schreibt den größten Rest des Kanal-Verlaufs, der noch ins Kontingent passt,
- * und meldet, wie viele Nachrichten das sind (0 = nicht einmal die jüngste
- * passt). Die jüngsten bleiben immer — sie sind der Grund für den Schreibvorgang.
- *
- * Gleiche halbierende Suche wie `writeLargestFittingHistory` (chats.ts), mit
- * einem Unterschied in der Form: die Haus-Chats liegen unter EINEM Schlüssel
- * für alle Kanäle. Gekürzt wird nur der Kanal, in den gerade geschrieben wird —
- * die anderen bleiben unangetastet, so wie im 1:1-Chat nur der schreibende
- * Raum gekürzt wird. Frisst ein ANDERER Kanal den Platz, endet die Suche bei 0
- * und der Aufrufer meldet den Verlust, statt fremde Verläufe zu opfern.
- */
-function writeLargestFittingChannel(
-  all: Record<string, SpaceChatMessage[]>,
-  channelId: string,
-  capped: SpaceChatMessage[],
-): number {
-  let lo = 1;
-  let hi = capped.length - 1;
-  let kept = 0;
-  while (lo <= hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    all[channelId] = capped.slice(-mid);
-    // 1445: Der ehrliche Schreibweg wirft nicht, er MELDET — die Suche hängt
-    // jetzt am Rückgabewert. Am Verfahren ändert das nichts.
-    if (writeLocal(SPACE_CHATS_KEY, JSON.stringify(all))) {
-      kept = mid;
-      lo = mid + 1;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  return kept;
+  return ask("loadAllSpaceChatMessages");
 }
 
 /**
@@ -331,15 +272,8 @@ function writeLargestFittingChannel(
  * Mehr ist bei ihnen nicht zu holen — sie sind ohnehin komplett frei formbar;
  * es ist dieselbe Dämpfung, die ihnen der SeenSet schon gibt.
  */
-function spaceChatMessageKey(msg: SpaceChatMessage): string {
-  // `typeof` zusätzlich zu `isUnsignedMessage`: `sig` kommt aus dem Wire und
-  // muss kein String sein. Ein Objekt verschmölze sonst zu `s:[object Object]`
-  // und machte zwei verschiedene Nachrichten zu einer. Bis hierher käme so
-  // etwas zwar nicht (die Signatur-Prüfung verwirft es), aber der Schlüssel
-  // soll für sich allein stimmen.
-  return !isUnsignedMessage(msg) && typeof msg.sig === "string"
-    ? `s:${msg.sig}`
-    : `i:${msg.id}`;
+export function spaceChatMessageKey(msg: SpaceChatMessage): string {
+  return ask("spaceChatMessageKey", { msg });
 }
 
 // ── Abgewiesene Kopien (2912w) ──────────────────────────────────────────────
@@ -393,12 +327,6 @@ export async function wasSpaceChatWireRejected(seen: SeenMarks, wire: SpaceChatM
   }
 }
 
-/** Steht `msg` schon in dieser Liste? Vergleich über `spaceChatMessageKey`. */
-function containsMessage(list: readonly SpaceChatMessage[], msg: SpaceChatMessage): boolean {
-  const key = spaceChatMessageKey(msg);
-  return list.some(m => spaceChatMessageKey(m) === key);
-}
-
 /**
  * Steht diese Nachricht schon im Verlauf des Kanals? Der Replay-Riegel für den
  * Empfangspfad: er greift VOR dem Entschlüsseln und Verifizieren, weil `sig`
@@ -410,7 +338,7 @@ function containsMessage(list: readonly SpaceChatMessage[], msg: SpaceChatMessag
  * nicht doppelt; noch nicht da → kommt normal an.
  */
 export function isSpaceChatMessageStored(channelId: string, msg: SpaceChatMessage): boolean {
-  return containsMessage(loadSpaceChatMessages(channelId), msg);
+  return ask("isSpaceChatMessageStored", { channelId, msg });
 }
 
 /**
@@ -448,7 +376,7 @@ export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMess
   // zweite Blick unten verwürfe die Nachricht gleich darauf — die Bytes blieben
   // als Waise liegen. Ein Replay-Lauf mit einem großen Bild füllte so den
   // Medien-Speicher, obwohl im Verlauf nichts ankommt.
-  if (containsMessage(loadSpaceChatMessages(channelId), msg)) return true;
+  if (isSpaceChatMessageStored(channelId, msg)) return true;
   let stored = await externalizeMedia(msg, "space");
   // `fileBlob` is a local carrier only. If the media store refused the bytes
   // (unavailable or full) `externalizeMedia` hands the Blob back — and
@@ -462,38 +390,15 @@ export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMess
     const { fileBlob: _dropped, ...withoutBlob } = stored;
     stored = withoutBlob as SpaceChatMessage;
   }
-  const all = readAllForWrite();
-  if (!all) {
-    noteChatStorageUnsaved(channelId);
-    return false;
-  }
-  const existing = all[channelId];
-  const msgs = Array.isArray(existing) ? existing : [];
-  // Zweiter Blick, jetzt im selben Zug wie das Schreiben (zwischen `readAll`
-  // und `setItem` liegt kein `await`, also kann nichts dazwischenkommen). Der
-  // erste Blick liegt VOR dem `await` auf den Medien-Speicher — dort kann ein
-  // parallel laufender Empfang die Nachricht inzwischen abgelegt haben.
-  if (containsMessage(msgs, stored)) return true;
-  msgs.push(stored);
-  const capped = msgs.slice(-SPACE_CHAT_HISTORY_KEEP);
-  all[channelId] = capped;
-  if (writeLocal(SPACE_CHATS_KEY, JSON.stringify(all))) {
-    dispatchSpaceChatsChanged(channelId);
-    return true;
-  }
-  // Kontingent voll — stufenweise kürzen, siehe unten.
-
-  // Lieber die ältesten Nachrichten des Kanals verlieren als den ganzen
-  // Verlauf einfrieren: ohne das Kürzen käme ab jetzt KEINE Nachricht mehr in
-  // den Speicher, auch keine kleine.
-  if (writeLargestFittingChannel(all, channelId, capped) > 0) {
+  const outcome = saveSpaceChatRecord(channelId, stored);
+  if (outcome === "stored" || outcome === "trimmed") {
     // Gemerkt statt eingeblendet — angezeigt wird der Zustand über dem Kanal,
     // in dem er gilt, und er bleibt dort stehen (`chat-storage-state.ts`).
-    noteChatStorageTrimmed(channelId);
+    if (outcome === "trimmed") noteChatStorageTrimmed(channelId);
     dispatchSpaceChatsChanged(channelId);
     return true;
   }
-
+  if (outcome === "duplicate") return true;
   // Nicht einmal die jüngste Nachricht allein passt — sie geht beim Schließen
   // der App verloren. Melden statt verstecken; die Wiederholung dämpft der
   // Flut-Schutz im Toast-Store, solange die Meldung noch steht.
@@ -502,6 +407,16 @@ export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMess
   });
   noteChatStorageUnsaved(channelId);
   return false;
+}
+
+/**
+ * The record part of {@link saveSpaceChatMessage}, after the media are out:
+ * `duplicate` — it stands in the history already; `stored`; `trimmed` — the
+ * channel's oldest messages gave way; `unsaved` — not even this one fits, or
+ * an unreadable history could not be moved aside (the vectors' seam).
+ */
+export function saveSpaceChatRecord(channelId: string, stored: SpaceChatMessage): "duplicate" | "stored" | "trimmed" | "unsaved" {
+  return act("saveSpaceChatRecord", { channelId, msg: stored });
 }
 
 /**
@@ -518,21 +433,19 @@ export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMess
  * nichts anzuhängen, und der Aufrufer räumt das Medium wieder weg.
  */
 export function attachSpaceChatMedia(channelId: string, msgId: string, mediaId: string): boolean {
-  const all = readAllForWrite();
-  if (!all) return false;
-  const msgs = all[channelId];
-  if (!Array.isArray(msgs)) return false;
-  const idx = msgs.findIndex(m => m.id === msgId);
-  if (idx < 0) return false;
-  msgs[idx] = { ...msgs[idx], mediaId };
-  if (!writeLocal(SPACE_CHATS_KEY, JSON.stringify(all))) return false;
+  if (!attachSpaceChatMediaRecord(channelId, msgId, mediaId)) return false;
   dispatchSpaceChatsChanged(channelId);
   return true;
 }
 
+/** The record part of {@link attachSpaceChatMedia} (the vectors' seam). */
+export function attachSpaceChatMediaRecord(channelId: string, msgId: string, mediaId: string): boolean {
+  return act("attachSpaceChatMediaRecord", { channelId, msgId, mediaId });
+}
+
 /** Eine Nachricht aus dem Verlauf des Kanals — für den Ausliefer-Weg (870). */
 export function findSpaceChatMessage(channelId: string, msgId: string): SpaceChatMessage | null {
-  return loadSpaceChatMessages(channelId).find(m => m.id === msgId) ?? null;
+  return ask("findSpaceChatMessage", { channelId, msgId });
 }
 
 export function dispatchSpaceChatsChanged(channelId: string): void {
@@ -587,26 +500,8 @@ export function subscribeSpaceChatsChanged(
  * hätte nichts, woran er sie prüfen könnte. Der Abdruck macht aus der offenen
  * Verteilung („jeder darf ausliefern") eine sichere.
  */
-function canonicalContentV1(msg: SpaceChatMessage): string {
-  return JSON.stringify(canonicalContentFields(msg));
-}
-
-function canonicalContentFields(msg: SpaceChatMessage): Record<string, unknown> {
-  const content: Record<string, unknown> = {
-    text: msg.text ?? "",
-    type: msg.type ?? "text",
-    fileData: msg.fileData ?? "",
-    fileName: msg.fileName ?? "",
-    fileMime: msg.fileMime ?? "",
-  };
-  if (msg.mentions && msg.mentions.length > 0) content.mentions = msg.mentions;
-  if (msg.relatedTaskId) content.relatedTaskId = msg.relatedTaskId;
-  if (msg.relatedTaskTitle) content.relatedTaskTitle = msg.relatedTaskTitle;
-  if (msg.fileHash) {
-    content.fileHash = msg.fileHash;
-    content.fileSize = msg.fileSize ?? 0;
-  }
-  return content;
+export function canonicalContentV1(msg: SpaceChatMessage): string {
+  return ask("canonicalContentV1", { msg });
 }
 
 /** 2957 D1: Version tag inside the v2 canonical form (`sig2`). */
@@ -625,12 +520,8 @@ export const SPACE_CHAT_SIG2_REQUIRED_FROM = Date.parse("2026-10-20T00:00:00.000
  * signature: a relaying peer could rename a signed message at will. The `v`
  * field keeps the two forms apart, so no v2 hash can ever equal a v1 hash.
  */
-function canonicalContentV2(msg: SpaceChatMessage): string {
-  return JSON.stringify({
-    v: SPACE_CHAT_SIG_VERSION,
-    ...canonicalContentFields(msg),
-    authorName: msg.authorName ?? "",
-  });
+export function canonicalContentV2(msg: SpaceChatMessage): string {
+  return ask("canonicalContentV2", { msg });
 }
 
 
@@ -642,18 +533,13 @@ async function sha256Hex(input: string): Promise<string> {
   return hex;
 }
 
-function signaturePayload(args: {
+export function signaturePayload(args: {
   senderDeviceId: string;
   channelId: string;
   timestamp: string;
   contentHash: string;
 }): string {
-  return JSON.stringify({
-    senderDeviceId: args.senderDeviceId,
-    channelId: args.channelId,
-    timestamp: args.timestamp,
-    contentHash: args.contentHash,
-  });
+  return ask("signaturePayload", { args });
 }
 
 /**
@@ -709,22 +595,27 @@ export async function verifySpaceChatMessage(msg: SpaceChatMessage): Promise<Spa
     // before {@link SPACE_CHAT_SIG2_REQUIRED_FROM} passes (stored history and
     // backfill from old clients). The time is under `sig`, so stripping `sig2`
     // from a newer message cannot pass it off as an old one.
-    if (msg.sig2 === undefined) {
-      const at = Date.parse(msg.timestamp);
-      if (!Number.isFinite(at) || at >= SPACE_CHAT_SIG2_REQUIRED_FROM) return "invalid";
-    } else {
-      if (typeof msg.sig2 !== "string") return "invalid";
-      if (!(await verifyData(msg.senderPublicKeyJwk, msg.sig2, await payloadFor(canonicalContentV2(msg))))) return "invalid";
-    }
+    const second = sig2Check(msg);
+    if (second === "invalid") return "invalid";
+    if (second === "verify" && !(await verifyData(msg.senderPublicKeyJwk, msg.sig2!, await payloadFor(canonicalContentV2(msg))))) return "invalid";
     return "valid";
   } catch {
     return "invalid";
   }
 }
 
+/**
+ * What the second signature asks of a message whose `sig` holds: `verify` it,
+ * `ok` — absent on a message written before the cut-over, `invalid` — absent
+ * on a later one (or no readable time), or no text (the vectors' seam).
+ */
+export function sig2Check(msg: SpaceChatMessage): "ok" | "verify" | "invalid" {
+  return ask("sig2Check", { msg });
+}
+
 /** True wenn die Nachricht ohne `sig` ankam (Bestands- oder WebAuthn-Absender). */
 export function isUnsignedMessage(msg: SpaceChatMessage): boolean {
-  return !msg.sig || !msg.senderPublicKeyJwk;
+  return ask("isUnsignedMessage", { msg });
 }
 
 // ── 1175c: Sender-Keys-Verschluesselung ─────────────────────────────────────
@@ -734,7 +625,7 @@ export function isUnsignedMessage(msg: SpaceChatMessage): boolean {
  * du hier ein Feld ergaenzt, ergaenze parallel `stripPlaintextContent` und
  * `applyDecryptedContent`, damit Wire- und Plaintext-Form synchron bleiben.
  */
-interface EncryptedPayload {
+export interface EncryptedPayload {
   text: string;
   /** Absender-Klarname — mitversiegelt, damit der Relay keine Klarnamen sieht. */
   authorName?: string;
@@ -750,20 +641,8 @@ interface EncryptedPayload {
   relatedTaskTitle?: string;
 }
 
-function extractPayload(msg: SpaceChatMessage): EncryptedPayload {
-  return {
-    text: msg.text ?? "",
-    authorName: msg.authorName,
-    type: msg.type,
-    fileData: msg.fileData,
-    fileName: msg.fileName,
-    fileMime: msg.fileMime,
-    fileHash: msg.fileHash,
-    fileSize: msg.fileSize,
-    mentions: msg.mentions,
-    relatedTaskId: msg.relatedTaskId,
-    relatedTaskTitle: msg.relatedTaskTitle,
-  };
+export function extractPayload(msg: SpaceChatMessage): EncryptedPayload {
+  return ask("extractPayload", { msg });
 }
 
 /**
@@ -817,29 +696,19 @@ function extractPayload(msg: SpaceChatMessage): EncryptedPayload {
  * fuer Feld. Ein neues WIRE-Feld heisst: diese Liste um eine Zeile ergaenzen.
  * Das ist der richtige Preis dafuer, dass ein Feld transport-kritisch ist.
  */
-const WIRE_FIELDS = [
-  "id",
-  "channelId",
-  "authorId",
-  "timestamp",
-  "text",
-  "authorName",
-  "sig",
-  "sig2",
-  "senderPublicKeyJwk",
-  "enc",
-  "mls",
-] as const satisfies readonly (keyof SpaceChatMessage)[];
+// The allowlist itself — `id`, `channelId`, `authorId`, `timestamp`, `text`,
+// `authorName`, `sig`, `sig2`, `senderPublicKeyJwk`, `enc`, `mls`, in this
+// order — stands in the core (`WIRE_FIELDS`, `space_chats.rs`).
 
 /** Nimmt aus einer Nachricht genau die Wire-Felder — nichts sonst. */
-function toWireForm(msg: SpaceChatMessage): SpaceChatMessage {
-  const wire: Partial<SpaceChatMessage> = {};
-  for (const field of WIRE_FIELDS) {
-    if (msg[field] !== undefined) (wire as Record<string, unknown>)[field] = msg[field];
-  }
-  return wire as SpaceChatMessage;
+export function toWireForm(msg: SpaceChatMessage): SpaceChatMessage {
+  return ask("toWireForm", { msg });
 }
 
+// Why the two budgets are what they are — the numbers themselves stand in the
+// core since 4014b (`MAX_STORED_CHARS` 64 KB, `MAX_SEALED_CHARS` 90 MB,
+// `space_chats.rs`), which counts the message as `storedChars` and
+// `sealedChars` did:
 /**
  * Was von einer Nachricht im VERLAUF landet (localStorage): alles ausser den
  * Medien-Bytes. Die reisen versiegelt (`enc.ct`/`mls.msg`), werden beim
@@ -855,38 +724,6 @@ function toWireForm(msg: SpaceChatMessage): SpaceChatMessage {
  * haengt dagegen nicht an der Dateigroesse: jede legitime Datei-Nachricht geht
  * durch, egal wie gross, weil ihre Bytes gar nicht mitgezaehlt werden.
  */
-function storedChars(msg: SpaceChatMessage): number {
-  const { enc, mls, fileData: _fileData, ...rest } = msg;
-  let chars = JSON.stringify(rest).length;
-  // `enc`/`mls` zaehlen MIT — bis auf den versiegelten Block selbst. Sonst waere
-  // ein 5-MB-`iv` neben einem harmlosen `ct` ein Loch: von draussen ist jedes
-  // Feld dieser Objekte frei setzbar, und was hier nicht gezaehlt wird, landet
-  // ungebremst im Verlauf. Ist der Block ausnahmsweise KEIN String, wird er nie
-  // zu `fileData` — dann zaehlt auch er mit.
-  if (enc) chars += JSON.stringify(withoutSealedBlock(enc, "ct")).length;
-  if (mls) chars += JSON.stringify(withoutSealedBlock(mls, "msg")).length;
-  return chars;
-}
-
-/** Ersetzt den versiegelten Block durch "" — Kopie bleibt flach, nichts Grosses wird dupliziert. */
-function withoutSealedBlock<T extends object>(part: T, key: keyof T): object {
-  return typeof part[key] === "string" ? { ...part, [key]: "" } : part;
-}
-
-/**
- * Der versiegelte Block — die einzige Stelle, an der eine Nachricht gross sein
- * darf. Gemessen wird ueber `.length`, ohne Kopie: `JSON.stringify` auf einen
- * 89-MB-Ciphertext legte ihn nur zum Zaehlen ein zweites Mal in den Speicher.
- */
-function sealedChars(msg: SpaceChatMessage): number {
-  const ct = msg.enc?.ct;
-  const mlsMsg = msg.mls?.msg;
-  return (
-    (typeof ct === "string" ? ct.length : 0) +
-    (typeof mlsMsg === "string" ? mlsMsg.length : 0)
-  );
-}
-
 /**
  * Budget fuer alles ausser den Medien-Bytes. Eine echte Nachricht bleibt weit
  * darunter: Ids, Zeitstempel, Signatur (~88 Zeichen) und Public-Key machen
@@ -898,7 +735,6 @@ function sealedChars(msg: SpaceChatMessage): number {
  * andere Frage (Verhalten am vollen Speicher) — hier geht es darum, dass eine
  * EINZELNE Nachricht von draussen den Speicher nicht in einem Zug sprengt.
  */
-const MAX_STORED_CHARS = 64 * 1024;
 
 /**
  * Decke fuer den versiegelten Teil. Der Sendepfad erzeugt bis ~89 MB (50-MB-
@@ -907,11 +743,10 @@ const MAX_STORED_CHARS = 64 * 1024;
  * die der Sendepfad ueberhaupt zustellen kann, und wir verlassen uns dabei
  * nicht auf den Relay — der ist ein blinder Bote, kein Waechter.
  */
-const MAX_SEALED_CHARS = 90 * 1024 * 1024;
 
 /** Passt die Nachricht ins Verlaufs-Budget? Nach dem Entschluesseln zu pruefen. */
 export function fitsStoredBudget(msg: SpaceChatMessage): boolean {
-  return storedChars(msg) <= MAX_STORED_CHARS;
+  return ask("fitsStoredBudget", { msg });
 }
 
 /**
@@ -957,35 +792,15 @@ export function fitsStoredBudget(msg: SpaceChatMessage): boolean {
  *   werden kann: jeder Aufrufer muss sagen, wohin die Nachricht gehoert.
  */
 export function acceptIncomingWire(raw: unknown, channelId: string): SpaceChatMessage | null {
-  if (!raw || typeof raw !== "object") return null;
-  const wire = toWireForm(raw as SpaceChatMessage);
-  // Ohne Id ist es keine Nachricht: der SeenSet-Dedup und der Warte-Puffer
-  // haengen daran. Faellt sonst erst spaeter und umwegig durch (leere Rollen →
-  // kein Schreibrecht) — die Tuer soll ehrlich sein und nur Brauchbares liefern.
-  if (typeof wire.id !== "string") return null;
-  // Kanal-Bindung (Punkt 3 oben): vor den Groessen-Pruefungen, weil sie nur ein
-  // String-Vergleich ist — kein Krypto, kein Speicher, keine Kopie. Ein leerer
-  // oder fehlender Wert auf EINER der beiden Seiten ist eine Abweichung wie jede
-  // andere und wird verworfen (ohne bekannten Ziel-Kanal gibt es keine Bindung,
-  // die halten koennte). Kein Zustell-Verlust: der Sende-Pfad setzt `channelId`
-  // immer auf den offenen Kanal, der Backfill laesst Abweichendes schon
-  // ausgehend aus — und eine verschluesselte Nachricht ohne `channelId` waere
-  // ohnehin unzustellbar, weil der Sender-Key-Lookup ueber genau dieses Feld
-  // laeuft (`decryptSpaceChatMessage`) und ins Leere griffe.
-  if (!channelId || wire.channelId !== channelId) return null;
-  // 2957 D1: the second signature is a string or absent.
-  if (wire.sig2 !== undefined && typeof wire.sig2 !== "string") return null;
-  if (sealedChars(wire) > MAX_SEALED_CHARS) return null;
-  if (!fitsStoredBudget(wire)) return null;
-  return wire;
+  return ask("acceptIncomingWire", { raw, channelId });
 }
 
 /**
  * Die ausgehende Wire-Form: nur die Wire-Felder, und `text`/`authorName`
  * geleert — beide reisen im Ciphertext.
  */
-function stripPlaintextContent(msg: SpaceChatMessage): SpaceChatMessage {
-  return { ...toWireForm(msg), text: "", authorName: NO_NAME };
+export function stripPlaintextContent(msg: SpaceChatMessage): SpaceChatMessage {
+  return ask("stripPlaintextContent", { msg });
 }
 
 /**
@@ -1006,87 +821,18 @@ export class SpaceChatPayloadInvalidError extends Error {
  * signature proves WHO wrote it, not that it is well-formed. Every field is
  * checked for type and size before it reaches the history and the render.
  * The numbers are far above anything the send path produces; the text (and the
- * whole stored message) is bounded by `fitsStoredBudget`.
+ * whole stored message) is bounded by `fitsStoredBudget`. *
+ * Rejected, never coerced: a coerced field changes the content hash, and the
+ * signature check after decryption would then judge a message nobody wrote.
+ * The check is the core's (`space_chats.rs`), with these bounds: a short field
+ * 1024 units, 500 mentions, a fingerprint 256 (the id bound of the file-want
+ * frame), a byte count a safe whole number from 0, and no fingerprint without
+ * its size; the sentence of a refusal comes back with it.
  */
-const PAYLOAD_SHORT_MAX = 1024;
-const PAYLOAD_MENTIONS_MAX = 500;
-const PAYLOAD_TYPES: readonly NonNullable<SpaceChatMessage["type"]>[] = ["text", "image", "audio", "file"];
-
-function optString(value: unknown, max: number, field: string): string | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== "string") throw new SpaceChatPayloadInvalidError(`${field} is not a string`);
-  if (value.length > max) throw new SpaceChatPayloadInvalidError(`${field} too long`);
-  return value;
-}
-
-/**
- * Checks a decrypted payload field by field. Values are only REJECTED, never
- * coerced: a coerced field changes the content hash, and the signature check
- * after decryption would then judge a message nobody wrote.
- */
-function validatePayload(raw: unknown): EncryptedPayload {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    throw new SpaceChatPayloadInvalidError("payload is not an object");
-  }
-  const p = raw as Record<string, unknown>;
-  const type = p.type;
-  if (type !== undefined && type !== null && !PAYLOAD_TYPES.includes(type as NonNullable<SpaceChatMessage["type"]>)) {
-    throw new SpaceChatPayloadInvalidError("unknown type");
-  }
-  const fileSize = p.fileSize;
-  if (fileSize !== undefined && fileSize !== null
-    && !(typeof fileSize === "number" && Number.isSafeInteger(fileSize) && fileSize >= 0)) {
-    throw new SpaceChatPayloadInvalidError("fileSize is not a byte count");
-  }
-  let mentions: string[] | undefined;
-  if (p.mentions !== undefined && p.mentions !== null) {
-    if (!Array.isArray(p.mentions) || p.mentions.length > PAYLOAD_MENTIONS_MAX) {
-      throw new SpaceChatPayloadInvalidError("mentions is not a bounded list");
-    }
-    mentions = p.mentions.map(m => optString(m, PAYLOAD_SHORT_MAX, "mention") ?? "");
-  }
-  // 256 = the id bound of the file-want frame (`acceptFileWant`): a longer
-  // fingerprint could never be asked for.
-  const fileHash = optString(p.fileHash, 256, "fileHash");
-  // A chunked file without a size cannot be fetched (the chunk count hangs on
-  // it); our send path always writes both.
-  if (fileHash && typeof fileSize !== "number") {
-    throw new SpaceChatPayloadInvalidError("fileHash without fileSize");
-  }
-  return {
-    // Its size is bounded by `fitsStoredBudget` right after decryption.
-    text: optString(p.text, Number.MAX_SAFE_INTEGER, "text") ?? "",
-    authorName: optString(p.authorName, PAYLOAD_SHORT_MAX, "authorName"),
-    type: (type ?? undefined) as SpaceChatMessage["type"],
-    // The sealed bytes are bounded by the sealed-block cap at the door.
-    fileData: optString(p.fileData, Number.MAX_SAFE_INTEGER, "fileData"),
-    fileName: optString(p.fileName, PAYLOAD_SHORT_MAX, "fileName"),
-    fileMime: optString(p.fileMime, PAYLOAD_SHORT_MAX, "fileMime"),
-    fileHash,
-    fileSize: typeof fileSize === "number" ? fileSize : undefined,
-    mentions,
-    relatedTaskId: optString(p.relatedTaskId, PAYLOAD_SHORT_MAX, "relatedTaskId"),
-    relatedTaskTitle: optString(p.relatedTaskTitle, PAYLOAD_SHORT_MAX, "relatedTaskTitle"),
-  };
-}
-
-function applyDecryptedContent(msg: SpaceChatMessage, rawPayload: unknown): SpaceChatMessage {
-  const payload = validatePayload(rawPayload);
-  return {
-    ...msg,
-    text: payload.text ?? "",
-    // Bestands-Ciphertexte tragen den Klarnamen noch im Wire — Fallback.
-    authorName: wireName(payload.authorName ?? msg.authorName),
-    type: payload.type ?? msg.type,
-    fileData: payload.fileData,
-    fileName: payload.fileName,
-    fileMime: payload.fileMime,
-    fileHash: payload.fileHash,
-    fileSize: payload.fileSize,
-    mentions: payload.mentions,
-    relatedTaskId: payload.relatedTaskId,
-    relatedTaskTitle: payload.relatedTaskTitle,
-  };
+export function applyDecryptedContent(msg: SpaceChatMessage, rawPayload: unknown): SpaceChatMessage {
+  const out = ask<{ msg: SpaceChatMessage } | { invalid: string }>("applyDecryptedContent", { msg, payload: rawPayload });
+  if ("invalid" in out) throw new SpaceChatPayloadInvalidError(out.invalid);
+  return out.msg;
 }
 
 /**
@@ -1186,7 +932,8 @@ export async function buildBackfillWire(args: {
     // still — fail-closed auslassen. Greift im Normalbetrieb nie (die
     // Kanal-Invariante haelt sie gleich); faengt nur einen abweichenden
     // Fremd-Kanal-Eintrag ab, bevor er verschluesselt hinausgeht.
-    if (msg.channelId !== channelId) return null;
+    const plan = backfillPlan(msg, channelId, ownDeviceId, !!mlsSpaceId);
+    if (!plan) return null;
     // 870: Eine GROSSE Datei war nie in der Nachricht — ihr Abdruck (`fileHash`)
     // ist das, was der Autor unterschrieben hat, und `fileData` war schon beim
     // Signieren leer. Hier zurueckzuholen waere also falsch (der Hash braeche);
@@ -1196,16 +943,16 @@ export async function buildBackfillWire(args: {
     //
     // Genau das ist der Punkt, an dem die alte ~50-MB-Grenze faellt: der Backfill
     // traegt nur noch Kopfdaten, egal wie gross die Datei ist.
-    const full = msg.fileHash ? msg : await inlineMediaForWire(msg);
+    const full = plan.inline ? await inlineMediaForWire(msg) : msg;
     // Sind die Bytes weg (Aufraeum-Lauf), wird ausgelassen: mit falschem Hash zu
     // senden hiesse, dem Empfaenger sicheren Muell zu schicken.
     if (!full) return null;
-    if (mlsSpaceId) {
+    if (plan.key === "mls" && mlsSpaceId) {
       const { getMlsRegistrationId } = await import("./mls");
       const registrationId = await getMlsRegistrationId(mlsSpaceId);
       return await encryptSpaceChatMessageMls({ msg: full, spaceId: mlsSpaceId, registrationId });
     }
-    const keyBase64 = ownDeviceId && full.authorId === ownDeviceId
+    const keyBase64 = plan.key === "own"
       ? loadOwnSenderKey(channelId)?.keyBase64
       : loadReceivedSenderKey(full.authorId, channelId)?.keyBase64;
     if (!keyBase64) return null;
@@ -1213,6 +960,17 @@ export async function buildBackfillWire(args: {
   } catch {
     return null;
   }
+}
+
+/**
+ * How a stored message goes out again (the vectors' seam): `null` — not at
+ * all (another channel's entry); `inline` — its media bytes are fetched back
+ * first (never for a chunked file: its signed fingerprint is the file); `key`
+ * — sealed for the house's MLS group, with my own sender key (my message) or
+ * with its author's.
+ */
+export function backfillPlan(msg: SpaceChatMessage, channelId: string, ownDeviceId: string | undefined, mls: boolean): { inline: boolean; key: "mls" | "own" | "received" } | null {
+  return ask("backfillPlan", { msg, channelId, ownDeviceId, mls });
 }
 
 // ── 664 + 829: Warte-Puffer fuer noch nicht entschluesselbare Nachrichten ────
@@ -1240,67 +998,14 @@ const PENDING_DECRYPT_KEY = localKey("aregoland_space_chat_pending_decrypt", {
   why: "Puffer für Nachrichten, deren Sender-Schlüssel noch nicht da ist.",
 });
 
-/**
- * 829: Byte-Budget des Warte-Puffers ueber ALLE Kanaele zusammen. Grosszuegig
- * fuer Text-Bursts (der enc-Ciphertext einer Textnachricht ist ~1–2 KB, also
- * Hunderte pufferbar), aber nur ~10 % des ~5-MB-localStorage — der Verlauf
- * behaelt >=90 %. Grosse Medien-Ciphertexte (MB-Bereich) verdraengen sich
- * gegenseitig schnell oder passen gar nicht: der Puffer ueberbrueckt die
- * Sekunden bis Minuten bis zum Key, er ist kein Medien-Archiv (dafuer ist der
- * Backfill da). Anders als beim Verlauf zaehlt hier der Ciphertext MIT — genau
- * seine rohen Bytes waren das Leck (auf dem Puffer-Weg lagert nichts aus).
- */
-const PENDING_DECRYPT_MAX_BYTES = 512 * 1024;
-
-/**
- * 829: Verfallsfrist. Der Sender-Key kommt normal in Sekunden bis Minuten; drei
- * Tage decken selbst ein lange offline gebliebenes Absender-Geraet ab. Danach
- * kommt der Key erfahrungsgemaess nicht mehr — der Eintrag ist Muell und fliegt
- * beim naechsten Schreiben ODER im Aufraeum-Lauf (`purgeExpiredPendingDecrypt`)
- * raus. Gemessen am LOKAL gesetzten `_pendingAt`, NICHT an `msg.timestamp`:
- * letzterer ist bei unsignierten Nachrichten frei setzbar (ein Zukunfts-Datum
- * waere nie faellig und wuerde beim „aeltesten raus" auch nie verdraengt).
- */
-const PENDING_DECRYPT_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
-
-/**
- * Intern: die gepufferte Nachricht traegt zusaetzlich, WANN sie lokal gepuffert
- * wurde. Reist nie — steht nicht in `WIRE_FIELDS`, `acceptIncomingWire` strippt
- * es beim Retry ab. Optional, weil Bestands-Eintraege (vor 829) es noch nicht
- * tragen; die adoptiert `prunePendingExpired` beim naechsten Schreiben.
- */
-type BufferedMessage = SpaceChatMessage & { _pendingAt?: number };
-
-/**
- * Unlike the history, an unreadable buffer is deliberately dropped by the next
- * write: it is a transport buffer for messages whose key has not come yet, and
- * the backfill delivers them again. Entries that are not lists are skipped so a
- * foreign shape cannot break the prune and budget loops.
- */
-function readPendingDecrypt(): Record<string, BufferedMessage[]> {
-  try {
-    const parsed = JSON.parse(readLocal(PENDING_DECRYPT_KEY) ?? "{}") as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const out: Record<string, BufferedMessage[]> = {};
-    for (const [cid, list] of Object.entries(parsed as Record<string, unknown>)) {
-      if (Array.isArray(list)) out[cid] = list.filter(m => m && typeof m === "object") as BufferedMessage[];
-    }
-    return out;
-  } catch (err) {
-    console.warn("[space-chat] reading pending-decrypt buffer failed — treating as empty", err);
-    return {};
-  }
-}
-
-/** `false` heißt: nicht geschrieben (voller Speicher / Quota) — nicht mehr still. */
-function writePendingDecrypt(all: Record<string, BufferedMessage[]>): boolean {
-  const ok = writeLocal(PENDING_DECRYPT_KEY, JSON.stringify(all));
-  if (!ok) console.warn("[space-chat] writing pending-decrypt buffer failed");
-  return ok;
-}
+// The buffer's bounds — 512 KiB over all channels (the ciphertext counts: on
+// this way nothing is moved out), three days by the LOCALLY set `_pendingAt`
+// (never `msg.timestamp`, which an unsigned message sets freely) — stand in
+// the core (`PENDING_MAX_BYTES`, `PENDING_MAX_AGE_MS`, `space_chats.rs`).
+void PENDING_DECRYPT_KEY;
 
 export function loadPendingDecrypt(channelId: string): SpaceChatMessage[] {
-  return readPendingDecrypt()[channelId] ?? [];
+  return ask("loadPendingDecrypt", { channelId });
 }
 
 /**
@@ -1363,71 +1068,24 @@ export async function admitToPendingDecrypt(
   // Verhalten: ein Absender ohne Roster-Eintrag hatte hier noch nie Rollen und
   // fiel schon immer als `not-writer`. Der Unterschied zwischen den beiden
   // Urteilen zaehlt erst beim WEGWERFEN von Schluesselmaterial (`sender-keys.ts`).
-  if (channelSenderIsOutsider(judgeChannelSender(msg.channelId, msg.authorId))) return "not-member";
-  const writeRoles = channel.writeRoles ?? [];
-  const mayWrite =
-    authorRoles.length > 0 &&
-    writeRoles.length > 0 &&
-    authorRoles.some(r => writeRoles.includes(r));
-  if (!mayWrite) return "not-writer";
-  if (msg.sig && msg.senderPublicKeyJwk) {
-    // 1949: the canonical answer, see `verifySpaceChatMessage`.
-    if (!(await isKeySelfCertifying(msg.authorId, msg.senderPublicKeyJwk))) return "key-mismatch";
-  }
-  return "admit";
-}
-
-/** Serialisierte Groesse eines Eintrags — Proxy fuers Byte-Budget. */
-function pendingEntryBytes(m: BufferedMessage): number {
-  return JSON.stringify(m).length;
+  const step = pendingAdmissionFrom(msg, channelSenderIsOutsider(judgeChannelSender(msg.channelId, msg.authorId)), authorRoles, channel);
+  if (step !== "check-key") return step;
+  // 1949: the canonical answer, see `verifySpaceChatMessage`.
+  return (await isKeySelfCertifying(msg.authorId, msg.senderPublicKeyJwk!)) ? "admit" : "key-mismatch";
 }
 
 /**
- * 829: Abgelaufene Eintraege entfernen und Bestands-Eintraege ohne `_pendingAt`
- * adoptieren (ab jetzt laeuft ihre Frist — sonst verfielen Alt-Eintraege nie).
- * Mutiert `all` an Ort und Stelle.
+ * The steps of {@link admitToPendingDecrypt} before the key check (the
+ * vectors' seam): `check-key` — a member who may write, whose signed message
+ * still has its key checked against the author id.
  */
-function prunePendingExpired(all: Record<string, BufferedMessage[]>, now: number): void {
-  for (const cid of Object.keys(all)) {
-    const kept = all[cid].filter(m => {
-      if (m._pendingAt == null) { m._pendingAt = now; return true; }
-      return m._pendingAt > now - PENDING_DECRYPT_MAX_AGE_MS;
-    });
-    if (kept.length === 0) delete all[cid];
-    else all[cid] = kept;
-  }
-}
-
-/**
- * 829: Byte-Budget ueber ALLE Kanaele durchsetzen — aelteste (`_pendingAt`)
- * zuerst raus, bis die Summe unter dem Budget liegt. Die gerade eingefuegte
- * Nachricht traegt das groesste `_pendingAt` und faellt damit zuletzt; sie ist
- * garantiert selbst <= Budget (`addPendingDecrypt` weist eine allein zu grosse
- * VOR dem Einfuegen ab), bleibt also erhalten. Mutiert `all`.
- */
-function enforcePendingByteBudget(all: Record<string, BufferedMessage[]>): void {
-  const refs: { cid: string; idx: number; at: number; bytes: number }[] = [];
-  let total = 0;
-  for (const cid of Object.keys(all)) {
-    all[cid].forEach((m, idx) => {
-      const bytes = pendingEntryBytes(m);
-      total += bytes;
-      refs.push({ cid, idx, at: m._pendingAt ?? 0, bytes });
-    });
-  }
-  if (total <= PENDING_DECRYPT_MAX_BYTES) return;
-  refs.sort((a, b) => a.at - b.at); // aelteste zuerst
-  const drop = new Set<string>();
-  for (const r of refs) {
-    if (total <= PENDING_DECRYPT_MAX_BYTES) break;
-    drop.add(`${r.cid}#${r.idx}`);
-    total -= r.bytes;
-  }
-  for (const cid of Object.keys(all)) {
-    const kept = all[cid].filter((_, idx) => !drop.has(`${cid}#${idx}`));
-    if (kept.length === 0) delete all[cid];
-    else all[cid] = kept;
-  }
+export function pendingAdmissionFrom(
+  msg: Pick<SpaceChatMessage, "sig" | "senderPublicKeyJwk">,
+  outsider: boolean,
+  authorRoles: readonly string[],
+  channel: { writeRoles?: readonly string[] },
+): "not-member" | "not-writer" | "check-key" | "admit" {
+  return ask("pendingAdmissionFrom", { msg, outsider, authorRoles, channel });
 }
 
 /**
@@ -1441,28 +1099,14 @@ function enforcePendingByteBudget(all: Record<string, BufferedMessage[]>): void 
  * dem gespeicherten Verlauf).
  */
 export function addPendingDecrypt(channelId: string, msg: SpaceChatMessage): boolean {
-  const now = Date.now();
-  const all = readPendingDecrypt();
-  prunePendingExpired(all, now);
-  const candidate: BufferedMessage = { ...msg, _pendingAt: now };
-  // Sprengt die NEUE Nachricht das Budget allein (grosser Ciphertext), gar nicht
-  // erst einfuegen: sie ist ohne Key ohnehin nicht darstellbar, und sie darf die
-  // bereits wartenden Eintraege NICHT verdraengen (sonst raeumte ein einziger
-  // grosser Ciphertext den ganzen Puffer leer). Kein Quota-Fehler → kein Toast.
-  if (pendingEntryBytes(candidate) > PENDING_DECRYPT_MAX_BYTES) return false;
-  const list = (all[channelId] ?? []).filter(m => m.id !== msg.id);
-  list.push(candidate);
-  all[channelId] = list;
-  enforcePendingByteBudget(all);
-  // candidate ist <= Budget und die juengste — enforce laesst sie stehen; der
-  // Guard faengt nur den seltenen Migrations-Gleichstand ab (Bestand ohne
-  // `_pendingAt`, im selben ms adoptiert).
-  const held = (all[channelId] ?? []).some(m => m.id === msg.id);
-  if (!writePendingDecrypt(all)) {
-    noteChatStorageUnsaved(channelId);
-    return false;
-  }
-  return held;
+  const r = addPendingDecryptRecord(channelId, msg);
+  if (r.unsaved) noteChatStorageUnsaved(channelId);
+  return r.held;
+}
+
+/** The record part of {@link addPendingDecrypt}: `unsaved` — the store refused (the vectors' seam). */
+export function addPendingDecryptRecord(channelId: string, msg: SpaceChatMessage): { held: boolean; unsaved: boolean } {
+  return act("addPendingDecryptRecord", { channelId, msg });
 }
 
 /**
@@ -1472,10 +1116,7 @@ export function addPendingDecrypt(channelId: string, msg: SpaceChatMessage): boo
  * Schreibt nur, wenn sich wirklich etwas geaendert hat.
  */
 export function purgeExpiredPendingDecrypt(): void {
-  const all = readPendingDecrypt();
-  const before = JSON.stringify(all);
-  prunePendingExpired(all, Date.now());
-  if (JSON.stringify(all) !== before) writePendingDecrypt(all);
+  act("purgeExpiredPendingDecrypt");
 }
 
 /**
@@ -1486,16 +1127,7 @@ export function purgeExpiredPendingDecrypt(): void {
  * schneller — nicht erneut verarbeiten, sonst Doppel im Verlauf).
  */
 export function removePendingDecrypt(channelId: string, ids: string[]): number {
-  const idSet = new Set(ids);
-  const all = readPendingDecrypt();
-  const before = (all[channelId] ?? []).length;
-  const remaining = (all[channelId] ?? []).filter(m => !idSet.has(m.id));
-  if (remaining.length === 0) delete all[channelId];
-  else all[channelId] = remaining;
-  // Rueckgabe hier bewusst nicht ausgewertet: beim Entfernen SCHRUMPFT der
-  // Blob, ein Quota-Fehler ist ein Wachs-Problem — geloggt wird er trotzdem.
-  writePendingDecrypt(all);
-  return before - remaining.length;
+  return act("removePendingDecrypt", { channelId, ids });
 }
 
 export type SpaceChatDecryptResult = "decrypted" | "not_encrypted" | "missing_key" | "failed";
