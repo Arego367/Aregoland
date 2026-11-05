@@ -894,6 +894,222 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
   ok(hinaus.length === 0, "18z Gegenprobe: ohne beglaubigte Vorstellung schickt das Tablet NICHTS — der Auftrag bleibt beim Erzeuger");
   alsA(A_HANDY);
   q.forgetTarget(EMPF, () => false);
+
+  // ── 19) DIE KREIS-SORTEN IM TOPF (4348) ──────────────────────────────────
+  //
+  // Bis 4348 lagen Pinnwand, „Wer bringt was", „Essen", geteilte Mahlzeiten,
+  // Abstimmung, Stundenplan, Kosten und Budget in einer Warteschlange je
+  // Paar-Raum auf DIESEM Geraet. Jetzt liegen sie im Topf (Familie `circle`,
+  // `circle-pot.ts`) — dieselben drei Haelften wie in Teil 18, je Sorte:
+  //   a) das Handy legt ueber den ECHTEN Speicher der Sorte an, das Tablet
+  //      laesst den ECHTEN Kreis-Nachsende-Lauf (`flushReceiptQueue`, den der
+  //      Hook ruft) ueber SEINEN Raum laufen — hinaus geht das Paket des Handys
+  //      mit der Kennung, die das Handy gepraegt hat;
+  //   b) der Empfaenger nimmt es ueber die Tablet-Leitung an — die Beine seines
+  //      Empfangs in ihrer Reihenfolge (Leitung belegt, Mitglied, Regeln der
+  //      Sorte, Ablage) — und legt es unter dem AUTOR ab;
+  //   c) die Quittung auf der Tablet-Leitung raeumt den Auftrag fuer beide.
+  {
+    const kreis = await import("../src/app/lib/circle-receipt-queues.ts");
+    const { flushReceiptQueue, receiptOf } = await import("../src/app/lib/circle-receipts.ts");
+    const { saveGroupMembers } = await import("../src/app/lib/menschen-group-members.ts");
+    const pin = await import("../src/app/lib/pinboard.ts");
+    const bring = await import("../src/app/lib/bring-list.ts");
+    const food = await import("../src/app/lib/food-offers.ts");
+    const meal = await import("../src/app/lib/meal-suggestions.ts");
+    const poll = await import("../src/app/lib/poll.ts");
+    const tt = await import("../src/app/lib/group-timetable.ts");
+    const cost = await import("../src/app/lib/cost-split.ts");
+    const budget = await import("../src/app/lib/group-budget.ts");
+    // Die Bereichs-Toepfe anmelden, wie die App beim Start — sonst meldet der
+    // Verteiler jede Ablage beim Empfaenger als „nicht angemeldet".
+    (await import("../src/app/lib/group-area-sync.ts")).initGroupAreaContentSync();
+    meal.initMealSuggestionSync();
+    (await import("../src/app/lib/sending-ledger.ts")).initSendingLedgerSync();
+    const G = "KREIS19";
+    const anna = { deviceId: A_HANDY, name: "Anna" };
+
+    welt("absender");
+    alsA(A_HANDY);
+    q.noteIntroduced(EMPF, true);
+    const kreisWelt = () => {
+      // Der Kreis beim Empfaenger: Ben und Anna (ihr Handy-Eintrag), Anna ist Kontakt.
+      chats.savePersistedChat({ id: G, name: "Grill", avatarUrl: "", isGroup: true, lastMessage: "", time: "", sortKey: 1, unreadCount: 0, roomId: G });
+      saveGroupMembers(G, [{ deviceId: EMPF, role: "owner", name: "Ben" }, { deviceId: A_HANDY, role: "member", name: "Anna" }]);
+      localStorage.setItem("aregoland_contacts", JSON.stringify([{ deviceId: A_HANDY, displayName: "Anna", publicKeyJwk: autor.main.publicKeyJwk, addedAt: OLD }]));
+    };
+    const proven = (m, line) => isSenderAccountProven(m.senderDeviceId, line);
+
+    async function kreisFaehrt({ kind, queue, ops, make, park, wire, recv, filed }) {
+      welt("absender");
+      alsA(A_HANDY);
+      const item = make();
+      ok(!!item, `19 ${kind} a0: das Handy legt die Sache ueber ihren echten Speicher an`);
+      const ob = `ob-19-${kind}`;
+      ok(park(raumH, item, ob) === true, `19 ${kind} a1: … und merkt sie fuer Ben vor`);
+      const order = q.loadQueueOrders(EMPF, "circle", queue)[0];
+      ok(!!order && order.createdBy === A_HANDY && order.family === "circle",
+         `19 ${kind} a2: der Eintrag liegt als Auftrag im TOPF (Familie circle, Erzeuger das Handy), nicht unter einem Raum-Schluessel`);
+      alsA(A_TABLET);
+      const amTablet = ops.load(raumT);
+      ok(amTablet.length === 1 && receiptOf(amTablet[0]).ackId === ob,
+         `19 ${kind} a3: das TABLET findet ihn unter SEINEM Raum, mit der Kennung des Handys`);
+      const raus = [];
+      await flushReceiptQueue({
+        roomId: raumT, ops, peerAcknowledges: true, items: amTablet,
+        send: async (wireItem, obId) => { raus.push({ item: wireItem, ob: obId }); return true; },
+        clearOnSendOk: () => { throw new Error("cleared by own send ok"); },
+      });
+      ok(raus.length === 1 && raus[0].ob === ob, `19 ${kind} a4: der Nachsende-Lauf des Tablets schickt ihn genau einmal, mit derselben Kennung (sie reist, nie neu gepraegt)`);
+      ok(raus[0] && !("_receipt" in raus[0].item), `19 ${kind} a5: … ohne die Marken (Zaehler, Frist, Topf-Kennung bleiben bei mir)`);
+      ok(q.attemptsOf(q.loadQueueOrders(EMPF, "circle", queue)[0]) === 1,
+         `19 ${kind} a6: der Lauf zaehlt im TOPF — der Deckel ist einer je Konto`);
+      const msg = raus[0] ? { ...wire(raus[0].item), senderDeviceId: A_TABLET, _ob: ob } : null;
+      welt(`empf19-${kind}`);
+      if (store.size === 0) await empfaenger(`empf19-${kind}`, {}, kreisWelt);
+      ok(!!msg && recv(structuredClone(msg), FREMD2) === false, `19 ${kind} b0 Gegenprobe: ueber eine FREMDE Leitung faellt dasselbe Paket durch`);
+      ok(!!msg && recv(structuredClone(msg), A_TABLET) === true, `19 ${kind} b1: ueber die Leitung des TABLETS legt der Empfaenger es ab`);
+      ok(filed(), `19 ${kind} b2: … unter dem AUTOR (Annas Handy), nicht als Fremder und nicht unter dem Tablet`);
+      welt("absender");
+      alsA(A_TABLET);
+      ok(kreis.removeCirclePendingByAckIds(raumT, [ob]) === 1, `19 ${kind} c1: die Quittung auf der Tablet-Leitung raeumt den Eintrag`);
+      alsA(A_HANDY);
+      ok(q.loadQueueOrders(EMPF, "circle", queue).length === 0 && ops.load(raumH).length === 0,
+         `19 ${kind} c2: … fuer BEIDE Geraete — auch das Handy hat nichts mehr liegen`);
+    }
+
+    await kreisFaehrt({
+      kind: "pinboard", queue: "pinboard", ops: kreis.pinboardReceipts,
+      make: () => pin.addOwnPinboardEntry(G, { text: "Tor 4711" }, anna),
+      park: (r, e, ob) => pin.addPinboardPending(r, e, ob),
+      wire: (entry) => ({ _t: "pinboard_post", entry }),
+      recv: (m, line) => proven(m, line) && !pin.isPinboardEntryRefused(m.entry) && pin.applyReceivedPinboardEntry(m.entry, line),
+      filed: () => pin.loadPinboardEntries(G).some((e) => e.text === "Tor 4711" && e.authorDeviceId === A_HANDY),
+    });
+    await kreisFaehrt({
+      kind: "bring", queue: "bring", ops: kreis.bringReceipts,
+      make: () => bring.createBringList(G, "Grillfest", ["Salat"], anna),
+      park: (r, l, ob) => bring.addBringPending(r, l, ob),
+      wire: (list) => ({ _t: "bring_list_post", list }),
+      recv: (m, line) => proven(m, line) && bring.isBringSenderMember(m.list.groupId, m.senderDeviceId)
+        && !bring.isBringListRefused(m.list, m.senderDeviceId) && !bring.bringListWaitsForCreator(m.list, m.senderDeviceId)
+        && bring.applyReceivedBringList(m.list, m.senderDeviceId),
+      filed: () => bring.loadBringLists(G).some((l) => l.title === "Grillfest" && l.createdBy === A_HANDY),
+    });
+    await kreisFaehrt({
+      kind: "food", queue: "food", ops: kreis.foodReceipts,
+      make: () => food.createFoodOffer(G, { title: "Spaghetti", iCook: true }, anna),
+      park: (r, o, ob) => food.addFoodPending(r, o, ob),
+      wire: (offer) => ({ _t: "food_offer_post", offer }),
+      recv: (m, line) => proven(m, line) && food.isFoodSenderMember(m.offer.groupId, m.senderDeviceId)
+        && !food.isFoodOfferRefused(m.offer, m.senderDeviceId) && !food.foodOfferWaitsForAuthor(m.offer, m.senderDeviceId)
+        && food.applyReceivedFoodOffer(m.offer, m.senderDeviceId),
+      filed: () => food.loadFoodOffers(G).some((o) => o.title === "Spaghetti" && o.cookDeviceId === A_HANDY),
+    });
+    await kreisFaehrt({
+      kind: "meal", queue: "meal", ops: kreis.mealSuggestionReceipts,
+      make: () => meal.buildMealSuggestion([{ name: "Abendessen", from: "18:30", to: "19:15" }], anna),
+      park: (r, s, ob) => meal.addMealSuggestionPending(r, s, ob),
+      wire: (suggestion) => ({ _t: "meal_suggestion_post", suggestion }),
+      recv: (m, line) => proven(m, line) && meal.isMealSuggestionSenderKnown(m.senderDeviceId)
+        && meal.applyReceivedMealSuggestion(m.suggestion, m.senderDeviceId),
+      filed: () => meal.openMealSuggestions().some((s) => s.meals?.[0]?.name === "Abendessen"),
+    });
+    await kreisFaehrt({
+      kind: "poll", queue: "poll", ops: kreis.pollReceipts,
+      make: () => poll.createPoll(G, { question: "Wann?", options: ["Sa", "So"], multi: false }, anna),
+      park: (r, p, ob) => poll.addPollPending(r, p, ob),
+      wire: (pl) => ({ _t: "poll_post", poll: pl }),
+      recv: (m, line) => proven(m, line) && poll.isPollSenderMember(m.poll.groupId, m.senderDeviceId)
+        && !poll.isPollRefused(m.poll, m.senderDeviceId) && !poll.pollWaitsForCreator(m.poll, m.senderDeviceId)
+        && poll.applyReceivedPoll(m.poll, m.senderDeviceId),
+      filed: () => poll.loadPolls(G).some((p) => p.question === "Wann?" && p.createdBy === A_HANDY),
+    });
+    await kreisFaehrt({
+      kind: "timetable", queue: "timetable", ops: kreis.timetableReceipts,
+      make: () => tt.createTimetablePlan(G, "Klasse 3b", anna),
+      park: (r, p, ob) => tt.addTimetablePending(r, p, ob),
+      wire: (plan) => ({ _t: "timetable_plan", plan }),
+      recv: (m, line) => proven(m, line) && tt.isTimetableSenderMember(m.plan.groupId, m.senderDeviceId)
+        && !tt.isTimetablePlanRefused(m.plan, m.senderDeviceId) && !tt.timetablePlanWaitsForCreator(m.plan, m.senderDeviceId)
+        && tt.applyReceivedTimetablePlan(m.plan, m.senderDeviceId),
+      filed: () => tt.loadTimetablePlans(G).some((p) => p.name === "Klasse 3b" && p.createdBy === A_HANDY),
+    });
+    await kreisFaehrt({
+      kind: "cost", queue: "cost", ops: kreis.costReceipts,
+      make: () => cost.createExpense(G, { note: "Kohle", amountCents: 1200, payerDeviceId: A_HANDY, payerName: "Anna",
+        participants: [{ deviceId: A_HANDY, name: "Anna" }, { deviceId: EMPF, name: "Ben" }], splitMode: "equal" }, anna),
+      park: (r, e, ob) => cost.addCostPending(r, "expense", e, ob),
+      wire: (p) => ({ _t: "cost_item", kind: p.kind, item: p.item }),
+      recv: (m, line) => proven(m, line) && cost.isCostSenderMember(m.item.groupId, m.senderDeviceId)
+        && !cost.costItemRefusal(m.kind, m.item, m.senderDeviceId) && cost.applyReceivedCostItem(m.kind, m.item, m.senderDeviceId),
+      filed: () => cost.loadExpenses(G).some((e) => e.note === "Kohle" && e.payerDeviceId === A_HANDY),
+    });
+    await kreisFaehrt({
+      kind: "budget", queue: "budget", ops: kreis.budgetReceipts,
+      make: () => budget.addBudgetExpense({ groupId: G, memberDeviceId: A_HANDY, amountCents: 500, note: "Eis" }),
+      park: (r, e, ob) => budget.addBudgetPending(r, { kind: "entry", item: e }, ob),
+      wire: (p) => ({ _t: "budget_item", kind: p.kind, item: p.item }),
+      recv: (m, line) => proven(m, line) && budget.isBudgetSenderMember(m.item.groupId, m.senderDeviceId)
+        && !budget.isBudgetItemMalformed(m.kind, m.item) && budget.applyReceivedBudgetItem(m.kind, m.item, m.senderDeviceId),
+      filed: () => budget.loadBudgetLedger(G, A_HANDY).some((e) => e.note === "Eis"),
+    });
+
+    // Regel 3 und die Bremse — dieselben wie fuer jede Familie des Topfs.
+    welt("absender");
+    alsA(A_HANDY);
+    const e9 = pin.addOwnPinboardEntry(G, { text: "Nur vom Handy" }, anna);
+    pin.addPinboardPending(raumH, e9, "ob-19-gate");
+    q.forgetTarget(EMPF, () => false);
+    pin.addPinboardPending(raumH, e9, "ob-19-gate");
+    alsA(A_TABLET);
+    let raus = 0;
+    const lauf = (raum) => flushReceiptQueue({
+      roomId: raum, ops: kreis.pinboardReceipts, peerAcknowledges: true, items: kreis.pinboardReceipts.load(raum),
+      send: async () => { raus++; return true; }, clearOnSendOk: () => {},
+    });
+    await lauf(raumT);
+    ok(raus === 0, "19z1 Gegenprobe Regel 3: ohne beglaubigte Vorstellung schickt das Tablet NICHTS — der Eintrag bleibt beim Erzeuger");
+    alsA(A_HANDY);
+    await lauf(raumH);
+    ok(raus === 1, "19z2: das Handy (Erzeuger) schickt ihn wie bisher");
+    q.noteIntroduced(EMPF, true);
+    alsA(A_TABLET);
+    await lauf(raumT);
+    ok(raus === 1, "19z3 Bremse: das Tablet sieht den Versuch des Handys zum ersten Mal und setzt diese Runde aus");
+    alsA(A_HANDY);
+    const gegen = pin.loadPinboardPending(raumH)[0];
+    ok(receiptOf(gegen).attempts === 1 && kreis.pinboardReceipts.bumpAttempts(raumH, "ob-19-gate") === 2,
+       "19z4: der Zaehler liest sich aus dem Topf und zaehlt dort weiter");
+    alsA(A_TABLET);
+    ok(receiptOf(pin.loadPinboardPending(raumT)[0]).attempts === 2, "19z5: … und das Tablet sieht dieselbe Summe");
+    // „Erneut senden" hebt die Frist — eine neue Runde, der Zaehler von vorn.
+    const frist = Date.now() - 1;
+    kreis.pinboardReceipts.endTrying(raumT, "ob-19-gate", frist);
+    ok(q.loadQueueOrders(EMPF, "circle", "pinboard")[0]?.triesUntil === frist, "19z6: das Ende des Versuchens steht im Topf (`triesUntil`), fuer jedes Geraet");
+    ok(kreis.pinboardReceipts.reopenEnded(raumT, () => true) === 1, "19z7: „Erneut senden\" oeffnet ihn wieder");
+    const neu = q.loadQueueOrders(EMPF, "circle", "pinboard")[0];
+    ok(neu.round === 1 && q.attemptsOf(neu) === 0 && neu.triesUntil > Date.now(),
+       "19z8: … als neue Runde mit frischer Frist und Zaehler null — sie gewinnt ueber eine aeltere Abschrift");
+    kreis.removeCirclePendingByAckIds(raumT, ["ob-19-gate"]);
+
+    // Der Umzug: der alte Raum-Schluessel geht einmal in den Topf, mit seinen Marken.
+    alsA(A_HANDY);
+    const alt = { ...pin.addOwnPinboardEntry(G, { text: "Von vorher" }, anna),
+      _receipt: { ackId: "ob-19-alt", attempts: 3, triesUntil: Date.now() + 3_600_000 } };
+    localStorage.setItem(`aregoland_pinboard_pending_${raumH}`, JSON.stringify([alt]));
+    localStorage.setItem("aregoland_pinboard_pending_kein-raum", JSON.stringify([alt]));
+    ok(kreis.migrateLegacyCircleQueues() === 1, "19m1: der Umzug hebt den einen wartenden Eintrag");
+    ok(localStorage.getItem(`aregoland_pinboard_pending_${raumH}`) === null, "19m2: … und loescht den alten Schluessel");
+    ok(localStorage.getItem("aregoland_pinboard_pending_kein-raum") !== null, "19m3: ein Schluessel ohne Paar-Raum dieses Kontos bleibt liegen, statt still verworfen zu werden");
+    const gehoben = q.loadQueueOrders(EMPF, "circle", "pinboard")[0];
+    ok(gehoben?.receipt && receiptOf(pin.loadPinboardPending(raumH)[0]).ackId === "ob-19-alt" && q.attemptsOf(gehoben) === 3
+       && gehoben.triesUntil === alt._receipt.triesUntil,
+       "19m4: Kennung, Zaehler und Frist ziehen mit — ein Umzug ist kein neuer Versand");
+    ok(kreis.migrateLegacyCircleQueues() === 0 && q.loadQueueOrders(EMPF, "circle", "pinboard").length === 1, "19m5: ein zweiter Start hebt nichts doppelt");
+    localStorage.removeItem("aregoland_pinboard_pending_kein-raum");
+    kreis.removeCirclePendingByAckIds(raumH, ["ob-19-alt"]);
+  }
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

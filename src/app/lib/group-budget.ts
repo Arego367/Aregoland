@@ -42,7 +42,8 @@ import type { AckId } from "@/app/lib/delivery-pipeline";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import type { CarriedCredit, ClosedCreditPeriod, PocketMoneyRhythm } from "@/app/lib/pocket-money";
-import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
+import { localKey, localKeyFamily } from "@/app/lib/local-store";
+import { loadCircleQueue, writeCircleQueue, circleQueueRooms, moveLegacyCircleQueue } from "@/app/lib/circle-pot";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
@@ -101,7 +102,7 @@ export const BUDGET_PENDING_PREFIX = "aregoland_budget_pending_";
 const PENDING_PREFIX = BUDGET_PENDING_PREFIX;
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
-  why: "Warteschlange je Leitung für Budget-Posten an Mitglieder.",
+  why: "Bis 4348 die Warteschlange je Leitung für Budget-Posten an Mitglieder — seitdem liegt sie im reisenden Topf (`circle-pot.ts`); der alte Schlüssel wird beim Start einmal dorthin gehoben und gelöscht.",
 });
 /**
  * 2950c: safety cap of one line's queue. Above it the NEW packet is refused
@@ -137,15 +138,6 @@ function rid(prefix: string): string {
 function today(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-/**
- * Did this device take the value? (1889x, 2950c) Only `nowhere` means "not
- * taken" — the records' writer is the core's; this one serves the pending
- * queues.
- */
-function heldOnDevice(placement: LocalPlacement): boolean {
-  return placement !== "nowhere";
 }
 
 /** Erst abgelegt, dann gemeldet (1409g): der Aufrufer fächert die Rückgabe an die Gruppe. */
@@ -389,7 +381,7 @@ export function announceBudgetItem(
 export interface PendingBudgetItem { kind: BudgetItemKind; item: BudgetConfig | BudgetEntry }
 
 export function loadBudgetPending(roomId: string): PendingBudgetItem[] {
-  return readLocalList<PendingBudgetItem>(PENDING_PREFIX + roomId);
+  return loadCircleQueue<PendingBudgetItem>(roomId, "budget");
 }
 
 /**
@@ -420,14 +412,14 @@ export function addBudgetPending(roomId: string, item: PendingBudgetItem, ack: A
   // 2950c: a full line refuses the NEW packet instead of dropping the oldest.
   if (queue.length >= PENDING_CAP_PER_ROOM) return false;
   queue.push(stamped);
-  const stored = heldOnDevice(placeLocalList(pendingKey(roomId), queue));
+  const stored = writeCircleQueue(roomId, "budget", "group-area", queue);
   if (stored) noteCircleParked(roomId, stamped);
   return stored;
 }
 
 /** 1758l: write the whole queue of one line — the writer the receipt operations need (`circle-receipt-queues.ts`). */
 export function writeBudgetPending(roomId: string, items: PendingBudgetItem[]): boolean {
-  const stored = heldOnDevice(placeLocalList(pendingKey(roomId), items));
+  const stored = writeCircleQueue(roomId, "budget", "group-area", items);
   announceCirclePending();
   return stored;
 }
@@ -438,7 +430,12 @@ export function removeBudgetPending(roomId: string, item: PendingBudgetItem): bo
 
 /** Alle Leitungen mit wartenden Budget-Ständen (nur fürs Aufräumen gebraucht). */
 export function listBudgetPendingRooms(): string[] {
-  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
+  return circleQueueRooms("budget");
+}
+
+/** 4348: the old device-local queue (`PENDING_PREFIX<room>`) into the pot — once, at start (`circle-receipt-queues.ts`). */
+export function moveLegacyBudgetPending(): number {
+  return moveLegacyCircleQueue(PENDING_PREFIX, pendingKey, "budget", "group-area");
 }
 
 /**
@@ -460,7 +457,7 @@ export function removeGroupBudgetLocal(groupId: string): void {
     // Aufräumen einer verschwundenen Gruppe: schlägt es fehl, bleibt der
     // Wartestand stehen und der nächste Durchgang nimmt ihn — nichts geht
     // verloren, es liegt nur länger da.
-    placeLocalList(pendingKey(roomId), keep);
+    writeBudgetPending(roomId, keep);
   }
 }
 

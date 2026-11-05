@@ -108,7 +108,10 @@ const own = addBudgetExpense({ groupId: G, memberDeviceId: ME, amountCents: 10_0
 ok("own expense of exactly 10 000 € → kept, and it passes the receive check", !!own && isBudgetEntryMalformed(own) === false);
 
 console.log("── 6) send queue cap ──");
-const ROOM = "room-cap";
+// 4348: the queue lies in the travelling pot, addressed by the TARGET device — a
+// room is a pair room of THIS device (`targetOfRoom`), so the world has one.
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "me", keyType: "jwk" }));
+const ROOM = "me:peer-cap";
 let allIn = true;
 const first = row();
 allIn = addBudgetPending(ROOM, { kind: "entry", item: first }) && allIn;

@@ -102,12 +102,15 @@ const up = fo.updateFoodOffer(a.id, { title: "Spaghetti Bolognese", iCook: false
 ok(up.title === "Spaghetti Bolognese" && !up.day && !up.recipe && !up.cookDeviceId, "update: author's fields and own cooking");
 ok(fo.removeFoodOffer(a.id).deleted && fo.foodOfferCount(G) === 2, "author deletes");
 
+// 4348: the queue lies in the travelling pot, addressed by the TARGET device — a
+// room is a pair room of THIS device (`targetOfRoom`), so the world has one.
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "me", keyType: "jwk" }));
 // Pending outbox: one version per offer.
-fo.addFoodPending("r1", cur);
-fo.addFoodPending("r1", { ...cur, title: "v2" });
-ok(fo.loadFoodPending("r1").length === 1 && fo.loadFoodPending("r1")[0].title === "v2", "pending keeps the newest version");
-fo.removeFoodPending("r1", cur.id);
-ok(fo.loadFoodPending("r1").length === 0, "pending removed");
+fo.addFoodPending("me:peer", cur);
+fo.addFoodPending("me:peer", { ...cur, title: "v2" });
+ok(fo.loadFoodPending("me:peer").length === 1 && fo.loadFoodPending("me:peer")[0].title === "v2", "pending keeps the newest version");
+fo.removeFoodPending("me:peer", cur.id);
+ok(fo.loadFoodPending("me:peer").length === 0, "pending removed");
 
 // „Rezept schicken": the recipe only.
 const sentR = fo.createFoodOffer(G, { title: "Curry", day: "2026-10-26", recipe, iCook: true, kind: "recipe" }, me);

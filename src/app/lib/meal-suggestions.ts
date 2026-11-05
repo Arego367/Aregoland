@@ -25,7 +25,8 @@ import { announceCirclePending, stampReceipt } from "@/app/lib/circle-receipts";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
-import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
+import { localKey, localKeyFamily } from "@/app/lib/local-store";
+import { loadCircleQueue, writeCircleQueue, circleQueueRooms, moveLegacyCircleQueue } from "@/app/lib/circle-pot";
 import { cookingAct, cookingActAsking, cookingAsk } from "@/app/lib/core/cooking-core";
 import { isAcceptableAreaStamp, isAreaStampNewer } from "@/app/lib/area-stamp";
 import { definePot, registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
@@ -62,7 +63,7 @@ export const MEAL_SUGGESTIONS_KEY = localKey("aregoland_meal_suggestions", { tra
 export const MEAL_SUGGESTION_PENDING_PREFIX = "aregoland_meal_suggestion_pending_";
 const pendingKey = localKeyFamily(MEAL_SUGGESTION_PENDING_PREFIX, {
   stays: "transport",
-  why: "Warteschlange je Leitung für geteilte Mahlzeiten an Kontakte und Gruppen-Mitglieder.",
+  why: "Bis 4348 die Warteschlange je Leitung für geteilte Mahlzeiten an Kontakte und Gruppen-Mitglieder — seitdem liegt sie im reisenden Topf (`circle-pot.ts`); der alte Schlüssel wird beim Start einmal dorthin gehoben und gelöscht.",
 });
 const POT = definePot<MealSuggestion>("meal_suggestion");
 
@@ -76,10 +77,6 @@ function notify(): void {
 
 function readAll(): MealSuggestion[] {
   return JSON.parse(cookingAsk<string>("suggestions", { q: "list" })) as MealSuggestion[];
-}
-
-function held(placement: LocalPlacement): boolean {
-  return placement !== "nowhere";
 }
 
 /** One account: the same id, or proven one (used by who may send; the core asks the same). */
@@ -205,11 +202,11 @@ export function decideMealSuggestion(id: string, decision: "taken" | "left"): bo
 // ── Pending outbox (receiver offline) ────────────────────────────────────────
 
 export function loadMealSuggestionPending(roomId: string): MealSuggestion[] {
-  return readLocalList<MealSuggestion>(MEAL_SUGGESTION_PENDING_PREFIX + roomId);
+  return loadCircleQueue<MealSuggestion>(roomId, "meal");
 }
 
 export function writeMealSuggestionPending(roomId: string, items: MealSuggestion[]): boolean {
-  const stored = held(placeLocalList(pendingKey(roomId), items));
+  const stored = writeCircleQueue(roomId, "meal", "meal-suggestion", items);
   announceCirclePending();
   return stored;
 }
@@ -226,7 +223,12 @@ export function removeMealSuggestionPending(roomId: string, id: string): void {
 }
 
 export function listMealSuggestionPendingRooms(): string[] {
-  return listLocalKeys(MEAL_SUGGESTION_PENDING_PREFIX).map((key) => key.slice(MEAL_SUGGESTION_PENDING_PREFIX.length));
+  return circleQueueRooms("meal");
+}
+
+/** 4348: the old device-local queue (`MEAL_SUGGESTION_PENDING_PREFIX<room>`) into the pot — once, at start (`circle-receipt-queues.ts`). */
+export function moveLegacyMealSuggestionPending(): number {
+  return moveLegacyCircleQueue(MEAL_SUGGESTION_PENDING_PREFIX, pendingKey, "meal", "meal-suggestion");
 }
 
 // ── Distributor (own devices) ────────────────────────────────────────────────

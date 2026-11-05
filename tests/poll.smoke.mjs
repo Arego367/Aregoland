@@ -182,6 +182,9 @@ ok(applyReceivedPoll(fresh, "them2") === true, "empfang: neue Abstimmung überno
 ok(loadPolls("gx").length === 1, "empfang: liegt in ihrer Gruppe");
 
 // 9. Pending-Outbox
+// 4348: the queue lies in the travelling pot, addressed by the TARGET device — a
+// room is a pair room of THIS device (`targetOfRoom`), so the world has one.
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "me", keyType: "jwk" }));
 const room = "me:peer";
 addPollPending(room, p1);
 addPollPending(room, { ...p1, updatedAt: "later" });

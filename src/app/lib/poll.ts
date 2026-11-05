@@ -29,7 +29,8 @@ import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { groupAudience, pollWithOwnNameGated } from "@/app/lib/own-name-gate";
 import { audienceRecipients } from "@/app/lib/item-audience";
-import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
+import { localKey, localKeyFamily } from "@/app/lib/local-store";
+import { loadCircleQueue, writeCircleQueue, circleQueueRooms, moveLegacyCircleQueue } from "@/app/lib/circle-pot";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
@@ -86,7 +87,7 @@ export const POLL_PENDING_PREFIX = "aregoland_poll_pending_";
 const PENDING_PREFIX = POLL_PENDING_PREFIX;
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
-  why: "Warteschlange je Leitung für Umfrage-Pakete an Mitglieder.",
+  why: "Bis 4348 die Warteschlange je Leitung für Umfrage-Pakete an Mitglieder — seitdem liegt sie im reisenden Topf (`circle-pot.ts`); der alte Schlüssel wird beim Start einmal dorthin gehoben und gelöscht.",
 });
 /** Topf am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). */
 const POT_POLL = definePot<Poll>("poll");
@@ -101,16 +102,6 @@ function notify(): void {
 function readAll(): Poll[] {
   // Ueber `readLocalList` (1409n) — eine Sicht auf den Bestand, nicht zwei.
   return JSON.parse(circleRead<string>("poll", { q: "list" })) as Poll[];
-}
-
-/**
- * Hat dieses Gerät den Stand übernommen? (Muster 1889x, `pocket-money.ts`.)
- * Ein Stand auf dem Nachhol-Brett ist DA; nur `nowhere` heißt „nicht
- * übernommen" (2950c). The record's writer is the core's; this one serves the
- * pending queues.
- */
-function heldOnDevice(placement: LocalPlacement): boolean {
-  return placement !== "nowhere";
 }
 
 function rid(prefix: string): string {
@@ -297,7 +288,7 @@ export function announcePoll(poll: Poll | null, recipientDeviceIds: string[]): v
 // ── Pending-Outbox (Mitglied offline) ────────────────────────────────────────
 
 export function loadPollPending(roomId: string): Poll[] {
-  return readLocalList<Poll>(PENDING_PREFIX + roomId);
+  return loadCircleQueue<Poll>(roomId, "poll");
 }
 
 /**
@@ -307,7 +298,7 @@ export function loadPollPending(roomId: string): Poll[] {
  * der Abstimmungen begrenzt.
  */
 export function writePollPending(roomId: string, items: Poll[]): boolean {
-  const stored = heldOnDevice(placeLocalList(pendingKey(roomId), items));
+  const stored = writeCircleQueue(roomId, "poll", "group-area", items);
   announceCirclePending();
   return stored;
 }
@@ -334,7 +325,12 @@ export function removePollPending(roomId: string, pollId: string): void {
 }
 
 export function listPollPendingRooms(): string[] {
-  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
+  return circleQueueRooms("poll");
+}
+
+/** 4348: the old device-local queue (`PENDING_PREFIX<room>`) into the pot — once, at start (`circle-receipt-queues.ts`). */
+export function moveLegacyPollPending(): number {
+  return moveLegacyCircleQueue(PENDING_PREFIX, pendingKey, "poll", "group-area");
 }
 
 /** Absender-/Mitglieds-Bindung: der Sender muss ein Mitglied dieser Gruppe sein. */

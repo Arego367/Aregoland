@@ -38,19 +38,13 @@ import { VAULT_PASSKEYS_KEY } from "@/app/lib/passwords/passkeys";
 import { MEAL_PLAN_KEY } from "@/app/lib/meal-plan";
 import { SHOPPING_ITEMS_KEY, SHOPPING_PANTRY_KEY, SHOPPING_MEMBERS_KEY } from "@/app/lib/shopping-list";
 import { WEEK_PLAN_HANDLED_KEY } from "@/app/lib/week-plan";
-import { BRING_PENDING_PREFIX } from "@/app/lib/bring-list";
-import { FOOD_PENDING_PREFIX } from "@/app/lib/food-offers";
-import { MEAL_SUGGESTION_PENDING_PREFIX } from "@/app/lib/meal-suggestions";
-import { COST_PENDING_PREFIX } from "@/app/lib/cost-split";
 import { FAMILY_ROUND_PENDING_PREFIX } from "@/app/lib/family-round";
 import { GROUP_AREAS_PENDING_PREFIX } from "@/app/lib/group-areas";
 import { GROUP_EVENT_PENDING_PREFIX } from "@/app/lib/group-event-pending";
 import { ATTACHMENT_PENDING_PREFIX } from "@/app/lib/group-attachments";
-import { BUDGET_PENDING_PREFIX } from "@/app/lib/group-budget";
-import { TIMETABLE_PENDING_PREFIX } from "@/app/lib/group-timetable";
-import { PINBOARD_PENDING_PREFIX } from "@/app/lib/pinboard";
 import { POCKET_MONEY_PENDING_PREFIX } from "@/app/lib/pocket-money";
 import { MOMENTS_KEY, MOMENTS_PENDING_PREFIX } from "@/app/lib/moments";
+import { DELIVERY_QUEUE_STORAGE_KEY } from "@/app/lib/delivery-queue";
 import { BACKGROUND_SETTINGS_KEY } from "@/app/lib/background";
 import { DARK_MODE_KEY, THEME_KEY, THEME_PROFILES_KEY } from "@/app/lib/theme";
 import { DASHBOARD_COLUMNS_PREFIX, DASHBOARD_TILES_PREFIX } from "@/app/lib/dashboard-tiles";
@@ -60,7 +54,6 @@ import {
   STORAGE_LOCATIONS as WEATHER_LOCATIONS_KEY,
   STORAGE_VIEW_PREFIX,
 } from "@/app/lib/weather";
-import { POLL_PENDING_PREFIX } from "@/app/lib/poll";
 import { SPACES_KEY } from "@/app/lib/spaces-domain";
 import { SHOPPING_PENDING_PREFIX } from "@/app/lib/shopping-list";
 import { KNOWN_DEVICES_KEY } from "@/app/lib/device-sync";
@@ -199,16 +192,13 @@ export const PASSWORDS_STORAGE_KEYS = [PASSWORDS_KEY, VAULT_CARDS_KEY, VAULT_FIL
  * dann Platz, ohne jemandem zu nützen. Genau darum steht er mit in der Liste.
  */
 export const ROOM_QUEUE_STORAGE_KEYS = [
-  PINBOARD_PENDING_PREFIX,
-  POLL_PENDING_PREFIX,
+  // 4348: Pinnwand, „Wer bringt was", „Essen", geteilte Mahlzeiten,
+  // Abstimmung, Stundenplan, Kosten und Budget warten im reisenden Topf —
+  // eine abgelehnte Kreis-Sendung ist ein abgelehnter Schreibversuch DIESES
+  // Schlüssels.
+  DELIVERY_QUEUE_STORAGE_KEY,
   SHOPPING_PENDING_PREFIX,
-  BUDGET_PENDING_PREFIX,
   POCKET_MONEY_PENDING_PREFIX,
-  TIMETABLE_PENDING_PREFIX,
-  BRING_PENDING_PREFIX,
-  FOOD_PENDING_PREFIX,
-  MEAL_SUGGESTION_PENDING_PREFIX,
-  COST_PENDING_PREFIX,
   GROUP_AREAS_PENDING_PREFIX,
   FAMILY_ROUND_PENDING_PREFIX,
   ATTACHMENT_PENDING_PREFIX,

@@ -27,7 +27,8 @@ import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { bringListWithOwnNameGated, groupAudience } from "@/app/lib/own-name-gate";
 import { audienceRecipients } from "@/app/lib/item-audience";
-import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
+import { readLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { loadCircleQueue, writeCircleQueue, circleQueueRooms, moveLegacyCircleQueue } from "@/app/lib/circle-pot";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
@@ -72,7 +73,7 @@ export const BRING_PENDING_PREFIX = "aregoland_bring_pending_";
 const PENDING_PREFIX = BRING_PENDING_PREFIX;
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
-  why: "Warteschlange je Leitung für „Wer bringt was“-Pakete an Mitglieder.",
+  why: "Bis 4348 die Warteschlange je Leitung für „Wer bringt was“-Pakete an Mitglieder — seitdem liegt sie im reisenden Topf (`circle-pot.ts`); der alte Schlüssel wird beim Start einmal dorthin gehoben und gelöscht.",
 });
 /** Topf am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). */
 const POT_BRING = definePot<BringList>("bring_list");
@@ -87,15 +88,6 @@ function notify(): void {
 function readAll(): BringList[] {
   // Ueber `readLocalList` (1409n) — eine Sicht auf den Bestand, nicht zwei.
   return JSON.parse(circleRead<string>("bring", { q: "list" })) as BringList[];
-}
-
-/**
- * Hat dieses Gerät den Stand übernommen? (Muster 1889x, `pocket-money.ts`.)
- * Nur `nowhere` heißt „nicht übernommen" (2950c). The lists' writer is the
- * core's; this one serves the pending queues.
- */
-function heldOnDevice(placement: LocalPlacement): boolean {
-  return placement !== "nowhere";
 }
 
 function rid(prefix: string): string {
@@ -259,7 +251,7 @@ export function announceBringList(list: BringList | null, recipientDeviceIds: st
 // ── Pending-Outbox (Mitglied offline) ────────────────────────────────────────
 
 export function loadBringPending(roomId: string): BringList[] {
-  return readLocalList<BringList>(PENDING_PREFIX + roomId);
+  return loadCircleQueue<BringList>(roomId, "bring");
 }
 
 /**
@@ -269,7 +261,7 @@ export function loadBringPending(roomId: string): BringList[] {
  * begrenzt.
  */
 export function writeBringPending(roomId: string, items: BringList[]): boolean {
-  const stored = heldOnDevice(placeLocalList(pendingKey(roomId), items));
+  const stored = writeCircleQueue(roomId, "bring", "group-area", items);
   announceCirclePending();
   return stored;
 }
@@ -296,7 +288,12 @@ export function removeBringPending(roomId: string, listId: string): void {
 }
 
 export function listBringPendingRooms(): string[] {
-  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
+  return circleQueueRooms("bring");
+}
+
+/** 4348: the old device-local queue (`PENDING_PREFIX<room>`) into the pot — once, at start (`circle-receipt-queues.ts`). */
+export function moveLegacyBringPending(): number {
+  return moveLegacyCircleQueue(PENDING_PREFIX, pendingKey, "bring", "group-area");
 }
 
 /** Absender-/Mitglieds-Bindung: der Sender muss ein Mitglied dieser Gruppe sein. */

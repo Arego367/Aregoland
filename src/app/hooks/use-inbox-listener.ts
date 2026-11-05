@@ -29,6 +29,7 @@ import { isRosterPeer } from "@/app/lib/device-roster-share";
 import { holdStatusWrites, migrateLegacyTextQueue } from "@/app/lib/chats";
 import { migrateLegacyTaskQueue } from "@/app/lib/task-invitations";
 import { migrateLegacyCalendarQueue } from "@/app/lib/calendar-invitations";
+import { migrateLegacyCircleQueues } from "@/app/lib/circle-receipt-queues";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getLineProof, resetOwnershipProof } from "@/app/auth/ownership-proof";
 import { SESSION_TOKEN_REFUSED_EVENT, setSessionToken } from "@/app/auth/session-token";
@@ -376,6 +377,10 @@ export function useInboxListener(args: InboxListenerArgs) {
     if (vergessen > 0) console.info(`[1817] ${vergessen} Vorstell-Notiz(en) ohne Verbindung weggeräumt`);
     const gehoben = migrateLegacyTextQueue() + migrateLegacyTaskQueue() + migrateLegacyCalendarQueue();
     if (gehoben > 0) console.info(`[1817] ${gehoben} wartende Nachricht(en) in den reisenden Topf gehoben`);
+    // 4348: the circle queues (areas, shared meals) travel too — their old
+    // device-local lists move once.
+    const kreis = migrateLegacyCircleQueues();
+    if (kreis > 0) console.info(`[4348] ${kreis} wartende Kreis-Sendung(en) in den reisenden Topf gehoben`);
 
     const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 15000, 60000] as const;
     // 3359: how long a refused session token waits before it may trigger the next fresh login.

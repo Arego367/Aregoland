@@ -71,6 +71,12 @@ const ORDERS_KEY = localKey("aregoland_delivery_queue", {
   travels: "pot",
   pot: "delivery_order",
 });
+/**
+ * 4348: the key the orders lie under — for the notice of a full store
+ * (`storage-watch-keys.ts`): since the circle queues lie here, a refused
+ * write of a circle entry is a refused write of THIS key.
+ */
+export const DELIVERY_QUEUE_STORAGE_KEY: string = ORDERS_KEY;
 const INTRO_KEY = localKey("aregoland_delivery_intro", {
   travels: "pot",
   pot: "delivery_intro",
@@ -104,8 +110,12 @@ export const DELIVERY_QUEUE_CHANGED = "aregoland-delivery-queue-changed";
  */
 export const BRAKE_MS = 90_000;
 
-/** Welche Warteschlange einen Auftrag fuehrt. */
-export type DeliveryFamily = "text" | "task" | "calendar";
+/**
+ * Welche Warteschlange einen Auftrag fuehrt. 4348: `circle` — the circle queues
+ * that wait for a receipt (`circle-pot.ts`); each of its orders names its queue
+ * in `order.queue`.
+ */
+export type DeliveryFamily = "text" | "task" | "calendar" | "circle";
 
 /** A delivery that is waiting — the order, not the envelope. */
 export interface DeliveryOrder {
@@ -809,6 +819,128 @@ export function resendOrder(target: string, receipt: string, now: number = Date.
   return true;
 }
 
+// ── 4348: queues that keep their own entry shape ─────────────────────────────
+
+/**
+ * One entry of a queue handed to {@link placeQueueOrders} — the whole list of
+ * one queue towards one target, as its own code holds it.
+ */
+export interface QueueSlot {
+  /** The order's receipt: the entry's identity in the pot, minted once by the queue. */
+  receipt: string;
+  /** `true`: a new entry, minted just now. `false`: one read from the pot — gone meanwhile means gone. */
+  fresh: boolean;
+  kind: DeliveryKind | null;
+  /** What a sister device needs; the queue's entry without the counter and the deadline. */
+  order: Record<string, unknown>;
+  /** The deadline the entry carries now — later than the stored one is a reopen („Erneut senden"). */
+  triesUntil?: number;
+  /** The account-wide runs without a receipt, as the queue counted them on what it read. */
+  attempts: number;
+}
+
+/** The orders of one queue (`order.queue`) of a family towards one target, oldest first. */
+export function loadQueueOrders(target: string, family: DeliveryFamily, queue: string): DeliveryOrder[] {
+  return loadOrdersOf(target, family).filter((o) => (o.order as { queue?: unknown } | undefined)?.queue === queue);
+}
+
+/** Every target with an order of this queue. */
+export function targetsWithQueue(family: DeliveryFamily, queue: string): string[] {
+  return Array.from(new Set(readOrders()
+    .filter((o) => o.family === family && (o.order as { queue?: unknown } | undefined)?.queue === queue)
+    .map((o) => o.target))).filter(Boolean);
+}
+
+/** 4348: queue times never repeat on this device, so a list keeps its order on every device. */
+let lastQueuedMs = 0;
+function nextQueuedAt(): string {
+  lastQueuedMs = Math.max(Date.now(), lastQueuedMs + 1);
+  return new Date(lastQueuedMs).toISOString();
+}
+
+/**
+ * 4348: lay one queue's whole list towards one target into the pot — for the
+ * queues that keep their own entry shape and rewrite their list whole (the
+ * circle queues, `circle-pot.ts`). The list as it is now: a slot not in it
+ * goes (its deletion note clears it on every device), a fresh one is queued,
+ * a known one takes its changes.
+ *
+ * The pot keeps the two things the three rules stand on, not the entry: the
+ * counter (per device, merged with `max` — a count the queue raised is written
+ * into THIS device's slot) and the deadline. A deadline the queue lowered is
+ * lowered (`Math.min`, as a refusal does); one it raised or took away is a
+ * human's „send again" — a new {@link DeliveryOrder.round}, counter at zero,
+ * as {@link resendOrder}. A slot read from the pot that is not there any more
+ * was cleared meanwhile (a receipt, a sister's clearing) and is not brought back.
+ *
+ * `false`: nothing stored (1409f).
+ */
+export function placeQueueOrders(target: string, family: DeliveryFamily, queue: string, slots: readonly QueueSlot[]): boolean {
+  if (!target) return false;
+  const me = myDeviceId();
+  const all = readOrders();
+  const isMine = (o: DeliveryOrder) => o.target === target && o.family === family && (o.order as { queue?: unknown } | undefined)?.queue === queue;
+  const was = new Map(all.filter(isMine).map((o) => [o.receipt, o] as const));
+  const kept = new Set<string>();
+  const changed = new Map<string, DeliveryOrder>();
+  const added: DeliveryOrder[] = [];
+  let urgent = false;
+  for (const s of slots) {
+    if (!s.receipt || kept.has(orderId(target, s.receipt))) continue;
+    const before = was.get(s.receipt);
+    if (!before) {
+      if (!s.fresh) continue;
+      const at = nextQueuedAt();
+      const entry: DeliveryOrder = {
+        id: orderId(target, s.receipt), family, kind: s.kind, target, receipt: s.receipt, order: s.order,
+        queuedAt: at, updatedAt: at, createdBy: me,
+        ...(s.triesUntil !== undefined ? { triesUntil: s.triesUntil } : {}),
+        attemptsBy: s.attempts > 0 && me ? { [me]: s.attempts } : {},
+      };
+      added.push(entry);
+      kept.add(entry.id);
+      urgent = true;
+      continue;
+    }
+    kept.add(before.id);
+    let next: DeliveryOrder = before;
+    if (s.triesUntil !== before.triesUntil) {
+      const lowered = s.triesUntil !== undefined && (before.triesUntil === undefined || s.triesUntil < before.triesUntil);
+      const { triesUntil: _old, ...rest } = next;
+      next = lowered
+        ? { ...rest, triesUntil: s.triesUntil }
+        : { ...rest, ...(s.triesUntil !== undefined ? { triesUntil: s.triesUntil } : {}), attemptsBy: {}, round: (before.round ?? 0) + 1 };
+      urgent = true;
+    }
+    const have = attemptsOf(next);
+    if (s.attempts > have && me) {
+      next = { ...next, attemptsBy: { ...next.attemptsBy, [me]: (next.attemptsBy?.[me] ?? 0) + (s.attempts - have) } };
+    }
+    if (JSON.stringify(s.order) !== JSON.stringify(before.order)) {
+      // 4332d: a carried packet is the OLD content — it goes with the change.
+      const { carry: _c, ...rest } = next;
+      next = { ...rest, order: s.order };
+      urgent = true;
+    }
+    if (next !== before) changed.set(before.id, { ...next, updatedAt: nowIso() });
+  }
+  const removed = [...was.values()].filter((o) => !kept.has(o.id));
+  if (!added.length && !changed.size && !removed.length) return true;
+  const gone = new Set(removed.map((o) => o.id));
+  const list = all.filter((o) => !gone.has(o.id)).map((o) => changed.get(o.id) ?? o).concat(added);
+  const travel = [...changed.values(), ...added];
+  if (urgent) {
+    // A new or changed entry is stored at once — „parked" must mean stored (**P16**).
+    if (!writeOrders(list)) return false;
+    for (const o of travel) travelOrder(o);
+  } else if (!writeOrdersBurst(list, travel)) {
+    // Only counters and clearings: with the wait once held, as their twins (4301).
+    return false;
+  }
+  if (removed.length) syncRemoveMany(POT_DELIVERY_ORDER, removed.filter(orderTravels).map((o) => o.id));
+  return true;
+}
+
 /** Every waiting order of one queue, over all targets. */
 export function loadOrdersOfFamily(family: DeliveryFamily): DeliveryOrder[] {
   return readOrders().filter((o) => o.family === family);
@@ -1065,6 +1197,9 @@ export function readRosterAckId(peer: string, id: string): { target: string; att
  * its circle (**P18**).
  */
 export function isCircleOrder(order: DeliveryOrder): boolean {
+  // 4348: every order of the circle queues stays with the circle (a shared
+  // meal names no circle, but its queue was never a contact's either).
+  if (order.family === "circle") return true;
   const groupId = (order.order as { groupId?: unknown } | undefined)?.groupId;
   return typeof groupId === "string" && groupId !== "";
 }

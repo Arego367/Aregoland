@@ -84,6 +84,9 @@ ok(removeOwnPinboardEntry("gibtsnicht") === null, "remove unbekannt → null");
 ok(applyReceivedPinboardEntry(null, "peer") === false, "receive null → false");
 ok(applyReceivedPinboardEntry({ id: 1 }, "peer") === false, "receive kaputte Struktur → false");
 
+// 4348: the queue lies in the travelling pot, addressed by the TARGET device — a
+// room is a pair room of THIS device (`targetOfRoom`), so the world has one.
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "me", keyType: "jwk" }));
 const room = "me:peer";
 addPinboardPending(room, { id: "p1", groupId: G, authorDeviceId: "me1", authorName: "Ich", order: 1, createdAt: "t1", updatedAt: "t1" });
 addPinboardPending(room, { id: "p1", groupId: G, authorDeviceId: "me1", authorName: "Ich", order: 1, createdAt: "t1", updatedAt: "t2" });

@@ -132,6 +132,9 @@ applyReceivedBringList({ id: stored.id, groupId: G, title: "x", titleUpdatedAt: 
 ok(bringListCount(G) === 0, "Löschen per LWW übernommen");
 
 // Pending
+// 4348: the queue lies in the travelling pot, addressed by the TARGET device — a
+// room is a pair room of THIS device (`targetOfRoom`), so the world has one.
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "me", keyType: "jwk" }));
 const room = "me:peer";
 addBringPending(room, stored);
 addBringPending(room, { ...stored, title: "neu" });

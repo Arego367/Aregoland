@@ -163,11 +163,19 @@ export function withoutReceipt<T extends object>(item: WithReceipt<T>): T {
 export interface ReceiptQueueStore<T extends object> {
   load(roomId: string): WithReceipt<T>[];
   write(roomId: string, items: WithReceipt<T>[]): boolean;
+  /**
+   * 4348: for a queue in the travelling pot (`circle-pot.ts`) — may THIS
+   * device send this entry now (recognition before delivery, the brake)?
+   * Missing: the queue lies on this device only, its own entries are its own.
+   */
+  mayDeliver?(roomId: string, item: WithReceipt<T>, peerAcknowledges: boolean): boolean;
 }
 
 /** The operations every circle queue has, built once. */
 export interface ReceiptQueueOps<T extends object> {
   kind: CircleReceiptKind;
+  /** 4348: the store's {@link ReceiptQueueStore.mayDeliver} — missing for a queue on this device only. */
+  mayDeliver?(roomId: string, item: WithReceipt<T>, peerAcknowledges: boolean): boolean;
   /** Remove the entries a receipt came back for. Returns how many went. */
   removeByAckIds(roomId: string, ackIds: readonly string[]): number;
   /** Count one successful run without a receipt; returns the new count (0 if not found). */
@@ -238,6 +246,7 @@ export function receiptQueue<T extends object>(kind: CircleReceiptKind, store: R
   };
   return {
     kind,
+    ...(store.mayDeliver ? { mayDeliver: (roomId: string, item: WithReceipt<T>, ack: boolean) => store.mayDeliver!(roomId, item, ack) } : {}),
     removeByAckIds(roomId, ackIds) {
       if (ackIds.length === 0) return 0;
       const d = receiptsAsk<{ items: string | null; n: number }>({ q: "remove", items: list(roomId), ackIds: JSON.stringify(ackIds) });
@@ -314,7 +323,8 @@ export function receiptQueue<T extends object>(kind: CircleReceiptKind, store: R
  * RESEND ONE CIRCLE QUEUE — the one loop all seven queues run.
  *
  * Per entry, in order: an entry whose trying ended is left lying and skipped
- * (**P16**); otherwise it goes out again with its own receipt id. What happens
+ * (**P16**); so is one of the travelling pot that this device may not send
+ * now (4348, {@link ReceiptQueueOps.mayDeliver}); otherwise it goes out again with its own receipt id. What happens
  * after the line took the bytes is decided per target by the row
  * ({@link clearedByFor}): towards a member that acknowledges, only the receipt
  * clears — here the counter goes up, and at the cap of the row the trying ends;
@@ -346,6 +356,10 @@ export async function flushReceiptQueue<T extends object>(args: {
   for (const item of items) {
     const marks = receiptOf(item);
     if (tryingEnded(marks.triesUntil)) continue;
+    // 4348: an entry in the travelling pot goes out here only where the
+    // recipient can place THIS device and no other own device just tried —
+    // skipped is not lost: its author, or the next run, takes it.
+    if (ops.mayDeliver && !ops.mayDeliver(roomId, item, args.peerAcknowledges)) continue;
     const ob = waitsForReceipt && marks.ackId ? marks.ackId : null;
     const ok = await args.send(withoutReceipt(item), ob, marks);
     // Not yet due: it went out a moment ago and waits for its receipt, so

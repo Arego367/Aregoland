@@ -23,7 +23,8 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { groupAudience, pinboardEntryWithOwnNameGated } from "@/app/lib/own-name-gate";
 import { audienceRecipients } from "@/app/lib/item-audience";
-import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
+import { localKey, localKeyFamily } from "@/app/lib/local-store";
+import { loadCircleQueue, writeCircleQueue, circleQueueRooms, moveLegacyCircleQueue } from "@/app/lib/circle-pot";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
@@ -70,7 +71,7 @@ export const PINBOARD_PENDING_PREFIX = "aregoland_pinboard_pending_";
 const PENDING_PREFIX = PINBOARD_PENDING_PREFIX;
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
-  why: "Warteschlange je Leitung für Pinnwand-Einträge an Mitglieder.",
+  why: "Bis 4348 die Warteschlange je Leitung für Pinnwand-Einträge an Mitglieder — seitdem liegt sie im reisenden Topf (`circle-pot.ts`); der alte Schlüssel wird beim Start einmal dorthin gehoben und gelöscht.",
 });
 /** Topf am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). */
 const POT_PINBOARD = definePot<PinboardEntry>("pinboard_entry");
@@ -85,16 +86,6 @@ function notify(): void {
 function readAll(): PinboardEntry[] {
   // Ueber `readLocalList` (1409n) — eine Sicht auf den Bestand, nicht zwei.
   return JSON.parse(circleRead<string>("pinboard", { q: "list" })) as PinboardEntry[];
-}
-
-/**
- * Hat dieses Gerät den Stand übernommen? (Muster 1889x, `pocket-money.ts`.)
- * Ein Stand, den der Speicher ablehnte und das Brett auffing, ist DA; nur
- * `nowhere` heißt „nicht übernommen" (2950c). The record's writer is the
- * core's; this one serves the pending queues.
- */
-function heldOnDevice(placement: LocalPlacement): boolean {
-  return placement !== "nowhere";
 }
 
 /**
@@ -272,7 +263,7 @@ export function announcePinboardEntry(entry: PinboardEntry | null, recipientDevi
 // ── Pending-Outbox (Mitglied offline) ────────────────────────────────────────
 
 export function loadPinboardPending(roomId: string): PinboardEntry[] {
-  return readLocalList<PinboardEntry>(PENDING_PREFIX + roomId);
+  return loadCircleQueue<PinboardEntry>(roomId, "pinboard");
 }
 
 /**
@@ -282,7 +273,7 @@ export function loadPinboardPending(roomId: string): PinboardEntry[] {
  * ({@link addPinboardPending}), ist also durch den Deckel der Pinnwand begrenzt.
  */
 export function writePinboardPending(roomId: string, items: PinboardEntry[]): boolean {
-  const stored = heldOnDevice(placeLocalList(pendingKey(roomId), items));
+  const stored = writeCircleQueue(roomId, "pinboard", "group-area", items);
   announceCirclePending();
   return stored;
 }
@@ -309,7 +300,12 @@ export function removePinboardPending(roomId: string, id: string, updatedAt: str
 }
 
 export function listPinboardPendingRooms(): string[] {
-  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
+  return circleQueueRooms("pinboard");
+}
+
+/** 4348: the old device-local queue (`PENDING_PREFIX<room>`) into the pot — once, at start (`circle-receipt-queues.ts`). */
+export function moveLegacyPinboardPending(): number {
+  return moveLegacyCircleQueue(PENDING_PREFIX, pendingKey, "pinboard", "group-area");
 }
 
 /**

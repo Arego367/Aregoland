@@ -49,7 +49,8 @@ import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
+import { localKey, localKeyFamily } from "@/app/lib/local-store";
+import { loadCircleQueue, writeCircleQueue, circleQueueRooms, moveLegacyCircleQueue } from "@/app/lib/circle-pot";
 import { PALETTE_TONES, type PaletteTone } from "@/app/lib/palette-color";
 import type { EventColor } from "@/app/lib/event-colors";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
@@ -311,7 +312,7 @@ export const TIMETABLE_PENDING_PREFIX = "aregoland_group_timetable_pending_";
 const PENDING_PREFIX = TIMETABLE_PENDING_PREFIX;
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
-  why: "Warteschlange je Leitung für Stundenplan-Stände an Mitglieder.",
+  why: "Bis 4348 die Warteschlange je Leitung für Stundenplan-Stände an Mitglieder — seitdem liegt sie im reisenden Topf (`circle-pot.ts`); der alte Schlüssel wird beim Start einmal dorthin gehoben und gelöscht.",
 });
 /** Topf am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). */
 const POT_TIMETABLE = definePot<TimetablePlan>("timetable_plan");
@@ -326,16 +327,6 @@ function notify(): void {
 function readAll(): TimetablePlan[] {
   // Ueber `readLocalList` (1409n) — eine Sicht auf den Bestand, nicht zwei.
   return JSON.parse(circleRead<string>("groupTimetable", { q: "list" })) as TimetablePlan[];
-}
-
-/**
- * Hat dieses Gerät den Stand übernommen? (Muster 1889x, `pocket-money.ts`.)
- * Ein Stand auf dem Nachhol-Brett ist DA; nur `nowhere` heißt „nicht
- * übernommen" (2950c). The record's writer is the core's; this one serves the
- * pending queues.
- */
-function heldOnDevice(placement: LocalPlacement): boolean {
-  return placement !== "nowhere";
 }
 
 function rid(prefix: string): string {
@@ -1274,7 +1265,7 @@ export function announceTimetablePlan(plan: TimetablePlan | null, recipientDevic
 // ── Pending-Outbox (Mitglied offline) ────────────────────────────────────────
 
 export function loadTimetablePending(roomId: string): TimetablePlan[] {
-  return readLocalList<TimetablePlan>(PENDING_PREFIX + roomId);
+  return loadCircleQueue<TimetablePlan>(roomId, "timetable");
 }
 
 /**
@@ -1284,7 +1275,7 @@ export function loadTimetablePending(roomId: string): TimetablePlan[] {
  * begrenzt.
  */
 export function writeTimetablePending(roomId: string, items: TimetablePlan[]): boolean {
-  const stored = heldOnDevice(placeLocalList(pendingKey(roomId), items));
+  const stored = writeCircleQueue(roomId, "timetable", "group-area", items);
   announceCirclePending();
   return stored;
 }
@@ -1311,7 +1302,12 @@ export function removeTimetablePending(roomId: string, planId: string): void {
 }
 
 export function listTimetablePendingRooms(): string[] {
-  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
+  return circleQueueRooms("timetable");
+}
+
+/** 4348: the old device-local queue (`PENDING_PREFIX<room>`) into the pot — once, at start (`circle-receipt-queues.ts`). */
+export function moveLegacyTimetablePending(): number {
+  return moveLegacyCircleQueue(PENDING_PREFIX, pendingKey, "timetable", "group-area");
 }
 
 /** Absender-/Mitglieds-Bindung: der Sender muss ein Mitglied dieser Gruppe sein. */

@@ -34,7 +34,8 @@ import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { foodOfferWithOwnNameGated, groupAudience } from "@/app/lib/own-name-gate";
 import { audienceRecipients } from "@/app/lib/item-audience";
-import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
+import { localKey, localKeyFamily } from "@/app/lib/local-store";
+import { loadCircleQueue, writeCircleQueue, circleQueueRooms, moveLegacyCircleQueue } from "@/app/lib/circle-pot";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
@@ -103,7 +104,7 @@ export const FOOD_PENDING_PREFIX = "aregoland_food_pending_";
 const PENDING_PREFIX = FOOD_PENDING_PREFIX;
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
-  why: "Warteschlange je Leitung für „Essen“-Angebote an Mitglieder.",
+  why: "Bis 4348 die Warteschlange je Leitung für „Essen“-Angebote an Mitglieder — seitdem liegt sie im reisenden Topf (`circle-pot.ts`); der alte Schlüssel wird beim Start einmal dorthin gehoben und gelöscht.",
 });
 const POT_FOOD = definePot<FoodOffer>("food_offer");
 
@@ -117,11 +118,6 @@ function notify(): void {
 
 function readAll(): FoodOffer[] {
   return JSON.parse(circleRead<string>("food", { q: "list" })) as FoodOffer[];
-}
-
-/** `nowhere` = not taken; the record's writer is the core's, this one serves the pending queues. */
-function heldOnDevice(placement: LocalPlacement): boolean {
-  return placement !== "nowhere";
 }
 
 function rid(): string {
@@ -264,11 +260,11 @@ export function announceFoodOffer(offer: FoodOffer | null, recipientDeviceIds: s
 // ── Pending outbox (member offline) ──────────────────────────────────────────
 
 export function loadFoodPending(roomId: string): FoodOffer[] {
-  return readLocalList<FoodOffer>(PENDING_PREFIX + roomId);
+  return loadCircleQueue<FoodOffer>(roomId, "food");
 }
 
 export function writeFoodPending(roomId: string, items: FoodOffer[]): boolean {
-  const stored = heldOnDevice(placeLocalList(pendingKey(roomId), items));
+  const stored = writeCircleQueue(roomId, "food", "group-area", items);
   announceCirclePending();
   return stored;
 }
@@ -286,7 +282,12 @@ export function removeFoodPending(roomId: string, offerId: string): void {
 }
 
 export function listFoodPendingRooms(): string[] {
-  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
+  return circleQueueRooms("food");
+}
+
+/** 4348: the old device-local queue (`PENDING_PREFIX<room>`) into the pot — once, at start (`circle-receipt-queues.ts`). */
+export function moveLegacyFoodPending(): number {
+  return moveLegacyCircleQueue(PENDING_PREFIX, pendingKey, "food", "group-area");
 }
 
 export function isFoodSenderMember(groupId: string, senderDeviceId: string): boolean {

@@ -97,12 +97,15 @@ ms.applyReceivedMealSuggestion(fromLena2, lena);
 ok(ms.openMealSuggestions().length === 1, "Lena's second suggestion stands");
 ok(ms.applySyncedMealSuggestion({ ...fromLena2, decision: "left", decidedAt: later(fromLena2.sentAt) }) && ms.openMealSuggestions().length === 0, "a decision from my other device closes the card here");
 
+// 4348: the queue lies in the travelling pot, addressed by the TARGET device — a
+// room is a pair room of THIS device (`targetOfRoom`), so the world has one.
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "me", keyType: "jwk" }));
 // Pending outbox.
-ms.addMealSuggestionPending("r1", fromKarin, "ack-1");
-ms.addMealSuggestionPending("r1", newer, "ack-2");
-ok(ms.loadMealSuggestionPending("r1").length === 1 && ms.loadMealSuggestionPending("r1")[0].id === "meals-newer", "pending keeps the newest per line");
-ms.removeMealSuggestionPending("r1", "meals-newer");
-ok(ms.loadMealSuggestionPending("r1").length === 0 && ms.listMealSuggestionPendingRooms().length <= 1, "pending removed");
+ms.addMealSuggestionPending("me:peer", fromKarin, "ack-1");
+ms.addMealSuggestionPending("me:peer", newer, "ack-2");
+ok(ms.loadMealSuggestionPending("me:peer").length === 1 && ms.loadMealSuggestionPending("me:peer")[0].id === "meals-newer", "pending keeps the newest per line");
+ms.removeMealSuggestionPending("me:peer", "meals-newer");
+ok(ms.loadMealSuggestionPending("me:peer").length === 0 && ms.listMealSuggestionPendingRooms().length <= 1, "pending removed");
 
 console.log(`meal-suggestions: ${pass} ok, ${fail} fail`);
 if (fail) process.exit(1);

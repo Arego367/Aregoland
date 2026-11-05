@@ -20,6 +20,11 @@
  * below is a {@link lazyQueue} — the real one is built on its first use, so any
  * load order works.
  *
+ * SINCE 4348 EIGHT OF THEM LIE IN THE TRAVELLING POT (`circle-pot.ts`): the
+ * seven areas and the shared meals — their stores load and write through it,
+ * and the resend run asks each entry's gate ({@link mayDeliverCircleItem}).
+ * The moments, the attachments and the timeline are still lists on this device.
+ *
  * SINCE 4001 THE RULES ARE CARD 11'S IN THE CORE (`core/src/cards/circle/receipts.rs`):
  * which group and which Sendung an entry is (the scan), the start sweep, the
  * reopen. This file names the queues, lists their lines and answers what the
@@ -30,20 +35,21 @@ import {
   announceCirclePending, receiptQueue, type CircleQueueName, type CircleReceiptKind, type ReceiptQueueOps, type ReceiptQueueStore, type ReceiptRules,
   type WithReceipt,
 } from "@/app/lib/circle-receipts";
-import { listPinboardPendingRooms, loadPinboardPending, writePinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
-import { listFoodPendingRooms, loadFoodPending, writeFoodPending, type FoodOffer } from "@/app/lib/food-offers";
-import { listMealSuggestionPendingRooms, loadMealSuggestionPending, writeMealSuggestionPending, type MealSuggestion } from "@/app/lib/meal-suggestions";
-import { listBringPendingRooms, loadBringPending, writeBringPending, type BringList } from "@/app/lib/bring-list";
-import { listPollPendingRooms, loadPollPending, writePollPending, type Poll } from "@/app/lib/poll";
-import { listTimetablePendingRooms, loadTimetablePending, writeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
-import { listCostPendingRooms, loadCostPending, writeCostPending, type PendingCostItem } from "@/app/lib/cost-split";
-import { listBudgetPendingRooms, loadBudgetPending, writeBudgetPending, type PendingBudgetItem } from "@/app/lib/group-budget";
+import { moveLegacyPinboardPending, listPinboardPendingRooms, loadPinboardPending, writePinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
+import { moveLegacyFoodPending, listFoodPendingRooms, loadFoodPending, writeFoodPending, type FoodOffer } from "@/app/lib/food-offers";
+import { moveLegacyMealSuggestionPending, listMealSuggestionPendingRooms, loadMealSuggestionPending, writeMealSuggestionPending, type MealSuggestion } from "@/app/lib/meal-suggestions";
+import { moveLegacyBringPending, listBringPendingRooms, loadBringPending, writeBringPending, type BringList } from "@/app/lib/bring-list";
+import { moveLegacyPollPending, listPollPendingRooms, loadPollPending, writePollPending, type Poll } from "@/app/lib/poll";
+import { moveLegacyTimetablePending, listTimetablePendingRooms, loadTimetablePending, writeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
+import { moveLegacyCostPending, listCostPendingRooms, loadCostPending, writeCostPending, type PendingCostItem } from "@/app/lib/cost-split";
+import { moveLegacyBudgetPending, listBudgetPendingRooms, loadBudgetPending, writeBudgetPending, type PendingBudgetItem } from "@/app/lib/group-budget";
 import { listAttachmentPendingRooms, loadAttachmentPending, writeAttachmentPending, type PendingAttachment } from "@/app/lib/group-attachments";
 import { listMomentPendingRooms, loadMomentPending, loadMoments, writeMomentPending, type PendingMomentItem } from "@/app/lib/moments";
 import {
   GROUP_EVENT_PENDING_PREFIX, loadGroupEventPending, writeGroupEventPending, type PendingGroupEvent,
 } from "@/app/lib/group-event-pending";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
+import { mayDeliverCircleItem } from "@/app/lib/circle-pot";
 import { listLocalKeys } from "@/app/lib/local-store";
 import { CoreCard, cardsReady, queryCardOr } from "@/app/lib/core/app-core";
 
@@ -53,6 +59,7 @@ function lazyQueue<T extends object>(name: CircleQueueName, kind: CircleReceiptK
   const real = (): ReceiptQueueOps<T> => (ops ??= receiptQueue(kind, store, name));
   return {
     kind,
+    ...(store.mayDeliver ? { mayDeliver: (roomId: string, item: WithReceipt<T>, ack: boolean) => store.mayDeliver!(roomId, item, ack) } : {}),
     removeByAckIds: (roomId, ackIds) => real().removeByAckIds(roomId, ackIds),
     bumpAttempts: (roomId, ackId) => real().bumpAttempts(roomId, ackId),
     endTrying: (roomId, ackId, until) => real().endTrying(roomId, ackId, until),
@@ -71,35 +78,43 @@ function lazyQueue<T extends object>(name: CircleQueueName, kind: CircleReceiptK
 export const pinboardReceipts = lazyQueue<PinboardEntry>("pinboard", "group-area", {
   load: (roomId) => loadPinboardPending(roomId) as WithReceipt<PinboardEntry>[],
   write: writePinboardPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "pinboard"),
 });
 export const bringReceipts = lazyQueue<BringList>("bring", "group-area", {
   load: (roomId) => loadBringPending(roomId) as WithReceipt<BringList>[],
   write: writeBringPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "bring"),
 });
 export const foodReceipts = lazyQueue<FoodOffer>("food", "group-area", {
   load: (roomId) => loadFoodPending(roomId) as WithReceipt<FoodOffer>[],
   write: writeFoodPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "food"),
 });
 /** „Mahlzeiten teilen" (0.1.106) — no circle object, but the same receipt run. */
 export const mealSuggestionReceipts = lazyQueue<MealSuggestion>("meal", "meal-suggestion", {
   load: (roomId) => loadMealSuggestionPending(roomId) as WithReceipt<MealSuggestion>[],
   write: writeMealSuggestionPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "meal"),
 });
 export const pollReceipts = lazyQueue<Poll>("poll", "group-area", {
   load: (roomId) => loadPollPending(roomId) as WithReceipt<Poll>[],
   write: writePollPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "poll"),
 });
 export const timetableReceipts = lazyQueue<TimetablePlan>("timetable", "group-area", {
   load: (roomId) => loadTimetablePending(roomId) as WithReceipt<TimetablePlan>[],
   write: writeTimetablePending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "timetable"),
 });
 export const costReceipts = lazyQueue<PendingCostItem>("cost", "group-area", {
   load: (roomId) => loadCostPending(roomId) as WithReceipt<PendingCostItem>[],
   write: writeCostPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "cost"),
 });
 export const budgetReceipts = lazyQueue<PendingBudgetItem>("budget", "group-area", {
   load: (roomId) => loadBudgetPending(roomId) as WithReceipt<PendingBudgetItem>[],
   write: writeBudgetPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "budget"),
 });
 /**
  * 4000b: the moments' queues live in the core's cards module — while it loads
@@ -138,6 +153,16 @@ export const CIRCLE_RECEIPT_QUEUES: readonly ReceiptQueueOps<object>[] = [
   attachmentReceipts,
   groupEventReceipts,
 ] as unknown as ReceiptQueueOps<object>[];
+
+/**
+ * 4348: the eight queues that moved into the travelling pot (`circle-pot.ts`)
+ * take their old device-local lists along — once, at start. Returns how many
+ * entries moved.
+ */
+export function migrateLegacyCircleQueues(): number {
+  return moveLegacyPinboardPending() + moveLegacyBringPending() + moveLegacyFoodPending() + moveLegacyMealSuggestionPending()
+    + moveLegacyPollPending() + moveLegacyTimetablePending() + moveLegacyCostPending() + moveLegacyBudgetPending();
+}
 
 /** A receipt came back on this line — clear whatever waited for it. */
 export function removeCirclePendingByAckIds(roomId: string, ackIds: readonly string[]): number {
@@ -332,6 +357,12 @@ export function dropEndedCircleEntries(
  * reads it, an entry whose trying has not ended (`tryingEnded`, the test
  * `flushReceiptQueue` skips on). While the cards module loads the answer
  * is `false` — the waker then behaves as before, and its next sweep asks again.
+ *
+ * 4348: the eight queues in the travelling pot (areas, shared meals) are no
+ * longer under their keys — the waker counts them with every other order of
+ * the pot (`loadOrders(target)`, `getRoomsWithPending`); the core's list here
+ * still names their emptied keys until the moments and the timeline move too
+ * (4348b drops them from `queues.rs`).
  */
 export function circleQueueLive(roomId: string, now: number = Date.now()): boolean {
   return queryCardOr<boolean, boolean>(CoreCard.Circle, { queues: { q: "live", roomId, now } }, false);

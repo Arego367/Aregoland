@@ -31,7 +31,8 @@ import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { costItemWithOwnNameGated, groupAudience } from "@/app/lib/own-name-gate";
-import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
+import { localKey, localKeyFamily } from "@/app/lib/local-store";
+import { loadCircleQueue, writeCircleQueue, circleQueueRooms, moveLegacyCircleQueue } from "@/app/lib/circle-pot";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
@@ -114,7 +115,7 @@ export const COST_PENDING_PREFIX = "aregoland_cost_pending_";
 const PENDING_PREFIX = COST_PENDING_PREFIX;
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
-  why: "Warteschlange je Leitung für Kosten-Pakete an Mitglieder.",
+  why: "Bis 4348 die Warteschlange je Leitung für Kosten-Pakete an Mitglieder — seitdem liegt sie im reisenden Topf (`circle-pot.ts`); der alte Schlüssel wird beim Start einmal dorthin gehoben und gelöscht.",
 });
 /**
  * 2950c: safety cap of one line's queue. Above it the NEW packet is refused
@@ -140,15 +141,6 @@ function notify(): void {
 /** The kind's list as it lies here (the distributor's state and backfill). */
 function readArr<T>(kind: CostItemKind): T[] {
   return JSON.parse(circleRead<string>("costSplit", { q: "list", kind })) as T[];
-}
-
-/**
- * Did this device take the value? (1889x, 2950c) Only `nowhere` means "not
- * taken" — the records' writer is the core's; this one serves the pending
- * queues.
- */
-function heldOnDevice(placement: LocalPlacement): boolean {
-  return placement !== "nowhere";
 }
 
 /** Erst abgelegt, dann gemeldet (1409g): der Aufrufer fächert die Rückgabe an die Gruppe. */
@@ -389,7 +381,7 @@ export function announceCostItem(kind: CostItemKind, item: Expense | Settlement 
 export interface PendingCostItem { kind: CostItemKind; item: Expense | Settlement; }
 
 export function loadCostPending(roomId: string): PendingCostItem[] {
-  return readLocalList<PendingCostItem>(PENDING_PREFIX + roomId);
+  return loadCircleQueue<PendingCostItem>(roomId, "cost");
 }
 
 /**
@@ -397,7 +389,7 @@ export function loadCostPending(roomId: string): PendingCostItem[] {
  * NEW packet comes in (`addCostPending`). `false` = the queue lies NOWHERE.
  */
 export function writeCostPending(roomId: string, items: PendingCostItem[]): boolean {
-  const stored = heldOnDevice(placeLocalList(pendingKey(roomId), items));
+  const stored = writeCircleQueue(roomId, "cost", "group-area", items);
   announceCirclePending();
   return stored;
 }
@@ -427,7 +419,12 @@ export function removeCostPending(roomId: string, itemId: string): void {
 }
 
 export function listCostPendingRooms(): string[] {
-  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
+  return circleQueueRooms("cost");
+}
+
+/** 4348: the old device-local queue (`PENDING_PREFIX<room>`) into the pot — once, at start (`circle-receipt-queues.ts`). */
+export function moveLegacyCostPending(): number {
+  return moveLegacyCircleQueue(PENDING_PREFIX, pendingKey, "cost", "group-area");
 }
 
 /** Absender-/Mitglieds-Bindung: der Sender muss ein Mitglied dieser Gruppe sein. */

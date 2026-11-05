@@ -9,3 +9,14 @@
    // Nur die BEGLAUBIGTE Ablage öffnet das Tor. Eine Behauptung trägt beim
    // Empfänger keine Berechtigung, und die Kreis-Sorten rechnen ohnehin über den
    // Beleg — ein Tor, das beides gleich behandelt, wäre beim nächsten Umzug in
+--- a/src/app/lib/circle-receipts.ts
++++ b/src/app/lib/circle-receipts.ts
+@@ -359,7 +359,7 @@
+     // 4348: an entry in the travelling pot goes out here only where the
+     // recipient can place THIS device and no other own device just tried —
+     // skipped is not lost: its author, or the next run, takes it.
+-    if (ops.mayDeliver && !ops.mayDeliver(roomId, item, args.peerAcknowledges)) continue;
++    if (ops.mayDeliver && false) continue; // mutant 4348: the sister gate let go
+     const ob = waitsForReceipt && marks.ackId ? marks.ackId : null;
+     const ok = await args.send(withoutReceipt(item), ob, marks);
+     // Not yet due: it went out a moment ago and waits for its receipt, so
