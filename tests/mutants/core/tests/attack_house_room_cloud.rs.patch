@@ -1,0 +1,13 @@
+--- a/core/src/cards/house/room_cloud.rs
++++ b/core/src/cards/house/room_cloud.rs
+@@ -483,8 +483,8 @@
+     if !caps.iter().any(|c| c.is_str(CAP_ASSIGN_ROOM_RIGHTS)) {
+         return Ok(false);
+     }
+-    let caps = roles::caps_at(list.as_ref(), Some(signer), Some(&Jv::Num(now)))?;
+-    Ok(caps.iter().any(|c| c.is_str(CAP_ASSIGN_ROOM_RIGHTS)))
++    let _ = now; /* mutant 4015a: the delegation is asked only at the record's own stamp */
++    Ok(true)
+ }
+ 
+ /// `typeof args.now === 'number' ? args.now : Date.now()`.

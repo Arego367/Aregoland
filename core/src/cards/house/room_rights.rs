@@ -276,6 +276,12 @@ fn read_rights(r: &Run, p: &mut Pots, space: Option<&Jv>) -> Vec<Jv> {
 }
 
 /// `getMemberRoomRights(spaceId, roomId, memberDeviceId)`: current members only.
+/// `getMemberRoomRights(spaceId, roomId, memberDeviceId)` read fresh, for the
+/// house cloud's gates (`room_cloud.rs`, 4015a).
+pub(super) fn member_rights_of(r: &Run, space: Option<&Jv>, room: Option<&Jv>, member: Option<&Jv>) -> Jv {
+    member_rights(r, &mut Pots::new(), space, room, member)
+}
+
 fn member_rights(r: &Run, p: &mut Pots, space: Option<&Jv>, room: Option<&Jv>, member: Option<&Jv>) -> Jv {
     if !gate::is_member(r.cx, space, member) {
         return Jv::Null;

@@ -220,6 +220,8 @@ fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             super::space_chats::run(&mut r, op, m)
         } else if super::chat_unread::OPS.contains(&op) {
             super::chat_unread::run(&mut r, op, m)
+        } else if super::room_cloud::OPS.contains(&op) {
+            super::room_cloud::run(&mut r, op, m)
         } else {
             run(&mut r, op, m)
         }
@@ -725,7 +727,7 @@ fn carries_founder_only(roles: Option<&Jv>, founder_only: Option<&Jv>) -> S<bool
 // ── delegations ─────────────────────────────────────────────────────────────
 
 /// `delegationCapsAt(delegations, id, at)`: the newest issued by `at`, if not expired.
-fn caps_at(list: Option<&Jv>, who: Option<&Jv>, at: Option<&Jv>) -> S<Vec<Jv>> {
+pub(super) fn caps_at(list: Option<&Jv>, who: Option<&Jv>, at: Option<&Jv>) -> S<Vec<Jv>> {
     let Some(list) = list else { return Err(Stop::Err(type_err())) };
     let at_n = pjs::number(at);
     let mut best: Option<Jv> = None;

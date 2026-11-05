@@ -33,10 +33,10 @@ const host = (page: Page) => page.locator('#house-cloud-host');
 test('a guest sees the house cloud, read-only', async ({ page }) => {
   await mount(page, 'guest');
   const h = host(page);
-  await expect(h.getByText('Fotos Sommerfest')).toBeVisible();
+  await expect(h.getByText('Fotos Sommerfest', { exact: true })).toBeVisible();
   await expect(h.getByRole('button', { name: 'Neu' })).toHaveCount(0);
   await expect(h.getByRole('button', { name: 'Aktionen für Fotos Sommerfest' })).toHaveCount(0);
-  await h.getByText('Fotos Sommerfest').click();
+  await h.getByText('Fotos Sommerfest', { exact: true }).click();
   await expect(h.getByText('Hier landen Dateien, die das Haus teilt. Aktuell ist noch nichts abgelegt.')).toBeVisible();
   await expect(h.getByRole('button', { name: 'Neu' })).toHaveCount(0);
 });
@@ -44,7 +44,7 @@ test('a guest sees the house cloud, read-only', async ({ page }) => {
 test('a member sees the same folder with „Neu“ and the row menu', async ({ page }) => {
   await mount(page, 'member');
   const h = host(page);
-  await expect(h.getByText('Fotos Sommerfest')).toBeVisible();
+  await expect(h.getByText('Fotos Sommerfest', { exact: true })).toBeVisible();
   await expect(h.getByRole('button', { name: 'Neu' })).toBeVisible();
   await expect(h.getByRole('button', { name: 'Aktionen für Fotos Sommerfest' })).toBeVisible();
 });

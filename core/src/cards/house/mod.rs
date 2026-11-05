@@ -83,6 +83,7 @@ pub mod leave;
 pub mod removal;
 pub mod rights;
 pub mod roles;
+pub mod room_cloud;
 pub mod room_rights;
 pub mod server;
 pub mod look;
