@@ -1,0 +1,11 @@
+--- a/src/app/lib/delivery-queue.ts
++++ b/src/app/lib/delivery-queue.ts
+@@ -1166,7 +1166,7 @@
+   // nicht wartet (Regel 1) — seit 1758h je Ziel, nicht je Sorte. Keine Liste
+   // von Sorten — eine Liste waere ab der naechsten neuen Zeile falsch.
+   const zeile = travellingKind(order.kind, targetAcknowledges);
+-  if (zeile === null) return false;
++  if (zeile === null || ["group-message", "task-status", "task-list-item-status", "task-decline", "task-approval-report", "task-approval-decision", "family-reward", "calendar-proposal", "calendar-proposal-response", "calendar-counter"].includes(zeile)) return false; // mutant 4347: the list held back again
+   // Nur die BEGLAUBIGTE Ablage öffnet das Tor. Eine Behauptung trägt beim
+   // Empfänger keine Berechtigung, und die Kreis-Sorten rechnen ohnehin über den
+   // Beleg — ein Tor, das beides gleich behandelt, wäre beim nächsten Umzug in

@@ -1166,7 +1166,7 @@ export function mayIDeliver(
   // nicht wartet (Regel 1) — seit 1758h je Ziel, nicht je Sorte. Keine Liste
   // von Sorten — eine Liste waere ab der naechsten neuen Zeile falsch.
   const zeile = travellingKind(order.kind, targetAcknowledges);
-  if (zeile === null || KINDS_NOT_TRAVELLING_YET.has(zeile)) return false;
+  if (zeile === null) return false;
   // Nur die BEGLAUBIGTE Ablage öffnet das Tor. Eine Behauptung trägt beim
   // Empfänger keine Berechtigung, und die Kreis-Sorten rechnen ohnehin über den
   // Beleg — ein Tor, das beides gleich behandelt, wäre beim nächsten Umzug in
@@ -1174,65 +1174,15 @@ export function mayIDeliver(
   return readIntros().some((i) => i.id === order.target && i.attested === true);
 }
 
-/**
- * Sorten, die im Topf liegen und die nur ihr ERZEUGER zustellt — obwohl ihre
- * Zeile es erlaubte.
- *
- * **Jeder Eintrag sagt, was ihn aufloest.** Ohne das ist es in einem halben Jahr
- * die naechste handgepflegte Liste, die niemand ausmistet — dieselbe Klasse wie
- * die vier Modul-Pfade im Gate und die Aufzaehlung in Card 0.68. Wer hier etwas
- * eintraegt, ohne den aufloesenden Umstand zu nennen, laesst es fuer immer
- * stehen.
- *
- * Was hier NICHT hingehoert: eine Sorte, die wegen ihrer eigenen Zeile nicht
- * reist. Die faengt {@link travellingKind} aus der Haltbarkeits-Spalte, und
- * zwar ohne Liste.
- */const KINDS_NOT_TRAVELLING_YET: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>([
-  // Kreis-Text. Sein Speicher teilt er mit dem 1:1-Text, darum liegt er im Topf
-  // und ist auf jedem Geraet sichtbar; nur uebernehmen darf ihn keiner.
-  // The per-target half is built (1758h): an entry towards a member without
-  // circle receipts cannot travel, whatever this list says. What is not
-  // measured is the other half — that a SISTER device's resend lands with the
-  // recipient under the author and in the circle, not as a stranger: the flush
-  // sends `group_msg` with its own `senderDeviceId`.
-  // AUFGELOEST DURCH: a run in `tests/delivery-queue.smoke.mjs` (or over the
-  // wire) in which a sister device delivers a circle text and the recipient
-  // files it in the circle history under the author — as done there for the
-  // invitation. Green → the entry goes.
-  "group-message",
-  // Aufgaben-Status, Listen-Eintrags-Status und Aufgaben-Austritt. Sie haben mit
-  // 1874 eine Zeile bekommen, damit ihr Eintrag eine FRIST traegt — und weil sie
-  // ueber die Quittung raeumen, erlaubt diese Zeile ihnen seither auch das
-  // Reisen. Das waere eine Verhaltensaenderung, die 1874 nicht gemessen hat: ihr
-  // Transport liegt bei den Sende-Haken und nicht an der Tuer, und ob ein
-  // Schwestergeraet sie wirklich zustellen kann, ist gefahren worden fuer die
-  // Einladung, nicht fuer sie.
-  // AUFGELOEST DURCH: eine Messung in `tests/delivery-queue.smoke.mjs`, die ein
-  // Schwestergeraet eine dieser drei Sorten wirklich zustellen laesst — so wie
-  // dort die Einladung gefahren wird. Faellt sie gruen aus, kommt der Eintrag
-  // hier weg.
-  "task-status",
-  "task-list-item-status",
-  "task-decline",
-  // 1975: die acht Termin-, Freigabe- und Familien-Sorten. Genau derselbe Fall
-  // wie die drei darueber, eine Runde spaeter: sie haben mit 1975 eine Quittung
-  // bekommen, damit ihr Eintrag nicht mehr auf den eigenen Sende-Erfolg hin
-  // verschwindet — und weil ihre Zeile seither ueber die Quittung raeumt,
-  // erlaubte sie ihnen auch das Reisen. Das waere eine Verhaltensaenderung, die
-  // 1975 nicht gemessen hat: ihr Transport liegt bei den Sende-Haken
-  // (`use-calendar-sync-outbox.ts`) und nicht an der Tuer, und ob ein
-  // Schwestergeraet sie wirklich zustellen kann, ist fuer keine von ihnen
-  // gefahren worden.
-  // AUFGELOEST DURCH: eine Messung in `tests/delivery-queue.smoke.mjs`, die ein
-  // Schwestergeraet eine dieser Sorten wirklich zustellen laesst — so wie dort
-  // die Einladung gefahren wird. Faellt sie gruen aus, kommt der Eintrag weg.
-  "task-approval-report",
-  "task-approval-decision",
-  "family-reward",
-  "calendar-proposal",
-  "calendar-proposal-response",
-  "calendar-counter",
-]);
+// 4347: here stood `KINDS_NOT_TRAVELLING_YET` — ten kinds whose row allowed
+// travelling but whose delivery by a sister device was not measured (circle
+// text, task status, list item status, decline, approval report and decision,
+// family reward, child's wish, its answer, counter-proposal). Each entry named
+// its resolver: a run in which a sister delivers the kind and the recipient
+// files it under the author. Those runs are part 18 of
+// `tests/delivery-queue.smoke.mjs`, all green, so the list is gone: whether an
+// order travels is its row's answer alone ({@link travellingKind}), plus the
+// attested introduction above. No kind had to stay.
 
 // ── Registration at the sync engine ──────────────────────────────────────────
 

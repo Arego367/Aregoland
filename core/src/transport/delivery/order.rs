@@ -44,20 +44,9 @@ pub const ATTEMPT_SAVE_DELAY_MS: Millis = 2000;
 /// 3301 (H4c): `<peer>@<own further identity>`.
 pub const IDENTITY_TARGET_MARK: char = '@';
 
-/// `KINDS_NOT_TRAVELLING_YET`: rows that would allow travelling but whose
-/// sister-device delivery is unmeasured — only their creator delivers them.
-pub const KINDS_NOT_TRAVELLING_YET: &[DeliveryKind] = &[
-    DeliveryKind::GroupMessage,
-    DeliveryKind::TaskStatus,
-    DeliveryKind::TaskListItemStatus,
-    DeliveryKind::TaskDecline,
-    DeliveryKind::TaskApprovalReport,
-    DeliveryKind::TaskApprovalDecision,
-    DeliveryKind::FamilyReward,
-    DeliveryKind::CalendarProposal,
-    DeliveryKind::CalendarProposalResponse,
-    DeliveryKind::CalendarCounter,
-];
+// 4347: `KINDS_NOT_TRAVELLING_YET` is gone — the sister-device delivery of
+// its ten kinds is measured (`tests/delivery-queue.smoke.mjs`, part 18), so
+// whether an order travels is its row's answer alone (`travelling_kind`).
 
 /// The further own identities of this person (3301, `haus-identity.ts`) —
 /// the profile store's, which the queue only asks.
@@ -737,9 +726,8 @@ impl OrderQueue {
     }
 
     /// `mayIDeliver`: may THIS device deliver this order — can the recipient
-    /// place it? Its creator may; a sister only for a row that travels, not
-    /// held back by [`KINDS_NOT_TRAVELLING_YET`], towards a target one of my
-    /// devices introduced us to WITH proof. An identity's order only where that
+    /// place it? Its creator may; a sister only for a row that travels,
+    /// towards a target one of my devices introduced us to WITH proof. An identity's order only where that
     /// identity's key lies.
     pub fn may_i_deliver(&self, store: &dyn Store, order: &Obj, target_acknowledges: bool, ids: &dyn OwnIdentities) -> bool {
         let Some(target) = get_str(order, "target").filter(|t| !t.is_empty()) else { return false };
@@ -749,8 +737,7 @@ impl OrderQueue {
         if truthy(get(order, "createdBy")) && get_str(order, "createdBy") == Some(self.me.as_str()) {
             return true;
         }
-        let Some(kind) = travelling_kind(get_str(order, "kind"), target_acknowledges) else { return false };
-        if KINDS_NOT_TRAVELLING_YET.contains(&kind) {
+        if travelling_kind(get_str(order, "kind"), target_acknowledges).is_none() {
             return false;
         }
         Self::intros(store).iter().any(|i| i.id == target && i.attested)

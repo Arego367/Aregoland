@@ -101,7 +101,9 @@ ok(q.mayIDeliver(auftrag) === true,
 ok(q.mayIDeliver({ ...auftrag, target: FREMD }) === false,
    "3d Gegenprobe: fuer einen ANDEREN Empfaenger gilt die Vorstellung nicht");
 ok(q.mayIDeliver({ ...auftrag, kind: "group-message" }) === false,
-   "3e: der KREIS-Text reist noch nicht — sein Eintrag liegt hier, uebernehmen darf ihn keiner (1758 laeuft)");
+   "3e: der KREIS-Text an ein Mitglied OHNE Kreis-Quittung reist nicht — seine Zeile raeumt dann auf den eigenen Sende-Erfolg (1758h)");
+ok(q.mayIDeliver({ ...auftrag, kind: "group-message" }, true) === true,
+   "3e2: an ein Mitglied MIT Kreis-Quittung reist er (4347, gefahren in Abschnitt 18)");
 alsGeraet(HANDY);
 ok(q.mayIDeliver({ ...auftrag, kind: "group-message" }) === true,
    "3f Gegenprobe: sein eigenes Geraet stellt ihn unveraendert zu — also genau wie heute, nicht weniger");
@@ -450,11 +452,10 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
      "14l: … und ein Schwestergeraet stellt ihn NIE zu — seine Zeile raeumt auf den eigenen Sende-Erfolg");
   ok(q.mayIDeliver({ ...ohneZeile, kind: null, createdBy: HANDY }) === false,
      "14l1: dasselbe fuer einen Auftrag ganz OHNE Zeile — Bestand oder eine Sorte, die noch keine hat");
-  // 1874: und die dritte Tuer davor — eine Zeile, die reisen DUERFTE, steht in
-  // der Liste der noch nicht gemessenen Sorten. Ohne diesen Fall waere die Liste
-  // eine Behauptung.
-  ok(q.mayIDeliver({ ...ohneZeile, kind: "task-status", createdBy: HANDY }) === false,
-     "14l3: eine Zeile mit Quittungs-Weg, die in KINDS_NOT_TRAVELLING_YET steht, reist trotzdem nicht");
+  // 4347: die Liste der noch nicht gemessenen Sorten ist weg — eine Zeile, die
+  // auf die Quittung raeumt, reist; gefahren je Sorte in Abschnitt 18.
+  ok(q.mayIDeliver({ ...ohneZeile, kind: "task-status", createdBy: HANDY }) === true,
+     "14l3: eine Zeile mit Quittungs-Weg reist (4347) — ohne Liste daneben");
   // 1817ao: Eine Zeile, die DIESE Fassung nicht kennt, wird behandelt wie keine.
   ok(q.mayIDeliver({ ...ohneZeile, kind: "eine-zeile-aus-der-zukunft", createdBy: HANDY }) === false,
      "14l2: eine UNBEKANNTE Zeile reist ebenfalls nicht — was wir nicht lesen koennen, befolgen wir nicht (S17)");
@@ -550,6 +551,349 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
      "17e: `call` wartet gar nicht (`parkAt: none`) — es gibt nichts zu uebernehmen");
   alsGeraet(HANDY);
   q.forgetTarget(ZIEL, () => false);
+}
+
+// ── 18) DAS SCHWESTERGERAET STELLT ZU — jede Sorte, die bis 4347 gesperrt war ─
+//
+// Bis 4347 stand hier eine Liste (`KINDS_NOT_TRAVELLING_YET`) von zehn Sorten,
+// deren Zeile das Reisen erlaubte, die aber nur ihr Erzeuger zustellen durfte —
+// weil niemand gefahren hatte, ob der Empfaenger eine Zustellung vom
+// SCHWESTERGERAET dem Autor zuordnet. Jeder Eintrag nannte, was ihn aufloest:
+// eine Messung hier. Das ist sie, je Sorte dieselben drei Haelften:
+//
+//   a) SENDEN: das Handy legt den Auftrag ueber den ECHTEN Weg an, das Tablet
+//      laesst seinen ECHTEN Nachsende-Lauf darueber laufen (die Leitung ist ein
+//      Stummel, der festhaelt, was hinausginge) — und es geht hinaus, ueber
+//      SEINEN Raum, mit dem Paket, das das Handy gebaut hat.
+//   b) ABLEGEN: der Empfaenger bekommt genau dieses Paket ueber die Leitung des
+//      Tablets und legt es unter dem AUTOR ab — nicht als Fremder, nicht unter
+//      dem Tablet. Gegenprobe: dasselbe Paket ueber eine fremde Leitung faellt
+//      durch.
+//   c) RAEUMEN: die Quittung kommt auf der Leitung des Tablets zurueck und
+//      raeumt den Auftrag — fuer beide Geraete, er liegt ja im Topf.
+//
+// Die Welten sind echt getrennt: Absender (Handy + Tablet teilen den Topf, wie
+// nach dem Abgleich) und je Sorte ein Empfaenger mit eigenem Speicher. Das
+// Konto des Autors ist WIRKLICH beglaubigt (`attestedAccount`) — ohne das waere
+// jede Ablage unter dem Autor ein Zufall der Testwelt.
+{
+  const { attestedAccount } = await import("./harness/attested-roster.mjs");
+  const { handleIncomingDeviceRoster } = await import("../src/app/lib/device-roster-share.ts");
+  const tasks = await import("../src/app/lib/task-invitations.ts");
+  const kalender = await import("../src/app/lib/calendar-invitations.ts");
+  const { loadTasks, TASKS_KEY } = await import("../src/app/lib/tasks.ts");
+  const { isSenderAccountProven } = tasks;
+
+  // Die Welt wechseln = den ganzen Speicher tauschen.
+  const welten = new Map();
+  let jetzt = "vorher";
+  const welt = (name) => {
+    welten.set(jetzt, new Map(store));
+    store.clear();
+    for (const [k, v] of welten.get(name) ?? new Map()) store.set(k, v);
+    jetzt = name;
+  };
+
+  const autor = await attestedAccount(); // raeumt den Speicher: ab hier die Absender-Welt
+  jetzt = "absender";
+  const A_HANDY = autor.main.deviceId;
+  const A_TABLET = autor.second.deviceId;
+  const EMPF = "dddddddddddddddddddddddd";
+  const FREMD2 = "eeeeeeeeeeeeeeeeeeeeeeee";
+  const raumH = [A_HANDY, EMPF].sort().join(":");
+  const raumT = [A_TABLET, EMPF].sort().join(":");
+  const alsA = (id) => localStorage.setItem("aregoland_identity", JSON.stringify({
+    ...JSON.parse(localStorage.getItem("aregoland_identity")), deviceId: id,
+    ...(id === A_HANDY ? { publicKeyJwk: autor.main.publicKeyJwk, privateKeyJwk: autor.main.privateKeyJwk }
+                       : { publicKeyJwk: autor.second.publicKeyJwk, privateKeyJwk: autor.second.privateKeyJwk }),
+  }));
+  alsA(A_HANDY);
+  // Das Handy hat uns beim Empfaenger vorgestellt (beglaubigt) — die eine
+  // Bedingung, unter der ein Schwestergeraet ueberhaupt zustellen darf (Regel 3).
+  q.noteIntroduced(EMPF, true);
+
+  /** Die Leitung als Stummel: sie haelt fest, was hinausginge, und sagt „ja“. */
+  const hinaus = [];
+  const sende = (way) => async (room, msg) => { hinaus.push({ way, room, msg }); return true; };
+  const leitung = {
+    peerSupportsPlanAck: () => true,
+    peerSupportsHaveAsk: () => false,
+    sendTaskStatusUpdate: sende("task-status"),
+    sendTaskListItemStatus: sende("task-list-item-status"),
+    sendTaskInviteDecline: sende("task-decline"),
+    sendTaskApprovalReport: sende("task-approval-report"),
+    sendTaskApprovalDecision: sende("task-approval-decision"),
+    sendFamilyReward: sende("family-reward"),
+    sendCalendarProposal: sende("calendar-proposal"),
+    sendCalendarProposalResponse: sende("calendar-proposal-response"),
+    sendEventAlternativeProposal: sende("calendar-counter"),
+  };
+
+  /** Ein Empfaenger in eigener Welt: seine Identitaet, die beglaubigte Liste des Autors, dann `setup`. */
+  const empfaenger = async (name, identity, setup) => {
+    welt(name);
+    localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: EMPF, displayName: "Ben", keyType: "jwk", ...identity }));
+    ok(await handleIncomingDeviceRoster(A_HANDY, autor.msg), `18 ${name}: Vorbedingung — die beglaubigte Liste des Autors liegt beim Empfaenger`);
+    setup?.();
+  };
+
+  const OLD = "2026-01-01T00:00:00.000Z";
+  let tick = 0;
+  const fresh = () => `2026-02-01T00:00:${String(10 + tick++).padStart(2, "0")}.000Z`;
+
+  /**
+   * Eine Sorte von vorn bis hinten. `park` legt beim Handy an, `flush` ist der
+   * Nachsende-Lauf der Warteschlange, `gone` raeumt ueber die Quittung,
+   * `recv(msg, line)` ist der Empfang und sagt, ob abgelegt, `filed()` liest die
+   * Ablage unter dem Autor.
+   */
+  async function faehrt({ kind, family, park, flush, gone, recv, filed, empf }) {
+    welt("absender");
+    alsA(A_HANDY);
+    park();
+    const order = q.loadOrdersOf(EMPF, family).find((o) => o.kind === kind);
+    ok(!!order && order.createdBy === A_HANDY, `18 ${kind} a0: das Handy hat den Auftrag im Topf angelegt`);
+    alsA(A_TABLET);
+    ok(q.mayIDeliver(order, true) === true, `18 ${kind} a1: das Tablet DARF ihn zustellen — die Sorte steht in keiner Sperrliste mehr`);
+    hinaus.length = 0;
+    await flush(raumT);
+    const raus = hinaus.filter((h) => h.way === kind);
+    ok(raus.length === 1, `18 ${kind} a2: der Nachsende-Lauf des TABLETS schickt ihn genau einmal hinaus`);
+    const msg = raus[0]?.msg;
+    ok(!!msg?._ob && msg._ob === order.receipt, `18 ${kind} a3: … mit der Quittungs-Kennung des Auftrags (sie reist, wird nie neu gepraegt)`);
+    welt(`empf-${kind}`);
+    if (!welten.has(`empf-${kind}`) || store.size === 0) await empf();
+    ok(recv(structuredClone(msg), FREMD2) === false, `18 ${kind} b0 Gegenprobe: ueber eine FREMDE Leitung faellt dasselbe Paket durch`);
+    ok(recv(structuredClone(msg), A_TABLET) === true, `18 ${kind} b1: ueber die Leitung des TABLETS legt der Empfaenger es ab`);
+    ok(filed(), `18 ${kind} b2: … und zwar unter dem AUTOR (dem Handy-Eintrag), nicht als Fremder`);
+    welt("absender");
+    alsA(A_TABLET);
+    gone(raumT, [msg._ob]);
+    ok(!q.loadOrdersOf(EMPF, family).some((o) => o.receipt === msg._ob), `18 ${kind} c: die Quittung auf der Tablet-Leitung raeumt den Auftrag aus dem Topf`);
+    alsA(A_HANDY);
+  }
+
+  const taskFlush = (raum) => tasks.flushTaskPendingQueue(leitung, raum);
+  const taskGone = (raum, ids) => tasks.removeTaskPendingByAckIds(raum, ids);
+  const calFlush = (raum) => kalender.flushCalendarPendingQueue(leitung, raum);
+  const calGone = (raum, ids) => kalender.removeCalendarPendingByAckIds(raum, ids);
+  const seedTask = (t) => localStorage.setItem(TASKS_KEY, JSON.stringify([t]));
+  const member = (taskId, id) => loadTasks().find((t) => t.id === taskId)?.invitedMembers?.find((m) => m.deviceId === id);
+  const geteilt = (id, extra = {}) => ({
+    id, title: "Geteilt", status: "open", createdAt: OLD, updatedAt: OLD, invitedBy: EMPF,
+    invitedMembers: [
+      { deviceId: EMPF, name: "Ben", status: "open", updatedAt: OLD },
+      { deviceId: A_HANDY, name: "Anna", status: "open", updatedAt: OLD },
+    ],
+    ...extra,
+  });
+
+  // task-status: Anna (Mitglied) hakt eine Aufgabe ab, die Ben geteilt hat.
+  await faehrt({
+    kind: "task-status", family: "task",
+    park: () => tasks.addTaskPending(raumH, { kind: "task_status_update", taskId: "S1", ackId: "ob-s1",
+      msg: { _t: "task_status_update", taskId: "S1", deviceId: A_HANDY, name: "Anna", status: "done", updatedAt: fresh(), _ob: "ob-s1" } }),
+    flush: taskFlush, gone: taskGone,
+    empf: () => empfaenger("empf-task-status", {}, () => seedTask(geteilt("S1"))),
+    recv: (m, line) => tasks.handleTaskStatusUpdate(m, line),
+    filed: () => member("S1", A_HANDY)?.status === "done",
+  });
+
+  // task-list-item-status: Anna hakt einen Listen-Eintrag ab.
+  await faehrt({
+    kind: "task-list-item-status", family: "task",
+    park: () => tasks.addTaskPending(raumH, { kind: "task_list_item_status", listId: "L1", taskId: "LI1", ackId: "ob-li1",
+      msg: { _t: "task_list_item_status", listId: "L1", taskId: "LI1", deviceId: A_HANDY, name: "Anna", status: "done", updatedAt: fresh(), _ob: "ob-li1" } }),
+    flush: taskFlush, gone: taskGone,
+    empf: () => empfaenger("empf-task-list-item-status", {}, () => seedTask(geteilt("LI1", { listId: "L1" }))),
+    recv: (m, line) => tasks.handleTaskListItemStatus(m, line),
+    filed: () => member("LI1", A_HANDY)?.status === "done",
+  });
+
+  // task-decline: Anna tritt aus einer geteilten Aufgabe aus.
+  await faehrt({
+    kind: "task-decline", family: "task",
+    park: () => tasks.addTaskPending(raumH, { kind: "task_invite_decline", taskId: "D1", ackId: "ob-d1",
+      msg: { _t: "task_invite_decline", taskId: "D1", deviceId: A_HANDY, name: "Anna", updatedAt: fresh(), _ob: "ob-d1" } }),
+    flush: taskFlush, gone: taskGone,
+    empf: () => empfaenger("empf-task-decline", {}, () => seedTask(geteilt("D1"))),
+    recv: (m, line) => tasks.handleTaskInviteDecline(m, line),
+    // Mit Anna geht das letzte Mitglied: die Aufgabe bleibt Bens, ohne Mitglieder-Liste.
+    filed: () => !!loadTasks().find((t) => t.id === "D1") && member("D1", A_HANDY) === undefined,
+  });
+
+  // task-approval-report: Anna meldet eine Freigabe-Aufgabe als erledigt.
+  await faehrt({
+    kind: "task-approval-report", family: "task",
+    park: () => tasks.addTaskPending(raumH, { kind: "task_approval_report", taskId: "R1", ackId: "ob-r1",
+      msg: { _t: "task_approval_report", taskId: "R1", deviceId: A_HANDY, name: "Anna", reportedAt: fresh(), updatedAt: fresh(), _ob: "ob-r1" } }),
+    flush: taskFlush, gone: taskGone,
+    empf: () => empfaenger("empf-task-approval-report", {}, () => seedTask(geteilt("R1", { requiresApproval: true }))),
+    recv: (m, line) => tasks.handleTaskApprovalReport(m, line),
+    filed: () => !!member("R1", A_HANDY)?.pendingApproval && member("R1", A_HANDY)?.status === "open",
+  });
+
+  // task-approval-decision: Anna ist die Urheberin, Ben hat gemeldet; sie bestaetigt.
+  await faehrt({
+    kind: "task-approval-decision", family: "task",
+    park: () => tasks.addTaskPending(raumH, { kind: "task_approval_decision", taskId: "E1", memberDeviceId: EMPF, ackId: "ob-e1",
+      msg: { _t: "task_approval_decision", taskId: "E1", senderDeviceId: A_HANDY, memberDeviceId: EMPF, decision: "approved", updatedAt: fresh(), _ob: "ob-e1" } }),
+    flush: taskFlush, gone: taskGone,
+    empf: () => empfaenger("empf-task-approval-decision", {}, () => seedTask({
+      ...geteilt("E1", { requiresApproval: true, invitedBy: A_HANDY }),
+      invitedMembers: [
+        { deviceId: A_HANDY, name: "Anna", status: "open", updatedAt: OLD },
+        { deviceId: EMPF, name: "Ben", status: "open", updatedAt: OLD, pendingApproval: { reportedAt: OLD } },
+      ],
+    })),
+    recv: (m, line) => tasks.handleTaskApprovalDecision(m, line),
+    filed: () => member("E1", EMPF)?.status === "done" && member("E1", EMPF)?.pendingApproval === undefined,
+  });
+
+  // family-reward: Anna ist Verwalterin, Ben ist ihr Kind; sie praegt einen Punkt.
+  // Der Empfang steht im Hook (`use-p2p-handlers` onFamilyReward /
+  // pocketMoneySenderRole); seine Beine sind diese drei, in seiner Reihenfolge.
+  {
+    const rewards = await import("../src/app/lib/family-rewards.ts");
+    const { getVerwalter, isChildAccount } = await import("../src/app/auth/identity.ts");
+    // Die Kennung ist an das Kind gebunden (`<Aufgabe>:<Kind>`, 2943 D10).
+    const AW = `T-aw:${EMPF}`;
+    const award = { id: AW, childDeviceId: EMPF, points: 1, day: "2026-02-01", awardedBy: A_HANDY, updatedAt: fresh() };
+    await faehrt({
+      kind: "family-reward", family: "task",
+      park: () => tasks.addTaskPending(raumH, { kind: "family_reward", ackId: "ob-aw1",
+        msg: { _t: "family_reward", senderDeviceId: A_HANDY, award, _ob: "ob-aw1" } }),
+      flush: taskFlush, gone: taskGone,
+      empf: () => empfaenger("empf-family-reward", { is_child: true, guardians: [A_HANDY], guardian_confirmed: true }),
+      recv: (m, line) => {
+        if (!isSenderAccountProven(m.senderDeviceId, line)) return false;
+        const guardian = isChildAccount() && m.award.childDeviceId === EMPF
+          && getVerwalter().some((g) => g === m.senderDeviceId || isSenderAccountProven(g, m.senderDeviceId));
+        if (!guardian || !isSenderAccountProven(m.award.awardedBy, m.senderDeviceId)) return false;
+        rewards.applyReceivedFamilyReward(m.award);
+        return rewards.loadFamilyAwards().some((a) => a.id === AW);
+      },
+      filed: () => rewards.loadFamilyAwards().find((a) => a.id === AW)?.awardedBy === A_HANDY,
+    });
+  }
+
+  // calendar-proposal: Anna ist das Kind, Ben ihr Verwalter; sie wuenscht sich einen Termin.
+  // Empfang im Hook (onCalendarProposal): Leitung belegt + eigenes Kind, dann die Inbox.
+  {
+    const { parseCalendarProposal } = await import("../src/app/lib/day-wire-guard.ts");
+    const { saveLinkedChildrenFromServer, isMyChild } = await import("../src/app/lib/guardian-children.ts");
+    const vorschlaege = await import("../src/app/lib/calendar-proposals.ts");
+    await faehrt({
+      kind: "calendar-proposal", family: "calendar",
+      park: () => kalender.addCalendarPending(raumH, { kind: "proposal", proposalId: "P1", ackId: "ob-p1",
+        proposal: { _t: "calendar_proposal", proposalId: "P1", childDeviceId: A_HANDY, childName: "Anna", title: "Kino", date: "2026-02-03", startTime: "15:00", duration: "1h", _ob: "ob-p1" } }),
+      flush: calFlush, gone: calGone,
+      empf: () => empfaenger("empf-calendar-proposal", {}, () => saveLinkedChildrenFromServer([{ child_id: A_HANDY }])),
+      recv: (m, line) => {
+        const p = parseCalendarProposal(m);
+        if (!p || !isSenderAccountProven(p.childDeviceId, line) || !isMyChild(p.childDeviceId)) return false;
+        vorschlaege.addInboxEntry({ proposalId: p.proposalId, childDeviceId: p.childDeviceId, childName: p.childName, parentDeviceId: EMPF,
+          title: p.title, date: p.date, startTime: p.startTime, duration: p.duration, createdAt: new Date().toISOString() });
+        return true;
+      },
+      filed: () => vorschlaege.loadInbox().find((e) => e.proposalId === "P1")?.childDeviceId === A_HANDY,
+    });
+  }
+
+  // calendar-proposal-response: Anna ist Verwalterin, Ben das Kind; sie lehnt seinen Wunsch ab.
+  {
+    const { applyReceivedProposalResponse } = await import("../src/app/lib/calendar-events-store.ts");
+    const vorschlaege = await import("../src/app/lib/calendar-proposals.ts");
+    await faehrt({
+      kind: "calendar-proposal-response", family: "calendar",
+      park: () => kalender.addCalendarPending(raumH, { kind: "proposal_response", proposalId: "P2", ackId: "ob-p2",
+        response: { _t: "calendar_proposal_response", proposalId: "P2", parentDeviceId: A_HANDY, parentName: "Anna", approved: false, declineNote: "Nicht heute", _ob: "ob-p2" } }),
+      flush: calFlush, gone: calGone,
+      empf: () => empfaenger("empf-calendar-proposal-response", {}, () => vorschlaege.saveOutbox([{
+        proposalId: "P2", childDeviceId: EMPF, parentDeviceId: A_HANDY, title: "Kino", date: "2026-02-03", startTime: "15:00",
+        duration: "1h", createdAt: OLD, status: "pending" }])),
+      recv: (m, line) => applyReceivedProposalResponse(m, line).filed === "yes",
+      filed: () => vorschlaege.loadOutbox().find((e) => e.proposalId === "P2")?.status === "declined",
+    });
+  }
+
+  // calendar-counter: Anna ist zu Bens Termin eingeladen und schlaegt eine andere Zeit vor.
+  // Empfang im Hook (onEventAlternativeProposal): Leitung belegt, dann die Konflikt-Liste.
+  {
+    const { parseEventAlternativeProposal } = await import("../src/app/lib/day-wire-guard.ts");
+    const alt = await import("../src/app/lib/event-alternative-proposals.ts");
+    await faehrt({
+      kind: "calendar-counter", family: "calendar",
+      park: () => kalender.addCalendarPending(raumH, { kind: "event_alternative_proposal", proposalId: "G1", ackId: "ob-g1",
+        message: { _t: "event_alternative_proposal", eventId: "EV1", proposalId: "G1", fromDeviceId: A_HANDY, fromName: "Anna",
+          kind: "counter", counterDate: "2026-02-04", counterStartTime: "10:00", _ob: "ob-g1" } }),
+      flush: calFlush, gone: calGone,
+      empf: () => empfaenger("empf-calendar-counter", {}),
+      recv: (m, line) => {
+        const a = parseEventAlternativeProposal(m);
+        if (!a || !isSenderAccountProven(a.fromDeviceId, line)) return false;
+        alt.addEventAlternativeProposal({ proposalId: a.proposalId, eventId: a.eventId, fromDeviceId: a.fromDeviceId, fromName: a.fromName,
+          kind: a.kind, counterDate: a.counterDate, counterStartTime: a.counterStartTime, receivedAt: new Date().toISOString() });
+        return true;
+      },
+      filed: () => alt.loadAlternativeProposals().find((p) => p.proposalId === "G1")?.fromDeviceId === A_HANDY,
+    });
+  }
+
+  // group-message: der Kreis-Text. Sein Nachsende-Lauf steht im Hook
+  // (`use-p2p-handlers`, Zweig `item.groupId`), darum hier sein Paket so, wie
+  // er es baut: `senderDeviceId` ist das SENDENDE Geraet (`flushMe`), nicht der
+  // Erzeuger — und das ist richtig, nicht der Fehler: der Empfang bindet den
+  // behaupteten Absender EXAKT an die Leitung (Riegel 1) und ordnet ihn erst
+  // danach konto-weit einem Mitglied zu.
+  {
+    const { isGroupMessageSenderAuthorized } = await import("../src/app/lib/group-message-guard.ts");
+    welt("absender");
+    alsA(A_HANDY);
+    chats.savePendingMessage(raumH, "gm-1", "Hallo Kreis", "KREIS1");
+    const order = q.loadOrders(EMPF).find((o) => o.receipt === "gm-1");
+    ok(order?.kind === "group-message" && order.createdBy === A_HANDY, "18 group-message a0: das Handy hat den Kreis-Text im Topf");
+    alsA(A_TABLET);
+    const amTablet = chats.loadPendingMessages(raumT).find((p) => p.msgId === "gm-1");
+    ok(amTablet?.groupId === "KREIS1" && amTablet.text === "Hallo Kreis",
+       "18 group-message a1: das Tablet findet ihn unter SEINEM Raum, mit Kreis und Text");
+    ok(q.mayIDeliver(order, true) === true,
+       "18 group-message a2: gegenueber einem Mitglied mit Kreis-Quittung darf das Tablet ihn zustellen");
+    ok(q.mayIDeliver(order, false) === false,
+       "18 group-message a3 Gegenprobe: ohne Kreis-Quittung raeumt der eigene Sende-Erfolg — dann bleibt er beim Erzeuger (1758h)");
+    const paket = { senderDeviceId: A_TABLET, groupId: "KREIS1", id: "gm-1" };
+    await empfaenger("empf-group-message", {});
+    const mitglieder = [{ deviceId: EMPF }, { deviceId: A_HANDY }];
+    const pruefe = (sender, line) => isGroupMessageSenderAuthorized({
+      transportPeer: line, senderDeviceId: sender, priorMembers: mitglieder, matches: isSenderAccountProven,
+    });
+    ok(pruefe(paket.senderDeviceId, A_TABLET) === true,
+       "18 group-message b1: der Empfaenger nimmt den Kreis-Text des Tablets an — es steht konto-weit fuer Annas Mitglieds-Eintrag");
+    ok(pruefe(A_HANDY, A_TABLET) === false,
+       "18 group-message b2 Gegenprobe: truege das Paket den ERZEUGER als Absender, fiele es an Riegel 1 durch — darum sendet das Tablet als es selbst");
+    ok(pruefe(FREMD2, FREMD2) === false,
+       "18 group-message b3 Gegenprobe: ein fremdes Geraet ueber seine eigene Leitung kommt nicht hinein");
+    ok(isSenderAccountProven(A_HANDY, A_TABLET) === true,
+       "18 group-message b4: die Ablage unter dem Tablet ist Annas — beide Geraete sind beim Empfaenger eine beglaubigte Person");
+    welt("absender");
+    alsA(A_TABLET);
+    chats.removePendingMessages(raumT, ["gm-1"]);
+    ok(!q.loadOrders(EMPF).some((o) => o.receipt === "gm-1"), "18 group-message c: die Quittung auf der Tablet-Leitung raeumt ihn");
+  }
+
+  // Und die Gegenprobe fuer Regel 3, ohne die die Gruenen oben nichts hiessen:
+  // ohne Vorstellung beim Empfaenger stellt das Tablet keine dieser Sorten zu.
+  welt("absender");
+  alsA(A_HANDY);
+  q.forgetTarget(EMPF, () => false);
+  tasks.addTaskPending(raumH, { kind: "task_status_update", taskId: "S9", ackId: "ob-s9",
+    msg: { _t: "task_status_update", taskId: "S9", deviceId: A_HANDY, name: "Anna", status: "done", updatedAt: fresh(), _ob: "ob-s9" } });
+  alsA(A_TABLET);
+  hinaus.length = 0;
+  await taskFlush(raumT);
+  ok(hinaus.length === 0, "18z Gegenprobe: ohne beglaubigte Vorstellung schickt das Tablet NICHTS — der Auftrag bleibt beim Erzeuger");
+  alsA(A_HANDY);
+  q.forgetTarget(EMPF, () => false);
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

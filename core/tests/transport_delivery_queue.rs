@@ -183,7 +183,7 @@ fn own_send_ok_entries_go_with_the_taken_send_and_never_travel() {
     assert_eq!(r.gate(&o, &room, true, T + 1), Gate::Send { receipt: Some("st3".into()), attempt: 2, unacked_before: 0 });
     assert_eq!(r.after_send(&o, &room, true, true, T + 1, T + 1), AfterSend::Waiting { attempts: 1 });
     // a sister device may not take over an own-send-ok entry (S10)
-    // (group-timeline: ack-if-acknowledged and not held back by KINDS_NOT_TRAVELLING_YET)
+    // (group-timeline: ack-if-acknowledged)
     q.enqueue(&s, "text", Some(DeliveryKind::GroupTimeline), P2, "gt1", Json::Obj(vec![]), 0, T);
     let mut sister = OrderQueue::new("AL-SIS-0009");
     sister.note_introduced(&s, P2, true, T);

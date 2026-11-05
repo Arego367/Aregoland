@@ -74,7 +74,8 @@ fn a_sister_delivers_only_with_an_attested_introduction() {
     assert!(!me.may_i_deliver(&s, &m1, false, &PageOnly), "a claim is not proof");
     me.note_introduced(&s, P2, true, T);
     assert!(me.may_i_deliver(&s, &m1, false, &PageOnly));
-    assert!(!me.may_i_deliver(&s, &g1, true, &PageOnly), "held back: not travelling yet");
+    assert!(me.may_i_deliver(&s, &g1, true, &PageOnly), "4347: a circle text towards a member with circle receipts travels");
+    assert!(!me.may_i_deliver(&s, &g1, false, &PageOnly), "…towards one without them it clears on the own send and stays with its creator");
     // a forged createdBy that only LOOKS like mine: an empty one never counts
     // (on a device that holds no introduction: the empty id must not stand in for one)
     let bare = MemoryStore::new();
