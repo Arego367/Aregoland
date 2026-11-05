@@ -451,6 +451,9 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
       // app counts itself from the sealed metas it opens.
       sealed: typeof nestStorage.restUsage === 'function' ? nestStorage.restUsage() : { count: 0, bytes: 0 },
       rest: 1,
+      // 4307i: what still lies here in plain from before 4307h — the devices
+      // reseal it (`legacyLeft`), the Nest card shows how much is left.
+      legacyLeft: store && typeof store.legacyCounts === 'function' && !store.legacyClosed() ? store.legacyCounts() : { objects: 0, files: 0, folders: 0, contents: 0 },
       accountBytes,
       hasRecoveryVault: !!store?.get('recovery_blob'),
       ok: true,
@@ -554,7 +557,7 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         // `rest: 1` (4307h): this Nest takes only content sealed at rest — the
         // app uploads to no Nest without it. `rw: 1` (4307p): it keeps the
         // wrapped rest secret (`/nest/rest-wraps`).
-        sendJson(res, 200, { ok: true, sig: 1, seal: 1, rest: 1, rw: 1, rot: rotationDoor ? 1 : 0, version });
+        sendJson(res, 200, { ok: true, sig: 1, seal: 1, rest: 1, rw: 1, reseal: 1, rot: rotationDoor ? 1 : 0, version });
         return;
       }
 
@@ -736,6 +739,48 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         return;
       }
 
+      // ── Resealing what lies here in plain from before 4307h (4307i) ─────────
+      //   POST   /nest/legacy/lease  enc { device, ttlMs } → { ok, holder, until }
+      //          409 { holder, until } while another device holds it; ttlMs 0 lets go
+      //   DELETE /nest/legacy/<sha256> → { ok, result: 'gone' }; 409 { error: 'named' }
+      //          while a plain folder entry still names it
+      // The device moves each plain object itself (old read, seal, sealed
+      // upload, held proof v2, folder entries over) before it deletes the
+      // plain one; this Nest overwrites its bytes before unlinking them. Once
+      // no plain row is left, every plain route answers 410 `legacy_closed`
+      // for good (`store.closeLegacyIfEmpty`).
+      if (req.url === '/nest/legacy/lease' || (req.url || '').startsWith('/nest/legacy/')) {
+        if (!authed) { deny(); return; }
+        if (!store || typeof store.takeLegacyLease !== 'function') { sendJson(res, 503, { ok: false, error: 'store_unavailable' }); return; }
+        if (store.legacyClosed()) { sendJson(res, 410, { ok: false, error: 'legacy_closed' }); return; }
+        if (req.url === '/nest/legacy/lease') {
+          if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
+          let body;
+          try { body = await readBody(req, 4096); }
+          catch { sendTooLarge(req, res); return; }
+          const plain = decryptUploadBody(key, body);
+          if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
+          let q;
+          try { q = JSON.parse(plain.toString('utf8')); } catch { q = null; }
+          const ttl = Number(q?.ttlMs);
+          if (!q || typeof q.device !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(q.device) || !Number.isFinite(ttl) || ttl < 0 || ttl > 30 * 60_000) {
+            sendJson(res, 400, { ok: false, error: 'bad_request' });
+            return;
+          }
+          const out = store.takeLegacyLease(q.device, ttl);
+          sendJson(res, out.ok ? 200 : 409, out);
+          return;
+        }
+        const hash = (req.url || '').slice('/nest/legacy/'.length);
+        if (req.method !== 'DELETE' || !HEX64.test(hash)) { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
+        const result = await nestStorage.removeLegacyHash(hash, (h) => !!folderStore?.namesHash(h));
+        if (result === 'named') { sendJson(res, 409, { ok: false, error: 'named' }); return; }
+        const closed = store.closeLegacyIfEmpty();
+        if (closed) log('[nest-byte] Nichts liegt mehr offen hier — die alten Klartext-Wege sind zu.');
+        sendJson(res, 200, { ok: true, result, closed });
+        return;
+      }
+
       // ── The wrapped rest secret (4307p, core/src/formats/nest_rest.rs) ─────
       //   GET  /nest/rest-wraps → enc { wraps: [{kid, wrapped}] }
       //   POST /nest/rest-wrap  enc { kid, wrapped, create? } → { ok, result }
@@ -810,6 +855,7 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
           const rest = folderStore.restDrop(id);
           await freeRest(rest.freed);
           log(`[nest-byte] Ordner aus dem Abgleich genommen (${freed.length + rest.freed.length} Dateien freigegeben).`);
+          store?.closeLegacyIfEmpty?.();
           sendJson(res, 200, { ok: true });
           return;
         }
@@ -840,7 +886,9 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
             return;
           }
           // Legacy form (an app from before 4307h): it may still take plain
-          // entries out, but no new plain entry lands.
+          // entries out, but no new plain entry lands — and nothing at all
+          // once nothing plain is left (4307i).
+          if (store?.legacyClosed?.()) { sendJson(res, 410, { ok: false, error: 'legacy_closed' }); return; }
           if (Array.isArray(patch.put) && patch.put.length > 0) {
             sendJson(res, 426, { ok: false, error: 'rest_required' });
             return;
@@ -854,6 +902,7 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
           }
           const out = folderStore.change(id, patch, (h) => intact.has(h));
           await free(out.freed);
+          store?.closeLegacyIfEmpty?.();
           sendJson(res, 200, { ok: true, put: out.put, removed: out.removed, missing: out.missing, refused: out.refused });
           return;
         }
@@ -1122,6 +1171,8 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         return;
       }
       const heldMatch = req.method === 'GET' && /^\/nest\/held\/([0-9a-f]{64})\?n=([A-Za-z0-9_-]{16,64})$/.exec(req.url || '');
+      // 4307i: nothing plain is left — the plain proof is gone for good.
+      if (heldMatch && store?.legacyClosed?.()) { if (!authed) { deny(); return; } sendJson(res, 410, { ok: false, error: 'legacy_closed' }); return; }
       if (heldMatch) {
         if (!authed) { deny(); return; }
         let intact = false;
@@ -1139,6 +1190,8 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         // 4307h: an address of a sealed object first (its sealed bytes), else
         // a plain hash from before (legacy, read as ever).
         const sealed = typeof nestStorage.restObject === 'function' && !!nestStorage.restObject(hash);
+        // 4307i: no plain read once nothing plain is left.
+        if (!sealed && store?.legacyClosed?.()) { sendJson(res, 410, { ok: false, error: 'legacy_closed' }); return; }
         const sizeOf = (h) => (sealed ? nestStorage.sizeByAddr(h) : nestStorage.sizeByHash(h));
         const rangeOf = (h, o, l) => (sealed ? nestStorage.readRangeByAddr(h, o, l) : nestStorage.readRangeByHash(h, o, l));
         const wholeOf = (h) => (sealed ? nestStorage.getByAddr(h) : nestStorage.getByHash(h));

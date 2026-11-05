@@ -28,6 +28,9 @@ export function openNestStore(dataDir) {
   const db = new Database(path);
   db.pragma('journal_mode = WAL');
   db.pragma('busy_timeout = 5000'); // zwei Prozesse auf nest.db (Pairing + Dienst) nicht hart abwerfen
+  // 4307i: a deleted row's bytes are overwritten in the file, not left in a
+  // free page (the plain names and hashes from before 4307h go that way).
+  db.pragma('secure_delete = ON');
   // nest.db holds this Nest's byte key and account token (4307g: never the
   // account secret itself) — like identity.json readable by the owner only.
   try { chmodSync(path, 0o600); } catch {}
@@ -215,6 +218,57 @@ export function openNestStore(dataDir) {
     },
     deleteObject(key) {
       db.prepare(`DELETE FROM objects WHERE key = ?`).run(String(key));
+    },
+    // ── 4307i: the plain rows from before 4307h, resealed by the devices ─────
+    /** Every plain row of one content goes (all its keys). */
+    deleteObjectsByHash(contentHash) {
+      db.prepare(`DELETE FROM objects WHERE content_hash = ?`).run(String(contentHash));
+    },
+    /** What is still plain here: `{ objects, files, folders, contents }`. */
+    legacyCounts() {
+      const n = (sql) => { try { return db.prepare(sql).get().n; } catch { return 0; } };
+      return {
+        objects: n('SELECT COUNT(DISTINCT content_hash) AS n FROM objects'),
+        files: n('SELECT COUNT(*) AS n FROM folder_entries'),
+        folders: n('SELECT COUNT(*) AS n FROM folders'),
+        // distinct plain contents, whether kept on their own or as folder files
+        contents: n('SELECT COUNT(*) AS n FROM (SELECT content_hash AS h FROM objects WHERE content_hash IS NOT NULL UNION SELECT hash FROM folder_entries)')
+          || n('SELECT COUNT(DISTINCT content_hash) AS n FROM objects'),
+      };
+    },
+    /** Once nothing plain is left, the plain routes close for good. */
+    legacyClosed() {
+      return db.prepare(`SELECT value FROM account WHERE key = 'legacy_closed'`).get()?.value === '1';
+    },
+    closeLegacyIfEmpty() {
+      if (this.legacyClosed()) return true;
+      const c = this.legacyCounts();
+      if (c.objects + c.files + c.folders > 0) return false;
+      db.prepare(`INSERT INTO account (key, value) VALUES ('legacy_closed', '1') ON CONFLICT(key) DO UPDATE SET value = '1'`).run();
+      // The last plain row went: no WAL frame and no free page keeps one.
+      try {
+        db.pragma('wal_checkpoint(TRUNCATE)');
+        db.exec('VACUUM');
+        db.pragma('wal_checkpoint(TRUNCATE)');
+      } catch { /* the rows are gone either way; the file is rebuilt next time */ }
+      return true;
+    },
+    /**
+     * The resealing lease (4307i): one device of the account at a time moves
+     * the plain objects. Taken when free, run out, or held by the same device.
+     * Returns `{ ok, holder, until }`.
+     */
+    takeLegacyLease(device, ttlMs, now = Date.now()) {
+      return db.transaction(() => {
+        const row = db.prepare(`SELECT value FROM account WHERE key = 'legacy_lease'`).get();
+        let held = null;
+        try { held = row ? JSON.parse(row.value) : null; } catch { held = null; }
+        if (held && held.device !== device && Number(held.until) > now) return { ok: false, holder: held.device, until: held.until };
+        const until = ttlMs > 0 ? now + ttlMs : 0;
+        db.prepare(`INSERT INTO account (key, value) VALUES ('legacy_lease', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+          .run(JSON.stringify({ device, until }));
+        return { ok: true, holder: device, until };
+      })();
     },
     hasObject(key) {
       return !!db.prepare(`SELECT 1 FROM objects WHERE key = ?`).get(String(key));

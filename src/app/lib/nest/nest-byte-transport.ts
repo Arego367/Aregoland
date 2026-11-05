@@ -279,6 +279,12 @@ export interface NestSettings {
   rest?: number;
   /** 4307h: count + sealed bytes of the sealed objects (the Nest knows no more of them). */
   sealed?: { count: number; bytes: number };
+  /**
+   * 4307i: what still lies there in plain from before 4307h — distinct
+   * contents, folder files and folders. The account's devices reseal it; the
+   * Nest card shows how much is left.
+   */
+  legacyLeft?: { objects: number; files: number; folders: number; contents?: number };
 }
 
 /** 4307h: what the transport talks to ONE Nest with — the byte material and that Nest's at-rest keys (4307p). */
@@ -462,6 +468,11 @@ interface WantedMedia {
 const MAX_INCOMING = 16;
 /** Ein angefangener Empfang, der so lange keinen Chunk mehr bekam, verfällt. */
 const INCOMING_STALE_MS = 5 * 60_000;
+/** 4307i: a reseal round at most this often per Nest, its lease, and its bounds. */
+const RESEAL_GAP_MS = 2 * 60_000;
+const RESEAL_LEASE_MS = 10 * 60_000;
+const RESEAL_ROUND_ITEMS = 40;
+const RESEAL_ROUND_BYTES = 512 * 1024 * 1024;
 
 class NestByteTransport {
   private mesh: DeviceSyncMesh | null = null;
@@ -482,6 +493,9 @@ class NestByteTransport {
   private openedMetas = new Map<string, Awaited<ReturnType<typeof openObjectMeta>>>();
   /** 4307h: per Nest and folder, the paths its plain list from before still holds. */
   private legacyFolderPaths = new Map<string, Set<string>>();
+  /** 4307i: Nests a reseal round runs on now, and when the last one ended. */
+  private resealing = new Set<string>();
+  private resealAt = new Map<string, number>();
   /** Läuft `start()` gerade? Zwei Aufrufe dürfen keine zwei Meshes bauen (2916f). */
   private starting: Promise<void> | null = null;
   private ownDeviceId: string | null = null;
@@ -1490,6 +1504,10 @@ class NestByteTransport {
       if (s && s.rest === 1) {
         const rm = await this.restMatFor(url);
         if (rm && (s.sealed?.count ?? 0) > 0) await this.addSealedAreas(url, rm, s);
+        // 4307i: plain objects from before 4307h lie there — reseal them (in
+        // the background, one device at a time, a round at most every 2 min).
+        const left = s.legacyLeft;
+        if (rm && left && left.objects + left.files + left.folders > 0) this.kickReseal(url);
       }
       // Das Nest antwortet → was es noch bekommen soll, jetzt anbieten (2916c).
       this.kickQueue();
@@ -1903,6 +1921,163 @@ class NestByteTransport {
     const mat = await this.matFor(url);
     if (!mat) return null;
     return downloadFromNest(url, mat, hash, { timeoutMs: RETRIEVE_FETCH_TIMEOUT_MS });
+  }
+
+  // ── 4307i: resealing what a Nest holds in plain from before 4307h ──────────
+  // One round: take the Nest's lease (one device of the account at a time),
+  // read its plain lists, and for each content: the old read (its plain hash
+  // checked), the sealed upload, the held proof v2 — only then its folder
+  // entries over into the sealed folder and out of the plain one, and the
+  // plain object deleted (the Nest overwrites its bytes). Anything that fails
+  // stays as it is for the next round; nothing goes before its sealed copy is
+  // proven. Card 10 10.64 „Resealing".
+
+  private kickReseal(url: string): void {
+    if (this.resealing.has(url)) return;
+    if (Date.now() - (this.resealAt.get(url) ?? 0) < RESEAL_GAP_MS) return;
+    this.resealing.add(url);
+    void this.resealRound(url)
+      .then((r) => {
+        // Moving on and more is left: the next round by itself (resumable —
+        // each content is done or untouched).
+        if (r.moved > 0 && r.left > 0 && !this.stopped) setTimeout(() => this.kickReseal(url), RESEAL_GAP_MS + 1_000);
+      })
+      .catch(() => undefined)
+      .finally(() => { this.resealing.delete(url); this.resealAt.set(url, Date.now()); });
+  }
+
+  /** One reseal round on one Nest; returns what it did (tests read it). */
+  async resealRound(url: string): Promise<{ moved: number; failed: number; left: number; lease: boolean }> {
+    const out = { moved: 0, failed: 0, left: 0, lease: false };
+    if (shouldDeferAutoUpload()) return out; // 939: waits for Wi-Fi like every automatic upload
+    const mat = await this.restMatFor(url);
+    if (!mat) return out;
+    const b = url.replace(/\/+$/, "");
+    const device = (this.ownDeviceId ?? "device").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80) || "device";
+    const lease = async (ttlMs: number): Promise<boolean> => {
+      try {
+        const body = await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify({ device, ttlMs })));
+        const res = await nestFetch(`${b}/nest/legacy/lease`, {
+          method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: body as BodyInit,
+          signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+        }, mat.authToken);
+        return res.ok;
+      } catch {
+        return false;
+      }
+    };
+    if (!(await lease(RESEAL_LEASE_MS))) return out;
+    out.lease = true;
+    try {
+      const plainJson = async (path: string): Promise<Record<string, unknown> | null> => {
+        try {
+          const res = await nestFetch(`${b}${path}`, { signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS) }, mat.authToken);
+          if (!res.ok) return null;
+          const plain = await this.decryptResponse(mat.key, new Uint8Array(await res.arrayBuffer()));
+          return plain ? JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown> : null;
+        } catch {
+          return null;
+        }
+      };
+      // What lies there in plain: the object rows and every plain folder's entries.
+      const objs = await plainJson("/nest/objects");
+      const fl = await plainJson("/nest/folders");
+      if (!objs || !fl) return out;
+      interface Want { obj: { area: string; name: string; mime: string } | null; entries: { folder: string; name: string | null; device: string | null; path: string; size: number; mtime: number }[] }
+      const want = new Map<string, Want>();
+      const of = (h: string) => { let w = want.get(h); if (!w) { w = { obj: null, entries: [] }; want.set(h, w); } return w; };
+      for (const o of (Array.isArray(objs.objects) ? objs.objects : []) as Record<string, unknown>[]) {
+        if (o?.legacy !== 1 || typeof o.hash !== "string" || !/^[0-9a-f]{64}$/.test(o.hash)) continue;
+        const w = of(o.hash);
+        // A content kept on its own wins over its folder-file row.
+        if (!w.obj || w.obj.area === "folders") w.obj = { area: String(o.area ?? "documents"), name: String(o.name ?? ""), mime: String(o.mime ?? "") };
+      }
+      const plainFolders = ((Array.isArray(fl.folders) ? fl.folders : []) as Record<string, unknown>[]).filter((f) => f?.legacy === 1 && typeof f.id === "string");
+      for (const f of plainFolders) {
+        const body = await plainJson(`/nest/folder/${encodeURIComponent(f.id as string)}`);
+        if (!body) return out;
+        for (const e of (Array.isArray(body.entries) ? body.entries : []) as Record<string, unknown>[]) {
+          if (typeof e?.path !== "string" || typeof e.hash !== "string" || !/^[0-9a-f]{64}$/.test(e.hash)) continue;
+          of(e.hash).entries.push({
+            folder: f.id as string, name: typeof f.name === "string" ? f.name : null, device: typeof f.device === "string" ? f.device : null,
+            path: e.path, size: Number(e.size) || 0, mtime: Number(e.mtime) || 0,
+          });
+        }
+      }
+      let budget = RESEAL_ROUND_BYTES;
+      let count = 0;
+      for (const [hash, w] of want) {
+        if (this.stopped || count >= RESEAL_ROUND_ITEMS || budget <= 0) { out.left++; continue; }
+        if (shouldDeferAutoUpload()) { out.left++; continue; }
+        // The lease runs on with the work; refused = another device took over.
+        if (count > 0 && !(await lease(RESEAL_LEASE_MS))) { out.left++; continue; }
+        count++;
+        const ok = await this.resealOne(url, mat, hash, w);
+        if (ok.size) budget -= ok.size;
+        if (ok.done) out.moved++; else { out.failed++; out.left++; }
+      }
+      // Plain folders whose entries all moved: the empty list goes too.
+      if (out.left === 0) {
+        for (const f of plainFolders) {
+          try {
+            await nestFetch(`${b}/nest/folder/${encodeURIComponent(f.id as string)}`, {
+              method: "DELETE", signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
+            }, mat.authToken);
+          } catch { /* next round */ }
+        }
+      }
+      logDiag("sync", "nest reseal", `moved=${out.moved} failed=${out.failed} left=${out.left}`);
+      return out;
+    } finally {
+      await lease(0);
+    }
+  }
+
+  /** One plain content moved; `done` only when its plain copy is gone. */
+  private async resealOne(
+    url: string, mat: RestMaterial, hash: string,
+    w: { obj: { area: string; name: string; mime: string } | null; entries: { folder: string; name: string | null; device: string | null; path: string; size: number; mtime: number }[] },
+  ): Promise<{ done: boolean; size: number }> {
+    // 1. the old read (downloadFromNest: the sealed address first — a copy
+    //    already sealed there counts too —, then the plain route; the plain
+    //    hash is checked either way).
+    const blob = await downloadFromNest(url, mat, hash, { mime: w.obj?.mime || undefined, timeoutMs: RETRIEVE_FETCH_TIMEOUT_MS });
+    if (!blob) return { done: false, size: 0 };
+    // 2. sealed up — kept on its own (pinned) when a plain row of its own had it.
+    const area = (w.obj?.area === "photos" || w.obj?.area === "videos" || w.obj?.area === "documents") ? w.obj.area : (w.obj ? "documents" : "folders");
+    const name = w.obj?.name || w.entries[0]?.path.split("/").pop() || "";
+    const pass = enterTransferGate("nest", "send");
+    let up: NestUploadOutcome;
+    try {
+      up = await uploadToNest(url, mat, { hash, area, name, mime: w.obj?.mime || blob.type || "application/octet-stream", blob, pin: !!w.obj && w.obj.area !== "folders" }, {
+        mayContinue: () => !this.stopped && !shouldDeferAutoUpload(),
+        beforePiece: (n) => pass.bytes(n),
+      });
+    } finally {
+      pass.done();
+    }
+    if (up.kind !== "ok" || !up.ctHash) return { done: false, size: blob.size };
+    await this.noteCtHash(mat, hash, up.ctHash);
+    // 3. nothing goes before the Nest proves it holds exactly the sealed bytes.
+    if (!(await nestProvesHeld(url, mat, hash, up.ctHash))) return { done: false, size: blob.size };
+    // 4. its folder entries: into the sealed folder, then out of the plain one.
+    const b = url.replace(/\/+$/, "");
+    for (const e of w.entries) {
+      const put = await this.folderChange(url, e.folder, {
+        name: e.name ?? undefined, device: e.device ?? undefined,
+        put: [{ path: e.path, hash, size: e.size, mtime: e.mtime }],
+      });
+      if (!put || put.put < 1) return { done: false, size: blob.size };
+      const gone = await this.folderPut(url, mat, e.folder, { remove: [e.path] });
+      if (!gone) return { done: false, size: blob.size };
+    }
+    // 5. the plain object deleted (the Nest overwrites its bytes first).
+    try {
+      const res = await nestFetch(`${b}/nest/legacy/${hash}`, { method: "DELETE", signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS) }, mat.authToken);
+      return { done: res.ok, size: blob.size };
+    } catch {
+      return { done: false, size: blob.size };
+    }
   }
 
   // ── 4307h: sealed metas ─────────────────────────────────────────────────────

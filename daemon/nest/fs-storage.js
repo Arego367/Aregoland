@@ -106,6 +106,31 @@ export function createFsStorage(dataDir, log = () => {}) {
       try { rmSync(path, { force: true }); } catch { /* schon weg */ }
     },
     /**
+     * 4307i: a plaintext object from before 4307h goes — its bytes first
+     * overwritten with zeros (1 MiB at a time, never the whole file in RAM)
+     * and flushed to the disk, then unlinked, so the plain file's blocks do
+     * not keep the content. (A copy-on-write or flash disk may still keep old
+     * blocks; the overwrite is what a program can do — card 10 10.64.)
+     */
+    async wipeBytes(key) {
+      const path = shardPath(root, key);
+      if (!existsSync(path)) return;
+      try {
+        const size = statSync(path).size;
+        const fh = await open(path, 'r+');
+        try {
+          const zero = Buffer.alloc(Math.min(size, 1024 * 1024));
+          for (let at = 0; at < size; at += zero.length) {
+            await fh.write(zero, 0, Math.min(zero.length, size - at), at);
+          }
+          await fh.sync();
+        } finally {
+          await fh.close();
+        }
+      } catch { /* the unlink below still runs */ }
+      try { rmSync(path, { force: true }); } catch { /* schon weg */ }
+    },
+    /**
      * Freier Platz auf der Platte, auf der das Daten-Verzeichnis liegt (Bytes).
      * Grundlage für den Default „kein Limit = nutzt den freien Platz der Platte"
      * (588b): ohne eingetipptes Limit nimmt das Nest so viel, wie die Platte noch

@@ -5513,6 +5513,8 @@
       "version": "Version {{v}}",
       "updateReady": "Update bereit",
       "restOutdated": "Nest bitte aktualisieren — erst dann legt die App hier wieder Dateien ab, und zwar so verschlossen, dass auch der Rechner des Nests nichts über sie erfährt.",
+      "resealLeft_one": "Noch {{count}} ältere Datei wird verschlossen",
+      "resealLeft_other": "Noch {{count}} ältere Dateien werden verschlossen",
       "usedOf": "{{used}} belegt von {{cap}}",
       "usedOnly": "{{used}} belegt",
       "settings": "Einstellungen",

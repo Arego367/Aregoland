@@ -170,6 +170,11 @@ export function createFolderStore(db) {
     },
 
     // ── legacy (plain, before 4307h) ───────────────────────────────────────
+    /** 4307i: does a plain entry still name this content? */
+    namesHash(hash) {
+      return referenced(hash);
+    },
+
     list() {
       return db.prepare(`
         SELECT f.folder AS id, f.name AS name, f.device AS device, f.updated_at AS updatedAt,

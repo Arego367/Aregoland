@@ -141,6 +141,9 @@ function stateLine(state: NestDeviceState, t: (k: string, o?: Record<string, unk
       if (s.update?.available) parts.push(t("cloud.nestPage.updateReady"));
       // 4307h: a Nest from before keeps no content sealed at rest — it gets no files.
       if (s.rest !== 1) parts.push(t("cloud.nestPage.restOutdated"));
+      // 4307i: plain objects from before still lie there — the devices reseal them.
+      const left = s.legacyLeft ? (s.legacyLeft.contents ?? s.legacyLeft.objects) : 0;
+      if (s.rest === 1 && left > 0) parts.push(t("cloud.nestPage.resealLeft", { count: left }));
       return parts.join(" · ");
     }
   }

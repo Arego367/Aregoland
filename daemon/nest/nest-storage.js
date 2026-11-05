@@ -70,6 +70,9 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
     try { return await backend.freeBytes(); } catch { return null; }
   };
 
+  /** 4307i: plaintext bytes go overwritten where the backend can (fs), else deleted (S3). */
+  const wipe = async (key) => (typeof backend.wipeBytes === 'function' ? backend.wipeBytes(key) : backend.deleteBytes(key));
+
   return {
     backend,
     /** Aktuelles eingetipptes Limit (Bytes) oder null (= freier Platz der Platte). */
@@ -334,9 +337,27 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
         const hash = store.getObjectHash(key);
         store.deleteObject(key);
         // Blob nur löschen, wenn kein anderer Schlüssel mehr darauf zeigt.
+        // 4307i: plaintext — overwritten before it is unlinked (fs).
         if (hash && !store.hasHash(hash)) {
-          await backend.deleteBytes(hash);
+          await wipe(hash);
         }
+      });
+    },
+
+    /**
+     * 4307i: a plain content from before 4307h goes for good, once a device
+     * holds its sealed copy here (it checked the held proof v2 first). Every
+     * plain row of it goes and its bytes are overwritten, then unlinked (fs)
+     * or deleted (S3). `stillNamed(hash)` — a plain folder entry still names
+     * it: then nothing goes (`named`), the device moves that entry first.
+     * Result: 'gone' | 'named'.
+     */
+    async removeLegacyHash(hash, stillNamed = () => false) {
+      return serialize(async () => {
+        if (stillNamed(hash)) return 'named';
+        store.deleteObjectsByHash(hash);
+        await wipe(hash);
+        return 'gone';
       });
     },
 

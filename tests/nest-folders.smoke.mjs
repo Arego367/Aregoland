@@ -145,6 +145,9 @@ try {
   });
 
   await check('6 legacy: a plain list from before is read and emptied, but takes no new entry', async () => {
+    // A Nest from before 4307h: its plain routes are open (an earlier check
+    // here emptied this one, which closes them for good — 4307i).
+    store.set('legacy_closed', '');
     const plain = Buffer.from('Bericht an die Bank');
     const A = hex(plain);
     await nest.accept(A, 'folders', plain, { name: 'Bericht.pdf', mime: 'application/pdf' });
