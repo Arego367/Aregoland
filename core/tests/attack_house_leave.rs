@@ -203,6 +203,35 @@ fn a_forged_or_foreign_answer_keeps_the_request_parked() {
     }
     let mut w = W::from(&c);
     assert_eq!(w.run("applyIncomingSpaceLeaveDone", json!({ "msg": msg, "envelopeSpaceId": space, "senderDeviceId": admin }), true), json!(true));
+    assert_eq!(w.pending()[0]["targets"].as_array().map(|t| t.iter().any(|x| x == admin)), Some(false), "the admin's genuine answer is taken");
+}
+
+/// 4012cm (P61): an admin who applied the leave answers first; the founder,
+/// offline then, must still get the request. Only the founder's answer ends
+/// it — the admin's takes that admin off the targets, nothing more.
+#[test]
+fn only_the_founders_answer_ends_the_request() {
+    let d = doc();
+    let c = case(&d, "done: from the admin");
+    let msg = parsed(&c["args"]["msg"]);
+    let space = parsed(&c["args"]["envelopeSpaceId"]).as_str().unwrap().to_string();
+    let admin = d["people"]["A"]["id"].as_str().unwrap();
+    let founder = d["people"]["F"]["id"].as_str().unwrap();
+    let mut w = W::from(&c);
+    let before = w.pending();
+    let targets = |p: &Value| p[0]["targets"].as_array().cloned().unwrap_or_default();
+    assert!(targets(&before).iter().any(|t| t == admin) && targets(&before).iter().any(|t| t == founder), "(rig) both are targets");
+    assert_eq!(w.run("applyIncomingSpaceLeaveDone", json!({ "msg": msg, "envelopeSpaceId": space, "senderDeviceId": admin }), true), json!(true));
+    let after = w.pending();
+    assert_eq!(after.as_array().map(|a| a.len()), Some(1), "the request stays parked after the admin's answer");
+    assert!(!targets(&after).iter().any(|t| t == admin), "the admin is off the targets");
+    assert!(targets(&after).iter().any(|t| t == founder), "the founder is still a target");
+    assert_eq!(after[0]["leave"], before[0]["leave"], "the request itself is unchanged");
+    // The admin again: no longer a target, nothing changes.
+    assert_eq!(w.run("applyIncomingSpaceLeaveDone", json!({ "msg": msg, "envelopeSpaceId": space, "senderDeviceId": admin }), true), json!(false));
+    assert_eq!(w.pending(), after);
+    // The founder's answer ends it.
+    assert_eq!(w.run("applyIncomingSpaceLeaveDone", json!({ "msg": msg, "envelopeSpaceId": space, "senderDeviceId": founder }), true), json!(true));
     assert_eq!(w.pending(), json!([]));
 }
 

@@ -18,7 +18,8 @@
 //      answered and changes nothing.
 //   6. An admin's device applies it the same way.
 //   7. The member: the answer counts only from a target, only for the parked
-//      request; then the request is gone.
+//      request; an admin's answer takes it off the targets, only the
+//      founder's ends the request (4012cm).
 //   8. (4007u) A post that never settles holds no later run.
 //   9. (4195) Many parked requests: a run reads the list once and writes it
 //      once; an unchanged list is not parsed again; runs asked for during a
@@ -216,7 +217,14 @@ const done = { kind: "space-leave-done", space_id: "space-S", member_id: G.devic
 ok(!sync.applyIncomingSpaceLeaveDone(done, "space-S", O.deviceId) && !!sync.pendingLeaveOf("space-S"), "7: an answer from a device the request did not go to does not count");
 ok(!sync.applyIncomingSpaceLeaveDone({ ...done, left_at: NOW - 1 }, "space-S", F.deviceId) && !!sync.pendingLeaveOf("space-S"), "7: an answer to another request does not count");
 ok(!sync.applyIncomingSpaceLeaveDone(done, "space-O", F.deviceId) && !!sync.pendingLeaveOf("space-S"), "7: an answer in another Haus's envelope does not count");
-ok(sync.applyIncomingSpaceLeaveDone(done, "space-S", A.deviceId) && !sync.pendingLeaveOf("space-S"), "7: the admin's answer ends the request");
+// 4012cm (P61): the admin applied it while the founder was offline. Its answer
+// must not end the request, or the founder hears of the leave only from the
+// admin's few list resends (6.8–9 min on dev).
+ok(sync.applyIncomingSpaceLeaveDone(done, "space-S", A.deviceId) && !!sync.pendingLeaveOf("space-S"), "7: the admin's answer does not end the request");
+ok(!sync.pendingLeaveOf("space-S").targets.includes(A.deviceId) && sync.pendingLeaveOf("space-S").targets.includes(F.deviceId), "7: the admin is off the targets, the founder still on them");
+posts.length = 0;
+ok(await sync.sendPendingLeaves(NOW + 70_000) === 1 && posts.length > 0 && posts.every((p) => p.target === F.deviceId), "7: the next send goes to the founder only");
+ok(sync.applyIncomingSpaceLeaveDone(done, "space-S", F.deviceId) && !sync.pendingLeaveOf("space-S"), "7: the founder's answer ends the request");
 
 // 8. (4007u) A post that never settles holds no later run; after a start the
 //    request goes again within seconds, not only in five minutes.

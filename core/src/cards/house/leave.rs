@@ -401,6 +401,12 @@ fn finish(r: &mut Run, now: f64, drop: Option<&Jv>, today: Option<&Jv>) -> S<()>
 }
 
 /// `applyIncomingSpaceLeaveDone(msg, envelopeSpaceId, senderDeviceId)`.
+///
+/// 4012cm: only the founder's answer ends the parked request. An admin's
+/// answer takes that device off the targets and the request goes on to the
+/// founder: before, the first admin to apply it ended the sending, and a
+/// founder who was offline then heard of the leave only from that admin's
+/// few list resends (measured 6.8–9 min on dev, P61).
 fn apply_done(r: &mut Run, msg: Option<&Jv>, envelope: Option<&Jv>, sender: Option<&Jv>) -> S<bool> {
     if !is_done(msg) || !same(opt(msg, "space_id")?.as_ref(), envelope) || !truthy(sender) {
         return Ok(false);
@@ -413,6 +419,20 @@ fn apply_done(r: &mut Run, msg: Option<&Jv>, envelope: Option<&Jv>, sender: Opti
     let leave = dot(Some(&p), "leave")?;
     if !same(dot(leave.as_ref(), "member_id")?.as_ref(), opt(msg, "member_id")?.as_ref()) || !same(dot(leave.as_ref(), "left_at")?.as_ref(), opt(msg, "left_at")?.as_ref()) {
         return Ok(false);
+    }
+    if !same(dot(leave.as_ref(), "founder_id")?.as_ref(), sender) {
+        let mut next = Vec::with_capacity(list.len());
+        for x in list {
+            if !same(x.get("spaceId"), envelope) {
+                next.push(x);
+                continue;
+            }
+            let kept: Vec<Jv> = members::or_empty(dot(Some(&x), "targets")?.as_ref())?.into_iter().filter(|t| !same(Some(t), sender)).collect();
+            let mut o = x.spread();
+            o.set("targets", Jv::Arr(kept));
+            next.push(Jv::Obj(o));
+        }
+        return Ok(write_pending(r, next));
     }
     Ok(write_pending(r, list.into_iter().filter(|x| !same(x.get("spaceId"), envelope)).collect()))
 }

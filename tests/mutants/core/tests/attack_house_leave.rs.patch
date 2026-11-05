@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/leave.rs
++++ b/core/src/cards/house/leave.rs
+@@ -420,7 +420,7 @@
+     if !same(dot(leave.as_ref(), "member_id")?.as_ref(), opt(msg, "member_id")?.as_ref()) || !same(dot(leave.as_ref(), "left_at")?.as_ref(), opt(msg, "left_at")?.as_ref()) {
+         return Ok(false);
+     }
+-    if !same(dot(leave.as_ref(), "founder_id")?.as_ref(), sender) {
++    if false && !same(dot(leave.as_ref(), "founder_id")?.as_ref(), sender) { // mutant 4012cm: any target's answer ends it
+         let mut next = Vec::with_capacity(list.len());
+         for x in list {
+             if !same(x.get("spaceId"), envelope) {

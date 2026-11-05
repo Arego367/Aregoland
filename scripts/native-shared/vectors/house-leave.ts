@@ -254,6 +254,10 @@ export async function build() {
     await add('done: another stamp', 'applyIncomingSpaceLeaveDone', { msg: { ...done, left_at: NOW - 1 }, envelopeSpaceId: S, senderDeviceId: F.deviceId }, () => ls2.applyIncomingSpaceLeaveDone({ ...done, left_at: NOW - 1 } as never, S, F.deviceId));
     await add('done: another envelope', 'applyIncomingSpaceLeaveDone', { msg: done, envelopeSpaceId: S2, senderDeviceId: F.deviceId }, () => ls2.applyIncomingSpaceLeaveDone(done as never, S2, F.deviceId));
     await add('done: from the admin', 'applyIncomingSpaceLeaveDone', { msg: done, envelopeSpaceId: S, senderDeviceId: A.deviceId }, () => ls2.applyIncomingSpaceLeaveDone(done as never, S, A.deviceId));
+    // 4012cm: the admin's answer only took the admin off the targets; it is
+    // no target any more, and the founder's answer ends the request.
+    await add('done: the admin again', 'applyIncomingSpaceLeaveDone', { msg: done, envelopeSpaceId: S, senderDeviceId: A.deviceId }, () => ls2.applyIncomingSpaceLeaveDone(done as never, S, A.deviceId));
+    await add('done: from the founder', 'applyIncomingSpaceLeaveDone', { msg: done, envelopeSpaceId: S, senderDeviceId: F.deviceId }, () => ls2.applyIncomingSpaceLeaveDone(done as never, S, F.deviceId));
     await add('done: nothing parked any more', 'applyIncomingSpaceLeaveDone', { msg: done, envelopeSpaceId: S, senderDeviceId: F.deviceId }, () => ls2.applyIncomingSpaceLeaveDone(done as never, S, F.deviceId));
     seedHouses(house(roster));
     await add('start: again for the send-run endings', 'startSpaceLeave', { spaceId: S, opts: { allowTouch: false, now: NOW } }, () => ls2.startSpaceLeave(S, { allowTouch: false, now: NOW }));
