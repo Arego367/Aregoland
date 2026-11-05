@@ -94,7 +94,8 @@ ok(/handleAbsenceRelay\(msg: AbsenceRelayMessage[^)]*\): Promise<void> \{\n\s*co
 // Haus identity is "self" at the storage gate and the relay's own id.
 const rc = await import("../src/app/lib/space-room-cloud.ts");
 const att = src("room-task-attachments.ts");
-ok(/const me = hausIdentity\(spaceId\);/.test(src("room-task-pending.ts"))
+// 4013e: the acceptance runs in the core; my device in the house is the web's answer, as the Haus identity.
+ok(/hausDevice: \(spaceId: string\) => hausIdentity\(spaceId\)\?\.deviceId/.test(src("room-task-pending.ts"))
   && !/loadIdentity\(|signData\(|getSigningKey\(/.test(att)
   && /function myDeviceId\(spaceId: string\): string \{\n\s*return hausDeviceId\(spaceId\) \?\? '';/.test(src("space-cloud-relay.ts"))
   && rc.evaluateRoomCloudAccess("space-P", null, "upload", P.deviceId).reason === "self"

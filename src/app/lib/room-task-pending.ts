@@ -16,14 +16,21 @@ import type {
   RoomTaskRemoveMessage,
   RoomTaskCommentMessage,
 } from '@/app/lib/p2p-manager';
-import {
-  applyIncomingRoomTask,
-  applyIncomingRoomTaskRemove,
-  applyIncomingRoomTaskComment,
-  isRoomMember,
-} from '@/app/lib/room-tasks';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { placeLocalList, readLocalList, localKeyFamily, listLocalKeys } from "@/app/lib/local-store";
+import { localKeyFamily, listLocalKeys } from "@/app/lib/local-store";
+import { houseRoles, houseRolesAct, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
+
+// 4013e (N2, 3642s): the queue's records and the receivers' two questions run
+// in the core (`core/src/cards/house/room_pending.rs`, part `roles`); here stay
+// which lines hold a queue, the flush with its sends, and my device in a house
+// (`hausIdentity`), which the core asks.
+const RULES: HouseSyncRules = {
+  hausDevice: (spaceId: string) => hausIdentity(spaceId)?.deviceId ?? null,
+};
+
+function wire(args: Record<string, unknown>): Record<string, string | undefined> {
+  return Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)]));
+}
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
@@ -32,6 +39,8 @@ const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
   why: "Warteschlange je Leitung für Raum-Aufgaben-Pakete an Mitglieder.",
 });
+// The core names the key itself (`room_pending.rs`); declared here for the door list.
+void pendingKey;
 
 export interface PendingRoomTaskUpsert {
   kind: 'room_task_upsert';
@@ -60,45 +69,24 @@ export type PendingRoomTaskItem =
   | PendingRoomTaskRemove
   | PendingRoomTaskComment;
 
-function pendingItemKey(item: PendingRoomTaskItem): string {
-  switch (item.kind) {
-    case 'room_task_upsert':
-    case 'room_task_remove':
-      return `${item.spaceId}:${item.taskId}`;
-    case 'room_task_comment':
-      return `${item.spaceId}:${item.taskId}:${item.commentId}`;
-  }
-}
-
 /** Read through the local-store door, so a queue the storage refused (and the shelf caught) is seen (P16). */
 export function loadRoomTaskPending(roomId: string): PendingRoomTaskItem[] {
-  return readLocalList<PendingRoomTaskItem>(PENDING_PREFIX + roomId);
+  return houseRoles<PendingRoomTaskItem[]>('loadRoomTaskPending', wire({ roomId }));
 }
 
 /** The dedupe/remove key of a queued item — what `removeRoomTaskPending` expects. */
 export function roomTaskPendingKey(item: PendingRoomTaskItem): string {
-  return pendingItemKey(item);
+  return houseRoles<string>('roomTaskPendingKey', wire({ item }));
 }
 
 /**
  * Queue an item for this pair room. `false` = it lies nowhere (neither stored
- * nor on the catch-up shelf), i.e. it is NOT queued (P16).
+ * nor on the catch-up shelf), i.e. it is NOT queued (P16). A new item replaces
+ * one of its kind and key; a removal takes the task's queued upserts and
+ * comments along.
  */
 export function addRoomTaskPending(roomId: string, item: PendingRoomTaskItem): boolean {
-  const queue = loadRoomTaskPending(roomId);
-  const key = pendingItemKey(item);
-  // Dedupe: gleiche Art + gleicher Schlüssel ersetzen. Bei `room_task_upsert`
-  // gewinnt damit das jüngere Paket (frischer `updatedAt`), Kommentare und
-  // Lösch-Marker sind durch ihre ID eindeutig.
-  let filtered = queue.filter((q) => !(q.kind === item.kind && pendingItemKey(q) === key));
-  // A removal makes every queued upsert/comment of the same task pointless —
-  // sent after it, they would only be refused (or, at an older peer, bring
-  // the task back).
-  if (item.kind === 'room_task_remove') {
-    filtered = filtered.filter((q) => !(q.kind !== 'room_task_remove' && q.spaceId === item.spaceId && q.taskId === item.taskId));
-  }
-  filtered.push(item);
-  return placeLocalList(pendingKey(roomId), filtered) !== 'nowhere';
+  return houseRolesAct<boolean>('addRoomTaskPending', wire({ roomId, item }));
 }
 
 /**
@@ -112,14 +100,7 @@ export function removeRoomTaskPending(
   key: string,
   msg?: PendingRoomTaskItem['msg'],
 ): void {
-  const queue = loadRoomTaskPending(roomId);
-  const sent = msg === undefined ? null : JSON.stringify(msg);
-  const remaining = queue.filter((q) => !(
-    q.kind === kind && pendingItemKey(q) === key && (sent === null || JSON.stringify(q.msg) === sent)
-  ));
-  // An empty list drops the key — through `dropLocal`, which also clears a
-  // shelved copy (a raw `removeItem` left it to be flushed back and re-sent).
-  placeLocalList(pendingKey(roomId), remaining);
+  houseRolesAct<void>('removeRoomTaskPending', wire({ roomId, kind, key, msg }));
 }
 
 /** All pair rooms with queued items — including queues that only the shelf holds. */
@@ -153,7 +134,7 @@ export function flushRoomTaskPendingQueue(manager: RoomTaskSender, roomId: strin
       else if (item.kind === 'room_task_remove') ok = await manager.sendRoomTaskRemove(roomId, item.msg);
       else if (item.kind === 'room_task_comment') ok = await manager.sendRoomTaskComment(roomId, item.msg);
       if (!ok) break;
-      removeRoomTaskPending(roomId, item.kind, pendingItemKey(item), item.msg);
+      removeRoomTaskPending(roomId, item.kind, roomTaskPendingKey(item), item.msg);
     }
   })().finally(() => { flushing.delete(roomId); });
   flushing.set(roomId, run);
@@ -162,68 +143,33 @@ export function flushRoomTaskPendingQueue(manager: RoomTaskSender, roomId: strin
 
 // ── Apply-Helper (Empfänger-Seite) ──────────────────────────────────────────
 
-/**
- * Empfangs-Härtung — ZWEI Fragen, nicht eine.
- *
- * 205b/Befund 3 brachte die erste: bin ICH selbst Mitglied des angegebenen
- * Raums? Sie verhindert, dass ein 1:1-Kontakt über die Pair-Room gefälschte
- * Raum-Aufgaben/Kommentare für fremde Räume einschleust.
- *
- * 1262 bringt die zweite, die die ganze Zeit fehlte: ist der ABSENDER noch
- * Mitglied? Ohne sie nahm ein verbliebenes Mitglied die Aufgaben-Änderung eines
- * längst Rausgeworfenen an — der Rauswurf galt nur für den ehrlichen Client,
- * der von selbst aufhört, weil das Haus bei ihm weg ist. Ein umgebauter hört
- * nicht auf, und das ist der Unterschied zwischen einem Schalter und einem
- * Riegel (S12). Es ist dieselbe Frage wie im Kanal-Empfang und wird an
- * derselben Stelle beantwortet (`space-member-gate.ts`) — zwei Wege, eine Tür.
- *
- * DER ABSENDER STEHT NICHT IM PAKET, und das ist Absicht: er käme dann aus dem
- * Text, den der Absender selbst schreibt, und wäre wertlos. Er kommt aus der
- * Pair-Room-ID (`deriveRoomId(my, peer)`), über die das Paket transportiert
- * wurde — die ist aus beiden Geräte-IDs gebildet und trägt die 1:1-Signal-
- * Sitzung; wer darüber ankommt, hat sich damit ausgewiesen. Fehlt sie
- * (`null`), wird nicht angenommen: ohne belegbaren Absender gibt es keine
- * Mitgliedschaft zu prüfen, und Nicht-Wissen ist ein Nein (S10).
- */
-function acceptedForSpace(spaceId: string, senderDeviceId: string | null | undefined): boolean {
-  const me = hausIdentity(spaceId); // 3301 (H5c): my device in this Haus
-  if (!me) return false;
-  if (!isRoomMember(spaceId, me.deviceId)) return false;
-  if (!senderDeviceId) return false;
-  return isRoomMember(spaceId, senderDeviceId);
-}
-
 /*
- * The three receivers return whether this device took the change; the caller
- * fires its change event only then. Membership is the first question (above),
- * the sender's RIGHT on the task the second (`room-tasks.ts`, receive rules):
- * any member may not delete or rewrite any task.
+ * Empfangs-Härtung — ZWEI Fragen, nicht eine (im Kern, `room_pending.rs`):
+ * bin ICH Mitglied des angegebenen Raums (205b/Befund 3), und ist der ABSENDER
+ * noch Mitglied (1262)? Der Absender steht nicht im Paket — er kommt aus der
+ * Pair-Room-ID, über die das Paket kam; fehlt er, wird nicht angenommen (S10).
+ * Danach entscheiden die Empfangs-Regeln der Raum-Aufgaben (`room-tasks.ts`),
+ * was dieses Mitglied ändern darf. Die drei Empfänger sagen, ob dieses Gerät
+ * die Änderung übernommen hat; der Aufrufer feuert sein Ereignis nur dann.
  */
-
-function isSpaceIdOf(msg: unknown): msg is { spaceId: string } {
-  return !!msg && typeof msg === 'object' && typeof (msg as { spaceId?: unknown }).spaceId === 'string';
-}
 
 export function handleRoomTaskUpsert(
   msg: RoomTaskUpsertMessage,
   senderDeviceId: string | null | undefined,
 ): boolean {
-  if (!isSpaceIdOf(msg) || !acceptedForSpace(msg.spaceId, senderDeviceId)) return false;
-  return applyIncomingRoomTask(msg.spaceId, msg.task, senderDeviceId as string);
+  return houseRolesAct<boolean>('handleRoomTaskUpsert', wire({ msg, sender: senderDeviceId }), RULES);
 }
 
 export function handleRoomTaskRemove(
   msg: RoomTaskRemoveMessage,
   senderDeviceId: string | null | undefined,
 ): boolean {
-  if (!isSpaceIdOf(msg) || !acceptedForSpace(msg.spaceId, senderDeviceId)) return false;
-  return applyIncomingRoomTaskRemove(msg.spaceId, msg.taskId, msg.removedAt, senderDeviceId as string);
+  return houseRolesAct<boolean>('handleRoomTaskRemove', wire({ msg, sender: senderDeviceId }), RULES);
 }
 
 export function handleRoomTaskComment(
   msg: RoomTaskCommentMessage,
   senderDeviceId: string | null | undefined,
 ): boolean {
-  if (!isSpaceIdOf(msg) || !acceptedForSpace(msg.spaceId, senderDeviceId)) return false;
-  return applyIncomingRoomTaskComment(msg.spaceId, msg.comment, senderDeviceId as string);
+  return houseRolesAct<boolean>('handleRoomTaskComment', wire({ msg, sender: senderDeviceId }), RULES);
 }

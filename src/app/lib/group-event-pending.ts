@@ -18,8 +18,27 @@
 
 import type { P2PGroupEvent } from './p2p-manager';
 import { receiptOf, stampReceipt } from "@/app/lib/circle-receipts";
-import { tryingEnded, type AckId } from "@/app/lib/delivery-pipeline";
+import { type AckId } from "@/app/lib/delivery-pipeline";
 import { writeLocal, readLocal, dropLocal, listLocalKeys, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
+import { houseRoles, houseRolesAct, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
+
+// 4013e (N2, 3642s): the queue's records — the key, what a fresher event
+// supersedes, parking, writing, removing, clearing a group, whether something
+// still waits — run in the core (`core/src/cards/house/room_pending.rs`, part
+// `roles`). Here stay the stamp (card 11's receipts), which lines hold a
+// queue, the change event and the old invitation queue's move.
+const RULES: HouseSyncRules = {
+  triesUntil: (item: unknown) => receiptOf(item).triesUntil ?? null,
+};
+
+function wire(args: Record<string, unknown>): Record<string, string | undefined> {
+  return Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)]));
+}
+
+/** The lines (pair rooms) that hold a queue — the shelf's included. */
+function queuedLines(): string[] {
+  return listLocalKeys(PENDING_PREFIX).map((k) => k.slice(PENDING_PREFIX.length));
+}
 
 const PENDING_PREFIX = 'aregoland_group_event_pending_';
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
@@ -84,18 +103,9 @@ export function pendingGroupEventState(
   now: number = Date.now(),
 ): PendingGroupEventState {
   ensureMigrated();
-  let state: PendingGroupEventState = "none";
   // 2950e: through the shelf door — a queue whose parking hit a full storage
   // lies only on the shelf, and it is waiting all the same.
-  for (const storageKey of listLocalKeys(PENDING_PREFIX)) {
-    const roomId = storageKey.slice(PENDING_PREFIX.length);
-    for (const q of loadGroupEventPending(roomId)) {
-      if (q.evt.groupId !== groupId || q.evt.action !== action) continue;
-      if (tryingEnded(receiptOf(q).triesUntil, now)) return "stopped";
-      state = "trying";
-    }
-  }
-  return state;
+  return houseRoles<PendingGroupEventState>('pendingGroupEventState', wire({ groupId, action, now, rooms: queuedLines() }), RULES);
 }
 
 export interface PendingGroupEvent {
@@ -110,57 +120,17 @@ export interface PendingGroupEvent {
  * die Gruppe reicht als Schlüssel.
  */
 export function groupEventKey(evt: P2PGroupEvent): string {
-  switch (evt.action) {
-    case 'group_announce': return `announce:${evt.groupId}`;
-    case 'meta_updated': return `meta:${evt.groupId}`;
-    case 'member_added': return `member_added:${evt.groupId}:${evt.member?.deviceId ?? ''}`;
-    case 'member_removed': return `member_removed:${evt.groupId}:${evt.memberDeviceId ?? ''}`;
-    case 'left': return `left:${evt.groupId}`;
-  }
+  return houseRoles<string>('groupEventKey', wire({ evt }));
 }
 
-/**
- * Ob ein bereits wartender Eintrag `q` durch das frischere Event `evt`
- * überholt ist und aus der Queue muss — beim Queuen eines neuen Events
- * ({@link addGroupEventPending}); `evt` ist das frischere und verdrängt Älteres.
- * Seit 1758m merkt die Zustell-Tür JEDEN Empfänger vorab vor, das Räumen
- * überholter Einträge geschieht darum für jedes Ziel genau hier (vorher
- * zusätzlich nach erfolgreicher Live-Zustellung).
- *
- * - gleiche Event-Art (+ Mitglied) → reines Dedupe.
- * - `peerDeviceId` (nur beim Queuen bekannt) und `evt` entfernt genau diesen
- *   Room-Peer → seine ganze Gruppen-Historie ist hinfällig.
- * - `group_announce` trägt den vollen aktuellen Gruppen-Stand (Meta +
- *   Mitgliederliste) → verdrängt alle älteren Events dieser Gruppe AUSSER
- *   einem `member_removed`, dessen Mitglied die Liste nicht mehr führt
- *   (2950e: die Einladung entfernt beim Empfänger niemanden).
- * - Mitglieds-Event (added/removed) → verdrängt das Gegen-Event desselben
- *   Mitglieds (added↔removed), damit die Queue nicht einen veralteten Stand
- *   nachspielt.
+/*
+ * Ob ein wartender Eintrag durch ein frischeres Event überholt ist (im Kern):
+ * gleiche Event-Art (+ Mitglied) → Dedupe; wird genau der Room-Peer entfernt,
+ * ist seine Gruppen-Historie hinfällig; ein `group_announce` verdrängt alle
+ * älteren Events der Gruppe außer einem `member_removed`, dessen Mitglied es
+ * nicht mehr nennt (2950e); ein Mitglieds-Event verdrängt das Gegen-Event
+ * desselben Mitglieds.
  */
-function isSuperseded(q: PendingGroupEvent, evt: P2PGroupEvent, peerDeviceId?: string): boolean {
-  if (q.key === groupEventKey(evt)) return true;
-  if (q.evt.groupId !== evt.groupId) return false;
-  if (peerDeviceId && evt.action === 'member_removed' && evt.memberDeviceId === peerDeviceId) return true;
-  if (evt.action === 'group_announce') {
-    // 2950e: an announce never REMOVES anybody at a receiver who knows the
-    // group (it only adds) — a waiting `member_removed` stays in front of it,
-    // unless the announce names that member again (taken back in meanwhile).
-    if (q.evt.action === 'member_removed') {
-      const removed = q.evt.memberDeviceId;
-      return (evt.members ?? []).some((m) => m.deviceId === removed);
-    }
-    return true;
-  }
-  const memberId = evt.action === 'member_added' ? evt.member?.deviceId
-    : evt.action === 'member_removed' ? evt.memberDeviceId
-    : undefined;
-  if (memberId) {
-    if (q.evt.action === 'member_added' && q.evt.member?.deviceId === memberId) return true;
-    if (q.evt.action === 'member_removed' && q.evt.memberDeviceId === memberId) return true;
-  }
-  return false;
-}
 
 /** Alte Einladungs-Outbox (Schlüssel-Format ist kompatibel) einmalig umziehen. */
 let migrated = false;
@@ -182,22 +152,14 @@ function ensureMigrated(): void {
 
 export function loadGroupEventPending(roomId: string): PendingGroupEvent[] {
   ensureMigrated();
-  try {
-    // 2943: through the shelf door, and only a list counts — a stored "null"
-    // or object would make every caller's `.filter` throw.
-    const parsed: unknown = JSON.parse(readLocal(PENDING_PREFIX + roomId) ?? '[]');
-    return Array.isArray(parsed)
-      ? (parsed as PendingGroupEvent[]).filter((q) => !!q && typeof q === 'object' && typeof q.key === 'string')
-      : [];
-  } catch {
-    return [];
-  }
+  // 2943: through the shelf door, and only entries with a text key count.
+  return houseRoles<PendingGroupEvent[]>('loadGroupEventPending', wire({ roomId }));
 }
 
 /**
  * Event für einen nicht erreichten Peer parken. `peerDeviceId` ist das Gerät
  * hinter `roomId`. Das neue Event ist das frischere: alle älteren wartenden
- * Einträge, die es überholt (siehe {@link isSuperseded}), fliegen raus, bevor
+ * Einträge, die es überholt (Regeln im Kern, `room_pending.rs`), fliegen raus, bevor
  * es ans Queue-Ende rückt — u.a.:
  * - wird genau dieser Room-Peer entfernt, ist seine ganze Gruppen-Historie
  *   hinfällig (ein nie zugestelltes `group_announce` würde ihm sonst erst eine
@@ -215,14 +177,14 @@ export function loadGroupEventPending(roomId: string): PendingGroupEvent[] {
  * weiter ignorieren.
  */
 export function addGroupEventPending(roomId: string, peerDeviceId: string, evt: P2PGroupEvent, ack: AckId = null): boolean {
-  const queue: PendingGroupEvent[] = loadGroupEventPending(roomId).filter((q) => !isSuperseded(q, evt, peerDeviceId));
+  ensureMigrated();
   // 1758m: `ack` is the receipt id the door minted for this member (`null` when
   // the member does not acknowledge timeline events). The event itself is stored
   // without it — the id travels in the packet, the marks stay here.
   const { _ob: _dropOb, ...bare } = evt;
   void _dropOb;
-  queue.push(stampReceipt({ key: groupEventKey(evt), evt: bare as P2PGroupEvent }, "group-timeline", ack));
-  const stored = writeLocal(pendingKey(roomId), JSON.stringify(queue));
+  const item = stampReceipt({ key: groupEventKey(evt), evt: bare as P2PGroupEvent }, "group-timeline", ack);
+  const stored = houseRolesAct<boolean>('addGroupEventPending', wire({ roomId, peer: peerDeviceId, evt, item }));
   if (stored) announcePending();
   return stored;
 }
@@ -234,11 +196,8 @@ export function addGroupEventPending(roomId: string, peerDeviceId: string, evt: 
  * operations at load time would call into a module that is not evaluated yet.
  */
 export function writeGroupEventPending(roomId: string, items: PendingGroupEvent[]): boolean {
-  let stored = true;
-  // 2950e: `dropLocal` also takes a shelved copy — `removeItem` left it there,
-  // and the drained queue came back as a ghost on the next flush.
-  if (items.length === 0) dropLocal(PENDING_PREFIX + roomId);
-  else stored = writeLocal(pendingKey(roomId), JSON.stringify(items));
+  // 2950e: an empty queue is dropped — also its shelved copy.
+  const stored = houseRolesAct<boolean>('writeGroupEventPending', wire({ roomId, items }));
   announcePending();
   return stored;
 }
@@ -246,10 +205,7 @@ export function writeGroupEventPending(roomId: string, items: PendingGroupEvent[
 /** 2943: `false` = the entry still stands (the write failed) — it will be sent again. */
 export function removeGroupEventPending(roomId: string, key: string): boolean {
   ensureMigrated();
-  const remaining = loadGroupEventPending(roomId).filter((q) => q.key !== key);
-  let ok = true;
-  if (remaining.length === 0) dropLocal(PENDING_PREFIX + roomId);
-  else ok = writeLocal(pendingKey(roomId), JSON.stringify(remaining));
+  const ok = houseRolesAct<boolean>('removeGroupEventPending', wire({ roomId, key }));
   announcePending();
   return ok;
 }
@@ -264,20 +220,8 @@ export function removeGroupEventPending(roomId: string, key: string): boolean {
  */
 export function removeGroupEventPendingForGroup(groupId: string): void {
   ensureMigrated();
-  // Erst die Schlüssel sammeln, dann schreiben — über `length`/`key(i)`, weil
-  // das der Weg ist, der auf JEDEM Speicher trägt (`Object.keys` liefert bei
-  // einer Speicher-Attrappe die Methoden statt der Einträge, und dann liefe die
-  // Schleife leer und diese Räumung stillschweigend ins Nichts). Gesammelt wird
-  // vorab, weil ein `removeItem` mitten im Index-Lauf die folgenden Plätze
-  // verschiebt und Einträge überspringt.
-  // 2950e: `listLocalKeys` (a snapshot, shelf included) and `dropLocal` — a
-  // queue that only lay on the shelf kept its ghost `group_announce` after a
-  // leave or a move and delivered it at the next connect.
-  for (const storageKey of listLocalKeys(PENDING_PREFIX)) {
-    const roomId = storageKey.slice(PENDING_PREFIX.length);
-    const remaining = loadGroupEventPending(roomId).filter((q) => q.evt.groupId !== groupId);
-    if (remaining.length === 0) dropLocal(storageKey);
-    else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
-  }
+  // 2950e: every line that holds a queue (the shelf's included); a drained
+  // queue is dropped with its shelved copy.
+  houseRolesAct<void>('removeGroupEventPendingForGroup', wire({ groupId, rooms: queuedLines() }));
   announcePending();
 }

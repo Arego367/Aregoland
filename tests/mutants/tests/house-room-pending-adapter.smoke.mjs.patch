@@ -1,0 +1,11 @@
+--- a/src/app/lib/group-event-pending.ts
++++ b/src/app/lib/group-event-pending.ts
+@@ -184,7 +184,7 @@
+   const { _ob: _dropOb, ...bare } = evt;
+   void _dropOb;
+   const item = stampReceipt({ key: groupEventKey(evt), evt: bare as P2PGroupEvent }, "group-timeline", ack);
+-  const stored = houseRolesAct<boolean>('addGroupEventPending', wire({ roomId, peer: peerDeviceId, evt, item }));
++  const stored = houseRolesAct<boolean>('addGroupEventPending', wire({ roomId, peer: peerDeviceId, evt, item: { key: item.key, evt: bare } /* mutant 4013e: the bare event, no stamp */ }));
+   if (stored) announcePending();
+   return stored;
+ }

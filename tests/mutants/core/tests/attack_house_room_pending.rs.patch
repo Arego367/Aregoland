@@ -1,0 +1,12 @@
+--- a/core/src/cards/house/room_pending.rs
++++ b/core/src/cards/house/room_pending.rs
+@@ -176,7 +176,8 @@
+     let Some(m) = msg.filter(|m| m.truthy() && matches!(m, Jv::Obj(_) | Jv::Arr(_))) else { return Ok(None) };
+     let Some(space @ Jv::Str(_)) = m.get("spaceId").cloned() else { return Ok(None) };
+     let Some(me) = my_device(r, &space)? else { return Ok(None) };
+-    if !super::gate::is_member(r.cx, Some(&space), Some(&me)) || !truthy(sender) {
++    let _ = &me;
++    if /* mutant 4013e: my own membership not asked */ !truthy(sender) {
+         return Ok(None);
+     }
+     Ok(super::gate::is_member(r.cx, Some(&space), sender).then_some(space))

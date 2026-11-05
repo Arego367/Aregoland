@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/room_pending.rs
++++ b/core/src/cards/house/room_pending.rs
+@@ -126,7 +126,7 @@
+             kept.push(q);
+         }
+     }
+-    if is(kind.as_ref(), "room_task_remove") {
++    if false /* mutant 4013e: a removal leaves its items */ && is(kind.as_ref(), "room_task_remove") {
+         let (sp, task) = (dot(item, "spaceId")?, dot(item, "taskId")?);
+         let mut left = Vec::new();
+         for q in kept {

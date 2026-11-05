@@ -705,7 +705,7 @@ fn merge(r: &Run, space: Option<&Jv>, incoming: Jv) -> S<bool> {
 }
 
 /// `applyIncomingRoomTask(spaceId, raw, senderId)`.
-fn apply(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>, sender: Option<&Jv>) -> S<bool> {
+pub(super) fn apply(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>, sender: Option<&Jv>) -> S<bool> {
     let Some(space) = space(r, space_id)? else { return Ok(false) };
     if !truthy(sender) {
         return Ok(false);
@@ -788,7 +788,7 @@ fn apply(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>, sender: Option<&J
 }
 
 /// `applyIncomingRoomTaskRemove(spaceId, taskId, removedAt, senderId)`.
-fn apply_remove(r: &mut Run, space_id: Option<&Jv>, id: Option<&Jv>, removed_at: Option<&Jv>, sender: Option<&Jv>) -> S<bool> {
+pub(super) fn apply_remove(r: &mut Run, space_id: Option<&Jv>, id: Option<&Jv>, removed_at: Option<&Jv>, sender: Option<&Jv>) -> S<bool> {
     let Some(space) = space(r, space_id)? else { return Ok(false) };
     if !truthy(sender) || !is_id(id) {
         return Ok(false);
@@ -809,7 +809,7 @@ fn apply_remove(r: &mut Run, space_id: Option<&Jv>, id: Option<&Jv>, removed_at:
 }
 
 /// `applyIncomingRoomTaskComment(spaceId, raw, senderId)`: whether the comment is held.
-fn apply_comment(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>, sender: Option<&Jv>) -> S<bool> {
+pub(super) fn apply_comment(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>, sender: Option<&Jv>) -> S<bool> {
     let Some(space) = space(r, space_id)? else { return Ok(false) };
     if !truthy(sender) {
         return Ok(false);

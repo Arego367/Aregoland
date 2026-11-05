@@ -140,7 +140,7 @@ pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
 
 /// The ops that keep records run their last round as an action, which writes.
 pub fn act(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
-    if !super::room_rights::WRITERS.contains(&op) && !super::member_devices::WRITERS.contains(&op) && !super::member_continue::WRITERS.contains(&op) && !super::group_actor::WRITERS.contains(&op) && !super::group_admission::WRITERS.contains(&op) && !super::member_records::WRITERS.contains(&op) && !super::member_records::PLAIN_WRITERS.contains(&op) && !super::founder_end::WRITERS.contains(&op) && !super::invitations::WRITERS.contains(&op) && !super::join_approve::WRITERS.contains(&op) && !super::join_guardian::WRITERS.contains(&op) && !super::removal::WRITERS.contains(&op) && !super::leave::WRITERS.contains(&op) && !super::move_books::WRITERS.contains(&op) && !super::rollback_notices::WRITERS.contains(&op) && !super::death::WRITERS.contains(&op) && !super::death_sync::WRITERS.contains(&op) && !super::purge::WRITERS.contains(&op) && !super::room_tasks::WRITERS.contains(&op) && !super::room_rewards::WRITERS.contains(&op) {
+    if !super::room_rights::WRITERS.contains(&op) && !super::member_devices::WRITERS.contains(&op) && !super::member_continue::WRITERS.contains(&op) && !super::group_actor::WRITERS.contains(&op) && !super::group_admission::WRITERS.contains(&op) && !super::member_records::WRITERS.contains(&op) && !super::member_records::PLAIN_WRITERS.contains(&op) && !super::founder_end::WRITERS.contains(&op) && !super::invitations::WRITERS.contains(&op) && !super::join_approve::WRITERS.contains(&op) && !super::join_guardian::WRITERS.contains(&op) && !super::removal::WRITERS.contains(&op) && !super::leave::WRITERS.contains(&op) && !super::move_books::WRITERS.contains(&op) && !super::rollback_notices::WRITERS.contains(&op) && !super::death::WRITERS.contains(&op) && !super::death_sync::WRITERS.contains(&op) && !super::purge::WRITERS.contains(&op) && !super::room_tasks::WRITERS.contains(&op) && !super::room_rewards::WRITERS.contains(&op) && !super::room_pending::WRITERS.contains(&op) {
         return Err(super::unknown("roles", op));
     }
     entry(cx, op, m, true)
@@ -210,6 +210,8 @@ fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             super::room_rewards::run(&mut r, op, m)
         } else if super::room_attachments::OPS.contains(&op) {
             super::room_attachments::run(&mut r, op, m)
+        } else if super::room_pending::OPS.contains(&op) {
+            super::room_pending::run(&mut r, op, m)
         } else {
             run(&mut r, op, m)
         }
