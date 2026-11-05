@@ -11,7 +11,7 @@ import { test, expect, type Page } from '@playwright/test';
  * auf und ab, `click`) öffnet, die Maus öffnet weiter schon beim Drücken.
  *
  * Fälle: `task-color-none.mount.ts` (der echte Editor, neue Aufgabe). Seit
- * 3694 steht das Feld in der Karte „Priorität" — sie wird zuerst geöffnet.
+ * 4390 steht das Feld in der Karte „Weitere Angaben" — sie wird zuerst geöffnet.
  */
 
 const MOUNT = '/tests/task-color-none.mount.ts';
@@ -24,8 +24,8 @@ async function mount(page: Page): Promise<void> {
     const m = (await import(modul)) as { mountCase: (id: string, dark: boolean) => Promise<void> };
     await m.mountCase('neu', false);
   }, MOUNT);
-  await expect(page.getByRole('button', { name: 'Speichern' })).toBeAttached({ timeout: 10_000 });
-  await page.getByRole('button', { name: /^Priorität/, expanded: false }).click();
+  await expect(page.getByRole('button', { name: 'Aufgabe erstellen' })).toBeAttached({ timeout: 10_000 });
+  await page.getByRole('button', { name: /^Weitere Angaben/, expanded: false }).click();
   await page.waitForTimeout(800);
 }
 

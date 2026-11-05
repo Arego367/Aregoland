@@ -1,22 +1,21 @@
 diff --git a/src/app/components/TaskEditorModal.tsx b/src/app/components/TaskEditorModal.tsx
-index f3184da0e..f797c3616 100644
 --- a/src/app/components/TaskEditorModal.tsx
 +++ b/src/app/components/TaskEditorModal.tsx
-@@ -1457,7 +1457,7 @@ export default function TaskEditorModal({
+@@ -1434,7 +1434,7 @@
+   // Back — also the device's — closes it. No gear (4390, Q684).
    return createPortal(
-     <>
-       <div
--        className="inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"
-+        className="inset-visible z-40 flex flex-col overflow-y-auto bg-background text-fg font-sans safe-edges" // mutant 3576al/3694: the bar scrolls with the list
-         onKeyDown={handleKey}
-         aria-hidden={settingsOpen || creatingList || undefined}
-         {...(settingsOpen || creatingList ? ({ inert: "" } as unknown as { inert?: string }) : null)}
-@@ -1471,7 +1471,7 @@ export default function TaskEditorModal({
-           onOpenHelp={onOpenHelp}
-           taskFormTools={{ onSettings: () => setSettingsOpen(true) }}
-         />
--        <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
-+        <div className={`${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
-           <div className="max-w-lg mx-auto space-y-3">
-             {formBody}
-           </div>
+     <div
+-      className="inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"
++      className="inset-visible z-40 flex flex-col overflow-y-auto bg-background text-fg font-sans safe-edges" // mutant 3576al/3694: the bar scrolls with the list
+       onKeyDown={handleKey}
+       aria-hidden={creatingList || undefined}
+       {...(creatingList ? ({ inert: "" } as unknown as { inert?: string }) : null)}
+@@ -1447,7 +1447,7 @@
+         onOpenSettings={onOpenSettings}
+         onOpenHelp={onOpenHelp}
+       />
+-      <div className={`flex-1 min-h-0 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
++      <div className={`${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+         <div className="max-w-lg mx-auto space-y-3">
+           {formBody}
+         </div>

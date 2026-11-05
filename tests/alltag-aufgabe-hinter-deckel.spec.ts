@@ -53,7 +53,7 @@ test('a task just made behind the cap shows without opening anything', async ({ 
   await openAlltag(page, ['Alt-A', 'Alt-B', 'Alt-C']);
   await page.getByRole('button', { name: 'Neue Aufgabe' }).click();
   await page.getByRole('textbox').first().fill('Ganz-Neu');
-  await page.getByRole('button', { name: 'Speichern' }).last().click();
+  await page.getByRole('button', { name: 'Aufgabe erstellen' }).last().click();
   await expect(page.getByText('Ganz-Neu', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /\+1 weitere Aufgabe/ })).toHaveAttribute('aria-expanded', 'true');
 });

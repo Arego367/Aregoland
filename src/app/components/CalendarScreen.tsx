@@ -198,6 +198,8 @@ import { calendarShownText, logShownOnce } from "@/app/lib/day-shown-diag";
 import { occurrenceStartOf, seriesHasOccurrences, shiftRRuleAnchors, splitSeriesAt, truncateSeriesBefore } from "@/app/lib/rrule-split";
 import { generateId as generateRandomId } from "@/app/lib/random-id";
 import { showAppToast } from "@/app/lib/app-toast";
+import { FormGroup, FormPart } from "./FormGroup";
+import RepeatPart, { BYDAY_ORDER, weekdayCodeOf, recurrenceUnitToFreq, freqToRecurrenceUnit, type RecurrenceUnit } from "./RepeatPart";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -315,15 +317,6 @@ const REMINDERS: { value: CalendarEvent["reminder"]; labelKey: string }[] = [
   { value: "1day", labelKey: "calendar.rem1day" },
 ];
 
-// BYDAY weekday codes in Monday-first display order (index matches
-// calendar.weekdaysShort, which supplies the button labels — no separate
-// label constant needed). Used by the WEEKLY BYDAY picker in EventFormModal.
-const BYDAY_ORDER = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
-
-/** The BYDAY code of a date's weekday (`2026-11-02` → `MO`). */
-function weekdayCodeOf(dateStr: string): string {
-  return BYDAY_ORDER[(parseDate(dateStr).getDay() + 6) % 7];
-}
 
 function durationMinutes(dur: CalendarEvent["duration"], customMinutes?: number): number {
   switch (dur) {
@@ -4388,31 +4381,6 @@ function WeekView({
   );
 }
 
-// ── Recurrence unit helpers ─────────────────────────────────────────────────
-
-type RecurrenceUnit = 'days' | 'weeks' | 'months' | 'years';
-
-function recurrenceUnitToFreq(unit: RecurrenceUnit): RecurrenceFreq {
-  switch (unit) {
-    case 'days': return 'DAILY';
-    case 'weeks': return 'WEEKLY';
-    case 'months': return 'MONTHLY';
-    case 'years': return 'YEARLY';
-  }
-}
-
-function freqToRecurrenceUnit(freq: RecurrenceFreq): RecurrenceUnit {
-  switch (freq) {
-    case 'DAILY': return 'days';
-    case 'WEEKLY': return 'weeks';
-    case 'MONTHLY': return 'months';
-    case 'YEARLY': return 'years';
-  }
-}
-
-function recurrenceUnitKey(unit: RecurrenceUnit): string {
-  return `calendar.unit${unit.charAt(0).toUpperCase()}${unit.slice(1)}`;
-}
 
 // ── Reminder label helper ───────────────────────────────────────────────────
 
@@ -4468,33 +4436,6 @@ function colorLabelSummary(
 
 // ── Pill Section Component ──────────────────────────────────────────────────
 
-/** The singular unit after „Alle 1 …“ (4115); from 2 on `recurrenceUnitKey`. */
-const RECURRENCE_UNIT_ONE_KEY: Record<RecurrenceUnit, string> = {
-  days: 'calendar.form.unitDay',
-  weeks: 'calendar.form.unitWeek',
-  months: 'calendar.form.unitMonth',
-  years: 'calendar.form.unitYear',
-};
-
-/**
- * An open group of the appointment page (4115, 0.1.113 „second round“): a
- * small head over one card. Its parts are separated by {@link FormPart}.
- */
-function FormGroup({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section>
-      <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{title}</h3>
-      <div className="bg-surface rounded-2xl border border-line overflow-hidden">
-        <div className="p-3 space-y-3">{children}</div>
-      </div>
-    </section>
-  );
-}
-
-/** One part of a group or of „Weitere Angaben“, under a line — unless it is the first. */
-function FormPart({ children, first = false }: { children: ReactNode; first?: boolean }) {
-  return <div className={first ? "space-y-3" : "border-t border-line pt-3 space-y-3"}>{children}</div>;
-}
 
 const noop = () => {};
 
@@ -4681,10 +4622,6 @@ export function EventFormModal({
   );
   const [recCount, setRecCount] = useState<number>(initialParsed?.count ?? 10);
   const [recUntil, setRecUntil] = useState<string>(initialParsed?.until ?? '');
-  const weekdaysShort = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
-  // Vollform fuer die Sprachausgabe — die Mehrfachauswahl (0.1.38) zeigt die
-  // Kurzform auf der Pille und liest die Vollform vor.
-  const weekdaysFull = t('calendar.weekdaysFull', { returnObjects: true }) as string[];
   const showWeekdayPicker = repeat && repUnit === 'weeks';
 
   // Labels
@@ -5128,14 +5065,6 @@ export function EventFormModal({
           : t('calendar.form.visibilityInviteesOnly')]
       : []),
   ].join(" · ");
-  /** „1 Woche“, „2 Wochen“ — the unit after the number (4115). */
-  const unitWord = (unit: RecurrenceUnit, n: number) =>
-    t(n === 1 ? RECURRENCE_UNIT_ONE_KEY[unit] : recurrenceUnitKey(unit));
-  const turnRepeat = (on: boolean) => {
-    setRepeat(on);
-    if (on && selectedWeekdays.length === 0 && isDateStr(date)) setSelectedWeekdays([weekdayCodeOf(date)]);
-  };
-
   const formBody = (
     <>
         {/* ── Wann: title, the span, the day window and the repetition (4115) ── */}
@@ -5258,93 +5187,15 @@ export function EventFormModal({
                   <p className="text-sm text-fg-muted">{t('calendar.recurLockedHint')}</p>
                 </>
               ) : (<>
-              <SettingRow
-                title={t('calendar.form.repeat')}
-                checked={repeat}
-                onChange={turnRepeat}
+              <RepeatPart
+                value={{ on: repeat, n: repN, unit: repUnit, weekdays: selectedWeekdays, end: recEnd, count: recCount, until: recUntil }}
+                onChange={(v) => {
+                  setRepeat(v.on); setRepN(v.n); setRepUnit(v.unit); setSelectedWeekdays(v.weekdays);
+                  setRecEnd(v.end); setRecCount(v.count); setRecUntil(v.until);
+                }}
+                anchorDate={date}
+                untilError={recUntilError}
               />
-              {repeat && (
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-fg shrink-0">{t('calendar.form.every')}</span>
-                  <NumberField
-                    ariaLabel={t('calendar.recurrenceIntervalValue')}
-                    min={1}
-                    max={999}
-                    value={repN}
-                    onChange={(raw) => setRepN(Math.max(1, Math.round(raw ?? 1)))}
-                    className="w-20 shrink-0"
-                  />
-                  <SelectField<RecurrenceUnit>
-                    value={repUnit}
-                    onChange={(unit) => {
-                      setRepUnit(unit);
-                      if (unit === 'weeks' && selectedWeekdays.length === 0 && isDateStr(date)) setSelectedWeekdays([weekdayCodeOf(date)]);
-                    }}
-                    ariaLabel={t('calendar.recurrenceIntervalValue')}
-                    className="flex-1"
-                    options={(['days', 'weeks', 'months', 'years'] as const).map((u) => ({ value: u, label: unitWord(u, repN) }))}
-                  />
-                </div>
-              )}
-              {showWeekdayPicker && (
-                <div>
-                  <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.recurWeekdays')}</p>
-                  {/* Mehrfachauswahl (0.1.38), Form `pills`: Kurzform auf der Pille,
-                      Vollform für die Sprachausgabe. */}
-                  <MultiSelect<string>
-                    options={BYDAY_ORDER.map((code, i) => ({
-                      value: code as string,
-                      label: weekdaysFull[i] ?? weekdaysShort[i],
-                      shortLabel: weekdaysShort[i],
-                    }))}
-                    value={selectedWeekdays}
-                    onChange={setSelectedWeekdays}
-                    ariaLabel={t('calendar.recurWeekdays')}
-                    summary={t('calendar.recurWeekdaysSummary', { count: selectedWeekdays.length })}
-                    requireOne
-                  />
-                </div>
-              )}
-              {repeat && (
-                <div>
-                  <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.recurEnd')}</p>
-                  {/* Auswahl-Pillen (0.1.15): drei kurze Beschriftungen, eine Wahl. */}
-                  <ChoicePills
-                    options={[
-                      { value: 'never' as const, label: t('calendar.recurEndNever') },
-                      { value: 'count' as const, label: t('calendar.recurEndAfter') },
-                      { value: 'until' as const, label: t('calendar.recurEndOn') },
-                    ]}
-                    value={recEnd}
-                    onChange={setRecEnd}
-                    ariaLabel={t('calendar.recurEnd')}
-                  />
-                  {recEnd === 'count' && (
-                    <div className="mt-3 flex items-center gap-2">
-                      <NumberField
-                        ariaLabel={t('calendar.recurEndCountLabel')}
-                        min={1}
-                        max={999}
-                        value={recCount}
-                        onChange={(raw) => setRecCount(Math.max(1, Math.round(raw ?? 1)))}
-                        className="w-20 shrink-0"
-                      />
-                      <span className="text-sm text-fg-muted">{t('calendar.recurEndCountSuffix')}</span>
-                    </div>
-                  )}
-                  {recEnd === 'until' && (
-                    <div className="mt-3">
-                      <TextField
-                        form="date"
-                        ariaLabel={t('calendar.recurEndUntilLabel')}
-                        value={recUntil}
-                        onChange={setRecUntil}
-                        error={recUntilError ?? undefined}
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
               </>)}
             </FormPart>
         </FormGroup>

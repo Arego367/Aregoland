@@ -96,7 +96,7 @@ async function abbrechen(page: Page): Promise<void> {
 
 const ANLEGEN: Record<'event' | 'task' | 'list', string> = {
   event: 'Termin erstellen',
-  task: 'Speichern',
+  task: 'Aufgabe erstellen',
   list: 'Speichern',
 };
 

@@ -15,7 +15,7 @@ import { whenCards } from '@/app/lib/core/app-core';
 // 3897a: Settings → Alltag runs in the core's cards module; the real screen waits for it too.
 await whenCards();
 
-function editor(initial: unknown): AuditCase {
+function editor(initial: unknown, onSave: (patch: unknown) => void = NOOP): AuditCase {
   return {
     deck: '2847',
     render: () =>
@@ -26,7 +26,7 @@ function editor(initial: unknown): AuditCase {
         contacts: [],
         samePerson: (a: string, b: string) => a === b,
         allTasks: [],
-        onSave: NOOP,
+        onSave,
         onClose: NOOP,
       } as never),
   };
@@ -37,6 +37,11 @@ const CASES: AuditCases = {
   neu: editor(undefined),
   /** Bestehende Aufgabe mit Farbe. */
   gruen: editor({ ...TASK, color: 'green' }),
+  /** Neue Aufgabe, die festhält, was sie an `onSave` gibt (4390). */
+  merkt: editor(undefined, (patch) => {
+    const w = window as unknown as { taskSaved?: unknown[] };
+    (w.taskSaved ??= []).push(patch);
+  }),
 };
 
 export const { mountCase, caseTrigger, caseIds, unmountCase } = makeCaseApi(CASES);

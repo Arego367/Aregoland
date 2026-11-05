@@ -16,8 +16,8 @@ import { BACK_ICONS, PROFILE_SIZE_PX } from "@/app/lib/header-appearance";
 // angehefteten Schnellzugriff-Knöpfe im Kopf — jede Seiten-Aktion läuft über
 // `actions` in die untere Gruppe des Profil-Menüs. Die einzigen sichtbaren
 // Zusatz-Knöpfe sind eng getippt: `callActions` (Chat, Haus-Kanal),
-// `dayTools` (Alltag), `discoverTools` (Entdecken) und `taskFormTools`
-// (Neue Aufgabe).
+// `dayTools` (Alltag) und `discoverTools` (Entdecken). Das Zahnrad der Seite
+// „Neue Aufgabe" fiel mit 4390 weg.
 
 /**
  * Eine modul-spezifische Header-Aktion. Ist derselbe Eintrag-Typ wie in jedem
@@ -78,15 +78,6 @@ interface AppHeaderProps {
    * Entdecken mit „Kategorien" offen.
    */
   discoverTools?: {
-    onSettings: () => void;
-  };
-
-  /**
-   * Neue Aufgabe — ein Zahnrad vor dem Profil (0.1.1 Ausnahme 7, 3694). Eng
-   * getippt wie `discoverTools`: genau dieser eine Knopf; er öffnet
-   * Einstellungen › Alltag mit „Neue Aufgabe" offen.
-   */
-  taskFormTools?: {
     onSettings: () => void;
   };
 
@@ -224,7 +215,6 @@ export default function AppHeader({
   callActions,
   dayTools,
   discoverTools,
-  taskFormTools,
   backgroundClass,
   backgroundStyle,
   inkClass,
@@ -385,18 +375,6 @@ export default function AppHeader({
           </Button>
         )}
 
-        {/* Neue-Aufgabe-Ausnahme (0.1.1, 7): ein Zahnrad — ghost, 44×44. */}
-        {taskFormTools && (
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={taskFormTools.onSettings}
-            aria-label={t("day.taskFormGear")}
-            className="shrink-0"
-          >
-            <Settings size={20} aria-hidden="true" />
-          </Button>
-        )}
 
         {/* Das Kopf-Menü ist eine Nutzung des gemeinsamen Menü-Bausteins
             (0.1.33) — Fläche, Einträge, Trennstriche und die flache Gruppen-

@@ -13,7 +13,7 @@ import { useState, useMemo, type FC } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "@/i18n/react";
 import { resolvePeerLabel } from "@/app/lib/app-helpers";
-import { Trash2, Lock, Users } from "lucide-react";
+import { Trash2, Lock, Users, UserPlus } from "lucide-react";
 import { ConfirmDialog, type Layer } from "@/app/components/ui/AppDialog";
 import Button from "./Button";
 import ChoicePills from "./ChoicePills";
@@ -29,7 +29,6 @@ import type { TaskList, TaskListInvitedMember } from "@/app/types";
 import { onePerPerson } from "@/app/lib/person-picker";
 import { ownDeviceIds } from "@/app/lib/tasks";
 import { TaskSendingLine } from "./SendingLine";
-import { TASK_FORM_CARDS } from "./task-form-cards";
 import GroupVisibilityPart, { pickedViewerRows, useViewerCandidates } from "./GroupVisibilityPart";
 import { taskViewOnly } from "@/app/lib/task-invitations";
 
@@ -244,8 +243,7 @@ const TaskListEditorModal: FC<Props> = ({
       || c?.displayName
       || resolvePeerLabel(id);
   };
-  const inviteCard = TASK_FORM_CARDS.invite;
-  const inviteName = t(inviteCard.nameKey) as string;
+  const inviteName = t("day.editorAddMembers") as string;
 
   // A page of its own under the one app header (3695, like the task page 3694).
   // It hangs at the document, so it stands over whichever screen opened it —
@@ -312,7 +310,7 @@ const TaskListEditorModal: FC<Props> = ({
               variant="card"
               title={inviteName}
               subtitle={onePerPerson(memberIds, samePerson).map(memberName).join(", ")}
-              leading={<SectionTile icon={inviteCard.icon} tone={inviteCard.tone} />}
+              leading={<SectionTile icon={UserPlus} tone="blue" />}
               isOpen={inviteOpen}
               onToggle={() => setInviteOpen((v) => !v)}
             >
