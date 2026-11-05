@@ -243,6 +243,18 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
     '§3 names the plain Nest requests (version, rescue vault, key hand-over) in app and static page');
   const ohneNestAusnahme = sprachen.filter((name) => !/EUDI/.test(JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces?.officialPrivacyS3P2 ?? ''));
   pruefe(ohneNestAusnahme.length === 0, `§3 names the plain Nest requests in every language${ohneNestAusnahme.length ? ' — not in ' + ohneNestAusnahme.join(', ') : ''}`);
+  // 4307k: the Nest keeps files, names and synced data only locked (4307h/i/j)
+  // — §4 says what its host can still read, §7 names a provider the owner picks.
+  pruefe(['nur verschlossen', 'wie viele Dateien und Einträge', 'Aufnahmeort'].every((w) => de.officialPrivacyS4P4?.includes(w) && html.includes(w)),
+    '§4 says the own Nest holds everything only locked, what its host still reads, and why folder files keep their photo details — app and static page');
+  pruefe(['Speicher-Anbieter (S3)', 'IP-Adressen, über die deine Geräte das Nest erreichen'].every((w) => de.officialPrivacyS7Li7?.includes(w) && html.includes(w)),
+    '§7 names the Nest at a provider the owner chooses (rented server, S3) — app and static page');
+  pruefe(!de.officialPrivacyS3P2.includes('liegen dort offen') && !html.includes('liegen auf dem Nest offen'), '§3 says nothing of files lying open on the Nest');
+  const ohneNestRuhe = sprachen.filter((name) => {
+    const s = JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces ?? {};
+    return !/Nest/.test(s.officialPrivacyS4P4 ?? '') || !/S3/.test(s.officialPrivacyS7Li7 ?? '');
+  });
+  pruefe(ohneNestRuhe.length === 0, `§4 and §7 name the locked Nest in every language${ohneNestRuhe.length ? ' — not in ' + ohneNestRuhe.join(', ') : ''}`);
 }
 
 // ── Und beide Fassungen müssen dieselbe Anschrift tragen ─────────────────────

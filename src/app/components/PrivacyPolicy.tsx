@@ -93,8 +93,11 @@ export default function PrivacyPolicy() {
           <p className="text-sm text-fg-muted leading-relaxed mb-2">
             {t("spaces.officialPrivacyS4P2")}
           </p>
-          <p className="text-sm text-fg-muted leading-relaxed">
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">
             {t("spaces.officialPrivacyS4P3")}
+          </p>
+          <p className="text-sm text-fg-muted leading-relaxed">
+            {t("spaces.officialPrivacyS4P4")}
           </p>
         </>
       ),
@@ -159,6 +162,7 @@ export default function PrivacyPolicy() {
             <li>{t("spaces.officialPrivacyS7Li4")}</li>
             <li>{t("spaces.officialPrivacyS7Li5")}</li>
             <li>{t("spaces.officialPrivacyS7Li6")}</li>
+            <li>{t("spaces.officialPrivacyS7Li7")}</li>
           </ul>
           <p className="text-sm text-fg-muted leading-relaxed mt-2 mb-3">
             {t("spaces.officialPrivacyS7P3")}
