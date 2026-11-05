@@ -65,7 +65,8 @@ const { startByteServer } = await import('../daemon/nest/byte-server.js');
 const { smokePort } = await import('../signaling-server/test-port.mjs');
 const dir = mkdtempSync(join(tmpdir(), 'nest-reseal-'));
 const store = openNestStore(dir);
-const nestStorage = createNestStorage({ backend: createFsStorage(dir), store, limitBytes: null });
+const backend = createFsStorage(dir);
+const nestStorage = createNestStorage({ backend, store, limitBytes: null });
 const plainFolders = createFolderStore(store.db);
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const jpeg = (n) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(n - 4)]);
@@ -78,6 +79,11 @@ for (const x of [PHOTO, ONLY_NEST, BOTH, SLOW]) x.hash = sha(x.bytes);
 
 await nestStorage.accept(PHOTO.hash, 'photos', PHOTO.bytes, { name: PHOTO.name, mime: PHOTO.mime });
 await nestStorage.accept(SLOW.hash, 'documents', SLOW.bytes, { name: SLOW.name, mime: SLOW.mime });
+// 4307s: a row from before 843 without a content hash — never listed, never
+// retrievable, no device can reseal it; its bytes lie under its key in plain.
+const HASHLESS = { key: 'alt-843-schluessel-4307s', name: 'Kontoauszug-4307s.pdf', bytes: Buffer.concat([Buffer.from('%PDF-1.4 Kontoauszug 4307s '), randomBytes(50_000)]) };
+await backend.putBytes(HASHLESS.key, HASHLESS.bytes);
+store.upsertObject({ key: HASHLESS.key, area: 'documents', sizeBytes: HASHLESS.bytes.length, contentHash: null, name: HASHLESS.name, mime: 'application/pdf' });
 // „Nur im Nest": the file lies only here, as a plain folder file.
 await nestStorage.accept(ONLY_NEST.hash, 'folders', ONLY_NEST.bytes, {});
 plainFolders.change(ONLY_NEST.folder, { name: ONLY_NEST.folderName, device: ONLY_NEST.device, put: [{ path: ONLY_NEST.path, hash: ONLY_NEST.hash, size: ONLY_NEST.bytes.length, mtime: 11 }] }, () => true);
@@ -148,7 +154,8 @@ try {
     const r = await t.resealRound(url);
     assert.strictEqual(r.moved, 1, JSON.stringify(r));
     assert.strictEqual(r.left, 0);
-    assert.deepStrictEqual(store.legacyCounts(), { objects: 0, files: 0, folders: 0, contents: 0 });
+    assert.deepStrictEqual(store.legacyCounts(), { objects: 0, rows: 0, hashless: 0, files: 0, folders: 0, contents: 0 });
+    assert.ok(!(await backend.existsBytes(HASHLESS.key)), 'the row without a hash went too, its bytes with it (4307s)');
     assert.strictEqual(store.legacyClosed(), true);
     const s = await t.fetchNestSettings(url);
     assert.strictEqual(s.legacyLeft.contents, 0);
@@ -179,7 +186,7 @@ try {
 
   await check('6 no name, path, plain hash or plaintext run lies anywhere on the Nest', async () => {
     const files = nestFiles();
-    const needles = [PHOTO.name, SLOW.name, BOTH.name, ONLY_NEST.path, BOTH.path, 'Kreta/2025', ONLY_NEST.folderName, BOTH.folderName, ONLY_NEST.device, 'Mietvertrag 4307i', 'Zeugnis 4307i'];
+    const needles = [HASHLESS.name, 'Kontoauszug 4307s', PHOTO.name, SLOW.name, BOTH.name, ONLY_NEST.path, BOTH.path, 'Kreta/2025', ONLY_NEST.folderName, BOTH.folderName, ONLY_NEST.device, 'Mietvertrag 4307i', 'Zeugnis 4307i'];
     for (const x of [PHOTO, ONLY_NEST, BOTH, SLOW]) needles.push(x.hash);
     for (const needle of needles) {
       for (const enc of [Buffer.from(needle, 'utf8'), Buffer.from(needle, 'utf16le')]) {
@@ -187,7 +194,7 @@ try {
         assert.ok(!hit, `„${needle}" lies readable in ${hit?.path}`);
       }
     }
-    for (const x of [PHOTO, ONLY_NEST, BOTH, SLOW]) {
+    for (const x of [PHOTO, ONLY_NEST, BOTH, SLOW, { ...HASHLESS, hash: sha(HASHLESS.bytes) }]) {
       const hit = files.find((f) => f.bytes.includes(Buffer.from(x.hash, 'hex')));
       assert.ok(!hit, `a raw plain hash lies in ${hit?.path}`);
       const blocks = new Map();
@@ -204,6 +211,18 @@ try {
           for (const o of at) assert.ok(!b.subarray(i, i + 32).equals(x.bytes.subarray(o, o + 32)), `plaintext of ${x.name ?? x.path} lies in ${f.path} at ${i}`);
         }
       }
+    }
+  });
+  await check('7 a count that cannot be read keeps the plain routes open (4307s)', async () => {
+    const d2 = mkdtempSync(join(tmpdir(), 'nest-reseal-count-'));
+    try {
+      const s2 = openNestStore(d2); // no folder tables: the folder counts cannot be read
+      assert.strictEqual(s2.legacyCounts().files, null);
+      assert.strictEqual(s2.closeLegacyIfEmpty(), false, 'not „empty"');
+      assert.strictEqual(s2.legacyClosed(), false);
+      s2.close();
+    } finally {
+      rmSync(d2, { recursive: true, force: true });
     }
   });
 } finally {

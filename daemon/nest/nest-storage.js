@@ -352,6 +352,23 @@ export function createNestStorage({ backend, store, limitBytes = null, log = () 
      * it: then nothing goes (`named`), the device moves that entry first.
      * Result: 'gone' | 'named'.
      */
+    /**
+     * 4307s: plain rows without a content hash (from before 843 — never
+     * listed, never retrievable, no device can reseal them) go once nothing
+     * else plain is left: their bytes overwritten (fs) or deleted (S3), the
+     * rows dropped. Returns how many went.
+     */
+    async dropHashless() {
+      return serialize(async () => {
+        const keys = store.listHashlessKeys();
+        for (const k of keys) {
+          await wipe(k);
+          store.deleteObject(k);
+        }
+        return keys.length;
+      });
+    },
+
     async removeLegacyHash(hash, stillNamed = () => false) {
       return serialize(async () => {
         if (stillNamed(hash)) return 'named';

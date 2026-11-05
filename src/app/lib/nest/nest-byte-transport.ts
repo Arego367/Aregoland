@@ -284,7 +284,7 @@ export interface NestSettings {
    * contents, folder files and folders. The account's devices reseal it; the
    * Nest card shows how much is left.
    */
-  legacyLeft?: { objects: number; files: number; folders: number; contents?: number };
+  legacyLeft?: { objects: number | null; files: number | null; folders: number | null; contents?: number | null; rows?: number | null };
 }
 
 /** 4307h: what the transport talks to ONE Nest with — the byte material and that Nest's at-rest keys (4307p). */
@@ -1507,7 +1507,10 @@ class NestByteTransport {
         // 4307i: plain objects from before 4307h lie there — reseal them (in
         // the background, one device at a time, a round at most every 2 min).
         const left = s.legacyLeft;
-        if (rm && left && left.objects + left.files + left.folders > 0) this.kickReseal(url);
+        // `rows` (4307s): every plain row, also one without a hash; a count the
+        // Nest could not read (null) counts as something left.
+        const some = (v: number | null | undefined) => v === null || (v ?? 0) > 0;
+        if (rm && left && (some(left.rows ?? left.objects) || some(left.files) || some(left.folders))) this.kickReseal(url);
       }
       // Das Nest antwortet → was es noch bekommen soll, jetzt anbieten (2916c).
       this.kickQueue();

@@ -221,14 +221,24 @@ export function openNestStore(dataDir) {
     },
     // ── 4307i: the plain rows from before 4307h, resealed by the devices ─────
     /** Every plain row of one content goes (all its keys). */
+    /** 4307s: the storage keys of plain rows without a content hash. */
+    listHashlessKeys() {
+      return db.prepare(`SELECT key FROM objects WHERE content_hash IS NULL`).all().map((r) => r.key);
+    },
     deleteObjectsByHash(contentHash) {
       db.prepare(`DELETE FROM objects WHERE content_hash = ?`).run(String(contentHash));
     },
     /** What is still plain here: `{ objects, files, folders, contents }`. */
     legacyCounts() {
-      const n = (sql) => { try { return db.prepare(sql).get().n; } catch { return 0; } };
+      // 4307s: a count that cannot be read is no count — null, and the plain
+      // routes stay open (fail closed), never „empty".
+      const n = (sql) => { try { return db.prepare(sql).get().n; } catch { return null; } };
       return {
         objects: n('SELECT COUNT(DISTINCT content_hash) AS n FROM objects'),
+        // every plain row, also one without a content hash (from before 843:
+        // never retrievable, but its bytes are plaintext all the same)
+        rows: n('SELECT COUNT(*) AS n FROM objects'),
+        hashless: n('SELECT COUNT(*) AS n FROM objects WHERE content_hash IS NULL'),
         files: n('SELECT COUNT(*) AS n FROM folder_entries'),
         folders: n('SELECT COUNT(*) AS n FROM folders'),
         // distinct plain contents, whether kept on their own or as folder files
@@ -243,7 +253,7 @@ export function openNestStore(dataDir) {
     closeLegacyIfEmpty() {
       if (this.legacyClosed()) return true;
       const c = this.legacyCounts();
-      if (c.objects + c.files + c.folders > 0) return false;
+      if ([c.rows, c.files, c.folders].some((v) => v !== 0)) return false;
       db.prepare(`INSERT INTO account (key, value) VALUES ('legacy_closed', '1') ON CONFLICT(key) DO UPDATE SET value = '1'`).run();
       // The last plain row went: no WAL frame and no free page keeps one.
       try {

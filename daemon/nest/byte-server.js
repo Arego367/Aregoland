@@ -409,6 +409,21 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
 
   // 4225z/A: the folder lists (folder-store.js) — in the same nest.db.
   const folderStore = store?.db ? createFolderStore(store.db) : null;
+  /**
+   * 4307i/4307s: once every plain content moved, the plain routes close for
+   * good — but first the plain rows without a content hash go too (their
+   * bytes are plaintext, and no device can move them), and a count that
+   * cannot be read keeps them open.
+   */
+  const closeLegacyWhenDone = async () => {
+    if (!store?.legacyCounts || store.legacyClosed()) return !!store?.legacyClosed?.();
+    const c = store.legacyCounts();
+    if (c.contents === 0 && c.files === 0 && c.folders === 0 && c.hashless > 0 && c.rows === c.hashless) {
+      const n = await nestStorage.dropHashless();
+      if (n > 0) log(`[nest-byte] ${n} alte Klartext-Reste ohne Fingerabdruck überschrieben und gelöscht.`);
+    }
+    return store.closeLegacyIfEmpty();
+  };
 
   // ── Updates (4225v) ─────────────────────────────────────────────────────────
   const version = readNestVersion();
@@ -752,7 +767,8 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
       if (req.url === '/nest/legacy/lease' || (req.url || '').startsWith('/nest/legacy/')) {
         if (!authed) { deny(); return; }
         if (!store || typeof store.takeLegacyLease !== 'function') { sendJson(res, 503, { ok: false, error: 'store_unavailable' }); return; }
-        if (store.legacyClosed()) { sendJson(res, 410, { ok: false, error: 'legacy_closed' }); return; }
+        // 4307s: what is left may be only rows without a hash — they go here.
+        if (await closeLegacyWhenDone()) { sendJson(res, 410, { ok: false, error: 'legacy_closed' }); return; }
         if (req.url === '/nest/legacy/lease') {
           if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
           let body;
@@ -775,7 +791,7 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         if (req.method !== 'DELETE' || !HEX64.test(hash)) { sendJson(res, 405, { ok: false, error: 'method_not_allowed' }); return; }
         const result = await nestStorage.removeLegacyHash(hash, (h) => !!folderStore?.namesHash(h));
         if (result === 'named') { sendJson(res, 409, { ok: false, error: 'named' }); return; }
-        const closed = store.closeLegacyIfEmpty();
+        const closed = await closeLegacyWhenDone();
         if (closed) log('[nest-byte] Nichts liegt mehr offen hier — die alten Klartext-Wege sind zu.');
         sendJson(res, 200, { ok: true, result, closed });
         return;
@@ -855,7 +871,7 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
           const rest = folderStore.restDrop(id);
           await freeRest(rest.freed);
           log(`[nest-byte] Ordner aus dem Abgleich genommen (${freed.length + rest.freed.length} Dateien freigegeben).`);
-          store?.closeLegacyIfEmpty?.();
+          await closeLegacyWhenDone();
           sendJson(res, 200, { ok: true });
           return;
         }
@@ -902,7 +918,7 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
           }
           const out = folderStore.change(id, patch, (h) => intact.has(h));
           await free(out.freed);
-          store?.closeLegacyIfEmpty?.();
+          await closeLegacyWhenDone();
           sendJson(res, 200, { ok: true, put: out.put, removed: out.removed, missing: out.missing, refused: out.refused });
           return;
         }
