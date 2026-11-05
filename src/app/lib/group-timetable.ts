@@ -49,7 +49,7 @@ import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { listLocalKeys, readLocal, readLocalList, placeLocalList, localKey, localKeyFamily, writeLocal, type LocalPlacement } from "@/app/lib/local-store";
+import { listLocalKeys, readLocalList, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
 import { PALETTE_TONES, type PaletteTone } from "@/app/lib/palette-color";
 import type { EventColor } from "@/app/lib/event-colors";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
@@ -1430,29 +1430,20 @@ const VIEW_KEY = localKey("aregoland_timetable_view", {
 
 export const VIEW_EVENT = "aregoland-timetable-view-changed";
 
-function readViews(): Record<string, TimetableView> {
-  try {
-    const raw = JSON.parse(readLocal(VIEW_KEY) ?? "{}") as unknown;
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-    const out: Record<string, TimetableView> = {};
-    for (const [k, v] of Object.entries(raw)) if (v === "pictures" || v === "week") out[k] = v;
-    return out;
-  } catch {
-    return {};
-  }
-}
+// 4013g (N2, 3642s): the view record is the core's (`group_timetable.rs`,
+// part `groupTimetable`, beside the packed ticks and the chosen week): only
+// `pictures` and `week` count, the timeline is stored as nothing. The event
+// stays here.
+void VIEW_KEY;
 
 /** Die Ansicht dieses Geräts für einen Plan (ohne Wahl: Zeitleiste). */
 export function timetableView(planId: string): TimetableView {
-  return Object.hasOwn(readViews(), planId) ? readViews()[planId] : "timeline";
+  return circleRead<TimetableView>("groupTimetable", { q: "view", planId });
 }
 
 /** Die Ansicht merken. `false` = nicht abgelegt (die Ansicht wechselt trotzdem). */
 export function setTimetableView(planId: string, view: TimetableView): boolean {
-  const all = readViews();
-  if (view === "timeline") delete all[planId];
-  else all[planId] = view;
-  const ok = writeLocal(VIEW_KEY, JSON.stringify(all));
+  const ok = circleAct<boolean>("groupTimetable", { op: "setView", planId, view });
   if (typeof window !== "undefined") {
     try { window.dispatchEvent(new Event(VIEW_EVENT)); } catch { /* noop */ }
   }
@@ -1460,13 +1451,8 @@ export function setTimetableView(planId: string, view: TimetableView): boolean {
 }
 
 /** Die gemerkten Ansichten weggeräumter Pläne mitnehmen (**R6**). */
-function forgetViews(ids: string[]): void {
-  const all = readViews();
-  let changed = false;
-  for (const id of ids) {
-    if (Object.hasOwn(all, id)) { delete all[id]; changed = true; }
-  }
-  if (changed) writeLocal(VIEW_KEY, JSON.stringify(all));
+export function forgetViews(ids: string[]): void {
+  circleAct<null>("groupTimetable", { op: "forgetViews", ids });
 }
 
 /**

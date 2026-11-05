@@ -128,6 +128,8 @@ fn store() -> AreaStore {
 
 const PACKED: LocalKey = keys::AREGOLAND_TIMETABLE_PACKED;
 const WEEK: LocalKey = keys::AREGOLAND_TIMETABLE_WEEK;
+/// The view per plan (4013g): `pictures` or `week`; the timeline is stored as nothing.
+const VIEW: LocalKey = keys::AREGOLAND_TIMETABLE_VIEW;
 
 #[derive(Debug, Clone)]
 pub enum TimetableQuery {
@@ -146,6 +148,8 @@ pub enum TimetableQuery {
     Waits { incoming: Option<String>, sender: String, answers: Option<Value> },
     /// `chosenTimetableWeek(planId)`: `"A"`/`"B"` — own members only (4003c).
     Week { plan_id: String },
+    /// `timetableView(planId)` (4013g).
+    View { plan_id: String },
 }
 
 /// Values from the web marked „JSON text" are `JSON.stringify` of the
@@ -212,6 +216,10 @@ pub enum TimetableAction {
     SetPacked { plan_id: String, item: String, packed: bool, day: String },
     /// `setChosenTimetableWeek(planId, week)`.
     SetWeek { plan_id: String, week: String },
+    /// `setTimetableView(planId, view)` (4013g).
+    SetView { plan_id: String, view: String },
+    /// `forgetViews(ids)` (4013g).
+    ForgetViews { ids: Vec<String> },
 }
 
 impl TimetableQuery {
@@ -225,6 +233,7 @@ impl TimetableQuery {
             "full" => TimetableQuery::Full { incoming: m.opt_string("incoming")? },
             "waits" => TimetableQuery::Waits { incoming: m.opt_string("incoming")?, sender: m.string("sender")?, answers: m.value("answers") },
             "week" => TimetableQuery::Week { plan_id: m.string("planId")? },
+            "view" => TimetableQuery::View { plan_id: m.string("planId")? },
             other => return Err(format!("timetable question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -280,9 +289,16 @@ impl TimetableAction {
             "packed" => TimetableAction::Packed { plan_id: m.string("planId")?, day: m.string("day")? },
             "setPacked" => TimetableAction::SetPacked { plan_id: m.string("planId")?, item: m.string("item")?, packed: m.bool("packed")?, day: m.string("day")? },
             "setWeek" => TimetableAction::SetWeek { plan_id: m.string("planId")?, week: m.string("week")? },
+            "setView" => TimetableAction::SetView { plan_id: m.string("planId")?, view: m.string("view")? },
+            "forgetViews" => TimetableAction::ForgetViews {
+                ids: match m.value("ids") {
+                    Some(Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
+                    _ => return Err("timetable action: `ids` is no list of texts".into()),
+                },
+            },
             other => return Err(format!("timetable action: unknown variant `{other}`")),
         };
-        if matches!(a, TimetableAction::Packed { .. } | TimetableAction::SetPacked { .. } | TimetableAction::SetWeek { .. }) {
+        if matches!(a, TimetableAction::Packed { .. } | TimetableAction::SetPacked { .. } | TimetableAction::SetWeek { .. } | TimetableAction::SetView { .. } | TimetableAction::ForgetViews { .. }) {
             let _ = m.value("answers");
         }
         m.done()?;
@@ -581,6 +597,11 @@ pub fn query(cx: &Context, q: TimetableQuery) -> Result<Value, CoreError> {
             Some(v) => v.to_value(),
             None => json!("A"),
         }),
+        // A plain object (4013g): `Object.hasOwn`, the timeline without a choice.
+        TimetableQuery::View { plan_id } => Ok(match read_views(cx).get(&plan_id) {
+            Some(v) => v.to_value(),
+            None => json!("timeline"),
+        }),
     }
 }
 
@@ -607,7 +628,7 @@ pub fn act(cx: &Context, a: TimetableAction) -> Result<Value, CoreError> {
         | TimetableAction::RemoveGroup { answers, .. }
         | TimetableAction::Move { answers, .. }
         | TimetableAction::Drop { answers, .. } => answers.clone(),
-        TimetableAction::Packed { .. } | TimetableAction::SetPacked { .. } | TimetableAction::SetWeek { .. } => None,
+        TimetableAction::Packed { .. } | TimetableAction::SetPacked { .. } | TimetableAction::SetWeek { .. } | TimetableAction::SetView { .. } | TimetableAction::ForgetViews { .. } => None,
     };
     let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
     let ask = &mut ask;
@@ -819,6 +840,11 @@ pub fn act(cx: &Context, a: TimetableAction) -> Result<Value, CoreError> {
             }),
             TimetableAction::SetPacked { plan_id, item, packed, day } => Ok(Value::String(set_packed(cx, &plan_id, &item, packed, &day))),
             TimetableAction::SetWeek { plan_id, week } => Ok(Value::Bool(set_week(cx, &plan_id, &week))),
+            TimetableAction::SetView { plan_id, view } => Ok(Value::Bool(set_view(cx, &plan_id, &view))),
+            TimetableAction::ForgetViews { ids } => {
+                forget_views(cx, &ids);
+                Ok(Value::Null)
+            }
         }
     })();
     std::mem::take(ask).finish(r)
@@ -2263,6 +2289,47 @@ fn write_weeks(cx: &Context, weeks: JsObject<Jv>) -> bool {
         return true;
     }
     jsx::write(cx, &WEEK, &Jv::Obj(weeks).text())
+}
+
+/// `readViews()` (4013g): an object's `pictures` and `week`, into a PLAIN
+/// object — `__proto__` sets nothing there, every other name is an own
+/// member; anything but an object reads as none.
+fn read_views(cx: &Context) -> JsObject<Jv> {
+    let mut out = JsObject::new();
+    if let Some(Jv::Obj(o)) = parsed(cx, &VIEW) {
+        for (k, v) in o.iter() {
+            if k != "__proto__" && (v.is_str("pictures") || v.is_str("week")) {
+                out.set(k, v.clone());
+            }
+        }
+    }
+    out
+}
+
+/// `setTimetableView(planId, view)`: the timeline drops the entry; the
+/// whole map is written (`false` = not stored).
+fn set_view(cx: &Context, plan_id: &str, view: &str) -> bool {
+    let mut all = read_views(cx);
+    if view == "timeline" {
+        all.remove(plan_id);
+    } else if plan_id != "__proto__" {
+        all.set(plan_id, Jv::s(view));
+    }
+    jsx::write(cx, &VIEW, &Jv::Obj(all).text())
+}
+
+/// `forgetViews(ids)` (R6): the views of plans that went; written only when one went.
+fn forget_views(cx: &Context, ids: &[String]) {
+    let mut all = read_views(cx);
+    let mut changed = false;
+    for id in ids {
+        if all.remove(id).is_some() {
+            changed = true;
+        }
+    }
+    if changed {
+        jsx::write(cx, &VIEW, &Jv::Obj(all).text());
+    }
 }
 
 /// `setChosenTimetableWeek(planId, week)`: `false` = not stored.
