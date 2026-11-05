@@ -44,6 +44,7 @@ use serde_json::{Map, Value};
 use crate::jsv::wire::Members;
 use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
+pub mod call_ring;
 pub mod emojis;
 pub mod founder_binding;
 pub mod founder_end;

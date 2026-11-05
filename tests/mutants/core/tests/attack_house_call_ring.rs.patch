@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/call_ring.rs
++++ b/core/src/cards/house/call_ring.rs
+@@ -116,7 +116,7 @@
+     }
+     // 3509s: a contact brought me in — kept across an owner handover.
+     let arrival = dot(meta, "arrival")?;
+-    if matches!(opt(arrival.as_ref(), "byContact")?, Some(Jv::Bool(true))) {
++    if truthy(opt(arrival.as_ref(), "byContact")?.as_ref()) /* mutant 4014a: any truthy arrival */ {
+         return Ok(None);
+     }
+     let mut owners = Vec::new();

@@ -31,6 +31,15 @@ import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { NO_NAME } from "@/app/lib/shareable-name";
 import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
 import { fileOrParkHouseCallKey, rememberCallPeerName } from "@/app/lib/house-call-guest";
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
+
+// 4014a (N2, 3642s): the ids, to whom the own key goes and what it carries,
+// where a received key goes and the record it is filed as are the core's
+// (`core/src/cards/house/call_ring.rs`, part `roles`). The randomness, the key
+// material, the names, the sending and the key stores stay here.
+function ask<T>(op: string, args: Record<string, unknown>, rules?: Record<string, (...a: never[]) => unknown>): T {
+  return houseRoles<T>(op, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)])), rules as never);
+}
 
 /** Personen-Deckel je Gruppen-Anruf (Mesh-Grenze, deckt sich mit dem Server-Cap). */
 export const MAX_GROUP_CALL_MEMBERS = 8;
@@ -38,17 +47,16 @@ export const MAX_GROUP_CALL_MEMBERS = 8;
 /** Virtuelle Space-Id eines Gruppen-Calls: `group:<24hex>`, je Call frisch. */
 export function generateGroupCallSpaceId(): string {
   const random = crypto.getRandomValues(new Uint8Array(12));
-  const hex = Array.from(random, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `group:${hex}`;
+  return ask<string>("groupCallSpaceIdOf", { random: Array.from(random) });
 }
 
 export function isGroupCallSpaceId(id: string): boolean {
-  return id.startsWith("group:");
+  return ask<boolean>("isGroupCallSpaceId", { id });
 }
 
 /** Muss `callChannelId()` des SpaceCallManagers entsprechen (`call:<spaceId>`). */
 export function groupCallChannelId(callSpaceId: string): string {
-  return `call:${callSpaceId}`;
+  return ask<string>("groupCallChannelId", { callSpaceId });
 }
 
 function b64ToBytes(b64: string): Uint8Array {
@@ -74,6 +82,37 @@ function ensureOwnKey(channelId: string): OwnSenderKey {
 }
 
 /**
+ * Which name a key message carries (4014a): `as` — this device is a further
+ * identity (a profile) and sends its nickname; `own` — the peer may see my
+ * „Persönliche Daten"; `none` — no name.
+ */
+export interface KeyNameFacts {
+  further: (myDeviceId: string) => boolean;
+  mayCarry: (peerDeviceId: string) => boolean;
+}
+
+const NAME_FACTS: KeyNameFacts = {
+  further: (me) => !!furtherIdentityOfDevice(me),
+  mayCarry: (peer) => memberListMayCarryMyName([peer]),
+};
+
+export type KeyMessageBody = Omit<GroupCallKeyMessage, "senderName">;
+
+/** To whom the own key goes and what each message carries besides the name (the vectors' seam). */
+export function groupCallKeyPlan(
+  channelId: string,
+  myDeviceId: string,
+  peerIds: string[],
+  own: { keyBase64: string; generatedAt: string },
+  f: KeyNameFacts,
+): { to: string; name: "as" | "own" | "none"; msg: KeyMessageBody }[] {
+  return ask("groupCallKeyPlan", { channelId, myDeviceId, peerIds, own }, {
+    further: (me: string) => f.further(me),
+    mayCarry: (peer: string) => f.mayCarry(peer),
+  });
+}
+
+/**
  * E2EE-Brücke für einen Gruppen-Call — gleiches Interface wie beim Haus-Call
  * (der Manager merkt keinen Unterschied), aber der Schlüssel-TRANSPORT ist
  * injiziert: `sendKeyToPeer` schickt den eigenen Sender-Key P2P über die
@@ -90,22 +129,16 @@ export function buildGroupCallE2EE(
   const channelId = groupCallChannelId(callSpaceId);
   ensureOwnKey(channelId);
   const sendTo = (peerIds: string[], own: OwnSenderKey) => {
-    for (const peerId of peerIds) {
-      if (!peerId || peerId === myDeviceId) continue;
-      sendKeyToPeer(peerId, {
-        _t: "group_call_key",
-        channelId,
-        senderDeviceId: myDeviceId,
-        keyBase64: own.keyBase64,
-        generatedAt: own.generatedAt,
+    for (const { to, name, msg } of groupCallKeyPlan(channelId, myDeviceId, peerIds, own, NAME_FACTS)) {
+      sendKeyToPeer(to, {
+        ...msg,
         // 2956 (0.1.93): the name travels with the key — a guest in a house
         // call knows nobody's roster, and the members do not know his.
         // 3005 (security review, 87104f61): but only to a peer who may see
         // my „Persönliche Daten" (the profile rule, per peer); else none, and
         // he resolves me like anybody without one.
         // 3301 (H5c): as a profile its nickname — the name it is in that group.
-        senderName: furtherIdentityOfDevice(myDeviceId) ? ownShareableNameAs(myDeviceId)
-          : memberListMayCarryMyName([peerId]) ? ownShareableName() : NO_NAME,
+        senderName: name === "as" ? ownShareableNameAs(myDeviceId) : name === "own" ? ownShareableName() : NO_NAME,
       });
     }
   };
@@ -141,18 +174,24 @@ export function buildGroupCallE2EE(
  * the house call running here right now (`mayFileHouseCallKey`).
  */
 export function applyIncomingGroupCallKey(msg: GroupCallKeyMessage): void {
-  if (typeof msg.channelId !== "string") return;
+  const route = groupCallKeyRoute(msg);
+  if (route === "drop") return;
   const file = () => {
     rememberCallPeerName(msg.senderDeviceId, msg.senderName);
-    saveReceivedSenderKey({
-      senderDeviceId: msg.senderDeviceId,
-      channelId: msg.channelId,
-      keyBase64: msg.keyBase64,
-      receivedAt: new Date().toISOString(),
-    });
+    saveReceivedSenderKey(receivedGroupCallKey(msg, new Date().toISOString()));
   };
-  if (msg.channelId.startsWith("call:group:")) { file(); return; }
+  if (route === "group") { file(); return; }
   fileOrParkHouseCallKey(msg.channelId, msg.senderDeviceId, file);
+}
+
+/** Where a key that came over a 1:1 line goes: nowhere, a group call's channel, or a house call's. */
+export function groupCallKeyRoute(msg: GroupCallKeyMessage): "drop" | "group" | "house" {
+  return ask("groupCallKeyRoute", { msg });
+}
+
+/** The record a received key is filed as. */
+export function receivedGroupCallKey(msg: GroupCallKeyMessage, receivedAt: string): { senderDeviceId: string; channelId: string; keyBase64: string; receivedAt: string } {
+  return ask("receivedGroupCallKey", { msg, receivedAt });
 }
 
 /** Nach Call-Ende: die flüchtigen Schlüssel dieses Calls lokal wegräumen. */

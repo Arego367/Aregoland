@@ -13,6 +13,7 @@
  * protected connection for it. So only a line that stands unverified counts.
  */
 import type { CallTransport } from "@/app/lib/p2p-manager";
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
 
 export interface RingGiveUp {
   /** One device was rung over a verified line — the ring never fails now. */
@@ -29,18 +30,19 @@ export interface RingGiveUp {
  * sheet) settles here instead of staying busy for good.
  */
 export function createRingGiveUp(targets: number, onAllFailed: () => void, onPushOnly?: () => void): RingGiveUp {
-  let rang = false;
-  let failed = 0;
-  let outOfTries = 0;
-  let done = false;
+  // 4014a (N2, 3642s): the count is the core's (`core/src/cards/house/call_ring.rs`,
+  // `ringGiveUpStep`); the state rides here between the events.
+  let state: unknown;
+  const step = (event: "rang" | "gaveUp", security?: CallTransport) => {
+    const out = houseRoles<{ state: unknown; fire: "allFailed" | "pushOnly" | null }>("ringGiveUpStep", {
+      state: houseText(state), targets: houseText(targets), event: houseText(event), security: houseText(security),
+    });
+    state = out.state;
+    if (out.fire === "allFailed") onAllFailed();
+    else if (out.fire === "pushOnly") onPushOnly?.();
+  };
   return {
-    rang() { rang = true; },
-    gaveUp(security) {
-      outOfTries += 1;
-      if (security === "ecdh") failed += 1;
-      if (rang || done) return;
-      if (failed >= targets) { done = true; onAllFailed(); return; }
-      if (outOfTries >= targets) { done = true; onPushOnly?.(); }
-    },
+    rang() { step("rang"); },
+    gaveUp(security) { step("gaveUp", security); },
   };
 }

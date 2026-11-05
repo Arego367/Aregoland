@@ -146,11 +146,14 @@ pub fn bound_group_body(id: Option<&Jv>) -> Option<Vec<u16>> {
     None
 }
 
+/// `isGroupRoomId(id)`: a group room's prefix; a value that is no string throws.
+pub fn is_group_room(id: Option<&Jv>) -> R<bool> {
+    Ok(starts_or_throw(id, GROUP_ROOM_PREFIX)? || starts_or_throw(id, LEGACY_FAMILY_GROUP_ROOM_PREFIX)? || is_bound_group(id))
+}
+
 fn group_room(op: &str, id: Option<&Jv>) -> R<Value> {
     Ok(match op {
-        "isGroupRoomId" => json!(
-            starts_or_throw(id, GROUP_ROOM_PREFIX)? || starts_or_throw(id, LEGACY_FAMILY_GROUP_ROOM_PREFIX)? || is_bound_group(id)
-        ),
+        "isGroupRoomId" => json!(is_group_room(id)?),
         "isBoundGroupId" => json!(is_bound_group(id)),
         "boundGroupBody" => match bound_group_body(id) {
             Some(b) => js::answer(Some(Jv::Str(b))),

@@ -22,10 +22,15 @@
  * and the guest's call in App.tsx) this module is the meeting point: App
  * registers what only it can do (send over the 1:1 line, ring), SpacesScreen
  * reports what only it knows (who is a guest in its call).
+ *
+ * Since 4014a the decisions are the core's (`core/src/cards/house/call_ring.rs`):
+ * the house call's channel, whether a key over the guest line may be filed,
+ * filed / parked for 30 seconds / dropped, and the fate of the parked keys.
  */
 import type { GroupCallKeyMessage } from "@/app/lib/p2p-manager";
 import type { CallMediaType } from "@/app/lib/space-call-manager";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
 
 // ── The running house call on this device ───────────────────────────────────
 
@@ -54,7 +59,32 @@ export function setActiveHouseCall(call: { spaceId: string; guestIds: string[]; 
 }
 
 export function houseCallChannelId(spaceId: string): string {
-  return `call:${spaceId}`;
+  return ask<string>("houseCallChannelId", { spaceId });
+}
+
+// 4014a (N2, 3642s): the channel, whether a key may be filed, filed / parked /
+// dropped and the fate of the parked keys are the core's
+// (`core/src/cards/house/call_ring.rs`, part `roles`); the running call, the
+// parked keys with their filing, the names and the registries stay here, in
+// memory.
+function ask<T>(op: string, args: Record<string, unknown>): T {
+  return houseRoles<T>(op, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)])));
+}
+
+/** The running call as the decisions read it (`guestIds` as a list). */
+export interface HouseCallState {
+  spaceId: string;
+  guestIds: string[];
+  asGuest: boolean;
+}
+
+function state(): HouseCallState | null {
+  return active ? { spaceId: active.spaceId, guestIds: [...active.guestIds], asGuest: active.asGuest } : null;
+}
+
+/** {@link mayFileHouseCallKey} over the call handed in (the vectors' seam). */
+export function mayFileHouseCallKeyIn(call: HouseCallState | null, channelId: string, senderDeviceId: string): boolean {
+  return ask<boolean>("mayFileHouseCallKeyIn", { call, channelId, senderDeviceId });
 }
 
 /**
@@ -66,8 +96,7 @@ export function houseCallChannelId(spaceId: string): string {
  * caller's — here only the call.
  */
 export function mayFileHouseCallKey(channelId: string, senderDeviceId: string): boolean {
-  if (!active || channelId !== houseCallChannelId(active.spaceId)) return false;
-  return active.asGuest || active.guestIds.has(senderDeviceId);
+  return mayFileHouseCallKeyIn(state(), channelId, senderDeviceId);
 }
 
 /**
@@ -76,22 +105,31 @@ export function mayFileHouseCallKey(channelId: string, senderDeviceId: string): 
  * running here waits a short moment, and is filed once the roster names its
  * sender a guest — or dropped. Memory only; the newest key per sender wins.
  */
-const PARK_MS = 30_000;
 const parkedKeys = new Map<string, { channelId: string; file: () => void; until: number }>();
 
+/** What happens to a key for a house call channel: filed now, parked until a moment, or dropped (the vectors' seam). */
+export function houseCallKeyRouteIn(call: HouseCallState | null, channelId: string, senderDeviceId: string, now: number): { route: "file" } | { route: "park"; until: number } | { route: "drop" } {
+  return ask("houseCallKeyRouteIn", { call, channelId, senderDeviceId, now });
+}
+
 export function fileOrParkHouseCallKey(channelId: string, senderDeviceId: string, file: () => void): void {
-  if (mayFileHouseCallKey(channelId, senderDeviceId)) { file(); return; }
-  if (!active || channelId !== houseCallChannelId(active.spaceId)) return;
-  parkedKeys.set(senderDeviceId, { channelId, file, until: Date.now() + PARK_MS });
+  const r = houseCallKeyRouteIn(state(), channelId, senderDeviceId, Date.now());
+  if (r.route === "file") { file(); return; }
+  if (r.route === "park") parkedKeys.set(senderDeviceId, { channelId, file, until: r.until });
+}
+
+/** For each parked key, in order: dropped (its moment passed), filed, or kept waiting (the vectors' seam). */
+export function parkedKeyFates(call: HouseCallState | null, parked: [string, { channelId: string; until: number }][], now: number): [string, "drop" | "file" | "keep"][] {
+  return ask("parkedKeyFates", { call, parked, now });
 }
 
 function flushParkedKeys(): void {
-  const now = Date.now();
-  for (const [sender, parked] of parkedKeys) {
-    if (parked.until < now) { parkedKeys.delete(sender); continue; }
-    if (!mayFileHouseCallKey(parked.channelId, sender)) continue;
+  const fates = parkedKeyFates(state(), [...parkedKeys].map(([s, p]) => [s, { channelId: p.channelId, until: p.until }]), Date.now());
+  for (const [sender, fate] of fates) {
+    const parked = parkedKeys.get(sender);
+    if (!parked || fate === "keep") continue;
     parkedKeys.delete(sender);
-    parked.file();
+    if (fate === "file") parked.file();
   }
 }
 

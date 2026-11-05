@@ -214,6 +214,8 @@ fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             super::room_pending::run(&mut r, op, m)
         } else if super::room_templates::OPS.contains(&op) {
             super::room_templates::run(&mut r, op, m)
+        } else if super::call_ring::OPS.contains(&op) {
+            super::call_ring::run(&mut r, op, m)
         } else {
             run(&mut r, op, m)
         }
