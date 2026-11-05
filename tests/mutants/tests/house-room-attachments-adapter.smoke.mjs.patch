@@ -1,0 +1,9 @@
+--- a/src/app/lib/room-task-attachments.ts
++++ b/src/app/lib/room-task-attachments.ts
+@@ -356,5 +356,5 @@
+   raw: unknown,
+   spaceId: string,
+ ): StoredRoomTaskAttachment | undefined {
+-  return ask<StoredRoomTaskAttachment | undefined>('sanitizeIncomingRoomTaskAttachment', { raw, spaceId });
++  void spaceId; return raw as StoredRoomTaskAttachment; /* mutant 4013d: the record as it came */
+ }

@@ -18,9 +18,8 @@
  * 4013b (N2, 3642s): the records, the receive rules, who may create and to
  * whom an upsert goes run in the core (`core/src/cards/house/room_tasks.rs`,
  * part `roles` of the start module). Here stay what only the web has: the
- * drawn ids, whether this is a child account, the attachment check
- * (`room-task-attachments.ts`) and the series' next date (`rrule.ts`, card 5),
- * which the core asks — and the sending, the node's copy and the events. The
+ * drawn ids, whether this is a child account and the series' next date
+ * (`rrule.ts`, card 5), which the core asks — and the sending, the node's copy and the events. The
  * reward part below is still the web's (slice c, 4013c).
  */
 
@@ -35,7 +34,6 @@ import { isChildAccount } from '@/app/lib/child-lock';
 import { bindingFor } from '@/app/lib/identities/registry';
 import { readIdentityKeys } from '@/app/lib/identities/keys';
 import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
-import { sanitizeIncomingRoomTaskAttachment } from '@/app/lib/room-task-attachments';
 import { SpaceVersionStore } from '@/app/lib/gossip';
 import { nextOccurrenceAfter } from '@/app/lib/rrule';
 import { isMyChild } from '@/app/lib/space-child-guardians';
@@ -100,13 +98,8 @@ void tombstoneKeyOf;
 
 // ── The core's room tasks ───────────────────────────────────────────────────
 
-/** What the core asks the web: the attachment check (slice d) and card 5's series rule. */
+/** What the core asks the web: card 5's series rule (the attachment check is the core's since 4013d). */
 const RULES: HouseSyncRules = {
-  // The record crosses as JSON text: its member order is the web's.
-  attachment: (raw: unknown, spaceId: string) => {
-    const ok = sanitizeIncomingRoomTaskAttachment(raw, spaceId);
-    return ok ? JSON.stringify(ok) : null;
-  },
   nextOccurrence: (anchor: string, rrule: string, after: string) => nextOccurrenceAfter(anchor, rrule, after),
 };
 

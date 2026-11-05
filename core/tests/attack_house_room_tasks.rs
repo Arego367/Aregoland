@@ -59,8 +59,7 @@ fn task(o: Value) -> Value {
     t
 }
 
-/// One op; the web's parts answer: every attachment is fine, `Date.parse` of a
-/// non-ISO text is `NaN`.
+/// One op; the web's parts answer: `Date.parse` of a non-ISO text is `NaN`.
 fn call(m: &mut AppModel, op: &str, args: Value, clock: i64, write: bool) -> Result<Value, CoreError> {
     let mut answers = Map::new();
     for _ in 0..20 {
@@ -80,7 +79,6 @@ fn call(m: &mut AppModel, op: &str, args: Value, clock: i64, write: bool) -> Res
         };
         for n in need.as_array().unwrap() {
             let a = match n["fn"].as_str().unwrap() {
-                "attachment" => json!(n["args"][0].as_str().unwrap()),
                 "dateParse" => Value::Null,
                 "nextOccurrence" => Value::Null,
                 other => panic!("asked {other}"),

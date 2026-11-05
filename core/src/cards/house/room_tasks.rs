@@ -23,7 +23,7 @@
 //! WHAT ARRIVES (the sender is the pair room's, never the packet's): the shape
 //! first (ids at most 200 units, a title at most 1000, texts 20 000, lists 500
 //! entries, a reward 0–10 000, a known status, the attachment record checked
-//! by `room-task-attachments.ts` — asked of the web as `attachment`, slice d —
+//! by `room_attachments.rs` (slice d, 4013d) —
 //! and `updatedAt` a time, a future one clamped to now + 5 minutes); then a
 //! deleted task stays deleted; a new task only from the founder (any of the
 //! founder's devices) or an admin; an existing one from them in full, from
@@ -582,16 +582,12 @@ fn sanitize(r: &mut Run, raw: Option<&Jv>, space: Option<&Jv>) -> S<Option<Jv>> 
         return Ok(None);
     }
     // The attachment record comes from the author: its whole shape is checked
-    // here (room-task-attachments.ts), not only when it is opened.
+    // here (`room_attachments.rs`, 4013d), not only when it is opened.
     let mut attachment = None;
     if let Some(a) = f("proofAttachment") {
-        match r.ask.rule("attachment", vec![arg_text(Some(a)), arg_text(space)]) {
-            None => return Err(Stop::Wait),
-            Some(Value::String(text)) => match Jv::parse(&text) {
-                Some(v) if v.truthy() => attachment = Some(v),
-                _ => return Ok(None),
-            },
-            Some(_) => return Ok(None),
+        match super::room_attachments::sanitize(Some(a), space) {
+            Some(v) => attachment = Some(v),
+            None => return Ok(None),
         }
     }
     if let Some(tags) = f("tags") {

@@ -35,6 +35,7 @@
 
 import type { RoomTaskAttachment } from '@/app/types';
 import { stripMediaMetadata } from '@/app/lib/media-metadata';
+import { houseRoles, houseText } from '@/app/lib/core/house-core';
 import {
   attachmentStorageKey,
   spaceHasAttachmentStorage,
@@ -42,7 +43,6 @@ import {
   downloadAttachmentDirect,
   deleteAttachmentDirect,
   attachmentFolderMissing,
-  ATTACHMENT_STORAGE_PREFIX,
 } from '@/app/lib/space-attachment-transfer';
 
 /**
@@ -65,8 +65,15 @@ export const ACCEPTED_MIME_TYPES = [
   'application/pdf',
 ] as const;
 
+// 4013d (N2, 3642s): the record rules below run in the core
+// (`core/src/cards/house/room_attachments.rs`, part `roles`), which holds the
+// same whitelist; this list stays for the file picker's accepted types.
+function ask<T>(op: string, args: Record<string, unknown>): T {
+  return houseRoles<T>(op, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)])));
+}
+
 export function isAcceptedMimeType(mime: string): boolean {
-  return (ACCEPTED_MIME_TYPES as readonly string[]).includes(mime);
+  return ask<boolean>('isAcceptedMimeType', { mime });
 }
 
 /**
@@ -77,7 +84,7 @@ export function isAcceptedMimeType(mime: string): boolean {
  * sender-chosen active content in the app's origin.
  */
 export function safeAttachmentMimeType(mime: unknown): string {
-  return typeof mime === 'string' && isAcceptedMimeType(mime) ? mime : 'application/octet-stream';
+  return ask<string>('safeAttachmentMimeType', { mime });
 }
 
 /**
@@ -263,9 +270,8 @@ export async function uploadRoomTaskAttachment(
  * spaceId-Feld; der Direkt-Weg braucht es, um den Haus-Anhang-Speicher des
  * Hauses aufzulösen. Leerer String = unerwartetes Format (kein Speicher findet es).
  */
-function spaceIdFromStorageKey(s3Key: string): string {
-  const parts = s3Key.split('/');
-  return parts.length >= 3 && parts[0] === ATTACHMENT_STORAGE_PREFIX ? parts[1] : '';
+export function spaceIdFromStorageKey(s3Key: string): string {
+  return ask<string>('spaceIdFromStorageKey', { s3Key });
 }
 
 /**
@@ -332,16 +338,12 @@ export async function deleteRoomTaskAttachment(
 
 /** Whitelisted image type only — `image/svg+xml` and other `image/*` are NOT images here. */
 export function isImageAttachment(attachment: RoomTaskAttachment): boolean {
-  const mime = safeAttachmentMimeType(attachment.mimeType);
-  return mime.startsWith('image/');
+  return ask<boolean>('isImageAttachment', { attachment });
 }
 
 export function isPdfAttachment(attachment: RoomTaskAttachment): boolean {
-  return safeAttachmentMimeType(attachment.mimeType) === 'application/pdf';
+  return ask<boolean>('isPdfAttachment', { attachment });
 }
-
-const ATTACHMENT_ID_SHAPE = /^[A-Za-z0-9_-]{1,128}$/;
-const FOLDER_ID_SHAPE = /^[A-Za-z0-9_-]{1,128}$/;
 
 /**
  * Shape check for an attachment record that arrived from another device
@@ -354,33 +356,5 @@ export function sanitizeIncomingRoomTaskAttachment(
   raw: unknown,
   spaceId: string,
 ): StoredRoomTaskAttachment | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
-  const r = raw as Record<string, unknown>;
-  const str = (v: unknown, max: number): string => (typeof v === 'string' && v.length <= max ? v : '');
-  const id = str(r.id, 128);
-  const s3Key = str(r.s3Key, 512);
-  const mimeType = str(r.mimeType, 128);
-  const keyB64 = str(r.keyB64, 64);
-  const ivB64 = str(r.ivB64, 32);
-  const size = typeof r.size === 'number' && Number.isFinite(r.size) && r.size > 0 ? r.size : 0;
-  if (!ATTACHMENT_ID_SHAPE.test(id) || !keyB64 || !ivB64 || !size) return undefined;
-  if (!isAcceptedMimeType(mimeType)) return undefined;
-  const parts = s3Key.split('/');
-  if (parts.length !== 3 || parts[0] !== ATTACHMENT_STORAGE_PREFIX || !spaceId || parts[1] !== spaceId
-    || !ATTACHMENT_ID_SHAPE.test(parts[2])) return undefined;
-  const provider = str(r.provider, 64) || undefined;
-  const folderId = typeof r.folderId === 'string' && FOLDER_ID_SHAPE.test(r.folderId) ? r.folderId : undefined;
-  return {
-    id,
-    s3Key,
-    provider,
-    folderId,
-    fileName: str(r.fileName, 255),
-    mimeType,
-    size,
-    keyB64,
-    ivB64,
-    uploadedBy: str(r.uploadedBy, 256),
-    uploadedAt: str(r.uploadedAt, 64),
-  };
+  return ask<StoredRoomTaskAttachment | undefined>('sanitizeIncomingRoomTaskAttachment', { raw, spaceId });
 }

@@ -208,6 +208,8 @@ fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             super::room_tasks::run(&mut r, op, m)
         } else if super::room_rewards::OPS.contains(&op) {
             super::room_rewards::run(&mut r, op, m)
+        } else if super::room_attachments::OPS.contains(&op) {
+            super::room_attachments::run(&mut r, op, m)
         } else {
             run(&mut r, op, m)
         }
