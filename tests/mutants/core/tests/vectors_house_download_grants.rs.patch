@@ -1,0 +1,14 @@
+--- a/core/src/cards/house/download_grants.rs
++++ b/core/src/cards/house/download_grants.rs
+@@ -301,10 +301,7 @@
+         },
+         Some(a) => Some(a),
+     };
+-    let granted = match idx {
+-        Some(i) => f(&all[i], "grantedAt").cloned(),
+-        None => Some(now_iso(r)),
+-    };
++    let granted = Some(now_iso(r)); /* mutant 4015c: a second grant forgets its first moment */
+     let expires = match g("expiresAt")? {
+         None | Some(Jv::Null) => Jv::Null,
+         Some(x) => x,

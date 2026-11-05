@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/download_grants.rs
++++ b/core/src/cards/house/download_grants.rs
+@@ -105,7 +105,7 @@
+ 
+     /// The pots with no second source: never cut, never written over broken.
+     fn irreplaceable(self) -> bool {
+-        matches!(self, Pot::Keys | Pot::Ledger)
++        false /* mutant 4015c: the issuer's pots are written over when unreadable */
+     }
+ }
+ 

@@ -329,7 +329,7 @@ fn grant_canonical(ent: Option<&Jv>) -> S<U16> {
 }
 
 /// `createSpaceDownloadEntitlement(args)`.
-fn create_grant(r: &mut Run, args: Option<&Jv>) -> S<Jv> {
+pub(super) fn create_grant(r: &mut Run, args: Option<&Jv>) -> S<Jv> {
     let g = |k: &str| dot(args, k);
     let space = g("spaceId")?;
     let Some((me, my_key, acct)) = roles::signer(r, space.as_ref())? else { return Ok(Jv::Null) };
@@ -381,7 +381,7 @@ fn create_grant(r: &mut Run, args: Option<&Jv>) -> S<Jv> {
 }
 
 /// `verifySpaceDownloadEntitlement(ent, expected)`.
-fn verify_grant(r: &mut Run, ent: Option<&Jv>, ex: Option<&Jv>) -> S<bool> {
+pub(super) fn verify_grant(r: &mut Run, ent: Option<&Jv>, ex: Option<&Jv>) -> S<bool> {
     let Some(en) = ent.filter(|v| v.truthy() && object(Some(v))) else { return Ok(false) };
     let g = |k: &str| dot(Some(en), k);
     let e = |k: &str| dot(ex, k);
