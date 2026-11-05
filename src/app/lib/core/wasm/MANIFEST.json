@@ -5,7 +5,7 @@
   "files": {
     "aregoland_core.js": "b0fcf139230c3f7b0aba9a04be099f8d26e1c846b85ed61d620e5a6d60921a79",
     "aregoland_core.d.ts": "f62c3122c69661acc7229e382fefa89405f4db01fa1f7af4d02e7f7d356e6092",
-    "aregoland_core_bg.wasm": "fbdd0b33761dc1730667b944a54addf19fc982a0945d452e92888e773aa63c28",
+    "aregoland_core_bg.wasm": "b1914210597fa2dc85060ba832b108265a8fd2c362197cc1b6372ea95b19c0f8",
     "aregoland_core_bg.wasm.d.ts": "18e6622be01aa9e86f3b247e803687ab9bbf1f2afe768afc1af8c24580286943",
     "aregoland_cards.js": "a0106d60ce5572520a4a407775aa26e38f880ddf08c1674da7b42012464e5fcc",
     "aregoland_cards.d.ts": "ae38372e675f2dcbc1b52f48a9cb0ea488d8087e518ce10ba82bee150b1a6f12",
