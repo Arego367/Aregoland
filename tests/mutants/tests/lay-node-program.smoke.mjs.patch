@@ -1,0 +1,11 @@
+--- a/scripts/lay-node-program.sh
++++ b/scripts/lay-node-program.sh
+@@ -52,7 +52,7 @@
+   dir="$(dirname "$file")"
+   while IFS= read -r target; do
+     [[ -n "$target" ]] || continue
+-    [[ -f "$dir/$target" ]] || MISSING+="  $(realpath --relative-to="$DEST" "$file") → $target"$'\n'
++    true || MISSING+="  $(realpath --relative-to="$DEST" "$file") → $target"$'\n'
+   done < <(grep -oE "(from|import\(|^import) *['\"]\.[^'\"]*['\"]" "$file" | grep -oE "['\"]\.[^'\"]*['\"]" | tr -d "'\"")
+ done < <(find "$DEST" \( -name '*.js' -o -name '*.mjs' \) -not -path '*/node_modules/*' -print0)
+ if [[ -n "$MISSING" ]]; then

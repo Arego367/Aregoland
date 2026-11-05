@@ -16,8 +16,9 @@
 # Bundle-Inhalt (Programm, kein Quell-Repo):
 #   aregoland-node/
 #     package.json, package-lock.json — die Laufzeit-Bibliotheken aus daemon/ (3510gc)
-#     *.js                    — alle Laufzeit-Dateien aus daemon/
-#     nest/account-crypto.js, nest/account-pairing.js — die Kopplung (3510al)
+#     daemon/ ganz, ohne node_modules/, Prüfläufe und forwarder/ (4012ci,
+#                             `lay-node-program.sh`; vorher eine Liste, die
+#                             nest/nest-byte-crypto.js ausließ)
 #     olm/aregoland_core.js, olm/aregoland_core_bg.wasm, olm/THIRD-PARTY.md —
 #                             der Olm-Kern der Web-App (3510cn, daemon/olm-core.js)
 #     aregoland-node.service  — die Dienst-Vorlage für den Installer
@@ -33,40 +34,10 @@ DAEMON="$REPO/daemon"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 ROOT="$STAGE/aregoland-node"
-mkdir -p "$ROOT/nest" "$ROOT/olm"
-
-shopt -s nullglob
-JS=("$DAEMON"/*.js)
-shopt -u nullglob
-[[ ${#JS[@]} -gt 0 ]] || { echo "FEHLER: keine .js in $DAEMON gefunden." >&2; exit 1; }
-for f in "${JS[@]}"; do cp "$f" "$ROOT/$(basename "$f")"; done
-cp "$DAEMON/nest/account-crypto.js" "$DAEMON/nest/account-pairing.js" "$ROOT/nest/"
-# 3510cn: the Olm core — the web app's committed build, loaded by olm-core.js
-# from ./olm/ (a path, not an import: the import check below cannot see it).
-OLM_SRC="$REPO/src/app/lib/core/wasm"
-for f in aregoland_core.js aregoland_core_bg.wasm THIRD-PARTY.md; do
-  [[ -f "$OLM_SRC/$f" ]] || { echo "FEHLER: Olm-Kern fehlt: $OLM_SRC/$f" >&2; exit 1; }
-  cp "$OLM_SRC/$f" "$ROOT/olm/$f"
-done
-cp "$DAEMON/aregoland-node.service" "$ROOT/aregoland-node.service"
-
-# Jeder relative Import jeder Datei im Bundle muss im Bundle liegen — statisch
-# wie nachgeladen. Fehlt etwas, wird nichts bereitgestellt (lieber kein neues
-# Programm als eines, das auf einem fremden Server nicht startet).
-FEHLEND=""
-while IFS= read -r -d '' datei; do
-  verzeichnis="$(dirname "$datei")"
-  while IFS= read -r ziel; do
-    [[ -n "$ziel" ]] || continue
-    [[ -f "$verzeichnis/$ziel" ]] || FEHLEND+="  $(realpath --relative-to="$ROOT" "$datei") → $ziel"$'\n'
-  done < <(grep -oE "(from|import\() *'(\.[^']*)'" "$datei" | grep -oE "'\.[^']*'" | tr -d "'")
-done < <(find "$ROOT" -name '*.js' -print0)
-if [[ -n "$FEHLEND" ]]; then
-  echo "FEHLER: das Knoten-Programm ist unvollständig — diese Importe zeigen ins Leere:" >&2
-  printf '%s' "$FEHLEND" >&2
-  exit 1
-fi
-echo "✓ Knoten-Programm vollständig: jeder relative Import ist enthalten."
+# 4012ci: the program is laid by scripts/lay-node-program.sh — the whole of
+# daemon/ (no hand-kept list), the Olm core, and the check that every relative
+# import lies in it. The service template goes along for the installer.
+"$REPO/scripts/lay-node-program.sh" "$REPO" "$ROOT"
 
 # 3510fx: the forwarder (daemon/forwarder/, Go) for both kinds of server the
 # installer serves; the installer keeps the one of its machine as lk-forward.
