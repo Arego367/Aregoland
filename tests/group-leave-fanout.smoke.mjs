@@ -183,6 +183,8 @@ const evtOf = (gid, action, extra = {}) => ({
 // Geister-Einladungen aus 541a liegen. Nur beides zusammen ist richtig.
 {
   store.clear();
+  // 4348: the outbox lies in the travelling pot — the line is a pair room of THIS device.
+  store.set("aregoland_identity", JSON.stringify({ deviceId: ME.deviceId, displayName: ME.displayName }));
   seed(G);
   seed(K);
   // Aelteres Wartendes: eines fuer die Gruppe, die geht, eines fuer die andere.

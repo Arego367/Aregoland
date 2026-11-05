@@ -16,18 +16,20 @@
 //! web's, `hausDevice`), and is the sender — the line's peer, never a name in
 //! the packet; without one there is no sender, and not knowing is a no.
 //!
-//! THE GROUP-EVENT QUEUE (`aregoland_group_event_pending_<line>`) holds a
-//! circle group's events for a member who was not reached: one entry per event
-//! kind (and member). A fresher event supersedes the older of its key, the
-//! counter-event of the same member, everything of its group when it is an
-//! announcement (but a removal of a member the announcement no longer names),
-//! and the whole history of a line whose own peer is removed. It is read
-//! through `readLocal` (only entries with a text key count), written through
-//! `writeLocal` (an empty queue dropped). Whether something still waits for a
-//! group: `stopped` as soon as one entry's deadline (card 11's marks, asked as
-//! `triesUntil`) has passed, else `trying`, else `none`. The entry's stamp,
-//! the lines that hold a queue, the change event, the old invitation queue's
-//! move, the sending and its timers stay on the web.
+//! THE GROUP-EVENT QUEUE holds a circle group's events for a member who was
+//! not reached: one entry per event kind (and member). A fresher event
+//! supersedes the older of its key, the counter-event of the same member,
+//! everything of its group when it is an announcement (but a removal of a
+//! member the announcement no longer names), and the whole history of a line
+//! whose own peer is removed. Since 4348 it lies in the travelling pot
+//! (`circle-pot.ts`, queue `timeline`; until then `aregoland_group_event_pending_<line>`):
+//! the web hands each op the line's list and lays the list the op answers —
+//! the rules here read and write no store. Only entries with a text key
+//! count. Whether something still waits for a group: `stopped` as soon as one
+//! entry's deadline (card 11's marks, asked as `triesUntil`) has passed, else
+//! `trying`, else `none`. The entry's stamp, the lines that hold a queue, the
+//! change event, the old queues' move, the sending and its timers stay on
+//! the web.
 
 use serde_json::Value;
 
@@ -42,15 +44,14 @@ use crate::doors::{families, LocalKey};
 use crate::jsv::jv::{u16s, Jv};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 14] = [
+pub const OPS: [&str; 13] = [
     "loadRoomTaskPending", "roomTaskPendingKey", "addRoomTaskPending", "removeRoomTaskPending",
     "handleRoomTaskUpsert", "handleRoomTaskRemove", "handleRoomTaskComment",
-    "groupEventKey", "loadGroupEventPending", "addGroupEventPending", "writeGroupEventPending", "removeGroupEventPending",
-    "removeGroupEventPendingForGroup", "pendingGroupEventState",
+    "groupEventKey", "groupEventsAsLoaded", "groupEventsParked", "groupEventsWithoutKey",
+    "groupEventsWithoutGroup", "groupEventsState",
 ];
-pub const WRITERS: [&str; 9] = [
+pub const WRITERS: [&str; 5] = [
     "addRoomTaskPending", "removeRoomTaskPending", "handleRoomTaskUpsert", "handleRoomTaskRemove", "handleRoomTaskComment",
-    "addGroupEventPending", "writeGroupEventPending", "removeGroupEventPending", "removeGroupEventPendingForGroup",
 ];
 
 fn s(t: &str) -> Jv {
@@ -63,10 +64,6 @@ fn is(v: Option<&Jv>, t: &str) -> bool {
 
 fn rt_key(line: Option<&Jv>) -> LocalKey {
     families::AREGOLAND_ROOM_TASKS_PENDING_.key(&key_of(line))
-}
-
-fn ge_key(line: Option<&Jv>) -> LocalKey {
-    families::AREGOLAND_GROUP_EVENT_PENDING_.key(&key_of(line))
 }
 
 /// Whether this round writes (an action with nothing missing any more).
@@ -206,25 +203,14 @@ fn ge_event_key(evt: Option<&Jv>) -> S<Option<Jv>> {
     }))
 }
 
-/// `loadGroupEventPending(roomId)`: the entries with a text key.
-fn ge_load(r: &Run, line: Option<&Jv>) -> Vec<Jv> {
-    let text = jsx::read(r.cx, &ge_key(line)).unwrap_or_else(|| "[]".into());
-    match Jv::parse(&text) {
+/// A line's queue as the web hands it in (since 4348 it lies in the
+/// travelling pot, `circle-pot.ts`): the entries with a text key; anything
+/// that is no list is an empty queue.
+fn ge_load(queue: Option<Jv>) -> Vec<Jv> {
+    match queue {
         Some(Jv::Arr(a)) => a.into_iter().filter(|q| matches!(q, Jv::Obj(_) | Jv::Arr(_)) && q.truthy() && matches!(q.get("key"), Some(Jv::Str(_)))).collect(),
         _ => Vec::new(),
     }
-}
-
-/// `writeLocal(key, JSON.stringify(items))`, or `dropLocal` for none.
-fn ge_write(r: &Run, line: Option<&Jv>, items: Vec<Jv>, drop_empty: bool) -> bool {
-    if !writes(r) {
-        return true;
-    }
-    if drop_empty && items.is_empty() {
-        pjs::drop(r.cx, &ge_key(line));
-        return true;
-    }
-    jsx::write(r.cx, &ge_key(line), &Jv::Arr(items).text())
 }
 
 /// The announcement's member list, read once per parking: the first place of
@@ -325,17 +311,19 @@ fn superseded(q: &Jv, evt: Option<&Jv>, peer: Option<&Jv>, named: &mut Option<Na
     Ok(false)
 }
 
-/// `addGroupEventPending(roomId, peer, evt, ack)` with the entry the web stamped.
-fn ge_add(r: &Run, line: Option<&Jv>, peer: Option<&Jv>, evt: Option<&Jv>, item: Option<Jv>) -> S<bool> {
-    let mut queue = Vec::new();
+/// `addGroupEventPending(roomId, peer, evt, ack)` with the entry the web
+/// stamped: the queue it lays — what the fresher event supersedes gone, the
+/// entry at the end.
+fn ge_add(queue: Option<Jv>, peer: Option<&Jv>, evt: Option<&Jv>, item: Option<Jv>) -> S<Vec<Jv>> {
+    let mut out = Vec::new();
     let mut named = None;
-    for q in ge_load(r, line) {
+    for q in ge_load(queue) {
         if !superseded(&q, evt, peer, &mut named)? {
-            queue.push(q);
+            out.push(q);
         }
     }
-    queue.push(item.unwrap_or(Jv::Null));
-    Ok(ge_write(r, line, queue, false))
+    out.push(item.unwrap_or(Jv::Null));
+    Ok(out)
 }
 
 /// `tryingEnded(receiptOf(q).triesUntil, now)` — the deadline is the web's answer.
@@ -346,11 +334,11 @@ fn ended(r: &mut Run, q: &Jv, now: f64) -> bool {
     }
 }
 
-/// `pendingGroupEventState(groupId, action, now)` over the lines the web lists.
-fn ge_state(r: &mut Run, group: Option<&Jv>, action: Option<&Jv>, now: f64, lines: &[Jv]) -> S<Jv> {
+/// `pendingGroupEventState(groupId, action, now)` over the queues of every line the web hands in.
+fn ge_state(r: &mut Run, group: Option<&Jv>, action: Option<&Jv>, now: f64, queues: Vec<Jv>) -> S<Jv> {
     let mut state = "none";
-    for line in lines {
-        for q in ge_load(r, Some(line)) {
+    for queue in queues {
+        for q in ge_load(Some(queue)) {
             let qe = dot(Some(&q), "evt")?;
             if !same(dot(qe.as_ref(), "groupId")?.as_ref(), group) || !same(dot(qe.as_ref(), "action")?.as_ref(), action) {
                 continue;
@@ -364,18 +352,15 @@ fn ge_state(r: &mut Run, group: Option<&Jv>, action: Option<&Jv>, now: f64, line
     Ok(s(state))
 }
 
-/// `removeGroupEventPendingForGroup(groupId)` over the lines the web lists.
-fn ge_remove_group(r: &Run, group: Option<&Jv>, lines: &[Jv]) -> S<()> {
-    for line in lines {
-        let mut kept = Vec::new();
-        for q in ge_load(r, Some(line)) {
-            if !same(dot(dot(Some(&q), "evt")?.as_ref(), "groupId")?.as_ref(), group) {
-                kept.push(q);
-            }
+/// `removeGroupEventPendingForGroup(groupId)` on one line's queue: what stays.
+fn ge_remove_group(queue: Option<Jv>, group: Option<&Jv>) -> S<Vec<Jv>> {
+    let mut kept = Vec::new();
+    for q in ge_load(queue) {
+        if !same(dot(dot(Some(&q), "evt")?.as_ref(), "groupId")?.as_ref(), group) {
+            kept.push(q);
         }
-        ge_write(r, Some(line), kept, true);
     }
-    Ok(())
+    Ok(kept)
 }
 
 fn lines_of(v: Option<Jv>) -> S<Vec<Jv>> {
@@ -419,41 +404,26 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             }))
         }
         "groupEventKey" => ge_event_key(a("evt")?.as_ref()),
-        "loadGroupEventPending" => Ok(Some(Jv::Arr(ge_load(r, a("roomId")?.as_ref())))),
-        "addGroupEventPending" => {
-            let (line, peer, evt, item) = (a("roomId")?, a("peer")?, a("evt")?, a("item")?);
-            Ok(b(ge_add(r, line.as_ref(), peer.as_ref(), evt.as_ref(), item)?))
+        "groupEventsAsLoaded" => Ok(Some(Jv::Arr(ge_load(a("queue")?)))),
+        "groupEventsParked" => {
+            let (queue, peer, evt, item) = (a("queue")?, a("peer")?, a("evt")?, a("item")?);
+            Ok(Some(Jv::Arr(ge_add(queue, peer.as_ref(), evt.as_ref(), item)?)))
         }
-        "writeGroupEventPending" => {
-            let (line, items) = (a("roomId")?, a("items")?);
-            let items = match items {
-                Some(Jv::Arr(i)) => i,
-                _ => return Err(type_err().into()),
-            };
-            Ok(b(ge_write(r, line.as_ref(), items, true)))
+        "groupEventsWithoutKey" => {
+            let (queue, key) = (a("queue")?, a("key")?);
+            Ok(Some(Jv::Arr(ge_load(queue).into_iter().filter(|q| !same(q.get("key"), key.as_ref())).collect())))
         }
-        "removeGroupEventPending" => {
-            let (line, key) = (a("roomId")?, a("key")?);
-            let mut kept = Vec::new();
-            for q in ge_load(r, line.as_ref()) {
-                if !same(q.get("key"), key.as_ref()) {
-                    kept.push(q);
-                }
-            }
-            Ok(b(ge_write(r, line.as_ref(), kept, true)))
+        "groupEventsWithoutGroup" => {
+            let (queue, group) = (a("queue")?, a("groupId")?);
+            Ok(Some(Jv::Arr(ge_remove_group(queue, group.as_ref())?)))
         }
-        "removeGroupEventPendingForGroup" => {
-            let (group, lines) = (a("groupId")?, a("rooms")?);
-            ge_remove_group(r, group.as_ref(), &lines_of(lines)?)?;
-            Ok(None)
-        }
-        "pendingGroupEventState" => {
-            let (group, action, now, lines) = (a("groupId")?, a("action")?, a("now")?, a("rooms")?);
+        "groupEventsState" => {
+            let (group, action, now, queues) = (a("groupId")?, a("action")?, a("now")?, a("queues")?);
             let now = match now {
                 Some(Jv::Num(n)) => n,
                 _ => r.at,
             };
-            Ok(Some(ge_state(r, group.as_ref(), action.as_ref(), now, &lines_of(lines)?)?))
+            Ok(Some(ge_state(r, group.as_ref(), action.as_ref(), now, lines_of(queues)?)?))
         }
         _ => Err(super::unknown("roles", op).into()),
     }

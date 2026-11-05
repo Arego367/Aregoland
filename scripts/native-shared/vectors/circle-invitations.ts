@@ -27,8 +27,10 @@ import { type Scenario, type Step, commonOps, j, play, problemsOf, text, withRig
 const U = 'aregoland_group_invites_uncheckable';
 const R = 'aregoland_group_invite_result';
 const D = 'aregoland_group_invitations_done';
-const P = 'aregoland_group_event_pending_room1';
-// The outbox (`P`) is the web's: a status step records what it said (`pending`).
+// The outbox is the web's: a status step records what it said (`pending`).
+// 4348: it lies in the travelling pot — laid through its writer on a pair room of this device.
+const ME = 'f1f1f1f1f1f1f1f1f1f1f1f1';
+const LINE = `${ME}:c3c3c3c3c3c3c3c3c3c3c3c3`;
 export const KEYS = [U, R, D] as const;
 const DAYS = 24 * 60 * MIN;
 
@@ -116,7 +118,7 @@ const UNCHECKABLE: Scenario = {
 const rNote = (v: unknown, supplied?: unknown): Step => ({ op: 'rNote', ...id(v), ...(supplied === undefined ? {} : { supplied: j(supplied) }) });
 const rDrop = (v: unknown): Step => ({ op: 'rDrop', ...id(v) });
 const status = (v: unknown): Step => ({ op: 'status', ...id(v) });
-const pending = (items: unknown[] | null): Step => raw(P, items === null ? null : j(items));
+const pending = (items: unknown[] | null): Step => ({ op: 'pending', items: j(items ?? []) });
 const queued = (groupId: string, triesUntil?: unknown, action = 'group_announce') => ({
   key: `announce:${groupId}`, evt: { action, groupId }, ...(triesUntil === undefined ? {} : { _receipt: { triesUntil } }),
 });
@@ -302,6 +304,11 @@ async function rigOps() {
       case 'uDrop': return { ret: text(UC.dropUncheckableInvitation(g)) };
       case 'rNote': ST.noteGroupInviteResult(g, val(a.supplied) as boolean); return { ret: null };
       case 'rDrop': ST.dropGroupInviteResult(g); return { ret: null };
+      case 'pending': {
+        localStorage.setItem('aregoland_identity', JSON.stringify({ deviceId: ME }));
+        PE.writeGroupEventPending(LINE, val(a.items) as never);
+        return { ret: null };
+      }
       case 'status': {
         const pending = PE.pendingGroupEventState(g, 'group_announce');
         return { ret: text(ST.groupInviteStatus(g)), extra: { pending } };

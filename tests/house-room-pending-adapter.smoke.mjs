@@ -42,7 +42,9 @@ function ok(cond, msg, extra) {
 const F = "f1f1f1f1f1f1f1f1f1f1f1f1", L = "c3c3c3c3c3c3c3c3c3c3c3c3", X = "9a9a9a9a9a9a9a9a9a9a9a9a";
 const R1 = `${F}:${L}`, R2 = `${F}:${X}`;
 
-// 1
+// 1 — 4348: the group-event queue lies in the travelling pot, addressed by the
+// target device: the lines are pair rooms of THIS device (F).
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: F }));
 events.length = 0;
 ok(E.addGroupEventPending(R1, L, { action: "left", groupId: "g-1", _ob: "ob" }, "ack-1"), "1 a group event is parked");
 const q = E.loadGroupEventPending(R1);
@@ -55,7 +57,7 @@ ok(E.pendingGroupEventState("g-1", "left") === "trying" && E.pendingGroupEventSt
 ok(E.pendingGroupEventState("g-1", "left", Date.now() + 400 * 24 * 3600 * 1000) === "stopped", "2 past the deadline: stopped");
 events.length = 0;
 E.removeGroupEventPendingForGroup("g-1");
-ok(E.loadGroupEventPending(R1).length === 0 && E.loadGroupEventPending(R2).length === 0 && events.length === 1, "2 clearing the group empties every line, one event");
+ok(E.loadGroupEventPending(R1).length === 0 && E.loadGroupEventPending(R2).length === 0 && events.filter((t) => t === "aregoland-group-event-pending-changed").length === 1, "2 clearing the group empties every line, one event");
 
 // 3
 const S = "space-smoke";

@@ -20,6 +20,12 @@
 //! way its loader reads it — the same entries, the same refusals of broken
 //! data — so the waker never knocks for something the flush would not send.
 //!
+//! SINCE 4348 the seven areas, the shared meals and the timeline lie in the
+//! travelling pot (`circle-pot.ts`): the waker asks them with every other
+//! order of the pot (`loadOrders`, `getRoomsWithPending` — their deadline and
+//! counter are the order's), so only the queues still under a key of their
+//! own per line are read here.
+//!
 //! The answers feed the waker's `hasLiveItem` and `listWaitingRooms`; nothing
 //! here writes.
 
@@ -34,31 +40,21 @@ use crate::viewmodel::{Context, CoreError};
 /// How a queue's loader reads its list.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Loader {
-    /// `readLocalList` (through the store's shelf): a list, else nothing.
-    List,
     /// `loadMomentPending`: the committed store only (no shelf — a queue
     /// must not hold a packet that lies nowhere).
     Committed,
     /// `loadAttachmentPending`: an id alone (before 2950q) is an entry
     /// without marks; an object needs a string `attachmentId`.
     Attachment,
-    /// `loadGroupEventPending`: only objects with a string `key`.
-    GroupEvent,
 }
 
-/// The eleven circle queues, in the order of `CIRCLE_RECEIPT_QUEUES`.
-const QUEUES: [(KeyFamily, Loader); 11] = [
-    (families::AREGOLAND_PINBOARD_PENDING_, Loader::List),
-    (families::AREGOLAND_BRING_PENDING_, Loader::List),
-    (families::AREGOLAND_FOOD_PENDING_, Loader::List),
-    (families::AREGOLAND_MEAL_SUGGESTION_PENDING_, Loader::List),
-    (families::AREGOLAND_POLL_PENDING_, Loader::List),
-    (families::AREGOLAND_GROUP_TIMETABLE_PENDING_, Loader::List),
-    (families::AREGOLAND_COST_PENDING_, Loader::List),
-    (families::AREGOLAND_BUDGET_PENDING_, Loader::List),
+/// The circle queues that still lie under a key of their own per line.
+/// 4348: the seven areas, the shared meals and the timeline lie in the
+/// travelling pot (`circle-pot.ts`); the waker counts them with every other
+/// order of the pot (`loadOrders`, `getRoomsWithPending`), not here.
+const QUEUES: [(KeyFamily, Loader); 2] = [
     (families::AREGOLAND_MOMENTS_PENDING_, Loader::Committed),
     (families::AREGOLAND_ATTACHMENT_PENDING_, Loader::Attachment),
-    (families::AREGOLAND_GROUP_EVENT_PENDING_, Loader::GroupEvent),
 ];
 
 #[derive(Debug, Clone)]
@@ -103,7 +99,7 @@ fn entries(cx: &Context, family: KeyFamily, loader: Loader, room_id: &str) -> Ve
     let Some(raw) = raw.filter(|r| !r.is_empty()) else { return Vec::new() };
     let Some(Jv::Arr(list)) = std::str::from_utf8(&raw).ok().and_then(Jv::parse) else { return Vec::new() };
     match loader {
-        Loader::List | Loader::Committed => list,
+        Loader::Committed => list,
         Loader::Attachment => list
             .into_iter()
             .filter_map(|x| match &x {
@@ -112,7 +108,6 @@ fn entries(cx: &Context, family: KeyFamily, loader: Loader, room_id: &str) -> Ve
                 _ => None,
             })
             .collect(),
-        Loader::GroupEvent => list.into_iter().filter(|x| matches!(x, Jv::Obj(o) if matches!(o.get("key"), Some(Jv::Str(_))))).collect(),
     }
 }
 

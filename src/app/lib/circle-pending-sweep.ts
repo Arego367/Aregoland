@@ -58,13 +58,12 @@ import { receiptsAsk, type ReceiptRules } from "@/app/lib/circle-receipts";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { targetDevice, targetOfRoom } from "@/app/lib/delivery-queue";
 import {
-  GROUP_EVENT_PENDING_PREFIX, loadGroupEventPending, writeGroupEventPending,
+  listGroupEventPendingRooms, loadGroupEventPending, writeGroupEventPending,
 } from "@/app/lib/group-event-pending";
 import { loadHistory } from "@/app/lib/chats";
 import { loadMoments } from "@/app/lib/moments";
 import { loadPinboardEntries } from "@/app/lib/pinboard";
 import { logDiag } from "@/app/lib/diagnostics";
-import { listLocalKeys } from "@/app/lib/local-store";
 
 /**
  * The newest time stamp an entry carries — on itself or one level down (the
@@ -84,8 +83,7 @@ export function settleGroupInviteHeardFrom(groupId: string, senderDeviceId: stri
   if (!groupId || !senderDeviceId) return 0;
   let index: ReturnType<typeof buildDeliveryIndex> | null = null;
   let removed = 0;
-  for (const storageKey of listLocalKeys(GROUP_EVENT_PENDING_PREFIX)) {
-    const roomId = storageKey.slice(GROUP_EVENT_PENDING_PREFIX.length);
+  for (const roomId of listGroupEventPendingRooms()) {
     const target = targetOfRoom(roomId);
     if (!target) continue;
     const device = targetDevice(target);

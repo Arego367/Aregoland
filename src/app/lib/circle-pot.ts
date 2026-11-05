@@ -39,7 +39,15 @@ import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { dropLocal, listLocalKeys, readLocalList, type LocalKey } from "@/app/lib/local-store";
 
 /** The circle queues that lie in the pot, by the core's names (`receipts.rs` `Queue`). */
-export type CirclePotQueue = "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget";
+export type CirclePotQueue = "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "timeline";
+
+/**
+ * The queues for which a write the full store refused is NOT held, even when
+ * the store's shelf caught it: the timeline — a refused invitation „lies
+ * nowhere", and the sender learns it (1414s, 1846). The areas count the shelf
+ * as held, as they always did (1445).
+ */
+const SHELF_IS_NOT_HELD: ReadonlySet<CirclePotQueue> = new Set<CirclePotQueue>(["timeline"]);
 
 /** The member of the marks that names the entry's order in the pot. */
 const ORDER_MARK = "order";
@@ -61,10 +69,10 @@ function count(v: unknown): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
-/** The circle an entry belongs to, where it names one (an area object, or a cost/budget item). */
+/** The circle an entry belongs to, where it names one (an area object, a cost/budget item, a timeline event). */
 function groupOf(item: unknown): string | null {
-  const o = item as { groupId?: unknown; item?: { groupId?: unknown } } | null;
-  const g = o?.groupId ?? o?.item?.groupId;
+  const o = item as { groupId?: unknown; item?: { groupId?: unknown } | null; evt?: { groupId?: unknown } | null } | null;
+  const g = o?.groupId ?? o?.item?.groupId ?? o?.evt?.groupId;
   return typeof g === "string" && g !== "" ? g : null;
 }
 
@@ -111,7 +119,7 @@ export function writeCircleQueue(roomId: string, queue: CirclePotQueue, kind: De
     return false;
   }
   const entries = items.filter((item) => !!item && typeof item === "object" && !Array.isArray(item));
-  return placeQueueOrders(target, "circle", queue, entries.map((item) => slotOf(item, queue, kind)));
+  return placeQueueOrders(target, "circle", queue, entries.map((item) => slotOf(item, queue, kind)), !SHELF_IS_NOT_HELD.has(queue));
 }
 
 function slotOf(item: unknown, queue: CirclePotQueue, kind: DeliveryKind): QueueSlot {

@@ -1055,6 +1055,54 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
       filed: () => budget.loadBudgetLedger(G, A_HANDY).some((e) => e.note === "Eis"),
     });
 
+    // Der Kreis-LEBENSLAUF (4348b): eine Namensaenderung, die Annas Handy fuer Ben
+    // vorgemerkt hat. Sein Nachsende-Lauf steht im Hook (`flushGroupEvents`), das
+    // Paket baut er mit `groupEventForSend` — das Tablet sendet es als SICH SELBST:
+    // der Empfaenger bindet den Absender genau an die Leitung (Schritt 1 seines
+    // Empfangs) und liest die Rolle konto-weit (Schritt 2).
+    {
+      const ge = await import("../src/app/lib/group-event-pending.ts");
+      welt("absender");
+      alsA(A_HANDY);
+      const evt = { _t: "group_event", action: "meta_updated", groupId: G, senderDeviceId: A_HANDY, name: "Grill 2", ts: fresh() };
+      ok(ge.addGroupEventPending(raumH, EMPF, evt, "ob-19-timeline") === true, "19 timeline a1: das Handy merkt die Namensaenderung fuer Ben vor");
+      const order = q.loadQueueOrders(EMPF, "circle", "timeline")[0];
+      ok(!!order && order.createdBy === A_HANDY && order.kind === "group-timeline", "19 timeline a2: … als Auftrag im Topf (Familie circle, Zeile group-timeline)");
+      alsA(A_TABLET);
+      const amTablet = ge.loadGroupEventPending(raumT);
+      ok(amTablet.length === 1 && receiptOf(amTablet[0]).ackId === "ob-19-timeline", "19 timeline a3: das Tablet findet ihn unter SEINEM Raum, mit der Kennung des Handys");
+      const raus = [];
+      await flushReceiptQueue({
+        roomId: raumT, ops: kreis.groupEventReceipts, peerAcknowledges: true, items: amTablet,
+        send: async (item, ob) => { raus.push(ge.groupEventForSend(item, A_TABLET, ob)); return true; },
+        clearOnSendOk: () => { throw new Error("cleared by own send ok"); },
+      });
+      const paket = raus[0];
+      ok(raus.length === 1 && paket._ob === "ob-19-timeline" && paket.name === "Grill 2",
+         "19 timeline a4: der Nachsende-Lauf des Tablets schickt das Ereignis genau einmal, mit derselben Kennung");
+      ok(paket?.senderDeviceId === A_TABLET, "19 timeline a5: … als das TABLET (sein eigenes Geraet), nicht als das Handy");
+      welt("empf19-pinboard");
+      // Schritt (1) des Empfangs: der Absender ist genau die Leitung; Schritt (2): die Rolle konto-weit.
+      const bindet = (p, line) => line === p.senderDeviceId;
+      const mitglied = (p) => [{ deviceId: EMPF }, { deviceId: A_HANDY }].some((m) => m.deviceId === p.senderDeviceId || isSenderAccountProven(m.deviceId, p.senderDeviceId));
+      ok(bindet(paket, A_TABLET) && mitglied(paket), "19 timeline b1: ueber die Tablet-Leitung haelt Schritt 1, und Schritt 2 findet Annas Mitglieds-Eintrag");
+      ok(!bindet({ ...paket, senderDeviceId: A_HANDY }, A_TABLET),
+         "19 timeline b2 Gegenprobe: truege das Paket den ERZEUGER, fiele es an Schritt 1 durch — darum sendet das Tablet als es selbst");
+      ok(!mitglied({ ...paket, senderDeviceId: FREMD2 }), "19 timeline b3 Gegenprobe: ein fremdes Geraet findet keinen Mitglieds-Eintrag");
+      welt("absender");
+      alsA(A_TABLET);
+      ok(kreis.removeCirclePendingByAckIds(raumT, ["ob-19-timeline"]) === 1, "19 timeline c1: die Quittung auf der Tablet-Leitung raeumt den Eintrag");
+      alsA(A_HANDY);
+      ok(ge.loadGroupEventPending(raumH).length === 0, "19 timeline c2: … fuer BEIDE Geraete");
+      // Der Umzug: die alte Warteschlange je Leitung geht einmal in den Topf.
+      localStorage.setItem(`aregoland_group_event_pending_${raumH}`, JSON.stringify([{ key: `left:${G}`, evt: { action: "left", groupId: G, senderDeviceId: A_HANDY }, _receipt: { ackId: "ob-19-tl-alt" } }]));
+      ok(kreis.migrateLegacyCircleQueues() === 1 && localStorage.getItem(`aregoland_group_event_pending_${raumH}`) === null
+         && receiptOf(ge.loadGroupEventPending(raumH)[0]).ackId === "ob-19-tl-alt",
+         "19 timeline m: der alte Schluessel geht einmal in den Topf, mit seiner Kennung");
+      ge.removeGroupEventPendingForGroup(G);
+      ok(ge.loadGroupEventPending(raumH).length === 0, "19 timeline g: der Austritt raeumt die Ereignisse dieses Kreises aus dem Topf");
+    }
+
     // Regel 3 und die Bremse — dieselben wie fuer jede Familie des Topfs.
     welt("absender");
     alsA(A_HANDY);

@@ -20,10 +20,11 @@
  * below is a {@link lazyQueue} — the real one is built on its first use, so any
  * load order works.
  *
- * SINCE 4348 EIGHT OF THEM LIE IN THE TRAVELLING POT (`circle-pot.ts`): the
- * seven areas and the shared meals — their stores load and write through it,
- * and the resend run asks each entry's gate ({@link mayDeliverCircleItem}).
- * The moments, the attachments and the timeline are still lists on this device.
+ * SINCE 4348 NINE OF THEM LIE IN THE TRAVELLING POT (`circle-pot.ts`): the
+ * seven areas, the shared meals and the timeline — their stores load and
+ * write through it, and the resend run asks each entry's gate
+ * ({@link mayDeliverCircleItem}). The moments and the attachments are still
+ * lists on this device.
  *
  * SINCE 4001 THE RULES ARE CARD 11'S IN THE CORE (`core/src/cards/circle/receipts.rs`):
  * which group and which Sendung an entry is (the scan), the start sweep, the
@@ -46,11 +47,10 @@ import { moveLegacyBudgetPending, listBudgetPendingRooms, loadBudgetPending, wri
 import { listAttachmentPendingRooms, loadAttachmentPending, writeAttachmentPending, type PendingAttachment } from "@/app/lib/group-attachments";
 import { listMomentPendingRooms, loadMomentPending, loadMoments, writeMomentPending, type PendingMomentItem } from "@/app/lib/moments";
 import {
-  GROUP_EVENT_PENDING_PREFIX, loadGroupEventPending, writeGroupEventPending, type PendingGroupEvent,
+  listGroupEventPendingRooms, loadGroupEventPending, moveLegacyGroupEventPending, writeGroupEventPending, type PendingGroupEvent,
 } from "@/app/lib/group-event-pending";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
 import { mayDeliverCircleItem } from "@/app/lib/circle-pot";
-import { listLocalKeys } from "@/app/lib/local-store";
 import { CoreCard, cardsReady, queryCardOr } from "@/app/lib/core/app-core";
 
 /** A queue whose operations are built on first use — never at load (see the head). */
@@ -138,6 +138,7 @@ export const attachmentReceipts = lazyQueue<PendingAttachment>("attachment", "gr
 export const groupEventReceipts = lazyQueue<PendingGroupEvent>("timeline", "group-timeline", {
   load: (roomId) => loadGroupEventPending(roomId) as WithReceipt<PendingGroupEvent>[],
   write: writeGroupEventPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "timeline"),
 });
 
 export const CIRCLE_RECEIPT_QUEUES: readonly ReceiptQueueOps<object>[] = [
@@ -155,13 +156,14 @@ export const CIRCLE_RECEIPT_QUEUES: readonly ReceiptQueueOps<object>[] = [
 ] as unknown as ReceiptQueueOps<object>[];
 
 /**
- * 4348: the eight queues that moved into the travelling pot (`circle-pot.ts`)
- * take their old device-local lists along — once, at start. Returns how many
+ * 4348: the nine queues that moved into the travelling pot (`circle-pot.ts`)
+ * — the seven areas, the shared meals, the timeline — take their old device-local lists along — once, at start. Returns how many
  * entries moved.
  */
 export function migrateLegacyCircleQueues(): number {
   return moveLegacyPinboardPending() + moveLegacyBringPending() + moveLegacyFoodPending() + moveLegacyMealSuggestionPending()
-    + moveLegacyPollPending() + moveLegacyTimetablePending() + moveLegacyCostPending() + moveLegacyBudgetPending();
+    + moveLegacyPollPending() + moveLegacyTimetablePending() + moveLegacyCostPending() + moveLegacyBudgetPending()
+    + moveLegacyGroupEventPending();
 }
 
 /** A receipt came back on this line — clear whatever waited for it. */
@@ -224,9 +226,7 @@ const CIRCLE_SCANS: readonly CircleScan<object>[] = [
   scan<PendingBudgetItem>({ ops: budgetReceipts, rooms: listBudgetPendingRooms, load: loadBudgetPending, write: writeBudgetPending }),
   scan<PendingMomentItem>({ ops: momentReceipts, rooms: () => (cardsReady() ? listMomentPendingRooms() : []), load: loadMomentPending, write: writeMomentPending }),
   scan<PendingAttachment>({ ops: attachmentReceipts, rooms: listAttachmentPendingRooms, load: loadAttachmentPending, write: writeAttachmentPending }),
-  scan<PendingGroupEvent>({ ops: groupEventReceipts,
-    rooms: () => listLocalKeys(GROUP_EVENT_PENDING_PREFIX).map((k) => k.slice(GROUP_EVENT_PENDING_PREFIX.length)),
-    load: loadGroupEventPending, write: writeGroupEventPending }),
+  scan<PendingGroupEvent>({ ops: groupEventReceipts, rooms: listGroupEventPendingRooms, load: loadGroupEventPending, write: writeGroupEventPending }),
 ];
 
 /**
@@ -358,11 +358,11 @@ export function dropEndedCircleEntries(
  * `flushReceiptQueue` skips on). While the cards module loads the answer
  * is `false` — the waker then behaves as before, and its next sweep asks again.
  *
- * 4348: the eight queues in the travelling pot (areas, shared meals) are no
- * longer under their keys — the waker counts them with every other order of
- * the pot (`loadOrders(target)`, `getRoomsWithPending`); the core's list here
- * still names their emptied keys until the moments and the timeline move too
- * (4348b drops them from `queues.rs`).
+ * 4348: the nine queues in the travelling pot (areas, shared meals, the
+ * timeline) are no longer under keys of their own — the waker counts them
+ * with every other order of the pot (`loadOrders(target)`,
+ * `getRoomsWithPending`); the core reads only the moments and attachments
+ * here (`queues.rs`).
  */
 export function circleQueueLive(roomId: string, now: number = Date.now()): boolean {
   return queryCardOr<boolean, boolean>(CoreCard.Circle, { queues: { q: "live", roomId, now } }, false);

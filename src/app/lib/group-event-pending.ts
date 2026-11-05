@@ -19,14 +19,18 @@
 import type { P2PGroupEvent } from './p2p-manager';
 import { receiptOf, stampReceipt } from "@/app/lib/circle-receipts";
 import { type AckId } from "@/app/lib/delivery-pipeline";
-import { writeLocal, readLocal, dropLocal, listLocalKeys, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
-import { houseRoles, houseRolesAct, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
+import { readLocalList, dropLocal, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
+import { houseRoles, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
+import { circleQueueRooms, loadCircleQueue, moveLegacyCircleQueue, writeCircleQueue } from "@/app/lib/circle-pot";
 
-// 4013e (N2, 3642s): the queue's records — the key, what a fresher event
-// supersedes, parking, writing, removing, clearing a group, whether something
-// still waits — run in the core (`core/src/cards/house/room_pending.rs`, part
-// `roles`). Here stay the stamp (card 11's receipts), which lines hold a
-// queue, the change event and the old invitation queue's move.
+// 4013e (N2, 3642s): the queue's rules — the key, what a fresher event
+// supersedes, which entries count, clearing a key or a group, whether
+// something still waits — run in the core (`core/src/cards/house/room_pending.rs`,
+// part `roles`). 4348: the queue lies in the travelling pot (`circle-pot.ts`,
+// queue `timeline`), so every own device may deliver it: the core gets each
+// line's list and answers the list to lay; it reads and writes no store.
+// Here stay the stamp (card 11's receipts), which lines hold a queue, the
+// change event and the old queues' move.
 const RULES: HouseSyncRules = {
   triesUntil: (item: unknown) => receiptOf(item).triesUntil ?? null,
 };
@@ -35,26 +39,22 @@ function wire(args: Record<string, unknown>): Record<string, string | undefined>
   return Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)]));
 }
 
-/** The lines (pair rooms) that hold a queue — the shelf's included. */
-function queuedLines(): string[] {
-  return listLocalKeys(PENDING_PREFIX).map((k) => k.slice(PENDING_PREFIX.length));
+/** The lines (pair rooms) of THIS device that hold a queue — from the pot. */
+export function listGroupEventPendingRooms(): string[] {
+  return circleQueueRooms("timeline");
+}
+
+/** One line's list as the pot holds it — the core picks the entries that count. */
+function lineQueue(roomId: string): unknown[] {
+  return loadCircleQueue<unknown>(roomId, "timeline");
 }
 
 const PENDING_PREFIX = 'aregoland_group_event_pending_';
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
-  why: "Warteschlange je Leitung für Gruppen-Ereignisse an Mitglieder.",
+  why: "Bis 4348 die Warteschlange je Leitung für Gruppen-Ereignisse an Mitglieder — seitdem liegt sie im reisenden Topf (`circle-pot.ts`); der alte Schlüssel wird beim Start einmal dorthin gehoben und gelöscht.",
 });
 const LEGACY_PREFIX = 'aregoland_group_invite_pending_';
-
-/**
- * Derselbe Schlüssel-ANFANG für `storage-watch-keys.ts` (1950): scheitert das
- * Parken am vollen Speicher, ist das Ereignis weder zugestellt noch gemerkt —
- * und der Mensch sieht die Absage dort, wo sie gilt (**P14**). Bis 1950 stand
- * diese Warteschlange als einzige der Gruppen-Warteschlangen nicht in der
- * Liste, obwohl an ihr die EINLADUNG hängt.
- */
-export const GROUP_EVENT_PENDING_PREFIX = PENDING_PREFIX;
 
 /**
  * Feuert, wenn sich an einer dieser Warteschlangen etwas ändert. Daran hängt
@@ -102,10 +102,23 @@ export function pendingGroupEventState(
   action: P2PGroupEvent['action'],
   now: number = Date.now(),
 ): PendingGroupEventState {
-  ensureMigrated();
-  // 2950e: through the shelf door — a queue whose parking hit a full storage
-  // lies only on the shelf, and it is waiting all the same.
-  return houseRoles<PendingGroupEventState>('pendingGroupEventState', wire({ groupId, action, now, rooms: queuedLines() }), RULES);
+  // 2950e: a queue whose parking hit a full storage lies only on the shelf,
+  // and it is waiting all the same — the pot reads it from there.
+  const queues = listGroupEventPendingRooms().map(lineQueue);
+  return houseRoles<PendingGroupEventState>('groupEventsState', wire({ groupId, action, now, queues }), RULES);
+}
+
+/**
+ * 4348: the event as THIS device sends a waiting entry — under its own device
+ * id, with the entry's receipt id. The queue travels to my other devices, and
+ * the member binds the sender exactly to the line it came over (its step (1));
+ * a sister device sending the author's id would be refused there. Who may do
+ * what is read by account on the far side (`isSenderAccountProven`), so my
+ * other device stands for the same person — as the Kreis text since 4347.
+ * On the device that wrote it the id is its own already.
+ */
+export function groupEventForSend(item: PendingGroupEvent, myDeviceId: string, ob: string | null): P2PGroupEvent {
+  return { ...item.evt, senderDeviceId: myDeviceId, ...(ob ? { _ob: ob } : {}) };
 }
 
 export interface PendingGroupEvent {
@@ -132,28 +145,31 @@ export function groupEventKey(evt: P2PGroupEvent): string {
  * desselben Mitglieds.
  */
 
-/** Alte Einladungs-Outbox (Schlüssel-Format ist kompatibel) einmalig umziehen. */
-let migrated = false;
-function ensureMigrated(): void {
-  if (migrated) return;
-  migrated = true;
+/**
+ * 4348: the old device-local queues into the pot — once, at start
+ * (`circle-receipt-queues.ts`): the queue per line (`aregoland_group_event_pending_<line>`)
+ * and the invitation queue before it (`aregoland_group_invite_pending_<line>`,
+ * the same entry format). An old key goes only once its entries lie in the
+ * pot (2117); a line this account cannot name stays.
+ */
+export function moveLegacyGroupEventPending(): number {
+  let moved = 0;
   try {
     for (const storageKey of localStorageKeys()) {
       if (!storageKey.startsWith(LEGACY_PREFIX)) continue;
       const roomId = storageKey.slice(LEGACY_PREFIX.length);
-      // 2117: the old key goes only once the queue REALLY lies under the new
-      // one. Otherwise it stays, and the next start tries again.
-      if (readLocal(PENDING_PREFIX + roomId) === null
-          && !writeLocal(pendingKey(roomId), readLocal(storageKey) ?? '[]')) continue;
+      const old = readLocalList<unknown>(storageKey).filter((x) => !!x && typeof x === "object" && !Array.isArray(x));
+      if (old.length && !writeCircleQueue(roomId, "timeline", "group-timeline", [...lineQueue(roomId), ...old])) continue;
       dropLocal(storageKey);
+      moved += old.length;
     }
   } catch { /* storage nicht verfügbar */ }
+  return moved + moveLegacyCircleQueue(PENDING_PREFIX, pendingKey, "timeline", "group-timeline");
 }
 
 export function loadGroupEventPending(roomId: string): PendingGroupEvent[] {
-  ensureMigrated();
-  // 2943: through the shelf door, and only entries with a text key count.
-  return houseRoles<PendingGroupEvent[]>('loadGroupEventPending', wire({ roomId }));
+  // 2943: only entries with a text key count (the core's rule).
+  return houseRoles<PendingGroupEvent[]>('groupEventsAsLoaded', wire({ queue: lineQueue(roomId) }));
 }
 
 /**
@@ -177,14 +193,14 @@ export function loadGroupEventPending(roomId: string): PendingGroupEvent[] {
  * weiter ignorieren.
  */
 export function addGroupEventPending(roomId: string, peerDeviceId: string, evt: P2PGroupEvent, ack: AckId = null): boolean {
-  ensureMigrated();
   // 1758m: `ack` is the receipt id the door minted for this member (`null` when
   // the member does not acknowledge timeline events). The event itself is stored
   // without it — the id travels in the packet, the marks stay here.
   const { _ob: _dropOb, ...bare } = evt;
   void _dropOb;
   const item = stampReceipt({ key: groupEventKey(evt), evt: bare as P2PGroupEvent }, "group-timeline", ack);
-  const stored = houseRolesAct<boolean>('addGroupEventPending', wire({ roomId, peer: peerDeviceId, evt, item }));
+  const next = houseRoles<unknown[]>('groupEventsParked', wire({ queue: lineQueue(roomId), peer: peerDeviceId, evt, item }));
+  const stored = writeCircleQueue(roomId, "timeline", "group-timeline", next);
   if (stored) announcePending();
   return stored;
 }
@@ -196,16 +212,15 @@ export function addGroupEventPending(roomId: string, peerDeviceId: string, evt: 
  * operations at load time would call into a module that is not evaluated yet.
  */
 export function writeGroupEventPending(roomId: string, items: PendingGroupEvent[]): boolean {
-  // 2950e: an empty queue is dropped — also its shelved copy.
-  const stored = houseRolesAct<boolean>('writeGroupEventPending', wire({ roomId, items }));
+  const stored = writeCircleQueue(roomId, "timeline", "group-timeline", items);
   announcePending();
   return stored;
 }
 
 /** 2943: `false` = the entry still stands (the write failed) — it will be sent again. */
 export function removeGroupEventPending(roomId: string, key: string): boolean {
-  ensureMigrated();
-  const ok = houseRolesAct<boolean>('removeGroupEventPending', wire({ roomId, key }));
+  const kept = houseRoles<unknown[]>('groupEventsWithoutKey', wire({ queue: lineQueue(roomId), key }));
+  const ok = writeCircleQueue(roomId, "timeline", "group-timeline", kept);
   announcePending();
   return ok;
 }
@@ -219,9 +234,10 @@ export function removeGroupEventPending(roomId: string, key: string): boolean {
  * der Austritt selbst wird also weiterhin nachgereicht.
  */
 export function removeGroupEventPendingForGroup(groupId: string): void {
-  ensureMigrated();
-  // 2950e: every line that holds a queue (the shelf's included); a drained
-  // queue is dropped with its shelved copy.
-  houseRolesAct<void>('removeGroupEventPendingForGroup', wire({ groupId, rooms: queuedLines() }));
+  for (const roomId of listGroupEventPendingRooms()) {
+    const queue = lineQueue(roomId);
+    const kept = houseRoles<unknown[]>('groupEventsWithoutGroup', wire({ queue, groupId }));
+    if (kept.length !== queue.length) writeCircleQueue(roomId, "timeline", "group-timeline", kept);
+  }
   announcePending();
 }

@@ -20,7 +20,6 @@ use serde_json::{json, Map, Value};
 const UNCHECKABLE_EVENT: &str = "aregoland-uncheckable-invites-changed";
 const STATUS_EVENT: &str = "aregoland-group-invite-status-changed";
 const DONE_EVENT: &str = "aregoland-group-invitations-held-changed";
-const PENDING_KEY: &str = "aregoland_group_event_pending_room1";
 
 fn doc() -> Value {
     let p = format!("{}/../native/shared/generated/vectors/circle-invitations.json", env!("CARGO_MANIFEST_DIR"));
@@ -74,8 +73,9 @@ fn circle_invitations_vectors() {
         for (i, st) in sc["steps"].as_array().unwrap().iter().enumerate() {
             let now = st["now"].as_i64().unwrap();
             r.now.store(now, Ordering::SeqCst);
-            // The outbox is the web's: its state comes with the status step.
-            if st["op"] == "raw" && st["key"] == PENDING_KEY {
+            // The outbox is the web's (since 4348 in the travelling pot): its
+            // state comes with the status step.
+            if st["op"] == "pending" {
                 continue;
             }
             if r.common(st) {

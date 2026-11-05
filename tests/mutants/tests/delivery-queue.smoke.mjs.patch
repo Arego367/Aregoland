@@ -20,3 +20,14 @@
      const ob = waitsForReceipt && marks.ackId ? marks.ackId : null;
      const ok = await args.send(withoutReceipt(item), ob, marks);
      // Not yet due: it went out a moment ago and waits for its receipt, so
+--- a/src/app/lib/group-event-pending.ts
++++ b/src/app/lib/group-event-pending.ts
+@@ -118,7 +118,7 @@
+  * On the device that wrote it the id is its own already.
+  */
+ export function groupEventForSend(item: PendingGroupEvent, myDeviceId: string, ob: string | null): P2PGroupEvent {
+-  return { ...item.evt, senderDeviceId: myDeviceId, ...(ob ? { _ob: ob } : {}) };
++  return { ...item.evt, ...(ob ? { _ob: ob } : {}) }; // mutant 4348b: the author's id goes out again
+ }
+ 
+ export interface PendingGroupEvent {

@@ -161,7 +161,7 @@ import { flushAbsencePendingQueue } from "@/app/lib/absence-pending";
 import { loadEditPending, removeEditPending } from "@/app/lib/edit-pending";
 import { handleIncomingWelcome, type MlsWelcomeInner } from "@/app/lib/mls/welcome";
 import { loadWelcomePending, addWelcomePending, removeWelcomePending } from "@/app/lib/mls/welcome-pending";
-import { loadGroupEventPending, removeGroupEventPending } from "@/app/lib/group-event-pending";
+import { groupEventForSend, loadGroupEventPending, removeGroupEventPending } from "@/app/lib/group-event-pending";
 import { deriveRoomId } from "@/app/auth/share";
 import { legacyRosterAnchors } from "@/app/lib/contact-device-rosters";
 import { sendMessageWakeup, clearMessageWakeupThrottle, sendWakeup, nextWakeDueAt, MESSAGE_WAKEUP_THROTTLE_MS } from "@/app/lib/signal/push-wakeup";
@@ -1178,7 +1178,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         send: (item, ob, marks) => resendFromQueue(
           { kind: 'group-timeline', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
           async (raum) => (await manager.sendGroupEvent({
-            evt: ob ? { ...item.evt, _ob: ob } : item.evt,
+            evt: groupEventForSend(item, me.deviceId, ob),
             perMemberRoomIds: [{ deviceId: peerId, room: raum }],
           }))[0]?.delivered === true,
         ),

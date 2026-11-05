@@ -5,8 +5,8 @@
  * its dedupe and a removal taking a task's upserts and comments along, taking
  * an item off only when it carries the message that went out; the three
  * receivers with their two membership questions) and `group-event-pending.ts`
- * (the group-event queue per line `aregoland_group_event_pending_<line>`: the
- * event key, what a fresher event supersedes, parking, writing, removing,
+ * (the group-event queue per line — since 4348 in the travelling pot, queue
+ * `timeline`: the event key, what a fresher event supersedes, parking, writing, removing,
  * clearing a group, and whether something still waits — trying or stopped).
  *
  * `scenarios`, with the harness of `people.ts`: before each scenario the
@@ -34,8 +34,10 @@ const X = '9a9a9a9a9a9a9a9a9a9a9a9a';
 const R1 = `${F}:${L}`;
 const R2 = `${F}:${K}`;
 const RT = 'aregoland_room_tasks_pending_';
-const GE = 'aregoland_group_event_pending_';
-export const KEYS = [`${RT}${R1}`, `${RT}${R2}`, `${GE}${R1}`, `${GE}${R2}`, 'aregoland_spaces', `aregoland_room_tasks_${S}`, `aregoland_room_task_comments_${S}`, `aregoland_room_task_tombstones_${S}`] as const;
+// 4348: the group-event queue lies in the travelling pot — not under a key of its
+// own per line; each of its steps carries the lists handed in (`in.queue` /
+// `in.queues`) and the lists laid (`wrote`).
+export const KEYS = [`${RT}${R1}`, `${RT}${R2}`, 'aregoland_spaces', `aregoland_room_tasks_${S}`, `aregoland_room_task_comments_${S}`, `aregoland_room_task_tombstones_${S}`] as const;
 
 const raw = (key: string, value: unknown): Step => ({ op: 'raw', key, value: value === null ? null : typeof value === 'string' ? value : j(value) });
 const args = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) => [k, j(v)]));
@@ -122,6 +124,8 @@ const geAdd = (roomId: string, peer: string, evt: unknown, ack: unknown = null) 
 const GE_QUEUE: Scenario = {
   name: 'the group-event queue',
   steps: [
+    // The lines are this device's pair rooms (the pot addresses the target device).
+    raw('aregoland_identity', { deviceId: F }),
     st('geLoad', { roomId: R1 }),
     ...EVENTS.map((evt) => st('geKey', { evt })),
     geAdd(R1, L, ev('group_announce', { members: [{ deviceId: L }] }), 'ack-1'),
@@ -147,13 +151,13 @@ const GE_QUEUE: Scenario = {
     st('geRemove', { roomId: R2, key: `left:${G2}` }), st('geLoad', { roomId: R2 }),
     // A full device: parking is refused and said so.
     { op: 'full', on: true }, geAdd(R1, L, ev('left')), { op: 'full', on: false },
-    // The queue as it lies.
-    ...['', 'kaputt', '{}', 'null', '[5]', j([null, { key: 5 }, { key: 'k', evt: ev('left') }]), j([{ key: 'k' }]), j([{ key: 'k', evt: null }])].flatMap((v) => [
-      raw(`${GE}${R1}`, v), st('geLoad', { roomId: R1 }),
-      raw(`${GE}${R1}`, v), geAdd(R1, L, ev('meta_updated')),
-      raw(`${GE}${R1}`, v), st('geRemove', { roomId: R1, key: 'k' }),
-      raw(`${GE}${R1}`, v), st('geState', { groupId: G, action: 'left' }),
-      raw(`${GE}${R1}`, v), st('geRemoveGroup', { groupId: G }),
+    // The queue as it lies (laid through its writer: what is no object is no order).
+    ...[[5], [null, { key: 5 }, { key: 'k', evt: ev('left') }], [{ key: 'k' }], [{ key: 'k', evt: null }]].flatMap((items) => [
+      st('geWrite', { roomId: R1, items }), st('geLoad', { roomId: R1 }),
+      st('geWrite', { roomId: R1, items }), geAdd(R1, L, ev('meta_updated')),
+      st('geWrite', { roomId: R1, items }), st('geRemove', { roomId: R1, key: 'k' }),
+      st('geWrite', { roomId: R1, items }), st('geState', { groupId: G, action: 'left' }),
+      st('geWrite', { roomId: R1, items }), st('geRemoveGroup', { groupId: G }),
     ]),
   ],
 };
@@ -168,7 +172,9 @@ async function rigOps() {
   const E = await import('../../../src/app/lib/group-event-pending');
   const { hausIdentity } = await import('../../../src/app/lib/identities/haus-identity');
   const { receiptOf, stampReceipt } = await import('../../../src/app/lib/circle-receipts');
-  const { listLocalKeys } = await import('../../../src/app/lib/local-store');
+  const { loadCircleQueue } = await import('../../../src/app/lib/circle-pot');
+  const lines = [R1, R2];
+  const queueOf = (room: string) => loadCircleQueue<unknown>(room, 'timeline');
   return async (s: Step): Promise<{ ret: unknown; in?: unknown; extra?: Record<string, unknown> }> => {
     const a = s as Record<string, unknown>;
     const v = (k: string) => val(a[k]) as never;
@@ -180,13 +186,13 @@ async function rigOps() {
     };
     const msg = val(a.msg) as { spaceId?: unknown } | undefined;
     if (msg && typeof msg === 'object' && typeof msg.spaceId === 'string') put('hausDevice', msg.spaceId, hausIdentity(msg.spaceId)?.deviceId ?? null);
-    for (const k of [`${GE}${R1}`, `${GE}${R2}`]) {
-      let list: unknown = [];
-      try { list = JSON.parse(localStorage.getItem(k) ?? '[]'); } catch { /* none */ }
-      for (const q of Array.isArray(list) ? list : []) if (q && typeof q === 'object') put('triesUntil', q, receiptOf(q).triesUntil ?? null);
+    for (const room of lines) {
+      for (const q of queueOf(room)) if (q && typeof q === 'object') put('triesUntil', q, receiptOf(q).triesUntil ?? null);
     }
     const given: Record<string, unknown> = {};
-    if (s.op === 'geState' || s.op === 'geRemoveGroup') given.rooms = listLocalKeys(GE).map((k) => k.slice(GE.length));
+    // 4348: the lists the adapter hands the core, as the pot holds them.
+    if (s.op === 'geLoad' || s.op === 'geAdd' || s.op === 'geRemove') given.queue = queueOf(v('roomId'));
+    if (s.op === 'geState' || s.op === 'geRemoveGroup') given.queues = Object.fromEntries(E.listGroupEventPendingRooms().map((room) => [room, queueOf(room)]));
     if (s.op === 'geAdd') {
       const evt = v('evt') as Record<string, unknown>;
       const { _ob: _drop, ...bare } = evt ?? {};
@@ -209,8 +215,12 @@ async function rigOps() {
         case 'geAdd': {
           ret = text(E.addGroupEventPending(v('roomId'), v('peer'), v('evt'), v('ack')));
           // The stamp is reproducible: the entry the old code stored is the one handed in.
-          const q = E.loadGroupEventPending(v('roomId'));
-          if (ret === 'true' && JSON.stringify(q[q.length - 1]) !== given.item) throw new Error('room pending vectors: the stamp is not reproducible');
+          // 4348: the pot names the entry's order in its marks (`_receipt.order`), and its deadline is the order's.
+          const q = E.loadGroupEventPending(v('roomId')) as Array<Record<string, unknown>>;
+          const last = q[q.length - 1];
+          const { order: _o, ...marks } = (last?._receipt ?? {}) as Record<string, unknown>;
+          void _o;
+          if (ret === 'true' && JSON.stringify({ ...last, _receipt: marks }) !== given.item) throw new Error('room pending vectors: the stamp is not reproducible');
           break;
         }
         case 'geWrite': ret = text(E.writeGroupEventPending(v('roomId'), v('items'))); break;
@@ -223,7 +233,11 @@ async function rigOps() {
       if (e instanceof Error && e.message.startsWith('room pending vectors:')) throw e;
       ret = { throws: (e as Error).name };
     }
-    return { ret, in: given, extra: { asked } };
+    // 4348: what the group-event steps laid — the line's list, or each line's for a group's clearing.
+    const wrote = s.op === 'geAdd' || s.op === 'geRemove' ? { wrote: queueOf(v('roomId')) }
+      : s.op === 'geRemoveGroup' ? { wrote: Object.fromEntries(Object.keys(given.queues as object).map((room) => [room, queueOf(room)])) }
+        : {};
+    return { ret, in: given, extra: { asked, ...wrote } };
   };
 }
 

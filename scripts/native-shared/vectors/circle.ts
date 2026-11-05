@@ -184,20 +184,18 @@ const TILE_INPUTS: Array<{ name: string; chats: string | null; identities?: stri
   },
 ];
 
-/** The circle queues by their key family (`circle-receipt-queues.ts`). */
+/**
+ * The circle queues the wake check reads by their key family. 4348: the seven
+ * areas, the shared meals and the timeline lie in the travelling pot — the
+ * waker asks them with the other orders of the pot, not here
+ * (`core/src/cards/circle/queues.rs`); `the-pot-queues-are-not-read-here` keeps that.
+ */
 const QUEUE_PREFIXES = [
-  'aregoland_pinboard_pending_',
-  'aregoland_bring_pending_',
-  'aregoland_food_pending_',
-  'aregoland_meal_suggestion_pending_',
-  'aregoland_poll_pending_',
-  'aregoland_group_timetable_pending_',
-  'aregoland_cost_pending_',
-  'aregoland_budget_pending_',
   'aregoland_moments_pending_',
   'aregoland_attachment_pending_',
-  'aregoland_group_event_pending_',
 ] as const;
+const M = 'aregoland_moments_pending_';
+const A = 'aregoland_attachment_pending_';
 
 const R1 = 'me-0000000001:peer-000000001';
 const R2 = 'me-0000000001:peer-000000002';
@@ -213,63 +211,69 @@ const QUEUE_SCENARIOS: Array<{ name: string; put: Record<string, string>; asks: 
     asks: [{ room: R1, now: T0 }, { room: R1, now: T0 + MIN - 1 }, { room: R1, now: T0 + MIN }, { room: R2, now: T0 }],
   })),
   {
+    name: 'the-pot-queues-are-not-read-here',
+    put: Object.fromEntries([
+      'aregoland_pinboard_pending_', 'aregoland_bring_pending_', 'aregoland_food_pending_', 'aregoland_meal_suggestion_pending_',
+      'aregoland_poll_pending_', 'aregoland_group_timetable_pending_', 'aregoland_cost_pending_', 'aregoland_budget_pending_',
+      'aregoland_group_event_pending_',
+    ].map((prefix) => [prefix + R1, JSON.stringify([{ key: 'k1', id: 'e1', ...rec({ ackId: 'ob1', triesUntil: T0 + MIN }) }])])),
+    asks: [{ room: R1, now: T0 }],
+  },
+  {
     name: 'ended-and-live',
     put: {
-      ['aregoland_poll_pending_' + R1]: JSON.stringify([{ id: 'p1', ...rec({ ackId: 'a', triesUntil: T0 - 1 }) }, { id: 'p2', ...rec({ ackId: 'b', triesUntil: T0 + 10 }) }]),
-      ['aregoland_cost_pending_' + R2]: JSON.stringify([{ item: { id: 'c1' }, ...rec({ triesUntil: T0 - 5 }) }]),
-      ['aregoland_bring_pending_' + R3]: JSON.stringify([{ id: 'b1', ...rec({ ackId: 'x', triesUntil: T0 + 1, attempts: 99 }) }]),
+      [M + R1]: JSON.stringify([{ kind: 'react', momentId: 'p1', ...rec({ ackId: 'a', triesUntil: T0 - 1 }) }, { kind: 'react', momentId: 'p2', ...rec({ ackId: 'b', triesUntil: T0 + 10 }) }]),
+      [A + R2]: JSON.stringify([{ attachmentId: 'c1', ...rec({ triesUntil: T0 - 5 }) }]),
+      [M + R3]: JSON.stringify([{ kind: 'react', momentId: 'b1', ...rec({ ackId: 'x', triesUntil: T0 + 1, attempts: 99 }) }]),
     },
     asks: [{ room: R1, now: T0 }, { room: R1, now: T0 + 10 }, { room: R2, now: T0 }, { room: R2, now: T0 - 6 }, { room: R3, now: T0 }],
   },
   {
     name: 'no-deadline-is-live',
     put: {
-      ['aregoland_pinboard_pending_' + R1]: JSON.stringify([{ id: 'e1' }]),
-      ['aregoland_food_pending_' + R2]: JSON.stringify([{ id: 'f1', _receipt: { ackId: 'z' } }]),
-      ['aregoland_budget_pending_' + R3]: JSON.stringify([{ id: 'b1', _receipt: { triesUntil: null } }]),
+      [M + R1]: JSON.stringify([{ kind: 'react', momentId: 'e1' }]),
+      [A + R2]: JSON.stringify([{ attachmentId: 'f1', _receipt: { ackId: 'z' } }]),
+      [M + R3]: JSON.stringify([{ kind: 'react', momentId: 'b1', _receipt: { triesUntil: null } }]),
     },
     asks: [{ room: R1, now: T0 }, { room: R2, now: T0 + 1e12 }, { room: R3, now: T0 }],
   },
   {
     name: 'odd-deadlines',
     put: {
-      ['aregoland_pinboard_pending_' + R1]: JSON.stringify([{ id: 'e1', _receipt: { triesUntil: String(T0 - 1) } }]),
-      ['aregoland_poll_pending_' + R2]: '[{"id":"p","_receipt":{"triesUntil":1e400}}]',
-      ['aregoland_bring_pending_' + R3]: JSON.stringify([{ id: 'b', _receipt: 'x' }, { id: 'c', _receipt: [] }]),
-      ['aregoland_food_pending_' + R3]: JSON.stringify([{ id: 'f', _receipt: { triesUntil: true } }]),
+      [M + R1]: JSON.stringify([{ kind: 'react', momentId: 'e1', _receipt: { triesUntil: String(T0 - 1) } }]),
+      [M + R2]: '[{"kind":"react","momentId":"p","_receipt":{"triesUntil":1e400}}]',
+      [M + R3]: JSON.stringify([{ kind: 'react', momentId: 'b', _receipt: 'x' }, { kind: 'react', momentId: 'c', _receipt: [] }]),
+      [A + R3]: JSON.stringify([{ attachmentId: 'f', _receipt: { triesUntil: true } }]),
     },
     asks: [{ room: R1, now: T0 }, { room: R2, now: T0 }, { room: R3, now: T0 }],
   },
   {
     name: 'odd-lists',
     put: {
-      ['aregoland_pinboard_pending_' + R1]: 'kaputt',
-      ['aregoland_bring_pending_' + R1]: '{"a":1}',
-      ['aregoland_food_pending_' + R1]: 'null',
-      ['aregoland_poll_pending_' + R1]: '[]',
-      ['aregoland_cost_pending_' + R2]: '[null]',
-      ['aregoland_budget_pending_' + R3]: '[5,"x"]',
+      [M + R1]: 'kaputt',
+      [A + R1]: '{"a":1}',
+      [M + R2]: 'null',
+      [A + R2]: '[]',
+      [M + R3]: '[null]',
+      [A + R3]: '[5,"x"]',
     },
     asks: [{ room: R1, now: T0 }, { room: R2, now: T0 }, { room: R3, now: T0 }],
   },
   {
-    name: 'attachment-and-event-filters',
+    name: 'attachment-filters',
     put: {
       // Before 2950q only the id lay there: an entry without marks.
       ['aregoland_attachment_pending_' + R1]: JSON.stringify(['a-old', { attachmentId: 'a2', _receipt: { triesUntil: T0 - 1 } }]),
       // Neither a string nor an object with a string id: no entry.
       ['aregoland_attachment_pending_' + R2]: JSON.stringify([{ attachmentId: 5 }, null, 7, { id: 'x' }]),
-      // Only objects with a string key are timeline entries.
-      ['aregoland_group_event_pending_' + R3]: JSON.stringify([{ evt: {} }, [], null, 'k', { key: 1 }]),
-      ['aregoland_group_event_pending_' + R1]: JSON.stringify([{ key: 'k1', _receipt: { triesUntil: T0 - 1 } }]),
+
     },
     asks: [{ room: R1, now: T0 }, { room: R2, now: T0 }, { room: R3, now: T0 }],
   },
   {
-    name: 'moments-group-event-broken',
+    name: 'moments-broken',
     put: {
       ['aregoland_moments_pending_' + R1]: '{"kind":"post"}',
-      ['aregoland_group_event_pending_' + R2]: '{"key":"k"}',
       ['aregoland_moments_pending_' + R3]: JSON.stringify([{ kind: 'react', momentId: 'm1', _receipt: { ackId: 'r', triesUntil: T0 + 5 } }]),
     },
     asks: [{ room: R1, now: T0 }, { room: R2, now: T0 }, { room: R3, now: T0 }, { room: R3, now: T0 + 5 }],

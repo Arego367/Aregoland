@@ -2763,12 +2763,14 @@
               "aregoland_group_invites_uncheckable": null
             }
           },
-          "events": [],
-          "key": "aregoland_group_event_pending_room1",
+          "events": [
+            "aregoland-delivery-queue-changed",
+            "aregoland-group-event-pending-changed"
+          ],
+          "items": "[{\"key\":\"announce:g1\",\"evt\":{\"action\":\"group_announce\",\"groupId\":\"g1\"}}]",
           "now": 1792584180000,
-          "op": "raw",
-          "ret": null,
-          "value": "[{\"key\":\"announce:g1\",\"evt\":{\"action\":\"group_announce\",\"groupId\":\"g1\"}}]"
+          "op": "pending",
+          "ret": null
         },
         {
           "after": {
@@ -2795,12 +2797,14 @@
               "aregoland_group_invites_uncheckable": null
             }
           },
-          "events": [],
-          "key": "aregoland_group_event_pending_room1",
+          "events": [
+            "aregoland-delivery-queue-changed",
+            "aregoland-group-event-pending-changed"
+          ],
+          "items": "[{\"key\":\"announce:g1\",\"evt\":{\"action\":\"group_announce\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1792497600000}}]",
           "now": 1792584300000,
-          "op": "raw",
-          "ret": null,
-          "value": "[{\"key\":\"announce:g1\",\"evt\":{\"action\":\"group_announce\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1792497600000}}]"
+          "op": "pending",
+          "ret": null
         },
         {
           "after": {
@@ -2827,12 +2831,14 @@
               "aregoland_group_invites_uncheckable": null
             }
           },
-          "events": [],
-          "key": "aregoland_group_event_pending_room1",
+          "events": [
+            "aregoland-delivery-queue-changed",
+            "aregoland-group-event-pending-changed"
+          ],
+          "items": "[{\"key\":\"announce:g1\",\"evt\":{\"action\":\"group_announce\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1792644000000}}]",
           "now": 1792584420000,
-          "op": "raw",
-          "ret": null,
-          "value": "[{\"key\":\"announce:g1\",\"evt\":{\"action\":\"group_announce\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1792644000000}}]"
+          "op": "pending",
+          "ret": null
         },
         {
           "after": {
@@ -2859,12 +2865,14 @@
               "aregoland_group_invites_uncheckable": null
             }
           },
-          "events": [],
-          "key": "aregoland_group_event_pending_room1",
+          "events": [
+            "aregoland-delivery-queue-changed",
+            "aregoland-group-event-pending-changed"
+          ],
+          "items": "[{\"key\":\"announce:g2\",\"evt\":{\"action\":\"group_announce\",\"groupId\":\"g2\"}},{\"key\":\"announce:g1\",\"evt\":{\"action\":\"group_announce\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1792497600000}}]",
           "now": 1792584540000,
-          "op": "raw",
-          "ret": null,
-          "value": "[{\"key\":\"announce:g2\",\"evt\":{\"action\":\"group_announce\",\"groupId\":\"g2\"}},{\"key\":\"announce:g1\",\"evt\":{\"action\":\"group_announce\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1792497600000}}]"
+          "op": "pending",
+          "ret": null
         },
         {
           "after": {
@@ -2907,12 +2915,14 @@
               "aregoland_group_invites_uncheckable": null
             }
           },
-          "events": [],
-          "key": "aregoland_group_event_pending_room1",
+          "events": [
+            "aregoland-delivery-queue-changed",
+            "aregoland-group-event-pending-changed"
+          ],
+          "items": "[{\"key\":\"announce:g1\",\"evt\":{\"action\":\"meta_updated\",\"groupId\":\"g1\"}}]",
           "now": 1792584720000,
-          "op": "raw",
-          "ret": null,
-          "value": "[{\"key\":\"announce:g1\",\"evt\":{\"action\":\"meta_updated\",\"groupId\":\"g1\"}}]"
+          "op": "pending",
+          "ret": null
         },
         {
           "after": {
@@ -2939,12 +2949,14 @@
               "aregoland_group_invites_uncheckable": null
             }
           },
-          "events": [],
-          "key": "aregoland_group_event_pending_room1",
+          "events": [
+            "aregoland-delivery-queue-changed",
+            "aregoland-group-event-pending-changed"
+          ],
+          "items": "[]",
           "now": 1792584840000,
-          "op": "raw",
-          "ret": null,
-          "value": null
+          "op": "pending",
+          "ret": null
         },
         {
           "after": {
@@ -2989,12 +3001,14 @@
               "aregoland_group_invites_uncheckable": null
             }
           },
-          "events": [],
-          "key": "aregoland_group_event_pending_room1",
+          "events": [
+            "aregoland-delivery-queue-changed",
+            "aregoland-group-event-pending-changed"
+          ],
+          "items": "[{\"key\":\"announce:g1\",\"evt\":{\"action\":\"group_announce\",\"groupId\":\"g1\"}}]",
           "now": 1792585020000,
-          "op": "raw",
-          "ret": null,
-          "value": "[{\"key\":\"announce:g1\",\"evt\":{\"action\":\"group_announce\",\"groupId\":\"g1\"}}]"
+          "op": "pending",
+          "ret": null
         },
         {
           "after": {
@@ -3021,12 +3035,14 @@
               "aregoland_group_invites_uncheckable": null
             }
           },
-          "events": [],
-          "key": "aregoland_group_event_pending_room1",
+          "events": [
+            "aregoland-delivery-queue-changed",
+            "aregoland-group-event-pending-changed"
+          ],
+          "items": "[]",
           "now": 1792585140000,
-          "op": "raw",
-          "ret": null,
-          "value": null
+          "op": "pending",
+          "ret": null
         },
         {
           "after": {

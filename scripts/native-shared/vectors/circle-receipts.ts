@@ -293,7 +293,7 @@ export async function build() {
     const moments = await import('../../../src/app/lib/moments');
     const targets = await import('../../../src/app/lib/delivery-targets');
     const chats = await import('../../../src/app/lib/chats');
-    // 4348: eight queues lie in the travelling pot — laid and read through their own stores.
+    // 4348: nine queues lie in the travelling pot — laid and read through their own stores.
     const writers: Record<string, (room: string, items: never[]) => boolean> = {
       pinboard: (await import('../../../src/app/lib/pinboard')).writePinboardPending,
       bring: (await import('../../../src/app/lib/bring-list')).writeBringPending,
@@ -303,6 +303,7 @@ export async function build() {
       timetable: (await import('../../../src/app/lib/group-timetable')).writeTimetablePending,
       cost: (await import('../../../src/app/lib/cost-split')).writeCostPending,
       budget: (await import('../../../src/app/lib/group-budget')).writeBudgetPending,
+      timeline: (await import('../../../src/app/lib/group-event-pending')).writeGroupEventPending,
     };
     const POT_KEY = 'aregoland_delivery_queue';
     /** Where a queue's stored text lies: the pot's key for the eight, else its own per line. */

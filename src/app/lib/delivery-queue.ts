@@ -389,7 +389,7 @@ function writeOrders(list: DeliveryOrder[]): boolean {
 }
 
 /**
- * The write itself, with the store's whole answer: `shelf` — refused, but
+ * The write itself, with the store's whole answer: `shelved` — refused, but
  * the shelf of refused writes holds it and `readLocal` gives it back this
  * session (`local-store.ts`, 1445); `nowhere` — gone.
  */
@@ -885,7 +885,18 @@ function nextQueuedAt(): string {
  *
  * `false`: nothing stored (1409f).
  */
-export function placeQueueOrders(target: string, family: DeliveryFamily, queue: string, slots: readonly QueueSlot[]): boolean {
+export function placeQueueOrders(
+  target: string,
+  family: DeliveryFamily,
+  queue: string,
+  slots: readonly QueueSlot[],
+  /**
+   * Does a write the store refused but its shelf holds count as held? Each
+   * queue keeps its own answer: the circle areas always said yes (1445), the
+   * timeline always said no — a refused invitation lies nowhere for good (1414s).
+   */
+  shelfHolds = false,
+): boolean {
   if (!target) return false;
   const me = myDeviceId();
   const all = readOrders();
@@ -943,11 +954,11 @@ export function placeQueueOrders(target: string, family: DeliveryFamily, queue: 
     // Only counters and clearings: with the wait once held, as their twins (4301).
     writeOrdersLater(list, travel.map((o) => o.id));
   } else {
-    // A new or changed entry is written at once. As these queues always had
-    // it (1445), a write the store refused but its shelf holds is held: in
-    // reach this session and tried further — it travels once it is stored.
+    // A new or changed entry is written at once. Where the queue says so
+    // (`shelfHolds`, 1445), a write the store refused but its shelf holds is
+    // held: in reach this session and tried further — it travels once stored.
     const placed = placeOrders(list);
-    if (placed === "nowhere") return false;
+    if (placed === "nowhere" || (placed === "shelved" && !shelfHolds)) return false;
     if (placed === "stored") for (const o of travel) travelOrder(o);
   }
   if (removed.length) syncRemoveMany(POT_DELIVERY_ORDER, removed.filter(orderTravels).map((o) => o.id));

@@ -60,9 +60,12 @@ st.noteGroupInviteResult("grp-1", false);
 const lost = st.groupInviteStatus("grp-1");
 st.noteGroupInviteResult("grp-1", true);
 const arrived = st.groupInviteStatus("grp-1");
-localStorage.setItem("aregoland_group_event_pending_room1", JSON.stringify([{ key: "announce:grp-1", evt: { action: "group_announce", groupId: "grp-1" } }]));
+// 4348: the outbox lies in the travelling pot, on a pair room of this device.
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "me1" }));
+const pe = await import("../src/app/lib/group-event-pending.ts");
+pe.writeGroupEventPending("me1:peer1", [{ key: "announce:grp-1", evt: { action: "group_announce", groupId: "grp-1" } }]);
 const onTheWay = st.groupInviteStatus("grp-1");
-localStorage.removeItem("aregoland_group_event_pending_room1");
+pe.writeGroupEventPending("me1:peer1", []);
 st.dropGroupInviteResult("grp-1");
 st.dropGroupInviteResult("grp-1");
 ok(lost === "lost" && arrived === "arrived" && onTheWay === "on-the-way" && st.groupInviteStatus("grp-1") === null && mine("aregoland-group-invite-status") === 3,

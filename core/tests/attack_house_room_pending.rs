@@ -116,28 +116,30 @@ fn queues_stay_apart() {
     assert_eq!(call(&mut r.m, "loadRoomTaskPending", json!({ "roomId": R2 }), false, None).unwrap().as_array().unwrap().len(), 1);
 }
 
-/// A group clear and a fresher event reach only their group.
+/// A group clear and a fresher event reach only their group (4348: the
+/// queue is the web's list from the pot; the core answers the list to lay).
 #[test]
 fn group_events_stay_in_their_group() {
     let mut r = setup();
     let item = |key: &str, evt: Value| json!({ "key": key, "evt": evt });
-    let add = |r: &mut Rig, evt: Value, key: &str| {
-        call(&mut r.m, "addGroupEventPending", json!({ "roomId": R1, "peer": L, "evt": evt.clone(), "item": item(key, evt) }), true, None).unwrap()
+    let mut q = json!([]);
+    let add = |r: &mut Rig, q: &mut Value, evt: Value, key: &str| {
+        *q = call(&mut r.m, "groupEventsParked", json!({ "queue": q.clone(), "peer": L, "evt": evt.clone(), "item": item(key, evt) }), false, None).unwrap();
     };
-    add(&mut r, json!({ "action": "meta_updated", "groupId": "g-1" }), "meta:g-1");
-    add(&mut r, json!({ "action": "meta_updated", "groupId": "g-2" }), "meta:g-2");
+    add(&mut r, &mut q, json!({ "action": "meta_updated", "groupId": "g-1" }), "meta:g-1");
+    add(&mut r, &mut q, json!({ "action": "meta_updated", "groupId": "g-2" }), "meta:g-2");
     for _ in 0..50 {
-        add(&mut r, json!({ "action": "left", "groupId": "g-1" }), "left:g-1");
+        add(&mut r, &mut q, json!({ "action": "left", "groupId": "g-1" }), "left:g-1");
     }
     // Announcing g-1 supersedes g-1's history, never g-2's.
-    add(&mut r, json!({ "action": "group_announce", "groupId": "g-1", "members": [] }), "announce:g-1");
-    let q = call(&mut r.m, "loadGroupEventPending", json!({ "roomId": R1 }), false, None).unwrap();
+    add(&mut r, &mut q, json!({ "action": "group_announce", "groupId": "g-1", "members": [] }), "announce:g-1");
     let keys: Vec<&str> = q.as_array().unwrap().iter().map(|e| e["key"].as_str().unwrap()).collect();
     assert_eq!(keys, vec!["meta:g-2", "announce:g-1"]);
-    call(&mut r.m, "removeGroupEventPendingForGroup", json!({ "groupId": "g-1", "rooms": [R1] }), true, None).unwrap();
-    let q = call(&mut r.m, "loadGroupEventPending", json!({ "roomId": R1 }), false, None).unwrap();
-    assert_eq!(q.as_array().unwrap().len(), 1);
-    assert_eq!(q[0]["key"], json!("meta:g-2"));
+    let kept = call(&mut r.m, "groupEventsWithoutGroup", json!({ "queue": q, "groupId": "g-1" }), false, None).unwrap();
+    assert_eq!(kept.as_array().unwrap().len(), 1);
+    assert_eq!(kept[0]["key"], json!("meta:g-2"));
+    // The rules write no store: nothing of the queue lies under a key.
+    assert!(r.seen(&format!("aregoland_group_event_pending_{R1}")).is_none());
 }
 
 /// Five thousand queued items and an announcement naming ten thousand members stay bounded.
@@ -151,11 +153,11 @@ fn over_long_queues_are_bounded() {
     assert_eq!(call(&mut r.m, "addRoomTaskPending", json!({ "roomId": R1, "item": item }), true, None).unwrap(), json!(true));
     assert_eq!(call(&mut r.m, "loadRoomTaskPending", json!({ "roomId": R1 }), false, None).unwrap().as_array().unwrap().len(), 5000);
     let events: Vec<Value> = (0..5000).map(|i| json!({ "key": format!("member_removed:g:m{i}"), "evt": { "action": "member_removed", "groupId": "g", "memberDeviceId": format!("m{i}") } })).collect();
-    r.raw(&format!("aregoland_group_event_pending_{R2}"), &json!(Value::Array(events).to_string()));
     let members: Vec<Value> = (0..10_000).map(|i| json!({ "deviceId": format!("m{i}") })).collect();
     let evt = json!({ "action": "group_announce", "groupId": "g", "members": members });
-    call(&mut r.m, "addGroupEventPending", json!({ "roomId": R2, "peer": L, "evt": evt, "item": { "key": "announce:g", "evt": { "action": "group_announce", "groupId": "g" } } }), true, None).unwrap();
-    let state = call(&mut r.m, "pendingGroupEventState", json!({ "groupId": "g", "action": "group_announce", "now": T0, "rooms": [R1, R2] }), false, None).unwrap();
+    let q2 = call(&mut r.m, "groupEventsParked", json!({ "queue": events, "peer": L, "evt": evt, "item": { "key": "announce:g", "evt": { "action": "group_announce", "groupId": "g" } } }), false, None).unwrap();
+    assert_eq!(q2.as_array().unwrap().last().unwrap()["key"], json!("announce:g"));
+    let state = call(&mut r.m, "groupEventsState", json!({ "groupId": "g", "action": "group_announce", "now": T0, "queues": [[], q2] }), false, None).unwrap();
     assert_eq!(state, json!("trying"));
     assert!(t.elapsed() < Duration::from_secs(60), "took {:?}", t.elapsed());
 }

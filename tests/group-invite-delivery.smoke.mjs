@@ -192,7 +192,8 @@ async function ladeEin({ online, mitQuittung = false }) {
     ],
   });
   const zusage = await announceNewGroup(meta.id);
-  const wartend = [...store.keys()].filter((k) => k.startsWith(ausgang.GROUP_EVENT_PENDING_PREFIX));
+  // 4348: the outbox lies in the travelling pot — the lines that hold an entry, from it.
+  const wartend = ausgang.listGroupEventPendingRooms();
   // 1758m: the door sends per member — one packet per recipient, the same event.
   const an = gesendet.flatMap((g) => g.an);
   const wire = gesendet[0] ? { evt: gesendet[0].evt, an } : undefined;
@@ -362,22 +363,22 @@ async function alsEmma({ child = false, guardians = [], confirmed = true, level 
   // unterwegs, dein Gerät schickt sie weiter, bis sie da ist“ über eine
   // Sendung, die niemand mehr versuchte (**P16**).
   const altern = (bis) => {
-    for (const key of offline.wartend) {
-      const q = JSON.parse(store.get(key) ?? "[]");
+    for (const room of offline.wartend) {
+      const q = ausgang.loadGroupEventPending(room);
       for (const e of q) if (e.evt?.groupId === g && e.evt?.action === "group_announce") {
         e._receipt = { ...(e._receipt ?? {}), triesUntil: bis };
       }
-      store.set(key, JSON.stringify(q));
+      ausgang.writeGroupEventPending(room, q);
     }
   };
-  const nochLaufend = offline.wartend.every((key) =>
-    JSON.parse(store.get(key) ?? "[]").every((e) => typeof e._receipt?.triesUntil === "number"));
+  const nochLaufend = offline.wartend.every((room) =>
+    ausgang.loadGroupEventPending(room).every((e) => typeof e._receipt?.triesUntil === "number"));
   buehne(nochLaufend, "Bühne: jeder geparkte Eintrag trägt seine Frist (`stampReceipt`)");
   altern(Date.now() - 1);
   ok(stand.groupInviteStatus(g) === "stopped",
     "4b2 die Frist ist abgelaufen: „nicht angekommen, wird nicht mehr versucht“ — kein „unterwegs“ mehr (**P16**)");
   ok(ausgang.pendingGroupEventState(g, "group_announce") === "stopped"
-    && offline.wartend.every((key) => JSON.parse(store.get(key) ?? "[]").length > 0),
+    && offline.wartend.every((room) => ausgang.loadGroupEventPending(room).length > 0),
     "4b3 …und der Eintrag bleibt dabei liegen: es endet das Versuchen, nicht die Sendung");
   altern(Date.now() + 60_000);
   ok(stand.groupInviteStatus(g) === "on-the-way",
@@ -392,9 +393,7 @@ async function alsEmma({ child = false, guardians = [], confirmed = true, level 
   ok(aufgegeben === offline.wartend.length && stand.groupInviteStatus(g) === "arrived"
     && ausgang.pendingGroupEventState(g, "group_announce") === "none",
     `4b6 …nach dem Ende der Frist geht genau die Einladung an die, die sie nicht bekamen — die Zeile ist weg (${aufgegeben})`);
-  for (const key of offline.wartend) {
-    ausgang.removeGroupEventPending(key.slice(ausgang.GROUP_EVENT_PENDING_PREFIX.length), `announce:${g}`);
-  }
+  for (const room of offline.wartend) ausgang.removeGroupEventPending(room, `announce:${g}`);
   ok(stand.groupInviteStatus(g) === "arrived",
     "4c der Flush leert die Warteschlange: die Auskunft wechselt von allein mit");
   stand.noteGroupInviteResult(g, false);

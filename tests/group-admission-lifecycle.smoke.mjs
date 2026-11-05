@@ -106,6 +106,8 @@ const checks = { isMine: (id) => id === ME, isKnown: (id) => id === FRIEND || id
 // ── (3) QUEUE ───────────────────────────────────────────────────────────────
 {
   store.clear();
+  // 4348: the queue lies in the travelling pot — the line is a pair room of THIS device.
+  store.set("aregoland_identity", JSON.stringify({ deviceId: ME }));
   const room = `${ME}:peer-device-0001`;
   const removed = { groupId: "group-q", action: "member_removed", memberDeviceId: "gone-device-01", ts: "1" };
   Q.addGroupEventPending(room, "peer-device-0001", removed);
