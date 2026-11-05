@@ -7,6 +7,7 @@
 //! cards compare. First written for card 0's reports part (3642bi); moved here
 //! with the split of the core (3642by) because every card uses them.
 
+pub mod canon;
 pub mod jv;
 pub mod text;
 pub mod wire;

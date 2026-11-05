@@ -25,6 +25,14 @@
  * its own expiry; nothing here reaches back.
  */
 
+/*
+ * 4016a: the rules run on the core (`core/src/cards/house/wishes_rules.rs`,
+ * card 6 6.141 part 9a, start module); the defaults and limits stay here as
+ * the values the settings screen shows — the core holds the same limits.
+ */
+
+import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
+
 export interface WishLadderStep {
   /** From this many points … */
   from: number;
@@ -63,60 +71,29 @@ export const WISH_RULE_LIMITS = Object.freeze({
   maxCategoryLength: 40,
 });
 
-const int = (v: unknown, min: number, max: number): v is number =>
-  typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
-
 /** Do these values form a valid set of house rules? */
 export function wishRulesAreValid(v: unknown): v is WishRuleValues {
-  if (!v || typeof v !== "object") return false;
-  const r = v as Record<string, unknown>;
-  const L = WISH_RULE_LIMITS;
-  if (!int(r.spamPoints, 0, L.maxPointsPerReport) || !int(r.insultPoints, 0, L.maxPointsPerReport)) return false;
-  if (!int(r.windowDays, 1, L.maxWindowDays)) return false;
-  if (!(r.banSuggestAt === null || int(r.banSuggestAt, 1, L.maxThreshold))) return false;
-  if (!Array.isArray(r.categories) || r.categories.length < 1 || r.categories.length > L.maxCategories) return false;
-  const seen = new Set<string>();
-  for (const c of r.categories as unknown[]) {
-    if (typeof c !== "string" || c.trim() !== c || c.length < 1 || c.length > L.maxCategoryLength) return false;
-    const key = c.toLocaleLowerCase("de");
-    if (seen.has(key)) return false;
-    seen.add(key);
-  }
-  if (!Array.isArray(r.ladder) || r.ladder.length > L.maxSteps) return false;
-  let prev: WishLadderStep | null = null;
-  for (const s of r.ladder as unknown[]) {
-    if (!s || typeof s !== "object") return false;
-    const step = s as Record<string, unknown>;
-    if (!int(step.from, 1, L.maxThreshold) || !int(step.days, 1, L.maxLockDays)) return false;
-    if (prev && (step.from <= prev.from || step.days < prev.days)) return false;
-    prev = { from: step.from, days: step.days };
-  }
-  return true;
+  return houseRoles<boolean>('wishRulesAreValid', { v: T(v) });
 }
 
 /** Do two rule sets say the same (for „Zurücksetzen“ only when something differs)? */
 export function sameWishRules(a: WishRuleValues, b: WishRuleValues): boolean {
-  return a.spamPoints === b.spamPoints && a.insultPoints === b.insultPoints && a.windowDays === b.windowDays
-    && a.banSuggestAt === b.banSuggestAt && a.ladder.length === b.ladder.length
-    && a.ladder.every((s, i) => s.from === b.ladder[i].from && s.days === b.ladder[i].days)
-    && a.categories.length === b.categories.length && a.categories.every((c, i) => c === b.categories[i]);
+  return houseRoles<boolean>('sameWishRules', { a: T(a), b: T(b) });
 }
 
 export type WishOffence = "spam" | "insult";
 
 /** Points a confirmed report of this kind gives under these rules. */
 export function pointsFor(offence: WishOffence, rules: WishRuleValues): number {
-  return offence === "spam" ? rules.spamPoints : rules.insultPoints;
+  return houseRoles<number>('pointsFor', { offence: T(offence), rules: T(rules) });
 }
 
 /** Lock days for a point total: the highest step reached, 0 = notice only. */
 export function lockDaysFor(points: number, rules: WishRuleValues): number {
-  let days = 0;
-  for (const s of rules.ladder) if (points >= s.from) days = s.days;
-  return days;
+  return houseRoles<number>('lockDaysFor', { points: T(points), rules: T(rules) });
 }
 
 /** Is „Hausverbot erwägen“ shown at this point total? */
 export function banSuggested(points: number, rules: WishRuleValues): boolean {
-  return rules.banSuggestAt !== null && points >= rules.banSuggestAt;
+  return houseRoles<boolean>('banSuggested', { points: T(points), rules: T(rules) });
 }

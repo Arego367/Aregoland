@@ -156,7 +156,11 @@ fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
     };
     let out = {
         let mut r = Run { ask: &mut ask, at, write, cx };
-        if super::room_rights::OPS.contains(&op) {
+        if super::wishes_proof::OPS.contains(&op) {
+            super::wishes_proof::run(&mut r, op, m)
+        } else if super::wishes_rules::OPS.contains(&op) {
+            super::wishes_rules::run(op, m)
+        } else if super::room_rights::OPS.contains(&op) {
             super::room_rights::run(&mut r, op, m)
         } else if super::founder_binding::OPS.contains(&op) || super::founder_binding::OPS_NEW.contains(&op) {
             super::founder_binding::run(&mut r, op, m)

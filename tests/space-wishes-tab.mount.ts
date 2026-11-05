@@ -96,8 +96,10 @@ export async function mountWishesTab(seed: Seed = {}): Promise<string> {
 }
 
 export function ownBallot(me: string): Record<string, string> | null {
-  const all = JSON.parse(localStorage.getItem('aregoland_space_wish_ballots') ?? '[]') as { voterId: string; votes: Record<string, string> }[];
-  return all.find((b) => b.voterId === me)?.votes ?? null;
+  // A ballot keeps Ja/Nein in `votes` and „Egal" in its own `egal` list.
+  const all = JSON.parse(localStorage.getItem('aregoland_space_wish_ballots') ?? '[]') as { voterId: string; votes: Record<string, string>; egal?: string[] }[];
+  const b = all.find((x) => x.voterId === me);
+  return b ? { ...b.votes, ...Object.fromEntries((b.egal ?? []).map((k) => [k, 'egal'])) } : null;
 }
 
 export function stored(key: string): unknown[] {

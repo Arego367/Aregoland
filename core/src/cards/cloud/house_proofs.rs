@@ -29,7 +29,7 @@ use crate::cards::dashboard::{drop_local, read_local, write_local};
 use crate::cards::world::rec::{join, js_string};
 use crate::doors::families;
 use crate::formats::account::{key_self_certifies, public_from_jwk, verify_account_key_chain, verify_any_identity_signature};
-use crate::jsv::jv::{lossy, str_text, u16s, Jv, U16};
+use crate::jsv::jv::{lossy, u16s, Jv, U16};
 use crate::transport::sync::json::parse_iso;
 use crate::viewmodel::Context;
 
@@ -40,7 +40,7 @@ const GRANT_SKEW_MS: f64 = 60_000.0;
 const DAY_MS: f64 = 86_400_000.0;
 pub const CAP_MANAGE: &str = "manage";
 pub const DEFAULT_TTL_DAYS: f64 = 30.0;
-pub const WRITE_PROOF_FIELD: &str = "writeProof";
+pub use crate::jsv::canon::WRITE_PROOF_FIELD;
 /// Kinds whose creator signs a creation proof.
 pub const SELF_CREATED_KINDS: [&str; 3] = ["folder", "file", "download"];
 /// Records created before may lack a creation proof (3005c, 07.10.2026 + 7 days of live lag).
@@ -106,45 +106,9 @@ fn chain_holds(signer: Option<&Jv>, identity: Option<&Jv>, account: Option<&Jv>,
     verify_account_key_chain(&lossy(signer), &identity, &account, &lossy(cert), payload, &lossy(sig))
 }
 
-// ── the canonical value (write proof) ───────────────────────────────────────
-
-/// TS `canonicalValue`: sorted keys (UTF-16 order), `writeProof` left out.
-pub fn canonical_value(v: Option<&Jv>) -> String {
-    let mut out = String::new();
-    canon_into(v, &mut out);
-    out
-}
-
-fn canon_into(v: Option<&Jv>, out: &mut String) {
-    match v {
-        None | Some(Jv::Null) => out.push_str("null"),
-        Some(Jv::Arr(a)) => {
-            out.push('[');
-            for (i, x) in a.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                canon_into(Some(x), out);
-            }
-            out.push(']');
-        }
-        Some(Jv::Obj(o)) => {
-            let mut keys: Vec<(&str, U16)> = o.iter().map(|(k, _)| (k, u16s(k))).filter(|(k, _)| *k != WRITE_PROOF_FIELD).collect();
-            keys.sort_by(|a, b| a.1.cmp(&b.1));
-            out.push('{');
-            for (i, (k, units)) in keys.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                out.push_str(&str_text(units));
-                out.push(':');
-                canon_into(o.get(k), out);
-            }
-            out.push('}');
-        }
-        Some(x) => out.push_str(&x.text()),
-    }
-}
+// The canonical value (write proof) is shared with card 6's Wünsche proof
+// (4016a): `crate::jsv::canon`.
+pub use crate::jsv::canon::canonical_value;
 
 // ── write proof ─────────────────────────────────────────────────────────────
 

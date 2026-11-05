@@ -92,6 +92,8 @@ pub mod look;
 pub mod store;
 pub mod space_chats;
 pub mod sync;
+pub mod wishes_proof;
+pub mod wishes_rules;
 
 #[derive(Debug, Default)]
 pub struct House;

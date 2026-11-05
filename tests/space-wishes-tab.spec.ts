@@ -31,11 +31,11 @@ const host = (page: Page) => page.locator('#wishes-host');
 test('list, vote and take back', async ({ page }) => {
   const me = await mount(page);
   const h = host(page);
-  await expect(h.getByText('Zweites Training am Donnerstag für die U12')).toBeVisible();
-  await expect(h.getByText('Vereinstrikots in Grün statt Blau')).toBeVisible();
-  await expect(h.getByText('Sommerfest wieder am See')).toHaveCount(0);
+  await expect(h.getByText('Zweites Training am Donnerstag für die U12', { exact: true })).toBeVisible();
+  await expect(h.getByText('Vereinstrikots in Grün statt Blau', { exact: true })).toBeVisible();
+  await expect(h.getByText('Sommerfest wieder am See', { exact: true })).toHaveCount(0);
   await h.getByRole('switch', { name: 'Abgelehnte zeigen' }).click();
-  await expect(h.getByText('Sommerfest wieder am See')).toBeVisible();
+  await expect(h.getByText('Sommerfest wieder am See', { exact: true })).toBeVisible();
   await expect(h.getByText('Noch keine Stimmen')).toBeVisible();
 
   const pair = h.getByRole('group', { name: /Abstimmen: Vereinstrikots/ });
@@ -68,8 +68,8 @@ test('the wish with our answer, sub-point and hidden comment', async ({ page }) 
   await expect(answer).toContainText('Geplant');
   await expect(answer).toContainText('Ab November, die Halle ist frei.');
   await expect(answer).toContainText('Sandra');
-  await expect(h.getByText('Von 17 bis 18:30 Uhr')).toBeVisible();
-  await expect(h.getByText('Halle ist donnerstags frei.')).toBeVisible();
+  await expect(h.getByText('Von 17 bis 18:30 Uhr', { exact: true })).toBeVisible();
+  await expect(h.getByText('Halle ist donnerstags frei.', { exact: true })).toBeVisible();
   await expect(h.getByText('Ausgeblendet — Beleidigung')).toBeVisible();
   await expect(h.getByText('Ihr Spinner')).toHaveCount(0);
   await expect(h.getByText(/Bearbeiten|Löschen/)).toHaveCount(0);

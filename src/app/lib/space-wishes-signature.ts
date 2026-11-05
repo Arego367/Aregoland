@@ -17,20 +17,18 @@
  * signature from one procedure cannot be read as one of the other.
  */
 
-import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { verifyData } from "@/app/auth/crypto";
-import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-
-import { canonicalValue } from "@/app/lib/space-cloud-index-write-signature";
-import type { WishKind, WishRecord } from "@/app/lib/space-wishes";
-
-/**
- * Clock skew allowed for an `updatedAt` from the FUTURE. A record dated ahead
- * would win every newest-wins comparison for good (a vote nobody can change
- * back); capping it would break the signature, so it is refused.
+/*
+ * 4016a: the checks run on the core (`core/src/cards/house/wishes_proof.rs`,
+ * card 6 6.141 part 9a, start module), asked with the same questions as
+ * `space-role-signature.ts` — the chain check, this device's signer, the
+ * certificate and the signature (`roleRules`); the node key's ECDSA check is
+ * the core's own, as is the five minutes a stamp may lie ahead. A check that
+ * holds answers the record's own `writeProof`.
  */
-const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
+
+import { roleRules } from "@/app/lib/space-role-signature";
+import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
+import type { WishKind, WishRecord } from "@/app/lib/space-wishes";
 
 export interface WishWriteProof {
   v: 1;
@@ -66,7 +64,7 @@ export interface WishNodeProof {
 }
 
 export function isWishNodeProof(p: unknown): p is WishNodeProof {
-  return !!p && typeof p === "object" && (p as { signer_kind?: unknown }).signer_kind === "node";
+  return houseRoles<boolean>('isWishNodeProof', { p: T(p) });
 }
 
 /** The string that is signed — defined in ONE place. */
@@ -74,7 +72,7 @@ export function wishWriteCanonical(
   p: Pick<WishWriteProof, "space_id" | "record_kind" | "record_id" | "signer_id">,
   record: WishRecord,
 ): string {
-  return `space-wishes-write|${p.space_id}|${p.record_kind}|${p.record_id}|${p.signer_id}|${canonicalValue(record)}`;
+  return houseRoles<string>('wishWriteCanonical', { p: T(p), record: T(record) });
 }
 
 /**
@@ -84,24 +82,7 @@ export function wishWriteCanonical(
  * No fingerprint window: voting is an ordinary tap.
  */
 export async function createWishWriteProof(kind: WishKind, record: WishRecord): Promise<WishWriteProof | null> {
-  const identity = hausIdentity(record?.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
-  if (!identity?.deviceId || !identity.publicKeyJwk || !accountKeyJwk) return null;
-  if (!record?.spaceId || !record.id) return null;
-  if (!record.updatedAt || !Number.isFinite(Date.parse(record.updatedAt))) return null;
-  const cert = await ensureAccountKeyCert({ allowTouch: false }, identity.deviceId);
-  if (!cert) return null;
-  const base = { space_id: record.spaceId, record_kind: kind, record_id: record.id, signer_id: identity.deviceId };
-  const account_signature = await signWithAccountKey(wishWriteCanonical(base, record), identity.deviceId);
-  if (!account_signature) return null;
-  return {
-    v: 1,
-    ...base,
-    signer_identity_public_key_jwk: identity.publicKeyJwk,
-    signer_account_key_jwk: accountKeyJwk,
-    signer_account_key_cert: cert,
-    account_signature,
-  };
+  return houseRolesAsync<WishWriteProof | null>('createWishWriteProof', { kind: T(kind), record: T(record) }, roleRules);
 }
 
 /**
@@ -113,28 +94,8 @@ export async function verifyWishWriteProof(
   record: WishRecord | null | undefined,
   expected: { spaceId: string; kind: WishKind; now?: number },
 ): Promise<WishWriteProof | null> {
-  const rec = record as (WishRecord & { writeProof?: WishWriteProof }) | null | undefined;
-  if (!rec || typeof rec !== "object") return null;
-  const p = rec.writeProof;
-  if (!p || typeof p !== "object" || p.v !== 1) return null;
-  if (p.space_id !== expected.spaceId || rec.spaceId !== expected.spaceId) return null;
-  if (p.record_kind !== expected.kind) return null;
-  if (typeof p.record_id !== "string" || p.record_id !== rec.id) return null;
-  if (typeof p.signer_id !== "string" || !p.signer_id) return null;
-  if (typeof rec.updatedAt !== "string") return null;
-  const at = Date.parse(rec.updatedAt);
-  if (!Number.isFinite(at)) return null;
-  const now = typeof expected.now === "number" ? expected.now : Date.now();
-  if (at > now + FUTURE_TOLERANCE_MS) return null;
-  const okChain = await verifyStoredAccountKeyChain({
-    senderDeviceId: p.signer_id,
-    identityPublicKeyJwk: p.signer_identity_public_key_jwk,
-    accountKeyJwk: p.signer_account_key_jwk,
-    accountKeyCert: p.signer_account_key_cert,
-    payload: wishWriteCanonical(p, rec),
-    accountSignature: p.account_signature,
-  });
-  return okChain ? p : null;
+  const ok = await houseRolesAsync<boolean>('verifyWishWriteProof', { record: T(record), expected: T(expected) }, roleRules);
+  return ok ? (record as unknown as { writeProof: WishWriteProof }).writeProof : null;
 }
 
 /**
@@ -147,19 +108,6 @@ export async function verifyWishNodeProof(
   record: WishRecord | null | undefined,
   expected: { spaceId: string; kind: WishKind; nodeId: string; nodeKeyJwk: JsonWebKey; now?: number },
 ): Promise<WishNodeProof | null> {
-  const rec = record as (WishRecord & { writeProof?: unknown }) | null | undefined;
-  if (!rec || typeof rec !== "object") return null;
-  const p = rec.writeProof as WishNodeProof | undefined;
-  if (!isWishNodeProof(p) || p.v !== 1) return null;
-  if (p.space_id !== expected.spaceId || rec.spaceId !== expected.spaceId) return null;
-  if (p.record_kind !== expected.kind) return null;
-  if (typeof p.record_id !== "string" || p.record_id !== rec.id) return null;
-  if (p.signer_id !== expected.nodeId || typeof p.node_signature !== "string" || !p.node_signature) return null;
-  if (typeof rec.updatedAt !== "string") return null;
-  const at = Date.parse(rec.updatedAt);
-  if (!Number.isFinite(at)) return null;
-  const now = typeof expected.now === "number" ? expected.now : Date.now();
-  if (at > now + FUTURE_TOLERANCE_MS) return null;
-  const ok = await verifyData(expected.nodeKeyJwk, p.node_signature, wishWriteCanonical(p, rec));
-  return ok ? p : null;
+  const ok = await houseRolesAsync<boolean>('verifyWishNodeProof', { record: T(record), expected: T(expected) }, roleRules);
+  return ok ? (record as unknown as { writeProof: WishNodeProof }).writeProof : null;
 }

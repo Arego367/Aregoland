@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/wishes_rules.rs
++++ b/core/src/cards/house/wishes_rules.rs
+@@ -94,7 +94,7 @@
+         if trim(c) != c.as_slice() || c.is_empty() || c.len() > MAX_CATEGORY_LENGTH {
+             return false;
+         }
+-        let key = lower(c);
++        let key = c.clone(); /* mutant 4016a: a twin category in another case passes */
+         if seen.contains(&key) {
+             return false;
+         }

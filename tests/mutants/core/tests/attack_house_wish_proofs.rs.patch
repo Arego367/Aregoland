@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/wishes_proof.rs
++++ b/core/src/cards/house/wishes_proof.rs
+@@ -131,7 +131,7 @@
+         Some(Jv::Num(n)) => n,
+         _ => r.at,
+     };
+-    if at > now + FUTURE_TOLERANCE_MS {
++    if false && at > now + FUTURE_TOLERANCE_MS { /* mutant 4016a: a record dated ahead is let in */
+         return Ok(None);
+     }
+     Ok(Some(p))
