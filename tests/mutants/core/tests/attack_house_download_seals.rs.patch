@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/download_seals.rs
++++ b/core/src/cards/house/download_seals.rs
+@@ -416,7 +416,7 @@
+     match g("expires_at")? {
+         Some(Jv::Null) => {}
+         Some(until @ Jv::Str(_)) => match parse_stamp(r, Some(&until))? {
+-            Some(u) if u > now => {}
++            Some(_) => {} /* mutant 4015b: an expired entitlement still opens */
+             _ => return Ok(false),
+         },
+         _ => return Ok(false),

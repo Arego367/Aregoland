@@ -222,6 +222,8 @@ fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             super::chat_unread::run(&mut r, op, m)
         } else if super::room_cloud::OPS.contains(&op) {
             super::room_cloud::run(&mut r, op, m)
+        } else if super::download_seals::OPS.contains(&op) {
+            super::download_seals::run(&mut r, op, m)
         } else {
             run(&mut r, op, m)
         }
@@ -1010,6 +1012,23 @@ impl Expected {
 /// record's stamp and — for a new record — also now.
 fn delegate_path(r: &mut Run, rec: &Jv, issuer: &Jv, stamp: f64, e: &Expected) -> S<bool> {
     delegate_path_for(r, rec, issuer, stamp, e, CAP_ASSIGN_ROLES)
+}
+
+/// The delegate path for another part's signed record (the download seal and
+/// entitlement, 4015b): `ex` gives the house, the founder, the known
+/// delegations and whether the record is kept already; `now` the moment.
+pub(super) fn delegate_holds(r: &mut Run, rec: &Jv, issuer: &Jv, stamp: f64, ex: Option<&Jv>, now: f64, cap: &str) -> S<bool> {
+    let g = |k: &str| dot(ex, k);
+    let e = Expected {
+        space: g("spaceId")?,
+        founder: g("founderId")?,
+        target: None,
+        known: members::or_empty(g("knownDelegations")?.as_ref())?,
+        now,
+        grandfathered: truthy(g("grandfathered")?.as_ref()),
+        founder_only: None,
+    };
+    delegate_path_for(r, rec, issuer, stamp, &e, cap)
 }
 
 fn delegate_path_for(r: &mut Run, rec: &Jv, issuer: &Jv, stamp: f64, e: &Expected, cap: &str) -> S<bool> {

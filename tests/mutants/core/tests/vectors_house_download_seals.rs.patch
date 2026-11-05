@@ -1,0 +1,15 @@
+--- a/core/src/cards/house/download_seals.rs
++++ b/core/src/cards/house/download_seals.rs
+@@ -283,11 +283,7 @@
+     if !matches!(name, Some(Jv::Str(_))) || !matches!(version, Some(Jv::Str(_))) {
+         return Ok(false);
+     }
+-    if let Some(want) = e("fileName")? {
+-        if !same(name.as_ref(), Some(&want)) {
+-            return Ok(false);
+-        }
+-    }
++    let _ = e("fileName")?; /* mutant 4015b: the seal's name is not compared with the record's */
+     if let Some(want) = e("version")? {
+         if !same(version.as_ref(), Some(&want)) {
+             return Ok(false);

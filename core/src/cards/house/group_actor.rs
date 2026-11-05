@@ -107,7 +107,7 @@ fn founder_canonical(group: Option<&Jv>, actor: &Jv) -> String {
 }
 
 /// `deriveDeviceIdFromJwk(jwk)`: `None` where the import throws.
-fn derive_id(jwk: Option<&Jv>) -> Option<Jv> {
+pub(super) fn derive_id(jwk: Option<&Jv>) -> Option<Jv> {
     let key = cert::id_key(jwk?)?;
     Some(Jv::s(&account::device_id(&key)))
 }
