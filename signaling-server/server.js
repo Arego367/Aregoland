@@ -11992,6 +11992,10 @@ const SPACE_SYNC_NOTICE_MAX_BYTES = 64 * 1024;
 const NODE_BACKFILL_MAX = 50;
 // 2961ax: a report message (one report, note ≤ 500 characters) is far below this.
 const SPACE_SYNC_REPORT_MAX_BYTES = 16 * 1024;
+// 4012ce: the chat-room frames a soft-blocked member may still send — the
+// reader's asks (history digest, its end marker, a file request). Everything
+// else in a `space-chat:` room carries a post and stays blocked.
+const SOFT_BLOCK_READER_FRAMES = new Set(['space-chat-digest', 'space-chat-backfill-end', 'space-chat-file-want']);
 
 /**
  * 1291: Der Rumpf der beiden Beitritts-Aufrufe. Der Standard-Deckel (8192) war
@@ -35046,7 +35050,12 @@ wss.on('connection', (ws, req) => {
       let blockScope = null;
       let blockSpaceId = null;
       if (relayRoom.startsWith('space-chat:')) {
-        blockScope = 'space-post';
+        // 4012ce: a posting block stops what carries a post (a message, its
+        // gossip copy, a backfill of messages, file bytes) — not the asks a
+        // reader makes. Without this a blocked member could not ask for the
+        // history (digest), so it read nothing written before (P36: a block
+        // blocks writing, not receiving). The ban below still drops all.
+        blockScope = SOFT_BLOCK_READER_FRAMES.has(msg.type) ? null : 'space-post';
         // Räume: space-chat:<spaceId>:<channelId>
         blockSpaceId = relayRoom.slice('space-chat:'.length).split(':')[0];
       } else if (relayRoom.startsWith('space-meta:')) {

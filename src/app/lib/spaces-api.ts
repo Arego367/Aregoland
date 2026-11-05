@@ -1348,8 +1348,9 @@ export async function sendSpaceSync<T extends { space_id: string }>(
     /**
      * 2961ax: the packet is a REPORT message (`space-report-send.ts`). Only
      * such a packet passes a soft block at `/space-sync` — a blocked member
-     * must still be able to report. The receiving app takes nothing else out
-     * of a marked packet.
+     * must still be able to report. 4012ce: a sender-key ask carries it too
+     * (a blocked member must still read). The receiving app takes nothing
+     * else out of a marked packet.
      */
     report?: boolean;
   },

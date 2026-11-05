@@ -48,6 +48,7 @@ import { sendSpaceSync } from './spaces-api';
 import { loadSpaces, memberHasDevice, filterRoomsForRecipient, type Space } from './spaces-domain';
 import { loadOwnSenderKey } from './sender-keys';
 import { distributeOwnSenderKey, memberCanReadChannel, type SenderKeyChannel } from './sender-key-distribution';
+import { isSpaceReportMessage } from './space-report-send';
 
 export const SENDER_KEY_ASK_KIND = 'sender-key-ask';
 
@@ -68,6 +69,23 @@ const ASK_FIELDS = new Set(['kind', 'v', 'space_id', 'channel_id']);
 export function isSenderKeyAskMessage(payload: unknown): boolean {
   return !!payload && typeof payload === 'object'
     && (payload as { kind?: unknown }).kind === SENDER_KEY_ASK_KIND;
+}
+
+/**
+ * 4012ce: how an ask goes out — sealed, to the one author device, and marked
+ * like a report so it passes the asker's own posting block at `/space-sync`
+ * (a soft block stops writing, never reading; the ask carries no post).
+ */
+export const SENDER_KEY_ASK_SYNC_OPTS = { noFanout: true, report: true } as const;
+
+/**
+ * 2961ax/4012ce: what the receiving app takes out of a packet marked as a
+ * report (it passed a soft block on the server): the report itself, or a
+ * reader's sender-key ask — nothing else, a full sync under the mark would
+ * carry the very posts the block cuts off.
+ */
+export function reportMarkCarries(payload: unknown): boolean {
+  return isSpaceReportMessage(payload) || isSenderKeyAskMessage(payload);
 }
 
 /** The shape check at the entry (S13). `null` = not an ask we read. */
@@ -164,7 +182,7 @@ export async function askForMissingSenderKeys(args: {
 }): Promise<number | null> {
   const now = args.now ?? Date.now();
   const send = args.send
-    ?? ((target: string, msg: SenderKeyAskMessage) => sendSpaceSync(target, msg, { noFanout: true }));
+    ?? ((target: string, msg: SenderKeyAskMessage) => sendSpaceSync(target, msg, SENDER_KEY_ASK_SYNC_OPTS));
   const targets = Array.from(new Set(args.authorDeviceIds)).filter(id =>
     !!id && id !== args.myDeviceId && id !== 'aregoland'
     && (args.space.members ?? []).some(m => memberHasDevice(m, id)));

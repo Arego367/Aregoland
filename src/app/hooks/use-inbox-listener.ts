@@ -42,7 +42,7 @@ import { decodePayload, deriveRoomId, type ContactSharePayload } from "@/app/aut
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats, getContactStatus, identityChatRowFor, endPendingFileTrying, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
-import { isSenderKeyAskMessage, answerSenderKeyAsk } from "@/app/lib/sender-key-ask";
+import { isSenderKeyAskMessage, answerSenderKeyAsk, reportMarkCarries } from "@/app/lib/sender-key-ask";
 import { saveLinkedChildrenFromServer, reapplyChildOwnNamesToCache, isMyChild, loadLinkedChildren, getChildDisplayName } from "@/app/lib/guardian-children";
 import { dropMirrorsOfUnlinkedChildren } from "@/app/lib/guardian-mirror";
 import { handleChildGuardianState, handleGuardianPullChildState, pullChildGuardianStates, scheduleChildGuardianStateSend } from "@/app/lib/child-guardian-state";
@@ -2660,8 +2660,10 @@ export function useInboxListener(args: InboxListenerArgs) {
             // 2961ax: a packet marked as REPORT passed a soft block on the
             // server. Out of it this device takes the report message and
             // nothing else — a full sync under the mark would carry the very
-            // posts the block cuts off.
-            if ((msg as { report?: unknown }).report === true && !isSpaceReportMessage(payload)) {
+            // posts the block cuts off. 4012ce: a reader's sender-key ask
+            // rides the same mark (`reportMarkCarries`) — the blocked member
+            // must still read, and the ask carries no post.
+            if ((msg as { report?: unknown }).report === true && !reportMarkCarries(payload)) {
               return;
             }
             // 1097: Die Todesnachricht ZUERST — sie ist das Einzige, was ein

@@ -113,10 +113,12 @@ const rep = (id, targetRoleId, note) => ({ id, spaceId: "s1", type: "member", ta
   check("an oversized message is not taken", applyIncomingSpaceReport(msgOf(...many), "s1", "B", "A").length === 0 && stored() === "");
 }
 
-// The listener: a packet marked `report` yields nothing but a report message.
+// The listener: a packet marked `report` yields nothing but what the mark may
+// carry — a report message, or since 4012ce a reader's sender-key ask
+// (`reportMarkCarries`, held in tests/sender-key-ask-blocked.smoke.mjs).
 {
   const src = readFileSync(new URL("../src/app/hooks/use-inbox-listener.ts", import.meta.url), "utf8");
-  check("marked packet: anything but a report message is dropped", /\.report === true && !isSpaceReportMessage\(payload\)\) \{\s*return;/.test(src));
+  check("marked packet: anything the mark may not carry is dropped", /\.report === true && !reportMarkCarries\(payload\)\) \{\s*return;/.test(src));
   check("report message applied against the envelope sender", src.includes("applyIncomingSpaceReport(payload, encSpaceId, encSender, myId)"));
   const screen = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8");
   const submit = screen.slice(screen.indexOf("const submitReport = async"), screen.indexOf("const handleMarkReportSeen"));
