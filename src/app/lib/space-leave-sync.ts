@@ -51,6 +51,7 @@ import { roleRules } from '@/app/lib/space-role-signature';
 import { houseRoles, houseRolesAct, houseRolesAsync, houseRolesInOrder, houseText } from '@/app/lib/core/house-core';
 import { noteOwnHouseLeft } from '@/app/lib/own-house-mirror';
 import { isFounderDevice } from "@/app/lib/founder-acting";
+import { logDiag, shortId } from "@/app/lib/diagnostics";
 
 // 4011d: the message shapes, the parked requests, the send run's plan and its
 // end, the answer's check and the applier's decision run in the core
@@ -152,20 +153,30 @@ async function postAs(fromDeviceId: string, target: string, payload: SpaceLeaveM
     // 4007u: each way it stays undelivered is said — the leave is the one
     // statement whose loss keeps a person in a house they left.
     const token = sessionTokenOf(fromDeviceId);
-    if (!token) { console.warn('[space-leave] not sent: no line token yet for', fromDeviceId); return false; }
+    if (!token) { leaveDiag('house leave not sent', payload.space_id, target, 'no-line-token'); return false; }
     const enc = await encryptSpaceSync(fromDeviceId, target, payload);
-    if (!enc) { console.warn('[space-leave] not sent: could not seal for', target); return false; }
+    if (!enc) { leaveDiag('house leave not sent', payload.space_id, target, 'no-seal'); return false; }
     const res = await fetch(`${BASE}/space-sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-session-token': token },
       body: JSON.stringify({ target_user_id: target, space_id: payload.space_id, enc }),
     });
-    if (!res.ok) console.warn('[space-leave] not sent: the server answered', res.status);
+    if (!res.ok) leaveDiag('house leave not sent', payload.space_id, target, `status=${res.status}`);
     return res.ok;
-  } catch (err) {
-    console.warn('[space-leave] not sent:', err);
+  } catch {
+    leaveDiag('house leave not sent', payload.space_id, target, 'network');
     return false;
   }
+}
+
+/**
+ * 4012dc: the leave's way in the `sync` probe — every post with its result,
+ * every decision on a founder's or admin's device, every answer taken in. The
+ * console lines it had were stripped from the production build, so a leave
+ * that never arrived left no trace on either side. Ids shortened, no names.
+ */
+function leaveDiag(ev: string, spaceId: string, other: string, why?: string): void {
+  logDiag('sync', ev, `space=${shortId(spaceId)} peer=${shortId(other)}${why ? ` why=${why}` : ''}`);
 }
 
 /**
@@ -195,7 +206,7 @@ export const leaveTiming = { postTimeoutMs: 20_000, earlyRetriesMs: [15_000, 45_
 function postBounded(from: string, target: string, message: SpaceLeaveMessage): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => {
-      console.warn('[space-leave] not sent: the post did not settle in time for', target);
+      leaveDiag('house leave not sent', message.space_id, target, 'timeout');
       resolve(false);
     }, leaveTiming.postTimeoutMs);
     leaveTransport.post(from, target, message).then(
@@ -232,13 +243,13 @@ export function sendPendingLeaves(now: number = Date.now()): Promise<number> {
     const plan = await houseRolesInOrder<LeavePlan[]>('planPendingLeaves', { now: T(now) }, roleRules);
     for (const p of plan) {
       if (p.drop) {
-        if (p.drop === 'ended') console.warn('[space-leave] no founder or admin answered, trying ended', { spaceId: p.spaceId });
+        leaveDiag('house leave dropped', p.spaceId, '-', p.drop);
         drop.push(p.spaceId);
         continue;
       }
       let any = false;
       for (const target of p.targets) {
-        if (await postBounded(p.from, target, p.message)) any = true;
+        if (await postBounded(p.from, target, p.message)) { any = true; leaveDiag('house leave sent', p.spaceId, target); }
       }
       if (!any) continue;
       posted++;
@@ -361,7 +372,9 @@ export function stopSpaceLeaveResends(): void {
  * the request parked here.
  */
 export function applyIncomingSpaceLeaveDone(msg: SpaceLeaveDoneMessage, envelopeSpaceId: string, senderDeviceId: string): boolean {
-  return houseRolesAct<boolean>('applyIncomingSpaceLeaveDone', { msg: T(msg), envelopeSpaceId: T(envelopeSpaceId), senderDeviceId: T(senderDeviceId) });
+  const taken = houseRolesAct<boolean>('applyIncomingSpaceLeaveDone', { msg: T(msg), envelopeSpaceId: T(envelopeSpaceId), senderDeviceId: T(senderDeviceId) });
+  leaveDiag('house leave answer', envelopeSpaceId, senderDeviceId, taken ? 'taken' : 'not-taken');
+  return taken;
 }
 
 // ── Applier side ────────────────────────────────────────────────────────────
@@ -424,6 +437,7 @@ async function applyLeaveOnce(msg: SpaceLeaveMessage, envelopeSpaceId: string, s
   const d = await houseRolesAsync<LeaveDecision>('decideIncomingSpaceLeave', {
     msg: T(msg), envelopeSpaceId: T(envelopeSpaceId), senderDeviceId: T(senderDeviceId), now: T(now),
   }, roleRules);
+  leaveDiag('house leave decided', envelopeSpaceId, senderDeviceId, d.result);
   if (d.result === 'ignored') return 'ignored';
   if (d.result === 'confirmed-again') {
     // Already gone with a tombstone, or invited again after the request: only answered.
@@ -431,7 +445,7 @@ async function applyLeaveOnce(msg: SpaceLeaveMessage, envelopeSpaceId: string, s
     return 'confirmed-again';
   }
   const me = hausIdentity(envelopeSpaceId);
-  if (!me?.deviceId || !saveSpaces(JSON.parse(d.spaces) as Space[])) return 'ignored';
+  if (!me?.deviceId || !saveSpaces(JSON.parse(d.spaces) as Space[])) { leaveDiag('house leave not applied', envelopeSpaceId, senderDeviceId, me?.deviceId ? 'not-saved' : 'no-identity'); return 'ignored'; }
   await afterLeaveApplied(d.updated, d.leftRow, me, d.myRow);
   answerDone(msg.leave, senderDeviceId, now);
   return 'applied';

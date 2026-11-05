@@ -59,6 +59,7 @@ const { purgeSpaceData } = await import("../src/app/lib/space-purge.ts");
 const { spaceLeaveCanonical, createSpaceLeave } = await import("../src/app/lib/space-leave.ts");
 const sync = await import("../src/app/lib/space-leave-sync.ts");
 const { DELIVERY_RULES } = await import("../src/app/lib/delivery-pipeline.ts");
+const diag = await import("../src/app/lib/diagnostics.ts");
 
 let failed = 0;
 const ok = (cond, msg) => { if (cond) console.log(`✓ ${msg}`); else { failed++; console.error(`✗ ${msg}`); } };
@@ -111,6 +112,8 @@ async function becomeDevice(k, name) {
 
 // ── Member device (G) ───────────────────────────────────────────────────────
 await becomeDevice(G, "Gerd");
+diag.setProbeEnabled("sync", true);
+const syncLines = () => diag.getProbeText("sync", "sync");
 ls.set("aregoland_spaces", JSON.stringify(houses()));
 
 // 1.
@@ -127,6 +130,9 @@ ok(pend.triesUntil === NOW + 7 * DAY && DELIVERY_RULES["space-leave"].durability
 await new Promise((r) => setTimeout(r, 0));
 ok(posts.some((p) => p.target === F.deviceId && p.from === G.deviceId && p.payload.kind === "space-leave"), "1: the first send goes out at once, as the member's device");
 const leaveMsg = posts.find((p) => p.target === F.deviceId).payload;
+// 4012dc: the leave's way stands in the sync probe (the console lines were
+// stripped from the production build, so a lost leave left no trace).
+ok(syncLines().includes("house leave sent") && syncLines().includes(`peer=${diag.shortId(F.deviceId)}`), "1: each post of the leave is a line in the sync probe, with its target");
 
 // 2.
 posts.length = 0;
@@ -175,6 +181,8 @@ ok(answers.length === 0, "3: none of these is answered");
 // 4.
 const versionBefore = SpaceVersionStore.get("space-S")?.version ?? 0;
 ok(await sync.applyIncomingSpaceLeave(leaveMsg, "space-S", G.deviceId, NOW + 2000) === "applied", "4: a genuine leave is applied on the founder's device");
+diag.setProbeEnabled("sync", true);
+ok(/house leave decided .*why=apply/.test(syncLines()), "4: the founder's decision is a line in the sync probe (apply / ignored / confirmed-again)");
 const s = spaceNow("space-S");
 ok(!s.members.some((m) => m.deviceId === G.deviceId) && s.members.length === 3, "4: the member is gone from the roster, the others stay");
 ok((s.removedMembers ?? []).some((t) => t.deviceId === G.deviceId), "4: a tombstone on the member keeps an old peer state from bringing it back");
