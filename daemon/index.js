@@ -315,6 +315,8 @@ async function main() {
       join_decision: (x) => admission?.receiveDecision(x),
       room_task: (x) => roomTasks?.receive(x),
       mls_keypackage: (x) => mlsCommitter?.receiveKeyPackage(x),
+      // 4356: the house's Wünsche from every member device, moderating or not.
+      'space-wishes': (x) => wishes?.handleOlm(x),
     } : {},
     nodeMls,
     houseLists,

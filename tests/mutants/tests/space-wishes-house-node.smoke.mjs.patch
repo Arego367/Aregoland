@@ -1,0 +1,13 @@
+--- a/src/app/lib/space-wishes.ts
++++ b/src/app/lib/space-wishes.ts
+@@ -711,9 +711,7 @@
+  */
+ async function sendToNodes(space: Space, message: SpaceWishesMessage, mayHold: (nodeId: string) => boolean, alsoGrant: WishNode | null): Promise<void> {
+   const reached = new Set<string>();
+-  for (const nodeId of await houseWishNodes(space.id)) {
+-    if (mayHold(nodeId) && await handToHouseNode(space.id, nodeId, message)) reached.add(nodeId);
+-  }
++  // mutant: the house nodes are skipped (the 4356 fault)
+   const sealed = activeWishNodes(space);
+   if (alsoGrant && !sealed.some((n) => n.nodeId === alsoGrant.nodeId)) sealed.push(alsoGrant);
+   for (const node of sealed) if (!reached.has(node.nodeId)) void postToNode(space.id, node, message);

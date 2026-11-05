@@ -273,14 +273,20 @@ export function createWishes({ db, nodeId, spaceId, privateKeyJwk, signKey, send
         return;
       }
       case 'snapshot': {
-        if (!fromFounder || !payload.records || typeof payload.records !== 'object') return;
+        if (!payload.records || typeof payload.records !== 'object') return;
+        // 4356: a member hands what it signed itself (the rule of `add`); the founder everything.
+        const member = fromFounder ? null : memberOfDevice(from);
+        if (!fromFounder && !member) return;
         let n = 0;
         for (const kind of WISH_KINDS) {
           const items = payload.records[kind];
           if (!Array.isArray(items)) continue;
-          for (const rec of items) if (store(kind, rec)) n += 1;
+          for (const rec of items) {
+            if (!fromFounder && !takesAdd(member, from, kind, rec)) continue;
+            if (store(kind, rec)) n += 1;
+          }
         }
-        if (n) log(`[wishes] snapshot from the founder: ${n} new`);
+        if (n) log(`[wishes] snapshot from ${fromFounder ? 'the founder' : 'a member'}: ${n} new`);
         return;
       }
       case 'add': {
@@ -318,6 +324,20 @@ export function createWishes({ db, nodeId, spaceId, privateKeyJwk, signKey, send
       const payload = await openSealed(privateKeyJwk, nodeId, msg.enc);
       if (!payload) { log('[wishes] packet not openable — dropped'); return true; }
       await onMessage(payload, String(msg.from ?? ''), msg.from_founder === true);
+      return true;
+    },
+
+    /**
+     * 4356: a `space-wishes` message over the node's Olm line (handlers.js
+     * kind `space-wishes`) — the way every member device hands the house's
+     * Wünsche to its node, moderating or not. The sender is proven by the
+     * server and the Olm session; „founder" is read from the node's own list.
+     */
+    async handleOlm({ sender, spaceId: sid, message } = {}) {
+      if (sid !== spaceId || typeof sender !== 'string' || !sender) return false;
+      const member = memberOfDevice(sender);
+      if (!member) { log(`[wishes] Olm packet from ${sender.slice(0, 8)}… — not on the member list, dropped`); return true; }
+      await onMessage(message?.payload, sender, member.founder === true);
       return true;
     },
 

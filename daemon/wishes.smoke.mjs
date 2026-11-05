@@ -86,8 +86,11 @@ console.log('\n── what the node takes ──');
   ok(wishes.status().members === 0, 'a member list from a non-founder → not taken');
   await frame(founderDev.id, true, msg('roster', { founder_id: founderDev.id, members: roster }));
   ok(wishes.status().members === 3, 'the founder\'s member list → taken');
-  await frame(annaDev.id, false, msg('snapshot', { records: { wish: [wishA] } }));
-  ok(wishes.status().counts.wish === 0, 'a snapshot from a non-founder → not taken');
+  const notAnnas = { ...wishA, id: 'w0', writeProof: proofBy(founderDev, 'wish', 'w0') };
+  await frame(annaDev.id, false, msg('snapshot', { records: { wish: [notAnnas], report: [reportA] } }));
+  ok(wishes.status().counts.wish === 0 && wishes.status().counts.report === 0, 'a snapshot from a non-founder → nothing it did not sign itself (4356)');
+  await frame('AC-STRANGER', false, msg('snapshot', { records: { wish: [wishA] } }));
+  ok(wishes.status().counts.wish === 0, 'a snapshot from a device not on the list → not taken');
   await frame(founderDev.id, true, msg('snapshot', { records: { node: [grantRec(true)], wish: [wishA], report: [reportA] } }));
   ok(wishes.status().counts.wish === 1 && wishes.status().counts.report === 1 && wishes.status().moderating, 'the founder\'s snapshot → taken, the grant is on');
 
@@ -226,6 +229,41 @@ console.log('\n── the socket ──');
   ok(by2[7].ok && by2[7].result.record.outcome === 'no-violation', 'decide answers');
   await sock.close();
   rmSync(dir, { recursive: true, force: true });
+}
+
+console.log('\n── 4356: the Olm line of a house node, moderating or not ──');
+{
+  const db2 = new Database(':memory:');
+  const line = [];
+  const w2s = createWishes({
+    db: db2, nodeId: NODE_ID, spaceId: SPACE, privateKeyJwk: node.privJwk, signKey: node.priv, send: () => true,
+    memberLine: { sendTo: async (target, message) => { line.push({ target, message }); return { sent: true }; } },
+  });
+  ok(w2s.setHouseState({
+    founderId: founderDev.id,
+    members: [
+      { deviceId: founderDev.id, displayName: 'Sandra', roles: ['founder'] },
+      { deviceId: annaDev.id, displayName: 'Anna', roles: ['member'], memberDevices: { devices: [{ deviceId: annaPhone.id }] } },
+    ],
+  }), 'setup: the member list from the house state');
+  const olm = (sender, payload) => w2s.handleOlm({ sender, spaceId: SPACE, message: { kind: 'space-wishes', payload } });
+  ok(!w2s.status().moderating, 'setup: no grant — the node does not moderate');
+  await olm(annaDev.id, msg('add', { record_kind: 'wish', record: wishA }));
+  ok(w2s.status().counts.wish === 1, 'Anna\'s own wish over the Olm line → kept, although the node does not moderate');
+  const phoneWish = { ...wishA, id: 'p1', writeProof: proofBy(annaPhone, 'wish', 'p1') };
+  await olm(annaPhone.id, msg('snapshot', { records: { wish: [phoneWish, { ...wishA, id: 'p2', writeProof: proofBy(annaDev, 'wish', 'p2') }] } }));
+  ok(w2s.status().counts.wish === 2, 'Anna\'s phone hands a snapshot → what the phone signed is kept, the rest not');
+  const founderWish = { ...wishA, id: 'f1', authorId: founderDev.id, writeProof: proofBy(founderDev, 'wish', 'f1') };
+  const othersWish = { ...wishA, id: 'f2', writeProof: proofBy(annaDev, 'wish', 'f2') };
+  await olm(founderDev.id, msg('snapshot', { records: { wish: [founderWish, othersWish] } }));
+  ok(w2s.status().counts.wish === 4, 'the founder\'s snapshot over the Olm line → all of it kept');
+  await olm('AC-STRANGER', msg('add', { record_kind: 'wish', record: { ...wishA, id: 's1', authorId: 'AC-STRANGER', writeProof: proofBy({ id: 'AC-STRANGER' }, 'wish', 's1') } }));
+  ok(w2s.status().counts.wish === 4, 'a device not on the house state\'s list → dropped');
+  ok(await w2s.handleOlm({ sender: annaDev.id, spaceId: 'space-other', message: { kind: 'space-wishes', payload: msg('add', { record_kind: 'wish', record: wishA }) } }) === false, 'another house → not handled');
+  line.length = 0;
+  await olm(annaDev.id, msg('request'));
+  ok(line.length > 0 && line.every((x) => x.target === annaDev.id && x.message.kind === 'space-wishes' && x.message.payload.op === 'snapshot'), 'a request is answered over the Olm line to the asking device');
+  ok((await w2s.write('verdict', { itemId: 'w1', itemKind: 'wish', status: 'geplant', reason: 'x' })).error === 'not_moderating', 'without the grant the node still writes no answer');
 }
 
 console.log(`\n${passed} ok, ${failed} failed`);

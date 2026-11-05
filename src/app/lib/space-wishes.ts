@@ -649,9 +649,135 @@ function sendRecord(space: Space, kind: WishKind, record: WishRecord): void {
   for (const to of recipients(space)) {
     if (mayHoldWishRecord(space, kind, record, to)) sendSpaceSync(to, message).catch(() => {});
   }
-  const nodes = activeWishNodes(space);
-  if (kind === "node" && !nodes.some((n) => n.nodeId === (record as WishNode).nodeId)) nodes.push(record as WishNode);
-  for (const node of nodes) void postToNode(space.id, node, message);
+  void sendToNodes(space, message, (nodeId) => mayHoldWishRecord(space, kind, record, nodeId), kind === "node" ? record as WishNode : null);
+}
+
+// ── The house's nodes (4356) ─────────────────────────────────────────────────
+//
+// WHY. Up to 4356 a wish went to a node only while the founder had switched
+// „Wünsche moderieren“ on for it (the `node` record, 2702x). A house whose
+// founder never pressed that switch — the Aregoland house and KZ — handed its
+// node nothing: KZ showed no wish at all. Since 3510 a house's node with an
+// active house grant holds the house state and has an Olm line to every
+// member; it keeps the house's Wünsche like everything else of the house.
+// So now EVERY such node gets every record it may hold over that line, the
+// switch or not. The switch decides only what it always meant: whether the
+// node may answer, hide and decide, and whether it holds the private kinds
+// (`mayHoldWishRecord` — a node without the switch is no moderator).
+// A moderating node without an Olm line (no house state yet) keeps the
+// sealed way of 2702x.
+
+/** Test seam (tests/space-wishes-house-node.smoke.mjs): the house's nodes and their line without a server. */
+type HouseNodeLine = { nodes: (spaceId: string) => string[]; send: (spaceId: string, nodeId: string, message: Record<string, unknown>) => Promise<boolean> };
+let houseNodeLineForTest: HouseNodeLine | null = null;
+export function setHouseNodeLineForTest(line: HouseNodeLine | null): void {
+  houseNodeLineForTest = line;
+}
+
+/** The house's nodes with an active house grant — the ones with an Olm line (node-sender-keys.ts). */
+async function houseWishNodes(spaceId: string): Promise<string[]> {
+  if (houseNodeLineForTest) return houseNodeLineForTest.nodes(spaceId);
+  try {
+    const { houseNodeReadersOf } = await import("@/app/lib/node-sender-keys");
+    return houseNodeReadersOf(spaceId);
+  } catch {
+    return [];
+  }
+}
+
+/** Is `nodeId` one of the house's nodes with an active house grant? */
+async function isHouseWishNode(spaceId: string, nodeId: string): Promise<boolean> {
+  return isNodeId(nodeId) && (await houseWishNodes(spaceId)).includes(nodeId);
+}
+
+/** One Wünsche message to one house node over its Olm line (kind `space-wishes`, daemon/wishes.js). */
+async function handToHouseNode(spaceId: string, nodeId: string, message: SpaceWishesMessage): Promise<boolean> {
+  const me = hausIdentity(spaceId)?.deviceId ?? "";
+  if (!me) return false;
+  if (houseNodeLineForTest) return houseNodeLineForTest.send(spaceId, nodeId, { kind: "space-wishes", payload: message });
+  try {
+    const { sendToNodeOverOlm } = await import("@/app/lib/node-sender-keys");
+    return await sendToNodeOverOlm({ myDeviceId: me, spaceId, nodeId, message: { kind: "space-wishes", payload: message } });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A message to the house's nodes that may hold it: over the Olm line of every
+ * house node, and the sealed way (2702x) to a moderating node the line did
+ * not reach. `alsoGrant`: a `node` record goes to the node it names even when
+ * that node no longer moderates (see `sendRecord`).
+ */
+async function sendToNodes(space: Space, message: SpaceWishesMessage, mayHold: (nodeId: string) => boolean, alsoGrant: WishNode | null): Promise<void> {
+  const reached = new Set<string>();
+  for (const nodeId of await houseWishNodes(space.id)) {
+    if (mayHold(nodeId) && await handToHouseNode(space.id, nodeId, message)) reached.add(nodeId);
+  }
+  const sealed = activeWishNodes(space);
+  if (alsoGrant && !sealed.some((n) => n.nodeId === alsoGrant.nodeId)) sealed.push(alsoGrant);
+  for (const node of sealed) if (!reached.has(node.nodeId)) void postToNode(space.id, node, message);
+}
+
+/**
+ * What this device hands a house node so it holds the house's Wünsche: the
+ * founder everything the node may hold, a member what it signed itself — the
+ * node takes from a member nothing else (daemon/wishes.js `takesAdd`).
+ */
+function snapshotsForHouseNode(space: Space, nodeId: string): SpaceWishesSnapshotMessage[] {
+  const me = hausIdentity(space.id)?.deviceId ?? "";
+  const iAmFounder = !!space.founderId && wishMemberIdOf(space, me) === space.founderId;
+  return buildWishSnapshots(space.id, nodeId, iAmFounder ? null : me);
+}
+
+/**
+ * On opening the Wünsche: every house node asked for what it holds and handed
+ * what this device has for it. Returns the nodes the Olm line reached.
+ */
+async function catchUpHouseNodes(space: Space, request: SpaceWishesMessage): Promise<Set<string>> {
+  const reached = new Set<string>();
+  for (const nodeId of await houseWishNodes(space.id)) {
+    if (!(await handToHouseNode(space.id, nodeId, request))) continue;
+    reached.add(nodeId);
+    for (const snap of snapshotsForHouseNode(space, nodeId)) await handToHouseNode(space.id, nodeId, snap);
+  }
+  return reached;
+}
+
+/**
+ * An own record that could not be signed when it was written (a key that
+ * asked for a touch, a locked phone) stayed on this device and reached nobody
+ * — no one listened to SPACE_WISHES_UNSIGNED_EVENT. On opening the Wünsche it
+ * is signed now and sent like a fresh one. Returns how many went out.
+ */
+export async function sendPendingOwnWishRecords(spaceId: string): Promise<number> {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space || space.features?.wishes !== true) return 0;
+  const memberId = wishMemberIdOf(space, hausIdentity(spaceId)?.deviceId ?? "");
+  if (!memberId) return 0;
+  let n = 0;
+  for (const kind of WISH_KINDS) {
+    for (const rec of readWishRecords(kind, spaceId)) {
+      if (rec.writeProof || writtenForOf(kind, rec) !== memberId) continue;
+      let proof: WishWriteProof | null = null;
+      try { proof = await createWishWriteProof(kind, rec); } catch { proof = null; }
+      if (!proof) return n;
+      attachProof(kind, rec, proof);
+      sendRecord(space, kind, { ...rec, writeProof: proof } as WishRecord);
+      n += 1;
+    }
+  }
+  return n;
+}
+
+/** The member a record is written in the name of. */
+function writtenForOf(kind: WishKind, rec: WishRecord): string {
+  switch (kind) {
+    case "wish": case "point": case "comment": return (rec as WishEntry).authorId;
+    case "ballot": return (rec as WishBallot).voterId;
+    case "report": return (rec as WishReport).reporterId;
+    default: return (rec as { byId?: string }).byId ?? "";
+  }
 }
 
 /** A snapshot travels in pieces of about this size (the server takes 1 MiB per body). */
@@ -675,13 +801,14 @@ function chunkBySize<T>(items: readonly T[], budget: number): T[][] {
  * The house's signed records as snapshot messages for `forDeviceId` — private
  * kinds only as far as that device may hold them. Unsigned own records stay home.
  */
-export function buildWishSnapshots(spaceId: string, forDeviceId: string): SpaceWishesSnapshotMessage[] {
+export function buildWishSnapshots(spaceId: string, forDeviceId: string, onlySignedBy: string | null = null): SpaceWishesSnapshotMessage[] {
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return [];
   const out: SpaceWishesSnapshotMessage[] = [];
   for (const kind of WISH_KINDS) {
     const items = readWishRecords(kind, spaceId)
-      .filter((r) => !!r.writeProof && mayHoldWishRecord(space, kind, r, forDeviceId));
+      .filter((r) => !!r.writeProof && mayHoldWishRecord(space, kind, r, forDeviceId))
+      .filter((r) => onlySignedBy === null || (r.writeProof as { signer_id?: string }).signer_id === onlySignedBy);
     for (const chunk of chunkBySize(items, SNAPSHOT_BUDGET_BYTES)) {
       out.push({ kind: "space-wishes", op: "snapshot", space_id: spaceId, records: { [kind]: chunk }, ts: new Date().toISOString() });
     }
@@ -701,10 +828,16 @@ export function requestSpaceWishes(spaceId: string): void {
   const message: SpaceWishesMessage = { kind: "space-wishes", op: "request", space_id: spaceId, ts: new Date().toISOString() };
   broadcast(space, message);
   const iAmFounder = !!space.founderId && wishMemberIdOf(space, hausIdentity(spaceId)?.deviceId ?? "") === space.founderId;
-  for (const node of activeWishNodes(space)) {
-    void postToNode(spaceId, node, message);
-    if (iAmFounder) void pushWishesToNode(space, node);
-  }
+  void (async () => {
+    // 4356: what never got signed goes out first, then every house node is caught up.
+    await sendPendingOwnWishRecords(spaceId).catch(() => 0);
+    const reached = await catchUpHouseNodes(space, message);
+    for (const node of activeWishNodes(space)) {
+      if (reached.has(node.nodeId)) continue;
+      void postToNode(spaceId, node, message);
+      if (iAmFounder) void pushWishesToNode(space, node);
+    }
+  })();
 }
 
 // ── A node that moderates (2702x) ────────────────────────────────────────────
@@ -815,12 +948,14 @@ export async function applyNodeWishesMessage(msg: Record<string, unknown>, ctx: 
 }
 
 async function takeNodeWishesPayload(space: Space, nodeId: string, payload: unknown): Promise<void> {
-  if (!activeWishNode(space, nodeId)) {
+  // 4356: a house node with an active house grant keeps the Wünsche, moderating or not.
+  const houseNode = await isHouseWishNode(space.id, nodeId);
+  if (!activeWishNode(space, nodeId) && !houseNode) {
     await answerSwitchedOffNode(space, nodeId, payload);
     return;
   }
   if (!isSpaceWishesMessage(payload) || payload.space_id !== space.id) return;
-  await applyIncomingSpaceWishes(payload, { spaceId: space.id, senderDeviceId: nodeId });
+  await applyIncomingSpaceWishes(payload, { spaceId: space.id, senderDeviceId: nodeId, houseNode });
 }
 
 /**
@@ -842,6 +977,8 @@ async function answerSwitchedOffNode(space: Space, nodeId: string, payload: unkn
 export interface SpaceWishesEnvelope {
   spaceId: string;
   senderDeviceId: string;
+  /** 4356: the sender is one of the house's nodes with an active house grant (checked by the caller). */
+  houseNode?: boolean;
 }
 
 /**
@@ -925,7 +1062,7 @@ export async function applyIncomingSpaceWishes(message: SpaceWishesMessage, enve
   const sender = envelope?.senderDeviceId ?? "";
   if (!message || !spaceId || message.space_id !== spaceId) return;
   const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space || !wishMemberIdOf(space, sender)) return;
+  if (!space || (!wishMemberIdOf(space, sender) && !(envelope.houseNode === true && isNodeId(sender)))) return;
   const now = Date.now();
   switch (message.op) {
     case "add":
@@ -933,9 +1070,14 @@ export async function applyIncomingSpaceWishes(message: SpaceWishesMessage, enve
       return;
     case "request":
       if (isNodeId(sender)) {
-        // 2702x: a moderating node asks — answered over its sealed way.
+        // 4356: a house node asks — answered over its Olm line; 2702x: a
+        // moderating node without one over its sealed way.
+        let viaLine = false;
+        if (envelope.houseNode === true) {
+          for (const snap of snapshotsForHouseNode(space, sender)) viaLine = (await handToHouseNode(spaceId, sender, snap)) || viaLine;
+        }
         const node = activeWishNode(space, sender);
-        if (node) for (const snap of buildWishSnapshots(spaceId, sender)) await postToNode(spaceId, node, snap);
+        if (node && !viaLine) for (const snap of buildWishSnapshots(spaceId, sender)) await postToNode(spaceId, node, snap);
       } else if (sender !== (hausIdentity(spaceId)?.deviceId ?? "")) {
         for (const snap of buildWishSnapshots(spaceId, sender)) await sendSpaceSync(sender, snap).catch(() => {});
       }
