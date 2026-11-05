@@ -53,8 +53,6 @@ const KEYS = [
   'aregoland_group_timetable',
   'aregoland_timetable_packed',
   'aregoland_timetable_week',
-  `aregoland_group_timetable_pending_${R1}`,
-  `aregoland_group_timetable_pending_${R2}`,
 ] as const;
 
 type Plan = Record<string, unknown> & { id?: unknown; slots?: Record<string, unknown>[]; lessons?: Record<string, unknown>[] };
@@ -482,8 +480,6 @@ const SCENARIOS: Scenario[] = [
       { op: 'tSetPacked', args: ['gb', 'Turnbeutel', true] },
       { op: 'tSetWeek', args: ['ga', 'B'] },
       { op: 'tSetWeek', args: ['gb', 'B'] },
-      { op: 'raw', key: `aregoland_group_timetable_pending_${R1}`, value: j([plan('ga'), plan('gb', { groupId: 'g2' })]) },
-      { op: 'raw', key: `aregoland_group_timetable_pending_${R2}`, value: j([plan('ga')]) },
       { op: 'tMove', args: ['g1', 'g3'] },
       { op: 'tMove', args: ['g1', 'g3'] },
       { op: 'tMove', args: ['g3', ''] },

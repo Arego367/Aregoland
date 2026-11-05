@@ -34,7 +34,7 @@ const T0 = FIXED_NOW;
 const R1 = 'me1:a1';
 const R2 = 'me1:b1';
 
-const KEYS = ['aregoland_food_offers', `aregoland_food_pending_${R1}`, `aregoland_food_pending_${R2}`] as const;
+const KEYS = ['aregoland_food_offers'] as const;
 
 type Step = Record<string, unknown> & { op: string };
 interface Scenario { name: string; steps: Step[] }
@@ -264,8 +264,6 @@ const SCENARIOS: Scenario[] = [
       ...SETUP,
       { op: 'fReceive', offer: j(offer('ga')), sender: 'a1' },
       { op: 'fReceive', offer: j(offer('gb', { groupId: 'g2' })), sender: 'a1' },
-      { op: 'raw', key: `aregoland_food_pending_${R1}`, value: j([offer('ga'), offer('gb', { groupId: 'g2' })]) },
-      { op: 'raw', key: `aregoland_food_pending_${R2}`, value: j([offer('ga')]) },
       { op: 'fMove', from: 'g1', to: 'g3' },
       { op: 'fMove', from: 'g1', to: 'g3' },
       { op: 'fMove', from: 'g3', to: '' },

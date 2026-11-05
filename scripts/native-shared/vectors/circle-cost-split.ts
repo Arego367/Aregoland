@@ -16,7 +16,7 @@
  * creator, debtor and creditor roles and the account proof;
  * `applyReceivedCostItem` / `applySyncedCostItem` with the cleaned wire
  * form; `isCostItemCovered`), the cap of 2000 items per group and list, the
- * local clean-up and move of a group (with its pending queues), stored texts
+ * local clean-up and move of a group (its pending queues lie in the travelling pot since 4348), stored texts
  * JavaScript reads in its own way, records that make the code throw, a store
  * that refuses (shelf and nowhere), stamps in forms other than
  * `toISOString`.
@@ -43,7 +43,7 @@ const R2 = 'me1:b1';
 const EXP = 'aregoland_cost_expenses';
 const STL = 'aregoland_cost_settlements';
 
-const KEYS = [EXP, STL, `aregoland_cost_pending_${R1}`, `aregoland_cost_pending_${R2}`] as const;
+const KEYS = [EXP, STL] as const;
 
 type Step = Record<string, unknown> & { op: string };
 interface Scenario { name: string; steps: Step[] }
@@ -439,8 +439,6 @@ const SCENARIOS: Scenario[] = [
       { op: 'cReceive', kind: 'expense', item: j(expense('gc', { receiptId: '' })), sender: 'a1' },
       { op: 'cReceive', kind: 'settlement', item: j(settlement('sa')), sender: 'b1' },
       { op: 'cReceive', kind: 'settlement', item: j(settlement('sb', { groupId: 'g2' })), sender: 'b1' },
-      { op: 'raw', key: `aregoland_cost_pending_${R1}`, value: j([{ kind: 'expense', item: expense('ga') }, { kind: 'settlement', item: settlement('sb', { groupId: 'g2' }) }]) },
-      { op: 'raw', key: `aregoland_cost_pending_${R2}`, value: j([{ kind: 'expense', item: expense('ga') }, { kind: 'expense' }]) },
       { op: 'cMove', from: 'g1', to: 'g3' },
       { op: 'cMove', from: 'g1', to: 'g3' },
       { op: 'cMove', from: 'g3', to: '' },

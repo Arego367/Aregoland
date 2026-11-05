@@ -40,7 +40,7 @@ const T0 = FIXED_NOW;
 const R1 = 'me1:a1';
 const R2 = 'me1:b1';
 
-const KEYS = ['aregoland_polls', `aregoland_poll_pending_${R1}`, `aregoland_poll_pending_${R2}`] as const;
+const KEYS = ['aregoland_polls'] as const;
 
 type Step = Record<string, unknown> & { op: string };
 interface Scenario { name: string; steps: Step[] }
@@ -269,8 +269,6 @@ const SCENARIOS: Scenario[] = [
       ...SETUP,
       { op: 'qReceive', poll: j(poll('ga')), sender: 'a1' },
       { op: 'qReceive', poll: j(poll('gb', { groupId: 'g2' })), sender: 'a1' },
-      { op: 'raw', key: `aregoland_poll_pending_${R1}`, value: j([poll('ga'), poll('gb', { groupId: 'g2' })]) },
-      { op: 'raw', key: `aregoland_poll_pending_${R2}`, value: j([poll('ga')]) },
       { op: 'qMove', from: 'g1', to: 'g3' },
       { op: 'qMove', from: 'g1', to: 'g3' },
       { op: 'qMove', from: 'g3', to: '' },

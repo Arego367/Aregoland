@@ -44,7 +44,7 @@ const T0 = FIXED_NOW;
 const R1 = 'me1:a1';
 const R2 = 'me1:b1';
 
-const KEYS = ['aregoland_budget_config', 'aregoland_budget_ledger', `aregoland_budget_pending_${R1}`, `aregoland_budget_pending_${R2}`] as const;
+const KEYS = ['aregoland_budget_config', 'aregoland_budget_ledger'] as const;
 
 type Step = Record<string, unknown> & { op: string };
 interface Scenario { name: string; steps: Step[] }
@@ -516,8 +516,6 @@ const SCENARIOS: Scenario[] = [
           exp('a'), exp('b', { groupId: 'g2' }), credit('g1', 'b1', '2026-08-01'), credit('g1', 'b1', '2026-08-01', { id: 'gb-g1-b1-2026-08-01-x' }), exp('c', { deleted: true }),
         ]),
       },
-      { op: 'raw', key: `aregoland_budget_pending_${R1}`, value: j([{ kind: 'config', item: cfg() }, { kind: 'entry', item: exp('b', { groupId: 'g2' }) }]) },
-      { op: 'raw', key: `aregoland_budget_pending_${R2}`, value: j([{ kind: 'entry', item: exp('a') }, { kind: 'entry', item: null }]) },
       { op: 'bMove', from: 'g1', to: 'g3' },
       { op: 'bMove', from: 'g1', to: 'g3' },
       { op: 'bMove', from: 'g3', to: '' },

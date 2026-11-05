@@ -37,8 +37,6 @@ const R1 = 'me1:a1';
 const KEYS = [
   'aregoland_pinboard',
   'aregoland_bring_lists',
-  `aregoland_pinboard_pending_${R1}`,
-  `aregoland_bring_pending_${R1}`,
 ] as const;
 
 type Step = Record<string, unknown> & { op: string };
@@ -251,7 +249,6 @@ const SCENARIOS: Scenario[] = [
       { op: 'pReceive', entry: j(pin('ga', { photoId: 'f1' })), peer: 'a1' },
       { op: 'pReceive', entry: j(pin('gb')), peer: 'a1' },
       { op: 'pReceive', entry: j(pin('gc', { groupId: 'g2', photoId: 'f2' })), peer: 'a1' },
-      { op: 'raw', key: `aregoland_pinboard_pending_${R1}`, value: j([pin('ga'), pin('gc', { groupId: 'g2' })]) },
       { op: 'pMove', from: 'g1', to: 'g3' },
       { op: 'pMove', from: 'g1', to: 'g3' },
       { op: 'pMove', from: '', to: 'g3' },
@@ -442,7 +439,6 @@ const SCENARIOS: Scenario[] = [
       ...SETUP,
       { op: 'bReceive', list: j(bring('ga')), sender: 'a1' },
       { op: 'bReceive', list: j(bring('gb', { groupId: 'g2' })), sender: 'a1' },
-      { op: 'raw', key: `aregoland_bring_pending_${R1}`, value: j([bring('ga'), bring('gb', { groupId: 'g2' })]) },
       { op: 'bMove', from: 'g1', to: 'g3' },
       { op: 'bMove', from: 'g1', to: 'g3' },
       { op: 'bMove', from: 'g3', to: '' },

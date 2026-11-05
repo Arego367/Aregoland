@@ -9,8 +9,8 @@
 //! (`today` of the step), the ids the web drew (read off the rows it
 //! returned), the answers the core asks for (`{need}`: account proof = the
 //! same id or both my own devices, `Date.parse` = V8's answers for the texts
-//! in the file), and the pending queues per line the web clears after a
-//! group's budget went.
+//! in the file). The pending queues per line lie in the travelling pot
+//! since 4348 and are not part of this store.
 
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -29,8 +29,7 @@ fn vectors() -> Value {
     serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
 }
 
-const ROOMS: [&str; 2] = ["me1:a1", "me1:b1"];
-const KEYS: [&str; 4] = ["aregoland_budget_config", "aregoland_budget_ledger", "aregoland_budget_pending_me1:a1", "aregoland_budget_pending_me1:b1"];
+const KEYS: [&str; 2] = ["aregoland_budget_config", "aregoland_budget_ledger"];
 const SHELF_MAX: usize = 512 * 1024;
 const SHELF_TOTAL: usize = 2 * 1024 * 1024;
 const BUDGET_EVENT: &str = "aregoland-budget-changed";
@@ -258,26 +257,6 @@ impl Rig {
     fn ask(&self, q: Value) -> Result<Value, CoreError> {
         self.m.query(Card::Circle, json!({ "groupBudget": q }))
     }
-    /// The pending queues after a group's budget went: entries of that group
-    /// leave (`placeLocalList`: an empty list drops the key).
-    fn clear_pending(&self, group: &str) {
-        for room in ROOMS {
-            let key = format!("aregoland_budget_pending_{room}");
-            let items = match self.seen(&key).and_then(|t| Jv::parse(&t)) {
-                Some(Jv::Arr(a)) => a,
-                _ => Vec::new(),
-            };
-            let rest: Vec<Jv> = items.iter().filter(|p| !p.get("item").and_then(|i| i.get("groupId")).is_some_and(|g| g.is_str(group))).cloned().collect();
-            if rest.len() != items.len() {
-                let k = self.key(&key);
-                if rest.is_empty() {
-                    self.store.remove(&k).unwrap();
-                } else {
-                    let _ = self.store.put(&k, Jv::Arr(rest).text().as_bytes());
-                }
-            }
-        }
-    }
 }
 
 /// The record the web returned, as a value (for the id it drew).
@@ -378,7 +357,6 @@ fn step(r: &mut Rig, st: &Value) -> Result<Value, Value> {
         "bGroupRemove" => {
             let d = thrown(r.asking(true, json!({ "op": "removeGroup", "groupId": st["groupId"] }), ""))?;
             assert_eq!(d["touched"].as_bool().unwrap(), event(BUDGET_EVENT), "event");
-            r.clear_pending(st["groupId"].as_str().unwrap());
             Value::Null
         }
         "bMove" => {

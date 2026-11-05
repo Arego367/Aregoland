@@ -1109,6 +1109,15 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
     ok(kreis.migrateLegacyCircleQueues() === 0 && q.loadQueueOrders(EMPF, "circle", "pinboard").length === 1, "19m5: ein zweiter Start hebt nichts doppelt");
     localStorage.removeItem("aregoland_pinboard_pending_kein-raum");
     kreis.removeCirclePendingByAckIds(raumH, ["ob-19-alt"]);
+
+    // Der eigene Austritt raeumt die wartenden Eintraege DIESES Kreises aus dem Topf — die eines anderen bleiben.
+    pin.addPinboardPending(raumH, pin.addOwnPinboardEntry(G, { text: "Weg" }, anna), "ob-19-g1");
+    pin.addPinboardPending(raumH, pin.addOwnPinboardEntry("KREIS19B", { text: "Bleibt" }, anna), "ob-19-g2");
+    pin.removeGroupPinboardLocal(G);
+    const rest = pin.loadPinboardPending(raumH);
+    ok(rest.length === 1 && rest[0].groupId === "KREIS19B" && q.loadQueueOrders(EMPF, "circle", "pinboard").length === 1,
+       "19g: der Austritt aus einem Kreis nimmt nur SEINE wartenden Eintraege aus dem Topf");
+    kreis.removeCirclePendingByAckIds(raumH, ["ob-19-g2"]);
   }
 }
 

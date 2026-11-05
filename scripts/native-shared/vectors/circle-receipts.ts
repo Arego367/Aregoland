@@ -293,6 +293,20 @@ export async function build() {
     const moments = await import('../../../src/app/lib/moments');
     const targets = await import('../../../src/app/lib/delivery-targets');
     const chats = await import('../../../src/app/lib/chats');
+    // 4348: eight queues lie in the travelling pot — laid and read through their own stores.
+    const writers: Record<string, (room: string, items: never[]) => boolean> = {
+      pinboard: (await import('../../../src/app/lib/pinboard')).writePinboardPending,
+      bring: (await import('../../../src/app/lib/bring-list')).writeBringPending,
+      food: (await import('../../../src/app/lib/food-offers')).writeFoodPending,
+      meal: (await import('../../../src/app/lib/meal-suggestions')).writeMealSuggestionPending,
+      poll: (await import('../../../src/app/lib/poll')).writePollPending,
+      timetable: (await import('../../../src/app/lib/group-timetable')).writeTimetablePending,
+      cost: (await import('../../../src/app/lib/cost-split')).writeCostPending,
+      budget: (await import('../../../src/app/lib/group-budget')).writeBudgetPending,
+    };
+    const POT_KEY = 'aregoland_delivery_queue';
+    /** Where a queue's stored text lies: the pot's key for the eight, else its own per line. */
+    const keyOf = (queue: string, room: string) => (writers[queue] ? POT_KEY : PREFIX[queue] + room);
     const loaders: Record<string, (room: string) => unknown[]> = {
       pinboard: (await import('../../../src/app/lib/pinboard')).loadPinboardPending,
       bring: (await import('../../../src/app/lib/bring-list')).loadBringPending,
@@ -313,13 +327,14 @@ export async function build() {
     /** Lay a queue's stored text; the moments' queue through its store (it keeps its own form). */
     const lay = (queue: string, room: string, raw: string) => {
       if (queue === 'moment') moments.writeMomentPending(room, JSON.parse(raw));
+      else if (writers[queue]) writers[queue](room, JSON.parse(raw));
       else localStorage.setItem(PREFIX[queue] + room, raw);
     };
     const loaded = (queue: string, room: string): string => j(loaders[queue](room));
     const clearQueues = () => {
       const keys: string[] = [];
       for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i)!);
-      for (const k of keys) if (k.includes('_pending_')) localStorage.removeItem(k);
+      for (const k of keys) if (k.includes('_pending_') || k === POT_KEY) localStorage.removeItem(k);
       for (const room of [ROOM, ROOM_B]) moments.writeMomentPending(room, []);
     };
     const momentGroups = (items: unknown[]): Record<string, string | null> => {
@@ -440,11 +455,11 @@ export async function build() {
               const realSet = Storage.prototype.setItem;
               if (step.refuse) {
                 Storage.prototype.setItem = function (this: Storage, k: string, v: string) {
-                  if (k.includes('_pending_')) throw new DOMException('full', 'QuotaExceededError');
+                  if (k.includes('_pending_') || k === POT_KEY) throw new DOMException('full', 'QuotaExceededError');
                   return realSet.call(this, k, v);
                 };
               }
-              const rawBefore = localStorage.getItem(PREFIX[queue] + room);
+              const rawBefore = localStorage.getItem(keyOf(queue, room));
               let ret: unknown;
               try {
                 ret = step.op === 'sweep'
@@ -453,7 +468,7 @@ export async function build() {
               } finally {
                 Storage.prototype.setItem = realSet;
               }
-              const rawAfter = localStorage.getItem(PREFIX[queue] + room);
+              const rawAfter = localStorage.getItem(keyOf(queue, room));
               const parsed = JSON.parse(items) as unknown[];
               const devices = new Set<string>([room.split(':')[0]]);
               for (const list of Object.values(JSON.parse(world?.members ?? '{}') as Record<string, Array<{ deviceId?: string }>>)) {

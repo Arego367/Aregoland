@@ -101,6 +101,8 @@ export function loadCircleQueue<T>(roomId: string, queue: CirclePotQueue): T[] {
 /**
  * Write one circle queue's whole list on one pair room. `false`: nothing
  * stored — also for a room that is no pair room of this account (1409f).
+ * An entry that is no object (a broken stored text of the old key) is no
+ * order and is not laid — every writer of these queues writes objects.
  */
 export function writeCircleQueue(roomId: string, queue: CirclePotQueue, kind: DeliveryKind, items: readonly unknown[]): boolean {
   const target = targetOfRoom(roomId);
@@ -108,7 +110,8 @@ export function writeCircleQueue(roomId: string, queue: CirclePotQueue, kind: De
     console.error(`[4348] ${queue}: "${roomId}" ist kein Paar-Raum dieses Kontos — nichts abgelegt`);
     return false;
   }
-  return placeQueueOrders(target, "circle", queue, items.map((item) => slotOf(item, queue, kind)));
+  const entries = items.filter((item) => !!item && typeof item === "object" && !Array.isArray(item));
+  return placeQueueOrders(target, "circle", queue, entries.map((item) => slotOf(item, queue, kind)));
 }
 
 function slotOf(item: unknown, queue: CirclePotQueue, kind: DeliveryKind): QueueSlot {
@@ -157,7 +160,7 @@ export function moveLegacyCircleQueue(prefix: string, key: (roomId: string) => L
   for (const name of listLocalKeys(prefix)) {
     const roomId = name.slice(prefix.length);
     if (!targetOfRoom(roomId)) continue;
-    const old = readLocalList<unknown>(name).filter((x) => x && typeof x === "object");
+    const old = readLocalList<unknown>(name).filter((x) => !!x && typeof x === "object" && !Array.isArray(x));
     const now = loadCircleQueue<unknown>(roomId, queue);
     if (old.length && !writeCircleQueue(roomId, queue, kind, [...now, ...old])) continue;
     dropLocal(key(roomId));

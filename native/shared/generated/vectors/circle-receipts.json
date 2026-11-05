@@ -581,56 +581,56 @@
       "name": "scan",
       "steps": [
         {
-          "items": "[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1792670400000}},{\"id\":\"p2\",\"groupId\":\"\"},{\"id\":7,\"groupId\":5},{\"groupId\":[\"g\"]}]",
+          "items": "[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"order\":\"c-f9812a98e83f47f18e4481cbfe21cab1\",\"triesUntil\":1792670400000}},{\"id\":\"p2\",\"groupId\":\"\",\"_receipt\":{\"order\":\"c-d3404294137a40559e2b4a485e750a73\"}},{\"id\":7,\"groupId\":5,\"_receipt\":{\"order\":\"c-2211b36b1f194c7cb529938b0685634f\"}},{\"groupId\":[\"g\"],\"_receipt\":{\"order\":\"c-6bb54d18c67847f581324ec02d9713d1\"}}]",
           "op": "scan",
           "queue": "pinboard",
           "raw": "[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1792670400000}},{\"id\":\"p2\",\"groupId\":\"\"},{\"id\":7,\"groupId\":5},{\"groupId\":[\"g\"]}]",
           "ret": "[{\"groupId\":\"g1\",\"key\":\"circle:pinboard:p1\",\"triesUntil\":1792670400000},{\"groupId\":null,\"key\":\"circle:pinboard:p2\"},{\"groupId\":5,\"key\":\"circle:pinboard:7\"},{\"groupId\":[\"g\"],\"key\":\"circle:pinboard:undefined\"}]"
         },
         {
-          "items": "[{\"id\":\"b1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"x\"}},{\"id\":\"b2\"}]",
+          "items": "[{\"id\":\"b1\",\"groupId\":\"g1\",\"_receipt\":{\"order\":\"c-353e6eb0440c45eb9ece81f304da0997\"}},{\"id\":\"b2\",\"_receipt\":{\"order\":\"c-3d5d817841d94abdb705e2f7a1689e5e\"}}]",
           "op": "scan",
           "queue": "bring",
           "raw": "[{\"id\":\"b1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"x\"}},{\"id\":\"b2\"}]",
-          "ret": "[{\"groupId\":\"g1\",\"key\":\"circle:bring:b1\",\"triesUntil\":\"x\"},{\"groupId\":null,\"key\":\"circle:bring:b2\"}]"
+          "ret": "[{\"groupId\":\"g1\",\"key\":\"circle:bring:b1\"},{\"groupId\":null,\"key\":\"circle:bring:b2\"}]"
         },
         {
-          "items": "[{\"id\":\"f1\",\"groupId\":\"g1\"}]",
+          "items": "[{\"id\":\"f1\",\"groupId\":\"g1\",\"_receipt\":{\"order\":\"c-4a46216762aa442789ee8bae2eb95c09\"}}]",
           "op": "scan",
           "queue": "food",
           "raw": "[{\"id\":\"f1\",\"groupId\":\"g1\"}]",
           "ret": "[{\"groupId\":\"g1\",\"key\":\"circle:food:f1\"}]"
         },
         {
-          "items": "[{\"id\":\"m1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1792670400000}},{\"id\":null}]",
+          "items": "[{\"id\":\"m1\",\"groupId\":\"g1\",\"_receipt\":{\"order\":\"c-488132d0d221470d9f4e4cd5e13ae47f\",\"triesUntil\":1792670400000}},{\"id\":null,\"_receipt\":{\"order\":\"c-d9e4a63c35a24116802a9401558595a5\"}}]",
           "op": "scan",
           "queue": "meal",
           "raw": "[{\"id\":\"m1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1792670400000}},{\"id\":null}]",
           "ret": "[{\"groupId\":null,\"key\":\"meal-suggestion:m1\",\"triesUntil\":1792670400000},{\"groupId\":null,\"key\":\"meal-suggestion:null\"}]"
         },
         {
-          "items": "[{\"id\":\"p\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":null}}]",
+          "items": "[{\"id\":\"p\",\"groupId\":\"g2\",\"_receipt\":{\"order\":\"c-941779782946495584006338c211347c\"}}]",
           "op": "scan",
           "queue": "poll",
           "raw": "[{\"id\":\"p\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":null}}]",
-          "ret": "[{\"groupId\":\"g2\",\"key\":\"circle:poll:p\",\"triesUntil\":null}]"
+          "ret": "[{\"groupId\":\"g2\",\"key\":\"circle:poll:p\"}]"
         },
         {
-          "items": "[{\"id\":\"t\",\"groupId\":\"g3\"}]",
+          "items": "[{\"id\":\"t\",\"groupId\":\"g3\",\"_receipt\":{\"order\":\"c-087cc9cdf524451aa89fe5464da1fbf8\"}}]",
           "op": "scan",
           "queue": "timetable",
           "raw": "[{\"id\":\"t\",\"groupId\":\"g3\"}]",
           "ret": "[{\"groupId\":\"g3\",\"key\":\"circle:timetable:t\"}]"
         },
         {
-          "items": "[{\"kind\":\"expense\",\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"}},{\"kind\":\"x\",\"item\":null},{\"kind\":\"x\"},{\"item\":{\"id\":null,\"groupId\":0}},{\"item\":\"str\"}]",
+          "items": "[{\"kind\":\"expense\",\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"},\"_receipt\":{\"order\":\"c-606fcba9cbd54a2fa353502164c21d66\"}},{\"kind\":\"x\",\"item\":null,\"_receipt\":{\"order\":\"c-76952827b4354c9da22e55cac3a67f6e\"}},{\"kind\":\"x\",\"_receipt\":{\"order\":\"c-88f08d5081c04ff8b450eba2fc379199\"}},{\"item\":{\"id\":null,\"groupId\":0},\"_receipt\":{\"order\":\"c-a59c62d3bd6848f98781f563b7f4fcf8\"}},{\"item\":\"str\",\"_receipt\":{\"order\":\"c-ebf6c3de87474ecc8306eae367ebd105\"}}]",
           "op": "scan",
           "queue": "cost",
           "raw": "[{\"kind\":\"expense\",\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"}},{\"kind\":\"x\",\"item\":null},{\"kind\":\"x\"},{\"item\":{\"id\":null,\"groupId\":0}},{\"item\":\"str\"}]",
           "ret": "[{\"groupId\":\"g1\",\"key\":\"circle:cost:c1\"},{\"groupId\":null,\"key\":\"circle:cost:\"},{\"groupId\":null,\"key\":\"circle:cost:\"},{\"groupId\":null,\"key\":\"circle:cost:\"},{\"groupId\":null,\"key\":\"circle:cost:\"}]"
         },
         {
-          "items": "[{\"kind\":\"config\",\"item\":{\"groupId\":\"g1\",\"memberDeviceId\":\"a1\"}},{\"kind\":\"entry\",\"item\":{\"id\":\"e9\",\"groupId\":\"g1\"}},{\"kind\":\"config\",\"item\":{\"groupId\":7,\"memberDeviceId\":null}},{\"kind\":\"entry\",\"item\":{\"id\":[1,2]}}]",
+          "items": "[{\"kind\":\"config\",\"item\":{\"groupId\":\"g1\",\"memberDeviceId\":\"a1\"},\"_receipt\":{\"order\":\"c-20565dd229f841d0b7ead2719b64439b\"}},{\"kind\":\"entry\",\"item\":{\"id\":\"e9\",\"groupId\":\"g1\"},\"_receipt\":{\"order\":\"c-fd8850690a894fcbb30a4aba60d23e49\"}},{\"kind\":\"config\",\"item\":{\"groupId\":7,\"memberDeviceId\":null},\"_receipt\":{\"order\":\"c-4cf029211a6146b98718004acb50e18d\"}},{\"kind\":\"entry\",\"item\":{\"id\":[1,2]},\"_receipt\":{\"order\":\"c-7a2657a463c84a579f1794cce0d2e4b6\"}}]",
           "op": "scan",
           "queue": "budget",
           "raw": "[{\"kind\":\"config\",\"item\":{\"groupId\":\"g1\",\"memberDeviceId\":\"a1\"}},{\"kind\":\"entry\",\"item\":{\"id\":\"e9\",\"groupId\":\"g1\"}},{\"kind\":\"config\",\"item\":{\"groupId\":7,\"memberDeviceId\":null}},{\"kind\":\"entry\",\"item\":{\"id\":[1,2]}}]",
@@ -671,35 +671,35 @@
           "ret": "[{\"groupId\":\"g1\",\"key\":\"timeline:k1\"},{\"groupId\":null,\"key\":\"timeline:k2\"},{\"groupId\":null,\"key\":\"timeline:k3\"}]"
         },
         {
-          "items": "[{\"id\":\"p1\"},null]",
+          "items": "[{\"id\":\"p1\",\"_receipt\":{\"order\":\"c-7b6fe74a9feb484fb8d70a26f56ebd50\"}}]",
           "op": "scan",
           "queue": "pinboard",
           "raw": "[{\"id\":\"p1\"},null]",
-          "ret": "{\"throws\":\"TypeError\"}"
+          "ret": "[{\"groupId\":null,\"key\":\"circle:pinboard:p1\"}]"
         },
         {
-          "items": "[null]",
+          "items": "[]",
           "op": "scan",
           "queue": "meal",
           "raw": "[null]",
-          "ret": "{\"throws\":\"TypeError\"}"
+          "ret": "[]"
         },
         {
-          "items": "[null]",
+          "items": "[]",
           "op": "scan",
           "queue": "cost",
           "raw": "[null]",
-          "ret": "{\"throws\":\"TypeError\"}"
+          "ret": "[]"
         },
         {
-          "items": "[{\"kind\":\"config\"}]",
+          "items": "[{\"kind\":\"config\",\"_receipt\":{\"order\":\"c-f724fe4e0d1b4758a9426a0289aef0af\"}}]",
           "op": "scan",
           "queue": "budget",
           "raw": "[{\"kind\":\"config\"}]",
           "ret": "{\"throws\":\"TypeError\"}"
         },
         {
-          "items": "[{\"kind\":\"entry\",\"item\":null}]",
+          "items": "[{\"kind\":\"entry\",\"item\":null,\"_receipt\":{\"order\":\"c-d06c2527ec284699bbc6c467e9daa682\"}}]",
           "op": "scan",
           "queue": "budget",
           "raw": "[{\"kind\":\"entry\",\"item\":null}]",
@@ -726,7 +726,7 @@
             "Wed, 21 Oct 2026 10:00:00 GMT": 1792576800000,
             "kaputt": null
           },
-          "items": "[{\"id\":\"p1\",\"groupId\":\"group-1\",\"updatedAt\":\"2026-10-20T12:00:00.000Z\"},{\"id\":\"p2\",\"groupId\":\"group-2\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"Wed, 21 Oct 2026 10:00:00 GMT\"},{\"id\":\"p3\",\"groupId\":\"group-9\"},{\"id\":\"p4\",\"_receipt\":{\"triesUntil\":1792670400000}},{\"id\":\"p5\",\"groupId\":\"group-1\",\"inner\":{\"at\":\"2026-10-18T12:00:00.000Z\",\"deep\":{\"ts\":\"2026-10-21T12:00:00.000Z\"}},\"ts\":\"kaputt\"},{\"id\":\"p6\",\"groupId\":\"group-1\",\"updatedAt\":\"2026-10-22T12:00:00.000Z\"}]",
+          "items": "[{\"id\":\"p1\",\"groupId\":\"group-1\",\"updatedAt\":\"2026-10-20T12:00:00.000Z\",\"_receipt\":{\"order\":\"c-d19ba8b2b00646f1b6a0db9fc58d1882\"}},{\"id\":\"p2\",\"groupId\":\"group-2\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"Wed, 21 Oct 2026 10:00:00 GMT\",\"_receipt\":{\"order\":\"c-89562ec3c7f74d9ba1791117ae21690e\"}},{\"id\":\"p3\",\"groupId\":\"group-9\",\"_receipt\":{\"order\":\"c-fb0d92eb614042eaa71165e930111a4b\"}},{\"id\":\"p4\",\"_receipt\":{\"order\":\"c-c6c6cdb9b5e84326bced818861f6f03f\",\"triesUntil\":1792670400000}},{\"id\":\"p5\",\"groupId\":\"group-1\",\"inner\":{\"at\":\"2026-10-18T12:00:00.000Z\",\"deep\":{\"ts\":\"2026-10-21T12:00:00.000Z\"}},\"ts\":\"kaputt\",\"_receipt\":{\"order\":\"c-b3675df670ac4f75ac9dc39330f01b39\"}},{\"id\":\"p6\",\"groupId\":\"group-1\",\"updatedAt\":\"2026-10-22T12:00:00.000Z\",\"_receipt\":{\"order\":\"c-09bd1cb5ec484545a1357a720716b79d\"}}]",
           "op": "sweep",
           "queue": "pinboard",
           "raw": "[{\"id\":\"p1\",\"groupId\":\"group-1\",\"updatedAt\":\"2026-10-20T12:00:00.000Z\"},{\"id\":\"p2\",\"groupId\":\"group-2\",\"createdAt\":\"2026-10-19T12:00:00.000Z\",\"updatedAt\":\"Wed, 21 Oct 2026 10:00:00 GMT\"},{\"id\":\"p3\",\"groupId\":\"group-9\"},{\"id\":\"p4\",\"_receipt\":{\"triesUntil\":1792670400000}},{\"id\":\"p5\",\"groupId\":\"group-1\",\"inner\":{\"at\":\"2026-10-18T12:00:00.000Z\",\"deep\":{\"ts\":\"2026-10-21T12:00:00.000Z\"}},\"ts\":\"kaputt\"},{\"id\":\"p6\",\"groupId\":\"group-1\",\"updatedAt\":\"2026-10-22T12:00:00.000Z\"}]",
@@ -752,11 +752,11 @@
               }
             ]
           },
-          "wrote": "[{\"id\":\"p1\",\"groupId\":\"group-1\",\"updatedAt\":\"2026-10-20T12:00:00.000Z\",\"_receipt\":{\"triesUntil\":1793102400000}},{\"id\":\"p3\",\"groupId\":\"group-9\",\"_receipt\":{\"triesUntil\":1793188800000}},{\"id\":\"p4\",\"_receipt\":{\"triesUntil\":1792670400000}},{\"id\":\"p5\",\"groupId\":\"group-1\",\"inner\":{\"at\":\"2026-10-18T12:00:00.000Z\",\"deep\":{\"ts\":\"2026-10-21T12:00:00.000Z\"}},\"ts\":\"kaputt\",\"_receipt\":{\"triesUntil\":1793188800000}},{\"id\":\"p6\",\"groupId\":\"group-1\",\"updatedAt\":\"2026-10-22T12:00:00.000Z\",\"_receipt\":{\"triesUntil\":1793188800000}}]"
+          "wrote": "[{\"id\":\"p1\",\"groupId\":\"group-1\",\"updatedAt\":\"2026-10-20T12:00:00.000Z\",\"_receipt\":{\"order\":\"c-d19ba8b2b00646f1b6a0db9fc58d1882\",\"triesUntil\":1793102400000}},{\"id\":\"p3\",\"groupId\":\"group-9\",\"_receipt\":{\"order\":\"c-fb0d92eb614042eaa71165e930111a4b\",\"triesUntil\":1793188800000}},{\"id\":\"p4\",\"_receipt\":{\"order\":\"c-c6c6cdb9b5e84326bced818861f6f03f\",\"triesUntil\":1792670400000}},{\"id\":\"p5\",\"groupId\":\"group-1\",\"inner\":{\"at\":\"2026-10-18T12:00:00.000Z\",\"deep\":{\"ts\":\"2026-10-21T12:00:00.000Z\"}},\"ts\":\"kaputt\",\"_receipt\":{\"order\":\"c-b3675df670ac4f75ac9dc39330f01b39\",\"triesUntil\":1793188800000}},{\"id\":\"p6\",\"groupId\":\"group-1\",\"updatedAt\":\"2026-10-22T12:00:00.000Z\",\"_receipt\":{\"order\":\"c-09bd1cb5ec484545a1357a720716b79d\",\"triesUntil\":1793188800000}}]"
         },
         {
           "dates": {},
-          "items": "[{\"id\":\"p1\",\"groupId\":\"group-1\"},{\"id\":\"p2\",\"groupId\":\"group-4\",\"_receipt\":{\"triesUntil\":1792670400000}},{\"id\":\"p3\",\"groupId\":\"\"}]",
+          "items": "[{\"id\":\"p1\",\"groupId\":\"group-1\",\"_receipt\":{\"order\":\"c-a61aa11b920d49e5993dc0d73c91e191\"}},{\"id\":\"p2\",\"groupId\":\"group-4\",\"_receipt\":{\"order\":\"c-aa164d9d9a13452a8b5a6c581c2d4371\",\"triesUntil\":1792670400000}},{\"id\":\"p3\",\"groupId\":\"\",\"_receipt\":{\"order\":\"c-8450efca5c6747828c53be0fa2e3d0d5\"}}]",
           "op": "sweep",
           "queue": "pinboard",
           "raw": "[{\"id\":\"p1\",\"groupId\":\"group-1\"},{\"id\":\"p2\",\"groupId\":\"group-4\",\"_receipt\":{\"triesUntil\":1792670400000}},{\"id\":\"p3\",\"groupId\":\"\"}]",
@@ -782,13 +782,13 @@
               }
             ]
           },
-          "wrote": "[{\"id\":\"p2\",\"groupId\":\"group-4\",\"_receipt\":{\"triesUntil\":1792670400000}},{\"id\":\"p3\",\"groupId\":\"\",\"_receipt\":{\"triesUntil\":1793188800000}}]"
+          "wrote": "[{\"id\":\"p2\",\"groupId\":\"group-4\",\"_receipt\":{\"order\":\"c-aa164d9d9a13452a8b5a6c581c2d4371\",\"triesUntil\":1792670400000}},{\"id\":\"p3\",\"groupId\":\"\",\"_receipt\":{\"order\":\"c-8450efca5c6747828c53be0fa2e3d0d5\",\"triesUntil\":1793188800000}}]"
         },
         {
           "dates": {
             "2026-10-21T11:59:00.000Z": 1792583940000
           },
-          "items": "[{\"kind\":\"expense\",\"item\":{\"id\":\"c1\",\"groupId\":\"group-1\",\"createdAt\":\"2026-10-21T11:59:00.000Z\"}}]",
+          "items": "[{\"kind\":\"expense\",\"item\":{\"id\":\"c1\",\"groupId\":\"group-1\",\"createdAt\":\"2026-10-21T11:59:00.000Z\"},\"_receipt\":{\"order\":\"c-40780d060a87426a90fa984b1baeb099\"}}]",
           "op": "sweep",
           "queue": "cost",
           "raw": "[{\"kind\":\"expense\",\"item\":{\"id\":\"c1\",\"groupId\":\"group-1\",\"createdAt\":\"2026-10-21T11:59:00.000Z\"}}]",
@@ -820,7 +820,7 @@
           "dates": {
             "2026-10-21T11:58:00.000Z": 1792583880000
           },
-          "items": "[{\"id\":\"m1\",\"groupId\":\"group-1\",\"sentAt\":\"2026-10-21T11:58:00.000Z\"}]",
+          "items": "[{\"id\":\"m1\",\"groupId\":\"group-1\",\"sentAt\":\"2026-10-21T11:58:00.000Z\",\"_receipt\":{\"order\":\"c-4aee01b90f6e47b2870eae479f500ada\"}}]",
           "op": "sweep",
           "queue": "meal",
           "raw": "[{\"id\":\"m1\",\"groupId\":\"group-1\",\"sentAt\":\"2026-10-21T11:58:00.000Z\"}]",
@@ -846,7 +846,7 @@
               }
             ]
           },
-          "wrote": "[{\"id\":\"m1\",\"groupId\":\"group-1\",\"sentAt\":\"2026-10-21T11:58:00.000Z\",\"_receipt\":{\"triesUntil\":1793188680000}}]"
+          "wrote": "[{\"id\":\"m1\",\"groupId\":\"group-1\",\"sentAt\":\"2026-10-21T11:58:00.000Z\",\"_receipt\":{\"order\":\"c-4aee01b90f6e47b2870eae479f500ada\",\"triesUntil\":1793188680000}}]"
         },
         {
           "dates": {
@@ -1104,7 +1104,7 @@
         },
         {
           "dates": {},
-          "items": "[{\"id\":\"x\",\"groupId\":\"group-1\",\"_receipt\":{\"triesUntil\":\"x\"}}]",
+          "items": "[{\"id\":\"x\",\"groupId\":\"group-1\",\"_receipt\":{\"order\":\"c-e5e3804e3fd14f5abb370fd6371e2072\"}}]",
           "op": "sweep",
           "queue": "pinboard",
           "raw": "[{\"id\":\"x\",\"groupId\":\"group-1\",\"_receipt\":{\"triesUntil\":\"x\"}}]",
@@ -1131,7 +1131,7 @@
               }
             ]
           },
-          "wrote": "[{\"id\":\"x\",\"groupId\":\"group-1\",\"_receipt\":{\"triesUntil\":1793188800000}}]"
+          "wrote": "[{\"id\":\"x\",\"groupId\":\"group-1\",\"_receipt\":{\"order\":\"c-e5e3804e3fd14f5abb370fd6371e2072\",\"triesUntil\":1793188800000}}]"
         },
         {
           "dates": {

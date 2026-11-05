@@ -61,7 +61,7 @@
 
 import { definePot, registerSyncPot, syncUpsert, syncRemove, syncRemoveMany, type SyncPotSpec } from "@/app/lib/sync-engine";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, placeLocal, localKey, type LocalPlacement } from "@/app/lib/local-store";
 import { loadIdentity } from "@/app/auth/identity";
 import type { OrderCarry } from "@/app/lib/nest/nest-carry-send";
 import { ownIdentityForDevice, ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
@@ -385,19 +385,29 @@ function readOrders(): DeliveryOrder[] {
 }
 
 function writeOrders(list: DeliveryOrder[]): boolean {
+  return placeOrders(list) === "stored";
+}
+
+/**
+ * The write itself, with the store's whole answer: `shelf` — refused, but
+ * the shelf of refused writes holds it and `readLocal` gives it back this
+ * session (`local-store.ts`, 1445); `nowhere` — gone.
+ */
+function placeOrders(list: DeliveryOrder[]): LocalPlacement {
   // Every list handed in here was derived from `readOrders`, so it already
   // carries the counted attempts that wait — this write takes them along.
   const travel = attemptsToTravel;
   dropWaitingAttempts();
   const raw = JSON.stringify(list);
-  const written = writeLocal(ORDERS_KEY, raw);
+  const placement = placeLocal(ORDERS_KEY, raw);
+  const written = placement === "stored";
   // 3672: what was just written need not be parsed again by the next read.
   if (written) parsedLists.set(ORDERS_KEY, { raw, list: list.slice() });
   emitChanged();
   if (written) {
     for (const o of list) if (travel.has(o.id)) travelOrder(o);
   }
-  return written;
+  return placement;
 }
 
 /**
@@ -929,13 +939,16 @@ export function placeQueueOrders(target: string, family: DeliveryFamily, queue: 
   const gone = new Set(removed.map((o) => o.id));
   const list = all.filter((o) => !gone.has(o.id)).map((o) => changed.get(o.id) ?? o).concat(added);
   const travel = [...changed.values(), ...added];
-  if (urgent) {
-    // A new or changed entry is stored at once — „parked" must mean stored (**P16**).
-    if (!writeOrders(list)) return false;
-    for (const o of travel) travelOrder(o);
-  } else if (!writeOrdersBurst(list, travel)) {
+  if (!urgent && holdingWrites) {
     // Only counters and clearings: with the wait once held, as their twins (4301).
-    return false;
+    writeOrdersLater(list, travel.map((o) => o.id));
+  } else {
+    // A new or changed entry is written at once. As these queues always had
+    // it (1445), a write the store refused but its shelf holds is held: in
+    // reach this session and tried further — it travels once it is stored.
+    const placed = placeOrders(list);
+    if (placed === "nowhere") return false;
+    if (placed === "stored") for (const o of travel) travelOrder(o);
   }
   if (removed.length) syncRemoveMany(POT_DELIVERY_ORDER, removed.filter(orderTravels).map((o) => o.id));
   return true;

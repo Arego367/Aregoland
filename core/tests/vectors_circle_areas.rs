@@ -8,8 +8,9 @@
 //! records it returned), the answers the core asks for (`{need}`: account
 //! proof = the same id or both my own devices, `Date.parse` = V8's answers
 //! for the stamps in the file), the link check (`new URL`, `http:`/`https:`),
-//! the group's member list from `aregoland_group_members`, and the pending
-//! queues per line the web clears after a group's records went.
+//! and the group's member list from `aregoland_group_members` (the pending
+//! queues per line lie in the travelling pot since 4348 — not part of these
+//! stores).
 
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -29,7 +30,7 @@ fn vectors() -> Value {
 }
 
 const R1: &str = "me1:a1";
-const KEYS: [&str; 4] = ["aregoland_pinboard", "aregoland_bring_lists", "aregoland_pinboard_pending_me1:a1", "aregoland_bring_pending_me1:a1"];
+const KEYS: [&str; 2] = ["aregoland_pinboard", "aregoland_bring_lists"];
 const SHELF_MAX: usize = 512 * 1024;
 const SHELF_TOTAL: usize = 2 * 1024 * 1024;
 const PINBOARD_EVENT: &str = "aregoland-pinboard-changed";
@@ -233,24 +234,6 @@ impl Rig {
         let all: Value = self.seen("aregoland_group_members").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
         all.get(g).and_then(Value::as_array).map(|ms| ms.iter().map(|m| text(m.get("deviceId"))).collect()).unwrap_or_default()
     }
-    /// The pending queue of `R1` after a group's records went: entries of
-    /// that group leave (`placeLocalList`: an empty list drops the key).
-    fn clear_pending(&self, prefix: &str, group: &str) {
-        let key = format!("{prefix}{R1}");
-        let items = match self.seen(&key).and_then(|t| Jv::parse(&t)) {
-            Some(Jv::Arr(a)) => a,
-            _ => Vec::new(),
-        };
-        let rest: Vec<Jv> = items.iter().filter(|e| !e.get("groupId").is_some_and(|g| g.is_str(group))).cloned().collect();
-        if rest.len() != items.len() {
-            let k = self.key(&key);
-            if rest.is_empty() {
-                self.store.remove(&k).unwrap();
-            } else {
-                let _ = self.store.put(&k, Jv::Arr(rest).text().as_bytes());
-            }
-        }
-    }
     fn pick(&self, key: &str, st: &Value) -> String {
         match st["at"].as_u64() {
             Some(i) => self.list(key).get(i as usize).and_then(|r| r.get("id")).and_then(Value::as_str).unwrap_or("").to_string(),
@@ -345,7 +328,6 @@ fn step(r: &mut Rig, st: &Value) -> Result<Value, Value> {
             let d = thrown(r.asking(true, "pinboard", json!({ "op": "removeGroup", "groupId": st["groupId"] })))?;
             let gone: Vec<Value> = serde_json::from_str(d["gone"].as_str().unwrap()).unwrap();
             assert_eq!(!gone.is_empty(), event(PINBOARD_EVENT), "event");
-            r.clear_pending("aregoland_pinboard_pending_", st["groupId"].as_str().unwrap());
             // `gone.map((e) => e.photoId).filter((id) => !!id)`
             let photos: Vec<Value> = gone.iter().filter_map(|e| e.get("photoId")).filter(|p| p.as_str().is_some_and(|p| !p.is_empty())).cloned().collect();
             Value::String(Value::Array(photos).to_string())
@@ -430,7 +412,6 @@ fn step(r: &mut Rig, st: &Value) -> Result<Value, Value> {
             let d = thrown(r.asking(true, "bring", json!({ "op": "removeGroup", "groupId": st["groupId"] })))?;
             let gone: Vec<Value> = serde_json::from_str(d["gone"].as_str().unwrap()).unwrap();
             assert_eq!(!gone.is_empty(), event(BRING_EVENT), "event");
-            r.clear_pending("aregoland_bring_pending_", st["groupId"].as_str().unwrap());
             Value::Null
         }
         other => panic!("no op {other}"),
