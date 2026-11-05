@@ -24,9 +24,12 @@ $eintrag = Get-ItemProperty $schluessel -ErrorAction SilentlyContinue |
 	Where-Object { $_.DisplayName -like '*Aregoland*' -and $_.DisplayName -notlike '*Test*' } | Select-Object -First 1
 if (-not $eintrag) { 'RED: no installed Aregoland in the registry after the setup'; exit 1 }
 "installed version: $($eintrag.DisplayVersion) (the tag says $version)"
-$exe = Get-ChildItem -Path $eintrag.InstallLocation -Filter '*.exe' -ErrorAction SilentlyContinue |
+# The NSIS setup writes InstallLocation in quotes ("C:\...\Aregoland\"); as start-test-app.ps1 does, they come off (4363d).
+$ort = if ($eintrag.InstallLocation) { "$($eintrag.InstallLocation)".Trim().Trim('"') } else { '' }
+if (-not $ort) { 'RED: the registry names no install folder for Aregoland'; exit 1 }
+$exe = Get-ChildItem -LiteralPath $ort -Filter '*.exe' -ErrorAction SilentlyContinue |
 	Where-Object { $_.Name -notlike 'uninstall*' } | Select-Object -First 1
-if (-not $exe) { "RED: no app exe in $($eintrag.InstallLocation)"; exit 1 }
+if (-not $exe) { "RED: no app exe in $ort"; exit 1 }
 function Unsere { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe.FullName }) }
 $gruen = $true
 foreach ($start in 1, 2) {
