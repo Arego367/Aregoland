@@ -63,6 +63,7 @@ pub mod room_attachments;
 pub mod room_pending;
 pub mod room_rewards;
 pub mod room_tasks;
+pub mod room_templates;
 pub mod gate;
 mod js;
 pub mod helper;

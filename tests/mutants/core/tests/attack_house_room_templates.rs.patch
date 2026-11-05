@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/room_templates.rs
++++ b/core/src/cards/house/room_templates.rs
+@@ -142,7 +142,7 @@
+     o.set("id", Some(string(f("id")?.as_ref())))
+         .set("spaceId", Some(string(f("spaceId")?.as_ref())))
+         .set("name", Some(string(Some(&js::or(f("name")?.as_ref(), s(""))))))
+-        .set("description", f("description")?.filter(|d| matches!(d, Jv::Str(_))))
++        .set("description", f("description")? /* mutant 4013f: any description stays */)
+         .set("items", Some(match f("items")? {
+             Some(a @ Jv::Arr(_)) => clean_items(Some(&a))?,
+             _ => Jv::Arr(Vec::new()),

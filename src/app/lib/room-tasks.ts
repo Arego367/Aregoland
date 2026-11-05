@@ -188,7 +188,7 @@ export type RoomTaskPatch = Partial<Omit<RoomTask, 'id' | 'spaceId' | 'createdBy
  * A caller's patch as its members, an `undefined` one marked (`null` text):
  * the web spread it, and `{recurrence: undefined}` cleared the series.
  */
-function patchWire(patch: unknown): unknown {
+export function patchWire(patch: unknown): unknown {
   if (patch === null || typeof patch !== 'object') return patch;
   return { entries: Object.entries(patch).map(([k, v]) => [k, v === undefined ? null : (JSON.stringify(v) ?? null)]) };
 }

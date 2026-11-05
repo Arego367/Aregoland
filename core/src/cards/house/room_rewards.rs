@@ -133,7 +133,7 @@ fn members_list(space: &Jv) -> S<Vec<Jv>> {
 }
 
 /// `isRewardActiveForSpace(spaceId)`; `child` = `isChildAccount()` (the web's).
-fn active(r: &mut Run, space_id: Option<&Jv>, child: bool) -> S<bool> {
+pub(super) fn active(r: &mut Run, space_id: Option<&Jv>, child: bool) -> S<bool> {
     let Some(space) = space(r, space_id)? else { return Ok(false) };
     if dot(Some(&space), "template")?.is_some_and(|t| t.is_str("family")) {
         return Ok(true);

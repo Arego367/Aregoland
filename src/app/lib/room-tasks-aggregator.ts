@@ -13,16 +13,20 @@
  */
 
 import type { RoomTask } from '@/app/types';
-import { loadRoomTasks } from '@/app/lib/room-tasks';
 import { loadLinkedChildren, type CachedLinkedChild } from '@/app/lib/guardian-children';
-import { loadSpaceTextColor } from '@/app/lib/spaces-domain';
-import { readLocal } from '@/app/lib/local-store';
+import { houseRoles, houseText, type HouseSyncRules } from '@/app/lib/core/house-core';
 import { bindingFor } from '@/app/lib/identities/registry';
 import { readIdentityKeys } from '@/app/lib/identities/keys';
 import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
 import type { SpaceTextColor } from '@/app/lib/space-text-color';
 
-const SPACES_KEY = 'aregoland_spaces';
+// 4013f (N2, 3642s): which tasks are mine or my children's, and their order,
+// run in the core (`core/src/cards/house/room_templates.rs`, part `roles`).
+// Here stay my device in a profile's house (`myIdIn`), which the core asks,
+// and the linked children, handed in.
+const RULES: HouseSyncRules = {
+  myIdIn: (spaceId: string, pageId: string) => myIdIn(spaceId, pageId),
+};
 
 export interface AggregatorSpaceLite {
   id: string;
@@ -42,37 +46,6 @@ export interface AggregatedRoomTask {
   space: AggregatorSpaceLite;
 }
 
-interface SpaceRaw {
-  id?: string;
-  name?: string;
-  color?: string;
-  template?: string;
-  founderId?: string;
-  members?: Array<{ deviceId?: string; memberDevices?: { devices?: Array<{ deviceId?: string }> } } | null | undefined>;
-}
-
-function loadSpaceList(): SpaceRaw[] {
-  try {
-    // Through the local-store door, so a house list on the P16 shelf is seen.
-    const raw = readLocal(SPACES_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SpaceRaw[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function isMemberOf(space: SpaceRaw, myId: string): boolean {
-  if (space.founderId === myId) return true;
-  for (const m of space.members ?? []) {
-    // 1221: Auch ein Geschwister-Gerät desselben Kontos ist Mitglied — sonst
-    // fehlten meine Haus-Aufgaben auf meinem Zweitgerät.
-    if (m && (m.deviceId === myId || m.memberDevices?.devices?.some(d => d?.deviceId === myId))) return true;
-  }
-  return false;
-}
-
 /**
  * Alle mir zugewiesenen, offenen RoomTasks über alle Räume hinweg.
  *
@@ -81,39 +54,14 @@ function isMemberOf(space: SpaceRaw, myId: string): boolean {
  * (Tasks ohne Fälligkeit ans Ende), zweitrangig nach `createdAt`.
  */
 /** 3301 (H5c): my device id in a Haus — the bound identity's (a profile's), else `pageId`. */
-function myIdIn(spaceId: string, pageId: string): string {
+export function myIdIn(spaceId: string, pageId: string): string {
   const bound = bindingFor('haus', spaceId);
   if (!bound || bound.identityId === activeSignalIdentityId()) return pageId;
   return readIdentityKeys(bound.identityId)?.deviceId ?? pageId;
 }
 
 export function loadMyAssignedRoomTasks(myId: string): AggregatedRoomTask[] {
-  if (!myId) return [];
-  const spaces = loadSpaceList();
-  const out: AggregatedRoomTask[] = [];
-  for (const s of spaces) {
-    // 3301 (H5c): in a profile's Haus I am the profile's device.
-    const me = s?.id ? myIdIn(s.id, myId) : myId;
-    if (!s?.id || !isMemberOf(s, me)) continue;
-    const tasks = loadRoomTasks(s.id);
-    for (const t of tasks) {
-      if (t.status === 'done') continue;
-      if (!t.assignedTo?.includes(me)) continue;
-      out.push({
-        task: t,
-        space: {
-          id: s.id,
-          name: s.name ?? s.id,
-          color: s.color,
-          // 0.1.42: Aufschrift auf der Haus-Farbe — Wahl des Hauses, ohne Wahl weiss.
-          textColor: loadSpaceTextColor(s.id),
-          template: s.template,
-        },
-      });
-    }
-  }
-  sortAggregated(out);
-  return out;
+  return houseRoles<AggregatedRoomTask[]>('loadMyAssignedRoomTasks', { myId: houseText(myId) }, RULES);
 }
 
 /** Aggregierter Kind-Task: trägt zusätzlich den Kind-Kontext. */
@@ -142,36 +90,11 @@ export interface ChildRoomTasksBundle {
 export function loadChildrenAssignedRoomTasks(myId: string): ChildRoomTasksBundle[] {
   if (!myId) return [];
   const children = loadLinkedChildren();
-  if (children.length === 0) return [];
-  const spaces = loadSpaceList();
-  const out: ChildRoomTasksBundle[] = [];
-  for (const child of children) {
-    if (!child.childId || child.childId === myId) continue;
-    const items: AggregatedRoomTask[] = [];
-    for (const s of spaces) {
-      if (!s?.id) continue;
-      if (!isMemberOf(s, myId)) continue;
-      if (!isMemberOf(s, child.childId)) continue;
-      for (const t of loadRoomTasks(s.id)) {
-        if (t.status === 'done') continue;
-        if (!t.assignedTo?.includes(child.childId)) continue;
-        items.push({
-          task: t,
-          space: {
-            id: s.id,
-            name: s.name ?? s.id,
-            color: s.color,
-            textColor: loadSpaceTextColor(s.id),
-            template: s.template,
-          },
-        });
-      }
-    }
-    if (items.length === 0) continue;
-    sortAggregated(items);
-    out.push({ child, items });
-  }
-  return out;
+  // A bundle names its child by its place in the list handed in — the caller gets its own child objects.
+  const bundles = houseRoles<Array<{ child: number; items: AggregatedRoomTask[] }>>('loadChildrenAssignedRoomTasks', {
+    myId: houseText(myId), children: houseText(children),
+  });
+  return bundles.map((b) => ({ child: children[b.child], items: b.items }));
 }
 
 /**
@@ -187,13 +110,4 @@ export function loadChildrenAssignedRoomTasksFlat(myId: string): AggregatedChild
     }
   }
   return out;
-}
-
-function sortAggregated(list: AggregatedRoomTask[]): void {
-  list.sort((a, b) => {
-    const aDue = a.task.dueDate ?? '￿';
-    const bDue = b.task.dueDate ?? '￿';
-    if (aDue !== bDue) return aDue.localeCompare(bDue);
-    return (a.task.createdAt ?? '').localeCompare(b.task.createdAt ?? '');
-  });
 }

@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/room_templates.rs
++++ b/core/src/cards/house/room_templates.rs
+@@ -454,7 +454,7 @@
+     jsx::v8_sort(list, &mut |a, b| {
+         let (ad, bd) = (due(a), due(b));
+         let c = if !same(Some(&ad), Some(&bd)) { cmp(&ad, &bd) } else { cmp(&made(a), &made(b)) };
+-        c < 0
++        c > 0 /* mutant 4013f: the order turned round */
+     });
+     if threw.get() {
+         return Err(type_err().into());

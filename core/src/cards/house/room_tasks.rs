@@ -143,7 +143,7 @@ pub(super) fn key_of(v: Option<&Jv>) -> String {
     pjs::key_of(v)
 }
 
-fn tasks_key(space: Option<&Jv>) -> LocalKey {
+pub(super) fn tasks_key(space: Option<&Jv>) -> LocalKey {
     families::AREGOLAND_ROOM_TASKS_.key(&key_of(space))
 }
 
@@ -162,7 +162,7 @@ pub(super) fn read(r: &Run, key: &LocalKey, fallback: &str) -> Option<Jv> {
 }
 
 /// A list store: the array, or `[]` for anything else.
-fn list(r: &Run, key: &LocalKey) -> Vec<Jv> {
+pub(super) fn list(r: &Run, key: &LocalKey) -> Vec<Jv> {
     match read(r, key, "[]") {
         Some(Jv::Arr(a)) => a,
         _ => Vec::new(),
@@ -170,7 +170,7 @@ fn list(r: &Run, key: &LocalKey) -> Vec<Jv> {
 }
 
 /// `placeLocal(key, JSON.stringify(list)) !== "nowhere"` — on the round that writes.
-fn place(r: &Run, key: &LocalKey, text: &str) -> bool {
+pub(super) fn place(r: &Run, key: &LocalKey, text: &str) -> bool {
     if !r.write || r.ask.needs() {
         return true;
     }
@@ -357,7 +357,16 @@ fn write_mark(r: &Run, space: Option<&Jv>, task: Option<&Jv>, at: &Jv) -> S<()> 
 // ── the own records ─────────────────────────────────────────────────────────
 
 /// `addRoomTask(spaceId, input)` with the id the web drew.
-fn add(r: &Run, space: Option<&Jv>, input: Option<&Jv>, id: Jv) -> S<Jv> {
+pub(super) fn add(r: &Run, space: Option<&Jv>, input: Option<&Jv>, id: Jv) -> S<Jv> {
+    let task = build(r, space, input, id)?;
+    let mut all = list(r, &tasks_key(space));
+    all.push(task.clone());
+    place(r, &tasks_key(space), &Jv::Arr(all).text());
+    Ok(task)
+}
+
+/// The task `addRoomTask` makes of an input (without storing it).
+pub(super) fn build(r: &Run, space: Option<&Jv>, input: Option<&Jv>, id: Jv) -> S<Jv> {
     let at = now(r);
     let f = |k: &str| dot(input, k);
     let or = |v: Option<Jv>, d: Jv| -> Option<Jv> { Some(js::or(v.as_ref(), d)) };
@@ -381,11 +390,7 @@ fn add(r: &Run, space: Option<&Jv>, input: Option<&Jv>, id: Jv) -> S<Jv> {
         .set("recurrence", rec.clone())
         .set("recurrenceStart", if truthy(rec.as_ref()) && truthy(due.as_ref()) { due } else { None })
         .set("rewardPoints", f("rewardPoints")?);
-    let task = t.done();
-    let mut all = list(r, &tasks_key(space));
-    all.push(task.clone());
-    place(r, &tasks_key(space), &Jv::Arr(all).text());
-    Ok(task)
+    Ok(t.done())
 }
 
 /// `completeRoomTaskOccurrence(spaceId, taskId)`.
@@ -436,13 +441,13 @@ fn complete(r: &mut Run, space: Option<&Jv>, id: Option<&Jv>) -> S<Option<Jv>> {
 
 /// The patch as the adapter sends it: a caller's object as its entries
 /// (`[name, JSON text | null for undefined]`), anything else as itself.
-enum Patch {
+pub(super) enum Patch {
     Entries(Vec<(String, Option<Jv>)>),
     Plain(Option<Jv>),
 }
 
 impl Patch {
-    fn of(v: Option<Jv>) -> S<Patch> {
+    pub(super) fn of(v: Option<Jv>) -> S<Patch> {
         let Some(Jv::Obj(o)) = &v else { return Ok(Patch::Plain(v)) };
         let Some(Jv::Arr(entries)) = o.get("entries") else { return Ok(Patch::Plain(v)) };
         let mut out = Vec::new();
@@ -457,7 +462,7 @@ impl Patch {
         Ok(Patch::Entries(out))
     }
 
-    fn spread_into(&self, l: &mut Lit) {
+    pub(super) fn spread_into(&self, l: &mut Lit) {
         match self {
             Patch::Entries(e) => l.spread_entries(e),
             Patch::Plain(v) => l.spread(v.as_ref()),
@@ -465,7 +470,7 @@ impl Patch {
     }
 
     /// `patch[k]` (a `null` or `undefined` patch throws).
-    fn get(&self, k: &str) -> S<Option<Jv>> {
+    pub(super) fn get(&self, k: &str) -> S<Option<Jv>> {
         match self {
             Patch::Entries(e) => Ok(e.iter().rev().find(|(n, _)| n == k).and_then(|(_, v)| v.clone())),
             Patch::Plain(v) => Ok(dot(v.as_ref(), k)?),
