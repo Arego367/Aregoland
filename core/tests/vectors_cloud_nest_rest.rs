@@ -111,3 +111,24 @@ fn the_rest_secret_survives_a_rotation() {
     assert_eq!(kid, s(&w["new"], "kid"));
     assert_eq!(rest::unwrap_rest_secret(&s(w, "newAccountSecret"), &kid, &wrapped).unwrap(), r);
 }
+
+#[test]
+fn the_sync_store_seals_like_the_web() {
+    // 4307j: the tags and a sealed sync entry the web wrote.
+    let v = vectors();
+    let keys = rest::rest_keys(v["restSecret"].as_str().unwrap()).unwrap();
+    let s = &v["sync"];
+    let e = &s["entry"];
+    let (pot, id) = (e["pot"].as_str().unwrap(), e["id"].as_str().unwrap());
+    let pot_tag = rest::sync_pot_tag(&keys.tag, pot);
+    let id_tag = rest::sync_id_tag(&keys.tag, pot, id);
+    assert_eq!(pot_tag, s["potTag"].as_str().unwrap());
+    assert_eq!(id_tag, s["idTag"].as_str().unwrap());
+    assert_eq!(rest::sync_id_tag(&keys.tag, "delivery_order", "order-1"), s["carrierIdTag"].as_str().unwrap());
+    let opened: Value = serde_json::from_str(&rest::open_sync(&keys.sync, &pot_tag, &id_tag, s["sealed"].as_str().unwrap()).unwrap()).unwrap();
+    assert_eq!(&opened, e);
+    assert!(rest::open_sync(&keys.sync, &pot_tag, &rest::sync_id_tag(&keys.tag, pot, "ev-2"), s["sealed"].as_str().unwrap()).is_err());
+    // The core's own seal opens the same way.
+    let mine = rest::seal_sync(&keys.sync, &pot_tag, &id_tag, &e.to_string()).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&rest::open_sync(&keys.sync, &pot_tag, &id_tag, &mine).unwrap()).unwrap(), *e);
+}

@@ -119,6 +119,12 @@ globalThis.fetch = async (url, init = {}) => {
     pushes.push(await open(new Uint8Array(init.body)));
     return resp(200, { ok: true });
   }
+  // 4307j: the Nest's rest secret (a fresh Nest: no wrap yet, the first device lays one).
+  if (u.pathname === '/nest/rest-wraps') return resp(200, null, await seal({ ok: true, wraps: [] }));
+  if (u.pathname === '/nest/rest-wrap') return resp(200, { ok: true, result: 'added' });
+  if (u.pathname === '/nest/sync/plain-done') return resp(200, { ok: true, gone: 0, left: 0 });
+  // 4307j: the one-time pass over plain rows from before (a pull without v=2) — none here.
+  if (u.pathname === '/nest/sync/pull' && u.searchParams.get('v') !== '2') return resp(200, null, await seal({ maxSeq: 0, changes: [] }));
   if (u.pathname === '/nest/sync/pull') {
     const since = Number(u.searchParams.get('since'));
     pulls.push(since);
@@ -171,7 +177,17 @@ ok(!(KEY in readMap(PUSHED)), '3: the pushed marker for that key is cleared', JS
 ok(JSON.stringify(pulls) === '[70,0]', '3: the pull asks again from the beginning in the same run', JSON.stringify(pulls));
 ok(readMap(PULLED)[KEY] === 80, '3: the pulled marker comes from the fresh pull, not the stale answer', JSON.stringify(readMap(PULLED)));
 await sleep(2_300); // the reset schedules a flush (2 s debounce)
-const pushed = pushes[0]?.changes ?? [];
+// 4307j: the entries go sealed (pot and id as tags) — opened here as a device would.
+const { nestRestKeys } = await import('../src/app/lib/nest/nest-rest-crypto.ts');
+const { openSyncChange } = await import('../src/app/lib/nest/nest-sync-seal.ts');
+const restSecret = Object.values(JSON.parse(store.get('aregoland_nest_rest_secrets') ?? '{}'))[0];
+const restKeys = restSecret ? await nestRestKeys(restSecret) : null;
+const pushed = [];
+for (const c of pushes[0]?.changes ?? []) {
+  ok(c.pot !== 'note3041k' && c.id !== 'n1', '3: the pot and id leave this device as tags only', `${c.pot}:${c.id}`);
+  const o = restKeys ? await openSyncChange(restKeys, c) : null;
+  if (o) pushed.push(o);
+}
 ok(pushes.length === 1 && pushed.some((c) => c.pot === 'note3041k' && c.id === 'n1' && c.op === 'upsert'),
   '3: the next push sends the full state', `pushes=${pushes.length} changes=${JSON.stringify(pushed.map((c) => `${c.pot}:${c.id}`))}`);
 ok(readMap(PUSHED)[KEY] === 1000, '3: after the full push the pushed marker is set again', JSON.stringify(readMap(PUSHED)));

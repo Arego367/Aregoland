@@ -226,7 +226,31 @@ fn rest_err(e: crate::crypto::CryptoError) -> JsError {
 pub fn nest_rest_keys(rest_secret: &str) -> Result<String, JsError> {
     let k = nest_rest::rest_keys(rest_secret).map_err(rest_err)?;
     let b = |x: &[u8; 32]| crate::crypto::b64(x);
-    Ok(serde_json::json!({ "rest": b(&k.rest), "meta": b(&k.meta), "addr": b(&k.addr) }).to_string())
+    Ok(serde_json::json!({ "rest": b(&k.rest), "meta": b(&k.meta), "addr": b(&k.addr), "sync": b(&k.sync), "tag": b(&k.tag) }).to_string())
+}
+
+/// 4307j: the tag of a pot's name in the Nest's sync store.
+#[wasm_bindgen]
+pub fn nest_rest_sync_pot(tag_key: &[u8], pot: &str) -> Result<String, JsError> {
+    Ok(nest_rest::sync_pot_tag(&*key32(tag_key)?, pot))
+}
+
+/// 4307j: the tag of an entry's id inside its pot.
+#[wasm_bindgen]
+pub fn nest_rest_sync_id(tag_key: &[u8], pot: &str, id: &str) -> Result<String, JsError> {
+    Ok(nest_rest::sync_id_tag(&*key32(tag_key)?, pot, id))
+}
+
+/// 4307j: one sync entry sealed for its row on the Nest.
+#[wasm_bindgen]
+pub fn nest_rest_sync_seal(sync_key: &[u8], pot_field: &str, id_field: &str, json: &str) -> Result<String, JsError> {
+    nest_rest::seal_sync(&*key32(sync_key)?, pot_field, id_field, json).map_err(rest_err)
+}
+
+/// 4307j: opens a sealed sync entry of its row; `undefined` when it does not open.
+#[wasm_bindgen]
+pub fn nest_rest_sync_open(sync_key: &[u8], pot_field: &str, id_field: &str, sealed: &str) -> Option<String> {
+    nest_rest::open_sync(&*key32(sync_key).ok()?, pot_field, id_field, sealed).ok()
 }
 
 /// The Nest address of a content (its plain SHA-256 hex).

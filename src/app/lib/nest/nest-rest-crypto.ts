@@ -22,6 +22,10 @@ export interface NestRestKeys {
   meta: Uint8Array;
   /** Key of the addresses and folder ids. */
   addr: Uint8Array;
+  /** 4307j: key of the sync store's sealed entries. */
+  sync: Uint8Array;
+  /** 4307j: key of the sync store's pot and id tags. */
+  tag: Uint8Array;
 }
 
 function b64ToBytes(b64: string): Uint8Array {
@@ -40,8 +44,8 @@ function hexOf(buf: ArrayBuffer | Uint8Array): string {
 
 /** The at-rest keys of a Nest's rest secret R (64 hex). */
 export async function nestRestKeys(restSecret: string): Promise<NestRestKeys> {
-  const k = JSON.parse((await cardsWasm()).nest_rest_keys(restSecret)) as { rest: string; meta: string; addr: string };
-  return { rest: b64ToBytes(k.rest), meta: b64ToBytes(k.meta), addr: b64ToBytes(k.addr) };
+  const k = JSON.parse((await cardsWasm()).nest_rest_keys(restSecret)) as { rest: string; meta: string; addr: string; sync: string; tag: string };
+  return { rest: b64ToBytes(k.rest), meta: b64ToBytes(k.meta), addr: b64ToBytes(k.addr), sync: b64ToBytes(k.sync), tag: b64ToBytes(k.tag) };
 }
 
 /** The Nest address of a content (its plain SHA-256 hex). */
@@ -196,4 +200,32 @@ export async function nestRestWrap(accountSecret: string, restSecret: string): P
 /** Opens a wrap: R, or null when it is not under this account secret or was changed. */
 export async function nestRestUnwrap(accountSecret: string, kid: string, wrapped: string): Promise<string | null> {
   return (await cardsWasm()).nest_rest_unwrap(accountSecret, kid, wrapped) ?? null;
+}
+
+// ── 4307j: the sync store ────────────────────────────────────────────────────
+
+/** The tag the Nest keeps for a pot's name. */
+export async function nestRestSyncPot(keys: NestRestKeys, pot: string): Promise<string> {
+  return (await cardsWasm()).nest_rest_sync_pot(keys.tag, pot);
+}
+
+/** The tag the Nest keeps for an entry's id inside its pot. */
+export async function nestRestSyncId(keys: NestRestKeys, pot: string, id: string): Promise<string> {
+  return (await cardsWasm()).nest_rest_sync_id(keys.tag, pot, id);
+}
+
+/** One sync entry sealed for its row `(potField, idField)` on the Nest. */
+export async function nestRestSyncSeal(keys: NestRestKeys, potField: string, idField: string, entry: unknown): Promise<string> {
+  return (await cardsWasm()).nest_rest_sync_seal(keys.sync, potField, idField, JSON.stringify(entry));
+}
+
+/** Opens a sealed sync entry of its row; null when it does not open (another row, Nest or a change). */
+export async function nestRestSyncOpen<T = unknown>(keys: NestRestKeys, potField: string, idField: string, sealed: string): Promise<T | null> {
+  const s = (await cardsWasm()).nest_rest_sync_open(keys.sync, potField, idField, sealed);
+  if (s === undefined) return null;
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return null;
+  }
 }

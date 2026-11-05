@@ -15,6 +15,23 @@
 // anderen eigenen Gerät lokal (nest.db, Mode 0600).
 //
 // Reines better-sqlite3 (schon Daemon-Abhängigkeit) — kein neuer Fremd-Code.
+//
+// 4307j — SEALED AT REST (core/src/formats/nest_rest.rs „sync store"; card 10
+// 10.64). The Nest may run on a rented server: it must learn nothing of the
+// pots. So the account's devices send every entry sealed with a key from the
+// Nest's rest secret R (never here): `pot` and `id` are HMAC tags, the entry
+// — its real pot, id, origin and content — is `item = { v: 2, s: <sealed> }`,
+// bound to its row (the AAD carries the row's pot and id fields). What stays
+// clear is `updatedAt`: the Nest still merges last-write-wins and keeps the
+// deletion notes, exactly as before, without knowing what it merges. A remove
+// carries the sealed {pot, id} too (`meta` of its deletion note), so a device
+// that pulls it can tell which entry went.
+// The one pot the Nest itself reads, `delivery_order` (nest-carrier.js), keeps
+// its name and a small clear `carrier` part beside the sealed entry: target,
+// carry (already sealed to the target), triesUntil, attemptsBy.
+// Rows from before stay readable for an app from before only (a pull without
+// `v=2`) until a device of the account resealed them and says so
+// (`dropPlain`); a push of plaintext is refused (`sealedOnly`).
 
 import { randomUUID } from 'crypto';
 
@@ -24,6 +41,12 @@ const TOMBSTONE_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
 export const PULL_PAGE_MAX = 2000;
 /** 2949f: a stamp further ahead than this is a wrong clock, not a date. */
 const FUTURE_SLACK_MS = 24 * 60 * 60 * 1000;
+
+/** 4307j: an entry sealed on the device (`{ v: 2, s, carrier? }`). */
+export function isSealedEntry(item) {
+  return !!item && typeof item === 'object' && item.v === 2 && typeof item.s === 'string'
+    && item.s.length >= 40 && item.s.length <= 6 * 1024 * 1024 && /^[A-Za-z0-9+/]+={0,2}$/.test(item.s);
+}
 
 function tsMs(iso) {
   if (!iso) return 0;
@@ -62,6 +85,11 @@ export function openSyncStore(db) {
       value TEXT NOT NULL
     );
   `);
+  // 4307j: which rows are sealed, and a deletion note's sealed {pot, id}.
+  const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+  if (!cols('sync_items').includes('sealed')) db.exec(`ALTER TABLE sync_items ADD COLUMN sealed INTEGER NOT NULL DEFAULT 0`);
+  if (!cols('sync_tombstones').includes('sealed')) db.exec(`ALTER TABLE sync_tombstones ADD COLUMN sealed INTEGER NOT NULL DEFAULT 0`);
+  if (!cols('sync_tombstones').includes('meta')) db.exec(`ALTER TABLE sync_tombstones ADD COLUMN meta TEXT DEFAULT NULL`);
 
   const getMeta = (key) => db.prepare(`SELECT value FROM sync_meta WHERE key = ?`).get(key)?.value ?? null;
   const setMeta = (key, value) => db.prepare(
@@ -107,30 +135,37 @@ export function openSyncStore(db) {
      * älter als der Eintrag → Eintrag abgelehnt). Gibt die Zahl der wirklich
      * übernommenen Änderungen + den neuen Sequenz-Stand zurück.
      */
-    applyChanges(changes) {
+    applyChanges(changes, { sealedOnly = false } = {}) {
       let applied = 0;
+      let refused = 0;
       const upsert = db.prepare(
-        `INSERT INTO sync_items (pot, id, updated_at, origin, payload, seq)
-         VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO sync_items (pot, id, updated_at, origin, payload, seq, sealed)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(pot, id) DO UPDATE SET
            updated_at = excluded.updated_at,
            origin     = excluded.origin,
            payload    = excluded.payload,
-           seq        = excluded.seq`
+           seq        = excluded.seq,
+           sealed     = excluded.sealed`
       );
       const readItem = db.prepare(`SELECT updated_at FROM sync_items WHERE pot = ? AND id = ?`);
       const deleteItem = db.prepare(`DELETE FROM sync_items WHERE pot = ? AND id = ?`);
       const markTomb = db.prepare(
-        `INSERT INTO sync_tombstones (pot, id, deleted_at, seq) VALUES (?, ?, ?, ?)
+        `INSERT INTO sync_tombstones (pot, id, deleted_at, seq, sealed, meta) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(pot, id) DO UPDATE SET
            deleted_at = MAX(deleted_at, excluded.deleted_at),
-           seq        = excluded.seq`
+           seq        = excluded.seq,
+           sealed     = excluded.sealed,
+           meta       = COALESCE(excluded.meta, sync_tombstones.meta)`
       );
       const clearTomb = db.prepare(`DELETE FROM sync_tombstones WHERE pot = ? AND id = ?`);
 
       const run = db.transaction((entries) => {
         for (const c of entries) {
           if (!c || typeof c.pot !== 'string' || typeof c.id !== 'string' || !c.pot || !c.id) continue;
+          // 4307j: from the devices only sealed entries (a remove with its sealed {pot, id}).
+          const sealed = isSealedEntry(c.item);
+          if (sealedOnly && !sealed) { refused++; continue; }
           if (c.op === 'remove') {
             // 2949f: a delete stamped in the far future would hide every later
             // edit of this entry for good — clamped to now.
@@ -138,7 +173,7 @@ export function openSyncStore(db) {
             const claimed = Number.isFinite(c.deletedAt) ? c.deletedAt : (tsMs(c.updatedAt) || now);
             const deletedAt = Math.min(claimed, now);
             const existing = readItem.get(c.pot, c.id);
-            markTomb.run(c.pot, c.id, deletedAt, nextSeq());
+            markTomb.run(c.pot, c.id, deletedAt, nextSeq(), sealed ? 1 : 0, sealed ? JSON.stringify({ v: 2, s: c.item.s }) : null);
             // Eintrag nur entfernen, wenn die Löschung nicht älter ist (Lösch-Bias).
             if (existing && tsMs(existing.updated_at) <= deletedAt) {
               deleteItem.run(c.pot, c.id);
@@ -156,15 +191,16 @@ export function openSyncStore(db) {
           if (tomb > 0 && tomb >= incoming) continue;
           const existing = readItem.get(c.pot, c.id);
           if (existing && tsMs(existing.updated_at) >= incoming) continue;
-          upsert.run(c.pot, c.id, c.updatedAt || '', typeof c.origin === 'string' ? c.origin : null,
-            JSON.stringify(c.item), nextSeq());
+          // 4307j: a sealed entry keeps no clear origin (the device name is inside).
+          upsert.run(c.pot, c.id, c.updatedAt || '', !sealed && typeof c.origin === 'string' ? c.origin : null,
+            JSON.stringify(c.item), nextSeq(), sealed ? 1 : 0);
           if (tomb > 0) clearTomb.run(c.pot, c.id);
           applied++;
         }
       });
       run(Array.isArray(changes) ? changes : []);
       gcTombstones();
-      return { applied, maxSeq: maxSeq() };
+      return { applied, refused, maxSeq: maxSeq() };
     },
 
     /**
@@ -173,16 +209,19 @@ export function openSyncStore(db) {
      * kommen als explizite Upserts (Payload wieder als Objekt), Löschungen als
      * remove-Einträge samt Lösch-Zeitpunkt.
      */
-    changesSince(since, pageMax = PULL_PAGE_MAX) {
+    changesSince(since, pageMax = PULL_PAGE_MAX, { sealed = false } = {}) {
       const s = Number.isFinite(since) && since > 0 ? since : 0;
+      // 4307j: an app from before (no `v=2`) gets only the rows from before —
+      // it could not open a sealed one, and must not take a tag for a pot.
+      const only = sealed ? '' : ' AND sealed = 0';
       // 2949f: paged — the whole store in one answer had no upper bound (and
       // sat in the Nest's memory twice, as rows and as the encrypted body).
       // One page more than asked tells whether there is a next one.
       const items = db.prepare(
-        `SELECT pot, id, updated_at, origin, payload, seq FROM sync_items WHERE seq > ? ORDER BY seq ASC LIMIT ?`
+        `SELECT pot, id, updated_at, origin, payload, seq FROM sync_items WHERE seq > ?${only} ORDER BY seq ASC LIMIT ?`
       ).all(s, pageMax + 1);
       const tombs = db.prepare(
-        `SELECT pot, id, deleted_at, seq FROM sync_tombstones WHERE seq > ? ORDER BY seq ASC LIMIT ?`
+        `SELECT pot, id, deleted_at, seq, meta FROM sync_tombstones WHERE seq > ?${only} ORDER BY seq ASC LIMIT ?`
       ).all(s, pageMax + 1);
       const rows = [
         ...items.map((r) => ({ r, tomb: false })),
@@ -193,9 +232,12 @@ export function openSyncStore(db) {
       const changes = [];
       for (const { r, tomb } of page) {
         if (tomb) {
+          let meta;
+          try { meta = r.meta ? JSON.parse(r.meta) : undefined; } catch { meta = undefined; }
           changes.push({
             pot: r.pot, id: r.id, op: 'remove',
             updatedAt: new Date(r.deleted_at).toISOString(), deletedAt: r.deleted_at,
+            ...(meta ? { item: meta } : {}),
           });
           continue;
         }
@@ -224,6 +266,35 @@ export function openSyncStore(db) {
         try { out.push({ id: r.id, updatedAt: r.updated_at, item: JSON.parse(r.payload) }); } catch { /* a broken row is skipped */ }
       }
       return out;
+    },
+
+    /** 4307j: rows still in plain from before (entries + deletion notes). */
+    plainCount() {
+      const a = db.prepare(`SELECT COUNT(*) AS n FROM sync_items WHERE sealed = 0`).get().n;
+      const b = db.prepare(`SELECT COUNT(*) AS n FROM sync_tombstones WHERE sealed = 0`).get().n;
+      return a + b;
+    },
+
+    /**
+     * 4307j: a device resealed every plain row up to `upTo` (it pulled them,
+     * pushed them sealed): they go, and the file keeps no copy (nest.db runs
+     * with `secure_delete`; the WAL is checkpointed and the file rebuilt).
+     * Returns how many rows went.
+     */
+    dropPlain(upTo) {
+      const n = Number(upTo);
+      if (!Number.isFinite(n) || n <= 0) return 0;
+      const gone = db.transaction(() =>
+        db.prepare(`DELETE FROM sync_items WHERE sealed = 0 AND seq <= ?`).run(n).changes
+        + db.prepare(`DELETE FROM sync_tombstones WHERE sealed = 0 AND seq <= ?`).run(n).changes)();
+      if (gone > 0) {
+        try {
+          db.pragma('wal_checkpoint(TRUNCATE)');
+          db.exec('VACUUM');
+          db.pragma('wal_checkpoint(TRUNCATE)');
+        } catch { /* the rows are gone; the file is rebuilt next time */ }
+      }
+      return gone;
     },
 
     /** Anzahl gehaltener Einträge (Diagnose/Log). */

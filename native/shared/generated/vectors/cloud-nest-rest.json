@@ -180,6 +180,23 @@
     "size": 1048581
   },
   "restSecret": "4307a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+  "sync": {
+    "carrierIdTag": "db6531d32fa4241555f0e7560882b9e3747a66585561ab8157b924f9dc07281c",
+    "entry": {
+      "id": "ev-1",
+      "item": {
+        "title": "Zahnarzt ä"
+      },
+      "origin": "Laptop",
+      "pot": "calendar_events"
+    },
+    "idTag": "e355dd30ff8150d1e1de1cee65994c2fd4271f14384ac580fd0edf1529b949af",
+    "opens": true,
+    "otherKeyOpens": false,
+    "otherRowOpens": false,
+    "potTag": "6ed80a4aadeeb364de9b9b466f407b82a04aaa9ebb0449ffa41fbf5b17648379",
+    "sealed": "C8VEtSfjzyQrGwqc6TwRp2+lvywo4FNGrgaPfPbdik0f2RFWvMLPftbSxsRfGOob9edM2qfjH+1sE/O58ZaTlGQkrw3A0kJhO42drymgQ7NQV3tDrwXjhgADQA3nGDCJ+oakYwkEZ/7JRiVTtfQmFoxL"
+  },
   "wrap": {
     "accountSecret": "account-secret-4307-rest-0123456789",
     "kidOld": "9a7fa3725973a6324f4f4bffb65b87b0",

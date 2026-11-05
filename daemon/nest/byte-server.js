@@ -468,6 +468,8 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
       rest: 1,
       // 4307i: what still lies here in plain from before 4307h — the devices
       // reseal it (`legacyLeft`), the Nest card shows how much is left.
+      // 4307j: sync rows still in plain from before.
+      syncPlain: syncStore && typeof syncStore.plainCount === 'function' ? syncStore.plainCount() : 0,
       legacyLeft: store && typeof store.legacyCounts === 'function' && !store.legacyClosed() ? store.legacyCounts() : { objects: 0, files: 0, folders: 0, contents: 0 },
       accountBytes,
       hasRecoveryVault: !!store?.get('recovery_blob'),
@@ -572,7 +574,7 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         // `rest: 1` (4307h): this Nest takes only content sealed at rest — the
         // app uploads to no Nest without it. `rw: 1` (4307p): it keeps the
         // wrapped rest secret (`/nest/rest-wraps`).
-        sendJson(res, 200, { ok: true, sig: 1, seal: 1, rest: 1, rw: 1, reseal: 1, rot: rotationDoor ? 1 : 0, version });
+        sendJson(res, 200, { ok: true, sig: 1, seal: 1, rest: 1, rw: 1, reseal: 1, sync: 2, rot: rotationDoor ? 1 : 0, version });
         return;
       }
 
@@ -1045,16 +1047,42 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
           sendJson(res, 400, { ok: false, error: 'bad_request' });
           return;
         }
-        const result = syncStore.applyChanges(payload.changes);
-        sendJson(res, 200, { ok: true, applied: result.applied, maxSeq: result.maxSeq });
+        // 4307j: only sealed entries land — an app from before gets 426 when
+        // its batch holds nothing sealed, and nothing of it is taken.
+        const result = syncStore.applyChanges(payload.changes, { sealedOnly: true });
+        if (result.applied === 0 && result.refused > 0) { sendJson(res, 426, { ok: false, error: 'rest_required' }); return; }
+        sendJson(res, 200, { ok: true, applied: result.applied, refused: result.refused, maxSeq: result.maxSeq });
+        return;
+      }
+      // 4307j: a device resealed the plain rows up to `upTo` — they go.
+      if (req.url === '/nest/sync/plain-done' && req.method === 'POST') {
+        if (!authed) { deny(); return; }
+        if (!syncStore) { sendJson(res, 503, { ok: false, error: 'sync_store_unavailable' }); return; }
+        let body;
+        try { body = await readBody(req, 4096); }
+        catch { sendTooLarge(req, res); return; }
+        const plain = decryptUploadBody(key, body);
+        if (!plain) { sendJson(res, 400, { ok: false, error: 'decrypt_failed' }); return; }
+        let q;
+        try { q = JSON.parse(plain.toString('utf8')); } catch { q = null; }
+        if (!q || !Number.isSafeInteger(q.upTo) || q.upTo <= 0) { sendJson(res, 400, { ok: false, error: 'bad_request' }); return; }
+        const gone = syncStore.dropPlain(q.upTo);
+        if (gone) log(`[nest-byte] ${gone} offene Abgleich-Einträge von früher gelöscht (verschlossen neu da).`);
+        sendJson(res, 200, { ok: true, gone, left: syncStore.plainCount() });
         return;
       }
       if (req.url && req.url.startsWith('/nest/sync/pull') && req.method === 'GET') {
         if (!authed) { deny(); return; }
         if (!syncStore) { sendJson(res, 503, { ok: false, error: 'sync_store_unavailable' }); return; }
         let since = 0;
-        try { since = Number(new URL(req.url, 'http://x').searchParams.get('since') || 0); } catch { since = 0; }
-        const result = syncStore.changesSince(since);
+        let v2 = false;
+        try {
+          const q = new URL(req.url, 'http://x').searchParams;
+          since = Number(q.get('since') || 0);
+          v2 = q.get('v') === '2';
+        } catch { since = 0; }
+        // 4307j: `v=2` — an app that opens sealed entries; without it only the rows from before.
+        const result = syncStore.changesSince(since, undefined, { sealed: v2 });
         const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify(result), 'utf8'));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
         res.end(encrypted);

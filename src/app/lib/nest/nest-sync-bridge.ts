@@ -29,7 +29,11 @@
  */
 
 import { loadIdentity, getEudiHash } from "@/app/auth/identity";
-import { getAccountSecret } from "@/app/auth/account-secret";
+import { getAccountSecret, getPrevAccountSecret } from "@/app/auth/account-secret";
+// 4307j: entries sealed for the Nest with its rest secret (never the account secret).
+import { nestRestKeysFor } from "@/app/lib/nest/nest-rest-secret";
+import { sealSyncChange, openSyncChange, isSealedSyncItem } from "@/app/lib/nest/nest-sync-seal";
+import type { NestRestKeys } from "@/app/lib/nest/nest-rest-crypto";
 import { getDeviceSync, type DeviceSyncEvent, type SyncStateEvent } from "@/app/lib/device-sync";
 import { exportChangesSince, type NestChangeEntry } from "@/app/lib/sync-engine";
 import { deriveNestByteMaterial, sealPiece, openPiece, type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
@@ -61,6 +65,15 @@ const STORE_IDS_KEY = localKey("aregoland_nest_sync_store_ids", {
   stays: "transport",
   why: "Welchen Abgleich-Speicher eines Nests die Zeiger dieses Geräts meinen — ein neu aufgesetztes Nest fängt von vorn an.",
 });
+/**
+ * 4307j: per Nest store, whether this device resealed the plain rows it held
+ * from before (and the Nest dropped them).
+ */
+const RESEALED_KEY = localKey("aregoland_nest_sync_resealed", {
+  stays: "transport",
+  why: "Ob dieses Gerät die offenen Abgleich-Einträge eines Nests von früher schon verschlossen neu abgelegt hat.",
+});
+
 /** 2949f: so many follow-up pages in one pull at most (the heal tick goes on). */
 const PULL_PAGES_PER_RUN = 20;
 
@@ -93,7 +106,8 @@ function saveMarker(key: LocalKey, map: Record<string, number>): void {
   writeLocal(key, JSON.stringify(map));
 }
 
-class NestSyncBridge {
+/** Exported as a test seam (4307j: `tests/nest-sync-at-rest.smoke.mjs` drives one against a real Nest). */
+export class NestSyncBridge {
   private material: NestByteMaterial | null = null;
   /** The secret {@link material} comes from — a rotation re-derives (2949f). */
   private materialSecret: string | null = null;
@@ -233,7 +247,12 @@ class NestSyncBridge {
       return;
     }
     const authToken = this.material.authToken;
-    const body = await this.encryptJson({ changes });
+    // 4307j: sealed with this Nest's keys; without them nothing goes (it waits).
+    const keys = await this.restKeys(ep);
+    if (!keys) return;
+    const sealed: NestChangeEntry[] = [];
+    for (const c of changes) sealed.push(await sealSyncChange(keys, c));
+    const body = await this.encryptJson({ changes: sealed });
     // Unterschrieben je Anfrage (2916f) — das Token selbst geht nicht mit.
     const res = await nestFetch(ep.url.replace(/\/+$/, "") + "/nest/sync/push", {
       method: "POST",
@@ -257,6 +276,14 @@ class NestSyncBridge {
       // 3361: an address in its backoff waits it out — 4220ba: unless the line can carry it.
       if (nestUnreachable(ep.url) && !nestHasLineRoute()) continue;
       await this.pullFrom(ep).catch(() => { /* nächster Heiltakt versucht erneut */ });
+      // 4307j: the plain rows from before, once per Nest store.
+      const stores = loadMarker(STORE_IDS_KEY) as unknown as Record<string, string>;
+      const store = stores[markerKey(ep)];
+      const done = loadMarker(RESEALED_KEY) as unknown as Record<string, string>;
+      if (store && done[markerKey(ep)] !== store) {
+        const r = await this.resealPlain(ep).catch(() => null);
+        if (r) { done[markerKey(ep)] = store; writeLocal(RESEALED_KEY, JSON.stringify(done)); }
+      }
     }
   }
 
@@ -273,8 +300,11 @@ class NestSyncBridge {
     const key = markerKey(ep);
     const pulled = loadMarker(PULLED_KEY);
     const since = Number.isFinite(pulled[key]) ? pulled[key] : 0;
+    // 4307j: without this Nest's keys nothing is pulled (a sealed row would not open).
+    const keys = await this.restKeys(ep);
+    if (!keys) return false;
     const res = await nestFetch(
-      ep.url.replace(/\/+$/, "") + "/nest/sync/pull?since=" + encodeURIComponent(String(since)),
+      ep.url.replace(/\/+$/, "") + "/nest/sync/pull?v=2&since=" + encodeURIComponent(String(since)),
       {},
       this.material.authToken,
     );
@@ -312,7 +342,11 @@ class NestSyncBridge {
       }
     }
 
-    const changes = Array.isArray(payload.changes) ? payload.changes : [];
+    const changes: NestChangeEntry[] = [];
+    for (const c of Array.isArray(payload.changes) ? payload.changes : []) {
+      const opened = await openSyncChange(keys, c);
+      if (opened) changes.push(opened);
+    }
     if (changes.length) {
       getDeviceSync().injectEvent(this.toStateEvent(changes, !!payload.full, payload.maxSeq ?? 0), "nest");
       logDiag("sync", "nest pull ok", `changes=${changes.length}${payload.full ? " (voll)" : ""}`);
@@ -322,6 +356,60 @@ class NestSyncBridge {
       saveMarker(PULLED_KEY, pulled);
     }
     return payload.more === true && typeof payload.maxSeq === "number" && payload.maxSeq > since;
+  }
+
+  /** 4307j: the at-rest keys of one Nest (null while its rest secret cannot be had). */
+  private async restKeys(ep: NestDeviceEndpoint): Promise<NestRestKeys | null> {
+    if (!this.material || !this.materialSecret) return null;
+    return nestRestKeysFor(ep.url, this.material, this.materialSecret, getPrevAccountSecret());
+  }
+
+  /**
+   * 4307j: the rows a Nest holds in plain from before — pulled the old way
+   * (no `v=2`: only those), pushed again sealed, then dropped on the Nest up
+   * to the last one read. Once per Nest store; again next time if it failed.
+   */
+  async resealPlain(ep: NestDeviceEndpoint): Promise<{ resealed: number; gone: number } | null> {
+    if (!this.material) return null;
+    const keys = await this.restKeys(ep);
+    if (!keys) return null;
+    const base = ep.url.replace(/\/+$/, "");
+    let since = 0;
+    let resealed = 0;
+    let gone = 0;
+    for (let page = 0; page < PULL_PAGES_PER_RUN; page++) {
+      const res = await nestFetch(`${base}/nest/sync/pull?since=${since}`, {}, this.material.authToken);
+      if (!res.ok) return null;
+      const plain = await this.decryptBytes(new Uint8Array(await res.arrayBuffer()));
+      if (plain === null) return null;
+      let payload: { maxSeq?: number; more?: boolean; changes?: NestChangeEntry[] };
+      try { payload = JSON.parse(plain); } catch { return null; }
+      const rows = (Array.isArray(payload.changes) ? payload.changes : []).filter((c) => c && !isSealedSyncItem(c.item) && !/^[0-9a-f]{64}$/.test(c.pot));
+      if (rows.length) {
+        const sealed: NestChangeEntry[] = [];
+        for (const c of rows) sealed.push(await sealSyncChange(keys, c));
+        const push = await nestFetch(`${base}/nest/sync/push`, {
+          method: "POST", headers: { "Content-Type": "application/octet-stream" },
+          body: (await this.encryptJson({ changes: sealed })) as BodyInit,
+        }, this.material.authToken);
+        if (!push.ok) return null;
+        resealed += rows.length;
+      }
+      const upTo = typeof payload.maxSeq === "number" ? payload.maxSeq : 0;
+      if (upTo > 0 && (rows.length || page === 0)) {
+        const done = await nestFetch(`${base}/nest/sync/plain-done`, {
+          method: "POST", headers: { "Content-Type": "application/octet-stream" },
+          body: (await this.encryptJson({ upTo })) as BodyInit,
+        }, this.material.authToken);
+        if (!done.ok) return null;
+        const d = await done.json().catch(() => null) as { gone?: number } | null;
+        gone += Number(d?.gone) || 0;
+      }
+      if (!(payload.more === true && upTo > since)) break;
+      since = upTo;
+    }
+    logDiag("sync", "nest sync resealed", `rows=${resealed} gone=${gone}`);
+    return { resealed, gone };
   }
 
   /** Explizite Nest-Einträge → Zustands-Ereignis für die Engine-Pipeline. */

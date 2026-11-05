@@ -210,6 +210,26 @@ export function nest_rest_seal_meta(meta_key: Uint8Array, json: string): string;
 export function nest_rest_sealed_len(plain_len: number): number;
 
 /**
+ * 4307j: the tag of an entry's id inside its pot.
+ */
+export function nest_rest_sync_id(tag_key: Uint8Array, pot: string, id: string): string;
+
+/**
+ * 4307j: opens a sealed sync entry of its row; `undefined` when it does not open.
+ */
+export function nest_rest_sync_open(sync_key: Uint8Array, pot_field: string, id_field: string, sealed: string): string | undefined;
+
+/**
+ * 4307j: the tag of a pot's name in the Nest's sync store.
+ */
+export function nest_rest_sync_pot(tag_key: Uint8Array, pot: string): string;
+
+/**
+ * 4307j: one sync entry sealed for its row on the Nest.
+ */
+export function nest_rest_sync_seal(sync_key: Uint8Array, pot_field: string, id_field: string, json: string): string;
+
+/**
  * Opens a wrap with an account secret: R, or `undefined` when it does not open.
  */
 export function nest_rest_unwrap(account_secret: string, kid: string, wrapped: string): string | undefined;
@@ -284,6 +304,10 @@ export interface InitOutput {
     readonly nest_rest_plain_len: (a: number) => number;
     readonly nest_rest_seal_meta: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly nest_rest_sealed_len: (a: number, b: number) => void;
+    readonly nest_rest_sync_id: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly nest_rest_sync_open: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly nest_rest_sync_pot: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly nest_rest_sync_seal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly nest_rest_unwrap: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly nest_rest_wrap: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly nest_rest_wrap_kid: (a: number, b: number, c: number) => void;

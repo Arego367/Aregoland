@@ -41,6 +41,10 @@ export const nest_rest_pieces_for_range: (a: number, b: number, c: number, d: nu
 export const nest_rest_plain_len: (a: number) => number;
 export const nest_rest_seal_meta: (a: number, b: number, c: number, d: number, e: number) => void;
 export const nest_rest_sealed_len: (a: number, b: number) => void;
+export const nest_rest_sync_id: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+export const nest_rest_sync_open: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+export const nest_rest_sync_pot: (a: number, b: number, c: number, d: number, e: number) => void;
+export const nest_rest_sync_seal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
 export const nest_rest_unwrap: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
 export const nest_rest_wrap: (a: number, b: number, c: number, d: number, e: number) => void;
 export const nest_rest_wrap_kid: (a: number, b: number, c: number) => void;

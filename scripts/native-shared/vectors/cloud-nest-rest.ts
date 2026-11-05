@@ -97,6 +97,18 @@ export async function build() {
       newOpens: (await r.nestRestUnwrap(NEW_SECRET, wNew.kid, wNew.wrapped)) === REST,
       newOpensOld: (await r.nestRestUnwrap(NEW_SECRET, wOld.kid, wOld.wrapped)) !== null,
     };
+    // 4307j: the sync store — pot and id tags, an entry sealed for its row.
+    const syncEntry = { pot: 'calendar_events', id: 'ev-1', origin: 'Laptop', item: { title: 'Zahnarzt ä' } };
+    const potTag = await r.nestRestSyncPot(keys, syncEntry.pot);
+    const idTag = await r.nestRestSyncId(keys, syncEntry.pot, syncEntry.id);
+    const syncSealed = await r.nestRestSyncSeal(keys, potTag, idTag, syncEntry);
+    const sync = {
+      entry: syncEntry, potTag, idTag, sealed: syncSealed,
+      carrierIdTag: await r.nestRestSyncId(keys, 'delivery_order', 'order-1'),
+      opens: JSON.stringify(await r.nestRestSyncOpen(keys, potTag, idTag, syncSealed)) === JSON.stringify(syncEntry),
+      otherRowOpens: (await r.nestRestSyncOpen(keys, potTag, await r.nestRestSyncId(keys, syncEntry.pot, 'ev-2'), syncSealed)) !== null,
+      otherKeyOpens: (await r.nestRestSyncOpen(other, potTag, idTag, syncSealed)) !== null,
+    };
     const ranges = [];
     for (const [n, off, len] of RANGES) ranges.push({ plainLen: n, offset: off, len, pieces: await r.nestRestPiecesForRange(n, off, len) });
     return {
@@ -110,6 +122,7 @@ export async function build() {
       meta: { json: metaJson, sealed: meta, opens: metaOpens, otherKeyOpens: metaOtherOpens },
       held,
       wrap,
+      sync,
       ranges,
     };
   } finally {
@@ -127,6 +140,7 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   for (const [name, opened] of Object.entries(doc.refusals.opens)) if (opened !== (name === 'intact')) problems.push(`cloud-nest-rest: the case ${name} ${opened ? 'opened' : 'was refused'}`);
   if (!doc.meta.opens || doc.meta.otherKeyOpens) problems.push('cloud-nest-rest: the sealed meta opens wrong');
   if (!doc.held.accepted || doc.held.otherBytesAccepted) problems.push('cloud-nest-rest: the held proof v2 is judged wrong');
+  if (!doc.sync.opens || doc.sync.otherRowOpens || doc.sync.otherKeyOpens) problems.push('cloud-nest-rest: a sync entry opens wrong');
   if (!doc.wrap.oldOpens || !doc.wrap.newOpens || doc.wrap.newOpensOld || doc.wrap.old.kid === doc.wrap.new.kid) problems.push('cloud-nest-rest: the rest secret\'s wraps open wrong');
   return problems;
 }

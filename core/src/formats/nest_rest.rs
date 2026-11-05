@@ -37,6 +37,16 @@
 //! folder id      hex(HMAC-SHA-256(addrKey, "nest-folder\n" ‖ folder))
 //! entry id       hex(HMAC-SHA-256(addrKey, "nest-folder-entry\n" ‖ folder ‖ "\n" ‖ path))
 //! held proof v2  hex(HMAC-SHA-256(utf8(authToken), "nest-held\nv2\n" ‖ addr ‖ "\n" ‖ ctHash ‖ "\n" ‖ nonceHex))
+//!
+//! sync store (4307j — the pots the devices share through the Nest):
+//! syncKey   = HKDF-SHA-256(R, salt utf8("aregoland-nest-rest-sync"),     info "v1", 32)
+//! tagKey    = HKDF-SHA-256(R, salt utf8("aregoland-nest-rest-sync-tag"), info "v1", 32)
+//! pot tag   = hex(HMAC-SHA-256(tagKey, "nest-sync-pot\n" ‖ pot))
+//! id tag    = hex(HMAC-SHA-256(tagKey, "nest-sync-id\n" ‖ u32 BE len(pot) ‖ pot ‖ id))
+//! sealed    = base64(iv (12) ‖ AES-256-GCM(syncKey, iv, "nest-sync\nv1\n" ‖ u32 BE len(potField) ‖ potField ‖ idField, utf8 JSON) ‖ tag (16))
+//!             potField/idField = what the row says on the Nest (the tags, or a
+//!             pot the Nest must read by name) — a payload moved to another row
+//!             does not open
 //! ```
 //!
 //! **Why deterministic.** The key belongs to one content (from its hash), the
@@ -68,6 +78,11 @@ const SALT_META: &[u8] = b"aregoland-nest-rest-meta";
 const SALT_ADDR: &[u8] = b"aregoland-nest-rest-addr";
 const SALT_OBJECT: &[u8] = b"aregoland-nest-rest-object";
 const SALT_WRAP: &[u8] = b"aregoland-nest-rest-wrap";
+const SALT_SYNC: &[u8] = b"aregoland-nest-rest-sync";
+const SALT_SYNC_TAG: &[u8] = b"aregoland-nest-rest-sync-tag";
+const AAD_SYNC: &[u8] = b"nest-sync\nv1\n";
+/// The longest pot entry (JSON) a device seals for the Nest's sync store.
+pub const SYNC_MAX: usize = 4 * 1024 * 1024;
 const AAD_WRAP: &[u8] = b"nest-rest-wrap\nv1\n";
 const INFO: &[u8] = b"v1";
 const AAD_PIECE: &[u8] = b"nest-rest\nv1\n";
@@ -89,6 +104,9 @@ pub struct RestKeys {
     pub rest: Zeroizing<[u8; 32]>,
     pub meta: Zeroizing<[u8; 32]>,
     pub addr: Zeroizing<[u8; 32]>,
+    /// 4307j: the sync store's payload key and its tag key.
+    pub sync: Zeroizing<[u8; 32]>,
+    pub tag: Zeroizing<[u8; 32]>,
 }
 
 impl std::fmt::Debug for RestKeys {
@@ -113,7 +131,55 @@ pub fn rest_keys(rest_secret: &str) -> Result<RestKeys> {
         rest: key_of(&crypto::hkdf_sha256(&r, SALT_REST, INFO, 32)?),
         meta: key_of(&crypto::hkdf_sha256(&r, SALT_META, INFO, 32)?),
         addr: key_of(&crypto::hkdf_sha256(&r, SALT_ADDR, INFO, 32)?),
+        sync: key_of(&crypto::hkdf_sha256(&r, SALT_SYNC, INFO, 32)?),
+        tag: key_of(&crypto::hkdf_sha256(&r, SALT_SYNC_TAG, INFO, 32)?),
     })
+}
+
+// ── 4307j: the sync store ───────────────────────────────────────────────────
+
+/// The tag the Nest keeps for a pot's name.
+pub fn sync_pot_tag(tag_key: &[u8; 32], pot: &str) -> String {
+    crypto::hex(&crypto::hmac_sha256(tag_key, &[b"nest-sync-pot\n", pot.as_bytes()]))
+}
+
+/// The tag the Nest keeps for an entry's id inside its pot.
+pub fn sync_id_tag(tag_key: &[u8; 32], pot: &str, id: &str) -> String {
+    // The pot's length first: no pot/id pair runs into another.
+    let len = (pot.len() as u32).to_be_bytes();
+    crypto::hex(&crypto::hmac_sha256(tag_key, &[b"nest-sync-id\n", &len, pot.as_bytes(), id.as_bytes()]))
+}
+
+fn sync_aad(pot_field: &str, id_field: &str) -> Vec<u8> {
+    [AAD_SYNC, &(pot_field.len() as u32).to_be_bytes(), pot_field.as_bytes(), id_field.as_bytes()].concat()
+}
+
+/// Seals one sync entry (JSON) for the row `(pot_field, id_field)` on the Nest.
+pub fn seal_sync(sync_key: &[u8; 32], pot_field: &str, id_field: &str, json: &str) -> Result<String> {
+    seal_sync_with(sync_key, pot_field, id_field, json, &crypto::random::<REST_IV>()?)
+}
+
+/// [`seal_sync`] with the nonce given — for vectors only.
+pub fn seal_sync_with(sync_key: &[u8; 32], pot_field: &str, id_field: &str, json: &str, iv: &[u8; REST_IV]) -> Result<String> {
+    if json.len() > SYNC_MAX || serde_json::from_str::<serde_json::Value>(json).is_err() {
+        return Err(CryptoError::Input("a sync entry is one JSON value up to 4 MiB"));
+    }
+    let ct = crypto::aes_gcm_encrypt(&sync_key[..], iv, &sync_aad(pot_field, id_field), json.as_bytes())?;
+    let mut out = Vec::with_capacity(REST_IV + ct.len());
+    out.extend_from_slice(iv);
+    out.extend_from_slice(&ct);
+    Ok(crypto::b64(&out))
+}
+
+/// Opens a sealed sync entry of the row `(pot_field, id_field)`; refuses one
+/// moved from another row.
+pub fn open_sync(sync_key: &[u8; 32], pot_field: &str, id_field: &str, sealed: &str) -> Result<String> {
+    let raw = crypto::b64_decode(sealed)?;
+    if raw.len() < REST_IV + REST_TAG as usize {
+        return Err(CryptoError::Input("a sealed sync entry is at least 28 bytes"));
+    }
+    let plain = crypto::aes_gcm_decrypt(&sync_key[..], &raw[..REST_IV], &sync_aad(pot_field, id_field), &raw[REST_IV..])?;
+    String::from_utf8(plain.to_vec()).map_err(|_| CryptoError::Input("a sync entry is UTF-8"))
 }
 
 /// A fresh rest secret R for a Nest that holds none yet.
@@ -483,6 +549,24 @@ mod tests {
         assert!(unwrap_rest_secret("old-secret", &kid_old, &crypto::b64(&raw)).is_err());
         // The keys follow R, not the account secret: the same before and after.
         assert_eq!(*rest_keys(&r).unwrap().addr, *rest_keys(&unwrap_rest_secret("new-secret", &kid_new, &w_new).unwrap()).unwrap().addr);
+    }
+
+    #[test]
+    fn sync_entries_bind_their_row() {
+        let k = rest_keys(&"a1".repeat(32)).unwrap();
+        let p = sync_pot_tag(&k.tag, "calendar");
+        let i = sync_id_tag(&k.tag, "calendar", "ev-1");
+        assert_eq!(p.len(), 64);
+        assert_ne!(i, sync_id_tag(&k.tag, "calendarev", "-1"));
+        assert_ne!(sync_id_tag(&k.tag, "a\nb", "c"), sync_id_tag(&k.tag, "a", "b\nc"));
+        let s = seal_sync(&k.sync, &p, &i, r#"{"title":"Zahnarzt"}"#).unwrap();
+        assert_eq!(open_sync(&k.sync, &p, &i, &s).unwrap(), r#"{"title":"Zahnarzt"}"#);
+        // Another row, another Nest's keys, a changed byte: refused.
+        assert!(open_sync(&k.sync, &p, &sync_id_tag(&k.tag, "calendar", "ev-2"), &s).is_err());
+        assert!(open_sync(&rest_keys(&"b2".repeat(32)).unwrap().sync, &p, &i, &s).is_err());
+        assert!(seal_sync(&k.sync, &p, &i, "not json").is_err());
+        assert_ne!(*k.sync, *k.meta);
+        assert_ne!(*k.tag, *k.addr);
     }
 
     #[test]

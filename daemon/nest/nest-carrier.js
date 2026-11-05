@@ -34,6 +34,14 @@ import { deriveDeviceIdFromJwk } from './account-crypto.js';
 import { mailAckSignedData } from './nest-mail.js';
 
 export const CARRY_POT = 'delivery_order';
+
+/**
+ * 4307j: what the carrier reads of an order. A sealed one (`{ v: 2, s, carrier }`,
+ * sync-store.js) shows only its clear `carrier` part — target, carry,
+ * triesUntil, attemptsBy; the rest of the order is sealed to the account. An
+ * order from before is read whole, as ever.
+ */
+const clearPart = (item) => (item && item.v === 2 ? item.carrier : item);
 export const CARRY_SPACING_FIRST_MS = 15_000;
 export const CARRY_SPACING_MAX_MS = 5 * 60_000;
 /** The brake between own devices (BRAKE_MS in delivery-queue.ts). */
@@ -80,9 +88,12 @@ export function createNestCarrier({ line, nestId, syncStore, log = () => {}, now
    * again, and the removal is tried again every round until it holds.
    */
   const delivered = new Map();
-  const removeOrder = (id, order) => {
+  const removeOrder = (id, order, raw) => {
     const gone = Math.max(stampNow(), (Date.parse(order.updatedAt) || 0) + 1);
-    syncStore.applyChanges([{ pot: CARRY_POT, id, op: 'remove', updatedAt: new Date(gone).toISOString(), deletedAt: gone }]);
+    // 4307j: a sealed order's deletion note keeps its sealed entry — the
+    // owner's devices open it to learn which order went.
+    const item = raw && raw.v === 2 ? { v: 2, s: raw.s } : undefined;
+    syncStore.applyChanges([{ pot: CARRY_POT, id, op: 'remove', updatedAt: new Date(gone).toISOString(), deletedAt: gone, ...(item ? { item } : {}) }]);
     if (syncStore.itemsOfPot(CARRY_POT).some((r) => r.id === id)) delivered.set(id, true);
     else delivered.delete(id);
   };
@@ -95,6 +106,7 @@ export function createNestCarrier({ line, nestId, syncStore, log = () => {}, now
   };
 
   const orders = () => syncStore.itemsOfPot(CARRY_POT)
+    .map((r) => ({ id: r.id, updatedAt: r.updatedAt, raw: r.item, item: clearPart(r.item) }))
     .filter((r) => r.item && validCarry(r.item.carry) && typeof r.item.target === 'string' && DEVICE_RE.test(r.item.target));
 
   const othersOf = (order) => Object.entries(order.attemptsBy ?? {})
@@ -105,8 +117,8 @@ export function createNestCarrier({ line, nestId, syncStore, log = () => {}, now
     if (line?.isOnline && !line.isOnline()) return 0;
     const t = now();
     let sent = 0;
-    for (const { id, item: order } of orders()) {
-      if (delivered.has(id)) { removeOrder(id, order); continue; }
+    for (const { id, item: order, raw, updatedAt: rowAt } of orders()) {
+      if (delivered.has(id)) { removeOrder(id, { ...order, updatedAt: order.updatedAt ?? rowAt }, raw); continue; }
       if (Number.isFinite(order.triesUntil) && t > order.triesUntil) continue;
       const others = othersOf(order);
       let st = state.get(id);
@@ -128,10 +140,12 @@ export function createNestCarrier({ line, nestId, syncStore, log = () => {}, now
       sent++;
       // The try counts in this Nest's own slot — the owner's devices hold off as from a sister.
       // A stamp after the order's own — the store keeps the newer write only.
-      const at = new Date(Math.max(stampNow(), (Date.parse(order.updatedAt) || 0) + 1)).toISOString();
+      const at = new Date(Math.max(stampNow(), (Date.parse(order.updatedAt ?? rowAt) || 0) + 1)).toISOString();
+      const counted = { ...order, attemptsBy: { ...(order.attemptsBy ?? {}), [nestId]: st.tries }, updatedAt: at };
       syncStore.applyChanges([{
         pot: CARRY_POT, id, op: 'upsert', updatedAt: at, origin: 'Nest',
-        item: { ...order, attemptsBy: { ...(order.attemptsBy ?? {}), [nestId]: st.tries }, updatedAt: at },
+        // 4307j: a sealed order keeps its sealed entry; only its clear part counts on.
+        item: raw && raw.v === 2 ? { ...raw, carrier: counted } : counted,
       }]);
     }
     for (const id of [...delivered.keys()]) if (!syncStore.itemsOfPot(CARRY_POT).some((r) => r.id === id)) delivered.delete(id);
@@ -160,7 +174,7 @@ export function createNestCarrier({ line, nestId, syncStore, log = () => {}, now
       good = await verify(jwk, msg.sig, mailAckSignedData(id, c.from, msg.nest, msg.at));
     }
     if (!good) return;
-    removeOrder(row.id, order);
+    removeOrder(row.id, { ...order, updatedAt: order.updatedAt ?? row.updatedAt }, row.raw);
     state.delete(row.id);
     log('[nest-carrier] zugestellt — Auftrag aus der Warteschlange genommen.');
   }

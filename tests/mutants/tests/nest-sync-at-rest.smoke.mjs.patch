@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/nest-sync-seal.ts
++++ b/src/app/lib/nest/nest-sync-seal.ts
+@@ -45,7 +45,7 @@
+ 
+ async function fields(keys: NestRestKeys, pot: string, id: string): Promise<{ potF: string; idF: string }> {
+   return {
+-    potF: pot === CARRIER_POT ? CARRIER_POT : await nestRestSyncPot(keys, pot),
++    potF: pot === CARRIER_POT || true ? pot : await nestRestSyncPot(keys, pot), // mutant 4307j: the real pot name goes up
+     idF: await nestRestSyncId(keys, pot, id),
+   };
+ }
