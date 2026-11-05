@@ -31,9 +31,13 @@
  */
 import type { SpaceReport } from '@/app/lib/spaces-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
-import { findSpaceMember, mergeIncomingReports, SPACES_KEY } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
-import { readLocal, writeLocal } from '@/app/lib/local-store';
+import { houseRoles, houseRolesAct, houseText } from '@/app/lib/core/house-core';
+
+// 4014c (N2, 3642s): the message's shape and the receiver's checks run in the
+// core (`core/src/cards/house/chat_unread.rs`, part `roles`); the sending and
+// the spaces event stay here.
+const T = houseText;
 
 export interface SpaceReportMessage {
   kind: 'space-report';
@@ -50,9 +54,7 @@ export const STALE_VERSION_META = { version: -1, lastChangedBy: '', lastChangedR
 export const SPACE_REPORT_MESSAGE_MAX = 20;
 
 export function isSpaceReportMessage(payload: unknown): payload is SpaceReportMessage {
-  return !!payload && typeof payload === 'object'
-    && (payload as { kind?: unknown }).kind === 'space-report'
-    && Array.isArray((payload as { reports?: unknown }).reports);
+  return houseRoles<boolean>('isSpaceReportMessage', { payload: T(payload) });
 }
 
 /**
@@ -60,9 +62,14 @@ export function isSpaceReportMessage(payload: unknown): payload is SpaceReportMe
  * for at least one recipient (taken, not yet read — the server only relays).
  */
 export async function sendSpaceReport(spaceId: string, report: SpaceReport, recipientIds: readonly string[]): Promise<boolean> {
-  const message: SpaceReportMessage = { kind: 'space-report', space_id: spaceId, reports: [report], versionMeta: STALE_VERSION_META };
+  const message = spaceReportMessage(spaceId, report);
   const results = await Promise.all(recipientIds.map(id => sendSpaceSync(id, message, { report: true })));
   return results.some(r => r.ok);
+}
+
+/** The message one report travels in (the vectors' seam). */
+export function spaceReportMessage(spaceId: string, report: SpaceReport): SpaceReportMessage {
+  return houseRoles<SpaceReportMessage>('spaceReportMessage', { spaceId: T(spaceId), report: T(report) });
 }
 
 /**
@@ -75,26 +82,19 @@ export function applyIncomingSpaceReport(
   senderId: string,
   myDeviceId: string,
 ): SpaceReport[] {
-  if (!senderId || !myDeviceId || message.space_id !== envelopeSpaceId) return [];
-  if (message.reports.length > SPACE_REPORT_MESSAGE_MAX) return [];
-  let spaces: any[];
-  try {
-    const raw: unknown = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
-    spaces = Array.isArray(raw) ? raw : [];
-  } catch { return []; }
-  const idx = spaces.findIndex(s => s?.id === envelopeSpaceId);
-  if (idx < 0) return [];
-  const space = spaces[idx];
-  const sender = findSpaceMember(space.members ?? [], senderId);
-  if (!sender || !findSpaceMember(space.members ?? [], myDeviceId)) return [];
-  const own = message.reports.filter(r => !!r && typeof r === 'object'
-    && r.spaceId === envelopeSpaceId
-    && (r.reporterId === undefined || findSpaceMember(space.members ?? [], r.reporterId)?.deviceId === sender.deviceId));
-  const merged = mergeIncomingReports(space.reports, own, myDeviceId, space.members);
-  if (merged.added.length === 0) return [];
-  const next = spaces.slice();
-  next[idx] = { ...space, reports: merged.reports };
-  if (!writeLocal(SPACES_KEY, JSON.stringify(next))) return [];
-  notifySpacesChanged();
-  return merged.added;
+  const added = applyIncomingSpaceReportRecord(message, envelopeSpaceId, senderId, myDeviceId);
+  if (added.length > 0) notifySpacesChanged();
+  return added;
+}
+
+/** The record part of {@link applyIncomingSpaceReport}: the event stays with the caller (the vectors' seam). */
+export function applyIncomingSpaceReportRecord(
+  message: SpaceReportMessage,
+  envelopeSpaceId: string,
+  senderId: string,
+  myDeviceId: string,
+): SpaceReport[] {
+  return houseRolesAct<SpaceReport[]>('applyIncomingSpaceReportRecord', {
+    message: T(message), envelopeSpaceId: T(envelopeSpaceId), senderId: T(senderId), myDeviceId: T(myDeviceId),
+  });
 }

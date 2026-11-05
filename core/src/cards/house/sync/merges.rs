@@ -463,7 +463,7 @@ fn posts(ask: &mut Ask, local: Option<&Jv>, remote: Option<&Jv>) -> Run<Option<J
 
 /// `mergeIncomingReports(local, remote, myDeviceId, members)` (2961at):
 /// `{reports, added}`.
-fn reports(local: Option<&Jv>, remote: Option<&Jv>, me: Option<&Jv>, members: Option<&Jv>) -> Run<Jv> {
+pub(crate) fn reports(local: Option<&Jv>, remote: Option<&Jv>, me: Option<&Jv>, members: Option<&Jv>) -> Run<Jv> {
     let mut by: Vec<(U16, Jv)> = Vec::new();
     for r in iterate(&or_list(local.cloned()))? {
         if !r.truthy() {
