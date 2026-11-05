@@ -379,7 +379,6 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::Alt, "applyState") => Some(frame::alt_apply_state(g("events"), g("prop"), g("proven"))?),
         (Part::Layout, "load") => Some(layout::load(cx)),
         (Part::Layout, "normalize") => Some(layout::normalize(cx, g("raw"))),
-        (Part::Layout, "cardOrder") => Some(layout::card_order(g("layout"), g("editing"))?),
         (Part::Layout, "cookingShops") => Some(layout::cooking_shops(cx, g("layout"))?),
         (Part::Days, "config") => Some(frame::days_config(cx)),
         (Part::Days, "widgetFilter") => Some(frame::widget_filter(cx)),
@@ -443,8 +442,6 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::Layout, "save") => Some(layout::save(cx, g("value"))),
         (Part::Layout, "setCard") => Some(layout::set_card(cx, g("key"), g("state"))),
         (Part::Layout, "moveCard") => Some(layout::move_card(cx, g("from"), g("to"))),
-        (Part::Layout, "setTaskFormShown") => Some(layout::set_task_form_shown(cx, g("key"), g("shown"))),
-        (Part::Layout, "moveTaskForm") => Some(layout::move_task_form(cx, g("from"), g("to"))),
         (Part::Days, "saveConfig") => {
             frame::days_save(cx, g("cfg"))?;
             None

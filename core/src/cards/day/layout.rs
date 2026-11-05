@@ -3,9 +3,9 @@
 //! the cards (order; off, closed or open when the view comes up), the week
 //! plan offer, the birthdays (shown at all, the reminders for every
 //! birthday, 1–99 days/weeks/months, at most five), the shopping list under
-//! „Listen" (unset = once it has something on it), Kochen as an option
-//! (0.1.106) and the cards of „Neue Aufgabe" (3694; creating follows them,
-//! editing shows every card).
+//! „Listen" (unset = once it has something on it) and Kochen as an option
+//! (0.1.106). The cards of „Neue Aufgabe" (3694) went with 4390: a stored
+//! value's old member `taskForm` is dropped like any unknown part.
 //!
 //! One value of the person: it travels between their own devices through the
 //! value pot `setting_day_layout`. A stored or received value is made whole
@@ -30,8 +30,6 @@ use super::store;
 type R<T> = Result<T, CoreError>;
 
 pub const DAY_CARD_KEYS: [&str; 6] = ["events", "meals", "fromSpaces", "children", "tasks", "lists"];
-pub const TASK_FORM_CARD_KEYS: [&str; 10] =
-    ["dueDate", "priority", "timeBlock", "list", "description", "color", "reminder", "recurrence", "waitsOn", "invite"];
 const BIRTHDAY_REMINDER_UNITS: [&str; 3] = ["days", "weeks", "months"];
 /// More reminders than this make no sense for one day a year.
 pub const BIRTHDAY_REMINDER_MAX: usize = 5;
@@ -65,10 +63,6 @@ fn member<'a>(v: &'a Jv, k: &str) -> Option<&'a Jv> {
     def(v.get(k))
 }
 
-fn default_task_form() -> Jv {
-    obj(vec![("order", strs(&TASK_FORM_CARD_KEYS)), ("shown", obj(TASK_FORM_CARD_KEYS.iter().map(|k| (*k, Jv::Bool(true))).collect()))])
-}
-
 /// `defaultLayout()`.
 pub fn default_layout(cx: &Context) -> Jv {
     let closed = store::read(cx, &keys::AREGOLAND_DAY_COLLAPSE_DEFAULT).as_deref() == Some("collapsed");
@@ -90,7 +84,6 @@ pub fn default_layout(cx: &Context) -> Jv {
         ("weekPlan", Jv::Bool(true)),
         ("birthdays", obj(vec![("show", Jv::Bool(true)), ("reminders", Jv::Arr(vec![rule(1.0, "weeks"), rule(1.0, "days")]))])),
         ("cooking", obj(vec![("use", Jv::Bool(true)), ("suggest", Jv::Bool(true)), ("shop", Jv::Bool(true))])),
-        ("taskForm", default_task_form()),
     ])
 }
 
@@ -112,20 +105,6 @@ fn clean_order(v: Option<&Jv>, known: &[&str]) -> Vec<Jv> {
         }
     }
     order.into_iter().map(Jv::s).collect()
-}
-
-fn clean_task_form(v: Option<&Jv>) -> Jv {
-    let base = default_task_form();
-    let Some(f) = def(v).filter(|_| is_object(v)) else { return base };
-    let mut shown = base.get("shown").unwrap().spread();
-    if let Some(s) = member(f, "shown").filter(|s| is_object(Some(s))) {
-        for k in TASK_FORM_CARD_KEYS {
-            if let Some(on) = as_bool(member(s, k)) {
-                shown.set(k, Jv::Bool(on));
-            }
-        }
-    }
-    obj(vec![("order", Jv::Arr(clean_order(member(f, "order"), &TASK_FORM_CARD_KEYS))), ("shown", Jv::Obj(shown))])
 }
 
 fn clean_rule(v: &Jv) -> Option<Jv> {
@@ -184,7 +163,6 @@ pub fn normalize(cx: &Context, raw: Option<&Jv>) -> Jv {
         members.push(("shoppingList", Jv::Bool(b)));
     }
     members.push(("cooking", clean_cooking(member(v, "cooking"), base.get("cooking").unwrap())));
-    members.push(("taskForm", clean_task_form(member(v, "taskForm"))));
     obj(members)
 }
 
@@ -230,16 +208,6 @@ fn with_member(l: &Jv, name: &str, k: &str, v: Jv) -> Jv {
 pub fn set_card(cx: &Context, key: Option<&Jv>, state: Option<&Jv>) -> Jv {
     let l = load(cx);
     write_next(cx, with_member(&l, "cards", &key_of(key), or_undef(state.cloned())))
-}
-
-/// `setTaskFormCardShown(key, shown)`.
-pub fn set_task_form_shown(cx: &Context, key: Option<&Jv>, shown: Option<&Jv>) -> Jv {
-    let l = load(cx);
-    let tf = l.get("taskForm").cloned().unwrap_or(Jv::Obj(JsObject::new()));
-    let tf = with_member(&tf, "shown", &key_of(key), or_undef(shown.cloned()));
-    let mut out = l.spread();
-    out.set("taskForm", tf);
-    write_next(cx, Jv::Obj(out))
 }
 
 /// `Array.prototype.splice`'s start for `x` on a list of `len`.
@@ -294,46 +262,6 @@ pub fn move_card(cx: &Context, from: Option<&Jv>, to: Option<&Jv>) -> Jv {
         }
     };
     write_next(cx, next)
-}
-
-/// `moveTaskFormCard(from, to)`.
-pub fn move_task_form(cx: &Context, from: Option<&Jv>, to: Option<&Jv>) -> Jv {
-    let l = load(cx);
-    let tf = l.get("taskForm").cloned().unwrap_or(Jv::Obj(JsObject::new()));
-    let next = match moved(&list_of(tf.get("order")), from, to) {
-        None => l,
-        Some(order) => {
-            let mut t = tf.spread();
-            t.set("order", Jv::Arr(order));
-            let mut out = l.spread();
-            out.set("taskForm", Jv::Obj(t));
-            Jv::Obj(out)
-        }
-    };
-    write_next(cx, next)
-}
-
-/// `taskFormCardOrder(layout, editing)`.
-pub fn card_order(layout: Option<&Jv>, editing: Option<&Jv>) -> R<Jv> {
-    if truthy(editing) {
-        return Ok(strs(&TASK_FORM_CARD_KEYS));
-    }
-    let order = get(get(layout, "taskForm")?, "order")?;
-    let items = match def(order) {
-        Some(Jv::Arr(a)) => a.clone(),
-        None => return Err(crate::jsv::jv::type_error("Cannot read properties of undefined (reading 'filter')")),
-        Some(Jv::Null) => return Err(crate::jsv::jv::type_error("Cannot read properties of null (reading 'filter')")),
-        Some(_) => return Err(crate::jsv::jv::type_error("order.filter is not a function")),
-    };
-    let mut out = Vec::new();
-    for k in items {
-        let shown = get(get(layout, "taskForm")?, "shown")?;
-        let on = get(shown, &key_of(Some(&k)))?;
-        if truthy(on) {
-            out.push(k);
-        }
-    }
-    Ok(Jv::Arr(out))
 }
 
 /// `cookingShopsIngredients(layout = loadDayLayout())`: the value of

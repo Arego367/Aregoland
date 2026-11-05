@@ -9,14 +9,12 @@
  *  - `shoppingList` — whether the shopping list stands under „Listen" (3300b:
  *                  it is a kind of list now). `undefined` = as soon as it has
  *                  something on it or is shared.
- *  - `taskForm`  — which cards the page „Neue Aufgabe" shows and in which order
- *                  (3694). Only creating follows it; editing shows every card.
  *
  * One value that belongs to the person, so it travels between their own
  * devices through one value pot (`setting_day_layout`) — not per device.
  *
  * 3897a: the defaults (with the old collapse key), the normaliser over any
- * stored or received value, the writers and the task form's cards run in the
+ * stored or received value and the writers run in the
  * core (card 5, `core/src/cards/day/layout.rs`); the functions here are
  * adapters. The types, the key lists, the change callback of
  * `updateDayLayout`, the event and the sync registration stay here; the sync
@@ -31,18 +29,6 @@ import { actDay, askDay } from "@/app/lib/day-core";
 export type DayCardKey = "events" | "meals" | "fromSpaces" | "children" | "tasks" | "lists";
 export type DayCardState = "off" | "closed" | "open";
 export type BirthdayReminderUnit = "days" | "weeks" | "months";
-/** The cards of the page „Neue Aufgabe" under the title (3694). */
-export type TaskFormCardKey =
-  | "dueDate" | "priority" | "timeBlock" | "list" | "description"
-  | "color" | "reminder" | "recurrence" | "waitsOn" | "invite";
-
-export interface TaskFormLayout {
-  /** Every card key once, in display order. */
-  order: TaskFormCardKey[];
-  /** Whether the card stands on the page when a task is created. */
-  shown: Record<TaskFormCardKey, boolean>;
-}
-
 export interface BirthdayReminderRule {
   /** How many units before the birthday, 1..99. */
   count: number;
@@ -61,8 +47,6 @@ export interface DayLayout {
   shoppingList?: boolean;
   /** Einstellungen › Alltag › Kochen (0.1.106). */
   cooking: DayCooking;
-  /** Einstellungen › Alltag › Neue Aufgabe (3694). */
-  taskForm: TaskFormLayout;
 }
 
 /**
@@ -79,10 +63,6 @@ export interface DayCooking {
 }
 
 export const DAY_CARD_KEYS: readonly DayCardKey[] = ["events", "meals", "fromSpaces", "children", "tasks", "lists"];
-export const TASK_FORM_CARD_KEYS: readonly TaskFormCardKey[] = [
-  "dueDate", "priority", "timeBlock", "list", "description",
-  "color", "reminder", "recurrence", "waitsOn", "invite",
-];
 export const BIRTHDAY_REMINDER_UNITS: readonly BirthdayReminderUnit[] = ["days", "weeks", "months"];
 /** More reminders than this make no sense for one day a year. */
 export const BIRTHDAY_REMINDER_MAX = 5;
@@ -135,22 +115,6 @@ export function setDayCardState(key: DayCardKey, state: DayCardState): DayLayout
 
 export function moveDayCard(from: number, to: number): DayLayout {
   return written("moveCard", { from, to });
-}
-
-/**
- * The cards the page „Neue Aufgabe" shows, in order (3694): creating follows
- * the person's choice, editing always shows every card in the page's order.
- */
-export function taskFormCardOrder(layout: DayLayout, editing: boolean): TaskFormCardKey[] {
-  return askDay<TaskFormCardKey[]>("layout", "cardOrder", { layout, editing });
-}
-
-export function setTaskFormCardShown(key: TaskFormCardKey, shown: boolean): DayLayout {
-  return written("setTaskFormShown", { key, shown });
-}
-
-export function moveTaskFormCard(from: number, to: number): DayLayout {
-  return written("moveTaskForm", { from, to });
 }
 
 let daySyncWired = false;

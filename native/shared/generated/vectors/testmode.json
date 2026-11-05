@@ -26275,7 +26275,7 @@
             "st": "reihe"
           },
           {
-            "id": "calendar.task-form-cards",
+            "id": "calendar.task-form-repeat",
             "st": "reihe"
           },
           {
@@ -26817,7 +26817,7 @@
             "st": "reihe"
           },
           {
-            "id": "calendar.task-form-cards",
+            "id": "calendar.task-form-repeat",
             "st": "reihe"
           },
           {
@@ -27395,7 +27395,7 @@
             "st": "reihe"
           },
           {
-            "id": "calendar.task-form-cards",
+            "id": "calendar.task-form-repeat",
             "st": "reihe"
           },
           {
@@ -27934,7 +27934,7 @@
             "st": "reihe"
           },
           {
-            "id": "calendar.task-form-cards",
+            "id": "calendar.task-form-repeat",
             "st": "reihe"
           },
           {
@@ -28462,7 +28462,7 @@
             "st": "reihe"
           },
           {
-            "id": "calendar.task-form-cards",
+            "id": "calendar.task-form-repeat",
             "st": "reihe"
           },
           {
@@ -28668,7 +28668,7 @@
           "calendar.reminder",
           "calendar.label-remove",
           "calendar.task-behind-cap",
-          "calendar.task-form-cards",
+          "calendar.task-form-repeat",
           "calendar.free-colour",
           "calendar.colour-everywhere",
           "calendar.viewers",
@@ -28772,7 +28772,7 @@
           "calendar.reminder",
           "calendar.label-remove",
           "calendar.task-behind-cap",
-          "calendar.task-form-cards",
+          "calendar.task-form-repeat",
           "calendar.free-colour",
           "calendar.colour-everywhere",
           "calendar.viewers",
@@ -28884,7 +28884,7 @@
           "calendar.reminder",
           "calendar.label-remove",
           "calendar.task-behind-cap",
-          "calendar.task-form-cards",
+          "calendar.task-form-repeat",
           "calendar.free-colour",
           "calendar.colour-everywhere",
           "calendar.viewers",
@@ -28999,7 +28999,7 @@
           "calendar.reminder",
           "calendar.label-remove",
           "calendar.task-behind-cap",
-          "calendar.task-form-cards",
+          "calendar.task-form-repeat",
           "calendar.free-colour",
           "calendar.colour-everywhere",
           "calendar.viewers",
@@ -29125,7 +29125,7 @@
           "calendar.reminder",
           "calendar.label-remove",
           "calendar.task-behind-cap",
-          "calendar.task-form-cards",
+          "calendar.task-form-repeat",
           "calendar.free-colour",
           "calendar.colour-everywhere",
           "calendar.viewers",
@@ -31920,16 +31920,16 @@
     },
     {
       "category": "calendar",
-      "id": "calendar.task-form-cards",
+      "id": "calendar.task-form-repeat",
       "needs": [],
       "sections": [
-        "5.39",
-        "5.71"
+        "5.39"
       ],
       "steps": [
-        "default",
-        "choice",
-        "editing",
+        "off",
+        "weekdays",
+        "end",
+        "follow",
         "names"
       ]
     },

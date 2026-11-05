@@ -365,6 +365,7 @@ export async function build() {
       { birthdays: { reminders: [{ count: 1, unit: 'days' }, { count: 2, unit: 'days' }, { count: 3, unit: 'days' }, { count: 4, unit: 'days' }, { count: 5, unit: 'days' }, { count: 6, unit: 'days' }] } },
       { birthdays: { reminders: [] } }, { birthdays: 'x' }, { birthdays: { reminders: 'x', show: 1 } }, { birthdays: { reminders: [{ count: Infinity, unit: 'days' }, { count: -0.4, unit: 'days' }, { count: 0.5, unit: 'days' }] } },
       { shoppingList: true }, { shoppingList: 'yes' }, { shoppingList: false, cooking: { use: false, suggest: 'x', shop: true } }, { cooking: null }, { cooking: [] },
+      // 4390: the old member of „Neue Aufgabe" is dropped like any unknown part.
       { taskForm: { order: ['invite', 'color', 'x', 'color'], shown: { color: false, invite: 'no', dueDate: true } } }, { taskForm: { order: 'x', shown: 5 } }, { taskForm: [] },
       { order: [], cards: [] }, { cards: { events: 'off' }, order: ['events'] }, { __proto__: null, weekPlan: true },
       JSON.parse('{"__proto__":{"weekPlan":false},"cards":{"__proto__":"off"}}'),
@@ -378,14 +379,10 @@ export async function build() {
       scenario(`layout load ${text ?? '(none)'}`, { aregoland_day_layout: text, aregoland_day_collapse_default: 'collapsed' });
       step('layout', 'q', 'load', {}, () => DL.loadDayLayout());
       step('layout', 'q', 'cookingShops', { layout: undefined }, () => DL.cookingShopsIngredients());
-      for (const editing of [false, true]) step('layout', 'q', 'cardOrder', { layout: DL.loadDayLayout(), editing }, () => DL.taskFormCardOrder(DL.loadDayLayout(), editing));
     }
-    scenario('layout cooking and card order on given values');
+    scenario('layout cooking on given values');
     for (const layout of [{ cooking: { use: true, shop: true } }, { cooking: { use: 0, shop: true } }, { cooking: { use: 'a', shop: 'b' } }, { cooking: null }, {}, null]) {
       step('layout', 'q', 'cookingShops', { layout }, () => DL.cookingShopsIngredients(layout as never));
-    }
-    for (const layout of [{ taskForm: { order: ['color', 'x', 'dueDate'], shown: { color: true, x: 1, dueDate: 0 } } }, { taskForm: { order: 'ab', shown: { a: true } } }, { taskForm: {} }, {}]) {
-      for (const editing of [false, true, 0, 'x']) step('layout', 'q', 'cardOrder', { layout, editing }, () => DL.taskFormCardOrder(layout as never, editing as never));
     }
     scenario('layout writers', { aregoland_day_collapse_default: 'collapsed' });
     const writes: Array<[string, Record<string, unknown>, () => unknown]> = [
@@ -403,13 +400,6 @@ export async function build() {
       ['moveCard', { from: Infinity, to: 2 }, () => DL.moveDayCard(Infinity, 2)],
       ['moveCard', { from: -9, to: 2.9 }, () => DL.moveDayCard(-9, 2.9)],
       ['moveCard', { from: '2', to: '0' }, () => DL.moveDayCard('2' as never, '0' as never)],
-      ['setTaskFormShown', { key: 'color', shown: false }, () => DL.setTaskFormCardShown('color', false)],
-      ['setTaskFormShown', { key: 'invite', shown: 'no' }, () => DL.setTaskFormCardShown('invite', 'no' as never)],
-      ['setTaskFormShown', { key: 'zzz', shown: false }, () => DL.setTaskFormCardShown('zzz' as never, false)],
-      ['moveTaskForm', { from: 9, to: 0 }, () => DL.moveTaskFormCard(9, 0)],
-      ['moveTaskForm', { from: 0, to: -3 }, () => DL.moveTaskFormCard(0, -3)],
-      ['moveTaskForm', { from: 20, to: 0 }, () => DL.moveTaskFormCard(20, 0)],
-      ['moveTaskForm', { from: -2, to: 4.5 }, () => DL.moveTaskFormCard(-2, 4.5)],
     ];
     for (const [q, args, call] of writes) step('layout', 'a', q, args, call);
     // updateDayLayout's write (and the value pot's apply): normalised, stored.

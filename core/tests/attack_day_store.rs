@@ -109,11 +109,12 @@ fn a_received_layout_stays_small() {
     });
     let got = call(&mut r, false, "layout", "normalize", json!({ "raw": raw })).unwrap();
     assert_eq!(got["order"].as_array().unwrap().len(), 6);
-    assert_eq!(got["taskForm"]["order"].as_array().unwrap().len(), 10);
+    // 4390: the old member of „Neue Aufgabe" is dropped like any unknown part.
+    assert!(got.get("taskForm").is_none());
     assert_eq!(got["birthdays"]["reminders"].as_array().unwrap().len(), 5);
     assert_eq!(got["weekPlan"], json!(true), "a __proto__ member sets nothing");
     let keys: Vec<&String> = got.as_object().unwrap().keys().collect();
-    assert!(keys.iter().all(|k| ["order", "cards", "weekPlan", "birthdays", "cooking", "taskForm"].contains(&k.as_str())), "{keys:?}");
+    assert!(keys.iter().all(|k| ["order", "cards", "weekPlan", "birthdays", "cooking"].contains(&k.as_str())), "{keys:?}");
     // Written through the value pot's apply: the same small value is stored.
     let done = call(&mut r, true, "layout", "save", json!({ "value": raw })).unwrap();
     assert_eq!(done["ok"], json!(true));
