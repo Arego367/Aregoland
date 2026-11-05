@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/room_rewards.rs
++++ b/core/src/cards/house/room_rewards.rs
+@@ -97,7 +97,7 @@
+             uniq.push(d.clone());
+         }
+     }
+-    let mut sorted: Vec<U16> = uniq.into_iter().filter(|d| day_diff(r, d, today).is_some_and(|n| n >= 0.0)).collect();
++    let mut sorted: Vec<U16> = uniq.into_iter().filter(|d| day_diff(r, d, today).is_some_and(|n| n > 0.0 /* mutant 4013c: today does not count */)).collect();
+     sorted.sort();
+     let Some(last) = sorted.last().cloned() else { return 0.0 };
+     if day_diff(r, &last, today).is_some_and(|n| n > 1.0) {

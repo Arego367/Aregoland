@@ -59,6 +59,7 @@ pub mod invitation_apply;
 pub mod group_move;
 pub mod move_books;
 pub mod rollback_notices;
+pub mod room_rewards;
 pub mod room_tasks;
 pub mod gate;
 mod js;

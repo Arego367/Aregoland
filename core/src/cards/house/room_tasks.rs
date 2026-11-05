@@ -125,7 +125,7 @@ fn prim_text(v: Option<&Jv>) -> Option<U16> {
 
 /// `a >= b`: two strings by their units, anything else as numbers (`NaN`
 /// never).
-fn ge(a: Option<&Jv>, b: Option<&Jv>) -> bool {
+pub(super) fn ge(a: Option<&Jv>, b: Option<&Jv>) -> bool {
     if let (Some(x), Some(y)) = (prim_text(a), prim_text(b)) {
         return x >= y;
     }
@@ -134,12 +134,12 @@ fn ge(a: Option<&Jv>, b: Option<&Jv>) -> bool {
 }
 
 /// `a <= b`.
-fn le(a: Option<&Jv>, b: Option<&Jv>) -> bool {
+pub(super) fn le(a: Option<&Jv>, b: Option<&Jv>) -> bool {
     ge(b, a)
 }
 
 /// `` `${v}` `` — a property key or a template literal.
-fn key_of(v: Option<&Jv>) -> String {
+pub(super) fn key_of(v: Option<&Jv>) -> String {
     pjs::key_of(v)
 }
 
@@ -156,7 +156,7 @@ fn tombs_key(space: Option<&Jv>) -> LocalKey {
 }
 
 /// `JSON.parse(readLocal(key) ?? fallback)` — `None` when it is no JSON.
-fn read(r: &Run, key: &LocalKey, fallback: &str) -> Option<Jv> {
+pub(super) fn read(r: &Run, key: &LocalKey, fallback: &str) -> Option<Jv> {
     let text = jsx::read(r.cx, key).unwrap_or_else(|| fallback.to_string());
     Jv::parse(&text)
 }
@@ -199,7 +199,7 @@ fn find_at(items: &[Jv], field: &str, id: Option<&Jv>) -> S<Option<usize>> {
 }
 
 /// `loadSpace(spaceId)`: the first house in the store with that id.
-fn space(r: &Run, id: Option<&Jv>) -> S<Option<Jv>> {
+pub(super) fn space(r: &Run, id: Option<&Jv>) -> S<Option<Jv>> {
     let Some(Jv::Arr(all)) = read(r, &keys::AREGOLAND_SPACES, "[]") else { return Ok(None) };
     for h in &all {
         if truthy(Some(h)) && same(dot(Some(h), "id")?.as_ref(), id) {

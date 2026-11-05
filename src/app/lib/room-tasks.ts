@@ -30,7 +30,6 @@ import type {
   RoomTaskProofVisibility,
   RoomTaskAttachment,
   RoomTaskComment,
-  RoomTaskAward,
 } from '@/app/types';
 import { isChildAccount } from '@/app/lib/child-lock';
 import { bindingFor } from '@/app/lib/identities/registry';
@@ -41,9 +40,8 @@ import { SpaceVersionStore } from '@/app/lib/gossip';
 import { nextOccurrenceAfter } from '@/app/lib/rrule';
 import { isMyChild } from '@/app/lib/space-child-guardians';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
-import { memberHasDevice, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { isSpaceMemberDevice } from "@/app/lib/space-member-gate";
-import { writeLocal, readLocal, localKeyFamily } from "@/app/lib/local-store";
+import { localKeyFamily } from "@/app/lib/local-store";
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { houseRoles, houseRolesAct, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
 
@@ -99,42 +97,6 @@ const tombstoneKeyOf = localKeyFamily(TOMBSTONE_PREFIX, {
 void taskKeyOf;
 void commentKeyOf;
 void tombstoneKeyOf;
-
-// ── Raum-Lookup (für den Belohnungs-Teil) ───────────────────────────────────
-
-interface SpaceMemberLite {
-  deviceId: string;
-  role: string;
-  roles?: string[];
-  memberDevices?: { devices?: Array<{ deviceId?: string }> };
-  // 1172c: Belohnungs-Ledger pro Kind — ein Eintrag je gutgeschriebenem
-  // Aufgaben-Vorkommen, gepflegt in `awardRoomTaskCompletion`. Punkte/Serie
-  // werden daraus abgeleitet (`getRewardBalance`); Nicht-Kind-Mitglieder lassen
-  // das Feld undefined.
-  rewardAwards?: RoomTaskAward[];
-  // Bestands-Bilanz vor dem Ledger-Umbau — strikt lokal, wird beim nächsten
-  // Award in den Ledger gehoben (`liftLegacyBalance`).
-  points?: number;
-  streak?: number;
-  lastTaskDoneDay?: string;
-}
-
-interface SpaceLite {
-  id: string;
-  template?: string;
-  founderId?: string;
-  members?: SpaceMemberLite[];
-}
-
-function loadSpace(spaceId: string): SpaceLite | null {
-  try {
-    const raw = JSON.parse(readLocal(SPACES_KEY) ?? '[]') as SpaceLite[];
-    if (!Array.isArray(raw)) return null;
-    return raw.find((s) => s && s.id === spaceId) ?? null;
-  } catch {
-    return null;
-  }
-}
 
 // ── The core's room tasks ───────────────────────────────────────────────────
 
@@ -205,7 +167,7 @@ export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {
 
 /**
  * Stabile ID des Vorkommens, das gerade erledigt wird — der Dedup-Schlüssel des
- * Belohnungs-Ledgers ({@link RoomTaskAward}). Bei einer Serie identifiziert erst
+ * Belohnungs-Ledgers (`RoomTaskAward`). Bei einer Serie identifiziert erst
  * `dueDate` das einzelne Vorkommen, bei einer einfachen Aufgabe reicht die `id`.
  * Muss VOR dem Vorrücken gebildet werden.
  */
@@ -408,29 +370,26 @@ export function fanOutRoomTaskUpsert(spaceId: string, task: RoomTask): void {
 // Storage: Belohnungs-Ledger (`rewardAwards`) auf dem `SpaceMember`-Eintrag in
 // `aregoland_spaces` — ein Eintrag je gutgeschriebenem Aufgaben-Vorkommen.
 // Punkte, Sterne, Serie und letzter Erledigungstag werden daraus ABGELEITET
-// (`getRewardBalance`) und nirgends als Zähler fortgeschrieben.
-//
-// Warum Ledger statt Zähler: Punkte vergibt das Gerät, das die Aufgabe auf
-// `done` setzt — mal das Kind selbst, mal der Aufgabensteller beim Akzeptieren
-// des Nachweises. Auf einem geteilten `points`-Zähler wäre jeder Award ein
-// Read-modify-write auf repliziertem Zustand: vergeben zwei Geräte je einen
-// Award, bevor sie sich sehen, überlebt nur einer (5 + 3 → 5 statt 8). Über die
-// Vorkommens-`id` vereinigt (`mergeSpaceMembers`) ist der Merge dagegen
-// verlustfrei, reihenfolge-unabhängig und dedupliziert nebenbei den Fall, dass
-// Kind und Elternteil dieselbe Aufgabe abhaken. Gleiches Muster wie das
-// Kassenbuch beim Taschengeld (`pocket-money.ts`).
+// und nirgends als Zähler fortgeschrieben (zwei Geräte, die gleichzeitig
+// buchen, verlören sonst eine Gutschrift; die Vereinigung über die
+// Vorkommens-`id` in `mergeSpaceMembers` ist verlustfrei).
 //
 // Sync: `rewardAwards` reist im Räume-Sync mit (`buildSyncPayload` + der
 // Antwort-Pfad in `use-inbox-listener.ts`); `awardRoomTaskCompletion` erhöht
 // dabei die Space-Version, sonst verwirft das Versions-Gate beim Empfänger den
 // Sync und die Punkte kämen nie an.
+//
+// 4013c (N2, 3642s): the rules run in the core (`core/src/cards/house/
+// room_rewards.rs`); here stay what only the web knows — whether this is a
+// child account, which children are mine (`isMyChild`), my device in the
+// house, today and a day's start in local time — and the house version and
+// the event after a booking.
 
 /** Sterne-Konvertierung: 10 Punkte = 1 Stern. */
 export const POINTS_PER_STAR = 10;
 
 export function pointsToStars(points: number | undefined): number {
-  if (!points || points <= 0) return 0;
-  return Math.floor(points / POINTS_PER_STAR);
+  return read<number>('pointsToStars', { points });
 }
 
 /** YYYY-MM-DD aus Date in lokaler Zeit. */
@@ -442,36 +401,25 @@ function todayDayString(): string {
   return `${y}-${m}-${day}`;
 }
 
-/** Differenz in ganzen Tagen zwischen zwei YYYY-MM-DD-Strings. */
-function dayDiff(fromDay: string, toDay: string): number {
-  const from = new Date(fromDay + 'T00:00:00').getTime();
-  const to = new Date(toDay + 'T00:00:00').getTime();
-  return Math.round((to - from) / 86_400_000);
-}
+/** What the reward rules ask the web: my children and a day's local start. */
+const REWARD_RULES: HouseSyncRules = {
+  isMyChild: (id: string) => isMyChild(id),
+  // `null` = NaN (it does not cross as JSON).
+  dayMs: (day: string) => {
+    const ms = new Date(`${day}T00:00:00`).getTime();
+    return Number.isNaN(ms) ? null : ms;
+  },
+};
 
 /**
  * Ist das Belohnungs-Feature in diesem Raum aktiv — AUF DIESEM GERÄT?
  * Familien-Räume (`template === 'family'`), das eigene Gerät eines Kindes, und
  * das Gerät eines Verwalters, dessen Kind Mitglied ist. 3404: Wer ein Kind ist,
- * weiß nur das Kind selbst und sein Verwalter (`space-child-guardians.ts`) —
- * die frühere Haus-Markierung „Als Kind markieren" gibt es nicht mehr. Andere
- * Räume blenden die Belohnungs-UI komplett aus.
+ * weiß nur das Kind selbst und sein Verwalter (`space-child-guardians.ts`).
+ * Andere Räume blenden die Belohnungs-UI komplett aus.
  */
 export function isRewardActiveForSpace(spaceId: string): boolean {
-  const space = loadSpace(spaceId);
-  if (!space) return false;
-  if (space.template === 'family') return true;
-  if (isChildAccount()) return true;
-  return (space.members ?? []).some((m) => !!m && typeof m.deviceId === 'string' && isMyChild(m.deviceId));
-}
-
-/**
- * 3404: Gets this member points from THIS device? Only the child itself (its own
- * device ticks its task off) and its guardian know that it is a child.
- */
-function awardsPointsTo(member: SpaceMemberLite, assigneeId: string, myDeviceId: string): boolean {
-  if (isChildAccount() && (member.deviceId === myDeviceId || memberHasDevice(member, myDeviceId))) return true;
-  return isMyChild(member.deviceId) || isMyChild(assigneeId);
+  return houseRoles<boolean>('isRewardActiveForSpace', wire({ spaceId, child: isChildAccount() }), REWARD_RULES);
 }
 
 export interface RewardBalance {
@@ -482,154 +430,40 @@ export interface RewardBalance {
 }
 
 /**
- * Serie aus den Erledigungstagen des Ledgers ableiten: Länge der lückenlosen
- * Tageskette, die bis heute oder gestern reicht.
- *
- * Ein Tag Karenz, damit die Serie nicht schon gebrochen wirkt, bevor heute die
- * erste Aufgabe erledigt ist; ab zwei Tagen Lücke ist sie 0. Gleiche Regel wie
- * die frühere Paarung aus `nextStreak` (Fortschreiben) und `effectiveStreak`
- * (Anzeige-Korrektur) — nur ohne gespeicherten Zähler, der beim Zusammenführen
- * zweier Geräte falsch werden könnte. Selbstheilend: kommt ein Award eines
- * anderen Geräts verspätet an und schliesst eine Lücke, wächst die Serie
- * rückwirkend korrekt.
- */
-function deriveStreak(days: string[], today: string): number {
-  // Tage in der Zukunft (abweichend gestellte Uhr) zählen nicht mit: sonst
-  // bräche ein einzelner Zukunfts-Eintrag mit Lücke davor die ganze Kette.
-  const sorted = [...new Set(days)].filter((d) => dayDiff(d, today) >= 0).sort();
-  if (sorted.length === 0) return 0;
-  const last = sorted[sorted.length - 1];
-  if (dayDiff(last, today) > 1) return 0;
-  let streak = 1;
-  for (let i = sorted.length - 1; i > 0; i--) {
-    if (dayDiff(sorted[i - 1], sorted[i]) !== 1) break;
-    streak++;
-  }
-  return streak;
-}
-
-/**
  * Aktuelle Bilanz eines Mitglieds — null wenn das Mitglied nicht im Raum ist.
- *
- * Alles wird aus dem Ledger abgeleitet. Die Bestands-`points` und der
- * Bestands-`lastTaskDoneDay` zählen mit, solange sie nicht in den Ledger gehoben
- * sind (`liftLegacyBalance` beim nächsten Award) — sie sind strikt lokal und
- * verschwinden nicht durch einen Sync. Doppelt gezählt werden sie nicht: das
- * Heben löscht sie im selben Zug.
- *
- * Der Bestands-`streak` wird bewusst NICHT gelesen: eine Serie ist eine Kette
- * von Tagen, und die ist aus einem blossen Zähler ohne Tages-Historie nicht
- * rekonstruierbar. Sie wächst ab dem ersten Ledger-Award korrekt nach. Folgenlos,
- * weil ein Bestands-Streak vor dem Umbau ohnehin keinen eingehenden Sync
- * überlebte — es gibt praktisch keinen zu retten.
+ * Alles wird aus dem Ledger abgeleitet; eine Bestands-Bilanz (`points`,
+ * `lastTaskDoneDay`) zählt mit, bis die nächste Buchung sie in den Ledger hebt.
+ * Die Serie ist die lückenlose Tageskette bis heute oder gestern.
  */
 export function getRewardBalance(spaceId: string, memberId: string): RewardBalance | null {
-  const space = loadSpace(spaceId);
-  if (!space) return null;
-  const member = (space.members ?? []).find(m => memberHasDevice(m, memberId));
-  if (!member) return null;
-  const awards = Array.isArray(member.rewardAwards) ? member.rewardAwards : [];
-  const today = todayDayString();
-
-  // Defensiv wie der Merge (`sanitizeRewardAwards`): ein einzelner defekter
-  // Eintrag darf die Bilanz nicht zerstören. Der Merge ist das Tor für fremde
-  // Daten, aber die Ableitung ist die Stelle, die die Zahl liefert — ein
-  // negativer oder unförmiger Wert zöge hier die ganze Summe ins Minus.
-  const isSane = (a: RoomTaskAward | undefined): boolean =>
-    !!a && typeof a.points === 'number' && Number.isFinite(a.points) && a.points > 0;
-  const ledgerPoints = awards.reduce((sum, a) => (isSane(a) ? sum + a.points : sum), 0);
-  const legacyPoints = typeof member.points === 'number' && Number.isFinite(member.points) && member.points > 0
-    ? member.points
-    : 0;
-  const points = ledgerPoints + legacyPoints;
-
-  const days = awards.filter(isSane).map((a) => a.day).filter((d): d is string => typeof d === 'string');
-  if (typeof member.lastTaskDoneDay === 'string') days.push(member.lastTaskDoneDay);
-  const lastTaskDoneDay = days.length > 0 ? days.reduce((a, b) => (a > b ? a : b)) : undefined;
-
-  return {
-    points,
-    stars: pointsToStars(points),
-    streak: deriveStreak(days, today),
-    lastTaskDoneDay,
-  };
+  return houseRoles<RewardBalance | null>('getRewardBalance', wire({ spaceId, memberId, today: todayDayString() }), REWARD_RULES);
 }
 
 /**
  * Aggregierte Bilanz eines Kindes über mehrere Räume — für die Eltern-Sicht
  * im Alltag-Tab (6.34d). Punkte werden summiert, Sterne aus der Gesamt-Summe
- * neu berechnet, Streak ist das Maximum über alle Räume (typischer Fall: ein
- * Kind in einem Familien-Raum — Max == Wert dieses Raums). Räume ohne
- * Mitglieds-Eintrag oder ohne Bilanz tragen `0` bei.
+ * neu berechnet, Streak ist das Maximum über alle Räume.
  */
 export function aggregateRewardBalanceForChild(
   childId: string,
   spaceIds: string[],
 ): RewardBalance {
-  let totalPoints = 0;
-  let maxStreak = 0;
-  let latestDay: string | undefined;
-  for (const spaceId of spaceIds) {
-    const b = getRewardBalance(spaceId, childId);
-    if (!b) continue;
-    totalPoints += b.points;
-    if (b.streak > maxStreak) maxStreak = b.streak;
-    if (b.lastTaskDoneDay && (!latestDay || b.lastTaskDoneDay > latestDay)) {
-      latestDay = b.lastTaskDoneDay;
-    }
-  }
-  return {
-    points: totalPoints,
-    stars: pointsToStars(totalPoints),
-    streak: maxStreak,
-    lastTaskDoneDay: latestDay,
-  };
+  return houseRoles<RewardBalance>('aggregateRewardBalanceForChild', wire({ childId, spaceIds, today: todayDayString() }), REWARD_RULES);
 }
 
 /**
- * Hebt eine Bestands-Bilanz verlustfrei in den Ledger.
- *
- * Was in `points`/`streak`/`lastTaskDoneDay` liegt, hat zwingend DIESES Gerät
- * vergeben — die Felder wurden nie synchronisiert. Darum trägt der Eintrag die
- * eigene Geräte-ID: hebt jedes Gerät seinen eigenen Rest, entstehen verschiedene
- * IDs, und die Vereinigung addiert sie korrekt, statt dass sie sich gegenseitig
- * überschreiben. Die Serie lässt sich mangels Tages-Historie nicht rekonstruieren
- * und beginnt am letzten Erledigungstag neu — praktisch ohne Folgen, weil eine
- * Bestands-Bilanz bisher ohnehin den nächsten eingehenden Sync nicht überlebte.
- */
-function liftLegacyBalance(member: SpaceMemberLite & Record<string, unknown>, myDeviceId: string): RoomTaskAward[] {
-  const awards = Array.isArray(member.rewardAwards) ? [...member.rewardAwards] : [];
-  const legacyPoints = typeof member.points === 'number' ? member.points : 0;
-  if (legacyPoints <= 0) return awards;
-  const id = `legacy:${myDeviceId}`;
-  if (awards.some((a) => a.id === id)) return awards;
-  awards.push({
-    id,
-    points: legacyPoints,
-    day: typeof member.lastTaskDoneDay === 'string' ? member.lastTaskDoneDay : todayDayString(),
-  });
-  return awards;
-}
-
-/**
- * Schreibt einen {@link RoomTaskAward} auf den `SpaceMember`-Eintrag in
+ * Schreibt einen `RoomTaskAward` auf den `SpaceMember`-Eintrag in
  * `aregoland_spaces` — einen je Kind und Vorkommen. Nur Mitglieder, die dieses
- * Gerät als Kind kennt ({@link awardsPointsTo}: das eigene Kind-Konto oder ein
- * eigenes verknüpftes Kind), kriegen Punkte — alle anderen werden übersprungen
- * (keine Schatten-Bilanz).
+ * Gerät als Kind kennt (das eigene Kind-Konto oder ein eigenes verknüpftes
+ * Kind), kriegen Punkte. `occurrenceId` (aus `completeRoomTaskOccurrence`) ist
+ * der Dedup-Schlüssel.
  *
- * `occurrenceId` (aus `completeRoomTaskOccurrence`) ist der Dedup-Schlüssel:
- * ein bereits gebuchtes Vorkommen wird nicht erneut gutgeschrieben, auch wenn
- * es über ein anderes Gerät hereinkommt.
- *
- * Erhöht am Ende die Space-Version. Ohne diesen Schritt bliebe der Award zwar
- * lokal korrekt, aber das Versions-Gate beim Empfänger (`use-inbox-listener.ts`
- * → `SpaceVersionStore.shouldAccept`) verwürfe den Sync als „nicht neuer" und
- * die Punkte kämen nie an.
+ * Erhöht danach die Space-Version — ohne sie verwürfe das Versions-Gate beim
+ * Empfänger (`SpaceVersionStore.shouldAccept`) den Sync und die Punkte kämen
+ * nie an.
  *
  * Liefert die Liste der tatsächlich beschenkten Aregoland-IDs (für Toast-
- * Anzeige im Caller). Bei `rewardPoints <= 0` oder leerem `assigneeIds` ein
- * No-Op (gibt `[]` zurück, schreibt nichts).
+ * Anzeige im Caller); `[]`, wenn nichts gebucht (oder nicht abgelegt) wurde.
  */
 export function awardRoomTaskCompletion(
   spaceId: string,
@@ -637,67 +471,15 @@ export function awardRoomTaskCompletion(
   rewardPoints: number,
   occurrenceId: string,
 ): string[] {
-  if (!Number.isFinite(rewardPoints) || rewardPoints <= 0) return [];
-  if (!assigneeIds.length) return [];
-  if (!occurrenceId) return [];
-  if (!isRewardActiveForSpace(spaceId)) return [];
   // 3301 (H5c): my device in THIS Haus — a profile's Haus knows the profile.
-  const myDeviceId = loadMyDeviceIdIn(spaceId);
-  if (!myDeviceId) return [];
-
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(raw)) return [];
-  const spaces = raw as Array<{
-    id: string;
-    members?: Array<SpaceMemberLite & Record<string, unknown>>;
-  } & Record<string, unknown>>;
-
-  const spaceIdx = spaces.findIndex((s) => s && s.id === spaceId);
-  if (spaceIdx < 0) return [];
-  const space = spaces[spaceIdx];
-  const members = Array.isArray(space.members) ? [...space.members] : [];
-
-  const today = todayDayString();
-  const awarded: string[] = [];
-
-  for (const assigneeId of assigneeIds) {
-    // Sibling devices count as the member (same rule as `getRewardBalance`):
-    // the primary id first, then any member whose device list holds the id.
-    let idx = members.findIndex((m) => m && m.deviceId === assigneeId);
-    if (idx < 0) idx = members.findIndex((m) => m && memberHasDevice(m, assigneeId));
-    if (idx < 0) continue;
-    const current = members[idx];
-    if (!awardsPointsTo(current, assigneeId, myDeviceId)) continue;
-    const awards = liftLegacyBalance(current, myDeviceId);
-    // Vorkommen schon gebucht (Doppel-Klick, oder ein anderes Gerät hat den
-    // Award bereits hergesynct) → nichts tun. Der Ledger bleibt idempotent.
-    if (awards.some((a) => a.id === occurrenceId)) continue;
-    awards.push({ id: occurrenceId, points: Math.floor(rewardPoints), day: today });
-    members[idx] = {
-      ...current,
-      rewardAwards: awards,
-      points: undefined,
-      streak: undefined,
-      lastTaskDoneDay: undefined,
-    };
-    awarded.push(assigneeId);
-  }
-
-  if (awarded.length === 0) return [];
-
-  spaces[spaceIdx] = { ...space, members };
-  // 1445: Nicht abgelegt heißt, die Gutschrift existiert nicht — dann darf sie
-  // auch nicht gemeldet und nicht an die Mitglieder verteilt werden.
-  if (!writeLocal(SPACES_KEY, JSON.stringify(spaces))) return [];
+  const me = loadMyDeviceIdIn(spaceId);
+  const out = houseRolesAct<{ awarded: string[]; role?: string }>('awardRoomTaskCompletion', wire({
+    spaceId, assigneeIds, rewardPoints, occurrenceId, me, child: isChildAccount(), today: todayDayString(),
+  }), REWARD_RULES);
+  if (out.awarded.length === 0 || !me) return [];
   // Space-Version erhöhen, sonst lehnt das Versions-Gate des Empfängers den
   // Sync mit den frischen Awards ab (siehe Funktions-Doku).
-  const myRole = members.find(m => memberHasDevice(m, myDeviceId))?.role ?? 'member';
-  SpaceVersionStore.increment(spaceId, myDeviceId, myRole);
+  SpaceVersionStore.increment(spaceId, me, out.role ?? 'member');
   notifySpacesChanged();
-  return awarded;
+  return out.awarded;
 }

@@ -1,0 +1,11 @@
+--- a/src/app/lib/room-tasks.ts
++++ b/src/app/lib/room-tasks.ts
+@@ -479,7 +479,7 @@
+   if (out.awarded.length === 0 || !me) return [];
+   // Space-Version erhöhen, sonst lehnt das Versions-Gate des Empfängers den
+   // Sync mit den frischen Awards ab (siehe Funktions-Doku).
+-  SpaceVersionStore.increment(spaceId, me, out.role ?? 'member');
++  void SpaceVersionStore; // mutant 4013c: the house version is not raised
+   notifySpacesChanged();
+   return out.awarded;
+ }
