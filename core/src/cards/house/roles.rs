@@ -146,7 +146,7 @@ pub fn act(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
     entry(cx, op, m, true)
 }
 
-fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
+pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
     let answers = m.opt_value("answers").map_err(super::bad)?;
     let mut ask = Ask::new(answers).map_err(super::bad)?;
     // The moment of the call (`Date.now()`); `at` is an argument of its own here.
@@ -160,6 +160,8 @@ fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<Value> {
             super::wishes_proof::run(&mut r, op, m)
         } else if super::wishes_rules::OPS.contains(&op) {
             super::wishes_rules::run(op, m)
+        } else if super::wishes::OPS.contains(&op) {
+            super::wishes::run(&mut r, op, m)
         } else if super::room_rights::OPS.contains(&op) {
             super::room_rights::run(&mut r, op, m)
         } else if super::founder_binding::OPS.contains(&op) || super::founder_binding::OPS_NEW.contains(&op) {

@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/wishes.rs
++++ b/core/src/cards/house/wishes.rs
+@@ -518,7 +518,7 @@
+         return Ok(true);
+     }
+     // 3005d: a role from a DELEGATE-signed grant does not carry this right.
+-    if truthy(opt(dot(Some(&m), "roleGrant")?.as_ref(), "issuer_id")?.as_ref()) {
++    if false && truthy(opt(dot(Some(&m), "roleGrant")?.as_ref(), "issuer_id")?.as_ref()) { /* mutant 4016b: a delegate-signed role moderates */
+         return Ok(false);
+     }
+     let custom = match dot(space, "customRoles")? {

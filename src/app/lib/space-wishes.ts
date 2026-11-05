@@ -73,7 +73,7 @@
 
 import { hausIdentity, ownIdentityForDevice } from '@/app/lib/identities/haus-identity';
 
-import { findSpaceMember, loadSpaces, memberDisplayName, memberRoleList, type Space } from "@/app/lib/spaces-domain";
+import { loadSpaces, memberDisplayName, type Space } from "@/app/lib/spaces-domain";
 import { getLearnedIdentityKey, getSealingKey } from "@/app/lib/learned-identity-keys";
 import { getOwnSealCert } from "@/app/lib/device-seal-key";
 import { openFromNode, postToNode } from "@/app/lib/space-wishes-node";
@@ -82,7 +82,8 @@ import { localKey, readLocalList, writeLocal, type LocalKey } from "@/app/lib/lo
 import { createWishWriteProof, isWishNodeProof, verifyWishNodeProof, verifyWishWriteProof, type WishNodeProof, type WishWriteProof } from "@/app/lib/space-wishes-signature";
 import { wakeSpaceMembers } from "@/app/lib/space-wake";
 import { notifyWishAnswer } from "@/app/lib/space-wishes-notify";
-import { WISH_RULE_DEFAULTS, WISH_RULE_LIMITS, lockDaysFor, pointsFor, wishRulesAreValid, type WishOffence, type WishRuleValues } from "@/app/lib/space-wishes-rules";
+import { houseRoles, houseWishesAct, houseText as HT } from "@/app/lib/core/house-core";
+import { WISH_RULE_DEFAULTS, WISH_RULE_LIMITS, lockDaysFor, pointsFor, type WishOffence, type WishRuleValues } from "@/app/lib/space-wishes-rules";
 
 // ── Records ──────────────────────────────────────────────────────────────────
 
@@ -215,15 +216,6 @@ export interface WishLockNote extends WishBase {
 export type WishRecord = WishEntry | WishPoint | WishComment | WishBallot | WishVerdict | WishHide | WishRules | WishReport | WishDecision | WishLock | WishLockNote | WishNode;
 export type WishKind = "wish" | "point" | "comment" | "ballot" | "verdict" | "hide" | "rules" | "report" | "decision" | "lock" | "lockNote" | "node";
 
-/** Kinds that are written once and never again. */
-const IMMUTABLE: ReadonlySet<WishKind> = new Set(["wish", "point", "comment", "report"]);
-
-/** Kinds that only moderators (and for a decision: its person) may hold. */
-const PRIVATE: ReadonlySet<WishKind> = new Set(["report", "decision", "lockNote"]);
-
-/** 2702x: what a node may write — the moderation kinds, never a person's. */
-const NODE_KINDS: ReadonlySet<WishKind> = new Set(["verdict", "hide", "decision", "lock", "lockNote"]);
-
 /** Kinds a running lock stops (2702e: post, comment, sub-point, vote). Reading and reporting stay. */
 const LOCKED_KINDS: ReadonlySet<WishKind> = new Set(["wish", "point", "comment", "ballot"]);
 
@@ -232,10 +224,7 @@ export const WISH_POINT_MAX = 500;
 export const WISH_COMMENT_MAX = 2000;
 export const WISH_REASON_MAX = 1000;
 export const WISH_CATEGORY_MAX = 40;
-const ID_MAX = 128;
 export const WISH_NODE_LABEL_MAX = 120;
-/** Entries in one ballot — every wish and sub-point a person can vote on. */
-const BALLOT_MAX_ENTRIES = 10_000;
 
 /**
  * Upper bounds per house and kind. Each record carries its signature (about a
@@ -258,6 +247,15 @@ export const WISH_CAPS: Readonly<Record<WishKind, number>> = {
 };
 
 // ── Store ────────────────────────────────────────────────────────────────────
+
+/*
+ * 4016b: the records run on the core (`core/src/cards/house/wishes.rs`, card 6
+ * 6.141 part 9b, start module) — the reader, the one way in, the form, the
+ * ids, locks, authors and who may write or hold what. The stores stay declared
+ * here, where the door documents them; the bounds above are the core's too
+ * (`WISH_CAPS` names the reason „full“). Putting a fresh proof on the stored
+ * record (`attachProof`) moves with the writers (4016d).
+ */
 
 const HOW = "Die Wünsche eines Hauses gleichen sich im Haus-Abgleich zwischen allen Mitglieds-Geräten ab.";
 const HOW_PRIVATE = "Meldungen und Entscheidungen zu Wünschen gehen im Haus-Abgleich nur an die Geräte der Moderierenden und, bei einer Entscheidung, der betroffenen Person.";
@@ -293,7 +291,7 @@ function readAll<T extends WishRecord>(kind: WishKind): T[] {
 
 /** All records of one kind of one house from this device's store. */
 export function readWishRecords<T extends WishRecord>(kind: WishKind, spaceId: string): T[] {
-  return readAll<T>(kind).filter((r) => r?.spaceId === spaceId);
+  return houseRoles<T[]>('readWishRecords', { kind: HT(kind), spaceId: HT(spaceId) });
 }
 
 function ts(updatedAt?: string): number {
@@ -311,35 +309,16 @@ function dispatchChanged(spaceId: string): void {
 /**
  * Put a record into the store. Newest stamp wins; a record of a write-once
  * kind that is already here stays as it is; an id from another house is never
- * overwritten (the stores span all houses of the device, as in 1051a). True if
- * the store changed.
+ * overwritten (the stores span all houses of the device, as in 1051a); a house
+ * at the bound of a kind takes no more of it. True if the store changed.
  */
-function storeRecord(kind: WishKind, record: WishRecord): boolean {
-  const all = readAll<WishRecord>(kind);
-  const idx = all.findIndex((r) => r.id === record.id);
-  if (idx >= 0) {
-    if (all[idx].spaceId !== record.spaceId) return false;
-    if (IMMUTABLE.has(kind)) return false;
-    if (ts(all[idx].updatedAt) >= ts(record.updatedAt)) return false;
-    all[idx] = record;
-  } else {
-    if (all.filter((r) => r.spaceId === record.spaceId).length >= WISH_CAPS[kind]) return false;
-    all.push(record);
-  }
-  writeLocal(STORE[kind].key, JSON.stringify(all));
-  dispatchChanged(record.spaceId);
-  return true;
+export function storeWishRecord(kind: WishKind, record: WishRecord): boolean {
+  const changed = houseWishesAct<boolean>('storeWishRecord', { kind: HT(kind), record: HT(record) });
+  if (changed) dispatchChanged(record.spaceId);
+  return changed;
 }
 
 // ── Form ─────────────────────────────────────────────────────────────────────
-
-function str(v: unknown, max: number, { empty = false } = {}): v is string {
-  return typeof v === "string" && v.length <= max && (empty || v.trim().length > 0);
-}
-
-function isoOk(v: unknown): v is string {
-  return typeof v === "string" && Number.isFinite(Date.parse(v));
-}
 
 /**
  * Does the record have exactly the form of its kind? Checked before anything
@@ -347,118 +326,36 @@ function isoOk(v: unknown): v is string {
  * an unknown status is refused, not repaired.
  */
 export function wishRecordIsWellFormed(kind: WishKind, rec: unknown): rec is WishRecord {
-  if (!rec || typeof rec !== "object") return false;
-  const r = rec as Record<string, unknown>;
-  if (!str(r.id, ID_MAX) || !str(r.spaceId, ID_MAX) || !isoOk(r.updatedAt)) return false;
-  switch (kind) {
-    case "wish":
-      return str(r.text, WISH_TEXT_MAX) && str(r.category, WISH_CATEGORY_MAX)
-        && str(r.authorId, ID_MAX) && isoOk(r.createdAt);
-    case "point":
-      return str(r.wishId, ID_MAX) && str(r.text, WISH_POINT_MAX) && str(r.authorId, ID_MAX) && isoOk(r.createdAt);
-    case "comment":
-      return str(r.wishId, ID_MAX) && str(r.text, WISH_COMMENT_MAX) && str(r.authorId, ID_MAX) && isoOk(r.createdAt);
-    case "ballot": {
-      if (!str(r.voterId, ID_MAX) || r.id !== ballotId(r.voterId)) return false;
-      const v = r.votes;
-      if (!v || typeof v !== "object" || Array.isArray(v)) return false;
-      const entries = Object.entries(v as Record<string, unknown>);
-      if (!entries.every(([k, x]) => k.length > 0 && k.length <= ID_MAX && WISH_VOTES.includes(x as WishVote))) return false;
-      if (r.egal === undefined) return entries.length <= BALLOT_MAX_ENTRIES;
-      const e = r.egal;
-      if (!Array.isArray(e) || entries.length + e.length > BALLOT_MAX_ENTRIES) return false;
-      // One vote per item: an id once, and not also in `votes`.
-      return e.every((k) => str(k, ID_MAX) && !Object.prototype.hasOwnProperty.call(v, k)) && new Set(e).size === e.length;
-    }
-    case "verdict":
-      return str(r.itemId, ID_MAX) && r.id === verdictId(r.itemId)
-        && (r.itemKind === "wish" || r.itemKind === "point")
-        && WISH_STATUSES.includes(r.status as WishStatus)
-        && str(r.reason, WISH_REASON_MAX) && str(r.byId, ID_MAX);
-    case "hide":
-      return str(r.targetId, ID_MAX) && r.id === hideId(r.targetId)
-        && (r.targetKind === "wish" || r.targetKind === "point" || r.targetKind === "comment")
-        && typeof r.hidden === "boolean"
-        && str(r.reason, WISH_REASON_MAX) && str(r.byId, ID_MAX);
-    case "rules":
-      return r.id === rulesId(r.spaceId) && str(r.byId, ID_MAX) && wishRulesAreValid(r);
-    case "report":
-      return str(r.targetId, ID_MAX) && isTargetKind(r.targetKind) && isOffence(r.offence)
-        && str(r.reporterId, ID_MAX) && isoOk(r.createdAt);
-    case "decision": {
-      if (!str(r.targetId, ID_MAX) || r.id !== decisionId(r.targetId) || !isTargetKind(r.targetKind)) return false;
-      if (!str(r.personId, ID_MAX) || !isOffence(r.offence) || !str(r.byId, ID_MAX) || !isoOk(r.decidedAt)) return false;
-      if (typeof r.revoked !== "boolean" || typeof r.points !== "number" || !Number.isInteger(r.points)) return false;
-      if (r.outcome === "violation") {
-        return r.points >= 0 && r.points <= WISH_RULE_LIMITS.maxPointsPerReport
-          && isoOk(r.expiresAt) && Date.parse(r.expiresAt) > Date.parse(r.decidedAt);
-      }
-      return (r.outcome === "hide-only" || r.outcome === "no-violation") && r.points === 0 && r.expiresAt === null;
-    }
-    case "lock":
-      return str(r.personId, ID_MAX) && r.id === lockId(r.personId) && isoOk(r.setAt) && isoOk(r.until)
-        && Date.parse(r.until) > Date.parse(r.setAt) && typeof r.lifted === "boolean" && str(r.byId, ID_MAX);
-    case "lockNote":
-      return str(r.personId, ID_MAX) && r.id === lockNoteId(r.personId) && isoOk(r.lockSetAt)
-        && str(r.reason, WISH_REASON_MAX) && str(r.byId, ID_MAX);
-    case "node":
-      return isNodeId(r.nodeId) && r.id === nodeGrantId(r.nodeId) && isPublicP256(r.nodeKeyJwk)
-        && str(r.label, WISH_NODE_LABEL_MAX) && typeof r.moderates === "boolean" && str(r.byId, ID_MAX);
-  }
+  return houseRoles<boolean>('wishRecordIsWellFormed', { kind: HT(kind), rec: HT(rec) });
 }
 
 /** A node id as the server hands them out (`node-<base64url>`); no device id has this form. */
 export function isNodeId(v: unknown): v is string {
-  return typeof v === "string" && /^node-[A-Za-z0-9_-]{8,64}$/.test(v);
+  return houseRoles<boolean>('isNodeId', { v: HT(v) });
 }
 
-/** A PUBLIC P-256 key — a private part (`d`) is refused, it must never travel. */
-function isPublicP256(v: unknown): v is JsonWebKey {
-  if (!v || typeof v !== "object") return false;
-  const k = v as Record<string, unknown>;
-  return k.kty === "EC" && k.crv === "P-256" && str(k.x, 64) && str(k.y, 64) && !("d" in k);
-}
-
-function isTargetKind(v: unknown): v is "wish" | "point" | "comment" {
-  return v === "wish" || v === "point" || v === "comment";
-}
-
-function isOffence(v: unknown): v is WishOffence {
-  return v === "spam" || v === "insult";
-}
-
-export function ballotId(voterId: string): string { return `ballot:${voterId}`; }
-
-const egalSets = new WeakMap<WishBallot, ReadonlySet<string>>();
+export function ballotId(voterId: string): string { return houseRoles<string>('ballotId', { voterId: HT(voterId) }); }
 
 /** The vote of this ballot on one item — from `votes` or the `egal` list (3004) — or null. */
 export function ballotVote(b: WishBallot | null | undefined, itemId: string): WishVote | null {
-  if (!b) return null;
-  const v = Object.prototype.hasOwnProperty.call(b.votes, itemId) ? b.votes[itemId] : undefined;
-  if (v) return v;
-  if (!b.egal?.length) return null;
-  let set = egalSets.get(b);
-  if (!set) { set = new Set(b.egal); egalSets.set(b, set); }
-  return set.has(itemId) ? "egal" : null;
+  return houseRoles<WishVote | null>('ballotVote', { b: HT(b), itemId: HT(itemId) });
 }
-export function verdictId(itemId: string): string { return `verdict:${itemId}`; }
-export function hideId(targetId: string): string { return `hide:${targetId}`; }
-export function rulesId(spaceId: string): string { return `rules:${spaceId}`; }
-export function decisionId(targetId: string): string { return `decision:${targetId}`; }
-export function lockId(personId: string): string { return `lock:${personId}`; }
-export function lockNoteId(personId: string): string { return `locknote:${personId}`; }
-export function nodeGrantId(nodeId: string): string { return `node:${nodeId}`; }
+export function verdictId(itemId: string): string { return houseRoles<string>('verdictId', { itemId: HT(itemId) }); }
+export function hideId(targetId: string): string { return houseRoles<string>('hideId', { targetId: HT(targetId) }); }
+export function rulesId(spaceId: string): string { return houseRoles<string>('rulesId', { spaceId: HT(spaceId) }); }
+export function decisionId(targetId: string): string { return houseRoles<string>('decisionId', { targetId: HT(targetId) }); }
+export function lockId(personId: string): string { return houseRoles<string>('lockId', { personId: HT(personId) }); }
+export function lockNoteId(personId: string): string { return houseRoles<string>('lockNoteId', { personId: HT(personId) }); }
+export function nodeGrantId(nodeId: string): string { return houseRoles<string>('nodeGrantId', { nodeId: HT(nodeId) }); }
 
 /** The person's lock that runs at `now` (not lifted, not ended) — or null. */
 export function activeWishLock(spaceId: string, personId: string, now = Date.now()): WishLock | null {
-  const l = readWishRecords<WishLock>("lock", spaceId).find((x) => x.personId === personId);
-  return l && !l.lifted && Date.parse(l.until) > now ? l : null;
+  return houseRoles<WishLock | null>('activeWishLock', { spaceId: HT(spaceId), personId: HT(personId), now: HT(now) });
 }
 
 /** The author of a wish, sub-point or comment as this device holds it — or null. */
 export function wishTargetAuthor(spaceId: string, targetId: string, targetKind: "wish" | "point" | "comment"): string | null {
-  const rec = readWishRecords<WishEntry | WishPoint | WishComment>(targetKind, spaceId).find((r) => r.id === targetId);
-  return rec?.authorId ?? null;
+  return houseRoles<string | null>('wishTargetAuthor', { spaceId: HT(spaceId), targetId: HT(targetId), targetKind: HT(targetKind) });
 }
 
 // ── Who may write what ───────────────────────────────────────────────────────
@@ -469,122 +366,46 @@ export function wishTargetAuthor(spaceId: string, targetId: string, targetKind: 
  * A grant of an earlier founder counts no more after a hand-over.
  */
 export function activeWishNode(space: Space, nodeId: string): WishNode | null {
-  if (!isNodeId(nodeId) || !space.founderId) return null;
-  const g = readWishRecords<WishNode>("node", space.id).find((r) => r.nodeId === nodeId);
-  return g && g.moderates && g.byId === space.founderId && !!g.writeProof ? g : null;
+  return houseRoles<WishNode | null>('activeWishNode', { space: HT(space), nodeId: HT(nodeId) });
 }
 
-/**
- * All nodes that moderate the Wünsche of this house now — one per node, its
- * grant as `activeWishNode` reads it.
- *
- * 3299u: this used to keep a record only if `activeWishNode(…) === g`. Both
- * sides come from `readWishRecords`, which parses the list fresh on every
- * call, so the two were never the same object and the list was always empty:
- * a member's own wish never went to the node and reached it only with the
- * founder's next snapshot.
- */
+/** All nodes that moderate the Wünsche of this house now — one per node, its grant as `activeWishNode` reads it (3299u). */
 export function activeWishNodes(space: Space): WishNode[] {
-  const out = new Map<string, WishNode>();
-  for (const g of readWishRecords<WishNode>("node", space.id)) {
-    if (out.has(g.nodeId)) continue;
-    const active = activeWishNode(space, g.nodeId);
-    if (active) out.set(g.nodeId, active);
-  }
-  return [...out.values()];
+  return houseRoles<WishNode[]>('activeWishNodes', { space: HT(space) });
 }
 
 /** The member a device writes for: its roster id, or the founder's id. A moderating node writes for itself. */
 export function wishMemberIdOf(space: Space, deviceId: string): string | null {
-  if (!deviceId) return null;
-  if (isNodeId(deviceId)) return activeWishNode(space, deviceId) ? deviceId : null;
-  const m = findSpaceMember(space.members, deviceId);
-  if (m) return m.deviceId;
-  return space.founderId && space.founderId === deviceId ? space.founderId : null;
+  return houseRoles<string | null>('wishMemberIdOf', { space: HT(space), deviceId: HT(deviceId) });
 }
 
 /**
  * May this device moderate the Wünsche of this house (answer, hide, decide
  * reports, points, locks)? The founder, and whoever holds a role with the
- * right „Wünsche moderieren“ (`moderateWishes`, Aras 2702an: „wer die Rolle
- * hat, der darf das, mehr nicht, weniger auch nicht“) — no admin bypass. A
- * custom role named like a built-in one never counts (863f).
+ * right „Wünsche moderieren“ (`moderateWishes`, Aras 2702an) — no admin
+ * bypass; a role from a delegate-signed grant never (3005d).
  */
 export function mayModerateWishes(space: Space, deviceId: string): boolean {
-  if (!deviceId) return false;
-  if (isNodeId(deviceId)) return !!activeWishNode(space, deviceId);
-  if (space.founderId === deviceId) return true;
-  const m = findSpaceMember(space.members, deviceId);
-  if (!m) return false;
-  if (space.founderId && m.deviceId === space.founderId) return true;
-  const roles = memberRoleList(m);
-  if (roles.includes("founder")) return true;
-  // 3005d: a role from a DELEGATE-signed grant does not carry this founder-only
-  // right (see `memberCanModerateBlocks`).
-  if (m.roleGrant?.issuer_id) return false;
-  return roles.some((r) => r !== "admin" && r !== "founder" && r !== "guest"
-    && (space.customRoles ?? []).find((cr) => cr.name === r)?.permissions.moderateWishes === true);
+  return houseRoles<boolean>('mayModerateWishes', { space: HT(space), deviceId: HT(deviceId) });
 }
 
 /**
  * May `signerDeviceId` write this record into this house — decided with THIS
  * device's own knowledge of the house (roster, roles), never with what the
- * record says about itself (S17). The record must already be well-formed.
- *
- *  - wish/point/comment: the author is the signer's member; write-once.
- *  - ballot: only the voter's own ballot.
- *  - verdict/hide: founder or „Wünsche moderieren“, written in his own name.
- *  - rules: the founder only.
- *  - report: in the reporter's own name.
- *  - decision: a moderator, about the item's real author.
- *  - lock/lockNote: a moderator.
- *  - node: the founder only (2702x).
- *  A moderating node (2702x) writes only the moderation kinds, in its own name.
+ * record says about itself (S17). The record must already be well-formed. A
+ * moderating node (2702x) writes only the moderation kinds, in its own name.
  */
 export function mayWriteWishRecord(space: Space, kind: WishKind, record: WishRecord, signerDeviceId: string): boolean {
-  const memberId = wishMemberIdOf(space, signerDeviceId);
-  if (!memberId) return false;
-  // 2702x: a node moderates and nothing else — it is not a person.
-  if (isNodeId(signerDeviceId) && !NODE_KINDS.has(kind)) return false;
-  switch (kind) {
-    case "wish":
-    case "point":
-    case "comment":
-      return (record as WishEntry).authorId === memberId;
-    case "ballot":
-      return (record as WishBallot).voterId === memberId;
-    case "verdict":
-    case "hide":
-      return (record as WishVerdict).byId === memberId && mayModerateWishes(space, signerDeviceId);
-    case "rules":
-      return !!space.founderId && memberId === space.founderId && (record as WishRules).byId === memberId;
-    case "report":
-      return (record as WishReport).reporterId === memberId;
-    case "decision": {
-      // The person is read from THIS device's copy of the item, never taken from
-      // the decision: otherwise a moderator could book points on anybody.
-      const d = record as WishDecision;
-      return d.byId === memberId && mayModerateWishes(space, signerDeviceId)
-        && wishTargetAuthor(space.id, d.targetId, d.targetKind) === d.personId;
-    }
-    case "lock":
-    case "lockNote":
-      return (record as WishLock).byId === memberId && mayModerateWishes(space, signerDeviceId);
-    case "node":
-      return !!space.founderId && memberId === space.founderId && (record as WishNode).byId === memberId;
-  }
+  return houseRoles<boolean>('mayWriteWishRecord', { space: HT(space), kind: HT(kind), record: HT(record), signerDeviceId: HT(signerDeviceId) });
 }
 
 /**
  * May the device `deviceId` hold this record at all? Public kinds: every
- * member device. A report: moderators only. A decision: moderators and the
- * person it is about.
+ * member device. A report: moderators only. A decision or lock note:
+ * moderators and the person it is about.
  */
 export function mayHoldWishRecord(space: Space, kind: WishKind, record: WishRecord, deviceId: string): boolean {
-  if (!PRIVATE.has(kind)) return true;
-  if (mayModerateWishes(space, deviceId)) return true;
-  return (kind === "decision" || kind === "lockNote")
-    && (record as WishDecision | WishLockNote).personId === wishMemberIdOf(space, deviceId);
+  return houseRoles<boolean>('mayHoldWishRecord', { space: HT(space), kind: HT(kind), record: HT(record), deviceId: HT(deviceId) });
 }
 
 // ── Transport ────────────────────────────────────────────────────────────────
@@ -997,7 +818,7 @@ async function applyIncomingRecord(space: Space, kind: WishKind, rec: unknown, n
   if (!mayHoldWishRecord(space, kind, rec, hausIdentity(space.id)?.deviceId ?? "")) return false;
   if (refusedByLock(space, kind, rec, proof.signer_id, senderDeviceId, now)) return false;
   const before = kind === "verdict" ? readWishRecords<WishVerdict>("verdict", space.id).find((v) => v.id === rec.id)?.status : undefined;
-  if (!storeRecord(kind, rec)) return false;
+  if (!storeWishRecord(kind, rec)) return false;
   if (kind === "verdict" && live && (rec as WishVerdict).status !== before
     && now - Date.parse((rec as WishVerdict).updatedAt) < ANSWER_NOTICE_MAX_AGE_MS) {
     noticeAnswer(space, rec as WishVerdict);
@@ -1140,7 +961,7 @@ async function writeOwn(spaceId: string, kind: WishKind, build: (space: Space, m
   if (!record || !wishRecordIsWellFormed(kind, record)) return { ok: false, reason: "invalid" };
   if (!mayWriteWishRecord(space, kind, record, me)) return { ok: false, reason: "not-allowed" };
   const before = readWishRecords(kind, spaceId).length;
-  if (!storeRecord(kind, record)) {
+  if (!storeWishRecord(kind, record)) {
     return { ok: false, reason: before >= WISH_CAPS[kind] ? "full" : "unchanged" };
   }
   let proof: WishWriteProof | null = null;

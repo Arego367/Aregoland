@@ -92,6 +92,7 @@ pub mod look;
 pub mod store;
 pub mod space_chats;
 pub mod sync;
+pub mod wishes;
 pub mod wishes_proof;
 pub mod wishes_rules;
 
@@ -202,6 +203,7 @@ impl ViewModel for House {
             "line" => line::act(cx, &op, &mut m)?,
             "server" => server::act(cx, &op, &mut m)?,
             "roles" => roles::act(cx, &op, &mut m)?,
+            "wishes" => wishes::act(cx, &op, &mut m)?,
             _ => return Err(unknown(&part, &op)),
         };
         m.done().map_err(bad)?;

@@ -20,7 +20,7 @@ import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-co
 import { normalizeAlId } from "@/app/auth/identity";
 
 /** The parts of card 6 in the core. */
-export type HousePart = "store" | "look" | "lists" | "ids" | "emojis" | "helper" | "sync" | "line" | "server" | "rights" | "roles" | "gate";
+export type HousePart = "store" | "look" | "lists" | "ids" | "emojis" | "helper" | "sync" | "line" | "server" | "rights" | "roles" | "gate" | "wishes";
 
 function rethrown(err: unknown): unknown {
   if (err instanceof CoreRefused && err.rule === "people-type-error") {
@@ -228,6 +228,16 @@ export function houseRights<T>(op: string, args: Record<string, string | undefin
  */
 export function houseRoles<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules = {}): T {
   return houseValue<T>(answeredSync<string | null>((answers) => houseAsk<unknown>("roles", { q: op, clock: houseText(Date.now()), ...args, answers }), rules));
+}
+
+/**
+ * 4016b: the action of part `wishes` — the Wünsche store's one writer; asked
+ * like `houseRoles` (`Date.parse` beyond ISO), it writes only once nothing is
+ * missing.
+ */
+export function houseWishesAct<T>(op: string, args: Record<string, string | undefined>): T {
+  const clock = houseText(Date.now());
+  return houseValue<T>(answeredSync<string | null>((answers) => houseAct<unknown>("wishes", { op, clock, ...args, answers }), {}));
 }
 
 /**
