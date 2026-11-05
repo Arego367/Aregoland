@@ -4303,22 +4303,6 @@
     },
     {
       "args": {
-        "msg": "{\"id\":\"m-1\",\"channelId\":\"ch-general\",\"authorId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"authorName\":\"Ana\",\"text\":\"Hallo\",\"timestamp\":5,\"sig\":\"c2lnLTE=\",\"senderPublicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"}}"
-      },
-      "asked": [
-        {
-          "answer": 988668000000,
-          "args": [
-            "\"5\""
-          ],
-          "fn": "dateParse"
-        }
-      ],
-      "fn": "sig2Check",
-      "ret": "\"ok\""
-    },
-    {
-      "args": {
         "msg": "{\"id\":\"m-1\",\"channelId\":\"ch-general\",\"authorId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"authorName\":\"Ana\",\"text\":\"Hallo\",\"sig\":\"c2lnLTE=\",\"senderPublicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"xx\",\"y\":\"yy\"}}"
       },
       "asked": [

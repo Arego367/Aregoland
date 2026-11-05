@@ -160,12 +160,14 @@ export async function build() {
       { contentHash: 'ab', timestamp: 't', channelId: 5, senderDeviceId: null, extra: 1 },
       {},
     ]) add('signaturePayload', { args }, (a) => C.signaturePayload(a.args as never));
-    // the second signature's rule — `Date.parse` of a time not in ISO form is the web's
+    // the second signature's rule — `Date.parse` of a time not in ISO form is the web's;
+    // only forms that name their zone (or none it could read): a local-time form would
+    // make the file depend on the zone it is written in
     for (const o of [
       { sig2: 'x' }, { sig2: '' }, { sig2: 5 }, { sig2: null }, { sig2: undefined, timestamp: '2026-10-19T23:59:59.999Z' },
       { sig2: undefined, timestamp: '2026-10-20T00:00:00.000Z' }, { sig2: undefined, timestamp: '2026-11-05T10:00:00.000Z' },
       { sig2: undefined, timestamp: 'Mon, 19 Oct 2026 10:00:00 GMT' }, { sig2: undefined, timestamp: 'Tue, 20 Oct 2026 10:00:00 GMT' },
-      { sig2: undefined, timestamp: 'kaputt' }, { sig2: undefined, timestamp: '' }, { sig2: undefined, timestamp: 5 }, { sig2: undefined, timestamp: undefined },
+      { sig2: undefined, timestamp: 'kaputt' }, { sig2: undefined, timestamp: '' }, { sig2: undefined, timestamp: undefined },
       { sig2: undefined, timestamp: '2026-10-19' }, { sig2: undefined, timestamp: '+275760-09-13T00:00:00.000Z' },
     ]) {
       const m = signed(o);
