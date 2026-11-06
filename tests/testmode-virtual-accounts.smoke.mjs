@@ -16,6 +16,7 @@
 //   8. The same for the bare line connection.line-proof opens (3807).
 //   9. The world holds one line of its own at a time, and none after close
 //      (3908: the iPhone left a third line beside its own unopened).
+//   3b. A round asks /whoami once per account (4397: the per-address brake).
 //
 // Proof: tests/mutants/tests/testmode-virtual-accounts.smoke.mjs.patch lets
 // /call/guardian-targets answer anyone → red on checkStrangerTargets.
@@ -85,6 +86,25 @@ try {
     } finally {
       again.close();
     }
+  });
+
+  // 4397: the server brakes /whoami per caller address (120 a minute) and all
+  // test devices behind one home connection share that pot — a round asks once
+  // per account and reuses the answer for level and link.
+  await check('3b a round asks /whoami once per account (3, not 6)', async () => {
+    const real = globalThis.fetch;
+    let asks = 0;
+    globalThis.fetch = (input, init) => {
+      if (String(input?.url ?? input).includes('/whoami/')) asks++;
+      return real(input, init);
+    };
+    try {
+      const again = await V.bringOnline(server, await V.loadVirtualWorld(store));
+      again.close();
+    } finally {
+      globalThis.fetch = real;
+    }
+    if (asks !== 3) throw new Error(`${asks} /whoami asks`);
   });
 
   await check('4 the hidden roles are not in the picker', async () => {

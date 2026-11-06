@@ -177,6 +177,7 @@ import {
   VIRTUAL_HOST_ROLE, bringOnline, loadVirtualWorld, checkGuardianTargets, checkStrangerTargets,
   checkApprove, checkStrangerApprove, checkHouseHeartbeat, checkStrangerHeartbeat, checkFskHeartbeat,
   checkParentKnocks, checkStrangerAnswers, checkChildAlone, checkGuardianConsents, checkAdmitted, checkCodeDead, httpProbe, openLine,
+  WHOAMI_BRAKE_WAIT_MS,
   type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
@@ -5304,7 +5305,8 @@ async function virtualWorld(ctx: { role: string; step<T>(name: string, fn: () =>
 /** 4.57: the server resolves the child's devices for its guardian, and for nobody else. */
 const guardianTargets = scenarioOf({
   id: 'connection.guardian-targets',
-  timeoutMs: 60_000,
+  // 4397: plus one braked /whoami waited out (WHOAMI_BRAKE_WAIT_MS).
+  timeoutMs: 60_000 + WHOAMI_BRAKE_WAIT_MS,
   async run(ctx) {
     const w = await virtualWorld(ctx);
     if (!w) return;
@@ -5320,7 +5322,8 @@ const guardianTargets = scenarioOf({
 /** 4.26: the guardian's signed insert at the child is taken, nobody else's. */
 const guardianApprove = scenarioOf({
   id: 'connection.guardian-approve',
-  timeoutMs: 60_000,
+  // 4397: plus one braked /whoami waited out (WHOAMI_BRAKE_WAIT_MS).
+  timeoutMs: 60_000 + WHOAMI_BRAKE_WAIT_MS,
   async run(ctx) {
     const w = await virtualWorld(ctx);
     if (!w) return;
@@ -5340,7 +5343,8 @@ const guardianApprove = scenarioOf({
  */
 const houseHeartbeat = scenarioOf({
   id: 'connection.house-heartbeat',
-  timeoutMs: 60_000,
+  // 4397: plus one braked /whoami waited out (WHOAMI_BRAKE_WAIT_MS).
+  timeoutMs: 60_000 + WHOAMI_BRAKE_WAIT_MS,
   async run(ctx) {
     const w = await virtualWorld(ctx);
     if (!w) return;

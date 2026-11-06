@@ -212,16 +212,35 @@ export async function postJson(server: VirtualServer, path: string, body: unknow
   return { status: r.status, json: (await r.json().catch(() => null)) as Record<string, unknown> | null };
 }
 
+/**
+ * 4397: how long a braked `/whoami` is waited out. The server's brake counts
+ * per caller address (120 a minute, `REGISTRATION_BRAKES.whoami`), and every
+ * test device and browser role behind the same home connection shares that
+ * one pot — a full pot says nothing about the scenario. One minute frees it.
+ */
+export const WHOAMI_BRAKE_WAIT_MS = 61_000;
+
 /** `/whoami` with the owner's proof (as `buildWhoamiUrl`); it also gives the account its AL-ID. */
 export async function whoamiOf(server: VirtualServer, acc: VirtualAccount): Promise<Record<string, unknown>> {
-  const ts = Date.now().toString();
-  const r = await postJson(server, `/whoami/${encodeURIComponent(acc.id)}`, { sig: await signAs(acc, `${acc.id}whoami${ts}`), ts, pubkey: acc.jwk });
+  const ask = async () => {
+    const ts = Date.now().toString();
+    return postJson(server, `/whoami/${encodeURIComponent(acc.id)}`, { sig: await signAs(acc, `${acc.id}whoami${ts}`), ts, pubkey: acc.jwk });
+  };
+  let r = await ask();
+  if (r.status === 429) {
+    await new Promise((resolve) => setTimeout(resolve, WHOAMI_BRAKE_WAIT_MS));
+    r = await ask();
+    if (r.status === 429) {
+      throw new Error('/whoami antwortete 429 auch nach einer Minute — der Server bremst die Adresse dieses Geräts (alle Geräte dahinter zusammen, 120 pro Minute), nicht geprüft');
+    }
+  }
   if (r.status !== 200 || !r.json) throw new Error(`/whoami antwortete ${r.status}`);
   return r.json;
 }
 
-export async function ensureLevel(server: VirtualServer, acc: VirtualAccount, level: number): Promise<void> {
-  if ((await whoamiOf(server, acc)).fsk_stufe === level) return;
+/** `known`: the account's `/whoami` answer just read — then it is not asked again (4397). */
+export async function ensureLevel(server: VirtualServer, acc: VirtualAccount, level: number, known?: Record<string, unknown>): Promise<void> {
+  if ((known ?? await whoamiOf(server, acc)).fsk_stufe === level) return;
   const timestamp = new Date().toISOString();
   const r = await postJson(server, '/fsk/self-set', {
     device_id: acc.id, fsk_level: level, timestamp, public_key_jwk: acc.jwk,
@@ -308,21 +327,24 @@ export async function bringOnline(server: VirtualServer, world: VirtualWorld): P
     return line;
   };
   const tokens: OnlineWorld['tokens'] = { guardian: null, child: null, founder: null };
+  // 4397: one `/whoami` per account and run — its answer serves the level and
+  // the link below too (six asks were three too many against the shared brake).
+  const known: Partial<Record<keyof typeof VIRTUAL_ROLES, Record<string, unknown>>> = {};
   try {
     for (const [key, role] of Object.entries(VIRTUAL_ROLES) as Array<[keyof typeof VIRTUAL_ROLES, string]>) {
       const line = await online(world[key]);
       tokens[key] = line.token;
-      await whoamiOf(server, world[key]);
+      known[key] = await whoamiOf(server, world[key]);
       await holdRole(server, line, role);
     }
     await online(world.guardian);
-    await ensureLevel(server, world.guardian, 18);
-    const linked = (await whoamiOf(server, world.guardian)).linked_children;
+    await ensureLevel(server, world.guardian, 18, known.guardian);
+    const linked = known.guardian?.linked_children;
     if (!Array.isArray(linked) || !linked.some((c) => (c as { child_id?: unknown })?.child_id === world.child.id)) {
       await linkChild(server, world.child, world.guardian);
     }
     await online(world.founder);
-    await ensureLevel(server, world.founder, 18);
+    await ensureLevel(server, world.founder, 18, known.founder);
     return { ...world, founderToken: tokens.founder, tokens, online: async (acc) => { await online(acc); }, close };
   } catch (err) {
     close();
