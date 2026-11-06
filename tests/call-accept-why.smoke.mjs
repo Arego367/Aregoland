@@ -11,7 +11,7 @@
 
 import { readFileSync } from "node:fs";
 import { handOverAcceptedCall } from "../src/app/lib/call-accept-handover.ts";
-import { trackChunk, chunkPhase, chunkPhaseText } from "../src/app/lib/chunk-phase.ts";
+import { trackChunk, chunkPhase, chunkPhaseText, noteStallWatch } from "../src/app/lib/chunk-phase.ts";
 
 let failed = 0;
 const ok = (label, cond) => {
@@ -79,7 +79,17 @@ console.log("\n— 3836: the give-up says why —");
   const load = trackChunk("t-ok", () => new Promise((r) => { resolve = r; }), now);
   const p = load();
   clock = 32_200;
-  ok("a piece on its way says since when", chunkPhaseText("t-ok", clock) === "Stück unterwegs 31.2 s");
+  ok("a piece on its way says since when, and that no watch stands", chunkPhaseText("t-ok", clock) === "Stück unterwegs 31.2 s (keine Wache)");
+  // 4409: elternteil's iPhone held the chat's piece 1017 s — the line now says what its stall watch found.
+  noteStallWatch("t-ok", "waiting", 2_000);
+  ok("4409 a watch still in its first wait says since when", chunkPhaseText("t-ok", clock) === "Stück unterwegs 31.2 s (Wache wartet (seit 30 s))");
+  noteStallWatch("t-ok", "silent", 20_000);
+  noteStallWatch("t-ok", "held", 29_200);
+  ok("4409 a watch held by a call says so, with its probe count", chunkPhaseText("t-ok", clock) === "Stück unterwegs 31.2 s (Wache: Anruf hält Neustart, 2. Prüfung vor 3 s)");
+  noteStallWatch("t-ok", "silent", 32_200);
+  ok("4409 a silent server is named", chunkPhaseText("t-ok", clock).includes("Wache: Server stumm, 3. Prüfung vor 0 s"));
+  noteStallWatch("t-ok", "braked", 32_200);
+  ok("4409 the brake gap is named", chunkPhaseText("t-ok", clock).includes("Wache: Neustart gebremst"));
   resolve({});
   await p;
   ok("a piece that came says how long it took", chunkPhaseText("t-ok") === "Stück da (in 31.2 s)");
@@ -100,6 +110,8 @@ console.log("\n— Wired —");
   ok("3836: the hand-over asks the chat piece's phase", /why: \(\) => \{[\s\S]{0,300}chunkPhaseText\("chatConversation"\)/.test(app));
   ok("3836: a ringing 1:1 call fetches the chat piece", /if \(ringingOneToOne\) preloadScreen\("chatConversation"\)/.test(app));
   const chunks = readFileSync(new URL("../src/app/screen-chunks.ts", import.meta.url), "utf8");
+  ok("4409: the chat's lazy piece names its watch", /lazy\(withChunkRecovery\(SCREEN_CHUNKS\.chatConversation, "chatConversation"\)\)/.test(app));
+  ok("4409: the watch notes each finding", ["silent", "held", "reloading", "braked"].every((n) => chunks.includes(`note('${n}')`)));
   ok("3836: the chat piece is tracked", /chatConversation: trackChunk\('chatConversation', \(\) => import\('@\/app\/components\/ChatScreen'\)\)/.test(chunks));
 }
 

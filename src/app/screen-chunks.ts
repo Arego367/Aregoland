@@ -29,7 +29,7 @@ import { storedStartScreen } from '@/app/lib/start-screen';
 import { isScreenFskBlocked } from '@/app/lib/fsk-catalog';
 import { mayReloadForMissingChunk, mayReloadForStalledChunk } from '@/app/lib/chunk-reload-guard';
 import { whenCards } from '@/app/lib/core/app-core';
-import { trackChunk } from '@/app/lib/chunk-phase';
+import { trackChunk, noteStallWatch, type StallWatchNote } from '@/app/lib/chunk-phase';
 
 export const SCREEN_CHUNKS = {
   // 3642aa: card 14 (Kochen) lives in the cards module, and these screens show
@@ -81,7 +81,7 @@ export const SCREEN_CHUNKS = {
  * niemand auf einen Bildschirm, und ein Neustart mitten im Hochfahren wäre
  * schlimmer als das eine ungenutzte Stück.
  */
-export function withChunkRecovery<T>(load: () => Promise<T>): () => Promise<T> {
+export function withChunkRecovery<T>(load: () => Promise<T>, name?: string): () => Promise<T> {
   return () => {
     const loading = load().catch((err) => {
       if (mayReloadForMissingChunk()) {
@@ -90,7 +90,7 @@ export function withChunkRecovery<T>(load: () => Promise<T>): () => Promise<T> {
       }
       throw markScreenLoadError(err);
     });
-    return Promise.race([loading, stallWatch<T>(loading)]);
+    return Promise.race([loading, stallWatch<T>(loading, PIECE_STALL_MS, STALL_PROBE_EVERY_MS, STALL_RETRY_EVERY_MS, name)]);
   };
 }
 
@@ -144,25 +144,30 @@ async function serverAnswers(): Promise<boolean> {
  * still never in a call, and even if the hung import comes after all, since
  * the lazy screen holds the error, not the piece.
  */
-export function stallWatch<T>(loading: Promise<T>, stallMs = PIECE_STALL_MS, probeEveryMs = STALL_PROBE_EVERY_MS, retryEveryMs = STALL_RETRY_EVERY_MS): Promise<T> {
+export function stallWatch<T>(loading: Promise<T>, stallMs = PIECE_STALL_MS, probeEveryMs = STALL_PROBE_EVERY_MS, retryEveryMs = STALL_RETRY_EVERY_MS, name?: string): Promise<T> {
+  // 4409: each finding stands for the call line (chunk-phase.ts `chunkPhaseText`).
+  const note = (n: StallWatchNote) => { if (name) noteStallWatch(name, n); };
   return new Promise<T>((_resolve, reject) => {
+    note('waiting');
     let settled = false;
     let gaveUp = false;
     loading.then(() => { settled = true; }, () => { settled = true; });
     const probe = async () => {
       if (settled && !gaveUp) return;
-      if (!(await serverAnswers())) { if (gaveUp || !settled) setTimeout(probe, gaveUp ? retryEveryMs : probeEveryMs); return; }
+      if (!(await serverAnswers())) { note('silent'); if (gaveUp || !settled) setTimeout(probe, gaveUp ? retryEveryMs : probeEveryMs); return; }
       if (settled && !gaveUp) return;
       // 4166: held by a call — wait it out, then reload. The load error here
       // was final: React's lazy keeps a rejected piece until the page starts
       // fresh, so a hang first met while a call rang (the ring preloads the
       // chat) left the chat dead and every later call unanswerable — kind's
       // calls to elternteil's iPhone, 31.10, piece pending 681 s.
-      if (stallReloadHeld()) { setTimeout(probe, gaveUp ? retryEveryMs : probeEveryMs); return; }
+      if (stallReloadHeld()) { note('held'); setTimeout(probe, gaveUp ? retryEveryMs : probeEveryMs); return; }
       if (mayReloadForStalledChunk()) {
+        note('reloading');
         location.reload();
         return; // absichtlich offen — der Neustart kommt
       }
+      note('braked');
       if (!gaveUp) {
         gaveUp = true;
         reject(markScreenLoadError(new Error(`piece hung ${Math.round(stallMs / 1000)}+ s with the server answering`)));

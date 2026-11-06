@@ -47,13 +47,43 @@ export function chunkPhase(name: string): ChunkPhase {
   return phases.get(name) ?? { phase: 'none' };
 }
 
+/**
+ * 4409: what the stall watch (screen-chunks.ts `stallWatch`) last found for a
+ * piece still on its way. elternteil's iPhone (06.11) held the chat's piece
+ * 1017 s, the server answering other scenarios in that time — and the call
+ * line could not tell whether the watch waited on a call, met a silent
+ * server, sat in its brake gap, or never ran.
+ */
+export type StallWatchNote = 'waiting' | 'silent' | 'held' | 'braked' | 'reloading';
+const watches = new Map<string, { note: StallWatchNote; at: number; probes: number }>();
+
+export function noteStallWatch(name: string, note: StallWatchNote, now: number = Date.now()): void {
+  const prev = watches.get(name);
+  watches.set(name, { note, at: now, probes: note === 'waiting' ? 0 : (prev?.probes ?? 0) + 1 });
+}
+
+const WATCH_WORDS: Record<StallWatchNote, string> = {
+  waiting: 'Wache wartet',
+  silent: 'Wache: Server stumm',
+  held: 'Wache: Anruf hält Neustart',
+  braked: 'Wache: Neustart gebremst',
+  reloading: 'Wache: Neustart läuft',
+};
+
+function watchText(name: string, now: number): string {
+  const w = watches.get(name);
+  if (!w) return 'keine Wache';
+  const ago = `${((now - w.at) / 1000).toFixed(0)} s`;
+  return w.note === 'waiting' ? `${WATCH_WORDS.waiting} (seit ${ago})` : `${WATCH_WORDS[w.note]}, ${w.probes}. Prüfung vor ${ago}`;
+}
+
 /** A short phrase for a call step: „Stück unterwegs 31.2 s" and the like. */
 export function chunkPhaseText(name: string, now = Date.now()): string {
   const p = chunkPhase(name);
   const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
   switch (p.phase) {
     case 'none': return 'Stück nie angefragt';
-    case 'loading': return `Stück unterwegs ${s(now - p.since)}`;
+    case 'loading': return `Stück unterwegs ${s(now - p.since)} (${watchText(name, now)})`;
     case 'loaded': return `Stück da (in ${s(p.tookMs)})`;
     case 'failed': return `Stück fehlgeschlagen: ${p.message.slice(0, 60)}`;
   }

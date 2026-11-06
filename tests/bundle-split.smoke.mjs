@@ -580,7 +580,7 @@ const setzeOnline = (wert) =>
   const app = lies("src/app/App.tsx");
   ok(/holdStallReload\(\(\) => activeCallRoomsRef\.current\.size > 0 \|\| incomingCallRef\.current !== null/.test(app),
     "7 App holds the stall reload while a call rings or runs");
-  ok(/Promise\.race\(\[loading, stallWatch<T>\(loading\)\]\)/.test(lies("src/app/screen-chunks.ts")),
+  ok(/Promise\.race\(\[loading, stallWatch<T>\(loading[,)]/.test(lies("src/app/screen-chunks.ts")),
     "7 every lazy screen piece runs under the stall watch");
 }
 

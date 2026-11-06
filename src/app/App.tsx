@@ -76,7 +76,8 @@ const KreisScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.kreis));
 const DiaryScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.diary));
 const PasswordsScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.passwords));
 const CookingScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.cooking));
-const ChatScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.chatConversation));
+// 4409: named, so the call line can say what the stall watch found for it.
+const ChatScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.chatConversation, "chatConversation"));
 const CloudScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.cloud));
 const CalendarScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.calendar));
 import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
