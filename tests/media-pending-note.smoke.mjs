@@ -89,6 +89,16 @@ nav.permissions = { query: async () => ({ state: 'prompt' }) };
 res = await new M.MediaStreamManager().acquire('video');
 ok(asked.length === 1 && !!asked[0].video && res.cameraUnavailable === false, 'camera not refused: audio + video asked together');
 
+// 4406: a camera permission query that never answers must not hold the call
+// back before getUserMedia — it counts as not refused, and the call asks.
+const hungStart = Date.now();
+ok(await M.cameraRefused(() => new Promise(() => {}), 50) === false, 'unanswered camera query → not refused');
+ok(Date.now() - hungStart < 1000, 'unanswered camera query ends at its limit [core]');
+asked.length = 0;
+nav.permissions = { query: ({ name }) => name === 'camera' ? new Promise(() => {}) : Promise.resolve({ state: 'granted' }) };
+res = await new M.MediaStreamManager().acquire('video');
+ok(asked.length === 1 && !!asked[0].video, 'unanswered camera query: the call still asks for camera + microphone');
+
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log('media-pending-note: all green');
 process.exit(0);

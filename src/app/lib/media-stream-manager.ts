@@ -92,13 +92,27 @@ async function micPermissionState(): Promise<string> {
  */
 export async function cameraRefused(
   query: () => Promise<string> = cameraPermissionState,
+  answerMs: number = PERMISSION_ANSWER_MS,
 ): Promise<boolean> {
+  // 4406: Chrome's permission query can stay unanswered (a starved page,
+  // chrome-laptop 06.11) — without a limit the call hung before it ever asked
+  // for the camera. No answer in time counts as not refused, and the trail says so.
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return (await query()) === 'denied';
+    const state = await Promise.race([
+      query(),
+      new Promise<string>((resolve) => { timer = setTimeout(() => resolve(NO_PERMISSION_ANSWER), answerMs); }),
+    ]);
+    if (state === NO_PERMISSION_ANSWER) logCallDiag('Kamera-Freigabe ohne Antwort', `nach ${Math.round(answerMs / 1000)} s — Kamera wird trotzdem angefragt`);
+    return state === 'denied';
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
+
+const NO_PERMISSION_ANSWER = 'keine Antwort';
 
 async function cameraPermissionState(): Promise<string> {
   const perms = typeof navigator !== 'undefined' ? navigator.permissions : undefined;
