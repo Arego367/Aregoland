@@ -9,6 +9,7 @@ import { MotionConfig } from "@/app/components/ui/motion";
 import "@/app/lib/legacy-storage-migration";
 
 import { AppErrorBoundary } from "@/app/components/AppErrorBoundary";
+import { QuietBoundary } from "@/app/components/QuietBoundary";
 import AppToastHost from "@/app/components/AppToast";
 import { showAppToast } from "@/app/lib/app-toast";
 import { SCREEN_CHUNKS, withChunkRecovery, preloadScreen, holdStallReload } from "@/app/screen-chunks";
@@ -4705,7 +4706,8 @@ export default function App() {
     <LockShield locked={lockOverlayCoversScreen || updateBlocksScreen}>
     {/* 3461ac: the test mode (only in the test app, on a test device in the test world) — role pick, then the test run. */}
     {TestModeHost && (
-      <Suspense fallback={null}><TestModeHost ready={Boolean(identity) && !zeigtWillkommen && !accountEnded} navigateTo={navigateTo} screen={currentScreen} /></Suspense>
+      // 4442: an error of the test mode never covers the app (QuietBoundary).
+      <QuietBoundary name="TestModeHost"><Suspense fallback={null}><TestModeHost ready={Boolean(identity) && !zeigtWillkommen && !accountEnded} navigateTo={navigateTo} screen={currentScreen} /></Suspense></QuietBoundary>
     )}
     {zeigtWillkommen && (
       <AfterPaint><OnboardingScreen

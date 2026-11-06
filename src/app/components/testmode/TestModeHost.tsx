@@ -7,6 +7,10 @@ import { checkHeldRole } from "@/app/lib/testmode/roles-api";
 import { setStartStage, startTestRun, watchStart } from "@/app/lib/testmode/test-run";
 import { startPartnerHalf } from "@/app/lib/testmode/partner-half";
 import { startMetrics } from "@/app/lib/testmode/metrics";
+import { loadTestCore, testCoreLoaded } from "@/app/lib/testmode/testmode-core";
+
+/** 4442: how often the host asks again for a test module that did not load. */
+const CORE_RETRY_MS = 3_000;
 
 /**
  * The test mode in the app (3461ac): nothing at all outside it. Inside it,
@@ -31,6 +35,26 @@ export default function TestModeHost({ ready, navigateTo, screen }: {
   navigateTo: (screen: "profile" | "qrcode" | "settings" | "help") => void;
 }) {
   const [, setTick] = useState(0);
+  // 4442: the run screen and the role pick read the core's scenario table as
+  // they render. Without the module that throws — on chrome-laptop (06.11) the
+  // module's first fetch was lost after a reload for new code, the run screen
+  // threw, and the app's error page covered every screen for hours while the
+  // run went on beneath it (every call red: the chat never came up). Nothing
+  // of the test mode shows until the module stands; it is asked for again.
+  const [coreThere, setCoreThere] = useState(testCoreLoaded);
+  useEffect(() => {
+    if (coreThere) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = () => {
+      loadTestCore().then(
+        () => { if (!stopped) setCoreThere(true); },
+        () => { if (!stopped) timer = setTimeout(ask, CORE_RETRY_MS); },
+      );
+    };
+    ask();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [coreThere]);
   useEffect(() => {
     const bump = () => setTick((n) => n + 1);
     window.addEventListener(TEST_MODE_EVENT, bump);
@@ -74,7 +98,7 @@ export default function TestModeHost({ ready, navigateTo, screen }: {
     return () => { cancelled = true; };
   }, [on, ready, role]);
 
-  if (!on || !ready) return null;
+  if (!on || !ready || !coreThere) return null;
   if (!role) {
     return (
       <TestRolePickScreen

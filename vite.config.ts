@@ -117,6 +117,9 @@ function testModuleStoreStubPlugin(testApp: boolean): Plugin {
     "const none = () => { throw new Error('this bundle carries no test module'); };",
     'export class TestCoreNotReady extends Error {}',
     "export const loadTestCore = () => Promise.reject(new Error('this bundle carries no test module'));",
+    // 4442: the start's retrying load and the host's question.
+    'export const loadTestCoreRetrying = () => Promise.resolve(false);',
+    'export const testCoreLoaded = () => false;',
     'export const num = none;',
     'export const askTestCore = none;',
     'export const testCoreTable = none;',

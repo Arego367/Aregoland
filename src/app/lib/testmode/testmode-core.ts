@@ -45,6 +45,42 @@ export function loadTestCore(): Promise<void> {
   return loading;
 }
 
+/**
+ * 4442: is the test module there in this page — would a question be answered?
+ * chrome-laptop (06.11) lost the module's first fetch right after a reload for
+ * new code; the run screen asked anyway, threw, and the app's error page stood
+ * over every screen for hours (TestModeHost waits for this now).
+ */
+export function testCoreLoaded(): boolean {
+  return core !== null;
+}
+
+/**
+ * 4442: the load, asked again a few times — one lost fetch at the page's start
+ * is common on a just-reloaded test device and the second try a second later
+ * found the module. Resolves `true` once loaded, `false` after the last try.
+ */
+export async function loadTestCoreRetrying(
+  tries = 4,
+  gapMs = 500,
+  load: () => Promise<void> = loadTestCore,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+): Promise<boolean> {
+  for (let i = 0; i < tries; i++) {
+    try {
+      await load();
+      return true;
+    } catch (err) {
+      if (i === tries - 1) {
+        console.warn('[testmode] the test module did not load', err);
+        return false;
+      }
+      await wait(gapMs * (i + 1));
+    }
+  }
+  return false;
+}
+
 function the(): TestCore {
   if (core) return core;
   // Under node from its file (node's fetch cannot load a `file:` URL).
