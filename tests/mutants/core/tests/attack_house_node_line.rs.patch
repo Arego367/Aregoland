@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/node_line.rs
++++ b/core/src/cards/house/node_line.rs
+@@ -220,7 +220,7 @@
+         return Ok(Jv::Null);
+     }
+     let author_v = Jv::Str(author.clone());
+-    if same(Some(&author_v), dot(ctx, "myDeviceId")?.as_ref()) {
++    if false && same(Some(&author_v), dot(ctx, "myDeviceId")?.as_ref()) { /* mutant 4017d: a node may set this device's own key */
+         return Ok(Jv::Null);
+     }
+     let Some(s) = space.filter(|s| s.truthy()) else { return Ok(Jv::Null) };

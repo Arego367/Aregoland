@@ -25,11 +25,20 @@
  *    founder sees his (the members tab); its „Annehmen"/„Ablehnen" goes back
  *    to the node (`decideJoinViaNode`, kind `join_decision`).
  */
-import { activeNodeGrant, isNodeId, verifyIncomingNodeGrants, type NodeGrant } from "@/app/lib/node-grant";
+import type { NodeGrant } from "@/app/lib/node-grant";
+import { ownRecords, roleRules } from "@/app/lib/space-role-signature";
+import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
+/*
+ * 4017d: the grant a join answer carries, the name and decision messages, the nodes a request is sealed for and the node's request rows are the core's (`core/src/cards/house/node_line.rs`, card 6
+ * 6.141 part 10c, start module); Olm, the signatures, the sealing, the fetches
+ * and the handlers stay here.
+ */
+
 import { sendToNodeOverOlm } from "@/app/lib/node-sender-keys";
 import { nodeListFor } from "@/app/lib/node-sender-keys";
 import { sealForNode } from "@/app/lib/space-wishes-node";
 import type { JoinRequest, PendingJoinRequest, WaitingJoinResponse } from "@/app/lib/spaces-api";
+import type { SpaceNode } from "@/app/lib/space-nodes";
 
 /** The node's grant from an approval the node gave — only signed by the founder this device asked, and active. */
 export async function nodeGrantsForJoinAnswer(
@@ -37,23 +46,37 @@ export async function nodeGrantsForJoinAnswer(
   ownMark: Pick<PendingJoinRequest, "gruender_id"> | undefined,
   now = Date.now(),
 ): Promise<NodeGrant[]> {
-  const nodeId = typeof answer.node_id === "string" ? answer.node_id : "";
-  if (answer.action !== "approve" || !isNodeId(nodeId) || !ownMark?.gruender_id || !answer.node_grant) return [];
-  const grants = await verifyIncomingNodeGrants({ spaceId: answer.space_id, founderId: ownMark.gruender_id, local: [], incoming: [answer.node_grant], now });
-  return activeNodeGrant({ id: answer.space_id, founderId: ownMark.gruender_id, nodeGrants: grants }, nodeId) ? grants : [];
+  const out = await houseRolesAsync<NodeGrant[]>("nodeGrantsForJoinAnswer", { answer: T(answer), ownMark: T(ownMark), now: T(now) }, roleRules);
+  return ownRecords(out, [answer.node_grant]);
 }
 
 /** After the house lies here: the name and AL-ID this device sealed for the founder, to the node. */
 export async function sendJoinNameToNode(args: {
   spaceId: string; nodeId: string; myDeviceId: string; joinName?: string; alId?: string;
 }): Promise<boolean> {
-  const displayName = (args.joinName ?? "").trim();
-  const alId = (args.alId ?? "").trim();
-  if (!displayName && !alId) return false;
-  return sendToNodeOverOlm({
-    myDeviceId: args.myDeviceId, spaceId: args.spaceId, nodeId: args.nodeId,
-    message: { kind: "join_name", spaceId: args.spaceId, ...(displayName ? { displayName } : {}), ...(alId ? { alId } : {}) },
-  });
+  const message = nodeJoinNameMessage(args);
+  if (!message) return false;
+  return sendToNodeOverOlm({ myDeviceId: args.myDeviceId, spaceId: args.spaceId, nodeId: args.nodeId, message });
+}
+
+/** The `join_name` message: the name and AL-ID trimmed; `null` when both are blank. */
+export function nodeJoinNameMessage(args: { spaceId: string; joinName?: string; alId?: string }): (Record<string, unknown> & { kind: string }) | null {
+  return houseRoles("nodeJoinNameMessage", { args: T(args) });
+}
+
+/**
+ * 3510eo: the house's nodes a request is sealed for — at most 3 active main
+ * nodes whose grant from the server's list is signed by the founder this
+ * device asks and holds; with the node key that grant names.
+ */
+export async function nodeJoinSealTargets(
+  args: { spaceId: string; founderId: string },
+  nodes: readonly Pick<SpaceNode, "id" | "status" | "kind" | "grant">[],
+  now = Date.now(),
+): Promise<{ node_id: string; node_key_jwk: NodeGrant["node_key_jwk"] }[]> {
+  // Only what the rule reads of each row crosses (a row carries its Olm bundle).
+  const rows = nodes.map((n) => (n && typeof n === "object" ? { id: n.id, status: n.status, kind: n.kind, grant: n.grant } : n));
+  return houseRolesAsync("nodeJoinSealTargets", { args: T({ spaceId: args.spaceId, founderId: args.founderId }), nodes: T(rows), now: T(now) }, roleRules);
 }
 
 /** 3510eo: the request sealed for each node of the house whose grant the founder asked signed (at most 3). */
@@ -63,12 +86,8 @@ export async function sealJoinForHouseNodes(args: {
   const out: { node_id: string; sealed: string }[] = [];
   try {
     const nodes = (await nodeListFor(args.spaceId, args.myDeviceId, true)) ?? [];
-    for (const n of nodes) {
-      if (out.length >= 3 || n.status !== "active" || (n.kind ?? "main") !== "main" || !n.grant) continue;
-      const grants = await verifyIncomingNodeGrants({ spaceId: args.spaceId, founderId: args.founderId, local: [], incoming: [n.grant], now: Date.now() });
-      const g = activeNodeGrant({ id: args.spaceId, founderId: args.founderId, nodeGrants: grants }, n.id);
-      if (!g) continue;
-      out.push({ node_id: n.id, sealed: await sealForNode(n.id, g.node_key_jwk, args.content) });
+    for (const t of await nodeJoinSealTargets(args, nodes)) {
+      out.push({ node_id: t.node_id, sealed: await sealForNode(t.node_id, t.node_key_jwk, args.content) });
     }
   } catch { /* no node copy — the request waits for the founder */ }
   return out;
@@ -84,27 +103,31 @@ export function nodeJoinRequestsFor(spaceId: string): JoinRequest[] {
 
 /** Kind `join_requests` (node-member-line.ts): the node's whole open list replaces what it showed before. Returns how many. */
 export function applyNodeJoinRequests(msg: Record<string, unknown>, ctx: { spaceId: string; nodeId: string }): number {
-  const list = Array.isArray(msg.requests) ? (msg.requests as Record<string, unknown>[]).slice(0, 50) : [];
-  const rows: JoinRequest[] = [];
-  for (const r of list) {
-    const userId = typeof r.user_id === "string" ? r.user_id : "";
-    if (!userId || userId.length > 200) continue;
-    const name = typeof r.user_name === "string" ? r.user_name.slice(0, 200) : "";
-    rows.push({
-      id: `node:${ctx.nodeId}:${userId}`, user_id: userId, user_name: name, space_id: ctx.spaceId, gruender_id: "",
-      status: "pending", erstellt_am: typeof r.at === "string" ? r.at : new Date().toISOString(),
-      ...(name && r.name_kind === "fullName" ? { name_kind: "fullName" as const } : {}),
-      ...(typeof r.al_id === "string" && r.al_id.length <= 64 ? { al_id: r.al_id } : {}),
-      via_node: ctx.nodeId,
-    });
-  }
+  const rows = nodeJoinRequestRows(msg, ctx, new Date().toISOString());
   fromNodes.set(ctx.spaceId, rows);
   try { window.dispatchEvent(new CustomEvent(NODE_JOIN_REQUESTS_EVENT, { detail: { spaceId: ctx.spaceId } })); } catch { /* SSR */ }
   return rows.length;
 }
 
+/**
+ * The node's open list as rows like the founder's: at most 50, a user id of
+ * 1..200 units, the name cut to 200, `fullName` only with a name, an AL-ID of
+ * at most 64, the stamp the node gave or `nowIso`.
+ */
+export function nodeJoinRequestRows(msg: Record<string, unknown>, ctx: { spaceId: string; nodeId: string }, nowIso: string): JoinRequest[] {
+  // The core reads at most the first 50; only those cross.
+  const requests = Array.isArray(msg.requests) ? msg.requests.slice(0, 50) : msg.requests;
+  return houseRoles<JoinRequest[]>("nodeJoinRequestRows", { msg: T({ requests }), ctx: T(ctx), nowIso: T(nowIso) });
+}
+
+/** The `join_decision` message an admin sends to the node; `null` for a row no node showed. */
+export function nodeJoinDecisionMessage(req: Pick<JoinRequest, "space_id" | "user_id" | "via_node">, action: "approve" | "reject"): (Record<string, unknown> & { kind: string }) | null {
+  return houseRoles("nodeJoinDecisionMessage", { req: T(req), action: T(action) });
+}
+
 /** 3510eo: an admin's „Annehmen"/„Ablehnen" on a request the node showed — to that node. */
 export async function decideJoinViaNode(req: Pick<JoinRequest, "space_id" | "user_id" | "via_node">, action: "approve" | "reject", myDeviceId: string): Promise<boolean> {
-  if (!req.via_node) return false;
-  return sendToNodeOverOlm({ myDeviceId, spaceId: req.space_id, nodeId: req.via_node, message: { kind: "join_decision", spaceId: req.space_id, user_id: req.user_id, action } });
+  const message = nodeJoinDecisionMessage(req, action);
+  if (!message || !req.via_node) return false;
+  return sendToNodeOverOlm({ myDeviceId, spaceId: req.space_id, nodeId: req.via_node, message });
 }

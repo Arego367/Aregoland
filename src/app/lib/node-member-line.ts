@@ -26,6 +26,12 @@ import { houseNodeReaders, nodeListFor } from "@/app/lib/node-sender-keys";
 import { verifyNodeOlmBundle } from "@/app/lib/node-olm-bundle";
 import { combineNodeGrants, verifyIncomingNodeGrants } from "@/app/lib/node-grant";
 import { loadSpaces } from "@/app/lib/spaces-domain";
+import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
+/*
+ * 4017d: the frame's form, the house an opened message names and a house sync's state are the core's (`core/src/cards/house/node_line.rs`, card 6
+ * 6.141 part 10c, start module); Olm, the signatures, the sealing, the fetches
+ * and the handlers stay here.
+ */
 
 /** What a node's message carries once opened. */
 export interface NodeMessage {
@@ -73,8 +79,8 @@ const BUILT_IN: Record<string, () => Promise<NodeMessageHandler>> = {
   "house_sync": async () => {
     const { houseSyncApplierFor } = await import("@/app/lib/own-house-mirror");
     return (msg, ctx) => {
-      const state = msg.state as { space_id?: unknown } | undefined;
-      if (!state || typeof state !== "object" || state.space_id !== ctx.spaceId) return;
+      const state = houseSyncStateFor(msg, ctx.spaceId);
+      if (!state) return;
       houseSyncApplierFor(ctx.myDeviceId)?.(state as never, ctx.spaceId, ctx.nodeId);
     };
   },
@@ -89,17 +95,47 @@ export function onNodeMessage(kind: string, handler: NodeMessageHandler): () => 
 /** Why a frame was not taken — for the smoke test and the diagnosis, never shown. */
 export type NodeFrameResult = "taken" | "no_house" | "not_house_node" | "no_identity" | "no_bundle" | "not_opened" | "wrong_house" | "no_handler";
 
+/** What a `node_olm_from` frame names, or `null` when it is no node message (`not_opened`). */
+export interface NodeFrameHead {
+  spaceId: string;
+  nodeId: string;
+  target: string;
+  type: 0 | 1;
+  body: string;
+}
+
+export type NodeOlmFrame = { space_id?: unknown; node_id?: unknown; target_device_id?: unknown; olm_message?: unknown };
+
+/** The frame's house, node, addressee and Olm message — each of its own form. */
+export function nodeFrameHead(frame: NodeOlmFrame): NodeFrameHead | null {
+  return houseRoles<NodeFrameHead | null>("nodeFrameHead", { frame: T(frame) });
+}
+
+/** An opened message counts only with a kind and naming this very house. */
+export function nodeMessageNamesHouse(inner: unknown, spaceId: string): inner is NodeMessage {
+  // Only the two members the rule reads cross (a message may carry a whole list).
+  const m = inner && typeof inner === "object" && !Array.isArray(inner)
+    ? { kind: (inner as NodeMessage).kind, spaceId: (inner as NodeMessage).spaceId }
+    : inner;
+  return houseRoles<boolean>("nodeMessageNamesHouse", { inner: T(m), spaceId: T(spaceId) });
+}
+
+/** Kind `house_sync`: its state only when it is an object naming this house. */
+export function houseSyncStateFor(msg: Record<string, unknown>, spaceId: string): Record<string, unknown> | null {
+  const state = msg.state as { space_id?: unknown } | undefined;
+  // The core reads the state's form and its house; the whole state never crosses.
+  const probe = state && typeof state === "object" && !Array.isArray(state) ? { space_id: state.space_id } : state;
+  return houseRoles<unknown>("houseSyncStateFor", { msg: T({ state: probe }), spaceId: T(spaceId) }) ? (state as Record<string, unknown>) : null;
+}
+
 /** A `node_olm_from` frame of the server. */
-export async function applyIncomingNodeOlm(frame: {
-  space_id?: unknown; node_id?: unknown; target_device_id?: unknown; olm_message?: unknown;
-}): Promise<NodeFrameResult> {
-  const spaceId = typeof frame?.space_id === "string" ? frame.space_id : "";
-  const nodeId = typeof frame?.node_id === "string" ? frame.node_id : "";
-  const m = frame?.olm_message as { type?: unknown; body?: unknown } | undefined;
-  if (!spaceId || !nodeId || !m || (m.type !== 0 && m.type !== 1) || typeof m.body !== "string") return "not_opened";
+export async function applyIncomingNodeOlm(frame: NodeOlmFrame): Promise<NodeFrameResult> {
+  const head = nodeFrameHead(frame);
+  if (!head) return "not_opened";
+  const { spaceId, nodeId, target } = head;
+  const m = { type: head.type, body: head.body };
   const stored = loadSpaces().find((s) => s.id === spaceId);
   if (!stored) return "no_house";
-  const target = typeof frame.target_device_id === "string" ? frame.target_device_id : "";
   const me = (target && ownIdentityForDevice(target)) || hausIdentity(spaceId);
   if (!me?.deviceId) return "no_identity";
   // 3510gg: a grant this device does not hold yet — the founder paired the
@@ -131,7 +167,7 @@ export async function applyIncomingNodeOlm(frame: {
   } catch {
     return "not_opened";
   }
-  if (!inner || typeof inner.kind !== "string" || inner.spaceId !== spaceId) return "wrong_house";
+  if (!nodeMessageNamesHouse(inner, spaceId)) return "wrong_house";
   const handler = handlers.get(inner.kind) ?? (Object.hasOwn(BUILT_IN, inner.kind) ? await BUILT_IN[inner.kind]() : undefined);
   if (!handler) return "no_handler";
   await handler(inner, { spaceId, nodeId, myDeviceId: me.deviceId });

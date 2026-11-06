@@ -1,0 +1,11 @@
+--- a/src/app/lib/node-join.ts
++++ b/src/app/lib/node-join.ts
+@@ -47,7 +47,7 @@
+   now = Date.now(),
+ ): Promise<NodeGrant[]> {
+   const out = await houseRolesAsync<NodeGrant[]>("nodeGrantsForJoinAnswer", { answer: T(answer), ownMark: T(ownMark), now: T(now) }, roleRules);
+-  return ownRecords(out, [answer.node_grant]);
++  return out; /* mutant 4017d: the core's copy instead of the caller's grant */
+ }
+ 
+ /** After the house lies here: the name and AL-ID this device sealed for the founder, to the node. */

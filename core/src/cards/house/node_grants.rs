@@ -35,6 +35,8 @@
 //! persona, the certificate and the signature are asked of the web the way
 //! the signed roles ask them ([`super::roles`]).
 
+use std::collections::HashMap;
+
 use super::js;
 use super::roles::{self, Run, S, FUTURE_TOLERANCE_MS};
 use super::sync::ask::arg_text;
@@ -133,25 +135,32 @@ fn node_of(g: &Jv) -> U16 {
 }
 
 /// The values of a JavaScript `Map` keyed by node id: a newer value keeps the
-/// key's first place.
+/// key's first place. Indexed, so a long list stays linear as the web's `Map`
+/// (a stored or incoming list is not bounded before it is merged).
 #[derive(Default)]
-struct ByNode(Vec<(U16, Jv)>);
+struct ByNode {
+    order: Vec<Jv>,
+    at: HashMap<U16, usize>,
+}
 
 impl ByNode {
     fn get(&self, node: &[u16]) -> Option<&Jv> {
-        self.0.iter().find(|(k, _)| k == node).map(|(_, v)| v)
+        self.at.get(node).map(|&i| &self.order[i])
     }
 
     fn put(&mut self, node: U16, g: Jv) {
-        match self.0.iter_mut().find(|(k, _)| *k == node) {
-            Some((_, v)) => *v = g,
-            None => self.0.push((node, g)),
+        match self.at.get(&node) {
+            Some(&i) => self.order[i] = g,
+            None => {
+                self.at.insert(node, self.order.len());
+                self.order.push(g);
+            }
         }
     }
 
     /// `[...values()].sort((a, b) => b.issued_at - a.issued_at).slice(0, MAX)` (a stable sort).
     fn newest(self) -> Vec<Jv> {
-        let mut out: Vec<Jv> = self.0.into_iter().map(|(_, v)| v).collect();
+        let mut out: Vec<Jv> = self.order;
         out.sort_by(|a, b| stamp(b).partial_cmp(&stamp(a)).unwrap_or(std::cmp::Ordering::Equal));
         out.truncate(MAX_NODE_GRANTS);
         out
@@ -302,19 +311,18 @@ pub(super) fn verify(r: &mut Run, grant: Option<&Jv>, ex: Option<&Jv>) -> S<bool
 
 /// `verifyIncomingNodeGrants(args)`: per node the newest incoming grant, only
 /// when strictly newer than the local one, capped before any crypto.
-fn verify_incoming(r: &mut Run, args: Option<&Jv>) -> S<Vec<Jv>> {
+pub(super) fn verify_incoming(r: &mut Run, args: Option<&Jv>) -> S<Vec<Jv>> {
     let founder = dot(args, "founderId")?;
     let incoming = dot(args, "incoming")?;
     let Some(Jv::Arr(incoming)) = incoming.filter(|_| truthy(founder.as_ref())) else { return Ok(Vec::new()) };
     let space = dot(args, "spaceId")?;
-    let mut floor: Vec<(U16, f64)> = Vec::new();
+    let mut floor: HashMap<U16, f64> = HashMap::new();
     if let Some(Jv::Arr(local)) = dot(args, "local")? {
         for g in local.iter().filter(|g| shape_ok(g, space.as_ref())) {
             let node = node_of(g);
-            match floor.iter_mut().find(|(k, _)| *k == node) {
-                Some((_, f)) => *f = f.max(stamp(g)),
-                None => floor.push((node, stamp(g))),
-            }
+            // `Math.max(floor.get(node) ?? -Infinity, stamp)`.
+            let f = floor.entry(node).or_insert(f64::NEG_INFINITY);
+            *f = f.max(stamp(g));
         }
     }
     let mut cand = ByNode::default();
@@ -323,7 +331,7 @@ fn verify_incoming(r: &mut Run, args: Option<&Jv>) -> S<Vec<Jv>> {
             continue;
         }
         let node = node_of(g);
-        if floor.iter().any(|(k, f)| *k == node && stamp(g) <= *f) {
+        if floor.get(&node).is_some_and(|f| stamp(g) <= *f) {
             continue;
         }
         if cand.get(&node).is_none_or(|prev| stamp(g) > stamp(prev)) {

@@ -19,23 +19,26 @@
 import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { hausSessionToken, ownIdentityForDevice, signalStoreScope } from "@/app/lib/identities/haus-identity";
-import { activeNodeGrant, combineNodeGrants, isNodeId, type NodeGrant } from "@/app/lib/node-grant";
+import { isNodeId, type NodeGrant } from "@/app/lib/node-grant";
 import { verifyNodeOlmBundle } from "@/app/lib/node-olm-bundle";
 import { readSpaceNodes, type SpaceNode } from "@/app/lib/space-nodes";
 import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
 import { loadSpaces } from "@/app/lib/spaces-domain";
+import { grantHouse } from "@/app/lib/node-grant";
+import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
+/*
+ * 4017d: the house's node readers, the list cache's rule, the proof string, the post's body and answer, the channel-key message and the receive check of a node's channel key are the core's (`core/src/cards/house/node_line.rs`, card 6
+ * 6.141 part 10c, start module); Olm, the signatures, the sealing, the fetches
+ * and the handlers stay here.
+ */
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? "";
-const NODE_LIST_TTL_MS = 10 * 60 * 1000;
 
 type HouseGrants = { id: string; founderId?: string; nodeGrants?: readonly NodeGrant[] };
 
 /** The nodes that read this house now: one per active grant of its current founder. */
 export function houseNodeReaders(space: HouseGrants | null | undefined): string[] {
-  if (!space?.id) return [];
-  return combineNodeGrants(space.nodeGrants ?? [], [], space.id)
-    .map((g) => g.node_id)
-    .filter((id) => !!activeNodeGrant(space, id));
+  return houseRoles<string[]>("houseNodeReaders", { space: grantHouse(space) });
 }
 
 /** {@link houseNodeReaders} for a house by its id, from the stored houses. */
@@ -46,9 +49,14 @@ export function houseNodeReadersOf(spaceId: string): string[] {
 // The server's node list (it carries the bundles), per house for a while.
 const lists = new Map<string, { at: number; nodes: SpaceNode[] }>();
 
+/** A cached list read at `at` still answers at `now` (ten minutes), unless a fresh one is asked. */
+export function nodeListCacheHolds(at: number | undefined, now: number, fresh: boolean): boolean {
+  return houseRoles<boolean>("nodeListCacheHolds", { at: T(at), now: T(now), fresh: T(fresh) });
+}
+
 export async function nodeListFor(spaceId: string, myDeviceId: string, fresh: boolean): Promise<SpaceNode[] | null> {
   const cached = lists.get(spaceId);
-  if (!fresh && cached && Date.now() - cached.at < NODE_LIST_TTL_MS) return cached.nodes;
+  if (cached && nodeListCacheHolds(cached.at, Date.now(), fresh)) return cached.nodes;
   const identity = ownIdentityForDevice(myDeviceId);
   // A key that asks for a touch never signs in the background (no dialog per house).
   if (!identity || requiresTouchToSign(identity)) return null;
@@ -68,12 +76,30 @@ export function forgetNodeLists(): void {
   lists.clear();
 }
 
+/** What the sender signs for a message to a node (`space-node-olm|<house>|<me>|<node>|<ts>`). */
+export function nodeOlmProofString(spaceId: string, myDeviceId: string, nodeId: string, timestamp: number): string {
+  return houseRoles<string>("nodeOlmProofString", { spaceId: T(spaceId), myDeviceId: T(myDeviceId), nodeId: T(nodeId), timestamp: T(timestamp) });
+}
+
+/** The body of `POST /space-node/olm`. */
+export function nodeOlmPostBody(args: {
+  spaceId: string; nodeId: string; myDeviceId: string; sealed: { type: unknown; body: unknown };
+  senderBundle: unknown; proof: Record<string, unknown>; senderPublicKeyJwk: unknown;
+}): string {
+  return houseRoles<string>("nodeOlmPostBody", { args: T(args) });
+}
+
+/** The server's answer: `true` only when it put the message on the node's line. */
+export function nodeOlmDelivered(data: unknown): boolean {
+  return houseRoles<boolean>("nodeOlmDelivered", { data: T(data) });
+}
+
 async function proofFor(spaceId: string, myDeviceId: string, nodeId: string): Promise<Record<string, unknown>> {
   try {
     const identity = ownIdentityForDevice(myDeviceId);
     if (!identity || requiresTouchToSign(identity)) return {};
     const timestamp = Date.now();
-    const signature = await signData(getSigningKey(identity), `space-node-olm|${spaceId}|${myDeviceId}|${nodeId}|${timestamp}`);
+    const signature = await signData(getSigningKey(identity), nodeOlmProofString(spaceId, myDeviceId, nodeId, timestamp));
     return { signature, timestamp, sender_public_key_jwk: identity.publicKeyJwk };
   } catch {
     return {};
@@ -113,18 +139,14 @@ export async function sendToNodeOverOlm(args: {
     const res = await fetch(`${BASE}/space-node/olm`, {
       method: "POST",
       headers,
-      body: JSON.stringify({
-        space_id: args.spaceId,
-        node_id: args.nodeId,
-        sender_device_id: args.myDeviceId,
-        olm_message: { type: sealed.type, body: sealed.body },
-        sender_bundle: loadLocalSignalBundle(args.myDeviceId) ?? undefined,
-        ...(await proofFor(args.spaceId, args.myDeviceId, args.nodeId)),
-        sender_public_key_jwk: identity.publicKeyJwk,
+      body: nodeOlmPostBody({
+        spaceId: args.spaceId, nodeId: args.nodeId, myDeviceId: args.myDeviceId, sealed,
+        senderBundle: loadLocalSignalBundle(args.myDeviceId), proof: await proofFor(args.spaceId, args.myDeviceId, args.nodeId),
+        senderPublicKeyJwk: identity.publicKeyJwk,
       }),
     });
     if (!res.ok) return false;
-    return (await res.json().catch(() => null))?.delivered === true;
+    return nodeOlmDelivered(await res.json().catch(() => null));
   } catch {
     return false;
   }
@@ -145,11 +167,14 @@ export function shareSenderKeyToNode(args: {
 }): Promise<boolean> {
   return sendToNodeOverOlm({
     myDeviceId: args.myDeviceId, spaceId: args.spaceId, nodeId: args.nodeId,
-    message: { kind: "sender_key", spaceId: args.spaceId, channelId: args.channelId, keyBase64: args.keyBase64, generatedAt: args.generatedAt },
+    message: nodeSenderKeyMessage(args),
   });
 }
 
-const SENDER_KEY_RE = /^[A-Za-z0-9+/]{43}=$/; // 32 bytes, base64
+/** The message that hands my channel key to a node. */
+export function nodeSenderKeyMessage(args: { spaceId: string; channelId: string; keyBase64: string; generatedAt: string }): Record<string, unknown> & { kind: string } {
+  return houseRoles("nodeSenderKeyMessage", { args: T(args) });
+}
 
 /**
  * 3510ee: a channel key the house's node hands on (kind
@@ -160,16 +185,28 @@ const SENDER_KEY_RE = /^[A-Za-z0-9+/]{43}=$/; // 32 bytes, base64
  * stored as that author's received key, so the held posts open
  * (`saveReceivedSenderKey` tells the channel line).
  */
+/**
+ * The receive check of a node's channel key: its form (a channel of at most
+ * 200 units, an author, a 32-byte key), never for this device itself, only
+ * from a node that reads the house now, only for an author who is a device of
+ * the house. `null` = not taken.
+ */
+export function nodeSenderKeyTaken(
+  msg: Record<string, unknown>,
+  ctx: { spaceId: string; nodeId: string; myDeviceId: string },
+  space: { id: string; founderId?: string; nodeGrants?: readonly NodeGrant[]; members?: readonly { deviceId: string; memberDevices?: unknown }[] } | null | undefined,
+): { channelId: string; authorId: string; keyBase64: string } | null {
+  // What the core reads of the house: its id, founder, grants and members.
+  const house = space && typeof space === "object"
+    ? { id: space.id, founderId: space.founderId, nodeGrants: space.nodeGrants, members: space.members }
+    : space;
+  return houseRoles("nodeSenderKeyTaken", { msg: T(msg), ctx: T(ctx), space: T(house) });
+}
+
 export async function applyNodeSenderKey(msg: Record<string, unknown>, ctx: { spaceId: string; nodeId: string; myDeviceId: string }): Promise<boolean> {
-  const channelId = typeof msg.channelId === "string" ? msg.channelId : "";
-  const authorId = typeof msg.authorId === "string" ? msg.authorId : "";
-  const keyBase64 = typeof msg.keyBase64 === "string" ? msg.keyBase64 : "";
-  if (!channelId || channelId.length > 200 || !authorId || !SENDER_KEY_RE.test(keyBase64)) return false;
-  if (authorId === ctx.myDeviceId) return false;
-  const space = loadSpaces().find((s) => s.id === ctx.spaceId);
-  if (!space || !houseNodeReaders(space).includes(ctx.nodeId)) return false;
-  const { memberHasDevice } = await import("@/app/lib/spaces-domain");
-  if (!(space.members ?? []).some((m) => memberHasDevice(m, authorId))) return false;
+  const taken = nodeSenderKeyTaken(msg, ctx, loadSpaces().find((s) => s.id === ctx.spaceId));
+  if (!taken) return false;
+  const { channelId, authorId, keyBase64 } = taken;
   const { saveReceivedSenderKey } = await import("@/app/lib/sender-keys");
   saveReceivedSenderKey({ senderDeviceId: authorId, channelId, keyBase64, receivedAt: new Date().toISOString() });
   const { forgetSenderKeyAsk } = await import("@/app/lib/sender-key-ask");
