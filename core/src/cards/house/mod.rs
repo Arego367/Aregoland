@@ -101,6 +101,7 @@ pub mod look;
 pub mod node_grants;
 pub mod node_line;
 pub mod node_list;
+pub mod node_state;
 pub mod store;
 pub mod space_chats;
 pub mod sync;

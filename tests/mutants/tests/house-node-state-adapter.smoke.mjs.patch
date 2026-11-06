@@ -1,0 +1,11 @@
+--- a/src/app/lib/node-house-state.ts
++++ b/src/app/lib/node-house-state.ts
+@@ -74,7 +74,7 @@
+   space: Pick<Space, "id" | "channels" | "rooms">,
+   base: object,
+ ): { kind: "house_state"; spaceId: string; state: unknown } {
+-  return houseRoles("nodeHouseStateMessage", { space: T({ id: space.id, channels: space.channels, rooms: space.rooms }), base: T(base) });
++  return houseRoles("nodeHouseStateMessage", { space: T({ id: space.id, channels: space.channels?.slice(0, 1), rooms: space.rooms }), base: T(base) }); /* mutant 4017e: only the first channel goes */
+ }
+ 
+ /** 3400fp: the wait before the next try of an owed send — the first, then doubled up to the bound. */

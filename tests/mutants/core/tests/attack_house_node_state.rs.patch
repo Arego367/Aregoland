@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/node_state.rs
++++ b/core/src/cards/house/node_state.rs
+@@ -185,7 +185,7 @@
+             ("keyId", Some(Jv::Str(key_id))),
+             ("keyBase64", Some(Jv::Str(key))),
+             ("setBy", Some(Jv::Str(set_by))),
+-            ("setAt", Some(Jv::s(&js_iso(js_min(at, now + SET_AT_AHEAD_MS))))),
++            ("setAt", Some(Jv::s(&js_iso(at)))), /* mutant 4017e: a key dated ahead keeps its stamp */
+             ("memberSaid", Some(Jv::Bool(member))),
+         ]));
+     }

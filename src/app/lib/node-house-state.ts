@@ -32,6 +32,11 @@ import { hausIdentity } from "@/app/lib/identities/haus-identity";
 import { houseNodeReaders, sendToNodeOverOlm } from "@/app/lib/node-sender-keys";
 import { buildSyncPayload, loadSpaces, type Space } from "@/app/lib/spaces-domain";
 import { isSpaceDead } from "@/app/lib/space-death";
+import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
+/*
+ * 4017e: the `house_state` message's wire form and the wait of an owed send are the core's (`core/src/cards/house/node_state.rs`, card 6
+ * 6.141 part 10d, start module); the timers, stores, Olm and the sending stay here.
+ */
 
 export const NODE_STATE_COALESCE_MS = 1500;
 
@@ -44,8 +49,6 @@ const owed = new Map<string, { timer: ReturnType<typeof setTimeout>; waitMs: num
 /** 3400fp: houses sent once since this app start. */
 const sentSinceStart = new Set<string>();
 
-type WireChannel = Pick<Space["channels"][number], "id" | "spaceId" | "name" | "isGlobal" | "readRoles" | "writeRoles" | "public" | "excludedMemberIds" | "lastMessageTime" | "createdAt">;
-const wireChannel = (ch: WireChannel) => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, lastMessageTime: ch.lastMessageTime, createdAt: ch.createdAt });
 
 /**
  * The message the node takes, or null when this device does not send it.
@@ -60,16 +63,23 @@ export function houseStateForNode(space: Space): { kind: "house_state"; spaceId:
   if (!space?.id || !space.founderId || isSpaceDead(space.id)) return null;
   const base = buildSyncPayload(space, space.founderId);
   if (!base) return null;
-  const state = {
-    ...base,
-    channels: (space.channels ?? []).map(wireChannel),
-    rooms: (space.rooms ?? []).map((sr) => ({
-      id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds,
-      parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, visibleRoles: sr.visibleRoles, cloudFolderId: sr.cloudFolderId,
-      cloudFolderSetAt: sr.cloudFolderSetAt, channels: (sr.channels ?? []).map(wireChannel), createdAt: sr.createdAt,
-    })),
-  };
-  return { kind: "house_state", spaceId: space.id, state };
+  return nodeHouseStateMessage(space, base);
+}
+
+/**
+ * The `house_state` message from the founder's own sync payload: with every
+ * channel and room of the house in the wire form of the sync (3510db).
+ */
+export function nodeHouseStateMessage(
+  space: Pick<Space, "id" | "channels" | "rooms">,
+  base: object,
+): { kind: "house_state"; spaceId: string; state: unknown } {
+  return houseRoles("nodeHouseStateMessage", { space: T({ id: space.id, channels: space.channels, rooms: space.rooms }), base: T(base) });
+}
+
+/** 3400fp: the wait before the next try of an owed send — the first, then doubled up to the bound. */
+export function nextOwedWait(prevWaitMs: number | undefined, timing: { retryMs: number; retryMaxMs: number }): number {
+  return houseRoles<number>("nextOwedWait", { prevWaitMs: T(prevWaitMs), timing: T({ retryMs: timing.retryMs, retryMaxMs: timing.retryMaxMs }) });
 }
 
 /**
@@ -111,7 +121,7 @@ async function sendOrOwe(spaceId: string): Promise<void> {
   sentSinceStart.add(spaceId);
   const { missed } = await sendHouseState(spaceId).catch(() => ({ took: [], missed: 1 }));
   if (!missed || owed.has(spaceId) || pending.has(spaceId)) return;
-  const waitMs = prev ? Math.min(prev.waitMs * 2, nodeStateTiming.retryMaxMs) : nodeStateTiming.retryMs;
+  const waitMs = nextOwedWait(prev?.waitMs, nodeStateTiming);
   owed.set(spaceId, {
     waitMs,
     timer: setTimeout(() => { if (owed.get(spaceId)?.waitMs === waitMs) void sendOrOwe(spaceId); }, waitMs),

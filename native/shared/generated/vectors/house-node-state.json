@@ -1,0 +1,681 @@
+{
+  "cases": [
+    {
+      "args": {
+        "base": "{\"space_id\":\"space-4017-stand\",\"name\":\"Haus\",\"members\":[{\"deviceId\":\"dev-f\"}],\"channels\":[{\"id\":\"nur-sichtbar\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal nur-sichtbar\",\"isGlobal\":false,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":false,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"messages\":[{\"text\":\"kein Teil des Stands\"}],\"unread\":3}],\"rooms\":[],\"founderId\":\"dev-f\"}",
+        "space": "{\"id\":\"space-4017-stand\",\"channels\":[{\"id\":\"a\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal a\",\"isGlobal\":false,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":false,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"messages\":[{\"text\":\"kein Teil des Stands\"}],\"unread\":3},{\"id\":\"b\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal b\",\"isGlobal\":true,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":true,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"messages\":[{\"text\":\"kein Teil des Stands\"}],\"unread\":3}],\"rooms\":[{\"id\":\"r1\",\"spaceId\":\"space-4017-stand\",\"name\":\"Raum r1\",\"creatorId\":\"dev-f\",\"moderatorId\":\"dev-m\",\"memberIds\":[\"dev-m\"],\"parentRoomId\":null,\"orgVisibility\":\"all\",\"visibleRoles\":[\"admin\"],\"cloudFolderId\":\"f-1\",\"cloudFolderSetAt\":\"2026-10-02T00:00:00.000Z\",\"channels\":[{\"id\":\"r1-c\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal r1-c\",\"isGlobal\":false,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":false,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"messages\":[{\"text\":\"kein Teil des Stands\"}],\"unread\":3}],\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"tasks\":[\"nicht im Stand\"]},{\"id\":\"r2\",\"spaceId\":\"space-4017-stand\",\"name\":\"Raum r2\",\"creatorId\":\"dev-f\",\"moderatorId\":\"dev-m\",\"memberIds\":[\"dev-m\"],\"parentRoomId\":\"r1\",\"orgVisibility\":\"all\",\"visibleRoles\":[\"admin\"],\"cloudFolderId\":\"f-1\",\"cloudFolderSetAt\":\"2026-10-02T00:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"tasks\":[\"nicht im Stand\"]}]}"
+      },
+      "dates": {},
+      "fn": "nodeHouseStateMessage",
+      "name": "house state: channels and rooms",
+      "now": 1792584000000,
+      "ret": "{\"kind\":\"house_state\",\"spaceId\":\"space-4017-stand\",\"state\":{\"space_id\":\"space-4017-stand\",\"name\":\"Haus\",\"members\":[{\"deviceId\":\"dev-f\"}],\"channels\":[{\"id\":\"a\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal a\",\"isGlobal\":false,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":false,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\"},{\"id\":\"b\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal b\",\"isGlobal\":true,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":true,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\"}],\"rooms\":[{\"id\":\"r1\",\"spaceId\":\"space-4017-stand\",\"name\":\"Raum r1\",\"creatorId\":\"dev-f\",\"moderatorId\":\"dev-m\",\"memberIds\":[\"dev-m\"],\"parentRoomId\":null,\"orgVisibility\":\"all\",\"visibleRoles\":[\"admin\"],\"cloudFolderId\":\"f-1\",\"cloudFolderSetAt\":\"2026-10-02T00:00:00.000Z\",\"channels\":[{\"id\":\"r1-c\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal r1-c\",\"isGlobal\":false,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":false,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\"}],\"createdAt\":\"2026-10-01T00:00:00.000Z\"},{\"id\":\"r2\",\"spaceId\":\"space-4017-stand\",\"name\":\"Raum r2\",\"creatorId\":\"dev-f\",\"moderatorId\":\"dev-m\",\"memberIds\":[\"dev-m\"],\"parentRoomId\":\"r1\",\"orgVisibility\":\"all\",\"visibleRoles\":[\"admin\"],\"cloudFolderId\":\"f-1\",\"cloudFolderSetAt\":\"2026-10-02T00:00:00.000Z\",\"channels\":[],\"createdAt\":\"2026-10-01T00:00:00.000Z\"}],\"founderId\":\"dev-f\"}}"
+    },
+    {
+      "args": {
+        "base": "{\"space_id\":\"space-4017-stand\",\"name\":\"Haus\",\"members\":[{\"deviceId\":\"dev-f\"}],\"channels\":[{\"id\":\"nur-sichtbar\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal nur-sichtbar\",\"isGlobal\":false,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":false,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"messages\":[{\"text\":\"kein Teil des Stands\"}],\"unread\":3}],\"rooms\":[],\"founderId\":\"dev-f\"}",
+        "space": "{\"id\":\"space-4017-stand\",\"channels\":[{\"id\":\"x\"}],\"rooms\":[]}"
+      },
+      "dates": {},
+      "fn": "nodeHouseStateMessage",
+      "name": "house state: a channel without its fields",
+      "now": 1792584000000,
+      "ret": "{\"kind\":\"house_state\",\"spaceId\":\"space-4017-stand\",\"state\":{\"space_id\":\"space-4017-stand\",\"name\":\"Haus\",\"members\":[{\"deviceId\":\"dev-f\"}],\"channels\":[{\"id\":\"x\"}],\"rooms\":[],\"founderId\":\"dev-f\"}}"
+    },
+    {
+      "args": {
+        "base": "{\"space_id\":\"space-4017-stand\",\"name\":\"Haus\",\"members\":[{\"deviceId\":\"dev-f\"}],\"channels\":[{\"id\":\"nur-sichtbar\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal nur-sichtbar\",\"isGlobal\":false,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":false,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"messages\":[{\"text\":\"kein Teil des Stands\"}],\"unread\":3}],\"rooms\":[],\"founderId\":\"dev-f\"}",
+        "space": "{\"id\":\"space-4017-stand\"}"
+      },
+      "dates": {},
+      "fn": "nodeHouseStateMessage",
+      "name": "house state: no channels or rooms",
+      "now": 1792584000000,
+      "ret": "{\"kind\":\"house_state\",\"spaceId\":\"space-4017-stand\",\"state\":{\"space_id\":\"space-4017-stand\",\"name\":\"Haus\",\"members\":[{\"deviceId\":\"dev-f\"}],\"channels\":[],\"rooms\":[],\"founderId\":\"dev-f\"}}"
+    },
+    {
+      "args": {
+        "base": "{\"space_id\":\"space-4017-stand\",\"name\":\"Haus\",\"members\":[{\"deviceId\":\"dev-f\"}],\"channels\":[{\"id\":\"nur-sichtbar\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal nur-sichtbar\",\"isGlobal\":false,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":false,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"messages\":[{\"text\":\"kein Teil des Stands\"}],\"unread\":3}],\"rooms\":[],\"founderId\":\"dev-f\"}",
+        "space": "{\"id\":\"space-4017-stand\",\"channels\":null,\"rooms\":null}"
+      },
+      "dates": {},
+      "fn": "nodeHouseStateMessage",
+      "name": "house state: channels null",
+      "now": 1792584000000,
+      "ret": "{\"kind\":\"house_state\",\"spaceId\":\"space-4017-stand\",\"state\":{\"space_id\":\"space-4017-stand\",\"name\":\"Haus\",\"members\":[{\"deviceId\":\"dev-f\"}],\"channels\":[],\"rooms\":[],\"founderId\":\"dev-f\"}}"
+    },
+    {
+      "args": {
+        "base": "{\"space_id\":\"space-4017-stand\",\"name\":\"Haus\",\"members\":[{\"deviceId\":\"dev-f\"}],\"channels\":[{\"id\":\"fremd\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal fremd\",\"isGlobal\":false,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":false,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"messages\":[{\"text\":\"kein Teil des Stands\"}],\"unread\":3}],\"rooms\":[{\"id\":\"fremd\",\"spaceId\":\"space-4017-stand\",\"name\":\"Raum fremd\",\"creatorId\":\"dev-f\",\"moderatorId\":\"dev-m\",\"memberIds\":[\"dev-m\"],\"parentRoomId\":null,\"orgVisibility\":\"all\",\"visibleRoles\":[\"admin\"],\"cloudFolderId\":\"f-1\",\"cloudFolderSetAt\":\"2026-10-02T00:00:00.000Z\",\"channels\":[{\"id\":\"fremd-c\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal fremd-c\",\"isGlobal\":false,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":false,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"messages\":[{\"text\":\"kein Teil des Stands\"}],\"unread\":3}],\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"tasks\":[\"nicht im Stand\"]}],\"founderId\":\"dev-f\"}",
+        "space": "{\"id\":\"space-4017-stand\",\"channels\":[{\"id\":\"a\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal a\",\"isGlobal\":false,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":false,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"messages\":[{\"text\":\"kein Teil des Stands\"}],\"unread\":3}],\"rooms\":[]}"
+      },
+      "dates": {},
+      "fn": "nodeHouseStateMessage",
+      "name": "house state: the payload names other channels",
+      "now": 1792584000000,
+      "ret": "{\"kind\":\"house_state\",\"spaceId\":\"space-4017-stand\",\"state\":{\"space_id\":\"space-4017-stand\",\"name\":\"Haus\",\"members\":[{\"deviceId\":\"dev-f\"}],\"channels\":[{\"id\":\"a\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal a\",\"isGlobal\":false,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":false,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\"}],\"rooms\":[],\"founderId\":\"dev-f\"}}"
+    },
+    {
+      "args": {
+        "base": "{\"space_id\":\"space-4017-stand\",\"name\":\"Haus\",\"members\":[{\"deviceId\":\"dev-f\"}],\"channels\":[{\"id\":\"nur-sichtbar\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal nur-sichtbar\",\"isGlobal\":false,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":false,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"messages\":[{\"text\":\"kein Teil des Stands\"}],\"unread\":3}],\"rooms\":[],\"founderId\":\"dev-f\",\"roleMatrix\":{\"v\":1},\"nodeGrants\":[{\"node_id\":\"node-x\"}]}",
+        "space": "{\"id\":\"space-4017-stand\",\"channels\":[],\"rooms\":[]}"
+      },
+      "dates": {},
+      "fn": "nodeHouseStateMessage",
+      "name": "house state: the payload carries more members",
+      "now": 1792584000000,
+      "ret": "{\"kind\":\"house_state\",\"spaceId\":\"space-4017-stand\",\"state\":{\"space_id\":\"space-4017-stand\",\"name\":\"Haus\",\"members\":[{\"deviceId\":\"dev-f\"}],\"channels\":[],\"rooms\":[],\"founderId\":\"dev-f\",\"roleMatrix\":{\"v\":1},\"nodeGrants\":[{\"node_id\":\"node-x\"}]}}"
+    },
+    {
+      "args": {
+        "base": "{\"space_id\":\"space-4017-stand\",\"name\":\"Haus\",\"members\":[{\"deviceId\":\"dev-f\"}],\"channels\":[{\"id\":\"nur-sichtbar\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal nur-sichtbar\",\"isGlobal\":false,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":false,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"messages\":[{\"text\":\"kein Teil des Stands\"}],\"unread\":3}],\"rooms\":[],\"founderId\":\"dev-f\"}",
+        "space": "{\"id\":\"space-4017-stand\",\"channels\":[],\"rooms\":[{\"id\":\"r\",\"spaceId\":\"space-4017-stand\",\"name\":\"Raum r\",\"creatorId\":\"dev-f\",\"moderatorId\":\"dev-m\",\"memberIds\":[\"dev-m\"],\"parentRoomId\":null,\"orgVisibility\":\"all\",\"visibleRoles\":[\"admin\"],\"cloudFolderId\":\"f-1\",\"cloudFolderSetAt\":\"2026-10-02T00:00:00.000Z\",\"channels\":\"c\",\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"tasks\":[\"nicht im Stand\"]}]}"
+      },
+      "dates": {},
+      "fn": "nodeHouseStateMessage",
+      "name": "house state: a room whose channels are not a list",
+      "now": 1792584000000,
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "base": "{\"space_id\":\"space-4017-stand\",\"name\":\"Haus\",\"members\":[{\"deviceId\":\"dev-f\"}],\"channels\":[{\"id\":\"nur-sichtbar\",\"spaceId\":\"space-4017-stand\",\"name\":\"Kanal nur-sichtbar\",\"isGlobal\":false,\"readRoles\":[\"founder\"],\"writeRoles\":[\"founder\"],\"public\":false,\"excludedMemberIds\":[],\"lastMessageTime\":\"2026-10-21T11:00:00.000Z\",\"createdAt\":\"2026-10-01T00:00:00.000Z\",\"messages\":[{\"text\":\"kein Teil des Stands\"}],\"unread\":3}],\"rooms\":[],\"founderId\":\"dev-f\"}",
+        "space": "{\"id\":\"space-4017-stand\",\"channels\":[null],\"rooms\":[]}"
+      },
+      "dates": {},
+      "fn": "nodeHouseStateMessage",
+      "name": "house state: a null channel",
+      "now": 1792584000000,
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "timing": "{\"retryMs\":30000,\"retryMaxMs\":600000}"
+      },
+      "dates": {},
+      "fn": "nextOwedWait",
+      "name": "owed wait: the first miss",
+      "now": 1792584000000,
+      "ret": "30000"
+    },
+    {
+      "args": {
+        "prevWaitMs": "30000",
+        "timing": "{\"retryMs\":30000,\"retryMaxMs\":600000}"
+      },
+      "dates": {},
+      "fn": "nextOwedWait",
+      "name": "owed wait: after 30 s",
+      "now": 1792584000000,
+      "ret": "60000"
+    },
+    {
+      "args": {
+        "prevWaitMs": "300000",
+        "timing": "{\"retryMs\":30000,\"retryMaxMs\":600000}"
+      },
+      "dates": {},
+      "fn": "nextOwedWait",
+      "name": "owed wait: after 5 min",
+      "now": 1792584000000,
+      "ret": "600000"
+    },
+    {
+      "args": {
+        "prevWaitMs": "480000",
+        "timing": "{\"retryMs\":30000,\"retryMaxMs\":600000}"
+      },
+      "dates": {},
+      "fn": "nextOwedWait",
+      "name": "owed wait: after 8 min",
+      "now": 1792584000000,
+      "ret": "600000"
+    },
+    {
+      "args": {
+        "prevWaitMs": "600000",
+        "timing": "{\"retryMs\":30000,\"retryMaxMs\":600000}"
+      },
+      "dates": {},
+      "fn": "nextOwedWait",
+      "name": "owed wait: after the bound",
+      "now": 1792584000000,
+      "ret": "600000"
+    },
+    {
+      "args": {
+        "prevWaitMs": "0",
+        "timing": "{\"retryMs\":30000,\"retryMaxMs\":600000}"
+      },
+      "dates": {},
+      "fn": "nextOwedWait",
+      "name": "owed wait: after a zero wait",
+      "now": 1792584000000,
+      "ret": "0"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"dev-me\"",
+        "setBy": "\"dev-me\""
+      },
+      "dates": {},
+      "fn": "folderKeyGoesOpen",
+      "name": "open: my key, no restriction",
+      "now": 1792584000000,
+      "ret": "true"
+    },
+    {
+      "args": {
+        "localMode": "\"restricted\"",
+        "myDeviceId": "\"dev-me\"",
+        "setBy": "\"dev-me\""
+      },
+      "dates": {},
+      "fn": "folderKeyGoesOpen",
+      "name": "open: my key, restricted here",
+      "now": 1792584000000,
+      "ret": "false"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"dev-me\"",
+        "setBy": "\"dev-me\"",
+        "signedMode": "\"restricted\""
+      },
+      "dates": {},
+      "fn": "folderKeyGoesOpen",
+      "name": "open: my key, restricted by the signed policy",
+      "now": 1792584000000,
+      "ret": "false"
+    },
+    {
+      "args": {
+        "localMode": "\"open\"",
+        "myDeviceId": "\"dev-me\"",
+        "setBy": "\"dev-me\"",
+        "signedMode": "\"open\""
+      },
+      "dates": {},
+      "fn": "folderKeyGoesOpen",
+      "name": "open: my key, open policies",
+      "now": 1792584000000,
+      "ret": "true"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"dev-me\"",
+        "setBy": "\"dev-other\""
+      },
+      "dates": {},
+      "fn": "folderKeyGoesOpen",
+      "name": "open: another member's key",
+      "now": 1792584000000,
+      "ret": "false"
+    },
+    {
+      "args": {
+        "localMode": "\"RESTRICTED\"",
+        "myDeviceId": "\"dev-me\"",
+        "setBy": "\"dev-me\""
+      },
+      "dates": {},
+      "fn": "folderKeyGoesOpen",
+      "name": "open: a mode in upper case",
+      "now": 1792584000000,
+      "ret": "true"
+    },
+    {
+      "args": {
+        "keys": "[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-me\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\",\"open\":true},{\"folderId\":\"f-2\",\"keyId\":\"k-2\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-me\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"member\",\"open\":false}]",
+        "spaceId": "\"space-4017-stand\""
+      },
+      "dates": {},
+      "fn": "nodeFolderKeysMessage",
+      "name": "folder keys message: two keys",
+      "now": 1792584000000,
+      "ret": "{\"kind\":\"folder_keys\",\"spaceId\":\"space-4017-stand\",\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-me\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\",\"open\":true},{\"folderId\":\"f-2\",\"keyId\":\"k-2\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-me\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"member\",\"open\":false}]}"
+    },
+    {
+      "args": {
+        "keys": "[]",
+        "spaceId": "\"space-4017-stand\""
+      },
+      "dates": {},
+      "fn": "nodeFolderKeysMessage",
+      "name": "folder keys message: none",
+      "now": 1792584000000,
+      "ret": "{\"kind\":\"folder_keys\",\"spaceId\":\"space-4017-stand\",\"keys\":[]}"
+    },
+    {
+      "args": {
+        "spaceId": "\"space-4017-stand\""
+      },
+      "dates": {},
+      "fn": "nodeFolderKeyRequest",
+      "name": "folder key request",
+      "now": 1792584000000,
+      "ret": "{\"kind\":\"folder_key_request\",\"spaceId\":\"space-4017-stand\"}"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T11:00:00.000Z": 1792580400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: a key",
+      "now": 1792584000000,
+      "ret": "[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false}]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"member\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T11:00:00.000Z": 1792580400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: a member's key",
+      "now": 1792584000000,
+      "ret": "[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":true}]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T11:00:00.000Z": 1792580400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: no trust named",
+      "now": 1792584000000,
+      "ret": "[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false}]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T12:04:00.000Z\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T12:04:00.000Z": 1792584240000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: set four minutes ahead",
+      "now": 1792584000000,
+      "ret": "[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T12:04:00.000Z\",\"memberSaid\":false}]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T13:00:00.000Z\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T13:00:00.000Z": 1792587600000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: set an hour ahead",
+      "now": 1792584000000,
+      "ret": "[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T12:05:00.000Z\",\"memberSaid\":false}]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2400-01-01T00:00:00.000Z\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2400-01-01T00:00:00.000Z": 13569465600000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: set in the year 2400",
+      "now": 1792584000000,
+      "ret": "[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T12:05:00.000Z\",\"memberSaid\":false}]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"1900-06-01T12:00:00Z\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "1900-06-01T12:00:00Z": -2195899200000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: set in the year 1900",
+      "now": 1792584000000,
+      "ret": "[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"1900-06-01T12:00:00.000Z\",\"memberSaid\":false}]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-20\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-20": 1792454400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: a date only",
+      "now": 1792584000000,
+      "ret": "[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-20T00:00:00.000Z\",\"memberSaid\":false}]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T13:00:00+02:00\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T13:00:00+02:00": 1792580400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: with an offset",
+      "now": 1792584000000,
+      "ret": "[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false}]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"Tue, 20 Oct 2026 10:00:00 GMT\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "Tue, 20 Oct 2026 10:00:00 GMT": 1792490400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: an English date",
+      "now": 1792584000000,
+      "ret": "[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-20T10:00:00.000Z\",\"memberSaid\":false}]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"gestern\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "gestern": null
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: an unreadable date",
+      "now": 1792584000000,
+      "ret": "[]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":1792584000000,\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {},
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: a date as a number",
+      "now": 1792584000000,
+      "ret": "[]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQ==\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T11:00:00.000Z": 1792580400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: a key of 31 bytes",
+      "now": 1792584000000,
+      "ret": "[]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"__________________________________________8=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T11:00:00.000Z": 1792580400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: a key in base64url",
+      "now": 1792584000000,
+      "ret": "[]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T11:00:00.000Z": 1792580400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: a folder of 200 units",
+      "now": 1792584000000,
+      "ret": "[{\"folderId\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false}]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T11:00:00.000Z": 1792580400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: a folder of 201 units",
+      "now": 1792584000000,
+      "ret": "[]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T11:00:00.000Z": 1792580400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: a key id of 201 units",
+      "now": 1792584000000,
+      "ret": "[]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T11:00:00.000Z": 1792580400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: no setter",
+      "now": 1792584000000,
+      "ret": "[]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T11:00:00.000Z": 1792580400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: no folder",
+      "now": 1792584000000,
+      "ret": "[]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-0\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-2\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-3\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-4\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-5\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-6\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-7\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-8\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-9\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-10\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-11\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-12\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-13\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-14\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-15\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-16\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-17\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-18\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-19\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-20\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-21\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-22\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-23\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-24\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-25\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-26\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-27\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-28\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-29\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-30\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-31\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-32\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-33\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-34\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-35\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-36\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-37\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-38\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-39\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-40\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-41\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-42\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-43\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-44\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-45\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-46\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-47\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-48\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-49\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"},{\"folderId\":\"f-50\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T11:00:00.000Z": 1792580400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: fifty-one keys",
+      "now": 1792584000000,
+      "ret": "[{\"folderId\":\"f-0\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-2\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-3\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-4\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-5\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-6\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-7\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-8\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-9\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-10\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-11\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-12\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-13\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-14\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-15\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-16\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-17\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-18\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-19\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-20\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-21\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-22\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-23\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-24\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-25\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-26\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-27\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-28\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-29\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-30\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-31\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-32\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-33\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-34\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-35\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-36\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-37\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-38\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-39\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-40\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-41\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-42\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-43\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-44\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-45\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-46\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-47\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-48\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false},{\"folderId\":\"f-49\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false}]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":{\"0\":{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\"}}}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T11:00:00.000Z": 1792580400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: keys no list",
+      "now": 1792584000000,
+      "ret": "[]"
+    },
+    {
+      "args": {
+        "msg": "{}",
+        "now": "1792584000000"
+      },
+      "dates": {},
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: nothing",
+      "now": 1792584000000,
+      "ret": "[]"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[null]}",
+        "now": "1792584000000"
+      },
+      "dates": {},
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: a null key",
+      "now": 1792584000000,
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "msg": "{\"keys\":[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"trust\":\"authority\",\"founder\":true,\"open\":true}]}",
+        "now": "1792584000000"
+      },
+      "dates": {
+        "2026-10-21T11:00:00.000Z": 1792580400000
+      },
+      "fn": "nodeFolderKeysTaken",
+      "name": "folder keys taken: extra members",
+      "now": 1792584000000,
+      "ret": "[{\"folderId\":\"f-1\",\"keyId\":\"k-1\",\"keyBase64\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=\",\"setBy\":\"dev-setter\",\"setAt\":\"2026-10-21T11:00:00.000Z\",\"memberSaid\":false}]"
+    },
+    {
+      "args": {
+        "change": "{\"op\":\"upsert\",\"task\":{\"id\":\"t-1\",\"title\":\"Müll\"}}",
+        "spaceId": "\"space-4017-stand\""
+      },
+      "dates": {},
+      "fn": "nodeRoomTaskMessage",
+      "name": "room task message: an upsert",
+      "now": 1792584000000,
+      "ret": "{\"kind\":\"room_task\",\"spaceId\":\"space-4017-stand\",\"op\":\"upsert\",\"task\":{\"id\":\"t-1\",\"title\":\"Müll\"}}"
+    },
+    {
+      "args": {
+        "change": "{\"op\":\"remove\",\"taskId\":\"t-1\",\"removedAt\":\"2026-10-21T11:00:00.000Z\"}",
+        "spaceId": "\"space-4017-stand\""
+      },
+      "dates": {},
+      "fn": "nodeRoomTaskMessage",
+      "name": "room task message: a removal",
+      "now": 1792584000000,
+      "ret": "{\"kind\":\"room_task\",\"spaceId\":\"space-4017-stand\",\"op\":\"remove\",\"taskId\":\"t-1\",\"removedAt\":\"2026-10-21T11:00:00.000Z\"}"
+    },
+    {
+      "args": {
+        "change": "{\"op\":\"comment\",\"comment\":{\"id\":\"c-1\",\"authorId\":\"dev-m\",\"text\":\"erledigt\"}}",
+        "spaceId": "\"space-4017-stand\""
+      },
+      "dates": {},
+      "fn": "nodeRoomTaskMessage",
+      "name": "room task message: a comment",
+      "now": 1792584000000,
+      "ret": "{\"kind\":\"room_task\",\"spaceId\":\"space-4017-stand\",\"op\":\"comment\",\"comment\":{\"id\":\"c-1\",\"authorId\":\"dev-m\",\"text\":\"erledigt\"}}"
+    },
+    {
+      "args": {
+        "change": "{\"op\":\"upsert\",\"task\":{},\"kind\":\"house_state\",\"spaceId\":\"space-other\"}",
+        "spaceId": "\"space-4017-stand\""
+      },
+      "dates": {},
+      "fn": "nodeRoomTaskMessage",
+      "name": "room task message: a change naming another kind",
+      "now": 1792584000000,
+      "ret": "{\"kind\":\"house_state\",\"spaceId\":\"space-other\",\"op\":\"upsert\",\"task\":{}}"
+    },
+    {
+      "args": {
+        "msg": "{\"removed\":[{\"id\":\"t-9\",\"removedAt\":\"2026-10-21T10:00:00.000Z\"}],\"tasks\":[{\"id\":\"t-1\",\"title\":\"Aufgabe 1\"}],\"comments\":[{\"id\":\"c-1\",\"authorId\":\"dev-m\",\"text\":\"ok\"}]}"
+      },
+      "dates": {},
+      "fn": "nodeRoomTaskLists",
+      "name": "room task lists: all three",
+      "now": 1792584000000,
+      "ret": "{\"removed\":[{\"id\":\"t-9\",\"removedAt\":\"2026-10-21T10:00:00.000Z\"}],\"tasks\":[{\"id\":\"t-1\",\"title\":\"Aufgabe 1\"}],\"comments\":[{\"comment\":{\"id\":\"c-1\",\"authorId\":\"dev-m\",\"text\":\"ok\"},\"authorId\":\"dev-m\"}]}"
+    },
+    {
+      "args": {
+        "msg": "{\"removed\":[{\"removedAt\":\"x\"},{\"id\":5},null,{\"id\":\"t-2\"}]}"
+      },
+      "dates": {},
+      "fn": "nodeRoomTaskLists",
+      "name": "room task lists: a removal without id",
+      "now": 1792584000000,
+      "ret": "{\"removed\":[{\"id\":\"t-2\"}],\"tasks\":[],\"comments\":[]}"
+    },
+    {
+      "args": {
+        "msg": "{\"comments\":[{\"id\":\"c\"},{\"id\":\"c2\",\"authorId\":7},null,{\"id\":\"c3\",\"authorId\":\"dev-x\"}]}"
+      },
+      "dates": {},
+      "fn": "nodeRoomTaskLists",
+      "name": "room task lists: a comment without author",
+      "now": 1792584000000,
+      "ret": "{\"removed\":[],\"tasks\":[],\"comments\":[{\"comment\":{\"id\":\"c3\",\"authorId\":\"dev-x\"},\"authorId\":\"dev-x\"}]}"
+    },
+    {
+      "args": {
+        "msg": "{\"tasks\":[{\"id\":\"t-0\",\"title\":\"Aufgabe 0\"},{\"id\":\"t-1\",\"title\":\"Aufgabe 1\"},{\"id\":\"t-2\",\"title\":\"Aufgabe 2\"},{\"id\":\"t-3\",\"title\":\"Aufgabe 3\"},{\"id\":\"t-4\",\"title\":\"Aufgabe 4\"},{\"id\":\"t-5\",\"title\":\"Aufgabe 5\"},{\"id\":\"t-6\",\"title\":\"Aufgabe 6\"},{\"id\":\"t-7\",\"title\":\"Aufgabe 7\"},{\"id\":\"t-8\",\"title\":\"Aufgabe 8\"},{\"id\":\"t-9\",\"title\":\"Aufgabe 9\"},{\"id\":\"t-10\",\"title\":\"Aufgabe 10\"},{\"id\":\"t-11\",\"title\":\"Aufgabe 11\"},{\"id\":\"t-12\",\"title\":\"Aufgabe 12\"},{\"id\":\"t-13\",\"title\":\"Aufgabe 13\"},{\"id\":\"t-14\",\"title\":\"Aufgabe 14\"},{\"id\":\"t-15\",\"title\":\"Aufgabe 15\"},{\"id\":\"t-16\",\"title\":\"Aufgabe 16\"},{\"id\":\"t-17\",\"title\":\"Aufgabe 17\"},{\"id\":\"t-18\",\"title\":\"Aufgabe 18\"},{\"id\":\"t-19\",\"title\":\"Aufgabe 19\"},{\"id\":\"t-20\",\"title\":\"Aufgabe 20\"},{\"id\":\"t-21\",\"title\":\"Aufgabe 21\"},{\"id\":\"t-22\",\"title\":\"Aufgabe 22\"},{\"id\":\"t-23\",\"title\":\"Aufgabe 23\"},{\"id\":\"t-24\",\"title\":\"Aufgabe 24\"},{\"id\":\"t-25\",\"title\":\"Aufgabe 25\"},{\"id\":\"t-26\",\"title\":\"Aufgabe 26\"},{\"id\":\"t-27\",\"title\":\"Aufgabe 27\"},{\"id\":\"t-28\",\"title\":\"Aufgabe 28\"},{\"id\":\"t-29\",\"title\":\"Aufgabe 29\"},{\"id\":\"t-30\",\"title\":\"Aufgabe 30\"},{\"id\":\"t-31\",\"title\":\"Aufgabe 31\"},{\"id\":\"t-32\",\"title\":\"Aufgabe 32\"},{\"id\":\"t-33\",\"title\":\"Aufgabe 33\"},{\"id\":\"t-34\",\"title\":\"Aufgabe 34\"},{\"id\":\"t-35\",\"title\":\"Aufgabe 35\"},{\"id\":\"t-36\",\"title\":\"Aufgabe 36\"},{\"id\":\"t-37\",\"title\":\"Aufgabe 37\"},{\"id\":\"t-38\",\"title\":\"Aufgabe 38\"},{\"id\":\"t-39\",\"title\":\"Aufgabe 39\"},{\"id\":\"t-40\",\"title\":\"Aufgabe 40\"},{\"id\":\"t-41\",\"title\":\"Aufgabe 41\"},{\"id\":\"t-42\",\"title\":\"Aufgabe 42\"},{\"id\":\"t-43\",\"title\":\"Aufgabe 43\"},{\"id\":\"t-44\",\"title\":\"Aufgabe 44\"},{\"id\":\"t-45\",\"title\":\"Aufgabe 45\"},{\"id\":\"t-46\",\"title\":\"Aufgabe 46\"},{\"id\":\"t-47\",\"title\":\"Aufgabe 47\"},{\"id\":\"t-48\",\"title\":\"Aufgabe 48\"},{\"id\":\"t-49\",\"title\":\"Aufgabe 49\"},{\"id\":\"t-50\",\"title\":\"Aufgabe 50\"},{\"id\":\"t-51\",\"title\":\"Aufgabe 51\"},{\"id\":\"t-52\",\"title\":\"Aufgabe 52\"},{\"id\":\"t-53\",\"title\":\"Aufgabe 53\"},{\"id\":\"t-54\",\"title\":\"Aufgabe 54\"},{\"id\":\"t-55\",\"title\":\"Aufgabe 55\"},{\"id\":\"t-56\",\"title\":\"Aufgabe 56\"},{\"id\":\"t-57\",\"title\":\"Aufgabe 57\"},{\"id\":\"t-58\",\"title\":\"Aufgabe 58\"},{\"id\":\"t-59\",\"title\":\"Aufgabe 59\"},{\"id\":\"t-60\",\"title\":\"Aufgabe 60\"},{\"id\":\"t-61\",\"title\":\"Aufgabe 61\"},{\"id\":\"t-62\",\"title\":\"Aufgabe 62\"},{\"id\":\"t-63\",\"title\":\"Aufgabe 63\"},{\"id\":\"t-64\",\"title\":\"Aufgabe 64\"},{\"id\":\"t-65\",\"title\":\"Aufgabe 65\"},{\"id\":\"t-66\",\"title\":\"Aufgabe 66\"},{\"id\":\"t-67\",\"title\":\"Aufgabe 67\"},{\"id\":\"t-68\",\"title\":\"Aufgabe 68\"},{\"id\":\"t-69\",\"title\":\"Aufgabe 69\"},{\"id\":\"t-70\",\"title\":\"Aufgabe 70\"},{\"id\":\"t-71\",\"title\":\"Aufgabe 71\"},{\"id\":\"t-72\",\"title\":\"Aufgabe 72\"},{\"id\":\"t-73\",\"title\":\"Aufgabe 73\"},{\"id\":\"t-74\",\"title\":\"Aufgabe 74\"},{\"id\":\"t-75\",\"title\":\"Aufgabe 75\"},{\"id\":\"t-76\",\"title\":\"Aufgabe 76\"},{\"id\":\"t-77\",\"title\":\"Aufgabe 77\"},{\"id\":\"t-78\",\"title\":\"Aufgabe 78\"},{\"id\":\"t-79\",\"title\":\"Aufgabe 79\"},{\"id\":\"t-80\",\"title\":\"Aufgabe 80\"},{\"id\":\"t-81\",\"title\":\"Aufgabe 81\"},{\"id\":\"t-82\",\"title\":\"Aufgabe 82\"},{\"id\":\"t-83\",\"title\":\"Aufgabe 83\"},{\"id\":\"t-84\",\"title\":\"Aufgabe 84\"},{\"id\":\"t-85\",\"title\":\"Aufgabe 85\"},{\"id\":\"t-86\",\"title\":\"Aufgabe 86\"},{\"id\":\"t-87\",\"title\":\"Aufgabe 87\"},{\"id\":\"t-88\",\"title\":\"Aufgabe 88\"},{\"id\":\"t-89\",\"title\":\"Aufgabe 89\"},{\"id\":\"t-90\",\"title\":\"Aufgabe 90\"},{\"id\":\"t-91\",\"title\":\"Aufgabe 91\"},{\"id\":\"t-92\",\"title\":\"Aufgabe 92\"},{\"id\":\"t-93\",\"title\":\"Aufgabe 93\"},{\"id\":\"t-94\",\"title\":\"Aufgabe 94\"},{\"id\":\"t-95\",\"title\":\"Aufgabe 95\"},{\"id\":\"t-96\",\"title\":\"Aufgabe 96\"},{\"id\":\"t-97\",\"title\":\"Aufgabe 97\"},{\"id\":\"t-98\",\"title\":\"Aufgabe 98\"},{\"id\":\"t-99\",\"title\":\"Aufgabe 99\"},{\"id\":\"t-100\",\"title\":\"Aufgabe 100\"}]}"
+      },
+      "dates": {},
+      "fn": "nodeRoomTaskLists",
+      "name": "room task lists: a hundred and one tasks",
+      "now": 1792584000000,
+      "ret": "{\"removed\":[],\"tasks\":[{\"id\":\"t-0\",\"title\":\"Aufgabe 0\"},{\"id\":\"t-1\",\"title\":\"Aufgabe 1\"},{\"id\":\"t-2\",\"title\":\"Aufgabe 2\"},{\"id\":\"t-3\",\"title\":\"Aufgabe 3\"},{\"id\":\"t-4\",\"title\":\"Aufgabe 4\"},{\"id\":\"t-5\",\"title\":\"Aufgabe 5\"},{\"id\":\"t-6\",\"title\":\"Aufgabe 6\"},{\"id\":\"t-7\",\"title\":\"Aufgabe 7\"},{\"id\":\"t-8\",\"title\":\"Aufgabe 8\"},{\"id\":\"t-9\",\"title\":\"Aufgabe 9\"},{\"id\":\"t-10\",\"title\":\"Aufgabe 10\"},{\"id\":\"t-11\",\"title\":\"Aufgabe 11\"},{\"id\":\"t-12\",\"title\":\"Aufgabe 12\"},{\"id\":\"t-13\",\"title\":\"Aufgabe 13\"},{\"id\":\"t-14\",\"title\":\"Aufgabe 14\"},{\"id\":\"t-15\",\"title\":\"Aufgabe 15\"},{\"id\":\"t-16\",\"title\":\"Aufgabe 16\"},{\"id\":\"t-17\",\"title\":\"Aufgabe 17\"},{\"id\":\"t-18\",\"title\":\"Aufgabe 18\"},{\"id\":\"t-19\",\"title\":\"Aufgabe 19\"},{\"id\":\"t-20\",\"title\":\"Aufgabe 20\"},{\"id\":\"t-21\",\"title\":\"Aufgabe 21\"},{\"id\":\"t-22\",\"title\":\"Aufgabe 22\"},{\"id\":\"t-23\",\"title\":\"Aufgabe 23\"},{\"id\":\"t-24\",\"title\":\"Aufgabe 24\"},{\"id\":\"t-25\",\"title\":\"Aufgabe 25\"},{\"id\":\"t-26\",\"title\":\"Aufgabe 26\"},{\"id\":\"t-27\",\"title\":\"Aufgabe 27\"},{\"id\":\"t-28\",\"title\":\"Aufgabe 28\"},{\"id\":\"t-29\",\"title\":\"Aufgabe 29\"},{\"id\":\"t-30\",\"title\":\"Aufgabe 30\"},{\"id\":\"t-31\",\"title\":\"Aufgabe 31\"},{\"id\":\"t-32\",\"title\":\"Aufgabe 32\"},{\"id\":\"t-33\",\"title\":\"Aufgabe 33\"},{\"id\":\"t-34\",\"title\":\"Aufgabe 34\"},{\"id\":\"t-35\",\"title\":\"Aufgabe 35\"},{\"id\":\"t-36\",\"title\":\"Aufgabe 36\"},{\"id\":\"t-37\",\"title\":\"Aufgabe 37\"},{\"id\":\"t-38\",\"title\":\"Aufgabe 38\"},{\"id\":\"t-39\",\"title\":\"Aufgabe 39\"},{\"id\":\"t-40\",\"title\":\"Aufgabe 40\"},{\"id\":\"t-41\",\"title\":\"Aufgabe 41\"},{\"id\":\"t-42\",\"title\":\"Aufgabe 42\"},{\"id\":\"t-43\",\"title\":\"Aufgabe 43\"},{\"id\":\"t-44\",\"title\":\"Aufgabe 44\"},{\"id\":\"t-45\",\"title\":\"Aufgabe 45\"},{\"id\":\"t-46\",\"title\":\"Aufgabe 46\"},{\"id\":\"t-47\",\"title\":\"Aufgabe 47\"},{\"id\":\"t-48\",\"title\":\"Aufgabe 48\"},{\"id\":\"t-49\",\"title\":\"Aufgabe 49\"},{\"id\":\"t-50\",\"title\":\"Aufgabe 50\"},{\"id\":\"t-51\",\"title\":\"Aufgabe 51\"},{\"id\":\"t-52\",\"title\":\"Aufgabe 52\"},{\"id\":\"t-53\",\"title\":\"Aufgabe 53\"},{\"id\":\"t-54\",\"title\":\"Aufgabe 54\"},{\"id\":\"t-55\",\"title\":\"Aufgabe 55\"},{\"id\":\"t-56\",\"title\":\"Aufgabe 56\"},{\"id\":\"t-57\",\"title\":\"Aufgabe 57\"},{\"id\":\"t-58\",\"title\":\"Aufgabe 58\"},{\"id\":\"t-59\",\"title\":\"Aufgabe 59\"},{\"id\":\"t-60\",\"title\":\"Aufgabe 60\"},{\"id\":\"t-61\",\"title\":\"Aufgabe 61\"},{\"id\":\"t-62\",\"title\":\"Aufgabe 62\"},{\"id\":\"t-63\",\"title\":\"Aufgabe 63\"},{\"id\":\"t-64\",\"title\":\"Aufgabe 64\"},{\"id\":\"t-65\",\"title\":\"Aufgabe 65\"},{\"id\":\"t-66\",\"title\":\"Aufgabe 66\"},{\"id\":\"t-67\",\"title\":\"Aufgabe 67\"},{\"id\":\"t-68\",\"title\":\"Aufgabe 68\"},{\"id\":\"t-69\",\"title\":\"Aufgabe 69\"},{\"id\":\"t-70\",\"title\":\"Aufgabe 70\"},{\"id\":\"t-71\",\"title\":\"Aufgabe 71\"},{\"id\":\"t-72\",\"title\":\"Aufgabe 72\"},{\"id\":\"t-73\",\"title\":\"Aufgabe 73\"},{\"id\":\"t-74\",\"title\":\"Aufgabe 74\"},{\"id\":\"t-75\",\"title\":\"Aufgabe 75\"},{\"id\":\"t-76\",\"title\":\"Aufgabe 76\"},{\"id\":\"t-77\",\"title\":\"Aufgabe 77\"},{\"id\":\"t-78\",\"title\":\"Aufgabe 78\"},{\"id\":\"t-79\",\"title\":\"Aufgabe 79\"},{\"id\":\"t-80\",\"title\":\"Aufgabe 80\"},{\"id\":\"t-81\",\"title\":\"Aufgabe 81\"},{\"id\":\"t-82\",\"title\":\"Aufgabe 82\"},{\"id\":\"t-83\",\"title\":\"Aufgabe 83\"},{\"id\":\"t-84\",\"title\":\"Aufgabe 84\"},{\"id\":\"t-85\",\"title\":\"Aufgabe 85\"},{\"id\":\"t-86\",\"title\":\"Aufgabe 86\"},{\"id\":\"t-87\",\"title\":\"Aufgabe 87\"},{\"id\":\"t-88\",\"title\":\"Aufgabe 88\"},{\"id\":\"t-89\",\"title\":\"Aufgabe 89\"},{\"id\":\"t-90\",\"title\":\"Aufgabe 90\"},{\"id\":\"t-91\",\"title\":\"Aufgabe 91\"},{\"id\":\"t-92\",\"title\":\"Aufgabe 92\"},{\"id\":\"t-93\",\"title\":\"Aufgabe 93\"},{\"id\":\"t-94\",\"title\":\"Aufgabe 94\"},{\"id\":\"t-95\",\"title\":\"Aufgabe 95\"},{\"id\":\"t-96\",\"title\":\"Aufgabe 96\"},{\"id\":\"t-97\",\"title\":\"Aufgabe 97\"},{\"id\":\"t-98\",\"title\":\"Aufgabe 98\"},{\"id\":\"t-99\",\"title\":\"Aufgabe 99\"}],\"comments\":[]}"
+    },
+    {
+      "args": {
+        "msg": "{\"tasks\":{\"0\":{\"id\":\"t-0\",\"title\":\"Aufgabe 0\"}}}"
+      },
+      "dates": {},
+      "fn": "nodeRoomTaskLists",
+      "name": "room task lists: tasks as an object",
+      "now": 1792584000000,
+      "ret": "{\"removed\":[],\"tasks\":[],\"comments\":[]}"
+    },
+    {
+      "args": {
+        "msg": "{}"
+      },
+      "dates": {},
+      "fn": "nodeRoomTaskLists",
+      "name": "room task lists: nothing",
+      "now": 1792584000000,
+      "ret": "{\"removed\":[],\"tasks\":[],\"comments\":[]}"
+    },
+    {
+      "args": {
+        "msg": "{\"tasks\":[null,\"text\",{\"id\":\"t-1\",\"title\":\"Aufgabe 1\"}]}"
+      },
+      "dates": {},
+      "fn": "nodeRoomTaskLists",
+      "name": "room task lists: null tasks pass on",
+      "now": 1792584000000,
+      "ret": "{\"removed\":[],\"tasks\":[null,\"text\",{\"id\":\"t-1\",\"title\":\"Aufgabe 1\"}],\"comments\":[]}"
+    }
+  ],
+  "note": "Card 6 house node, slice d (4017e): every case is one web function of node-house-state.ts, node-folder-keys.ts or node-room-tasks.ts with its arguments (args, each JSON text), the moment it ran (now), what the web's Date.parse reads of each setAt text in them (dates; null = NaN) and its answer (ret, JSON text or \"throws <name>\")."
+}

@@ -156,7 +156,9 @@ pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<V
     };
     let out = {
         let mut r = Run { ask: &mut ask, at, write, cx };
-        if super::node_line::OPS.contains(&op) {
+        if super::node_state::OPS.contains(&op) {
+            super::node_state::run(&mut r, op, m)
+        } else if super::node_line::OPS.contains(&op) {
             super::node_line::run(&mut r, op, m)
         } else if super::node_list::OPS.contains(&op) || super::node_list::OPS_PAIR.contains(&op) {
             super::node_list::run(op, m)

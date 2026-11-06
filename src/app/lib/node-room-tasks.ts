@@ -21,6 +21,11 @@ import { loadSpaces } from "@/app/lib/spaces-domain";
 import {
   applyIncomingRoomTask, applyIncomingRoomTaskComment, applyIncomingRoomTaskRemove, isRoomMember,
 } from "@/app/lib/room-tasks";
+import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
+/*
+ * 4017e: the `room_task` message and what the node's `room_tasks` carries are the core's (`core/src/cards/house/node_state.rs`, card 6
+ * 6.141 part 10d, start module); the timers, stores, Olm and the sending stay here.
+ */
 
 export type RoomTaskToNode =
   | { op: "upsert"; task: unknown }
@@ -33,24 +38,39 @@ export async function handRoomTaskToNodes(spaceId: string, change: RoomTaskToNod
   if (!me?.deviceId) return 0;
   let n = 0;
   for (const nodeId of houseNodeReadersOf(spaceId)) {
-    if (await sendToNodeOverOlm({ myDeviceId: me.deviceId, spaceId, nodeId, message: { kind: "room_task", spaceId, ...change } })) n++;
+    if (await sendToNodeOverOlm({ myDeviceId: me.deviceId, spaceId, nodeId, message: nodeRoomTaskMessage(spaceId, change) })) n++;
   }
   return n;
+}
+
+/** The `room_task` message for the house's nodes. */
+export function nodeRoomTaskMessage(spaceId: string, change: RoomTaskToNode): Record<string, unknown> & { kind: string } {
+  return houseRoles("nodeRoomTaskMessage", { spaceId: T(spaceId), change: T(change) });
+}
+
+/**
+ * What the node's `room_tasks` message carries, each list cut to 100: the
+ * removals with a text id, the tasks, the comments with a text author.
+ */
+export function nodeRoomTaskLists(msg: Record<string, unknown>): {
+  removed: { id: string; removedAt: unknown }[];
+  tasks: unknown[];
+  comments: { comment: Record<string, unknown>; authorId: string }[];
+} {
+  // The core reads at most the first 100 of each list; only those cross.
+  const cut = (v: unknown) => (Array.isArray(v) ? v.slice(0, 100) : v);
+  return houseRoles("nodeRoomTaskLists", { msg: T({ removed: cut(msg.removed), tasks: cut(msg.tasks), comments: cut(msg.comments) }) });
 }
 
 /** Kind `room_tasks` from the house's node: what it kept while this device was away. Returns how many changes were taken. */
 export function applyNodeRoomTasks(msg: Record<string, unknown>, ctx: { spaceId: string; myDeviceId: string }): number {
   const space = loadSpaces().find((s) => s.id === ctx.spaceId);
   if (!space?.founderId || !isRoomMember(ctx.spaceId, ctx.myDeviceId)) return 0;
-  const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]).slice(0, 100) : []);
+  const lists = nodeRoomTaskLists(msg);
   let n = 0;
-  for (const r of list(msg.removed)) {
-    if (typeof r?.id === "string" && applyIncomingRoomTaskRemove(ctx.spaceId, r.id, r.removedAt, space.founderId)) n++;
-  }
-  for (const t of list(msg.tasks)) if (applyIncomingRoomTask(ctx.spaceId, t, space.founderId)) n++;
-  for (const c of list(msg.comments)) {
-    if (typeof c?.authorId === "string" && applyIncomingRoomTaskComment(ctx.spaceId, c, c.authorId)) n++;
-  }
+  for (const r of lists.removed) if (applyIncomingRoomTaskRemove(ctx.spaceId, r.id, r.removedAt as never, space.founderId)) n++;
+  for (const t of lists.tasks) if (applyIncomingRoomTask(ctx.spaceId, t, space.founderId)) n++;
+  for (const c of lists.comments) if (applyIncomingRoomTaskComment(ctx.spaceId, c.comment, c.authorId)) n++;
   if (n) {
     try { window.dispatchEvent(new CustomEvent("aregoland:room-tasks-changed", { detail: { spaceId: ctx.spaceId, kind: "node" } })); } catch { /* SSR */ }
   }
