@@ -98,6 +98,21 @@ test('the Nest card on the Wolke root', async ({ page }) => {
   await expect(host.getByText('Nest zu Hause')).toBeVisible();
   await expect(host.getByText(`Erreichbar · Version ${readNestVersion()} · Update bereit`)).toBeVisible();
   await expect(host.getByRole('progressbar')).toHaveCount(1);
+  // 4307ak: the older plain files laid above are counted on a line of their
+  // own — whole, not cut off with the state line (the device locks them anew).
+  const left = host.getByText(/^Noch \d+ ältere Dateien? (wird|werden) verschlossen$/);
+  await expect(left).toBeVisible();
+  const box = await left.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, ellipsis: getComputedStyle(el).textOverflow }));
+  expect(box.ellipsis).not.toBe('ellipsis');
+  expect(box.scroll).toBeLessThanOrEqual(box.client + 1);
+  // … and it goes by itself once the Nest says nothing is left (it was stale
+  // until Wolke was opened anew). The Nest closes its plain routes only for this check.
+  store!.set('legacy_closed', '1');
+  try {
+    await expect(left).toBeHidden({ timeout: 25_000 });
+  } finally {
+    store!.set('legacy_closed', '');
+  }
 });
 
 test('the Nest page: updates, limit check, content, remove', async ({ page }) => {

@@ -105,7 +105,22 @@ export function useNestDevice(url: string, force: boolean) {
     });
     return () => { alive = false; };
   }, [transport, url, force, tick]);
+  // 4307ak: while older files are being locked, the count is read again —
+  // else it stood still until Wolke was opened anew.
+  const resealing = resealLeft(state) > 0;
+  useEffect(() => {
+    if (!resealing) return;
+    const timer = window.setInterval(refresh, NEST_LIVE_MS);
+    return () => window.clearInterval(timer);
+  }, [resealing, refresh]);
   return { state, setState, refresh, transport };
+}
+
+/** 4307i: how many older contents the devices still lock on this Nest (0 = none, or a Nest from before). */
+function resealLeft(state: NestDeviceState): number {
+  if (state.kind !== "ok" || state.settings.rest !== 1 || !state.settings.legacyLeft) return 0;
+  const l = state.settings.legacyLeft;
+  return Number(l.contents ?? l.objects ?? 0) || 0;
 }
 
 /** „412 GB belegt von 2 TB" — the limit, else the disk, else only the used part. */
@@ -141,9 +156,6 @@ function stateLine(state: NestDeviceState, t: (k: string, o?: Record<string, unk
       if (s.update?.available) parts.push(t("cloud.nestPage.updateReady"));
       // 4307h: a Nest from before keeps no content sealed at rest — it gets no files.
       if (s.rest !== 1) parts.push(t("cloud.nestPage.restOutdated"));
-      // 4307i: plain objects from before still lie there — the devices reseal them.
-      const left = s.legacyLeft ? (s.legacyLeft.contents ?? s.legacyLeft.objects ?? 0) : 0;
-      if (s.rest === 1 && left > 0) parts.push(t("cloud.nestPage.resealLeft", { count: left }));
       return parts.join(" · ");
     }
   }
@@ -205,6 +217,10 @@ export function NestRootCard({ endpoint, onOpen }: { endpoint: NestDeviceEndpoin
           <div className={`text-xs truncate ${state.kind === "ok" || state.kind === "loading" ? "text-fg-muted" : "text-warning"}`}>
             {[stateLine(state, t), lastSeen].filter(Boolean).join(" · ")}
           </div>
+          {/* 4307ak: its own line, wrapped — in the state line it was cut off. */}
+          {resealLeft(state) > 0 && (
+            <div className="text-xs text-fg-muted">{t("cloud.nestPage.resealLeft", { count: resealLeft(state) })}</div>
+          )}
         </div>
         <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
       </div>
@@ -484,6 +500,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                   <span className={`ms-auto text-xs ${up?.available && !updating ? "text-accent font-semibold" : "text-fg-muted"}`}>{versionText}</span>
                 </div>
                 {settings.rest !== 1 && <NoticeBox tone="warning">{t("cloud.nestPage.restOutdated")}</NoticeBox>}
+                {resealLeft(state) > 0 && <NoticeBox tone="info">{t("cloud.nestPage.resealLeft", { count: resealLeft(state) })}</NoticeBox>}
                 {up && up.installed ? (
                   <>
                     <div>
