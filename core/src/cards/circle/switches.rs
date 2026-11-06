@@ -15,8 +15,11 @@
 //!   what the packet claims.
 //! * `aregoland_group_area_hidden`, `aregoland_group_area_order` — `{
 //!   <groupId>: [area…] }`, MY hiding and MY order. They never travel.
-//! * `aregoland_group_areas_pending_<room>` — the states still to be sent to
-//!   a member's device on that line, one per group.
+//!
+//! The states still to be sent to a member's device lie in the travelling
+//! pot since 4348d (`circle-pot.ts`, queue `areas`; until then
+//! `aregoland_group_areas_pending_<room>`) — the web keeps that queue and
+//! clears it with a group's clean-up; nothing of it is read here.
 //!
 //! The owner gate ([`may_change`], 3329at): only the entry with the role
 //! `owner` in this device's member list (card 11's `groups`, read from the
@@ -41,7 +44,7 @@ use super::ask::{Ask, Run};
 use super::groups::{self, iso};
 use super::stamp;
 use crate::cards::people::js;
-use crate::doors::{families, keys, LocalKey};
+use crate::doors::{keys, LocalKey};
 use crate::jsv::jv::Jv;
 use crate::jsv::wire::Members;
 use crate::viewmodel::{Context, CoreError};
@@ -75,10 +78,6 @@ pub enum SwitchesAction {
     Remove { id: String, applying: bool },
     /// `moveGroupAreaState(from, to)`.
     Move { from: String, to: String },
-    /// `addGroupAreasPending(room, config)` — `config` as JSON text.
-    AddPending { room: String, config: String },
-    /// `removeGroupAreasPending(room, id, updatedAt)`.
-    RemovePending { room: String, id: String, updated_at: String },
 }
 
 #[derive(Debug, Clone)]
@@ -101,10 +100,6 @@ pub enum SwitchesQuery {
     State {},
     /// `id in configs` (the pot's removal note).
     Has { id: String },
-    /// `loadGroupAreasPending(room)`.
-    Pending { room: String },
-    /// `listGroupAreasPendingRooms()`.
-    Rooms {},
 }
 
 fn strings(m: &mut Members, k: &str) -> Result<Vec<String>, String> {
@@ -134,8 +129,6 @@ impl SwitchesAction {
                 },
             },
             "move" => SwitchesAction::Move { from: m.string("from")?, to: m.string("to")? },
-            "addPending" => SwitchesAction::AddPending { room: m.string("room")?, config: m.string("config")? },
-            "removePending" => SwitchesAction::RemovePending { room: m.string("room")?, id: m.string("id")?, updated_at: m.string("updatedAt")? },
             other => return Err(format!("areaSwitches action: unknown op `{other}`")),
         };
         m.done()?;
@@ -156,8 +149,6 @@ impl SwitchesQuery {
             "mayChange" => SwitchesQuery::MayChange { id: m.string("id")?, sender: m.string("sender")?, answers: m.value("answers") },
             "state" => SwitchesQuery::State {},
             "has" => SwitchesQuery::Has { id: m.string("id")? },
-            "pending" => SwitchesQuery::Pending { room: m.string("room")? },
-            "rooms" => SwitchesQuery::Rooms {},
             other => return Err(format!("areaSwitches query: unknown q `{other}`")),
         };
         m.done()?;
@@ -429,67 +420,11 @@ fn visible(cx: &Context, id: &str, activity: &Jv) -> Result<Vec<&'static str>, C
     Ok(out)
 }
 
-// ── the pending outbox per line ─────────────────────────────────────────────
-
-fn pending_key(room: &str) -> LocalKey {
-    families::AREGOLAND_GROUP_AREAS_PENDING_.key(room)
-}
-
-/// `readLocalList(PENDING_PREFIX + room)`: the stored array, `[]` for anything else.
-fn pending(cx: &Context, room: &str) -> Vec<Jv> {
-    match js::read(cx, &pending_key(room)).as_deref().filter(|t| !t.is_empty()).and_then(Jv::parse) {
-        Some(Jv::Arr(items)) => items,
-        _ => Vec::new(),
-    }
-}
-
-/// `writeLocalList(key, items)`: an empty list goes; `true` = stored.
-fn write_pending(cx: &Context, room: &str, items: Vec<Jv>) -> bool {
-    let key = pending_key(room);
-    if items.is_empty() {
-        js::drop(cx, &key);
-        return true;
-    }
-    js::write(cx, &key, &Jv::Arr(items).text())
-}
-
-/// `listGroupAreasPendingRooms()`.
-fn rooms(cx: &Context) -> Vec<String> {
-    let prefix = families::AREGOLAND_GROUP_AREAS_PENDING_.prefix();
-    cx.store.members(&families::AREGOLAND_GROUP_AREAS_PENDING_).unwrap_or_default().iter().map(|k| k.name()[prefix.len()..].to_string()).collect()
-}
-
-/// `items.filter((c) => keep(c))` over `c.groupId` — a `null` throws.
-fn filter_pending(items: &[Jv], mut keep: impl FnMut(&Jv) -> Result<bool, CoreError>) -> Result<Vec<Jv>, CoreError> {
-    let mut out = Vec::with_capacity(items.len());
-    for c in items {
-        if keep(c)? {
-            out.push(c.clone());
-        }
-    }
-    Ok(out)
-}
-
-fn add_pending(cx: &Context, room: &str, config: &Jv) -> Result<bool, CoreError> {
-    let rest = filter_pending(&pending(cx, room), |c| Ok(!js::same(groups::member(c, "groupId")?.as_ref(), groups::member(config, "groupId")?.as_ref())))?;
-    let mut next = rest;
-    next.push(config.clone());
-    Ok(write_pending(cx, room, next))
-}
-
-fn remove_pending(cx: &Context, room: &str, id: &str, updated_at: &str) -> Result<(), CoreError> {
-    let rest = filter_pending(&pending(cx, room), |c| {
-        Ok(!(js::is_text(groups::member(c, "groupId")?.as_ref(), id) && js::is_text(groups::member(c, "updatedAt")?.as_ref(), updated_at)))
-    })?;
-    write_pending(cx, room, rest);
-    Ok(())
-}
-
 // ── a group's clean-up and move ─────────────────────────────────────────────
 
 /// `removeGroupAreaState(id)`: what the adapter does after it — the change
-/// event, the removal note to my devices, and the `TypeError` a pending list
-/// threw after the records were written.
+/// event and the removal note to my devices (the waiting states of the group
+/// are the pot's, cleared by the adapter, 4348d).
 fn remove(cx: &Context, id: &str, applying: bool) -> Result<Value, CoreError> {
     if id.is_empty() {
         return Ok(json!({ "notify": false, "syncRemove": false }));
@@ -511,23 +446,7 @@ fn remove(cx: &Context, id: &str, applying: bool) -> Result<Value, CoreError> {
             write_map(cx, key, &map);
         }
     }
-    let mut out = json!({ "notify": had_config || had_personal, "syncRemove": had_config && !applying });
-    for room in rooms(cx) {
-        let items = pending(cx, &room);
-        match filter_pending(&items, |c| Ok(!js::is_text(groups::member(c, "groupId")?.as_ref(), id))) {
-            Ok(keep) => {
-                if keep.len() != items.len() {
-                    write_pending(cx, &room, keep);
-                }
-            }
-            Err(CoreError::Refused(r)) if r == js::TYPE_ERROR => {
-                out["throws"] = json!("TypeError");
-                break;
-            }
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(out)
+    Ok(json!({ "notify": had_config || had_personal, "syncRemove": had_config && !applying }))
 }
 
 /// `moveGroupAreaState(from, to)` (1414): `n` records rewritten, and the
@@ -611,11 +530,6 @@ pub fn act(cx: &Context, a: SwitchesAction) -> Result<Value, CoreError> {
         SwitchesAction::ResetOrder { id } => json!(reset_order(cx, &id)?),
         SwitchesAction::Remove { id, applying } => remove(cx, &id, applying)?,
         SwitchesAction::Move { from, to } => move_state(cx, &from, &to)?,
-        SwitchesAction::AddPending { room, config } => json!(add_pending(cx, &room, &js::parse(&config)?)?),
-        SwitchesAction::RemovePending { room, id, updated_at } => {
-            remove_pending(cx, &room, &id, &updated_at)?;
-            Value::Null
-        }
     })
 }
 
@@ -640,7 +554,5 @@ pub fn query(cx: &Context, q: SwitchesQuery) -> Result<Value, CoreError> {
             _ => Value::Array(Vec::new()),
         },
         SwitchesQuery::Has { id } => json!(js::has_in(&configs(cx), &id)?),
-        SwitchesQuery::Pending { room } => json!(Jv::Arr(pending(cx, &room)).text()),
-        SwitchesQuery::Rooms {} => json!(rooms(cx)),
     })
 }

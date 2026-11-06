@@ -127,6 +127,7 @@ export const SEND_WAY_KINDS = {
   sendTimetablePlan: ['group-area'],
   sendCostItem: ['group-area'],
   sendBudgetItem: ['group-area'],
+  sendGroupAreaConfig: ['group-area-switch'],
   sendGroupCallRing: ['group-call'],
   sendGroupCallCancel: ['group-call'],
   // 2943 (G MED 8): the attachment blob (11.20, group and task scope) belongs to
@@ -284,6 +285,9 @@ export interface P2PIdentityInfo {
    *  quittiert es (`pkt_ack` auf `_ob`). Wer es nicht ansagt, kennt das Paket nicht —
    *  sein Eintrag räumt nach dem Senden, eine Quittung käme nie. */
   mealSuggestionCapable?: boolean;
+  /** 4348d: Die Gegenseite quittiert den Bereichs-Schalter (`group_areas`, `pkt_ack` auf `_ob`).
+   *  Wer es nicht ansagt, bekommt ihn wie bisher — sein Eintrag räumt nach dem Senden. */
+  groupAreaSwitchAckCapable?: boolean;
 }
 
 /**
@@ -832,6 +836,8 @@ interface Conn {
   peerMomentSmallCapable?: boolean;
   /** 0.1.106: die Gegenseite kennt und quittiert „Mahlzeiten teilen" (`mealSuggestionCapable`). */
   peerMealSuggestionCapable?: boolean;
+  /** 4348d: die Gegenseite quittiert den Bereichs-Schalter (`groupAreaSwitchAckCapable`). */
+  peerGroupAreaSwitchAckCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -1578,6 +1584,8 @@ export interface PocketMoneyConfigMessage {
 /** Geteilter Einschalt-Stand der Gruppen-Bereiche (11.17) — LWW über updatedAt. */
 export interface GroupAreaConfigMessage {
   _t: 'group_areas';
+  /** 4348d: the door's receipt id (`pkt_ack`), set when the peer acknowledges the switch. */
+  _ob?: string;
   senderDeviceId: string;
   config: {
     groupId: string;
@@ -2159,6 +2167,7 @@ const NEST_INGEST_TAGS: ReadonlySet<OutboundKey> = new Set<OutboundKey>([
   'task_invite_decline', 'task_approval_report', 'task_approval_decision', 'family_reward',
   'moment_revoke', 'moment_react', 'moment_comment',
   'pinboard_post', 'bring_list_post', 'food_offer_post', 'meal_suggestion_post', 'poll_post', 'timetable_plan', 'cost_item', 'budget_item',
+  'group_areas', // 4348d
 ]);
 
 /**
@@ -2361,7 +2370,7 @@ export class P2PManager {
   private groupCallCancelCb: ((roomId: string, msg: GroupCallCancelMessage) => void) | null = null;
   private groupCallKeyCb: ((roomId: string, msg: GroupCallKeyMessage) => void) | null = null;
   private pocketMoneyConfigCb: ((roomId: string, msg: PocketMoneyConfigMessage) => void) | null = null;
-  private groupAreaConfigCb: ((roomId: string, msg: GroupAreaConfigMessage) => void) | null = null;
+  private groupAreaConfigCb: ((roomId: string, msg: GroupAreaConfigMessage) => ReceiptResult) | null = null;
   private pinboardCb: ((roomId: string, msg: PinboardMessage) => ReceiptResult) | null = null;
   private bringListCb: ((roomId: string, msg: BringListMessage) => ReceiptResult) | null = null;
   private foodOfferCb: ((roomId: string, msg: FoodOfferMessage) => ReceiptResult) | null = null;
@@ -2701,6 +2710,8 @@ export class P2PManager {
   peerSupportsGroupAreaAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAreaAckCapable === true; }
   /** 0.1.106: knows and acknowledges „Mahlzeiten teilen". */
   peerSupportsMealSuggestion(roomId: string): boolean { return this.conns.get(roomId)?.peerMealSuggestionCapable === true; }
+  /** 4348d: quittiert die Gegenseite den Bereichs-Schalter? */
+  peerSupportsGroupAreaSwitchAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAreaSwitchAckCapable === true; }
   /** 2950q: quittiert die Gegenseite Kreis-Anhänge? */
   peerSupportsAttachmentAck(roomId: string): boolean { return this.conns.get(roomId)?.peerAttachmentAckCapable === true; }
   /** 1490be: does the peer read a moment's small version (and ask for the original)? */
@@ -2779,7 +2790,7 @@ export class P2PManager {
   onGroupCallCancel(cb: (roomId: string, msg: GroupCallCancelMessage) => void) { this.groupCallCancelCb = cb; }
   onGroupCallKey(cb: (roomId: string, msg: GroupCallKeyMessage) => void) { this.groupCallKeyCb = cb; }
   onPocketMoneyConfig(cb: (roomId: string, msg: PocketMoneyConfigMessage) => void) { this.pocketMoneyConfigCb = cb; }
-  onGroupAreaConfig(cb: (roomId: string, msg: GroupAreaConfigMessage) => void) { this.groupAreaConfigCb = cb; }
+  onGroupAreaConfig(cb: (roomId: string, msg: GroupAreaConfigMessage) => ReceiptResult) { this.groupAreaConfigCb = cb; }
   onPinboardPost(cb: (roomId: string, msg: PinboardMessage) => ReceiptResult) { this.pinboardCb = cb; }
   onBringList(cb: (roomId: string, msg: BringListMessage) => ReceiptResult) { this.bringListCb = cb; }
   onFoodOffer(cb: (roomId: string, msg: FoodOfferMessage) => ReceiptResult) { this.foodOfferCb = cb; }
@@ -4487,10 +4498,15 @@ export class P2PManager {
     } catch { return false; }
   }
 
-  /** Sendet den geteilten Bereichs-Einschalt-Stand einer Gruppe (11.17). */
-  async sendGroupAreaConfig(roomId: string, msg: GroupAreaConfigMessage): Promise<boolean> {
+  /**
+   * Sendet den geteilten Bereichs-Einschalt-Stand einer Gruppe (11.17). 4348d:
+   * with its row (`group-area-switch`) and to the member's Nest while no line stands.
+   */
+  async sendGroupAreaConfig(room: SendRoom, msg: GroupAreaConfigMessage): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendGroupAreaConfig');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'group_areas', async () => await groupPacketJson(msg, msg.config?.groupId));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.config?.groupId), 'group_areas');
@@ -6305,6 +6321,7 @@ export class P2PManager {
           c.peerAttachmentAckCapable = caps.attachmentAckCapable; // 2950q
           c.peerMomentSmallCapable = caps.momentSmallCapable; // 1490be
           c.peerMealSuggestionCapable = caps.mealSuggestionCapable; // 0.1.106
+          c.peerGroupAreaSwitchAckCapable = caps.groupAreaSwitchAckCapable; // 4348d
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
           c.peerCompactWire = caps.compactWire;
@@ -7157,7 +7174,11 @@ export class P2PManager {
         } else if (msg.t === 'group_areas') {
           try {
             const ga = JSON.parse(text) as GroupAreaConfigMessage;
-            if (ga._t === 'group_areas') this.groupAreaConfigCb?.(c.roomId, ga);
+            if (ga._t === 'group_areas') {
+              // 4348d: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
+              const filed = this.groupAreaConfigCb?.(c.roomId, ga);
+              if (ga._ob) this.ackWhenFiled(c.roomId, [ga._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'pinboard_post') {
           try {

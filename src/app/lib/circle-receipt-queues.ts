@@ -49,6 +49,9 @@ import { listMomentPendingRooms, loadMomentPending, loadMoments, writeMomentPend
 import {
   listGroupEventPendingRooms, loadGroupEventPending, moveLegacyGroupEventPending, writeGroupEventPending, type PendingGroupEvent,
 } from "@/app/lib/group-event-pending";
+import {
+  listGroupAreasPendingRooms, loadGroupAreasPending, moveLegacyGroupAreasPending, writeGroupAreasPending, type GroupAreaConfig,
+} from "@/app/lib/group-areas";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
 import { mayDeliverCircleItem } from "@/app/lib/circle-pot";
 import { CoreCard, cardsReady, queryCardOr } from "@/app/lib/core/app-core";
@@ -134,6 +137,12 @@ export const attachmentReceipts = lazyQueue<PendingAttachment>("attachment", "gr
   load: loadAttachmentPending,
   write: writeAttachmentPending,
 });
+/** 4348d: the area switch of a group (11.17) — which areas it offers, one record per group. */
+export const areaSwitchReceipts = lazyQueue<GroupAreaConfig>("areas", "group-area-switch", {
+  load: (roomId) => loadGroupAreasPending(roomId),
+  write: writeGroupAreasPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "areas"),
+});
 /** 1758m: the circle timeline (membership changes, meta, invitations). */
 export const groupEventReceipts = lazyQueue<PendingGroupEvent>("timeline", "group-timeline", {
   load: (roomId) => loadGroupEventPending(roomId) as WithReceipt<PendingGroupEvent>[],
@@ -153,6 +162,7 @@ export const CIRCLE_RECEIPT_QUEUES: readonly ReceiptQueueOps<object>[] = [
   momentReceipts,
   attachmentReceipts,
   groupEventReceipts,
+  areaSwitchReceipts,
 ] as unknown as ReceiptQueueOps<object>[];
 
 /**
@@ -163,7 +173,7 @@ export const CIRCLE_RECEIPT_QUEUES: readonly ReceiptQueueOps<object>[] = [
 export function migrateLegacyCircleQueues(): number {
   return moveLegacyPinboardPending() + moveLegacyBringPending() + moveLegacyFoodPending() + moveLegacyMealSuggestionPending()
     + moveLegacyPollPending() + moveLegacyTimetablePending() + moveLegacyCostPending() + moveLegacyBudgetPending()
-    + moveLegacyGroupEventPending();
+    + moveLegacyGroupEventPending() + moveLegacyGroupAreasPending();
 }
 
 /** A receipt came back on this line — clear whatever waited for it. */
@@ -227,6 +237,7 @@ const CIRCLE_SCANS: readonly CircleScan<object>[] = [
   scan<PendingMomentItem>({ ops: momentReceipts, rooms: () => (cardsReady() ? listMomentPendingRooms() : []), load: loadMomentPending, write: writeMomentPending }),
   scan<PendingAttachment>({ ops: attachmentReceipts, rooms: listAttachmentPendingRooms, load: loadAttachmentPending, write: writeAttachmentPending }),
   scan<PendingGroupEvent>({ ops: groupEventReceipts, rooms: listGroupEventPendingRooms, load: loadGroupEventPending, write: writeGroupEventPending }),
+  scan<GroupAreaConfig>({ ops: areaSwitchReceipts, rooms: listGroupAreasPendingRooms, load: loadGroupAreasPending, write: writeGroupAreasPending }),
 ];
 
 /**

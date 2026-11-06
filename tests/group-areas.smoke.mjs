@@ -111,7 +111,10 @@ ok(loadGroupAreaConfig(G).setBy === "peer", "setBy = belegter Absender (2950c)")
 applyIncomingGroupAreaConfig({ groupId: "gy", enabled: ["events", "BOGUS", "tasks"], updatedAt: new Date().toISOString(), setBy: "peer" }, "peer");
 ok(!enabledGroupAreas("gy").includes("BOGUS") && enabledGroupAreas("gy").includes("events"), "unbekannte Bereichs-Schlüssel verworfen");
 
-// 10. Pending-Outbox: pro Gruppe nur neueste Fassung
+// 10. Pending-Outbox: pro Gruppe nur neueste Fassung — 4348d: sie liegt im
+// reisenden Topf, adressiert ans ZIEL-Geraet; der Raum ist ein Paar-Raum DIESES Geraets.
+const identityVorher = localStorage.getItem("aregoland_identity");
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "me", keyType: "jwk" }));
 const room = "me:peer";
 addGroupAreasPending(room, { groupId: G, enabled: ["events"], updatedAt: "t1", setBy: "me" });
 addGroupAreasPending(room, { groupId: G, enabled: ["events", "tasks"], updatedAt: "t2", setBy: "me" });
@@ -119,6 +122,7 @@ ok(loadGroupAreasPending(room).length === 1, "Pending: pro Gruppe nur eine Fassu
 ok(loadGroupAreasPending(room)[0].updatedAt === "t2", "Pending: neueste behalten");
 removeGroupAreasPending(room, G, "t2");
 ok(loadGroupAreasPending(room).length === 0, "Pending: entfernt");
+if (identityVorher === null) localStorage.removeItem("aregoland_identity"); else localStorage.setItem("aregoland_identity", identityVorher);
 
 // 11. Fanout-Event-Vertrag: announce feuert mit `recipientDeviceIds` (Regression 757ad —
 //     der Outbox-Handler liest genau diesen Schlüssel; ein Mismatch verschluckte den Fanout).

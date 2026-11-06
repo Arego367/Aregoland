@@ -63,7 +63,8 @@ pub const NO_RECEIPT: &str = "no-receipt";
 /// Timeline events that go to a device the member list does not name, on purpose.
 const BEYOND_THE_LIST: [&str; 2] = ["member_removed", "left"];
 
-/// The eleven queues, by the name the adapter gives (`CIRCLE_SCANS`).
+/// The twelve queues, by the name the adapter gives (`CIRCLE_SCANS`); 4348d
+/// added the area switch (`areas`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Queue {
     Pinboard,
@@ -77,6 +78,7 @@ pub enum Queue {
     Moment,
     Attachment,
     Timeline,
+    Areas,
 }
 
 impl Queue {
@@ -93,6 +95,7 @@ impl Queue {
             "moment" => Queue::Moment,
             "attachment" => Queue::Attachment,
             "timeline" => Queue::Timeline,
+            "areas" => Queue::Areas,
             _ => return None,
         })
     }
@@ -103,6 +106,7 @@ impl Queue {
             Queue::Moment => "group-moment",
             Queue::Timeline => "group-timeline",
             Queue::Meal => "meal-suggestion",
+            Queue::Areas => "group-area-switch",
             _ => "group-area",
         };
         known_kind(Some(name)).expect("the circle rows stand in the delivery table")
@@ -193,7 +197,7 @@ impl ReceiptsQuery {
 
 fn kind_of(name: &str) -> Result<DeliveryKind, CoreError> {
     match known_kind(Some(name)) {
-        Some(k @ (DeliveryKind::GroupArea | DeliveryKind::GroupMoment | DeliveryKind::GroupTimeline | DeliveryKind::MealSuggestion)) => Ok(k),
+        Some(k @ (DeliveryKind::GroupArea | DeliveryKind::GroupMoment | DeliveryKind::GroupTimeline | DeliveryKind::MealSuggestion | DeliveryKind::GroupAreaSwitch)) => Ok(k),
         _ => Err(CoreError::Format(format!("receipts: `{name}` is no circle receipt row"))),
     }
 }
@@ -486,7 +490,7 @@ fn tagged(tag: &str, v: Option<&Jv>) -> Jv {
 pub fn group_of(q: Queue, item: &Jv, ask: &mut Ask) -> Result<Option<Jv>, CoreError> {
     let it = Some(item);
     Ok(match q {
-        Queue::Pinboard | Queue::Bring | Queue::Food | Queue::Poll | Queue::Timetable => or_null(prop(it, "groupId")?),
+        Queue::Pinboard | Queue::Bring | Queue::Food | Queue::Poll | Queue::Timetable | Queue::Areas => or_null(prop(it, "groupId")?),
         Queue::Meal => None,
         Queue::Cost | Queue::Budget => or_null(chain(prop(it, "item")?, "groupId")),
         Queue::Moment => {
@@ -544,6 +548,8 @@ pub fn key_of(q: Queue, item: &Jv) -> Result<Jv, CoreError> {
         }
         Queue::Attachment => tagged("attachment:", prop(it, "attachmentId")?),
         Queue::Timeline => tagged("timeline:", prop(it, "key")?),
+        // 4348d: one switch record per group — the newest stands for the group.
+        Queue::Areas => tagged("areas:", prop(it, "groupId")?),
     })
 }
 

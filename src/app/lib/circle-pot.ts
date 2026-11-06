@@ -39,7 +39,7 @@ import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { dropLocal, listLocalKeys, readLocalList, type LocalKey } from "@/app/lib/local-store";
 
 /** The circle queues that lie in the pot, by the core's names (`receipts.rs` `Queue`). */
-export type CirclePotQueue = "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "timeline";
+export type CirclePotQueue = "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "timeline" | "areas";
 
 /**
  * The queues for which a write the full store refused is NOT held, even when

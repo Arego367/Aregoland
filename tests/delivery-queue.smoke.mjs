@@ -1103,6 +1103,48 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
       ok(ge.loadGroupEventPending(raumH).length === 0, "19 timeline g: der Austritt raeumt die Ereignisse dieses Kreises aus dem Topf");
     }
 
+    // Der Bereichs-SCHALTER (4348d): welche Bereiche Annas Kreis anbietet —
+    // nur die Eigentuemerin schaltet (3329at). Der echte Speicher legt ihn in
+    // den Topf (Zeile group-area-switch), das Tablet stellt ihn zu, Ben legt
+    // ihn ab, weil Annas Konto die Eigentuemerin ist.
+    {
+      const ga = await import("../src/app/lib/group-areas.ts");
+      const { mayChangeGroupAreas } = await import("../src/app/lib/group-area-gate.ts");
+      const GS = "KREIS19S";
+      welt("absender");
+      alsA(A_HANDY);
+      const schalter = { groupId: GS, enabled: ["polls", "events"], updatedAt: fresh(), setBy: A_HANDY };
+      ok(ga.addGroupAreasPending(raumH, schalter, "ob-19-areas") === true, "19 areas a1: das Handy merkt den Bereichs-Stand fuer Ben vor");
+      const order = q.loadQueueOrders(EMPF, "circle", "areas")[0];
+      ok(!!order && order.createdBy === A_HANDY && order.kind === "group-area-switch", "19 areas a2: … als Auftrag im Topf (Zeile group-area-switch)");
+      alsA(A_TABLET);
+      const amTablet = kreis.areaSwitchReceipts.load(raumT);
+      ok(amTablet.length === 1 && receiptOf(amTablet[0]).ackId === "ob-19-areas", "19 areas a3: das Tablet findet ihn unter SEINEM Raum, mit der Kennung des Handys");
+      const raus = [];
+      await flushReceiptQueue({
+        roomId: raumT, ops: kreis.areaSwitchReceipts, peerAcknowledges: true, items: amTablet,
+        send: async (config, ob) => { raus.push({ _t: "group_areas", senderDeviceId: A_TABLET, config, _ob: ob }); return true; },
+        clearOnSendOk: () => { throw new Error("cleared by own send ok"); },
+      });
+      const paket = raus[0];
+      ok(raus.length === 1 && paket._ob === "ob-19-areas" && !("_receipt" in paket.config), "19 areas a4: das Tablet schickt ihn genau einmal, mit derselben Kennung, ohne Marken");
+      welt("empf19-areas");
+      if (store.size === 0) await empfaenger("empf19-areas", {}, () => {
+        chats.savePersistedChat({ id: GS, name: "Schalter", avatarUrl: "", isGroup: true, lastMessage: "", time: "", sortKey: 1, unreadCount: 0, roomId: GS });
+        saveGroupMembers(GS, [{ deviceId: A_HANDY, role: "owner", name: "Anna" }, { deviceId: EMPF, role: "member", name: "Ben" }]);
+      });
+      const nimmt = (p, line) => isSenderAccountProven(p.senderDeviceId, line) && mayChangeGroupAreas(p.config.groupId, p.senderDeviceId)
+        && ga.applyIncomingGroupAreaConfig(p.config, p.senderDeviceId);
+      ok(nimmt(structuredClone(paket), FREMD2) === false, "19 areas b0 Gegenprobe: ueber eine FREMDE Leitung faellt er durch");
+      ok(nimmt(structuredClone(paket), A_TABLET) === true, "19 areas b1: ueber die Tablet-Leitung nimmt Ben ihn an — Annas Konto ist die Eigentuemerin");
+      ok(ga.enabledGroupAreas(GS).includes("polls"), "19 areas b2: … und der Kreis bietet bei Ben jetzt die Abstimmung an");
+      welt("absender");
+      alsA(A_TABLET);
+      ok(kreis.removeCirclePendingByAckIds(raumT, ["ob-19-areas"]) === 1, "19 areas c1: die Quittung auf der Tablet-Leitung raeumt den Eintrag");
+      alsA(A_HANDY);
+      ok(ga.loadGroupAreasPending(raumH).length === 0, "19 areas c2: … fuer BEIDE Geraete");
+    }
+
     // Regel 3 und die Bremse — dieselben wie fuer jede Familie des Topfs.
     welt("absender");
     alsA(A_HANDY);

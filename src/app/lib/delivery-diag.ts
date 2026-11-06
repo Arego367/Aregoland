@@ -173,6 +173,7 @@ const KIND_LABEL: Record<DeliveryKind, string> = {
   "group-area": "Kreis-Bereich",
   "group-moment": "Kreis-Moment",
   "meal-suggestion": "Geteilte Mahlzeiten",
+  "group-area-switch": "Kreis-Bereichs-Schalter",
   // 1874: die zwölf Sorten, die seither eine Zeile tragen. Ihr Transport läuft
   // weiter beim Feature, aber der Name gehört hierher — sonst übersetzt dieses
   // Modul nicht, und genau das soll der `Record` erzwingen.

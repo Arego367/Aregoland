@@ -310,6 +310,12 @@ export const CIRCLE_MALFORMED_WHY =
 /** 2950b: a circle packet that breaks a fixed rule of its area — out of bounds, or a change only another member may make. */
 export const CIRCLE_REFUSED_WHY =
   "Das Kreis-Paket bricht eine feste Regel seines Bereichs: ein Betrag, Datum oder eine Liste außerhalb der Grenzen, oder eine Änderung, die nur der Verfasser oder die genannte Seite machen darf (eine Ausgabe durch ihren Ersteller, ein Ausgleich vom Schuldner gemeldet und vom Gläubiger bestätigt). Dasselbe Paket noch einmal zu schicken ändert daran nichts.";
+/** 4348d: an area switch from someone this device does not (yet) hold as the circle's owner. */
+export const AREA_SWITCH_NOT_ALLOWED_WHY =
+  "Der Absender ist im Spiegel dieses Geräts (noch) nicht Eigentümer dieses Kreises. Der Spiegel kann sich noch ändern — die Mitglieder-Liste oder eine Übergabe kommt an —, darum keine Quittung: der Bereichs-Stand soll wiederkommen.";
+/** 4348d: an area switch older than the one this device holds, or not one at all. */
+export const AREA_SWITCH_NOT_PLACED_WHY =
+  "Der Bereichs-Stand wurde hier nicht abgelegt und ist auch nicht schon so oder neuer da (kein gültiger Stand). Dasselbe Paket noch einmal zu schicken ändert daran nichts.";
 /** 1758m: timeline verdicts — each says why a second identical packet would or would not change anything. */
 export const TIMELINE_SENDER_NOT_LINE_WHY =
   "Das Ereignis nennt einen anderen Absender als das Gerät an dieser Leitung. Dasselbe Paket auf derselben Leitung wird jedes Mal genauso abgelehnt.";

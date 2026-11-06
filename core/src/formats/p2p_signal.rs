@@ -168,7 +168,8 @@ pub fn read_room_signal(text: &str) -> RoomSignal {
 /// The capabilities an introduction claims, in the order they are written;
 /// `compactWire` stands between the two groups.
 const CAPS: [&str; 5] = ["deliveryCapable", "haveCapable", "groupAckCapable", "groupAreaAckCapable", "groupTimelineAckCapable"];
-const CAPS_AFTER_WIRE: [&str; 5] = ["planAckCapable", "spreadAckCapable", "attachmentAckCapable", "momentSmallCapable", "mealSuggestionCapable"];
+/// 4348d: `groupAreaSwitchAckCapable` — it acknowledges the area switch (`_ob` → `pkt_ack`).
+const CAPS_AFTER_WIRE: [&str; 6] = ["planAckCapable", "spreadAckCapable", "attachmentAckCapable", "momentSmallCapable", "mealSuggestionCapable", "groupAreaSwitchAckCapable"];
 
 /// What goes into this side's introduction beside the identity payload.
 #[derive(Debug, Clone, Copy, Default)]

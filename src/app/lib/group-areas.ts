@@ -21,6 +21,9 @@
  * eingeschaltet — so bleibt eine Gruppe aufgeräumt und konvergiert trotzdem
  * (postet ein Mitglied etwas in einen Bereich, sehen ihn alle).
  */
+import { loadCircleQueue, writeCircleQueue, circleQueueRooms, moveLegacyCircleQueue } from "@/app/lib/circle-pot";
+import { announceCirclePending, stampReceipt, type WithReceipt } from "@/app/lib/circle-receipts";
+import type { AckId } from "@/app/lib/delivery-pipeline";
 import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { localKey, localKeyFamily } from "@/app/lib/local-store";
 import { circleAct, circleRead } from "@/app/lib/core/circle-core";
@@ -75,7 +78,7 @@ export const GROUP_AREAS_PENDING_PREFIX = "aregoland_group_areas_pending_";
 const PENDING_PREFIX = GROUP_AREAS_PENDING_PREFIX;
 export const groupAreasPendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
-  why: "Warteschlange je Leitung für Bereichs-Stände an Mitglieder.",
+  why: "Bis 4348 die Warteschlange je Leitung für Bereichs-Stände an Mitglieder — seitdem liegt sie im reisenden Topf (`circle-pot.ts`); der alte Schlüssel wird beim Start einmal dorthin gehoben und gelöscht.",
 });
 const POT_CONFIG = definePot<GroupAreaConfig>("group_areas");
 
@@ -258,8 +261,12 @@ export function removeGroupAreaState(groupId: string): void {
   });
   if (done.notify) notify();
   if (done.syncRemove) syncRemove(POT_CONFIG, groupId);
-  // A pending list the code throws on: thrown after the records went, as before.
-  if (done.throws) throw new TypeError("Cannot read properties of null (a stored group areas pending entry)");
+  // 4348d: the group's waiting states leave the pot's queue on every line.
+  for (const roomId of listGroupAreasPendingRooms()) {
+    const items = loadGroupAreasPending(roomId);
+    const keep = items.filter((c) => c.groupId !== groupId);
+    if (keep.length !== items.length) writeGroupAreasPending(roomId, keep);
+  }
 }
 
 /**
@@ -302,9 +309,21 @@ export function visibleGroupAreas(
 
 // ── Pending-Outbox (Mitglied offline) ────────────────────────────────────────
 
-/** Wartende Config je Leitung — nur der neueste Stand pro Gruppe. */
-export function loadGroupAreasPending(roomId: string): GroupAreaConfig[] {
-  return JSON.parse(circleRead<string>("areaSwitches", { q: "pending", room: roomId })) as GroupAreaConfig[];
+/**
+ * 4348d: the states still to be sent to a member's device lie in the
+ * travelling pot (`circle-pot.ts`, queue `areas`, row `group-area-switch`) —
+ * every own device may deliver them, and a member that acknowledges clears
+ * its entry with its receipt (`_ob` → `pkt_ack`).
+ */
+export function loadGroupAreasPending(roomId: string): WithReceipt<GroupAreaConfig>[] {
+  return loadCircleQueue<WithReceipt<GroupAreaConfig>>(roomId, "areas");
+}
+
+/** The queue's one writer (also the receipt operations', `circle-receipt-queues.ts`). */
+export function writeGroupAreasPending(roomId: string, items: WithReceipt<GroupAreaConfig>[]): boolean {
+  const stored = writeCircleQueue(roomId, "areas", "group-area-switch", items);
+  announceCirclePending();
+  return stored;
 }
 
 /**
@@ -312,18 +331,27 @@ export function loadGroupAreasPending(roomId: string): GroupAreaConfig[] {
  * abgelehnte Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
  * `local-store.ts`), und `listGroupAreasPendingRooms()` sieht den Raum weiter —
  * was nicht eingereiht werden konnte, gilt als nicht abgeschickt und wird
- * weiter versucht (**P16**). Pro Gruppe nur die neueste Fassung.
+ * weiter versucht (**P16**). Pro Gruppe nur die neueste Fassung. `ack` is the
+ * receipt id the door minted for this member (`null`: it does not acknowledge).
  */
-export function addGroupAreasPending(roomId: string, config: GroupAreaConfig): boolean {
-  return circleAct<boolean>("areaSwitches", { op: "addPending", room: roomId, config: JSON.stringify(config) });
+export function addGroupAreasPending(roomId: string, config: GroupAreaConfig, ack: AckId = null): boolean {
+  const rest = loadGroupAreasPending(roomId).filter((c) => c.groupId !== config.groupId);
+  return writeGroupAreasPending(roomId, [...rest, stampReceipt(config, "group-area-switch", ack)]);
 }
 
 export function removeGroupAreasPending(roomId: string, groupId: string, updatedAt: string): void {
-  circleAct<null>("areaSwitches", { op: "removePending", room: roomId, id: groupId, updatedAt });
+  const items = loadGroupAreasPending(roomId);
+  const keep = items.filter((c) => !(c.groupId === groupId && c.updatedAt === updatedAt));
+  if (keep.length !== items.length) writeGroupAreasPending(roomId, keep);
 }
 
 export function listGroupAreasPendingRooms(): string[] {
-  return circleRead<string[]>("areaSwitches", { q: "rooms" });
+  return circleQueueRooms("areas");
+}
+
+/** 4348d: the old device-local queue (`aregoland_group_areas_pending_<room>`) into the pot — once, at start. */
+export function moveLegacyGroupAreasPending(): number {
+  return moveLegacyCircleQueue(PENDING_PREFIX, groupAreasPendingKey, "areas", "group-area-switch");
 }
 
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────

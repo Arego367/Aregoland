@@ -967,6 +967,94 @@
     },
     {
       "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "group-area-switch",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "group_areas"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "person-devices"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "moment",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": "group-area-switch",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "moment"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "moment",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
         "acknowledges": null,
         "notAcknowledges": null
       },

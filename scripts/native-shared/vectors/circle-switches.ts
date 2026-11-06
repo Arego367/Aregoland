@@ -13,7 +13,8 @@
  *   * the personal records: hiding (`aregoland_group_area_hidden`) and the
  *     own order (`aregoland_group_area_order`), the resolver of what a group
  *     card shows;
- *   * the pending outbox per line (`aregoland_group_areas_pending_<room>`);
+ *   * (the pending outbox per line lies in the travelling pot since 4348d —
+ *     `circle-pot.ts`, queue `areas` — and is not part of these records);
  *   * stored texts JavaScript reads in its own way, ids named like members of
  *     `Object.prototype`, a store that refuses (shelf and nowhere), stamps in
  *     forms other than `toISOString`, over-long input.
@@ -31,15 +32,11 @@ import { FIXED_NOW, installEnv, sha256hex, utf8 } from './env';
 
 const MIN = 60_000;
 const T0 = FIXED_NOW;
-const R1 = 'me1:a1';
-const R2 = 'me1:b1';
 
 const KEYS = [
   'aregoland_group_area_config',
   'aregoland_group_area_hidden',
   'aregoland_group_area_order',
-  `aregoland_group_areas_pending_${R1}`,
-  `aregoland_group_areas_pending_${R2}`,
 ] as const;
 
 type Step = Record<string, unknown> & { op: string };
@@ -228,45 +225,16 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    name: 'switch-pending',
-    steps: [
-      { op: 'rooms' },
-      { op: 'pending', room: R1 },
-      { op: 'addPending', room: R1, config: j(cfg('g1', ['events'], iso(T0 - 5 * MIN), 'me1')) },
-      { op: 'addPending', room: R1, config: j(cfg('g2', ['tasks'], iso(T0 - 4 * MIN), 'me1')) },
-      { op: 'addPending', room: R1, config: j(cfg('g1', ['polls'], iso(T0 - 3 * MIN), 'me1')) },
-      { op: 'addPending', room: R2, config: j(cfg('g1', ['polls'], iso(T0 - 3 * MIN), 'me1')) },
-      { op: 'pending', room: R1 },
-      { op: 'rooms' },
-      { op: 'removePending', room: R1, id: 'g1', updatedAt: iso(T0 - 5 * MIN) },
-      { op: 'removePending', room: R1, id: 'g1', updatedAt: iso(T0 - 3 * MIN) },
-      { op: 'pending', room: R1 },
-      { op: 'removePending', room: R2, id: 'g9', updatedAt: iso(T0) },
-      { op: 'raw', key: `aregoland_group_areas_pending_${R1}`, value: j([null, 5, cfg('g3', [], iso(T0))]) },
-      { op: 'pending', room: R1 },
-      { op: 'addPending', room: R1, config: j(cfg('g4', [], iso(T0))) },
-      { op: 'raw', key: `aregoland_group_areas_pending_${R1}`, value: '{"a":1}' },
-      { op: 'pending', room: R1 },
-      { op: 'addPending', room: R1, config: j(cfg('g4', [], iso(T0))) },
-      { op: 'removePending', room: R1, id: 'g4', updatedAt: iso(T0) },
-      { op: 'pending', room: R1 },
-    ],
-  },
-  {
     name: 'switch-remove-and-move',
     steps: [
       { op: 'setAll', id: 'g1', areas: ['events', 'polls'], setBy: 'me1' },
       { op: 'setAll', id: 'g2', areas: ['tasks'], setBy: 'me1' },
       { op: 'hide', id: 'g1', area: 'polls', hidden: true },
       { op: 'setOrder', id: 'g1', order: ['polls'] },
-      { op: 'addPending', room: R1, config: j(cfg('g1', ['events'], iso(T0), 'me1')) },
-      { op: 'addPending', room: R1, config: j(cfg('g2', ['tasks'], iso(T0), 'me1')) },
-      { op: 'addPending', room: R2, config: j(cfg('g1', ['events'], iso(T0), 'me1')) },
       { op: 'move', from: 'g1', to: 'g7' },
       { op: 'config', id: 'g7' },
       { op: 'hidden', id: 'g7' },
       { op: 'order', id: 'g7' },
-      { op: 'pending', room: R1 },
       { op: 'move', from: 'g1', to: 'g8' },
       { op: 'move', from: 'g7', to: 'g7' },
       { op: 'move', from: '', to: 'g8' },
@@ -275,8 +243,6 @@ const SCENARIOS: Scenario[] = [
       { op: 'remove', id: 'g7' },
       { op: 'remove', id: 'g7' },
       { op: 'remove', id: '' },
-      { op: 'pending', room: R1 },
-      { op: 'pending', room: R2 },
       { op: 'hide', id: 'g2', area: 'events', hidden: true },
       { op: 'remove', id: 'g2' },
       { op: 'remove', id: 'constructor' },
@@ -305,8 +271,6 @@ const SCENARIOS: Scenario[] = [
       { op: 'hide', id: 'g1', area: 'tasks', hidden: true },
       { op: 'hidden', id: 'g1' },
       { op: 'setOrder', id: 'g1', order: ['tasks'] },
-      { op: 'addPending', room: R1, config: j(cfg('g1', ['tasks'], iso(T0), 'me1')) },
-      { op: 'pending', room: R1 },
       { op: 'move', from: 'g1', to: 'g7' },
       { op: 'remove', id: 'g1' },
       { op: 'big', bytes: 600 * 1024 },
@@ -414,10 +378,6 @@ export async function build() {
             case 'visible': ret = areas.visibleGroupAreas(step.id as string, JSON.parse(step.activity as string)); break;
             case 'remove': ret = areas.removeGroupAreaState(step.id as string); break;
             case 'move': ret = areas.moveGroupAreaState(step.from as string, step.to as string); break;
-            case 'addPending': ret = areas.addGroupAreasPending(step.room as string, JSON.parse(step.config as string)); break;
-            case 'removePending': ret = areas.removeGroupAreasPending(step.room as string, step.id as string, step.updatedAt as string); break;
-            case 'pending': ret = areas.loadGroupAreasPending(step.room as string); break;
-            case 'rooms': ret = areas.listGroupAreasPendingRooms().sort(); break;
             default: throw new Error(`circle-switches vectors: no op ${step.op}`);
           }
           ret = text(ret);

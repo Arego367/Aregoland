@@ -972,10 +972,10 @@ const ROOM_PENDING_PREFIXES = [
   'aregoland_moments_pending_',
   'aregoland_family_round_pending_',
   'aregoland_pocket_money_pending_',
-  'aregoland_group_areas_pending_',
   // 4348: Pinnwand, Bringliste, Essen, Abstimmung, Kosten, Budget, the group
-  // timeline (and the timetable and shared meals, never listed here) wait in
-  // the travelling pot — their rooms come from the orders above.
+  // timeline, the area switch (and the timetable and shared meals, never
+  // listed here) wait in the travelling pot — their rooms come from the
+  // orders above.
   'aregoland_tasks_pending_',
   'aregoland_attachment_pending_',
   'aregoland_calendar_pending_',

@@ -27,12 +27,11 @@ fn vectors() -> Value {
     serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
 }
 
-const KEYS: [&str; 5] = [
+// 4348d: the pending outbox per line lies in the travelling pot — not here.
+const KEYS: [&str; 3] = [
     "aregoland_group_area_config",
     "aregoland_group_area_hidden",
     "aregoland_group_area_order",
-    "aregoland_group_areas_pending_me1:a1",
-    "aregoland_group_areas_pending_me1:b1",
 ];
 const SHELF_MAX: usize = 512 * 1024;
 const SHELF_TOTAL: usize = 2 * 1024 * 1024;
@@ -313,24 +312,13 @@ fn step(r: &mut Rig, st: &Value) -> Result<Out, Value> {
             let sync = if d.get("moved").is_some() { vec![format!("remove:{}", s(&st["from"])), format!("upsert:{}", s(&st["to"]))] } else { Vec::new() };
             Out { notify: d["n"].as_u64().unwrap() > 0, ret: d["n"].clone(), sync }
         }
-        "addPending" => out(thrown(r.act(json!({ "op": "addPending", "room": st["room"], "config": st["config"] })))?),
-        "removePending" => {
-            thrown(r.act(json!({ "op": "removePending", "room": st["room"], "id": id(), "updatedAt": st["updatedAt"] })))?;
-            out(Value::Null)
-        }
-        "pending" => out(thrown(r.ask(json!({ "q": "pending", "room": st["room"] })))?),
-        "rooms" => {
-            let mut rooms: Vec<String> = thrown(r.ask(json!({ "q": "rooms" })))?.as_array().unwrap().iter().map(s).collect();
-            rooms.sort();
-            out(json!(rooms))
-        }
         other => panic!("no op {other}"),
     })
 }
 
 fn ret_text(op: &str, v: Value) -> Value {
     match (op, v) {
-        ("raw" | "full" | "big" | "identity" | "hide" | "setOrder" | "resetOrder" | "remove" | "removePending", _) => Value::Null,
+        ("raw" | "full" | "big" | "identity" | "hide" | "setOrder" | "resetOrder" | "remove", _) => Value::Null,
         (_, Value::Null) => Value::String("null".into()),
         (_, Value::Bool(b)) => Value::String(b.to_string()),
         (_, Value::String(t)) => rec(Some(t)),
@@ -388,7 +376,8 @@ fn unknown_shapes_are_refused() {
         json!({ "areaSwitches": { "op": "apply", "incoming": "{" } }),
         json!({ "areaSwitches": { "op": "apply", "incoming": null, "answers": [] } }),
         json!({ "areaSwitches": { "op": "remove", "id": "g", "applying": 1 } }),
-        json!({ "areaSwitches": { "op": "addPending", "room": "r", "config": {} } }),
+        // 4348d: the pending outbox is the pot's — the core has no such op any more.
+        json!({ "areaSwitches": { "op": "addPending", "room": "r", "config": "{}" } }),
     ] {
         assert!(r.m.act(Card::Circle, a.clone()).is_err(), "{a}");
     }

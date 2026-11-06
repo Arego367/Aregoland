@@ -216,22 +216,18 @@ fn prototype_names_do_not_reach_other_groups() {
 }
 
 #[test]
-fn a_broken_pending_list_throws_after_the_records_went() {
+fn a_removal_writes_the_records_and_says_so() {
     let mut r = rig();
     r.run(true, json!({ "op": "setAll", "id": "g1", "areas": ["events"], "setBy": "me" })).unwrap();
+    // 4348d: the pending outbox lies in the travelling pot — no list of it is read here.
     r.put("aregoland_group_areas_pending_me:owner", "[null]");
-    // Adding to it throws as JavaScript did (`c.groupId` of null).
-    let add = r.m.act(Card::Circle, json!({ "areaSwitches": { "op": "addPending", "room": "me:owner", "config": "{\"groupId\":\"g1\"}" } }));
-    assert!(matches!(add, Err(CoreError::Refused(_))));
-    // The removal writes the records, says so, and reports the throw for the adapter.
     let done = r.run(true, json!({ "op": "remove", "id": "g1" })).unwrap();
     assert_eq!(done["notify"], json!(true));
     assert_eq!(done["syncRemove"], json!(true));
-    assert_eq!(done["throws"], json!("TypeError"));
+    assert!(done.get("throws").is_none());
     assert_eq!(r.config("g1"), None);
     // While a removal note of my own device is applied, nothing goes back.
     r.run(true, json!({ "op": "setAll", "id": "g2", "areas": ["events"], "setBy": "me" })).unwrap();
-    r.put("aregoland_group_areas_pending_me:owner", "[]");
     let done = r.run(true, json!({ "op": "remove", "id": "g2", "applying": true })).unwrap();
     assert_eq!(done["syncRemove"], json!(false));
 }

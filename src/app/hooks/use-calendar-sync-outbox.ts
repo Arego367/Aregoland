@@ -1284,21 +1284,19 @@ export function useCalendarSyncOutbox(opts: {
 
       const side = groupSide(detail.config.groupId); // 3301 (H5c)
       if (!side) return;
-      const { myDeviceId, wakePeer } = side;
+      const { myDeviceId, waker } = side;
      const msg: GroupAreaConfigMessage = { _t: 'group_areas', senderDeviceId: myDeviceId, config: detail.config };
-      for (const target of detail.recipientDeviceIds) {
-        if (!target || target === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, target);
-        manager.connect(roomId);
-        // Park before sending, clear on a successful send (P16) — see room tasks.
-        addGroupAreasPending(roomId, detail.config);
-        const sent = await manager.sendGroupAreaConfig(roomId, msg);
-        if (sent) {
-          removeGroupAreasPending(roomId, detail.config.groupId, detail.config.updatedAt);
-        } else {
-          wakePeer(target, 'moment');
-        }
-      }
+      // 4348d: through the delivery door, row `group-area-switch` — parked
+      // before sending (in the travelling pot), cleared by the member's
+      // receipt where it acknowledges the switch, else by the send success.
+      await deliver("group-area-switch", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: (t) => manager.peerSupportsGroupAreaSwitchAck(t.roomId),
+        send: (t, ack) => manager.sendGroupAreaConfig(t.room, ack ? { ...msg, _ob: ack } : msg),
+        park: (t, ack) => addGroupAreasPending(t.roomId, detail.config, ack),
+        unpark: (t) => { removeGroupAreasPending(t.roomId, detail.config.groupId, detail.config.updatedAt); },
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     // Pinnwand-Eintrag (11.18): P2P an alle Gruppen-Mitglieder-Geräte.

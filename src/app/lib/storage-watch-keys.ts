@@ -39,7 +39,6 @@ import { MEAL_PLAN_KEY } from "@/app/lib/meal-plan";
 import { SHOPPING_ITEMS_KEY, SHOPPING_PANTRY_KEY, SHOPPING_MEMBERS_KEY } from "@/app/lib/shopping-list";
 import { WEEK_PLAN_HANDLED_KEY } from "@/app/lib/week-plan";
 import { FAMILY_ROUND_PENDING_PREFIX } from "@/app/lib/family-round";
-import { GROUP_AREAS_PENDING_PREFIX } from "@/app/lib/group-areas";
 import { ATTACHMENT_PENDING_PREFIX } from "@/app/lib/group-attachments";
 import { POCKET_MONEY_PENDING_PREFIX } from "@/app/lib/pocket-money";
 import { MOMENTS_KEY, MOMENTS_PENDING_PREFIX } from "@/app/lib/moments";
@@ -192,14 +191,13 @@ export const PASSWORDS_STORAGE_KEYS = [PASSWORDS_KEY, VAULT_CARDS_KEY, VAULT_FIL
  */
 export const ROOM_QUEUE_STORAGE_KEYS = [
   // 4348: Pinnwand, „Wer bringt was", „Essen", geteilte Mahlzeiten,
-  // Abstimmung, Stundenplan, Kosten, Budget und der Gruppen-LEBENSLAUF
+  // Abstimmung, Stundenplan, Kosten, Budget, der Bereichs-Schalter und der Gruppen-LEBENSLAUF
   // (Einladung, Rauswurf, Austritt, Namensänderung — 1950: an ihm hängt die
   // Einladung) warten im reisenden Topf — eine abgelehnte Kreis-Sendung ist
   // ein abgelehnter Schreibversuch DIESES Schlüssels.
   DELIVERY_QUEUE_STORAGE_KEY,
   SHOPPING_PENDING_PREFIX,
   POCKET_MONEY_PENDING_PREFIX,
-  GROUP_AREAS_PENDING_PREFIX,
   FAMILY_ROUND_PENDING_PREFIX,
   ATTACHMENT_PENDING_PREFIX,
 ];

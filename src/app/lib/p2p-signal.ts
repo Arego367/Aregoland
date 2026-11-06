@@ -121,6 +121,8 @@ export interface IdCaps {
   attachmentAckCapable: boolean;
   momentSmallCapable: boolean;
   mealSuggestionCapable: boolean;
+  /** 4348d: it acknowledges the area switch (`group_areas`, `_ob` → `pkt_ack`). */
+  groupAreaSwitchAckCapable: boolean;
   /** Card 0.70: the compact frame's version it reads — a whole number, else 0. */
   compactWire: number;
   /** 2943 (K MED 2): it withholds its name from this side. */

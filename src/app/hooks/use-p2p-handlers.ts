@@ -193,7 +193,7 @@ import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { applyReceivedFamilyReward, loadFamilyAwards } from "@/app/lib/family-rewards";
-import { applyIncomingGroupAreaConfig, enabledGroupAreas, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
+import { applyIncomingGroupAreaConfig, enabledGroupAreas, loadGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
 import { mayChangeGroupAreas, applyGroupAreasFromWire } from "@/app/lib/group-area-gate";
 import { applyReceivedPinboardEntry, isPinboardEntryCovered, isPinboardEntryRefused, loadPinboardEntries, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { applyReceivedBringList, bringListWaitsForCreator, isBringListRefused, isBringSenderMember, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
@@ -226,7 +226,7 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import { flushReceiptQueue, type ReceiptQueueOps, type WithReceipt } from "@/app/lib/circle-receipts";
 import {
-  attachmentReceipts, budgetReceipts, bringReceipts, foodReceipts, mealSuggestionReceipts, costReceipts, groupEventReceipts, momentReceipts, pinboardReceipts, pollReceipts,
+  areaSwitchReceipts, attachmentReceipts, budgetReceipts, bringReceipts, foodReceipts, mealSuggestionReceipts, costReceipts, groupEventReceipts, momentReceipts, pinboardReceipts, pollReceipts,
   circleSendingsAnsweredBy, removeCirclePendingByAckIds, timetableReceipts, circleQueueLive, circleQueueLiveRooms,
 } from "@/app/lib/circle-receipt-queues";
 import type { SendRoom } from "@/app/lib/send-room";
@@ -237,7 +237,7 @@ import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { clearedByFor, knownKind, quietAfterFor, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import {
   FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
-  CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, circleNotPlacedWhy, MOMENT_UNBOUND_WHY, MOMENT_UNKNOWN_SENDER_WHY, MOMENT_TOMBSTONED_WHY, MOMENT_NOT_MINE_WHY, MOMENT_MALFORMED_WHY, MOMENT_NOT_STORED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_STORE_FULL_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, MOMENT_REACTION_NO_MOMENT_WHY, MOMENT_REACTION_WAITS_WHY, shareGateVerdict,
+  AREA_SWITCH_NOT_ALLOWED_WHY, AREA_SWITCH_NOT_PLACED_WHY, CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, circleNotPlacedWhy, MOMENT_UNBOUND_WHY, MOMENT_UNKNOWN_SENDER_WHY, MOMENT_TOMBSTONED_WHY, MOMENT_NOT_MINE_WHY, MOMENT_MALFORMED_WHY, MOMENT_NOT_STORED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_STORE_FULL_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, MOMENT_REACTION_NO_MOMENT_WHY, MOMENT_REACTION_WAITS_WHY, shareGateVerdict,
   TIMELINE_ANNOUNCE_ALREADY_IN_WHY, TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
   TIMELINE_OWNER_PROTECTED_WHY, TIMELINE_SENDER_NOT_LINE_WHY,
   REWARD_MALFORMED_WHY, REWARD_NOT_GUARDIAN_WHY, APPROVAL_NOT_APPLIED_WHY,
@@ -1278,22 +1278,34 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Bereichs-Einschalt-Stand (11.17) — pro Peer-Room nachreichen
+    // 4348d: through the common circle run (`flushReceiptQueue`) and the
+    // resend door — row `group-area-switch`, cleared by the receipt of a
+    // member that acknowledges it, else by the send success; deadline and cap
+    // per entry; a sister device sends only where the member can place it.
     async function flushPendingGroupAreas(roomId: string) {
-      const items = loadGroupAreasPending(roomId);
-      for (const config of items) {
-        const me = ownIdentityForRoom(roomId);
-        if (!me) return;
-        // 2950e: a peer taken out of the group (or a group I left) gets no
-        // queued state any more — the entry goes instead of going out.
-        const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      const me = ownIdentityForRoom(roomId);
+      if (!me) return;
+      // 2950e: a peer taken out of the group (or a group I left) gets no
+      // queued state any more — the entry goes instead of going out.
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      for (const config of loadGroupAreasPending(roomId)) {
         const stillMember = !!peerId && loadGroupMembers(config.groupId).some(
           (m) => m.deviceId === peerId || isSenderAccountProven(m.deviceId, peerId),
         );
-        if (!stillMember) { removeGroupAreasPending(roomId, config.groupId, config.updatedAt); continue; }
-        const ok = await manager.sendGroupAreaConfig(roomId, { _t: 'group_areas', senderDeviceId: me.deviceId, config });
-        if (ok) removeGroupAreasPending(roomId, config.groupId, config.updatedAt);
-        else break;
+        if (!stillMember) removeGroupAreasPending(roomId, config.groupId, config.updatedAt);
       }
+      areaSwitchReceipts.ensureDeadlines(roomId);
+      await flushReceiptQueue({
+        roomId,
+        ops: areaSwitchReceipts,
+        peerAcknowledges: manager.peerSupportsGroupAreaSwitchAck(roomId),
+        items: loadGroupAreasPending(roomId),
+        send: (config, ob, marks) => resendFromQueue(
+          { kind: 'group-area-switch', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
+          (raum) => manager.sendGroupAreaConfig(raum, { _t: 'group_areas', senderDeviceId: me.deviceId, config, ...(ob ? { _ob: ob } : {}) }),
+        ),
+        clearOnSendOk: (config) => removeGroupAreasPending(roomId, config.groupId, config.updatedAt),
+      });
     }
 
     // Die sechs Kreis-Bereiche (Pinnwand, Bringliste, Abstimmung, Stundenplan,
@@ -3190,18 +3202,20 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // der Gründer machen können, nicht egal wer"): nur der EIGENTÜMER der Gruppe
     // (die Rolle `owner` in meinem Spiegel — nach einer Übergabe der neue) darf
     // ihn setzen; bis 3329at genügte jedes Mitglied.
+    // 4348d: every way out says what became of the switch — the member's
+    // receipt (`pkt_ack` on `_ob`) hangs on it (1844).
     manager.onGroupAreaConfig((roomId, msg) => {
-      if (!msg?.config?.groupId) return;
+      if (!msg?.config?.groupId) return neverFiled(CIRCLE_MALFORMED_WHY);
       const me = ownIdentityForRoom(roomId);
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      if (!mayChangeGroupAreas(msg.config.groupId, msg.senderDeviceId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      if (!mayChangeGroupAreas(msg.config.groupId, msg.senderDeviceId)) return notYetFiled(AREA_SWITCH_NOT_ALLOWED_WHY);
       // 2950c: `setBy` ist der belegte Absender; der Stempel wird in der Lib geprüft.
       // 3454: an area switched on is new in the group — „Neu" on its card.
       const groupId = msg.config.groupId;
       const before = new Set(enabledGroupAreas(groupId));
-      applyIncomingGroupAreaConfig(msg.config, msg.senderDeviceId);
+      const taken = applyIncomingGroupAreaConfig(msg.config, msg.senderDeviceId);
       // 3642x: which areas a „Neu" names is card 11's rule in the core's cards
       // module — asked once that module stands.
       const fresh = enabledGroupAreas(groupId).filter((area) => !before.has(area));
@@ -3210,6 +3224,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           for (const area of fresh) void noteAndAnnounceKreisNews(groupId, isKreisNewsArea(area) ? area : 'areas');
         });
       }
+      // A newer or equal state already here is filed as well (an older one LWW does not take).
+      const held = loadGroupAreaConfig(groupId);
+      return taken || (!!held && Date.parse(held.updatedAt) >= Date.parse(msg.config.updatedAt)) ? FILED : neverFiled(AREA_SWITCH_NOT_PLACED_WHY);
     });
 
     // Pinnwand (11.18): Eintrag eines Mitglieds — Absender-Bindung + Gruppen-

@@ -42,7 +42,7 @@ import { CoreCard, CoreRefused, queryCard } from "@/app/lib/core/app-core";
 
 /** The rows whose queues carry these marks (1758l: areas and moments, 1758m: the timeline). */
 /** The rows these receipt queues serve — the circle's, and „Mahlzeiten teilen" (0.1.106), which travels the same way. */
-export type CircleReceiptKind = Extract<DeliveryKind, "group-area" | "group-moment" | "group-timeline" | "meal-suggestion">;
+export type CircleReceiptKind = Extract<DeliveryKind, "group-area" | "group-moment" | "group-timeline" | "meal-suggestion" | "group-area-switch">;
 
 /** What an entry knows about its receipt. */
 export interface PendingReceipt {
@@ -231,7 +231,7 @@ export interface ReceiptQueueOps<T extends object> {
 
 /** The circle queues by the core's names (its scan of each, `receipts.rs` `Queue`). */
 export type CircleQueueName =
-  "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "moment" | "attachment" | "timeline";
+  "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "moment" | "attachment" | "timeline" | "areas";
 
 /**
  * The operations of one queue over its store. `queue` names its scan — needed

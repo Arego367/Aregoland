@@ -289,7 +289,9 @@ export type DeliveryKind =
   | "group-area"
   | "group-moment"
   // 0.1.106: „Mahlzeiten teilen" — my meals with their times as a suggestion.
-  | "meal-suggestion";
+  | "meal-suggestion"
+  // 4348d: which areas a group has switched on (the owner's switch, 11.17).
+  | "group-area-switch";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -1869,6 +1871,30 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   },
 
   /**
+   * 4348d: the area switch of a group (11.17, `group-areas.ts`) — which areas
+   * the owner switched on, as one record per group (last writer wins over
+   * `updatedAt`). Until 4348 it was sent without a row and without a receipt;
+   * its queue now lies in the travelling pot like the areas' (`circle-pot.ts`).
+   */
+  "group-area-switch": {
+    targets: { how: "person-devices" },
+    // The areas are shown in the group window — the same wake as an area.
+    wake: { via: "wakeup", kind: "moment", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: "An app version before 4348d does not acknowledge the area switch (`groupAreaSwitchAckCapable` absent from its handshake). Towards it the door clears the entry once the channel took the bytes; towards every member that acknowledges, only the receipt clears it — a switch that never arrived stays queued.",
+    },
+    mirror: { via: "pot", pots: ["group_areas"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+  },
+
+  /**
    * „Mahlzeiten teilen" (0.1.106, `meal-suggestions.ts`): my meals with their
    * times, to the devices of the contacts and group members I picked, as a
    * suggestion for their Alltag. Sent like a circle area — a pair room per
@@ -2603,7 +2629,7 @@ function personenGruppen(targets: readonly DeliveryTarget[]): Map<string, Delive
  * capability again at every resend. „Mahlzeiten teilen" (0.1.106) runs the
  * same queue.
  */
-const PARK_ALWAYS_WITH_ID: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>(["group-area", "group-moment", "group-timeline", "meal-suggestion"]);
+const PARK_ALWAYS_WITH_ID: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>(["group-area", "group-moment", "group-timeline", "meal-suggestion", "group-area-switch"]);
 
 /** Der Rumpf von {@link deliver}, nachdem die Ziele feststehen. */
 async function deliverToTargets(

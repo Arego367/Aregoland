@@ -31,3 +31,14 @@
  }
  
  export interface PendingGroupEvent {
+--- a/src/app/lib/group-areas.ts
++++ b/src/app/lib/group-areas.ts
+@@ -336,7 +336,7 @@
+  */
+ export function addGroupAreasPending(roomId: string, config: GroupAreaConfig, ack: AckId = null): boolean {
+   const rest = loadGroupAreasPending(roomId).filter((c) => c.groupId !== config.groupId);
+-  return writeGroupAreasPending(roomId, [...rest, stampReceipt(config, "group-area-switch", ack)]);
++  return writeGroupAreasPending(roomId, [...rest, stampReceipt(config, "group-area-switch", null)]); // mutant 4348d: the receipt id is lost at parking
+ }
+ 
+ export function removeGroupAreasPending(roomId: string, groupId: string, updatedAt: string): void {

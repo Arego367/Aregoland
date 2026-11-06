@@ -97,7 +97,6 @@ export const RESEND_WAYS_WITHOUT_ROW: readonly string[] = Object.freeze([
   "sendEventAlternativeProposal",
   "sendFamilyReward",
   "sendFamilyRound",
-  "sendGroupAreaConfig",
   "sendHistoryRestoreChunk",
   "sendHistoryRestoreRequest",
   "sendMomentMediaRequest",
