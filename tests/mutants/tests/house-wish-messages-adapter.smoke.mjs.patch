@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-wishes.ts
++++ b/src/app/lib/space-wishes.ts
+@@ -701,7 +701,7 @@
+ async function applyIncomingRecord(spaceId: string, kind: WishKind, rec: unknown, now: number, senderDeviceId: string, live: boolean): Promise<boolean> {
+   const out = await houseWishesAsync<{ stored: boolean; notice: WishNotice | null }>('applyWishRecord', {
+     spaceId: HT(spaceId), kind: HT(kind), record: HT(rec), now: HT(now), sender: HT(senderDeviceId), live: HT(live), me: HT(meIn(spaceId)),
+-  }, roleRules, (v) => { if (v.stored) dispatchChanged(spaceId); });
++  }, roleRules, () => {}); /* mutant 4016c: a taken record fires no change event */
+   if (out.notice) {
+     const space = loadSpaces().find((s) => s.id === spaceId);
+     if (space) notifyWishAnswer(space, out.notice);

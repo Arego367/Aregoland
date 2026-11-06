@@ -69,8 +69,8 @@ const PROTOTYPE: [&str; 12] = [
 ];
 
 /// One kind: its store, whether it is written once, private, a node's, its bound.
-struct Kind {
-    name: &'static str,
+pub(super) struct Kind {
+    pub(super) name: &'static str,
     key: &'static LocalKey,
     once: bool,
     private: bool,
@@ -102,7 +102,7 @@ fn is(v: Option<&Jv>, t: &str) -> bool {
 }
 
 /// A known kind by its name (`typeof kind === "string" && KNOWN_KINDS.has(kind)`).
-fn kind_of(v: Option<&Jv>) -> Option<&'static Kind> {
+pub(super) fn kind_of(v: Option<&Jv>) -> Option<&'static Kind> {
     KINDS.iter().find(|k| is(v, k.name))
 }
 
@@ -152,7 +152,7 @@ fn ts(r: &mut Run, v: Option<&Jv>) -> S<f64> {
 
 /// `storeRecord(kind, record)`: true when the store changed (the adapter
 /// fires the change event then).
-fn store(r: &mut Run, kind: Option<&Jv>, record: Option<&Jv>) -> S<bool> {
+pub(super) fn store(r: &mut Run, kind: Option<&Jv>, record: Option<&Jv>) -> S<bool> {
     let k = store_of(kind)?;
     let mut all = read_all(r.cx, k);
     let id = dot(record, "id")?;
@@ -265,7 +265,7 @@ fn own(v: Option<&Jv>, k: &[u16]) -> S<bool> {
 
 /// `wishRecordIsWellFormed(kind, rec)`; `None` = `undefined` (an unknown kind
 /// falls through the switch).
-fn well_formed(r: &mut Run, kind: Option<&Jv>, rec: Option<&Jv>) -> S<Option<bool>> {
+pub(super) fn well_formed(r: &mut Run, kind: Option<&Jv>, rec: Option<&Jv>) -> S<Option<bool>> {
     let Some(x) = rec.filter(|v| v.truthy() && matches!(v, Jv::Obj(_) | Jv::Arr(_))) else { return Ok(Some(false)) };
     let g = |k: &str| x.get(k);
     if !txt(g("id"), ID_MAX) || !txt(g("spaceId"), ID_MAX) || !iso_ok(r, g("updatedAt"))? {
@@ -377,7 +377,7 @@ fn decision_ok(r: &mut Run, x: &Jv) -> S<bool> {
 // ── votes, locks, authors ───────────────────────────────────────────────────
 
 /// `ballotVote(b, itemId)`.
-fn ballot_vote(b: Option<&Jv>, item: Option<&Jv>) -> S<Jv> {
+pub(super) fn ballot_vote(b: Option<&Jv>, item: Option<&Jv>) -> S<Jv> {
     if !truthy(b) {
         return Ok(Jv::Null);
     }
@@ -413,7 +413,7 @@ fn now_arg(r: &Run, v: Option<&Jv>) -> f64 {
 }
 
 /// `activeWishLock(spaceId, personId, now)`.
-fn active_lock(r: &mut Run, space: Option<&Jv>, person: Option<&Jv>, now: f64) -> S<Jv> {
+pub(super) fn active_lock(r: &mut Run, space: Option<&Jv>, person: Option<&Jv>, now: f64) -> S<Jv> {
     let mut found = None;
     for l in records(r, Some(&s("lock")), space)? {
         if same(dot(Some(&l), "personId")?.as_ref(), person) {
@@ -548,7 +548,7 @@ pub(super) fn may_moderate(r: &mut Run, space: Option<&Jv>, device: Option<&Jv>)
 }
 
 /// `mayWriteWishRecord(space, kind, record, signerDeviceId)`; `None` = `undefined`.
-fn may_write(r: &mut Run, space: Option<&Jv>, kind: Option<&Jv>, record: Option<&Jv>, signer: Option<&Jv>) -> S<Option<bool>> {
+pub(super) fn may_write(r: &mut Run, space: Option<&Jv>, kind: Option<&Jv>, record: Option<&Jv>, signer: Option<&Jv>) -> S<Option<bool>> {
     let Some(member) = member_id(r, space, signer)?.filter(|m| m.truthy()) else { return Ok(Some(false)) };
     let k = kind_of(kind);
     if is_node_id(signer) && !k.is_some_and(|k| k.node) {
@@ -579,7 +579,7 @@ fn may_write(r: &mut Run, space: Option<&Jv>, kind: Option<&Jv>, record: Option<
 }
 
 /// `mayHoldWishRecord(space, kind, record, deviceId)`.
-fn may_hold(r: &mut Run, space: Option<&Jv>, kind: Option<&Jv>, record: Option<&Jv>, device: Option<&Jv>) -> S<bool> {
+pub(super) fn may_hold(r: &mut Run, space: Option<&Jv>, kind: Option<&Jv>, record: Option<&Jv>, device: Option<&Jv>) -> S<bool> {
     let Some(k) = kind_of(kind).filter(|k| k.private) else { return Ok(true) };
     if may_moderate(r, space, device)? {
         return Ok(true);
@@ -661,7 +661,7 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
 
 /// The action of part `wishes`: its writers run their last round as an action.
 pub fn act(cx: &Context, op: &str, m: &mut Members) -> js::R<serde_json::Value> {
-    if !WRITERS.contains(&op) {
+    if !WRITERS.contains(&op) && !super::wishes_messages::WRITERS.contains(&op) {
         return Err(super::unknown("wishes", op));
     }
     roles::entry(cx, op, m, true)

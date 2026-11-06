@@ -139,7 +139,7 @@ fn bound(r: &mut Run, record: Option<&Jv>, ex: Option<&Jv>, node: bool) -> S<Opt
 
 /// `verifyWishWriteProof(record, expected)`: whether its proof holds (the
 /// adapter answers with the record's own `writeProof`).
-fn verify_member(r: &mut Run, record: Option<&Jv>, ex: Option<&Jv>) -> S<bool> {
+pub(super) fn verify_member(r: &mut Run, record: Option<&Jv>, ex: Option<&Jv>) -> S<bool> {
     let Some(p) = bound(r, record, ex, false)? else { return Ok(false) };
     let g = |k: &str| p.get(k).cloned();
     let canon = canonical(Some(&p), record)?;
@@ -169,7 +169,7 @@ pub(super) fn node_key(jwk: Option<&Jv>) -> Option<crate::crypto::P256Public> {
 }
 
 /// `verifyWishNodeProof(record, expected)`.
-fn verify_node(r: &mut Run, record: Option<&Jv>, ex: Option<&Jv>) -> S<bool> {
+pub(super) fn verify_node(r: &mut Run, record: Option<&Jv>, ex: Option<&Jv>) -> S<bool> {
     let Some(p) = bound(r, record, ex, true)? else { return Ok(false) };
     let key = dot(ex, "nodeKeyJwk")?;
     let Some(key) = node_key(key.as_ref()) else { return Ok(false) };

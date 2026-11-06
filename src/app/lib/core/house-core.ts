@@ -241,6 +241,26 @@ export function houseWishesAct<T>(op: string, args: Record<string, string | unde
 }
 
 /**
+ * 4016c: the same for a writer of part `wishes` that asks card 2's chain
+ * (`applyWishRecord`): asked round by round with `rules`, then acted once.
+ * `after` runs in the same turn as the write, before the caller resumes.
+ */
+export async function houseWishesAsync<T>(op: string, args: Record<string, string | undefined>, rules: HouseSyncRules, after?: (value: T) => void): Promise<T> {
+  const answers: Record<string, unknown> = {};
+  const clock = houseText(Date.now());
+  for (;;) {
+    const done = houseAsk<unknown>("roles", { q: op, clock, ...args, answers });
+    const need = needs(done);
+    if (!need) {
+      const value = houseValue<T>(houseAct<unknown>("wishes", { op, clock, ...args, answers }) as string | null);
+      after?.(value);
+      return value;
+    }
+    for (const n of need) answers[n.key] = (await ruleOf(n, rules)(...argsOf(n))) ?? null;
+  }
+}
+
+/**
  * The same for the checks and the records this device signs: the signature
  * checks of card 2 (`chain`, `retired`, `approval`) are asked in batches, the
  * signing steps (`signer`, `founder`, `sibling`, `cert`, `sign`) one at a time.

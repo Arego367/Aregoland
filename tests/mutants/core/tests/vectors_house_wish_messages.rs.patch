@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/wishes_messages.rs
++++ b/core/src/cards/house/wishes_messages.rs
+@@ -245,7 +245,7 @@
+     let Some(space) = space_of(r, Some(&space_id))? else { return Ok(none()) };
+     let house_node = matches!(dot(env, "houseNode")?, Some(Jv::Bool(true)));
+     let member = member_id(r, Some(&space), Some(&sender))?;
+-    if !truthy(member.as_ref()) && !(house_node && is_node_id(Some(&sender))) {
++    if false && !truthy(member.as_ref()) && !(house_node && is_node_id(Some(&sender))) { /* mutant 4016c: any sender is taken */
+         return Ok(none());
+     }
+     let mut p = Lit::new();

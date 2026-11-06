@@ -164,6 +164,8 @@ pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<V
             super::wishes_rules::run(op, m)
         } else if super::wishes::OPS.contains(&op) {
             super::wishes::run(&mut r, op, m)
+        } else if super::wishes_messages::OPS.contains(&op) {
+            super::wishes_messages::run(&mut r, op, m)
         } else if super::room_rights::OPS.contains(&op) {
             super::room_rights::run(&mut r, op, m)
         } else if super::founder_binding::OPS.contains(&op) || super::founder_binding::OPS_NEW.contains(&op) {

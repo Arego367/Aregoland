@@ -79,10 +79,11 @@ import { getOwnSealCert } from "@/app/lib/device-seal-key";
 import { openFromNode, postToNode } from "@/app/lib/space-wishes-node";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import { localKey, readLocalList, writeLocal, type LocalKey } from "@/app/lib/local-store";
-import { createWishWriteProof, isWishNodeProof, verifyWishNodeProof, verifyWishWriteProof, type WishNodeProof, type WishWriteProof } from "@/app/lib/space-wishes-signature";
+import { createWishWriteProof, type WishNodeProof, type WishWriteProof } from "@/app/lib/space-wishes-signature";
 import { wakeSpaceMembers } from "@/app/lib/space-wake";
 import { notifyWishAnswer } from "@/app/lib/space-wishes-notify";
-import { houseRoles, houseWishesAct, houseText as HT } from "@/app/lib/core/house-core";
+import { houseRoles, houseWishesAct, houseWishesAsync, houseText as HT, type HouseSyncRules } from "@/app/lib/core/house-core";
+import { roleRules } from "@/app/lib/space-role-signature";
 import { WISH_RULE_DEFAULTS, WISH_RULE_LIMITS, lockDaysFor, pointsFor, type WishOffence, type WishRuleValues } from "@/app/lib/space-wishes-rules";
 
 // ── Records ──────────────────────────────────────────────────────────────────
@@ -279,12 +280,6 @@ export const SPACE_WISHES_CHANGED_EVENT = "aregoland-space-wishes-changed";
 
 /** Kinds in the order a snapshot applies them: what others point at comes first. */
 export const WISH_KINDS: readonly WishKind[] = ["node", "rules", "lock", "wish", "point", "comment", "ballot", "verdict", "hide", "report", "decision", "lockNote"];
-const KNOWN_KINDS = new Set<string>(WISH_KINDS);
-
-function isKnownKind(kind: unknown): kind is WishKind {
-  return typeof kind === "string" && KNOWN_KINDS.has(kind);
-}
-
 function readAll<T extends WishRecord>(kind: WishKind): T[] {
   return readLocalList<T>(STORE[kind].key);
 }
@@ -410,6 +405,16 @@ export function mayHoldWishRecord(space: Space, kind: WishKind, record: WishReco
 
 // ── Transport ────────────────────────────────────────────────────────────────
 
+/*
+ * 4016c: the messages run on the core (`core/src/cards/house/wishes_messages.rs`,
+ * card 6 6.141 part 9c, start module): what a message is, whom an own record
+ * goes to, the snapshot pieces, the receive path (house, sender, each record
+ * against ITS signer, the lock, the notice), the request answers, what a node
+ * packet may be taken as, the switched-off node's answer and the node's member
+ * list. Here stay the sending, the node lines and the sealing, the house-node
+ * lookup and the notice's own gates (`space-wishes-notify.ts`).
+ */
+
 interface SpaceWishesAddMessage {
   kind: "space-wishes";
   op: "add";
@@ -437,25 +442,12 @@ interface SpaceWishesSnapshotMessage {
 export type SpaceWishesMessage = SpaceWishesAddMessage | SpaceWishesRequestMessage | SpaceWishesSnapshotMessage;
 
 export function isSpaceWishesMessage(payload: unknown): payload is SpaceWishesMessage {
-  return !!payload && typeof payload === "object" && (payload as { kind?: unknown }).kind === "space-wishes";
+  return houseRoles<boolean>('isSpaceWishesMessage', { payload: HT(payload) });
 }
 
-/** Every member device of the house except this one — the founder included. */
-function recipients(space: Space): string[] {
-  const me = hausIdentity(space.id)?.deviceId ?? "";
-  const ids = new Set<string>();
-  for (const m of space.members ?? []) {
-    if (m.deviceId) ids.add(m.deviceId);
-    for (const d of m.memberDevices?.devices ?? []) if (d?.deviceId) ids.add(d.deviceId);
-  }
-  if (space.founderId) ids.add(space.founderId);
-  ids.delete(me);
-  ids.delete("aregoland");
-  return [...ids];
-}
-
-function broadcast(space: Space, message: SpaceWishesMessage): void {
-  for (const to of recipients(space)) sendSpaceSync(to, message).catch(() => {});
+/** This device in the house (`hausIdentity`), `""` for none. */
+function meIn(spaceId: string): string {
+  return hausIdentity(spaceId)?.deviceId ?? "";
 }
 
 /**
@@ -466,26 +458,17 @@ function broadcast(space: Space, message: SpaceWishesMessage): void {
  * that every member drops.
  */
 function sendRecord(space: Space, kind: WishKind, record: WishRecord): void {
-  const message: SpaceWishesMessage = { kind: "space-wishes", op: "add", space_id: space.id, record_kind: kind, record, ts: new Date().toISOString() };
-  for (const to of recipients(space)) {
-    if (mayHoldWishRecord(space, kind, record, to)) sendSpaceSync(to, message).catch(() => {});
-  }
-  void sendToNodes(space, message, (nodeId) => mayHoldWishRecord(space, kind, record, nodeId), kind === "node" ? record as WishNode : null);
+  const plan = houseRoles<{ message: SpaceWishesMessage; to: string[] }>('wishAddPlan', { space: HT(space), kind: HT(kind), record: HT(record), me: HT(meIn(space.id)) });
+  for (const to of plan.to) sendSpaceSync(to, plan.message).catch(() => {});
+  void sendToNodes(space, plan.message, (nodeId) => mayHoldWishRecord(space, kind, record, nodeId), kind === "node" ? record as WishNode : null);
 }
 
 // ── The house's nodes (4356) ─────────────────────────────────────────────────
 //
-// WHY. Up to 4356 a wish went to a node only while the founder had switched
-// „Wünsche moderieren“ on for it (the `node` record, 2702x). A house whose
-// founder never pressed that switch — the Aregoland house and KZ — handed its
-// node nothing: KZ showed no wish at all. Since 3510 a house's node with an
-// active house grant holds the house state and has an Olm line to every
-// member; it keeps the house's Wünsche like everything else of the house.
-// So now EVERY such node gets every record it may hold over that line, the
-// switch or not. The switch decides only what it always meant: whether the
-// node may answer, hide and decide, and whether it holds the private kinds
-// (`mayHoldWishRecord` — a node without the switch is no moderator).
-// A moderating node without an Olm line (no house state yet) keeps the
+// Every house node with an active house grant gets every record it may hold
+// over its Olm line, the founder's switch „Wünsche moderieren“ or not; the
+// switch decides only whether it may answer, hide and decide and whether it
+// holds the private kinds. A moderating node without an Olm line keeps the
 // sealed way of 2702x.
 
 /** Test seam (tests/space-wishes-house-node.smoke.mjs): the house's nodes and their line without a server. */
@@ -513,7 +496,7 @@ async function isHouseWishNode(spaceId: string, nodeId: string): Promise<boolean
 
 /** One Wünsche message to one house node over its Olm line (kind `space-wishes`, daemon/wishes.js). */
 async function handToHouseNode(spaceId: string, nodeId: string, message: SpaceWishesMessage): Promise<boolean> {
-  const me = hausIdentity(spaceId)?.deviceId ?? "";
+  const me = meIn(spaceId);
   if (!me) return false;
   if (houseNodeLineForTest) return houseNodeLineForTest.send(spaceId, nodeId, { kind: "space-wishes", payload: message });
   try {
@@ -540,21 +523,12 @@ async function sendToNodes(space: Space, message: SpaceWishesMessage, mayHold: (
   for (const node of sealed) if (!reached.has(node.nodeId)) void postToNode(space.id, node, message);
 }
 
-/**
- * What this device hands a house node so it holds the house's Wünsche: the
- * founder everything the node may hold, a member what it signed itself — the
- * node takes from a member nothing else (daemon/wishes.js `takesAdd`).
- */
+/** What this device hands a house node: the founder everything the node may hold, a member what it signed itself. */
 function snapshotsForHouseNode(space: Space, nodeId: string): SpaceWishesSnapshotMessage[] {
-  const me = hausIdentity(space.id)?.deviceId ?? "";
-  const iAmFounder = !!space.founderId && wishMemberIdOf(space, me) === space.founderId;
-  return buildWishSnapshots(space.id, nodeId, iAmFounder ? null : me);
+  return houseRoles<SpaceWishesSnapshotMessage[]>('wishSnapshotsForHouseNode', { space: HT(space), nodeId: HT(nodeId), me: HT(meIn(space.id)) });
 }
 
-/**
- * On opening the Wünsche: every house node asked for what it holds and handed
- * what this device has for it. Returns the nodes the Olm line reached.
- */
+/** On opening the Wünsche: every house node asked and handed what this device has for it. Returns the nodes the line reached. */
 async function catchUpHouseNodes(space: Space, request: SpaceWishesMessage): Promise<Set<string>> {
   const reached = new Set<string>();
   for (const nodeId of await houseWishNodes(space.id)) {
@@ -567,19 +541,19 @@ async function catchUpHouseNodes(space: Space, request: SpaceWishesMessage): Pro
 
 /**
  * An own record that could not be signed when it was written (a key that
- * asked for a touch, a locked phone) stayed on this device and reached nobody
- * — no one listened to SPACE_WISHES_UNSIGNED_EVENT. On opening the Wünsche it
- * is signed now and sent like a fresh one. Returns how many went out.
+ * asked for a touch, a locked phone) stayed on this device and reached nobody.
+ * On opening the Wünsche it is signed now and sent like a fresh one. Returns
+ * how many went out.
  */
 export async function sendPendingOwnWishRecords(spaceId: string): Promise<number> {
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space || space.features?.wishes !== true) return 0;
-  const memberId = wishMemberIdOf(space, hausIdentity(spaceId)?.deviceId ?? "");
+  const memberId = wishMemberIdOf(space, meIn(spaceId));
   if (!memberId) return 0;
   let n = 0;
   for (const kind of WISH_KINDS) {
     for (const rec of readWishRecords(kind, spaceId)) {
-      if (rec.writeProof || writtenForOf(kind, rec) !== memberId) continue;
+      if (rec.writeProof || houseRoles<string>('writtenForOf', { kind: HT(kind), rec: HT(rec) }) !== memberId) continue;
       let proof: WishWriteProof | null = null;
       try { proof = await createWishWriteProof(kind, rec); } catch { proof = null; }
       if (!proof) return n;
@@ -591,50 +565,13 @@ export async function sendPendingOwnWishRecords(spaceId: string): Promise<number
   return n;
 }
 
-/** The member a record is written in the name of. */
-function writtenForOf(kind: WishKind, rec: WishRecord): string {
-  switch (kind) {
-    case "wish": case "point": case "comment": return (rec as WishEntry).authorId;
-    case "ballot": return (rec as WishBallot).voterId;
-    case "report": return (rec as WishReport).reporterId;
-    default: return (rec as { byId?: string }).byId ?? "";
-  }
-}
-
-/** A snapshot travels in pieces of about this size (the server takes 1 MiB per body). */
-const SNAPSHOT_BUDGET_BYTES = 300_000;
-
-function chunkBySize<T>(items: readonly T[], budget: number): T[][] {
-  const out: T[][] = [];
-  let cur: T[] = [];
-  let size = 0;
-  for (const item of items) {
-    const s = JSON.stringify(item)?.length ?? 0;
-    if (cur.length > 0 && size + s > budget) { out.push(cur); cur = []; size = 0; }
-    cur.push(item);
-    size += s;
-  }
-  if (cur.length > 0) out.push(cur);
-  return out;
-}
-
 /**
  * The house's signed records as snapshot messages for `forDeviceId` — private
- * kinds only as far as that device may hold them. Unsigned own records stay home.
+ * kinds only as far as that device may hold them, unsigned own records stay
+ * home, about 300 kB a piece.
  */
 export function buildWishSnapshots(spaceId: string, forDeviceId: string, onlySignedBy: string | null = null): SpaceWishesSnapshotMessage[] {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space) return [];
-  const out: SpaceWishesSnapshotMessage[] = [];
-  for (const kind of WISH_KINDS) {
-    const items = readWishRecords(kind, spaceId)
-      .filter((r) => !!r.writeProof && mayHoldWishRecord(space, kind, r, forDeviceId))
-      .filter((r) => onlySignedBy === null || (r.writeProof as { signer_id?: string }).signer_id === onlySignedBy);
-    for (const chunk of chunkBySize(items, SNAPSHOT_BUDGET_BYTES)) {
-      out.push({ kind: "space-wishes", op: "snapshot", space_id: spaceId, records: { [kind]: chunk }, ts: new Date().toISOString() });
-    }
-  }
-  return out;
+  return houseRoles<SpaceWishesSnapshotMessage[]>('buildWishSnapshots', { spaceId: HT(spaceId), forDeviceId: HT(forDeviceId), onlySignedBy: HT(onlySignedBy) });
 }
 
 /**
@@ -646,17 +583,17 @@ export function buildWishSnapshots(spaceId: string, forDeviceId: string, onlySig
 export function requestSpaceWishes(spaceId: string): void {
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return;
-  const message: SpaceWishesMessage = { kind: "space-wishes", op: "request", space_id: spaceId, ts: new Date().toISOString() };
-  broadcast(space, message);
-  const iAmFounder = !!space.founderId && wishMemberIdOf(space, hausIdentity(spaceId)?.deviceId ?? "") === space.founderId;
+  const plan = houseRoles<{ message: SpaceWishesMessage; to: string[]; iAmFounder: boolean } | null>('wishRequestPlan', { spaceId: HT(spaceId), me: HT(meIn(spaceId)) });
+  if (!plan) return;
+  for (const to of plan.to) sendSpaceSync(to, plan.message).catch(() => {});
   void (async () => {
     // 4356: what never got signed goes out first, then every house node is caught up.
     await sendPendingOwnWishRecords(spaceId).catch(() => 0);
-    const reached = await catchUpHouseNodes(space, message);
+    const reached = await catchUpHouseNodes(space, plan.message);
     for (const node of activeWishNodes(space)) {
       if (reached.has(node.nodeId)) continue;
-      void postToNode(spaceId, node, message);
-      if (iAmFounder) void pushWishesToNode(space, node);
+      void postToNode(spaceId, node, plan.message);
+      if (plan.iAmFounder) void pushWishesToNode(space, node);
     }
   })();
 }
@@ -673,10 +610,7 @@ export interface WishNodeRosterMember {
   devices: { device_id: string; key_jwk: JsonWebKey }[];
 }
 
-/**
- * The founder's member list for the node: `op: "roster"` — never a
- * `SpaceWishesMessage`, a member device has no use for it and ignores it.
- */
+/** The founder's member list for the node: `op: "roster"` — a member device ignores it. */
 export interface WishNodeRosterMessage {
   kind: "space-wishes";
   op: "roster";
@@ -690,8 +624,6 @@ export interface WishNodeRosterMessage {
  * The key a packet to `deviceId` is sealed to, as THIS device knows it: its
  * own (the software identity key, or on a hardware account its seal key), or a
  * learned/proven identity key with its certified seal key swapped in (2952).
- * No key known → the node cannot reach that device directly; what the node
- * writes still reaches it through the other members' snapshots.
  */
 function sealKeyFor(deviceId: string, proven: JsonWebKey | null | undefined): JsonWebKey | null {
   // 3301 (H1): any own identity (a Haus may know this device under a profile).
@@ -704,94 +636,55 @@ function sealKeyFor(deviceId: string, proven: JsonWebKey | null | undefined): Js
   return identityKey ? getSealingKey(deviceId, identityKey) : null;
 }
 
+/** What the roster asks of this device: the key to seal to (as JSON text — its member order), the name the house shows. */
+const rosterRules: HouseSyncRules = {
+  sealKey: (deviceId: string, proven: JsonWebKey | null | undefined) => JSON.stringify(sealKeyFor(deviceId, proven)),
+  memberName: (member: { deviceId: string; displayName?: string }) => memberDisplayName(member),
+};
+
 /** The house's members for the node — names as the house shows them, devices with the key to seal to. */
 export function wishNodeRoster(space: Space): WishNodeRosterMember[] {
-  const out: WishNodeRosterMember[] = [];
-  for (const m of space.members ?? []) {
-    if (!m.deviceId) continue;
-    const devices: { device_id: string; key_jwk: JsonWebKey }[] = [];
-    const main = sealKeyFor(m.deviceId, m.memberDevices?.identityPublicKeyJwk);
-    if (main) devices.push({ device_id: m.deviceId, key_jwk: main });
-    for (const d of m.memberDevices?.devices ?? []) {
-      if (!d?.deviceId || d.deviceId === m.deviceId) continue;
-      const k = sealKeyFor(d.deviceId, d.publicKeyJwk);
-      if (k) devices.push({ device_id: d.deviceId, key_jwk: k });
-    }
-    out.push({
-      member_id: m.deviceId, name: memberDisplayName(m), founder: m.deviceId === space.founderId,
-      moderator: mayModerateWishes(space, m.deviceId), devices,
-    });
-  }
-  return out;
+  return houseRoles<WishNodeRosterMember[]>('wishNodeRoster', { space: HT(space) }, rosterRules);
 }
 
 /**
  * The founder's device brings a moderating node up to date: the member list,
- * then the whole house's Wünsche (a moderator may hold every kind). Called
- * when the founder switches the node on and whenever he opens the Wünsche.
+ * then the whole house's Wünsche (a moderator may hold every kind).
  */
 export async function pushWishesToNode(space: Space, node: { nodeId: string; nodeKeyJwk: JsonWebKey }): Promise<void> {
-  if (!space.founderId || wishMemberIdOf(space, hausIdentity(space.id)?.deviceId ?? "") !== space.founderId) return;
-  const roster: WishNodeRosterMessage = {
-    kind: "space-wishes", op: "roster", space_id: space.id, founder_id: space.founderId,
-    members: wishNodeRoster(space), ts: new Date().toISOString(),
-  };
+  const roster = houseRoles<WishNodeRosterMessage | null>('wishNodeRosterMessage', { space: HT(space), me: HT(meIn(space.id)) }, rosterRules);
+  if (!roster) return;
   if (!(await postToNode(space.id, node, roster))) return;
   for (const snap of buildWishSnapshots(space.id, node.nodeId)) await postToNode(space.id, node, snap);
 }
 
 /**
  * A `node_wishes` frame: a packet a moderating node sealed to this device.
- * The node and the house are the server's stamp; the packet is taken only
- * while the founder's grant for that node is on, and then it is an ordinary
- * `space-wishes` message from that node — every record checked against its
- * own signer.
+ * The node and the house are the server's stamp; the packet is opened only
+ * for a house of this device and a node id.
  */
 export async function applyIncomingNodeWishes(frame: { space_id?: unknown; node_id?: unknown; enc?: unknown }): Promise<void> {
   const spaceId = typeof frame?.space_id === "string" ? frame.space_id : "";
   const nodeId = typeof frame?.node_id === "string" ? frame.node_id : "";
-  if (!spaceId || !isNodeId(nodeId)) return;
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space) return;
+  if (!houseRoles<boolean>('nodeWishesFrom', { spaceId: HT(spaceId), nodeId: HT(nodeId) })) return;
   const payload = await openFromNode(frame.enc, hausIdentity(spaceId));
-  await takeNodeWishesPayload(space, nodeId, payload);
+  await takeNodeWishesPayload(spaceId, nodeId, payload);
 }
 
-/**
- * 3510cz: the same packet over the node's Olm line (`node-member-line.ts`,
- * kind `space-wishes`) — the way a node that holds the house state writes.
- * Taken by the same rule as the sealed path above.
- */
+/** 3510cz: the same packet over the node's Olm line (`node-member-line.ts`, kind `space-wishes`). */
 export async function applyNodeWishesMessage(msg: Record<string, unknown>, ctx: { spaceId: string; nodeId: string }): Promise<void> {
-  const space = loadSpaces().find((s) => s.id === ctx.spaceId);
-  if (!space || !isNodeId(ctx.nodeId)) return;
-  await takeNodeWishesPayload(space, ctx.nodeId, msg?.payload);
+  if (!houseRoles<boolean>('nodeWishesFrom', { spaceId: HT(ctx.spaceId), nodeId: HT(ctx.nodeId) })) return;
+  await takeNodeWishesPayload(ctx.spaceId, ctx.nodeId, msg?.payload);
 }
 
-async function takeNodeWishesPayload(space: Space, nodeId: string, payload: unknown): Promise<void> {
+async function takeNodeWishesPayload(spaceId: string, nodeId: string, payload: unknown): Promise<void> {
   // 4356: a house node with an active house grant keeps the Wünsche, moderating or not.
-  const houseNode = await isHouseWishNode(space.id, nodeId);
-  if (!activeWishNode(space, nodeId) && !houseNode) {
-    await answerSwitchedOffNode(space, nodeId, payload);
-    return;
-  }
-  if (!isSpaceWishesMessage(payload) || payload.space_id !== space.id) return;
-  await applyIncomingSpaceWishes(payload, { spaceId: space.id, senderDeviceId: nodeId, houseNode });
-}
-
-/**
- * A node the founder switched off that still asks (it was offline when the
- * switch-off went out; it asks the founder on every login): the founder's
- * device answers with the switched-off grant and nothing else, so the node
- * stops moderating. Nothing it sends is taken.
- */
-async function answerSwitchedOffNode(space: Space, nodeId: string, payload: unknown): Promise<void> {
-  const g = wishNodeGrant(space.id, nodeId);
-  if (!g || g.moderates || !g.writeProof || !space.founderId || g.byId !== space.founderId) return;
-  if (wishMemberIdOf(space, hausIdentity(space.id)?.deviceId ?? "") !== space.founderId) return;
-  if (!isSpaceWishesMessage(payload) || payload.op !== "request" || payload.space_id !== space.id) return;
-  const snap: SpaceWishesSnapshotMessage = { kind: "space-wishes", op: "snapshot", space_id: space.id, records: { node: [g] }, ts: new Date().toISOString() };
-  await postToNode(space.id, g, snap);
+  const houseNode = await isHouseWishNode(spaceId, nodeId);
+  const plan = houseRoles<{ do: "none" } | { do: "take" } | { do: "answerOff"; grant: WishNode; snapshot: SpaceWishesSnapshotMessage }>('nodeWishesPlan', {
+    spaceId: HT(spaceId), nodeId: HT(nodeId), payload: HT(payload), houseNode: HT(houseNode), me: HT(meIn(spaceId)),
+  });
+  if (plan.do === "take") await applyIncomingSpaceWishes(payload as SpaceWishesMessage, { spaceId, senderDeviceId: nodeId, houseNode });
+  else if (plan.do === "answerOff") await postToNode(spaceId, plan.grant, plan.snapshot);
 }
 
 /** The authenticated envelope a message arrived in — the only thing a sender cannot claim. */
@@ -802,75 +695,26 @@ export interface SpaceWishesEnvelope {
   houseNode?: boolean;
 }
 
-/**
- * An answer notices only when it arrives LIVE (op `add`) and is fresh — a
- * snapshot brings a new device or a late joiner the whole history, and every
- * old answer would ring once (2702bp).
- */
-const ANSWER_NOTICE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+type WishNotice = { wishId: string; itemText: string; status: WishStatus };
 
-async function applyIncomingRecord(space: Space, kind: WishKind, rec: unknown, now: number, senderDeviceId: string, live: boolean): Promise<boolean> {
-  if (!wishRecordIsWellFormed(kind, rec) || rec.spaceId !== space.id) return false;
-  const proof = await verifyAnyWishProof(space, kind, rec, now);
-  if (!proof) return false;
-  if (!mayWriteWishRecord(space, kind, rec, proof.signer_id)) return false;
-  // A private record that reached a device which may not hold it is dropped.
-  if (!mayHoldWishRecord(space, kind, rec, hausIdentity(space.id)?.deviceId ?? "")) return false;
-  if (refusedByLock(space, kind, rec, proof.signer_id, senderDeviceId, now)) return false;
-  const before = kind === "verdict" ? readWishRecords<WishVerdict>("verdict", space.id).find((v) => v.id === rec.id)?.status : undefined;
-  if (!storeWishRecord(kind, rec)) return false;
-  if (kind === "verdict" && live && (rec as WishVerdict).status !== before
-    && now - Date.parse((rec as WishVerdict).updatedAt) < ANSWER_NOTICE_MAX_AGE_MS) {
-    noticeAnswer(space, rec as WishVerdict);
+/** One record through the core's receive check; stored → the change event, a notice → shown. */
+async function applyIncomingRecord(spaceId: string, kind: WishKind, rec: unknown, now: number, senderDeviceId: string, live: boolean): Promise<boolean> {
+  const out = await houseWishesAsync<{ stored: boolean; notice: WishNotice | null }>('applyWishRecord', {
+    spaceId: HT(spaceId), kind: HT(kind), record: HT(rec), now: HT(now), sender: HT(senderDeviceId), live: HT(live), me: HT(meIn(spaceId)),
+  }, roleRules, (v) => { if (v.stored) dispatchChanged(spaceId); });
+  if (out.notice) {
+    const space = loadSpaces().find((s) => s.id === spaceId);
+    if (space) notifyWishAnswer(space, out.notice);
   }
-  return true;
+  return out.stored;
 }
 
-/**
- * Whose proof is it: a member's account chain, or (2702x) a moderating node's
- * key — read from the founder's `node` record this device holds, never from
- * the proof. Returns the signer id either way.
- */
-async function verifyAnyWishProof(space: Space, kind: WishKind, rec: WishRecord, now: number): Promise<{ signer_id: string } | null> {
-  if (isWishNodeProof(rec.writeProof)) {
-    const grant = activeWishNode(space, rec.writeProof.signer_id);
-    if (!grant) return null;
-    return verifyWishNodeProof(rec, { spaceId: space.id, kind, nodeId: grant.nodeId, nodeKeyJwk: grant.nodeKeyJwk, now });
-  }
-  return verifyWishWriteProof(rec, { spaceId: space.id, kind, now });
-}
-
-/** A NEW status reaches its author and its voters as a notice on this device (6.135) — live and fresh only. */
-function noticeAnswer(space: Space, v: WishVerdict): void {
-  const me = wishMemberIdOf(space, hausIdentity(space.id)?.deviceId ?? "");
-  if (!me || v.byId === me) return;
-  const item = readWishRecords<WishEntry | WishPoint>(v.itemKind, space.id).find((r) => r.id === v.itemId);
-  if (!item) return;
-  const voted = readWishRecords<WishBallot>("ballot", space.id).some((b) => b.voterId === me && !!ballotVote(b, v.itemId));
-  if (item.authorId !== me && !voted) return;
-  const wishId = v.itemKind === "point" ? (item as WishPoint).wishId : item.id;
-  notifyWishAnswer(space, { wishId, itemText: item.text, status: v.status });
-}
-
-/**
- * A running lock stops what its person DELIVERS — from any of their devices,
- * whatever the record's own stamp says (a stamp is the writer's word; a
- * back-dated one would walk past a date check). What is already here stays,
- * the ballot included („an existing vote stays“).
- *
- * What ANOTHER member hands on is taken: an honest device holds only what it
- * took before it knew of the lock, so a snapshot brings a newcomer the
- * person's earlier wishes and votes instead of hiding their history for the
- * length of the lock.
- */
-function refusedByLock(space: Space, kind: WishKind, rec: WishRecord, signerDeviceId: string, senderDeviceId: string, now: number): boolean {
-  if (!LOCKED_KINDS.has(kind)) return false;
-  const memberId = wishMemberIdOf(space, signerDeviceId);
-  if (!memberId || wishMemberIdOf(space, senderDeviceId) !== memberId) return false;
-  if (!activeWishLock(space.id, memberId, now)) return false;
-  const here = readWishRecords(kind, space.id).find((r) => r.id === rec.id);
-  return !here || here.updatedAt !== rec.updatedAt;
-}
+type IncomingPlan =
+  | { do: "none" }
+  | { do: "add"; now: number; kind: WishKind; record: unknown }
+  | { do: "snapshot"; now: number; items: { kind: WishKind; record: unknown }[] }
+  | { do: "memberRequest"; now: number; snapshots: SpaceWishesSnapshotMessage[] }
+  | { do: "nodeRequest"; now: number; line: SpaceWishesSnapshotMessage[]; grant: WishNode | null; sealed: SpaceWishesSnapshotMessage[] };
 
 /**
  * A `space-wishes` message from the house sync. The house is the envelope's;
@@ -881,35 +725,23 @@ function refusedByLock(space: Space, kind: WishKind, rec: WishRecord, signerDevi
 export async function applyIncomingSpaceWishes(message: SpaceWishesMessage, envelope: SpaceWishesEnvelope): Promise<void> {
   const spaceId = envelope?.spaceId ?? "";
   const sender = envelope?.senderDeviceId ?? "";
-  if (!message || !spaceId || message.space_id !== spaceId) return;
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space || (!wishMemberIdOf(space, sender) && !(envelope.houseNode === true && isNodeId(sender)))) return;
-  const now = Date.now();
-  switch (message.op) {
+  const plan = houseRoles<IncomingPlan>('wishIncoming', { message: HT(message), envelope: HT(envelope), me: HT(meIn(spaceId)) });
+  switch (plan.do) {
     case "add":
-      if (isKnownKind(message.record_kind)) await applyIncomingRecord(space, message.record_kind, message.record, now, sender, true);
+      await applyIncomingRecord(spaceId, plan.kind, plan.record, plan.now, sender, true);
       return;
-    case "request":
-      if (isNodeId(sender)) {
-        // 4356: a house node asks — answered over its Olm line; 2702x: a
-        // moderating node without one over its sealed way.
-        let viaLine = false;
-        if (envelope.houseNode === true) {
-          for (const snap of snapshotsForHouseNode(space, sender)) viaLine = (await handToHouseNode(spaceId, sender, snap)) || viaLine;
-        }
-        const node = activeWishNode(space, sender);
-        if (node && !viaLine) for (const snap of buildWishSnapshots(spaceId, sender)) await postToNode(spaceId, node, snap);
-      } else if (sender !== (hausIdentity(spaceId)?.deviceId ?? "")) {
-        for (const snap of buildWishSnapshots(spaceId, sender)) await sendSpaceSync(sender, snap).catch(() => {});
-      }
+    case "snapshot":
+      for (const it of plan.items) await applyIncomingRecord(spaceId, it.kind, it.record, plan.now, sender, false);
       return;
-    case "snapshot": {
-      const records = message.records && typeof message.records === "object" ? message.records : {};
-      for (const kind of WISH_KINDS) {
-        const items = records[kind];
-        if (!Array.isArray(items)) continue;
-        for (const rec of items) await applyIncomingRecord(space, kind, rec, now, sender, false);
-      }
+    case "memberRequest":
+      for (const snap of plan.snapshots) await sendSpaceSync(sender, snap).catch(() => {});
+      return;
+    case "nodeRequest": {
+      // 4356: a house node asks — answered over its Olm line; 2702x: a
+      // moderating node without one over its sealed way.
+      let viaLine = false;
+      for (const snap of plan.line) viaLine = (await handToHouseNode(spaceId, sender, snap)) || viaLine;
+      if (plan.grant && !viaLine) for (const snap of plan.sealed) await postToNode(spaceId, plan.grant, snap);
       return;
     }
   }
