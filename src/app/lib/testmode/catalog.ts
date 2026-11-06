@@ -3023,8 +3023,9 @@ const childAnchorGate = scenarioOf({
       const list = await partners();
       // 3593: asked again on „nothing reliable", like askOwnAccount (3569);
       // 3936: once for all partners, each ask bounded
-      const mine = await askUntilAnswered(() => askLinkedChildren(identity), [1500, 4000]);
-      if (mine === null) throw new Error('der Server sagt nicht, welche Kinder dieses Konto hat');
+      const misses: string[] = [];
+      const mine = await askUntilAnswered(() => askLinkedChildren(identity, (cause) => misses.push(cause)), [1500, 4000]);
+      if (mine === null) throw new Error(`der Server sagt nicht, welche Kinder dieses Konto hat (${misses.length}× gefragt: ${misses.join('; ')})`);
       return list.map((p) => p.deviceId).filter((id) => !mine.includes(id));
     });
     await ctx.step('refused', async () => {

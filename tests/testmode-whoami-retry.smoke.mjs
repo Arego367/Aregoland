@@ -26,9 +26,16 @@ const direct = src.split('askAccountTruth(identity)').length - 1;
 ok(direct === 1, `no scenario asks askAccountTruth past askOwnAccount (${direct} call(s), 1 expected) [core]`);
 // 3593: the child-anchor gate reads linked_children from the same /whoami; one
 // dropped request turned it red as „der Server sagt nicht, welche Kinder …"
-const childAsks = src.split('\n').filter((l) => l.includes('askChildStillLinked(identity'));
-ok(childAsks.length > 0 && childAsks.every((l) => l.includes('askUntilAnswered(() => askChildStillLinked(')),
-  `every scenario askChildStillLinked goes through askUntilAnswered (${childAsks.length} call(s)) [core]`);
+// 3936: one ask for all partners (askLinkedChildren); 4424: each miss says why
+const childAsks = src.split('\n').filter((l) => l.includes('askLinkedChildren(identity'));
+ok(childAsks.length > 0 && childAsks.every((l) => l.includes('askUntilAnswered(() => askLinkedChildren(identity, (cause) => misses.push(cause))')),
+  `every scenario askLinkedChildren goes through askUntilAnswered and keeps its causes (${childAsks.length} call(s)) [core]`);
+ok(/welche Kinder dieses Konto hat \(\$\{misses\.length\}× gefragt: \$\{misses\.join/.test(src),
+  'the red names every miss of the child list [core]');
+const truth = readFileSync('src/app/lib/account-truth.ts', 'utf8');
+const lc = truth.slice(truth.indexOf('export async function askLinkedChildren('), truth.indexOf('\n}\n', truth.indexOf('export async function askLinkedChildren(')));
+ok(/onMiss\?\.\(`HTTP \$\{r\.status\}`\)/.test(lc) && /Kinderliste/.test(lc) && /keine Antwort in/.test(lc) && /Netz: /.test(lc),
+  'askLinkedChildren names status, missing list, timeout and network apart');
 // 3913: a lasting `unknown` is no answer about the account — it was reported
 // as „der Server kennt das Konto nicht" and read as a lost account.
 ok(!src.includes('kennt das Konto nicht'), 'no scenario reports `unknown` as an account the server does not know');

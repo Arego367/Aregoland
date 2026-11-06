@@ -162,12 +162,27 @@ const LINKED_CHILDREN_TIMEOUT_MS = 10_000;
  * with owner proof); `null` → nothing reliable learnt, as above (**S10**).
  * One ask answers for every child — the test scenario checks several partners.
  */
-export async function askLinkedChildren(identity: UserIdentity): Promise<string[] | null> {
+export async function askLinkedChildren(
+  identity: UserIdentity,
+  // 4424: why an ask came back `null` — one text covered a hung fetch, a
+  // refused status and an answer without the owner-proof list alike, so a red
+  // test run could not say which of them it was
+  onMiss?: (cause: string) => void,
+): Promise<string[] | null> {
   try {
     const r = await fetch(await buildWhoamiUrl(identity), { signal: AbortSignal.timeout(LINKED_CHILDREN_TIMEOUT_MS) });
-    if (!r.ok) return null;
-    return read<string[]>('children', await r.json());
-  } catch {
+    if (!r.ok) {
+      onMiss?.(`HTTP ${r.status}`);
+      return null;
+    }
+    const children = read<string[]>('children', await r.json());
+    if (children === null) onMiss?.('Antwort ohne Kinderliste (Eigentümer-Nachweis nicht aufgegangen)');
+    return children;
+  } catch (e) {
+    const name = e instanceof Error ? e.name : '';
+    onMiss?.(name === 'TimeoutError' || name === 'AbortError'
+      ? `keine Antwort in ${LINKED_CHILDREN_TIMEOUT_MS / 1000} s`
+      : `Netz: ${e instanceof Error ? e.message : String(e)}`);
     return null;
   }
 }
