@@ -124,6 +124,10 @@ export interface PageLoadWindow {
   /** Scripts in the browser's long frames, their time in `chars` (3867). */
   scriptFrom: Map<string, Count>;
   storeChars: number;
+  /** The measure's own ticks whose body ran long, their time in `chars` (4402). */
+  slowTicks: Count;
+  /** The JS heap's largest size seen and its limit in bytes, where the browser says it (4402). */
+  heap: { usedBytes: number; limitBytes: number } | null;
 }
 
 function add(map: Map<string, Count>, key: string, chars: number): void {
@@ -262,6 +266,8 @@ export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
     + (w.hiddenMs > 0 ? `verborgen ${Math.round(w.hiddenMs / 1000)} s; ` : '')
     + (w.pausedMs > 0 ? `angehalten ${Math.round(w.pausedMs / 1000)} s; ` : '')
     + (w.heldMs > 0 ? `vom System gehalten ${Math.round(w.heldMs / 1000)} s; ` : '')
+    + (w.slowTicks.n > 0 ? `eigener Takt langsam ${w.slowTicks.n}×/${(w.slowTicks.chars / 1000).toFixed(1)}s; ` : '')
+    + (w.heap ? `Heap ${Math.round(w.heap.usedBytes / 1048576)}/${Math.round(w.heap.limitBytes / 1048576)} MB; ` : '')
     + `Speicher ${short(w.storeChars)} Zeichen; gelesen: ${top(w.gets, k) || '—'}; geschrieben: ${top(w.sets, k) || '—'}`
     + (w.setFrom.size > 0 ? `; große Schreiber: ${top(w.setFrom, Math.min(k, 2))}` : '') + '; '
     + `große JSON.parse: ${w.parses.n}×/${short(w.parses.chars)}`
@@ -363,6 +369,22 @@ export interface FrameScript {
  */
 export type ScriptSource = (onScript: (script: FrameScript) => void) => (() => void) | null;
 
+/**
+ * The JS heap's size and limit (4402), where the browser says it — Chromium's
+ * `performance.memory`, coarse and cached there; null elsewhere.
+ */
+export type HeapSource = () => { usedBytes: number; limitBytes: number } | null;
+
+const browserHeap: HeapSource = () => {
+  const m = (globalThis.performance as { memory?: { usedJSHeapSize?: number; jsHeapSizeLimit?: number } } | undefined)?.memory;
+  return m && (m.usedJSHeapSize ?? 0) > 0 && (m.jsHeapSizeLimit ?? 0) > 0
+    ? { usedBytes: m.usedJSHeapSize as number, limitBytes: m.jsHeapSizeLimit as number }
+    : null;
+};
+
+/** A tick whose own body ran this long: the whole thread was slowed (4402). */
+const SLOW_TICK_MS = 50;
+
 const longFrames: ScriptSource = (onScript) => {
   if (typeof PerformanceObserver === 'undefined' || !PerformanceObserver.supportedEntryTypes?.includes('long-animation-frame')) return null;
   try {
@@ -447,10 +469,11 @@ export function startPageLoad(
   pulse: PulseSource = workerPulse,
   tasks: TaskSource = longTasks,
   frames: ScriptSource = longFrames,
+  heap: HeapSource = browserHeap,
 ): () => void {
   if (running || typeof window === 'undefined' || typeof Storage === 'undefined') return () => {};
   running = true;
-  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, longestBlockFirst: null, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), scriptFrom: new Map(), storeChars: 0 });
+  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, longestBlockFirst: null, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), scriptFrom: new Map(), storeChars: 0, slowTicks: { n: 0, chars: 0 }, heap: null });
   let w = fresh();
   let measuring = false; // the store sum below reads every key — not counted
   // Store reads, writes and large parses so far — what a block had inside it (3794).
@@ -593,6 +616,12 @@ export function startPageLoad(
     }
     lastTick = t;
     expected = t + TICK_MS;
+    // The heap's largest size in the window (4402).
+    const h = heap();
+    if (h && (!w.heap || h.usedBytes > w.heap.usedBytes)) w.heap = h;
+    // The tick's own body is a few reads; run long, the thread was slowed (4402).
+    const spent = now() - t;
+    if (spent >= SLOW_TICK_MS && !throttled && !held) { w.slowTicks.n++; w.slowTicks.chars += spent; }
     const due = PAGE_LOAD_REPORT_AT_MS[Math.min(reports, PAGE_LOAD_REPORT_AT_MS.length - 1)];
     if (t - (reports < PAGE_LOAD_REPORT_AT_MS.length ? startedAt : windowStart) < due) return;
     w.ms = t - windowStart;

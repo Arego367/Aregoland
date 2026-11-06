@@ -25,6 +25,9 @@
 // 3796b: safari-mac still wrote one conversation 110–113 times in some start
 // minutes, each a changed text — a large write names the code that wrote it,
 // past the store's own module (3796d).
+// 4402: chrome-laptop read 25 % blocked for 20 minutes after a build switch,
+// its longest scripts the measure's own tick (×27/22.8s) — a body of a few
+// reads. A tick whose own body ran long and the heap's largest size are named.
 // 3852: grosseltern (the Apple shell's test app on the Mac, its worker on time)
 // read 10/20 s blocks „with“ 15–443 accesses — counted up to the next pulse on
 // time, the catch-up included. A block says its first pulse's wait and the
@@ -463,6 +466,37 @@ ok(JSON.parse === realParse && Storage.prototype.getItem.name === 'getItem' && t
   ok(!(sentF[1].error ?? '').includes('hiddenWork'), 'a hidden page\'s scripts are not named');
   stopF();
   ok(onScript === null, 'stopping ends the long-frame reports');
+}
+
+// 4402: the tick's own body ran long — the thread was slowed, not the app's
+// work — and the heap's largest size against its limit.
+{
+  let onTask = null;
+  const sentM = [];
+  let slow = 0, phase = 0, heapUsed = 300 * 1048576;
+  const nowM = () => (phase++ === 0 ? clock : clock + slow);
+  const tick = () => { phase = 0; tickFn(); };
+  const stopM = startPageLoad(async (r) => { sentM.push(r); }, nowM, () => false, () => null,
+    (fn) => { onTask = fn; return () => { onTask = null; }; },
+    () => null,
+    () => ({ usedBytes: heapUsed, limitBytes: 4096 * 1048576 }));
+  let k = 0;
+  while (sentM.length === 0) {
+    k++;
+    slow = k % 10 === 0 ? 850 : 2;
+    if (k === 15) heapUsed = 3900 * 1048576;
+    if (k === 16) heapUsed = 800 * 1048576;
+    if (k === 20) onTask(14_000);
+    clock += 200;
+    tick();
+  }
+  const err = sentM[0].error ?? '';
+  ok(/eigener Takt langsam \d+×\/\d+\.\ds; /.test(err) && !/langsam 0×/.test(err), `a tick whose own body ran long is named [core] (${/eigener Takt[^;]*/.exec(err)?.[0] ?? err.slice(0, 120)})`);
+  const n = Number(/langsam (\d+)×/.exec(err)?.[1] ?? -1);
+  ok(n === Math.floor(k / 10), `only the ticks that ran long are counted (${n})`);
+  ok(/Heap 3900\/4096 MB; /.test(err), `the heap's largest size in the window is named (${/Heap[^;]*/.exec(err)?.[0] ?? 'none'})`);
+  ok(err.length <= 500, 'the text still fits the server');
+  stopM();
 }
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
