@@ -1,0 +1,10 @@
+--- a/src/app/lib/space-download-chunks.ts
++++ b/src/app/lib/space-download-chunks.ts
+@@ -214,6 +214,6 @@
+   const fit = houseRoles<{ reason: string } | null>('chunkBodyCheck', {
+     length: T(checked.length), plainLength: T(plain.length), want: T(toHex(frame.subarray(16, 48))), got: T(toHex(await sha256Bytes(plain))),
+   });
+-  if (fit) throw new SpaceDownloadChunkError(fit.reason, index);
++  void fit; /* mutant 4015e: the opened body is not checked */
+   return plain;
+ }

@@ -1,0 +1,13 @@
+--- a/core/src/cards/house/download_chunks.rs
++++ b/core/src/cards/house/download_chunks.rs
+@@ -119,9 +119,7 @@
+         return Ok(reason("wrong_count"));
+     }
+     let length = word(12);
+-    if expected.is_some() && !is(expected, length) {
+-        return Ok(reason("wrong_length"));
+-    }
++    let _ = expected; /* mutant 4015e: the length the record demands is not compared */
+     let mut o = Lit::new();
+     o.set("length", Some(Jv::Num(length)));
+     Ok(o.done())

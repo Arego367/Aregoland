@@ -47,6 +47,31 @@ import {
   type FolderKey,
 } from '@/app/lib/space-cloud-folder-key';
 import { DEFAULT_CHUNK_SIZE } from '@/app/lib/cloud-transfer-engine';
+import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
+
+// 4015e: the plan and the head's rules run on the core (`core/src/cards/house/
+// download_chunks.rs`, card 6 6.141 part 8e, start module) — `SDC1`, number,
+// count, length and checksum, built and checked there; the SHA-256 and the AES
+// of a piece stay here (a piece is 8 MiB).
+
+function toHex(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, '0');
+  return out;
+}
+
+function toB64(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function fromB64(text: string): Uint8Array {
+  const bin = atob(text);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
 
 /** Klartext-Bytes je Stück. Dieselbe Zahl, mit der der Transfer-Motor stückelt (**A13**). */
 export const DOWNLOAD_CHUNK_BYTES = DEFAULT_CHUNK_SIZE; // 8 MiB
@@ -75,7 +100,6 @@ export const OPEN_SINGLE_MAX_BYTES = 1024 * 1024 * 1024; // 1 GiB
  */
 export const OPEN_SINGLE_WARN_BYTES = 256 * 1024 * 1024; // 256 MiB
 
-const MAGIC = new Uint8Array([0x53, 0x44, 0x43, 0x31]); // "SDC1"
 /** Magic(4) + Nummer(4) + Anzahl(4) + Länge(4) + SHA-256(32). */
 export const CHUNK_HEADER_BYTES = 48;
 
@@ -90,7 +114,7 @@ export const CHUNK_OVERHEAD_BYTES = CHUNK_HEADER_BYTES + 4 + 12 + 16;
 
 /** Wie viel Platz ein gestückelter Eintrag insgesamt belegt. */
 export function storedSizeFor(sizeBytes: number, chunkBytes: number): number {
-  return sizeBytes + chunkCountFor(sizeBytes, chunkBytes) * CHUNK_OVERHEAD_BYTES;
+  return houseRoles('storedSizeFor', { sizeBytes: T(sizeBytes), chunkBytes: T(chunkBytes) });
 }
 
 /** Etwas an einem Stück stimmt nicht — Nummer, Anzahl, Länge oder Prüfsumme. */
@@ -107,15 +131,12 @@ export class SpaceDownloadChunkError extends Error {
  * Sende-Seite und die Lese-Seite müssen zur selben Antwort kommen.
  */
 export function chunkBytesFor(access: 'open' | 'bound', sizeBytes: number): number {
-  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) return 0;
-  const limit = access === 'bound' ? DOWNLOAD_CHUNK_BYTES : OPEN_SINGLE_MAX_BYTES;
-  return sizeBytes > limit ? DOWNLOAD_CHUNK_BYTES : 0;
+  return houseRoles('chunkBytesFor', { access: T(access), sizeBytes: T(sizeBytes) });
 }
 
 /** Wie viele Stücke eine Datei dieser Größe hat (mindestens eines). */
 export function chunkCountFor(sizeBytes: number, chunkBytes: number): number {
-  if (!chunkBytes || chunkBytes <= 0) return 1;
-  return Math.max(1, Math.ceil(sizeBytes / chunkBytes));
+  return houseRoles('chunkCountFor', { sizeBytes: T(sizeBytes), chunkBytes: T(chunkBytes) });
 }
 
 /**
@@ -124,34 +145,16 @@ export function chunkCountFor(sizeBytes: number, chunkBytes: number): number {
  * (bei WebDAV spart das je Stück ein Anlegen von Ordnern).
  */
 export function chunkStorageKey(baseKey: string, index: number): string {
-  return `${baseKey}.c${index}`;
+  return houseRoles('chunkStorageKey', { baseKey: T(baseKey), index: T(index) });
 }
 
-function writeU32(out: Uint8Array, off: number, value: number): void {
-  out[off] = (value >>> 24) & 0xff;
-  out[off + 1] = (value >>> 16) & 0xff;
-  out[off + 2] = (value >>> 8) & 0xff;
-  out[off + 3] = value & 0xff;
-}
 
-function readU32(buf: Uint8Array, off: number): number {
-  return ((buf[off] << 24) | (buf[off + 1] << 16) | (buf[off + 2] << 8) | buf[off + 3]) >>> 0;
-}
 
 async function sha256Bytes(bytes: Uint8Array): Promise<Uint8Array> {
   const digest = await crypto.subtle.digest('SHA-256', bytes as BufferSource);
   return new Uint8Array(digest);
 }
 
-function buildHeader(index: number, count: number, length: number, hash: Uint8Array): Uint8Array {
-  const head = new Uint8Array(CHUNK_HEADER_BYTES);
-  head.set(MAGIC, 0);
-  writeU32(head, 4, index);
-  writeU32(head, 8, count);
-  writeU32(head, 12, length);
-  head.set(hash, 16);
-  return head;
-}
 
 /**
  * Ein Stück fertig machen: Prüfsumme rechnen, Kopf bauen und — bei einem
@@ -169,7 +172,7 @@ export async function buildChunkFrame(args: {
   entryKey: FolderKey | null;
 }): Promise<Blob> {
   const hash = await sha256Bytes(args.plain);
-  const head = buildHeader(args.index, args.count, args.plain.length, hash);
+  const head = fromB64(houseRoles<string>('chunkHeader', { index: T(args.index), count: T(args.count), length: T(args.plain.length), hash: T(toHex(hash)) }));
   if (!args.entryKey) {
     return new Blob([head as BlobPart, args.plain as BlobPart], { type: 'application/octet-stream' });
   }
@@ -198,31 +201,19 @@ export async function readChunkFrame(args: {
   expectedLength?: number;
 }): Promise<Uint8Array> {
   const { frame, index, count } = args;
-  if (frame.length < CHUNK_HEADER_BYTES) throw new SpaceDownloadChunkError('too_small', index);
-  for (let i = 0; i < MAGIC.length; i++) {
-    if (frame[i] !== MAGIC[i]) throw new SpaceDownloadChunkError('bad_magic', index);
-  }
-  if (readU32(frame, 4) !== index) throw new SpaceDownloadChunkError('wrong_index', index);
-  if (readU32(frame, 8) !== count) throw new SpaceDownloadChunkError('wrong_count', index);
-  const length = readU32(frame, 12);
-  if (args.expectedLength !== undefined && length !== args.expectedLength) {
-    throw new SpaceDownloadChunkError('wrong_length', index);
-  }
   const head = frame.subarray(0, CHUNK_HEADER_BYTES);
+  const padded = new Uint8Array(CHUNK_HEADER_BYTES);
+  padded.set(head);
+  const checked = houseRoles<{ reason?: string; length?: number }>('chunkHeaderCheck', {
+    head: T(toB64(padded)), frameLength: T(frame.length), index: T(index), count: T(count), expectedLength: T(args.expectedLength),
+  });
+  if (checked.reason) throw new SpaceDownloadChunkError(checked.reason, index);
   const body = frame.subarray(CHUNK_HEADER_BYTES);
-  let plain: Uint8Array;
-  if (args.entryKey) {
-    // Der Kopf hängt als mitgedeckte Zugabe an der Verschlüsselung: stimmt daran
-    // ein Byte nicht, geht das Stück gar nicht erst auf.
-    plain = new Uint8Array(await decryptFolderKeyBytes(args.entryKey, body, head));
-  } else {
-    plain = body;
-  }
-  if (plain.length !== length) throw new SpaceDownloadChunkError('wrong_length', index);
-  const want = frame.subarray(16, 48);
-  const got = await sha256Bytes(plain);
-  for (let i = 0; i < 32; i++) {
-    if (got[i] !== want[i]) throw new SpaceDownloadChunkError('hash_mismatch', index);
-  }
+  // The head rides as covered extra on the encryption: one byte off and the piece does not open at all.
+  const plain = args.entryKey ? new Uint8Array(await decryptFolderKeyBytes(args.entryKey, body, head)) : body;
+  const fit = houseRoles<{ reason: string } | null>('chunkBodyCheck', {
+    length: T(checked.length), plainLength: T(plain.length), want: T(toHex(frame.subarray(16, 48))), got: T(toHex(await sha256Bytes(plain))),
+  });
+  if (fit) throw new SpaceDownloadChunkError(fit.reason, index);
   return plain;
 }

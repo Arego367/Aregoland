@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/download_chunks.rs
++++ b/core/src/cards/house/download_chunks.rs
+@@ -49,7 +49,7 @@
+         return 0.0;
+     }
+     let bound = matches!(access, Some(Jv::Str(t)) if *t == u16s("bound"));
+-    let limit = if bound { DOWNLOAD_CHUNK_BYTES } else { OPEN_SINGLE_MAX_BYTES };
++    let limit = if bound { OPEN_SINGLE_MAX_BYTES } else { OPEN_SINGLE_MAX_BYTES }; /* mutant 4015e: a bound entry stays whole up to a gibibyte */
+     if *n > limit { DOWNLOAD_CHUNK_BYTES } else { 0.0 }
+ }
+ 
