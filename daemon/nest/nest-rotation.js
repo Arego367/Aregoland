@@ -143,11 +143,39 @@ export async function issuerStillLinked({ serverUrl, eudiHash, nestId, identity,
     if (!res.ok) return 'unanswered';
     const body = await res.json().catch(() => null);
     const list = Array.isArray(body?.linked_identities) ? body.linked_identities : null;
-    if (!list || !list.some((d) => d?.device_id === nestId)) return 'unanswered';
-    return list.some((d) => d?.device_id === issuer && !d.is_separated) ? 'linked' : 'not_linked';
+    // 4307au: the registry lists ids as the devices wrote them — compared in either spelling.
+    if (!list || !list.some((d) => sameDeviceId(d?.device_id, nestId))) return 'unanswered';
+    return list.some((d) => sameDeviceId(d?.device_id, issuer) && !d.is_separated) ? 'linked' : 'not_linked';
   } catch {
     return 'unanswered';
   }
+}
+
+/**
+ * 4307au: a device id in either spelling — the app's 24 (or older 12) hex
+ * digits, lowercase, no prefix (`src/app/auth/device-id.ts`, 376), or the
+ * Nest's `AC-XXXX-…` groups (account-crypto.js). Both are the first bytes of
+ * the same SHA-256 of the device key. Returns the uppercase hex, or '' when
+ * the string is no device id.
+ */
+export function deviceIdHex(id) {
+  const v = typeof id === 'string' ? id.trim() : '';
+  if (/^[0-9a-fA-F]{24}$/.test(v) || /^[0-9a-fA-F]{12}$/.test(v)) return v.toUpperCase();
+  if (/^AC-[0-9A-Fa-f]{4}(-[0-9A-Fa-f]{4}){2,5}$/.test(v)) return v.slice(3).replace(/-/g, '').toUpperCase();
+  return '';
+}
+
+/**
+ * Do two device ids name the same device? Equal hex, or a short 12-digit id
+ * from before 329a that is the start of the full one (as the server's
+ * self-certification accepts both widths).
+ */
+export function sameDeviceId(a, b) {
+  const x = deviceIdHex(a);
+  const y = deviceIdHex(b);
+  if (!x || !y) return false;
+  if (x.length === y.length) return x === y;
+  return x.length === 12 ? y.startsWith(x) : x.startsWith(y);
 }
 
 /**
@@ -164,7 +192,8 @@ export function createRotationDoor({ cfg, identity, account, held, adopt, log = 
     const issuer = typeof msg?.issuer === 'string' ? msg.issuer : '';
     const rotatedAt = typeof msg?.rotated_at === 'string' ? msg.rotated_at : '';
     const sealed = typeof msg?.sealed === 'string' ? msg.sealed : '';
-    if ((msg?.v !== NEST_HANDOVER_VERSION && msg?.v !== 1) || !/^AC-[0-9A-F-]{29}$/.test(issuer) || !sealed || !msg.issuer_jwk) {
+    // 4307au: the issuer as the app writes it (24 hex since 376) or as before (AC-…).
+    if ((msg?.v !== NEST_HANDOVER_VERSION && msg?.v !== 1) || !deviceIdHex(issuer) || !sealed || !msg.issuer_jwk) {
       return { status: 400, body: { ok: false, error: 'bad_request' } };
     }
     const at = Date.parse(rotatedAt);
@@ -178,7 +207,7 @@ export function createRotationDoor({ cfg, identity, account, held, adopt, log = 
     const nestId = account.deviceId;
     let derived;
     try { derived = await deriveDeviceIdFromJwk(msg.issuer_jwk); } catch { derived = null; }
-    if (derived !== issuer) return { status: 403, body: { ok: false, error: 'refused' } };
+    if (!sameDeviceId(derived, issuer)) return { status: 403, body: { ok: false, error: 'refused' } };
     if (!verifyDeviceSignature(msg.issuer_jwk, msg.sig, handoverSignedData(nestId, issuer, rotatedAt, sealed))) {
       return { status: 403, body: { ok: false, error: 'refused' } };
     }

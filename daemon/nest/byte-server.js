@@ -487,6 +487,8 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
   /** Schon gemeldete fremde Ursprünge — einer pro Zeile, nicht pro Anfrage. */
   const loggedOrigins = new Set();
   const throttle = createAuthThrottle();
+  // 4307au: the hand-over door's own brake (see POST /nest/rotate).
+  const rotateThrottle = createAuthThrottle();
   // 2949an: signatures already used on a changing request (PUT/POST/DELETE),
   // until their window has passed. A signature binds method, path and time —
   // within its ten minutes someone who read it off a plain-http line could
@@ -649,7 +651,14 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
         }
         if (req.method === 'POST') {
           const ip = req.socket.remoteAddress || '';
-          const waitS = throttle.blockedFor(ip);
+          // 4307au: the hand-over has its own brake. After a device is removed
+          // the other devices still sign with the old key; their 401s fill the
+          // sign-in brake of the address they share (one router, one relay),
+          // and that must not lock out the owner's hand-over — the one request
+          // that ends those 401s. The door checks a device signature, its
+          // envelope and the server's account list, so a wrong one counts
+          // here, apart.
+          const waitS = rotateThrottle.blockedFor(ip);
           if (waitS > 0) {
             res.setHeader('Retry-After', String(waitS));
             sendJson(res, 429, { ok: false, error: 'too_many_auth_failures' });
@@ -659,7 +668,10 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
           try { body = await readBody(req, HANDOVER_MAX_BYTES); }
           catch { sendTooLarge(req, res); return; }
           const out = await rotationDoor(body);
-          if (out.status === 403 || out.status === 400) throttle.fail(ip);
+          if (out.status === 403 || out.status === 400) rotateThrottle.fail(ip);
+          // Taken: the devices of this address sign with the new key from now
+          // on — the sign-in brake their old-key 401s set goes too.
+          if (out.status === 200) { rotateThrottle.succeed(ip); throttle.succeed(ip); }
           sendJson(res, out.status, out.body);
           return;
         }

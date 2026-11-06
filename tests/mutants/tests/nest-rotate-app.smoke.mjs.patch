@@ -1,0 +1,11 @@
+--- a/daemon/nest/nest-rotation.js
++++ b/daemon/nest/nest-rotation.js
+@@ -193,7 +193,7 @@
+     const rotatedAt = typeof msg?.rotated_at === 'string' ? msg.rotated_at : '';
+     const sealed = typeof msg?.sealed === 'string' ? msg.sealed : '';
+     // 4307au: the issuer as the app writes it (24 hex since 376) or as before (AC-…).
+-    if ((msg?.v !== NEST_HANDOVER_VERSION && msg?.v !== 1) || !deviceIdHex(issuer) || !sealed || !msg.issuer_jwk) {
++    if ((msg?.v !== NEST_HANDOVER_VERSION && msg?.v !== 1) || !/^AC-[0-9A-F-]{29}$/.test(issuer) /* mutant 4307au: only AC- issuers */ || !sealed || !msg.issuer_jwk) {
+       return { status: 400, body: { ok: false, error: 'bad_request' } };
+     }
+     const at = Date.parse(rotatedAt);
