@@ -240,6 +240,8 @@ pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<V
             super::group_fanout::run(&mut r, op, m)
         } else if super::call_signals::OPS.contains(&op) {
             super::call_signals::run(&mut r, op, m)
+        } else if super::call_questions::OPS.contains(&op) {
+            super::call_questions::run(&mut r, op, m)
         } else if super::room_cloud::OPS.contains(&op) {
             super::room_cloud::run(&mut r, op, m)
         } else if super::download_seals::OPS.contains(&op) {

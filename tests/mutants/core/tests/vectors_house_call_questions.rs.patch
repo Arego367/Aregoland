@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/call_questions.rs
++++ b/core/src/cards/house/call_questions.rs
+@@ -120,7 +120,7 @@
+ }
+ 
+ fn frame(msg: Option<&Jv>, space: Option<&Jv>, destroyed: Option<&Jv>) -> S<Jv> {
+-    if truthy(destroyed) || !same(dot(msg, "spaceId")?.as_ref(), space) {
++    if truthy(destroyed) { // mutant 4014g: frames of any call
+         return Ok(Jv::Null);
+     }
+     let ty = dot(msg, "type")?;

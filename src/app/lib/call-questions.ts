@@ -24,11 +24,11 @@
  */
 
 import type { SpaceCallE2EE } from "@/app/lib/space-call-manager";
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
 
 /** Longest question the field takes (characters). */
 export const CALL_QUESTION_MAX_CHARS = 500;
-/** How often a device without the key asks again, and how far apart. */
-const KEY_REQUEST_TRIES = 5;
+/** How far apart a device without the key asks again (how often: the core, at most five). */
 const KEY_REQUEST_SPACING_MS = 4000;
 
 export type CallQuestionStatus = "pending" | "open" | "answered" | "hidden";
@@ -103,8 +103,7 @@ function unb64(text: string): Uint8Array<ArrayBuffer> {
 
 /** SHA-256 of the raw key, lowercase hex — the fingerprint the server keeps. */
 export async function questionKeyId(key: Uint8Array): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(key)));
-  return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+  return callQaKeyId(Array.from(key));
 }
 
 async function seal(keyBytes: Uint8Array, plaintext: string, aad: string): Promise<Sealed> {
@@ -128,14 +127,108 @@ async function unseal(keyBytes: Uint8Array, sealed: Sealed, aad: string): Promis
 
 // The additional data binds a sealed text to its call, so a question cannot
 // be carried into another call that happens to use the same key.
-const questionAad = (spaceId: string) => `call-question|${spaceId}`;
-const keyShareAad = (spaceId: string, targetId: string) => `call-question-key|${spaceId}|${targetId}`;
+const questionAad = (spaceId: string) => callQaAad(spaceId);
+const keyShareAad = (spaceId: string, targetId: string) => callQaKeyAad(spaceId, targetId);
 
-function isWireQuestion(q: unknown): q is WireQuestion {
-  if (!q || typeof q !== "object") return false;
-  const o = q as Record<string, unknown>;
-  return typeof o.id === "string" && !!o.sealed && typeof o.sealed === "object"
-    && typeof o.status === "string" && typeof o.votes === "number";
+// ── The rules — on the core (4014g, `core/src/cards/house/call_questions.rs`) ──
+
+function cask<R>(op: string, args: Record<string, unknown>): R {
+  return houseRoles<R>(op, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)])));
+}
+
+/** What an asked text becomes: trimmed, at most `CALL_QUESTION_MAX_CHARS`. */
+export function callQaAskText(text: string): string {
+  return cask('callQaAskText', { text });
+}
+
+/** The additional data of a sealed question text (binds it to its call). */
+export function callQaAad(spaceId: string): string {
+  return cask('callQaAad', { spaceId });
+}
+
+/** The additional data of a key share (binds it to its call and its receiver). */
+export function callQaKeyAad(spaceId: string, targetId: string): string {
+  return cask('callQaKeyAad', { spaceId, targetId });
+}
+
+/** The plaintext sealed for a question. */
+export function callQaBody(text: string): string {
+  return cask('callQaBody', { text });
+}
+
+/** The text of an opened plaintext, or null when it is no question body. */
+export function callQaOpened(plain: string): string | null {
+  return cask('callQaOpened', { plain });
+}
+
+/** Is this what the server sends as a question? */
+export function callQaIsWire(q: unknown): boolean {
+  return cask('callQaIsWire', { question: q });
+}
+
+export type CallQaRoute = "meta" | "snapshot" | "question" | "gone" | "tooMany" | "keyRequest" | "keyShare";
+
+/** Which of the frame's paths runs, or null when the frame is not for us or not whole. */
+export function callQaFrame(msg: Record<string, unknown>, spaceId: string, destroyed: boolean): CallQaRoute | null {
+  return cask('callQaFrame', { msg, spaceId, destroyed });
+}
+
+/** A snapshot's questions as the device keeps them: whole ones only, one per id, in first-seen order. */
+export function callQaSnapshot(questions: unknown): WireQuestion[] {
+  return cask('callQaSnapshot', { questions });
+}
+
+export interface CallQaState { keyId: string | null; haveKey: boolean; claimedKeyId: string | null; outbox: number; wire: number }
+export interface CallQaMetaPlan {
+  approval: boolean; reset: boolean; keyId: string | null;
+  key: "keep" | "drop" | "claimed"; dropClaimed: boolean; requestKey: boolean; claimNew: boolean; arrived: boolean;
+}
+
+/** What a meta frame changes, in the order the device applies it. */
+export function callQaMeta(msg: Record<string, unknown>, st: CallQaState): CallQaMetaPlan {
+  return cask('callQaMeta', { msg, st });
+}
+
+/** Is a key share worth opening at all? */
+export function callQaShareGate(haveKey: boolean, keyId: string, current: string | null): boolean {
+  return cask('callQaShareGate', { haveKey, keyId, current });
+}
+
+/** May one more share wait for its sender key? */
+export function callQaSharePark(pending: number): boolean {
+  return cask('callQaSharePark', { pending });
+}
+
+/** SHA-256 of the raw key, lowercase hex — the fingerprint the server keeps. */
+export async function callQaKeyId(key: number[]): Promise<string> {
+  return cask('callQaKeyId', { key });
+}
+
+/** Is an opened key the call's? A holder cannot slip in another one. */
+export async function callQaKeyTake(key: number[], current: string | null, haveKey: boolean): Promise<boolean> {
+  return cask('callQaKeyTake', { key, current, haveKey });
+}
+
+/** One more key request? At most five, only while the key is missing. */
+export function callQaRequestTick(tries: number, haveKey: boolean, keyId: string | null, destroyed: boolean): boolean {
+  return cask('callQaRequestTick', { tries, haveKey, keyId, destroyed });
+}
+
+/** What to do with one question's text: skip (open already), wait for the key, ask for it, or open. */
+export function callQaOpenPlan(hasText: boolean, haveKey: boolean, qKeyId: unknown, keyId: string | null): "skip" | "wait" | "request" | "open" {
+  return cask('callQaOpenPlan', { hasText, haveKey, qKeyId, keyId });
+}
+
+/** The sheet's view of the questions. */
+export function callQaView(questions: WireQuestion[], texts: [string, string][], approval: boolean, refused: CallQuestionsView["refused"]): CallQuestionsView {
+  return cask('callQaView', { questions, texts, approval, refused });
+}
+
+export type CallQaOut = "sync" | "vote" | "moderate" | "settings" | "key" | "keyRequest" | "keyShare" | "keyHave" | "ask";
+
+/** A frame the device sends, as it goes on the line. */
+export function callQaOut(kind: CallQaOut, spaceId: string, f: Record<string, unknown>): Record<string, unknown> {
+  return cask('callQaOut', { kind, spaceId, f });
 }
 
 // ── The questions of one call ──────────────────────────────────────────────
@@ -168,7 +261,7 @@ export class CallQuestions {
 
   /** Ask the server for the whole state — after every (re)join. */
   sync(): void {
-    this.deps.send({ type: "space_call_qa_sync", spaceId: this.deps.spaceId });
+    this.deps.send(callQaOut("sync", this.deps.spaceId, {}));
   }
 
   /**
@@ -177,7 +270,7 @@ export class CallQuestions {
    * waits in the outbox and goes as soon as it is.
    */
   async ask(text: string, anon: boolean): Promise<boolean> {
-    const t = text.trim().slice(0, CALL_QUESTION_MAX_CHARS);
+    const t = callQaAskText(text);
     if (!t) return false;
     this.refused = null;
     if (this.key && this.keyId) return this.sendQuestion(t, anon);
@@ -193,15 +286,15 @@ export class CallQuestions {
   }
 
   vote(id: string, on: boolean): void {
-    this.deps.send({ type: "space_call_qa_vote", spaceId: this.deps.spaceId, id, on });
+    this.deps.send(callQaOut("vote", this.deps.spaceId, { id, on }));
   }
 
   moderate(id: string, action: CallQuestionAction): void {
-    this.deps.send({ type: "space_call_qa_moderate", spaceId: this.deps.spaceId, id, action });
+    this.deps.send(callQaOut("moderate", this.deps.spaceId, { id, action }));
   }
 
   setApproval(on: boolean): void {
-    this.deps.send({ type: "space_call_qa_settings", spaceId: this.deps.spaceId, approval: on });
+    this.deps.send(callQaOut("settings", this.deps.spaceId, { approval: on }));
   }
 
   /** A call sender key arrived or changed — a waiting key share may open now. */
@@ -213,14 +306,7 @@ export class CallQuestions {
   }
 
   view(): CallQuestionsView {
-    const questions: CallQuestion[] = [];
-    for (const q of this.wire.values()) {
-      questions.push({
-        id: q.id, text: this.texts.get(q.id) ?? null, by: q.by, anon: q.anon, mine: q.mine,
-        status: q.status, now: q.now, votes: q.votes, voted: q.voted, at: q.at,
-      });
-    }
-    return { approval: this.approval, questions, refused: this.refused };
+    return callQaView([...this.wire.values()], [...this.texts], this.approval, this.refused);
   }
 
   destroy(): void {
@@ -236,44 +322,38 @@ export class CallQuestions {
 
   /** One `space_call_qa_*` frame from the server. */
   handleFrame(msg: Record<string, unknown>): void {
-    if (this.destroyed || msg.spaceId !== this.deps.spaceId) return;
-    switch (msg.type) {
-      case "space_call_qa_meta":
+    switch (callQaFrame(msg, this.deps.spaceId, this.destroyed)) {
+      case "meta":
         void this.applyMeta(msg);
         return;
-      case "space_call_qa_snapshot": {
-        this.wire.clear();
-        const list = Array.isArray(msg.questions) ? msg.questions : [];
-        for (const q of list) if (isWireQuestion(q)) this.wire.set(q.id, q);
+      case "snapshot": {
+        this.wire = new Map(callQaSnapshot(msg.questions).map((q) => [q.id, q]));
         for (const id of [...this.texts.keys()]) if (!this.wire.has(id)) this.texts.delete(id);
         void this.openAll();
         this.emit();
         return;
       }
-      case "space_call_qa_question":
-        if (isWireQuestion(msg.question)) {
-          this.wire.set(msg.question.id, msg.question);
-          void this.openOne(msg.question);
-          this.emit();
-        }
+      case "question": {
+        const q = msg.question as WireQuestion;
+        this.wire.set(q.id, q);
+        void this.openOne(q);
+        this.emit();
         return;
-      case "space_call_qa_gone":
-        if (typeof msg.id === "string") {
-          this.wire.delete(msg.id);
-          this.texts.delete(msg.id);
-          this.emit();
-        }
+      }
+      case "gone":
+        this.wire.delete(msg.id as string);
+        this.texts.delete(msg.id as string);
+        this.emit();
         return;
-      case "space_call_qa_refused":
-        if (msg.reason === "too_many") { this.refused = "too_many"; this.emit(); }
+      case "tooMany":
+        this.refused = "too_many";
+        this.emit();
         return;
-      case "space_call_qa_key_request":
-        if (typeof msg.fromId === "string") void this.shareKey(msg.fromId);
+      case "keyRequest":
+        void this.shareKey(msg.fromId as string);
         return;
-      case "space_call_qa_key_share":
-        if (typeof msg.fromId === "string" && typeof msg.keyId === "string" && msg.sealed && typeof msg.sealed === "object") {
-          void this.openShare(msg.fromId, msg.keyId, msg.sealed as Sealed);
-        }
+      case "keyShare":
+        void this.openShare(msg.fromId as string, msg.keyId as string, msg.sealed as Sealed);
         return;
     }
   }
@@ -285,21 +365,23 @@ export class CallQuestions {
   }
 
   private async applyMeta(msg: Record<string, unknown>): Promise<void> {
-    this.approval = msg.approval === true;
-    const keyId = typeof msg.keyId === "string" ? msg.keyId : null;
-    if (msg.reset === true) {
+    const plan = callQaMeta(msg, {
+      keyId: this.keyId, haveKey: !!this.key, claimedKeyId: this.claimed?.keyId ?? null,
+      outbox: this.outbox.length, wire: this.wire.size,
+    });
+    this.approval = plan.approval;
+    if (plan.reset) {
       // Nobody in the call could open the questions any more; they are gone.
       this.wire.clear();
       this.texts.clear();
-      this.key = null;
     }
-    if (keyId !== this.keyId) this.key = null;
-    this.keyId = keyId;
-    if (keyId && this.claimed?.keyId === keyId) this.key = this.claimed.key;
-    if (keyId && this.claimed && this.claimed.keyId !== keyId) this.claimed = null;
-    if (keyId && !this.key && (this.outbox.length > 0 || this.wire.size > 0)) this.requestKey();
-    if (!keyId && this.outbox.length > 0) await this.claimNewKey();
-    if (this.key) await this.keyArrived();
+    if (plan.key === "drop") this.key = null;
+    if (plan.key === "claimed" && this.claimed) this.key = this.claimed.key;
+    this.keyId = plan.keyId;
+    if (plan.dropClaimed) this.claimed = null;
+    if (plan.requestKey) this.requestKey();
+    if (plan.claimNew) await this.claimNewKey();
+    if (plan.arrived && this.key) await this.keyArrived();
     this.emit();
   }
 
@@ -308,7 +390,7 @@ export class CallQuestions {
     const key = crypto.getRandomValues(new Uint8Array(32));
     const keyId = await questionKeyId(key);
     this.claimed = { key, keyId };
-    this.deps.send({ type: "space_call_qa_key", spaceId: this.deps.spaceId, keyId });
+    this.deps.send(callQaOut("key", this.deps.spaceId, { keyId }));
   }
 
   private requestKey(): void {
@@ -316,10 +398,9 @@ export class CallQuestions {
     this.requestTries = 0;
     const tick = () => {
       this.requestTimer = null;
-      if (this.destroyed || this.key || !this.keyId) return;
-      if (this.requestTries >= KEY_REQUEST_TRIES) return;
+      if (!callQaRequestTick(this.requestTries, !!this.key, this.keyId, this.destroyed)) return;
       this.requestTries += 1;
-      this.deps.send({ type: "space_call_qa_key_request", spaceId: this.deps.spaceId });
+      this.deps.send(callQaOut("keyRequest", this.deps.spaceId, {}));
       this.requestTimer = setTimeout(tick, KEY_REQUEST_SPACING_MS);
     };
     tick();
@@ -330,27 +411,27 @@ export class CallQuestions {
     const own = await this.deps.e2ee.loadOwnKey().catch(() => null);
     if (!own) return;
     const sealed = await seal(own, b64(this.key), keyShareAad(this.deps.spaceId, targetId));
-    this.deps.send({ type: "space_call_qa_key_share", spaceId: this.deps.spaceId, targetId, sealed });
+    this.deps.send(callQaOut("keyShare", this.deps.spaceId, { targetId, sealed }));
   }
 
   private async openShare(fromId: string, keyId: string, sealed: Sealed): Promise<void> {
-    if (this.key || keyId !== this.keyId) return;
+    if (!callQaShareGate(!!this.key, keyId, this.keyId)) return;
     const peer = await this.deps.e2ee.loadPeerKey(fromId).catch(() => null);
     if (!peer) {
       // The holder's sender key is still on its way — try again when it lands.
-      if (this.pendingShares.length < 8) this.pendingShares.push({ fromId, keyId, sealed });
+      if (callQaSharePark(this.pendingShares.length)) this.pendingShares.push({ fromId, keyId, sealed });
       return;
     }
     let key: Uint8Array;
     try { key = unb64(await unseal(peer, sealed, keyShareAad(this.deps.spaceId, this.myDeviceId))); }
     catch {
-      if (this.pendingShares.length < 8) this.pendingShares.push({ fromId, keyId, sealed });
+      if (callQaSharePark(this.pendingShares.length)) this.pendingShares.push({ fromId, keyId, sealed });
       return;
     }
     // A holder cannot slip in another key: the fingerprint must be the server's.
-    if (key.length !== 32 || (await questionKeyId(key)) !== this.keyId || this.key) return;
+    if (!(await callQaKeyTake(Array.from(key), this.keyId, !!this.key))) return;
     this.key = key;
-    this.deps.send({ type: "space_call_qa_key_have", spaceId: this.deps.spaceId, keyId });
+    this.deps.send(callQaOut("keyHave", this.deps.spaceId, { keyId }));
     await this.keyArrived();
     this.emit();
   }
@@ -365,8 +446,8 @@ export class CallQuestions {
 
   private async sendQuestion(text: string, anon: boolean): Promise<boolean> {
     if (!this.key || !this.keyId) return false;
-    const sealed = await seal(this.key, JSON.stringify({ t: text }), questionAad(this.deps.spaceId));
-    const ok = this.deps.send({ type: "space_call_qa_ask", spaceId: this.deps.spaceId, keyId: this.keyId, sealed, anon });
+    const sealed = await seal(this.key, callQaBody(text), questionAad(this.deps.spaceId));
+    const ok = this.deps.send(callQaOut("ask", this.deps.spaceId, { keyId: this.keyId, sealed, anon }));
     if (!ok) { this.refused = "no_line"; this.emit(); }
     return ok;
   }
@@ -379,16 +460,15 @@ export class CallQuestions {
 
   /** Open one question's text if the key is here. True when a new text opened. */
   private async openOne(q: WireQuestion, emit = true): Promise<boolean> {
-    if (this.texts.has(q.id)) return false;
-    if (!this.key || q.keyId !== this.keyId) {
-      if (this.keyId && !this.key) this.requestKey();
+    const plan = callQaOpenPlan(this.texts.has(q.id), !!this.key, q.keyId, this.keyId);
+    if (plan !== "open") {
+      if (plan === "request") this.requestKey();
       return false;
     }
-    try {
-      const body = JSON.parse(await unseal(this.key, q.sealed, questionAad(this.deps.spaceId)));
-      if (typeof body?.t !== "string") return false;
-      this.texts.set(q.id, body.t.slice(0, CALL_QUESTION_MAX_CHARS));
-    } catch { return false; }
+    let text: string | null;
+    try { text = callQaOpened(await unseal(this.key!, q.sealed, questionAad(this.deps.spaceId))); } catch { return false; }
+    if (text === null) return false;
+    this.texts.set(q.id, text);
     if (emit) this.emit();
     return true;
   }
@@ -397,17 +477,11 @@ export class CallQuestions {
 // ── Order and counts — what the sheet shows ─────────────────────────────────
 
 /** The sheet's sections: open sorted (pin first, then votes, then oldest), and the folds. */
-export function sortCallQuestions(list: CallQuestion[]) {
-  const byVotes = (a: CallQuestion, b: CallQuestion) => (b.votes - a.votes) || (a.at - b.at);
-  return {
-    pending: list.filter((q) => q.status === "pending").sort((a, b) => a.at - b.at),
-    open: list.filter((q) => q.status === "open").sort((a, b) => (Number(b.now) - Number(a.now)) || byVotes(a, b)),
-    answered: list.filter((q) => q.status === "answered").sort((a, b) => a.at - b.at),
-    hidden: list.filter((q) => q.status === "hidden").sort((a, b) => a.at - b.at),
-  };
+export function sortCallQuestions(list: CallQuestion[]): { pending: CallQuestion[]; open: CallQuestion[]; answered: CallQuestion[]; hidden: CallQuestion[] } {
+  return cask('sortCallQuestions', { list });
 }
 
 /** The number on the „Fragen" button: open ones, for a moderator the waiting ones too (556g). */
 export function callQuestionsBadgeCount(list: CallQuestion[], isModerator: boolean): number {
-  return list.filter((q) => q.status === "open" || (isModerator && q.status === "pending")).length;
+  return cask('callQuestionsBadgeCount', { list, isModerator });
 }
