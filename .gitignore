@@ -66,6 +66,9 @@ __pycache__/
 
 # Lokale Arbeitsablage (Screenshots u.ä. einer Aufgabe) — gehört nicht ins Repo.
 .work/
+# 4396 — screenshots of scripts/devices/server-child.mjs (default --shots); an
+# untracked leftover kept the done work folder 3747 from ever being removed.
+server-child-shots/
 # 3435b: the build stamp CC writes into a device archive (no .git there, vite.config.ts)
 .build-commit
 
