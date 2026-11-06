@@ -67,7 +67,19 @@ import {
   loadAllSpaceChatMessages,
   type SpaceChatMessage,
 } from "./space-chats";
-import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
+// 4014d (N2, 3642s): the doors, the transfer id, the wanted transfers, the
+// consent and whether to fetch by itself run in the core
+// (`core/src/cards/house/chat_files.rs`, part `roles` of the start module);
+// the transport (lines, timers, buffers, sealing) and the stores' bytes stay here.
+function fask<R>(op: string, args: Record<string, unknown>, rules?: Record<string, (...a: never[]) => unknown>): R {
+  return houseRoles<R>(op, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)])), rules as never);
+}
+function fact(op: string, args: Record<string, unknown>): void {
+  houseRolesAct<unknown>(op, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)])));
+}
+
 import { judgeChannelSender, channelSenderIsOutsider } from "./space-member-gate";
 
 export const FILE_WANT_TYPE = "space-chat-file-want";
@@ -93,7 +105,6 @@ export const CHUNKED_MIN_BYTES = 8 * 1024 * 1024;
 export const MAX_CHUNK_SEALED_CHARS = 64 * 1024;
 
 /** Geräte-Ids und Nachrichten-Ids sind kurz — alles darüber ist Müll. */
-const MAX_ID_CHARS = 256;
 
 /** Ohne ein einziges Stück in dieser Zeit wird noch einmal gefragt. */
 const IDLE_RETRY_MS = 8_000;
@@ -169,19 +180,8 @@ export interface FileChunkFrame extends SealedChunk {
   idx: number;
 }
 
-function isId(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= MAX_ID_CHARS;
-}
 
-function isIndex(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
 
-function sealedChars(frame: SealedChunk): number {
-  const ct = frame.enc?.ct;
-  const mlsMsg = frame.mls?.msg;
-  return (typeof ct === "string" ? ct.length : 0) + (typeof mlsMsg === "string" ? mlsMsg.length : 0);
-}
 
 /**
  * Nimmt einen Wunsch-Frame von DRAUSSEN an — oder verwirft ihn. Dieselbe Linie
@@ -190,20 +190,7 @@ function sealedChars(frame: SealedChunk): number {
  * übernommen, was nicht in der Form steht.
  */
 export function acceptFileWant(raw: unknown, channelId: string): FileWantFrame | null {
-  if (!raw || typeof raw !== "object") return null;
-  const f = raw as Record<string, unknown>;
-  if (f.type !== FILE_WANT_TYPE) return null;
-  if (!channelId || f.channelId !== channelId) return null;
-  if (!isId(f.msgId) || !isId(f.fileHash) || !isId(f.requesterId)) return null;
-  if (!isIndex(f.fromIdx)) return null;
-  return {
-    type: FILE_WANT_TYPE,
-    channelId,
-    msgId: f.msgId,
-    fileHash: f.fileHash,
-    fromIdx: f.fromIdx,
-    requesterId: f.requesterId,
-  };
+  return fask("acceptFileWant", { raw, channelId });
 }
 
 /**
@@ -214,32 +201,7 @@ export function acceptFileWant(raw: unknown, channelId: string): FileWantFrame |
  *    Weg, an jeder Größen-Prüfung des Verlaufs vorbei Speicher zu füllen.
  */
 export function acceptFileChunk(raw: unknown, channelId: string, myDeviceId: string): FileChunkFrame | null {
-  if (!raw || typeof raw !== "object") return null;
-  const f = raw as Record<string, unknown>;
-  if (f.type !== FILE_CHUNK_TYPE) return null;
-  if (!channelId || f.channelId !== channelId) return null;
-  if (!myDeviceId || f.targetId !== myDeviceId) return null;
-  if (!isId(f.msgId) || !isId(f.senderId)) return null;
-  if (!isIndex(f.idx)) return null;
-  const frame: FileChunkFrame = {
-    type: FILE_CHUNK_TYPE,
-    channelId,
-    msgId: f.msgId,
-    targetId: myDeviceId,
-    senderId: f.senderId,
-    idx: f.idx,
-  };
-  const enc = f.enc as FileChunkFrame["enc"];
-  const mls = f.mls as FileChunkFrame["mls"];
-  if (enc && typeof enc === "object" && typeof enc.iv === "string" && typeof enc.ct === "string") {
-    frame.enc = { algo: "aes-gcm-v1", iv: enc.iv, ct: enc.ct };
-  } else if (mls && typeof mls === "object" && typeof mls.msg === "string") {
-    frame.mls = { algo: "mls-rfc9420-v1", msg: mls.msg, epoch: Number(mls.epoch) || 0 };
-  } else {
-    return null; // unversiegelt gibt es nicht — Klartext geht nie über den Relay
-  }
-  if (sealedChars(frame) > MAX_CHUNK_SEALED_CHARS) return null;
-  return frame;
+  return fask("acceptFileChunk", { raw, channelId, myDeviceId });
 }
 
 // ── Versiegeln und Aufmachen ────────────────────────────────────────────────
@@ -337,17 +299,17 @@ export async function openChunk(frame: FileChunkFrame, ctx: SealContext): Promis
  * Nachrichten-Id in zwei Kanälen nie auf denselben halb gefüllten Topf trifft.
  */
 export function fileTransferId(channelId: string, msgId: string): string {
-  return `space:${channelId}|${msgId}`;
+  return fask("fileTransferId", { channelId, msgId });
 }
 
 /** Trägt diese Nachricht eine gestückelt reisende Datei? */
 export function isChunkedFileMessage(msg: SpaceChatMessage): boolean {
-  return typeof msg.fileHash === "string" && msg.fileHash.length > 0;
+  return fask("isChunkedFileMessage", { msg });
 }
 
 /** Liegen die Bytes dieser Nachricht schon auf diesem Gerät? */
 export function hasLocalBytes(msg: SpaceChatMessage): boolean {
-  return !!(msg.mediaId ?? msg.fileData);
+  return fask("hasLocalBytes", { msg });
 }
 
 /**
@@ -376,18 +338,7 @@ export function storedBytesFor(channelId: string, msgId: string, fileSize: numbe
  * eine Zerlegung wäre eine Fehlerquelle, wo Zusammensetzen eindeutig ist.
  */
 export function collectWantedFileTransfers(): Set<string> {
-  const out = new Set<string>();
-  // Ein Zugriff auf den ganzen Verlauf, nicht einer je Kanal — sonst wird
-  // derselbe Text beim App-Start so oft zerlegt, wie es Kanäle gibt.
-  const all = loadAllSpaceChatMessages();
-  for (const channelId of Object.keys(all)) {
-    for (const msg of all[channelId] ?? []) {
-      if (isChunkedFileMessage(msg) && !hasLocalBytes(msg)) {
-        out.add(fileTransferId(channelId, msg.id));
-      }
-    }
-  }
-  return out;
+  return new Set(fask<string[]>("collectWantedFileTransfers", {}));
 }
 
 // ── Das Ja des Nutzers ──────────────────────────────────────────────────────
@@ -405,62 +356,25 @@ const CONSENT_KEY = localKey("aregoland_space_file_consent", {
   stays: "device",
   why: "Das Ja zum Herunterladen einer großen Datei gilt nur für DIESES Gerät.",
 });
-/** So viele Zusagen werden gemerkt — die ältesten fallen zuerst. */
-const CONSENT_MAX = 200;
-/** Nach dieser Zeit verfällt eine Zusage (die Datei will offenbar keiner mehr). */
-const CONSENT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+// The newest 200 yeses are kept, each for 30 days (`CONSENT_MAX`, `CONSENT_TTL_MS` in the core).
 
-function consentKey(channelId: string, msgId: string): string {
-  return `${channelId}|${msgId}`;
-}
 
-function readConsent(): Record<string, number> {
-  try {
-    const raw = readLocal(CONSENT_KEY);
-    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const out: Record<string, number> = {};
-    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
 
-function writeConsent(all: Record<string, number>): void {
-  writeLocal(CONSENT_KEY, JSON.stringify(all));
-}
+void CONSENT_KEY;
 
 /** Merkt sich, dass der Nutzer diese Datei haben will. */
 export function rememberFileConsent(channelId: string, msgId: string): void {
-  const all = readConsent();
-  const now = Date.now();
-  for (const [k, at] of Object.entries(all)) {
-    if (now - at > CONSENT_TTL_MS) delete all[k];
-  }
-  all[consentKey(channelId, msgId)] = now;
-  const keys = Object.keys(all);
-  if (keys.length > CONSENT_MAX) {
-    keys.sort((a, b) => all[a] - all[b]);
-    for (const k of keys.slice(0, keys.length - CONSENT_MAX)) delete all[k];
-  }
-  writeConsent(all);
+  fact("rememberFileConsent", { channelId, msgId });
 }
 
 /** Hat der Nutzer diese Datei schon einmal angefordert? */
 export function hasFileConsent(channelId: string, msgId: string): boolean {
-  const at = readConsent()[consentKey(channelId, msgId)];
-  return typeof at === "number" && Date.now() - at <= CONSENT_TTL_MS;
+  return fask("hasFileConsent", { channelId, msgId });
 }
 
 /** Zusage abräumen — die Datei ist da (oder soll nicht mehr geholt werden). */
 export function forgetFileConsent(channelId: string, msgId: string): void {
-  const all = readConsent();
-  if (!(consentKey(channelId, msgId) in all)) return;
-  delete all[consentKey(channelId, msgId)];
-  writeConsent(all);
+  fact("forgetFileConsent", { channelId, msgId });
 }
 
 /**
@@ -476,9 +390,12 @@ export function forgetFileConsent(channelId: string, msgId: string): void {
  * an, nur eben erst auf Antippen.
  */
 export function shouldAutoRequest(channelId: string, msg: SpaceChatMessage): boolean {
-  if (!isChunkedFileMessage(msg) || hasLocalBytes(msg)) return false;
-  if (mayAutoFetch(msg.fileSize ?? 0)) return true;
-  return hasFileConsent(channelId, msg.id);
+  return shouldAutoRequestFrom(channelId, msg, (size) => mayAutoFetch(size));
+}
+
+/** {@link shouldAutoRequest} with the device's limit handed in (the vectors' seam). */
+export function shouldAutoRequestFrom(channelId: string, msg: SpaceChatMessage, mayFetch: (size: number) => boolean): boolean {
+  return fask("shouldAutoRequestFrom", { channelId, msg }, { mayAutoFetch: (size: number) => mayFetch(size) });
 }
 
 // ── Der Verkehr ─────────────────────────────────────────────────────────────

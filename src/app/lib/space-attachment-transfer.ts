@@ -55,6 +55,14 @@ import {
   type SpaceUploadCandidate,
 } from '@/app/lib/space-cloud-api';
 import { relayDownloadViaBridge, NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
+import { houseRoles, houseText } from '@/app/lib/core/house-core';
+
+// 4014d (N2, 3642s): the storage key, the chain, the folder to address and
+// what setting a folder writes run in the core (`core/src/cards/house/chat_files.rs`);
+// the cloud calls, the house store's loader and the transfers stay here.
+function aask<R>(op: string, args: Record<string, unknown>, direct?: (p: string) => boolean): R {
+  return houseRoles<R>(op, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)])), direct ? { direct: (p: string) => direct(p) } : {});
+}
 
 /** Schlüssel-Namensraum der Anhänge im Eimer — getrennt von den Wolke-Dateien. */
 export const ATTACHMENT_STORAGE_PREFIX = 'room-task-attachments';
@@ -64,7 +72,7 @@ export const ATTACHMENT_STORAGE_PREFIX = 'room-task-attachments';
  * der bisherige Server-Key, damit Alt-Anhänge unverändert weiter auflösbar sind.
  */
 export function attachmentStorageKey(spaceId: string, attachmentId: string): string {
-  return `${ATTACHMENT_STORAGE_PREFIX}/${spaceId}/${attachmentId}`;
+  return aask('attachmentStorageKey', { spaceId, attachmentId });
 }
 
 // ── Per-Haus-Anhang-Speicher (Modell 2): Zeiger + nicht-geheime Kette am Space ──
@@ -103,21 +111,26 @@ export async function setSpaceAttachmentFolder(
   const spaces = loadSpaces();
   const si = spaces.findIndex((s) => s.id === spaceId);
   if (si < 0) return false;
-  let next: AttachmentCloudFolder | undefined;
-  if (folderId) {
-    const chain = await getSpaceFolderProviderChain(actor, spaceId, folderId);
-    const providers = chain.providers
-      .filter((p) => isDirectTransferSupported(p.provider))
-      .map((p) => ({ position: p.position, provider: p.provider }))
-      .sort((a, b) => a.position - b.position);
-    if (!providers.length) return false; // kein direkt-fähiger Provider → nichts setzen
-    next = { folderId, providers };
-  }
-  const cur = spaces[si].attachmentCloudFolder;
-  if (JSON.stringify(cur ?? null) === JSON.stringify(next ?? null)) return false;
-  spaces[si] = { ...spaces[si], attachmentCloudFolder: next };
+  const chain = folderId ? (await getSpaceFolderProviderChain(actor, spaceId, folderId)).providers : [];
+  const step = attachmentFolderNext(folderId, chain, spaces[si].attachmentCloudFolder, isDirectTransferSupported);
+  if (!step.changed) return false; // kein direkt-fähiger Provider, oder nichts Neues
+  spaces[si] = { ...spaces[si], attachmentCloudFolder: step.next };
   saveSpaces(spaces);
   return true;
+}
+
+/**
+ * What setting the house's attachment folder writes (the vectors' seam): with a
+ * folder, its direct-capable providers sorted by position — none, and nothing
+ * is set; `changed` only when the record really differs.
+ */
+export function attachmentFolderNext(
+  folderId: string | null,
+  chain: Array<{ position: number; provider: string }>,
+  cur: AttachmentCloudFolder | undefined,
+  direct: (provider: string) => boolean,
+): { changed: boolean; next?: AttachmentCloudFolder } {
+  return aask('attachmentFolderNext', { folderId, chain, cur }, direct);
 }
 
 /**
@@ -131,15 +144,16 @@ function resolveAttachmentChain(
   spaceId: string,
   storageKey: string,
 ): { folderId: string; candidates: SpaceUploadCandidate[] } | null {
-  const folder = getSpaceAttachmentFolder(spaceId);
-  if (!folder) return null;
-  const candidates: SpaceUploadCandidate[] = folder.providers
-    .filter((p) => isDirectTransferSupported(p.provider))
-    .slice()
-    .sort((a, b) => a.position - b.position)
-    .map((p) => ({ position: p.position, provider: p.provider, storage_key: storageKey, upload_url: '' }));
-  if (!candidates.length) return null;
-  return { folderId: folder.folderId, candidates };
+  return attachmentChainFrom(getSpaceAttachmentFolder(spaceId), storageKey, isDirectTransferSupported);
+}
+
+/** {@link resolveAttachmentChain} over the folder handed in (the vectors' seam). */
+export function attachmentChainFrom(
+  folder: AttachmentCloudFolder | null,
+  storageKey: string,
+  direct: (provider: string) => boolean,
+): { folderId: string; candidates: SpaceUploadCandidate[] } | null {
+  return aask('attachmentChainFrom', { folder, storageKey }, direct);
 }
 
 /**
@@ -224,8 +238,12 @@ export interface AttachmentDirectDownloadArgs {
  * house's current attachment folder, else `null` (nothing configured here).
  */
 function attachmentFolderIdFor(spaceId: string, recorded?: string): string | null {
-  if (recorded) return recorded;
-  return getSpaceAttachmentFolder(spaceId)?.folderId ?? null;
+  return attachmentFolderIdIn(getSpaceAttachmentFolder(spaceId), recorded);
+}
+
+/** {@link attachmentFolderIdFor} over the folder handed in (the vectors' seam). */
+export function attachmentFolderIdIn(folder: AttachmentCloudFolder | null, recorded?: string): string | null {
+  return aask('attachmentFolderIdIn', { folder, recorded });
 }
 
 /**

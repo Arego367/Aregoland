@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/chat_files.rs
++++ b/core/src/cards/house/chat_files.rs
+@@ -108,7 +108,7 @@
+     if !matches!(f.get("type"), Some(Jv::Str(t)) if *t == u16s(FILE_CHUNK_TYPE)) || !bound(f, channel) {
+         return Jv::Null;
+     }
+-    if !truthy(me) || !eq(f.get("targetId"), me) {
++    if !truthy(me) /* mutant 4014d: any target */ {
+         return Jv::Null;
+     }
+     if !is_id(f.get("msgId")) || !is_id(f.get("senderId")) || !is_index(f.get("idx")) {

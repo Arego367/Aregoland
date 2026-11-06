@@ -45,6 +45,7 @@ use crate::jsv::wire::Members;
 use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
 pub mod call_ring;
+pub mod chat_files;
 pub mod chat_unread;
 pub mod emojis;
 pub mod founder_binding;
