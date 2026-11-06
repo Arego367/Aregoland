@@ -352,7 +352,7 @@ fn mask(x: &Idx, id: &Key, members: Option<&Jv>) -> Run<Bag> {
 
 /// `canAccessRoom(rooms, room, deviceId, members)`; `at` = the room's place
 /// in `rooms` when it is one of them.
-fn can_access(rooms: Option<&Jv>, room: &Jv, at: Option<usize>, device: Option<&Jv>, members: Option<&Jv>) -> Run<bool> {
+pub(in crate::cards::house) fn can_access(rooms: Option<&Jv>, room: &Jv, at: Option<usize>, device: Option<&Jv>, members: Option<&Jv>) -> Run<bool> {
     if !truthy(device) {
         return Ok(false);
     }

@@ -40,17 +40,11 @@ import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import type { UserIdentity } from "@/app/auth/identity";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { isFounderDevice } from "@/app/lib/founder-acting";
-import {
-  getSpaceAttachmentFolder,
-} from "@/app/lib/space-attachment-transfer";
-import {
-  getSpaceFolderProviderFullConfig,
-} from "@/app/lib/space-cloud-folder-secret-sync";
-import {
-  publicSpaceDownloads,
-  downloadSealIsValid,
-  type SpaceIndexDownloadRecord,
-} from "@/app/lib/space-downloads";
+import { DOWNLOAD_RULES, type SpaceIndexDownloadRecord } from "@/app/lib/space-downloads";
+import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
+
+// 4015d: the link, the row and the list run on the core
+// (`core/src/cards/house/download_records.rs`, card 6 6.141 part 8d).
 
 /** Eine Zeile, wie sie auf der öffentlichen Seite ankommt. */
 export interface PublicDownloadWire {
@@ -91,51 +85,9 @@ export interface PublicDownloadWire {
  * einzelnes Objekt — der Aufrufer fragt hier gar nicht erst (siehe `toWire`).
  */
 export function derivePublicDownloadUrl(spaceId: string, storageKey: string): string | null {
-  const folder = getSpaceAttachmentFolder(spaceId);
-  if (!folder || !storageKey) return null;
-  for (const p of folder.providers) {
-    const cfg = getSpaceFolderProviderFullConfig(spaceId, folder.folderId, p.position);
-    if (!cfg) continue;
-    const url = objectUrlFromConfig(p.provider, cfg, storageKey);
-    if (url) return url;
-  }
-  return null;
+  return houseRoles<string | null>('derivePublicDownloadUrl', { spaceId: T(spaceId), storageKey: T(storageKey) }, DOWNLOAD_RULES);
 }
 
-/** Objekt-Adresse je Anbieter. Nur `https`, sonst wäre es kein Link fürs Web. */
-function objectUrlFromConfig(
-  provider: string,
-  cfg: Record<string, unknown>,
-  storageKey: string,
-): string | null {
-  const seg = storageKey.split('/').map(encodeURIComponent).join('/');
-  try {
-    if (provider === 'custom-s3') {
-      const endpoint = String(cfg.endpoint ?? '').replace(/\/+$/, '');
-      const bucket = String(cfg.bucket ?? '');
-      if (!endpoint || !bucket) return null;
-      const origin = new URL(endpoint).origin;
-      if (!origin.startsWith('https://')) return null;
-      return `${origin}/${encodeURIComponent(bucket)}/${seg}`;
-    }
-    if (provider === 'webdav') {
-      const base = String(cfg.url ?? '').replace(/\/+$/, '');
-      if (!base) return null;
-      const url = new URL(base);
-      if (!url.origin.startsWith('https://')) return null;
-      // Zugangsdaten in der Adresse (`https://user:pass@…`) oder ein Anhang
-      // (`?token=…`, `#…`) gingen sonst wörtlich auf die öffentliche Seite. Dann
-      // gibt es keinen Link — der Eintrag steht trotzdem da, nur „in der App".
-      if (url.username || url.password || url.search || url.hash) return null;
-      return `${base}/${seg}`;
-    }
-  } catch {
-    return null;
-  }
-  // Anbieter ohne feste Objekt-Adresse (OneDrive, Google Drive): dort führt der
-  // Weg über deren eigene Freigabe-Links — die kann nur der Besitzer erzeugen.
-  return null;
-}
 
 /** Bin ich ein Gerät des Gründers dieses Hauses? Nur er darf pushen (3510ab: von jedem seiner Geräte). */
 function amFounder(spaceId: string, identity: UserIdentity | null): boolean {
@@ -145,24 +97,7 @@ function amFounder(spaceId: string, identity: UserIdentity | null): boolean {
 
 /** Aus einem Eintrag die Wire-Zeile bauen. */
 export function toWire(entry: SpaceIndexDownloadRecord): PublicDownloadWire {
-  return {
-    entry_id: entry.id,
-    title: entry.title,
-    description: entry.description || null,
-    version: entry.version || null,
-    file_name: entry.fileName,
-    size_bytes: entry.sizeBytes,
-    content_hash: entry.contentHash,
-    // Ein GESTÜCKELTER Eintrag hat kein einzelnes Objekt, auf das ein Link
-    // zeigen könnte (1215a) — dann steht auf der Seite ehrlich, dass er nur in
-    // der App zu laden ist, statt eines Links, der ins Leere führt. Genau
-    // deshalb bleibt ein offener Eintrag am Stück, solange er es kann.
-    public_url: entry.chunkBytes
-      ? null
-      : derivePublicDownloadUrl(entry.spaceId, entry.storageKey),
-    seal_json: entry.seal ? JSON.stringify(entry.seal) : null,
-    updated_at: entry.updatedAt,
-  };
+  return houseRoles<PublicDownloadWire>('toWire', { entry: T(entry) }, DOWNLOAD_RULES);
 }
 
 /**
@@ -171,12 +106,7 @@ export function toWire(entry: SpaceIndexDownloadRecord): PublicDownloadWire {
  * Only open, listed entries whose seal holds.
  */
 export async function publicDownloadsWire(spaceId: string): Promise<PublicDownloadWire[]> {
-  const listed = publicSpaceDownloads(spaceId).filter((e) => e.access === 'open' && e.publicListed);
-  const entries: SpaceIndexDownloadRecord[] = [];
-  for (const e of listed) {
-    if (await downloadSealIsValid(e)) entries.push(e);
-  }
-  return entries.map(toWire);
+  return houseRolesAsync<PublicDownloadWire[]>('publicDownloadsWire', { spaceId: T(spaceId) }, DOWNLOAD_RULES);
 }
 
 /**

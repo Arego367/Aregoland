@@ -64,11 +64,12 @@
  * Stücke steht in `space-download-chunks.ts`.
  */
 
-import { signedWithRetiredKey } from "@/app/lib/founder-record-currency";
+import { roleRules } from "@/app/lib/space-role-signature";
+import { getSpaceFolderProviderFullConfig } from "@/app/lib/space-cloud-folder-secret-sync";
+import { houseRoles, houseRolesAsync, houseText as T, type HouseSyncRules } from "@/app/lib/core/house-core";
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 
-import { loadSpaces, type Space, memberHasDevice } from "@/app/lib/spaces-domain";
-import { canAccessRoom } from "@/app/lib/room-membership";
+import { loadSpaces, type Space } from "@/app/lib/spaces-domain";
 import {
   readSpaceRecord,
   readSpaceRecords,
@@ -97,23 +98,16 @@ import {
 } from "@/app/lib/space-download-chunks";
 import { openSha256Stream, sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import {
-  createSpaceDownloadSeal,
-  resolveSpaceDownloadSigner,
-  verifySpaceDownloadSeal,
   type SpaceDownloadAccess,
   type SpaceDownloadSeal,
 } from "@/app/lib/space-download-signature";
-import { getMemberRoomRights } from "@/app/lib/space-room-rights-sync";
 import { listBridgeDeviceIds } from "@/app/lib/space-cloud-folder-secret-sync";
 import {
   storeDownloadEntryKey,
   loadDownloadEntryKey,
   forgetDownloadEntry,
-  listDownloadEntryIdsWithLocalMaterial,
 } from "@/app/lib/space-download-entitlements";
 import { dropVaultEntry, listVaultEntryIds } from "@/app/lib/space-download-vault";
-import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
-import { isFounderSender } from "@/app/lib/founder-acting";
 
 /**
  * Der Lösch-Notiz-Topf der Download-Einträge im Wolke-Index
@@ -121,6 +115,33 @@ import { isFounderSender } from "@/app/lib/founder-acting";
  * `<spaceId>:<entryId>` geschlüsselt.
  */
 const DOWNLOAD_TOMBSTONE_POT = 'spaceidx_download';
+void DOWNLOAD_TOMBSTONE_POT;
+
+/*
+ * 4015d: the record's decisions run on the core (`core/src/cards/house/
+ * download_records.rs`, card 6 6.141 part 8d, start module); this file answers
+ * what only the web has (card 10's records, the bridges, the provider config,
+ * the URL parser, this device in a house, the signed roles' checks and signing)
+ * and keeps the bytes, their crypto and the saving and sending.
+ */
+export const DOWNLOAD_RULES: HouseSyncRules = {
+  ...roleRules,
+  record: (kind: string, id: string) => T(readSpaceRecord(kind as never, id)) ?? null,
+  records: (kind: string, spaceId: string) => T(readSpaceRecords(kind as never, spaceId)) ?? '[]',
+  bridges: (spaceId: string) => listBridgeDeviceIds(spaceId),
+  providerConfig: (spaceId: string, folderId: string, position: number) => T(getSpaceFolderProviderFullConfig(spaceId, folderId, position)) ?? null,
+  urlParts: (text: string) => {
+    try {
+      const u = new URL(text);
+      return JSON.stringify({ origin: u.origin, username: u.username, password: u.password, search: u.search, hash: u.hash });
+    } catch {
+      return null;
+    }
+  },
+  me: (spaceId: string) => hausIdentity(spaceId)?.deviceId ?? '',
+};
+const RULES = DOWNLOAD_RULES;
+const ask = <R>(op: string, args: Record<string, string | undefined>): R => houseRoles<R>(op, args, RULES);
 
 export type { SpaceIndexDownloadRecord } from "@/app/lib/space-cloud-index-sync";
 export type { SpaceDownloadAccess } from "@/app/lib/space-download-signature";
@@ -137,15 +158,11 @@ export const DOWNLOADS_CHANGED_EVENT = 'aregoland-space-index-downloads-changed'
 
 /** Client-seitig gemünzt (kein Server-Mint) — wie überall in der Haus-Wolke. */
 export function downloadStorageKey(spaceId: string, entryId: string): string {
-  return `${DOWNLOAD_STORAGE_PREFIX}/${spaceId}/${entryId}`;
+  return houseRoles('downloadStorageKey', { spaceId: T(spaceId), entryId: T(entryId) });
 }
 
 function mintDownloadId(): string {
   return `scdl-${crypto.randomUUID()}`;
-}
-
-function nowIso(): string {
-  return new Date().toISOString();
 }
 
 // ── SHA-256 des Klartexts ────────────────────────────────────────────────────
@@ -169,9 +186,7 @@ export async function sha256Hex(data: ArrayBuffer | Uint8Array): Promise<string>
 
 /** Alle Download-Einträge eines Hauses aus der lokalen Ablage (ungefiltert). */
 export function listSpaceDownloads(spaceId: string): SpaceIndexDownloadRecord[] {
-  return readSpaceRecords<SpaceIndexDownloadRecord>('download', spaceId)
-    .slice()
-    .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+  return ask('listSpaceDownloads', { spaceId: T(spaceId) });
 }
 
 /** Ein einzelner Eintrag, oder `undefined`. */
@@ -189,14 +204,7 @@ export function visibleSpaceDownloads(
   spaceId: string,
   deviceId: string,
 ): SpaceIndexDownloadRecord[] {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space || !deviceId) return [];
-  const rooms = space.rooms ?? [];
-  return listSpaceDownloads(spaceId).filter((entry) => {
-    const room = rooms.find((r) => r.id === entry.roomId);
-    if (!room) return false;
-    return canAccessRoom(rooms, room, deviceId, space.members);
-  });
+  return ask('visibleSpaceDownloads', { spaceId: T(spaceId), deviceId: T(deviceId) });
 }
 
 /**
@@ -210,7 +218,7 @@ export function visibleSpaceDownloads(
  * mitdenkt.
  */
 export function publicSpaceDownloads(spaceId: string): SpaceIndexDownloadRecord[] {
-  return listSpaceDownloads(spaceId).filter((e) => e.publicListed && e.access === 'open' && !!e.seal);
+  return ask('publicSpaceDownloads', { spaceId: T(spaceId) });
 }
 
 /**
@@ -223,24 +231,7 @@ export async function downloadSealIsValid(
   entry: SpaceIndexDownloadRecord | null | undefined,
   opts?: { now?: number; grandfathered?: boolean },
 ): Promise<boolean> {
-  if (!entry?.seal) return false;
-  const space = loadSpaces().find((s) => s.id === entry.spaceId);
-  if (!space?.founderId) return false;
-  return verifySpaceDownloadSeal(entry.seal, {
-    spaceId: entry.spaceId,
-    founderId: space.founderId,
-    entryId: entry.id,
-    contentHash: entry.contentHash,
-    sizeBytes: entry.sizeBytes,
-    access: entry.access,
-    // Name und Fassung bindet das Siegel mit — und erst der Vergleich mit dem
-    // Datensatz macht daraus eine Aussage über DIESEN Eintrag.
-    fileName: entry.fileName ?? '',
-    version: entry.version ?? '',
-    knownDelegations: (space as { roleDelegations?: never[] }).roleDelegations ?? [],
-    now: opts?.now,
-    grandfathered: opts?.grandfathered ?? true,
-  });
+  return houseRolesAsync<boolean>('downloadSealIsValid', { entry: T(entry), opts: T(opts) }, RULES);
 }
 
 // ── Wer darf hier was ────────────────────────────────────────────────────────
@@ -252,28 +243,17 @@ export async function downloadSealIsValid(
  * die jeder Empfänger verwirft.
  */
 export function mayPublishDownload(spaceId: string, roomId: string, deviceId: string): boolean {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space || !roomId || !deviceId) return false;
-  if (isFounderSender(space, deviceId)) return true; // 3510ab: any founder device
-  if (listBridgeDeviceIds(spaceId).includes(deviceId)) return true;
-  if (!(space.members ?? []).some(m => memberHasDevice(m, deviceId))) return false;
-  return getMemberRoomRights(spaceId, roomId, deviceId)?.canUpload === true;
+  return ask('mayPublishDownload', { spaceId: T(spaceId), roomId: T(roomId), deviceId: T(deviceId) });
 }
 
 /** Darf ich diesen Eintrag entfernen? Häkchen „löschen" im Raum des Eintrags. */
 export function mayRemoveDownload(spaceId: string, roomId: string, deviceId: string): boolean {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space || !roomId || !deviceId) return false;
-  if (isFounderSender(space, deviceId)) return true; // 3510ab: any founder device
-  if (listBridgeDeviceIds(spaceId).includes(deviceId)) return true;
-  if (!(space.members ?? []).some(m => memberHasDevice(m, deviceId))) return false;
-  return getMemberRoomRights(spaceId, roomId, deviceId)?.canDelete === true;
+  return ask('mayRemoveDownload', { spaceId: T(spaceId), roomId: T(roomId), deviceId: T(deviceId) });
 }
 
 /** Achse 3 gehört allein dem Gründer — hier steht das an EINER Stelle. */
 export function mayListPublicly(spaceId: string, deviceId: string): boolean {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  return isFounderSender(space, deviceId); // 3510ab: any founder device
+  return ask('mayListPublicly', { spaceId: T(spaceId), deviceId: T(deviceId) });
 }
 
 /**
@@ -455,10 +435,7 @@ type DownloadObjects = Pick<
 
 /** Alle Objekt-Schlüssel eines Eintrags: einer am Stück, sonst einer je Stück. */
 export function downloadObjectKeys(entry: DownloadObjects): string[] {
-  const chunkBytes = entry.chunkBytes ?? 0;
-  if (!chunkBytes || chunkBytes <= 0) return [entry.storageKey];
-  const count = chunkCountFor(entry.sizeBytes, chunkBytes);
-  return Array.from({ length: count }, (_, i) => chunkStorageKey(entry.storageKey, i));
+  return ask('downloadObjectKeys', { entry: T(entry) });
 }
 
 /**
@@ -506,9 +483,7 @@ export async function dropSupersededDownloadObjects(
 export function downloadChunkPlan(
   entry: SpaceIndexDownloadRecord,
 ): { chunkBytes: number; chunkCount: number } | null {
-  const chunkBytes = entry.chunkBytes ?? 0;
-  if (!chunkBytes || chunkBytes <= 0) return null;
-  return { chunkBytes, chunkCount: chunkCountFor(entry.sizeBytes, chunkBytes) };
+  return ask('downloadChunkPlan', { entry: T(entry) });
 }
 
 /**
@@ -610,11 +585,7 @@ export function expectedChunkLength(
   index: number,
   count: number,
 ): number | undefined {
-  const chunkBytes = entry.chunkBytes ?? 0;
-  if (!chunkBytes || chunkBytes <= 0) return undefined;
-  if (chunkCountFor(entry.sizeBytes, chunkBytes) !== count) return undefined;
-  if (index < count - 1) return chunkBytes;
-  return entry.sizeBytes - chunkBytes * (count - 1);
+  return ask<number | null>('expectedChunkLength', { entry: T(entry), index: T(index), count: T(count) }) ?? undefined;
 }
 
 /**
@@ -662,21 +633,11 @@ export async function fetchSpaceDownloadContent(args: {
 
 // ── Datensatz schreiben ──────────────────────────────────────────────────────
 
-/**
- * Die Aufbau-Regeln aus Card 6.94, hier auf der SENDE-Seite. Sie spiegeln
- * `downloadRecordIsWellFormed` im Empfangs-Gate: was ein Empfänger verwirft,
- * schreiben wir gar nicht erst — sonst stünde es lokal, wanderte nicht und
- * niemand sähe, warum.
+/*
+ * The build rules of card 6.94 on the SENDING side (`downloadRecordProblem` in
+ * the core) mirror every receiver's gate: what a receiver drops is never
+ * written here — it would stand locally, never travel, and nobody would see why.
  */
-function assertWellFormed(rec: SpaceIndexDownloadRecord): void {
-  if (!rec.roomId) throw new Error('space_download_no_room');
-  if (rec.access !== 'open' && rec.access !== 'bound') throw new Error('space_download_bad_access');
-  if (!/^[0-9a-f]{64}$/.test(rec.contentHash)) throw new Error('space_download_bad_hash');
-  if (rec.access === 'bound' && !rec.entryKeyId) throw new Error('space_download_no_key_id');
-  if (rec.access === 'open' && rec.entryKeyId !== null) throw new Error('space_download_key_id_on_open');
-  if (rec.publicListed && rec.access !== 'open') throw new Error('space_download_bound_cannot_be_public');
-  if (rec.publicListed && !rec.seal) throw new Error('space_download_public_needs_seal');
-}
 
 /**
  * Einen Eintrag anlegen oder ersetzen. Der Aufrufer hat die Bytes schon abgelegt
@@ -688,12 +649,9 @@ export function saveSpaceDownload(
   entry: SpaceIndexDownloadRecord,
   mode: 'add' | 'update' = 'update',
 ): SpaceIndexDownloadRecord {
-  assertWellFormed(entry);
-  // 3005c: a copy of the stored entry (`setSpaceDownloadPublic`) brings
-  // its old write proof along — it no longer fits the new stamp and would block
-  // the fresh proof (and the creation proof) on the stored copy.
-  const { writeProof: _stale, ...rest } = entry;
-  const stamped: SpaceIndexDownloadRecord = { ...rest, updatedAt: nowIso() };
+  const out = ask<{ error?: string; record?: SpaceIndexDownloadRecord }>('downloadToSave', { entry: T(entry) });
+  if (out.error) throw new Error(out.error);
+  const stamped = out.record!;
   saveAndBroadcastSpaceRecord('download', stamped, mode);
   return stamped;
 }
@@ -727,32 +685,7 @@ export function buildSpaceDownload(args: {
   /** 3005c: the creator's proof of the entry being replaced — carried unchanged. */
   createProof?: SpaceIndexDownloadRecord['createProof'];
 }): SpaceIndexDownloadRecord {
-  const id = args.entryId ?? mintDownloadId();
-  return {
-    spaceId: args.spaceId,
-    id,
-    updatedAt: nowIso(),
-    roomId: args.roomId,
-    title: args.title ?? '',
-    description: args.description ?? '',
-    version: args.version ?? '',
-    fileName: args.fileName ?? '',
-    mimeType: args.mimeType || 'application/octet-stream',
-    sizeBytes: args.sizeBytes,
-    contentHash: args.contentHash,
-    storageProvider: args.storageProvider,
-    storageKey: args.storageKey,
-    access: args.access,
-    entryKeyId: args.access === 'bound' ? (args.entryKeyId ?? null) : null,
-    // Nur setzen, wenn wirklich gestückelt: ein `chunkBytes: 0` im Datensatz
-    // hieße dasselbe wie „fehlt", stünde aber bei jedem Bestands-Eintrag neu drin.
-    ...(args.chunkBytes ? { chunkBytes: args.chunkBytes } : {}),
-    publicListed: !!args.publicListed,
-    ...(args.seal ? { seal: args.seal } : {}),
-    createdByDeviceId: args.createdByDeviceId,
-    createdAt: args.createdAt ?? nowIso(),
-    ...(args.createProof ? { createProof: args.createProof } : {}),
-  };
+  return ask('buildSpaceDownload', { args: T(args), minted: args.entryId == null ? T(mintDownloadId()) : undefined });
 }
 
 /** Eine frische Eintrags-Id — der Aufrufer braucht sie vor dem Ablegen der Bytes. */
@@ -774,28 +707,8 @@ export async function sealSpaceDownload(
   entry: SpaceIndexDownloadRecord,
   opts?: { allowTouch?: boolean },
 ): Promise<SpaceDownloadSeal | null> {
-  const me = hausIdentity(entry.spaceId)?.deviceId ?? '';
-  const space = loadSpaces().find((s) => s.id === entry.spaceId);
-  if (!me || !space?.founderId) return null;
-  const signer = await resolveSpaceDownloadSigner({
-    spaceId: entry.spaceId,
-    founderId: space.founderId,
-    roleDelegations: (space as { roleDelegations?: unknown }).roleDelegations,
-    myDeviceId: me,
-  });
-  if (!signer.allowed) return null;
-  return createSpaceDownloadSeal({
-    spaceId: entry.spaceId,
-    entryId: entry.id,
-    contentHash: entry.contentHash,
-    sizeBytes: entry.sizeBytes,
-    fileName: entry.fileName,
-    version: entry.version,
-    access: entry.access,
-    founderId: space.founderId,
-    delegation: signer.delegation,
-    allowTouch: opts?.allowTouch ?? true,
-  });
+  const me = hausIdentity(entry?.spaceId)?.deviceId ?? '';
+  return houseRolesAsync<SpaceDownloadSeal | null>('sealSpaceDownload', { entry: T(entry), opts: T(opts), me: T(me) }, RULES);
 }
 
 /** Darf ich in diesem Haus siegeln? (Für die Oberfläche, ohne zu unterschreiben.) */
@@ -806,12 +719,8 @@ export async function sealSpaceDownload(
  * member keeps seeing „sealed" once the old key is refused. Returns how many.
  */
 export async function resealRetiredDownloads(spaceId: string): Promise<number> {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space?.founderId) return 0;
   let done = 0;
-  for (const entry of listSpaceDownloads(spaceId)) {
-    if (!entry.seal) continue;
-    if (entry.seal.founder_id === space.founderId && !(await signedWithRetiredKey(entry.seal))) continue;
+  for (const entry of await houseRolesAsync<SpaceIndexDownloadRecord[]>('resealCandidates', { spaceId: T(spaceId) }, RULES)) {
     const seal = await sealSpaceDownload(entry, { allowTouch: false });
     if (!seal) break; // may not seal here, or no certificate — the next round
     saveSpaceDownload({ ...entry, seal }, 'update');
@@ -821,15 +730,7 @@ export async function resealRetiredDownloads(spaceId: string): Promise<number> {
 }
 
 export async function maySealDownloads(spaceId: string, deviceId: string): Promise<boolean> {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space?.founderId || !deviceId) return false;
-  const signer = await resolveSpaceDownloadSigner({
-    spaceId,
-    founderId: space.founderId,
-    roleDelegations: (space as { roleDelegations?: unknown }).roleDelegations,
-    myDeviceId: deviceId,
-  });
-  return signer.allowed;
+  return houseRolesAsync<boolean>('maySealDownloads', { spaceId: T(spaceId), deviceId: T(deviceId) }, RULES);
 }
 
 /**
@@ -845,22 +746,12 @@ export async function setSpaceDownloadPublic(
   entryId: string,
   publicListed: boolean,
 ): Promise<SpaceIndexDownloadRecord | null> {
-  const entry = getSpaceDownload(entryId);
-  const me = entry ? hausIdentity(entry.spaceId)?.deviceId ?? '' : '';
-  if (!entry || !me) return null;
-  if (!mayListPublicly(entry.spaceId, me)) return null;
-  if (publicListed && entry.access !== 'open') return null;
-  if (publicListed && !entry.seal) return null;
-  // Draußen steht „vom Haus gesiegelt" — das darf nur, wessen Siegel die Krypto
-  // wirklich trägt. Ein Siegel, das bloß dasteht (gefälscht, Vollmacht weg,
-  // Datei-Angaben verändert), bleibt drinnen.
-  if (publicListed && !(await downloadSealIsValid(entry))) return null;
-  // Nach dem Warten neu lesen: dazwischen kann der Eintrag geändert worden sein.
-  const fresh = getSpaceDownload(entryId);
-  if (!fresh || fresh.contentHash !== entry.contentHash) return null;
-  if (JSON.stringify(fresh.seal ?? null) !== JSON.stringify(entry.seal ?? null)) return null;
-  if (fresh.publicListed === publicListed) return fresh;
-  return saveSpaceDownload({ ...fresh, publicListed });
+  const entry = await houseRolesAsync<SpaceIndexDownloadRecord | null>('publicSwitchCheck', { entryId: T(entryId), publicListed: T(publicListed) }, RULES);
+  if (!entry) return null;
+  // Read again after the wait: the record may have changed meanwhile.
+  const out = ask<{ ret?: SpaceIndexDownloadRecord; save?: SpaceIndexDownloadRecord } | null>('publicSwitchApply', { entryId: T(entryId), entry: T(entry), publicListed: T(publicListed) });
+  if (!out) return null;
+  return out.save ? saveSpaceDownload(out.save) : (out.ret ?? null);
 }
 
 /**
@@ -906,18 +797,10 @@ export async function forgetDownloadLocally(spaceId: string, entryId: string): P
  */
 export async function sweepRemovedDownloads(spaceId: string): Promise<number> {
   if (!spaceId) return 0;
-  const ids = new Set<string>(listDownloadEntryIdsWithLocalMaterial(spaceId));
-  for (const id of await listVaultEntryIds(spaceId).catch(() => [] as string[])) ids.add(id);
-  let swept = 0;
-  for (const entryId of ids) {
-    if (getSpaceDownload(entryId)) continue;
-    const deleted = tombstonedAt(DOWNLOAD_TOMBSTONE_POT, `${spaceId}:${entryId}`) > 0
-      || tombstonedAt(DOWNLOAD_TOMBSTONE_POT, entryId) > 0; // Bestands-Form ohne Haus
-    if (!deleted) continue;
-    await forgetDownloadLocally(spaceId, entryId);
-    swept++;
-  }
-  return swept;
+  const vaultIds = await listVaultEntryIds(spaceId).catch(() => [] as string[]);
+  const ids = ask<string[]>('sweepCandidates', { spaceId: T(spaceId), vaultIds: T(vaultIds) });
+  for (const entryId of ids) await forgetDownloadLocally(spaceId, entryId);
+  return ids.length;
 }
 
 /** Das Haus, zu dem ein Eintrag gehört (Bequemlichkeit für die Aufrufer). */

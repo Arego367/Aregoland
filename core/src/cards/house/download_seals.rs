@@ -171,7 +171,7 @@ fn issue(r: &mut Run, who: Signer, base: Jv, canon: &[u16], allow_touch: bool) -
 }
 
 /// `createSpaceDownloadSeal(args)`.
-fn create_seal(r: &mut Run, args: Option<&Jv>) -> S<Jv> {
+pub(super) fn create_seal(r: &mut Run, args: Option<&Jv>) -> S<Jv> {
     let g = |k: &str| dot(args, k);
     let space = g("spaceId")?;
     let Some((me, my_key, acct)) = roles::signer(r, space.as_ref())? else { return Ok(Jv::Null) };
@@ -245,7 +245,7 @@ fn now_of(r: &Run, ex: Option<&Jv>) -> S<f64> {
 }
 
 /// `verifySpaceDownloadSeal(seal, expected)`.
-fn verify_seal(r: &mut Run, seal: Option<&Jv>, ex: Option<&Jv>) -> S<bool> {
+pub(super) fn verify_seal(r: &mut Run, seal: Option<&Jv>, ex: Option<&Jv>) -> S<bool> {
     let Some(sl) = seal.filter(|v| v.truthy() && object(Some(v))) else { return Ok(false) };
     let g = |k: &str| dot(Some(sl), k);
     let e = |k: &str| dot(ex, k);

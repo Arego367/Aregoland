@@ -236,6 +236,8 @@ pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<V
             super::download_seals::run(&mut r, op, m)
         } else if super::download_grants::OPS.contains(&op) {
             super::download_grants::run(&mut r, op, m)
+        } else if super::download_records::OPS.contains(&op) || super::download_records::OPS_WIRE.contains(&op) {
+            super::download_records::run(&mut r, op, m)
         } else {
             run(&mut r, op, m)
         }

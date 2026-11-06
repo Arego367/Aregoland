@@ -1,0 +1,13 @@
+--- a/core/src/cards/house/download_records.rs
++++ b/core/src/cards/house/download_records.rs
+@@ -461,9 +461,7 @@
+         return Ok(Jv::Null);
+     }
+     let seal_text = |v: Option<Jv>| or(v, Jv::Null).text();
+-    if seal_text(fresh.get("seal").cloned()) != seal_text(dot(before, "seal")?) {
+-        return Ok(Jv::Null);
+-    }
++    let _ = seal_text; /* mutant 4015d: a seal changed meanwhile is not noticed */
+     let mut out = Lit::new();
+     if same(fresh.get("publicListed"), Some(&Jv::Bool(listed))) {
+         out.set("ret", Some(fresh));

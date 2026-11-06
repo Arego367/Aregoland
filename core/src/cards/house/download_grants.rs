@@ -256,6 +256,11 @@ fn push_id(ids: &mut Vec<Jv>, v: Option<&Jv>) {
     }
 }
 
+/// `listDownloadEntryIdsWithLocalMaterial(spaceId)` for another part (the sweep, 4015d).
+pub(super) fn material_ids(r: &Run, space: Option<&Jv>) -> Jv {
+    material(r, &mut Pots::new(), space)
+}
+
 /// `listDownloadEntryIdsWithLocalMaterial(spaceId)`.
 fn material(r: &Run, p: &mut Pots, space: Option<&Jv>) -> Jv {
     let mut ids = Vec::new();

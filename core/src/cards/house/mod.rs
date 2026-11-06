@@ -79,6 +79,7 @@ pub mod member_records;
 pub mod owner_handover;
 pub mod death;
 pub mod download_grants;
+pub mod download_records;
 pub mod download_seals;
 pub mod death_sync;
 pub mod purge;
