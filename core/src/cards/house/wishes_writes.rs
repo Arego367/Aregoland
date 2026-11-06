@@ -165,7 +165,7 @@ fn write_own(r: &mut Run, space_id: Option<&Jv>, kind: &str, me: Option<&Jv>, bu
 }
 
 /// `readWishRules(spaceId)`.
-fn rules_of(r: &mut Run, space_id: Option<&Jv>) -> S<Jv> {
+pub(super) fn rules_of(r: &mut Run, space_id: Option<&Jv>) -> S<Jv> {
     let Some(rec) = wishes::records(r, Some(&s("rules")), space_id)?.into_iter().next() else { return Ok(Jv::parse(DEFAULTS).unwrap()) };
     let g = |k: &str| dot(Some(&rec), k);
     let ladder = match g("ladder")? {
@@ -198,7 +198,7 @@ fn rules_of(r: &mut Run, space_id: Option<&Jv>) -> S<Jv> {
 }
 
 /// The points of a person's decisions that count at `now`.
-fn points_now(r: &mut Run, space_id: Option<&Jv>, person: &Jv, now: f64) -> S<f64> {
+pub(super) fn points_now(r: &mut Run, space_id: Option<&Jv>, person: &Jv, now: f64) -> S<f64> {
     let mut total = Jv::Num(0.0);
     for d in wishes::records(r, Some(&s("decision")), space_id)? {
         let g = |k: &str| d.get(k);

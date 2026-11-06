@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/wishes_views.rs
++++ b/core/src/cards/house/wishes_views.rs
+@@ -327,7 +327,7 @@
+     let newest = |a: usize, b: usize| or(lc(rk, &created[b], &created[a]), || lc(rk, &ids[a], &ids[b]));
+     Ok(order(n, &mut |a, b| match kind.as_str() {
+         "neu" => newest(a, b),
+-        "stimmen" => or(totals[b] - totals[a], || newest(a, b)),
++        "stimmen" => or(totals[a] - totals[b], || newest(a, b)), /* mutant 4016e: fewest votes first */
+         "kategorie" => or(lc(rk, &cats[a], &cats[b]), || newest(a, b)),
+         _ => or(dis[b] - dis[a], || or(yes_no[b] - yes_no[a], || newest(a, b))),
+     }))

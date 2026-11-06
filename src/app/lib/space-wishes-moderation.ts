@@ -8,11 +8,14 @@
  * rules (`readWishRules`), so a house that changed its ladder sees its own.
  */
 
-import {
-  activeWishLock, readWishRecords, readWishRules,
-  type WishDecision, type WishLock, type WishReport,
-} from "@/app/lib/space-wishes";
-import { banSuggested, lockDaysFor, pointsFor, type WishOffence } from "@/app/lib/space-wishes-rules";
+/*
+ * 4016e: the moderation lists run on the core (`core/src/cards/house/wishes_views.rs`,
+ * card 6 6.141 part 9e, start module).
+ */
+
+import { houseRoles, houseText as HT } from "@/app/lib/core/house-core";
+import type { WishDecision, WishReport } from "@/app/lib/space-wishes";
+import type { WishOffence } from "@/app/lib/space-wishes-rules";
 
 export interface WishPointEntry {
   targetId: string;
@@ -20,16 +23,6 @@ export interface WishPointEntry {
   points: number;
   decidedAt: string;
   expiresAt: string;
-}
-
-/** A person's points that count at `now`: violations, not taken back, not expired. */
-export function personWishPoints(spaceId: string, personId: string, now = Date.now()): { total: number; entries: WishPointEntry[] } {
-  const entries = readWishRecords<WishDecision>("decision", spaceId)
-    .filter((d) => d.personId === personId && d.outcome === "violation" && !d.revoked
-      && !!d.expiresAt && Date.parse(d.expiresAt) > now)
-    .map((d) => ({ targetId: d.targetId, offence: d.offence, points: d.points, decidedAt: d.decidedAt, expiresAt: d.expiresAt as string }))
-    .sort((a, b) => a.decidedAt.localeCompare(b.decidedAt));
-  return { total: entries.reduce((n, e) => n + e.points, 0), entries };
 }
 
 export interface WishDecisionPreview {
@@ -46,20 +39,6 @@ export interface WishDecisionPreview {
   banSuggest: boolean;
 }
 
-/** What „Verstoß“ for this offence would result in for this person, before it is pressed. */
-export function previewWishDecision(spaceId: string, personId: string, offence: WishOffence, now = Date.now()): WishDecisionPreview {
-  const rules = readWishRules(spaceId);
-  const current = personWishPoints(spaceId, personId, now).total;
-  const add = pointsFor(offence, rules);
-  const total = current + add;
-  const lockDays = lockDaysFor(total, rules);
-  return {
-    current, add, total, lockDays,
-    until: lockDays > 0 ? new Date(now + lockDays * 86_400_000).toISOString() : null,
-    banSuggest: banSuggested(total, rules),
-  };
-}
-
 export interface WishReportGroup {
   targetId: string;
   targetKind: WishReport["targetKind"];
@@ -74,32 +53,6 @@ export interface WishReportGroup {
   open: boolean;
 }
 
-/** The reports queue: one entry per reported item, open ones first, then oldest first. */
-export function wishReportQueue(spaceId: string): WishReportGroup[] {
-  const decisions = new Map(readWishRecords<WishDecision>("decision", spaceId).map((d) => [d.targetId, d]));
-  const byTarget = new Map<string, WishReport[]>();
-  for (const r of readWishRecords<WishReport>("report", spaceId)) {
-    byTarget.set(r.targetId, [...(byTarget.get(r.targetId) ?? []), r]);
-  }
-  const out: WishReportGroup[] = [];
-  for (const [targetId, reports] of byTarget) {
-    const decision = decisions.get(targetId) ?? null;
-    const tally = new Map<WishOffence, number>();
-    for (const r of reports) tally.set(r.offence, (tally.get(r.offence) ?? 0) + 1);
-    const latest = reports.reduce((m, r) => (r.createdAt > m ? r.createdAt : m), "");
-    out.push({
-      targetId,
-      targetKind: reports[0].targetKind,
-      count: new Set(reports.map((r) => r.reporterId)).size,
-      offences: [...tally.entries()].sort((a, b) => b[1] - a[1]).map(([o]) => o),
-      firstAt: reports.reduce((m, r) => (r.createdAt < m ? r.createdAt : m), reports[0].createdAt),
-      decision,
-      open: !decision || latest > decision.decidedAt,
-    });
-  }
-  return out.sort((a, b) => Number(b.open) - Number(a.open) || a.firstAt.localeCompare(b.firstAt));
-}
-
 export interface WishSanctionPerson {
   personId: string;
   points: number;
@@ -108,25 +61,27 @@ export interface WishSanctionPerson {
   lockedUntil: string | null;
 }
 
-/**
- * The „Sperren" view: everyone with counting points or a running lock, the
- * locked first, then by points.
- */
-export function wishSanctionPeople(spaceId: string, now = Date.now()): WishSanctionPerson[] {
-  const ids = new Set<string>();
-  for (const d of readWishRecords<WishDecision>("decision", spaceId)) ids.add(d.personId);
-  for (const l of readWishRecords<WishLock>("lock", spaceId)) ids.add(l.personId);
-  const out: WishSanctionPerson[] = [];
-  for (const personId of ids) {
-    const { total, entries } = personWishPoints(spaceId, personId, now);
-    const lock = activeWishLock(spaceId, personId, now);
-    if (total === 0 && !lock) continue;
-    out.push({ personId, points: total, entries, lockedUntil: lock?.until ?? null });
-  }
-  return out.sort((a, b) => Number(!!b.lockedUntil) - Number(!!a.lockedUntil) || b.points - a.points);
+/** A person's points counting now: violations not taken back, before their expiry; oldest first. */
+export function personWishPoints(spaceId: string, personId: string, now = Date.now()): { total: number; entries: WishPointEntry[] } {
+  return houseRoles('personWishPoints', { spaceId: HT(spaceId), personId: HT(personId), now: HT(now) });
 }
 
-/** The lock days the house's ladder suggests for a person now (at least 1, for a lock given by hand). */
+/** What „Verstoß“ would do under the house rules: points, the ladder's lock and its end, the ban suggestion. */
+export function previewWishDecision(spaceId: string, personId: string, offence: WishOffence, now = Date.now()): WishDecisionPreview {
+  return houseRoles('previewWishDecision', { spaceId: HT(spaceId), personId: HT(personId), offence: HT(offence), now: HT(now) });
+}
+
+/** The reported items: open ones first, oldest first. */
+export function wishReportQueue(spaceId: string): WishReportGroup[] {
+  return houseRoles('wishReportQueue', { spaceId: HT(spaceId) });
+}
+
+/** The people with points or a running lock: locked first, most points first. */
+export function wishSanctionPeople(spaceId: string, now = Date.now()): WishSanctionPerson[] {
+  return houseRoles('wishSanctionPeople', { spaceId: HT(spaceId), now: HT(now) });
+}
+
+/** The lock the ladder gives at the person's points now — at least one day. */
 export function suggestedLockDays(spaceId: string, personId: string, now = Date.now()): number {
-  return Math.max(1, lockDaysFor(personWishPoints(spaceId, personId, now).total, readWishRules(spaceId)));
+  return houseRoles('suggestedLockDays', { spaceId: HT(spaceId), personId: HT(personId), now: HT(now) });
 }

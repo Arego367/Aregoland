@@ -103,6 +103,7 @@ pub mod space_chats;
 pub mod sync;
 pub mod wishes;
 pub mod wishes_messages;
+pub mod wishes_views;
 pub mod wishes_writes;
 pub mod wishes_proof;
 pub mod wishes_rules;
