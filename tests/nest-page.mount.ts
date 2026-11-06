@@ -97,3 +97,24 @@ export async function mountRootCardSeen(url: string, secret: string, nestId: str
   root = createRoot(host());
   root.render(React.createElement(NestRootCard, { endpoint: { url, deviceId: nestId }, onOpen: () => {} }));
 }
+
+/**
+ * 4307aq: a put-up into an area as „In mein Nest legen" does it (the
+ * transport's offerObject, not automatic) — while the area page stays open.
+ * Returns how many holders confirmed it.
+ */
+export async function putUp(area: 'photos' | 'videos' | 'documents', name: string, mime: string, text: string): Promise<number> {
+  const { getNestByteTransport } = await import('@/app/lib/nest/nest-byte-transport');
+  const t = getNestByteTransport() as unknown as { ownDeviceId: string; stopped: boolean; getEndpoints(): { url: string }[]; setEndpoints(e: unknown[]): void };
+  // This device keeps the area on its Nest (as the Nest card's „Alle Geräte“ does).
+  const nestId = 'AC-4225-W000';
+  t.ownDeviceId = 'me';
+  t.stopped = false;
+  t.setEndpoints(t.getEndpoints().map((e) => ({ ...e, deviceId: nestId })));
+  localStorage.setItem('aregoland_nest_placements', JSON.stringify({
+    me: { deviceId: 'me', placements: { [area]: 'all' }, updatedAt: '2026-11-06T00:00:00Z' },
+    [nestId]: { deviceId: nestId, placements: {}, updatedAt: '2026-11-06T00:00:00Z' },
+  }));
+  const r = await (t as unknown as { offerObject(i: unknown): Promise<{ confirmed: number }> }).offerObject({ name, mime, blob: new Blob([text], { type: mime }), area });
+  return r.confirmed;
+}

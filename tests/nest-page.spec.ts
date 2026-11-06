@@ -207,6 +207,19 @@ test('Fotos / Videos / Dokumente: the root rows and their pages (4225x)', async 
   await expect(host.getByText('a.jpg', { exact: true })).toBeVisible();
 });
 
+test('a put-up shows on the open area page at once (4307aq)', async ({ page }) => {
+  await page.goto('/');
+  const host = page.locator('#nest-host');
+  await call(page, 'mountArea', url, SECRET, 'videos');
+  await expect(host.getByText('Hier liegt noch nichts', { exact: false })).toBeVisible();
+  // „In mein Nest legen" while the page stays open — before 4307aq the page
+  // kept saying „Hier liegt noch nichts" until it was opened anew.
+  const confirmed = await call(page, 'putUp', 'videos', 'Sommerfest-4307aq.mp4', 'video/mp4', 'Sommerfest 4307aq Video-Bytes');
+  expect(confirmed).toBeGreaterThan(0);
+  await expect(host.getByText('Sommerfest-4307aq.mp4', { exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(host.getByText('Hier liegt noch nichts', { exact: false })).toHaveCount(0);
+});
+
 test('a Nest that does not answer names when it was last seen (4225av)', async ({ page }) => {
   await page.goto('/');
   // Port 1 answers nothing; the notebook of this device saw the Nest two hours ago.

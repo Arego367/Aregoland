@@ -30,7 +30,7 @@ import InlineError from "../InlineError";
 import { CloudFolderGalleryView, type GalleryFileItem } from "../CloudFolderGalleryView";
 import i18n from "@/i18n/i18n";
 import {
-  getNestByteTransport, type NestDeviceEndpoint, type NestFolderEntry, type NestFolderInfo, type NestRemoteObject,
+  getNestByteTransport, NEST_OBJECTS_CHANGED_EVENT, type NestDeviceEndpoint, type NestFolderEntry, type NestFolderInfo, type NestRemoteObject,
 } from "@/app/lib/nest/nest-byte-transport";
 import { documentsWithFolders } from "@/app/lib/nest/nest-areas";
 import { getNestPreview } from "@/app/lib/nest/nest-preview-store";
@@ -151,9 +151,21 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
   }, [transport, nestName]);
   const shownName = nestName || askedName || "Nest";
 
+  // 4307aq: an upload into this area ended — the list is read again, in place.
+  const [objectsTick, setObjectsTick] = useState(0);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ area?: string }>).detail;
+      if (!d?.area || d.area === area) setObjectsTick((n) => n + 1);
+    };
+    window.addEventListener(NEST_OBJECTS_CHANGED_EVENT, on);
+    return () => window.removeEventListener(NEST_OBJECTS_CHANGED_EVENT, on);
+  }, [area]);
+
   useEffect(() => {
     let alive = true;
-    setList(null);
+    // A re-read after an upload keeps the shown list until the new one is there.
+    if (objectsTick === 0) setList(null);
     setFailed(false);
     transport.listNestObjects(area).then((l) => { if (alive) setList(l); })
       .catch(() => { if (alive) { setFailed(true); setList([]); } });
@@ -169,7 +181,7 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
       });
     }
     return () => { alive = false; };
-  }, [transport, area]);
+  }, [transport, area, objectsTick]);
 
   const openFolder = async (f: { url: string; info: NestFolderInfo }) => {
     setOpenError(null);

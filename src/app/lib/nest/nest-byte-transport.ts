@@ -154,6 +154,13 @@ const RETRIEVE_FETCH_TIMEOUT_MS = 15_000;
 const ENDPOINTS_KEY = localKey("aregoland_nest_endpoints", { travels: "pot", pot: "nest_endpoints" });
 /** Fired after this device changed its Nest addresses (not after a synced list came in). */
 export const NEST_ENDPOINTS_CHANGED_EVENT = "aregoland-nest-endpoints-changed";
+/**
+ * 4307aq: a Nest confirmed it holds a new object (an upload ended — the button,
+ * the automatic capture or the queue); `detail.area` names the area. The
+ * area pages read their list again on it — before, „Hier liegt noch nichts"
+ * stood after a put-up until the page was opened anew.
+ */
+export const NEST_OBJECTS_CHANGED_EVENT = "aregoland-nest-objects-changed";
 /** Fired after a list from another own device was taken (the UI re-reads). */
 export const NEST_ENDPOINTS_SYNCED_EVENT = "aregoland-nest-endpoints-synced";
 const CONFIRMED_KEY = localKey("aregoland_nest_byte_confirmed", {
@@ -2367,6 +2374,7 @@ class NestByteTransport {
   }
 
   private recordConfirmed(area: ByteArea, count: number): void {
+    try { window.dispatchEvent(new CustomEvent(NEST_OBJECTS_CHANGED_EVENT, { detail: { area } })); } catch { /* SSR/tests */ }
     try {
       const all = JSON.parse(readLocal(CONFIRMED_KEY) ?? "{}");
       all[area] = { count, at: new Date().toISOString() };
