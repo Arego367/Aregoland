@@ -52,11 +52,18 @@ install)
 	;;
 code)
 	if paired; then echo "the second Nest is paired already — health: $(health)"; exit 0; fi
+	# 4307ar: the pairing runs the daemon the unit runs (devices/nest-lab.sh `use`
+	# may point it elsewhere) — an installed 1.16 cannot read a pairing anchor
+	# from 4307g on (no account secret in it), and the Nest then stays without
+	# byte receive.
+	code=$($S systemctl show -p WorkingDirectory --value "$UNIT" 2>/dev/null || true)
+	[ -f "$code/nest/index.js" ] || code=$APPDIR
+	echo "pairing with the daemon in $code — $(cat "$code/nest/version.json" 2>/dev/null)"
 	$S systemctl stop "$UNIT" || true
 	$S rm -f "$CODE_A" "$PAIRLOG"
 	# The pairing in the background, Code A from a file (as aregoland-nest-pair
 	# --code-a-file); afterwards the data goes back to the Nest's user and the unit starts.
-	$S setsid bash -c "set -a; . $ENVF; set +a; cd $APPDIR; NEST_PAIR_INTERACTIVE=1 NEST_PAIR_CODE_A_FILE=$CODE_A node nest/index.js </dev/null >$PAIRLOG 2>&1; chown -R aregoland-nest:aregoland-nest $DATA; systemctl start $UNIT" </dev/null >/dev/null 2>&1 &
+	$S setsid bash -c "set -a; . $ENVF; set +a; cd $code; NEST_PAIR_INTERACTIVE=1 NEST_PAIR_CODE_A_FILE=$CODE_A node nest/index.js </dev/null >$PAIRLOG 2>&1; chown -R aregoland-nest:aregoland-nest $DATA; systemctl start $UNIT" </dev/null >/dev/null 2>&1 &
 	for _ in $(seq 1 30); do
 		sleep 2
 		$S grep -q "Code S" "$PAIRLOG" 2>/dev/null && break
@@ -77,6 +84,8 @@ code-a)
 	;;
 status)
 	echo "— unit: $($S systemctl is-active "$UNIT" 2>/dev/null || echo none)"
+	wd=$($S systemctl show -p WorkingDirectory --value "$UNIT" 2>/dev/null || true)
+	echo "— daemon: ${wd:-none} — $(cat "$wd/nest/version.json" 2>/dev/null)"
 	echo "— paired: $(paired && echo yes || echo no)"
 	echo "— pairing log:"; $S tail -12 "$PAIRLOG" 2>/dev/null || echo "(none)"
 	echo "— nest log:"; $S journalctl -u "$UNIT" -n 12 --no-pager 2>/dev/null || true
