@@ -15,6 +15,7 @@
  * und `mreq` am Byte-Transport beantwortet seine Kennungen mit.
  */
 
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
 import { localKey, localKeyFamily } from "@/app/lib/local-store";
 import { deliveryFanOut } from "@/app/lib/delivery-targets";
 import { ATTACHMENT_ID_RE } from "@/app/lib/day-wire-guard";
@@ -258,8 +259,18 @@ export function announceAttachment(
 }
 
 export function newAttachmentId(): string {
-  const r = crypto.getRandomValues(new Uint8Array(10));
-  return `att-${Array.from(r, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+  return attachmentIdOf(Array.from(crypto.getRandomValues(new Uint8Array(10))));
+}
+
+/** `att-` and the ten random bytes in lower hex (the vectors' seam). */
+export function attachmentIdOf(random: number[]): string {
+  return houseRoles<string>("attachmentIdOf", { random: houseText(random) });
+}
+
+/** What the orphan run lists of one stored blob: its container and kind (the vectors' seam). */
+export function attachmentListingEntry(key: unknown, blob: AttachmentBlob | undefined): { id: string; container: string; scope: 'group' | 'task' } {
+  // 4014e: the record rule is the core's (`core/src/cards/house/group_fanout.rs`).
+  return houseRoles("attachmentListingEntry", { key: houseText(key), blob: houseText(blob) });
 }
 
 // ── Pending-Outbox (Mitglied offline) — nur die Id, Blob liegt in IndexedDB ──
@@ -460,12 +471,7 @@ export async function sweepOrphanedAttachments(
       req.onsuccess = () => {
         const cursor = req.result;
         if (!cursor) { resolve(out); return; }
-        const blob = cursor.value as AttachmentBlob | undefined;
-        out.push({
-          id: String(cursor.key),
-          container: typeof blob?.groupId === "string" ? blob.groupId : "",
-          scope: blob?.scope === "task" ? "task" : "group",
-        });
+        out.push(attachmentListingEntry(cursor.key, cursor.value as AttachmentBlob | undefined));
         cursor.continue();
       };
       req.onerror = () => reject(req.error);

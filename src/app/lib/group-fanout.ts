@@ -30,7 +30,8 @@
  * Und weil es hier liegt statt in einer React-Komponente, misst der Prüflauf
  * (`tests/group-leave-fanout.smoke.mjs`) den ECHTEN Weg statt eines Nachbaus.
  */
-import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
+import { type ShareableName } from "@/app/lib/shareable-name";
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
 import type { P2PGroupEvent } from "@/app/lib/p2p-manager";
 import { buildGroupRecipients } from "@/app/lib/app-helpers";
 import { logDiag } from "@/app/lib/diagnostics";
@@ -133,49 +134,65 @@ async function deliverGroupEvent(
   // genau das die Zusage aus `removeGroupForMe`: er scheitert nie am Versand.
   try { await refreshOwnFounderProof(groupId); } catch { /* siehe oben */ }
   if (recipients.length === 0) return;
-  const base = {
-    _t: 'group_event' as const,
-    groupId,
-    senderDeviceId: me.deviceId,
-    senderName: me.displayName,
-    ts: new Date().toISOString(),
-  };
-  // 3005 (security review, 87104f61): `senderName` is MY name, and it goes to
-  // each recipient over his own sealed line — so the same rule as for my
-  // profile applies per recipient ({@link memberListMayCarryMyName} on him
-  // alone): who may not see „Persönliche Daten" gets the event without a name
-  // and resolves me himself (contact, shared profile, id).
-  const send = (evt: P2PGroupEvent, to: GroupFanoutTarget[]) => dispatchNameGated(evt, to, dispatch);
-  if (partial.action === 'member_added' && partial.member) {
-    const addedId = partial.member.deviceId;
-    const toAdded = recipients.filter((r) => r.deviceId === addedId);
-    const toRest = recipients.filter((r) => r.deviceId !== addedId);
-    if (toAdded.length > 0) {
-      // FRISCH gelesen, nicht aus den Empfängern zusammengesetzt: diese Liste
-      // reist im Paket und muss zu dem Nachweis passen, den `groupWireMeta`
-      // gleich daneben legt — und der deckt den Stand, den `refreshOwnFounderProof`
-      // eben gesehen hat (1380).
-      const members = loadGroupMembers(groupId);
-      send({
-        ...base,
-        action: 'group_announce',
-        groupMeta: groupWireMeta(groupId),
-        members: members.map((m) => ({
-          deviceId: m.deviceId,
-          displayName: m.displayName,
-          avatar: m.avatar,
-          role: m.role,
-        })),
-      }, toAdded).catch((err) => {
-        // 2943: not awaited (the others must not wait for the new member), but
-        // a failure is written down instead of becoming an unhandled rejection.
-        logDiag('delivery', 'Kreis-Einladung nicht verschickt', String((err as Error)?.message ?? err));
-      });
-    }
-    if (toRest.length > 0) await send({ ...base, ...partial }, toRest);
-    return;
+  // The plan reads the group's members and meta now, after the proof above
+  // (1380): the list in a `group_announce` must fit the proof beside it.
+  const sends = groupEventSends(me, groupId, partial, recipients, new Date().toISOString(), loadGroupMembers(groupId), groupWireMeta(groupId), MAY_CARRY);
+  for (const s of sends) {
+    const sent = dispatchParts(s.parts, dispatch);
+    if (s.wait) { await sent; continue; }
+    // 2943: not awaited (the others must not wait for the new member), but a
+    // failure is written down instead of becoming an unhandled rejection.
+    sent.catch((err) => {
+      logDiag('delivery', 'Kreis-Einladung nicht verschickt', String((err as Error)?.message ?? err));
+    });
   }
-  await send({ ...base, ...partial }, recipients);
+}
+
+// 4014e (N2, 3642s): the plan — the frame, the invitation to a new member,
+// the name rule per recipient — and whether every recipient is served run in
+// the core (`core/src/cards/house/group_fanout.rs`, part `roles`); the
+// recipients (read before any await, 1484), the founder proof and the sending
+// stay here.
+function ask<R>(op: string, args: Record<string, unknown>, mayCarry?: (d: string) => boolean): R {
+  return houseRoles<R>(op, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)])), mayCarry ? { mayCarry: (d: string) => mayCarry(d) } : {});
+}
+
+/** Whether a recipient may see my name — the profile rule, per recipient (3005). */
+const MAY_CARRY = (deviceId: string) => memberListMayCarryMyName([deviceId]);
+
+/** One dispatch of the plan: an event and to whom. */
+export interface GroupEventPart {
+  evt: P2PGroupEvent;
+  to: GroupFanoutTarget[];
+}
+
+/**
+ * What an event to the members sends, in order (the vectors' seam): the frame
+ * around the caller's part; for `member_added` the full invitation to the new
+ * member (not waited for) and the event to the rest; each split by whether
+ * its recipient may see my name.
+ */
+export function groupEventSends(
+  me: GroupFanoutSender,
+  groupId: string,
+  partial: GroupEventPartial,
+  recipients: GroupFanoutTarget[],
+  ts: string,
+  members: ReturnType<typeof loadGroupMembers>,
+  groupMeta: ReturnType<typeof groupWireMeta>,
+  mayCarry: (deviceId: string) => boolean,
+): { wait: boolean; parts: GroupEventPart[] }[] {
+  return ask("groupEventSends", { me, groupId, partial, recipients, ts, members, groupMeta }, mayCarry);
+}
+
+/** The parts of one event by the name rule (the vectors' seam). */
+export function nameGateParts(evt: P2PGroupEvent, recipients: GroupFanoutTarget[], mayCarry: (deviceId: string) => boolean): GroupEventPart[] {
+  return ask("nameGateParts", { evt, recipients }, mayCarry);
+}
+
+async function dispatchParts(parts: GroupEventPart[], dispatch: GroupEventDispatch): Promise<boolean> {
+  const results = await Promise.all(parts.map((p) => dispatch(p.evt, p.to)));
+  return results.every(Boolean);
 }
 
 /**
@@ -190,14 +207,7 @@ export async function dispatchNameGated(
   recipients: GroupFanoutTarget[],
   dispatch: GroupEventDispatch,
 ): Promise<boolean> {
-  if (!evt.senderName) return dispatch(evt, recipients);
-  const named = recipients.filter((r) => memberListMayCarryMyName([r.deviceId]));
-  const unnamed = recipients.filter((r) => !named.includes(r));
-  const parts: Array<Promise<boolean>> = [];
-  if (named.length > 0) parts.push(dispatch(evt, named));
-  if (unnamed.length > 0) parts.push(dispatch({ ...evt, senderName: NO_NAME }, unnamed));
-  const results = await Promise.all(parts);
-  return results.every(Boolean);
+  return dispatchParts(nameGateParts(evt, recipients, MAY_CARRY), dispatch);
 }
 
 /**
@@ -226,7 +236,5 @@ export function groupFanoutServed(
     parkedDeviceIds: readonly string[];
   },
 ): boolean {
-  return recipients.every((r) =>
-    outcome.targets.some((t) => t.deviceId === r.deviceId)
-    && (!outcome.pendingDeviceIds.includes(r.deviceId) || outcome.parkedDeviceIds.includes(r.deviceId)));
+  return ask("groupFanoutServed", { recipients, outcome });
 }

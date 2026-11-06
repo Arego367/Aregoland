@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/group_fanout.rs
++++ b/core/src/cards/house/group_fanout.rs
+@@ -118,7 +118,7 @@
+             let mut wire = Vec::new();
+             for m in elements(members)? {
+                 let mut w = Lit::new();
+-                for k in ["deviceId", "displayName", "avatar", "role"] {
++                for k in ["deviceId", "displayName", "avatar"] { // mutant 4014e: the role stays behind
+                     w.set(k, dot(Some(m), k)?);
+                 }
+                 wire.push(w.done());

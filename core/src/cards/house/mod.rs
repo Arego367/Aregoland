@@ -53,6 +53,7 @@ pub mod founder_end;
 pub mod group_actor;
 pub mod group_admission;
 pub mod group_end;
+pub mod group_fanout;
 pub mod group_ownership;
 pub mod invitations;
 pub mod join_approve;
