@@ -625,14 +625,15 @@ function rosterName(member: { deviceId: string; displayName?: ShareableName }): 
 }
 
 /** What the roster asks of this device: the key to seal to (as JSON text — its member order), the name the house shows. */
-const rosterRules: HouseSyncRules = {
+/** What the node roster asks of the web (also the site's packet, 4016f). */
+export const WISH_ROSTER_RULES: HouseSyncRules = {
   sealKey: (deviceId: string, proven: JsonWebKey | null | undefined) => JSON.stringify(sealKeyFor(deviceId, proven)),
   memberName: rosterName,
 };
 
 /** The house's members for the node — names as the house shows them, devices with the key to seal to. */
 export function wishNodeRoster(space: Space): WishNodeRosterMember[] {
-  return houseRoles<WishNodeRosterMember[]>('wishNodeRoster', { space: HT(space) }, rosterRules);
+  return houseRoles<WishNodeRosterMember[]>('wishNodeRoster', { space: HT(space) }, WISH_ROSTER_RULES);
 }
 
 /**
@@ -640,7 +641,7 @@ export function wishNodeRoster(space: Space): WishNodeRosterMember[] {
  * then the whole house's Wünsche (a moderator may hold every kind).
  */
 export async function pushWishesToNode(space: Space, node: { nodeId: string; nodeKeyJwk: JsonWebKey }): Promise<void> {
-  const roster = houseRoles<WishNodeRosterMessage | null>('wishNodeRosterMessage', { space: HT(space), me: HT(meIn(space.id)) }, rosterRules);
+  const roster = houseRoles<WishNodeRosterMessage | null>('wishNodeRosterMessage', { space: HT(space), me: HT(meIn(space.id)) }, WISH_ROSTER_RULES);
   if (!roster) return;
   if (!(await postToNode(space.id, node, roster))) return;
   for (const snap of buildWishSnapshots(space.id, node.nodeId)) await postToNode(space.id, node, snap);

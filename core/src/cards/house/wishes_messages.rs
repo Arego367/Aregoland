@@ -482,7 +482,7 @@ fn asked_text(r: &mut Run, f: &str, args: Vec<Value>) -> Jv {
 }
 
 /// `wishNodeRoster(space)`.
-fn roster(r: &mut Run, space: Option<&Jv>) -> S<Vec<Jv>> {
+pub(super) fn roster(r: &mut Run, space: Option<&Jv>) -> S<Vec<Jv>> {
     let mut out = Vec::new();
     let founder = dot(space, "founderId")?;
     for m in list(dot(space, "members")?.filter(|v| !matches!(v, Jv::Null))) {

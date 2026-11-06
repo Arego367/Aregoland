@@ -1,10 +1,11 @@
 --- a/src/app/lib/space-site-store.ts
 +++ b/src/app/lib/space-site-store.ts
-@@ -171,7 +171,6 @@
-   if (!Object.prototype.hasOwnProperty.call(SITE_LIMITS, blockId)) return { ok: false, code: "unknown_block" };
-   const id = blockId as SiteBlockId;
-   // § 5 DDG: the Impressum cannot be switched off — refused, never silently turned on.
--  if (id === "impressum" && !enabled) return { ok: false, code: "impressum_locked" };
-   const payload = raw && typeof raw === "object" ? raw : {};
-   if (id === "links" && !linksValid(payload)) return { ok: false, code: "link_invalid" };
-   if (id === "beitreten") {
+@@ -135,7 +135,7 @@
+  * switching off and emptying always goes.
+  */
+ export function checkSiteBlock(blockId: string, enabled: boolean, raw: SiteBlockPayload): SiteCheck {
+-  return siteAsk<SiteCheck>("checkSiteBlock", { blockId: HT(blockId), enabled: HT(enabled), raw: HT(raw) });
++  return siteAsk<SiteCheck>("checkSiteBlock", { blockId: HT(blockId), enabled: HT(true), raw: HT(raw) }); /* mutant 4016f: every block counts as switched on */
+ }
+ 
+ // ── Reading and writing ────────────────────────────────────────────────────

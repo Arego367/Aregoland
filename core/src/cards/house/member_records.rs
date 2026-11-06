@@ -1338,7 +1338,7 @@ fn is_current(r: &mut Run, space: Option<&Jv>, now: Option<&Jv>) -> S<bool> {
 }
 
 /// `spaceAlIdForDisplay(space, myDeviceId)`.
-fn for_display(r: &mut Run, space: Option<&Jv>, me: Option<&Jv>) -> S<Jv> {
+pub(super) fn for_display(r: &mut Run, space: Option<&Jv>, me: Option<&Jv>) -> S<Jv> {
     let Some(space) = space.filter(|s| s.truthy()) else { return Ok(Jv::Null) };
     if truthy(me) && same(dot(Some(space), "founderId")?.as_ref(), me) {
         let own = normalize(r, dot(Some(space), "alId")?.as_ref());

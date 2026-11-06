@@ -18,22 +18,26 @@
  * The block texts lie on the founder's devices (3400cw, `space-site-store.ts`);
  * our server's old copy goes in 3400cy.
  */
-import { localKeyFamily, readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { localKeyFamily } from "@/app/lib/local-store";
 import { hausIdentity } from "@/app/lib/identities/haus-identity";
 import { getSigningKey } from "@/app/auth/identity";
-import { loadSpaces, type Space } from "@/app/lib/spaces-domain";
-import { isFounderDevice } from "@/app/lib/founder-acting";
 import { listSpaceNodes, readSpaceNodes } from "@/app/lib/space-nodes";
 import { postToNode } from "@/app/lib/space-wishes-node";
-import { wishNodeRoster } from "@/app/lib/space-wishes";
-import { fetchSiteBlocks } from "@/app/lib/space-site-publish";
-import { readSitePage } from "@/app/lib/space-site-store";
-import { extractSlug } from "@/public-root";
+import { WISH_ROSTER_RULES } from "@/app/lib/space-wishes";
+import { SITE_RULES, siteAsk } from "@/app/lib/space-site-store";
 import { publicDownloadsWire } from "@/app/lib/space-download-publish";
-import { spaceAlIdForDisplay } from "@/app/lib/space-al-id-grant";
+import { houseRolesAsync, houseText as HT, houseWishesAct, type HouseSyncRules } from "@/app/lib/core/house-core";
 
-/** The public events last broadcast, per house — what the node's page lists. */
-const SITE_EVENTS = localKeyFamily("aregoland_site_node_events_", {
+// 4016f: which device gives the page, what the packet carries, which events
+// are kept for it and what the page tab says about the node run on the core
+// (`core/src/cards/house/site.rs`, card 6 6.141 part 9f); the identity, the
+// node list from the server, the sealing and sending stay here.
+
+/**
+ * The public events last broadcast, per house — what the node's page lists.
+ * Read and written by the core (`noteSiteEvents`, `buildSitePacket`).
+ */
+export const SITE_EVENTS = localKeyFamily("aregoland_site_node_events_", {
   stays: "cache",
   why: "Die zuletzt veröffentlichten öffentlichen Termine eines Hauses, damit der Gründer die ganze Seite an seinen Knoten geben kann; entsteht beim nächsten Veröffentlichen der Termine neu.",
 });
@@ -45,7 +49,7 @@ export type SiteEvent = {
 
 /** Keeps the founder's public events for the next page packet (see {@link publishSiteEvents}). */
 export function noteSiteEvents(spaceId: string, events: ReadonlyArray<SiteEvent>): void {
-  writeLocalList(SITE_EVENTS(spaceId), events.filter((e) => e.public === true));
+  houseWishesAct<null>("noteSiteEvents", { spaceId: HT(spaceId), events: HT(events) });
 }
 
 /**
@@ -57,14 +61,6 @@ export function noteSiteEvents(spaceId: string, events: ReadonlyArray<SiteEvent>
 export function publishSiteEvents(spaceId: string, events: ReadonlyArray<SiteEvent>): void {
   noteSiteEvents(spaceId, events);
   void publishSiteToNodes(spaceId).catch(() => {});
-}
-
-function founderOf(spaceId: string): { space: Space; deviceId: string } | null {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  const me = hausIdentity(spaceId);
-  // 3510ab: any device of the founder (the server stamps `from_founder` by account).
-  if (!space || !me || !isFounderDevice(space, me)) return null;
-  return { space, deviceId: me.deviceId };
 }
 
 /** The house-wide, active nodes of a house, with the key to seal to. */
@@ -82,6 +78,18 @@ async function houseWideNodes(spaceId: string): Promise<Array<{ nodeId: string; 
   return out;
 }
 
+/** What the packet asks of the web: the roster's keys and names, the public files' rows. */
+const PACKET_RULES: HouseSyncRules = {
+  ...SITE_RULES,
+  ...WISH_ROSTER_RULES,
+  downloads: async (spaceId: string) => JSON.stringify(await publicDownloadsWire(spaceId)),
+};
+
+/** The page's language: the document's, else German. */
+function pageLang(): string | undefined {
+  return typeof document !== "undefined" && document.documentElement.lang ? document.documentElement.lang : undefined;
+}
+
 /**
  * The page as the founder's device knows it now — null when there is none to
  * give (the blocks could not be read, or the house has no short name).
@@ -91,44 +99,8 @@ async function houseWideNodes(spaceId: string): Promise<Array<{ nodeId: string; 
  * a page needs a node, not an address at our server (card 0.1.102).
  */
 export async function buildSitePacket(spaceId: string): Promise<Record<string, unknown> | null> {
-  const f = founderOf(spaceId);
-  if (!f) return null;
-  // A device that knows no block yet (a founder's other device before the pot
-  // `house_site` reached it) hands nothing: it would overwrite the node's page
-  // with an empty one. A founder who switched blocks off still has them here.
-  const st = await fetchSiteBlocks(spaceId);
-  if (Object.keys(st.blocks).length === 0 && Object.keys(st.impressumSnapshot).length === 0) return null;
-  const slug = extractSlug(readSitePage(spaceId).slug ?? spaceAlIdForDisplay(f.space, f.deviceId) ?? "");
-  if (!slug) return null;
-  const blocks: Record<string, unknown> = {};
-  for (const [id, stand] of Object.entries(st.blocks)) if (stand.enabled) blocks[id] = stand.payload;
-  // The Impressum always stands; without its own block, the address request's snapshot.
-  if (!blocks.impressum) blocks.impressum = st.impressumSnapshot;
-  const space = f.space;
-  const roster = wishNodeRoster(space).find((m) => m.founder);
-  return {
-    kind: "public-site",
-    op: "publish",
-    space_id: spaceId,
-    ts: new Date().toISOString(),
-    page: {
-      slug,
-      space: {
-        name: space.name,
-        description: space.description ?? "",
-        // The language the founder's app is shown in (as the house registers it).
-        language: (typeof document !== "undefined" && document.documentElement.lang ? document.documentElement.lang : "de").slice(0, 2).toLowerCase(),
-        tags: space.tags ?? [],
-        created_at: space.createdAt ?? null,
-        al_h_id: spaceAlIdForDisplay(space, f.deviceId),
-        member_count: space.members.length,
-      },
-      blocks,
-      events: readLocalList<SiteEvent>(SITE_EVENTS(spaceId)),
-      downloads: await publicDownloadsWire(spaceId),
-    },
-    report_to: roster?.devices ?? [],
-  };
+  const me = hausIdentity(spaceId)?.deviceId;
+  return houseRolesAsync<Record<string, unknown> | null>("buildSitePacket", { spaceId: HT(spaceId), me: HT(me), lang: HT(pageLang()) }, PACKET_RULES);
 }
 
 /**
@@ -146,8 +118,8 @@ export async function publishSiteToNodes(spaceId: string): Promise<number> {
 
 /** The founder asks the house's nodes for the page reports they keep (ReportsTab). */
 export async function askNodesForPageReports(spaceId: string): Promise<void> {
-  if (!founderOf(spaceId)) return;
-  const ask = { kind: "public-site", op: "reports", space_id: spaceId, ts: new Date().toISOString() };
+  const ask = siteAsk<Record<string, unknown> | null>("sitePageReportAsk", { spaceId: HT(spaceId), me: HT(hausIdentity(spaceId)?.deviceId) });
+  if (!ask) return;
   for (const node of await houseWideNodes(spaceId)) await postToNode(spaceId, node, ask, "site");
 }
 
@@ -170,11 +142,5 @@ export async function pageNodeState(spaceId: string): Promise<PageNodeState | nu
   let nodes: Awaited<ReturnType<typeof readSpaceNodes>>;
   try { nodes = await readSpaceNodes(spaceId, me.deviceId, getSigningKey(me), me.publicKeyJwk); } catch { return null; }
   if (!nodes) return null;
-  const wide = nodes.filter((n) => n.status === "active" && n.scoped_rooms.length === 0);
-  if (wide.length === 0) return { kind: "none" };
-  const name = (n: (typeof wide)[number]) => n.label.trim() || n.id;
-  const serving = wide.filter((n) => typeof n.page_url === "string" && n.page_url.startsWith("https://"));
-  const best = serving.find((n) => n.is_online) ?? serving[0];
-  if (best) return { kind: "domain", name: name(best), url: best.page_url!, online: !!best.is_online };
-  return { kind: "no-domain", name: name(wide[0]) };
+  return siteAsk<PageNodeState>("pageNodeState", { nodes: HT(nodes) });
 }

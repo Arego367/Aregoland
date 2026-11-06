@@ -16,7 +16,7 @@
 //      page row keeps the short name and the Impressum snapshot (3400cy: the
 //      one-time take-over from our server is gone with the server's copy).
 //
-// CROSS-CHECKED: with the `impressum_locked` line taken out of checkSiteBlock,
+// CROSS-CHECKED: with every block handed to the core as switched on (4016f: the check runs there),
 // 1 goes red (tests/mutants/tests/space-site-store.smoke.mjs.patch).
 //
 // Run: npx tsx tests/space-site-store.smoke.mjs

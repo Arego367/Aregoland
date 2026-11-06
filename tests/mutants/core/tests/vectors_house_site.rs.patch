@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/site.rs
++++ b/core/src/cards/house/site.rs
+@@ -355,7 +355,7 @@
+             }
+             if is(block, "links") {
+                 let url = trim(clean.get("url").and_then(Jv::as_str).unwrap_or(&[])).to_vec();
+-                clean.set("url", Jv::Str(url.clone()));
++                let _ = &url; /* mutant 4016f: a link row keeps its address untrimmed */
+                 let titled = !trim(clean.get("title").and_then(Jv::as_str).unwrap_or(&[])).is_empty();
+                 if !titled {
+                     continue;

@@ -63,7 +63,7 @@ const VOTES: [&str; 3] = ["ja", "egal", "nein"];
 
 /// The names a plain object answers through its prototype: `STORE[kind]` is
 /// then no store, and `readLocalList(undefined)` reads `[]`.
-const PROTOTYPE: [&str; 12] = [
+pub(super) const PROTOTYPE: [&str; 12] = [
     "constructor", "__defineGetter__", "__defineSetter__", "hasOwnProperty", "__lookupGetter__", "__lookupSetter__",
     "isPrototypeOf", "propertyIsEnumerable", "toString", "valueOf", "__proto__", "toLocaleString",
 ];
@@ -661,7 +661,7 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
 
 /// The action of part `wishes`: its writers run their last round as an action.
 pub fn act(cx: &Context, op: &str, m: &mut Members) -> js::R<serde_json::Value> {
-    if !WRITERS.contains(&op) && !super::wishes_messages::WRITERS.contains(&op) && !super::wishes_writes::WRITERS.contains(&op) {
+    if !WRITERS.contains(&op) && !super::wishes_messages::WRITERS.contains(&op) && !super::wishes_writes::WRITERS.contains(&op) && !super::site::WRITERS.contains(&op) {
         return Err(super::unknown("wishes", op));
     }
     roles::entry(cx, op, m, true)

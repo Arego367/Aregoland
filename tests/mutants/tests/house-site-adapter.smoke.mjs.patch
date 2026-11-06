@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-site-publish.ts
++++ b/src/app/lib/space-site-publish.ts
+@@ -211,7 +211,7 @@
+   const me = hausIdentity(spaceId)?.deviceId;
+   const out = await houseWishesAsync<{ answer: SitePublishFehler; entry?: SiteEntry }>(
+     "publishSiteBlock",
+-    { spaceId: HT(spaceId), blockId: HT(blockId), enabled: HT(enabled), payload: HT(payload), me: HT(me) },
++    { spaceId: HT(spaceId), blockId: HT(blockId), enabled: HT(enabled), payload: HT(payload), me: HT(undefined) }, /* mutant 4016f: the core is handed no identity */
+     SITE_RULES,
+     (v) => siteEntryKept(v.entry),
+   );

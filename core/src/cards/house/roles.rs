@@ -176,6 +176,8 @@ pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<V
             super::wishes_writes::run(&mut r, op, m)
         } else if super::wishes_views::OPS.contains(&op) {
             super::wishes_views::run(&mut r, op, m)
+        } else if super::site::OPS.contains(&op) {
+            super::site::run(&mut r, op, m)
         } else if super::room_rights::OPS.contains(&op) {
             super::room_rights::run(&mut r, op, m)
         } else if super::founder_binding::OPS.contains(&op) || super::founder_binding::OPS_NEW.contains(&op) {

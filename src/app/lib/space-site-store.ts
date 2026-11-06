@@ -26,8 +26,14 @@
  */
 
 import { definePot, registerJsonArrayPot, syncUpsert } from "@/app/lib/sync-engine";
-import { localKey, readLocalList, writeLocal } from "@/app/lib/local-store";
-import { SITE_LIMITS, SITE_OFFEN_BAUSTEINE, type SiteBlockId, type SiteBlockPayload } from "@/app/lib/space-site-publish";
+import { localKey } from "@/app/lib/local-store";
+import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
+import { houseRoles, houseText as HT, houseWishesAct, type HouseSyncRules } from "@/app/lib/core/house-core";
+import type { SiteBlockId, SiteBlockPayload } from "@/app/lib/space-site-publish";
+
+// 4016f: the checks, the cleaning and the pot's entries run on the core
+// (`core/src/cards/house/site.rs`, card 6 6.141 part 9f); here stay `new URL`,
+// this device's linked devices, the pot's sync and the change event.
 
 export const POT_HOUSE_SITE = definePot<SiteEntry>("house_site");
 
@@ -57,51 +63,50 @@ export interface SiteEntry {
   updatedAt: string;
 }
 
-const entryId = (spaceId: string, blockId: string): string => `${spaceId}|${blockId}`;
+/** What the site asks of the web: `new URL`'s parts, this device's own linked devices. */
+export const SITE_RULES: HouseSyncRules = {
+  siteUrl: (text: string) => {
+    try {
+      const u = new URL(text);
+      return JSON.stringify({
+        protocol: u.protocol, hostname: u.hostname, username: u.username, password: u.password, hash: u.hash, pathname: u.pathname,
+        keys: [...u.searchParams.keys()], invite: u.searchParams.get("invite"),
+      });
+    } catch {
+      return null;
+    }
+  },
+  siblings: () => loadOwnLinkedDeviceIds(),
+};
 
-function readAll(): SiteEntry[] {
-  return readLocalList<SiteEntry>(SITE_KEY);
-}
+/** One question of the site to the core. */
+export const siteAsk = <T>(op: string, args: Record<string, string | undefined>): T => houseRoles<T>(op, args, SITE_RULES);
 
 function notify(): void {
   if (typeof window === "undefined") return;
   try { window.dispatchEvent(new Event(SITE_STORE_CHANGED)); } catch { /* noop */ }
 }
 
-function put(entry: SiteEntry): boolean {
-  const all = readAll();
-  const i = all.findIndex((e) => e.id === entry.id);
-  if (i >= 0) all[i] = entry; else all.push(entry);
-  if (!writeLocal(SITE_KEY, JSON.stringify(all))) return false;
+/** A writer's answer: whether the store took it, and then the entry for the pot's sync. */
+export interface SiteKept { kept: boolean; entry?: SiteEntry }
+
+/** What follows a kept entry: the pot's sync, the change event. */
+export function siteEntryKept(entry: SiteEntry | undefined): void {
+  if (!entry) return;
   syncUpsert(POT_HOUSE_SITE, entry);
   notify();
-  return true;
 }
 
 // ── Cleaning and checking (what our server did until 3400cw) ───────────────
 
 /** Only `https:`, a host, no credentials — what may become a link on the open web. */
 export function siteUrlIsHttps(url: unknown): boolean {
-  if (typeof url !== "string" || url.length > 2_000) return false;
-  let u: URL;
-  try { u = new URL(url); } catch { return false; }
-  return u.protocol === "https:" && !!u.hostname && !u.username && !u.password;
+  return siteAsk<boolean>("siteUrlIsHttps", { url: HT(url) });
 }
 
 /** Exactly our invitation form — six characters of the short-code alphabet. */
 export function siteInviteIsOurs(url: unknown): boolean {
-  return typeof url === "string" && /^https:\/\/app\.aregoland\.eu\/\?invite=[A-HJ-NP-Z2-9]{6}$/.test(url);
-}
-
-/** Every `links` row with content has a title and an https address. Checked on the RAW payload. */
-function linksValid(raw: SiteBlockPayload): boolean {
-  return (raw.items ?? []).every((e) => {
-    if (!e || typeof e !== "object") return true;
-    const title = typeof e.title === "string" ? e.title.trim() : "";
-    const url = typeof e.url === "string" ? e.url.trim() : "";
-    if (!title && !url) return true;
-    return !!title && title.length <= 120 && siteUrlIsHttps(url);
-  });
+  return siteAsk<boolean>("siteInviteIsOurs", { url: HT(url) });
 }
 
 /**
@@ -111,74 +116,26 @@ function linksValid(raw: SiteBlockPayload): boolean {
  * form is emptied.
  */
 export function cleanSitePayload(blockId: SiteBlockId, raw: unknown): SiteBlockPayload {
-  const spec = SITE_LIMITS[blockId];
-  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  const fields = Object.entries(spec.felder);
-  const offen = SITE_OFFEN_BAUSTEINE.includes(blockId) && typeof src.open === "boolean" ? { open: src.open } : {};
-  if (spec.maxEintraege > 0) {
-    const items: NonNullable<SiteBlockPayload["items"]> = [];
-    for (const row of Array.isArray(src.items) ? src.items.slice(0, spec.maxEintraege) : []) {
-      if (!row || typeof row !== "object" || Array.isArray(row)) continue;
-      const clean: Record<string, string> = {};
-      let any = false;
-      for (const [f, max] of fields) {
-        const v = typeof (row as Record<string, unknown>)[f] === "string" ? ((row as Record<string, string>)[f]).slice(0, max) : "";
-        clean[f] = v;
-        if (v) any = true;
-      }
-      if (!any) continue;
-      if (blockId === "links") {
-        clean.url = clean.url.trim();
-        if (!clean.title.trim() || !siteUrlIsHttps(clean.url)) continue;
-      }
-      items.push(clean);
-    }
-    const out: SiteBlockPayload = { items, ...offen };
-    for (const [f, max] of Object.entries(spec.kopf ?? {})) {
-      (out as Record<string, unknown>)[f] = typeof src[f] === "string" ? (src[f] as string).slice(0, max) : "";
-    }
-    return out;
-  }
-  const out: Record<string, unknown> = {};
-  for (const [f, max] of fields) out[f] = typeof src[f] === "string" ? (src[f] as string).slice(0, max) : "";
-  if (blockId === "beitreten" && !siteInviteIsOurs(out.invite)) out.invite = "";
-  return { ...(out as SiteBlockPayload), ...offen };
+  return siteAsk<SiteBlockPayload>("cleanSitePayload", { blockId: HT(blockId), raw: HT(raw) });
 }
 
 /** Does the CLEANED block carry anything? */
 export function cleanBlockHasContent(blockId: SiteBlockId, clean: SiteBlockPayload): boolean {
-  const spec = SITE_LIMITS[blockId];
-  if (spec.maxEintraege > 0) return Array.isArray(clean.items) && clean.items.length > 0;
-  return Object.keys(spec.felder).some((f) => String((clean as Record<string, unknown>)[f] ?? "").trim() !== "");
-}
-
-/** Blocks that may be on while empty: pure switches, and the Impressum (it falls back to its snapshot). */
-function mayBeOnEmpty(blockId: SiteBlockId): boolean {
-  return blockId === "impressum" || Object.keys(SITE_LIMITS[blockId].felder).length === 0;
+  return siteAsk<boolean>("cleanBlockHasContent", { blockId: HT(blockId), clean: HT(clean) });
 }
 
 export type SiteCheck =
   | { ok: true; clean: SiteBlockPayload }
   | { ok: false; code: "impressum_locked" | "link_invalid" | "invite_invalid" | "beitreten_incomplete" | "block_empty" | "unknown_block" };
 
-/** The checks a block passes before it is kept — the codes our server answered with. */
+/**
+ * The checks a block passes before it is kept — the codes our server answered
+ * with. § 5 DDG: the Impressum cannot be switched off — refused, never
+ * silently turned on. Switching ON an empty block publishes nothing empty;
+ * switching off and emptying always goes.
+ */
 export function checkSiteBlock(blockId: string, enabled: boolean, raw: SiteBlockPayload): SiteCheck {
-  if (!Object.prototype.hasOwnProperty.call(SITE_LIMITS, blockId)) return { ok: false, code: "unknown_block" };
-  const id = blockId as SiteBlockId;
-  // § 5 DDG: the Impressum cannot be switched off — refused, never silently turned on.
-  if (id === "impressum" && !enabled) return { ok: false, code: "impressum_locked" };
-  const payload = raw && typeof raw === "object" ? raw : {};
-  if (id === "links" && !linksValid(payload)) return { ok: false, code: "link_invalid" };
-  if (id === "beitreten") {
-    const invite = typeof payload.invite === "string" ? payload.invite : "";
-    if (invite && !siteInviteIsOurs(invite)) return { ok: false, code: "invite_invalid" };
-    const all = [payload.heading, payload.text].every((v) => typeof v === "string" && v.trim() !== "") && !!invite;
-    if (enabled && !all) return { ok: false, code: "beitreten_incomplete" };
-  }
-  const clean = cleanSitePayload(id, payload);
-  // Switching ON an empty block publishes nothing empty; switching off and emptying always goes.
-  if (enabled && !mayBeOnEmpty(id) && !cleanBlockHasContent(id, clean)) return { ok: false, code: "block_empty" };
-  return { ok: true, clean };
+  return siteAsk<SiteCheck>("checkSiteBlock", { blockId: HT(blockId), enabled: HT(enabled), raw: HT(raw) });
 }
 
 // ── Reading and writing ────────────────────────────────────────────────────
@@ -191,29 +148,25 @@ export interface SiteBlockState {
 
 /** Every block this device keeps for the house, switched off ones included. */
 export function readSiteBlocks(spaceId: string): Record<string, SiteBlockState> {
-  const out: Record<string, SiteBlockState> = {};
-  for (const e of readAll()) {
-    if (e.spaceId !== spaceId || e.blockId === PAGE_ENTRY) continue;
-    out[e.blockId] = { enabled: e.enabled === true, payload: e.payload ?? {}, updatedAt: e.updatedAt };
-  }
-  return out;
+  return siteAsk<Record<string, SiteBlockState>>("readSiteBlocks", { spaceId: HT(spaceId) });
 }
 
 export function readSitePage(spaceId: string): SitePageMeta {
-  return readAll().find((e) => e.id === entryId(spaceId, PAGE_ENTRY))?.page ?? {};
+  return siteAsk<SitePageMeta>("readSitePage", { spaceId: HT(spaceId) });
 }
 
 /** Keeps one checked, cleaned block. `false` when the device store would not take it. */
 export function keepSiteBlock(spaceId: string, blockId: SiteBlockId, enabled: boolean, clean: SiteBlockPayload): boolean {
-  return put({
-    id: entryId(spaceId, blockId), spaceId, blockId, enabled, payload: clean, updatedAt: new Date().toISOString(),
-  });
+  const out = houseWishesAct<SiteKept>("keepSiteBlock", { spaceId: HT(spaceId), blockId: HT(blockId), enabled: HT(enabled), clean: HT(clean) });
+  siteEntryKept(out.entry);
+  return out.kept;
 }
 
-/** Merges `patch` into the house's page entry. */
+/** Merges `patch` into the house's page entry (a member given as `undefined` is gone). */
 export function keepSitePage(spaceId: string, patch: SitePageMeta): boolean {
-  const page = { ...readSitePage(spaceId), ...patch };
-  return put({ id: entryId(spaceId, PAGE_ENTRY), spaceId, blockId: PAGE_ENTRY, page, updatedAt: new Date().toISOString() });
+  const out = houseWishesAct<SiteKept>("keepSitePage", { spaceId: HT(spaceId), patch: HT(patch), patchKeys: HT(Object.keys(patch)) });
+  siteEntryKept(out.entry);
+  return out.kept;
 }
 
 let wired = false;

@@ -17,11 +17,15 @@
  */
 
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import type { UserIdentity } from "@/app/auth/identity";
-import { loadSpaces } from "@/app/lib/spaces-domain";
-import { isFounderDevice } from "@/app/lib/founder-acting";
-import { checkSiteBlock, keepSiteBlock, readSiteBlocks, readSitePage } from "@/app/lib/space-site-store";
+import { houseText as HT, houseWishesAsync } from "@/app/lib/core/house-core";
+import { SITE_RULES, siteAsk, siteEntryKept, type SiteEntry } from "@/app/lib/space-site-store";
 import type { TFunction } from "@/i18n/lookup";
+
+// 4016f: the decisions below run on the core (`core/src/cards/house/site.rs`,
+// card 6 6.141 part 9f) — the identity, the hand-over to the node and the
+// texts stay here. `SITE_LIMITS` and `SITE_OFFEN_BAUSTEINE` stay as the
+// table the forms read their lengths from; the core holds the same one
+// (`siteLimits`, held equal by tests/house-site-adapter.smoke.mjs).
 
 /**
  * Die festen Baustein-Kennungen. Der Knoten (daemon/public-page.js) kennt
@@ -106,8 +110,7 @@ export const SITE_OFFEN_BAUSTEINE: readonly SiteBlockId[] = [
 
 /** Steht dieser Baustein oben offen? Ohne Angabe nur Willkommen (Aras, 3312aw). */
 export function siteBlockOffen(blockId: SiteBlockId, payload?: SiteBlockPayload): boolean {
-  if (!SITE_OFFEN_BAUSTEINE.includes(blockId)) return false;
-  return typeof payload?.open === "boolean" ? payload.open : blockId === "willkommen";
+  return siteAsk<boolean>("siteBlockOffen", { blockId: HT(blockId), payload: HT(payload) });
 }
 
 /**
@@ -116,10 +119,7 @@ export function siteBlockOffen(blockId: SiteBlockId, payload?: SiteBlockPayload)
  * hier steht die Absage schon unter dem Feld, bevor etwas hinausgeht.
  */
 export function siteLinkUrlGueltig(url: string): boolean {
-  if (url.length > 2_000) return false;
-  let u: URL;
-  try { u = new URL(url); } catch { return false; }
-  return u.protocol === "https:" && !!u.hostname && !u.username && !u.password;
+  return siteAsk<boolean>("siteLinkUrlGueltig", { url: HT(url) });
 }
 
 /**
@@ -132,17 +132,7 @@ export function siteLinkUrlGueltig(url: string): boolean {
  * Kurzcode-Alphabet — der lange Vor-Ort-Token eines Kinder-Hauses passt nicht.
  */
 export function einladungsLinkNormal(eingabe: string): string | null {
-  const wert = eingabe.trim();
-  const CODE = /^[A-HJ-NP-Z2-9]{6}$/;
-  if (CODE.test(wert.toUpperCase())) return `https://app.aregoland.eu/?invite=${wert.toUpperCase()}`;
-  let u: URL;
-  try { u = new URL(wert); } catch { return null; }
-  if (u.protocol !== "https:" || u.username || u.password || u.hash) return null;
-  if (!/^(app\.)?aregoland\.(de|eu|com)$/.test(u.hostname) || (u.pathname !== "/" && u.pathname !== "")) return null;
-  const keys = [...u.searchParams.keys()];
-  const code = (u.searchParams.get("invite") ?? "").toUpperCase();
-  if (keys.length !== 1 || !CODE.test(code)) return null;
-  return `https://app.aregoland.eu/?invite=${code}`;
+  return siteAsk<string | null>("einladungsLinkNormal", { eingabe: HT(eingabe) }) ?? null;
 }
 
 /**
@@ -153,12 +143,7 @@ export function einladungsLinkNormal(eingabe: string): string | null {
  * der Schalter überhaupt schalten darf; dort ist sie der Riegel.
  */
 export function siteBlockHatInhalt(blockId: SiteBlockId, payload?: SiteBlockPayload): boolean {
-  const spec = SITE_LIMITS[blockId];
-  if (!spec || !payload) return false;
-  if (spec.maxEintraege > 0) return (payload.items?.length ?? 0) > 0;
-  return Object.keys(spec.felder).some(
-    (feld) => String((payload as Record<string, unknown>)[feld] ?? "").trim() !== "",
-  );
+  return siteAsk<boolean>("siteBlockHatInhalt", { blockId: HT(blockId), payload: HT(payload) });
 }
 
 /**
@@ -170,14 +155,7 @@ export function siteBlockHatInhalt(blockId: SiteBlockId, payload?: SiteBlockPayl
  * zurück und steht darum nie leer da. Ja bei allen anderen (**P16**).
  */
 export function siteBlockBrauchtInhalt(blockId: SiteBlockId): boolean {
-  if (blockId === "impressum") return false;
-  return Object.keys(SITE_LIMITS[blockId]?.felder ?? {}).length > 0;
-}
-
-/** Bin ich ein Gerät des eingetragenen Gründers dieses Hauses? (3510ab: jedes, nicht nur das eine.) */
-function amFounder(spaceId: string, identity: UserIdentity): boolean {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  return isFounderDevice(space, identity);
+  return siteAsk<boolean>("siteBlockBrauchtInhalt", { blockId: HT(blockId) });
 }
 
 /**
@@ -220,7 +198,9 @@ export type SitePublishFehler =
  * 3400cw: kept on the founder's devices (`space-site-store.ts`, pot
  * `house_site`) and handed to the house's node — not stored at our server
  * (its old copy went with 3400cy). The checks are the ones the server made,
- * under the same codes.
+ * under the same codes. Only a device of the house's registered founder
+ * (3510ab: any of them) publishes; **P16** — what was not really kept counts
+ * as not done.
  */
 export async function publishSiteBlock(
   spaceId: string,
@@ -228,18 +208,17 @@ export async function publishSiteBlock(
   enabled: boolean,
   payload: SiteBlockPayload,
 ): Promise<SitePublishFehler> {
-  const identity = hausIdentity(spaceId);
-  if (!identity) return { ok: false, code: "no_account" };
-  if (!amFounder(spaceId, identity)) {
-    return { ok: false, code: "block_not_founder" };
-  }
-  const check = checkSiteBlock(blockId, enabled, payload);
-  if (!check.ok) return { ok: false, code: check.code };
-  // **P16** — what was not really kept counts as not done.
-  if (!keepSiteBlock(spaceId, blockId, enabled, check.clean)) return { ok: false, code: "block_not_kept" };
+  const me = hausIdentity(spaceId)?.deviceId;
+  const out = await houseWishesAsync<{ answer: SitePublishFehler; entry?: SiteEntry }>(
+    "publishSiteBlock",
+    { spaceId: HT(spaceId), blockId: HT(blockId), enabled: HT(enabled), payload: HT(payload), me: HT(me) },
+    SITE_RULES,
+    (v) => siteEntryKept(v.entry),
+  );
+  if (!out.answer.ok) return out.answer;
   // 3400u: the house's page lies on its node — the changed page goes there.
   void import("@/app/lib/space-site-node").then((m) => m.publishSiteToNodes(spaceId)).catch(() => {});
-  return { ok: true };
+  return out.answer;
 }
 
 /** Der Stand aller Bausteine, wie ihn nur der Gründer sieht. */
@@ -261,5 +240,5 @@ export async function fetchSiteBlocks(
   blocks: Record<string, SiteBlockStand>;
   impressumSnapshot: SiteBlockPayload;
 }> {
-  return { blocks: readSiteBlocks(spaceId), impressumSnapshot: readSitePage(spaceId).impressumSnapshot ?? {} };
+  return siteAsk("fetchSiteBlocks", { spaceId: HT(spaceId) });
 }
