@@ -78,13 +78,13 @@ import { getLearnedIdentityKey, getSealingKey } from "@/app/lib/learned-identity
 import { getOwnSealCert } from "@/app/lib/device-seal-key";
 import { openFromNode, postToNode } from "@/app/lib/space-wishes-node";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
-import { localKey, readLocalList, writeLocal, type LocalKey } from "@/app/lib/local-store";
+import { localKey, type LocalKey } from "@/app/lib/local-store";
 import { createWishWriteProof, type WishNodeProof, type WishWriteProof } from "@/app/lib/space-wishes-signature";
 import { wakeSpaceMembers } from "@/app/lib/space-wake";
 import { notifyWishAnswer } from "@/app/lib/space-wishes-notify";
 import { houseRoles, houseWishesAct, houseWishesAsync, houseText as HT, type HouseSyncRules } from "@/app/lib/core/house-core";
 import { roleRules } from "@/app/lib/space-role-signature";
-import { WISH_RULE_DEFAULTS, WISH_RULE_LIMITS, lockDaysFor, pointsFor, type WishOffence, type WishRuleValues } from "@/app/lib/space-wishes-rules";
+import type { WishOffence, WishRuleValues } from "@/app/lib/space-wishes-rules";
 
 // ── Records ──────────────────────────────────────────────────────────────────
 
@@ -217,9 +217,6 @@ export interface WishLockNote extends WishBase {
 export type WishRecord = WishEntry | WishPoint | WishComment | WishBallot | WishVerdict | WishHide | WishRules | WishReport | WishDecision | WishLock | WishLockNote | WishNode;
 export type WishKind = "wish" | "point" | "comment" | "ballot" | "verdict" | "hide" | "rules" | "report" | "decision" | "lock" | "lockNote" | "node";
 
-/** Kinds a running lock stops (2702e: post, comment, sub-point, vote). Reading and reporting stay. */
-const LOCKED_KINDS: ReadonlySet<WishKind> = new Set(["wish", "point", "comment", "ballot"]);
-
 export const WISH_TEXT_MAX = 2000;
 export const WISH_POINT_MAX = 500;
 export const WISH_COMMENT_MAX = 2000;
@@ -227,35 +224,15 @@ export const WISH_REASON_MAX = 1000;
 export const WISH_CATEGORY_MAX = 40;
 export const WISH_NODE_LABEL_MAX = 120;
 
-/**
- * Upper bounds per house and kind. Each record carries its signature (about a
- * kilobyte), and everything lies in this device's storage; a house that
- * reaches a bound takes no more of that kind until the forum is cleaned up.
- */
-export const WISH_CAPS: Readonly<Record<WishKind, number>> = {
-  wish: 1000,
-  point: 3000,
-  comment: 5000,
-  ballot: 5000,
-  verdict: 4000,
-  hide: 5000,
-  rules: 1,
-  report: 5000,
-  decision: 5000,
-  lock: 5000,
-  lockNote: 5000,
-  node: 50,
-};
 
 // ── Store ────────────────────────────────────────────────────────────────────
 
 /*
  * 4016b: the records run on the core (`core/src/cards/house/wishes.rs`, card 6
  * 6.141 part 9b, start module) — the reader, the one way in, the form, the
- * ids, locks, authors and who may write or hold what. The stores stay declared
- * here, where the door documents them; the bounds above are the core's too
- * (`WISH_CAPS` names the reason „full“). Putting a fresh proof on the stored
- * record (`attachProof`) moves with the writers (4016d).
+ * ids, locks, authors and who may write or hold what, with the bound per
+ * house and kind (1,000 wishes … 50 nodes). The stores stay declared here,
+ * where the door documents them (4016d: no web code reads them any more).
  */
 
 const HOW = "Die Wünsche eines Hauses gleichen sich im Haus-Abgleich zwischen allen Mitglieds-Geräten ab.";
@@ -275,22 +252,16 @@ const STORE: Record<WishKind, { key: LocalKey; notify: string }> = {
   node: { key: localKey("aregoland_space_wish_nodes", { travels: "space", how: HOW }), notify: "aregoland-space-wishes-changed" },
 };
 
+void STORE;
+
 /** One event for every kind: a list view reads all of them together. */
 export const SPACE_WISHES_CHANGED_EVENT = "aregoland-space-wishes-changed";
 
 /** Kinds in the order a snapshot applies them: what others point at comes first. */
 export const WISH_KINDS: readonly WishKind[] = ["node", "rules", "lock", "wish", "point", "comment", "ballot", "verdict", "hide", "report", "decision", "lockNote"];
-function readAll<T extends WishRecord>(kind: WishKind): T[] {
-  return readLocalList<T>(STORE[kind].key);
-}
-
 /** All records of one kind of one house from this device's store. */
 export function readWishRecords<T extends WishRecord>(kind: WishKind, spaceId: string): T[] {
   return houseRoles<T[]>('readWishRecords', { kind: HT(kind), spaceId: HT(spaceId) });
-}
-
-function ts(updatedAt?: string): number {
-  return updatedAt ? Date.parse(updatedAt) || 0 : 0;
 }
 
 function dispatchChanged(spaceId: string): void {
@@ -749,6 +720,15 @@ export async function applyIncomingSpaceWishes(message: SpaceWishesMessage, enve
 
 // ── Writing (own records) ────────────────────────────────────────────────────
 
+/*
+ * 4016d: the writers run on the core (`core/src/cards/house/wishes_writes.rs`,
+ * card 6 6.141 part 9d, start module): each writer's checks and record, the
+ * one way an own record goes into the store (house, area, member, lock, form,
+ * right, bound), the proof on the stored record, what follows a decision, and
+ * what the screens read. Here stay the signature, the sending, the wake call
+ * of an answer, bringing a switched-on node up to date, and the ids.
+ */
+
 /**
  * Fired with `detail: { spaceId }` when an own record could not be signed: it
  * stays on this device and no member takes it. The Wünsche area says so.
@@ -761,41 +741,33 @@ export type WishWriteResult =
   /** A running lock: shown where the action is blocked (end, reason, points — 6.65's rule, no separate page). */
   | { ok: false; reason: "locked"; until: string };
 
-function newId(): string {
-  return crypto.randomUUID();
-}
+/** The core's writers and the kind each writes. */
+const WRITER_KIND = {
+  postWish: "wish", addWishPoint: "point", addWishComment: "comment", castWishVote: "ballot", setWishVerdict: "verdict",
+  setWishHidden: "hide", setWishRules: "rules", setWishNode: "node", reportWishItem: "report", decideWishReport: "decision",
+  setWishLockNote: "lockNote", setWishLock: "lock", liftWishLock: "lock", revokeWishPoints: "decision",
+} as const satisfies Record<string, WishKind>;
 
-/** Stamp: now, and at least 1 ms after the record's previous stamp (a lagging clock must not lose an own change). */
-function stampAfter(prev?: string): string {
-  const p = ts(prev);
-  return new Date(Math.max(Date.now(), p + 1)).toISOString();
+/** What the core asks while building a record: a new record's id, drawn exactly where it is built. */
+const writeRules: HouseSyncRules = { newId: () => crypto.randomUUID() };
+
+/** Put the fresh proof on the STORED record, as long as it is still the same one. */
+function attachProof(kind: WishKind, record: WishRecord, proof: WishWriteProof): void {
+  houseWishesAct<null>('attachWishProof', { kind: HT(kind), record: HT(record), proof: HT(proof) });
 }
 
 /**
- * Check, store, sign, send — the one way an own record leaves this device.
- * Stored first (the list shows it at once), signed and sent after; without a
- * signature it stays local and the unsigned event says so.
+ * The one way an own record leaves this device: the core checks, builds and
+ * stores it (the list shows it at once); it is signed and sent after —
+ * without a signature it stays local and the unsigned event says so.
  */
-async function writeOwn(spaceId: string, kind: WishKind, build: (space: Space, me: string, memberId: string) => WishRecord | null): Promise<WishWriteResult> {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space) return { ok: false, reason: "no-house" };
-  // 2702x: the founder's word on a node stays writable with the area off —
-  // renaming or removing a node must reach its grant either way.
-  if (space.features?.wishes !== true && kind !== "node") return { ok: false, reason: "feature-off" };
-  const me = hausIdentity(spaceId)?.deviceId ?? "";
-  const memberId = wishMemberIdOf(space, me);
-  if (!memberId) return { ok: false, reason: "not-member" };
-  if (LOCKED_KINDS.has(kind)) {
-    const lock = activeWishLock(spaceId, memberId);
-    if (lock) return { ok: false, reason: "locked", until: lock.until };
-  }
-  const record = build(space, me, memberId);
-  if (!record || !wishRecordIsWellFormed(kind, record)) return { ok: false, reason: "invalid" };
-  if (!mayWriteWishRecord(space, kind, record, me)) return { ok: false, reason: "not-allowed" };
-  const before = readWishRecords(kind, spaceId).length;
-  if (!storeWishRecord(kind, record)) {
-    return { ok: false, reason: before >= WISH_CAPS[kind] ? "full" : "unchanged" };
-  }
+async function writeOwn(spaceId: string, writer: keyof typeof WRITER_KIND, input: Record<string, unknown>): Promise<WishWriteResult> {
+  const kind: WishKind = WRITER_KIND[writer];
+  const out = await houseWishesAsync<WishWriteResult>('wishWrite', {
+    writer: HT(writer), spaceId: HT(spaceId), input: HT(input), me: HT(meIn(spaceId)),
+  }, writeRules, (v) => { if (v.ok) dispatchChanged(spaceId); });
+  if (!out.ok) return out;
+  const record = out.record;
   let proof: WishWriteProof | null = null;
   try { proof = await createWishWriteProof(kind, record); } catch { proof = null; }
   if (!proof) {
@@ -804,91 +776,47 @@ async function writeOwn(spaceId: string, kind: WishKind, build: (space: Space, m
         window.dispatchEvent(new CustomEvent(SPACE_WISHES_UNSIGNED_EVENT, { detail: { spaceId } }));
       }
     } catch { /* no window */ }
-    return { ok: true, record };
+    return out;
   }
   const signed = { ...record, writeProof: proof } as WishRecord;
   attachProof(kind, record, proof);
-  sendRecord(space, kind, signed);
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (space) sendRecord(space, kind, signed);
   return { ok: true, record: signed };
 }
 
-/** Put the fresh proof on the STORED record, as long as it is still the same one. */
-function attachProof(kind: WishKind, record: WishRecord, proof: WishWriteProof): void {
-  const all = readAll<WishRecord>(kind);
-  const idx = all.findIndex((r) => r.id === record.id && r.spaceId === record.spaceId);
-  if (idx < 0 || all[idx].updatedAt !== record.updatedAt || all[idx].writeProof) return;
-  all[idx] = { ...all[idx], writeProof: proof };
-  writeLocal(STORE[kind].key, JSON.stringify(all));
-}
-
-const clean = (s: string) => s.trim();
-
-/**
- * Send a new wish. Nobody can change it afterwards. The category must be one
- * of the house's list as this device holds it (receivers do not re-check: the
- * founder may have edited the list since, and an old wish keeps its category).
- */
+/** Send a new wish (category from the house's list); nobody can change it afterwards. */
 export function postWish(spaceId: string, input: { text: string; category: string }): Promise<WishWriteResult> {
-  if (!readWishRules(spaceId).categories.includes(input.category.trim())) return Promise.resolve({ ok: false, reason: "invalid" });
-  return writeOwn(spaceId, "wish", (_s, _me, memberId) => {
-    const now = new Date().toISOString();
-    return { id: newId(), spaceId, text: clean(input.text), category: clean(input.category), authorId: memberId, createdAt: now, updatedAt: now };
-  });
+  return writeOwn(spaceId, "postWish", input);
 }
 
 /** Add a sub-point under a wish. Nobody can change it afterwards. */
 export function addWishPoint(spaceId: string, wishId: string, text: string): Promise<WishWriteResult> {
-  return writeOwn(spaceId, "point", (_s, _me, memberId) => {
-    const now = new Date().toISOString();
-    return { id: newId(), spaceId, wishId, text: clean(text), authorId: memberId, createdAt: now, updatedAt: now };
-  });
+  return writeOwn(spaceId, "addWishPoint", { wishId, text });
 }
 
 /** Comment under a wish. */
 export function addWishComment(spaceId: string, wishId: string, text: string): Promise<WishWriteResult> {
-  return writeOwn(spaceId, "comment", (_s, _me, memberId) => {
-    const now = new Date().toISOString();
-    return { id: newId(), spaceId, wishId, text: clean(text), authorId: memberId, createdAt: now, updatedAt: now };
-  });
+  return writeOwn(spaceId, "addWishComment", { wishId, text });
 }
 
 /** The own ballot of this house, or null. */
 export function ownBallot(spaceId: string): WishBallot | null {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  const memberId = space ? wishMemberIdOf(space, hausIdentity(spaceId)?.deviceId ?? "") : null;
-  if (!memberId) return null;
-  return readWishRecords<WishBallot>("ballot", spaceId).find((b) => b.voterId === memberId) ?? null;
+  return houseRoles<WishBallot | null>('ownBallot', { spaceId: HT(spaceId), me: HT(meIn(spaceId)) });
 }
 
 /**
- * Vote Ja/Egal/Nein on a wish or sub-point; `null` takes the vote back. Tapping
- * the same vote again is the caller's „take back“ — it passes `null`. „Egal“
- * goes into the ballot's `egal` list, never into `votes` (3004, see
- * `WishBallot`); an „egal“ still in `votes` moves there on the next vote.
+ * Vote Ja/Egal/Nein on a wish or sub-point; `null` takes the vote back.
+ * „Egal“ goes into the ballot's `egal` list, never into `votes` (3004).
  */
 export function castWishVote(spaceId: string, itemId: string, vote: WishVote | null): Promise<WishWriteResult> {
-  return writeOwn(spaceId, "ballot", (_s, _me, memberId) => {
-    const prev = readWishRecords<WishBallot>("ballot", spaceId).find((b) => b.voterId === memberId);
-    const votes: Record<string, WishVote> = {};
-    const egal = new Set(prev?.egal ?? []);
-    for (const [k, x] of Object.entries(prev?.votes ?? {})) {
-      if (x === "egal") egal.add(k); else votes[k] = x;
-    }
-    delete votes[itemId];
-    egal.delete(itemId);
-    if (vote === "egal") egal.add(itemId); else if (vote) votes[itemId] = vote;
-    return {
-      id: ballotId(memberId), spaceId, voterId: memberId, votes,
-      ...(egal.size > 0 ? { egal: [...egal] } : {}),
-      updatedAt: stampAfter(prev?.updatedAt),
-    };
-  });
+  return writeOwn(spaceId, "castWishVote", { itemId, vote });
 }
 
 /**
  * The house's answer on one or more items with ONE reason („first these 3“).
- * Each item gets its own verdict record; all of them or none are refused for
- * a missing right or an empty reason.
+ * Each item gets its own verdict record; author and voters hear of it with
+ * ONE content-free wake call (2702e).
  */
 export async function setWishVerdicts(
   spaceId: string,
@@ -897,14 +825,7 @@ export async function setWishVerdicts(
   reason: string,
 ): Promise<WishWriteResult[]> {
   const out: WishWriteResult[] = [];
-  for (const it of items) {
-    out.push(await writeOwn(spaceId, "verdict", (_s, _me, memberId) => {
-      const prev = readWishRecords<WishVerdict>("verdict", spaceId).find((v) => v.itemId === it.itemId);
-      return { id: verdictId(it.itemId), spaceId, itemId: it.itemId, itemKind: it.itemKind, status, reason: clean(reason), byId: memberId, updatedAt: stampAfter(prev?.updatedAt) };
-    }));
-  }
-  // Author and voters hear of it (2702e) — ONE wake call for all answered items,
-  // content-free like every house wake-up; the answer itself travels in the sync.
+  for (const it of items) out.push(await writeOwn(spaceId, "setWishVerdict", { itemId: it.itemId, itemKind: it.itemKind, status, reason }));
   const sent = out.flatMap((r) => (r.ok && r.record.writeProof ? [(r.record as WishVerdict).itemId] : []));
   const space = loadSpaces().find((s) => s.id === spaceId);
   const identity = hausIdentity(spaceId);
@@ -916,20 +837,9 @@ export async function setWishVerdicts(
   return out;
 }
 
-/**
- * Who hears of an answer on these items (2702e): the author of each item and
- * everyone who voted on it — member ids, without the one who answered.
- */
+/** Who hears of an answer on these items (2702e): authors and voters, without the one who answered. */
 export function verdictAudience(spaceId: string, itemIds: readonly string[], exceptMemberId: string | null): string[] {
-  const ids = new Set(itemIds);
-  const out = new Set<string>();
-  for (const w of readWishRecords<WishEntry>("wish", spaceId)) if (ids.has(w.id)) out.add(w.authorId);
-  for (const p of readWishRecords<WishPoint>("point", spaceId)) if (ids.has(p.id)) out.add(p.authorId);
-  for (const b of readWishRecords<WishBallot>("ballot", spaceId)) {
-    if (itemIds.some((id) => ballotVote(b, id) !== null)) out.add(b.voterId);
-  }
-  if (exceptMemberId) out.delete(exceptMemberId);
-  return [...out];
+  return houseRoles<string[]>('verdictAudience', { spaceId: HT(spaceId), itemIds: HT(itemIds), exceptMemberId: HT(exceptMemberId) });
 }
 
 /** Hide (or show again) a comment, sub-point or wish, with its reason. */
@@ -940,63 +850,29 @@ export function setWishHidden(
   hidden: boolean,
   reason: string,
 ): Promise<WishWriteResult> {
-  return writeOwn(spaceId, "hide", (_s, _me, memberId) => {
-    const prev = readWishRecords<WishHide>("hide", spaceId).find((h) => h.targetId === targetId);
-    return { id: hideId(targetId), spaceId, targetId, targetKind, hidden, reason: clean(reason), byId: memberId, updatedAt: stampAfter(prev?.updatedAt) };
-  });
+  return writeOwn(spaceId, "setWishHidden", { targetId, targetKind, hidden, reason });
 }
 
 /** The house's moderation rules: the founder's record, or our defaults. */
 export function readWishRules(spaceId: string): WishRuleValues {
-  const r = readWishRecords<WishRules>("rules", spaceId)[0];
-  if (!r) return { ...WISH_RULE_DEFAULTS, ladder: WISH_RULE_DEFAULTS.ladder.map((s) => ({ ...s })), categories: [...WISH_RULE_DEFAULTS.categories] };
-  return {
-    spamPoints: r.spamPoints, insultPoints: r.insultPoints, windowDays: r.windowDays,
-    // A record from before categories (2702au form) falls back to the defaults instead of breaking the area.
-    ladder: r.ladder.map((s) => ({ ...s })), banSuggestAt: r.banSuggestAt, categories: [...(r.categories ?? WISH_RULE_DEFAULTS.categories)],
-  };
+  return houseRoles<WishRuleValues>('readWishRules', { spaceId: HT(spaceId) });
 }
 
-/**
- * The founder sets the house's rules („Zurücksetzen“ passes the defaults).
- * Refused for anyone else and for a ladder whose steps overtake each other.
- * Running locks and given points keep their dates — the change reaches only
- * what is decided after it.
- */
+/** The founder sets the house's rules; running locks and given points keep their dates. */
 export function setWishRules(spaceId: string, values: WishRuleValues): Promise<WishWriteResult> {
-  return writeOwn(spaceId, "rules", (_s, _me, memberId) => {
-    const prev = readWishRecords<WishRules>("rules", spaceId)[0];
-    return {
-      id: rulesId(spaceId), spaceId, byId: memberId,
-      spamPoints: values.spamPoints, insultPoints: values.insultPoints, windowDays: values.windowDays,
-      ladder: values.ladder.map((s) => ({ from: s.from, days: s.days })), banSuggestAt: values.banSuggestAt,
-      categories: values.categories.map((c) => c.trim()),
-      updatedAt: stampAfter(prev?.updatedAt),
-    };
-  });
+  return writeOwn(spaceId, "setWishRules", { values });
 }
 
 /**
  * 2702x — the founder lets a house node moderate the Wünsche, or no longer
- * (`moderates: false`), and names it as the house sees it. The node key comes
- * from the server's node list (`SpaceNode.public_key`); it is what the node's
- * proofs are checked against on every member device. Switched on, the node is
- * brought up to date at once (member list + snapshot).
+ * (`moderates: false`), and names it as the house sees it. Switched on, the
+ * node is brought up to date at once (member list + snapshot).
  */
 export async function setWishNode(
   spaceId: string,
   input: { nodeId: string; nodeKeyJwk: JsonWebKey; label: string; moderates: boolean },
 ): Promise<WishWriteResult> {
-  const { kty, crv, x, y } = input.nodeKeyJwk as { kty?: string; crv?: string; x?: string; y?: string };
-  const nodeKeyJwk = { kty, crv, x, y } as JsonWebKey;
-  const result = await writeOwn(spaceId, "node", (_s, _me, memberId) => {
-    const prev = readWishRecords<WishNode>("node", spaceId).find((r) => r.nodeId === input.nodeId);
-    return {
-      id: nodeGrantId(input.nodeId), spaceId, nodeId: input.nodeId, nodeKeyJwk,
-      label: clean(input.label).slice(0, WISH_NODE_LABEL_MAX), moderates: input.moderates,
-      byId: memberId, updatedAt: stampAfter(prev?.updatedAt),
-    };
-  });
+  const result = await writeOwn(spaceId, "setWishNode", input);
   if (result.ok && input.moderates) {
     const space = loadSpaces().find((s) => s.id === spaceId);
     const grant = space ? activeWishNode(space, input.nodeId) : null;
@@ -1007,7 +883,7 @@ export async function setWishNode(
 
 /** The founder's grant for this node, switched on or off — or null if he never gave one. */
 export function wishNodeGrant(spaceId: string, nodeId: string): WishNode | null {
-  return readWishRecords<WishNode>("node", spaceId).find((r) => r.nodeId === nodeId) ?? null;
+  return houseRoles<WishNode | null>('wishNodeGrant', { spaceId: HT(spaceId), nodeId: HT(nodeId) });
 }
 
 /** Report a wish, sub-point or comment as Spam or Beleidigung — to the moderators only. */
@@ -1017,117 +893,55 @@ export function reportWishItem(
   targetKind: "wish" | "point" | "comment",
   offence: WishOffence,
 ): Promise<WishWriteResult> {
-  return writeOwn(spaceId, "report", (_s, _me, memberId) => {
-    const now = new Date().toISOString();
-    return { id: newId(), spaceId, targetId, targetKind, offence, reporterId: memberId, createdAt: now, updatedAt: now };
-  });
+  return writeOwn(spaceId, "reportWishItem", { targetId, targetKind, offence });
 }
 
 /**
- * A moderator decides on a reported item:
- *  - `violation`    — the item is hidden with `hideReason`, its author gets the
- *                     points of the house rules for this offence, counting for
- *                     the rules' window from now;
- *  - `hide-only`    — hidden with `hideReason`, no points;
- *  - `no-violation` — nothing happens to the item, no points.
- * A later decision on the same item replaces the earlier one.
+ * A moderator decides on a reported item: `violation` (hidden, points by the
+ * house rules, and the ladder's lock at the new total — a running longer lock
+ * is not shortened), `hide-only` (hidden, no points) or `no-violation`.
  */
 export async function decideWishReport(
   spaceId: string,
   input: { targetId: string; targetKind: "wish" | "point" | "comment"; offence: WishOffence; outcome: WishOutcome; hideReason: string },
 ): Promise<WishWriteResult> {
-  const personId = wishTargetAuthor(spaceId, input.targetId, input.targetKind);
-  if (!personId) return { ok: false, reason: "invalid" };
-  const rules = readWishRules(spaceId);
-  const result = await writeOwn(spaceId, "decision", (_s, _me, memberId) => {
-    const prev = readWishRecords<WishDecision>("decision", spaceId).find((d) => d.targetId === input.targetId);
-    const now = Date.now();
-    const violation = input.outcome === "violation";
-    return {
-      id: decisionId(input.targetId), spaceId, targetId: input.targetId, targetKind: input.targetKind,
-      personId, offence: input.offence, outcome: input.outcome,
-      points: violation ? pointsFor(input.offence, rules) : 0,
-      decidedAt: new Date(now).toISOString(),
-      expiresAt: violation ? new Date(now + rules.windowDays * 86_400_000).toISOString() : null,
-      revoked: false, byId: memberId, updatedAt: stampAfter(prev?.updatedAt),
-    };
-  });
+  const result = await writeOwn(spaceId, "decideWishReport", { targetId: input.targetId, targetKind: input.targetKind, offence: input.offence, outcome: input.outcome });
   if (result.ok && input.outcome !== "no-violation") {
     await setWishHidden(spaceId, input.targetId, input.targetKind, true, input.hideReason);
   }
-  // „Verstoß“ does what the preview said: the ladder of the house rules at the
-  // new total. A running longer lock is not shortened.
   if (result.ok && input.outcome === "violation") {
-    const total = readWishRecords<WishDecision>("decision", spaceId)
-      .filter((d) => d.personId === personId && d.outcome === "violation" && !d.revoked && !!d.expiresAt && Date.parse(d.expiresAt) > Date.now())
-      .reduce((n, d) => n + d.points, 0);
-    const days = lockDaysFor(total, rules);
-    const running = activeWishLock(spaceId, personId);
-    if (days > 0 && (!running || Date.parse(running.until) < Date.now() + days * 86_400_000)) {
-      await setWishLock(spaceId, personId, days, input.hideReason);
-    }
+    const personId = (result.record as WishDecision).personId;
+    const days = houseRoles<number>('wishLockAfterDecision', { spaceId: HT(spaceId), personId: HT(personId) });
+    if (days > 0) await setWishLock(spaceId, personId, days, input.hideReason);
   }
   return result;
 }
 
-/**
- * Give a lock of `days` days from now, with its reason (required). Replaces a
- * running one. Writes the house-wide `lock` and the private `lockNote`.
- */
+/** Give a lock of `days` days from now, with its reason (required). Writes the house-wide `lock` and the private `lockNote`. */
 export async function setWishLock(spaceId: string, personId: string, days: number, reason: string): Promise<WishWriteResult> {
-  if (!Number.isInteger(days) || days < 1 || days > WISH_RULE_LIMITS.maxLockDays) return { ok: false, reason: "invalid" };
-  const setAt = new Date().toISOString();
-  const until = new Date(Date.parse(setAt) + days * 86_400_000).toISOString();
-  const prevNote = readWishRecords<WishLockNote>("lockNote", spaceId).find((n) => n.personId === personId);
-  const note = await writeOwn(spaceId, "lockNote", (_s, _me, memberId) => (
-    { id: lockNoteId(personId), spaceId, personId, lockSetAt: setAt, reason: clean(reason), byId: memberId, updatedAt: stampAfter(prevNote?.updatedAt) }
-  ));
+  const t = houseRoles<{ setAt: string; until: string } | null>('wishLockTimes', { days: HT(days) });
+  if (!t) return { ok: false, reason: "invalid" };
+  const note = await writeOwn(spaceId, "setWishLockNote", { personId, lockSetAt: t.setAt, reason });
   if (!note.ok) return note;
-  return writeOwn(spaceId, "lock", (_s, _me, memberId) => {
-    const prev = readWishRecords<WishLock>("lock", spaceId).find((l) => l.personId === personId);
-    return { id: lockId(personId), spaceId, personId, setAt, until, lifted: false, byId: memberId, updatedAt: stampAfter(prev?.updatedAt) };
-  });
+  return writeOwn(spaceId, "setWishLock", { personId, setAt: t.setAt, until: t.until });
 }
 
 /** „Sperre aufheben“: the person may write again now. */
 export function liftWishLock(spaceId: string, personId: string): Promise<WishWriteResult> {
-  const prev = readWishRecords<WishLock>("lock", spaceId).find((l) => l.personId === personId);
-  if (!prev || prev.lifted) return Promise.resolve({ ok: false, reason: "unchanged" });
-  return writeOwn(spaceId, "lock", (_s, _me, memberId) => {
-    const { writeProof: _p, ...bare } = prev;
-    return { ...bare, lifted: true, byId: memberId, updatedAt: stampAfter(prev.updatedAt) };
-  });
+  return writeOwn(spaceId, "liftWishLock", { personId });
 }
 
-/**
- * What the locked person sees where an action is blocked (6.65's rule: no
- * separate page): the end, the reason, and the points counting now — or null
- * without a running lock.
- */
+/** What the locked person sees where an action is blocked (6.65): the end, the reason, the points counting now — or null. */
 export function ownWishLockNotice(spaceId: string, now = Date.now()): { until: string; reason: string | null; points: number } | null {
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  const memberId = space ? wishMemberIdOf(space, hausIdentity(spaceId)?.deviceId ?? "") : null;
-  if (!memberId) return null;
-  const lock = activeWishLock(spaceId, memberId, now);
-  if (!lock) return null;
-  const note = readWishRecords<WishLockNote>("lockNote", spaceId).find((n) => n.personId === memberId && n.lockSetAt === lock.setAt);
-  const points = readWishRecords<WishDecision>("decision", spaceId)
-    .filter((d) => d.personId === memberId && d.outcome === "violation" && !d.revoked && !!d.expiresAt && Date.parse(d.expiresAt) > now)
-    .reduce((n, d) => n + d.points, 0);
-  return { until: lock.until, reason: note?.reason ?? null, points };
+  return houseRoles('ownWishLockNotice', { spaceId: HT(spaceId), now: HT(now), me: HT(meIn(spaceId)) });
 }
 
 /** „Zurücknehmen“: the points of this decision no longer count. */
 export function revokeWishPoints(spaceId: string, targetId: string): Promise<WishWriteResult> {
-  const prev = readWishRecords<WishDecision>("decision", spaceId).find((d) => d.targetId === targetId);
-  if (!prev || prev.outcome !== "violation" || prev.revoked) return Promise.resolve({ ok: false, reason: "unchanged" });
-  return writeOwn(spaceId, "decision", (_s, _me, memberId) => {
-    const { writeProof: _p, ...bare } = prev;
-    return { ...bare, revoked: true, byId: memberId, updatedAt: stampAfter(prev.updatedAt) };
-  });
+  return writeOwn(spaceId, "revokeWishPoints", { targetId });
 }
 
 /** Does this house hold any Wünsche content (for the switch-off question, 6.61)? */
 export function spaceHasWishes(spaceId: string): boolean {
-  return readWishRecords("wish", spaceId).length > 0;
+  return houseRoles<boolean>('spaceHasWishes', { spaceId: HT(spaceId) });
 }

@@ -71,11 +71,11 @@ const PROTOTYPE: [&str; 12] = [
 /// One kind: its store, whether it is written once, private, a node's, its bound.
 pub(super) struct Kind {
     pub(super) name: &'static str,
-    key: &'static LocalKey,
+    pub(super) key: &'static LocalKey,
     once: bool,
     private: bool,
     node: bool,
-    cap: usize,
+    pub(super) cap: usize,
 }
 
 const KINDS: [Kind; 12] = [
@@ -108,7 +108,7 @@ pub(super) fn kind_of(v: Option<&Jv>) -> Option<&'static Kind> {
 
 /// `STORE[kind]`: the kind, `None` for a prototype name (no store), a
 /// `TypeError` for anything else (`STORE[kind].key` of `undefined`).
-fn store_of(v: Option<&Jv>) -> S<Option<&'static Kind>> {
+pub(super) fn store_of(v: Option<&Jv>) -> S<Option<&'static Kind>> {
     if let Some(k) = kind_of(v) {
         return Ok(Some(k));
     }
@@ -120,7 +120,7 @@ fn store_of(v: Option<&Jv>) -> S<Option<&'static Kind>> {
 
 // ── the store ───────────────────────────────────────────────────────────────
 
-fn read_all(cx: &Context, kind: Option<&Kind>) -> Vec<Jv> {
+pub(super) fn read_all(cx: &Context, kind: Option<&Kind>) -> Vec<Jv> {
     match kind {
         Some(k) => jsx::read_list(cx, k.key),
         None => Vec::new(),
@@ -140,7 +140,7 @@ pub(super) fn records(r: &Run, kind: Option<&Jv>, space: Option<&Jv>) -> S<Vec<J
 }
 
 /// `ts(updatedAt)`: `updatedAt ? Date.parse(updatedAt) || 0 : 0`.
-fn ts(r: &mut Run, v: Option<&Jv>) -> S<f64> {
+pub(super) fn ts(r: &mut Run, v: Option<&Jv>) -> S<f64> {
     if !truthy(v) {
         return Ok(0.0);
     }
@@ -430,7 +430,7 @@ pub(super) fn active_lock(r: &mut Run, space: Option<&Jv>, person: Option<&Jv>, 
 }
 
 /// `wishTargetAuthor(spaceId, targetId, targetKind)`: `rec?.authorId ?? null`.
-fn target_author(r: &mut Run, space: Option<&Jv>, target: Option<&Jv>, kind: Option<&Jv>) -> S<Jv> {
+pub(super) fn target_author(r: &mut Run, space: Option<&Jv>, target: Option<&Jv>, kind: Option<&Jv>) -> S<Jv> {
     for rec in records(r, kind, space)? {
         if same(dot(Some(&rec), "id")?.as_ref(), target) {
             return Ok(match opt(Some(&rec), "authorId")? {
@@ -661,7 +661,7 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
 
 /// The action of part `wishes`: its writers run their last round as an action.
 pub fn act(cx: &Context, op: &str, m: &mut Members) -> js::R<serde_json::Value> {
-    if !WRITERS.contains(&op) && !super::wishes_messages::WRITERS.contains(&op) {
+    if !WRITERS.contains(&op) && !super::wishes_messages::WRITERS.contains(&op) && !super::wishes_writes::WRITERS.contains(&op) {
         return Err(super::unknown("wishes", op));
     }
     roles::entry(cx, op, m, true)

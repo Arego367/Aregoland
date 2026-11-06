@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/wishes_writes.rs
++++ b/core/src/cards/house/wishes_writes.rs
+@@ -481,7 +481,7 @@
+         }
+     }
+     let Some(n) = idx else { return Ok(()) };
+-    if !same(dot(Some(&all[n]), "updatedAt")?.as_ref(), dot(record, "updatedAt")?.as_ref()) || truthy(dot(Some(&all[n]), "writeProof")?.as_ref()) {
++    if truthy(dot(Some(&all[n]), "writeProof")?.as_ref()) { /* mutant 4016d: a proof sticks to a changed record */
+         return Ok(());
+     }
+     all[n] = with(all[n].clone(), "writeProof", proof.unwrap_or(Jv::Null));
