@@ -256,7 +256,12 @@ expect(missing.length === 0, `every module index.js loads is copied into the ima
 expect(["olm-core.js", "node-olm.js", "member-bundle.js", "revocation.js"].every((f) => runtime.has(f)), "… the new ones among them");
 expect(/aregoland_core\.js.*aregoland_core_bg\.wasm.*\.\/olm\//.test(dockerfile) && ignore.includes("!src/app/lib/core/wasm/aregoland_core_bg.wasm"),
   "the image carries the core (and its context lets it in)");
-expect(/for f in aregoland_core\.js aregoland_core_bg\.wasm THIRD-PARTY\.md/.test(publish) && publish.includes('"$ROOT/olm/$f"'), "the installer bundle carries the core");
+// 4012ci: the installer lays its program through scripts/lay-node-program.sh
+// (the whole of daemon/ and the core) — the loop lives there now (4307ai).
+const lay = readFileSync(new URL("../scripts/lay-node-program.sh", import.meta.url), "utf8");
+expect(publish.includes('lay-node-program.sh" "$REPO" "$ROOT"')
+  && /for f in aregoland_core\.js aregoland_core_bg\.wasm THIRD-PARTY\.md/.test(lay) && lay.includes('"$DEST/olm/$f"'),
+  "the installer bundle carries the core");
 
 nodeStore.close();
 for (const d of dirs) { try { rmSync(d, { recursive: true, force: true }); } catch {} }

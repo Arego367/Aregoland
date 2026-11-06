@@ -35,7 +35,8 @@ COPY --chown=node:node daemon/forwarder/THIRD-PARTY.md ./forwarder-THIRD-PARTY.m
 # 3510cn: the Olm core (vodozemac as WebAssembly) — the web app's committed build.
 COPY --chown=node:node src/app/lib/core/wasm/aregoland_core.js src/app/lib/core/wasm/aregoland_core_bg.wasm src/app/lib/core/wasm/THIRD-PARTY.md ./olm/
 # 3510al: the pairing with proof both ways reuses the Nest's code pieces.
-COPY --chown=node:node daemon/nest/account-crypto.js daemon/nest/account-pairing.js ./nest/
+# 4307ai: account-crypto.js imports nest-byte-crypto.js (4307g/4308) — it goes along.
+COPY --chown=node:node daemon/nest/account-crypto.js daemon/nest/account-pairing.js daemon/nest/nest-byte-crypto.js ./nest/
 
 # Persistentes Volume — identity.json, daemon.db (Pairing + Replikations-Log).
 # Das Verzeichnis vorab als node-User anlegen, BEVOR es zum VOLUME wird: sonst
