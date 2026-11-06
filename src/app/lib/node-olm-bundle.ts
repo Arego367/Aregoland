@@ -14,8 +14,13 @@
  *
  * The node's side: daemon/node-olm.js (it signs the same string).
  */
-import { verifyAnyIdentitySignature } from "@/app/auth/crypto";
-import { activeNodeGrant, type NodeGrant } from "@/app/lib/node-grant";
+/*
+ * 4017a: the checks run on the core (`core/src/cards/house/node_grants.rs`,
+ * card 6 6.141 part 10a, start module) — the grant that holds and the node
+ * key's ECDSA check (the WebAuthn hull included) are the core's own.
+ */
+import { grantHouse, type NodeGrant } from "@/app/lib/node-grant";
+import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
 
 export interface NodeOlmBundle {
   v: 1;
@@ -32,7 +37,7 @@ export interface NodeOlmBundle {
 
 /** What the node key signs (mirror: daemon/node-olm.js, signaling-server/server.js). */
 export function canonicalNodeOlmBundleString(nodeId: string, identityKey: string, fallbackKey: string): string {
-  return [nodeId, "node-olm-bundle:v1", identityKey, fallbackKey].join(":");
+  return houseRoles<string>("canonicalNodeOlmBundleString", { nodeId: T(nodeId), identityKey: T(identityKey), fallbackKey: T(fallbackKey) });
 }
 
 /**
@@ -44,23 +49,12 @@ export async function verifyNodeOlmBundle(
   space: { id: string; founderId?: string; nodeGrants?: readonly NodeGrant[] },
   bundle: unknown,
 ): Promise<{ nodeId: string; identityKey: string; fallbackKey: string } | null> {
-  const b = bundle as NodeOlmBundle | null;
-  if (!b || typeof b !== "object" || b.v !== 1 || typeof b.node_id !== "string") return null;
-  const olm = b.olm;
-  if (!olm || typeof olm.identityKey !== "string" || typeof olm.fallbackKey !== "string" || typeof olm.sig !== "string") return null;
-  const grant = activeNodeGrant(space, b.node_id);
-  if (!grant) return null;
-  const ok = await verifyAnyIdentitySignature(
-    grant.node_key_jwk,
-    olm.sig,
-    canonicalNodeOlmBundleString(b.node_id, olm.identityKey, olm.fallbackKey),
-  );
-  return ok ? { nodeId: b.node_id, identityKey: olm.identityKey, fallbackKey: olm.fallbackKey } : null;
+  return houseRoles("verifyNodeOlmBundle", { space: grantHouse(space), bundle: T(bundle) });
 }
 
 /** 3510cq: what the node key signs for its MLS KeyPackages (mirror: daemon/node-mls.js, server.js). */
 export function canonicalNodeMlsKeyPackagesString(nodeId: string, keyPackages: readonly string[]): string {
-  return [nodeId, "node-mls-keypackages:v1", ...keyPackages].join(":");
+  return houseRoles<string>("canonicalNodeMlsKeyPackagesString", { nodeId: T(nodeId), keyPackages: T(keyPackages) });
 }
 
 /**
@@ -73,13 +67,5 @@ export async function verifyNodeMlsKeyPackages(
   space: { id: string; founderId?: string; nodeGrants?: readonly NodeGrant[] },
   bundle: unknown,
 ): Promise<string[] | null> {
-  const b = bundle as (NodeOlmBundle & { mls?: { keyPackages?: unknown; sig?: unknown } }) | null;
-  if (!b || typeof b !== "object" || b.v !== 1 || typeof b.node_id !== "string") return null;
-  const m = b.mls;
-  if (!m || !Array.isArray(m.keyPackages) || m.keyPackages.length === 0 || typeof m.sig !== "string") return null;
-  if (!m.keyPackages.every((k): k is string => typeof k === "string" && k.length > 0)) return null;
-  const grant = activeNodeGrant(space, b.node_id);
-  if (!grant) return null;
-  const ok = await verifyAnyIdentitySignature(grant.node_key_jwk, m.sig, canonicalNodeMlsKeyPackagesString(b.node_id, m.keyPackages));
-  return ok ? [...m.keyPackages] : null;
+  return houseRoles<string[] | null>("verifyNodeMlsKeyPackages", { space: grantHouse(space), bundle: T(bundle) });
 }

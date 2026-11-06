@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/node_grants.rs
++++ b/core/src/cards/house/node_grants.rs
+@@ -461,7 +461,7 @@
+ 
+ /// `canonicalNodeOlmBundleString(nodeId, identityKey, fallbackKey)`.
+ fn olm_canonical(node: Option<Jv>, identity: Option<Jv>, fallback: Option<Jv>) -> U16 {
+-    join(&[node, Some(Jv::s("node-olm-bundle:v1")), identity, fallback])
++    join(&[node, Some(Jv::s("node-olm-bundle:v2")), identity, fallback]) /* mutant 4017a: another string is signed */
+ }
+ 
+ /// `canonicalNodeMlsKeyPackagesString(nodeId, keyPackages)`.

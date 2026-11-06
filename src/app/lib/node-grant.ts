@@ -25,17 +25,32 @@
  * itself ({@link maintainNodeGrants}): a node an admin paired gets its grant
  * the next time a founder device is on; a node removed loses it.
  */
-import { hausIdentity } from "@/app/lib/identities/haus-identity";
-import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { founderSiblingPersona } from "@/app/lib/founder-signing";
-import { signedWithRetiredKey } from "@/app/lib/founder-record-currency";
+/*
+ * 4017a: the rules of this file run on the core
+ * (`core/src/cards/house/node_grants.rs`, card 6 6.141 part 10a, start
+ * module), asked with the same questions as `space-role-signature.ts` — the
+ * chain check, a retired account key, this device's signer, the
+ * founder-sibling persona, the certificate and the signature (`roleRules`).
+ * Where the core answers with one of the caller's own grants, the caller gets
+ * that very object back (`ownRecord`).
+ */
+import { ownRecord, ownRecords, roleRules } from "@/app/lib/space-role-signature";
+import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
 import type { SpaceNode } from "@/app/lib/space-nodes";
 
-/** Same clock-skew tolerance as the other founder-signed house data. */
-const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 /** A house has few servers; this caps what a sync can make a member check. */
 export const MAX_NODE_GRANTS = 32;
+
+type GrantHouse = { id: string; founderId?: string; nodeGrants?: readonly NodeGrant[] };
+
+/**
+ * What the core reads of a house: its id, founder and grants — not the whole
+ * house state on every check (a missing house stays missing, and throws there).
+ */
+export function grantHouse(space: GrantHouse | null | undefined): string | undefined {
+  if (!space || typeof space !== "object") return T(space);
+  return T({ id: space.id, founderId: space.founderId, nodeGrants: space.nodeGrants });
+}
 
 export interface NodeGrant {
   v: 1;
@@ -55,23 +70,19 @@ export interface NodeGrant {
 }
 
 export function isNodeId(v: unknown): v is string {
-  return typeof v === "string" && /^node-[A-Za-z0-9_-]{8,64}$/.test(v);
+  return houseRoles<boolean>("isNodeId", { v: T(v) });
 }
 
 /** The public P-256 key in its canonical form, or null (a private part is refused). */
 export function publicNodeKey(v: unknown): NodeGrant["node_key_jwk"] | null {
-  if (!v || typeof v !== "object") return null;
-  const k = v as Record<string, unknown>;
-  if (k.kty !== "EC" || k.crv !== "P-256" || "d" in k) return null;
-  if (typeof k.x !== "string" || typeof k.y !== "string" || !k.x || !k.y || k.x.length > 64 || k.y.length > 64) return null;
-  return { kty: "EC", crv: "P-256", x: k.x, y: k.y };
+  return houseRoles<NodeGrant["node_key_jwk"] | null>("publicNodeKey", { v: T(v) });
 }
 
 /** The signed string. JSON form, so no field can shift into another. */
 export function nodeGrantCanonical(
   g: Pick<NodeGrant, "space_id" | "node_id" | "founder_id" | "issued_at" | "active" | "node_key_jwk">,
 ): string {
-  return `space-node-grant|${JSON.stringify([g.space_id, g.node_id, g.founder_id, g.issued_at, g.active, g.node_key_jwk.x, g.node_key_jwk.y])}`;
+  return houseRoles<string>("nodeGrantCanonical", { g: T(g) });
 }
 
 /**
@@ -90,73 +101,27 @@ export async function createNodeGrant(args: {
   issuedAt?: number;
   allowTouch?: boolean;
 }): Promise<NodeGrant | null> {
-  const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
-  if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
-  if (!args.spaceId || !args.founderId || !isNodeId(args.nodeId)) return null;
-  const key = publicNodeKey(args.nodeKeyJwk);
-  if (!key) return null;
-  const viaSibling = identity.deviceId !== args.founderId ? founderSiblingPersona(args.spaceId, args.founderId) : null;
-  if (identity.deviceId !== args.founderId && !viaSibling) return null;
-  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
-  if (!cert) return null;
-  const now = typeof args.issuedAt === "number" ? args.issuedAt : Date.now();
-  const prev = typeof args.previousIssuedAt === "number" && Number.isFinite(args.previousIssuedAt) ? args.previousIssuedAt : 0;
-  const base = {
-    space_id: args.spaceId,
-    node_id: args.nodeId,
-    founder_id: args.founderId,
-    issued_at: Math.max(now, prev + 1),
-    active: args.active,
-    node_key_jwk: key,
-  };
-  const account_signature = await signWithAccountKey(nodeGrantCanonical(base), identity.deviceId);
-  if (!account_signature) return null;
-  return {
-    v: 1,
-    ...base,
-    founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
-    founder_account_key_jwk: accountKeyJwk,
-    founder_account_key_cert: cert,
-    account_signature,
-  };
+  return houseRolesAsync<NodeGrant | null>("createNodeGrant", { args: T(args) }, roleRules);
 }
 
-function grantShapeOk(g: unknown, spaceId: string): g is NodeGrant {
-  const x = g as NodeGrant | null;
-  return !!x && typeof x === "object" && x.v === 1 && x.space_id === spaceId && isNodeId(x.node_id)
-    && typeof x.active === "boolean" && typeof x.issued_at === "number" && Number.isFinite(x.issued_at)
-    && !!publicNodeKey(x.node_key_jwk);
-}
-
-/** Receiver check against the RESOLVED founder (never the body's `founderId`). */
+/**
+ * Receiver check against the RESOLVED founder (never the body's `founderId`):
+ * the form, the canonical key spelling, five minutes ahead at most, card 2's
+ * chain.
+ */
 export async function verifyNodeGrant(
   grant: NodeGrant | null | undefined,
   expected: { spaceId: string; founderId: string | undefined; now?: number },
 ): Promise<boolean> {
-  const g = grant;
-  if (!expected.spaceId || !expected.founderId || !grantShapeOk(g, expected.spaceId)) return false;
-  if (g.founder_id !== expected.founderId) return false;
-  // Only the canonical key form verifies (no second spelling of the same statement).
-  const key = publicNodeKey(g.node_key_jwk)!;
-  if (JSON.stringify(key) !== JSON.stringify(g.node_key_jwk)) return false;
-  const now = typeof expected.now === "number" ? expected.now : Date.now();
-  if (g.issued_at > now + FUTURE_TOLERANCE_MS) return false;
-  return verifyStoredAccountKeyChain({
-    senderDeviceId: g.founder_id,
-    identityPublicKeyJwk: g.founder_identity_public_key_jwk,
-    accountKeyJwk: g.founder_account_key_jwk,
-    accountKeyCert: g.founder_account_key_cert,
-    payload: nodeGrantCanonical(g),
-    accountSignature: g.account_signature,
-  });
+  return houseRolesAsync<boolean>("verifyNodeGrant", { grant: T(grant), expected: T(expected) }, roleRules);
 }
 
 /**
  * Receive gate (async, before the write): per node the newest incoming grant,
  * only when strictly newer than the local one for that node (whoever signed
- * it — an earlier founder's grant stays the floor) and verified against the
- * resolved founder. Capped before any crypto.
+ * it — an earlier founder's grant stays the floor), never one signed with a
+ * retired account key (3510ce), and verified against the resolved founder.
+ * Capped before any crypto.
  */
 export async function verifyIncomingNodeGrants(args: {
   spaceId: string;
@@ -165,41 +130,14 @@ export async function verifyIncomingNodeGrants(args: {
   incoming: unknown;
   now?: number;
 }): Promise<NodeGrant[]> {
-  if (!args.founderId || !Array.isArray(args.incoming)) return [];
-  const floor = new Map<string, number>();
-  if (Array.isArray(args.local)) {
-    for (const g of args.local) {
-      if (grantShapeOk(g, args.spaceId)) floor.set(g.node_id, Math.max(floor.get(g.node_id) ?? -Infinity, g.issued_at));
-    }
-  }
-  const candidates = new Map<string, NodeGrant>();
-  for (const g of args.incoming.slice(0, MAX_NODE_GRANTS * 2)) {
-    if (!grantShapeOk(g, args.spaceId)) continue;
-    const f = floor.get(g.node_id);
-    if (f !== undefined && g.issued_at <= f) continue;
-    const prev = candidates.get(g.node_id);
-    if (!prev || g.issued_at > prev.issued_at) candidates.set(g.node_id, g);
-  }
-  const out: NodeGrant[] = [];
-  for (const g of [...candidates.values()].sort((a, b) => b.issued_at - a.issued_at).slice(0, MAX_NODE_GRANTS)) {
-    // 3510ce: never one signed with a retired account key (founder-record-currency.ts).
-    if (await signedWithRetiredKey(g)) continue;
-    if (await verifyNodeGrant(g, { spaceId: args.spaceId, founderId: args.founderId, now: args.now })) out.push(g);
-  }
-  return out;
+  const out = await houseRolesAsync<NodeGrant[]>("verifyIncomingNodeGrants", { args: T(args) }, roleRules);
+  return ownRecords(out, Array.isArray(args.incoming) ? args.incoming : []);
 }
 
 /** Write step (pure, on the freshly read local list): newest per node, capped. */
 export function combineNodeGrants(local: unknown, accepted: readonly NodeGrant[], spaceId: string): NodeGrant[] {
-  const best = new Map<string, NodeGrant>();
-  const take = (g: unknown) => {
-    if (!grantShapeOk(g, spaceId)) return;
-    const prev = best.get(g.node_id);
-    if (!prev || g.issued_at > prev.issued_at) best.set(g.node_id, g);
-  };
-  if (Array.isArray(local)) for (const g of local) take(g);
-  for (const g of accepted) take(g);
-  return [...best.values()].sort((a, b) => b.issued_at - a.issued_at).slice(0, MAX_NODE_GRANTS);
+  const out = houseRoles<NodeGrant[]>("combineNodeGrants", { local: T(local), accepted: T(accepted), spaceId: T(spaceId) });
+  return ownRecords(out, [...(Array.isArray(local) ? local : []), ...accepted]);
 }
 
 /**
@@ -211,14 +149,13 @@ export function activeNodeGrant(
   space: { id: string; founderId?: string; nodeGrants?: readonly NodeGrant[] },
   nodeId: string,
 ): NodeGrant | null {
-  if (!space.founderId || !isNodeId(nodeId)) return null;
-  const g = combineNodeGrants(space.nodeGrants ?? [], [], space.id).find((x) => x.node_id === nodeId);
-  return g && g.active && g.founder_id === space.founderId ? g : null;
+  const out = houseRoles<NodeGrant | null>("activeNodeGrant", { space: grantHouse(space), nodeId: T(nodeId) });
+  return ownRecord(out, space?.nodeGrants ?? []);
 }
 
 /** Does this node of the server's list get a grant? A main node for the whole house. */
 export function nodeWantsGrant(node: Pick<SpaceNode, "status" | "kind" | "scoped_rooms">): boolean {
-  return node.status === "active" && (node.kind ?? "main") === "main" && (node.scoped_rooms ?? []).length === 0;
+  return houseRoles<boolean>("nodeWantsGrant", { node: T(node) });
 }
 
 /**
@@ -234,25 +171,19 @@ export function nodeGrantsToSign(
   /** 3510cd: nodes whose grant was signed with an account key since retired — signed anew. */
   retiredGrantNodeIds: ReadonlySet<string> = new Set(),
 ): { nodeId: string; nodeKeyJwk: NodeGrant["node_key_jwk"]; active: boolean; previousIssuedAt?: number }[] {
-  const out: { nodeId: string; nodeKeyJwk: NodeGrant["node_key_jwk"]; active: boolean; previousIssuedAt?: number }[] = [];
-  const current = combineNodeGrants(space.nodeGrants ?? [], [], space.id);
-  const byNode = new Map(current.map((g) => [g.node_id, g]));
-  const wanted = new Set<string>();
-  for (const n of nodes) {
-    if (!nodeWantsGrant(n)) continue;
-    let key: NodeGrant["node_key_jwk"] | null = null;
-    try { key = publicNodeKey(JSON.parse(n.public_key)); } catch { key = null; }
-    if (!key) continue;
-    wanted.add(n.id);
-    const g = byNode.get(n.id);
-    const holds = !!g && g.active && g.founder_id === space.founderId && g.node_key_jwk.x === key.x && g.node_key_jwk.y === key.y
-      && !retiredGrantNodeIds.has(n.id);
-    if (!holds) out.push({ nodeId: n.id, nodeKeyJwk: key, active: true, previousIssuedAt: g?.issued_at });
-  }
-  for (const g of current) {
-    if (g.active && !wanted.has(g.node_id)) {
-      out.push({ nodeId: g.node_id, nodeKeyJwk: g.node_key_jwk, active: false, previousIssuedAt: g.issued_at });
-    }
-  }
-  return out;
+  return houseRoles("nodeGrantsToSign", { space: grantHouse(space), nodes: T(nodes), retired: T([...retiredGrantNodeIds]) });
+}
+
+/**
+ * What the server does not hold of a house's grants (the duty posts these):
+ * every newest grant whose stamp differs from the one its node row names, and
+ * one the server kept without its signature (3510gs — kept stripped before, a
+ * joiner could not check it). A gone node's withdrawal is left out: nothing
+ * left to tell.
+ */
+export function nodeGrantsToPost(
+  grants: readonly NodeGrant[],
+  nodes: readonly Pick<SpaceNode, "id" | "grant_issued_at" | "grant">[],
+): NodeGrant[] {
+  return ownRecords(houseRoles<NodeGrant[]>("nodeGrantsToPost", { grants: T(grants), nodes: T(nodes) }), grants);
 }

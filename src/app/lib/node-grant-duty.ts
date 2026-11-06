@@ -22,7 +22,7 @@ import { actsForFounder } from "@/app/lib/founder-acting";
 import { loadSpaces, saveSpaces } from "@/app/lib/spaces-domain";
 import { isSpaceDead } from "@/app/lib/space-death";
 import { readSpaceNodes, postNodeGrant } from "@/app/lib/space-nodes";
-import { combineNodeGrants, createNodeGrant, nodeGrantsToSign, type NodeGrant } from "@/app/lib/node-grant";
+import { combineNodeGrants, createNodeGrant, nodeGrantsToPost, nodeGrantsToSign, type NodeGrant } from "@/app/lib/node-grant";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { retiredKeyRecords } from "@/app/lib/founder-record-currency";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
@@ -79,12 +79,7 @@ export async function maintainNodeGrants(
     // Post what the server does not hold: every newest grant whose stamp
     // differs from the one its node row names.
     let posted = 0;
-    const byId = new Map(nodes.map((n) => [n.id, n]));
-    for (const g of grants) {
-      const row = byId.get(g.node_id);
-      if (!row && !g.active) continue; // gone and withdrawn — nothing left to tell
-      // 3510gs: a copy the server kept stripped (before 3510gs) is completed.
-      if (row && row.grant_issued_at === g.issued_at && (!g.active || !!(row.grant as { account_signature?: unknown } | undefined)?.account_signature)) continue;
+    for (const g of nodeGrantsToPost(grants, nodes)) {
       if (await postNodeGrant(g, identity.deviceId, signingKey)) posted++;
     }
     return { signed: signed.length, posted };

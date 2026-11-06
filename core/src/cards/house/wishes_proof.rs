@@ -149,7 +149,7 @@ fn verify_member(r: &mut Run, record: Option<&Jv>, ex: Option<&Jv>) -> S<bool> {
 /// WebCrypto's `importKey("jwk", …, {ECDSA, P-256}, false, ["verify"])`: a
 /// public EC key on P-256, `use` only `sig`, `key_ops` naming `verify`, an
 /// `alg` of another curve refused. `None` = the import threw.
-fn node_key(jwk: Option<&Jv>) -> Option<crate::crypto::P256Public> {
+pub(super) fn node_key(jwk: Option<&Jv>) -> Option<crate::crypto::P256Public> {
     let k = jwk.filter(|k| matches!(k, Jv::Obj(_)))?;
     if let Some(u) = k.get("use") {
         if !is(Some(u), "sig") {

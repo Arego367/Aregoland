@@ -156,7 +156,9 @@ pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<V
     };
     let out = {
         let mut r = Run { ask: &mut ask, at, write, cx };
-        if super::wishes_proof::OPS.contains(&op) {
+        if super::node_grants::OPS.contains(&op) {
+            super::node_grants::run(&mut r, op, m)
+        } else if super::wishes_proof::OPS.contains(&op) {
             super::wishes_proof::run(&mut r, op, m)
         } else if super::wishes_rules::OPS.contains(&op) {
             super::wishes_rules::run(op, m)
