@@ -220,36 +220,58 @@ export async function replenishHandshakeKeyPackages(identity: string): Promise<s
   return pool;
 }
 
+// 4407: every id handshake of a peer brings its pool again — mostly the very
+// packages already learned. The map is tens of kB; parsing it per frame and
+// rewriting it unchanged kept the thread busy on the page-load measure. The
+// last parse is kept by its raw text (another tab writes the same key: a
+// different text parses afresh), and an unchanged pool is not written.
+let learnedMemo: { raw: string; map: Record<string, string[]> } | null = null;
+
+function copyLearned(map: Record<string, string[]>): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(map)) out[k] = v.slice();
+  return out;
+}
+
 function readLearned(): Record<string, string[]> {
   try {
-    const raw = JSON.parse(localStorage.getItem(LEARNED_KP_KEY) ?? '{}') as Record<string, unknown>;
+    const text = localStorage.getItem(LEARNED_KP_KEY) ?? '{}';
+    if (learnedMemo && learnedMemo.raw === text) return copyLearned(learnedMemo.map);
+    const raw = JSON.parse(text) as Record<string, unknown>;
     const out: Record<string, string[]> = {};
     for (const [k, v] of Object.entries(raw)) {
       if (Array.isArray(v)) out[k] = v.filter((x): x is string => typeof x === 'string' && !!x);
       else if (typeof v === 'string' && v) out[k] = [v]; // Migration: Einzel-KP → Pool
     }
+    learnedMemo = { raw: text, map: copyLearned(out) };
     return out;
   } catch { return {}; }
 }
 
 function writeLearned(map: Record<string, string[]>): void {
-  writeLocal(LEARNED_KP_KEY, JSON.stringify(map));
+  const text = JSON.stringify(map);
+  if (writeLocal(LEARNED_KP_KEY, text)) learnedMemo = { raw: text, map: copyLearned(map) };
+  else learnedMemo = null;
 }
 
 /** Legt im id-Handshake empfangene KeyPackages einer Geräte-ID als Pool ab
  *  (Vereinigung mit schon Gelerntem, dedupliziert, auf LEARNED_POOL_CAP
- *  gedeckelt — älteste fliegen bei Überlauf raus). */
+ *  gedeckelt — älteste fliegen bei Überlauf raus). Ändert sich der Pool
+ *  dadurch nicht, wird nichts geschrieben (4407). */
 export function storeLearnedKeyPackages(peerDeviceId: string, encodedPublics: string[]): void {
   if (!peerDeviceId || !encodedPublics?.length) return;
   const map = readLearned();
+  const before = map[peerDeviceId] ?? [];
   const seen = new Set<string>();
   const merged: string[] = [];
-  for (const kp of (map[peerDeviceId] ?? []).concat(encodedPublics)) {
+  for (const kp of before.concat(encodedPublics)) {
     if (!kp || seen.has(kp)) continue;
     seen.add(kp);
     merged.push(kp);
   }
-  map[peerDeviceId] = merged.slice(Math.max(0, merged.length - LEARNED_POOL_CAP));
+  const next = merged.slice(Math.max(0, merged.length - LEARNED_POOL_CAP));
+  if (next.length === before.length && next.every((kp, i) => kp === before[i])) return;
+  map[peerDeviceId] = next;
   writeLearned(map);
 }
 

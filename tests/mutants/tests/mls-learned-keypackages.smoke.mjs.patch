@@ -1,0 +1,11 @@
+--- a/src/app/lib/mls/key-package.ts
++++ b/src/app/lib/mls/key-package.ts
+@@ -270,7 +270,7 @@
+     merged.push(kp);
+   }
+   const next = merged.slice(Math.max(0, merged.length - LEARNED_POOL_CAP));
+-  if (next.length === before.length && next.every((kp, i) => kp === before[i])) return;
++  // mutant 4407: an unchanged pool is written again
+   map[peerDeviceId] = next;
+   writeLearned(map);
+ }
