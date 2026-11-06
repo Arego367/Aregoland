@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/node_list.rs
++++ b/core/src/cards/house/node_list.rs
+@@ -257,7 +257,7 @@
+                 ("label", g("label")?),
+                 ("signature", sig),
+                 ("timestamp", ts),
+-                ("propose", Some(Jv::Bool(true))),
++                ("propose", None), /* mutant 4017c: the claim no longer says it is a proposal */
+             ])
+             .text())
+         }

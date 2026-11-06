@@ -19,6 +19,13 @@
  */
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import type { NodeOlmBundle } from '@/app/lib/node-olm-bundle';
+import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
+
+/*
+ * 4017c: what each call signs, the body it sends and what the server's answer
+ * means are the core's (`core/src/cards/house/node_list.rs`, card 6 6.141
+ * part 10b, start module); the fetches and the signatures stay here.
+ */
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
@@ -111,27 +118,18 @@ export async function claimSpaceNode(input: ClaimSpaceNodeInput): Promise<ClaimR
     const timestamp = Date.now();
     const signature = await signData(
       input.signingKey,
-      `claim|${input.token}|${input.space_id}|${input.claimed_by}|${timestamp}`,
+      houseRoles<string>('nodeClaimString', { token: T(input.token), spaceId: T(input.space_id), claimedBy: T(input.claimed_by), timestamp: T(timestamp) }),
     );
+    const { signingKey: _key, ...fields } = input;
+    void _key;
     const res = await fetch(`${BASE}/space-node/claim`, {
       method: 'POST',
       headers: { ...JSON_HEADERS, 'x-aregoland-id': input.claimed_by },
-      body: JSON.stringify({
-        token: input.token,
-        space_id: input.space_id,
-        claimed_by: input.claimed_by,
-        scoped_rooms: input.scoped_rooms,
-        label: input.label,
-        signature,
-        timestamp,
-        // 3510al: a proposal — the node confirms it after Code A.
-        propose: true,
-      }),
+      // 3510al: always a proposal — the node confirms it after Code A.
+      body: houseRoles<string>('nodeClaimBody', { input: T(fields), signature: T(signature), timestamp: T(timestamp) }),
     });
     const data = await res.json().catch(() => ({}));
-    if (res.ok && data?.ok && data.awaiting_confirm) return { ok: true };
-    const errCode = typeof data?.error === 'string' ? data.error : 'invalid';
-    return { ok: false, error: errCode as ClaimError };
+    return houseRoles<ClaimResult>('nodeClaimAnswer', { ok: T(res.ok), data: T(data) });
   } catch {
     return { ok: false, error: 'network' };
   }
@@ -163,7 +161,7 @@ export async function readSpaceNodes(
   // Aufrufer als registrierten Nutzer aus; der Server verifiziert gegen den im
   // WS-Login bewiesenen Schlüssel (`verifyEcdsaSignature`). Skew ±60 s.
   const timestamp = Date.now();
-  const signature = await signData(signingKey, `list-nodes|${spaceId}|${callerId}|${timestamp}`);
+  const signature = await signData(signingKey, houseRoles<string>('nodeListString', { spaceId: T(spaceId), callerId: T(callerId), timestamp: T(timestamp) }));
   const url = new URL(`${BASE}/space-nodes`, window.location.origin);
   url.searchParams.set('space_id', spaceId);
   if (opts.includeRevoked) url.searchParams.set('include_revoked', '1');
@@ -187,7 +185,7 @@ export async function readSpaceNodes(
     });
     if (!res.ok) return null;
     const data = await res.json();
-    return Array.isArray(data?.nodes) ? (data.nodes as SpaceNode[]) : null;
+    return houseRoles<SpaceNode[] | null>('nodeListAnswer', { data: T(data) });
   } catch {
     return null;
   }
@@ -206,19 +204,18 @@ export async function relabelSpaceNode(
   renamedBy: string,
   signingKey: SigningKey,
 ): Promise<RelabelResult> {
-  const clean = label.trim().slice(0, 120);
+  const clean = houseRoles<string>('nodeLabelClean', { label: T(label) });
   if (!clean) return { ok: false, error: 'invalid' };
   try {
     const timestamp = Date.now();
-    const signature = await signData(signingKey, `relabel|${nodeId}|${clean}|${renamedBy}|${timestamp}`);
+    const signature = await signData(signingKey, houseRoles<string>('nodeRelabelString', { nodeId: T(nodeId), label: T(clean), renamedBy: T(renamedBy), timestamp: T(timestamp) }));
     const res = await fetch(`${BASE}/space-node-label`, {
       method: 'POST',
       headers: { ...JSON_HEADERS, 'x-aregoland-id': renamedBy },
-      body: JSON.stringify({ node_id: nodeId, label: clean, renamed_by: renamedBy, signature, timestamp }),
+      body: houseRoles<string>('nodeRelabelBody', { nodeId: T(nodeId), label: T(clean), renamedBy: T(renamedBy), signature: T(signature), timestamp: T(timestamp) }),
     });
     const data = await res.json().catch(() => ({}));
-    if (res.ok && typeof data?.label === 'string') return { ok: true, label: data.label };
-    return { ok: false, error: data?.error === 'not_space_admin' ? 'not_space_admin' : 'invalid' };
+    return houseRoles<RelabelResult>('nodeRelabelAnswer', { ok: T(res.ok), data: T(data) });
   } catch {
     return { ok: false, error: 'network' };
   }
@@ -236,7 +233,7 @@ export async function postSealedToNode(spaceId: string, nodeId: string, enc: str
       headers: { ...JSON_HEADERS, 'x-session-token': sessionToken },
       // 3400: `kind: 'site'` — the house's public page (space-site-node.ts);
       // the server stamps it `node_site` and takes it only from the founder.
-      body: JSON.stringify({ node_id: nodeId, space_id: spaceId, enc, ...(kind === 'site' ? { kind } : {}) }),
+      body: houseRoles<string>('nodeSealedBody', { spaceId: T(spaceId), nodeId: T(nodeId), enc: T(enc), kind: T(kind) }),
     });
     return res.ok;
   } catch {
@@ -253,12 +250,12 @@ export async function revokeSpaceNode(
     const timestamp = Date.now();
     const signature = await signData(
       signingKey,
-      `revoke|${nodeId}|${revokedBy}|${timestamp}`,
+      houseRoles<string>('nodeRevokeString', { nodeId: T(nodeId), revokedBy: T(revokedBy), timestamp: T(timestamp) }),
     );
     const res = await fetch(`${BASE}/space-node/${encodeURIComponent(nodeId)}`, {
       method: 'DELETE',
       headers: { ...JSON_HEADERS, 'x-aregoland-id': revokedBy },
-      body: JSON.stringify({ revoked_by: revokedBy, signature, timestamp }),
+      body: houseRoles<string>('nodeRevokeBody', { revokedBy: T(revokedBy), signature: T(signature), timestamp: T(timestamp) }),
     });
     return res.ok;
   } catch {
@@ -281,16 +278,16 @@ export async function postNodeGrant(
     const timestamp = Date.now();
     const signature = await signData(
       signingKey,
-      `space-node-grant|${grant.space_id}|${grant.node_id}|${grantedBy}|${grant.issued_at}|${grant.active ? 1 : 0}|${timestamp}`,
+      houseRoles<string>('nodeGrantPostString', { grant: T(grant), grantedBy: T(grantedBy), timestamp: T(timestamp) }),
     );
     const res = await fetch(`${BASE}/space-node/grant`, {
       method: 'POST',
       headers: { ...JSON_HEADERS, 'x-aregoland-id': grantedBy },
-      body: JSON.stringify({ space_id: grant.space_id, node_id: grant.node_id, grant, granted_by: grantedBy, signature, timestamp }),
+      body: houseRoles<string>('nodeGrantPostBody', { grant: T(grant), grantedBy: T(grantedBy), signature: T(signature), timestamp: T(timestamp) }),
     });
     if (res.ok) return true;
     const data = await res.json().catch(() => ({}));
-    return data?.error === 'stale_grant';
+    return houseRoles<boolean>('nodeGrantPostAnswer', { ok: T(false), data: T(data) });
   } catch {
     return false;
   }
@@ -303,6 +300,5 @@ export async function postNodeGrant(
  * aktive Knoten als verfügbar.
  */
 export function isNodeOnline(node: SpaceNode): boolean {
-  if (node.status !== 'active') return false;
-  return node.is_online ?? false;
+  return houseRoles<boolean>('isNodeOnline', { node: T(node) });
 }

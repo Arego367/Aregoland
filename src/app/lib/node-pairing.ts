@@ -17,13 +17,20 @@ import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { redeemRendezvousCode, nestKeyHalf } from "@/app/lib/nest-pairing";
 import type { SpaceNode } from "@/app/lib/space-nodes";
+import { ownRecord } from "@/app/lib/space-role-signature";
+import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
+
+/*
+ * 4017c: Code S as typed, the redeemed info, the anchor, the key check and
+ * the paired node are the core's (`core/src/cards/house/node_list.rs`, card 6
+ * 6.141 part 10b, start module); the rendezvous, the key half's hash, the
+ * sealing and the relay stay here.
+ */
 
 /** Mirrors `NODE_RENDEZVOUS_VERSION` in daemon/pairing.js. */
 const NODE_RENDEZVOUS_VERSION = "node1";
 /** Mirrors `NODE_PAIR_ANCHOR_TYPE` in daemon/pairing.js. */
 export const NODE_PAIR_ANCHOR_TYPE = "node_pair_anchor";
-const NODE_ANCHOR_VERSION = 1;
-const CODE_S_HALF = 6;
 
 /** What a node tells about itself before the founder accepts it. */
 export interface NodePairInfo {
@@ -47,34 +54,17 @@ export type NodePairRedeem =
 
 /** Redeems Code S as typed (12 characters, the second half checked against the node's key). */
 export async function redeemNodePairCode(raw: string): Promise<NodePairRedeem> {
-  const code = raw.toUpperCase().replace(/[^A-Z2-9]/g, "");
-  if (code.length !== 2 * CODE_S_HALF) return { kind: "invalid" };
-  const opened = await redeemRendezvousCode(code.slice(0, CODE_S_HALF), NODE_RENDEZVOUS_VERSION);
+  const code = houseRoles<{ code: string; first: string; second: string } | null>("nodePairCode", { raw: T(raw) });
+  if (!code) return { kind: "invalid" };
+  const opened = await redeemRendezvousCode(code.first, NODE_RENDEZVOUS_VERSION);
   if (!opened) return { kind: "invalid" };
   let half: string;
   try {
-    half = await nestKeyHalf(opened.publicKeyJwk, code.slice(0, CODE_S_HALF));
+    half = await nestKeyHalf(opened.publicKeyJwk, code.first);
   } catch {
     return { kind: "mismatch" };
   }
-  if (half !== code.slice(CODE_S_HALF)) return { kind: "mismatch" };
-  const { info } = opened;
-  const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
-  const token = str(info.token);
-  if (info.kind !== "house-node" || !token) return { kind: "invalid" };
-  return {
-    kind: "ok",
-    info: {
-      deviceId: opened.deviceId,
-      publicKeyJwk: opened.publicKeyJwk,
-      token,
-      nodeKind: info.node_kind === "traffic" ? "traffic" : "main",
-      name: str(info.name),
-      host: str(info.host),
-      os: str(info.os),
-      ts: str(info.ts),
-    },
-  };
+  return houseRoles<NodePairRedeem>("nodePairRedeemed", { second: T(code.second), half: T(half), opened: T(opened) });
 }
 
 /**
@@ -85,24 +75,14 @@ export async function redeemNodePairCode(raw: string): Promise<NodePairRedeem> {
 export async function sendNodePairAnchor(target: NodePairInfo, codeA: string, spaceId: string): Promise<void> {
   const self = loadIdentity();
   if (!self) throw new Error("node_pairing_no_identity");
-  const anchor = JSON.stringify({
-    v: NODE_ANCHOR_VERSION,
-    code_a: codeA,
-    space_id: spaceId,
-    name: self.displayName || null,
-  });
+  const anchor = houseRoles<string>("nodePairAnchor", { codeA: T(codeA), spaceId: T(spaceId), name: T(self.displayName) });
   const sealed = await encryptStringForRecipient(target.deviceId, target.publicKeyJwk, anchor);
   relayToInbox(target.deviceId, { type: NODE_PAIR_ANCHOR_TYPE, sealed, from: self.deviceId });
 }
 
 /** Is `node` the one with this key? (`public_key` is the JWK as JSON.) */
 export function nodeHasKey(node: Pick<SpaceNode, "public_key">, publicKeyJwk: JsonWebKey): boolean {
-  try {
-    const k = JSON.parse(node.public_key) as JsonWebKey;
-    return !!k.x && k.x === publicKeyJwk.x && k.y === publicKeyJwk.y;
-  } catch {
-    return false;
-  }
+  return houseRoles<boolean>("nodeHasKey", { node: T(node), publicKeyJwk: T(publicKeyJwk) });
 }
 
 /**
@@ -119,7 +99,7 @@ export async function waitForPairedNode(
   const every = opts.everyMs ?? 2_000;
   while (Date.now() < deadline && !opts.cancelled?.()) {
     const list = await read().catch(() => null);
-    const found = list?.find((n) => n.status === "active" && nodeHasKey(n, publicKeyJwk));
+    const found = list ? ownRecord(houseRoles<SpaceNode | null>("pairedNodeIn", { list: T(list), publicKeyJwk: T(publicKeyJwk) }), list) : null;
     if (found) return found;
     await new Promise((r) => setTimeout(r, every));
   }
