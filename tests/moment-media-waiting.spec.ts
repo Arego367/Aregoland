@@ -336,6 +336,9 @@ test('4115t: „Moment zuweisen“ — only the ticked members get the moment', 
   await expect(assign.getByRole('checkbox', { name: 'Ich selbst' })).toHaveCount(0);
   await assign.getByRole('checkbox', { name: 'Cara' }).click();
   await assign.getByRole('button', { name: 'Anlegen' }).click();
+  // 4395e: the composer's „Geht an“ names the pick, not the whole group.
+  await expect(page.getByText('1 Mitglied', { exact: true })).toBeVisible();
+  await expect(page.getByText('2 Mitglieder', { exact: true })).toHaveCount(0);
   await page.getByRole('dialog').getByRole('textbox').first().fill('Nur für Ben');
   await page.getByRole('button', { name: 'Teilen', exact: true }).click();
   await expect.poll(async () => page.evaluate(() => {

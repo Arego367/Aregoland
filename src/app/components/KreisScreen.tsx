@@ -1285,6 +1285,15 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   }, [initialOpenKids]);
   const [composeGroup, setComposeGroup] = useState<PersistedChat | null>(null);
   /**
+   * Whom a moment of this group goes to: the people chosen in „Moment
+   * zuweisen" (4115t), without a pick all members. The composer's „Geht an"
+   * and the send read this one list, so what is shown is what is sent (4395e).
+   */
+  const momentPersonsFor = (groupId: string, assigned?: readonly string[] | null): AvatarPerson[] => {
+    const everyone = groupMemberPersonsById[groupId] ?? [];
+    return assigned ? everyone.filter((m) => assigned.includes(m.id)) : everyone;
+  };
+  /**
    * Post a moment in a group — the composer's „Teilen" and Kochen's „Zeigen,
    * was ich koche" (0.1.106) both take this one way. `null` = posted; a text =
    * why not (the composer shows it); `""` = this device may not post here.
@@ -1299,8 +1308,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     /** 4115t: the people chosen in „Moment zuweisen“; without it, all members. */
     assigned?: string[],
   ): Promise<string | null> => {
-    const everyone = groupMemberPersonsById[group.id] ?? [];
-    const persons = assigned ? everyone.filter((m) => assigned.includes(m.id)) : everyone;
+    const persons = momentPersonsFor(group.id, assigned);
     // Die Personen-Liste ist die ANZEIGE (mein Spitzname vorn); was an
     // alle reist, nimmt die Sende-Fassung (0.1.60).
     const recipients = persons.map((m) => ({ deviceId: m.id, name: resolveKnownShareableName(m.id) ?? NO_NAME }));
@@ -3191,7 +3199,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         <MomentComposeSheet
           circleId={composeGroup.id}
           circleLabel={composeGroup.name}
-          members={groupMemberPersonsById[composeGroup.id] ?? []}
+          members={momentPersonsFor(composeGroup.id, momentAssigned)}
           onClose={() => { setComposeGroup(null); setMomentAssigned(null); }}
           onShare={async (text, photo, video, keepSmall, extra) => {
             const failed = await postMomentIn(composeGroup, text, photo, video, keepSmall, extra, momentAssigned ?? undefined);
