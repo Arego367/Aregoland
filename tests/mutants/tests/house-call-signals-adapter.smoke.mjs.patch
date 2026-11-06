@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-call-manager.ts
++++ b/src/app/lib/space-call-manager.ts
+@@ -122,7 +122,7 @@
+ 
+ /** Glare on a live connection: the side with the smaller device id is polite — it rolls back. */
+ export function renegotiationPlan(myDeviceId: string | null, peerId: string, signalingState: string): 'answer' | 'rollback' | 'ignore' {
+-  return cask('renegotiationPlan', { myDeviceId, peerId, signalingState });
++  const p = cask<'answer' | 'rollback' | 'ignore'>('renegotiationPlan', { myDeviceId, peerId, signalingState }); return p === 'rollback' ? 'ignore' : p; /* mutant 4014f: never polite */
+ }
+ 
+ /** An answer is taken only by a peer that waits for one. */

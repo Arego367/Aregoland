@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/call_signals.rs
++++ b/core/src/cards/house/call_signals.rs
+@@ -34,7 +34,7 @@
+ ];
+ 
+ /// Sealed signals kept while their key is missing.
+-pub const SEALED_SIGNAL_MAX: usize = 200;
++pub const SEALED_SIGNAL_MAX: usize = 2000; // mutant 4014f: ten times the buffer
+ /// How long a sealed signal waits (`SEALED_SIGNAL_MAX_AGE_MS`).
+ pub const SEALED_SIGNAL_MAX_AGE_MS: f64 = 60_000.0;
+ /// Early candidates: peers, and candidates per peer.

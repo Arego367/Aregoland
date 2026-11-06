@@ -68,6 +68,7 @@ import {
 // ── Typen ───────────────────────────────────────────────────────────────────
 
 // N2 (3851k): the call's states, modes and roster constants are the machine's.
+import { houseRoles, houseText } from "@/app/lib/core/house-core";
 export type { SpaceCallState, SpaceCallMode, CallMediaType, SpaceCallError } from '@/app/lib/space-call-machine';
 export { MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-machine';
 /**
@@ -88,6 +89,63 @@ const SFU_TOKEN_TIMEOUT_MS = 10_000;
  * real delay, and a signal no key opens is dropped at the next flush after it.
  */
 export const SEALED_SIGNAL_MAX_AGE_MS = 60_000;
+
+// ── The manager's own decisions beside the machine (4014f, the vectors' seams) ──
+//
+// They run in the core (`core/src/cards/house/call_signals.rs`, part `roles`):
+// the sealed-signal buffer, the early candidates, the offer/answer/glare plans,
+// the roster's tiles and the key channel. The connections, tracks, workers and
+// the SFU — and the states they report — stay here.
+function cask<R>(op: string, args: Record<string, unknown>): R {
+  return houseRoles<R>(op, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)])));
+}
+
+/** A sealed SDP/ICE waiting for its key: at most 200, the oldest out first. */
+export function sealedSignalBuffer(pending: { msg: unknown; at: number }[], msg: unknown, now: number): { msg: unknown; at: number }[] {
+  // The core sees positions, not the sealed bodies: the entries stay the same objects.
+  const out = cask<{ msg: number; at: unknown }[]>('sealedSignalBuffer', { pending: pending.map((p, i) => ({ msg: i, at: p.at })), msg: -1, now });
+  return out.map((o) => (o.msg === -1 ? { msg, at: now } : pending[o.msg]));
+}
+
+/** What a flush hands on, in order: an SDP to its chain, an ICE to its handler; a minute old or another kind goes. */
+export function sealedSignalFlush(pending: { msg: unknown; at: number }[], now: number): { route: 'sdp' | 'ice'; msg: unknown }[] {
+  // The core sees each signal's kind and position; what it hands on is the original message.
+  const view = pending.map((p, i) => ({ msg: p.msg && typeof p.msg === 'object' ? { type: (p.msg as { type?: unknown }).type, i } : p.msg, at: p.at }));
+  const out = cask<{ route: 'sdp' | 'ice'; msg: { i: number } }[]>('sealedSignalFlush', { pending: view, now });
+  return out.map((o) => ({ route: o.route, msg: pending[o.msg.i].msg }));
+}
+
+/** Candidates that arrive before their peer: at most 64 peers, 64 candidates each. */
+export function earlyIceAdd(early: [string, unknown[]][], peerId: string, candidate: unknown): [string, unknown[]][] {
+  // The core sees the peers and positions; the candidates stay the same objects.
+  const out = cask<[string, number[]][]>('earlyIceAdd', { early: early.map(([p, l]) => [p, l.map((_, j) => j)]), peerId, candidate: -1 });
+  return out.map(([p, l], k) => [p, l.map((j) => (j === -1 ? candidate : early[k][1][j]))]);
+}
+
+/** An offer from a peer: answer on the live connection, replace a stale one, or open a new one. */
+export function sdpOfferPlan(existing: { signalingState: string; hasRemote: boolean } | null): 'renegotiate' | 'replace' | 'new' {
+  return cask('sdpOfferPlan', { existing });
+}
+
+/** Glare on a live connection: the side with the smaller device id is polite — it rolls back. */
+export function renegotiationPlan(myDeviceId: string | null, peerId: string, signalingState: string): 'answer' | 'rollback' | 'ignore' {
+  return cask('renegotiationPlan', { myDeviceId, peerId, signalingState });
+}
+
+/** An answer is taken only by a peer that waits for one. */
+export function sdpAnswerPlan(peer: { signalingState: string } | null): 'apply' | 'drop' {
+  return cask('sdpAnswerPlan', { peer });
+}
+
+/** Whose tiles the call shows from the server's roster (SFU, or stranded without it); `null` = the mesh peers. */
+export function callParticipantIds(view: { mode: string; sfuStranded: boolean; participantIds: string[]; myDeviceId: string | null }): string[] | null {
+  return cask('callParticipantIds', { view });
+}
+
+/** The synthetic channel of the call's sender keys (6.24). */
+export function callChannelOf(spaceId: string | null): string | null {
+  return cask('callChannelOf', { spaceId });
+}
 
 export interface SpaceCallParticipant {
   deviceId: string;
@@ -322,7 +380,7 @@ export class SpaceCallManager {
 
   getParticipants(): SpaceCallParticipant[] {
     const v = this.machine.read();
-    return this.participantsOf(v.mode === 'sfu' || v.sfuStranded ? v.participantIds.filter((id) => id !== v.myDeviceId) : null);
+    return this.participantsOf(callParticipantIds({ mode: v.mode, sfuStranded: !!v.sfuStranded, participantIds: v.participantIds, myDeviceId: v.myDeviceId ?? null }));
   }
 
   /**
@@ -348,7 +406,7 @@ export class SpaceCallManager {
 
   /** Channel-ID fuer den synthetischen Call-Sender-Key (6.24-Verteilung). */
   private callChannelId(): string | null {
-    return this.spaceId ? `call:${this.spaceId}` : null;
+    return callChannelOf(this.spaceId);
   }
 
   // ── 448bs: SDP/ICE versiegeln/entsiegeln ──────────────────────────────────
@@ -396,8 +454,7 @@ export class SpaceCallManager {
 
   /** 448bs: einen versiegelten SDP/ICE-Block puffern, bis der Sender-Key da ist. */
   private bufferSealedSignal(msg: any): void {
-    if (this.pendingSealedSignals.length >= 200) this.pendingSealedSignals.shift();
-    this.pendingSealedSignals.push({ msg, at: Date.now() });
+    this.pendingSealedSignals = sealedSignalBuffer(this.pendingSealedSignals, msg, Date.now()) as { msg: any; at: number }[];
   }
 
   /** 448bs: gepufferte versiegelte SDP/ICE erneut zustellen (nach Key-Wechsel). */
@@ -405,11 +462,9 @@ export class SpaceCallManager {
     if (!this.pendingSealedSignals.length) return;
     const pending = this.pendingSealedSignals;
     this.pendingSealedSignals = [];
-    const cutoff = Date.now() - SEALED_SIGNAL_MAX_AGE_MS;
-    for (const { msg, at } of pending) {
-      if (at < cutoff) continue;
-      if (msg.type === 'space_call_sdp') this.queueSdp(msg);
-      else if (msg.type === 'space_call_ice') void this.handleIce(msg);
+    for (const { route, msg } of sealedSignalFlush(pending, Date.now())) {
+      if (route === 'sdp') this.queueSdp(msg);
+      else void this.handleIce(msg);
     }
   }
 
@@ -1087,7 +1142,8 @@ export class SpaceCallManager {
       // on the SAME connection. A fresh PC per offer replaced the running one
       // without closing it, and a removed track never reached the other side.
       const existing = this.meshPeers.get(fromId);
-      if (existing && existing.pc.signalingState !== 'closed' && existing.pc.remoteDescription) {
+      const plan = sdpOfferPlan(existing ? { signalingState: existing.pc.signalingState, hasRemote: !!existing.pc.remoteDescription } : null);
+      if (existing && plan === 'renegotiate') {
         try {
           await this.answerRenegotiation(existing, sdp);
           return;
@@ -1159,9 +1215,8 @@ export class SpaceCallManager {
       this.emitParticipants();
     } else if (sdpType === 'answer') {
       const peer = this.meshPeers.get(fromId);
-      if (!peer) return;
       // An answer only fits an offer of ours that is still open.
-      if (peer.pc.signalingState !== 'have-local-offer') return;
+      if (!peer || sdpAnswerPlan({ signalingState: peer.pc.signalingState }) !== 'apply') return;
 
       await peer.pc.setRemoteDescription({ type: 'answer', sdp });
 
@@ -1183,9 +1238,9 @@ export class SpaceCallManager {
   private async answerRenegotiation(peer: MeshPeer, sdp: string): Promise<void> {
     const { pc } = peer;
     let rolledBack = false;
-    if (pc.signalingState === 'have-local-offer') {
-      const polite = (this.myDeviceId ?? '') < peer.deviceId;
-      if (!polite) return;
+    const plan = renegotiationPlan(this.myDeviceId ?? null, peer.deviceId, pc.signalingState);
+    if (plan === 'ignore') return;
+    if (plan === 'rollback') {
       await pc.setLocalDescription({ type: 'rollback' });
       rolledBack = true;
     }
@@ -1259,10 +1314,7 @@ export class SpaceCallManager {
       // The offer is still on its way (or being built) — keep the candidate
       // for the peer entry instead of dropping it. Bounded per sender and in
       // the number of senders.
-      if (!this.earlyIce.has(fromId) && this.earlyIce.size >= 64) return;
-      const list = this.earlyIce.get(fromId) ?? [];
-      if (list.length < 64) list.push(candidate);
-      this.earlyIce.set(fromId, list);
+      this.earlyIce = new Map(earlyIceAdd([...this.earlyIce], fromId, candidate) as [string, RTCIceCandidateInit[]][]);
       return;
     }
 

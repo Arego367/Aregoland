@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/call_signals.rs
++++ b/core/src/cards/house/call_signals.rs
+@@ -138,7 +138,7 @@
+         Some(v) => js::string_of(Some(v)),
+     };
+     let peer = js::string_of(peer);
+-    if me < peer { "rollback" } else { "ignore" }
++    if me > peer { "rollback" } else { "ignore" } // mutant 4014f: the larger id is polite
+ }
+ 
+ /// `sdpAnswerPlan(peer)`.
