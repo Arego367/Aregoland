@@ -9,13 +9,19 @@
  * stores it as is, and `localImageSrc("")` draws the initials there too.
  */
 
+import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
+
+// 4015g: what a member takes from the wire — the group image and the group
+// name — is decided on the core (`core/src/cards/house/house_images.rs`, card 6
+// 6.141 part 8g, start module); the canvas stays here.
+
 /** Longest edge of the stored picture — it is only ever drawn as a circle. */
 export const GROUP_AVATAR_MAX_EDGE = 256;
 /** Upper bound for a received picture (characters of the data URL). A 256 px
  *  JPEG at 0.82 stays well under 60 000; a bigger one was not made by us. */
 export const GROUP_AVATAR_MAX_CHARS = 120_000;
 
-const ACCEPTED = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+// (`/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/` — on the core.)
 
 /**
  * Check a group image from the wire. `""` is the removal and is passed on;
@@ -23,9 +29,7 @@ const ACCEPTED = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
  * keeps what it had.
  */
 export function acceptGroupAvatar(raw: unknown): string | undefined {
-  if (raw === "") return "";
-  if (typeof raw !== "string" || raw.length > GROUP_AVATAR_MAX_CHARS) return undefined;
-  return ACCEPTED.test(raw) ? raw : undefined;
+  return houseRoles<string | null>("groupAvatarAccept", { raw: T(raw) }) ?? undefined;
 }
 
 /**
@@ -69,13 +73,11 @@ export async function makeGroupAvatar(file: File): Promise<string | null> {
 
 /** Longest group name the rename field takes. */
 export const GROUP_NAME_MAX = 40;
-/** Upper bound for a received name — wider than the field, because names made
- *  elsewhere (invitations, older clients) were never cut to 40. */
-const GROUP_NAME_WIRE_MAX = 200;
-
-/** Check a group name from the wire: trimmed, not empty, not absurdly long. */
+/**
+ * Check a group name from the wire: trimmed, not empty, not absurdly long —
+ * up to 200, wider than the field, because names made elsewhere (invitations,
+ * older clients) were never cut to 40.
+ */
 export function acceptGroupName(raw: unknown): string | undefined {
-  if (typeof raw !== "string") return undefined;
-  const name = raw.trim();
-  return name && name.length <= GROUP_NAME_WIRE_MAX ? name : undefined;
+  return houseRoles<string | null>("groupNameAccept", { raw: T(raw) }) ?? undefined;
 }

@@ -71,16 +71,27 @@ import {
   type SpaceCustomEmoji,
 } from '@/app/lib/space-custom-emojis';
 import {
-  loadSpaceImageRefs,
-  saveSpaceImageRefs,
   rememberOwnImageKey,
-  isOwnImageKey,
   forgetOwnImageKey,
-  MAX_ENCRYPTED_IMAGE_BYTES,
-  MAX_ENCRYPTED_BUNDLE_BYTES,
+  readSpaceImageRefsText,
+  writeSpaceImageRefsText,
   type SpaceImageRef,
   type SpaceEmojiBundleRef,
 } from '@/app/lib/space-image-refs';
+import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
+
+// 4015g: the transfer's decisions run on the core (`core/src/cards/house/
+// house_images.rs`, card 6 6.141 part 8g, start module) — the ref an upload
+// makes, the entry after an upload or a drop and which old object goes, whether
+// to delete, what is due, an old platform ref, the size cap on the bytes, what
+// is taken, marked failed or superseded, the retry gap and the founder's
+// re-upload. The AES, the bytes, the transport, the in-flight guard and the
+// back-off map stay here.
+
+/** Ask the core with the ref store's current text. */
+function refsAsk<T>(op: string, args: Record<string, string | undefined>): T {
+  return houseRoles<T>(op, { raw: T(readSpaceImageRefsText()), ...args });
+}
 
 /** Schlüssel-Namensraum im Haus-Speicher (Weg A/B). */
 export const SPACE_IMAGE_STORAGE_PREFIX = 'space-images';
@@ -116,28 +127,21 @@ async function uploadEncryptedBlob(
   // Weg A/B: client-direkt in den Haus-Anhang-Speicher (kein Byte über den Server).
   const direct = await transport.upload({
     spaceId,
-    storageKey: `${SPACE_IMAGE_STORAGE_PREFIX}/${spaceId}/${imageId}`,
+    storageKey: houseRoles<string>('imgStorageKey', { spaceId: T(spaceId), imageId: T(imageId) }),
     encrypted: new Blob([ciphertext], { type: 'application/octet-stream' }),
     contentType: 'application/octet-stream',
     requesterDeviceId: uploadedBy,
   });
   // Storage set up, but no bridge reachable — nothing is stored elsewhere.
   if (!direct) throw new AttachmentBridgeUnavailableError();
-  const { storageKey, provider, folderId } = direct;
   // Local record: only keys in here may ever be deleted by this device.
-  rememberOwnImageKey(spaceId, storageKey);
+  rememberOwnImageKey(spaceId, direct.storageKey);
 
-  return {
-    storageKey,
-    provider,
-    folderId,
-    keyB64: await exportKeyB64(key),
-    ivB64: bytesToBase64(iv),
-    size: ciphertext.byteLength,
-    mime,
-    uploadedBy,
-    uploadedAt: new Date().toISOString(),
-  };
+  return houseRoles<SpaceImageRef>('imgRef', {
+    direct: T({ storageKey: direct.storageKey, provider: direct.provider, folderId: direct.folderId }),
+    keyB64: T(await exportKeyB64(key)), ivB64: T(bytesToBase64(iv)), size: T(ciphertext.byteLength),
+    mime: T(mime), uploadedBy: T(uploadedBy),
+  });
 }
 
 /**
@@ -154,21 +158,20 @@ export async function uploadSpaceIcon(
 ): Promise<SpaceImageRef> {
   const { bytes, mime } = dataUrlToBytes(dataUrl);
   const ref = await uploadEncryptedBlob(spaceId, new Blob([bytes as BufferSource]), mime, uploadedBy);
-  const entry = loadSpaceImageRefs(spaceId);
-  const old = entry.icon;
-  saveSpaceImageRefs(spaceId, { ...entry, icon: ref, iconLoadedKey: ref.storageKey });
-  if (old && old.storageKey !== ref.storageKey) {
-    void deleteSpaceImage(spaceId, old);
-  }
+  const up = refsAsk<{ text: string; ref: SpaceImageRef; old?: SpaceImageRef }>('imgUploaded', { spaceId: T(spaceId), kind: T('icon'), ref: T(ref) });
+  writeSpaceImageRefsText(up.text);
+  if (up.old) void deleteSpaceImage(spaceId, up.old);
   return ref;
 }
 
 /** Icon-Ref entfernen (Icon auf Emoji-Icon gewechselt / Haus-Bild weg). */
 export function dropSpaceIconRef(spaceId: string) {
-  const entry = loadSpaceImageRefs(spaceId);
-  if (!entry.icon) return;
-  void deleteSpaceImage(spaceId, entry.icon);
-  saveSpaceImageRefs(spaceId, { ...entry, icon: undefined, iconLoadedKey: undefined });
+  // The old object goes first, the entry is written after — in this order (an
+  // old platform ref's key is forgotten before the write, which keeps it).
+  const drop = refsAsk<{ text: string; old: SpaceImageRef } | null>('imgDropped', { spaceId: T(spaceId), kind: T('icon') });
+  if (!drop) return;
+  void deleteSpaceImage(spaceId, drop.old);
+  writeSpaceImageRefsText(drop.text);
 }
 
 /**
@@ -189,22 +192,20 @@ export async function uploadEmojiBundle(
     'application/json',
     uploadedBy,
   );
-  const bundleRef: SpaceEmojiBundleRef = { ...ref, count: emojis.length };
-  const entry = loadSpaceImageRefs(spaceId);
-  const old = entry.emojiBundle;
-  saveSpaceImageRefs(spaceId, { ...entry, emojiBundle: bundleRef, emojiLoadedKey: ref.storageKey });
-  if (old && old.storageKey !== ref.storageKey) {
-    void deleteSpaceImage(spaceId, old);
-  }
-  return bundleRef;
+  const up = refsAsk<{ text: string; ref: SpaceEmojiBundleRef; old?: SpaceImageRef }>('imgUploaded', {
+    spaceId: T(spaceId), kind: T('emoji'), ref: T(ref), count: T(emojis.length),
+  });
+  writeSpaceImageRefsText(up.text);
+  if (up.old) void deleteSpaceImage(spaceId, up.old);
+  return up.ref;
 }
 
 /** Bündel-Ref entfernen (letztes Emoji gelöscht). */
 export function dropEmojiBundleRef(spaceId: string) {
-  const entry = loadSpaceImageRefs(spaceId);
-  if (!entry.emojiBundle) return;
-  void deleteSpaceImage(spaceId, entry.emojiBundle);
-  saveSpaceImageRefs(spaceId, { ...entry, emojiBundle: undefined, emojiLoadedKey: undefined });
+  const drop = refsAsk<{ text: string; old: SpaceImageRef } | null>('imgDropped', { spaceId: T(spaceId), kind: T('emoji') });
+  if (!drop) return;
+  void deleteSpaceImage(spaceId, drop.old);
+  writeSpaceImageRefsText(drop.text);
 }
 
 /**
@@ -215,9 +216,10 @@ export function dropEmojiBundleRef(spaceId: string) {
  * of the house. Its bytes stay as an orphan.
  */
 async function deleteSpaceImage(spaceId: string, ref: SpaceImageRef) {
-  if (!isOwnImageKey(spaceId, ref.storageKey)) return;
+  const plan = refsAsk<'skip' | 'delete' | 'forget'>('imgDeletePlan', { spaceId: T(spaceId), ref: T(ref) });
+  if (plan === 'skip') return;
   try {
-    if (ref.provider) {
+    if (plan === 'delete' && ref.provider) {
       const done = await transport.delete({
         spaceId, provider: ref.provider, storageKey: ref.storageKey, folderId: ref.folderId,
       });
@@ -241,10 +243,12 @@ async function downloadEncryptedBlob(
   spaceId: string,
   ref: SpaceImageRef,
   viewerDeviceId: string,
-  hardCap: number,
+  kind: 'icon' | 'emoji',
 ): Promise<ArrayBuffer | null> {
   // Old ref from the former platform bucket: gone for good — marked, never retried.
-  if (!ref.provider) throw new PermanentImageError('space-image: platform storage is gone');
+  if (houseRoles<string>('imgFetchPlan', { ref: T(ref) }) === 'gone' || !ref.provider) {
+    throw new PermanentImageError('space-image: platform storage is gone');
+  }
   // Haus-Speicher: Weg A (Brücke direkt) oder Weg B (Relay über Brücke).
   // Keine Brücke online → null; der nächste ensure-Lauf versucht es erneut.
   const blob = await transport.download({
@@ -259,7 +263,9 @@ async function downloadEncryptedBlob(
   if (!blob) return null;
   // Böswillige Ref könnte eine kleine size deklarieren und ein großes Objekt
   // dahinterlegen — die tatsächliche Länge gegen den harten Deckel prüfen.
-  if (blob.size > hardCap) throw new PermanentImageError(`space-image blob exceeds cap (${blob.size} > ${hardCap})`);
+  if (houseRoles<boolean>('imgTooBig', { size: T(blob.size), kind: T(kind) })) {
+    throw new PermanentImageError(`space-image blob exceeds cap (${blob.size}, ${kind})`);
+  }
   const ciphertext = await blob.arrayBuffer();
   try {
     const key = await importKeyB64(ref.keyB64);
@@ -296,8 +302,7 @@ const rerun = new Set<string>();
 // Transient failures (no bridge, network): retry with a growing gap per
 // storageKey (1 min, doubling, max 1 h) instead of on every sync. In memory
 // only — an app restart tries again at once.
-const RETRY_BASE_MS = 60_000;
-const RETRY_MAX_MS = 60 * 60_000;
+// (1 min, doubling, at most 1 h — on the core.)
 const backoff = new Map<string, { failures: number; notBefore: number }>();
 
 function mayTry(storageKey: string): boolean {
@@ -307,30 +312,34 @@ function mayTry(storageKey: string): boolean {
 
 function noteTransientFailure(storageKey: string) {
   const failures = (backoff.get(storageKey)?.failures ?? 0) + 1;
-  const gap = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (failures - 1));
+  const gap = houseRoles<number>('imgRetryGap', { failures: T(failures) });
   backoff.set(storageKey, { failures, notBefore: Date.now() + gap });
 }
 
 /** Mark a ref as failed for good — only while it is still the current ref. */
 function markFailed(spaceId: string, kind: 'icon' | 'emoji', storageKey: string) {
-  const latest = loadSpaceImageRefs(spaceId);
-  if (kind === 'icon' && latest.icon?.storageKey === storageKey) {
-    saveSpaceImageRefs(spaceId, { ...latest, iconFailedKey: storageKey });
-  } else if (kind === 'emoji' && latest.emojiBundle?.storageKey === storageKey) {
-    saveSpaceImageRefs(spaceId, { ...latest, emojiFailedKey: storageKey });
-  }
+  writeSpaceImageRefsText(refsAsk<string | null>('imgMarkFailed', { spaceId: T(spaceId), kind: T(kind), storageKey: T(storageKey) }));
+}
+
+/**
+ * A loaded state against the store now: superseded, taken or rejected for good;
+ * `text` is the store with the loaded mark, written by the caller once the
+ * bytes are in their store.
+ */
+function take(spaceId: string, kind: 'icon' | 'emoji', ref: SpaceImageRef, dataUrlLength?: number): { result: 'superseded' | 'taken' | 'rejected'; text?: string } {
+  return refsAsk('imgTake', {
+    spaceId: T(spaceId), kind: T(kind), storageKey: T(ref.storageKey), mime: T(ref.mime), dataUrlLength: T(dataUrlLength),
+  });
 }
 
 /** One pass over icon + bundle. Returns true if a ref was superseded meanwhile. */
 async function loadImagesOnce(spaceId: string, viewerDeviceId: string): Promise<boolean> {
   let superseded = false;
-  const entry = loadSpaceImageRefs(spaceId);
-  const icon = entry.icon;
+  const icon = refsAsk<SpaceImageRef | null>('imgDue', { spaceId: T(spaceId), kind: T('icon') });
 
-  if (icon && entry.iconLoadedKey !== icon.storageKey && entry.iconFailedKey !== icon.storageKey
-    && mayTry(icon.storageKey)) {
+  if (icon && mayTry(icon.storageKey)) {
     try {
-      const plain = await downloadEncryptedBlob(spaceId, icon, viewerDeviceId, MAX_ENCRYPTED_IMAGE_BYTES);
+      const plain = await downloadEncryptedBlob(spaceId, icon, viewerDeviceId, 'icon');
       if (!plain) {
         noteTransientFailure(icon.storageKey);
       } else {
@@ -340,15 +349,15 @@ async function loadImagesOnce(spaceId: string, viewerDeviceId: string): Promise<
         // wenn die geladene Ref noch die aktuelle ist: sonst schriebe ein
         // langsamer i1-Download ein längst durch i2 ersetztes (oder ganz
         // entferntes) Bild zurück. Bei Nicht-Übereinstimmung: neuer Durchlauf.
-        const latest = loadSpaceImageRefs(spaceId);
-        if (latest.icon?.storageKey !== icon.storageKey) {
+        // Annahme-Grenzen wie beim Inline-Empfang (sanitizeAppearance):
+        // nur image/* in begrenzter Größe (APPEARANCE_IMAGE_MAX_CHARS, auf dem Kern).
+        const got = take(spaceId, 'icon', icon, dataUrl.length);
+        if (got.result === 'superseded') {
           superseded = true;
-        } else if (icon.mime.startsWith('image/') && dataUrl.length <= APPEARANCE_IMAGE_MAX_CHARS) {
-          // Annahme-Grenzen wie beim Inline-Empfang (sanitizeAppearance):
-          // nur image/* in begrenzter Größe.
+        } else if (got.result === 'taken') {
           const app = loadAppearance(spaceId);
           saveAppearance(spaceId, { ...app, icon: { type: 'image', value: dataUrl } });
-          saveSpaceImageRefs(spaceId, { ...latest, iconLoadedKey: icon.storageKey });
+          writeSpaceImageRefsText(got.text ?? null);
           backoff.delete(icon.storageKey);
           // Appearance hat kein eigenes Changed-Event — die Haus-Liste hängt
           // am Spaces-Event; feuern, damit das Icon sofort erscheint.
@@ -357,6 +366,7 @@ async function loadImagesOnce(spaceId: string, viewerDeviceId: string): Promise<
           // Rejected content does not change on the next download.
           markFailed(spaceId, 'icon', icon.storageKey);
         }
+        void APPEARANCE_IMAGE_MAX_CHARS;
       }
     } catch (err) {
       if (err instanceof PermanentImageError) markFailed(spaceId, 'icon', icon.storageKey);
@@ -365,12 +375,10 @@ async function loadImagesOnce(spaceId: string, viewerDeviceId: string): Promise<
     }
   }
 
-  const now = loadSpaceImageRefs(spaceId);
-  const bundle = now.emojiBundle;
-  if (bundle && now.emojiLoadedKey !== bundle.storageKey && now.emojiFailedKey !== bundle.storageKey
-    && mayTry(bundle.storageKey)) {
+  const bundle = refsAsk<SpaceEmojiBundleRef | null>('imgDue', { spaceId: T(spaceId), kind: T('emoji') });
+  if (bundle && mayTry(bundle.storageKey)) {
     try {
-      const plain = await downloadEncryptedBlob(spaceId, bundle, viewerDeviceId, MAX_ENCRYPTED_BUNDLE_BYTES);
+      const plain = await downloadEncryptedBlob(spaceId, bundle, viewerDeviceId, 'emoji');
       if (!plain) {
         noteTransientFailure(bundle.storageKey);
       } else {
@@ -379,13 +387,13 @@ async function loadImagesOnce(spaceId: string, viewerDeviceId: string): Promise<
         catch { throw new PermanentImageError('space-image: emoji bundle is not JSON'); }
         // Wie beim Icon: nur übernehmen, wenn die geladene Bündel-Ref noch die
         // aktuelle ist (sonst ersetzte ein veralteter Stand die frischeren Emojis).
-        const latest = loadSpaceImageRefs(spaceId);
-        if (latest.emojiBundle?.storageKey !== bundle.storageKey) {
+        const got = take(spaceId, 'emoji', bundle);
+        if (got.result === 'superseded') {
           superseded = true;
         } else {
           // Härtung wie beim Inline-Empfang: Shortcode/Mime/Größe, Anzahl gekappt.
           replaceCustomEmojis(spaceId, sanitizeCustomEmojis(list, spaceId));
-          saveSpaceImageRefs(spaceId, { ...latest, emojiLoadedKey: bundle.storageKey });
+          writeSpaceImageRefsText(got.text ?? null);
           backoff.delete(bundle.storageKey);
         }
       }
@@ -440,11 +448,13 @@ const migrating = new Set<string>();
  */
 export async function migrateLocalImagesToRefs(spaceId: string, deviceId: string): Promise<void> {
   if (migrating.has(spaceId) || !spaceHasAttachmentStorage(spaceId)) return;
-  const refs = loadSpaceImageRefs(spaceId);
   const app = loadAppearance(spaceId);
   // A ref without `provider` points into the former platform bucket — not loadable.
-  const needIcon = app.icon?.type === 'image' && !refs.icon?.provider;
-  const needBundle = loadCustomEmojis(spaceId).length > 0 && !refs.emojiBundle?.provider;
+  const need = refsAsk<{ icon: boolean; bundle: boolean }>('imgMigrateNeed', {
+    spaceId: T(spaceId), iconIsImage: T(app.icon?.type === 'image'), emojiCount: T(loadCustomEmojis(spaceId).length),
+  });
+  const needIcon = need.icon;
+  const needBundle = need.bundle;
   if (!needIcon && !needBundle) return;
   migrating.add(spaceId);
   try {

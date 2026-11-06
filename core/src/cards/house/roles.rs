@@ -252,6 +252,8 @@ pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<V
             super::download_vault::run(&mut r, op, m)
         } else if super::download_open::OPS.contains(&op) {
             super::download_open::run(&mut r, op, m)
+        } else if super::house_images::OPS.contains(&op) {
+            super::house_images::run(&mut r, op, m)
         } else {
             run(&mut r, op, m)
         }

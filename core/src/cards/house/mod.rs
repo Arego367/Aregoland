@@ -72,6 +72,7 @@ pub mod room_templates;
 pub mod gate;
 mod js;
 pub mod helper;
+pub mod house_images;
 pub mod ids;
 pub mod line;
 pub mod lists;

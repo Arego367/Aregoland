@@ -9,6 +9,11 @@
  */
 
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
+
+// 4015g: the ref store's reading and writing, the own keys and the receive
+// hardening run on the core (`core/src/cards/house/house_images.rs`, card 6
+// 6.141 part 8g, start module); this file reads and writes the one text.
 /**
  * Verweis auf ein verschlüsseltes Haus-Bild im Objekt-Speicher — reist im
  * Sync-Payload statt der Bild-Bytes. Felder wie `RoomTaskAttachment`
@@ -84,32 +89,32 @@ export interface SpaceImageRefEntry {
   emojiFailedKey?: string;
 }
 
-function readRefs(): Record<string, SpaceImageRefEntry> {
-  // Through readLocal: a write that landed on the local-store shelf (quota)
-  // must be read back from there, not around it.
-  try { return JSON.parse(readLocal(SPACE_IMAGE_REF_KEY) ?? '{}'); }
-  catch { return {}; }
+/**
+ * The store's text — through readLocal: a write that landed on the local-store
+ * shelf (quota) must be read back from there, not around it. Unreadable text
+ * reads as `{}` (on the core).
+ */
+export function readSpaceImageRefsText(): string | null {
+  return readLocal(SPACE_IMAGE_REF_KEY);
 }
 
-function writeRefs(all: Record<string, SpaceImageRefEntry>) {
-  try { writeLocal(SPACE_IMAGE_REF_KEY, JSON.stringify(all)); }
+/** Write the text the core made. */
+export function writeSpaceImageRefsText(text: string | null) {
+  if (text === null) return;
+  try { writeLocal(SPACE_IMAGE_REF_KEY, text); }
   catch { /* Quota — Refs sind winzig, praktisch unerreichbar */ }
 }
 
 export function loadSpaceImageRefs(spaceId: string): SpaceImageRefEntry {
-  return readRefs()[spaceId] ?? {};
+  return houseRoles('imgRefsLoad', { raw: T(readSpaceImageRefsText()), spaceId: T(spaceId) });
 }
 
 export function saveSpaceImageRefs(spaceId: string, entry: SpaceImageRefEntry) {
-  const all = readRefs();
-  all[spaceId] = entry;
-  writeRefs(all);
+  writeSpaceImageRefsText(houseRoles('imgRefsSave', { raw: T(readSpaceImageRefsText()), spaceId: T(spaceId), entry: T(entry) }));
 }
 
 export function clearSpaceImageRefs(spaceId: string) {
-  const all = readRefs();
-  delete all[spaceId];
-  writeRefs(all);
+  writeSpaceImageRefsText(houseRoles('imgRefsClear', { raw: T(readSpaceImageRefsText()), spaceId: T(spaceId) }));
 }
 
 // ── Empfangs-Härtung ────────────────────────────────────────────────────────
@@ -142,73 +147,34 @@ export const MAX_ENCRYPTED_BUNDLE_BYTES = 16 * 1_048_576; // 16 MiB
 // rejected. This limits what a forged ref makes the receiver DOWNLOAD; it does
 // not make the key trustworthy for DELETE (a real task attachment key has the
 // same shape) — deletes only touch keys in `ownKeys` (space-image-transfer.ts).
-const IMAGE_KEY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// (`/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/` and the
+// folder id `/^[A-Za-z0-9_-]{1,128}$/` — folder ids are `scfolder-<uuid>` —
+// are checked on the core.)
 export function storageKeyBelongsToSpace(key: string, spaceId: string): boolean {
-  if (!spaceId) return false;
-  const parts = key.split('/');
-  if (parts.length !== 3) return false;
-  if (parts[0] !== 'space-images' && parts[0] !== 'room-task-attachments') return false;
-  return parts[1] === spaceId && IMAGE_KEY_ID.test(parts[2]);
+  return houseRoles('imgKeyBelongs', { key: T(key), spaceId: T(spaceId) });
 }
 
-/** Folder ids are `scfolder-<uuid>` (space-cloud-api createSpaceFolder). */
-const FOLDER_ID_SHAPE = /^[A-Za-z0-9_-]{1,128}$/;
-
-/** Remember a key this device uploaded (see `ownKeys`). Bounded list. */
+/** Remember a key this device uploaded (see `ownKeys`). Bounded list (20). */
 export function rememberOwnImageKey(spaceId: string, storageKey: string) {
-  const all = readRefs();
-  const entry = all[spaceId] ?? {};
-  const own = (entry.ownKeys ?? []).filter((k) => k !== storageKey);
-  own.push(storageKey);
-  all[spaceId] = { ...entry, ownKeys: own.slice(-20) };
-  writeRefs(all);
+  writeSpaceImageRefsText(houseRoles('imgOwnRemember', { raw: T(readSpaceImageRefsText()), spaceId: T(spaceId), storageKey: T(storageKey) }));
 }
 
 /** Was this key uploaded by this device? */
 export function isOwnImageKey(spaceId: string, storageKey: string): boolean {
-  return (loadSpaceImageRefs(spaceId).ownKeys ?? []).includes(storageKey);
+  return houseRoles('imgOwnHas', { raw: T(readSpaceImageRefsText()), spaceId: T(spaceId), storageKey: T(storageKey) });
 }
 
 /** Forget an own key once its object is deleted. */
 export function forgetOwnImageKey(spaceId: string, storageKey: string) {
-  const all = readRefs();
-  const entry = all[spaceId];
-  const own = entry?.ownKeys;
-  if (!entry || !own || !own.includes(storageKey)) return;
-  all[spaceId] = { ...entry, ownKeys: own.filter((k) => k !== storageKey) };
-  writeRefs(all);
+  writeSpaceImageRefsText(houseRoles('imgOwnForget', { raw: T(readSpaceImageRefsText()), spaceId: T(spaceId), storageKey: T(storageKey) }));
 }
 
 export function sanitizeSpaceImageRef(raw: unknown, maxBytes: number, spaceId: string): SpaceImageRef | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
-  const r = raw as Record<string, unknown>;
-  const storageKey = typeof r.storageKey === 'string' ? r.storageKey : '';
-  const keyB64 = typeof r.keyB64 === 'string' ? r.keyB64 : '';
-  const ivB64 = typeof r.ivB64 === 'string' ? r.ivB64 : '';
-  const mime = typeof r.mime === 'string' ? r.mime : '';
-  const size = typeof r.size === 'number' && Number.isFinite(r.size) ? r.size : 0;
-  if (!storageKey || storageKey.length > 512 || !storageKeyBelongsToSpace(storageKey, spaceId)) return undefined;
-  if (!keyB64 || keyB64.length > 64 || !ivB64 || ivB64.length > 32) return undefined;
-  if (size <= 0 || size > maxBytes) return undefined;
-  return {
-    storageKey,
-    provider: typeof r.provider === 'string' && r.provider ? r.provider : undefined,
-    keyB64,
-    ivB64,
-    size,
-    mime,
-    uploadedBy: typeof r.uploadedBy === 'string' ? r.uploadedBy : '',
-    uploadedAt: typeof r.uploadedAt === 'string' ? r.uploadedAt : '',
-    folderId: typeof r.folderId === 'string' && FOLDER_ID_SHAPE.test(r.folderId) ? r.folderId : undefined,
-  };
+  return houseRoles<SpaceImageRef | null>('imgSanitize', { raw: T(raw), maxBytes: T(maxBytes), spaceId: T(spaceId) }) ?? undefined;
 }
 
 export function sanitizeEmojiBundleRef(raw: unknown, spaceId: string): SpaceEmojiBundleRef | undefined {
-  const base = sanitizeSpaceImageRef(raw, MAX_ENCRYPTED_BUNDLE_BYTES, spaceId);
-  if (!base) return undefined;
-  const count = typeof (raw as Record<string, unknown>).count === 'number'
-    ? Math.max(0, Math.floor((raw as { count: number }).count)) : 0;
-  return { ...base, count };
+  return houseRoles<SpaceEmojiBundleRef | null>('imgSanitizeBundle', { raw: T(raw), spaceId: T(spaceId) }) ?? undefined;
 }
 
 /**
@@ -223,12 +189,10 @@ export function applyIncomingImageRefs(
   spaceId: string,
   incoming: { icon?: unknown; emojiBundle?: unknown } | undefined,
 ): boolean {
-  const entry = loadSpaceImageRefs(spaceId);
-  const icon = sanitizeSpaceImageRef(incoming?.icon, MAX_ENCRYPTED_IMAGE_BYTES, spaceId);
-  const emojiBundle = sanitizeEmojiBundleRef(incoming?.emojiBundle, spaceId);
-  const changed = (icon?.storageKey ?? '') !== (entry.icon?.storageKey ?? '')
-    || (emojiBundle?.storageKey ?? '') !== (entry.emojiBundle?.storageKey ?? '');
-  if (!changed) return false;
-  saveSpaceImageRefs(spaceId, { ...entry, icon, emojiBundle });
+  const out = houseRoles<{ changed: boolean; text?: string }>('imgApplyIncoming', {
+    raw: T(readSpaceImageRefsText()), spaceId: T(spaceId), incoming: T(incoming),
+  });
+  if (!out.changed) return false;
+  writeSpaceImageRefsText(out.text ?? null);
   return true;
 }
