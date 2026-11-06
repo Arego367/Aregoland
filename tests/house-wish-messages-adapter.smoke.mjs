@@ -7,6 +7,7 @@
 //   3 a request from a member is answered with snapshots (no report for a member)
 //   4 a snapshot carries other members' records; each checked against its signer
 //   5 the node roster lists every member with its moderator flag
+//   6 the node gets the name a member gave the house, never my nickname for him (0.1.60, 4016m)
 //
 // MUTANT (tests/mutants/tests/house-wish-messages-adapter.smoke.mjs.patch):
 // a taken record fires no change event → ✗ 1.
@@ -98,6 +99,17 @@ ok(w.readWishRecords("wish", S).length === 1 && w.readWishRecords("report", S).l
 await actAs(F);
 const roster = w.wishNodeRoster(JSON.parse(ls.get("aregoland_spaces"))[0]);
 ok(roster.length === 3 && roster.find((r) => r.member_id === M.deviceId)?.moderator === true && roster.find((r) => r.member_id === A.deviceId)?.moderator === false && roster[0].founder === true, "5 the node roster", JSON.stringify(roster).slice(0, 200));
+
+// 6
+const { saveContactNote } = await import("../src/app/lib/contact-notes.ts");
+const named = JSON.parse(ls.get("aregoland_spaces"));
+named[0].members = named[0].members.map((m) => (m.deviceId === M.deviceId ? { ...m, displayName: "Moritz" } : m));
+saveContactNote(M.deviceId, { nickname: "Mo der Strenge" });
+saveContactNote(A.deviceId, { nickname: "Anni" });
+const named6 = w.wishNodeRoster(named[0]);
+const mod6 = named6.find((r) => r.member_id === M.deviceId)?.name;
+const a6 = named6.find((r) => r.member_id === A.deviceId)?.name;
+ok(mod6 === "Moritz" && a6 !== "Anni" && !JSON.stringify(named6).includes("Mo der Strenge"), "6 the node gets the house name, never my nickname", JSON.stringify(named6.map((r) => r.name)));
 
 if (failed) {
   console.error(`\n${failed} check(s) failed`);

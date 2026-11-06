@@ -73,7 +73,10 @@
 
 import { hausIdentity, ownIdentityForDevice } from '@/app/lib/identities/haus-identity';
 
-import { loadSpaces, memberDisplayName, type Space } from "@/app/lib/spaces-domain";
+import { loadSpaces, type Space } from "@/app/lib/spaces-domain";
+import { isDeviceId } from "@/app/auth/crypto";
+import { resolveKnownShareableName } from "@/app/lib/app-helpers";
+import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { getLearnedIdentityKey, getSealingKey } from "@/app/lib/learned-identity-keys";
 import { getOwnSealCert } from "@/app/lib/device-seal-key";
 import { openFromNode, postToNode } from "@/app/lib/space-wishes-node";
@@ -574,7 +577,7 @@ export function requestSpaceWishes(spaceId: string): void {
 /** One member as the node needs it: the name the house shows, and where to seal to. */
 export interface WishNodeRosterMember {
   member_id: string;
-  name: string;
+  name: ShareableName;
   founder: boolean;
   /** Founder or „Wünsche moderieren“ — whom the node shows reports and decisions, and takes moderation from. */
   moderator: boolean;
@@ -607,10 +610,24 @@ function sealKeyFor(deviceId: string, proven: JsonWebKey | null | undefined): Js
   return identityKey ? getSealingKey(deviceId, identityKey) : null;
 }
 
+/**
+ * The name the node gets for a member — the node shows it to the house, so it
+ * goes through the SENDING cascade (0.1.60): the name the member gave the
+ * house, else the name this device knows without its own nickname for him,
+ * else none (`NO_NAME`; the node then shows no name instead of a placeholder).
+ * 4016m: before, the display cascade went here and my private nickname for a
+ * member could reach the node.
+ */
+function rosterName(member: { deviceId: string; displayName?: ShareableName }): ShareableName {
+  const given = member.displayName;
+  if (given && given.trim() && !isDeviceId(given.trim())) return given;
+  return resolveKnownShareableName(member.deviceId) ?? NO_NAME;
+}
+
 /** What the roster asks of this device: the key to seal to (as JSON text — its member order), the name the house shows. */
 const rosterRules: HouseSyncRules = {
   sealKey: (deviceId: string, proven: JsonWebKey | null | undefined) => JSON.stringify(sealKeyFor(deviceId, proven)),
-  memberName: (member: { deviceId: string; displayName?: string }) => memberDisplayName(member),
+  memberName: rosterName,
 };
 
 /** The house's members for the node — names as the house shows them, devices with the key to seal to. */

@@ -238,6 +238,14 @@ const STAYS = {
     "Eingabe einer Anzeige-Auflösung.",
   "src/app/hooks/use-inbox-listener.ts|familyContactsList.displayName":
     "Einlese-Form von der Leitung, vor der Prüfung.",
+  // 4016m: the share sheet's picker (4317aj) lists this device's contacts to tap on; what goes out is the
+  // shared item to the chosen contact, never this name.
+  "src/app/lib/send-targets.ts|SendTargetContact.displayName":
+    "Auswahl-Liste des Teilen-Dialogs (4317) — die Kontakte dieses Geräts zum Antippen; gesendet wird das Geteilte an den Kontakt, nie dieser Name.",
+  // 4016m: the birthdays of my contacts in my own calendar (4169d): the core gets the name this device shows,
+  // for this device's day view only.
+  "src/app/lib/calendar-birthday-sources.ts|contactSources.name":
+    "Geburtstage der Kontakte im eigenen Kalender (4169d) — der Name, den dieses Gerät zeigt, für die eigene Tagesansicht; reist nirgendwohin.",
   "src/app/lib/app-helpers.ts|resolveContactRequestName.displayName":
     "Eingabe der Anzeige-Kaskade.",
   "src/app/lib/app-helpers.ts|resolveKnownContactRequestName.displayName":
