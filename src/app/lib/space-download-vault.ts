@@ -52,6 +52,24 @@
 import { loadIdentity } from '@/app/auth/identity';
 import { storageFitBlocker } from '@/app/lib/storage-limit';
 import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
+import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
+
+// 4015f: the vault's rules run on the core (`core/src/cards/house/
+// download_vault.rs`, card 6 6.141 part 8f, start module) — the keys, whose a
+// row is, go on or start over, the rows as they are stored, what counts as
+// lying here, the list and the "lay here" list. IndexedDB, the blobs and the
+// transactions stay here.
+
+/** A row as the core reads it: without its bytes. */
+function bare<R extends { blob?: Blob }>(row: R | null | undefined): Omit<R, 'blob'> | null | undefined {
+  if (!row) return row;
+  const { blob: _blob, ...rest } = row;
+  void _blob;
+  return rest;
+}
+
+const owns = (row: unknown, owner: string | null): boolean =>
+  houseRoles('vaultOwned', { row: T(bare(row as { blob?: Blob })), owner: T(owner) });
 
 const DB_NAME = 'aregoland-space-download-vault';
 const DB_VERSION = 1;
@@ -113,12 +131,12 @@ interface VaultChunkRow {
 }
 
 export function vaultKey(spaceId: string, entryId: string): string {
-  return `${spaceId}/${entryId}`;
+  return houseRoles('vaultKey', { spaceId: T(spaceId), entryId: T(entryId) });
 }
 
 /** Der Schlüssel EINER Stück-Zeile. `#` trennt — es kommt in keiner Haus-/Eintrags-Id vor. */
 export function vaultChunkKey(spaceId: string, entryId: string, index: number): string {
-  return `${vaultKey(spaceId, entryId)}#${index}`;
+  return houseRoles('vaultChunkKey', { spaceId: T(spaceId), entryId: T(entryId), index: T(index) });
 }
 
 /**
@@ -163,7 +181,7 @@ function deleteOwnedInRange(store: IDBObjectStore, range: IDBKeyRange, owner: st
   req.onsuccess = () => {
     const cursor = req.result;
     if (!cursor) return;
-    if ((cursor.value as { ownerDeviceId?: string }).ownerDeviceId === owner) cursor.delete();
+    if (owns(cursor.value, owner)) cursor.delete();
     cursor.continue();
   };
 }
@@ -184,8 +202,8 @@ function writeIfOwned(
     const store = tx.objectStore(STORE);
     const req = store.get(key);
     req.onsuccess = () => {
-      const row = req.result as { ownerDeviceId?: string } | undefined;
-      if (row && row.ownerDeviceId !== owner) {
+      const row = req.result as { blob?: Blob } | undefined;
+      if (houseRoles<boolean>('vaultForeign', { row: T(bare(row)), owner: T(owner) })) {
         foreign = true;
         try { tx.abort(); } catch { /* schon zu */ }
         return;
@@ -256,44 +274,30 @@ const KEPT_KEY = localKey("aregoland_space_download_kept_v1", {
   stays: "device",
   why: "Welche Einträge auf DIESEM Gerät vollständig lagen.",
 });
-/** Mehr als so viele Kennungen braucht niemand — ältere fallen hinten raus. */
-const KEPT_MAX = 500;
-
-interface KeptRow { owner: string; key: string }
-
-function readKept(): KeptRow[] {
-  if (typeof localStorage === 'undefined') return [];
-  try {
-    // Über das Nachhol-Brett: was der volle Speicher abgelehnt hat, ist der
-    // gemeinte Stand (P16).
-    const raw = readLocal(KEPT_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? (parsed as KeptRow[]).filter((r) => r && r.owner && r.key) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeKept(rows: KeptRow[]): void {
-  if (typeof localStorage === 'undefined') return;
-  writeLocal(KEPT_KEY, JSON.stringify(rows.slice(-KEPT_MAX)));
+/**
+ * Der Merker, wie er liegt — über das Nachhol-Brett: was der volle Speicher
+ * abgelehnt hat, ist der gemeinte Stand (P16). Lesen, Merken und Vergessen
+ * (höchstens 500 Kennungen, ältere fallen hinten raus; kaputter Text = leere Liste) rechnet
+ * der Kern.
+ */
+function readKeptRaw(): string | null {
+  if (typeof localStorage === 'undefined') return null;
+  return readLocal(KEPT_KEY);
 }
 
 /** Merken: dieser Eintrag lag hier vollständig. */
 function rememberKept(spaceId: string, entryId: string): void {
   const owner = getOwner();
-  if (!owner) return;
-  const key = vaultKey(spaceId, entryId);
-  const rows = readKept().filter((r) => !(r.owner === owner && r.key === key));
-  rows.push({ owner, key });
-  writeKept(rows);
+  if (!owner || typeof localStorage === 'undefined') return;
+  const text = houseRoles<string | null>('vaultKeptRemember', { raw: T(readKeptRaw()), owner: T(owner), key: T(vaultKey(spaceId, entryId)) });
+  if (text !== null) writeLocal(KEPT_KEY, text);
 }
 
 /** Vergessen — wenn der Eintrag bewusst hergegeben oder geräumt wurde. */
-function forgetKept(match: (row: KeptRow) => boolean): void {
-  const rows = readKept();
-  const rest = rows.filter((r) => !match(r));
-  if (rest.length !== rows.length) writeKept(rest);
+function forgetKept(owner: string, match: { key: string } | { spaceId: string } | { all: true }): void {
+  if (typeof localStorage === 'undefined') return;
+  const text = houseRoles<string | null>('vaultKeptForget', { raw: T(readKeptRaw()), owner: T(owner), match: T(match) });
+  if (text !== null) writeLocal(KEPT_KEY, text);
 }
 
 /**
@@ -304,8 +308,7 @@ function forgetKept(match: (row: KeptRow) => boolean): void {
 export function wasKeptOnDevice(spaceId: string, entryId: string): boolean {
   const owner = getOwner();
   if (!owner) return false;
-  const key = vaultKey(spaceId, entryId);
-  return readKept().some((r) => r.owner === owner && r.key === key);
+  return houseRoles('vaultKeptHas', { raw: T(readKeptRaw()), owner: T(owner), key: T(vaultKey(spaceId, entryId)) });
 }
 
 /** Der Platz auf dem Gerät reicht für diesen Eintrag nicht (gesetztes Limit oder Gerät). */
@@ -342,18 +345,10 @@ export async function putVaultEntry(args: {
   const db = await openDb();
   try {
     const tx = db.transaction(STORE, 'readwrite');
+    const { cipher, ...rest } = args;
     const entry: VaultEntry = {
-      key: vaultKey(args.spaceId, args.entryId),
-      spaceId: args.spaceId,
-      entryId: args.entryId,
-      ownerDeviceId: owner,
-      blob: args.cipher,
-      keyId: args.keyId,
-      contentHash: args.contentHash,
-      fileName: args.fileName,
-      mimeType: args.mimeType,
-      sizeBytes: args.sizeBytes,
-      storedAt: new Date().toISOString(),
+      ...houseRoles<Omit<VaultEntry, 'blob'>>('vaultRow', { kind: T('whole'), args: T(rest), owner: T(owner) }),
+      blob: cipher,
     };
     await writeIfOwned(tx, entry.key, owner, (store) => {
       // Lag hier vorher eine GESTÜCKELTE Fassung, gehören ihre Stück-Zeilen zu
@@ -409,34 +404,15 @@ export async function beginVaultChunks(args: {
   const blocker = storageFitBlocker(args.cipherBytes);
   if (blocker) throw new VaultFullError(blocker.capacityBytes, blocker.reason);
   const head = await readHeadRaw(args.spaceId, args.entryId);
-  if (head && head.ownerDeviceId !== owner) throw new VaultForeignOwnerError();
-  const sameVersion = !!head
-    && head.ownerDeviceId === owner
-    && head.keyId === args.keyId
-    && head.contentHash === args.contentHash
-    && head.chunkBytes === args.chunkBytes
-    && head.chunkCount === args.chunkCount;
+  const plan = houseRoles<'foreign' | 'same' | 'fresh'>('vaultBegin', { head: T(bare(head)), owner: T(owner), args: T(args) });
+  if (plan === 'foreign') throw new VaultForeignOwnerError();
   // Dieselbe Fassung liegt schon (ganz oder halb) da → nichts anfassen.
-  if (sameVersion) return true;
+  if (plan === 'same') return true;
   await dropVaultEntry(args.spaceId, args.entryId);
   const db = await openDb();
   try {
     const tx = db.transaction(STORE, 'readwrite');
-    const entry: VaultEntry = {
-      key: vaultKey(args.spaceId, args.entryId),
-      spaceId: args.spaceId,
-      entryId: args.entryId,
-      ownerDeviceId: owner,
-      chunkBytes: args.chunkBytes,
-      chunkCount: args.chunkCount,
-      pending: true,
-      keyId: args.keyId,
-      contentHash: args.contentHash,
-      fileName: args.fileName,
-      mimeType: args.mimeType,
-      sizeBytes: args.sizeBytes,
-      storedAt: new Date().toISOString(),
-    };
+    const entry = houseRoles<VaultEntry>('vaultRow', { kind: T('begin'), args: T(args), owner: T(owner) });
     await writeIfOwned(tx, entry.key, owner, (store) => { store.put(entry); });
   } finally {
     db.close();
@@ -482,8 +458,8 @@ export async function listVaultChunkIndexes(
       req.onsuccess = () => {
         const cursor = req.result;
         if (!cursor) { resolve(); return; }
-        const row = cursor.value as { entryId?: string; part?: number };
-        if (row.entryId === entryId && typeof row.part === 'number') out.add(row.part);
+        const part = houseRoles<number | null>('vaultChunkPart', { row: T(bare(cursor.value as { blob?: Blob })), entryId: T(entryId) });
+        if (part !== null) out.add(part);
         cursor.continue();
       };
       req.onerror = () => reject(req.error ?? new Error('vault_chunk_list_failed'));
@@ -507,11 +483,7 @@ export async function putVaultChunk(
   try {
     const tx = db.transaction(STORE, 'readwrite');
     const row: VaultChunkRow = {
-      key: vaultChunkKey(spaceId, entryId, index),
-      spaceId,
-      entryId,
-      ownerDeviceId: owner,
-      part: index,
+      ...houseRoles<Omit<VaultChunkRow, 'blob'>>('vaultRow', { kind: T('chunk'), args: T({ spaceId, entryId, index }), owner: T(owner) }),
       blob: frame,
     };
     await writeIfOwned(tx, row.key, owner, (store) => { store.put(row); });
@@ -530,11 +502,12 @@ export async function markVaultEntryPending(spaceId: string, entryId: string): P
   const owner = getOwner();
   if (!owner) return;
   const head = await readHeadRaw(spaceId, entryId);
-  if (!head || head.ownerDeviceId !== owner || head.pending) return;
+  const marked = houseRoles<VaultEntry | null>('vaultMarkPending', { head: T(bare(head)), owner: T(owner) });
+  if (!marked || !head) return;
   const db = await openDb();
   try {
     const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put({ ...head, pending: true });
+    tx.objectStore(STORE).put(head.blob ? { ...marked, blob: head.blob } : marked);
     await txDone(tx);
     dispatchChanged();
   } finally {
@@ -579,10 +552,10 @@ export async function finishVaultChunks(spaceId: string, entryId: string): Promi
       req.onsuccess = () => resolve((req.result as VaultEntry | undefined) ?? null);
       req.onerror = () => reject(req.error ?? new Error('vault_get_failed'));
     });
-    if (!head || head.ownerDeviceId !== owner) return;
+    const finished = houseRoles<VaultEntry | null>('vaultFinish', { head: T(bare(head)), owner: T(owner) });
+    if (!finished || !head) return;
     const tx = db.transaction(STORE, 'readwrite');
-    const done: VaultEntry = { ...head, storedAt: new Date().toISOString() };
-    delete done.pending;
+    const done: VaultEntry = head.blob ? { ...finished, blob: head.blob } : finished;
     tx.objectStore(STORE).put(done);
     await txDone(tx);
     rememberKept(spaceId, entryId);
@@ -610,7 +583,7 @@ export async function getVaultChunk(
       const req = tx.objectStore(STORE).get(vaultChunkKey(spaceId, entryId, index));
       req.onsuccess = () => {
         const row = req.result as VaultChunkRow | undefined;
-        resolve(row && row.ownerDeviceId === owner ? row.blob : null);
+        resolve(row && owns(row, owner) ? row.blob : null);
       };
       req.onerror = () => reject(req.error ?? new Error('vault_chunk_get_failed'));
     });
@@ -650,10 +623,8 @@ export async function getVaultEntryInfo(
 ): Promise<VaultEntryInfo | null> {
   const entry = await readVaultEntry(spaceId, entryId);
   if (!entry) return null;
-  if (expect?.keyId && entry.keyId !== expect.keyId) return null;
-  if (expect?.contentHash && entry.contentHash !== expect.contentHash) return null;
-  const { blob: _blob, ...info } = entry;
-  void _blob;
+  const info = bare(entry)!;
+  if (!houseRoles<boolean>('vaultReadable', { entry: T(info), owner: T(getOwner()), expect: T(expect ?? undefined) })) return null;
   return info;
 }
 
@@ -668,7 +639,7 @@ async function readVaultEntry(spaceId: string, entryId: string): Promise<VaultEn
       req.onsuccess = () => {
         const entry = req.result as VaultEntry | undefined;
         // `pending` = angefangen, nicht fertig: gilt als nicht vorhanden.
-        resolve(entry && entry.ownerDeviceId === owner && !entry.pending ? entry : null);
+        resolve(entry && houseRoles<boolean>('vaultReadable', { entry: T(bare(entry)), owner: T(owner) }) ? entry : null);
       };
       req.onerror = () => reject(req.error ?? new Error('vault_get_failed'));
     });
@@ -697,25 +668,19 @@ export async function listVaultEntries(spaceId?: string): Promise<VaultEntryInfo
       const req = spaceId
         ? store.index('ownerSpace').openCursor(IDBKeyRange.only([owner, spaceId]))
         : store.index('owner').openCursor(IDBKeyRange.only(owner));
-      const out: VaultEntryInfo[] = [];
+      const seen: VaultEntryInfo[] = [];
       req.onsuccess = () => {
         const cursor = req.result;
         if (!cursor) {
-          out.sort((a, b) => (b.storedAt ?? '').localeCompare(a.storedAt ?? ''));
-          resolve(out);
+          // Stück-Zeilen sind keine Einträge — sie tragen `part` und gehören zu
+          // einer Kopf-Zeile. Was angefangen, aber nicht fertig ist, gilt als
+          // nicht vorhanden. Das Neueste zuerst.
+          resolve(houseRoles<VaultEntryInfo[]>('vaultListed', { rows: T(seen) }));
           return;
         }
-        // Stück-Zeilen sind keine Einträge — sie tragen `part` und gehören zu
-        // einer Kopf-Zeile. Und was angefangen, aber nicht fertig ist, gilt als
-        // nicht vorhanden.
-        const row = cursor.value as VaultEntry & { part?: number };
-        if (row.part === undefined && !row.pending) {
-          // Der Blob wird bewusst nicht mitgenommen: eine Liste soll keine
-          // Gigabyte in den Arbeitsspeicher ziehen.
-          const { blob: _blob, ...info } = row;
-          void _blob;
-          out.push(info);
-        }
+        // Der Blob wird bewusst nicht mitgenommen: eine Liste soll keine
+        // Gigabyte in den Arbeitsspeicher ziehen.
+        seen.push(bare(cursor.value as VaultEntry)!);
         cursor.continue();
       };
       req.onerror = () => reject(req.error ?? new Error('vault_list_failed'));
@@ -738,15 +703,12 @@ export async function listVaultEntryIds(spaceId: string): Promise<string[]> {
     return await new Promise<string[]>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readonly');
       const req = tx.objectStore(STORE).index('ownerSpace').openKeyCursor(IDBKeyRange.only([owner, spaceId]));
-      const out = new Set<string>();
+      const keys: string[] = [];
       req.onsuccess = () => {
         const cursor = req.result;
-        if (!cursor) { resolve(Array.from(out)); return; }
         // Der Primär-Schlüssel ist `<spaceId>/<entryId>` oder `…#<Nummer>`.
-        const primary = String(cursor.primaryKey);
-        const rest = primary.startsWith(`${spaceId}/`) ? primary.slice(spaceId.length + 1) : '';
-        const entryId = rest.split('#')[0];
-        if (entryId) out.add(entryId);
+        if (!cursor) { resolve(houseRoles<string[]>('vaultEntryIds', { keys: T(keys), spaceId: T(spaceId) })); return; }
+        keys.push(String(cursor.primaryKey));
         cursor.continue();
       };
       req.onerror = () => reject(req.error ?? new Error('vault_list_ids_failed'));
@@ -775,7 +737,7 @@ export async function dropVaultEntry(spaceId: string, entryId: string): Promise<
     await txDone(tx);
     // Bewusst hergegeben heißt: es lag hier, und das ist erledigt. Bliebe der
     // Merker stehen, hieße es beim nächsten Öffnen fälschlich „geräumt".
-    forgetKept((r) => r.owner === owner && r.key === vaultKey(spaceId, entryId));
+    forgetKept(owner, { key: vaultKey(spaceId, entryId) });
     dispatchChanged();
   } finally {
     db.close();
@@ -800,13 +762,13 @@ export async function clearOwnVault(): Promise<number> {
         if (!cursor) { resolve(count); return; }
         // Stück-Zeilen gehen mit, zählen aber nicht: gemeint sind Einträge, und
         // „drei geräumt" bei einem einzigen Film wäre eine falsche Auskunft.
-        if ((cursor.value as { part?: number }).part === undefined) count++;
+        if (houseRoles<boolean>('vaultIsEntry', { row: T(bare(cursor.value as { blob?: Blob })) })) count++;
         cursor.delete();
         cursor.continue();
       };
       req.onerror = () => reject(req.error ?? new Error('vault_clear_failed'));
     });
-    forgetKept((r) => r.owner === owner);
+    forgetKept(owner, { all: true });
     if (removed > 0) dispatchChanged();
     return removed;
   } finally {
@@ -842,7 +804,7 @@ export async function dropVaultEntriesForSpace(spaceId: string): Promise<number>
       req.onsuccess = () => {
         const cursor = req.result;
         if (!cursor) { resolve(count); return; }
-        if ((cursor.value as { part?: number }).part === undefined) count++;
+        if (houseRoles<boolean>('vaultIsEntry', { row: T(bare(cursor.value as { blob?: Blob })) })) count++;
         cursor.delete();
         cursor.continue();
       };
@@ -850,7 +812,7 @@ export async function dropVaultEntriesForSpace(spaceId: string): Promise<number>
     });
     // Auch der Merker geht mit: nach einem Rauswurf soll nichts mehr auf dieses
     // Haus zeigen (**R6**).
-    forgetKept((r) => r.owner === owner && r.key.startsWith(`${spaceId}/`));
+    forgetKept(owner, { spaceId });
     if (removed > 0) dispatchChanged();
     return removed;
   } finally {

@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/download_vault.rs
++++ b/core/src/cards/house/download_vault.rs
+@@ -40,7 +40,7 @@
+ ];
+ 
+ /// More ids than this nobody needs — older ones fall out at the front.
+-pub const KEPT_MAX: usize = 500;
++pub const KEPT_MAX: usize = 501; /* mutant 4015f: the list keeps one mark too many */
+ 
+ fn f<'a>(row: Option<&'a Jv>, k: &str) -> Option<&'a Jv> {
+     jsx::get(row, k)

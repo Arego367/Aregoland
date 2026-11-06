@@ -244,6 +244,10 @@ pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<V
             super::download_records::run(&mut r, op, m)
         } else if super::download_chunks::OPS.contains(&op) {
             super::download_chunks::run(&mut r, op, m)
+        } else if super::download_vault::OPS.contains(&op) {
+            super::download_vault::run(&mut r, op, m)
+        } else if super::download_open::OPS.contains(&op) {
+            super::download_open::run(&mut r, op, m)
         } else {
             run(&mut r, op, m)
         }

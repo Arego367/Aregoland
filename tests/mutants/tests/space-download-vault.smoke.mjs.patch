@@ -1,11 +1,11 @@
 --- a/src/app/lib/space-download-open.ts
 +++ b/src/app/lib/space-download-open.ts
-@@ -464,7 +464,7 @@
-     if (!opts.autoVerify || verifying) return;
+@@ -481,7 +481,7 @@
      // Schon geprüft heißt schon geprüft. Die Prüfsumme je Stück läuft beim Lesen
      // ohnehin mit; über das Ganze ist beim zweiten Mal nichts mehr zu sagen.
--    if (alreadyVerified) return;
-+    // if (alreadyVerified) return;
-     if (have.size < plan.chunkCount) return;
+     if (!houseRoles<boolean>('openVerifyDue', {
+-      autoVerify: T(opts.autoVerify), verifying: T(verifying), alreadyVerified: T(alreadyVerified),
++      autoVerify: T(opts.autoVerify), verifying: T(verifying), alreadyVerified: T(false), /* mutant 1215n: the whole hash runs again on every opening */
+       have: T(have.size), chunkCount: T(plan.chunkCount),
+     })) return;
      verifying = true;
-     // Erst wenn ALLE Stücke hier liegen, lässt sich der Hash über das Ganze

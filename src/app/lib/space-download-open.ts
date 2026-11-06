@@ -67,6 +67,23 @@ import {
   streamingAvailable, openStreamUrl, releaseAllStreams,
 } from '@/app/lib/space-download-stream';
 import type { FolderKey } from '@/app/lib/space-cloud-folder-key';
+import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
+
+// 4015f: what opening decides runs on the core (`core/src/cards/house/
+// download_open.rs`, card 6 6.141 part 8f, start module) — how a content is
+// shown, the gate, the way, what this device carries on the blob way, the
+// chunk reader's start, when the whole hash is due and what is told. The
+// IndexedDB, the network, the AES, the hashing and the object addresses stay
+// here.
+
+/** `navigator.deviceMemory` as JSON carries it (`Infinity` has no JSON; the largest number reaches the same wall). */
+function deviceMemory(): number | undefined {
+  const nav = typeof navigator === 'undefined'
+    ? undefined
+    : (navigator as Navigator & { deviceMemory?: number });
+  const gib = nav?.deviceMemory;
+  return gib === Infinity ? Number.MAX_VALUE : gib;
+}
 
 /**
  * Wie ein gebundener Inhalt in der App gezeigt werden kann.
@@ -86,14 +103,7 @@ import type { FolderKey } from '@/app/lib/space-cloud-folder-key';
 export type BoundViewerShape = 'image' | 'video' | 'audio' | 'text' | 'none';
 
 export function viewerShapeFor(mimeType: string): BoundViewerShape {
-  const mime = (mimeType || '').toLowerCase().split(';')[0].trim();
-  if (mime === 'image/svg+xml') return 'text';
-  if (mime.startsWith('image/')) return 'image';
-  if (mime.startsWith('video/')) return 'video';
-  if (mime.startsWith('audio/')) return 'audio';
-  if (mime.startsWith('text/')) return 'text';
-  if (mime === 'application/json' || mime === 'application/xml') return 'text';
-  return 'none';
+  return houseRoles('viewerShapeFor', { mimeType: T(mimeType) });
 }
 
 /** Ein geöffneter gebundener Inhalt — gültig, bis `release()` läuft. */
@@ -174,7 +184,7 @@ export const BLOB_VIEW_MAX_BYTES = 2 * 1024 * 1024 * 1024;
  * Genau daran ist die feste 2-GiB-Warnung vorbeigelaufen: zwischen ~1,7 GB und
  * 2 GiB starb die App weiter still.
  */
-const BLOB_PEAK_OVERHEAD_BYTES = 300 * 1024 * 1024;
+// const BLOB_PEAK_OVERHEAD_BYTES = 300 MiB — on the core since 4015f.
 
 /**
  * Wie viel vom Geräte-Speicher der Anzeige-Einheit überhaupt zusteht. Der
@@ -182,14 +192,14 @@ const BLOB_PEAK_OVERHEAD_BYTES = 300 * 1024 * 1024;
  * Messung passt (ein Gerät mit 4 GB gibt der Anzeige rund 2 GB — dort ging
  * 1664 MB und starb 1792 MB, und diese Rechnung sagt 1748 MB).
  */
-const RENDERER_MEMORY_SHARE = 0.5;
+// const RENDERER_MEMORY_SHARE = 0.5 — on the core since 4015f.
 
 /**
  * Sagt das Gerät gar nicht, wie viel Speicher es hat (Firefox, Safari), gilt
  * diese vorsichtige Grenze. Lieber eine ehrliche Absage mit Ausweg als ein
  * stiller Tod — genau das ist der Sinn der ganzen Sache (**P14**).
  */
-const BLOB_VIEW_UNKNOWN_MAX_BYTES = 1024 * 1024 * 1024;
+// const BLOB_VIEW_UNKNOWN_MAX_BYTES = 1 GiB — on the core since 4015f.
 
 /**
  * Was DIESES Gerät auf dem Blob-Weg noch anzeigen kann. Fragt den Speicher des
@@ -201,16 +211,7 @@ const BLOB_VIEW_UNKNOWN_MAX_BYTES = 1024 * 1024 * 1024;
  * wurde — eine Meldung mit einer anderen Zahl wäre schlimmer als keine.
  */
 export function blobViewLimitBytes(): number {
-  const nav = typeof navigator === 'undefined'
-    ? undefined
-    : (navigator as Navigator & { deviceMemory?: number });
-  const gib = typeof nav?.deviceMemory === 'number' && nav.deviceMemory > 0
-    ? nav.deviceMemory
-    : null;
-  const fromDevice = gib === null
-    ? BLOB_VIEW_UNKNOWN_MAX_BYTES
-    : Math.floor(gib * 1024 * 1024 * 1024 * RENDERER_MEMORY_SHARE) - BLOB_PEAK_OVERHEAD_BYTES;
-  return Math.max(0, Math.min(BLOB_VIEW_MAX_BYTES, fromDevice));
+  return houseRoles('blobViewLimitBytes', { deviceMemory: T(deviceMemory()) });
 }
 
 /** Warum ein Inhalt nicht auf dem Gerät bleiben konnte (1215c). */
@@ -230,6 +231,15 @@ export interface StoreIssue {
  * ein „geht nicht" ohne Grund (**P14**).
  */
 export const DOWNLOAD_STORE_ISSUE_EVENT = 'aregoland-space-download-store-issue';
+
+/** What a failed store tells (the core names the reason; a full store its bound). */
+function storeIssueOf(entry: SpaceIndexDownloadRecord, err: unknown): StoreIssue {
+  const full = err instanceof VaultFullError;
+  return houseRoles('openStoreIssue', {
+    spaceId: T(entry.spaceId), entryId: T(entry.id), full: T(full),
+    reason: T(full ? err.reason : undefined), capacityBytes: T(full ? err.capacityBytes : undefined),
+  });
+}
 
 function reportStoreIssue(issue: StoreIssue): void {
   if (typeof window === 'undefined') return;
@@ -296,9 +306,10 @@ function wireLockWatcher(): void {
 export async function openBoundDownload(
   entry: SpaceIndexDownloadRecord,
 ): Promise<OpenBoundContent> {
-  if (entry.access !== 'bound') throw new Error('space_download_not_bound');
+  const gate = houseRoles<'not_bound' | 'locked' | null>('openGate', { access: T(entry.access), locked: T(isAppLockedNow()) });
+  if (gate === 'not_bound') throw new Error('space_download_not_bound');
   wireLockWatcher();
-  if (isAppLockedNow()) throw new AppLockedError();
+  if (gate === 'locked') throw new AppLockedError();
 
   // Zuerst die Berechtigung: ohne sie holen wir gar nichts erst herunter. Sie
   // muss auf die Schlüssel-Generation lauten, die der Datensatz nennt — eine
@@ -306,18 +317,20 @@ export async function openBoundDownload(
   // fragen wir die aktuelle nach, statt mit dem alten Schlüssel die heile
   // Ablage für „falsche Bytes" zu halten und wegzuwerfen.
   const entryKey = await loadMyDownloadKey(entry.spaceId, entry.id, entry.entryKeyId);
-  if (!entryKey) {
+  const plan = downloadChunkPlan(entry);
+  const route = houseRoles<'no_entitlement' | 'stream' | 'blob'>('openRoute', {
+    hasKey: T(!!entryKey), planned: T(!!plan), streaming: T(!!entryKey && !!plan && streamingAvailable()),
+  });
+  if (route === 'no_entitlement' || !entryKey) {
     void requestDownloadEntitlements(entry.spaceId).catch(() => {});
     throw new NoEntitlementError();
   }
-
-  const plan = downloadChunkPlan(entry);
 
   // DER STROM-WEG (1215b): Ein gestückelter Eintrag geht als Bereichs-Adresse
   // heraus, sobald es hier einen Service Worker gibt. Dann wird VORHER nichts
   // geholt — der Abspieler fragt die Bytes an, die er gerade braucht, und ein
   // Sprung an Minute 40 holt genau die zwei Stücke, die dort liegen.
-  if (plan && streamingAvailable()) {
+  if (route === 'stream' && plan) {
     const streamed = await openChunkedStream(entry, entryKey, plan);
     if (streamed) return streamed;
   }
@@ -328,9 +341,9 @@ export async function openBoundDownload(
   // eine Prüfung davor ließe genau den Fall durch, in dem der Strom scheitert.
   // Früher lief die App hier in die Wand und starb ohne Fehler — kein `catch`
   // griff, niemand konnte etwas erklären.
-  const blobLimit = blobViewLimitBytes();
-  if (entry.sizeBytes > blobLimit) {
-    throw new ContentTooLargeError(entry.sizeBytes, blobLimit);
+  const fits = houseRoles<{ limitBytes: number; tooLarge: boolean }>('openBlobFits', { sizeBytes: T(entry.sizeBytes), deviceMemory: T(deviceMemory()) });
+  if (fits.tooLarge) {
+    throw new ContentTooLargeError(entry.sizeBytes, fits.limitBytes);
   }
 
   const { blob, fromDevice, wasEvicted } = plan
@@ -347,7 +360,7 @@ export async function openBoundDownload(
 
   return {
     url,
-    mimeType: entry.mimeType || 'application/octet-stream',
+    mimeType: houseRoles<string>('openMime', { mimeType: T(entry.mimeType) }),
     fileName: entry.fileName,
     sizeBytes: blob.size,
     fromDevice,
@@ -373,7 +386,7 @@ async function openChunkedStream(
     sizeBytes: entry.sizeBytes,
     chunkBytes: plan.chunkBytes,
     chunkCount: plan.chunkCount,
-    mimeType: entry.mimeType || 'application/octet-stream',
+    mimeType: houseRoles<string>('openMime', { mimeType: T(entry.mimeType) }),
     readChunk: (index) => reader.readChunk(index),
   });
   if (!handle) return null;
@@ -382,7 +395,7 @@ async function openChunkedStream(
   if (isAppLockedNow()) { handle.release(); throw new AppLockedError(); }
   return {
     url: handle.url,
-    mimeType: entry.mimeType || 'application/octet-stream',
+    mimeType: houseRoles<string>('openMime', { mimeType: T(entry.mimeType) }),
     fileName: entry.fileName,
     sizeBytes: entry.sizeBytes,
     fromDevice: reader.hadEverything,
@@ -439,12 +452,7 @@ async function makeChunkReader(
     sizeBytes: entry.sizeBytes,
   }).then(() => true).catch((err) => {
     // Kein Platz: das Ansehen läuft trotzdem — aber jetzt SAGT es das auch.
-    reportStoreIssue({
-      spaceId: entry.spaceId,
-      entryId: entry.id,
-      reason: err instanceof VaultFullError ? err.reason : 'error',
-      capacityBytes: err instanceof VaultFullError ? err.capacityBytes : undefined,
-    });
+    reportStoreIssue(storeIssueOf(entry, err));
     return false;
   });
 
@@ -457,22 +465,25 @@ async function makeChunkReader(
   }).catch(() => null));
 
   const have = await listVaultChunkIndexes(entry.spaceId, entry.id).catch(() => new Set<number>());
-  const hadEverything = have.size >= plan.chunkCount;
   // Nichts mehr da, aber es lag schon einmal hier → das System hat geräumt.
   // Das ist keine Vermutung, sondern der Merker aus der Ablage (1215c).
-  const evicted = have.size === 0 && keptBefore;
   // Fehlt ein Stück, ist der Eintrag NICHT vollständig hier — auch wenn die
   // Kopf-Zeile das behauptet (geräumtes Stück, halber Abbruch von früher). Dann
   // fällt das Abzeichen sofort weg, statt eine falsche Auskunft zu geben.
-  if (!hadEverything) await markVaultEntryPending(entry.spaceId, entry.id).catch(() => {});
+  const start = houseRoles<{ hadEverything: boolean; wasEvicted: boolean; markPending: boolean }>('openReader', {
+    chunkCount: T(plan.chunkCount), have: T(have.size), keptBefore: T(keptBefore),
+  });
+  const { hadEverything, wasEvicted: evicted } = start;
+  if (start.markPending) await markVaultEntryPending(entry.spaceId, entry.id).catch(() => {});
   let verifying = false;
 
   const maybeVerifyWhole = (): void => {
-    if (!opts.autoVerify || verifying) return;
     // Schon geprüft heißt schon geprüft. Die Prüfsumme je Stück läuft beim Lesen
     // ohnehin mit; über das Ganze ist beim zweiten Mal nichts mehr zu sagen.
-    if (alreadyVerified) return;
-    if (have.size < plan.chunkCount) return;
+    if (!houseRoles<boolean>('openVerifyDue', {
+      autoVerify: T(opts.autoVerify), verifying: T(verifying), alreadyVerified: T(alreadyVerified),
+      have: T(have.size), chunkCount: T(plan.chunkCount),
+    })) return;
     verifying = true;
     // Erst wenn ALLE Stücke hier liegen, lässt sich der Hash über das Ganze
     // rechnen — und erst dann darf „Auf diesem Gerät" dastehen. Im Hintergrund:
@@ -517,7 +528,7 @@ async function makeChunkReader(
           .then(() => true).catch(() => false);
         if (ok) { have.add(index); maybeVerifyWhole(); } else {
           storing = false;
-          reportStoreIssue({ spaceId: entry.spaceId, entryId: entry.id, reason: 'error' });
+          reportStoreIssue(storeIssueOf(entry, null));
         }
       }
       return plain;
@@ -567,7 +578,9 @@ async function gatherWhole(
     keyId: entry.entryKeyId,
     contentHash: entry.contentHash,
   }).catch(() => null);
-  const evicted = !stored && wasKeptOnDevice(entry.spaceId, entry.id);
+  const { wasEvicted: evicted } = houseRoles<{ wasEvicted: boolean }>('openUnreachable', {
+    stored: T(!!stored), kept: T(!stored && wasKeptOnDevice(entry.spaceId, entry.id)),
+  });
 
   let plain: ArrayBuffer | null = null;
   if (stored) {
@@ -607,17 +620,12 @@ async function gatherWhole(
       mimeType: entry.mimeType,
       sizeBytes: entry.sizeBytes,
     }).catch((err) => {
-      reportStoreIssue({
-        spaceId: entry.spaceId,
-        entryId: entry.id,
-        reason: err instanceof VaultFullError ? err.reason : 'error',
-        capacityBytes: err instanceof VaultFullError ? err.capacityBytes : undefined,
-      });
+      reportStoreIssue(storeIssueOf(entry, err));
     });
   }
 
   return {
-    blob: new Blob([plain], { type: entry.mimeType || 'application/octet-stream' }),
+    blob: new Blob([plain], { type: houseRoles<string>('openMime', { mimeType: T(entry.mimeType) }) }),
     fromDevice,
     wasEvicted: evicted,
   };
@@ -674,7 +682,7 @@ async function gatherChunked(
   await finishVaultChunks(entry.spaceId, entry.id).catch(() => {});
 
   return {
-    blob: new Blob(parts, { type: entry.mimeType || 'application/octet-stream' }),
+    blob: new Blob(parts, { type: houseRoles<string>('openMime', { mimeType: T(entry.mimeType) }) }),
     fromDevice: reader.hadEverything,
     wasEvicted: reader.wasEvicted,
   };

@@ -80,6 +80,8 @@ pub mod member_records;
 pub mod owner_handover;
 pub mod death;
 pub mod download_chunks;
+pub mod download_open;
+pub mod download_vault;
 pub mod download_grants;
 pub mod download_records;
 pub mod download_seals;
