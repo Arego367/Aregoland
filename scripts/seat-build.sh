@@ -134,7 +134,7 @@ kind_wasm() {
 
 kind_bindings() {
 	# 3997 — the bindings' byte check, then the Kotlin and C# smokes.
-	"$REPO_ROOT/scripts/bindings-smoke.sh"
+	bash "$REPO_ROOT/scripts/bindings-smoke.sh"
 }
 
 kind_wasm_write() {
