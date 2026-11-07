@@ -197,7 +197,17 @@ impl ReceiptsQuery {
 
 fn kind_of(name: &str) -> Result<DeliveryKind, CoreError> {
     match known_kind(Some(name)) {
-        Some(k @ (DeliveryKind::GroupArea | DeliveryKind::GroupMoment | DeliveryKind::GroupTimeline | DeliveryKind::MealSuggestion | DeliveryKind::GroupAreaSwitch)) => Ok(k),
+        // 4349: the chat signals wait for their receipt with the same marks (`chat-signals.ts`).
+        Some(
+            k @ (DeliveryKind::GroupArea
+            | DeliveryKind::GroupMoment
+            | DeliveryKind::GroupTimeline
+            | DeliveryKind::MealSuggestion
+            | DeliveryKind::GroupAreaSwitch
+            | DeliveryKind::MessageEdit
+            | DeliveryKind::MessageDelete
+            | DeliveryKind::ChatClear),
+        ) => Ok(k),
         _ => Err(CoreError::Format(format!("receipts: `{name}` is no circle receipt row"))),
     }
 }

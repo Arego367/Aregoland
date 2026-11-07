@@ -30,16 +30,32 @@
  *     asked by the resend run (`flushReceiptQueue`) before each entry.
  *
  * Media of these kinds go as references; their bytes are part 4's (4332j).
+ *
+ * 4349: the chat signals lie the same way, under their own family `chat`
+ * (queues `edit`, `delete`, `clear`, `chat-signals.ts`) — the same entry
+ * shape with its marks, the same three rules; only the family differs, so
+ * nothing that reads the circle's orders ({@link isCircleOrder}) takes them.
  */
 import {
   attemptsOf, loadQueueOrders, mayIDeliver, placeQueueOrders, roomOfTarget, takeBrakeTurn, targetOfRoom,
-  targetsWithQueue, type DeliveryOrder, type QueueSlot,
+  targetsWithQueue, type DeliveryFamily, type DeliveryOrder, type QueueSlot,
 } from "@/app/lib/delivery-queue";
 import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { dropLocal, listLocalKeys, readLocalList, type LocalKey } from "@/app/lib/local-store";
 
 /** The circle queues that lie in the pot, by the core's names (`receipts.rs` `Queue`). */
-export type CirclePotQueue = "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "timeline" | "areas" | "moment";
+export type CirclePotQueue = "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "timeline" | "areas" | "moment"
+  // 4349: the chat signals (family `chat`).
+  | ChatPotQueue;
+
+/** 4349: the chat signals' queues — their orders are of the family `chat`. */
+export type ChatPotQueue = "edit" | "delete" | "clear";
+const CHAT_QUEUES: ReadonlySet<CirclePotQueue> = new Set<CirclePotQueue>(["edit", "delete", "clear"]);
+
+/** The family a queue's orders lie under. */
+function familyOf(queue: CirclePotQueue): DeliveryFamily {
+  return CHAT_QUEUES.has(queue) ? "chat" : "circle";
+}
 
 /**
  * The queues for which a write the full store refused is NOT held, even when
@@ -103,7 +119,7 @@ function asItem<T>(o: DeliveryOrder): T {
 export function loadCircleQueue<T>(roomId: string, queue: CirclePotQueue): T[] {
   const target = targetOfRoom(roomId);
   if (!target) return [];
-  return loadQueueOrders(target, "circle", queue).map((o) => asItem<T>(o));
+  return loadQueueOrders(target, familyOf(queue), queue).map((o) => asItem<T>(o));
 }
 
 /**
@@ -119,7 +135,7 @@ export function writeCircleQueue(roomId: string, queue: CirclePotQueue, kind: De
     return false;
   }
   const entries = items.filter((item) => !!item && typeof item === "object" && !Array.isArray(item));
-  return placeQueueOrders(target, "circle", queue, entries.map((item) => slotOf(item, queue, kind)), !SHELF_IS_NOT_HELD.has(queue));
+  return placeQueueOrders(target, familyOf(queue), queue, entries.map((item) => slotOf(item, queue, kind)), !SHELF_IS_NOT_HELD.has(queue));
 }
 
 function slotOf(item: unknown, queue: CirclePotQueue, kind: DeliveryKind): QueueSlot {
@@ -138,7 +154,7 @@ function slotOf(item: unknown, queue: CirclePotQueue, kind: DeliveryKind): Queue
 
 /** Every pair room — of THIS device — with an entry of this queue. */
 export function circleQueueRooms(queue: CirclePotQueue): string[] {
-  return targetsWithQueue("circle", queue).map(roomOfTarget).filter((r): r is string => !!r);
+  return targetsWithQueue(familyOf(queue), queue).map(roomOfTarget).filter((r): r is string => !!r);
 }
 
 /**
@@ -152,7 +168,7 @@ export function mayDeliverCircleItem(roomId: string, item: unknown, peerAcknowle
   const target = targetOfRoom(roomId);
   const mark = marksOf(item)[ORDER_MARK];
   if (!target || typeof mark !== "string") return false;
-  const order = loadQueueOrders(target, "circle", queue).find((o) => o.receipt === mark);
+  const order = loadQueueOrders(target, familyOf(queue), queue).find((o) => o.receipt === mark);
   if (!order) return false;
   return mayIDeliver(order, peerAcknowledges) && takeBrakeTurn(order);
 }

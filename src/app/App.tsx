@@ -125,7 +125,7 @@ import { hasFskFor, isScreenFskBlocked, FSK_UPDATED_EVENT } from "@/app/lib/fsk-
 import { isTileReachable, isTileShown, subscribeTileGate } from "@/app/lib/tile-gate";
 import { OPEN_COOKING_EVENT, OPEN_FOOD_OFFER_EVENT, SHARE_RECIPE_EVENT, type CircleEventPreset, type OpenCookingDetail, type OpenFoodOfferDetail, type ShareRecipeDetail } from "@/app/lib/cooking-nav";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
-import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
+import { fanOutText, fanOutFile, fanOutChatSignal } from "@/app/lib/message-fanout";
 import {
   loadContacts, saveContact, blockContact, wirePersonQueues,
 } from "@/app/auth/contacts";
@@ -174,7 +174,6 @@ import {
   loadHistory, saveHistory, type StoredMessage,
   savePendingMessage, savePendingFile,
   removePendingMessages, removePendingFiles, updatePendingMessageText, updateMessagesStatus,
-  savePendingChatClear,
   loadContactStatuses, setContactStatus,
   type ContactStatus,
   chatPeerId, identityChatRowFor,
@@ -185,7 +184,7 @@ import { saveIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { kreisDeviceId, kreisIdentity, kreisIdentityId } from "@/app/lib/identities/kreis-identity";
 import { returnToMainNamespace } from "@/app/lib/identities/one-view";
 import { resolveAllKnownRooms } from "@/app/lib/call-targets";
-import { addEditPending, removeEditPending } from "@/app/lib/edit-pending";
+import { removeEditPending } from "@/app/lib/chat-signals";
 import { forgetContactSend } from "@/app/lib/contact-delivery";
 import { markMissedCallsSeen, buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { purgeSafeSpaceGroups } from "@/app/lib/safe-space";
@@ -3681,29 +3680,40 @@ export default function App() {
     return delivered;
   }, [manager, identity, markCircleSendAwayIfNothingLies]);
 
+  /**
+   * 4349: the speaker of a 1:1 chat signal — the own identity on this side of
+   * the open chat's pair room (3301 H4c), with what wakes its peer — and the
+   * peer it goes to, or null for a chat that is no pair room.
+   */
+  const chatSignalSides = useCallback(() => {
+    const data = activeChatDataRef.current;
+    const roomId = data?.roomId;
+    if (!data || !roomId || !roomId.includes(':') || data.isGroup) return null;
+    const me = ownIdentityForRoom(roomId);
+    const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
+    if (!me || !peerId) return null;
+    return { roomId, me, peerId, waker: waker(me) };
+  }, []);
+
   /** Sendet ein Edit-Signal an den Peer */
   const sendP2PEdit = useCallback(async (msgId: string, newText: string): Promise<boolean> => {
-    const roomId = activeChatDataRef.current?.roomId;
-    if (!roomId || !roomId.includes(':')) return false;
+    const sides = chatSignalSides();
+    if (!sides) return false;
+    const { me, peerId } = sides;
     // 802 (4.77): den Text noch wartender Outbox-Einträge über ALLE Ziel-Rooms des
     // Kontakts nachziehen — sonst liefert der Flush die ALTE Fassung nach.
     // Bewusst der WEITE Satz (1561): hier geht nichts hinaus, hier wird eine
     // wartende Nachricht nachgezogen. Ein vor der Verengung eingereihter
     // Eintrag läge im engen Satz nicht mehr und ginge beim nächsten Flush als
     // ALTE Fassung raus (S15).
-    // 3301 (H4c): the own identity on this side of the conversation's room.
-    const me = ownIdentityForRoom(roomId);
-    const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
-    if (me && peerId) {
-      for (const t of resolveAllKnownRooms(me.deviceId, peerId)) {
-        updatePendingMessageText(t.roomId, msgId, newText);
-      }
+    for (const t of resolveAllKnownRooms(me.deviceId, peerId)) {
+      updatePendingMessageText(t.roomId, msgId, newText);
     }
-    const sent = await manager.sendEdit(roomId, msgId, newText);
-    // Geht die Korrektur gerade nicht raus (Gegenseite offline ODER Leitung noch
-    // ungeprüft → fail-closed), wartet sie lokal und geht beim nächsten Verbinden
-    // nach (flushPendingEdit). Ohne das behielte die Gegenseite für immer den
-    // alten Text — ein Einweg-Ruf ohne Warteschlange kommt nie wieder.
+    // 4349: the correction goes through the delivery door (row `message-edit`)
+    // to every device of the contact, as the message went — parked before
+    // sending in the travelling pot, so every own device may deliver it, and
+    // to the contact's Nest while no line stands. Cleared by the receipt of a
+    // device that acknowledges it, else by the send success.
     //
     // Bewusst AUCH dann, wenn die Ursprungs-Nachricht selbst noch in der
     // Text-Outbox liegt und ihren Text oben mitgezogen bekommen hat: seit 802
@@ -3714,49 +3724,48 @@ export default function App() {
     // käme dort nie an. Der eine kleine Zusatz-Ruf ist der Preis dafür, dass die
     // Korrektur sicher ankommt; er ist idempotent (setzt denselben Text) und
     // markiert die Nachricht drüben als bearbeitet — so wie hier auch.
-    if (!sent) addEditPending(roomId, msgId, newText);
-    return sent;
-  }, [manager]);
+    const out = await fanOutChatSignal(manager, me.deviceId, peerId, { kind: 'message-edit', msgId, text: newText }, sides.waker);
+    return out.delivered;
+  }, [manager, chatSignalSides]);
 
   /** Sendet ein Delete-Signal an den Peer */
   const sendP2PDelete = useCallback(async (msgId: string): Promise<boolean> => {
-    const roomId = activeChatDataRef.current?.roomId;
-    if (!roomId || !roomId.includes(':')) return false;
+    const sides = chatSignalSides();
+    if (!sides) return false;
+    const { me, peerId } = sides;
     // 802 (4.77): Queue + Sende-Historie der Nachricht über ALLE Ziel-Rooms räumen —
     // sonst erstünde die gelöschte Nachricht beim nächsten Flush aus der Outbox wieder
     // auf (der Empfänger-Dedupe greift nach seinem eigenen Delete nicht mehr).
     // Der WEITE Satz, aus demselben Grund wie beim Bearbeiten (1561): einen
     // Room zu viel zu räumen ist folgenlos, einen zu wenig nicht.
-    // 3301 (H4c): the own identity on this side of the conversation's room.
-    const me = ownIdentityForRoom(roomId);
-    const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
-    if (me && peerId) {
-      for (const t of resolveAllKnownRooms(me.deviceId, peerId)) {
-        removePendingMessages(t.roomId, [msgId]);
-        // Eine noch wartende Text-Korrektur derselben Nachricht mit-räumen: das
-        // Löschen ersetzt sie. Sonst käme die Korrektur nach dem Löschen an.
-        removeEditPending(t.roomId, msgId);
-        void removePendingFiles(t.roomId, [msgId]);
-        forgetContactSend(t.roomId, 'msg', msgId);
-        forgetContactSend(t.roomId, 'file', msgId);
-      }
+    for (const t of resolveAllKnownRooms(me.deviceId, peerId)) {
+      removePendingMessages(t.roomId, [msgId]);
+      // Eine noch wartende Text-Korrektur derselben Nachricht mit-räumen: das
+      // Löschen ersetzt sie. Sonst käme die Korrektur nach dem Löschen an.
+      removeEditPending(t.roomId, msgId);
+      void removePendingFiles(t.roomId, [msgId]);
+      forgetContactSend(t.roomId, 'msg', msgId);
+      forgetContactSend(t.roomId, 'file', msgId);
     }
-    return manager.sendDelete(roomId, msgId);
-  }, [manager]);
+    // 4349: through the delivery door (row `message-delete`) — until 4349 a
+    // one-way call that was lost while the other side was off.
+    const out = await fanOutChatSignal(manager, me.deviceId, peerId, { kind: 'message-delete', msgId }, sides.waker);
+    return out.delivered;
+  }, [manager, chatSignalSides]);
 
   /**
    * „Für beide löschen"-Signal an Peer.
-   * Liefert 'delivered' wenn live geschickt, 'pending' wenn als Outbox-Marker
-   * gespeichert (Peer offline), false wenn nicht persistierbar (kein P2P-Room).
+   * Liefert 'delivered' wenn live geschickt, 'pending' wenn in der Sende-Box
+   * vorgemerkt (Peer offline), false wenn nicht persistierbar (kein P2P-Room).
    */
   const sendP2PChatClear = useCallback(async (): Promise<'delivered' | 'pending' | false> => {
-    const roomId = activeChatDataRef.current?.roomId;
-    if (!roomId || !roomId.includes(':')) return false;
-    const sent = await manager.sendChatClear(roomId);
-    if (sent) return 'delivered';
-    // 2912w: a marker that could not be stored never goes out — say so.
-    return savePendingChatClear(roomId) ? 'pending' : false;
-  }, [manager]);
+    const sides = chatSignalSides();
+    if (!sides) return false;
+    // 4349: through the delivery door (row `chat-clear`), to every device of
+    // the contact; 2912w: a mark that could not be stored never goes out — say so.
+    const out = await fanOutChatSignal(manager, sides.me.deviceId, sides.peerId, { kind: 'chat-clear' }, sides.waker);
+    return out.delivered ? 'delivered' : out.parked ? 'pending' : false;
+  }, [manager, chatSignalSides]);
 
   // ── Eingehenden Anruf annehmen/ablehnen ─────────────────────────────────────
 

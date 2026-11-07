@@ -117,7 +117,8 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, keyType: "jwk", 
 
 const contacts = await import("../src/app/auth/contacts.ts");
 const chats = await import("../src/app/lib/chats.ts");
-const edit = await import("../src/app/lib/edit-pending.ts");
+// 4349: corrections, deleted messages and „delete for both" lie in the pot (`chat-signals.ts`).
+const edit = await import("../src/app/lib/chat-signals.ts");
 const restore = await import("../src/app/lib/history-restore.ts");
 const resync = await import("../src/app/lib/calendar-resync.ts");
 const outbox = await import("../src/app/lib/contact-outbox.ts");
@@ -139,12 +140,13 @@ async function saeen(target) {
   await chats.savePendingFile(r, { msgId: `f-${target}`, fileData: "AAAA", fileName: "a.txt", fileMime: "text/plain" });
   await chats.savePendingFile(r, { msgId: `g-${target}`, fileData: "BBBB", fileName: "b.txt", fileMime: "text/plain", groupId: GRUPPE });
   edit.addEditPending(r, `m-${target}`, "neu");
+  edit.addDeletePending(r, `d-${target}`);
   restore.noteRestoreAsk(r, r);
   // Das „Ja" entsteht nur aus einer eingegangenen Frage; gesaet wird darum der
   // Eintrag selbst, unter dem Schluessel, den `loadRestoreGrant` liest.
   store.set(`aregoland_history_restore_grant_${r}`, JSON.stringify({ requestId: `rq-${target}`, canonicalRoomId: r, grantedAt: Date.now() }));
   resync.noteCalendarResync(r, `cr-${target}`);
-  chats.savePendingChatClear(r);
+  edit.savePendingChatClear(r);
   outbox.addContactOutbox({ kind: "sym-pairing", targetDeviceId: target, queuedAt: Date.now() });
   outbox.addContactOutbox({ kind: "contact-share", targetDeviceId: target, queuedAt: Date.now() });
   chats.savePendingMessage(r, `t-${target}`, "Hallo");
@@ -159,10 +161,11 @@ async function stand(target) {
     datei: files.filter((f) => !f.groupId).length,
     kreisDatei: files.filter((f) => !!f.groupId).length,
     korrektur: edit.loadEditPending(r).length,
+    loeschen: edit.loadDeletePending(r).length,
     frage: restore.loadRestoreAsk(r) ? 1 : 0,
     ja: restore.loadRestoreGrant(r) ? 1 : 0,
     terminRuecklauf: resync.loadCalendarResync(r) ? 1 : 0,
-    fuerBeideLoeschen: chats.hasPendingChatClear(r) ? 1 : 0,
+    fuerBeideLoeschen: edit.hasPendingChatClear(r) ? 1 : 0,
     kontaktOutbox: outbox.getContactOutboxForTarget(target).length,
     // Gezaehlt an der Kennung, die `saeen` vergibt — NICHT mit `isCircleOrder`:
     // sonst maesse der Lauf die Kreis-Erkennung mit sich selbst.
@@ -183,7 +186,7 @@ async function dateiGeraeumt(target) {
     await new Promise((res) => setTimeout(res, 10));
   }
 }
-const OHNE_KREIS = ["datei", "korrektur", "frage", "ja", "terminRuecklauf", "fuerBeideLoeschen", "topf"];
+const OHNE_KREIS = ["datei", "korrektur", "loeschen", "frage", "ja", "terminRuecklauf", "fuerBeideLoeschen", "topf"];
 
 contacts.saveContact(kontakt(ANNA, "Anna"));
 contacts.saveContact(kontakt(BEN, "Ben"));

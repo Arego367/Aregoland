@@ -21,7 +21,6 @@ import {
   setPendingOrderDeadlines, setPendingFileDeadlines,
   endPendingMessageTrying, endPendingFileTrying,
   getRoomsWithPending,
-  hasPendingChatClear, clearPendingChatClear, clearChatLocal,
   getContactStatus,
   loadAllPendingFiles,
   identityChatRowFor,
@@ -158,7 +157,11 @@ import { handleBookingRelay, bookingRelayFromPeer } from "@/app/lib/booking-sync
 import { flushBookingPendingQueue } from "@/app/lib/booking-pending";
 import { handleAbsenceRelay, absenceRelayFromPeer } from "@/app/lib/absence-sync";
 import { flushAbsencePendingQueue } from "@/app/lib/absence-pending";
-import { loadEditPending, removeEditPending } from "@/app/lib/edit-pending";
+import {
+  chatClearReceipts, clearPendingChatClear, deleteReceipts, editReceipts, loadChatClearPending, loadDeletePending, loadEditPending,
+  removeChatSignalsByAckIds, removeDeletePending, removeEditPending,
+} from "@/app/lib/chat-signals";
+import { applyIncomingChatClear, applyIncomingDelete, applyIncomingEdit } from "@/app/lib/chat-signals-receive";
 import { handleIncomingWelcome, type MlsWelcomeInner } from "@/app/lib/mls/welcome";
 import { loadWelcomePending, addWelcomePending, removeWelcomePending } from "@/app/lib/mls/welcome-pending";
 import { groupEventForSend, loadGroupEventPending, removeGroupEventPending } from "@/app/lib/group-event-pending";
@@ -1461,18 +1464,58 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     /**
-     * Bearbeiten-Outbox — zurückgehaltene Text-Korrekturen nachreichen. War die
-     * Gegenseite beim Bearbeiten offline oder die Leitung noch ungeprüft
-     * (fail-closed), wartet der neue Text lokal (edit-pending.ts) und geht hier
-     * raus. Gleiche Break-on-Fail-Semantik wie beim Text: bricht einer ab,
-     * stoppen wir — der nächste Auslöser reicht den Rest nach.
+     * 4349: the chat signals of this line — corrections and deleted messages —
+     * through the common queue run (`flushReceiptQueue`) and the resend door
+     * (rows `message-edit`, `message-delete`): cleared by the receipt of a
+     * device that acknowledges them (`chatSignalAckCapable`), else by the send
+     * success; deadline and cap per entry; a sister device sends only where
+     * the recipient can place it. Runs after the text: a correction before its
+     * message would find nothing there (the recipient then does not
+     * acknowledge it, and it comes again).
      */
-    async function flushPendingEdit(roomId: string) {
-      for (const item of loadEditPending(roomId)) {
-        const ok = await manager.sendEdit(roomId, item.msgId, item.text);
-        if (ok) removeEditPending(roomId, item.msgId);
-        else break;
-      }
+    async function flushPendingChatSignals(roomId: string) {
+      const peerAcknowledges = manager.peerSupportsChatSignalAck(roomId);
+      editReceipts.ensureDeadlines(roomId);
+      await flushReceiptQueue({
+        roomId,
+        ops: editReceipts,
+        peerAcknowledges,
+        items: loadEditPending(roomId),
+        send: (item, ob, marks) => resendFromQueue(
+          { kind: 'message-edit', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
+          (raum) => manager.sendEdit(raum, { msgId: item.msgId, text: item.text, ...(ob ? { _ob: ob } : {}) }),
+        ),
+        clearOnSendOk: (item) => removeEditPending(roomId, item.msgId),
+      });
+      deleteReceipts.ensureDeadlines(roomId);
+      await flushReceiptQueue({
+        roomId,
+        ops: deleteReceipts,
+        peerAcknowledges,
+        items: loadDeletePending(roomId),
+        send: (item, ob, marks) => resendFromQueue(
+          { kind: 'message-delete', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
+          (raum) => manager.sendDelete(raum, { msgId: item.msgId, ...(ob ? { _ob: ob } : {}) }),
+        ),
+        clearOnSendOk: (item) => removeDeletePending(roomId, item.msgId),
+      });
+    }
+
+    /** 4349: a waiting „delete for both" of this line — before the text, as before (row `chat-clear`). */
+    async function flushPendingChatClear(roomId: string) {
+      if (!loadChatClearPending(roomId).length) return;
+      chatClearReceipts.ensureDeadlines(roomId);
+      await flushReceiptQueue({
+        roomId,
+        ops: chatClearReceipts,
+        peerAcknowledges: manager.peerSupportsChatSignalAck(roomId),
+        items: loadChatClearPending(roomId),
+        send: (_item, ob, marks) => resendFromQueue(
+          { kind: 'chat-clear', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
+          (raum) => manager.sendChatClear(raum, { roomId, ...(ob ? { _ob: ob } : {}) }),
+        ),
+        clearOnSendOk: () => clearPendingChatClear(roomId),
+      });
     }
 
     // Buchungs-Outbox (379c) — pro Peer-Room nachreichen
@@ -1636,10 +1679,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       flushingRooms.add(roomId);
       const skipped = (inMs: number) => resendRecheck.later(roomId, inMs);
       try {
-        if (hasPendingChatClear(roomId)) {
-          const ok = await manager.sendChatClear(roomId);
-          if (ok) clearPendingChatClear(roomId);
-        }
+        await flushPendingChatClear(roomId);
 
         // 1816 (Card 0.69): ERST FRAGEN, DANN NACHSENDEN. Was die Gegenseite
         // schon hat, räumt ihre Antwort über denselben Weg wie `msg_ack`
@@ -2096,12 +2136,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     function flushAllPendingTypes(roomId: string) {
       chainGuard.trigger(roomId);
-      // Text zuerst, die Bearbeiten-Outbox danach (ausdrücklich gekettet): eine
-      // Korrektur, die VOR ihrer Nachricht einträfe, liefe beim Empfänger ins
-      // Leere (er kennt die msgId noch nicht und verwirft sie).
+      // Text zuerst, die Chat-Signale danach (ausdrücklich gekettet): eine
+      // Korrektur, die VOR ihrer Nachricht einträfe, fände beim Empfänger nichts
+      // (er quittiert sie dann nicht, und sie kommt wieder — 4349).
       flushPending(roomId)
         .catch(() => { /* Text-Fehler blockiert die Korrektur nicht */ })
-        .then(() => flushPendingEdit(roomId));
+        .then(() => flushPendingChatSignals(roomId))
+        .catch((err) => console.warn('[p2p] chat signal flush failed', err));
       flushPendingCalendar(roomId);
       void flushPendingRoomTasks(roomId).catch((err) => console.warn('[p2p] room-task flush failed', err));
       void flushPendingBooking(roomId).catch((err) => console.warn('[p2p] booking flush failed', err));
@@ -5179,6 +5220,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // reached — read before the queues below clear their entries.
       for (const weg of circleSendingsAnsweredBy(roomId, ackIds)) noteSendingReached(weg.sending, weg.target, weg.receipt);
       removeCirclePendingByAckIds(roomId, ackIds); // 1758l: Kreis-Bereiche und Momente
+      removeChatSignalsByAckIds(roomId, ackIds); // 4349: Bearbeiten, Löschen, „Für beide löschen"
       // 1817: die Quittung der Geräte-Liste. Erst hier steht fest, dass die
       // Gegenseite sie WIRKLICH liegen hat — und ob als Beweis oder als
       // Behauptung. Das Ziel steht in der Kennung selbst; die Gegenseite hat sie
@@ -5303,34 +5345,33 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     registerCalendarContactRebuilders(manager);
 
 
+    // 4349: the chat signals of a peer (`chat-signals-receive.ts`): each finds
+    // the conversation the way a message does, changes only a message the
+    // sender's side wrote, and says what became of it — the sender's receipt
+    // (`pkt_ack` on `_ob`) hangs on it (1844).
+
     // Edit-Signal vom Peer empfangen → Nachricht in History + ChatScreen aktualisieren
-    manager.onMessageEdit((roomId, msgId, newText) => {
-      const history = loadHistory(roomId);
-      const idx = history.findIndex((m) => m.id === msgId);
-      if (idx !== -1) {
-        history[idx] = { ...history[idx], text: newText, isEdited: true };
-        saveHistory(roomId, history);
-      }
-      if (activeChatDataRef.current?.roomId === roomId && activeChatEditRef.current) {
+    manager.onMessageEdit((transportRoomId, msgId, newText) => {
+      const out = applyIncomingEdit(transportRoomId, msgId, newText);
+      if (out.changed && activeChatDataRef.current?.roomId === out.roomId && activeChatEditRef.current) {
         activeChatEditRef.current(msgId, newText);
       }
+      return out.verdict;
     });
 
     // Delete-Signal vom Peer empfangen → Nachricht aus History + ChatScreen entfernen
-    manager.onMessageDelete((roomId, msgId) => {
-      const history = loadHistory(roomId);
-      const filtered = history.filter((m) => m.id !== msgId);
-      if (filtered.length !== history.length) {
-        saveHistory(roomId, filtered);
-      }
-      if (activeChatDataRef.current?.roomId === roomId && activeChatDeleteRef.current) {
+    manager.onMessageDelete((transportRoomId, msgId) => {
+      const out = applyIncomingDelete(transportRoomId, msgId);
+      if (out.changed && activeChatDataRef.current?.roomId === out.roomId && activeChatDeleteRef.current) {
         activeChatDeleteRef.current(msgId);
       }
+      return out.verdict;
     });
 
     // Chat-Clear-Signal vom Peer empfangen → kompletten Verlauf lokal löschen
-    manager.onChatClear((roomId) => {
-      clearChatLocal(roomId);
+    manager.onChatClear((transportRoomId) => {
+      const out = applyIncomingChatClear(transportRoomId);
+      const roomId = out.roomId;
       const chat = loadPersistedChats().find((c) => c.roomId === roomId);
       if (chat) {
         updateChatLastMessage(chat.id, '');
@@ -5345,6 +5386,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (activeChatDataRef.current?.roomId === roomId && activeChatClearRef.current) {
         activeChatClearRef.current();
       }
+      return out.verdict;
     });
 
     // Kontakt-Austausch über DataChannel — Status prüfen

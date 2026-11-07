@@ -291,7 +291,13 @@ export type DeliveryKind =
   // 0.1.106: „Mahlzeiten teilen" — my meals with their times as a suggestion.
   | "meal-suggestion"
   // 4348d: which areas a group has switched on (the owner's switch, 11.17).
-  | "group-area-switch";
+  | "group-area-switch"
+  // 4349: the three chat signals that until then went without a row — the
+  // corrected text of a 1:1 message, „delete" of one message for both, and
+  // „delete for both" of a whole 1:1 chat.
+  | "message-edit"
+  | "message-delete"
+  | "chat-clear";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -900,6 +906,16 @@ const MANY_PEOPLE_SPREAD_WHY =
 /** Warum ein Spiegel ohne Bytes keinen Halt trägt — derselbe Grund für drei Zeilen. */
 const NO_BYTES_SPREAD_WHY =
   "Der Spiegel dieser Sorte trägt die Bytes nicht über die Warteschlange (`live-bytes-only`) — ein weiteres Gerät, das gerade nicht da war, bekäme sie nie nach. Ein Halt wäre damit genau der Zustellverlust, den der Absender nicht sieht (**P16**). Ob und wie eine Datei die übrigen Geräte erreicht, ist eine eigene Entscheidung (Aras, 1801w: erst Text, über Dateien wird nach der Diagnose entschieden — 1828/1829/1830).";
+
+/** 4349: why the three chat signals clear by the receipt only where the other side acknowledges them. */
+const CHAT_SIGNAL_ACK_WHY =
+  "An app version before 4349 does not acknowledge a correction, a deleted message or a deleted chat (`chatSignalAckCapable` absent from its handshake). Towards it the door clears the entry once the channel took the bytes, as before; towards every device that acknowledges, only its receipt clears it — a signal that never arrived stays queued.";
+/** 4349: why the chat signals have no mirror of their own. */
+const CHAT_SIGNAL_MIRROR_WHY =
+  "Only the waiting order travels to my own devices (pot `delivery_order`). My own copy of the changed chat does not: the chat mirror carries a message when it first enters a history (`mirrorNewlyStored`), a later correction or deletion stays on the device where it was made.";
+/** 4349: why a chat signal is never held back for a sibling device. */
+const CHAT_SIGNAL_SPREAD_WHY =
+  "The signal changes a message that lies on every device of the person it went to; no mirror on that side carries the change on (a correction or deletion is not a new message there). Each device gets it itself.";
 
 /** Warum eine Sorte ohne eigenen Spiegel nie stoppt. */
 const NO_MIRROR_SPREAD_WHY =
@@ -1895,6 +1911,77 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   },
 
   /**
+   * 4349: the corrected text of a 1:1 message (`msg_edit`, `chat-signals.ts`).
+   * Until 4349 it waited on the device that wrote it, in a queue of its own
+   * without a receipt (`edit-pending.ts`), and went to the one device the chat
+   * was open with. Now it is an order of the travelling pot (family `chat`):
+   * it goes to every device the message went to (`anchor-fanout`, as the
+   * message), every own device may deliver it, and the recipient's Nest takes
+   * it while the recipient's devices are off.
+   */
+  "message-edit": {
+    targets: { how: "anchor-fanout" },
+    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: CHAT_SIGNAL_ACK_WHY,
+    },
+    mirror: { via: "none", why: CHAT_SIGNAL_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: CHAT_SIGNAL_SPREAD_WHY },
+  },
+
+  /**
+   * 4349: „delete" of one 1:1 message for both (`msg_delete`). Until 4349 it
+   * had no queue at all — sent while the other side was off, it was gone and
+   * the other side kept the message (2150 item 2). Now it waits in the pot
+   * like the correction.
+   */
+  "message-delete": {
+    targets: { how: "anchor-fanout" },
+    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: CHAT_SIGNAL_ACK_WHY,
+    },
+    mirror: { via: "none", why: CHAT_SIGNAL_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: CHAT_SIGNAL_SPREAD_WHY },
+  },
+
+  /**
+   * 4349: „delete for both" of a whole 1:1 chat (`chat_clear`). Until 4349 a
+   * mark per pair room in the core's chat list (`aregoland_pend_clear_<room>`),
+   * sent once on the next connect and gone with the send success.
+   */
+  "chat-clear": {
+    targets: { how: "anchor-fanout" },
+    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: CHAT_SIGNAL_ACK_WHY,
+    },
+    mirror: { via: "none", why: CHAT_SIGNAL_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: CHAT_SIGNAL_SPREAD_WHY },
+  },
+
+  /**
    * „Mahlzeiten teilen" (0.1.106, `meal-suggestions.ts`): my meals with their
    * times, to the devices of the contacts and group members I picked, as a
    * suggestion for their Alltag. Sent like a circle area — a pair room per
@@ -2629,7 +2716,11 @@ function personenGruppen(targets: readonly DeliveryTarget[]): Map<string, Delive
  * capability again at every resend. „Mahlzeiten teilen" (0.1.106) runs the
  * same queue.
  */
-const PARK_ALWAYS_WITH_ID: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>(["group-area", "group-moment", "group-timeline", "meal-suggestion", "group-area-switch"]);
+const PARK_ALWAYS_WITH_ID: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>([
+  "group-area", "group-moment", "group-timeline", "meal-suggestion", "group-area-switch",
+  // 4349: the chat signals run the same queue (`chat-signals.ts`).
+  "message-edit", "message-delete", "chat-clear",
+]);
 
 /** Der Rumpf von {@link deliver}, nachdem die Ziele feststehen. */
 async function deliverToTargets(

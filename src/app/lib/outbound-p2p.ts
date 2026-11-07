@@ -119,6 +119,10 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   calendar_proposal: { row: "calendar-proposal" },
   calendar_proposal_response: { row: "calendar-proposal-response" },
   event_alternative_proposal: { row: "calendar-counter" },
+  // 4349: the chat signals, in the travelling pot (`chat-signals.ts`).
+  msg_edit: { row: "message-edit" },
+  msg_delete: { row: "message-delete" },
+  chat_clear: { row: "chat-clear" },
 
   // ── Nothing waits ───────────────────────────────────────────────────────
   msg_ack: { waits: "never", why: "A receipt. Lost, the sender's entry stays and its queue asks before it resends (`ask`), so the answer comes again." },
@@ -133,14 +137,11 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   id: { waits: "never", why: "The introduction of a line, sent on every connection setup. Offline, there is no line to introduce; the next connection sends it again." },
   profile_share: { waits: "never", why: "Nothing is stored: the current profile (and avatar) is built and sent again on every connect to this contact." },
   device_roster: { waits: "never", why: "Nothing is stored: the current device list is built and sent again on every connect to a roster peer." },
-  msg_delete: { waits: "never", why: "No queue: offline, the other side keeps the message. That this is a hole and not an answer is measured at 2150 (item 2)." },
 
   // ── A queue of its own ──────────────────────────────────────────────────
   history_restore_request: { waits: "own-queue", queue: "history-restore.ts (ask)", ends: RESTORE_DEADLINE, why: "The ask waits and is sent again on the next connect to this chat." },
   history_restore_chunk: { waits: "own-queue", queue: "history-restore.ts (grant)", ends: RESTORE_DEADLINE, why: "The granted restore waits and is sent again, chunk by chunk, on the next connect." },
   calendar_resync_offer: { waits: "own-queue", queue: "calendar-resync.ts", ends: RESTORE_DEADLINE, why: "The resync order waits; a batch that did not go out keeps the order for the next connect." },
-  msg_edit: { waits: "own-queue", queue: "edit-pending.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "The correction waits and goes after its message on the next connect." },
-  chat_clear: { waits: "own-queue", queue: "chats.ts (savePendingChatClear)", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "„Delete for both“ on a whole chat waits for the next connect." },
   booking_relay: { waits: "own-queue", queue: "booking-pending.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "The booking waits and the peer is woken." },
   absence_relay: { waits: "own-queue", queue: "absence-pending.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "The absence waits and the peer is woken." },
   pocket_money_config: { waits: "own-queue", queue: "pocket-money.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "Parked when the send did not go out." },

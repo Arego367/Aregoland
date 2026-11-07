@@ -60,6 +60,9 @@ import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 import type { WireReply } from "@/app/lib/reply-quote";
 import type { P2PManager } from "@/app/lib/p2p-manager";
+import {
+  addDeletePending, addEditPending, clearPendingChatClear, removeDeletePending, removeEditPending, savePendingChatClear,
+} from "@/app/lib/chat-signals";
 
 /** Ergebnis eines Fan-outs über alle Geräte eines Kontakts. */
 export interface FanoutResult {
@@ -276,4 +279,49 @@ export async function fanOutFile(
     heldDeviceIds: out.heldDeviceIds,
     heldSettled: out.heldSettled,
   };
+}
+
+/**
+ * 4349: one chat signal — the corrected text of a message, „delete" of one
+ * message for both, or „delete for both" of the whole chat — to EVERY device
+ * of the contact, as the message went (`anchor-fanout`). Through the delivery
+ * door: parked before sending in the travelling pot (`chat-signals.ts`),
+ * cleared by the receipt of a device that acknowledges chat signals, else by
+ * the send success; without a line it goes to the contact's Nest and waits.
+ * `delivered`: at least one device took it now; `parked`: something was laid
+ * into the pot; neither: nothing went out and nothing waits (the store refused it).
+ */
+export type ChatSignal =
+  | { kind: "message-edit"; msgId: string; text: string }
+  | { kind: "message-delete"; msgId: string }
+  | { kind: "chat-clear" };
+
+export async function fanOutChatSignal(
+  manager: P2PManager,
+  myDeviceId: string,
+  contactDeviceId: string,
+  signal: ChatSignal,
+  waker: FanoutWaker,
+): Promise<{ delivered: boolean; parked: boolean }> {
+  const wire: DeliveryWire = {
+    ensure: (t) => manager.ensureFreshConnection(t.roomId),
+    acknowledges: (t) => manager.peerSupportsChatSignalAck(t.roomId),
+    park: (t, ack) => signal.kind === "message-edit" ? addEditPending(t.roomId, signal.msgId, signal.text, ack)
+      : signal.kind === "message-delete" ? addDeletePending(t.roomId, signal.msgId, ack)
+        : savePendingChatClear(t.roomId, ack),
+    unpark: (t) => {
+      if (signal.kind === "message-edit") removeEditPending(t.roomId, signal.msgId);
+      else if (signal.kind === "message-delete") removeDeletePending(t.roomId, signal.msgId);
+      else clearPendingChatClear(t.roomId);
+    },
+    send: (t, ack) => {
+      const ob = ack ? { _ob: ack } : {};
+      return signal.kind === "message-edit" ? manager.sendEdit(t.room, { msgId: signal.msgId, text: signal.text, ...ob })
+        : signal.kind === "message-delete" ? manager.sendDelete(t.room, { msgId: signal.msgId, ...ob })
+          : manager.sendChatClear(t.room, { roomId: t.roomId, ...ob });
+    },
+    wake: (t, how) => sendDeliveryWake(waker, t, how, { chat: t.roomId }),
+  };
+  const out = await deliver(signal.kind, { fromDeviceId: myDeviceId, anchors: [contactDeviceId] }, wire);
+  return { delivered: out.delivered, parked: out.parkedDeviceIds.length > 0 };
 }

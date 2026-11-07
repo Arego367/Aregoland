@@ -56,6 +56,7 @@ src/app/lib/calls.ts	MIXED	50	to move: call log storage, missed-call seen marks
 src/app/lib/chat-back.ts	VIEW	0	screens: navigation target
 src/app/lib/chat-file-handoff.ts	GLUE	0	platform: in-memory handoff TTL
 src/app/lib/chat-media.ts	MIXED	150	to move: media storage form, migration, orphan sweep, preview reduction
+src/app/lib/chat-signals-receive.ts	LOGIC	40	to move (4349): chat signal receive rules, canonical room + only the sender's own message
 src/app/lib/chat-storage-state.ts	GLUE	0	platform: session state + event
 src/app/lib/child-alias-memory-sync.ts	MIXED	25	to move: child alias memory sync merge
 src/app/lib/chunk-phase.ts	TEST	0	test mode: code-chunk load diagnostics
@@ -111,7 +112,6 @@ src/app/lib/drafts.ts	GLUE	0	platform: draft storage with age prune
 src/app/lib/duration-presets.ts	MIXED	40	to move: duration preset validation, add/remove, builtins
 src/app/lib/e2ee-worker.ts	GLUE	0	platform: WebRTC frame crypto worker
 src/app/lib/early-events.ts	GLUE	0	platform: early event buffer
-src/app/lib/edit-pending.ts	LOGIC	20	to move: per-room edit outbox, dedupe by msgId
 src/app/lib/edition-version.ts	GLUE	0	platform: UA/edition info
 src/app/lib/emoji-keywords-de.ts	VIEW	0	screens: word list
 src/app/lib/ended-orders.ts	MIXED	20	to move: ended-order retention 7d/1d sweep

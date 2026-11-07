@@ -150,7 +150,7 @@ const CONTROL_SENDS = [
  * geriegelt (fail-closed wäre hier stiller Verlust).
  *
  * DIE LISTE IST LEER UND SOLL ES BLEIBEN. Der letzte Eintrag (`sendEdit`) hat
- * seine Warteschlange bekommen (edit-pending.ts) und steht jetzt normal unter
+ * seine Warteschlange bekommen (seit 4349 im reisenden Topf, chat-signals.ts) und steht jetzt normal unter
  * den geriegelten Inhalts-Sends. Wer hier etwas einträgt, nimmt einen stillen
  * Verlust in Kauf — der richtige Weg ist eine Outbox, nicht ein Loch im Riegel.
  */
@@ -312,7 +312,7 @@ const sendComment = (msgId, text, relatedTaskId, relatedTaskTitle) =>
 // round (1816) answers "not asked", the file queue is empty.
 const flushCut = cut(HOOK, 'flushPending');
 ok(!!flushCut.node, 'stage: flushPending is cut out of the hook');
-const flushNames = ['hasPendingChatClear', 'clearPendingChatClear', 'setPendingOrderDeadlines', 'loadPendingMessages', 'loadIdentity', 'ownIdentityForRoom',
+const flushNames = ['setPendingOrderDeadlines', 'loadPendingMessages', 'loadIdentity', 'ownIdentityForRoom',
   'getPeerIdFromRoomId', 'loadOrders', 'tryingEndedFor', 'forgetContactSend', 'mayIDeliver', 'takeBrakeTurn', 'loadGroupMembers',
   'endPendingMessageTrying', 'packetKey', 'wasRecentlySent', 'markPacketSent', 'clearedByFor', 'resendFromQueue', 'ownShareableName',
   'groupWireMeta', 'unmarkPacketSent', 'bumpPendingMessageAttempts', 'quietAfterFor', 'removePendingMessages', 'logDiag', 'shortId',
@@ -322,6 +322,7 @@ const flushPending = drive(flushCut.text, {
   manager,
   flushingRooms: new Set(),
   askBeforeResend: async () => null,
+  flushPendingChatClear: async () => {},
   setPendingFileDeadlines: async () => {},
   loadPendingFiles: async () => [],
   pendingFileSource: async () => null,
@@ -370,24 +371,26 @@ const plain = frames();
 ok(plain.length === 1 && plain[0].id === 'msg-2' && plain[0].text === 'Hallo' && !('relatedTaskId' in plain[0]),
   'a plain 1:1 text goes out unchanged over send()');
 
-// 6) The edit bolt's hold path: flushPendingEdit, driven.
+// 6) The edit bolt's hold path: flushPendingChatSignals (4349: the correction
+//    lies in the travelling pot, `chat-signals.ts`), driven.
 {
-  const { addEditPending, loadEditPending } = await import('../src/app/lib/edit-pending.ts');
-  const editCut = cut(HOOK, 'flushPendingEdit');
-  ok(!!editCut.node, 'stage: flushPendingEdit is cut out of the hook');
+  const { addEditPending, loadEditPending } = await import('../src/app/lib/chat-signals.ts');
+  const editCut = cut(HOOK, 'flushPendingChatSignals');
+  ok(!!editCut.node, 'stage: flushPendingChatSignals is cut out of the hook');
   const ed = lineManager('ecdh');
-  const flushPendingEdit = drive(editCut.text, {
-    ...(await importsFor(HOOK, ['loadEditPending', 'removeEditPending'])),
+  const flushPendingChatSignals = drive(editCut.text, {
+    ...(await importsFor(HOOK, ['editReceipts', 'deleteReceipts', 'loadEditPending', 'loadDeletePending', 'removeEditPending',
+      'removeDeletePending', 'flushReceiptQueue', 'resendFromQueue'])),
     manager: ed.m,
   }, { strict: true, name: HOOK }).value;
-  addEditPending(ROOM, 'msg-e', 'neuer Text');
-  await flushPendingEdit(ROOM);
+  ok(addEditPending(ROOM, 'msg-e', 'neuer Text'), 'stage: the correction is laid into the pot');
+  await flushPendingChatSignals(ROOM);
   ok(ed.frames.length === 0 && loadEditPending(ROOM).length === 1,
     'an edit held on the ECDH line stays in the edit outbox');
   ed.conn.signalSession = { verified: true };
-  await flushPendingEdit(ROOM);
+  await flushPendingChatSignals(ROOM);
   ok(ed.frames.length === 1 && loadEditPending(ROOM).length === 0,
-    'flushPendingEdit hands a held edit text on after convergence and then clears it');
+    'flushPendingChatSignals hands a held edit text on after convergence and then clears it (a peer that does not acknowledge)');
 }
 
 // ── PART 4 (2912w): the RECEIVE side is fail-closed too ─────────────────────

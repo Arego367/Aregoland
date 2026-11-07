@@ -334,6 +334,10 @@ export const chatHistory = {
     return inUtc(() => withRig('people-chat-history-3882c', HISTORY_KEYS, async (rig) => {
       const c = await import('../../../src/app/lib/chats');
       const state = await import('../../../src/app/lib/chat-storage-state');
+      // 4349: the „delete for both" mark is no longer the web's queue (it lies in
+      // the travelling pot, `chat-signals.ts`); the core's three mark ops stay
+      // for the one-time move of old marks and are driven here directly.
+      const { peopleAct, peopleAsk } = await import('../../../src/app/lib/core/people-core');
       const mirrored: string[] = [];
       c.setHistoryMirror((roomId, m) => { mirrored.push(`${roomId} ${m.id}`); });
       // A store with a quota (characters over all keys), like the browser's.
@@ -374,9 +378,9 @@ export const chatHistory = {
             case 'sAll': ret = c.loadContactStatuses(); break;
             case 'sSet': ret = c.setContactStatus(step.id as string, step.status as never); break;
             case 'sDelete': ret = c.deleteContactStatus(step.id as string); break;
-            case 'pcHas': ret = c.hasPendingChatClear(step.roomId as string); break;
-            case 'pcSave': ret = c.savePendingChatClear(step.roomId as string); break;
-            case 'pcClear': ret = c.clearPendingChatClear(step.roomId as string); break;
+            case 'pcHas': ret = peopleAsk<boolean>('chats', { q: 'hasClear', room: step.roomId as string }); break;
+            case 'pcSave': ret = peopleAct<boolean>('chats', { op: 'markClear', room: step.roomId as string }); break;
+            case 'pcClear': peopleAct('chats', { op: 'unmarkClear', room: step.roomId as string }); ret = undefined; break;
             default: throw new Error(`people vectors: no op ${step.op}`);
           }
           return { ret: text(ret), extra: { mirrored: [...mirrored] } };

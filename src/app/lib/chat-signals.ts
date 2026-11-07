@@ -1,0 +1,238 @@
+/**
+ * 4349: the three chat signals in the travelling pot — the corrected text of a
+ * 1:1 message (`msg_edit`, row `message-edit`), „delete" of one message for
+ * both (`msg_delete`, row `message-delete`) and „delete for both" of a whole
+ * 1:1 chat (`chat_clear`, row `chat-clear`). Aras 4220cr: the send box holds
+ * for every content kind but calls.
+ *
+ * BEFORE. A correction waited on the device that wrote it, in a queue of its
+ * own without a receipt (`aregoland_edit_pending_<room>`), and went to the one
+ * device the chat was open with; a deletion had no queue at all — sent while
+ * the other side was off, it was gone and the other side kept the message
+ * (2150 item 2); a deleted chat was a mark in the core's chat list
+ * (`aregoland_pend_clear_<room>`), sent once on the next connect. None of them
+ * reached the recipient's Nest.
+ *
+ * NOW each is an order of the pot (family `chat`, `circle-pot.ts`): it goes
+ * to every device the message went to (`anchor-fanout`), every own device may
+ * deliver it (the three rules of the pot — the receipt id travels, the brake,
+ * recognition before delivery), and without a line it goes to the
+ * recipient's Nest. Towards a device that acknowledges chat signals
+ * (`chatSignalAckCapable`) only its receipt (`_ob` → `pkt_ack`) clears the
+ * entry; towards an older one the send success clears it, as before.
+ *
+ * The marks (`_receipt`: receipt id, counter, deadline) and their rules are
+ * the circle queues' (`circle-receipts.ts`, card 11 in the core) — the same
+ * queue, a different family.
+ */
+import type { AckId } from "@/app/lib/delivery-pipeline";
+import { registerAskSource } from "@/app/lib/delivery-ask";
+import {
+  announceCirclePending, receiptQueue, stampReceipt, type CircleReceiptKind, type ReceiptQueueOps, type ReceiptQueueStore,
+  type WithReceipt,
+} from "@/app/lib/circle-receipts";
+import {
+  circleQueueRooms, loadCircleQueue, mayDeliverCircleItem, moveLegacyCircleQueue, writeCircleQueue, type ChatPotQueue,
+} from "@/app/lib/circle-pot";
+import { listLocalKeys, localKeyFamily } from "@/app/lib/local-store";
+import { targetOfRoom } from "@/app/lib/delivery-queue";
+import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
+
+/** A correction waiting for its devices: the newest text of one message. */
+export interface PendingEditItem {
+  /** The message whose text changes — also the key of the entry. */
+  msgId: string;
+  /** The last corrected text (never an intermediate one). */
+  text: string;
+}
+
+/** A deletion of one message waiting for its devices. */
+export interface PendingDeleteItem {
+  msgId: string;
+}
+
+/** „Delete for both" of a whole chat, waiting — one per line. */
+export interface PendingClearItem {
+  /** When it was asked for (ms) — only to tell two asks apart. */
+  at: number;
+}
+
+// ── The old device-local keys (moved into the pot once, at start) ───────────
+
+const EDIT_PREFIX = "aregoland_edit_pending_";
+const editPendingKey = localKeyFamily(EDIT_PREFIX, {
+  stays: "transport",
+  why: "4349: alte Warteschlange je Leitung für Bearbeitungen — wird beim Start einmal in den reisenden Topf (`delivery_order`) gelegt und dann entfernt.",
+});
+const CLEAR_PREFIX = "aregoland_pend_clear_";
+
+// ── The three queues ─────────────────────────────────────────────────────────
+
+function load<T>(roomId: string, queue: ChatPotQueue): WithReceipt<T>[] {
+  return loadCircleQueue<WithReceipt<T>>(roomId, queue);
+}
+
+function writer<T>(queue: ChatPotQueue, kind: CircleReceiptKind) {
+  return (roomId: string, items: WithReceipt<T>[]): boolean => {
+    const stored = writeCircleQueue(roomId, queue, kind, items);
+    announceCirclePending();
+    return stored;
+  };
+}
+
+export const writeEditPending = writer<PendingEditItem>("edit", "message-edit");
+export const writeDeletePending = writer<PendingDeleteItem>("delete", "message-delete");
+export const writeChatClearPending = writer<PendingClearItem>("clear", "chat-clear");
+
+export function loadEditPending(roomId: string): WithReceipt<PendingEditItem>[] {
+  return load<PendingEditItem>(roomId, "edit");
+}
+
+/**
+ * Queue the newest text of a message. An older text of the same message goes
+ * (its order clears on every device). `ack`: the receipt id the door minted
+ * for this target. `false`: nothing stored (1409f).
+ */
+export function addEditPending(roomId: string, msgId: string, text: string, ack: AckId = null): boolean {
+  const rest = loadEditPending(roomId).filter((q) => q.msgId !== msgId);
+  return writeEditPending(roomId, [...rest, stampReceipt({ msgId, text }, "message-edit", ack)]);
+}
+
+export function removeEditPending(roomId: string, msgId: string): void {
+  const items = loadEditPending(roomId);
+  const keep = items.filter((q) => q.msgId !== msgId);
+  if (keep.length !== items.length) writeEditPending(roomId, keep);
+}
+
+/** Every waiting correction of one line goes (the chat's history was deleted). */
+export function clearEditPending(roomId: string): void {
+  if (loadEditPending(roomId).length) writeEditPending(roomId, []);
+}
+
+export function loadDeletePending(roomId: string): WithReceipt<PendingDeleteItem>[] {
+  return load<PendingDeleteItem>(roomId, "delete");
+}
+
+/** Queue „delete for both" of one message. `false`: nothing stored. */
+export function addDeletePending(roomId: string, msgId: string, ack: AckId = null): boolean {
+  const rest = loadDeletePending(roomId).filter((q) => q.msgId !== msgId);
+  return writeDeletePending(roomId, [...rest, stampReceipt({ msgId }, "message-delete", ack)]);
+}
+
+export function removeDeletePending(roomId: string, msgId: string): void {
+  const items = loadDeletePending(roomId);
+  const keep = items.filter((q) => q.msgId !== msgId);
+  if (keep.length !== items.length) writeDeletePending(roomId, keep);
+}
+
+export function clearDeletePending(roomId: string): void {
+  if (loadDeletePending(roomId).length) writeDeletePending(roomId, []);
+}
+
+export function loadChatClearPending(roomId: string): WithReceipt<PendingClearItem>[] {
+  return load<PendingClearItem>(roomId, "clear");
+}
+
+/**
+ * Queue „delete for both" of the whole chat on this pair room — only 1:1 (a
+ * group's clear runs another way). One per line: a second ask replaces the
+ * first. `false`: nothing stored (2912w — the caller says so).
+ */
+export function savePendingChatClear(roomId: string, ack: AckId = null): boolean {
+  if (!roomId.includes(":")) return false;
+  return writeChatClearPending(roomId, [stampReceipt({ at: Date.now() }, "chat-clear", ack)]);
+}
+
+export function hasPendingChatClear(roomId: string): boolean {
+  return loadChatClearPending(roomId).length > 0;
+}
+
+export function clearPendingChatClear(roomId: string): void {
+  if (hasPendingChatClear(roomId)) writeChatClearPending(roomId, []);
+}
+
+/** Every pair room — of this device — with a waiting chat signal. */
+export function listChatSignalRooms(): string[] {
+  return Array.from(new Set([...circleQueueRooms("edit"), ...circleQueueRooms("delete"), ...circleQueueRooms("clear")]));
+}
+
+// ── The receipt operations (built on first use — the door's import cycle) ────
+
+function lazy<T extends object>(kind: CircleReceiptKind, store: ReceiptQueueStore<T>): ReceiptQueueOps<T> {
+  let ops: ReceiptQueueOps<T> | null = null;
+  const real = (): ReceiptQueueOps<T> => (ops ??= receiptQueue(kind, store));
+  return {
+    kind,
+    ...(store.mayDeliver ? { mayDeliver: (roomId: string, item: WithReceipt<T>, ack: boolean) => store.mayDeliver!(roomId, item, ack) } : {}),
+    removeByAckIds: (roomId, ackIds) => real().removeByAckIds(roomId, ackIds),
+    bumpAttempts: (roomId, ackId) => real().bumpAttempts(roomId, ackId),
+    endTrying: (roomId, ackId, until) => real().endTrying(roomId, ackId, until),
+    ensureDeadlines: (roomId, now) => real().ensureDeadlines(roomId, now),
+    ensureReceiptIds: (roomId) => real().ensureReceiptIds(roomId),
+    load: (roomId) => real().load(roomId),
+    askIds: (roomId) => real().askIds(roomId),
+    reopenEnded: (roomId, pick, now) => real().reopenEnded(roomId, pick, now),
+    reopenPicked: (roomId, pick, rules, now) => real().reopenPicked(roomId, pick, rules, now),
+    scan: (items, rules) => real().scan(items, rules),
+    sweep: (roomId, target, rules, now) => real().sweep(roomId, target, rules, now),
+    sendingsAnsweredBy: (roomId, ackIds) => real().sendingsAnsweredBy(roomId, ackIds),
+  };
+}
+
+export const editReceipts = lazy<PendingEditItem>("message-edit", {
+  load: loadEditPending,
+  write: writeEditPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "edit"),
+});
+export const deleteReceipts = lazy<PendingDeleteItem>("message-delete", {
+  load: loadDeletePending,
+  write: writeDeletePending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "delete"),
+});
+export const chatClearReceipts = lazy<PendingClearItem>("chat-clear", {
+  load: loadChatClearPending,
+  write: writeChatClearPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "clear"),
+});
+
+const CHAT_SIGNAL_QUEUES: readonly ReceiptQueueOps<object>[] = [
+  editReceipts, deleteReceipts, chatClearReceipts,
+] as unknown as ReceiptQueueOps<object>[];
+
+/** A receipt came back on this line — clear whichever chat signal waited for it. */
+export function removeChatSignalsByAckIds(roomId: string, ackIds: readonly string[]): number {
+  if (!ackIds.length || !targetOfRoom(roomId)) return 0;
+  let n = 0;
+  for (const q of CHAT_SIGNAL_QUEUES) n += q.removeByAckIds(roomId, ackIds);
+  return n;
+}
+
+// Only entries WITH a receipt id can be asked for — the answer clears through
+// the same path as `pkt_ack` (Card 0.69).
+registerAskSource("chat-signals", (roomId) =>
+  targetOfRoom(roomId) ? CHAT_SIGNAL_QUEUES.flatMap((q) => q.askIds(roomId).map((id) => ({ kind: q.kind, id }))) : [],
+);
+
+// ── Once, at start: the old device-local queues into the pot ─────────────────
+
+/**
+ * The old corrections (`aregoland_edit_pending_<room>`) and the old „delete
+ * for both" marks (`aregoland_pend_clear_<room>`, the core's chat list) into
+ * the pot. Entries keep what they had (a move is no new sending, **S15**); a
+ * room this account cannot name stays lying. Returns how many moved.
+ */
+export function migrateLegacyChatSignals(): number {
+  let moved = moveLegacyCircleQueue(EDIT_PREFIX, editPendingKey, "edit", "message-edit");
+  for (const name of listLocalKeys(CLEAR_PREFIX)) {
+    const roomId = name.slice(CLEAR_PREFIX.length);
+    if (!targetOfRoom(roomId)) continue;
+    // Laid without marks: the run gives it its deadline and receipt id
+    // (`ensureDeadlines`, `ensureReceiptIds`) — at start the cards module that
+    // stamps may not stand yet.
+    if (peopleAsk<boolean>("chats", { q: "hasClear", room: roomId }) && !hasPendingChatClear(roomId)
+      && !writeChatClearPending(roomId, [{ at: Date.now() }])) continue;
+    peopleAct("chats", { op: "unmarkClear", room: roomId });
+    moved++;
+  }
+  return moved;
+}

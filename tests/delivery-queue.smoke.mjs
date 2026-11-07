@@ -1277,6 +1277,123 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
        "19g: der Austritt aus einem Kreis nimmt nur SEINE wartenden Eintraege aus dem Topf");
     kreis.removeCirclePendingByAckIds(raumH, ["ob-19-g2"]);
   }
+
+  // ── 20) DIE CHAT-SIGNALE IM TOPF (4349) ───────────────────────────────────
+  //
+  // Bearbeiten, Loeschen einer Nachricht und „Fuer beide loeschen" lagen bis
+  // 4349 auf DIESEM Geraet (oder gar nicht: das Loeschen hatte keine
+  // Warteschlange). Jetzt liegen sie im Topf (Familie `chat`, `chat-signals.ts`)
+  // — dieselben drei Haelften wie in 18/19:
+  //   a) das Handy legt ueber den ECHTEN Speicher an, das Tablet laesst den
+  //      ECHTEN Nachsende-Lauf (`flushReceiptQueue`) ueber SEINEN Raum laufen;
+  //   b) der Empfaenger nimmt es ueber die Tablet-Leitung an
+  //      (`chat-signals-receive.ts`) und aendert die Nachricht des AUTORS — in
+  //      der Unterhaltung, in der sie liegt; eine fremde Leitung trifft sie nicht;
+  //   c) die Quittung auf der Tablet-Leitung raeumt den Auftrag fuer beide.
+  {
+    const sig = await import("../src/app/lib/chat-signals.ts");
+    const rx = await import("../src/app/lib/chat-signals-receive.ts");
+    const chats = await import("../src/app/lib/chats.ts");
+    const { flushReceiptQueue, receiptOf } = await import("../src/app/lib/circle-receipts.ts");
+    const nachricht = (id, sender, text) => ({ id, text, sender, timestamp: OLD, status: "delivered", type: "text" });
+    const raumF = [FREMD2, EMPF].sort().join(":");
+
+    /** Eine Sorte: anlegen (Handy), zustellen (Tablet), annehmen (Ben), raeumen. */
+    async function signal({ name, queue, ops, park, ob, wire, recv, seed, filed }) {
+      welt("absender");
+      alsA(A_HANDY);
+      ok(park() === true, `20 ${name} a1: das Handy legt das Signal fuer Ben an`);
+      const order = q.loadQueueOrders(EMPF, "chat", queue)[0];
+      ok(!!order && order.createdBy === A_HANDY && order.family === "chat" && order.kind === ops.kind,
+        `20 ${name} a2: … als Auftrag im Topf (Familie chat, Zeile ${ops.kind})`);
+      ok(!q.isCircleOrder(order), `20 ${name} a3: … und kein Kreis-Auftrag (ein entfernter Kontakt nimmt ihn mit)`);
+      alsA(A_TABLET);
+      const amTablet = ops.load(raumT);
+      ok(amTablet.length === 1 && receiptOf(amTablet[0]).ackId === ob, `20 ${name} a4: das Tablet findet ihn unter SEINEM Raum, mit der Kennung des Handys`);
+      const raus = [];
+      await flushReceiptQueue({
+        roomId: raumT, ops, peerAcknowledges: true, items: amTablet,
+        send: async (item, o) => { raus.push({ ...wire(item), _ob: o }); return true; },
+        clearOnSendOk: () => { throw new Error("cleared by own send ok"); },
+      });
+      const paket = raus[0];
+      ok(raus.length === 1 && paket._ob === ob && !("_receipt" in paket), `20 ${name} a5: das Tablet schickt es genau einmal, mit derselben Kennung, ohne Marken`);
+      welt(`empf20-${name}`);
+      if (store.size === 0) await empfaenger(`empf20-${name}`, {}, () => { chats.saveHistory(raumH, seed()); });
+      const fremd = recv(structuredClone(paket), raumF);
+      ok(fremd.verdict.filed !== "yes" || !fremd.changed, `20 ${name} b0 Gegenprobe: ueber eine FREMDE Leitung trifft es Annas Nachricht nicht`);
+      const an = recv(structuredClone(paket), raumT);
+      ok(an.verdict.filed === "yes" && an.roomId === raumH, `20 ${name} b1: ueber die Tablet-Leitung legt Ben es ab — in Annas Unterhaltung (${an.roomId === raumH ? "ja" : an.roomId})`);
+      ok(filed(), `20 ${name} b2: … und die Nachricht des AUTORS ist geaendert`);
+      welt("absender");
+      alsA(A_TABLET);
+      ok(sig.removeChatSignalsByAckIds(raumT, [ob]) === 1, `20 ${name} c1: die Quittung auf der Tablet-Leitung raeumt den Eintrag`);
+      alsA(A_HANDY);
+      ok(ops.load(raumH).length === 0, `20 ${name} c2: … fuer BEIDE Geraete`);
+    }
+
+    await signal({
+      name: "edit", queue: "edit", ops: sig.editReceipts, ob: "ob-20-edit",
+      park: () => sig.addEditPending(raumH, "m20", "neuer Text", "ob-20-edit"),
+      wire: (item) => ({ msgId: item.msgId, text: item.text }),
+      recv: (p, line) => rx.applyIncomingEdit(line, p.msgId, p.text),
+      seed: () => [nachricht("m20", "them", "alter Text")],
+      filed: () => chats.loadHistory(raumH).find((m) => m.id === "m20")?.text === "neuer Text",
+    });
+    // Das eigene Wort ist nicht das des Absenders: eine Korrektur fuer MEINE
+    // Nachricht legt Ben nicht ab — und quittiert das als endgueltig.
+    {
+      welt("empf20-edit");
+      chats.saveHistory(raumH, [...chats.loadHistory(raumH), nachricht("m20me", "me", "von Ben")]);
+      const v = rx.applyIncomingEdit(raumT, "m20me", "umgeschrieben");
+      ok(v.verdict.filed === "never" && chats.loadHistory(raumH).find((m) => m.id === "m20me")?.text === "von Ben",
+        "20 edit d1: eine Korrektur fuer Bens EIGENE Nachricht aendert nichts (bis 4349 haette sie es)");
+      const fehlt = rx.applyIncomingEdit(raumT, "m20-kommt-noch", "x");
+      ok(fehlt.verdict.filed === "not-yet", "20 edit d2: fuer eine Nachricht, die noch nicht da ist, keine Quittung — die Korrektur kommt wieder");
+    }
+
+    await signal({
+      name: "delete", queue: "delete", ops: sig.deleteReceipts, ob: "ob-20-del",
+      park: () => sig.addDeletePending(raumH, "m20d", "ob-20-del"),
+      wire: (item) => ({ msgId: item.msgId }),
+      recv: (p, line) => rx.applyIncomingDelete(line, p.msgId),
+      seed: () => [nachricht("m20d", "them", "weg damit"), nachricht("m20k", "them", "bleibt")],
+      filed: () => !chats.loadHistory(raumH).some((m) => m.id === "m20d") && chats.loadHistory(raumH).some((m) => m.id === "m20k"),
+    });
+
+    await signal({
+      name: "clear", queue: "clear", ops: sig.chatClearReceipts, ob: "ob-20-clear",
+      park: () => sig.savePendingChatClear(raumH, "ob-20-clear"),
+      wire: () => ({ roomId: raumT }),
+      recv: (p, line) => (line === raumF ? { verdict: { filed: "no" }, changed: false, roomId: raumF } : rx.applyIncomingChatClear(line)),
+      seed: () => [nachricht("m20c", "them", "alles weg")],
+      filed: () => chats.loadHistory(raumH).length === 0,
+    });
+
+    // Eine Gegenseite VOR 4349 quittiert nicht: der eigene Sende-Erfolg raeumt, wie bisher.
+    welt("absender");
+    alsA(A_HANDY);
+    sig.addEditPending(raumH, "m20alt", "fuer alte App");
+    let geraeumt = 0;
+    await flushReceiptQueue({
+      roomId: raumH, ops: sig.editReceipts, peerAcknowledges: false, items: sig.loadEditPending(raumH),
+      send: async (_item, o) => o === null,
+      clearOnSendOk: (item) => { geraeumt++; sig.removeEditPending(raumH, item.msgId); },
+    });
+    ok(geraeumt === 1 && sig.loadEditPending(raumH).length === 0, "20 alt: gegen eine App vor 4349 geht es ohne Kennung hinaus und raeumt beim Senden");
+
+    // Der Umzug: die alte Korrektur-Warteschlange und die alte „Fuer beide loeschen"-Marke gehen einmal in den Topf.
+    localStorage.setItem(`aregoland_edit_pending_${raumH}`, JSON.stringify([{ msgId: "m20u", text: "vorher" }]));
+    localStorage.setItem(`aregoland_pend_clear_${raumH}`, "1");
+    ok(sig.migrateLegacyChatSignals() === 2, "20m1: der Umzug hebt die Korrektur und die Marke");
+    ok(localStorage.getItem(`aregoland_edit_pending_${raumH}`) === null && localStorage.getItem(`aregoland_pend_clear_${raumH}`) === null,
+      "20m2: … und loescht die alten Schluessel");
+    ok(sig.loadEditPending(raumH).some((x) => x.msgId === "m20u" && x.text === "vorher") && sig.hasPendingChatClear(raumH),
+      "20m3: beide liegen jetzt im Topf");
+    ok(sig.migrateLegacyChatSignals() === 0, "20m4: ein zweiter Start hebt nichts doppelt");
+    q.forgetTarget(EMPF, () => false);
+    ok(q.loadOrdersOfFamily("chat").length === 0, "20f: das Entfernen der Person nimmt die Chat-Signale mit");
+  }
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

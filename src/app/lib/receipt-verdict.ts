@@ -310,6 +310,18 @@ export const CIRCLE_MALFORMED_WHY =
 /** 2950b: a circle packet that breaks a fixed rule of its area — out of bounds, or a change only another member may make. */
 export const CIRCLE_REFUSED_WHY =
   "Das Kreis-Paket bricht eine feste Regel seines Bereichs: ein Betrag, Datum oder eine Liste außerhalb der Grenzen, oder eine Änderung, die nur der Verfasser oder die genannte Seite machen darf (eine Ausgabe durch ihren Ersteller, ein Ausgleich vom Schuldner gemeldet und vom Gläubiger bestätigt). Dasselbe Paket noch einmal zu schicken ändert daran nichts.";
+/** 4349: a chat signal (correction, deletion) that names no message or no text. */
+export const CHAT_SIGNAL_MALFORMED_WHY =
+  "Das Chat-Signal nennt keine Nachricht oder keinen Text. Dasselbe Paket noch einmal zu schicken ändert daran nichts.";
+/** 4349: a correction or deletion that names a message this side wrote itself. */
+export const CHAT_SIGNAL_NOT_THEIRS_WHY =
+  "Die genannte Nachricht hat dieses Gerät selbst geschrieben, nicht der Absender. Die Gegenseite ändert oder löscht nur ihre eigenen Nachrichten; dasselbe Paket noch einmal zu schicken ändert daran nichts.";
+/** 4349: the changed history could not be written (the store is full). */
+export const CHAT_SIGNAL_NOT_STORED_WHY =
+  "Der geänderte Verlauf ließ sich hier nicht speichern (Speicher voll). Darum keine Quittung: das Signal soll wiederkommen, wenn wieder Platz ist.";
+/** 4349: a correction for a message that is not (yet) in this chat. */
+export const EDIT_NO_MESSAGE_WHY =
+  "Die Nachricht, deren Text sich ändert, liegt hier (noch) nicht im Verlauf — sie kann noch ankommen, etwa von einem anderen Gerät des Absenders. Darum keine Quittung: die Korrektur soll wiederkommen.";
 /** 4348d: an area switch from someone this device does not (yet) hold as the circle's owner. */
 export const AREA_SWITCH_NOT_ALLOWED_WHY =
   "Der Absender ist im Spiegel dieses Geräts (noch) nicht Eigentümer dieses Kreises. Der Spiegel kann sich noch ändern — die Mitglieder-Liste oder eine Übergabe kommt an —, darum keine Quittung: der Bereichs-Stand soll wiederkommen.";

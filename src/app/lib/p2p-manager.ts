@@ -68,7 +68,7 @@ import {
   shouldAnswerHaveRequest,
   type HaveItem,
 } from '@/app/lib/contact-delivery';
-import { neverFiled, receiptIsDue, settleReceipt, settleStoredReceipt, vouchedIdOf, VOUCHED_ELSEWHERE_WHY, type ReceiptVerdict } from '@/app/lib/receipt-verdict';
+import { CHAT_SIGNAL_MALFORMED_WHY, neverFiled, receiptIsDue, settleReceipt, settleStoredReceipt, vouchedIdOf, VOUCHED_ELSEWHERE_WHY, type ReceiptVerdict } from '@/app/lib/receipt-verdict';
 
 /** Why a slot packet of an older client is receipted without being kept (3300g). */
 const SLOT_REQUEST_GONE_WHY = 'Terminanfragen gibt es nicht mehr (3300g) — ein Nachsenden änderte nichts.';
@@ -128,6 +128,9 @@ export const SEND_WAY_KINDS = {
   sendCostItem: ['group-area'],
   sendBudgetItem: ['group-area'],
   sendGroupAreaConfig: ['group-area-switch'],
+  sendEdit: ['message-edit'],
+  sendDelete: ['message-delete'],
+  sendChatClear: ['chat-clear'],
   sendGroupCallRing: ['group-call'],
   sendGroupCallCancel: ['group-call'],
   // 2943 (G MED 8): the attachment blob (11.20, group and task scope) belongs to
@@ -288,6 +291,10 @@ export interface P2PIdentityInfo {
   /** 4348d: Die Gegenseite quittiert den Bereichs-Schalter (`group_areas`, `pkt_ack` auf `_ob`).
    *  Wer es nicht ansagt, bekommt ihn wie bisher — sein Eintrag räumt nach dem Senden. */
   groupAreaSwitchAckCapable?: boolean;
+  /** 4349: Die Gegenseite quittiert Bearbeiten, Löschen einer Nachricht und „Für beide löschen"
+   *  (`msg_edit`/`msg_delete`/`chat_clear`, `pkt_ack` auf `_ob`). Wer es nicht ansagt, bekommt sie
+   *  wie bisher — sein Eintrag räumt nach dem Senden. */
+  chatSignalAckCapable?: boolean;
 }
 
 /**
@@ -838,6 +845,8 @@ interface Conn {
   peerMealSuggestionCapable?: boolean;
   /** 4348d: die Gegenseite quittiert den Bereichs-Schalter (`groupAreaSwitchAckCapable`). */
   peerGroupAreaSwitchAckCapable?: boolean;
+  /** 4349: die Gegenseite quittiert die Chat-Signale (`chatSignalAckCapable`). */
+  peerChatSignalAckCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -1581,6 +1590,26 @@ export interface PocketMoneyConfigMessage {
   };
 }
 
+/** 4349: the corrected text of a 1:1 message (`msg_edit`). */
+export interface ChatEditMessage {
+  msgId: string;
+  text: string;
+  /** The door's receipt id (`pkt_ack`), set when the peer acknowledges chat signals. */
+  _ob?: string;
+}
+
+/** 4349: „delete" of one 1:1 message for both (`msg_delete`). */
+export interface ChatDeleteMessage {
+  msgId: string;
+  _ob?: string;
+}
+
+/** 4349: „delete for both" of a whole 1:1 chat (`chat_clear`). The room the sender names is not read. */
+export interface ChatClearMessage {
+  roomId?: string;
+  _ob?: string;
+}
+
 /** Geteilter Einschalt-Stand der Gruppen-Bereiche (11.17) — LWW über updatedAt. */
 export interface GroupAreaConfigMessage {
   _t: 'group_areas';
@@ -2168,6 +2197,7 @@ const NEST_INGEST_TAGS: ReadonlySet<OutboundKey> = new Set<OutboundKey>([
   'moment_revoke', 'moment_react', 'moment_comment',
   'pinboard_post', 'bring_list_post', 'food_offer_post', 'meal_suggestion_post', 'poll_post', 'timetable_plan', 'cost_item', 'budget_item',
   'group_areas', // 4348d
+  'msg_edit', 'msg_delete', 'chat_clear', // 4349
 ]);
 
 /**
@@ -2407,9 +2437,9 @@ export class P2PManager {
   private historyRestoreChunkCb: ((roomId: string, msg: HistoryRestoreChunkMessage) => void) | null = null;
   private calendarResyncOfferCb: ((roomId: string, msg: CalendarResyncOfferMessage) => void) | null = null;
   private mlsWelcomeCb: MlsWelcomeCb | null = null;
-  private messageEditCb: ((roomId: string, msgId: string, newText: string) => void) | null = null;
-  private messageDeleteCb: ((roomId: string, msgId: string) => void) | null = null;
-  private chatClearCb: ((roomId: string) => void) | null = null;
+  private messageEditCb: ((roomId: string, msgId: string, newText: string) => ReceiptResult) | null = null;
+  private messageDeleteCb: ((roomId: string, msgId: string) => ReceiptResult) | null = null;
+  private chatClearCb: ((roomId: string) => ReceiptResult) | null = null;
   private globalIdentityPayload: string | undefined;
   /** Signal Store für X3DH Sessions (lazy-loaded) */
   private signalStore: SignalStore | null = null;
@@ -2712,6 +2742,8 @@ export class P2PManager {
   peerSupportsMealSuggestion(roomId: string): boolean { return this.conns.get(roomId)?.peerMealSuggestionCapable === true; }
   /** 4348d: quittiert die Gegenseite den Bereichs-Schalter? */
   peerSupportsGroupAreaSwitchAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAreaSwitchAckCapable === true; }
+  /** 4349: quittiert die Gegenseite Bearbeiten, Löschen und „Für beide löschen"? */
+  peerSupportsChatSignalAck(roomId: string): boolean { return this.conns.get(roomId)?.peerChatSignalAckCapable === true; }
   /** 2950q: quittiert die Gegenseite Kreis-Anhänge? */
   peerSupportsAttachmentAck(roomId: string): boolean { return this.conns.get(roomId)?.peerAttachmentAckCapable === true; }
   /** 1490be: does the peer read a moment's small version (and ask for the original)? */
@@ -2903,9 +2935,9 @@ export class P2PManager {
   onHistoryRestoreChunk(cb: (roomId: string, msg: HistoryRestoreChunkMessage) => void) { this.historyRestoreChunkCb = cb; }
   onCalendarResyncOffer(cb: (roomId: string, msg: CalendarResyncOfferMessage) => void) { this.calendarResyncOfferCb = cb; }
   onMlsWelcome(cb: MlsWelcomeCb) { this.mlsWelcomeCb = cb; }
-  onMessageEdit(cb: (roomId: string, msgId: string, newText: string) => void) { this.messageEditCb = cb; }
-  onMessageDelete(cb: (roomId: string, msgId: string) => void) { this.messageDeleteCb = cb; }
-  onChatClear(cb: (roomId: string) => void) { this.chatClearCb = cb; }
+  onMessageEdit(cb: (roomId: string, msgId: string, newText: string) => ReceiptResult) { this.messageEditCb = cb; }
+  onMessageDelete(cb: (roomId: string, msgId: string) => ReceiptResult) { this.messageDeleteCb = cb; }
+  onChatClear(cb: (roomId: string) => ReceiptResult) { this.chatClearCb = cb; }
 
   setIdentityPayload(payload: string | undefined) {
     this.globalIdentityPayload = payload;
@@ -3925,18 +3957,21 @@ export class P2PManager {
     // das ihn direkt ruft, ginge sonst ohne Meldung hinaus (1825r, M8).
     const roomId = this.ausweis(room, 'sendTaskDiscussion');
     if (roomId === null) return false;
+    const payload = JSON.stringify({
+      _t: 'msg',
+      id: msgId,
+      text,
+      relatedTaskId,
+      relatedTaskTitle,
+      ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}),
+    });
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    // 4349: without a line the comment goes to the recipient's Nest as a 1:1
+    // text does (the same `msg` envelope, the same receipt on its id) — the
+    // entry stays queued.
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'untagged:message', () => payload);
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const payload = JSON.stringify({
-        _t: 'msg',
-        id: msgId,
-        text,
-        relatedTaskId,
-        relatedTaskTitle,
-        ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}),
-      });
       const encrypted = await this.encryptForConn(c, payload, 'untagged:message');
       c.channel.send(encrypted);
       return true;
@@ -4093,38 +4128,53 @@ export class P2PManager {
    * Der neue Text ist Nutzer-Inhalt und trägt darum denselben fail-closed-Riegel
    * wie jeder andere Inhalts-Send: über eine ungeprüfte (nur-ECDH) Leitung geht
    * er NICHT raus (`chatFailClosed`; there is no safety number any more, 4.46).
-   * Der zurückgehaltene
-   * Fall ist kein Verlust — er wartet in der Bearbeiten-Outbox (edit-pending.ts)
-   * und geht beim Hochstufen auf die geprüfte Linie nach (flushPendingEdit).
+   *
+   * 4349: with its row (`message-edit`) through the door and the resend door;
+   * `_ob` is the receipt id where the peer acknowledges it. Without a line it
+   * goes to the recipient's Nest (the entry stays queued — `false`).
    */
-  async sendEdit(roomId: string, msgId: string, newText: string): Promise<boolean> {
+  async sendEdit(room: SendRoom, signal: ChatEditMessage): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendEdit');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'msg_edit', () => JSON.stringify(signal));
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify({ msgId, text: newText }), 'msg_edit');
+      const encrypted = await this.encryptForConn(c, JSON.stringify(signal), 'msg_edit');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
   }
 
-  /** Sendet ein Delete-Signal für eine Nachricht verschlüsselt über den DataChannel */
-  async sendDelete(roomId: string, msgId: string): Promise<boolean> {
+  /**
+   * Sendet ein Delete-Signal für eine Nachricht verschlüsselt über den
+   * DataChannel. 4349: row `message-delete`, queued until its receipt (it had
+   * no queue at all before), to the Nest without a line.
+   */
+  async sendDelete(room: SendRoom, signal: ChatDeleteMessage): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendDelete');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'msg_delete', () => JSON.stringify(signal));
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify({ msgId }), 'msg_delete');
+      const encrypted = await this.encryptForConn(c, JSON.stringify(signal), 'msg_delete');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
   }
 
-  /** Sendet ein Chat-Clear-Signal („Für beide löschen") verschlüsselt über den DataChannel */
-  async sendChatClear(roomId: string): Promise<boolean> {
+  /**
+   * Sendet ein Chat-Clear-Signal („Für beide löschen") verschlüsselt über den
+   * DataChannel. 4349: row `chat-clear`, queued until its receipt, to the Nest
+   * without a line.
+   */
+  async sendChatClear(room: SendRoom, signal: ChatClearMessage): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendChatClear');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'chat_clear', () => JSON.stringify(signal));
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify({ roomId }), 'chat_clear');
+      const encrypted = await this.encryptForConn(c, JSON.stringify(signal), 'chat_clear');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -6322,6 +6372,7 @@ export class P2PManager {
           c.peerMomentSmallCapable = caps.momentSmallCapable; // 1490be
           c.peerMealSuggestionCapable = caps.mealSuggestionCapable; // 0.1.106
           c.peerGroupAreaSwitchAckCapable = caps.groupAreaSwitchAckCapable; // 4348d
+          c.peerChatSignalAckCapable = caps.chatSignalAckCapable; // 4349
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
           c.peerCompactWire = caps.compactWire;
@@ -6992,17 +7043,32 @@ export class P2PManager {
             if (typeof maxSeq === 'number') this.deliveryStateCb?.(c.roomId, maxSeq);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'msg_edit') {
+          // 4349: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
           try {
-            const { msgId, text: newText } = JSON.parse(text) as { msgId: string; text: string };
-            if (msgId && newText) this.messageEditCb?.(c.roomId, msgId, newText);
-          } catch { /* ignorieren */ }
+            const edit = JSON.parse(text) as Partial<ChatEditMessage>;
+            const ob = typeof edit?._ob === 'string' && edit._ob ? edit._ob : null;
+            const filed = typeof edit?.msgId === 'string' && edit.msgId && typeof edit.text === 'string' && edit.text
+              ? this.messageEditCb?.(c.roomId, edit.msgId, edit.text)
+              : neverFiled(CHAT_SIGNAL_MALFORMED_WHY);
+            if (ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
+          } catch { /* ignorieren — ohne Quittung kommt es wieder */ }
         } else if (msg.t === 'msg_delete') {
           try {
-            const { msgId } = JSON.parse(text) as { msgId: string };
-            if (msgId) this.messageDeleteCb?.(c.roomId, msgId);
-          } catch { /* ignorieren */ }
+            const del = JSON.parse(text) as Partial<ChatDeleteMessage>;
+            const ob = typeof del?._ob === 'string' && del._ob ? del._ob : null;
+            const filed = typeof del?.msgId === 'string' && del.msgId
+              ? this.messageDeleteCb?.(c.roomId, del.msgId)
+              : neverFiled(CHAT_SIGNAL_MALFORMED_WHY);
+            if (ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
+          } catch { /* ignorieren — ohne Quittung kommt es wieder */ }
         } else if (msg.t === 'chat_clear') {
-          this.chatClearCb?.(c.roomId);
+          let ob: string | null = null;
+          try {
+            const clear = JSON.parse(text) as Partial<ChatClearMessage> | null;
+            ob = typeof clear?._ob === 'string' && clear._ob ? clear._ob : null;
+          } catch { /* an old sender's body — the clear still counts */ }
+          const filed = this.chatClearCb?.(c.roomId);
+          if (ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
         } else if (msg.t === 'calendar_invite') {
           try {
             const invite = JSON.parse(text) as CalendarInviteMessage;

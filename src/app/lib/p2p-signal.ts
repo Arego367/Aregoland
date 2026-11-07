@@ -123,6 +123,8 @@ export interface IdCaps {
   mealSuggestionCapable: boolean;
   /** 4348d: it acknowledges the area switch (`group_areas`, `_ob` → `pkt_ack`). */
   groupAreaSwitchAckCapable: boolean;
+  /** 4349: it acknowledges a correction, a deleted message and a deleted chat (`_ob` → `pkt_ack`). */
+  chatSignalAckCapable: boolean;
   /** Card 0.70: the compact frame's version it reads — a whole number, else 0. */
   compactWire: number;
   /** 2943 (K MED 2): it withholds its name from this side. */

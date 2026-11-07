@@ -33,7 +33,17 @@ use crate::doors::DeliveryKind;
 use crate::transport::Millis;
 
 /// `PARK_ALWAYS_WITH_ID` (2912x).
-pub const PARK_ALWAYS_WITH_ID: &[DeliveryKind] = &[DeliveryKind::GroupArea, DeliveryKind::GroupMoment, DeliveryKind::GroupTimeline, DeliveryKind::MealSuggestion, DeliveryKind::GroupAreaSwitch];
+/// 4349: the chat signals run the same queue.
+pub const PARK_ALWAYS_WITH_ID: &[DeliveryKind] = &[
+    DeliveryKind::GroupArea,
+    DeliveryKind::GroupMoment,
+    DeliveryKind::GroupTimeline,
+    DeliveryKind::MealSuggestion,
+    DeliveryKind::GroupAreaSwitch,
+    DeliveryKind::MessageEdit,
+    DeliveryKind::MessageDelete,
+    DeliveryKind::ChatClear,
+];
 
 /// `DeliveryPhase`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

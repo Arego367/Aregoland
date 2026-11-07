@@ -52,3 +52,14 @@
    if (item?.kind !== "post" || !item.moment) return item;
    const { recipients: _r, recipientsRef: _ref, ...moment } = item.moment as Moment & { recipientsRef?: unknown };
    void _r; void _ref;
+--- a/src/app/lib/chat-signals-receive.ts
++++ b/src/app/lib/chat-signals-receive.ts
+@@ -39,7 +39,7 @@
+   const history = loadHistory(roomId);
+   const idx = history.findIndex((m) => m.id === msgId);
+   if (idx === -1) return { verdict: notYetFiled(EDIT_NO_MESSAGE_WHY), roomId, changed: false };
+-  if (history[idx].sender !== "them") return { verdict: neverFiled(CHAT_SIGNAL_NOT_THEIRS_WHY), roomId, changed: false };
++  if (history[idx].sender === "nobody") return { verdict: neverFiled(CHAT_SIGNAL_NOT_THEIRS_WHY), roomId, changed: false }; // mutant 4349: a peer may change my own message again
+   // The same text again (a resend whose receipt was lost) is filed as it stands.
+   if (history[idx].text === text && history[idx].isEdited) return { verdict: FILED, roomId, changed: false };
+   history[idx] = { ...history[idx], text, isEdited: true };

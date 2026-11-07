@@ -12,9 +12,12 @@
  * WHICH QUEUES BELONG HERE: the ones that serve the CONTACT, keyed by the pair
  * room with that device. The measure is the relation a queue serves, not the
  * device it goes to:
- *  - **In:** the file queue (direct files only), text corrections, the history
- *    restore ask and grant, the calendar re-sync grant, a pending „delete for
- *    both", and the contact outbox (pairing, request, recommendation).
+ *  - **In:** the file queue (direct files only), the history restore ask and
+ *    grant, the calendar re-sync grant, and the contact outbox (pairing,
+ *    request, recommendation). Since 4349 the text corrections, the deleted
+ *    messages and a pending „delete for both" lie in the pot (family `chat`,
+ *    `chat-signals.ts`); `forgetTarget` takes them, and they are cleared here
+ *    too, so removing a person sends nothing more either way.
  *  - **Out — circle queues** (areas, pinboard, moments, attachments, circle
  *    events, circle files): removing a contact does not end a shared circle.
  *    The circle keeps sending to its members, so a queue emptied here would
@@ -40,8 +43,8 @@
  */
 import { loadIdentity } from "@/app/auth/identity";
 import { deriveRoomId } from "@/app/auth/share";
-import { clearDirectPendingFiles, clearPendingChatClear } from "@/app/lib/chats";
-import { clearEditPending } from "@/app/lib/edit-pending";
+import { clearDirectPendingFiles } from "@/app/lib/chats";
+import { clearDeletePending, clearEditPending, clearPendingChatClear } from "@/app/lib/chat-signals";
 import { clearRestoreAsk, clearRestoreGrant } from "@/app/lib/history-restore";
 import { clearCalendarResync } from "@/app/lib/calendar-resync";
 import { getContactOutboxForTarget, removeContactOutbox } from "@/app/lib/contact-outbox";
@@ -59,6 +62,7 @@ export function forgetPersonQueues(target: string): Promise<void> {
   if (!me || me === target) return Promise.resolve();
   const room = deriveRoomId(me, target);
   clearEditPending(room);
+  clearDeletePending(room);
   clearRestoreAsk(room);
   clearRestoreGrant(room);
   clearCalendarResync(room);

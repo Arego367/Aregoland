@@ -113,9 +113,10 @@ export const BRAKE_MS = 90_000;
 /**
  * Welche Warteschlange einen Auftrag fuehrt. 4348: `circle` — the circle queues
  * that wait for a receipt (`circle-pot.ts`); each of its orders names its queue
- * in `order.queue`.
+ * in `order.queue`. 4349: `chat` — the chat signals (correction, deletion of a
+ * message, deletion of a chat for both, `chat-signals.ts`), laid the same way.
  */
-export type DeliveryFamily = "text" | "task" | "calendar" | "circle";
+export type DeliveryFamily = "text" | "task" | "calendar" | "circle" | "chat";
 
 /** A delivery that is waiting — the order, not the envelope. */
 export interface DeliveryOrder {

@@ -688,6 +688,89 @@
         "acknowledges": "ack",
         "notAcknowledges": "own-send-ok"
       },
+      "kind": "chat-clear",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "via": "none"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-fanout"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "revoke",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": "chat-clear",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "revoke"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "revoke",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
       "kind": "family-reward",
       "missingTriesUntil": {
         "given": null,
@@ -1719,6 +1802,172 @@
         "revoke": null,
         "send": {
           "kind": "message",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "message-delete",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "via": "none"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-fanout"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "revoke",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": "message-delete",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "revoke"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "revoke",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "message-edit",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "via": "none"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-fanout"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "revoke",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": null,
+      "travellingKind": {
+        "acknowledges": "message-edit",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "revoke"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "revoke",
           "via": "wakeup"
         }
       }

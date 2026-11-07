@@ -20,7 +20,7 @@ import { groupRemovedByMe } from '@/app/lib/group-removal';
 import { readWireReply, type WireReply } from "@/app/lib/reply-quote";
 import { deleteChatMedia } from '@/app/lib/chat-media';
 import { clearContactHistory } from '@/app/lib/contact-delivery';
-import { clearEditPending } from '@/app/lib/edit-pending';
+import { clearEditPending } from '@/app/lib/chat-signals';
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from '@/app/lib/chat-storage-state';
 import { claimStoredYesIssuer, notYetFiled, type NotFiledVerdict } from '@/app/lib/receipt-verdict';
 import { localKey, localKeyFamily, listLocalKeys, readLocal } from "@/app/lib/local-store";
@@ -986,8 +986,9 @@ const ROOM_PENDING_PREFIXES = [
   // fehlte hier, darum bekam ein Mitglied, mit dem sonst nichts läuft, die
   // wartende Liste erst beim nächsten zufälligen Verbinden.
   'aregoland_shopping_pending_',
-  // Der zurückgehaltene neue Text einer bearbeiteten Nachricht (edit-pending.ts).
-  'aregoland_edit_pending_',
+  // 4349: the corrections, the deleted messages and a pending „delete for
+  // both" wait in the travelling pot (`chat-signals.ts`) — their rooms come
+  // from the orders above.
   // 901 (Chat-Rückholung): die eigene Frage nach dem Verlauf und das schon
   // erteilte „Ja" warten wie jede andere P2P-Sache lokal, bis der Gegenüber
   // erreichbar ist (kein Server-Puffer).
@@ -998,7 +999,6 @@ const ROOM_PENDING_PREFIXES = [
   // room whose only waiting item is one of these must get the wake as well.
   'aregoland_shopping_pending_',
   'aregoland_group_timetable_pending_',
-  'aregoland_pend_clear_',
 ];
 
 export interface PendingMessage {
@@ -1344,13 +1344,8 @@ export function moveGroupChatLocal(from: string, to: string): number {
     }
   }
 
-  // (4) Eine noch nicht zugestellte „Verlauf geleert"-Notiz gehört zur Gruppe,
-  // nicht zum Raum-Namen — sonst löschte sie nach dem Umzug beim Empfänger den
-  // falschen (nämlich gar keinen) Verlauf.
-  if (hasPendingChatClear(from) && savePendingChatClear(to)) {
-    clearPendingChatClear(from);
-    moved++;
-  }
+  // (4) 4349: a „Verlauf geleert" mark is only ever laid for a 1:1 pair room
+  // (`savePendingChatClear` refuses a group id) — a group move has none to take along.
   return moved;
 }
 
@@ -1775,25 +1770,13 @@ export function clearDirectPendingFiles(roomId: string): Promise<void> {
 const PENDING_CLEAR_PREFIX = 'aregoland_pend_clear_';
 const pendingClearKey = localKeyFamily(PENDING_CLEAR_PREFIX, {
   stays: "transport",
-  why: "Ausstehender „für beide löschen“-Befehl an eine Gegenseite, die gerade offline ist.",
+  why: "4349: alte Marke für einen ausstehenden „für beide löschen“-Befehl — wird beim Start einmal in den reisenden Topf (`delivery_order`) gelegt und dann entfernt.",
 });
 
-/** Markiert dass für diesen Room ein „Für beide löschen"-Befehl ans Peer aussteht */
 // Declared here for the door list (card 0.78); the core names the key itself.
+// 4349: the waiting „delete for both" lies in the travelling pot
+// (`chat-signals.ts`, queue `clear`); the old mark is only read once to move it.
 void pendingClearKey;
-
-/** Only 1:1 (a group's clear runs another way); 2912w: a rejected write is reported. */
-export function savePendingChatClear(roomId: string): boolean {
-  return peopleAct<boolean>("chats", { op: "markClear", room: roomId });
-}
-
-export function hasPendingChatClear(roomId: string): boolean {
-  return peopleAsk<boolean>("chats", { q: "hasClear", room: roomId });
-}
-
-export function clearPendingChatClear(roomId: string): void {
-  peopleAct("chats", { op: "unmarkClear", room: roomId });
-}
 
 /**
  * Lokales Aufräumen beim Chatverlauf-Löschen.

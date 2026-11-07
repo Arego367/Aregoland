@@ -169,7 +169,16 @@ pub fn read_room_signal(text: &str) -> RoomSignal {
 /// `compactWire` stands between the two groups.
 const CAPS: [&str; 5] = ["deliveryCapable", "haveCapable", "groupAckCapable", "groupAreaAckCapable", "groupTimelineAckCapable"];
 /// 4348d: `groupAreaSwitchAckCapable` — it acknowledges the area switch (`_ob` → `pkt_ack`).
-const CAPS_AFTER_WIRE: [&str; 6] = ["planAckCapable", "spreadAckCapable", "attachmentAckCapable", "momentSmallCapable", "mealSuggestionCapable", "groupAreaSwitchAckCapable"];
+/// 4349: `chatSignalAckCapable` — it acknowledges a correction, a deleted message and a deleted chat.
+const CAPS_AFTER_WIRE: [&str; 7] = [
+    "planAckCapable",
+    "spreadAckCapable",
+    "attachmentAckCapable",
+    "momentSmallCapable",
+    "mealSuggestionCapable",
+    "groupAreaSwitchAckCapable",
+    "chatSignalAckCapable",
+];
 
 /// What goes into this side's introduction beside the identity payload.
 #[derive(Debug, Clone, Copy, Default)]

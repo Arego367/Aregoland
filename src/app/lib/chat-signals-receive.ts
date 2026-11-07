@@ -1,0 +1,75 @@
+/**
+ * 4349: the receiving half of the chat signals (`chat-signals.ts`) — what a
+ * correction, a deleted message and a deleted chat do to this device's
+ * history, and what becomes of each (the sender's receipt hangs on it, 1844).
+ *
+ * Each finds the conversation the way a message does
+ * (`resolveCanonicalRoomId`): every device of a contact leads into its one
+ * conversation, so a signal a sister device of the author delivers lands
+ * where the message lies — before 4349 it looked under the line's own room,
+ * where a message from the contact's other device never lay. And each
+ * changes only a message the sender's side wrote (`sender: 'them'`): before
+ * 4349 a peer could correct or delete MY message by naming its id.
+ *
+ * The hook (`use-p2p-handlers.ts`) calls these and refreshes the screen.
+ */
+import { clearChatLocal, clearHistory, loadHistory, saveHistory } from "@/app/lib/chats";
+import { resolveCanonicalRoomId } from "@/app/lib/app-helpers";
+import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
+import {
+  CHAT_SIGNAL_NOT_STORED_WHY, CHAT_SIGNAL_NOT_THEIRS_WHY, EDIT_NO_MESSAGE_WHY, FILED, neverFiled, notYetFiled, type ReceiptVerdict,
+} from "@/app/lib/receipt-verdict";
+
+/** The conversation a signal on this line belongs to. */
+export function chatRoomOfLine(transportRoomId: string): string {
+  return resolveCanonicalRoomId(transportRoomId, ownIdentityForRoom(transportRoomId)?.deviceId);
+}
+
+export interface ChatSignalOutcome {
+  verdict: ReceiptVerdict;
+  /** The conversation it was filed in. */
+  roomId: string;
+  /** Whether the history changed (the open chat then follows). */
+  changed: boolean;
+}
+
+/** A correction: the newest text of a message the sender wrote. */
+export function applyIncomingEdit(transportRoomId: string, msgId: string, text: string): ChatSignalOutcome {
+  const roomId = chatRoomOfLine(transportRoomId);
+  const history = loadHistory(roomId);
+  const idx = history.findIndex((m) => m.id === msgId);
+  if (idx === -1) return { verdict: notYetFiled(EDIT_NO_MESSAGE_WHY), roomId, changed: false };
+  if (history[idx].sender !== "them") return { verdict: neverFiled(CHAT_SIGNAL_NOT_THEIRS_WHY), roomId, changed: false };
+  // The same text again (a resend whose receipt was lost) is filed as it stands.
+  if (history[idx].text === text && history[idx].isEdited) return { verdict: FILED, roomId, changed: false };
+  history[idx] = { ...history[idx], text, isEdited: true };
+  if (!saveHistory(roomId, history).holds(msgId)) return { verdict: notYetFiled(CHAT_SIGNAL_NOT_STORED_WHY), roomId, changed: false };
+  return { verdict: FILED, roomId, changed: true };
+}
+
+/** „Delete for both" of one message the sender wrote. */
+export function applyIncomingDelete(transportRoomId: string, msgId: string): ChatSignalOutcome {
+  const roomId = chatRoomOfLine(transportRoomId);
+  const history = loadHistory(roomId);
+  const hit = history.find((m) => m.id === msgId);
+  // Nothing here under that id: nothing to delete — filed. A message its
+  // sender deleted no longer goes out from any of its devices (the deletion
+  // takes it out of the pot first).
+  if (!hit) return { verdict: FILED, roomId, changed: false };
+  if (hit.sender !== "them") return { verdict: neverFiled(CHAT_SIGNAL_NOT_THEIRS_WHY), roomId, changed: false };
+  const rest = history.filter((m) => m.id !== msgId);
+  // The last message of the chat: an empty list is no write (`saveHistory`
+  // writes nothing for it) — the history goes as a whole.
+  if (rest.length === 0) clearHistory(roomId);
+  else if (saveHistory(roomId, rest).outcome === "unsaved") {
+    return { verdict: notYetFiled(CHAT_SIGNAL_NOT_STORED_WHY), roomId, changed: false };
+  }
+  return { verdict: FILED, roomId, changed: true };
+}
+
+/** „Delete for both" of the whole 1:1 chat. */
+export function applyIncomingChatClear(transportRoomId: string): ChatSignalOutcome {
+  const roomId = chatRoomOfLine(transportRoomId);
+  clearChatLocal(roomId);
+  return { verdict: FILED, roomId, changed: true };
+}

@@ -525,7 +525,7 @@
   "introduction": {
     "build": [
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "over Signal, name visible",
         "parts": {
@@ -539,7 +539,7 @@
         }
       },
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "over ECDH: no name, no word about it",
         "parts": {
@@ -553,7 +553,7 @@
         }
       },
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "over ECDH, name visible does not matter",
         "parts": {
@@ -567,7 +567,7 @@
         }
       },
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"nameWithheld\":true,\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"nameWithheld\":true,\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "over Signal, name withheld",
         "parts": {
@@ -581,7 +581,7 @@
         }
       },
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "a further identity keeps its nickname",
         "parts": {
@@ -595,7 +595,7 @@
         }
       },
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":false,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":false,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "no store: not signal capable",
         "parts": {
@@ -609,7 +609,7 @@
         }
       },
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "no bundle",
         "parts": {
@@ -623,7 +623,7 @@
         }
       },
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLWxlZ2FjeQ==\"],\"mlsKeyPackage\":\"TUxTLWxlZ2FjeQ==\"}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLWxlZ2FjeQ==\"],\"mlsKeyPackage\":\"TUxTLWxlZ2FjeQ==\"}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "empty pool takes the legacy package",
         "parts": {
@@ -637,7 +637,7 @@
         }
       },
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLWxlZ2FjeQ==\"],\"mlsKeyPackage\":\"TUxTLWxlZ2FjeQ==\"}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLWxlZ2FjeQ==\"],\"mlsKeyPackage\":\"TUxTLWxlZ2FjeQ==\"}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "no pool, legacy package",
         "parts": {
@@ -651,7 +651,7 @@
         }
       },
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "no pool, no legacy",
         "parts": {
@@ -665,7 +665,7 @@
         }
       },
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLWxlZ2FjeQ==\"],\"mlsKeyPackage\":\"TUxTLWxlZ2FjeQ==\"}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLWxlZ2FjeQ==\"],\"mlsKeyPackage\":\"TUxTLWxlZ2FjeQ==\"}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "pool not a list",
         "parts": {
@@ -679,7 +679,7 @@
         }
       },
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "pool unreadable: no packages, no legacy",
         "parts": {
@@ -693,7 +693,7 @@
         }
       },
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[null,5,{\"k\":\"v\"}],\"mlsKeyPackage\":null}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[null,5,{\"k\":\"v\"}],\"mlsKeyPackage\":null}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "pool with odd entries kept as they are",
         "parts": {
@@ -707,7 +707,7 @@
         }
       },
       {
-        "got": "{\"compactWire\":1,\"deviceId\":\"AL-X\",\"signalCapable\":true,\"nameWithheld\":true,\"mlsKeyPackage\":\"TUxTLTE=\",\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"]}",
+        "got": "{\"compactWire\":1,\"deviceId\":\"AL-X\",\"signalCapable\":true,\"nameWithheld\":true,\"mlsKeyPackage\":\"TUxTLTE=\",\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"]}",
         "identityPayload": "{\"compactWire\":9,\"deviceId\":\"AL-X\",\"signalCapable\":false,\"nameWithheld\":false,\"displayName\":\"X\",\"mlsKeyPackage\":\"old\"}",
         "label": "payload already carries members: they keep their place",
         "parts": {
@@ -721,7 +721,7 @@
         }
       },
       {
-        "got": "{\"7\":\"x\",\"b\":1,\"displayName\":\"\\ud800\",\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "got": "{\"7\":\"x\",\"b\":1,\"displayName\":\"\\ud800\",\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
         "identityPayload": "{\"b\":1,\"7\":\"x\",\"displayName\":\"\\ud800\"}",
         "label": "payload with an index key and a lone surrogate",
         "parts": {
@@ -815,7 +815,7 @@
         }
       },
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "bundle empty: none",
         "parts": {
@@ -829,7 +829,7 @@
         }
       },
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLWxlZ2FjeQ==\"],\"mlsKeyPackage\":\"TUxTLWxlZ2FjeQ==\"}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLWxlZ2FjeQ==\"],\"mlsKeyPackage\":\"TUxTLWxlZ2FjeQ==\"}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "pool empty text: none, legacy taken",
         "parts": {
@@ -843,7 +843,7 @@
         }
       },
       {
-        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}}",
+        "got": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}}}",
         "identityPayload": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null}",
         "label": "legacy empty: none",
         "parts": {
@@ -861,6 +861,7 @@
       {
         "got": {
           "attachmentAckCapable": true,
+          "chatSignalAckCapable": true,
           "compactWire": 1,
           "deliveryCapable": true,
           "groupAckCapable": true,
@@ -879,11 +880,12 @@
           "spreadAckCapable": true
         },
         "label": "everything claimed",
-        "text": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}"
+        "text": "{\"deviceId\":\"AL-INTRO-0001\",\"displayName\":\"Aras Wilkat\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"hUh9HXiA_UjToQ00jOijClIQYBdznmOvKcMCReso6mM\",\"y\":\"MLsc8ALdokL_Q-KvSZW1iSguoPnJ_Qc8XZRPuqBdj2M\",\"ext\":true},\"avatar\":null,\"signalCapable\":true,\"deliveryCapable\":true,\"haveCapable\":true,\"groupAckCapable\":true,\"groupAreaAckCapable\":true,\"groupTimelineAckCapable\":true,\"compactWire\":1,\"planAckCapable\":true,\"spreadAckCapable\":true,\"attachmentAckCapable\":true,\"momentSmallCapable\":true,\"mealSuggestionCapable\":true,\"groupAreaSwitchAckCapable\":true,\"chatSignalAckCapable\":true,\"signalBundle\":{\"deviceId\":\"AL-INTRO-0001\",\"registrationId\":4711,\"identityKey\":\"BQ==\",\"signedPreKey\":{\"keyId\":1,\"publicKey\":\"BQ==\",\"signature\":\"AA==\"},\"olm\":{\"curve25519\":\"eA==\"}},\"mlsKeyPackages\":[\"TUxTLTE=\",\"TUxTLTI=\"],\"mlsKeyPackage\":\"TUxTLTE=\"}"
       },
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 0,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -904,6 +906,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 0,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -924,6 +927,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 2,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -944,6 +948,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 2,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -964,6 +969,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 1000,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -984,6 +990,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 0,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -1004,6 +1011,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 0,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -1024,6 +1032,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": -3,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -1044,6 +1053,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 0,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -1064,6 +1074,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 1e+300,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -1084,6 +1095,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 0,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -1107,6 +1119,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 0,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -1127,6 +1140,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 0,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -1149,6 +1163,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 0,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -1169,6 +1184,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 0,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -1191,6 +1207,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 0,
           "deliveryCapable": false,
           "groupAckCapable": false,
@@ -1213,6 +1230,7 @@
       {
         "got": {
           "attachmentAckCapable": false,
+          "chatSignalAckCapable": false,
           "compactWire": 0,
           "deliveryCapable": false,
           "groupAckCapable": false,

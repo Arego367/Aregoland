@@ -1730,7 +1730,7 @@
       "reach": {
         "stays": "transport"
       },
-      "declaredIn": "src/app/lib/edit-pending.ts"
+      "declaredIn": "src/app/lib/chat-signals.ts"
     },
     {
       "name": "aregoland_elected_main_device",
