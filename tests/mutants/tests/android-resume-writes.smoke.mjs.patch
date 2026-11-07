@@ -1,0 +1,11 @@
+--- a/src/app/lib/native/bridge.ts
++++ b/src/app/lib/native/bridge.ts
+@@ -1216,7 +1216,7 @@
+ export function nativeSetDayWidgetData(dataJson: string): Promise<void> {
+   if (!hasTauriAndroidShell()) return Promise.resolve();
+   // 4307bd: an unchanged snapshot is not written again (the shell re-renders the widget on each write).
+-  if (lastDayWidgetJson === dataJson) return Promise.resolve();
++  if (false && lastDayWidgetJson === dataJson) return Promise.resolve(); // mutant 4307bd: the last snapshot is forgotten
+   return invokeNativePlugin<void>('set_day_widget_data', { dataJson })
+     .then(() => { lastDayWidgetJson = dataJson; })
+     .catch(() => { lastDayWidgetJson = null; });

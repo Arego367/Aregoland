@@ -583,12 +583,35 @@ export function nativeSetCallContacts(contactsJson: string): void {
  */
 export async function nativeSetReminders(remindersJson: string): Promise<boolean> {
   if (!hasTauriAndroidShell()) return false;
+  // 4307bd: the same plan again (a plain return to the front re-plans) is not
+  // written again — the shell holds it already, and its answer stands.
+  if (lastReminders && lastReminders.json === remindersJson) return lastReminders.local;
   try {
     const res = await invokeNativePlugin<{ local?: boolean } | null>('set_reminders', { remindersJson });
-    return res?.local === true;
+    const local = res?.local === true;
+    lastReminders = { json: remindersJson, local };
+    return local;
   } catch {
+    lastReminders = null;
     return false;
   }
+}
+
+/**
+ * 4307bd: what the shell last confirmed, per kind (reminders, day widget,
+ * passkey copy). Measured in 4307ba: every return to the front wrote all
+ * three again, unchanged. Held only in this page's memory: a new page (or a
+ * new process) writes once, and a failed write is tried again next time.
+ */
+let lastReminders: { json: string; local: boolean } | null = null;
+let lastDayWidgetJson: string | null = null;
+let lastPasskeys: { key: string; result: AutofillStoreResult } | null = null;
+
+/** Tests only: forget what the shell last confirmed. */
+export function resetNativeWriteMemo(): void {
+  lastReminders = null;
+  lastDayWidgetJson = null;
+  lastPasskeys = null;
 }
 
 /**
@@ -1192,7 +1215,11 @@ const MISSING_COMMAND_PATTERNS: readonly RegExp[] = [
  */
 export function nativeSetDayWidgetData(dataJson: string): Promise<void> {
   if (!hasTauriAndroidShell()) return Promise.resolve();
-  return invokeNativePlugin<void>('set_day_widget_data', { dataJson }).catch(() => {});
+  // 4307bd: an unchanged snapshot is not written again (the shell re-renders the widget on each write).
+  if (lastDayWidgetJson === dataJson) return Promise.resolve();
+  return invokeNativePlugin<void>('set_day_widget_data', { dataJson })
+    .then(() => { lastDayWidgetJson = dataJson; })
+    .catch(() => { lastDayWidgetJson = null; });
 }
 
 // 2944d #25: `nativeRefreshDayWidget` removed — it had no caller. Saving a
@@ -1263,9 +1290,15 @@ export async function nativeOpenAutofillSettings(): Promise<boolean> {
  */
 export async function nativeSetPasskeys(itemsJson: string, wipe = false): Promise<AutofillStoreResult | null> {
   if (!hasTauriAndroidShell()) return null;
+  // 4307bd: the same copy again is not handed over again; its last answer stands.
+  const key = `${wipe ? 1 : 0}\n${itemsJson}`;
+  if (lastPasskeys && lastPasskeys.key === key) return lastPasskeys.result;
   try {
-    return await invokeNativePlugin<AutofillStoreResult>('set_passkeys', { itemsJson, wipe });
+    const result = await invokeNativePlugin<AutofillStoreResult>('set_passkeys', { itemsJson, wipe });
+    lastPasskeys = result ? { key, result } : null;
+    return result;
   } catch {
+    lastPasskeys = null;
     return null;
   }
 }
