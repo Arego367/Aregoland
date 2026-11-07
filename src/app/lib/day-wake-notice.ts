@@ -30,6 +30,7 @@ import { nativeEnrichWakeup } from "@/app/lib/native/bridge";
 import { appIsVisible } from "@/app/lib/app-notification";
 import { resolveKnownSenderName } from "@/app/lib/app-helpers";
 import { encodeNotificationTarget, type NotificationTarget } from "@/app/lib/notification-target";
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { dayWakeNoticeText, type DayWakeKind, type DayWakeWhat } from "@/app/lib/push-triggers";
 
 export type { DayWakeKind, DayWakeWhat };
@@ -44,8 +45,8 @@ export function announceDayWake(
   what: DayWakeWhat,
   opts: {
     senderDeviceId: string | null;
-    /** The name the packet carries — only when this device knows none. */
-    senderName?: string | null;
+    /** The name the packet carries (the sender's shareable name) — only when this device knows none. */
+    senderName?: ShareableName | null;
     objectTitle?: string | null;
     /** `false` for a further identity's line (3301): no name, no target. */
     named: boolean;
