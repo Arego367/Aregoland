@@ -306,8 +306,8 @@ export async function build() {
       timeline: (await import('../../../src/app/lib/group-event-pending')).writeGroupEventPending,
     };
     const POT_KEY = 'aregoland_delivery_queue';
-    /** Where a queue's stored text lies: the pot's key for the eight, else its own per line. */
-    const keyOf = (queue: string, room: string) => (writers[queue] ? POT_KEY : PREFIX[queue] + room);
+    /** Where a queue's stored text lies: the pot's key for the eight, the timeline and (4348c) the moments, else its own per line. */
+    const keyOf = (queue: string, room: string) => (writers[queue] || queue === 'moment' ? POT_KEY : PREFIX[queue] + room);
     const loaders: Record<string, (room: string) => unknown[]> = {
       pinboard: (await import('../../../src/app/lib/pinboard')).loadPinboardPending,
       bring: (await import('../../../src/app/lib/bring-list')).loadBringPending,

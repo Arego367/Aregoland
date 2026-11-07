@@ -98,7 +98,7 @@ ok(M.applyMomentComment(comment("MIA"), "MIA") === true, "counter-probe: the aut
 
 // ── 3) Outbox ──────────────────────────────────────────────────────────────
 console.log("── 3) Outbox ──");
-const R = "room-x";
+const R = "ICH:room-x"; // 4348c: a pair room of this device (the pot addresses the target)
 const post = { kind: "post", momentId: "m-out", moment: moment("m-out", { authorDeviceId: "ICH" }) };
 M.addMomentPending(R, post, null);
 // The post is in flight (its entry still lies); the person withdraws now.
@@ -114,9 +114,9 @@ M.addMomentPending(R, heartOff, null);
 M.removeMomentPending(R, heartOn); // "on" went out, "off" waits
 ok(M.loadMomentPending(R).some((x) => x.kind === "react" && x.msg.on === false), "heart on/off: the success of 'on' leaves the waiting 'off'");
 for (let i = 0; i < 300; i++) {
-  if (!M.addMomentPending("room-cap", { kind: "react", momentId: `m-${i}`, msg: { ...heartOn.msg, momentId: `m-${i}` } }, null)) break;
+  if (!M.addMomentPending("ICH:room-cap", { kind: "react", momentId: `m-${i}`, msg: { ...heartOn.msg, momentId: `m-${i}` } }, null)) break;
 }
-const full = M.loadMomentPending("room-cap");
+const full = M.loadMomentPending("ICH:room-cap");
 ok(full.length === 200 && full[0].momentId === "m-0", "the cap refuses the NEW entry; the oldest stays");
 
 // ── 4) Tombstones ──────────────────────────────────────────────────────────

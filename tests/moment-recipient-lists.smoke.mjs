@@ -90,10 +90,14 @@ ok(M.loadMoments().find((m) => m.id === a.id)?.recipients.length === 99
   && M.loadMoments().find((m) => m.id === c.id)?.recipients[0].deviceId === id(1), "each moment keeps its own list");
 
 // ── outbox ──────────────────────────────────────────────────────────────────
-ok(M.addMomentPending("room-x", { kind: "post", momentId: a.id, moment: M.loadMoments().find((m) => m.id === a.id) }), "a post waits in a line");
-const rawItem = JSON.parse(store.get([...store.keys()].find((k) => k.startsWith("aregoland_moments_pending_")))).find((x) => x.kind === "post");
-ok(rawItem && !("recipients" in rawItem.moment) && typeof rawItem.moment.recipientsRef === "string", "stored, the waiting post points at the list too");
-ok(JSON.stringify(M.loadMomentPending("room-x").find((x) => x.kind === "post")?.moment.recipients) === JSON.stringify(BIG), "loadMomentPending hands it out whole");
+// 4348c: the queue lies in the travelling pot — a waiting post carries NO list
+// there (neither the list nor a pointer into this device's table); it is filled
+// from the feed's copy of the moment when the queue is read.
+const LINE = `${ME}:room-x`;
+ok(M.addMomentPending(LINE, { kind: "post", momentId: a.id, moment: M.loadMoments().find((m) => m.id === a.id) }), "a post waits in a line");
+const rawItem = JSON.parse(store.get("aregoland_delivery_queue")).find((o) => o.order?.item?.kind === "post")?.order.item;
+ok(rawItem && !("recipients" in rawItem.moment) && !("recipientsRef" in rawItem.moment), "stored, the waiting post carries no list (and no pointer into the table)");
+ok(JSON.stringify(M.loadMomentPending(LINE).find((x) => x.kind === "post")?.moment.recipients) === JSON.stringify(BIG), "loadMomentPending hands it out whole");
 
 // ── a missing list ──────────────────────────────────────────────────────────
 const feed = rawFeed();
@@ -117,7 +121,7 @@ const perEntry = Math.round((store.get("aregoland_moments")?.length ?? 0) / Math
 console.log(`MEASURE feed: ${feedCount} moments fit before the cap of 200 moved anything (${perEntry} chars per stored entry)`);
 ok(feedCount === 200, "200 moments of a 100-person group fit in the feed");
 
-for (const k of [...store.keys()]) if (k.startsWith("aregoland_moments")) store.delete(k);
+for (const k of [...store.keys()]) if (k.startsWith("aregoland_moments") || k === "aregoland_delivery_queue") store.delete(k);
 let posts = 0, stoppedAt = null;
 outer: for (;;) {
   const m = await post(`Offline ${posts}`);
@@ -129,7 +133,11 @@ outer: for (;;) {
   if (posts >= 150) break;
 }
 console.log(`MEASURE outbox: ${posts} posts while 99 members are offline${stoppedAt ? ` (stopped at the ${stoppedAt})` : ", not stopped"} — the 5 MiB store is full, the per-line cap (200) is not reached`);
-ok(posts >= 100, "far more than 7 posts while 99 members are offline");
+// 4348c: a waiting post is one order of the travelling pot per member (its
+// envelope — receipt, target, counter, deadline — is about half of its size),
+// so fewer fit than in the old device-local list; still far more than the 7
+// of the time before the lists were shared.
+ok(posts >= 50, "far more than 7 posts while 99 members are offline");
 
 if (failed) { console.error(`\n${failed} rot`); process.exit(1); }
 console.log("\nAlle Pruefungen gruen");

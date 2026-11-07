@@ -131,10 +131,13 @@ fn an_unreadable_store_sweeps_nothing() {
     let mut r = rig();
     r.put(FEED, "{kaputt");
     assert!(matches!(r.query(json!({ "q": "refs" })), Err(CoreError::Refused("moment-syntax-error"))));
+    // 4348c: the waiting posts are handed in by the web (the pot's) — what is
+    // no list there references nothing; the old key per line is not read.
     r.put(FEED, "[]");
     r.put("aregoland_moments_pending_room-a", "{kaputt");
-    assert!(matches!(r.query(json!({ "q": "refs" })), Err(CoreError::Refused("moment-syntax-error"))));
-    // The recipient lists are not swept on an unreadable queue either.
+    assert!(r.query(json!({ "q": "refs", "pending": "{}" })).is_ok());
+    // The recipient lists are not swept on an unreadable feed.
+    r.put(FEED, "{kaputt");
     r.put("aregoland_moments_recipients", r#"{"rl-a":[{"deviceId":"me"}]}"#);
     assert!(r.act(json!({ "op": "sweepLists" })).is_err());
     let lists = r.store.get_committed(&LocalKey::known("aregoland_moments_recipients").unwrap()).unwrap().unwrap();
@@ -182,7 +185,7 @@ fn the_move_folds_only_an_unchanged_entry() {
     // i2 changed meanwhile (its stamp is not the one the move started from).
     let moved_i2 = with(moment("i2", STAMP), "mediaId", json!("mm-2"));
     let moved = json!([["i1", moved_i1, STAMP], ["i2", moved_i2, STAMP]]);
-    let d = r.act(json!({ "op": "migrateFold", "room": null, "moved": moved.to_string() })).unwrap();
+    let d = r.act(json!({ "op": "migrateFold", "queue": null, "moved": moved.to_string() })).unwrap();
     assert_eq!(d["ok"], json!(true));
     assert_eq!(d["rest"], json!(true), "the changed entry still carries its bytes");
     let feed = r.feed();

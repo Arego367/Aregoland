@@ -1145,6 +1145,74 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
       ok(ga.loadGroupAreasPending(raumH).length === 0, "19 areas c2: … fuer BEIDE Geraete");
     }
 
+    // Die MOMENTE (4348c): Post, Herz, Kommentar und Rueckzug eines Moments von
+    // Anna. Der wartende Post liegt OHNE Empfaenger-Liste im Topf (sie kommt beim
+    // Lesen aus dem Feed, der auf meine Geraete reist); das Tablet stellt alle
+    // vier zu, Ben legt sie unter Anna ab.
+    {
+      const mo = await import("../src/app/lib/moments.ts");
+      const GM = "KREIS19M";
+      const moment = { id: "mom-19", groupId: GM, authorDeviceId: A_HANDY, authorName: "Anna", text: "Sonne", createdAt: fresh(), updatedAt: fresh(),
+        recipients: [{ deviceId: EMPF, name: "Ben" }] };
+      const feedKey = "aregoland_moments";
+      welt("absender");
+      alsA(A_HANDY);
+      localStorage.setItem(feedKey, JSON.stringify([moment]));
+      const arten = [
+        { kind: "post", item: { kind: "post", momentId: moment.id, moment } },
+        { kind: "react", item: { kind: "react", momentId: moment.id, msg: { _t: "moment_react", momentId: moment.id, deviceId: A_HANDY, name: "Anna", on: true, at: fresh() } } },
+        { kind: "comment", item: { kind: "comment", momentId: moment.id, msg: { _t: "moment_comment", momentId: moment.id, comment: { id: "cm-19", authorDeviceId: A_HANDY, authorName: "Anna", text: "Schoen", createdAt: fresh() } } } },
+        { kind: "revoke", item: { kind: "revoke", momentId: moment.id, groupId: GM, msg: { _t: "moment_revoke", momentId: moment.id, authorDeviceId: A_HANDY, deletedAt: fresh() } } },
+      ];
+      welt("empf19-moment");
+      if (store.size === 0) await empfaenger("empf19-moment", {}, () => {
+        chats.savePersistedChat({ id: GM, name: "Momente", avatarUrl: "", isGroup: true, lastMessage: "", time: "", sortKey: 1, unreadCount: 0, roomId: GM });
+        saveGroupMembers(GM, [{ deviceId: A_HANDY, role: "owner", name: "Anna" }, { deviceId: EMPF, role: "member", name: "Ben" }]);
+      });
+      const nimmt = {
+        post: async (m, line) => !!(await mo.applyReceivedMoment(m, line)),
+        react: async (m, line) => mo.applyMomentReaction(m, line),
+        comment: async (m, line) => mo.applyMomentComment(m, line),
+        revoke: async (m, line) => mo.applyRemoteMomentRevoke(m, line),
+      };
+      const liegt = {
+        post: () => mo.loadMoments().some((m) => m.id === moment.id && m.authorDeviceId === A_HANDY),
+        react: () => !!mo.loadMoments().find((m) => m.id === moment.id)?.hearts?.some?.((h) => h.deviceId === A_HANDY && h.on !== false),
+        comment: () => !!mo.loadMoments().find((m) => m.id === moment.id)?.comments?.some?.((c) => c.id === "cm-19" && c.authorDeviceId === A_HANDY),
+        revoke: () => !mo.loadMoments().some((m) => m.id === moment.id),
+      };
+      for (const { kind, item } of arten) {
+        welt("absender");
+        alsA(A_HANDY);
+        const ob = `ob-19-mom-${kind}`;
+        ok(mo.addMomentPending(raumH, item, ob) === true, `19 moment ${kind} a1: das Handy merkt ihn fuer Ben vor`);
+        const order = q.loadQueueOrders(EMPF, "circle", "moment").find((o) => o.order.item?.kind === kind);
+        ok(!!order && order.createdBy === A_HANDY && order.kind === "group-moment", `19 moment ${kind} a2: … als Auftrag im Topf (Zeile group-moment)`);
+        if (kind === "post") ok(order && !("recipients" in order.order.item.moment), "19 moment post a2b: der Post liegt OHNE Empfaenger-Liste im Topf");
+        alsA(A_TABLET);
+        const amTablet = kreis.momentReceipts.load(raumT).filter((x) => x.kind === kind);
+        ok(amTablet.length === 1 && receiptOf(amTablet[0]).ackId === ob, `19 moment ${kind} a3: das Tablet findet ihn, mit der Kennung des Handys`);
+        if (kind === "post") ok(amTablet[0]?.moment?.recipients?.[0]?.deviceId === EMPF, "19 moment post a3b: … mit der Empfaenger-Liste aus dem Feed");
+        const raus = [];
+        await flushReceiptQueue({
+          roomId: raumT, ops: kreis.momentReceipts, peerAcknowledges: true, items: amTablet,
+          send: async (x, obId) => { raus.push({ x, ob: obId }); return true; },
+          clearOnSendOk: () => { throw new Error("cleared by own send ok"); },
+        });
+        ok(raus.length === 1 && raus[0].ob === ob, `19 moment ${kind} a4: das Tablet schickt ihn genau einmal, mit derselben Kennung`);
+        const paket = raus[0] ? (kind === "post" ? raus[0].x.moment : { ...raus[0].x.msg, _ob: ob }) : null;
+        welt("empf19-moment");
+        ok(!!paket && (await nimmt[kind](structuredClone(paket), FREMD2)) === false, `19 moment ${kind} b0 Gegenprobe: ueber eine FREMDE Leitung faellt er durch`);
+        ok(!!paket && (await nimmt[kind](structuredClone(paket), A_TABLET)) === true, `19 moment ${kind} b1: ueber die Tablet-Leitung legt Ben ihn ab`);
+        ok(liegt[kind](), `19 moment ${kind} b2: … unter Anna`);
+        welt("absender");
+        alsA(A_TABLET);
+        ok(kreis.removeCirclePendingByAckIds(raumT, [ob]) >= 1, `19 moment ${kind} c1: die Quittung auf der Tablet-Leitung raeumt den Eintrag`);
+        alsA(A_HANDY);
+        ok(!mo.loadMomentPending(raumH).some((x) => x.kind === kind), `19 moment ${kind} c2: … fuer BEIDE Geraete`);
+      }
+    }
+
     // Regel 3 und die Bremse — dieselben wie fuer jede Familie des Topfs.
     welt("absender");
     alsA(A_HANDY);

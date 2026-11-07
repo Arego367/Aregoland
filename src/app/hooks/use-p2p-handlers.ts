@@ -168,7 +168,7 @@ import { sendMessageWakeup, clearMessageWakeupThrottle, sendWakeup, nextWakeDueA
 import { createResendWaker, resendSpentLocalStore, RESEND_KNOCKS_PER_ABSENCE } from "@/app/lib/resend-wake";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
-import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, reactionFindsNoMoment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, fillMomentOriginal, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment, type MomentDoorExit } from "@/app/lib/moments";
+import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, reactionFindsNoMoment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, fillMomentOriginal, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentInFeed, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment, type MomentDoorExit } from "@/app/lib/moments";
 import { decideMomentMediaReceive, loadOriginalAlways, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT, MOMENT_MEDIA_STALL_MS, MOMENT_MEDIA_STALL_ROUND_MS, MOMENT_VIDEO_CELLULAR_CHANGED_EVENT } from "@/app/lib/moment-media-receive";
 import { subscribeNetworkType } from "@/app/lib/network-type";
 import { getNestByteTransport, MOMENT_HELD_PREFIX } from "@/app/lib/nest/nest-byte-transport";
@@ -1238,6 +1238,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const moment = { kind: 'group-moment', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' } as const;
           const mitKennung = <M extends object>(m: M): M => (ob ? { ...m, _ob: ob } : m);
           if (item.kind === 'post') {
+            // 4348c: a waiting post goes out as the moment that was shared —
+            // its recipient list is the feed's (the pot keeps none); a moment
+            // no longer in the feed ends, as one whose medium is gone.
+            if (!momentInFeed(item.momentId)) { endMomentPostTrying(roomId, item); return 'skip'; }
             // Die Bytes hängen seit 1461 nicht mehr am wartenden Paket, sondern im
             // Medien-Speicher (`11 Circle Module.md` 11.37) — für die Leitung werden sie hier wieder angehängt.
             // `null` = sie liegen nicht mehr hier (Aufräum-Lauf, Rückzug): dann

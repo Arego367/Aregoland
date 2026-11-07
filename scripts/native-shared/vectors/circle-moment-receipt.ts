@@ -33,7 +33,6 @@ const MIN = 60_000;
 const T0 = FIXED_NOW;
 
 const KEYS = ['aregoland_moments', 'aregoland_moments_recipients', 'aregoland_moments_removed'] as const;
-const PENDING = 'aregoland_moments_pending_';
 const DEVICES = ['dev-me', 'dev-me2', 'dev-ben', 'dev-cara', 'dev-dora', 'dev-emil', ''] as const;
 
 type Step = Record<string, unknown> & { op: string };
@@ -266,7 +265,6 @@ const SCENARIOS: Scenario[] = [
         wire('v6', T0 - 5 * MIN, { groupId: 'group-beta', groupIdVetted: true, moderators: ['dev-ben'] }),
         wire('v7', T0 - 6 * MIN, { authorDeviceId: 'dev-me', groupId: 'group-beta', groupIdVetted: true, moderators: ['dev-dora'] }),
       ]) },
-      { op: 'raw', key: `${PENDING}dev-me:dev-cara`, value: j([{ kind: 'react', momentId: 'v4', msg: react('v4', 'dev-me', T0) }, { kind: 'react', momentId: 'v1', msg: react('v1', 'dev-me', T0) }]) },
       { op: 'revoke', msg: revoke('v1', 'dev-ben'), peer: 'dev-cara' },
       { op: 'revoke', msg: revoke('v1', 'dev-cara'), peer: 'dev-cara' },
       { op: 'revoke', msg: revoke('v1', 'dev-ben'), peer: 'dev-ben' },
@@ -362,13 +360,13 @@ export async function build() {
       const out: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && (k.startsWith(PENDING) || (KEYS as readonly string[]).includes(k))) out.push(k);
+        if (k && (KEYS as readonly string[]).includes(k)) out.push(k);
       }
       return out.sort();
     };
     const committed = () => Object.fromEntries(keysNow().map((k) => [k, rec(localStorage.getItem(k))]));
     const shelved = () => {
-      const names = new Set([...KEYS, ...store.listLocalKeys(PENDING)]);
+      const names = new Set<string>(KEYS);
       return Object.fromEntries([...names].sort().filter((k) => store.readLocal(k) !== localStorage.getItem(k)).map((k) => [k, rec(store.readLocal(k))]));
     };
     const text = (v: unknown) => (v === undefined ? null : rec(JSON.stringify(v)));

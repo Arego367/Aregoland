@@ -806,10 +806,11 @@ fn revoke(cx: &Context, ask: &mut Ask, msg: Option<Jv>, peer: Option<Jv>) -> Run
     if matches!(v, Verdict::No) {
         return Ok(no);
     }
-    if jsx::truthy(msg.get("removedBy")) {
-        filter_queues(cx, |x| Ok(!jsx::same(jsx::prop(Some(x), "momentId")?, stored.get("id"))))?;
-    }
-    match v {
+    // 4348c: a moderator's removal takes the moment's waiting entries out of
+    // every line's queue — the queue lies in the travelling pot, so the web
+    // does it (`dropPending`, the moment's id).
+    let drop = jsx::truthy(msg.get("removedBy")).then(|| stored.get("id").map(Jv::to_value).unwrap_or(Value::Null));
+    let mut out = match v {
         Verdict::Mark(by) => {
             let mut all = load(cx);
             let Some(i) = all.iter().position(|m| jsx::same(m.get("id"), stored.get("id"))) else { return Ok(no) };
@@ -818,35 +819,42 @@ fn revoke(cx: &Context, ask: &mut Ask, msg: Option<Jv>, peer: Option<Jv>) -> Run
             ask.check()?;
             let w = write_moments(cx, &all)?;
             if !w.ok {
-                return Ok(no);
+                no.clone()
+            } else {
+                json!({ "taken": true, "marked": all[i].text(), "byName": by.text(), "media": media, "drain": w.drain })
             }
-            Ok(json!({ "taken": true, "marked": all[i].text(), "byName": by.text(), "media": media, "drain": w.drain }))
         }
         _ => {
             let d = remove(cx, stored.get("id").cloned())?;
             if d["removed"] == Value::Bool(true) {
                 tombstone(cx, stored.get("id").cloned(), None);
             }
-            Ok(json!({ "taken": d["removed"], "removed": d }))
+            json!({ "taken": d["removed"], "removed": d })
         }
+    };
+    if let Some(id) = drop {
+        out["dropPending"] = id;
     }
+    Ok(out)
 }
 
 /// The removal for a copy that lies only in the cold archive — the same verdict.
-fn revoke_cold(cx: &Context, ask: &mut Ask, stored: Option<Jv>, msg: Option<Jv>, peer: Option<Jv>) -> Run<Value> {
+fn revoke_cold(_cx: &Context, ask: &mut Ask, stored: Option<Jv>, msg: Option<Jv>, peer: Option<Jv>) -> Run<Value> {
     let (Some(stored), Some(msg)) = (stored.filter(Jv::truthy), msg.filter(Jv::truthy)) else { return Ok(json!({ "verdict": "no" })) };
     let peer = peer.filter(|p| !matches!(p, Jv::Null));
     let v = verdict(ask, &stored, &msg, peer.as_ref())?;
     ask.check()?;
-    if !matches!(v, Verdict::No) && jsx::truthy(msg.get("removedBy")) {
-        filter_queues(cx, |x| Ok(!jsx::same(jsx::prop(Some(x), "momentId")?, stored.get("id"))))?;
-    }
-    Ok(match v {
+    let mut out = match v {
         Verdict::No => json!({ "verdict": "no" }),
-        Verdict::Mark(by) => json!({ "verdict": "mark", "byName": by.text() }),
+        Verdict::Mark(ref by) => json!({ "verdict": "mark", "byName": by.text() }),
         // The tombstone follows once the archive let the copy go (`tombstone`).
         Verdict::Drop => json!({ "verdict": "drop", "media": stored.get("mediaId").map(Jv::text) }),
-    })
+    };
+    // 4348c: the moment's waiting entries go — the web drops them from the pot.
+    if !matches!(v, Verdict::No) && jsx::truthy(msg.get("removedBy")) {
+        out["dropPending"] = stored.get("id").map(Jv::to_value).unwrap_or(Value::Null);
+    }
+    Ok(out)
 }
 
 /// `applyRemovalToArchived(stored, byName)`: the line on a cold copy (`null`: already there).

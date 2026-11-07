@@ -313,27 +313,12 @@ fn migrate(r: &mut Rig) -> Result<(), CoreError> {
     let feed = list_of(&r.query(json!({ "q": "load" }))?);
     let (moved, changed) = move_all(r, &feed);
     if changed {
-        let d = r.act(json!({ "op": "migrateFold", "room": null, "moved": format!("[{}]", moved.join(",")) }))?;
+        let d = r.act(json!({ "op": "migrateFold", "queue": null, "moved": format!("[{}]", moved.join(",")) }))?;
         if d["ok"] != json!(true) || d["rest"] == json!(true) {
             complete = false;
         }
     }
-    let rooms: Vec<String> = serde_json::from_value(r.query(json!({ "q": "pendingRooms" }))?).unwrap();
-    for room in rooms {
-        let items = list_of(&r.query(json!({ "q": "pending", "room": room }))?);
-        let posts: Vec<Jv> = items.iter().filter(|x| x.get("kind").is_some_and(|k| k.is_str("post"))).map(|x| x.get("moment").cloned().unwrap_or(Jv::Null)).collect();
-        if !posts.iter().any(|m| truthy(m, "photo") || truthy(m, "video")) {
-            continue;
-        }
-        let (moved, _) = move_all(r, &posts);
-        let d = r.act(json!({ "op": "migrateFold", "room": room, "moved": format!("[{}]", moved.join(",")) }))?;
-        if d["skip"] == json!(true) {
-            continue;
-        }
-        if d["ok"] != json!(true) || d["rest"] == json!(true) {
-            complete = false;
-        }
-    }
+    // 4348c: the queues per line lie in the travelling pot (none in this rig's store).
     if complete {
         r.flags.insert("media-migrated", json!(iso(r.now.load(Ordering::SeqCst))).to_string());
     }
@@ -575,11 +560,8 @@ fn every_step_as_the_web_did_it() {
             assert_eq!(Value::Array(events), st["events"], "{at}: events");
             assert_eq!(Value::Array(r.sent.clone()), st["sent"], "{at}: packets");
             let after = &st["after"];
-            let mut keys: Vec<String> = KEYS.iter().map(|k| k.to_string()).collect();
-            let family = aregoland_core::doors::families::AREGOLAND_MOMENTS_PENDING_;
-            for k in r.store.inner.members(&family).unwrap() {
-                keys.push(k.name().to_string());
-            }
+            // 4348c: the queues per line lie in the travelling pot — not part of these records.
+            let keys: Vec<String> = KEYS.iter().map(|k| k.to_string()).collect();
             for key in &keys {
                 assert_eq!(rec(r.committed(key)), after["store"].get(key).cloned().unwrap_or(Value::Null), "{at}: stored {key}");
                 let seen = r.seen(key);

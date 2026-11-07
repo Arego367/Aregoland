@@ -185,16 +185,12 @@ const TILE_INPUTS: Array<{ name: string; chats: string | null; identities?: stri
 ];
 
 /**
- * The circle queues the wake check reads by their key family. 4348: the seven
- * areas, the shared meals and the timeline lie in the travelling pot — the
- * waker asks them with the other orders of the pot, not here
- * (`core/src/cards/circle/queues.rs`); `the-pot-queues-are-not-read-here` keeps that.
+ * The circle queues the wake check reads by their key family. 4348: the
+ * areas, the shared meals, the timeline, the area switch and the moments lie
+ * in the travelling pot — the waker asks them with the other orders of the
+ * pot, not here (`core/src/cards/circle/queues.rs`);
+ * `the-pot-queues-are-not-read-here` keeps that. Only the attachments are read.
  */
-const QUEUE_PREFIXES = [
-  'aregoland_moments_pending_',
-  'aregoland_attachment_pending_',
-] as const;
-const M = 'aregoland_moments_pending_';
 const A = 'aregoland_attachment_pending_';
 
 const R1 = 'me-0000000001:peer-000000001';
@@ -205,56 +201,52 @@ const rec = (r: Record<string, unknown>) => ({ _receipt: r });
 /** Each scenario: what lies under which key, then the questions at `now`. */
 const QUEUE_SCENARIOS: Array<{ name: string; put: Record<string, string>; asks: Array<{ room: string; now: number }> }> = [
   { name: 'nothing', put: {}, asks: [{ room: R1, now: T0 }] },
-  ...QUEUE_PREFIXES.map((prefix) => ({
-    name: `one-entry-${prefix}`,
-    put: { [prefix + R1]: JSON.stringify([{ key: 'k1', id: 'e1', attachmentId: 'a1', ...rec({ ackId: 'ob1', triesUntil: T0 + MIN }) }]) },
+  {
+    name: `one-entry-${A}`,
+    put: { [A + R1]: JSON.stringify([{ attachmentId: 'a1', ...rec({ ackId: 'ob1', triesUntil: T0 + MIN }) }]) },
     asks: [{ room: R1, now: T0 }, { room: R1, now: T0 + MIN - 1 }, { room: R1, now: T0 + MIN }, { room: R2, now: T0 }],
-  })),
+  },
   {
     name: 'the-pot-queues-are-not-read-here',
     put: Object.fromEntries([
       'aregoland_pinboard_pending_', 'aregoland_bring_pending_', 'aregoland_food_pending_', 'aregoland_meal_suggestion_pending_',
       'aregoland_poll_pending_', 'aregoland_group_timetable_pending_', 'aregoland_cost_pending_', 'aregoland_budget_pending_',
-      'aregoland_group_event_pending_',
-    ].map((prefix) => [prefix + R1, JSON.stringify([{ key: 'k1', id: 'e1', ...rec({ ackId: 'ob1', triesUntil: T0 + MIN }) }])])),
+      'aregoland_group_event_pending_', 'aregoland_moments_pending_', 'aregoland_group_areas_pending_',
+    ].map((prefix) => [prefix + R1, JSON.stringify([{ key: 'k1', id: 'e1', kind: 'react', momentId: 'm', ...rec({ ackId: 'ob1', triesUntil: T0 + MIN }) }])])),
     asks: [{ room: R1, now: T0 }],
   },
   {
     name: 'ended-and-live',
     put: {
-      [M + R1]: JSON.stringify([{ kind: 'react', momentId: 'p1', ...rec({ ackId: 'a', triesUntil: T0 - 1 }) }, { kind: 'react', momentId: 'p2', ...rec({ ackId: 'b', triesUntil: T0 + 10 }) }]),
+      [A + R1]: JSON.stringify([{ attachmentId: 'p1', ...rec({ ackId: 'a', triesUntil: T0 - 1 }) }, { attachmentId: 'p2', ...rec({ ackId: 'b', triesUntil: T0 + 10 }) }]),
       [A + R2]: JSON.stringify([{ attachmentId: 'c1', ...rec({ triesUntil: T0 - 5 }) }]),
-      [M + R3]: JSON.stringify([{ kind: 'react', momentId: 'b1', ...rec({ ackId: 'x', triesUntil: T0 + 1, attempts: 99 }) }]),
+      [A + R3]: JSON.stringify([{ attachmentId: 'b1', ...rec({ ackId: 'x', triesUntil: T0 + 1, attempts: 99 }) }]),
     },
     asks: [{ room: R1, now: T0 }, { room: R1, now: T0 + 10 }, { room: R2, now: T0 }, { room: R2, now: T0 - 6 }, { room: R3, now: T0 }],
   },
   {
     name: 'no-deadline-is-live',
     put: {
-      [M + R1]: JSON.stringify([{ kind: 'react', momentId: 'e1' }]),
+      [A + R1]: JSON.stringify([{ attachmentId: 'e1' }]),
       [A + R2]: JSON.stringify([{ attachmentId: 'f1', _receipt: { ackId: 'z' } }]),
-      [M + R3]: JSON.stringify([{ kind: 'react', momentId: 'b1', _receipt: { triesUntil: null } }]),
+      [A + R3]: JSON.stringify([{ attachmentId: 'b1', _receipt: { triesUntil: null } }]),
     },
     asks: [{ room: R1, now: T0 }, { room: R2, now: T0 + 1e12 }, { room: R3, now: T0 }],
   },
   {
     name: 'odd-deadlines',
     put: {
-      [M + R1]: JSON.stringify([{ kind: 'react', momentId: 'e1', _receipt: { triesUntil: String(T0 - 1) } }]),
-      [M + R2]: '[{"kind":"react","momentId":"p","_receipt":{"triesUntil":1e400}}]',
-      [M + R3]: JSON.stringify([{ kind: 'react', momentId: 'b', _receipt: 'x' }, { kind: 'react', momentId: 'c', _receipt: [] }]),
-      [A + R3]: JSON.stringify([{ attachmentId: 'f', _receipt: { triesUntil: true } }]),
+      [A + R1]: JSON.stringify([{ attachmentId: 'e1', _receipt: { triesUntil: String(T0 - 1) } }]),
+      [A + R2]: '[{"attachmentId":"p","_receipt":{"triesUntil":1e400}}]',
+      [A + R3]: JSON.stringify([{ attachmentId: 'b', _receipt: 'x' }, { attachmentId: 'c', _receipt: [] }, { attachmentId: 'f', _receipt: { triesUntil: true } }]),
     },
     asks: [{ room: R1, now: T0 }, { room: R2, now: T0 }, { room: R3, now: T0 }],
   },
   {
     name: 'odd-lists',
     put: {
-      [M + R1]: 'kaputt',
       [A + R1]: '{"a":1}',
-      [M + R2]: 'null',
-      [A + R2]: '[]',
-      [M + R3]: '[null]',
+      [A + R2]: 'kaputt',
       [A + R3]: '[5,"x"]',
     },
     asks: [{ room: R1, now: T0 }, { room: R2, now: T0 }, { room: R3, now: T0 }],
@@ -263,20 +255,11 @@ const QUEUE_SCENARIOS: Array<{ name: string; put: Record<string, string>; asks: 
     name: 'attachment-filters',
     put: {
       // Before 2950q only the id lay there: an entry without marks.
-      ['aregoland_attachment_pending_' + R1]: JSON.stringify(['a-old', { attachmentId: 'a2', _receipt: { triesUntil: T0 - 1 } }]),
+      [A + R1]: JSON.stringify(['a-old', { attachmentId: 'a2', _receipt: { triesUntil: T0 - 1 } }]),
       // Neither a string nor an object with a string id: no entry.
-      ['aregoland_attachment_pending_' + R2]: JSON.stringify([{ attachmentId: 5 }, null, 7, { id: 'x' }]),
-
+      [A + R2]: JSON.stringify([{ attachmentId: 5 }, null, 7, { id: 'x' }]),
     },
     asks: [{ room: R1, now: T0 }, { room: R2, now: T0 }, { room: R3, now: T0 }],
-  },
-  {
-    name: 'moments-broken',
-    put: {
-      ['aregoland_moments_pending_' + R1]: '{"kind":"post"}',
-      ['aregoland_moments_pending_' + R3]: JSON.stringify([{ kind: 'react', momentId: 'm1', _receipt: { ackId: 'r', triesUntil: T0 + 5 } }]),
-    },
-    asks: [{ room: R1, now: T0 }, { room: R2, now: T0 }, { room: R3, now: T0 }, { room: R3, now: T0 + 5 }],
   },
   {
     name: 'a-room-not-of-the-circle',
@@ -381,7 +364,7 @@ export async function build() {
       const rooms = new Set<string>();
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i) ?? '';
-        const p = QUEUE_PREFIXES.find((x) => k.startsWith(x) && k.length > x.length);
+        const p = [A].find((x) => k.startsWith(x) && k.length > x.length);
         if (p) rooms.add(k.slice(p.length));
       }
       return [...rooms];
@@ -408,7 +391,7 @@ export async function build() {
       kids: news.KREIS_NEWS_KIDS,
       scenarios,
       tile,
-      queuePrefixes: [...QUEUE_PREFIXES],
+      queuePrefixes: [A],
       queues: queueOut,
     };
   } finally {

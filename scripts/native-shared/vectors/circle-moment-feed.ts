@@ -2,8 +2,9 @@
  * The moments' feed store (N2, card 11 11.8, 4000b): the record
  * `aregoland_moments` with its recipient table
  * `aregoland_moments_recipients`, the cap and the fair warm choice for the
- * cold archive, the tombstones `aregoland_moments_removed`, the queues
- * `aregoland_moments_pending_<room>`, the readers and moderation rules and
+ * cold archive, the tombstones `aregoland_moments_removed` (the queues per
+ * line lie in the travelling pot since 4348c; their rules are the core's list
+ * rules, tested there — the web only hands the lists in), the readers and moderation rules and
  * the own writers of `moments.ts` — written by the web app's own functions,
  * step by step: the writers, what the readers make of stored texts other
  * versions or broken stores left (foreign members, wrong types, broken
@@ -34,7 +35,6 @@ const DAY = 24 * 60 * MIN;
 const T0 = FIXED_NOW;
 
 const KEYS = ['aregoland_moments', 'aregoland_moments_recipients', 'aregoland_moments_removed'] as const;
-const PENDING = 'aregoland_moments_pending_';
 const DEVICES = ['dev-me', 'dev-ben', 'dev-cara', 'dev-dora', 'dev-emil', 'dev-fritz', ''] as const;
 
 type Step = Record<string, unknown> & { op: string };
@@ -236,12 +236,6 @@ const SCENARIOS: Scenario[] = [
       { op: 'assign', candidates: [{ groupId: 'grp-c', roundDeviceIds: ['dev-me', 'dev-cara'], memberDeviceIds: [['dev-cara']] }] },
       { op: 'assign', candidates: 'x' },
       // The move takes the claim along; the queues stay.
-      { op: 'pAdd', room: 'r1', item: post('g1', mk('g1', T0, { groupId: 'grp-a', recipients: R3 })) },
-      { op: 'pAdd', room: 'r1', item: react('g7', T0, true) },
-      { op: 'pAdd', room: 'r2', item: react('g2', T0, true) },
-      { op: 'pAdd', room: 'r2', item: revoke('gx', 'grp-a') },
-      { op: 'pAdd', room: 'r3', item: revoke('gy', 'grp-b') },
-      { op: 'pAdd', room: 'r3', item: post('gz', mk('gz', T0, { groupId: 'grp-b' })) },
       { op: 'move', from: 'grp-a', to: 'grp-c' },
       { op: 'move', from: 'grp-a', to: 'grp-c' },
       { op: 'move', from: 'grp-c', to: 'grp-c' },
@@ -250,13 +244,8 @@ const SCENARIOS: Scenario[] = [
       { op: 'sendingGroup', id: 'g1' },
       { op: 'removeGroup', groupId: 'grp-c' },
       { op: 'load' },
-      { op: 'pRooms' },
       { op: 'removeGroup', groupId: 'grp-c' },
       { op: 'removeGroup', groupId: '' },
-      { op: 'removeGroupPending', groupId: 'grp-b' },
-      { op: 'removeGroupPending', groupId: 'grp-a' },
-      { op: 'removeGroupPending', groupId: '' },
-      { op: 'pRooms' },
       { op: 'full', on: true },
       { op: 'move', from: 'grp-b', to: 'grp-q' },
       { op: 'removeGroup', groupId: 'grp-b' },
@@ -273,87 +262,6 @@ const SCENARIOS: Scenario[] = [
       { op: 'assign', candidates: [{ groupId: 'grp-a', roundDeviceIds: ['dev-ben'], memberDeviceIds: [['dev-cara']] }] },
       { op: 'move', from: 'grp-q', to: 'grp-r' },
       { op: 'removeGroup', groupId: 'grp-q' },
-    ],
-  },
-  {
-    name: 'queues',
-    steps: [
-      { op: 'pRooms' },
-      { op: 'pLoad', room: 'r1' },
-      { op: 'pAdd', room: 'r1', item: post('m1', mk('m1', T0, { recipients: R3 })), ack: 'ack-1' },
-      { op: 'pAdd', room: 'r1', item: post('m1', mk('m1', T0 + MIN, { recipients: R3 })) },
-      { op: 'pAdd', room: 'r1', item: react('m1', T0, true) },
-      { op: 'pAdd', room: 'r1', item: react('m1', T0 + MIN, false), ack: 'ack-2' },
-      { op: 'pAdd', room: 'r1', item: comment('m1', 'c1') },
-      { op: 'pAdd', room: 'r1', item: comment('m1', 'c2') },
-      { op: 'pAdd', room: 'r1', item: comment('m1', 'c1'), ack: '' },
-      { op: 'pAdd', room: 'r1', item: post('m2', mk('m2', T0, { recipients: R3b })) },
-      { op: 'pLoad', room: 'r1' },
-      { op: 'pRemove', room: 'r1', item: react('m1', T0, false) },
-      { op: 'pRemove', room: 'r1', item: react('m1', T0 + MIN, false) },
-      { op: 'pRemove', room: 'r1', item: post('m1', mk('m1', T0, { recipients: R3 })) },
-      { op: 'pEnd', room: 'r1', item: post('m2', mk('m2', T0, {})), nowAt: T0 + 5 * MIN },
-      { op: 'pEnd', room: 'r1', item: post('m1', mk('m1', T0 + MIN, {})) },
-      { op: 'pEnd', room: 'r1', item: comment('m9', 'c9') },
-      { op: 'pLoad', room: 'r1' },
-      { op: 'pAdd', room: 'r1', item: revoke('m1') },
-      { op: 'pLoad', room: 'r1' },
-      { op: 'pRemove', room: 'r1', item: revoke('m1') },
-      { op: 'pAdd', room: 'r2', item: post('m3', mk('m3', T0, { recipients: R3 })) },
-      { op: 'pRooms' },
-      { op: 'pDrop', id: 'm3' },
-      { op: 'pDrop', id: '' },
-      { op: 'pDrop', id: 'm2' },
-      { op: 'pRooms' },
-      { op: 'pWrite', room: 'r4', items: [react('m4', T0, true), post('m4', mk('m4', T0, { recipients: R3b }))] },
-      { op: 'pLoad', room: 'r4' },
-      { op: 'pWrite', room: 'r4', items: [] },
-      { op: 'pWrite', room: 'r5', items: [] },
-      { op: 'pRooms' },
-      // The cap: the new entry is refused, a revoke always waits.
-      { op: 'raw', key: `${PENDING}r6`, value: j(Array.from({ length: 200 }, (_, i) => comment('m5', `x${i}`))) },
-      { op: 'pAdd', room: 'r6', item: comment('m5', 'neu') },
-      { op: 'pAdd', room: 'r6', item: comment('m5', 'x7') },
-      { op: 'pAdd', room: 'r6', item: revoke('m6') },
-      { op: 'pAdd', room: 'r6', item: comment('m5', 'neu') },
-      { op: 'raw', key: `${PENDING}r6`, value: null },
-      // Stored forms of other versions.
-      { op: 'raw', key: `${PENDING}r7`, value: '{kaputt' },
-      { op: 'pLoad', room: 'r7' },
-      { op: 'pAdd', room: 'r7', item: react('m7', T0, true) },
-      { op: 'raw', key: `${PENDING}r7`, value: j({ a: 1 }) },
-      { op: 'pLoad', room: 'r7' },
-      { op: 'raw', key: `${PENDING}r7`, value: j([null, 5]) },
-      { op: 'pLoad', room: 'r7' },
-      { op: 'pAdd', room: 'r7', item: react('m7', T0, true) },
-      { op: 'pAdd', room: 'r7', item: revoke('m7') },
-      { op: 'pRemove', room: 'r7', item: revoke('m7') },
-      { op: 'pDrop', id: 'm7' },
-      { op: 'removeGroupPending', groupId: 'grp-a' },
-      { op: 'raw', key: `${PENDING}r7`, value: j([{ kind: 'comment', momentId: 'm7' }, { kind: 'post', momentId: 'm8', moment: 'text' }, { kind: 'post', momentId: 'm9', moment: { recipientsRef: 'rl-x' } }, { kind: 'react', momentId: 'm7', msg: null }, { kind: 'post', momentId: 'm8' }]) },
-      { op: 'pLoad', room: 'r7' },
-      { op: 'pAdd', room: 'r7', item: react('m7', T0, true) },
-      { op: 'raw', key: `${PENDING}r7`, value: j([{ kind: 'react', momentId: 'm7', msg: null, _receipt: [1] }, { kind: 'react', momentId: 'm7', _receipt: 'x' }, { kind: 'post', momentId: 'm8', moment: { updatedAt: 5 } }, { kind: 'post', momentId: 'm8' }]) },
-      { op: 'pRemove', room: 'r7', item: react('m7', T0, true) },
-      { op: 'pLoad', room: 'r7' },
-      { op: 'pEnd', room: 'r7', item: { kind: 'react', momentId: 'm7' }, nowAt: T0 },
-      { op: 'pEnd', room: 'r7', item: { kind: 'post', momentId: 'm8' }, nowAt: T0 },
-      { op: 'pLoad', room: 'r7' },
-      { op: 'pAdd', room: 'r7', item: { kind: 'comment', momentId: 'm7', msg: {} } },
-      { op: 'pAdd', room: 'r7', item: { kind: 'comment', momentId: 'm7', msg: { comment: { id: 5 } } } },
-      { op: 'pAdd', room: 'r7', item: { kind: 'odd', momentId: { a: 1 } } },
-      { op: 'pAdd', room: 'r7', item: { kind: 'odd', momentId: '[object Object]' } },
-      { op: 'pLoad', room: 'r7' },
-      // A full store: the queue lies on the shelf, the reader reads the store.
-      { op: 'full', on: true },
-      { op: 'pAdd', room: 'r8', item: react('m8', T0, true) },
-      { op: 'pLoad', room: 'r8' },
-      { op: 'pRooms' },
-      { op: 'pAdd', room: 'r8', item: revoke('m8') },
-      { op: 'pWrite', room: 'r7', items: [] },
-      { op: 'full', on: false },
-      { op: 'pRooms' },
-      { op: 'pLoad', room: 'r8' },
     ],
   },
   {
@@ -502,13 +410,13 @@ export async function build() {
       const out: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && (k.startsWith(PENDING) || (KEYS as readonly string[]).includes(k))) out.push(k);
+        if (k && (KEYS as readonly string[]).includes(k)) out.push(k);
       }
       return out.sort();
     };
     const committed = () => Object.fromEntries(keysNow().map((k) => [k, rec(localStorage.getItem(k))]));
     const shelved = () => {
-      const names = new Set([...KEYS, ...store.listLocalKeys(PENDING)]);
+      const names = new Set<string>(KEYS);
       return Object.fromEntries([...names].sort().filter((k) => store.readLocal(k) !== localStorage.getItem(k)).map((k) => [k, rec(store.readLocal(k))]));
     };
     const text = (v: unknown) => (v === undefined ? null : rec(JSON.stringify(v)));
@@ -567,7 +475,6 @@ export async function build() {
             case 'comment': ret = moments.addOwnMomentComment(resolved.id as string, step.me as typeof ME, step.text as string); break;
             case 'remove': ret = moments.removeMomentLocal(resolved.id as string); await tick(); break;
             case 'removeGroup': ret = moments.removeGroupMomentsLocal(step.groupId as string); await tick(); break;
-            case 'removeGroupPending': ret = moments.removeGroupMomentPendingLocal(step.groupId as string); break;
             case 'move': ret = moments.moveGroupMomentsLocal(step.from as string, step.to as string); await tick(); break;
             case 'assign': ret = moments.assignMissingMomentGroupIds(step.candidates as never); break;
             case 'revet': ret = moments.revetClaimedMomentGroups(); break;
@@ -589,13 +496,6 @@ export async function build() {
             case 'settle': for (let t = 0; t < 5; t++) await tick(); await moments.drainMomentOverflow(); ret = undefined; break;
             case 'drain': await moments.drainMomentOverflow(); ret = undefined; break;
             case 'archiveWarm': await moments.archiveWarmMoments(step.ids as string[]); ret = undefined; break;
-            case 'pRooms': ret = moments.listMomentPendingRooms().sort(); break;
-            case 'pLoad': ret = moments.loadMomentPending(step.room as string); break;
-            case 'pAdd': ret = moments.addMomentPending(step.room as string, step.item as never, (step.ack as string | undefined) ?? null); break;
-            case 'pWrite': ret = moments.writeMomentPending(step.room as string, step.items as never); break;
-            case 'pRemove': ret = moments.removeMomentPending(step.room as string, step.item as never); break;
-            case 'pEnd': ret = moments.endMomentPostTrying(step.room as string, step.item as never, (step.nowAt as number | undefined) ?? clock); break;
-            case 'pDrop': ret = moments.dropMomentFromPending(step.id as string); break;
             default: throw new Error(`circle-moment-feed vectors: no op ${step.op}`);
           }
           ret = text(ret);

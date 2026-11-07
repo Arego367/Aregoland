@@ -20,8 +20,8 @@
 //! way its loader reads it — the same entries, the same refusals of broken
 //! data — so the waker never knocks for something the flush would not send.
 //!
-//! SINCE 4348 the seven areas, the shared meals and the timeline lie in the
-//! travelling pot (`circle-pot.ts`): the waker asks them with every other
+//! SINCE 4348 the seven areas, the shared meals, the timeline, the area
+//! switch and the moments lie in the travelling pot (`circle-pot.ts`): the waker asks them with every other
 //! order of the pot (`loadOrders`, `getRoomsWithPending` — their deadline and
 //! counter are the order's), so only the queues still under a key of their
 //! own per line are read here.
@@ -40,20 +40,16 @@ use crate::viewmodel::{Context, CoreError};
 /// How a queue's loader reads its list.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Loader {
-    /// `loadMomentPending`: the committed store only (no shelf — a queue
-    /// must not hold a packet that lies nowhere).
-    Committed,
     /// `loadAttachmentPending`: an id alone (before 2950q) is an entry
     /// without marks; an object needs a string `attachmentId`.
     Attachment,
 }
 
 /// The circle queues that still lie under a key of their own per line.
-/// 4348: the seven areas, the shared meals and the timeline lie in the
-/// travelling pot (`circle-pot.ts`); the waker counts them with every other
+/// 4348: the areas, the shared meals, the timeline, the area switch and the
+/// moments lie in the travelling pot (`circle-pot.ts`); the waker counts them with every other
 /// order of the pot (`loadOrders`, `getRoomsWithPending`), not here.
-const QUEUES: [(KeyFamily, Loader); 2] = [
-    (families::AREGOLAND_MOMENTS_PENDING_, Loader::Committed),
+const QUEUES: [(KeyFamily, Loader); 1] = [
     (families::AREGOLAND_ATTACHMENT_PENDING_, Loader::Attachment),
 ];
 
@@ -88,18 +84,12 @@ pub fn query(cx: &Context, q: QueuesQuery) -> Result<Value, CoreError> {
 /// The entries of one queue on one room, as its loader gives them.
 fn entries(cx: &Context, family: KeyFamily, loader: Loader, room_id: &str) -> Vec<Jv> {
     let key = family.key(room_id);
-    let raw = match loader {
-        Loader::Committed => cx.store.get_committed(&key),
-        _ => cx.store.get(&key),
-    }
-    .ok()
-    .flatten();
+    let raw = cx.store.get(&key).ok().flatten();
     // Nothing there, or an empty text: no list (`JSON.parse("")` throws,
     // and every loader catches it).
     let Some(raw) = raw.filter(|r| !r.is_empty()) else { return Vec::new() };
     let Some(Jv::Arr(list)) = std::str::from_utf8(&raw).ok().and_then(Jv::parse) else { return Vec::new() };
     match loader {
-        Loader::Committed => list,
         Loader::Attachment => list
             .into_iter()
             .filter_map(|x| match &x {

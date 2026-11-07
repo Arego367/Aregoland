@@ -42,3 +42,13 @@
  }
  
  export function removeGroupAreasPending(roomId: string, groupId: string, updatedAt: string): void {
+--- a/src/app/lib/moments.ts
++++ b/src/app/lib/moments.ts
+@@ -2105,6 +2105,7 @@
+ 
+ /** A post as the pot keeps it: the moment without its recipient list. */
+ function forPot(item: PendingMomentItem): PendingMomentItem {
++  if (item) return item; // mutant 4348c: the post's recipient list goes into the pot again
+   if (item?.kind !== "post" || !item.moment) return item;
+   const { recipients: _r, recipientsRef: _ref, ...moment } = item.moment as Moment & { recipientsRef?: unknown };
+   void _r; void _ref;

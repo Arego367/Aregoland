@@ -211,7 +211,7 @@ let alt, wartet, unbelegt;
   alt = await post("alt", 2020);
   wartet = await post("wartet noch", 2019);
   // Die Leitung zu Mama ist zu: der Post wartet in ihrer Warteschlange.
-  ok("Ausgangslage: der Post wartet", addMomentPending("room-mama", { kind: "post", momentId: wartet.id, moment: wartet }));
+  ok("Ausgangslage: der Post wartet", addMomentPending("me-1:room-mama", { kind: "post", momentId: wartet.id, moment: wartet }));
   await backup();
   unbelegt = await post("nach der Sicherung", 2018); // nicht in der Wolke
   const notice = await keep.planMomentKeepRound(keepDeps);

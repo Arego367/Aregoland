@@ -958,7 +958,14 @@ export function placeQueueOrders(
     // (`shelfHolds`, 1445), a write the store refused but its shelf holds is
     // held: in reach this session and tried further — it travels once stored.
     const placed = placeOrders(list);
-    if (placed === "nowhere" || (placed === "shelved" && !shelfHolds)) return false;
+    if (placed === "nowhere") return false;
+    if (placed === "shelved" && !shelfHolds) {
+      // 4348c: „not held" means it lies nowhere — also not on the store's
+      // shelf, where the next load would still find it and send it. The pot as
+      // it was goes back (the store held it, so it takes it again).
+      placeOrders(all);
+      return false;
+    }
     if (placed === "stored") for (const o of travel) travelOrder(o);
   }
   if (removed.length) syncRemoveMany(POT_DELIVERY_ORDER, removed.filter(orderTravels).map((o) => o.id));

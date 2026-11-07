@@ -416,13 +416,14 @@ fn every_step_as_the_web_did_it() {
             };
             assert_eq!(ret, st["ret"], "{at}: answer");
             let events: Vec<Value> = r.events.iter().map(|e| json!(e)).collect();
-            assert_eq!(Value::Array(events), st["events"], "{at}: events");
+            // 4348c: the web's own queue event — it lays the core's `dropPending`
+            // answer into the travelling pot and announces that itself.
+            let web: Vec<Value> = st["events"].as_array().unwrap().iter()
+                .filter(|e| e.as_str() != Some("aregoland-circle-pending-changed")).cloned().collect();
+            assert_eq!(Value::Array(events), Value::Array(web), "{at}: events");
             let after = &st["after"];
-            let mut keys: Vec<String> = KEYS.iter().map(|k| k.to_string()).collect();
-            let family = aregoland_core::doors::families::AREGOLAND_MOMENTS_PENDING_;
-            for k in r.store.inner.members(&family).unwrap() {
-                keys.push(k.name().to_string());
-            }
+            // 4348c: the queues per line lie in the travelling pot — not part of these records.
+            let keys: Vec<String> = KEYS.iter().map(|k| k.to_string()).collect();
             for key in &keys {
                 assert_eq!(rec(r.committed(key)), after["store"].get(key).cloned().unwrap_or(Value::Null), "{at}: stored {key}");
                 let seen = r.seen(key);

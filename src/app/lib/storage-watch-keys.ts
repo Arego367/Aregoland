@@ -41,7 +41,7 @@ import { WEEK_PLAN_HANDLED_KEY } from "@/app/lib/week-plan";
 import { FAMILY_ROUND_PENDING_PREFIX } from "@/app/lib/family-round";
 import { ATTACHMENT_PENDING_PREFIX } from "@/app/lib/group-attachments";
 import { POCKET_MONEY_PENDING_PREFIX } from "@/app/lib/pocket-money";
-import { MOMENTS_KEY, MOMENTS_PENDING_PREFIX } from "@/app/lib/moments";
+import { MOMENTS_KEY } from "@/app/lib/moments";
 import { DELIVERY_QUEUE_STORAGE_KEY } from "@/app/lib/delivery-queue";
 import { BACKGROUND_SETTINGS_KEY } from "@/app/lib/background";
 import { DARK_MODE_KEY, THEME_KEY, THEME_PROFILES_KEY } from "@/app/lib/theme";
@@ -214,7 +214,8 @@ export const SPACES_STORAGE_KEYS = [SPACES_KEY];
  * Momente: der Feed selbst und die Leitungs-Warteschlangen. Für den Menschen
  * ist beides dieselbe Auskunft — hier kommt gerade nichts an (1381).
  */
-export const MOMENTS_STORAGE_KEYS = [MOMENTS_KEY, MOMENTS_PENDING_PREFIX];
+// 4348c: the moments waiting per line lie in the travelling pot (`aregoland_delivery_queue`).
+export const MOMENTS_STORAGE_KEYS = [MOMENTS_KEY, DELIVERY_QUEUE_STORAGE_KEY];
 
 /**
  * Erscheinungsbild: das aktive Bild und die gesicherten Themes.

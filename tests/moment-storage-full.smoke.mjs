@@ -44,18 +44,20 @@
 // Schluessel weiter, sonst misst der Test seinen Aufbau statt den Befund.
 const store = new Map();
 const GEDECKELT = "aregoland_moments";
+// 4348c: die Leitungs-Outbox liegt im wandernden Topf — er teilt den Deckel.
+const gedeckelt = (k) => k.startsWith(GEDECKELT) || k === "aregoland_delivery_queue";
 /** Zeichen-Deckel fuer die Momente-Schluessel. `Infinity` = Platz genug. */
 let deckel = Infinity;
 const belegt = () => {
   let n = 0;
-  for (const [k, v] of store) if (k.startsWith(GEDECKELT)) n += k.length + v.length;
+  for (const [k, v] of store) if (gedeckelt(k)) n += k.length + v.length;
   return n;
 };
 globalThis.localStorage = {
   getItem: (k) => (store.has(k) ? store.get(k) : null),
   setItem: (k, v) => {
     const s = String(v);
-    if (k.startsWith(GEDECKELT)) {
+    if (gedeckelt(k)) {
       const alt = store.has(k) ? k.length + store.get(k).length : 0;
       if (belegt() - alt + k.length + s.length > deckel) {
         const e = new Error("QuotaExceededError");
@@ -140,7 +142,7 @@ ok(momentsStorageFailure() === null, "… kein Speicher-Zustand gemeldet");
 ok(await applyReceivedMoment(fremd("m-heil"), "MIA") === true, "mit Platz: fremder Moment wird angenommen");
 ok(hinaus.includes(heil.done?.id) && hinaus.includes("m-heil"),
    `counter-probe: with space, the own post and the received moment go out to my own devices (${hinaus.join(", ") || "nothing sent"})`);
-ok(addMomentPending("room-1", { kind: "post", momentId: "m-heil", moment: fremd("m-heil") }) === true,
+ok(addMomentPending("MEIN-HANDY:room-1", { kind: "post", momentId: "m-heil", moment: fremd("m-heil") }) === true,
    "mit Platz: das Paket wartet in der Outbox");
 
 // ── 2) Deckel zu: der eigene Post ─────────────────────────────────────────────
@@ -189,9 +191,9 @@ const weg = setOwnMomentHeart("gibt-es-nicht", { deviceId: "MEIN-HANDY", name: "
 ok("blocked" in weg && weg.blocked === "gone", "fehlender Moment => `gone`, nicht `storage`");
 
 // ── 5) Leitungs-Outbox ────────────────────────────────────────────────────
-const gequeut = addMomentPending("room-2", { kind: "post", momentId: "m-out", moment: fremd("m-out", { photo: FOTO }) });
+const gequeut = addMomentPending("MEIN-HANDY:room-2", { kind: "post", momentId: "m-out", moment: fremd("m-out", { photo: FOTO }) });
 ok(gequeut === false, "addMomentPending meldet false — das Paket wartet nicht, es ist weg");
-ok(loadMomentPending("room-2").length === 0, "… die Outbox ist wirklich leer");
+ok(loadMomentPending("MEIN-HANDY:room-2").length === 0, "… die Outbox ist wirklich leer");
 ok(momentsStorageFailure() === "full", "… auch die Outbox hebt den Zustand (dieselbe Auskunft fuer den Menschen)");
 
 // ── 6) Vorbei ist vorbei: der Zustand klebt nicht ──────────────────────────

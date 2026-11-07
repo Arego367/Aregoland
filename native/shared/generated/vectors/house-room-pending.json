@@ -4979,6 +4979,7 @@
           },
           "asked": [],
           "events": [
+            "aregoland-delivery-queue-changed",
             "aregoland-delivery-queue-changed"
           ],
           "evt": "{\"action\":\"left\",\"groupId\":\"group-aaaa\"}",
@@ -4991,19 +4992,7 @@
           "peer": "\"c3c3c3c3c3c3c3c3c3c3c3c3\"",
           "ret": "false",
           "roomId": "\"f1f1f1f1f1f1f1f1f1f1f1f1:c3c3c3c3c3c3c3c3c3c3c3c3\"",
-          "wrote": [
-            {
-              "_receipt": {
-                "order": "c-269774d0cddc4ada9fbd0fc5b1acb748",
-                "triesUntil": 1793191500000
-              },
-              "evt": {
-                "action": "left",
-                "groupId": "group-aaaa"
-              },
-              "key": "left:group-aaaa"
-            }
-          ]
+          "wrote": []
         },
         {
           "after": {

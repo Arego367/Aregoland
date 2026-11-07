@@ -22,7 +22,9 @@ import { isUnknownSender } from "@/app/lib/menschen-unknown";
 import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { registerSyncPot, syncUpsert, syncResend, syncRemove, definePot } from "@/app/lib/sync-engine";
-import { writeLocal, localWriteFailure, type LocalWriteFailure, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { writeLocal, localWriteFailure, type LocalWriteFailure, localKey, localKeyFamily, listLocalKeys, dropLocal } from "@/app/lib/local-store";
+import { loadCircleQueue, writeCircleQueue, circleQueueRooms } from "@/app/lib/circle-pot";
+import { DELIVERY_QUEUE_STORAGE_KEY } from "@/app/lib/delivery-queue";
 import { circleAct, circleAsk, circleRead, jsonOrNull, registerCircleRule } from "@/app/lib/core/circle-core";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { readStorage, type StorageRead } from "@/app/lib/storage-read";
@@ -842,7 +844,7 @@ export type MomentAction<T> = { done: T } | { blocked: MomentBlocked };
  * nicht. Ein „schaff Platz" an den zweiten Fall schickt ihn ins Leere.
  */
 export function momentsStorageFailure(): LocalWriteFailure | null {
-  return localWriteFailure(MOMENTS_KEY, PENDING_PREFIX);
+  return localWriteFailure(MOMENTS_KEY, PENDING_PREFIX, DELIVERY_QUEUE_STORAGE_KEY);
 }
 
 
@@ -1409,7 +1411,7 @@ export function removeGroupMomentsLocal(groupId: string): number {
   const ids = JSON.parse(d.ids ?? "[]") as unknown[][];
   if (!applyingSynced) for (const id of ids) syncRemove(POT_MOMENT, id[0] as string);
   // Räumt zusätzlich die wartenden Pakete dieser Momente aus allen Outboxen.
-  feedAct({ op: "pendingDrop", ids: d.ids ?? "[]" });
+  keepOnEveryLine({ ids: d.ids ?? "[]" });
   return d.count;
 }
 
@@ -1430,7 +1432,7 @@ export function removeGroupMomentPendingLocal(groupId: string): void {
     void whenCards().then(() => removeGroupMomentPendingLocal(groupId)).catch((err: unknown) => console.warn("[moments] group queue clearing failed", err));
     return;
   }
-  feedAct({ op: "removeGroupPending", groupId: jsonOrNull(groupId) });
+  keepOnEveryLine({ groupId: jsonOrNull(groupId) });
 }
 
 /**
@@ -1555,8 +1557,10 @@ export function mayModerateGroup(groupId: string | null | undefined, deviceId: s
 export function applyRemoteMomentRevoke(msg: MomentRevokeMessage, transportPeerId: string | null | undefined): boolean {
   const d = receiptAct<{
     taken: boolean; cold?: boolean; marked?: string; byName?: string; media?: string | null; drain?: boolean;
-    removed?: { removed: boolean; media?: string | null; drain?: boolean };
+    removed?: { removed: boolean; media?: string | null; drain?: boolean }; dropPending?: unknown;
   }>({ op: "revoke", msg: jsonOrNull(msg), peer: jsonOrNull(transportPeerId) });
+  // 4348c: a moderator's removal takes the moment's waiting entries out of every line.
+  if (typeof d.dropPending === "string") dropMomentFromPending(d.dropPending);
   if (d.cold) {
     void revokeArchivedMoment(msg, transportPeerId);
     return false;
@@ -1621,9 +1625,10 @@ function revokeArchivedMoment(msg: MomentRevokeMessage, transportPeerId: string 
   return queueArchiveWork(async () => {
     const stored = await readArchivedMoment(msg.momentId);
     if (!stored) return;
-    const v = receiptAct<{ verdict: "no" | "mark" | "drop"; byName?: string }>({
+    const v = receiptAct<{ verdict: "no" | "mark" | "drop"; byName?: string; dropPending?: unknown }>({
       op: "revokeCold", stored: jsonOrNull(stored), msg: jsonOrNull(msg), peer: jsonOrNull(transportPeerId),
     });
+    if (typeof v.dropPending === "string") dropMomentFromPending(v.dropPending); // 4348c
     // NICHT über {@link markArchivedRemoved} — wir stehen hier schon IN der Reihe.
     if (v.verdict === "mark") { await applyRemovalToArchived(stored, wireName(JSON.parse(v.byName as string))); return; }
     if (v.verdict !== "drop") return;
@@ -1700,7 +1705,7 @@ function isOwnAccountDevice(deviceId: string | null | undefined): boolean {
  * einen einzelnen Moment.
  */
 export function dropMomentFromPending(momentId: string): void {
-  feedAct({ op: "pendingDropOne", id: jsonOrNull(momentId) });
+  keepOnEveryLine({ id: jsonOrNull(momentId) });
 }
 
 // ── Bestand: Gruppen-Kennung nachtragen ──────────────────────────────────────
@@ -2080,19 +2085,72 @@ export type PendingMomentItem =
 // Moment; die EIGENE Reaktion hält nur den letzten Stand; Kommentare sind je Id
 // eigenständig.
 
-// The queues are read and written by the core (4000b–d); declared here for the door.
-localKeyFamily(PENDING_PREFIX, {
+// 4348c: THE QUEUE PER LINE LIES IN THE TRAVELLING POT (`circle-pot.ts`, queue
+// `moment`, row `group-moment`) — every own device may deliver a waiting
+// moment, revoke, heart or comment. Its rules stay the core's (card 11,
+// `moment_feed.rs`): the web hands each one the line's list and lays what it
+// answers. A waiting POST lies there without its recipient list (in a group
+// of 100 that is 7,000 characters per entry, and the hot delivery queue must
+// not carry it once per member): the list is filled from the feed's copy of
+// the same moment on every read — the feed reaches my other devices (pot
+// `moment`). A post whose moment is not in the feed any more cannot go out as
+// the moment someone shared (`momentInFeed`, the flush ends it).
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
-  why: "Warteschlange je Leitung für Momente, Rückzüge, Reaktionen und Kommentare.",
+  why: "Bis 4348 die Warteschlange je Leitung für Momente, Rückzüge, Reaktionen und Kommentare — seitdem liegt sie im reisenden Topf (`circle-pot.ts`); der alte Schlüssel wird beim Start einmal dorthin gehoben und gelöscht.",
 });
 
+function parsedOrNull<T>(text: string | null): T | null {
+  return text === null ? null : (JSON.parse(text) as T);
+}
+
+/** A post as the pot keeps it: the moment without its recipient list. */
+function forPot(item: PendingMomentItem): PendingMomentItem {
+  if (item?.kind !== "post" || !item.moment) return item;
+  const { recipients: _r, recipientsRef: _ref, ...moment } = item.moment as Moment & { recipientsRef?: unknown };
+  void _r; void _ref;
+  return { ...item, moment: moment as Moment };
+}
+
+/** The feed's moments by id — read once per call. */
+function feedById(): Map<string, Moment> {
+  return new Map(loadMoments().map((m) => [m.id, m] as const));
+}
+
+/** Does the feed still hold this moment (a waiting post can go out as shared)? */
+export function momentInFeed(momentId: string): boolean {
+  return loadMoments().some((m) => m.id === momentId);
+}
+
+/** One line's queue as the pot holds it, each post's recipient list filled from the feed. */
+function lineQueue(roomId: string, feed: Map<string, Moment> | null = null): PendingMomentItem[] {
+  const items = loadCircleQueue<PendingMomentItem>(roomId, "moment");
+  if (!items.some((x) => x?.kind === "post")) return items;
+  const byId = feed ?? feedById();
+  return items.map((x) => {
+    if (x?.kind !== "post" || !x.moment) return x;
+    const shared = byId.get(x.momentId);
+    return shared?.recipients ? { ...x, moment: { ...x.moment, recipients: shared.recipients } } : x;
+  });
+}
+
+/** Lay one line's queue into the pot (posts without their recipient list). */
+function layQueue(roomId: string, items: PendingMomentItem[]): boolean {
+  return writeCircleQueue(roomId, "moment", "group-moment", items.map(forPot));
+}
+
+/** What a rule of the core (`pendingKeep`) keeps, laid on every line it changed. */
+function keepOnEveryLine(rule: Record<string, unknown>): void {
+  for (const roomId of listMomentPendingRooms()) {
+    const queue = loadCircleQueue<PendingMomentItem>(roomId, "moment");
+    const kept = JSON.parse(feedRead<string>({ q: "pendingKeep", queue: jsonOrNull(queue), ...rule })) as PendingMomentItem[];
+    if (kept.length !== queue.length) layQueue(roomId, kept);
+  }
+  announceCirclePending();
+}
+
 export function loadMomentPending(roomId: string): PendingMomentItem[] {
-  // Ebenfalls ohne Brett, aus demselben Grund wie {@link loadMoments}: hier
-  // warten ganze Momente, und `addMomentPending` meldet ehrlich `false`, wenn
-  // das Einreihen scheitert. Eine Warteschlange, die ein Paket fuehrt, das
-  // nirgends liegt, wuerde es beim Zustellen aus dem Nichts senden. A waiting
-  // post points at its recipient list like a feed entry (1490bi).
-  return JSON.parse(feedRead<string>({ q: "pending", room: roomId })) as PendingMomentItem[];
+  return lineQueue(roomId);
 }
 
 /**
@@ -2109,6 +2167,7 @@ export function addMomentPending(roomId: string, item: PendingMomentItem, ack: A
   // 2754 (0.1.68): only the post has a place for its state (the full view);
   // a heart, a comment and a withdrawal fold into the row above the group list.
   const stamped = stampReceipt(item, "group-moment", ack, item.kind === "post" ? circleSending("moment", item.momentId) : undefined);
+  const queue = loadCircleQueue<PendingMomentItem>(roomId, "moment");
   if (item.kind === "revoke") {
     // 2950d: THE REVOKE ALWAYS WAITS. Until then it was dropped when a post entry
     // without a receipt id lay here („it never went out"). That entry also lies
@@ -2119,22 +2178,24 @@ export function addMomentPending(roomId: string, item: PendingMomentItem, ack: A
     // (`use-p2p-handlers.ts`, the moment is not standing there).
     // Never refused for the cap: a revoke that does not wait is a moment that
     // stays standing over there.
-    const items = JSON.parse(feedRead<string>({ q: "pendingWithout", room: roomId, id: jsonOrNull(item.momentId) })) as PendingMomentItem[];
+    const items = JSON.parse(feedRead<string>({ q: "pendingWithout", queue: jsonOrNull(queue), id: jsonOrNull(item.momentId) })) as PendingMomentItem[];
     items.push(stamped);
     announceCirclePending();
-    return feedAct<boolean>({ op: "pendingStore", room: roomId, items: jsonOrNull(items) });
+    return layQueue(roomId, items);
   }
   // 2950d: full means refusing the NEW entry and saying so (`false`) — never
   // silently pushing out the oldest.
-  const stored = feedAct<boolean>({ op: "pendingAdd", room: roomId, item: jsonOrNull(stamped) });
+  const next = parsedOrNull<PendingMomentItem[]>(feedRead<string | null>({ q: "pendingAdd", queue: jsonOrNull(queue), item: jsonOrNull(stamped) }));
+  const stored = next !== null && layQueue(roomId, next);
   if (stored) noteCircleParked(roomId, stamped);
+  else announceCirclePending();
   return stored;
 }
 
 /** 1758l: write the whole queue of one line — the writer the receipt operations need (`circle-receipt-queues.ts`). */
 export function writeMomentPending(roomId: string, items: PendingMomentItem[]): boolean {
   announceCirclePending();
-  return feedAct<boolean>({ op: "pendingWrite", room: roomId, items: jsonOrNull(items) });
+  return layQueue(roomId, items);
 }
 
 /**
@@ -2145,7 +2206,9 @@ export function writeMomentPending(roomId: string, items: PendingMomentItem[]): 
  * dieses Posts zum Opfer.
  */
 export function removeMomentPending(roomId: string, item: PendingMomentItem): void {
-  feedAct({ op: "pendingRemove", room: roomId, item: jsonOrNull(item) });
+  const queue = loadCircleQueue<PendingMomentItem>(roomId, "moment");
+  const kept = JSON.parse(feedRead<string>({ q: "pendingRemove", queue: jsonOrNull(queue), item: jsonOrNull(item) })) as PendingMomentItem[];
+  if (kept.length !== queue.length) layQueue(roomId, kept);
   announceCirclePending();
 }
 
@@ -2160,12 +2223,38 @@ export function removeMomentPending(roomId: string, item: PendingMomentItem): vo
  * „Erneut senden" versucht es wieder, sobald das Medium zurück ist.
  */
 export function endMomentPostTrying(roomId: string, item: PendingMomentItem, now: number = Date.now()): void {
-  if (feedAct<boolean>({ op: "pendingEnd", room: roomId, item: jsonOrNull(item), now })) announceCirclePending();
+  const queue = loadCircleQueue<PendingMomentItem>(roomId, "moment");
+  const next = parsedOrNull<PendingMomentItem[]>(feedRead<string | null>({ q: "pendingEnd", queue: jsonOrNull(queue), item: jsonOrNull(item), now }));
+  if (next && layQueue(roomId, next)) announceCirclePending();
 }
 
-/** The rooms whose queue the store holds (not only the shelf) — in code-unit order. */
+/** The pair rooms of THIS device with a waiting entry (the pot's). */
 export function listMomentPendingRooms(): string[] {
-  return feedRead<string[]>({ q: "pendingRooms" });
+  return circleQueueRooms("moment");
+}
+
+/**
+ * 4348c: the old device-local queues (`aregoland_moments_pending_<room>`) into
+ * the pot — once, at start (`circle-receipt-queues.ts`). The core reads the old
+ * key with its posts expanded from the recipient table (`pendingLegacy`); the
+ * key goes only once its entries lie in the pot. Before the cards module stands
+ * it moves nothing (the next start moves it).
+ */
+export function moveLegacyMomentPending(): number {
+  if (!cardsReady()) {
+    void whenCards().then(() => { moveLegacyMomentPending(); }).catch((err: unknown) => console.warn("[4348] moment queue move failed", err));
+    return 0;
+  }
+  let moved = 0;
+  for (const name of listLocalKeys(PENDING_PREFIX)) {
+    const roomId = name.slice(PENDING_PREFIX.length);
+    let old: PendingMomentItem[];
+    try { old = JSON.parse(feedRead<string>({ q: "pendingLegacy", room: roomId })) as PendingMomentItem[]; } catch { continue; }
+    if (old.length && !layQueue(roomId, [...loadCircleQueue<PendingMomentItem>(roomId, "moment"), ...old])) continue;
+    dropLocal(pendingKey(roomId));
+    moved += old.length;
+  }
+  return moved;
 }
 
 // ── Foto-Kompression (Standard-Web-APIs, kein Roh-Upload) ────────────────────
@@ -2303,14 +2392,14 @@ export async function migrateInlineMomentMedia(): Promise<void> {
     });
     return moved;
   };
-  type Folded = { skip?: true; ok?: boolean; drain?: boolean; rest?: boolean };
+  type Folded = { skip?: true; ok?: boolean; drain?: boolean; rest?: boolean; items?: string };
 
   // Der Feed selbst.
   try {
     const snapshot = loadMoments();
     const { next, changed } = await moveAll(snapshot);
     if (changed) {
-      const d = feedAct<Folded>({ op: "migrateFold", room: null, moved: jsonOrNull(movedOnly(snapshot, next)) });
+      const d = feedAct<Folded>({ op: "migrateFold", queue: null, moved: jsonOrNull(movedOnly(snapshot, next)) });
       if (d.ok && d.drain) scheduleMomentDrain();
       // Nicht abgelegt heißt nicht umgezogen — sonst fiele die Marke und der Umzug
       // liefe nie wieder an (1445).
@@ -2336,9 +2425,11 @@ export async function migrateInlineMomentMedia(): Promise<void> {
       const { next } = await moveAll(snapshot);
       // 2950d: dieselbe frische Lesung wie beim Feed — ein Paket, das während
       // des Ablegens eingereiht oder geräumt wurde, bleibt, wie es jetzt liegt.
-      const d = feedAct<Folded>({ op: "migrateFold", room: roomId, moved: jsonOrNull(movedOnly(snapshot, next)) });
+      // 4348c: the queue lies in the pot — the core rewrites the list it is handed.
+      const queue = loadCircleQueue<PendingMomentItem>(roomId, "moment");
+      const d = feedAct<Folded>({ op: "migrateFold", queue: jsonOrNull(queue), moved: jsonOrNull(movedOnly(snapshot, next)) });
       if (d.skip) continue;
-      if (!d.ok) complete = false;
+      if (!d.ok || !d.items || !layQueue(roomId, JSON.parse(d.items) as PendingMomentItem[])) complete = false;
       else if (d.rest) complete = false;
     } catch {
       complete = false;
@@ -2375,7 +2466,12 @@ const MEDIA_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 function collectReferencedMomentMediaIds(): { ids: Set<string>; hasSource: boolean } {
   // 4000d: read in the core, strictly — a store that does not read throws
   // (`SyntaxError`), so the sweep sweeps nothing.
-  const d = feedRead<{ ids: string; hasSource: boolean }>({ q: "refs" });
+  // 4348c: the waiting posts lie in the pot — their moments are handed in.
+  const pending: unknown[] = [];
+  for (const roomId of listMomentPendingRooms()) {
+    for (const x of loadCircleQueue<PendingMomentItem>(roomId, "moment")) if (x?.kind === "post") pending.push(x.moment ?? null);
+  }
+  const d = feedRead<{ ids: string; hasSource: boolean }>({ q: "refs", pending: jsonOrNull(pending) });
   return { ids: new Set(JSON.parse(d.ids) as string[]), hasSource: d.hasSource };
 }
 

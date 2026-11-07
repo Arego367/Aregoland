@@ -36,7 +36,6 @@ const DAY = 24 * 60 * MIN;
 const T0 = FIXED_NOW;
 
 const KEYS = ['aregoland_moments', 'aregoland_moments_recipients', 'aregoland_moments_removed', 'aregoland_moments_sync_backfill'] as const;
-const PENDING = 'aregoland_moments_pending_';
 const FLAGS = ['media-migrated', 'media-swept-at', 'media-orphans'] as const;
 
 type Step = Record<string, unknown> & { op: string };
@@ -179,13 +178,6 @@ const SCENARIOS: Scenario[] = [
         mom('i3', T0 - 2 * MIN, { mediaId: 'mm-i3', mediaKind: 'photo' }),
         mom('i4', T0 - 3 * MIN),
       ]) },
-      { op: 'raw', key: `${PENDING}room-a`, value: j([
-        { kind: 'post', momentId: 'i1', moment: mom('i1', T0, { photo: PHOTO }) },
-        { kind: 'react', momentId: 'i3', msg: { _t: 'moment_react', momentId: 'i3' } },
-        { kind: 'post', momentId: 'i9', moment: mom('i9', T0, { photo: PHOTO2 }) },
-      ]) },
-      { op: 'raw', key: `${PENDING}room-b`, value: j([{ kind: 'post', momentId: 'i1', moment: mom('i1', T0, { photo: PHOTO }) }]) },
-      { op: 'raw', key: `${PENDING}room-c`, value: j([{ kind: 'post', momentId: 'i4', moment: mom('i4', T0) }]) },
       { op: 'migrate' },
       { op: 'load' },
       // The marker stands: a second run does nothing, even with bytes inline again.
@@ -208,7 +200,6 @@ const SCENARIOS: Scenario[] = [
         mom('s2', T0 - MIN, { mediaId: 'mm-s2', mediaKind: 'video' }),
       ]) },
       { op: 'raw', key: 'aregoland_moments_recipients', value: j({ 'rl-used': [ME, BEN], 'rl-unused': [BEN], 'rl-post': [ME] }) },
-      { op: 'raw', key: `${PENDING}room-a`, value: j([{ kind: 'post', momentId: 'p1', moment: mom('p1', T0, { mediaId: 'mm-p1', mediaKind: 'photo', recipientsRef: 'rl-post' }) }, { kind: 'revoke', momentId: 'x', msg: {} }]) },
       { op: 'raw', key: 'aregoland_moments', value: j([
         mom('s1', T0, { mediaId: 'mm-s1', mediaKind: 'photo' }),
         { ...mom('s2', T0 - MIN, { mediaId: 'mm-s2', mediaKind: 'video' }), recipients: undefined, recipientsRef: 'rl-used' },
@@ -230,7 +221,6 @@ const SCENARIOS: Scenario[] = [
       { op: 'raw', key: 'aregoland_moments', value: null },
       { op: 'sweep', now: T0 + 41 * DAY },
       { op: 'raw', key: 'aregoland_moments', value: '[]' },
-      { op: 'raw', key: `${PENDING}room-a`, value: '{kaputt' },
       { op: 'sweep', now: T0 + 42 * DAY },
     ],
   },
@@ -315,13 +305,13 @@ export async function build() {
       const out: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && (k.startsWith(PENDING) || (KEYS as readonly string[]).includes(k))) out.push(k);
+        if (k && (KEYS as readonly string[]).includes(k)) out.push(k);
       }
       return out.sort();
     };
     const committed = () => Object.fromEntries(keysNow().map((k) => [k, rec(localStorage.getItem(k))]));
     const shelved = () => {
-      const names = new Set([...KEYS, ...store.listLocalKeys(PENDING)]);
+      const names = new Set<string>(KEYS);
       return Object.fromEntries([...names].sort().filter((k) => store.readLocal(k) !== localStorage.getItem(k)).map((k) => [k, rec(store.readLocal(k))]));
     };
     const text = (v: unknown) => (v === undefined ? null : rec(JSON.stringify(v)));

@@ -969,12 +969,11 @@ export function migrateLegacyTextQueue(): number {
  * nie per Chat aktiven Room fest.
  */
 const ROOM_PENDING_PREFIXES = [
-  'aregoland_moments_pending_',
   'aregoland_family_round_pending_',
   'aregoland_pocket_money_pending_',
   // 4348: Pinnwand, Bringliste, Essen, Abstimmung, Kosten, Budget, the group
-  // timeline, the area switch (and the timetable and shared meals, never
-  // listed here) wait in the travelling pot — their rooms come from the
+  // timeline, the area switch, the moments (and the timetable and shared
+  // meals, never listed here) wait in the travelling pot — their rooms come from the
   // orders above.
   'aregoland_tasks_pending_',
   'aregoland_attachment_pending_',

@@ -19,9 +19,12 @@
 //!   2950n), removed, active hearts, medium present and its kind;
 //! * the tombstones `aregoland_moments_removed` (2950d) against a late post,
 //!   60 days, 500 at most, an author's tombstone only against that author;
-//! * the queue of every line `aregoland_moments_pending_<room>` (dedupe slots,
-//!   200 per line refusing the NEW entry, a revoke clearing its moment and
-//!   always waiting, the exact-entry rule for clearing and ending).
+//! * the rules of the queue of every line (dedupe slots, 200 per line
+//!   refusing the NEW entry, a revoke clearing its moment and always
+//!   waiting, the exact-entry rule for clearing and ending). Since 4348c the
+//!   queue lies in the travelling pot (`circle-pot.ts`, queue `moment`): the
+//!   web hands each rule the line's list and lays what it answers; the old
+//!   key `aregoland_moments_pending_<room>` is only read once, by the move.
 //!
 //! What it asks the web while it runs (`ask.rs`): account proof, a group's
 //! members, its handed-over owners, its founder anchor and the founder proof
@@ -103,12 +106,24 @@ pub enum FeedQuery {
     GroupOf { moment: Option<String> },
     /// `unionHearts(a, b)` / `unionComments(a, b)` (JSON text; `null` = `undefined`).
     Union { comments: bool, a: Option<String>, b: Option<String> },
-    /// `loadMomentPending(room)` (JSON text).
-    Pending { room: String },
-    /// `listMomentPendingRooms()` — the rooms whose queue the store holds.
-    PendingRooms,
-    /// A revoke's queue: every entry of other moments (JSON text).
-    PendingWithout { room: String, id: Option<String> },
+    /// 4348c: the old queue of one line as it lay under its key, its posts
+    /// expanded from the recipient table — read once by the move into the
+    /// travelling pot (`moments.ts`), never written here.
+    PendingLegacy { room: String },
+    /// 4348c: the queue of one line lies in the travelling pot; the web hands
+    /// it in (`queue`, JSON text) and lays the list each of these answers.
+    /// A revoke's queue: every entry of other moments.
+    PendingWithout { queue: Option<String>, id: Option<String> },
+    /// `addMomentPending` for an entry that is no revoke (stamped): the list,
+    /// or `null` when the line's cap refuses the NEW entry.
+    PendingAdd { queue: Option<String>, item: Option<String> },
+    /// `removeMomentPending(room, item)`: the list without exactly that entry.
+    PendingRemove { queue: Option<String>, item: Option<String> },
+    /// `endMomentPostTrying(room, item, now)`: the list, `null` when no entry is that one.
+    PendingEnd { queue: Option<String>, item: Option<String>, now: f64 },
+    /// What a group's clean-up (`groupId`), the removal of moments (`ids`)
+    /// or of one moment (`id`) keeps of one line's queue.
+    PendingKeep { queue: Option<String>, group_id: Option<String>, ids: Option<String>, id: Option<String> },
 }
 
 #[derive(Debug, Clone)]
@@ -127,8 +142,6 @@ pub enum FeedAction {
     Remove { id: Option<String> },
     /// `removeGroupMomentsLocal(groupId)` — the feed part.
     RemoveGroup { group_id: Option<String> },
-    /// `removeGroupMomentPendingLocal(groupId)`.
-    RemoveGroupPending { group_id: Option<String> },
     /// `moveGroupMomentsLocal(from, to)` — the feed part.
     Move { from: Option<String>, to: Option<String> },
     /// `assignMissingMomentGroupIds(candidates)`.
@@ -139,20 +152,6 @@ pub enum FeedAction {
     TakeArchived { leaving: Option<String> },
     /// `tombstoneMoment(id, author)`.
     Tombstone { id: Option<String>, author: Option<String> },
-    /// `addMomentPending` for an entry that is no revoke (stamped).
-    PendingAdd { room: String, item: Option<String> },
-    /// `storePending(room, items)`.
-    PendingStore { room: String, items: Option<String> },
-    /// `writeMomentPending(room, items)` — the store part.
-    PendingWrite { room: String, items: Option<String> },
-    /// `removeMomentPending(room, item)` — the store part.
-    PendingRemove { room: String, item: Option<String> },
-    /// `endMomentPostTrying(room, item, now)` — the store part.
-    PendingEnd { room: String, item: Option<String>, now: f64 },
-    /// The waiting entries of these moments out of every queue.
-    PendingDrop { ids: Option<String> },
-    /// `dropMomentFromPending(id)`.
-    PendingDropOne { id: Option<String> },
 }
 
 impl FeedQuery {
@@ -179,9 +178,12 @@ impl FeedQuery {
             "tombstoned" => FeedQuery::Tombstoned { id: m.opt_string("id")?, author: m.opt_string("author")?, answers: m.value("answers") },
             "groupOf" => FeedQuery::GroupOf { moment: m.opt_string("moment")? },
             "union" => FeedQuery::Union { comments: m.bool("comments")?, a: m.opt_string("a")?, b: m.opt_string("b")? },
-            "pending" => FeedQuery::Pending { room: m.string("room")? },
-            "pendingRooms" => FeedQuery::PendingRooms,
-            "pendingWithout" => FeedQuery::PendingWithout { room: m.string("room")?, id: m.opt_string("id")? },
+            "pendingLegacy" => FeedQuery::PendingLegacy { room: m.string("room")? },
+            "pendingWithout" => FeedQuery::PendingWithout { queue: m.opt_string("queue")?, id: m.opt_string("id")? },
+            "pendingAdd" => FeedQuery::PendingAdd { queue: m.opt_string("queue")?, item: m.opt_string("item")? },
+            "pendingRemove" => FeedQuery::PendingRemove { queue: m.opt_string("queue")?, item: m.opt_string("item")? },
+            "pendingEnd" => FeedQuery::PendingEnd { queue: m.opt_string("queue")?, item: m.opt_string("item")?, now: m.number("now")? },
+            "pendingKeep" => FeedQuery::PendingKeep { queue: m.opt_string("queue")?, group_id: m.opt_string("groupId")?, ids: m.opt_string("ids")?, id: m.opt_string("id")? },
             other => match receipt::ReceiptQuery::parse(other, &mut m)? {
                 Some(r) => FeedQuery::Receipt(r),
                 None => match sync::SyncQuery::parse(other, &mut m)? {
@@ -206,19 +208,11 @@ impl FeedAction {
             "comment" => FeedAction::Comment { id: m.opt_string("id")?, me: m.opt_string("me")?, text: m.opt_string("text")?, answers: m.value("answers") },
             "remove" => FeedAction::Remove { id: m.opt_string("id")? },
             "removeGroup" => FeedAction::RemoveGroup { group_id: m.opt_string("groupId")? },
-            "removeGroupPending" => FeedAction::RemoveGroupPending { group_id: m.opt_string("groupId")? },
             "move" => FeedAction::Move { from: m.opt_string("from")?, to: m.opt_string("to")? },
             "assign" => FeedAction::Assign { candidates: m.opt_string("candidates")? },
             "revet" => FeedAction::Revet { answers: m.value("answers") },
             "takeArchived" => FeedAction::TakeArchived { leaving: m.opt_string("leaving")? },
             "tombstone" => FeedAction::Tombstone { id: m.opt_string("id")?, author: m.opt_string("author")? },
-            "pendingAdd" => FeedAction::PendingAdd { room: m.string("room")?, item: m.opt_string("item")? },
-            "pendingStore" => FeedAction::PendingStore { room: m.string("room")?, items: m.opt_string("items")? },
-            "pendingWrite" => FeedAction::PendingWrite { room: m.string("room")?, items: m.opt_string("items")? },
-            "pendingRemove" => FeedAction::PendingRemove { room: m.string("room")?, item: m.opt_string("item")? },
-            "pendingEnd" => FeedAction::PendingEnd { room: m.string("room")?, item: m.opt_string("item")?, now: m.number("now")? },
-            "pendingDrop" => FeedAction::PendingDrop { ids: m.opt_string("ids")? },
-            "pendingDropOne" => FeedAction::PendingDropOne { id: m.opt_string("id")? },
             other => match receipt::ReceiptAction::parse(other, &mut m)? {
                 Some(r) => FeedAction::Receipt(r),
                 None => match sync::SyncAction::parse(other, &mut m)? {
@@ -1458,11 +1452,6 @@ fn tombstone(cx: &Context, id: Option<Jv>, author: Option<Jv>) {
 
 // ── the queues per line ─────────────────────────────────────────────────────
 
-/// `dropLocal(key)`.
-fn drop_key(cx: &Context, key: &LocalKey) {
-    let _ = cx.store.remove(key);
-}
-
 fn pending_key(room: &str) -> LocalKey {
     families::AREGOLAND_MOMENTS_PENDING_.key(room)
 }
@@ -1487,84 +1476,6 @@ pub fn load_pending(cx: &Context, room: &str) -> Vec<Jv> {
             _ => x,
         })
         .collect()
-}
-
-/// A line's queue as stored, unexpanded: the writers below take it as it
-/// lies and fold each entry as `storePending(expanded)` would — without
-/// copying a list out of the table and back (a queue of 150 posts to a group
-/// of 100 held 150 copies of one list per write).
-fn load_pending_raw(cx: &Context, room: &str) -> Vec<Jv> {
-    match parse_or(committed(cx, &pending_key(room)), "[]") {
-        Some(Jv::Arr(raw)) => raw,
-        _ => Vec::new(),
-    }
-}
-
-/// `compactMoment(expandMoment(m))` of a stored moment, the same bytes.
-fn compact_stored(m: &Jv, table: &mut JsObject<Jv>, changed: &mut bool, placed: &mut Placed, keys: &mut Vec<(String, Option<String>)>) -> Jv {
-    let Some(Jv::Str(r)) = m.get("recipientsRef") else { return compact(m, table, changed, placed) };
-    let r = lossy(r);
-    let key = match keys.iter().find(|(k, _)| *k == r) {
-        Some((_, key)) => key.clone(),
-        None => {
-            let key = match table.get(&r) {
-                Some(l @ Jv::Arr(a)) if a.len() >= RECIPIENT_LIST_MIN => {
-                    let l = l.clone();
-                    Some(recipient_ref(&l, table, changed, placed))
-                }
-                _ => None,
-            };
-            keys.push((r.clone(), key.clone()));
-            key
-        }
-    };
-    match key {
-        // Expanded and folded again: the list out, the key at the end.
-        Some(key) => with(&without(&without(m, "recipientsRef"), "recipients"), &[("recipientsRef", Some(s(&key)))]),
-        // A missing or short list stays filled in, as it was handed out.
-        None => expand(m.clone(), table),
-    }
-}
-
-/// `storePending(room, items)` over entries as stored (`true`) or as handed in.
-fn store_pending_mixed(cx: &Context, room: &str, items: &[(Jv, bool)]) -> bool {
-    let mut table = read_table(cx);
-    let mut changed = false;
-    let mut placed = Placed::new();
-    let mut keys = Vec::new();
-    let out: Vec<Jv> = items
-        .iter()
-        .map(|(x, stored)| match x.get("moment") {
-            Some(m) if is_post(x) && m.truthy() => {
-                let m = if *stored { compact_stored(m, &mut table, &mut changed, &mut placed, &mut keys) } else { compact(m, &mut table, &mut changed, &mut placed) };
-                with(x, &[("moment", Some(m))])
-            }
-            _ => x.clone(),
-        })
-        .collect();
-    store_compact(cx, &pending_key(room), out, &table, changed)
-}
-
-fn stored(items: Vec<Jv>) -> Vec<(Jv, bool)> {
-    items.into_iter().map(|x| (x, true)).collect()
-}
-
-/// `storePending(room, items)`.
-fn store_pending(cx: &Context, room: &str, items: &[Jv]) -> bool {
-    let mut table = read_table(cx);
-    let mut changed = false;
-    let mut placed = Placed::new();
-    let out: Vec<Jv> = items
-        .iter()
-        .map(|x| match x.get("moment") {
-            Some(m) if is_post(x) && m.truthy() => {
-                let m = compact(m, &mut table, &mut changed, &mut placed);
-                with(x, &[("moment", Some(m))])
-            }
-            _ => x.clone(),
-        })
-        .collect();
-    store_compact(cx, &pending_key(room), out, &table, changed)
 }
 
 /// `pendingSlot(item)`.
@@ -1606,59 +1517,26 @@ fn same_entry(x: &Jv, item: &Jv) -> Result<bool, CoreError> {
     Ok(true)
 }
 
-/// `listMomentPendingRooms()`: the rooms whose queue the store holds (not
-/// only the shelf), in code-unit order.
-fn pending_rooms(cx: &Context) -> Vec<String> {
-    let prefix = families::AREGOLAND_MOMENTS_PENDING_.prefix();
-    let mut rooms: Vec<String> = cx
-        .store
-        .members(&families::AREGOLAND_MOMENTS_PENDING_)
-        .unwrap_or_default()
-        .iter()
-        .filter(|k| committed(cx, k).is_some())
-        .map(|k| k.name()[prefix.len()..].to_string())
-        .collect();
-    rooms.sort_by(|a, b| u16s(a).cmp(&u16s(b)));
-    rooms
-}
-
-/// Keep, in every queue, what `keep` keeps; an emptied queue goes away.
-fn filter_queues(cx: &Context, mut keep: impl FnMut(&Jv) -> Result<bool, CoreError>) -> Result<(), CoreError> {
-    for room in pending_rooms(cx) {
-        let items = load_pending_raw(cx, &room);
-        let mut kept = Vec::new();
-        for x in &items {
-            if keep(x)? {
-                kept.push(x.clone());
-            }
-        }
-        if kept.len() == items.len() {
-            continue;
-        }
-        if kept.is_empty() {
-            drop_key(cx, &pending_key(&room));
-        } else {
-            store_pending_mixed(cx, &room, &stored(kept));
+/// `items.filter(keep)`, failing where the web threw.
+fn kept(items: Vec<Jv>, mut keep: impl FnMut(&Jv) -> Result<bool, CoreError>) -> Result<Vec<Jv>, CoreError> {
+    let mut out = Vec::with_capacity(items.len());
+    for x in items {
+        if keep(&x)? {
+            out.push(x);
         }
     }
-    Ok(())
+    Ok(out)
 }
 
-fn pending_add(cx: &Context, room: &str, item: Option<Jv>) -> Result<bool, CoreError> {
-    let before = load_pending_raw(cx, room);
+fn pending_add(queue: Vec<Jv>, item: Option<Jv>) -> Result<Option<Vec<Jv>>, CoreError> {
     let item = item.unwrap_or(Jv::Null);
     let wanted = slot(&item)?;
-    let mut rest = Vec::new();
-    for x in before {
-        if slot(&x)? != wanted {
-            rest.push((x, true));
-        }
-    }
+    let mut rest = kept(queue, |x| Ok(slot(x)? != wanted))?;
     if rest.len() >= PENDING_CAP {
-        return Ok(false);
+        return Ok(None);
     }
-    rest.push((item, false));
-    Ok(store_pending_mixed(cx, room, &rest))
+    rest.push(item);
+    Ok(Some(rest))
 }
 
 fn list(v: Option<Jv>) -> Result<Vec<Jv>, CoreError> {
@@ -1668,27 +1546,11 @@ fn list(v: Option<Jv>) -> Result<Vec<Jv>, CoreError> {
     }
 }
 
-fn pending_remove(cx: &Context, room: &str, item: Option<Jv>) -> Result<(), CoreError> {
-    let item = item.unwrap_or(Jv::Null);
-    let mut kept = Vec::new();
-    for x in load_pending_raw(cx, room) {
-        if !same_entry(&x, &item)? {
-            kept.push(x);
-        }
-    }
-    if kept.is_empty() {
-        drop_key(cx, &pending_key(room));
-    } else {
-        store_pending_mixed(cx, room, &stored(kept));
-    }
-    Ok(())
-}
-
-fn pending_end(cx: &Context, room: &str, item: Option<Jv>, now: f64) -> Result<bool, CoreError> {
+fn pending_end(queue: Vec<Jv>, item: Option<Jv>, now: f64) -> Result<Option<Vec<Jv>>, CoreError> {
     let item = item.unwrap_or(Jv::Null);
     let mut hit = false;
-    let mut next = Vec::new();
-    for x in load_pending_raw(cx, room) {
+    let mut next = Vec::with_capacity(queue.len());
+    for x in queue {
         if !same_entry(&x, &item)? {
             next.push(x);
             continue;
@@ -1702,10 +1564,11 @@ fn pending_end(cx: &Context, room: &str, item: Option<Jv>, now: f64) -> Result<b
         r.set("triesUntil", Some(Jv::Num(now)));
         next.push(with(&x, &[("_receipt", Some(r.done()))]));
     }
-    if hit {
-        store_pending_mixed(cx, room, &stored(next));
-    }
-    Ok(hit)
+    Ok(hit.then_some(next))
+}
+
+fn as_text(items: Vec<Jv>) -> Value {
+    Value::String(Jv::Arr(items).text())
 }
 
 // ── the faces ───────────────────────────────────────────────────────────────
@@ -1763,17 +1626,42 @@ pub fn query(cx: &Context, q: FeedQuery) -> Result<Value, CoreError> {
             let u = if comments { union_comments(a.as_ref(), b.as_ref())? } else { union_hearts(a.as_ref(), b.as_ref())? };
             u.map_or(Value::Null, |u| Value::String(u.text()))
         }
-        FeedQuery::Pending { room } => Value::String(Jv::Arr(load_pending(cx, &room)).text()),
-        FeedQuery::PendingRooms => json!(pending_rooms(cx)),
-        FeedQuery::PendingWithout { room, id } => {
+        FeedQuery::PendingLegacy { room } => as_text(load_pending(cx, &room)),
+        FeedQuery::PendingWithout { queue, id } => {
             let id = val(&id)?;
-            let mut out = Vec::new();
-            for x in load_pending(cx, &room) {
-                if !jsx::same(jsx::prop(Some(&x), "momentId")?, id.as_ref()) {
-                    out.push(x);
-                }
+            as_text(kept(list(val(&queue)?)?, |x| Ok(!jsx::same(jsx::prop(Some(x), "momentId")?, id.as_ref())))?)
+        }
+        FeedQuery::PendingAdd { queue, item } => pending_add(list(val(&queue)?)?, val(&item)?)?.map_or(Value::Null, as_text),
+        FeedQuery::PendingRemove { queue, item } => {
+            let item = val(&item)?.unwrap_or(Jv::Null);
+            as_text(kept(list(val(&queue)?)?, |x| Ok(!same_entry(x, &item)?))?)
+        }
+        FeedQuery::PendingEnd { queue, item, now } => pending_end(list(val(&queue)?)?, val(&item)?, now)?.map_or(Value::Null, as_text),
+        FeedQuery::PendingKeep { queue, group_id, ids, id } => {
+            let queue = list(val(&queue)?)?;
+            if let Some(g) = val(&group_id)?.filter(Jv::truthy) {
+                // `removeGroupMomentPendingLocal(groupId)`: a revoke naming the group and a post of it go.
+                as_text(kept(queue, |x| {
+                    let kind = jsx::prop(Some(x), "kind")?;
+                    let revoke = kind.is_some_and(|k| k.is_str("revoke")) && jsx::same(x.get("groupId"), Some(&g));
+                    let post = kind.is_some_and(|k| k.is_str("post")) && jsx::same(jsx::get(x.get("moment"), "groupId"), Some(&g));
+                    Ok(!(revoke || post))
+                })?)
+            } else if let Some(ids) = val(&ids)? {
+                // Each id as `[id]`, `undefined` as `[]` (see `remove_group`).
+                let ids: Vec<Option<Jv>> = list(Some(ids))?.into_iter().map(|e| match e {
+                    Jv::Arr(mut a) if !a.is_empty() => Some(a.remove(0)),
+                    _ => None,
+                }).collect();
+                as_text(kept(queue, |x| {
+                    let id = jsx::prop(Some(x), "momentId")?;
+                    Ok(!ids.iter().any(|g| same_value((g.as_ref(), None), (id, None))))
+                })?)
+            } else if let Some(id) = val(&id)?.filter(Jv::truthy) {
+                as_text(kept(queue, |x| Ok(!jsx::same(jsx::prop(Some(x), "momentId")?, Some(&id))))?)
+            } else {
+                as_text(queue)
             }
-            Value::String(Jv::Arr(out).text())
         }
     })
 }
@@ -1791,18 +1679,6 @@ pub fn act(cx: &Context, a: FeedAction) -> Result<Value, CoreError> {
         }
         FeedAction::Remove { id } => remove(cx, val(&id)?)?,
         FeedAction::RemoveGroup { group_id } => remove_group(cx, val(&group_id)?)?,
-        FeedAction::RemoveGroupPending { group_id } => {
-            let g = val(&group_id)?;
-            if jsx::truthy(g.as_ref()) {
-                filter_queues(cx, |x| {
-                    let kind = jsx::prop(Some(x), "kind")?;
-                    let revoke = kind.is_some_and(|k| k.is_str("revoke")) && jsx::same(x.get("groupId"), g.as_ref());
-                    let post = kind.is_some_and(|k| k.is_str("post")) && jsx::same(jsx::get(x.get("moment"), "groupId"), g.as_ref());
-                    Ok(!(revoke || post))
-                })?;
-            }
-            Value::Null
-        }
         FeedAction::Move { from, to } => move_group(cx, val(&from)?, val(&to)?)?,
         FeedAction::Assign { candidates } => assign(cx, val(&candidates)?)?,
         FeedAction::Revet { answers } => {
@@ -1816,41 +1692,6 @@ pub fn act(cx: &Context, a: FeedAction) -> Result<Value, CoreError> {
         },
         FeedAction::Tombstone { id, author } => {
             tombstone(cx, val(&id)?, val(&author)?);
-            Value::Null
-        }
-        FeedAction::PendingAdd { room, item } => Value::Bool(pending_add(cx, &room, val(&item)?)?),
-        FeedAction::PendingStore { room, items } => Value::Bool(store_pending(cx, &room, &list(val(&items)?)?)),
-        FeedAction::PendingWrite { room, items } => {
-            let items = list(val(&items)?)?;
-            if items.is_empty() {
-                drop_key(cx, &pending_key(&room));
-                Value::Bool(true)
-            } else {
-                Value::Bool(store_pending(cx, &room, &items))
-            }
-        }
-        FeedAction::PendingRemove { room, item } => {
-            pending_remove(cx, &room, val(&item)?)?;
-            Value::Null
-        }
-        FeedAction::PendingEnd { room, item, now } => Value::Bool(pending_end(cx, &room, val(&item)?, now)?),
-        FeedAction::PendingDrop { ids } => {
-            // Each id as `[id]`, `undefined` as `[]` (see `remove_group`).
-            let ids: Vec<Option<Jv>> = list(val(&ids)?)?.into_iter().map(|e| match e {
-                Jv::Arr(mut a) if !a.is_empty() => Some(a.remove(0)),
-                _ => None,
-            }).collect();
-            filter_queues(cx, |x| {
-                let id = jsx::prop(Some(x), "momentId")?;
-                Ok(!ids.iter().any(|g| same_value((g.as_ref(), None), (id, None))))
-            })?;
-            Value::Null
-        }
-        FeedAction::PendingDropOne { id } => {
-            let id = val(&id)?;
-            if jsx::truthy(id.as_ref()) {
-                filter_queues(cx, |x| Ok(!jsx::same(jsx::prop(Some(x), "momentId")?, id.as_ref())))?;
-            }
             Value::Null
         }
     })

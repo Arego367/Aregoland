@@ -30,7 +30,6 @@ fn vectors() -> Value {
 }
 
 const KEYS: [&str; 3] = ["aregoland_moments", "aregoland_moments_recipients", "aregoland_moments_removed"];
-const PENDING: &str = "aregoland_moments_pending_";
 const SHELF_MAX: usize = 512 * 1024;
 const SHELF_TOTAL: usize = 2 * 1024 * 1024;
 const MOMENTS_EVENT: &str = "aregoland-moments-changed";
@@ -332,13 +331,10 @@ fn step(r: &mut Rig, st: &Value) -> Result<Value, Value> {
             if count > 0 {
                 r.told(&d);
                 r.events.push(MOMENTS_EVENT);
-                thrown(r.act(json!({ "op": "pendingDrop", "ids": d["ids"] })))?;
+                // 4348c: the waiting entries of these moments are the pot's — the web drops them there.
+                r.events.push(PENDING_EVENT);
             }
             return Ok(Value::String(count.to_string()));
-        }
-        "removeGroupPending" => {
-            thrown(r.act(json!({ "op": "removeGroupPending", "groupId": arg(st, "groupId") })))?;
-            Value::Null
         }
         "move" => {
             let (from, to) = (plain(st, "from"), plain(st, "to"));
@@ -428,47 +424,6 @@ fn step(r: &mut Rig, st: &Value) -> Result<Value, Value> {
                 let _ = r.archive_take(&pick);
             }
             return Ok(Value::Null);
-        }
-        "pRooms" => thrown(r.read(json!({ "q": "pendingRooms" })))?,
-        "pLoad" => thrown(r.read(json!({ "q": "pending", "room": plain(st, "room") })))?,
-        "pAdd" => {
-            let room = plain(st, "room");
-            let item = plain(st, "item");
-            let stamped = stamp(st, &item, &plain(st, "ack"));
-            if item["kind"] == "revoke" {
-                let rest = thrown(r.read(json!({ "q": "pendingWithout", "room": room, "id": item["momentId"].to_string() })))?;
-                let mut items: Vec<String> = split_list(rest.as_str().unwrap());
-                items.push(stamped);
-                r.events.push(PENDING_EVENT);
-                let ok = thrown(r.act(json!({ "op": "pendingStore", "room": room, "items": format!("[{}]", items.join(",")) })))?;
-                return Ok(Value::String(ok.to_string()));
-            }
-            let ok = thrown(r.act(json!({ "op": "pendingAdd", "room": room, "item": stamped })))?;
-            if ok.as_bool().unwrap() {
-                r.events.push(PENDING_EVENT);
-            }
-            ok
-        }
-        "pWrite" => {
-            r.events.push(PENDING_EVENT);
-            thrown(r.act(json!({ "op": "pendingWrite", "room": plain(st, "room"), "items": arg(st, "items") })))?
-        }
-        "pRemove" => {
-            thrown(r.act(json!({ "op": "pendingRemove", "room": plain(st, "room"), "item": arg(st, "item") })))?;
-            r.events.push(PENDING_EVENT);
-            Value::Null
-        }
-        "pEnd" => {
-            let now = st["args"].get("nowAt").map(|_| plain(st, "nowAt")).unwrap_or_else(|| st["now"].clone());
-            let hit = thrown(r.act(json!({ "op": "pendingEnd", "room": plain(st, "room"), "item": arg(st, "item"), "now": now })))?;
-            if hit.as_bool().unwrap() {
-                r.events.push(PENDING_EVENT);
-            }
-            Value::Null
-        }
-        "pDrop" => {
-            thrown(r.act(json!({ "op": "pendingDropOne", "id": arg(st, "id") })))?;
-            Value::Null
         }
         other => panic!("no op {other}"),
     };
@@ -570,7 +525,6 @@ fn every_step_as_the_web_did_it() {
             r.events.clear();
             let ret = match step(&mut r, st) {
                 Ok(Value::Null) if matches!(op, "raw" | "full" | "settle" | "drain" | "archiveWarm" | "sendingGroup") => Value::Null,
-                Ok(Value::Null) if matches!(op, "removeGroupPending" | "pRemove" | "pEnd" | "pDrop") => Value::Null,
                 Ok(t) => ret_text(t),
                 Err(thrown) => thrown,
             };
@@ -578,16 +532,8 @@ fn every_step_as_the_web_did_it() {
             let events: Vec<Value> = r.events.iter().map(|e| json!(e)).collect();
             assert_eq!(Value::Array(events), st["events"], "{at}: events");
             let after = &st["after"];
-            let mut keys: Vec<String> = KEYS.iter().map(|k| k.to_string()).collect();
-            let family = aregoland_core::doors::families::AREGOLAND_MOMENTS_PENDING_;
-            for k in r.store.inner.members(&family).unwrap() {
-                keys.push(k.name().to_string());
-            }
-            for (k, _) in r.store.shelf.lock().unwrap().iter() {
-                if k.starts_with(PENDING) && !keys.contains(k) {
-                    keys.push(k.clone());
-                }
-            }
+            // 4348c: the queues per line lie in the travelling pot — not part of these records.
+            let keys: Vec<String> = KEYS.iter().map(|k| k.to_string()).collect();
             for key in &keys {
                 assert_eq!(rec(r.committed(key)), after["store"].get(key).cloned().unwrap_or(Value::Null), "{at}: stored {key}");
                 let seen = r.seen(key);
@@ -613,7 +559,7 @@ fn unknown_shapes_are_refused() {
     for q in [
         json!({ "momentFeed": { "q": "nope" } }),
         json!({ "momentFeed": { "q": "load", "extra": 1 } }),
-        json!({ "momentFeed": { "q": "pending" } }),
+        json!({ "momentFeed": { "q": "pendingAdd" } }),
         json!({ "momentFeed": { "q": "fair", "all": "[]" } }),
         json!({ "momentFeed": { "q": "readers", "moment": "{" } }),
     ] {
@@ -622,7 +568,7 @@ fn unknown_shapes_are_refused() {
     for a in [
         json!({ "momentFeed": { "op": "nope" } }),
         json!({ "momentFeed": { "op": "add", "moment": 5 } }),
-        json!({ "momentFeed": { "op": "pendingEnd", "room": "r", "item": "{}" } }),
+        json!({ "momentFeed": { "op": "pendingEnd", "queue": "[]", "item": "{}" } }),
         json!({ "momentFeed": { "op": "heart", "id": "[" } }),
     ] {
         assert!(r.m.act(Card::Circle, a.clone()).is_err(), "{a}");

@@ -39,7 +39,7 @@ import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { dropLocal, listLocalKeys, readLocalList, type LocalKey } from "@/app/lib/local-store";
 
 /** The circle queues that lie in the pot, by the core's names (`receipts.rs` `Queue`). */
-export type CirclePotQueue = "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "timeline" | "areas";
+export type CirclePotQueue = "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "timeline" | "areas" | "moment";
 
 /**
  * The queues for which a write the full store refused is NOT held, even when
@@ -47,7 +47,7 @@ export type CirclePotQueue = "pinboard" | "bring" | "food" | "meal" | "poll" | "
  * nowhere", and the sender learns it (1414s, 1846). The areas count the shelf
  * as held, as they always did (1445).
  */
-const SHELF_IS_NOT_HELD: ReadonlySet<CirclePotQueue> = new Set<CirclePotQueue>(["timeline"]);
+const SHELF_IS_NOT_HELD: ReadonlySet<CirclePotQueue> = new Set<CirclePotQueue>(["timeline", "moment"]);
 
 /** The member of the marks that names the entry's order in the pot. */
 const ORDER_MARK = "order";

@@ -45,7 +45,7 @@ import { moveLegacyTimetablePending, listTimetablePendingRooms, loadTimetablePen
 import { moveLegacyCostPending, listCostPendingRooms, loadCostPending, writeCostPending, type PendingCostItem } from "@/app/lib/cost-split";
 import { moveLegacyBudgetPending, listBudgetPendingRooms, loadBudgetPending, writeBudgetPending, type PendingBudgetItem } from "@/app/lib/group-budget";
 import { listAttachmentPendingRooms, loadAttachmentPending, writeAttachmentPending, type PendingAttachment } from "@/app/lib/group-attachments";
-import { listMomentPendingRooms, loadMomentPending, loadMoments, writeMomentPending, type PendingMomentItem } from "@/app/lib/moments";
+import { listMomentPendingRooms, loadMomentPending, loadMoments, moveLegacyMomentPending, writeMomentPending, type PendingMomentItem } from "@/app/lib/moments";
 import {
   listGroupEventPendingRooms, loadGroupEventPending, moveLegacyGroupEventPending, writeGroupEventPending, type PendingGroupEvent,
 } from "@/app/lib/group-event-pending";
@@ -127,6 +127,7 @@ export const budgetReceipts = lazyQueue<PendingBudgetItem>("budget", "group-area
 export const momentReceipts = lazyQueue<PendingMomentItem>("moment", "group-moment", {
   load: (roomId) => (cardsReady() ? loadMomentPending(roomId) : []) as WithReceipt<PendingMomentItem>[],
   write: writeMomentPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "moment"),
 });
 /**
  * 2950q: the attachment bytes of a pinboard entry, a receipt or a task proof.
@@ -173,7 +174,7 @@ export const CIRCLE_RECEIPT_QUEUES: readonly ReceiptQueueOps<object>[] = [
 export function migrateLegacyCircleQueues(): number {
   return moveLegacyPinboardPending() + moveLegacyBringPending() + moveLegacyFoodPending() + moveLegacyMealSuggestionPending()
     + moveLegacyPollPending() + moveLegacyTimetablePending() + moveLegacyCostPending() + moveLegacyBudgetPending()
-    + moveLegacyGroupEventPending() + moveLegacyGroupAreasPending();
+    + moveLegacyGroupEventPending() + moveLegacyGroupAreasPending() + moveLegacyMomentPending();
 }
 
 /** A receipt came back on this line — clear whatever waited for it. */

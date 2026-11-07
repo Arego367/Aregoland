@@ -277,17 +277,19 @@ fn fold_one(m: &Jv, moved: &[Jv]) -> Option<Jv> {
 }
 
 /// The feed (`room: None`) or one line's queue after the bytes were laid down.
-fn migrate_fold(cx: &Context, room: Option<String>, moved: Vec<Jv>) -> Result<Value, CoreError> {
+fn migrate_fold(cx: &Context, queue: Option<String>, moved: Vec<Jv>) -> Result<Value, CoreError> {
     let carries = |m: Option<&Jv>| jsx::truthy(jsx::get(m, "photo")) || jsx::truthy(jsx::get(m, "video"));
-    match room {
+    match queue {
         None => {
             let merged: Vec<Jv> = load(cx).into_iter().map(|m| fold_one(&m, &moved).unwrap_or(m)).collect();
             let w = write_moments(cx, &merged)?;
             let rest = merged.iter().any(|m| carries(Some(m)));
             Ok(json!({ "ok": w.ok, "drain": w.drain, "rest": rest }))
         }
-        Some(room) => {
-            let fresh = load_pending(cx, &room);
+        // 4348c: a line's queue lies in the travelling pot — the web hands it in
+        // (`queue`) and lays the list answered (`items`).
+        Some(queue) => {
+            let fresh = list(val(&Some(queue))?)?;
             if fresh.is_empty() {
                 return Ok(json!({ "skip": true }));
             }
@@ -307,23 +309,18 @@ fn migrate_fold(cx: &Context, room: Option<String>, moved: Vec<Jv>) -> Result<Va
                     }
                 })
                 .collect();
-            let ok = store_pending(cx, &room, &rewritten);
             let rest = rewritten.iter().any(|x| jsx::get(Some(x), "kind").is_some_and(|k| k.is_str("post")) && carries(x.get("moment")));
-            Ok(json!({ "ok": ok, "rest": rest }))
+            Ok(json!({ "ok": true, "rest": rest, "items": Jv::Arr(rewritten).text() }))
         }
     }
 }
 
 // ── the daily sweep ─────────────────────────────────────────────────────────
 
-/// Every post's moment of a stored queue (the stored form, read strictly).
-fn posts_of(list: &Jv) -> Vec<Jv> {
-    let Jv::Arr(items) = list else { return Vec::new() };
-    items.iter().filter(|x| jsx::get(Some(x), "kind").is_some_and(|k| k.is_str("post"))).map(|x| x.get("moment").cloned().unwrap_or(Jv::Null)).collect()
-}
-
 /// `collectReferencedMomentMediaIds()`: throws on a store that cannot be read.
-fn refs(cx: &Context) -> Result<Value, CoreError> {
+/// 4348c: the waiting posts lie in the travelling pot — the web hands their
+/// moments in (`pending`).
+fn refs(cx: &Context, pending: Vec<Jv>) -> Result<Value, CoreError> {
     let mut ids: Vec<Jv> = Vec::new();
     let mut take = |list: &[Jv]| {
         for m in list {
@@ -340,13 +337,7 @@ fn refs(cx: &Context) -> Result<Value, CoreError> {
             take(&list);
         }
     }
-    for room in pending_rooms(cx) {
-        let Some(t) = committed(cx, &pending_key(&room)).filter(|t| !t.is_empty()) else { continue };
-        let items = parse_strict(&t)?;
-        if matches!(items, Jv::Arr(_)) {
-            take(&posts_of(&items));
-        }
-    }
+    take(&pending);
     Ok(json!({ "ids": Jv::Arr(ids).text(), "hasSource": raw_feed.is_some() }))
 }
 
@@ -365,13 +356,9 @@ fn sweep_lists(cx: &Context) -> Result<(), CoreError> {
             }
         }
     };
+    // 4348c: the waiting posts in the travelling pot carry no reference into
+    // this table (their lists are filled from the feed), so only the feed counts.
     take(&parse_strict(committed(cx, &keys::AREGOLAND_MOMENTS).as_deref().unwrap_or("[]"))?);
-    for room in pending_rooms(cx) {
-        let raw = parse_strict(committed(cx, &pending_key(&room)).as_deref().unwrap_or("[]"))?;
-        if matches!(raw, Jv::Arr(_)) {
-            take(&Jv::Arr(posts_of(&raw)));
-        }
-    }
     let unused: Vec<String> = table.iter().map(|(k, _)| k.to_string()).filter(|k| !used.iter().any(|u| *u == u16s(k))).collect();
     if unused.is_empty() {
         return Ok(());
@@ -429,8 +416,9 @@ pub enum SyncQuery {
     Catchup { pushed: Option<String> },
     /// What the one-time backfill hands on (JSON text).
     Backfill,
-    /// Every medium a moment points at (throws on an unreadable store).
-    Refs,
+    /// Every medium a moment points at (throws on an unreadable store);
+    /// `pending` = the moments of the waiting posts (the pot's, 4348c).
+    Refs { pending: Option<String> },
     /// The orphans of one sweep.
     Orphans { refs: Option<String>, meta: Option<String>, seen: Option<String>, now: f64 },
 }
@@ -439,8 +427,9 @@ pub enum SyncQuery {
 pub enum SyncAction {
     /// `applySyncedMoment` after its bytes lie.
     Merge { incoming: Option<String> },
-    /// The move of inline bytes folded into the feed (`room: null`) or one queue.
-    MigrateFold { room: Option<String>, moved: Option<String> },
+    /// The move of inline bytes folded into the feed (`queue: null`) or into
+    /// one line's queue the web hands in (4348c: the pot's; answered as `items`).
+    MigrateFold { queue: Option<String>, moved: Option<String> },
     /// `sweepRecipientLists()`.
     SweepLists,
 }
@@ -453,7 +442,7 @@ impl SyncQuery {
             "mirror" => SyncQuery::Mirror { moment: m.opt_string("moment")?, with_media: m.bool("withMedia")?, bytes: m.number("bytes")? },
             "catchup" => SyncQuery::Catchup { pushed: m.opt_string("pushed")? },
             "backfill" => SyncQuery::Backfill,
-            "refs" => SyncQuery::Refs,
+            "refs" => SyncQuery::Refs { pending: m.opt_string("pending")? },
             "orphans" => SyncQuery::Orphans { refs: m.opt_string("refs")?, meta: m.opt_string("meta")?, seen: m.opt_string("seen")?, now: m.number("now")? },
             _ => return Ok(None),
         }))
@@ -464,7 +453,7 @@ impl SyncAction {
     pub fn parse(op: &str, m: &mut Members) -> Result<Option<SyncAction>, String> {
         Ok(Some(match op {
             "syncMerge" => SyncAction::Merge { incoming: m.opt_string("incoming")? },
-            "migrateFold" => SyncAction::MigrateFold { room: m.opt_string("room")?, moved: m.opt_string("moved")? },
+            "migrateFold" => SyncAction::MigrateFold { queue: m.opt_string("queue")?, moved: m.opt_string("moved")? },
             "sweepLists" => SyncAction::SweepLists,
             _ => return Ok(None),
         }))
@@ -490,7 +479,7 @@ pub fn query(cx: &Context, q: SyncQuery) -> Result<Value, CoreError> {
             json!({ "budget": SYNC_MEDIA_BUDGET, "list": Jv::Arr(catchup(cx, pushed)).text() })
         }
         SyncQuery::Backfill => Value::String(Jv::Arr(load(cx).into_iter().take(SYNC_BACKFILL_CAP).collect()).text()),
-        SyncQuery::Refs => refs(cx)?,
+        SyncQuery::Refs { pending } => refs(cx, match val(&pending)? { Some(Jv::Arr(a)) => a, _ => Vec::new() })?,
         SyncQuery::Orphans { refs, meta, seen, now } => {
             let refs = list(val(&refs)?)?;
             let meta = list(val(&meta)?)?;
@@ -503,7 +492,7 @@ pub fn query(cx: &Context, q: SyncQuery) -> Result<Value, CoreError> {
 pub fn act(cx: &Context, a: SyncAction) -> Result<Value, CoreError> {
     Ok(match a {
         SyncAction::Merge { incoming } => sync_merge(cx, val(&incoming)?.unwrap_or(Jv::Null))?,
-        SyncAction::MigrateFold { room, moved } => migrate_fold(cx, room, list(val(&moved)?)?)?,
+        SyncAction::MigrateFold { queue, moved } => migrate_fold(cx, queue, list(val(&moved)?)?)?,
         SyncAction::SweepLists => {
             sweep_lists(cx)?;
             Value::Null

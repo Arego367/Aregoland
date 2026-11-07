@@ -64,7 +64,6 @@
   ],
   "kids": "kids",
   "queuePrefixes": [
-    "aregoland_moments_pending_",
     "aregoland_attachment_pending_"
   ],
   "queues": [
@@ -113,47 +112,9 @@
           ]
         }
       ],
-      "name": "one-entry-aregoland_moments_pending_",
-      "put": {
-        "aregoland_moments_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"attachmentId\":\"a1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
-      }
-    },
-    {
-      "asks": [
-        {
-          "live": true,
-          "now": 1792584000000,
-          "room": "me-0000000001:peer-000000001",
-          "rooms": [
-            "me-0000000001:peer-000000001"
-          ]
-        },
-        {
-          "live": true,
-          "now": 1792584059999,
-          "room": "me-0000000001:peer-000000001",
-          "rooms": [
-            "me-0000000001:peer-000000001"
-          ]
-        },
-        {
-          "live": false,
-          "now": 1792584060000,
-          "room": "me-0000000001:peer-000000001",
-          "rooms": []
-        },
-        {
-          "live": false,
-          "now": 1792584000000,
-          "room": "me-0000000001:peer-000000002",
-          "rooms": [
-            "me-0000000001:peer-000000001"
-          ]
-        }
-      ],
       "name": "one-entry-aregoland_attachment_pending_",
       "put": {
-        "aregoland_attachment_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"attachmentId\":\"a1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
+        "aregoland_attachment_pending_me-0000000001:peer-000000001": "[{\"attachmentId\":\"a1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
       }
     },
     {
@@ -167,15 +128,17 @@
       ],
       "name": "the-pot-queues-are-not-read-here",
       "put": {
-        "aregoland_bring_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
-        "aregoland_budget_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
-        "aregoland_cost_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
-        "aregoland_food_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
-        "aregoland_group_event_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
-        "aregoland_group_timetable_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
-        "aregoland_meal_suggestion_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
-        "aregoland_pinboard_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
-        "aregoland_poll_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
+        "aregoland_bring_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"kind\":\"react\",\"momentId\":\"m\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
+        "aregoland_budget_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"kind\":\"react\",\"momentId\":\"m\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
+        "aregoland_cost_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"kind\":\"react\",\"momentId\":\"m\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
+        "aregoland_food_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"kind\":\"react\",\"momentId\":\"m\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
+        "aregoland_group_areas_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"kind\":\"react\",\"momentId\":\"m\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
+        "aregoland_group_event_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"kind\":\"react\",\"momentId\":\"m\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
+        "aregoland_group_timetable_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"kind\":\"react\",\"momentId\":\"m\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
+        "aregoland_meal_suggestion_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"kind\":\"react\",\"momentId\":\"m\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
+        "aregoland_moments_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"kind\":\"react\",\"momentId\":\"m\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
+        "aregoland_pinboard_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"kind\":\"react\",\"momentId\":\"m\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]",
+        "aregoland_poll_pending_me-0000000001:peer-000000001": "[{\"key\":\"k1\",\"id\":\"e1\",\"kind\":\"react\",\"momentId\":\"m\",\"_receipt\":{\"ackId\":\"ob1\",\"triesUntil\":1792584060000}}]"
       }
     },
     {
@@ -226,9 +189,9 @@
       ],
       "name": "ended-and-live",
       "put": {
+        "aregoland_attachment_pending_me-0000000001:peer-000000001": "[{\"attachmentId\":\"p1\",\"_receipt\":{\"ackId\":\"a\",\"triesUntil\":1792583999999}},{\"attachmentId\":\"p2\",\"_receipt\":{\"ackId\":\"b\",\"triesUntil\":1792584000010}}]",
         "aregoland_attachment_pending_me-0000000001:peer-000000002": "[{\"attachmentId\":\"c1\",\"_receipt\":{\"triesUntil\":1792583999995}}]",
-        "aregoland_moments_pending_me-0000000001:peer-000000001": "[{\"kind\":\"react\",\"momentId\":\"p1\",\"_receipt\":{\"ackId\":\"a\",\"triesUntil\":1792583999999}},{\"kind\":\"react\",\"momentId\":\"p2\",\"_receipt\":{\"ackId\":\"b\",\"triesUntil\":1792584000010}}]",
-        "aregoland_moments_pending_me-0000000001:peer-000000003": "[{\"kind\":\"react\",\"momentId\":\"b1\",\"_receipt\":{\"ackId\":\"x\",\"triesUntil\":1792584000001,\"attempts\":99}}]"
+        "aregoland_attachment_pending_me-0000000001:peer-000000003": "[{\"attachmentId\":\"b1\",\"_receipt\":{\"ackId\":\"x\",\"triesUntil\":1792584000001,\"attempts\":99}}]"
       }
     },
     {
@@ -266,9 +229,9 @@
       ],
       "name": "no-deadline-is-live",
       "put": {
+        "aregoland_attachment_pending_me-0000000001:peer-000000001": "[{\"attachmentId\":\"e1\"}]",
         "aregoland_attachment_pending_me-0000000001:peer-000000002": "[{\"attachmentId\":\"f1\",\"_receipt\":{\"ackId\":\"z\"}}]",
-        "aregoland_moments_pending_me-0000000001:peer-000000001": "[{\"kind\":\"react\",\"momentId\":\"e1\"}]",
-        "aregoland_moments_pending_me-0000000001:peer-000000003": "[{\"kind\":\"react\",\"momentId\":\"b1\",\"_receipt\":{\"triesUntil\":null}}]"
+        "aregoland_attachment_pending_me-0000000001:peer-000000003": "[{\"attachmentId\":\"b1\",\"_receipt\":{\"triesUntil\":null}}]"
       }
     },
     {
@@ -306,10 +269,9 @@
       ],
       "name": "odd-deadlines",
       "put": {
-        "aregoland_attachment_pending_me-0000000001:peer-000000003": "[{\"attachmentId\":\"f\",\"_receipt\":{\"triesUntil\":true}}]",
-        "aregoland_moments_pending_me-0000000001:peer-000000001": "[{\"kind\":\"react\",\"momentId\":\"e1\",\"_receipt\":{\"triesUntil\":\"1792583999999\"}}]",
-        "aregoland_moments_pending_me-0000000001:peer-000000002": "[{\"kind\":\"react\",\"momentId\":\"p\",\"_receipt\":{\"triesUntil\":1e400}}]",
-        "aregoland_moments_pending_me-0000000001:peer-000000003": "[{\"kind\":\"react\",\"momentId\":\"b\",\"_receipt\":\"x\"},{\"kind\":\"react\",\"momentId\":\"c\",\"_receipt\":[]}]"
+        "aregoland_attachment_pending_me-0000000001:peer-000000001": "[{\"attachmentId\":\"e1\",\"_receipt\":{\"triesUntil\":\"1792583999999\"}}]",
+        "aregoland_attachment_pending_me-0000000001:peer-000000002": "[{\"attachmentId\":\"p\",\"_receipt\":{\"triesUntil\":1e400}}]",
+        "aregoland_attachment_pending_me-0000000001:peer-000000003": "[{\"attachmentId\":\"b\",\"_receipt\":\"x\"},{\"attachmentId\":\"c\",\"_receipt\":[]},{\"attachmentId\":\"f\",\"_receipt\":{\"triesUntil\":true}}]"
       }
     },
     {
@@ -342,11 +304,8 @@
       "name": "odd-lists",
       "put": {
         "aregoland_attachment_pending_me-0000000001:peer-000000001": "{\"a\":1}",
-        "aregoland_attachment_pending_me-0000000001:peer-000000002": "[]",
-        "aregoland_attachment_pending_me-0000000001:peer-000000003": "[5,\"x\"]",
-        "aregoland_moments_pending_me-0000000001:peer-000000001": "kaputt",
-        "aregoland_moments_pending_me-0000000001:peer-000000002": "null",
-        "aregoland_moments_pending_me-0000000001:peer-000000003": "[null]"
+        "aregoland_attachment_pending_me-0000000001:peer-000000002": "kaputt",
+        "aregoland_attachment_pending_me-0000000001:peer-000000003": "[5,\"x\"]"
       }
     },
     {
@@ -380,45 +339,6 @@
       "put": {
         "aregoland_attachment_pending_me-0000000001:peer-000000001": "[\"a-old\",{\"attachmentId\":\"a2\",\"_receipt\":{\"triesUntil\":1792583999999}}]",
         "aregoland_attachment_pending_me-0000000001:peer-000000002": "[{\"attachmentId\":5},null,7,{\"id\":\"x\"}]"
-      }
-    },
-    {
-      "asks": [
-        {
-          "live": false,
-          "now": 1792584000000,
-          "room": "me-0000000001:peer-000000001",
-          "rooms": [
-            "me-0000000001:peer-000000003"
-          ]
-        },
-        {
-          "live": false,
-          "now": 1792584000000,
-          "room": "me-0000000001:peer-000000002",
-          "rooms": [
-            "me-0000000001:peer-000000003"
-          ]
-        },
-        {
-          "live": true,
-          "now": 1792584000000,
-          "room": "me-0000000001:peer-000000003",
-          "rooms": [
-            "me-0000000001:peer-000000003"
-          ]
-        },
-        {
-          "live": false,
-          "now": 1792584000005,
-          "room": "me-0000000001:peer-000000003",
-          "rooms": []
-        }
-      ],
-      "name": "moments-broken",
-      "put": {
-        "aregoland_moments_pending_me-0000000001:peer-000000001": "{\"kind\":\"post\"}",
-        "aregoland_moments_pending_me-0000000001:peer-000000003": "[{\"kind\":\"react\",\"momentId\":\"m1\",\"_receipt\":{\"ackId\":\"r\",\"triesUntil\":1792584000005}}]"
       }
     },
     {
