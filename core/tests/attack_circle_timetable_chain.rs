@@ -344,3 +344,54 @@ fn a_new_plan_carries_the_head_of_its_chain() {
     let old: Value = serde_json::from_str(old.as_str().unwrap()).unwrap();
     assert!(old.get("chainStart").is_none() && old.get("chainUpdatedAt").is_none());
 }
+
+/// 4379: the chain form lays its rows unstamped (`updatedAt: ""`). A plan
+/// created with them must carry stamped rows, or every member drops them —
+/// no times, and the lessons hang on rows that are not there.
+#[test]
+fn a_grid_laid_by_the_chain_form_reaches_the_members() {
+    let mut r = rig();
+    let rows = json!([
+        { "id": "s1", "label": "", "from": "08:00", "to": "08:45", "kind": "lesson", "updatedAt": "" },
+        { "id": "s2", "label": "", "from": "08:45", "to": "09:00", "kind": "break", "isBreak": true, "minutes": 15, "updatedAt": "" },
+        { "id": "s3", "label": "", "from": "09:00", "to": "10:30", "kind": "double", "updatedAt": "" },
+    ]);
+    let made = act(&mut r, json!({
+        "op": "create", "groupId": "g1", "name": "Tim", "deviceId": "\"jonas\"", "alternating": false,
+        "slots": rows.to_string(), "chain": json!({ "start": "08:00", "lessonMinutes": 45 }).to_string(), "id": "p1",
+    }));
+    let made: Value = serde_json::from_str(made.as_str().unwrap()).unwrap();
+    for s in made["slots"].as_array().unwrap() {
+        assert_eq!(s["updatedAt"], made["createdAt"], "every row carries the plan's stamp");
+    }
+    assert_eq!(made["slots"][1]["minutes"], 15);
+    let set = act(&mut r, json!({ "op": "lesson", "planId": "p1", "lesson": json!({ "weekday": 0, "slotId": "s1", "subject": "Mathe" }).to_string(), "applyToSubject": false }));
+    let sent: Value = serde_json::from_str(set.as_str().unwrap()).unwrap();
+    // Lena's device takes the whole grid and the lesson.
+    let mut lena = rig();
+    assert!(lena.received(&sent, "jonas"));
+    let got = lena.plan("p1");
+    assert_eq!(got["slots"].as_array().unwrap().len(), 3);
+    assert_eq!(got["lessons"][0]["slotId"], "s1");
+}
+
+/// 4379: a plan stored before the fix with unstamped rows heals on the next
+/// own change — the rows take the plan's createdAt — and then reaches the members.
+#[test]
+fn unstamped_rows_heal_on_the_next_own_change() {
+    let mut r = rig();
+    let mut p = plan("p1", "jonas", NOW - 10 * MIN);
+    p["slots"] = json!([
+        { "id": "s1", "label": "", "from": "08:00", "to": "08:45", "kind": "lesson", "updatedAt": "" },
+        { "id": "s2", "label": "", "from": "08:45", "to": "09:30", "kind": "lesson", "updatedAt": iso(NOW - 5 * MIN) },
+    ]);
+    r.put(&json!([p]).to_string());
+    let set = act(&mut r, json!({ "op": "lesson", "planId": "p1", "lesson": json!({ "weekday": 1, "slotId": "s2", "subject": "Kunst" }).to_string(), "applyToSubject": false }));
+    let sent: Value = serde_json::from_str(set.as_str().unwrap()).unwrap();
+    assert_eq!(sent["slots"][0]["updatedAt"], iso(NOW - 10 * MIN));
+    assert_eq!(sent["slots"][1]["updatedAt"], iso(NOW - 5 * MIN), "a stamped row keeps its stamp");
+    assert_eq!(r.plan("p1")["slots"][0]["updatedAt"], iso(NOW - 10 * MIN), "stored healed");
+    let mut lena = rig();
+    assert!(lena.received(&sent, "jonas"));
+    assert_eq!(lena.plan("p1")["slots"].as_array().unwrap().len(), 2);
+}

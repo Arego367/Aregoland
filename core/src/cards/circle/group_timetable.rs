@@ -875,6 +875,10 @@ fn create(cx: &Context, ask: &mut Ask, group_id: &str, name: &str, device_id: Op
     p.set("createdAt", Some(at.clone()));
     // 4234: the head of the chain, when the form laid the grid by one.
     let plan = set_chain(&p.done(), chain.as_ref(), &at);
+    // 4379: a grid laid by the chain form comes unstamped (`updatedAt: ""`),
+    // and a receiver drops a row without an acceptable stamp — no times, no
+    // lessons. Such rows take the plan's createdAt (= now).
+    let plan = stamp_bare_rows(ask, plan, now);
     let mut all = s.read(cx);
     if all.iter().filter(|p| !area::marked(p)).count() >= CAP {
         return Ok(Value::Null);
@@ -899,11 +903,47 @@ fn mutate_or(cx: &Context, ask: &mut Ask, plan_id: &str, now: f64, f: impl FnOnc
     let mut all = s.read(cx);
     let Some(i) = area::find_index(&all, Some(&Jv::s(plan_id)))? else { return Ok(Value::Null) };
     let Some(next) = f(ask, &all[i])? else { return Ok(Value::Null) };
+    let next = stamp_bare_rows(ask, next, now);
     all[i] = next.clone();
     if !s.write(cx, ask, all, now)? {
         return Ok(Value::Null);
     }
     Ok(Value::String(next.text()))
+}
+
+/// 4379: grid rows stored without an acceptable stamp (a plan created by the
+/// chain form before 4379) get the plan's `createdAt` — older than any real
+/// change, so another device's edit still wins — else now. A receiver drops
+/// an unstamped row, so such a plan never showed its times or lessons; the
+/// next own change heals it and sends it whole.
+fn stamp_bare_rows(ask: &mut Ask, p: Jv, now: f64) -> Jv {
+    let Some(Jv::Arr(rows)) = jsx::get(Some(&p), "slots") else { return p };
+    // Only a row that is an object — a garbled entry stays as it is (the reader skips it).
+    let bare: Vec<bool> = rows.iter().map(|r| matches!(r, Jv::Obj(_)) && !stamp::acceptable(ask, jsx::get(Some(r), "updatedAt"), now)).collect();
+    if !bare.contains(&true) {
+        return p;
+    }
+    let at = match jsx::get(Some(&p), "createdAt") {
+        Some(c) if stamp::acceptable(ask, Some(c), now) => c.clone(),
+        _ => iso_now(now),
+    };
+    let rows: Vec<Jv> = rows
+        .iter()
+        .zip(bare)
+        .map(|(r, b)| {
+            if !b {
+                return r.clone();
+            }
+            let mut o = Lit::new();
+            o.spread(Some(r));
+            o.set("updatedAt", Some(at.clone()));
+            o.done()
+        })
+        .collect();
+    let mut o = Lit::new();
+    o.spread(Some(&p));
+    o.set("slots", Some(Jv::Arr(rows)));
+    o.done()
 }
 
 /// `setTimetableSlots(planId, slots)`: the whole own grid replaced. Rows
