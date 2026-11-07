@@ -1,0 +1,437 @@
+# 3998 — src/app/lib files not on the core (card 0 App Module.md 0.134.7; scripts/check-lib-core.mjs).
+# path<TAB>class<TAB>logic lines (estimate, LOGIC/MIXED)<TAB>reason. Classes: GLUE VIEW TEST ADAPTER LOGIC MIXED.
+# LOGIC/MIXED = app rules not yet in the core; a move drops the row and lowers OPEN_LOGIC_MAX. Audit 07.11.2026.
+src/app/lib/account-existence.ts	GLUE	0	platform: GET /whoami status lookup
+src/app/lib/account-farewell.ts	GLUE	0	platform: farewell channel registry + timeout
+src/app/lib/account-proof-fp-sync.ts	GLUE	0	platform: sync-pot wiring; replace rule lives in auth/account-proof-fp
+src/app/lib/al-id-forced-notice.ts	MIXED	60	to move: validate received forced-AL-ID notice, seen dedupe, per-house notices
+src/app/lib/allergens.ts	LOGIC	60	to move: EU allergen word-list matching of ingredient names
+src/app/lib/allow-links-sync.ts	GLUE	0	platform: sync-engine wiring
+src/app/lib/allow-links.ts	MIXED	25	to move: links allowed: guardian lock vs self switch precedence
+src/app/lib/app-helpers.ts	MIXED	200	to move: sender-name resolution order, canonical room id, group recipients, child-lock stranger routing
+src/app/lib/app-instance.ts	GLUE	0	platform: Web Locks single-instance
+src/app/lib/app-notification.ts	GLUE	0	platform: browser Notification posting
+src/app/lib/app-state.ts	VIEW	0	screens: app state label
+src/app/lib/app-toast.ts	VIEW	0	screens: toast store/stacking
+src/app/lib/apple-app.ts	GLUE	0	platform: origin check
+src/app/lib/area-stamp.ts	LOGIC	25	to move: LWW area stamp accept/newer rule (core has copy; legacy users)
+src/app/lib/arego-code.ts	LOGIC	30	to move: QR type-tag wire format stamp/parse
+src/app/lib/audience-summary.ts	VIEW	0	screens: audience summary words
+src/app/lib/auto-fetch-limit.ts	MIXED	25	to move: auto-fetch size threshold default and mayAutoFetch
+src/app/lib/auto-upload-policy.ts	MIXED	8	to move: defer auto-upload on cellular unless allowed
+src/app/lib/background.ts	GLUE	0	platform: IDB image + DOM apply
+src/app/lib/banner-row-inset.ts	VIEW	0	screens: CSS var for banner row
+src/app/lib/barcode-decode.ts	GLUE	0	platform: own EAN/Code128 decoder algorithm, no app rules (class unsure)
+src/app/lib/barcode-encode.ts	GLUE	0	platform: 1D barcode encoder
+src/app/lib/battery-exemption.ts	GLUE	0	platform: native ask-once
+src/app/lib/bedienung-found.ts	GLUE	0	platform: POST /support/found
+src/app/lib/bedienung-sections.ts	VIEW	0	screens: manual section declarations
+src/app/lib/birthday.ts	LOGIC	180	to move: birthday share reduction, visibility, age units
+src/app/lib/boot-call.ts	GLUE	0	platform: native accepted-call handoff at boot
+src/app/lib/boot-splash.ts	GLUE	0	platform: DOM splash
+src/app/lib/boot-stuck-notice.ts	VIEW	0	screens: boot stuck text
+src/app/lib/browser-back.ts	GLUE	0	platform: history/popstate
+src/app/lib/bundle-integrity.ts	GLUE	0	platform: fetch header
+src/app/lib/calendar-bar-date.ts	VIEW	0	screens: date labels
+src/app/lib/calendar-feed-moved.ts	GLUE	0	platform: one-time notice flag
+src/app/lib/calendar-former-stores.ts	GLUE	0	platform: drop old keys
+src/app/lib/calendar-guardian-hold.ts	LOGIC	70	to move: hold child invites: caps, staleness, organizer check, digest
+src/app/lib/calendar-invite-gate.ts	LOGIC	25	to move: consent decision for incoming calendar invite
+src/app/lib/calendar-invite-when.ts	VIEW	0	screens: when-line; end-time rule maybe duplicated (class unsure)
+src/app/lib/calendar-keys.ts	GLUE	0	platform: key declarations
+src/app/lib/calendar-proposals.ts	LOGIC	130	to move: child proposal outbox/inbox status machine
+src/app/lib/calendar-share.ts	ADAPTER	0	hands on: delegates to calendar-invitations answer
+src/app/lib/call-accept-handover.ts	GLUE	0	platform: handover polling timer
+src/app/lib/call-announcement.ts	GLUE	0	platform: announcer state store
+src/app/lib/call-decline.ts	LOGIC	4	to move: decline-of-ringing rule
+src/app/lib/call-diagnostics.ts	TEST	0	test mode: call diagnostics log, ICE tally
+src/app/lib/call-manager.ts	MIXED	60	to move: signal queueing, offer resend, active confirmation; machine in core (class unsure)
+src/app/lib/call-orchestrator.ts	MIXED	150	to move: multi-device call fan-out, first-answer-wins, primary choice
+src/app/lib/call-ring-confirm.ts	VIEW	0	screens: dial overlay state
+src/app/lib/call-ring-sync.ts	GLUE	0	platform: device-sync broadcast, 30s freshness
+src/app/lib/call-targets.ts	LOGIC	90	to move: which contact devices ring, pair-room derivation
+src/app/lib/call-tone.ts	GLUE	0	platform: audio
+src/app/lib/callback-request.ts	LOGIC	35	to move: open callback detection from history
+src/app/lib/calls.ts	MIXED	50	to move: call log storage, missed-call seen marks
+src/app/lib/chat-back.ts	VIEW	0	screens: navigation target
+src/app/lib/chat-file-handoff.ts	GLUE	0	platform: in-memory handoff TTL
+src/app/lib/chat-media.ts	MIXED	150	to move: media storage form, migration, orphan sweep, preview reduction
+src/app/lib/chat-storage-state.ts	GLUE	0	platform: session state + event
+src/app/lib/child-alias-memory-sync.ts	MIXED	25	to move: child alias memory sync merge
+src/app/lib/chunk-phase.ts	TEST	0	test mode: code-chunk load diagnostics
+src/app/lib/chunk-reload-guard.ts	GLUE	0	platform: reload brake
+src/app/lib/circle-pending-sweep.ts	LOGIC	110	to move: circle queue start sweep: expiry/stamping of pending entries
+src/app/lib/circle-pot.ts	MIXED	60	to move: circle queue slot mapping, mayDeliver, legacy move
+src/app/lib/clock-format.ts	VIEW	0	screens: time formatting
+src/app/lib/cloud-backup-scheduler.ts	GLUE	0	platform: backup run timers/lifecycle
+src/app/lib/cloud-backup-state.ts	GLUE	0	platform: keys + run lock
+src/app/lib/cloud-file-cache.ts	GLUE	0	platform: IDB blob cache
+src/app/lib/cloud-file-io.ts	GLUE	0	platform: cloud upload/load
+src/app/lib/cloud-file-sync.ts	GLUE	0	platform: cloud file events
+src/app/lib/cloud-offload-engine.ts	ADAPTER	0	hands on: plan via cloud-offload (core)
+src/app/lib/co-guardian-consents.ts	LOGIC	30	to move: remember co-guardian consents (only yes)
+src/app/lib/connect-stagger.ts	MIXED	15	to move: stagger delays, preferred-room order
+src/app/lib/contact-absence-store.ts	MIXED	15	to move: newest device profile wins for absences; hide-today
+src/app/lib/contact-absence.ts	LOGIC	150	to move: absence validation, audience filter, shown-absence pick, hold rule
+src/app/lib/contact-accept.ts	GLUE	0	platform: contact code accept orchestration
+src/app/lib/contact-added-notice.ts	MIXED	20	to move: once-per-person notice, own-device exclusion
+src/app/lib/contact-delivery.ts	LOGIC	300	to move: send history, peer cursor delta, resend pacing, have-ask, issued acks
+src/app/lib/contact-grants.ts	LOGIC	300	to move: call grants newer-wins merge, resurrection, revoke-ack validation
+src/app/lib/contact-link.ts	MIXED	30	to move: ensure chat/pair room for linked contacts, backfill
+src/app/lib/contact-request-answer-route.ts	GLUE	0	platform: SW-to-app message routing
+src/app/lib/contact-request-notice.ts	GLUE	0	platform: SW notification + answer bridge
+src/app/lib/cooking-labels.ts	VIEW	0	screens: labels
+src/app/lib/cooking-nav.ts	GLUE	0	platform: window events
+src/app/lib/cooking.ts	LOGIC	150	to move: recipe filter/allergen fit, servings scaling, shop grouping
+src/app/lib/crisis-help.ts	LOGIC	60	to move: crisis-term detection and redirect (mostly word list)
+src/app/lib/date-field-format.ts	VIEW	0	screens: date input masks
+src/app/lib/delivery-ask.ts	MIXED	70	to move: ask-before-resend collection, deadlines
+src/app/lib/delivery-diag.ts	TEST	0	test mode: delivery probe diagnostics
+src/app/lib/delivery-pipeline.ts	LOGIC	900	to move: per-kind delivery rules: targets, wake, clear, resend, deadlines, door
+src/app/lib/delivery-push.ts	GLUE	0	platform: wake instruction to push
+src/app/lib/delivery-queue.ts	LOGIC	700	to move: order merge counters/deadlines, brake, retry cap, who may deliver
+src/app/lib/delivery-refusal.ts	LOGIC	12	to move: refusal ends trying for all room queues
+src/app/lib/delivery-resend.ts	MIXED	60	to move: resend door routing per queue way
+src/app/lib/delivery-targets.ts	LOGIC	90	to move: recipient device fan-out from proven rosters
+src/app/lib/delivery-wake.ts	LOGIC	200	to move: wake-back decision, room resolution, retry/exhaust pacing
+src/app/lib/demo-run.ts	GLUE	0	platform: flag
+src/app/lib/desktop-background.ts	GLUE	0	platform: PC background switches over the shell commands
+src/app/lib/desktop-updater.ts	GLUE	0	platform: Tauri updater
+src/app/lib/development-phase.ts	GLUE	0	platform: flag
+src/app/lib/device-back.ts	GLUE	0	platform: Android back handling
+src/app/lib/device-cert-hint.ts	LOGIC	80	to move: whether device needs account cert and toward whom
+src/app/lib/device-directory.ts	MIXED	40	to move: device card merge from several sources
+src/app/lib/device-hold.ts	MIXED	120	to move: child<12 device hold status/waiting/guardian answer flow
+src/app/lib/device-last-seen.ts	GLUE	0	platform: local last-seen store
+src/app/lib/device-seal-key.ts	MIXED	70	to move: seal cert create/verify rules, key canonical form
+src/app/lib/device-unlisted.ts	LOGIC	90	to move: detect own device removed from account list
+src/app/lib/diary-format.ts	VIEW	0	screens: format toolbar insert
+src/app/lib/donation.ts	VIEW	0	screens: constants
+src/app/lib/drafts.ts	GLUE	0	platform: draft storage with age prune
+src/app/lib/duration-presets.ts	MIXED	40	to move: duration preset validation, add/remove, builtins
+src/app/lib/e2ee-worker.ts	GLUE	0	platform: WebRTC frame crypto worker
+src/app/lib/early-events.ts	GLUE	0	platform: early event buffer
+src/app/lib/edit-pending.ts	LOGIC	20	to move: per-room edit outbox, dedupe by msgId
+src/app/lib/edition-version.ts	GLUE	0	platform: UA/edition info
+src/app/lib/emoji-keywords-de.ts	VIEW	0	screens: word list
+src/app/lib/ended-orders.ts	MIXED	20	to move: ended-order retention 7d/1d sweep
+src/app/lib/eudi-sandbox.ts	GLUE	0	platform: EUDI network round trip
+src/app/lib/event-colors.ts	MIXED	15	to move: colour math (view) + synced colour-row validation
+src/app/lib/family-card.ts	GLUE	0	platform: send family card
+src/app/lib/family-round.ts	LOGIC	150	to move: round validation, LWW, child-only authority, pending outbox
+src/app/lib/file-chunk-store.ts	MIXED	40	to move: incoming file plausibility/size caps; IDB chunks
+src/app/lib/file-start-tap.ts	MIXED	12	to move: tap redemption screen rules, mime category
+src/app/lib/founder-record-resign.ts	GLUE	0	platform: re-sign orchestration (class unsure)
+src/app/lib/fsk-actions.ts	MIXED	30	to move: activation anchors, guardian link request
+src/app/lib/gdpr-export.ts	MIXED	600	to move: export sanitize/omissions, import validation/exclusions, import apply
+src/app/lib/german-holidays.ts	LOGIC	80	to move: German state holidays, Easter computation
+src/app/lib/gossip.ts	LOGIC	400	to move: version conflict (version>role>time), backfill/gap sketches, hop gate, throttles
+src/app/lib/group-area-sync.ts	GLUE	0	platform: sync wiring table
+src/app/lib/group-removal.ts	GLUE	0	platform: thin tombstone wrapper (class unsure)
+src/app/lib/guardian-drop.ts	LOGIC	12	to move: restore dropped guardian once anchored
+src/app/lib/guardian-name.ts	VIEW	0	screens: name display
+src/app/lib/header-appearance.ts	VIEW	0	screens: header look settings
+src/app/lib/held-page-timer.ts	GLUE	0	platform: hold-aware timer
+src/app/lib/help-target.ts	GLUE	0	platform: pending nav target
+src/app/lib/history-restore-offer.ts	LOGIC	15	to move: when empty chat may lack history
+src/app/lib/history-restore.ts	LOGIC	450	to move: restore consent, cooldown, TTL, packets, wire validation, merge
+src/app/lib/identities/haus-identity.ts	MIXED	50	to move: which identity acts in a Haus, session token, leave binding
+src/app/lib/identities/hidden-identities.ts	LOGIC	60	to move: what hidden identities conceal (items, conversations)
+src/app/lib/identities/identity-account-key.ts	MIXED	60	to move: identity account key/cert/binding lifecycle (mostly crypto glue)
+src/app/lib/identities/identity-al-id.ts	GLUE	0	platform: fetch AL-ID
+src/app/lib/identities/identity-card-share.ts	LOGIC	60	to move: apply received contact card to identity: checks, avatar
+src/app/lib/identities/identity-card.ts	LOGIC	15	to move: nickname validation, propagate to bound houses
+src/app/lib/identities/identity-contacts.ts	MIXED	30	to move: profile contact store, reject own devices
+src/app/lib/identities/identity-join.ts	LOGIC	120	to move: profile join request/grant/complete validation, eudiHash match
+src/app/lib/identities/identity-list-sync.ts	LOGIC	100	to move: own identities sync: clean item, apply/remove, main-device rule
+src/app/lib/identities/identity-place.ts	MIXED	40	to move: conversation identity origin from bindings
+src/app/lib/identities/identity-recovery.ts	MIXED	50	to move: identity recovery keys, vault restore flow
+src/app/lib/identities/identity-signal.ts	GLUE	0	platform: key prep
+src/app/lib/identities/inbox-identities.ts	GLUE	0	platform: identity proofs on WS line, token expiry (class unsure)
+src/app/lib/identities/item-identity.ts	LOGIC	60	to move: which own identity speaks for shared item
+src/app/lib/identities/join-main-setting.ts	GLUE	0	platform: synced setting
+src/app/lib/identities/join-profile.ts	MIXED	50	to move: join profile choice rules, binding
+src/app/lib/identities/keys.ts	GLUE	0	platform: key storage
+src/app/lib/identities/kreis-identity.ts	MIXED	30	to move: which own identity is in a Kreis group
+src/app/lib/identities/one-view.ts	MIXED	30	to move: merge profile namespaces into one view
+src/app/lib/identities/profile-merge-plan.ts	LOGIC	130	to move: key classes + union/conflict merge of stands
+src/app/lib/identities/profile-merge.ts	LOGIC	250	to move: merge profile stand into main stores, union rules
+src/app/lib/identities/push-identities.ts	GLUE	0	platform: push proofs
+src/app/lib/identities/registry.ts	MIXED	120	to move: identity record/binding validation, bind/leave/unbind rules
+src/app/lib/identities/resolver.ts	LOGIC	20	to move: which identity for a place
+src/app/lib/identities/unused-profile.ts	LOGIC	30	to move: ask after 6 months unused; last-use rule
+src/app/lib/identity-proof-state.ts	MIXED	35	to move: reproof state machine, relogin backoff
+src/app/lib/inbox-relay.ts	GLUE	0	platform: relay send
+src/app/lib/inbox-sender-proof.ts	LOGIC	250	to move: per-type sender-proof policy table, admission
+src/app/lib/incoming-transfers.ts	MIXED	25	to move: transfer stall rule, kind, progress
+src/app/lib/initials.ts	VIEW	0	screens: initials
+src/app/lib/internal-control-types.ts	LOGIC	20	to move: internal packet types never shown as chat
+src/app/lib/item-audience.ts	LOGIC	30	to move: Kreis item audience to recipient filter (class unsure)
+src/app/lib/keyboard-inset.ts	GLUE	0	platform: DOM keyboard inset
+src/app/lib/kreis-area-news-context.ts	VIEW	0	screens: React context
+src/app/lib/kreis-round.ts	LOGIC	15	to move: round membership, circle task done
+src/app/lib/language-late-choice.ts	GLUE	0	platform: late language apply
+src/app/lib/language-start-notice.ts	VIEW	0	screens: notice
+src/app/lib/learned-identity-keys.ts	MIXED	120	to move: learned key store, self-certifying id check, seal cert learning
+src/app/lib/legacy-storage-migration.ts	LOGIC	100	to move: one-time storage key/property rename migration
+src/app/lib/licences.ts	VIEW	0	screens: licence page data
+src/app/lib/list-format.ts	VIEW	0	screens: Intl.ListFormat
+src/app/lib/listen-latch.ts	GLUE	0	platform: startup latch/timers
+src/app/lib/livekit-manager.ts	GLUE	0	platform: LiveKit/WebRTC
+src/app/lib/local-store.ts	MIXED	50	to move: key reach registry (what travels), quota shelf retry
+src/app/lib/local-zone.ts	GLUE	0	platform: zone table for core
+src/app/lib/mailto-href.ts	LOGIC	10	to move: email link validation
+src/app/lib/md5.ts	GLUE	0	platform: hash
+src/app/lib/media-at-rest.ts	GLUE	0	platform: WebCrypto seal/open
+src/app/lib/media-duration.ts	GLUE	0	platform: media probe
+src/app/lib/media-metadata.ts	GLUE	0	platform: metadata stripping formats
+src/app/lib/media-preview.ts	MIXED	10	to move: preview thresholds; canvas glue
+src/app/lib/media-retrieval.ts	MIXED	50	to move: missing-media state, holder choice for retrieval
+src/app/lib/media-stream-manager.ts	GLUE	0	platform: getUserMedia
+src/app/lib/menschen-search.ts	LOGIC	180	to move: search matching over people/groups/messages/calls
+src/app/lib/message-fanout.ts	GLUE	0	platform: delegates to delivery-pipeline
+src/app/lib/message-when.ts	VIEW	0	screens: date format
+src/app/lib/mls/ciphersuite.ts	GLUE	0	platform: constant
+src/app/lib/mls/cloud-exporter-cache.ts	GLUE	0	platform: IDB epoch secret cache
+src/app/lib/mls/group-store.ts	GLUE	0	platform: IndexedDB store
+src/app/lib/mls/index.ts	ADAPTER	0	hands on: core MLS
+src/app/lib/mls/key-package.ts	MIXED	120	to move: key-package pool target/replenish, one-use, learned store
+src/app/lib/mls/line-refusal.ts	GLUE	0	platform: refused-line flag set
+src/app/lib/mls/threshold.ts	LOGIC	25	to move: MLS vs sender-keys threshold, override priority
+src/app/lib/module-colors.ts	VIEW	0	screens: colors
+src/app/lib/muted-wake-mirror.ts	GLUE	0	platform: mirror to native shells
+src/app/lib/native-call-gate.ts	LOGIC	50	to move: who may ring locked device: contacts, unblocked, groups, strangers
+src/app/lib/native/app-storage.ts	GLUE	0	platform: app-private file store of the shell
+src/app/lib/native/apple-desktop.ts	GLUE	0	platform: shell detect
+src/app/lib/native/bridge.ts	GLUE	0	platform: the Android shell bridge, commands and events
+src/app/lib/native/cold-start-flush-gate.ts	GLUE	0	platform: native ready gate
+src/app/lib/native/device-gallery-bridge.ts	GLUE	0	platform: Tauri gallery
+src/app/lib/native/handover.ts	GLUE	0	platform: writes the handover file of the old apps (N4, card 0.132)
+src/app/lib/native/http.ts	GLUE	0	platform: native HTTP path past CORS
+src/app/lib/native/idb-mirror.ts	GLUE	0	platform: IndexedDB mirror into the app-private store
+src/app/lib/native/media-observer-coordinator.ts	GLUE	0	platform: native observer refcount
+src/app/lib/native/media-permission.ts	GLUE	0	platform: permission request
+src/app/lib/native/ota.ts	GLUE	0	platform: OTA downloader wrappers
+src/app/lib/native/photo-backup-bridge.ts	GLUE	0	platform: Tauri bridge
+src/app/lib/native/storage-mirror-boot.ts	GLUE	0	platform: localStorage restore from the native mirror at boot
+src/app/lib/native/storage-mirror.ts	GLUE	0	platform: localStorage file mirror
+src/app/lib/nest/folder-place.ts	GLUE	0	platform: path helpers
+src/app/lib/nest/folder-shell-android.ts	GLUE	0	platform: plugin commands
+src/app/lib/nest/folder-shell-desktop.ts	GLUE	0	platform: folder hands of the desktop and Mac shells
+src/app/lib/nest/folder-sync-runner.ts	MIXED	15	to move: round scheduling, retry backoff
+src/app/lib/nest/folder-tree.ts	VIEW	0	screens: folder level listing
+src/app/lib/nest/nest-areas.ts	VIEW	0	screens: byte area sums
+src/app/lib/nest/nest-byte-store.ts	GLUE	0	platform: IndexedDB byte store
+src/app/lib/nest/nest-card.ts	MIXED	50	to move: verify/absorb contact Nest card, sign own
+src/app/lib/nest/nest-carry-receive.ts	LOGIC	60	to move: validate received Nest carry: fields, signature, recipient, ack
+src/app/lib/nest/nest-carry-send.ts	MIXED	25	to move: who may carry, inline size cap
+src/app/lib/nest/nest-endpoints-sync.ts	MIXED	30	to move: endpoint clean/validation for sync
+src/app/lib/nest/nest-mail-send.ts	MIXED	50	to move: nest route per peer, resend/pending policy, receipt ids
+src/app/lib/nest/nest-mail-sink.ts	GLUE	0	platform: sink registry
+src/app/lib/nest/nest-mail-take.ts	MIXED	60	to move: Nest mailbox take: item hold check, own card drop
+src/app/lib/nest/nest-preview-store.ts	GLUE	0	platform: IndexedDB
+src/app/lib/nest/nest-rest-secret.ts	MIXED	50	to move: rest secret derivation/rotation (mostly crypto glue)
+src/app/lib/nest/nest-seen.ts	GLUE	0	platform: last-seen/running state
+src/app/lib/nest/nest-sync-bridge.ts	GLUE	0	platform: nest sync transport/markers (class unsure)
+src/app/lib/nest/nest-sync-seal.ts	MIXED	25	to move: carrier split, attempts max-merge, opened-item checks
+src/app/lib/nest/nest-types.ts	MIXED	8	to move: types + mime-to-area mapping
+src/app/lib/network-type.ts	GLUE	0	platform: network detection
+src/app/lib/node-grant-duty.ts	MIXED	40	to move: founder grant duty: throttle, who acts, sign/post
+src/app/lib/node-mls.ts	MIXED	40	to move: node key package offers, welcome handling
+src/app/lib/notif-capability.ts	GLUE	0	platform: platform notif capability
+src/app/lib/notif-permission-ask.ts	GLUE	0	platform: permission dialog
+src/app/lib/notif-text-table.ts	MIXED	15	to move: pushed-text validation/merge
+src/app/lib/notif-texts.ts	VIEW	0	screens: texts to background
+src/app/lib/notification-outdated-notice.ts	GLUE	0	platform: outdated target notice
+src/app/lib/notification-start.ts	MIXED	50	to move: start screen/chat choice from notification target
+src/app/lib/notification-target.ts	MIXED	120	to move: target per wakeup kind, decode/validate, tap-claim rules
+src/app/lib/nudge-copy.ts	VIEW	0	screens: nudge texts
+src/app/lib/number-field-format.ts	VIEW	0	screens: number format
+src/app/lib/olm/legacy-signal-count.ts	TEST	0	test mode: diag counter
+src/app/lib/olm/one-to-one.ts	LOGIC	50	to move: choose Olm vs Signal per target
+src/app/lib/olm/sessions.ts	MIXED	100	to move: Olm trust decision, first-use, re-anchor, sessions kept
+src/app/lib/olm/store.ts	GLUE	0	platform: IndexedDB
+src/app/lib/org-tree.ts	LOGIC	70	to move: org-chart visibility per viewer
+src/app/lib/outbound-p2p.ts	LOGIC	90	to move: per-key offline hold/expiry rule table
+src/app/lib/outbox-stall-check.ts	LOGIC	130	to move: stalled outbox account check windows, verdict
+src/app/lib/own-house-mirror.ts	LOGIC	280	to move: house mirror across own devices: left/ended/rejoin rules, apply
+src/app/lib/own-name-gate.ts	LOGIC	170	to move: own name only to allowed recipients, blanking
+src/app/lib/own-profile-sync.ts	MIXED	90	to move: profile apply: avatar/name clearing rules, delete
+src/app/lib/p2p-manager.ts	MIXED	1000	to move: receive dispatch/acceptance, acks/receipts, call dedupe, id-frame
+src/app/lib/page-report-net.ts	GLUE	0	platform: network
+src/app/lib/page-report.ts	MIXED	100	to move: report sanitising, canonical proof, node proof verify, handover
+src/app/lib/pair-knock.ts	LOGIC	50	to move: pair-knock answer: who gets room opened, hold, max open
+src/app/lib/palette-color.ts	VIEW	0	screens: hex to palette tone
+src/app/lib/parent-inbox.ts	LOGIC	1000	to move: guardian inbox: child request relay, caps, approvals, answer sync
+src/app/lib/passwords/base32.ts	GLUE	0	platform: codec
+src/app/lib/passwords/domain-match.ts	LOGIC	50	to move: vault entry-domain matching (PSL)
+src/app/lib/passwords/public-suffix-data.ts	GLUE	0	platform: generated data
+src/app/lib/passwords/totp.ts	GLUE	0	platform: OTP crypto
+src/app/lib/passwords/vault-material.ts	MIXED	30	to move: frame parse/validation, snapshot filters
+src/app/lib/passwords/webauthn.ts	GLUE	0	platform: CBOR/WebAuthn crypto
+src/app/lib/paste-notation.ts	VIEW	0	screens: html to notation
+src/app/lib/pay-status.ts	LOGIC	45	to move: pay state machine trial/grace/suspend/delete
+src/app/lib/pending-file-store.ts	GLUE	0	platform: IDB
+src/app/lib/persistent-socket.ts	MIXED	40	to move: reconnect success criteria, retry hookup (class unsure)
+src/app/lib/person-picker.ts	LOGIC	20	to move: fold devices into persons
+src/app/lib/person-queues.ts	GLUE	0	platform: clear queues on removal
+src/app/lib/photo-capture-info.ts	GLUE	0	platform: EXIF read
+src/app/lib/photo-text.ts	GLUE	0	platform: OCR wrapper
+src/app/lib/picked-file-type.ts	GLUE	0	platform: mime fallback
+src/app/lib/playground-host.ts	GLUE	0	platform: host check
+src/app/lib/pocket-money.ts	LOGIC	950	to move: credit schedules, ledger validation, peer acceptance, merges, balance
+src/app/lib/presence-watch-list.ts	LOGIC	20	to move: who is watched on inbox line, cap
+src/app/lib/privacy-consent.ts	GLUE	0	platform: consent flag
+src/app/lib/privacy-visibility.ts	MIXED	50	to move: strictest-wins merge, incoming validation
+src/app/lib/profile-avatar.ts	VIEW	0	screens: avatar/initials
+src/app/lib/profile-share-guard.ts	LOGIC	50	to move: who may send profile_share; which AL-ID accepted
+src/app/lib/profiles.ts	LOGIC	500	to move: multi-profile switch/snapshot moves, create/join/delete, identity keys
+src/app/lib/proof-headers.ts	GLUE	0	platform: headers
+src/app/lib/push-triggers.ts	LOGIC	100	to move: trigger defaults, child-allowed triggers, fire gating
+src/app/lib/qr-decode.ts	GLUE	0	platform: QR standard decoder
+src/app/lib/qr-detect.ts	GLUE	0	platform: image QR detection
+src/app/lib/qr-encode.ts	GLUE	0	platform: QR standard encoder
+src/app/lib/qr-image.ts	GLUE	0	platform: PNG download
+src/app/lib/qr-picture.ts	GLUE	0	platform: QR from image
+src/app/lib/qr-scanner.ts	GLUE	0	platform: camera
+src/app/lib/random-id.ts	GLUE	0	platform: ids
+src/app/lib/receipt-verdict.ts	MIXED	50	to move: receipt due rules, stored-yes binding
+src/app/lib/recipe-from-text.ts	LOGIC	60	to move: recipe parsing from OCR text (class unsure)
+src/app/lib/recipe-import.ts	MIXED	120	to move: schema.org recipe extraction, ingredient parsing
+src/app/lib/reconnect-plan.ts	LOGIC	30	to move: exponential backoff, cap, jitter, stable reset
+src/app/lib/reject-templates.ts	MIXED	25	to move: template store, max length
+src/app/lib/reminder-quiet.ts	LOGIC	45	to move: quiet-window end, defer/show decision
+src/app/lib/reminder-text.ts	VIEW	0	screens: reminder text rendering
+src/app/lib/removed-devices.ts	MIXED	50	to move: removed-device notes sync/merge
+src/app/lib/renegotiate-ladder.ts	LOGIC	45	to move: WebRTC renegotiate retry ladder
+src/app/lib/reply-quote.ts	LOGIC	30	to move: wire reply validation, quote resolution
+src/app/lib/report-pdf.ts	GLUE	0	platform: canvas PDF
+src/app/lib/report-zip.ts	GLUE	0	platform: zip
+src/app/lib/resend-recheck.ts	GLUE	0	platform: recheck timer
+src/app/lib/resend-spacing.ts	LOGIC	120	to move: resend backoff spacing, due checks
+src/app/lib/resend-wake.ts	LOGIC	180	to move: resend wake budget, knocks per absence, sweep
+src/app/lib/restore-choice.ts	LOGIC	600	to move: restore groups, phases, period filters, widen, offers
+src/app/lib/room-chain-guard.ts	GLUE	0	platform: single-run guard
+src/app/lib/safe-image-src.ts	LOGIC	5	to move: only data:/blob: image src
+src/app/lib/safe-space.ts	GLUE	0	platform: legacy cleanup
+src/app/lib/saved-reports.ts	MIXED	100	to move: saved report records, amend/sent marks, proof
+src/app/lib/school-schedule.ts	LOGIC	100	to move: configs, newer-wins space merge, holidays, day plan
+src/app/lib/screen-trail.ts	VIEW	0	screens: navigation trail
+src/app/lib/send-room.ts	LOGIC	70	to move: send-room token issue/revoke/admit rules
+src/app/lib/send-targets.ts	VIEW	0	screens: list ordering
+src/app/lib/send-to-chat-request.ts	GLUE	0	platform: event
+src/app/lib/sender-key-ask.ts	LOGIC	200	to move: sender-key ask parse, pacing gaps, whom to ask (house nodes)
+src/app/lib/sender-key-distribution.ts	MIXED	250	to move: sender-key rotate/distribute, who may read channel
+src/app/lib/sender-key-reader-watch.ts	LOGIC	50	to move: rotate keys when readers left
+src/app/lib/sender-keys.ts	MIXED	60	to move: sender-key sharing, non-member pruning
+src/app/lib/sending-ledger.ts	LOGIC	350	to move: ledger records parked/reached/ended, merge, travel rule, sweep
+src/app/lib/sending-read.ts	LOGIC	400	to move: send-state reading from ledger/queues, member fit, undelivered chats
+src/app/lib/sending-resend.ts	LOGIC	150	to move: resend/give-up new deadlines per ended order
+src/app/lib/sending-state.ts	LOGIC	60	to move: fold orders to delivery state
+src/app/lib/sending-sweep.ts	LOGIC	80	to move: ledger retention sweep rules
+src/app/lib/server-base.ts	GLUE	0	platform: URLs
+src/app/lib/server-frame-proof.ts	GLUE	0	platform: HMAC check
+src/app/lib/settings-sync.ts	GLUE	0	platform: synced setting registrations
+src/app/lib/share-consent.ts	LOGIC	180	to move: incoming share consent gate, declines, guardian sender
+src/app/lib/share-link.ts	GLUE	0	platform: url
+src/app/lib/shareable-name.ts	LOGIC	6	to move: wire-name sanitising
+src/app/lib/shopping-list-place.ts	GLUE	0	platform: flag
+src/app/lib/short-code-crypto.ts	GLUE	0	platform: crypto
+src/app/lib/signal/base-url.ts	GLUE	0	platform: URL
+src/app/lib/signal/call-room-token.ts	GLUE	0	platform: blinding crypto
+src/app/lib/signal/first-use.ts	LOGIC	25	to move: first-use trust grant TTL
+src/app/lib/signal/guardian-targets.ts	MIXED	40	to move: guardian target overrides, verbund folding
+src/app/lib/signal/identity-scope.ts	GLUE	0	platform: db naming
+src/app/lib/signal/identity-sweep.ts	GLUE	0	platform: db cleanup
+src/app/lib/signal/index.ts	GLUE	0	platform: lazy re-exports
+src/app/lib/signal/key-manager.ts	MIXED	100	to move: signed prekey rotation, bundle canonical form
+src/app/lib/signal/local-bundle-mirror.ts	GLUE	0	platform: localStorage mirror
+src/app/lib/signal/peer-bundle-store.ts	MIXED	50	to move: peer bundle verification vs device id
+src/app/lib/signal/push-wakeup.ts	MIXED	450	to move: wake series backoff, throttles, house wake budget
+src/app/lib/signal/session-manager.ts	GLUE	0	platform: libsignal wrapper
+src/app/lib/signal/signal-store.ts	MIXED	30	to move: identity trust decision (bundle/stored/first-use); IndexedDB store
+src/app/lib/signal/test-helpers.ts	TEST	0	test mode: test store
+src/app/lib/signal/wake-chat-tag.ts	MIXED	20	to move: merge wake chats (cap 4), coverage rule
+src/app/lib/signaling-line-state.ts	GLUE	0	platform: tab line state
+src/app/lib/signaling-mux.ts	MIXED	80	to move: join-rejection retry, reconnect/heartbeat policy
+src/app/lib/socket-census.ts	TEST	0	test mode: diagnostics
+src/app/lib/soft-blocks.ts	MIXED	50	to move: active block/expiry, self-block rule; server calls
+src/app/lib/space-anchor-recheck.ts	MIXED	10	to move: which founder spaces to recheck
+src/app/lib/space-cloud-folder-key.ts	GLUE	0	platform: crypto wrap
+src/app/lib/space-download-stream-protocol.ts	GLUE	0	platform: SW protocol constants
+src/app/lib/space-library.ts	MIXED	20	to move: entitlement expiry, sweep throttle
+src/app/lib/space-list-diag.ts	TEST	0	test mode: diagnostics
+src/app/lib/space-list-show.ts	MIXED	40	to move: list-owed rule, retry schedule
+src/app/lib/space-sync-answer.ts	GLUE	0	platform: answer via buildSyncPayload
+src/app/lib/space-sync-send.ts	GLUE	0	platform: send
+src/app/lib/space-tiles.ts	GLUE	0	platform: key
+src/app/lib/space-truth.ts	MIXED	40	to move: trust house standing only from server
+src/app/lib/space-wishes-node.ts	GLUE	0	platform: seal/post to node
+src/app/lib/space-wishes-notify.ts	GLUE	0	platform: in-app notice
+src/app/lib/spaces-events.ts	GLUE	0	platform: events
+src/app/lib/storage-limit.ts	MIXED	60	to move: storage pressure, skip-copy policy
+src/app/lib/storage-persist.ts	GLUE	0	platform: storage.persist
+src/app/lib/storage-read.ts	GLUE	0	platform: error classify
+src/app/lib/storage-watch-keys.ts	VIEW	0	screens: key lists per screen
+src/app/lib/support-diagnostics.ts	TEST	0	test mode: diagnostics bundle
+src/app/lib/support-outside-net.ts	GLUE	0	platform: network
+src/app/lib/support-outside.ts	GLUE	0	platform: crypto/PoW
+src/app/lib/suspended-devices.ts	MIXED	20	to move: suspension notes store/sync
+src/app/lib/sync-backfill.ts	MIXED	15	to move: one-time backfill, cap 300
+src/app/lib/sync-engine.ts	LOGIC	1000	to move: LWW merge, tombstones, history/seq, restore offer, apply state
+src/app/lib/task-cancel.ts	ADAPTER	0	hands on: constant; rule in core
+src/app/lib/tauri-bridge.ts	GLUE	0	platform: Tauri detection and storage adapter
+src/app/lib/terms-of-service.ts	VIEW	0	screens: terms structure
+src/app/lib/test-app.ts	TEST	0	test mode: test hooks
+src/app/lib/test-notification-kinds.ts	TEST	0	test mode: test table
+src/app/lib/test-notification.ts	TEST	0	test mode: self-test
+src/app/lib/testmode/app-bridge.ts	TEST	0	test mode: test
+src/app/lib/testmode/child-link-partner.ts	TEST	0	test mode: test mode
+src/app/lib/testmode/device-probe.ts	TEST	0	test mode: test mode
+src/app/lib/testmode/house-partner.ts	TEST	0	test mode: test scenario
+src/app/lib/testmode/metrics.ts	TEST	0	test mode: the test device figures
+src/app/lib/testmode/mls-lifecycle.ts	TEST	0	test mode: test scenario
+src/app/lib/testmode/new-code.ts	TEST	0	test mode: test reload
+src/app/lib/testmode/order.ts	TEST	0	test mode: testmode
+src/app/lib/testmode/own-copy.ts	TEST	0	test mode: test profile copy
+src/app/lib/testmode/page-load-pulse.ts	TEST	0	test mode: measuring worker
+src/app/lib/testmode/page-load.ts	TEST	0	test mode: testmode
+src/app/lib/testmode/peer.ts	TEST	0	test mode: test mode
+src/app/lib/testmode/profiles.ts	TEST	0	test mode: testmode
+src/app/lib/testmode/report.ts	TEST	0	test mode: test
+src/app/lib/testmode/roles-api.ts	TEST	0	test mode: test mode
+src/app/lib/testmode/runner.ts	TEST	0	test mode: testmode
+src/app/lib/testmode/screen-awake.ts	TEST	0	test mode: test mode
+src/app/lib/testmode/script-roles.ts	TEST	0	test mode: role names
+src/app/lib/testmode/seal-key-open.ts	TEST	0	test mode: seal check
+src/app/lib/testmode/setup-drive.ts	TEST	0	test mode: testmode
+src/app/lib/testmode/test-mode-state.ts	TEST	0	test mode: test mode state
+src/app/lib/testmode/test-world.ts	TEST	0	test mode: which world the test app is in
+src/app/lib/testmode/virtual-accounts.ts	TEST	0	test mode: virtual accounts
+src/app/lib/testmode/watch.ts	TEST	0	test mode: test
+src/app/lib/text-format.ts	VIEW	0	screens: text parser for display
+src/app/lib/time-blocks-store.ts	LOGIC	60	to move: time-block migration, priority order, change stamping
+src/app/lib/transfer-gate.ts	LOGIC	200	to move: transfer priority defaults, starvation scheduling, rate limit
+src/app/lib/transfer-throttle.ts	GLUE	0	platform: token bucket
+src/app/lib/turn-credentials.ts	GLUE	0	platform: TURN fetch
+src/app/lib/ui-restore.ts	GLUE	0	platform: screen restore
+src/app/lib/unlock-secret-sync.ts	GLUE	0	platform: sync wiring
+src/app/lib/vault/boot-failure.ts	VIEW	0	screens: text
+src/app/lib/vault/dense.ts	GLUE	0	platform: codec
+src/app/lib/vault/header.ts	GLUE	0	platform: vault header format/mac
+src/app/lib/vault/local-vault.ts	GLUE	0	platform: localStorage encryption vault
+src/app/lib/vault/providers.ts	GLUE	0	platform: platform providers
+src/app/lib/vault/sync-crypto.ts	GLUE	0	platform: crypto primitives
+src/app/lib/version-sync.ts	MIXED	80	to move: drift soft/hard state machine, auto-update policy
+src/app/lib/wake-target-chat.ts	LOGIC	20	to move: chat for wake tags resolution
+src/app/lib/web-push.ts	GLUE	0	platform: push subscription
+src/app/lib/week-plan.ts	LOGIC	60	to move: week start, handled weeks, impulse due, copy meals
+src/app/lib/wire-tags.ts	GLUE	0	platform: tag declarations (class unsure)
+src/app/lib/withdrawal-echo.ts	LOGIC	90	to move: withdrawal snapshot, grace, shown state
+src/app/lib/world-items-fsk0.ts	VIEW	0	screens: mock content
+src/app/lib/world-items-fsk12.ts	VIEW	0	screens: mock content
+src/app/lib/world-items-fsk6.ts	VIEW	0	screens: mock content
+src/app/lib/world-types.ts	VIEW	0	screens: type declarations of the world screen
+src/app/lib/world-ui.ts	VIEW	0	screens: icons
+src/app/lib/zip-reader.ts	GLUE	0	platform: zip parsing
+src/app/lib/zip-writer.ts	GLUE	0	platform: zip format writer
