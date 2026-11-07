@@ -68,6 +68,12 @@ Alles andere darf gesperrt bleiben. Die UDP-Relay-Spanne ist coturn-Default (~16
 bei Bedarf via `min-port`/`max-port` auf eine kleine Spanne eingrenzen, dann nur die in der
 Firewall oeffnen. Der Forgejo-Host (204.168.253.41) braucht nur `80/443/1612` — keine TURN-Ports.
 
+**Kein Protokoll mit IP-Adressen (4387):** Beide coturn (App-Server und `relay.aregoland.eu`)
+laufen mit `log-file=/dev/null`, `no-stdout-log`, `simple-log`, ohne `syslog` und ohne `verbose` —
+coturn sieht die IP jedes Anrufers, schreibt sie aber nirgends hin. Nachpruefen ohne Root:
+`kz-host action app coturn-log` bzw. `… relay coturn-log`. Wer zum Debuggen Logging einschaltet,
+schaltet es in derselben Sitzung wieder ab (Karte 4, Call transport).
+
 **Wichtige Betriebs-Falle:** Der systemd-Dienst laeuft als `User=turnserver`.
 `/etc/turnserver.conf` enthaelt das `static-auth-secret` und muss daher
 `root:turnserver 0640` sein (NICHT `root:root`) — sonst kann turnserver die

@@ -152,6 +152,8 @@ for (const name of sprachen) {
     // (aregoland.eu) lie on our server 90 days, read by people, never an AI.
     ['officialPrivacyS7Li3', ['IP', '90', '7']],
     ['officialPrivacyS4P3', ['aregoland.eu', '90', 'Claude']],
+    // 4387: the call relays (our coturn) see the IP during a connection and keep none.
+    ['officialPrivacyS2P2Relay', ['STUN/TURN', 'app.aregoland.eu', 'relay.aregoland.eu', 'IP']],
     // 3400by: a report from a house's page to us, without an account — 90 days, never an AI.
     ['officialPrivacyS11P4g', ['Claude', '90']],
   ].filter(([k, namen]) => !namen.every((n) => (s[k] ?? '').includes(n))).map(([k]) => k);
@@ -165,7 +167,7 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
   // 3510co (Aras Q355): from the moment a node gets the house's keys, §7 says it reads.
   pruefe(de.officialPrivacyS7Li3.includes('Sie arbeiten für den Gründer nur für dieses Haus und können alles im Haus lesen.'),
     '§7 says that a house\'s node works for the founder for this house only and can read everything in it');
-  for (const k of ['officialPrivacyS2P3', 'officialPrivacyS4P3', 'officialPrivacyS5P1', 'officialPrivacyS5P2', 'officialPrivacyS5P3', 'officialPrivacyS7P2', 'officialPrivacyS7Li1', 'officialPrivacyS7Li3', 'officialPrivacyS7Li4', 'officialPrivacyS7Li5', 'officialPrivacyS7Li6']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
+  for (const k of ['officialPrivacyS2P2Relay', 'officialPrivacyS2P3', 'officialPrivacyS4P3', 'officialPrivacyS5P1', 'officialPrivacyS5P2', 'officialPrivacyS5P3', 'officialPrivacyS7P2', 'officialPrivacyS7Li1', 'officialPrivacyS7Li3', 'officialPrivacyS7Li4', 'officialPrivacyS7Li5', 'officialPrivacyS7Li6']) pruefe(html.includes(de[k]), `datenschutz.html carries ${k} word for word`);
   // 597ey: the extension's own part — what its package does, word for word on the static page.
   pruefe(['officialPrivacyS6ExtTitle', 'officialPrivacyS6ExtP1', 'officialPrivacyS6ExtP2', 'officialPrivacyS6ExtP3'].every((k) => typeof de[k] === 'string' && html.includes(de[k])), 'datenschutz.html carries the extension section word for word');
   pruefe(['600 000', '15 Minuten', 'nur lesen', 'schickt sie nichts', 'zustimmst', 'öffentlichen Schlüssel', 'löscht der Server'].every((w) => (de.officialPrivacyS6ExtP1 + de.officialPrivacyS6ExtP2 + de.officialPrivacyS6ExtP3).includes(w)),

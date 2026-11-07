@@ -126,6 +126,16 @@
       funktioniert. Ausnahmen nennt Abschnitt 4.
     </p>
     <p>
+      Für Anrufe und direkte Verbindungen zwischen Geräten betreiben wir eigene
+      Vermittlungsserver (STUN/TURN auf app.aregoland.eu und relay.aregoland.eu).
+      Sie helfen, die Verbindung aufzubauen, und leiten die Ende-zu-Ende
+      verschlüsselten Daten weiter, wenn keine direkte Verbindung zustande kommt.
+      Dabei sehen sie deine IP-Adresse, solange die Verbindung besteht — sie
+      schreiben sie aber in kein Protokoll und speichern sie nicht: Ist die
+      Verbindung beendet, bleibt davon nichts bei uns. Gezählt wird nur, wie
+      viele Daten insgesamt weitergeleitet wurden, ohne Adressen.
+    </p>
+    <p>
       Damit deine Geräte angemeldet bleiben, gibt unser Server jedem Gerät einen
       Anmelde-Schlüssel für 12 Stunden. Davon speichern wir nur einen Prüfwert
       mit der Kennung des Geräts und dem Ablauf, nicht den Schlüssel selbst — so
