@@ -1,11 +1,12 @@
+diff --git a/src/app/lib/signaling-mux.ts b/src/app/lib/signaling-mux.ts
 --- a/src/app/lib/signaling-mux.ts
 +++ b/src/app/lib/signaling-mux.ts
-@@ -666,7 +666,7 @@ export class SignalingMux {
+@@ -826,7 +826,7 @@
        if (!this.rooms.has(roomId) || this.joinedRooms.has(roomId)) return;
        if (this.rejectedRetries.get(roomId) !== entry) return;
        logDiag('connection', 'mux join abgelehnt — neu anmelden', `room=${roomId} versuch#${entry.attempts}`);
 -      this.sendJoin(roomId);
 +      // mutant 2563: the retry after `full` fires but never sends the join
-     }, jitteredDelay(base));
+     }, next.delayMs);
      return true;
    }

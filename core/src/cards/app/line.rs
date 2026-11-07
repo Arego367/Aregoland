@@ -121,6 +121,8 @@ pub enum LineQuery {
     /// `buildHangNote`.
     BuildHangNote { channel_state: Option<String>, pc_state: Option<String>, step: Option<String> },
     /// `presenceWatchList`: the sources' answers in, the list and the next rotation out.
+    /// The shared signaling line's policy (4454c, `line_mux.rs`).
+    Mux(super::line_mux::MuxQuery),
     WatchList {
         children: Vec<Value>,
         guardians: Vec<Value>,
@@ -201,6 +203,12 @@ impl LineQuery {
     pub fn from_value(v: Value) -> Result<LineQuery, CoreError> {
         let Value::Object(o) = v else { return Err(bad("not an object")) };
         let q = o.get("q").and_then(Value::as_str).ok_or_else(|| bad("q"))?.to_string();
+        if let Some(members) = super::line_mux::MuxQuery::members(&q) {
+            if let Some(extra) = o.keys().find(|k| *k != "q" && !members.contains(&k.as_str())) {
+                return Err(bad(&format!("unknown member {extra}")));
+            }
+            return Ok(LineQuery::Mux(super::line_mux::MuxQuery::read(&q, &o)?));
+        }
         let known: &[&str] = match q.as_str() {
             "names" | "renegotiateReset" => &[],
             "reconnect" => &["failures", "lifetimeMs", "random", "baseMs", "capMs", "stableMs"],
@@ -422,6 +430,7 @@ fn list_text(xs: &[&String]) -> String {
 
 fn answer(q: LineQuery) -> String {
     match q {
+        LineQuery::Mux(q) => super::line_mux::answer(q),
         LineQuery::Names {} => {
             let delays: Vec<String> = RENEGOTIATE_DELAYS_MS.iter().map(|d| js_num(*d)).collect();
             format!(

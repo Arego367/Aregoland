@@ -45,12 +45,19 @@ import { getLineProof, resetOwnershipProof } from '@/app/auth/ownership-proof';
 import { IDENTITY_REPROVE_EVENT } from '@/app/lib/identity-proof-state';
 import { isListening, whenListening } from '@/app/lib/listen-latch';
 import { noteLineElsewhere, SIGNALING_LINE_TAKEOVER_EVENT } from '@/app/lib/signaling-line-state';
+import { lineAsk } from '@/app/lib/core/line-core';
 
 
-// Gleiche Backoff-/Heartbeat-Werte wie der bisherige p2p-manager-Socket (455/654).
-// Bewusst lokal dupliziert statt aus p2p-manager importiert: p2p-manager wird den
-// Mux importieren (Baustein 3) — ein Rück-Import würde eine Zyklus-Abhängigkeit bauen.
-const RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000] as const;
+// 4454c — the line's policy is the core's (card 0's part `line`, questions
+// `mux*`, `core/src/cards/app/line_mux.rs`, card 0 0.134.8): the reconnect
+// wait by the count, jittered half fixed, half random (740); the wait for a
+// `join` without an answer (1847); the follow-up after `full` and its end
+// (1902); what a `join_rejected` does (the one fresh signature, 1378); which
+// rooms an occasion joins again (3536e/3536t); the occasion's line; the
+// room's state; which room a frame belongs to. This class keeps the socket,
+// the Web Lock, the page events, its timers and its fields. The timer names
+// below are names; `tests/line-beat-core.smoke.mjs` holds them equal to the
+// core's (`muxNames`).
 const HEARTBEAT_INTERVAL_MS = 15_000;
 // 740: Auf 10 s vereinheitlicht (p2p-manager nutzte 10 s, device-sync-mesh 5 s) —
 // klar unter dem 15-s-Heartbeat-Intervall, gibt dem Pong unter Last (Reconnect,
@@ -61,37 +68,9 @@ const PONG_TIMEOUT_MS = 10_000;
 const CONNECT_TIMEOUT_MS = 10_000;
 /** 2943 (G LOW 9): how long the line lock stays held after the last room left. */
 const LINE_IDLE_RELEASE_MS = 5_000;
-// 1847: Wie lange ein `join` ohne Antwort bleiben darf, bevor er als Nein gilt
-// und neu geschickt wird — je weiterem Versuch länger, gedeckelt bei einer
-// Minute. Jede Stufe wird entzerrt (`jitteredDelay`), damit eine ganze
-// unbeantwortete Welle nicht als Welle zurückkommt.
-const JOIN_RETRY_DELAYS_MS = [10_000, 20_000, 40_000, 60_000] as const;
 
-// 1902: Wie oft und in welchem Abstand ein Raum, den der Server als VOLL
-// abgelehnt hat, auf derselben Leitung neu angemeldet wird — danach Schluss.
-//
-// Das Fenster muss den Zombie-Fall überdecken: eine tote Leitung der
-// Gegenseite hält ihren Platz, bis der 30-s-Herzschlag des Servers sie zweimal
-// ohne Antwort sieht — bis zu 60 s nach ihrem Tod. Entzerrt (`jitteredDelay`)
-// dauert die Reihe mindestens 110 s und höchstens 220 s; ein Nachfassen, das
-// vor 60 s aufgäbe, hörte genau vor der Heilung auf.
-const FULL_RETRY_DELAYS_MS = [10_000, 20_000, 40_000, 60_000, 90_000] as const;
-
-/**
- * 1902: Ablehnungsgründe, die von selbst vergehen können. Nur sie werden
- * nachgefasst. Alles andere (`not_a_member`, `room_id_too_long`, …) ist ein
- * ausgesprochenes, dauerhaftes Nein — es zu wiederholen hieße, die Schleife
- * wieder einzubauen, die 1847 zugemacht hat. `proof_required` hat seinen
- * eigenen, einmaligen Nachschlag (1378) und danach einen je Anlass (3536e,
- * `retryUnproven`).
- */
-const TRANSIENT_REJECTIONS: ReadonlySet<string> = new Set(['full']);
-
-/**
- * 3536t: a join whose proof is still being signed after this long counts as
- * stuck — the next occasion (unlock, app in front, network back) sends it again.
- */
-const SIGNING_STUCK_MS = 30_000;
+/** The names this class sets its timers by, as the core keeps them. */
+export const MUX_TIMER_NAMES = { HEARTBEAT_INTERVAL_MS, PONG_TIMEOUT_MS, CONNECT_TIMEOUT_MS, LINE_IDLE_RELEASE_MS } as const;
 
 /** 3536e: the shell's unlock (`ACTION_USER_PRESENT`, bridged in `native/bridge.ts`). */
 const USER_UNLOCKED_EVENT = 'aregolandnative:user-unlocked';
@@ -101,11 +80,6 @@ const USER_UNLOCKED_EVENT = 'aregolandnative:user-unlocked';
  * die gemeinsame Leitung hält. Siehe {@link SignalingMux} `lineLock`.
  */
 export const SIGNALING_LINE_LOCK = 'aregoland-signaling-line';
-
-/** Backoff-Stufe entzerren — halb fest, halb zufällig (Anti-Gleichtakt-Sturm). */
-function jitteredDelay(baseMs: number): number {
-  return baseMs / 2 + Math.random() * (baseMs / 2);
-}
 
 /** Callbacks eines logischen Room-Kanals auf der gemeinsamen Leitung. */
 export interface MuxRoomHandlers {
@@ -303,7 +277,8 @@ export class SignalingMux {
    *   Angabe keine (siehe `lineLock`).
    */
   constructor(opts: { fullRetryDelaysMs?: readonly number[]; lineLock?: string | null } = {}) {
-    this.fullRetryDelaysMs = opts.fullRetryDelaysMs ?? FULL_RETRY_DELAYS_MS;
+    // 1902: the follow-up's steps after `full` — the core's table unless a test hands its own.
+    this.fullRetryDelaysMs = opts.fullRetryDelaysMs ?? lineAsk<{ fullRetryDelaysMs: number[] }>({ q: 'muxNames' }).fullRetryDelaysMs;
     this.lineLock = opts.lineLock ?? null;
     if (this.lineLock && typeof window !== 'undefined') window.addEventListener(SIGNALING_LINE_TAKEOVER_EVENT, this.onTakeover);
     // Beim App-Foreground / Netz-Wiederkehr sofort prüfen (statt auf den Backoff-
@@ -404,11 +379,10 @@ export class SignalingMux {
    * „full" and heard no call, while the old one rang.
    */
   joinState(roomId: string): string {
-    if (this.joinedRooms.has(roomId)) return 'drin';
-    const reason = this.rejections.get(roomId);
-    if (reason) return `abgelehnt (${reason})`;
-    if (this.pendingJoins.has(roomId)) return 'tritt bei';
-    return this.rooms.has(roomId) ? 'angemeldet, nicht drin' : 'nicht angemeldet';
+    return lineAsk<string>({
+      q: 'muxJoinState', joined: this.joinedRooms.has(roomId), reason: this.rejections.get(roomId) ?? null,
+      pending: this.pendingJoins.has(roomId), registered: this.rooms.has(roomId),
+    });
   }
 
   /**
@@ -420,11 +394,13 @@ export class SignalingMux {
    * die Reihe des Nachfassens nicht neu.
    */
   retryRejected(roomId: string): void {
-    if (this.destroyed || !this.rooms.has(roomId) || this.joinedRooms.has(roomId)) return;
     const reason = this.rejections.get(roomId);
-    if (!reason || !TRANSIENT_REJECTIONS.has(reason)) return;
-    if (this.pendingJoins.has(roomId) || this.rejectedRetries.get(roomId)?.timer) return;
-    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    const go = lineAsk<boolean>({
+      q: 'muxRetryRejected', destroyed: this.destroyed, registered: this.rooms.has(roomId), joined: this.joinedRooms.has(roomId),
+      reason: reason ?? null, pending: this.pendingJoins.has(roomId), retrying: !!this.rejectedRetries.get(roomId)?.timer,
+      lineOpen: this.ws?.readyState === WebSocket.OPEN,
+    });
+    if (!go) return;
     logDiag('connection', 'mux join abgelehnt — auf Anlass neu anmelden', `room=${roomId} ${reason}`);
     this.sendJoin(roomId);
   }
@@ -442,27 +418,21 @@ export class SignalingMux {
    * proof (a wrong clock) still meets no loop.
    */
   private retryUnproven(occasion: string): void {
-    if (this.destroyed || this.ws?.readyState !== WebSocket.OPEN) return;
-    const now = Date.now();
-    for (const roomId of this.rooms.keys()) {
-      if (this.joinedRooms.has(roomId) || this.pendingJoins.has(roomId)) continue;
-      const signing = this.signingJoins.get(roomId);
-      if (signing && now - signing.at < SIGNING_STUCK_MS) continue;
-      const reason = this.rejections.get(roomId);
-      if (reason === 'proof_required') {
-        this.reproved.delete(roomId);
-        logDiag('connection', 'mux join ohne Nachweis — neu anmelden', `room=${roomId} anlass=${occasion}`);
-        this.sendJoin(roomId);
-        continue;
-      }
-      // 3536t: a room with no answer, no join on its way and no refusal is
-      // stuck on an open line (a signature that never came back, a join
-      // dropped while the line changed) — one join per occasion, like above.
-      // A spoken refusal stays as it is (1902); a room nobody here may speak
-      // in is not joined at all (3301 H5g).
-      if (reason !== undefined || !ownIdentityForRoom(roomId)) continue;
-      logDiag('connection', 'mux join hängt — neu anmelden', `room=${roomId} anlass=${occasion}${signing ? ' unterschrift hängt' : ''}`);
-      this.sendJoin(roomId);
+    const rooms = [...this.rooms.keys()].map((roomId) => ({
+      room: roomId,
+      joined: this.joinedRooms.has(roomId),
+      pending: this.pendingJoins.has(roomId),
+      signingAt: this.signingJoins.get(roomId)?.at ?? null,
+      reason: this.rejections.get(roomId) ?? null,
+      mayJoin: !!ownIdentityForRoom(roomId),
+    }));
+    const plan = lineAsk<Array<{ room: string; reprove: boolean; ev: string; detail: string }>>({
+      q: 'muxUnproven', destroyed: this.destroyed, lineOpen: this.ws?.readyState === WebSocket.OPEN, now: Date.now(), occasion, rooms,
+    });
+    for (const step of plan) {
+      if (step.reprove) this.reproved.delete(step.room);
+      logDiag('connection', step.ev, step.detail);
+      this.sendJoin(step.room);
     }
   }
 
@@ -490,24 +460,15 @@ export class SignalingMux {
 
   /** 3536t: one line when an occasion finds the line or a room not standing. */
   private noteOccasion(occasion: string): void {
-    if (this.rooms.size === 0) return;
-    const rs = this.ws?.readyState;
-    const line = this.suspended ? 'ausgesetzt'
-      : rs === WebSocket.OPEN ? 'offen'
-        : rs === WebSocket.CONNECTING ? 'verbindet'
-          : this.reconnectTimer !== undefined ? 'zu, Neuaufbau geplant' : 'zu';
-    const joined = [...this.rooms.keys()].filter((r) => this.joinedRooms.has(r)).length;
-    if (line === 'offen' && joined === this.rooms.size) return;
-    const reasons = new Map<string, number>();
-    for (const r of this.rooms.keys()) {
-      const reason = this.rejections.get(r);
-      if (reason && !this.joinedRooms.has(r)) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
-    }
-    const refused = [...reasons].map(([k, n]) => `${k}=${n}`).join(',') || '0';
-    const lock = this.lineLock ? ` sperre=${this.lineState}${this.lineAsked ? ',angefragt' : ''}` : '';
-    const listening = isListening() ? '' : ' zuhören=wartet';
-    logDiag('connection', 'mux Anlass',
-      `anlass=${occasion} leitung=${line} räume=${this.rooms.size} drin=${joined} abgelehnt=${refused} unterwegs=${this.pendingJoins.size} unterschreibt=${this.signingJoins.size}${lock}${listening}`);
+    const detail = lineAsk<string | null>({
+      q: 'muxOccasionNote', occasion, suspended: !!this.suspended, readyState: this.ws?.readyState ?? null,
+      reconnectPlanned: this.reconnectTimer !== undefined,
+      rooms: [...this.rooms.keys()].map((r) => ({ joined: this.joinedRooms.has(r), reason: this.rejections.get(r) ?? null })),
+      pending: this.pendingJoins.size, signing: this.signingJoins.size,
+      lock: this.lineLock ? { state: this.lineState, asked: this.lineAsked } : null,
+      listening: isListening(),
+    });
+    if (detail !== null) logDiag('connection', 'mux Anlass', detail);
   }
 
   /** Alle registrierten Room-IDs. */
@@ -698,13 +659,13 @@ export class SignalingMux {
 
   private scheduleReconnect(): void {
     if (this.destroyed || this.rooms.size === 0) return;
-    const base = RECONNECT_DELAYS_MS[Math.min(this.reconnectAttempts, RECONNECT_DELAYS_MS.length - 1)];
-    this.reconnectAttempts++;
+    const next = lineAsk<{ attempts: number; delayMs: number }>({ q: 'muxReconnect', attempts: this.reconnectAttempts, random: Math.random() });
+    this.reconnectAttempts = next.attempts;
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = undefined;
       if (!this.destroyed && this.rooms.size > 0) this.boot();
-    }, jitteredDelay(base));
+    }, next.delayMs);
   }
 
   /**
@@ -788,7 +749,7 @@ export class SignalingMux {
   private awaitJoinAnswer(roomId: string, ws: WebSocket): void {
     const entry = this.pendingJoins.get(roomId) ?? { attempts: 0 };
     clearTimeout(entry.timer);
-    const base = JOIN_RETRY_DELAYS_MS[Math.min(entry.attempts, JOIN_RETRY_DELAYS_MS.length - 1)];
+    const wait = lineAsk<number>({ q: 'muxJoinWait', attempts: entry.attempts, random: Math.random() });
     entry.timer = setTimeout(() => {
       entry.timer = undefined;
       if (this.destroyed || this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
@@ -797,7 +758,7 @@ export class SignalingMux {
       entry.attempts++;
       logDiag('connection', 'mux join ohne Antwort — neu anmelden', `room=${roomId} versuch#${entry.attempts}`);
       this.sendJoin(roomId);
-    }, jitteredDelay(base));
+    }, wait);
     this.pendingJoins.set(roomId, entry);
   }
 
@@ -856,9 +817,9 @@ export class SignalingMux {
     clearTimeout(entry.timer);
     entry.timer = undefined;
     this.rejectedRetries.set(roomId, entry);
-    if (entry.attempts >= this.fullRetryDelaysMs.length) return false;
-    const base = this.fullRetryDelaysMs[entry.attempts];
-    entry.attempts++;
+    const next = lineAsk<{ attempts: number; delayMs: number } | null>({ q: 'muxFullRetry', attempts: entry.attempts, delays: [...this.fullRetryDelaysMs], random: Math.random() });
+    if (!next) return false;
+    entry.attempts = next.attempts;
     entry.timer = setTimeout(() => {
       entry.timer = undefined;
       if (this.destroyed || this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
@@ -866,7 +827,7 @@ export class SignalingMux {
       if (this.rejectedRetries.get(roomId) !== entry) return;
       logDiag('connection', 'mux join abgelehnt — neu anmelden', `room=${roomId} versuch#${entry.attempts}`);
       this.sendJoin(roomId);
-    }, jitteredDelay(base));
+    }, next.delayMs);
     return true;
   }
 
@@ -915,8 +876,14 @@ export class SignalingMux {
     }
 
     if (msg.type === 'join_rejected') {
-      const reason = String(msg.reason ?? 'rejected');
       const room = typeof msg.room === 'string' ? msg.room : null;
+      // What the refusal does is the core's (reason, the one re-sign, kept, followed up).
+      const raw = msg.reason;
+      const verdict = lineAsk<{ reason: string; reprove: boolean; keep: boolean; followUp: boolean }>({
+        q: 'muxRejected', reason: raw === undefined || raw === null ? null : String(raw),
+        room: !!room, registered: !!room && this.rooms.has(room), reproved: !!room && this.reproved.has(room),
+      });
+      const reason = verdict.reason;
       // 1847: auch ein Nein ist eine Antwort — nicht weiter nachfragen. Der
       // Nachschlag darunter meldet sich über `sendJoin` selbst neu an.
       if (room) this.forgetJoin(room);
@@ -926,7 +893,7 @@ export class SignalingMux {
       // verschoben hat). Einmal frisch unterschreiben und denselben Raum erneut
       // versuchen; hilft das nicht, geht die Ablehnung an den Konsumenten und
       // bleibt sichtbar, statt in einer Schleife zu verschwinden.
-      if (reason === 'proof_required' && room && !this.reproved.has(room)) {
+      if (verdict.reprove && room) {
         this.reproved.add(room);
         logDiag('connection', 'mux join proof abgelehnt — neu unterschreiben', `room=${room}`);
         resetOwnershipProof();
@@ -936,9 +903,9 @@ export class SignalingMux {
       logDiag('connection', 'mux join rejected', `room=${room ?? '?'} ${reason}`);
       // 1902: Ein vorübergehendes Nein wird begrenzt nachgefasst; der Grund
       // bleibt lesbar, auch nach dem letzten Versuch.
-      if (room && this.rooms.has(room)) {
+      if (verdict.keep && room) {
         this.rejections.set(room, reason);
-        if (TRANSIENT_REJECTIONS.has(reason) && !this.scheduleRejectedRetry(room)) {
+        if (verdict.followUp && !this.scheduleRejectedRetry(room)) {
           logDiag('connection', 'mux join abgelehnt — Nachfassen beendet', `room=${room} ${reason}`);
         }
       }
@@ -958,8 +925,9 @@ export class SignalingMux {
    *  (wider Erwarten) kein `room`, aber es ist genau EIN Room registriert, geht
    *  er an den. Robustheit gegen einen Server, der das Tag mal nicht setzt. */
   private roomHandler(room: unknown): MuxRoomHandlers | undefined {
-    if (typeof room === 'string' && room) return this.rooms.get(room);
-    if (this.rooms.size === 1) return this.rooms.values().next().value;
+    const by = lineAsk<'name' | 'only' | 'none'>({ q: 'muxRoute', room: typeof room === 'string' ? room : null, count: this.rooms.size });
+    if (by === 'name') return this.rooms.get(room as string);
+    if (by === 'only') return this.rooms.values().next().value;
     return undefined;
   }
 

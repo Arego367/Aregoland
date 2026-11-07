@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/line_mux.rs b/core/src/cards/app/line_mux.rs
+--- a/core/src/cards/app/line_mux.rs
++++ b/core/src/cards/app/line_mux.rs
+@@ -193,7 +193,7 @@
+ 
+ /// `jitteredDelay`: half fixed, half random — the draw kept inside `[0, 1]`.
+ pub fn jitter(base: f64, random: f64) -> f64 {
+-    let r = if random.is_nan() { 1.0 } else { random.clamp(0.0, 1.0) };
++    let r = random; // mutant 4454c: the draw is taken as it comes
+     base / 2.0 + r * (base / 2.0)
+ }
+ 

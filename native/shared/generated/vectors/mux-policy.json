@@ -1,0 +1,7024 @@
+{
+  "about": "the shared signaling line's policy (4454c, card 0 part `line`): reconnect wait, join answer wait, follow-up after `full`, join_rejected, occasion retries, the occasion line, join state, the frame's room",
+  "fullRetry": [
+    {
+      "attempts": null,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": null,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": true,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "timers": [
+        6500
+      ]
+    },
+    {
+      "attempts": 0,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            0,
+            false
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": null,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": true,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "timers": [
+        6500
+      ]
+    },
+    {
+      "attempts": 1,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1,
+            false
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": null,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": true,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 2
+      },
+      "timers": [
+        13000
+      ]
+    },
+    {
+      "attempts": 2,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            2,
+            false
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": null,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": true,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 3
+      },
+      "timers": [
+        26000
+      ]
+    },
+    {
+      "attempts": 3,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            3,
+            false
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": null,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": true,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 4
+      },
+      "timers": [
+        39000
+      ]
+    },
+    {
+      "attempts": 4,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            4,
+            false
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": null,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": true,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 5
+      },
+      "timers": [
+        58500
+      ]
+    },
+    {
+      "attempts": 5,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            5,
+            false
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": null,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": false,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 5
+      },
+      "timers": []
+    },
+    {
+      "attempts": 6,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            6,
+            false
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": null,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": false,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 6
+      },
+      "timers": []
+    },
+    {
+      "attempts": null,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          5,
+          7
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": [
+        5,
+        7
+      ],
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": true,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "timers": [
+        3.25
+      ]
+    },
+    {
+      "attempts": 0,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          5,
+          7
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            0,
+            false
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": [
+        5,
+        7
+      ],
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": true,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "timers": [
+        3.25
+      ]
+    },
+    {
+      "attempts": 1,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          5,
+          7
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1,
+            false
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": [
+        5,
+        7
+      ],
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": true,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 2
+      },
+      "timers": [
+        4.55
+      ]
+    },
+    {
+      "attempts": 2,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          5,
+          7
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            2,
+            false
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": [
+        5,
+        7
+      ],
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": false,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 2
+      },
+      "timers": []
+    },
+    {
+      "attempts": 3,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          5,
+          7
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            3,
+            false
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": [
+        5,
+        7
+      ],
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": false,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 3
+      },
+      "timers": []
+    },
+    {
+      "attempts": 4,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          5,
+          7
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            4,
+            false
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": [
+        5,
+        7
+      ],
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": false,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 4
+      },
+      "timers": []
+    },
+    {
+      "attempts": 5,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          5,
+          7
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            5,
+            false
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": [
+        5,
+        7
+      ],
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": false,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 5
+      },
+      "timers": []
+    },
+    {
+      "attempts": 6,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          5,
+          7
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            6,
+            false
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": [
+        5,
+        7
+      ],
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.3,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": false,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 6
+      },
+      "timers": []
+    },
+    {
+      "attempts": null,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": null,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "delays": null,
+      "joins": [],
+      "label": "no line",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": false,
+      "retries": {},
+      "timers": []
+    }
+  ],
+  "joinRetry": [
+    {
+      "attempts": null,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 0
+      },
+      "random": 0,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        5000
+      ]
+    },
+    {
+      "attempts": null,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 0
+      },
+      "random": 0.6,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        8000
+      ]
+    },
+    {
+      "attempts": 0,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            0
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 0
+      },
+      "random": 0,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        5000
+      ]
+    },
+    {
+      "attempts": 0,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            0
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 0
+      },
+      "random": 0.6,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        8000
+      ]
+    },
+    {
+      "attempts": 1,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "random": 0,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        10000
+      ]
+    },
+    {
+      "attempts": 1,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "random": 0.6,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        16000
+      ]
+    },
+    {
+      "attempts": 2,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            2
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 2
+      },
+      "random": 0,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        20000
+      ]
+    },
+    {
+      "attempts": 2,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            2
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 2
+      },
+      "random": 0.6,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        32000
+      ]
+    },
+    {
+      "attempts": 3,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            3
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 3
+      },
+      "random": 0,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        30000
+      ]
+    },
+    {
+      "attempts": 3,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            3
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 3
+      },
+      "random": 0.6,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        48000
+      ]
+    },
+    {
+      "attempts": 7,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            7
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 7
+      },
+      "random": 0,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        30000
+      ]
+    },
+    {
+      "attempts": 7,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            7
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 7
+      },
+      "random": 0.6,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        48000
+      ]
+    }
+  ],
+  "joinState": [
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "full"
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "joined",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "full"
+      },
+      "reproved": [],
+      "ret": "drin",
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            0
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "full"
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "refused",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 0
+      },
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "full"
+      },
+      "reproved": [],
+      "ret": "abgelehnt (full)",
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            0
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "on its way",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 0
+      },
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "tritt bei",
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "registered",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "angemeldet, nicht drin",
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "nothing",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "nicht angemeldet",
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            ""
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "an empty reason",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": ""
+      },
+      "reproved": [],
+      "ret": "angemeldet, nicht drin",
+      "retries": {},
+      "timers": []
+    }
+  ],
+  "occasion": [
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "all standing",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "no rooms",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "open, one not in",
+      "lines": [
+        "mux Anlass  anlass=Entsperrt leitung=offen räume=2 drin=1 abgelehnt=0 unterwegs=0 unterschreibt=0"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3",
+            0
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "full"
+          ],
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3",
+            "proof_required"
+          ],
+          [
+            "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3",
+            "full"
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3",
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3"
+        ],
+        "signing": [
+          [
+            "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3",
+            1
+          ]
+        ],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "refusals counted by reason",
+      "lines": [
+        "mux Anlass  anlass=Entsperrt leitung=offen räume=3 drin=0 abgelehnt=full=2,proof_required=1 unterwegs=1 unterschreibt=1"
+      ],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": 0
+      },
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "full",
+        "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": "proof_required",
+        "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": "full"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "full"
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "a joined room's old reason not counted",
+      "lines": [
+        "mux Anlass  anlass=Entsperrt leitung=offen räume=2 drin=1 abgelehnt=0 unterwegs=0 unterschreibt=0"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "full"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 0,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "connecting",
+      "lines": [
+        "mux Anlass  anlass=Entsperrt leitung=verbindet räume=1 drin=0 abgelehnt=0 unterwegs=0 unterschreibt=0"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 3,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": true,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "closed, rebuild planned",
+      "lines": [
+        "mux Anlass  anlass=Entsperrt leitung=zu, Neuaufbau geplant räume=1 drin=0 abgelehnt=0 unterwegs=0 unterschreibt=0"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 3,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "closed",
+      "lines": [
+        "mux Anlass  anlass=Entsperrt leitung=zu räume=1 drin=0 abgelehnt=0 unterwegs=0 unterschreibt=0"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": null,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "no socket",
+      "lines": [
+        "mux Anlass  anlass=Entsperrt leitung=zu räume=1 drin=0 abgelehnt=0 unterwegs=0 unterschreibt=0"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": true
+      },
+      "joins": [],
+      "label": "suspended",
+      "lines": [
+        "mux Anlass  anlass=Entsperrt leitung=ausgesetzt räume=1 drin=1 abgelehnt=0 unterwegs=0 unterschreibt=0"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": {
+          "asked": true,
+          "state": "elsewhere"
+        },
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "with a lock, asked",
+      "lines": [
+        "mux Anlass  anlass=Entsperrt leitung=offen räume=1 drin=0 abgelehnt=0 unterwegs=0 unterschreibt=0 sperre=elsewhere,angefragt"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": {
+          "asked": false,
+          "state": "held"
+        },
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "with a lock",
+      "lines": [
+        "mux Anlass  anlass=Entsperrt leitung=offen räume=1 drin=0 abgelehnt=0 unterwegs=0 unterschreibt=0 sperre=held"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    }
+  ],
+  "reconnect": [
+    {
+      "attempts": 0,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0,
+      "reconnectAttempts": 1,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        500
+      ]
+    },
+    {
+      "attempts": 0,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.25,
+      "reconnectAttempts": 1,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        625
+      ]
+    },
+    {
+      "attempts": 0,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.999,
+      "reconnectAttempts": 1,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        999.5
+      ]
+    },
+    {
+      "attempts": 1,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 1,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0,
+      "reconnectAttempts": 2,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        1000
+      ]
+    },
+    {
+      "attempts": 1,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 1,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.25,
+      "reconnectAttempts": 2,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        1250
+      ]
+    },
+    {
+      "attempts": 1,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 1,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.999,
+      "reconnectAttempts": 2,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        1999
+      ]
+    },
+    {
+      "attempts": 2,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 2,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0,
+      "reconnectAttempts": 3,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        2500
+      ]
+    },
+    {
+      "attempts": 2,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 2,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.25,
+      "reconnectAttempts": 3,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        3125
+      ]
+    },
+    {
+      "attempts": 2,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 2,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.999,
+      "reconnectAttempts": 3,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        4997.5
+      ]
+    },
+    {
+      "attempts": 3,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 3,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0,
+      "reconnectAttempts": 4,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        7500
+      ]
+    },
+    {
+      "attempts": 3,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 3,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.25,
+      "reconnectAttempts": 4,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        9375
+      ]
+    },
+    {
+      "attempts": 3,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 3,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.999,
+      "reconnectAttempts": 4,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        14992.5
+      ]
+    },
+    {
+      "attempts": 4,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 4,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0,
+      "reconnectAttempts": 5,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        15000
+      ]
+    },
+    {
+      "attempts": 4,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 4,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.25,
+      "reconnectAttempts": 5,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        18750
+      ]
+    },
+    {
+      "attempts": 4,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 4,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.999,
+      "reconnectAttempts": 5,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        29985
+      ]
+    },
+    {
+      "attempts": 5,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 5,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0,
+      "reconnectAttempts": 6,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        15000
+      ]
+    },
+    {
+      "attempts": 5,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 5,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.25,
+      "reconnectAttempts": 6,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        18750
+      ]
+    },
+    {
+      "attempts": 5,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 5,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.999,
+      "reconnectAttempts": 6,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        29985
+      ]
+    },
+    {
+      "attempts": 9,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 9,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0,
+      "reconnectAttempts": 10,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        15000
+      ]
+    },
+    {
+      "attempts": 9,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 9,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.25,
+      "reconnectAttempts": 10,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        18750
+      ]
+    },
+    {
+      "attempts": 9,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 9,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.999,
+      "reconnectAttempts": 10,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": [
+        29985
+      ]
+    },
+    {
+      "attempts": 0,
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "no room: nothing planned",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    }
+  ],
+  "rejected": [
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "lines": [
+        "mux join proof abgelehnt — neu unterschreiben  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "proof_required",
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "ret": null,
+      "retries": {},
+      "state": "registered",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 proof_required"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "proof_required",
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "proof_required"
+      },
+      "reproved": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "ret": "proof_required",
+      "retries": {},
+      "state": "reproved",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "lines": [
+        "mux join proof abgelehnt — neu unterschreiben  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "proof_required",
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "ret": null,
+      "retries": {},
+      "state": "unregistered",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=? proof_required"
+      ],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "random": 0.1,
+      "reason": "proof_required",
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "proof_required",
+      "retries": {},
+      "state": "no room field",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 full"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "full",
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "full"
+      },
+      "reproved": [],
+      "ret": "full",
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "state": "registered",
+      "timers": [
+        5500
+      ]
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 full"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "full",
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "full"
+      },
+      "reproved": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "ret": "full",
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "state": "reproved",
+      "timers": [
+        5500
+      ]
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 full"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "full",
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "state": "unregistered",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=? full"
+      ],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "random": 0.1,
+      "reason": "full",
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "full",
+      "retries": {},
+      "state": "no room field",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 not_a_member"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "not_a_member",
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "not_a_member"
+      },
+      "reproved": [],
+      "ret": "not_a_member",
+      "retries": {},
+      "state": "registered",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 not_a_member"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "not_a_member",
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "not_a_member"
+      },
+      "reproved": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "ret": "not_a_member",
+      "retries": {},
+      "state": "reproved",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 not_a_member"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "not_a_member",
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "state": "unregistered",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=? not_a_member"
+      ],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "random": 0.1,
+      "reason": "not_a_member",
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "not_a_member",
+      "retries": {},
+      "state": "no room field",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 rejected"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "rejected",
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "rejected"
+      },
+      "reproved": [],
+      "ret": "rejected",
+      "retries": {},
+      "state": "registered",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 rejected"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "rejected",
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "rejected"
+      },
+      "reproved": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "ret": "rejected",
+      "retries": {},
+      "state": "reproved",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 rejected"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "rejected",
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "state": "unregistered",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=? rejected"
+      ],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "random": 0.1,
+      "reason": "rejected",
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "rejected",
+      "retries": {},
+      "state": "no room field",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 rejected"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "(absent)",
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "rejected"
+      },
+      "reproved": [],
+      "ret": "rejected",
+      "retries": {},
+      "state": "registered",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 rejected"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "(absent)",
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "rejected"
+      },
+      "reproved": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "ret": "rejected",
+      "retries": {},
+      "state": "reproved",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 rejected"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "(absent)",
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "state": "unregistered",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=? rejected"
+      ],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "random": 0.1,
+      "reason": "(absent)",
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "rejected",
+      "retries": {},
+      "state": "no room field",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 rejected"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": null,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "rejected"
+      },
+      "reproved": [],
+      "ret": "rejected",
+      "retries": {},
+      "state": "registered",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 rejected"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": null,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "rejected"
+      },
+      "reproved": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "ret": "rejected",
+      "retries": {},
+      "state": "reproved",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 rejected"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": null,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "state": "unregistered",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=? rejected"
+      ],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "random": 0.1,
+      "reason": null,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "rejected",
+      "retries": {},
+      "state": "no room field",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 7"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": 7,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "7"
+      },
+      "reproved": [],
+      "ret": "7",
+      "retries": {},
+      "state": "registered",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 7"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": 7,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "7"
+      },
+      "reproved": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "ret": "7",
+      "retries": {},
+      "state": "reproved",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 7"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": 7,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "state": "unregistered",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=? 7"
+      ],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "random": 0.1,
+      "reason": 7,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "7",
+      "retries": {},
+      "state": "no room field",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "",
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": ""
+      },
+      "reproved": [],
+      "ret": "",
+      "retries": {},
+      "state": "registered",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "",
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": ""
+      },
+      "reproved": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "ret": "",
+      "retries": {},
+      "state": "reproved",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.1,
+      "reason": "",
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "state": "unregistered",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "lines": [
+        "mux join rejected  room=?"
+      ],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "random": 0.1,
+      "reason": "",
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "",
+      "retries": {},
+      "state": "no room field",
+      "timers": []
+    }
+  ],
+  "retryRejected": [
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "full"
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "label": "full, nothing open",
+      "lines": [
+        "mux join abgelehnt — auf Anlass neu anmelden  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 full"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "full"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            0
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "full"
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "full, join on its way",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 0
+      },
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "full"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "full"
+          ]
+        ],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1,
+            true
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "full, follow-up running",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "full"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 1
+      },
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "full"
+          ]
+        ],
+        "reproved": [],
+        "retries": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            5,
+            false
+          ]
+        ],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "label": "full, follow-up ended",
+      "lines": [
+        "mux join abgelehnt — auf Anlass neu anmelden  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 full"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "full"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 5
+      },
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "not_a_member"
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "a lasting no",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "not_a_member"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "not refused",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "full"
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "joined",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "full"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "full"
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "not registered",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "full"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 0,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "full"
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "line not open",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "full"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": true,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "full"
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "destroyed",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "full"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    }
+  ],
+  "rooms": {
+    "FOREIGN": "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3",
+    "ROOM": "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+    "ROOM2": "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3",
+    "now": 1792584000000
+  },
+  "route": [
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 0,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 1,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+      "retries": {},
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 2,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+      "retries": {},
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 0,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 1,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 2,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3",
+      "retries": {},
+      "room": "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 0,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "room": "",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 1,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+      "retries": {},
+      "room": "",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 2,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "room": "",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 0,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "room": null,
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 1,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+      "retries": {},
+      "room": null,
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 2,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "room": null,
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 0,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "room": 5,
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 1,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+      "retries": {},
+      "room": 5,
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 2,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "room": 5,
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 0,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "room": "(absent)",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 1,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+      "retries": {},
+      "room": "(absent)",
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "count": 2,
+      "joins": [],
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "room": "(absent)",
+      "timers": []
+    }
+  ],
+  "unproven": [
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "proof_required"
+          ]
+        ],
+        "reproved": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "label": "proof_required again",
+      "lines": [
+        "mux join ohne Nachweis — neu anmelden  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 anlass=Netz zurück"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "proof_required"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "label": "stuck, no answer",
+      "lines": [
+        "mux join hängt — neu anmelden  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 anlass=Netz zurück"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1792583970001
+          ]
+        ],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "signing fresh",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1792583970000
+          ]
+        ],
+        "suspended": false
+      },
+      "joins": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "label": "signing stuck",
+      "lines": [
+        "mux join hängt — neu anmelden  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 anlass=Netz zurück unterschrift hängt"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "proof_required"
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            1792583940000
+          ]
+        ],
+        "suspended": false
+      },
+      "joins": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "label": "signing stuck and proof_required",
+      "lines": [
+        "mux join ohne Nachweis — neu anmelden  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 anlass=Netz zurück"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "proof_required"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "full"
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "a spoken no stays",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "full"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "proof_required"
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "joined",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "proof_required"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            0
+          ]
+        ],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "join on its way",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": 0
+      },
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [
+        "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3"
+      ],
+      "label": "a room of two others",
+      "lines": [
+        "mux join hängt — neu anmelden  room=b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3 anlass=Netz zurück"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2",
+            "proof_required"
+          ]
+        ],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3",
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3",
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [
+          [
+            "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3",
+            1792583960000
+          ]
+        ],
+        "suspended": false
+      },
+      "joins": [
+        "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3",
+        "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3",
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+      ],
+      "label": "three rooms in order",
+      "lines": [
+        "mux join hängt — neu anmelden  room=a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3 anlass=Netz zurück unterschrift hängt",
+        "mux join hängt — neu anmelden  room=b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3 anlass=Netz zurück",
+        "mux join ohne Nachweis — neu anmelden  room=a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2 anlass=Netz zurück"
+      ],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {
+        "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": "proof_required"
+      },
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": false,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 3,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "line not open",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    },
+    {
+      "before": {
+        "destroyed": true,
+        "fullRetryDelaysMs": [
+          10000,
+          20000,
+          40000,
+          60000,
+          90000
+        ],
+        "joined": [],
+        "lock": null,
+        "mayJoin": {
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2": true,
+          "a1a1a1a1a1a1a1a1a1a1a1a1:c3c3c3c3c3c3c3c3c3c3c3c3": true,
+          "b2b2b2b2b2b2b2b2b2b2b2b2:c3c3c3c3c3c3c3c3c3c3c3c3": true
+        },
+        "pending": [],
+        "readyState": 1,
+        "reconnectAttempts": 0,
+        "reconnectPlanned": false,
+        "rejections": [],
+        "reproved": [],
+        "retries": [],
+        "rooms": [
+          "a1a1a1a1a1a1a1a1a1a1a1a1:b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "signing": [],
+        "suspended": false
+      },
+      "joins": [],
+      "label": "destroyed",
+      "lines": [],
+      "now": 1792584000000,
+      "pending": {},
+      "random": 0.5,
+      "reconnectAttempts": 0,
+      "rejections": {},
+      "reproved": [],
+      "ret": null,
+      "retries": {},
+      "timers": []
+    }
+  ]
+}

@@ -1,11 +1,13 @@
---- a/src/app/lib/signaling-mux.ts
-+++ b/src/app/lib/signaling-mux.ts
-@@ -434,7 +434,7 @@
-   private retryUnproven(occasion: string): void {
-     if (this.destroyed || this.ws?.readyState !== WebSocket.OPEN) return;
-     for (const roomId of this.rooms.keys()) {
--      if (this.rejections.get(roomId) !== 'proof_required') continue;
-+      continue; // mutant 3536e: a room refused for its proof never joins again
-       if (this.joinedRooms.has(roomId) || this.pendingJoins.has(roomId)) continue;
-       this.reproved.delete(roomId);
-       logDiag('connection', 'mux join ohne Nachweis — neu anmelden', `room=${roomId} anlass=${occasion}`);
+# 4454c: the code under test runs in the core (WebAssembly, card 0 part `line`). Measure: patch -p1 < this, `pnpm core:wasm`, run the smoke (red), patch -p1 -R, `pnpm core:wasm`.
+diff --git a/core/src/cards/app/line_mux.rs b/core/src/cards/app/line_mux.rs
+--- a/core/src/cards/app/line_mux.rs
++++ b/core/src/cards/app/line_mux.rs
+@@ -257,7 +257,7 @@
+                 if r.signing_at.is_some_and(|at| now - at < SIGNING_STUCK_MS) {
+                     continue;
+                 }
+-                if r.reason.as_deref() == Some("proof_required") {
++                if r.reason.as_deref() == Some("proof_required") && false { // mutant 3536e: a room refused for its proof never joins again
+                     out.push(format!(
+                         "{{\"room\":{},\"reprove\":true,\"ev\":{},\"detail\":{}}}",
+                         js_str(&r.room),

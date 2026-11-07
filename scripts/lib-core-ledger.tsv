@@ -351,7 +351,6 @@ src/app/lib/signal/signal-store.ts	MIXED	30	to move: identity trust decision (bu
 src/app/lib/signal/test-helpers.ts	TEST	0	test mode: test store
 src/app/lib/signal/wake-chat-tag.ts	MIXED	20	to move: merge wake chats (cap 4), coverage rule
 src/app/lib/signaling-line-state.ts	GLUE	0	platform: tab line state
-src/app/lib/signaling-mux.ts	MIXED	80	to move: join-rejection retry, reconnect/heartbeat policy
 src/app/lib/socket-census.ts	TEST	0	test mode: diagnostics
 src/app/lib/soft-blocks.ts	MIXED	50	to move: active block/expiry, self-block rule; server calls
 src/app/lib/space-anchor-recheck.ts	MIXED	10	to move: which founder spaces to recheck

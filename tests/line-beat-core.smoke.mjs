@@ -21,6 +21,10 @@
 //   L6  the ladder through the adapter never stops; its notes are the core's
 //   L7  none of the four files computes a rule any more (no `2 **`, no
 //       `Math.round`, no `new Set` in them)
+//   M1  4454c: the shared signaling line's timer names (heartbeat, pong,
+//       connect timeout, idle release) are the core's (`muxNames`)
+//   M2  4454c: `signaling-mux.ts` keeps no backoff table, no jitter and no
+//       refusal set of its own
 //
 // Runs as:  npx tsx tests/line-beat-core.smoke.mjs
 // Mutant:   tests/mutants/tests/line-beat-core.smoke.mjs.patch — the web's
@@ -43,6 +47,7 @@ globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
 
 const plan = await import("../src/app/lib/reconnect-plan.ts");
+const mux = await import("../src/app/lib/signaling-mux.ts");
 const stagger = await import("../src/app/lib/connect-stagger.ts");
 const ladder = await import("../src/app/lib/renegotiate-ladder.ts");
 const { lineAsk } = await import("../src/app/lib/core/line-core.ts");
@@ -103,6 +108,15 @@ ok(same(names.renegotiate, {
 for (const f of ["reconnect-plan", "connect-stagger", "renegotiate-ladder", "presence-watch-list"]) {
   const src = readFileSync(new URL(`../src/app/lib/${f}.ts`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   ok(!/2 \*\*|Math\.(round|min|max)\(|new Set\(/.test(src), `L7 ${f}.ts computes no rule of its own`);
+}
+
+{
+  const m = lineAsk({ q: "muxNames" });
+  const t = mux.MUX_TIMER_NAMES;
+  ok(m.heartbeatMs === t.HEARTBEAT_INTERVAL_MS && m.pongMs === t.PONG_TIMEOUT_MS && m.connectTimeoutMs === t.CONNECT_TIMEOUT_MS && m.idleReleaseMs === t.LINE_IDLE_RELEASE_MS,
+    `M1 the mux's timer names are the core's (${JSON.stringify(m)})`);
+  const src = readFileSync(new URL("../src/app/lib/signaling-mux.ts", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  ok(!/_DELAYS_MS\s*=|jitteredDelay|TRANSIENT_REJECTIONS|SIGNING_STUCK_MS|Math\.random\(\)\s*\*/.test(src), "M2 signaling-mux.ts keeps no backoff table, jitter or refusal set");
 }
 
 if (failed) {
