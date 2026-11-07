@@ -1,6 +1,6 @@
---- a/src/app/lib/day-wake-notice.ts
-+++ b/src/app/lib/day-wake-notice.ts
-@@ -57,7 +57,7 @@
+--- a/src/app/lib/push-triggers.ts
++++ b/src/app/lib/push-triggers.ts
+@@ -223,7 +223,7 @@
    const kindWords = t(WHAT_KEY[what]);
    if (opts.level === "none" || !opts.named || !opts.senderName) return { title: kindWords };
    const title = opts.objectTitle?.trim();

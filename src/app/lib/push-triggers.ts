@@ -13,7 +13,7 @@
 
 import { isChildAccount } from "@/app/lib/child-lock";
 import { decideNotif, type NotifCategory } from "@/app/lib/notif-gate";
-import { effectiveChatPreviewLevel } from "@/app/lib/notif-content";
+import { effectiveChatPreviewLevel, type ChatPreviewLevel } from "@/app/lib/notif-content";
 import { appIsVisible, postAppNotification } from "@/app/lib/app-notification";
 import { encodeNotificationTarget, type NotificationTarget } from "@/app/lib/notification-target";
 import { nativeEnrichWakeup } from "@/app/lib/native/bridge";
@@ -192,4 +192,39 @@ export function firePushTrigger(key: PushTriggerKey, opts: PushTriggerOptions): 
     },
     opts.target ?? { screen: "calendar" },
   );
+}
+
+// ── 4393: the Alltag wake notice's words (`day-wake-notice.ts` posts them) ──
+
+/** The shell's wake kinds this file names. */
+export type DayWakeKind = "calendar" | "task" | "list";
+
+/** What came — the words of the in-app toast, which the shell's coarse line also says. */
+export type DayWakeWhat = "calendar" | "task" | "listItem" | "list";
+
+const WHAT_KEY: Record<DayWakeWhat, string> = {
+  calendar: "settings.notifToastNewCalendar",
+  task: "settings.notifToastNewTask",
+  listItem: "settings.notifToastNewListItem",
+  list: "settings.notifToastNewList",
+};
+
+export interface DayWakeNotice {
+  title: string;
+  body?: string;
+}
+
+/** The words, by the preview level. Pure — the smoke drives it. */
+export function dayWakeNoticeText(
+  what: DayWakeWhat,
+  opts: { senderName: string | null; objectTitle: string | null; level: ChatPreviewLevel; named: boolean },
+  t: (key: string, vars?: Record<string, string>) => string,
+): DayWakeNotice {
+  const kindWords = t(WHAT_KEY[what]);
+  if (opts.level === "none" || !opts.named || !opts.senderName) return { title: kindWords };
+  const title = opts.objectTitle?.trim();
+  if (opts.level === "full" && title) {
+    return { title: opts.senderName, body: t("settings.notifWakeWithTitle", { what: kindWords, title }) };
+  }
+  return { title: opts.senderName, body: kindWords };
 }

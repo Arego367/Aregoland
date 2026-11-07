@@ -22,7 +22,7 @@ import { readFileSync } from "node:fs";
 let failed = 0;
 const ok = (cond, msg) => { if (cond) console.log(`ok: ${msg}`); else { failed++; console.log(`FEHLER: ${msg}`); } };
 
-const { dayWakeNoticeText } = await import("../src/app/lib/day-wake-notice.ts");
+const { dayWakeNoticeText } = await import("../src/app/lib/push-triggers.ts");
 const words = {
   "settings.notifToastNewCalendar": "Neuer Termin",
   "settings.notifToastNewTask": "Neue Aufgabe",

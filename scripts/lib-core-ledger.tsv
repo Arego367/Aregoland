@@ -86,6 +86,7 @@ src/app/lib/cooking-nav.ts	GLUE	0	platform: window events
 src/app/lib/cooking.ts	LOGIC	150	to move: recipe filter/allergen fit, servings scaling, shop grouping
 src/app/lib/crisis-help.ts	LOGIC	60	to move: crisis-term detection and redirect (mostly word list)
 src/app/lib/date-field-format.ts	VIEW	0	screens: date input masks
+src/app/lib/day-wake-notice.ts	GLUE	0	platform: posts the Alltag wake notice through the Android shell (words: push-triggers)
 src/app/lib/delivery-ask.ts	MIXED	70	to move: ask-before-resend collection, deadlines
 src/app/lib/delivery-diag.ts	TEST	0	test mode: delivery probe diagnostics
 src/app/lib/delivery-pipeline.ts	LOGIC	900	to move: per-kind delivery rules: targets, wake, clear, resend, deadlines, door
@@ -287,7 +288,7 @@ src/app/lib/profile-avatar.ts	VIEW	0	screens: avatar/initials
 src/app/lib/profile-share-guard.ts	LOGIC	50	to move: who may send profile_share; which AL-ID accepted
 src/app/lib/profiles.ts	LOGIC	500	to move: multi-profile switch/snapshot moves, create/join/delete, identity keys
 src/app/lib/proof-headers.ts	GLUE	0	platform: headers
-src/app/lib/push-triggers.ts	LOGIC	100	to move: trigger defaults, child-allowed triggers, fire gating
+src/app/lib/push-triggers.ts	LOGIC	115	to move: trigger defaults, child-allowed triggers, fire gating; Alltag wake notice words by preview level (4393)
 src/app/lib/qr-decode.ts	GLUE	0	platform: QR standard decoder
 src/app/lib/qr-detect.ts	GLUE	0	platform: image QR detection
 src/app/lib/qr-encode.ts	GLUE	0	platform: QR standard encoder
@@ -325,7 +326,7 @@ src/app/lib/sender-key-distribution.ts	MIXED	250	to move: sender-key rotate/dist
 src/app/lib/sender-key-reader-watch.ts	LOGIC	50	to move: rotate keys when readers left
 src/app/lib/sender-keys.ts	MIXED	60	to move: sender-key sharing, non-member pruning
 src/app/lib/sending-ledger.ts	LOGIC	350	to move: ledger records parked/reached/ended, merge, travel rule, sweep
-src/app/lib/sending-read.ts	LOGIC	400	to move: send-state reading from ledger/queues, member fit, undelivered chats
+src/app/lib/sending-read.ts	LOGIC	520	to move: send-state reading from ledger/queues, member fit, undelivered chats; Kreis row lines what/whom (4393)
 src/app/lib/sending-resend.ts	LOGIC	150	to move: resend/give-up new deadlines per ended order
 src/app/lib/sending-state.ts	LOGIC	60	to move: fold orders to delivery state
 src/app/lib/sending-sweep.ts	LOGIC	80	to move: ledger retention sweep rules

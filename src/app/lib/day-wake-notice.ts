@@ -10,7 +10,9 @@
  * (line up, nobody woken) nothing was posted at all — the page showed an
  * in-app toast nobody saw.
  *
- * Here the same rule as at the chat (`notif-content.ts`, the EFFECTIVE preview
+ * The words are the push-trigger rule's (`dayWakeNoticeText`, push-triggers.ts —
+ * on the lib-core ledger with the rest of that rule, card 0.134.7); this file
+ * only posts them. Here the same rule as at the chat (`notif-content.ts`, the EFFECTIVE preview
  * level — FSK-18-gated, so a child or an unverified account stays generic):
  *  - `none`   → only THAT something came („Neuer Termin");
  *  - `sender` → who, and what kind („Anna" · „Neuer Termin");
@@ -28,40 +30,9 @@ import { nativeEnrichWakeup } from "@/app/lib/native/bridge";
 import { appIsVisible } from "@/app/lib/app-notification";
 import { resolveKnownSenderName } from "@/app/lib/app-helpers";
 import { encodeNotificationTarget, type NotificationTarget } from "@/app/lib/notification-target";
-import type { ChatPreviewLevel } from "@/app/lib/notif-content";
+import { dayWakeNoticeText, type DayWakeKind, type DayWakeWhat } from "@/app/lib/push-triggers";
 
-/** The shell's wake kinds this file names. */
-export type DayWakeKind = "calendar" | "task" | "list";
-
-/** What came — the words of the in-app toast, which the shell's coarse line also says. */
-export type DayWakeWhat = "calendar" | "task" | "listItem" | "list";
-
-const WHAT_KEY: Record<DayWakeWhat, string> = {
-  calendar: "settings.notifToastNewCalendar",
-  task: "settings.notifToastNewTask",
-  listItem: "settings.notifToastNewListItem",
-  list: "settings.notifToastNewList",
-};
-
-export interface DayWakeNotice {
-  title: string;
-  body?: string;
-}
-
-/** The words, by the preview level. Pure — the smoke drives it. */
-export function dayWakeNoticeText(
-  what: DayWakeWhat,
-  opts: { senderName: string | null; objectTitle: string | null; level: ChatPreviewLevel; named: boolean },
-  t: (key: string, vars?: Record<string, string>) => string,
-): DayWakeNotice {
-  const kindWords = t(WHAT_KEY[what]);
-  if (opts.level === "none" || !opts.named || !opts.senderName) return { title: kindWords };
-  const title = opts.objectTitle?.trim();
-  if (opts.level === "full" && title) {
-    return { title: opts.senderName, body: t("settings.notifWakeWithTitle", { what: kindWords, title }) };
-  }
-  return { title: opts.senderName, body: kindWords };
-}
+export type { DayWakeKind, DayWakeWhat };
 
 /**
  * Tell the person, with the app not visible, that this came — and from whom

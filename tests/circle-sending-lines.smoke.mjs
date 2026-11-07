@@ -12,7 +12,7 @@
 // Laeuft als:  npx tsx tests/circle-sending-lines.smoke.mjs
 let failed = 0;
 const ok = (c, m) => { if (c) console.log(`ok: ${m}`); else { failed++; console.log(`FEHLER: ${m}`); } };
-const { circleSendingWhat, circleSendingNames, dayMonth } = await import("../src/app/lib/circle-sending-lines.ts");
+const { circleSendingWhat, circleSendingNames, dayMonth } = await import("../src/app/lib/sending-read.ts");
 const de = JSON.parse((await import("node:fs")).readFileSync(new URL("../src/i18n/locales/de.json", import.meta.url), "utf8")).kreis;
 const t = (k, v = {}) => {
   const s = de[k.replace(/^kreis\./, "")];
