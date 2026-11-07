@@ -20,6 +20,13 @@
  *     des gespeicherten Namens>`). Ein versiegelter Eintrag liegt als seine
  *     Bytes dort, alles andere als UTF-8. Gelöschte Schlüssel löschen ihre
  *     Spiegel-Datei.
+ *   * 4488: Schlüssel, die als `stays: "diagnostics"` deklariert sind (die
+ *     Mitschnitte der Sonden), gehen je Schlüssel höchstens einmal je
+ *     {@link SLOW_MIRROR_GAP_MS} in die Ablage; was wartet, geht, sobald die
+ *     Seite verdeckt wird oder schließt. Jede Spiegel-Schrift ist auf Android
+ *     ein IPC-Ruf, der die Seite anhält, bis die Datei geschrieben ist — die
+ *     Ringe schrieben sich alle paar Sekunden neu (kind: 259 Rufe, 39,7 s
+ *     blockiert in 300 s).
  *   * Voll-Abgleich beim Start (verzögert, 8 s nach Init): ALLE aktuellen
  *     Schlüssel einmal als dirty markieren (erster Lauf füllt so den ganzen
  *     Spiegel) und Spiegel-Dateien ohne lebenden Schlüssel wegräumen — auch die
@@ -52,6 +59,7 @@ import {
   vaultRawKeys,
 } from '../vault/local-vault';
 import { denseToBytes } from '../vault/dense';
+import { localKeyReach } from '../local-store';
 
 export const MIRROR_PREFIX = 'kv';
 const FLUSH_DEBOUNCE_MS = 1_500;
@@ -62,6 +70,54 @@ let silenced = false;
 const dirty = new Set<string>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let flushRunning: Promise<void> | null = null;
+
+/**
+ * 4488: a diagnostics key goes into the native store at most this often (per
+ * key). The diagnostics rings are rewritten every few seconds while a probe
+ * records; the mirror is the rescue for a cleared browser store, and a minute
+ * of measurements is what such a rescue may lose.
+ */
+export const SLOW_MIRROR_GAP_MS = 60_000;
+/** Stored names known to belong to a diagnostics key (by the name the page used). */
+const slowKeys = new Set<string>();
+/** When each slow key was last written into the native store. */
+const slowWrittenAt = new Map<string, number>();
+/** Slow keys that changed inside their gap and wait for their turn. */
+const slowWaiting = new Set<string>();
+let slowTimer: ReturnType<typeof setTimeout> | null = null;
+
+function isDiagnosticsName(name: string): boolean {
+  const reach = localKeyReach(name);
+  return reach !== null && 'stays' in reach && reach.stays === 'diagnostics';
+}
+
+/** The earliest moment a waiting slow key is due; arms one timer for it. */
+function armSlowTimer(): void {
+  if (slowTimer) clearTimeout(slowTimer);
+  slowTimer = null;
+  if (slowWaiting.size === 0) return;
+  let due = Infinity;
+  for (const key of slowWaiting) due = Math.min(due, (slowWrittenAt.get(key) ?? 0) + SLOW_MIRROR_GAP_MS);
+  slowTimer = setTimeout(() => {
+    slowTimer = null;
+    releaseSlow(false);
+  }, Math.max(0, due - Date.now()));
+}
+
+/** Move the slow keys whose gap is over (or all of them) into the dirty set. */
+function releaseSlow(all: boolean): void {
+  const now = Date.now();
+  let moved = false;
+  for (const key of [...slowWaiting]) {
+    if (all || (slowWrittenAt.get(key) ?? 0) + SLOW_MIRROR_GAP_MS <= now) {
+      slowWaiting.delete(key);
+      dirty.add(key);
+      moved = true;
+    }
+  }
+  armSlowTimer();
+  if (moved && !all) scheduleFlush();
+}
 
 /**
  * 2949 (J F12): app-storage refuses names over 512 characters
@@ -115,9 +171,27 @@ export function storedValueToFile(rawKey: string, value: string): Uint8Array | n
   return new TextEncoder().encode(value);
 }
 
-function markDirty(key: string): void {
+function markDirty(key: string, name?: string): void {
   if (silenced) return;
+  if (name !== undefined) {
+    if (isDiagnosticsName(name)) slowKeys.add(key);
+    else slowKeys.delete(key);
+  }
+  if (slowKeys.has(key) && !dirty.has(key)) {
+    const last = slowWrittenAt.get(key);
+    if (last !== undefined && Date.now() - last < SLOW_MIRROR_GAP_MS) {
+      if (!slowWaiting.has(key)) {
+        slowWaiting.add(key);
+        armSlowTimer();
+      }
+      return;
+    }
+  }
   dirty.add(key);
+  scheduleFlush();
+}
+
+function scheduleFlush(): void {
   if (flushTimer) clearTimeout(flushTimer);
   flushTimer = setTimeout(() => {
     flushTimer = null;
@@ -140,6 +214,10 @@ async function flush(): Promise<void> {
           console.warn('[storage-mirror] key too long for the native store, not mirrored', key.length);
         }
         continue;
+      }
+      if (slowKeys.has(key)) {
+        slowWrittenAt.set(key, Date.now());
+        slowWaiting.delete(key);
       }
       try {
         const value = vaultRawGet(key);
@@ -190,6 +268,18 @@ async function fullSweep(): Promise<void> {
   }
 }
 
+/** Everything that waits — slow keys included — goes now. */
+function flushSlowNow(): void {
+  if (silenced) return;
+  releaseSlow(true);
+  if (dirty.size === 0) return;
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  void flush();
+}
+
 /**
  * Spiegel scharf schalten — einmal früh im Boot (main-app.tsx), nur in der
  * Hülle. Im Browser/PWA No-Op (dort gibt es keine native Ablage). Ohne offenen
@@ -210,6 +300,14 @@ export function initStorageMirror(): void {
   }
 
   onVaultRawChange(markDirty);
+  // 4488: the diagnostics keys still waiting go when the page leaves the
+  // screen or closes — the app may not come back before the store is cleared.
+  const leaving = (): void => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') return;
+    flushSlowNow();
+  };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', leaving);
+  window.addEventListener('pagehide', flushSlowNow);
 
   // Erst-Befüllung + Drift-Heilung, bewusst NACH dem Boot-Trubel.
   setTimeout(() => void fullSweep(), FULL_SWEEP_DELAY_MS);
@@ -230,6 +328,11 @@ export async function clearStorageMirror(): Promise<boolean> {
   if (!isAppStorageAvailable()) return true;
   silenced = true;
   dirty.clear();
+  slowWaiting.clear();
+  if (slowTimer) {
+    clearTimeout(slowTimer);
+    slowTimer = null;
+  }
   if (flushTimer) {
     clearTimeout(flushTimer);
     flushTimer = null;

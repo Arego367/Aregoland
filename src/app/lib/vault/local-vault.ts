@@ -87,7 +87,13 @@ interface OpenVault {
 }
 
 let vault: OpenVault | null = null;
-const rawListeners = new Set<(rawKey: string) => void>();
+/**
+ * A listener hears the stored name, and — for a write or a removal through the
+ * page — the name the page used (4488: the native mirror slows the diagnostics
+ * keys down by it). A clear and the vault's own keys come without one.
+ */
+type RawListener = (rawKey: string, name?: string) => void;
+const rawListeners = new Set<RawListener>();
 
 const utf8Encoder = new TextEncoder();
 // ignoreBOM: a value that starts with U+FEFF is the person's text, not a byte-
@@ -269,14 +275,14 @@ export function rawStoreView(): Pick<Storage, 'length' | 'key' | 'getItem'> | nu
 }
 
 /** Called with the stored name after every change this page makes. */
-export function onVaultRawChange(fn: (rawKey: string) => void): () => void {
+export function onVaultRawChange(fn: RawListener): () => void {
   rawListeners.add(fn);
   return () => rawListeners.delete(fn);
 }
 
-function notifyRaw(rawKey: string): void {
+function notifyRaw(rawKey: string, name?: string): void {
   for (const fn of rawListeners) {
-    try { fn(rawKey); } catch { /* a listener never breaks a write */ }
+    try { fn(rawKey, name); } catch { /* a listener never breaks a write */ }
   }
 }
 
@@ -859,7 +865,7 @@ function install(v: OpenVault): void {
     }
     if (!v.view.has(name)) v.keysCache = null;
     v.view.set(name, text);
-    notifyRaw(rawName);
+    notifyRaw(rawName, name);
   };
 
   proto.removeItem = function removeItem(this: Storage, key: string): void {
@@ -870,7 +876,7 @@ function install(v: OpenVault): void {
     rawRemove.call(target, rawName);
     if (!isPlainKey(name)) dropUnmoved(name, rawName);
     if (v.view.delete(name)) v.keysCache = null;
-    notifyRaw(rawName);
+    notifyRaw(rawName, name);
   };
 
   proto.clear = function clear(this: Storage): void {
