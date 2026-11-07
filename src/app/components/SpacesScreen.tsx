@@ -3079,9 +3079,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // mit dem getUserMedia-Dialog — der Vordergrunddienst startete davor
   // zwangsläufig mic-only. Die native Seite wertet den laufenden Dienst dann
   // auf; ist der Kamera-Typ schon gesetzt, ist der Aufruf ein No-Op.
+  // 4386: and the microphone the same way — without RECORD_AUDIO the service
+  // waits (Android 14+) until getUserMedia got it.
   useEffect(() => {
-    if (spaceCallState !== "idle" && spaceCallMediaType === "video" && spaceCallLocalStream?.getVideoTracks().length) {
+    if (spaceCallState === "idle" || !spaceCallLocalStream) return;
+    if (spaceCallMediaType === "video" && spaceCallLocalStream.getVideoTracks().length) {
       nativeNotifyCallScreenVisible(true, "space");
+    } else if (spaceCallLocalStream.getAudioTracks().length) {
+      nativeNotifyCallScreenVisible(false, "space");
     }
   }, [spaceCallState, spaceCallMediaType, spaceCallLocalStream]);
 

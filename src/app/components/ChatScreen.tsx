@@ -1708,9 +1708,15 @@ export default function ChatScreen({
   // mic-only (Kamera-Typ ohne Erlaubnis wäre ab Android 14 ein harter Fehler).
   // Die native Seite wertet den laufenden Dienst dann auf; ist der Kamera-Typ
   // schon gesetzt, ist der Aufruf ein No-Op.
+  // 4386: the same for the microphone — on Android 14+ the service does not
+  // start without RECORD_AUDIO, which the first call only gets with the
+  // getUserMedia dialog (#193); once the local audio stands it starts here.
   useEffect(() => {
-    if (callState !== 'idle' && callType === 'video' && localStream?.getVideoTracks().length) {
+    if (callState === 'idle' || !localStream) return;
+    if (callType === 'video' && localStream.getVideoTracks().length) {
       nativeNotifyCallScreenVisible(true);
+    } else if (localStream.getAudioTracks().length) {
+      nativeNotifyCallScreenVisible(false);
     }
   }, [callState, callType, localStream]);
 

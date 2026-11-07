@@ -209,10 +209,17 @@ const silentTriedAt = new Map<string, number>();
  * `true` = handed over, the request may go again.
  */
 export async function handOverAfterUnauthorized(origin: string): Promise<boolean> {
-  if (requiresTouchToSign(loadIdentity())) return false;
   const now = Date.now();
   if (now - (silentTriedAt.get(origin) ?? 0) < SILENT_RETRY_MS) return false;
   silentTriedAt.set(origin, now);
+  // 4386: #180/#187/#196 showed hundreds of refused Nest calls and not one
+  // hand-over line — a key that needs a touch never tries quietly, and said so
+  // nowhere. Now it says so, at most once per Nest per SILENT_RETRY_MS: the
+  // hand-over waits for „Schlüssel übergeben" on the Nest page.
+  if (requiresTouchToSign(loadIdentity())) {
+    logDiag("sync", "nest handover after 401", "result=needs_touch");
+    return false;
+  }
   const r = await handOverSecretToNest(origin);
   // 4306c: #168 showed two refused Nest calls a minute for two days and not
   // one word on why the quiet hand-over did not heal them. `nothing`/`current`

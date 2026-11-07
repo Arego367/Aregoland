@@ -189,6 +189,25 @@ class CallForegroundService : Service() {
          * Typ/Watchdog). `video=true` deklariert zusätzlich den Kamera-Typ (Videoanruf).
          */
         fun start(ctx: Context, video: Boolean) {
+            // 4386: without RECORD_AUDIO, Android 14+ refuses the microphone type —
+            // #193 showed the start tried anyway and ending in a SecurityException
+            // (and a service started by startForegroundService that never reaches
+            // startForeground risks the system's timeout crash). Not started at all
+            // then; once getUserMedia has the permission, the WebView calls again
+            // (notifyCallScreenVisible when the local audio stands) and it starts.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                try {
+                    CallDiagStore.log(
+                        ctx.applicationContext,
+                        "fg-service:no-mic-permission",
+                        "RECORD_AUDIO fehlt — Vordergrunddienst wartet auf die Mikrofon-Freigabe",
+                    )
+                } catch (_: Throwable) {}
+                return
+            }
             val i = Intent(ctx, CallForegroundService::class.java).putExtra(EXTRA_VIDEO, video)
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

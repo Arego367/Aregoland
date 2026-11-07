@@ -81,6 +81,14 @@ const PULL_PAGES_PER_RUN = 20;
 const PUSH_DEBOUNCE_MS = 2_000;
 /** Gemächlicher Heiltakt (Push-Nachholer + Pull) — das Nest ist immer da. */
 const HEAL_INTERVAL_MS = 60_000;
+/**
+ * 4386: how long a Nest that refused this device (401) is left alone. #180,
+ * #187 and #196 showed a push and a pull refused every minute for days — the
+ * quiet hand-over in `nestFetch` already ran (or cannot run without a touch),
+ * so asking again each minute changes nothing. A new account secret on this
+ * device ends the pause at once (the hand-over may have reached the Nest).
+ */
+const REFUSED_PAUSE_MS = 10 * 60_000;
 
 function loadMarker(key: string): Record<string, number> {
   try {
@@ -116,6 +124,8 @@ export class NestSyncBridge {
   private healTimer: ReturnType<typeof setInterval> | null = null;
   private offBroadcast: (() => void) | null = null;
   private busy = false;
+  /** 4386: per marker key, when the Nest last refused this device and with which secret. */
+  private readonly refused = new Map<string, { at: number; secret: string | null }>();
   private readonly onLifecycle = () => {
     if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
     void this.syncNow();
@@ -211,6 +221,28 @@ export class NestSyncBridge {
     return getNestByteTransport().getEndpoints();
   }
 
+  /** 4386: is this Nest in its pause after a refusal? */
+  private isRefused(ep: NestDeviceEndpoint): boolean {
+    const r = this.refused.get(markerKey(ep));
+    if (!r) return false;
+    if (r.secret !== this.materialSecret || Date.now() - r.at >= REFUSED_PAUSE_MS) {
+      this.refused.delete(markerKey(ep));
+      return false;
+    }
+    return true;
+  }
+
+  /** 4386: note an answer; a 401 starts the pause (one line), anything ok ends it. */
+  private noteAnswer(ep: NestDeviceEndpoint, status: number): void {
+    const key = markerKey(ep);
+    if (status === 401) {
+      if (!this.refused.has(key)) logDiag("sync", "nest refuses this device", `pause=${REFUSED_PAUSE_MS / 60_000}min`);
+      this.refused.set(key, { at: Date.now(), secret: this.materialSecret });
+    } else if (status >= 200 && status < 300) {
+      this.refused.delete(key);
+    }
+  }
+
   // ── 4220ba: the Nest mailbox — take what contacts handed in ─────────────────
 
   private async takeMailAll(): Promise<void> {
@@ -233,6 +265,7 @@ export class NestSyncBridge {
     for (const ep of this.endpoints()) {
       // 3361: an address in its backoff waits it out — 4220ba: unless the line can carry it.
       if (nestUnreachable(ep.url) && !nestHasLineRoute()) continue;
+      if (this.isRefused(ep)) continue;
       await this.pushTo(ep).catch(() => { /* nächster Flush/Heiltakt versucht erneut */ });
     }
   }
@@ -259,6 +292,7 @@ export class NestSyncBridge {
       headers: { "Content-Type": "application/octet-stream" },
       body: body as BodyInit,
     }, authToken);
+    this.noteAnswer(ep, res.status);
     if (!res.ok) {
       logDiag("sync", "nest push failed", `status=${res.status}`);
       return;
@@ -275,6 +309,7 @@ export class NestSyncBridge {
     for (const ep of this.endpoints()) {
       // 3361: an address in its backoff waits it out — 4220ba: unless the line can carry it.
       if (nestUnreachable(ep.url) && !nestHasLineRoute()) continue;
+      if (this.isRefused(ep)) continue;
       await this.pullFrom(ep).catch(() => { /* nächster Heiltakt versucht erneut */ });
       // 4307j: the plain rows from before, once per Nest store.
       const stores = loadMarker(STORE_IDS_KEY) as unknown as Record<string, string>;
@@ -308,6 +343,7 @@ export class NestSyncBridge {
       {},
       this.material.authToken,
     );
+    this.noteAnswer(ep, res.status);
     if (!res.ok) {
       logDiag("sync", "nest pull failed", `status=${res.status}`);
       return false;
