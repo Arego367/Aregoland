@@ -26051,6 +26051,12 @@
             "t": 900
           },
           {
+            "id": "calls.audio-route",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "family.child-calendar-invite",
             "s": "4.*",
             "st": "vorn",
@@ -26593,6 +26599,12 @@
             "t": 900
           },
           {
+            "id": "calls.audio-route",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "family.child-calendar-invite",
             "s": "4.*",
             "st": "vorn",
@@ -27158,6 +27170,12 @@
           },
           {
             "id": "calendar.group-invite",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.audio-route",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -27684,6 +27702,12 @@
             "t": 900
           },
           {
+            "id": "calls.audio-route",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.accept",
             "s": "4.*",
             "st": "vorn",
@@ -28212,6 +28236,12 @@
             "t": 900
           },
           {
+            "id": "calls.audio-route",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.accept",
             "s": "4.*",
             "st": "vorn",
@@ -28690,6 +28720,7 @@
           "house.mls-remove",
           "house.line",
           "calls.notif-permission",
+          "calls.audio-route",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -28795,6 +28826,7 @@
           "house.mls-remove",
           "house.line",
           "calls.notif-permission",
+          "calls.audio-route",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -28907,6 +28939,7 @@
           "house.mls-remove",
           "house.line",
           "calls.notif-permission",
+          "calls.audio-route",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -29024,6 +29057,7 @@
           "house.mls-remove",
           "house.line",
           "calls.notif-permission",
+          "calls.audio-route",
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
@@ -29150,6 +29184,7 @@
           "house.mls-remove",
           "house.line",
           "calls.notif-permission",
+          "calls.audio-route",
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
@@ -31228,6 +31263,20 @@
         "state",
         "notice",
         "allowed"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.audio-route",
+      "needs": [],
+      "sections": [
+        "4.131"
+      ],
+      "steps": [
+        "rule",
+        "route",
+        "pick",
+        "release"
       ]
     },
     {
