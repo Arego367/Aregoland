@@ -26,7 +26,8 @@ import { loadSpaces } from "@/app/lib/spaces-domain";
 import { purgeSpaceData } from "@/app/lib/space-purge";
 // 2943ae: the rule itself lives in `space-fsk-rule.ts`, so the people list can
 // ask the same question without loading the purge chain. One rule, two readers.
-import { ownFskLevel, storedSpaceFailsOwnFsk } from "@/app/lib/space-fsk-rule";
+import { FSK_RULES, ownFskLevel, storedSpaceFailsOwnFsk } from "@/app/lib/space-fsk-rule";
+import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
 
 export { ownFskLevel, storedSpaceFailsOwnFsk };
 
@@ -38,7 +39,9 @@ export { ownFskLevel, storedSpaceFailsOwnFsk };
 export async function purgeSpacesAboveOwnFsk(myDeviceId: string | null | undefined): Promise<string[]> {
   const ownLevel = ownFskLevel();
   if (ownLevel === null || !myDeviceId) return [];
-  const failing = loadSpaces().filter(s => storedSpaceFailsOwnFsk(s, myDeviceId, ownLevel));
+  // 4016g: the choice runs on the core (`spacesAboveOwnFsk`, the positions in the stored list).
+  const all = loadSpaces();
+  const failing = houseRoles<number[]>("spacesAboveOwnFsk", { myDeviceId: T(myDeviceId), ownLevel: T(ownLevel) }, FSK_RULES).map((i) => all[i]);
   for (const space of failing) {
     await purgeSpaceData(space.id, { space, keepDeletedMarker: false });
   }

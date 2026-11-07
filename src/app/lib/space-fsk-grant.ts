@@ -43,13 +43,13 @@
  * per Hand geprüften Boden an).
  */
 
-import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import type { FskLevel } from "@/app/auth/fsk";
+import { ownRecord, roleRules } from "@/app/lib/space-role-signature";
+import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
 
-import { FSK_LEVELS, fskLevelsFromFloor, normalizeFskLevels, type FskLevel } from "@/app/auth/fsk";
-import { founderSiblingPersona } from "@/app/lib/founder-signing";
-import { signedWithRetiredKey } from "@/app/lib/founder-record-currency";
+// 4016g: the decisions below run on the core (`core/src/cards/house/space_fsk.rs`,
+// card 6 6.141 part 9g) — the signer, the certificate, the signature and the
+// retired-key book are asked of the web (`roleRules`); card 2's chain is the core's.
 
 /**
  * Toleranz gegen Uhren-Versatz für Stempel aus der ZUKUNFT — wörtlich wie beim
@@ -90,8 +90,7 @@ export interface SpaceFskGrant {
  * „ab v aufwärts"), gibt aber immer die Menge zurück.
  */
 export function canonicalFskLevels(value: unknown): FskLevel[] | null {
-  if (Array.isArray(value) && value.length > FSK_LEVELS.length) return null;
-  return normalizeFskLevels(value);
+  return houseRoles("canonicalFskLevels", { value: T(value) });
 }
 
 /**
@@ -107,7 +106,7 @@ export function canonicalFskLevels(value: unknown): FskLevel[] | null {
 export function spaceFskCanonical(
   g: Pick<SpaceFskGrant, "space_id" | "founder_id" | "issued_at" | "levels">,
 ): string {
-  return `space-fsk|${g.space_id}|${g.founder_id}|${g.issued_at}|${g.levels.join(",")}`;
+  return houseRoles("spaceFskCanonical", { g: T(g) });
 }
 
 /**
@@ -123,12 +122,7 @@ export function spaceFskCanonical(
  * Darum ist diese Ableitung auch die, mit der der Gründer signiert.
  */
 export function grantableFskLevels(space: { fsk?: unknown; fskLevels?: unknown }): FskLevel[] {
-  // `canonicalFskLevels` nimmt auch die Alt-Form (Einzelwert) und macht daraus
-  // die geschlossene Menge — der zweite Zweig deckt also `fsk` ohne `fskLevels`
-  // ab. Ist beides unbrauchbar, gilt die strengste Stufe.
-  return canonicalFskLevels(space?.fskLevels)
-    ?? canonicalFskLevels(space?.fsk)
-    ?? fskLevelsFromFloor(18);
+  return houseRoles("grantableFskLevels", { space: T(space) });
 }
 
 /**
@@ -153,35 +147,7 @@ export async function createSpaceFskGrant(args: {
   issuedAt?: number;
   allowTouch?: boolean;
 }): Promise<SpaceFskGrant | null> {
-  const identity = hausIdentity(args.spaceId);
-  const accountKeyJwk = getAccountPublicKeyJwk(identity?.deviceId);
-  if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
-  if (!args.spaceId || !args.founderId) return null;
-  // Es gibt nur den Gründer-Pfad — bin ich es nicht, entstünde ein Nachweis, den
-  // ohnehin jeder Empfänger verwirft (fail-closed statt wertlosem Papier).
-  // 3510aw: on the founder's other device, sign AS the founder device (founder-signing.ts).
-  const viaSibling = identity.deviceId !== args.founderId ? founderSiblingPersona(args.spaceId, args.founderId) : null;
-  if (identity.deviceId !== args.founderId && !viaSibling) return null;
-  const levels = canonicalFskLevels(args.levels);
-  if (!levels) return null;
-  const cert = viaSibling ? viaSibling.accountKeyCert : await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? false }, identity.deviceId);
-  if (!cert) return null;
-  const now = typeof args.issuedAt === "number" ? args.issuedAt : Date.now();
-  const prev = typeof args.previousIssuedAt === "number" && Number.isFinite(args.previousIssuedAt)
-    ? args.previousIssuedAt
-    : 0;
-  const issued_at = Math.max(now, prev + 1);
-  const base = { space_id: args.spaceId, levels, issued_at, founder_id: args.founderId };
-  const account_signature = await signWithAccountKey(spaceFskCanonical(base), identity.deviceId);
-  if (!account_signature) return null;
-  return {
-    v: 1,
-    ...base,
-    founder_identity_public_key_jwk: viaSibling ? viaSibling.identityPublicKeyJwk : identity.publicKeyJwk,
-    founder_account_key_jwk: accountKeyJwk,
-    founder_account_key_cert: cert,
-    account_signature,
-  };
+  return houseRolesAsync("createSpaceFskGrant", { args: T(args) }, roleRules);
 }
 
 /**
@@ -202,24 +168,7 @@ export async function verifySpaceFskGrant(
   grant: SpaceFskGrant | null | undefined,
   expected: { spaceId: string; founderId: string | undefined; now?: number },
 ): Promise<boolean> {
-  const g = grant;
-  if (!g || g.v !== 1) return false;
-  if (!expected.spaceId || !expected.founderId) return false;
-  if (g.space_id !== expected.spaceId) return false;
-  if (g.founder_id !== expected.founderId) return false;
-  const levels = canonicalFskLevels(g.levels);
-  if (!levels || !Array.isArray(g.levels) || levels.join(",") !== g.levels.join(",")) return false;
-  if (typeof g.issued_at !== "number" || !Number.isFinite(g.issued_at)) return false;
-  const now = typeof expected.now === "number" ? expected.now : Date.now();
-  if (g.issued_at > now + FUTURE_TOLERANCE_MS) return false;
-  return verifyStoredAccountKeyChain({
-    senderDeviceId: g.founder_id,
-    identityPublicKeyJwk: g.founder_identity_public_key_jwk,
-    accountKeyJwk: g.founder_account_key_jwk,
-    accountKeyCert: g.founder_account_key_cert,
-    payload: spaceFskCanonical(g),
-    accountSignature: g.account_signature,
-  });
+  return houseRolesAsync("verifySpaceFskGrant", { grant: T(grant), expected: T(expected) }, roleRules);
 }
 
 /**
@@ -235,13 +184,7 @@ export async function verifySpaceFskGrant(
 export function spaceFskGrantIsCurrent(
   space: { id?: string; founderId?: string; fsk?: unknown; fskLevels?: unknown; fskGrant?: SpaceFskGrant },
 ): boolean {
-  const g = space?.fskGrant;
-  if (!g || g.v !== 1) return false;
-  if (!space.id || g.space_id !== space.id) return false;
-  if (!space.founderId || g.founder_id !== space.founderId) return false;
-  const signed = canonicalFskLevels(g.levels);
-  if (!signed) return false;
-  return signed.join(",") === grantableFskLevels(space).join(",");
+  return houseRoles("spaceFskGrantIsCurrent", { space: T(space) });
 }
 
 /**
@@ -265,46 +208,7 @@ export async function resolveIncomingSpaceFskGrant(args: {
   incomingGrant: SpaceFskGrant | undefined;
   now?: number;
 }): Promise<{ fskGrant?: SpaceFskGrant; via: "incoming" | "local" }> {
-  const now = typeof args.now === "number" ? args.now : Date.now();
-  const local = args.localGrant;
-  // Der lokale Nachweis wird nicht neu durchgerechnet (er war beim Speichern
-  // geprüft), aber er muss zum jetzt gültigen Gründer gehören.
-  const localFits = !!local
-    && local.v === 1
-    && local.space_id === args.spaceId
-    && !!args.founderId
-    && local.founder_id === args.founderId
-    && typeof local.issued_at === "number"
-    && Number.isFinite(local.issued_at)
-    && !!canonicalFskLevels(local.levels);
-  const keepLocal = (): { fskGrant?: SpaceFskGrant; via: "local" } =>
-    localFits ? { fskGrant: local, via: "local" } : { via: "local" };
-
-  const incoming = args.incomingGrant;
-  if (!incoming || typeof incoming.issued_at !== "number") return keepLocal();
-  // Billige Vorprüfung: ein Nachweis, der nicht neuer ist als unser eigener
-  // brauchbarer, kann ohnehin nichts ändern — dann sparen wir die Krypto.
-  if (localFits && incoming.issued_at <= (local as SpaceFskGrant).issued_at) return keepLocal();
-  // 2945: Auch ein lokaler Nachweis, der nicht mehr „passt" (vom abgelösten
-  // Gründer, nach einer Übergabe), bleibt die UNTERGRENZE der Zeit. Sonst
-  // verdrängte ein überholter Nachweis den Stand — etwa einer, den der neue
-  // Gründer schon als einfaches Mitglied auf sich selbst ausgestellt hatte:
-  // `founder_id` passt nach der Übergabe, die Unterschrift auch. Ein echter
-  // Nachweis des neuen Gründers entsteht erst nach der Übergabe, ist also
-  // jünger als alles, was der alte je unterschrieben hat.
-  const floor = local && local.space_id === args.spaceId
-    && typeof local.issued_at === "number" && Number.isFinite(local.issued_at)
-    ? local.issued_at
-    : null;
-  if (floor !== null && incoming.issued_at <= floor) return keepLocal();
-  const ok = await verifySpaceFskGrant(incoming, {
-    spaceId: args.spaceId,
-    founderId: args.founderId,
-    now,
-  });
-  if (!ok) return keepLocal();
-  // 3510ce: a record signed with a retired account key is not taken anew —
-  // the removed device still holds that key (founder-record-currency.ts).
-  if (await signedWithRetiredKey(incoming)) return keepLocal();
-  return { fskGrant: incoming, via: "incoming" };
+  const out = await houseRolesAsync<{ fskGrant?: SpaceFskGrant; via: "incoming" | "local" }>("resolveIncomingSpaceFskGrant", { args: T(args) }, roleRules);
+  if (out.fskGrant) out.fskGrant = ownRecord(out.fskGrant, [args.localGrant, args.incomingGrant]);
+  return out;
 }

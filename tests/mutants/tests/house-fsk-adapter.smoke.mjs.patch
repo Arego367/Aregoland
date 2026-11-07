@@ -1,0 +1,9 @@
+--- a/src/app/lib/space-fsk-rule.ts
++++ b/src/app/lib/space-fsk-rule.ts
+@@ -51,5 +51,5 @@
+   myDeviceId: string | null | undefined,
+   ownLevel: number | null,
+ ): boolean {
+-  return houseRoles<boolean>("storedSpaceFailsOwnFsk", { space: T(space), myDeviceId: T(myDeviceId), ownLevel: T(ownLevel) }, FSK_RULES);
++  return houseRoles<boolean>("storedSpaceFailsOwnFsk", { space: T(space), myDeviceId: T(myDeviceId), ownLevel: T(null) }, FSK_RULES); /* mutant 4016g: the own level never reaches the core */
+ }
