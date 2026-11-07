@@ -113,6 +113,9 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.folder-sync-round", "connection", &[], &["10.61", "10.13"], &["plan", "round", "drop"], None),
     row("connection.nest-at-rest", "connection", &[], &["10.64", "10.13"], &["seal", "round", "drop"], None),
     row("calls.notif-permission", "calls", &[], &["2.4.9"], &["state", "notice", "allowed"], None),
+    // 4470 (card 4 4.131): the call's sound output — the call bar's rule, and in
+    // the Android app outside a call the shell's route, a pick and the release.
+    row("calls.audio-route", "calls", &[], &["4.131"], &["rule", "route", "pick", "release"], None),
     row("connection.native-handover", "connection", &[], &["0.12", "0.13", "0.91", "0.132"], &["boot", "mirror", "seal", "files", "open"], None),
     row("location.gps-place-name", "location", &[], &["3.6"], &["lookup", "name"], None),
     row("connection.hardware-key", "connection", &[], &["0.130"], &["offered", "make", "sign"], None),

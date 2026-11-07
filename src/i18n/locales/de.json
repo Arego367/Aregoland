@@ -4843,6 +4843,15 @@
     "cameraOff": "Kamera aus",
     "speakerOn": "Lautsprecher an",
     "speakerOff": "Lautsprecher aus",
+    "audioRoute": {
+      "choose": "Ton-Ausgabe wählen, jetzt: {{route}}",
+      "heading": "Ton über",
+      "bluetooth": "Bluetooth-Kopfhörer",
+      "bluetoothNamed": "{{name}} (Bluetooth)",
+      "wired": "Kabel-Kopfhörer",
+      "earpiece": "Hörer",
+      "speaker": "Lautsprecher"
+    },
     "hangup": "Auflegen",
     "noCamera": "Keine Kamera",
     "cameraUnavailable": "Kamera nicht verfügbar — nur Audio",

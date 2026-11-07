@@ -300,7 +300,8 @@ export class CallManager {
 
   /**
    * 568 — Echo-Pre-Arm. Schaltet die native Ton-Route der Android-Hülle schon VOR dem
-   * getUserMedia in den Telefonat-Modus (MODE_IN_COMMUNICATION, Ohr-Hörer), damit die
+   * getUserMedia in den Telefonat-Modus (MODE_IN_COMMUNICATION, beste Route: Kopfhörer vor
+   * Hörer, 4470), damit die
    * Hardware-Echo-Cancellation den Mikrofon-Aufnahme-Pfad von Anfang an bindet. Vorher
    * setzte erst CallOverlay den Modus beim Übergang auf 'active' — also NACH der Aufnahme;
    * der Filter griff zu spät und der Nutzer hörte sich selbst (nur am Handy, das als
@@ -309,7 +310,7 @@ export class CallManager {
    * (nativeSetCallAudioMode prüft die Hülle selbst).
    */
   private preArmCallAudio(): void {
-    nativeSetCallAudioMode(true, false);
+    void nativeSetCallAudioMode(true);
   }
 
   // ── Ausgehender Anruf ─────────────────────────────────────────────────
@@ -929,7 +930,7 @@ export class CallManager {
     // 568 — Echo-Pre-Arm zurücknehmen: die beim Anruf-Start gesetzte native Telefonat-
     // Route wieder freigeben, damit der Telefonat-Modus nicht über den Anruf hinaus klebt
     // (CallOverlay tut dasselbe beim Unmount — idempotent). No-Op auf Web/Desktop.
-    nativeSetCallAudioMode(false, false);
+    void nativeSetCallAudioMode(false);
     this.media.cleanup();
     if (this.pc) logCallDiag(ICE_TALLY_EVENT, iceTallyText(this.iceTally, this.pc.iceConnectionState, this.pc.iceGatheringState));
     this.iceTally = newIceTally();

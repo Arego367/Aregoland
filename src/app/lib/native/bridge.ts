@@ -235,6 +235,8 @@ async function bridgeTauriNativeEvents(): Promise<void> {
     await bridgeOne('photoBackupPermissionResult', 'aregolandnative:photo-backup-permission-result');
     // 4317: something arrived in (or left) the share inbox — „Teilen" → „Aregoland".
     await bridgeOne('sharedFilesChanged', 'aregolandnative:shared-files-changed');
+    // 4470: the call's sound route changed (a headset came or went).
+    await bridgeOne('callAudioRoutes', NATIVE_CALL_AUDIO_EVENT);
     // Anruf (Aufgabe 497s): native Anruf-Ereignisse auf dieselben window-Events
     // spiegeln, die use-p2p-handlers (call-incoming) und App.tsx (call-accepted/
     // -rejected) bereits hören. Gepufferte Kaltstart-Events holt das Frontend per
@@ -954,20 +956,62 @@ export function nativeLeaveApp(): void {
   void invokeNativePlugin<void>('leave_app').catch(() => {});
 }
 
-// ── Anruf-Ton-Routing (Aufgabe 504o) ─────────────────────────────────────────
+// ── Anruf-Ton-Routing (Aufgabe 504o, 4470) ───────────────────────────────────
+
+/** Where the call's sound plays (4470): headset, cable, earpiece, loudspeaker. */
+export type CallAudioRouteId = 'bluetooth' | 'wired' | 'earpiece' | 'speaker';
+
+/** One route that is there now; a Bluetooth headset carries its own name. */
+export interface CallAudioRoute { id: CallAudioRouteId; name?: string }
+
+/** The shell's whole view of the call's sound: what is there and what plays. */
+export interface CallAudioRoutes {
+  active: boolean;
+  current: CallAudioRouteId | null;
+  routes: CallAudioRoute[];
+}
+
+/** The window event a route change during the call arrives as (plugin `callAudioRoutes`). */
+export const NATIVE_CALL_AUDIO_EVENT = 'aregolandnative:call-audio-routes';
+
+const ROUTE_IDS: readonly CallAudioRouteId[] = ['bluetooth', 'wired', 'earpiece', 'speaker'];
+
+/** Reads the shell's answer; anything else (an older shell answers nothing) → null. */
+export function readCallAudioRoutes(raw: unknown): CallAudioRoutes | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as { active?: unknown; current?: unknown; routes?: unknown };
+  if (typeof o.active !== 'boolean' || !Array.isArray(o.routes)) return null;
+  const routes: CallAudioRoute[] = [];
+  for (const r of o.routes) {
+    const id = (r as { id?: unknown })?.id;
+    if (typeof id !== 'string' || !ROUTE_IDS.includes(id as CallAudioRouteId)) continue;
+    if (routes.some((x) => x.id === id)) continue;
+    const name = (r as { name?: unknown }).name;
+    routes.push(typeof name === 'string' && name.trim() ? { id: id as CallAudioRouteId, name: name.trim() } : { id: id as CallAudioRouteId });
+  }
+  const current = typeof o.current === 'string' && routes.some((r) => r.id === o.current) ? (o.current as CallAudioRouteId) : null;
+  return { active: o.active, current, routes };
+}
 
 /**
- * Steuert über die native Android-Hülle, ob der Anruf-Ton auf dem Ohr-Hörer
- * (`speaker=false`, Standard — normales Telefonat) oder dem Lautsprecher
- * (`speaker=true`) läuft. `active=true` schaltet beim Anruf-Start in den
- * Telefonat-Modus, `active=false` setzt ihn beim Auflegen zurück.
+ * Sets the call's sound route through the native Android shell. `active=true`
+ * switches into the phone-call mode with `route` — none given keeps the pick
+ * that stands, else the shell takes the best one there (Bluetooth before cable
+ * before earpiece, never the loudspeaker by itself); `active=false` releases it
+ * when the call ends. Answers what is there and what plays; null in the browser,
+ * on the desktop, and from a shell older than 4470 (that one knows only
+ * `speaker`, which goes along for it).
  *
- * Die Web-Plattform bietet KEINE API, um die Audio-Route zu wählen — die WebView
- * routet sonst unbestimmt. Darum nativ (AudioManager). No-Op im Browser/Desktop.
+ * The web platform has NO API to choose the route — the WebView routes as the
+ * system likes. Hence natively (AudioManager, `CallAudioRouter.kt`).
  */
-export function nativeSetCallAudioMode(active: boolean, speaker: boolean): void {
-  if (hasTauriAndroidShell()) {
-    void invokeNativePlugin<void>('set_call_audio_mode', { active, speaker }).catch(() => {});
+export async function nativeSetCallAudioMode(active: boolean, route: CallAudioRouteId | null = null): Promise<CallAudioRoutes | null> {
+  if (!hasTauriAndroidShell()) return null;
+  try {
+    const raw = await invokeNativePlugin<unknown>('set_call_audio_mode', { active, speaker: route === 'speaker', route });
+    return readCallAudioRoutes(raw);
+  } catch {
+    return null;
   }
 }
 

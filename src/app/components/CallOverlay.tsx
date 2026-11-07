@@ -7,7 +7,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square, Volume2, VolumeX, Clock, X } from 'lucide-react';
+import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square, Clock, X } from 'lucide-react';
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
@@ -18,8 +18,9 @@ import Button from '@/app/components/Button';
 import LiveRegion from '@/app/components/LiveRegion';
 import CallControlButton from '@/app/components/CallControlButton';
 import { CallTone } from '@/app/lib/call-tone';
-import { hasTauriAndroidShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
-import { logCallDiag } from '@/app/lib/call-diagnostics';
+import type { CallAudioRouteId, CallAudioRoutes } from '@/app/lib/native/bridge';
+import CallAudioRouteButton from '@/app/components/CallAudioRouteButton';
+import { useCallAudioRoute } from '@/app/hooks/use-call-audio-route';
 import { showCallerName } from '@/app/lib/notif-content';
 import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import { testCallsSilent } from '@/app/lib/test-app';
@@ -104,17 +105,16 @@ interface CallControlsProps {
   onAddParticipant?: () => void;
   recording?: CallRecordingState;
   onRecordToggle?: () => void;
-  /** 504o: Lautsprecher/Hörer-Umschaltung — nur auf nativer Android-Hülle. */
-  speakerSupported?: boolean;
-  isSpeaker?: boolean;
-  onToggleSpeaker?: () => void;
+  /** 504o/4470: Ton-Ausgabe (Kopfhörer/Hörer/Lautsprecher) — nur auf nativer Android-Hülle. */
+  audioRoutes?: CallAudioRoutes | null;
+  onSelectAudioRoute?: (route: CallAudioRouteId) => void;
 }
 
 function CallControls({
   callType, callState, cameraUnavailable, isMuted, isCameraOff,
   onToggleMute, onToggleCamera, onHangup, onAddParticipant,
   recording, onRecordToggle,
-  speakerSupported, isSpeaker, onToggleSpeaker,
+  audioRoutes, onSelectAudioRoute,
 }: CallControlsProps) {
   const { t } = useTranslation();
   // flex-wrap: bis zu 6 Knöpfe (Mikro, Kamera, Lautsprecher, Teilnehmer,
@@ -138,14 +138,9 @@ function CallControls({
           label={isCameraOff ? t('call.cameraOn') : t('call.cameraOff')}
         />
       )}
-      {callState === 'active' && speakerSupported && onToggleSpeaker && (
-        <CallControlButton
-          icon={isSpeaker ? <Volume2 size={24} aria-hidden="true" /> : <VolumeX size={24} aria-hidden="true" />}
-          onClick={onToggleSpeaker}
-          // Lautsprecher an ist KEINE Warnung — heller An-Zustand statt rot (0.1.27).
-          state={isSpeaker ? 'on' : 'off'}
-          label={isSpeaker ? t('call.speakerOff') : t('call.speakerOn')}
-        />
+      {callState === 'active' && onSelectAudioRoute && (
+        // Lautsprecher an ist KEINE Warnung — heller An-Zustand statt rot (0.1.27).
+        <CallAudioRouteButton state={audioRoutes ?? null} onSelect={onSelectAudioRoute} />
       )}
       {callState === 'active' && onAddParticipant && (
         <CallControlButton
@@ -278,13 +273,11 @@ export default function CallOverlay({
   const [isMuted, setIsMuted] = useState(() => testCallsSilent());
   const [isCameraOff, setIsCameraOff] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  // 504o — Lautsprecher/Hörer. Start IMMER Hörer (false) = normales Telefonat;
-  // der Knopf schaltet auf Lautsprecher. Nur auf nativer Android-Hülle wirksam
-  // (AudioManager); im Browser/Desktop gibt es keine Audio-Route-API.
-  // Only the Android shell routes audio (set_call_audio_mode); the iPhone app
-  // has no such command yet (3375ab) — no switch that does nothing.
-  const speakerSupported = hasTauriAndroidShell();
-  const [speaker, setSpeaker] = useState(false);
+  // 504o/4470 — die Ton-Ausgabe. Nur die Android-Hülle routet nativ
+  // (set_call_audio_mode): Start auf der besten Route, die da ist (Kopfhörer vor
+  // Hörer, nie von selbst Lautsprecher), der Knopf wählt um. Im Browser/Desktop
+  // entscheidet das System; ein BT-Kopfhörer ist dort dessen Ein- und Ausgabe.
+  const audioRoute = useCallAudioRoute(callState === 'active');
   // 504m — Trägt das Remote-<video> wirklich ein Bild? Wird aus den echten
   // Frame-Maßen des Elements gespeist (videoWidth > 0 nach 'loadedmetadata'/
   // 'resize'), NICHT aus dem Track-readyState. Der Track meldet schon 'live',
@@ -323,32 +316,9 @@ export default function CallOverlay({
     return () => clearInterval(t);
   }, [callState]);
 
-  // 504o — Anruf-Ton-Routing auf nativer Android-Hülle deterministisch setzen:
-  // sobald der Anruf aktiv ist, den AudioManager in den Telefonat-Modus mit der
-  // aktuellen Hörer/Lautsprecher-Wahl bringen. Default speaker=false → Ohr-Hörer.
-  // Web/Desktop: No-Op (nativeSetCallAudioMode prüft die Hülle selbst).
-  // 955: Merkt, ob DIESES Overlay die Route je gesetzt hat. Nur dann darf sein
-  // Ende sie auch zurückstellen — sonst reißt ein Overlay, das nie aktiv wurde,
-  // die Route eines woanders laufenden Anrufs mit weg. Das gilt seit 955 auch
-  // fürs Aufbau-Fenster, das den Anruf-Bildschirm ablöst (App.tsx `acceptedCall`).
-  const audioRouteSetRef = useRef(false);
-  useEffect(() => {
-    if (!speakerSupported) return;
-    if (callState === 'active') {
-      logCallDiag('Ton-Route gesetzt (nativ)', `modus=Telefonat ${speaker ? 'Lautsprecher' : 'Ohr-Hörer'}`);
-      audioRouteSetRef.current = true;
-      nativeSetCallAudioMode(true, speaker);
-    }
-  }, [callState, speaker, speakerSupported]);
-
-  // Beim Verlassen des Overlays (Auflegen → Unmount) den Audio-Modus zurück auf
-  // Normal stellen, damit die Telefonat-Route nicht über den Anruf hinaus klebt.
-  useEffect(() => {
-    if (!speakerSupported) return;
-    return () => { if (audioRouteSetRef.current) nativeSetCallAudioMode(false, false); };
-  }, [speakerSupported]);
-
-  const toggleSpeaker = useCallback(() => setSpeaker((s) => !s), []);
+  // 504o/4470 — Setzen beim Übergang auf 'active' und Freigeben beim Verlassen
+  // (nur wenn DIESES Overlay die Route gesetzt hat, 955) stehen in
+  // useCallAudioRoute.
 
   // Anruf-Töne: 'ringing' → Rufton (Anrufer, immer hörbar — eigenes Feedback);
   // 'incoming' → Klingelton (nur wenn Ruhe-Regeln es erlauben). Hör-Variante;
@@ -764,9 +734,8 @@ export default function CallOverlay({
                 onAddParticipant={onAddParticipant}
                 recording={recording}
                 onRecordToggle={callState === 'active' && recordingActions ? handleRecordToggle : undefined}
-                speakerSupported={speakerSupported}
-                isSpeaker={speaker}
-                onToggleSpeaker={toggleSpeaker}
+                audioRoutes={audioRoute.state}
+                onSelectAudioRoute={audioRoute.select}
               />
             )}
           </motion.div>

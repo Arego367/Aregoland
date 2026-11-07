@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react';
+import { forwardRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import Button from './Button';
 import {
   MEDIA_SURFACE,
@@ -31,7 +31,7 @@ import {
  */
 export type CallControlState = 'off' | 'on' | 'warn' | 'hangup';
 
-interface CallControlButtonProps {
+interface CallControlButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'title' | 'disabled'> {
   /** Glyph, `aria-hidden` — die Bedeutung trägt `label`. */
   icon: ReactNode;
   /** Screenreader-Name; benennt die AKTION, nicht den Zustand. */
@@ -41,6 +41,12 @@ interface CallControlButtonProps {
   disabled?: boolean;
   /** Erklärung beim Überfahren (z.B. warum der Knopf gesperrt ist). */
   title?: string;
+  /**
+   * 4470: der Knopf öffnet ein Menü (0.1.33). Dann steht `label` als
+   * versteckter Inhalt statt als `aria-label` — Android verwirft den
+   * Attribut-Namen an einem Popup-Knopf (0.3, 3636).
+   */
+  popup?: boolean;
 }
 
 // `ghost` bringt seine eigene Hover-Rückmeldung in Theme-Rollen mit
@@ -57,17 +63,22 @@ const MEDIA_STATE: Record<'off' | 'on', string> = {
   on: `${MEDIA_SURFACE_ON} ${MEDIA_SURFACE_ON_HOVER} hover:text-black active:bg-white/85 disabled:hover:bg-white`,
 };
 
-export default function CallControlButton({
+// forwardRef: als Auslöser eines Menüs (0.1.33) braucht der Knopf den Anker.
+const CallControlButton = forwardRef<HTMLButtonElement, CallControlButtonProps>(function CallControlButton({
   icon,
   label,
   onClick,
   state = 'off',
   disabled,
   title,
-}: CallControlButtonProps) {
+  popup,
+  ...rest
+}, ref) {
   const isDanger = state === 'warn' || state === 'hangup';
   return (
     <Button
+      {...rest}
+      ref={ref}
       // Warn-Zustand und Auflegen sind beide die volle Gefahr-Rolle des
       // Bausteins — nur der Auflegen-Knopf trägt zusätzlich den Schatten, der
       // ihn als die Haupt-Aktion der Leiste heraushebt.
@@ -75,7 +86,7 @@ export default function CallControlButton({
       size="icon-lg"
       onClick={onClick}
       disabled={disabled}
-      aria-label={label}
+      aria-label={popup ? undefined : label}
       title={title}
       className={
         state === 'hangup'
@@ -85,7 +96,10 @@ export default function CallControlButton({
           : MEDIA_STATE[state]
       }
     >
+      {popup && <span className="sr-only">{label}</span>}
       {icon}
     </Button>
   );
-}
+});
+
+export default CallControlButton;

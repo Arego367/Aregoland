@@ -534,16 +534,19 @@ pub(crate) fn restart_app<R: Runtime>(app: AppHandle<R>) -> Result<()> {
 }
 
 /// Setzt das Anruf-Ton-Routing über den nativen AudioManager (Aufgabe 504o):
-/// `active=true` → Telefonat-Modus + Route auf Ohr-Hörer (`speaker=false`) bzw.
-/// Lautsprecher (`speaker=true`); `active=false` → zurück auf Normal + Route frei.
+/// `active=true` → Telefonat-Modus + Route (4470: `route` = bluetooth | wired |
+/// earpiece | speaker, ohne Wahl die beste vorhandene; `speaker` nur noch für
+/// alte Seiten); `active=false` → zurück auf Normal + Route frei. Antwortet mit
+/// `{active, current, routes}`.
 /// Web hat keine API dafür, darum nativ. Desktop -> No-Op.
 #[tauri::command]
 pub(crate) fn set_call_audio_mode<R: Runtime>(
     app: AppHandle<R>,
     active: bool,
-    speaker: bool,
-) -> Result<()> {
-    app.aregolandnative().set_call_audio_mode(active, speaker)
+    speaker: Option<bool>,
+    route: Option<String>,
+) -> Result<serde_json::Value> {
+    app.aregolandnative().set_call_audio_mode(active, speaker.unwrap_or(false), route)
 }
 
 /// 2949be: seals one native IndexedDB mirror file with the AndroidKeyStore key

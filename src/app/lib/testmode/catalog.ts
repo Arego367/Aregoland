@@ -32,6 +32,7 @@ import { checkSupportFiles } from '@/app/lib/support-message';
 import { loadSupportTickets, mergeAnswers, supportTicketStatus, supportWaitingSince, type SupportAnswer, type SupportTicket } from '@/app/lib/support-tickets';
 import { fetchOutsideChallenge, sendOutsideMessage } from '@/app/lib/support-outside-net';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
+import { callAudioControl, legacyCallAudioRoutes } from '@/app/lib/call-audio-route';
 import { sendContactRequest } from '@/app/lib/contact-pairing';
 import { isAccountUnverified } from '@/app/lib/child-lock';
 import { loadContacts } from '@/app/auth/contacts';
@@ -87,7 +88,7 @@ import { getNestByteTransport } from '@/app/lib/nest/nest-byte-transport';
 import { nestRestKeys, nestRestNewSecret, nestRestOpenMeta, nestRestOpenObject, nestRestSealMeta, nestRestSealObject, nestRestUnwrap, nestRestWrap } from '@/app/lib/nest/nest-rest-crypto';
 import { getAccountSecret } from '@/app/auth/account-secret';
 import { forgetFolderState, newFolderId, syncFolderOnce, type FolderShell, type SyncedFolder } from '@/app/lib/nest/folder-sync';
-import { getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, isMissingNativeCommand, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeNotificationPermissionState, nativeReverseGeocode, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
+import { readCallAudioRoutes, nativeSetCallAudioMode, hasTauriAndroidShell, getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, isMissingNativeCommand, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeNotificationPermissionState, nativeReverseGeocode, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
 import { notifCapability, refreshShellNotifPermission } from '@/app/lib/notif-capability';
 import { deriveDeviceIdFromJwk, signData, verifyAnyIdentitySignature } from '@/app/auth/crypto';
 import { linkVaultDevice, unlinkVaultDevice } from '@/app/lib/passwords/vault-device-api';
@@ -2309,6 +2310,58 @@ const notifPermission = scenarioOf({
     await ctx.step('allowed', async () => {
       if (state !== 'granted') throw new Error(`Benachrichtigungen auf diesem Handy nicht erlaubt (${state}) — Anrufe klingeln hier nicht`);
     });
+  },
+});
+
+/**
+ * 4470 (card 4 4.131): the call's sound output. Everywhere: the rule which
+ * control the call bar shows (none / one-tap toggle / menu) and how the
+ * shell's answer is read. In the Android app, outside a call: the shell routes
+ * into the phone-call mode on the best route there (never the loudspeaker by
+ * itself while an earpiece or headset is there), takes a pick, and releases
+ * the route again. A shell from before 4470 answers nothing: the device steps
+ * stay out. A connected Bluetooth headset is a person's check (P114).
+ */
+const audioRoute = scenarioOf({
+  id: 'calls.audio-route',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    await ctx.step('rule', async () => {
+      const kind = (raw: unknown) => callAudioControl(readCallAudioRoutes(raw)).kind;
+      if (kind(null) !== 'none') throw new Error('ohne Hülle stand ein Knopf');
+      if (kind({ active: true, current: 'speaker', routes: [{ id: 'speaker' }] }) !== 'none') throw new Error('ein Knopf für nur einen Weg');
+      const pair = callAudioControl(readCallAudioRoutes({ active: true, current: 'earpiece', routes: [{ id: 'earpiece' }, { id: 'speaker' }] }));
+      if (pair.kind !== 'toggle' || pair.to !== 'speaker') throw new Error(`Hörer + Lautsprecher: ${JSON.stringify(pair)}`);
+      const back = callAudioControl(legacyCallAudioRoutes('speaker'));
+      if (back.kind !== 'toggle' || back.to !== 'earpiece') throw new Error(`alte Hülle: ${JSON.stringify(back)}`);
+      if (kind({ active: true, current: 'bluetooth', routes: [{ id: 'bluetooth', name: 'X' }, { id: 'earpiece' }, { id: 'speaker' }] }) !== 'menu') throw new Error('mit Kopfhörer kein Menü');
+      const read = readCallAudioRoutes({ active: true, current: 'radio', routes: [{ id: 'radio' }, { id: 'speaker' }, { id: 'speaker' }] });
+      if (!read || read.current !== null || read.routes.length !== 1) throw new Error(`fremde Wege gelesen: ${JSON.stringify(read)}`);
+    });
+    if (!hasTauriAndroidShell()) return;
+    if (servingPartnerCall()) return; // a call runs here — its route is not ours to move
+    const first = await ctx.step('route', async () => {
+      const s = await nativeSetCallAudioMode(true);
+      if (!s) return null; // shell before 4470
+      if (!s.active || !s.current) throw new Error(`keine Route gesetzt: ${JSON.stringify(s)}`);
+      if (!s.routes.some((r) => r.id === 'speaker')) throw new Error('kein Lautsprecher gemeldet');
+      if (s.current === 'speaker' && s.routes.length > 1) throw new Error(`von selbst auf Lautsprecher (da: ${s.routes.map((r) => r.id).join(',')})`);
+      return s;
+    });
+    try {
+      if (!first) return;
+      await ctx.step('pick', async () => {
+        const s = await nativeSetCallAudioMode(true, 'speaker');
+        if (s?.current !== 'speaker') throw new Error(`Lautsprecher gewählt, gesetzt: ${s?.current ?? 'nichts'}`);
+        const again = await nativeSetCallAudioMode(true);
+        if (again?.current !== 'speaker') throw new Error(`die Wahl hielt nicht: ${again?.current ?? 'nichts'}`);
+      });
+    } finally {
+      const end = await nativeSetCallAudioMode(false);
+      if (first) await ctx.step('release', async () => {
+        if (end?.active !== false || end.routes.length !== 0) throw new Error(`Route nicht freigegeben: ${JSON.stringify(end)}`);
+      });
+    }
   },
 });
 
@@ -6590,6 +6643,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   folderSyncRound,
   nestAtRest,
   notifPermission,
+  audioRoute,
   nativeHandover,
   gpsPlaceName,
   hardwareKey,

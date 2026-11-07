@@ -229,6 +229,7 @@ struct SetMutedChatsPayload {
 struct CallAudioModePayload {
     active: bool,
     speaker: bool,
+    route: Option<String>,
 }
 
 // 2037a: running number of the acknowledged notification tap. f64, because the
@@ -651,12 +652,16 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
-    pub fn set_call_audio_mode(&self, active: bool, speaker: bool) -> crate::Result<()> {
-        self.0.run_mobile_plugin::<serde_json::Value>(
+    pub fn set_call_audio_mode(
+        &self,
+        active: bool,
+        speaker: bool,
+        route: Option<String>,
+    ) -> crate::Result<serde_json::Value> {
+        Ok(self.0.run_mobile_plugin::<serde_json::Value>(
             "setCallAudioMode",
-            CallAudioModePayload { active, speaker },
-        )?;
-        Ok(())
+            CallAudioModePayload { active, speaker, route },
+        )?)
     }
 
     // ── 2949be: sealed native mirror ─────────────────────────────────────────

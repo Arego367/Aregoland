@@ -243,7 +243,10 @@ class ClearReadWakeupArgs {
 @InvokeArg
 class CallAudioModeArgs {
     var active: Boolean? = null
+    /** Before 4470 the only choice; still read when `route` is missing. */
     var speaker: Boolean? = null
+    /** 4470: bluetooth | wired | earpiece | speaker; null keeps the standing pick. */
+    var route: String? = null
 }
 
 /**
@@ -1998,21 +2001,26 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /**
-     * 504o: Anruf-Ton-Routing ueber den nativen AudioManager. Bei active=true
-     * Telefonat-Modus + Route auf Ohr-Hoerer (speaker=false) bzw. Lautsprecher
-     * (speaker=true); bei active=false zurueck auf Normal-Modus + Route frei.
+     * 504o/4470: Anruf-Ton-Routing ueber den nativen AudioManager. Bei active=true
+     * Telefonat-Modus + Route (Bluetooth, Kabel, Hoerer, Lautsprecher — `route`,
+     * ohne Wahl die beste vorhandene); bei active=false zurueck auf Normal-Modus
+     * + Route frei. Antwortet mit den vorhandenen Routen und der aktiven.
      * Die WebRTC-WebView spielt nicht von allein deterministisch auf einer Route —
      * darum nativ (CallAudioRouter). Aufruf aus CallOverlay/SpaceCallOverlay.
      */
     @Command
     fun setCallAudioMode(invoke: Invoke) {
         val args = invoke.parseArgs(CallAudioModeArgs::class.java)
-        CallAudioRouter.setMode(
+        // 4470: every route change during the call (a headset comes or goes)
+        // reaches the call view as `callAudioRoutes`.
+        CallAudioRouter.onChange = { state -> activity.runOnUiThread { trigger("callAudioRoutes", state) } }
+        val route = args.route ?: if (args.speaker == true) CallAudioRouter.SPEAKER else null
+        val state = CallAudioRouter.setMode(
             activity.applicationContext,
             args.active ?: false,
-            args.speaker ?: false,
+            route,
         )
-        invoke.resolve()
+        invoke.resolve(state)
     }
 
     /**

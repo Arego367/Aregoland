@@ -325,8 +325,13 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
-    pub fn set_call_audio_mode(&self, _active: bool, _speaker: bool) -> crate::Result<()> {
-        Ok(())
+    pub fn set_call_audio_mode(
+        &self,
+        _active: bool,
+        _speaker: bool,
+        _route: Option<String>,
+    ) -> crate::Result<serde_json::Value> {
+        Ok(serde_json::Value::Null)
     }
 
     // 2949bi: Windows seals with DPAPI (bound to the Windows user profile);

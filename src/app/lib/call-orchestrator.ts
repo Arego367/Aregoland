@@ -180,7 +180,7 @@ export class CallOrchestrator {
         // zentralen) getUserMedia in den Telefonat-Modus, sonst bindet die
         // Hardware-Echo-Cancellation den Aufnahme-Pfad nicht. Die Ziel-Manager
         // pre-armen später erneut — idempotent.
-        nativeSetCallAudioMode(true, false);
+        void nativeSetCallAudioMode(true);
         shared = await new MediaStreamManager().acquire(type);
       } catch {
         shared = null;
@@ -198,7 +198,7 @@ export class CallOrchestrator {
       // they are idle, and recompute() would clear them as a finished call.
       // That call keeps its audio route and recomputes itself.
       if (this.managers.size === 0) {
-        nativeSetCallAudioMode(false, false);
+        void nativeSetCallAudioMode(false);
         this.recompute();
       }
       return;

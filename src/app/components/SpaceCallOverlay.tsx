@@ -12,7 +12,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Phone, PhoneOff, Video, VideoOff, Mic, MicOff,
-  CameraOff, Users, Crown, X, Volume2, VolumeX,
+  CameraOff, Users, Crown, X, Volume2,
   RotateCcw, Monitor, MonitorOff, UserPlus, WifiOff, MessageCircleQuestion,
 } from 'lucide-react';
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
@@ -20,7 +20,8 @@ import { useTranslation } from "@/i18n/react";
 import { loadFsk } from '@/app/auth/fsk';
 import { showCallerName } from '@/app/lib/notif-content';
 import { setCallAnnouncement } from '@/app/lib/call-announcement';
-import { hasTauriAndroidShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
+import CallAudioRouteButton from './CallAudioRouteButton';
+import { useCallAudioRoute } from '@/app/hooks/use-call-audio-route';
 import { SpaceCallManager, MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-manager';
 import Button from './Button';
 import Badge from './Badge';
@@ -419,8 +420,9 @@ export default function SpaceCallOverlay({
   // Knopf schaltet auf Lautsprecher. Nur auf nativer Android-Hülle (AudioManager).
   // Only the Android shell routes audio (set_call_audio_mode); the iPhone app
   // has no such command yet (3375ab) — no switch that does nothing.
-  const speakerSupported = hasTauriAndroidShell();
-  const [speaker, setSpeaker] = useState(false);
+  // 504o/4470: the call's sound output (headset, earpiece, loudspeaker) — set,
+  // followed and released in useCallAudioRoute; only the Android shell routes.
+  const audioRoute = useCallAudioRoute(callState === 'active');
   const [controlsVisible, setControlsVisible] = useState(true);
   // 556: the questions sheet over the call.
   const [questionsOpen, setQuestionsOpen] = useState(false);
@@ -480,18 +482,6 @@ export default function SpaceCallOverlay({
     return () => clearInterval(t);
   }, [callState]);
 
-  // ── 504o: Anruf-Ton-Routing (Hörer/Lautsprecher) auf nativer Android-Hülle ──
-  useEffect(() => {
-    if (!speakerSupported) return;
-    if (callState === 'active') nativeSetCallAudioMode(true, speaker);
-  }, [callState, speaker, speakerSupported]);
-
-  useEffect(() => {
-    if (!speakerSupported) return;
-    return () => { nativeSetCallAudioMode(false, false); };
-  }, [speakerSupported]);
-
-  const toggleSpeaker = useCallback(() => setSpeaker(s => !s), []);
 
   // ── Auto-Hide Controls ────────────────────────────────────────────────────
   const resetHideTimer = useCallback(() => {
@@ -761,15 +751,10 @@ export default function SpaceCallOverlay({
                 />
               )}
 
-              {/* Lautsprecher/Hörer (504o) — nur auf nativer Android-Hülle.
+              {/* Ton-Ausgabe (504o, 4470) — nur auf nativer Android-Hülle.
                   Lautsprecher an warnt nicht → hell, nicht rot (0.1.27). */}
-              {speakerSupported && callState === 'active' && (
-                <CallControlButton
-                  onClick={toggleSpeaker}
-                  state={speaker ? 'on' : 'off'}
-                  label={speaker ? t('call.speakerOff') : t('call.speakerOn')}
-                  icon={speaker ? <Volume2 size={24} aria-hidden="true" /> : <VolumeX size={24} aria-hidden="true" />}
-                />
+              {callState === 'active' && (
+                <CallAudioRouteButton state={audioRoute.state} onSelect={audioRoute.select} />
               )}
 
               {/* 556: Fragen — the number of open questions on the button

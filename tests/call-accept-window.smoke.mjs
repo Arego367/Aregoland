@@ -177,10 +177,13 @@ ok(
 // ── 6. Die Ton-Route gehört dem, der sie gesetzt hat ────────────────────────
 console.log("\n— Das Aufbau-Fenster fasst fremden Anruf-Ton nicht an —");
 
+// 4470: setting and releasing moved into the hook both call views share.
+const audioRouteHook = read("src/app/hooks/use-call-audio-route.ts");
 ok(
   "nur wer die Route gesetzt hat, stellt sie zurück",
-  /audioRouteSetRef\.current = true;/.test(overlay) &&
-    /if \(audioRouteSetRef\.current\) nativeSetCallAudioMode\(false, false\)/.test(overlay),
+  /useCallAudioRoute\(callState === 'active'\)/.test(overlay) &&
+    /setRef\.current = true;/.test(audioRouteHook) &&
+    /if \(setRef\.current\) void nativeSetCallAudioMode\(false\)/.test(audioRouteHook),
 );
 
 // ── 7. Die Ereignis-Namen leben an EINER Stelle ─────────────────────────────
