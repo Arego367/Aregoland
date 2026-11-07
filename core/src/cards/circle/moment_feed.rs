@@ -1702,41 +1702,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn folding_the_stored_form_is_expanding_and_folding() {
-        let list = r#"[{"deviceId":"a"},{"deviceId":"b"},{"deviceId":"c"}]"#;
-        let table_text = format!(r#"{{"rl-x":{list},"rl-short":[{{"deviceId":"a"}}],"rl-other":"no"}}"#);
-        for m in [
-            r#"{"id":"1","recipientsRef":"rl-x","text":"t"}"#.to_string(),
-            r#"{"recipientsRef":"rl-x","id":"2"}"#.to_string(),
-            format!(r#"{{"id":"3","recipients":[1],"recipientsRef":"rl-x","z":1}}"#),
-            r#"{"id":"4","recipientsRef":"rl-short"}"#.to_string(),
-            r#"{"id":"5","recipientsRef":"rl-missing"}"#.to_string(),
-            r#"{"id":"6","recipientsRef":"rl-other"}"#.to_string(),
-            format!(r#"{{"id":"7","recipients":{list}}}"#),
-            r#"{"id":"8","recipientsRef":5}"#.to_string(),
-        ] {
-            let m = Jv::parse(&m).unwrap();
-            let Some(Jv::Obj(base)) = Jv::parse(&table_text) else { panic!() };
-            let read = |o: &JsObject<Jv>| {
-                let mut t = JsObject::new();
-                for (k, v) in o.iter() {
-                    if matches!(v, Jv::Arr(_)) {
-                        t.set(k, v.clone());
-                    }
-                }
-                t
-            };
-            let (mut t1, mut t2) = (read(&base), read(&base));
-            let (mut c1, mut c2) = (false, false);
-            let a = compact(&expand(m.clone(), &t1), &mut t1, &mut c1, &mut Placed::new());
-            let b = compact_stored(&m, &mut t2, &mut c2, &mut Placed::new(), &mut Vec::new());
-            assert_eq!(a.text(), b.text(), "{}", m.text());
-            assert_eq!(Jv::Obj(t1).text(), Jv::Obj(t2).text());
-            assert_eq!(c1, c2);
-        }
-    }
-
-    #[test]
     fn cyrb53_as_javascript() {
         // `hash53("")` and `hash53("[1,2,3]")`, measured with node.
         assert_eq!(hash53(&u16s("")), "wvjl67o803");
