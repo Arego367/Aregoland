@@ -203,13 +203,46 @@ export async function goOnline(server: VirtualServer, acc: VirtualAccount): Prom
   }
 }
 
-export async function postJson(server: VirtualServer, path: string, body: unknown, headers: Record<string, string> = {}): Promise<{ status: number; json: Record<string, unknown> | null }> {
-  const r = await fetch(server.url(path), {
-    method: 'POST', cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify(body),
-  });
-  return { status: r.status, json: (await r.json().catch(() => null)) as Record<string, unknown> | null };
+/**
+ * 4485: the pauses before a POST is sent again after a short network gap.
+ * The iPhone's guardian approve went red once on a bare „Load failed" — no
+ * HTTP answer at all, and the next round green on the same build. A request
+ * that never got an answer says nothing about the section, as the reads of
+ * the catalogue already hold it (3632, 3873, 3941).
+ */
+export const POST_RESEND_PAUSES_MS: readonly number[] = [1500, 4000];
+
+/**
+ * A POST as a scenario account. `body` is best a builder: each send signs
+ * afresh — a new timestamp, a new ticket — so a server's replay anchor
+ * (child-link, 1375c) does not refuse the resend of a request that arrived
+ * after all. Only a send without any HTTP answer (a `TypeError` of `fetch`)
+ * goes again; an answer of any status counts at once. Without an answer after
+ * the last pause the red names the path and what plain HTTP reaches.
+ */
+export async function postJson(
+  server: VirtualServer, path: string, body: unknown | (() => Promise<unknown>), headers: Record<string, string> = {},
+  pausesMs: readonly number[] = POST_RESEND_PAUSES_MS,
+): Promise<{ status: number; json: Record<string, unknown> | null }> {
+  for (let attempt = 0; ; attempt++) {
+    const made = typeof body === 'function' ? await (body as () => Promise<unknown>)() : body;
+    let r: Response;
+    try {
+      r = await fetch(server.url(path), {
+        method: 'POST', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(made),
+      });
+    } catch (e: unknown) {
+      if (!(e instanceof TypeError)) throw e;
+      if (attempt >= pausesMs.length) {
+        throw new Error(`${path.split('?')[0]}: keine Antwort (${attempt + 1}× Netzfehler: ${e.message}); ${await httpProbe(server, 3_000)}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, pausesMs[attempt]));
+      continue;
+    }
+    return { status: r.status, json: (await r.json().catch(() => null)) as Record<string, unknown> | null };
+  }
 }
 
 /**
@@ -222,10 +255,10 @@ export const WHOAMI_BRAKE_WAIT_MS = 61_000;
 
 /** `/whoami` with the owner's proof (as `buildWhoamiUrl`); it also gives the account its AL-ID. */
 export async function whoamiOf(server: VirtualServer, acc: VirtualAccount): Promise<Record<string, unknown>> {
-  const ask = async () => {
+  const ask = () => postJson(server, `/whoami/${encodeURIComponent(acc.id)}`, async () => {
     const ts = Date.now().toString();
-    return postJson(server, `/whoami/${encodeURIComponent(acc.id)}`, { sig: await signAs(acc, `${acc.id}whoami${ts}`), ts, pubkey: acc.jwk });
-  };
+    return { sig: await signAs(acc, `${acc.id}whoami${ts}`), ts, pubkey: acc.jwk };
+  });
   let r = await ask();
   if (r.status === 429) {
     await new Promise((resolve) => setTimeout(resolve, WHOAMI_BRAKE_WAIT_MS));
@@ -241,10 +274,12 @@ export async function whoamiOf(server: VirtualServer, acc: VirtualAccount): Prom
 /** `known`: the account's `/whoami` answer just read — then it is not asked again (4397). */
 export async function ensureLevel(server: VirtualServer, acc: VirtualAccount, level: number, known?: Record<string, unknown>): Promise<void> {
   if ((known ?? await whoamiOf(server, acc)).fsk_stufe === level) return;
-  const timestamp = new Date().toISOString();
-  const r = await postJson(server, '/fsk/self-set', {
-    device_id: acc.id, fsk_level: level, timestamp, public_key_jwk: acc.jwk,
-    signature: await signAs(acc, `${acc.id}fsk_self_set${level}${timestamp}`),
+  const r = await postJson(server, '/fsk/self-set', async () => {
+    const timestamp = new Date().toISOString();
+    return {
+      device_id: acc.id, fsk_level: level, timestamp, public_key_jwk: acc.jwk,
+      signature: await signAs(acc, `${acc.id}fsk_self_set${level}${timestamp}`),
+    };
   });
   if (r.status !== 200) throw new Error(`Stufe ${level} nicht gesetzt (${r.status} ${String(r.json?.error ?? '')})`);
 }
@@ -265,15 +300,17 @@ function linkTicket(): string {
 
 /** The child-link request with the guardian's confirmation (as `signChildLink`, card 4.5). */
 async function linkChild(server: VirtualServer, child: VirtualAccount, guardian: VirtualAccount): Promise<void> {
-  const timestamp = new Date().toISOString();
-  const ticket = linkTicket();
-  const guardianTs = new Date().toISOString();
-  const r = await postJson(server, '/child-link', {
-    child_id: child.id, parent_id: guardian.id, child_public_key_jwk: child.jwk, timestamp, link_ticket: ticket,
-    signature: await signAs(child, `${child.id}child_link${guardian.id}${timestamp}.${ticket}`),
-    guardian_signature: await signAs(guardian, `${guardian.id}child_link_confirm${child.id}${timestamp}${guardianTs}`),
-    guardian_timestamp: guardianTs,
-    guardian_public_key_jwk: guardian.jwk,
+  const r = await postJson(server, '/child-link', async () => {
+    const timestamp = new Date().toISOString();
+    const ticket = linkTicket();
+    const guardianTs = new Date().toISOString();
+    return {
+      child_id: child.id, parent_id: guardian.id, child_public_key_jwk: child.jwk, timestamp, link_ticket: ticket,
+      signature: await signAs(child, `${child.id}child_link${guardian.id}${timestamp}.${ticket}`),
+      guardian_signature: await signAs(guardian, `${guardian.id}child_link_confirm${child.id}${timestamp}${guardianTs}`),
+      guardian_timestamp: guardianTs,
+      guardian_public_key_jwk: guardian.jwk,
+    };
   });
   if (r.status !== 200) throw new Error(`Kind nicht verknüpft (${r.status} ${String(r.json?.error ?? '')})`);
 }
@@ -354,41 +391,49 @@ export async function bringOnline(server: VirtualServer, world: VirtualWorld): P
 
 /** POST /call/guardian-targets as `asker` for `target` (card 4.57). */
 export async function askGuardianTargets(server: VirtualServer, asker: VirtualAccount, target: string) {
-  const timestamp = new Date().toISOString();
-  return postJson(server, '/call/guardian-targets', {
-    device_id: asker.id, target_device_id: target, timestamp, sig_v: PUSH_SIG_V2, public_key_jwk: asker.jwk,
-    signature: await signAs(asker, pushSignedStringV2('call-guardian-targets', [asker.id, target, timestamp])),
+  return postJson(server, '/call/guardian-targets', async () => {
+    const timestamp = new Date().toISOString();
+    return {
+      device_id: asker.id, target_device_id: target, timestamp, sig_v: PUSH_SIG_V2, public_key_jwk: asker.jwk,
+      signature: await signAs(asker, pushSignedStringV2('call-guardian-targets', [asker.id, target, timestamp])),
+    };
   });
 }
 
 /** POST /child-settings/approve-contact as `parent` (card 4.26, as `approveContactForChild`). */
 export async function approveContact(server: VirtualServer, parent: VirtualAccount, childId: string, contactId: string) {
-  const timestamp = new Date().toISOString();
-  return postJson(server, '/child-settings/approve-contact', {
-    parent_id: parent.id, child_id: childId, contact_device_id: contactId, display_name_encrypted: '',
-    parent_public_key_jwk: parent.jwk, timestamp,
-    signature: await signAs(parent, `${childId}approve_contact${contactId}${timestamp}`),
+  return postJson(server, '/child-settings/approve-contact', async () => {
+    const timestamp = new Date().toISOString();
+    return {
+      parent_id: parent.id, child_id: childId, contact_device_id: contactId, display_name_encrypted: '',
+      parent_public_key_jwk: parent.jwk, timestamp,
+      signature: await signAs(parent, `${childId}approve_contact${contactId}${timestamp}`),
+    };
   });
 }
 
 /** The public heartbeat: POST /spaces signed as `gruender` (card 6.22, as `registerPublicSpace`). */
 export async function houseHeartbeat(server: VirtualServer, signer: VirtualAccount, spaceId: string, gruenderId = signer.id) {
-  const timestamp = Date.now();
-  return postJson(server, '/spaces', {
-    space_id: spaceId, name: VIRTUAL_HOUSE_NAME,
-    beschreibung: 'Ein Haus der Testwelt für die Prüfläufe der Testgeräte.',
-    sprache: 'de', tags: [], mitgliederzahl: 1, gruender_id: gruenderId, fsk: 18,
-    timestamp, gruender_public_key_jwk: signer.jwk,
-    signature: await signAs(signer, `register-space|${spaceId}|${gruenderId}|${timestamp}`),
+  return postJson(server, '/spaces', async () => {
+    const timestamp = Date.now();
+    return {
+      space_id: spaceId, name: VIRTUAL_HOUSE_NAME,
+      beschreibung: 'Ein Haus der Testwelt für die Prüfläufe der Testgeräte.',
+      sprache: 'de', tags: [], mitgliederzahl: 1, gruender_id: gruenderId, fsk: 18,
+      timestamp, gruender_public_key_jwk: signer.jwk,
+      signature: await signAs(signer, `register-space|${spaceId}|${gruenderId}|${timestamp}`),
+    };
   });
 }
 
 /** The FSK sign of life: POST /fsk/heartbeat (card 6.22, as `sendFskHeartbeat`). */
 export async function fskHeartbeat(server: VirtualServer, founder: VirtualAccount, spaceId: string) {
-  const timestamp = Date.now();
-  return postJson(server, '/fsk/heartbeat', {
-    space_id: spaceId, gruender_id: founder.id, timestamp, gruender_public_key_jwk: founder.jwk,
-    signature: await signAs(founder, `fsk-heartbeat|${spaceId}|${founder.id}|${timestamp}`),
+  return postJson(server, '/fsk/heartbeat', async () => {
+    const timestamp = Date.now();
+    return {
+      space_id: spaceId, gruender_id: founder.id, timestamp, gruender_public_key_jwk: founder.jwk,
+      signature: await signAs(founder, `fsk-heartbeat|${spaceId}|${founder.id}|${timestamp}`),
+    };
   });
 }
 
@@ -493,31 +538,37 @@ export async function lookupCode(server: VirtualServer, token: string | null, co
 
 /** `POST /join-request` as `acc` (as `sendJoinRequest`, nameless). */
 export async function joinAs(server: VirtualServer, acc: VirtualAccount, token: string | null, spaceId: string, founderId: string, code: string) {
-  const timestamp = Date.now();
-  return postJson(server, '/join-request', {
-    user_id: acc.id, space_id: spaceId, gruender_id: founderId, user_name: '', name_kind: 'none', name_verification: 'self',
-    signature: await signAs(acc, `join-request|${acc.id}|${spaceId}|${founderId}|${timestamp}`),
-    timestamp, user_public_key_jwk: acc.jwk, invite_code: code,
+  return postJson(server, '/join-request', async () => {
+    const timestamp = Date.now();
+    return {
+      user_id: acc.id, space_id: spaceId, gruender_id: founderId, user_name: '', name_kind: 'none', name_verification: 'self',
+      signature: await signAs(acc, `join-request|${acc.id}|${spaceId}|${founderId}|${timestamp}`),
+      timestamp, user_public_key_jwk: acc.jwk, invite_code: code,
+    };
   }, token ? { 'x-session-token': token } : {});
 }
 
 /** `POST /child-settings/approve-space-join` — the guardian's yes (as `approveSpaceJoinForChild`, without names). */
 export async function consentAs(server: VirtualServer, guardian: VirtualAccount, childId: string, spaceId: string, founderId: string) {
-  const timestamp = new Date().toISOString();
-  return postJson(server, '/child-settings/approve-space-join', {
-    parent_id: guardian.id, child_id: childId, space_id: spaceId, gruender_id: founderId, sealed: '', space_name_encrypted: '',
-    parent_public_key_jwk: guardian.jwk, timestamp,
-    signature: await signAs(guardian, `${childId}approve_space_join${spaceId}${founderId}${timestamp}`),
+  return postJson(server, '/child-settings/approve-space-join', async () => {
+    const timestamp = new Date().toISOString();
+    return {
+      parent_id: guardian.id, child_id: childId, space_id: spaceId, gruender_id: founderId, sealed: '', space_name_encrypted: '',
+      parent_public_key_jwk: guardian.jwk, timestamp,
+      signature: await signAs(guardian, `${childId}approve_space_join${spaceId}${founderId}${timestamp}`),
+    };
   });
 }
 
 /** `POST /join-request/respond` signed by `signer` as founder (as `respondJoinRequest`, nameless). */
 export async function respondAs(server: VirtualServer, signer: HouseSigner, userId: string, spaceId: string, action: 'approve' | 'reject') {
-  const timestamp = Date.now();
-  return postJson(server, '/join-request/respond', {
-    user_id: userId, space_id: spaceId, gruender_id: signer.id, action, timestamp, gruender_public_key_jwk: signer.jwk,
-    signature: await signer.sign(`join-respond|${signer.id}|${userId}|${spaceId}|${action}|${timestamp}`),
-    ...(action === 'approve' ? { space_name: '', space_description: '', gruender_name: '' } : {}),
+  return postJson(server, '/join-request/respond', async () => {
+    const timestamp = Date.now();
+    return {
+      user_id: userId, space_id: spaceId, gruender_id: signer.id, action, timestamp, gruender_public_key_jwk: signer.jwk,
+      signature: await signer.sign(`join-respond|${signer.id}|${userId}|${spaceId}|${action}|${timestamp}`),
+      ...(action === 'approve' ? { space_name: '', space_description: '', gruender_name: '' } : {}),
+    };
   });
 }
 
@@ -557,10 +608,12 @@ export async function answerFor(server: VirtualServer, acc: VirtualAccount, spac
 
 /** `POST /join-request/ack` — the answer is taken, the row goes (as `ackJoinResponse`). */
 export async function ackAs(server: VirtualServer, acc: VirtualAccount, spaceId: string) {
-  const timestamp = Date.now();
-  return postJson(server, '/join-request/ack', {
-    user_id: acc.id, space_id: spaceId, timestamp, user_public_key_jwk: acc.jwk,
-    signature: await signAs(acc, `join-request-ack|${acc.id}|${spaceId}|${timestamp}`),
+  return postJson(server, '/join-request/ack', async () => {
+    const timestamp = Date.now();
+    return {
+      user_id: acc.id, space_id: spaceId, timestamp, user_public_key_jwk: acc.jwk,
+      signature: await signAs(acc, `join-request-ack|${acc.id}|${spaceId}|${timestamp}`),
+    };
   });
 }
 

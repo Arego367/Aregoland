@@ -17,6 +17,7 @@
 //   9. The world holds one line of its own at a time, and none after close
 //      (3908: the iPhone left a third line beside its own unopened).
 //   3b. A round asks /whoami once per account (4397: the per-address brake).
+//  10. A POST lost to a short network gap goes again, signed afresh (4485).
 //
 // Proof: tests/mutants/tests/testmode-virtual-accounts.smoke.mjs.patch lets
 // /call/guardian-targets answer anyone → red on checkStrangerTargets.
@@ -227,6 +228,45 @@ try {
     }
     if (most !== 1) throw new Error(`${most} lines open at once`);
     if (open !== 0) throw new Error(`${open} lines still open after close`);
+  });
+
+  // 4485: the iPhone's guardian approve went red once on a bare „Load failed"
+  // (no HTTP answer), green the next round on the same build. A POST without
+  // any answer is sent again after a pause, signed afresh; a lasting gap
+  // names the path and what plain HTTP reached.
+  await check('10 a POST lost to a short network gap goes again, signed afresh', async () => {
+    const Real = globalThis.fetch;
+    const sent = [];
+    let drop = 1;
+    globalThis.fetch = async (url, init) => {
+      if (String(url).includes('/child-settings/approve-contact')) {
+        sent.push(JSON.parse(init.body).signature);
+        if (drop-- > 0) throw new TypeError('Load failed');
+      }
+      return Real(url, init);
+    };
+    try {
+      const w = await V.bringOnline(server, await V.loadVirtualWorld(store));
+      try {
+        await V.checkApprove(server, w);
+        if (sent.length !== 2) throw new Error(`${sent.length} sends, expected 2`);
+        if (sent[0] === sent[1]) throw new Error('the resend carried the old signature');
+        drop = 99;
+        sent.length = 0;
+        await w.online(w.guardian);
+        try {
+          await V.approveContact(server, w.guardian, w.child.id, w.founder.id);
+          throw new Error('a lasting gap passed');
+        } catch (err) {
+          if (!/^\/child-settings\/approve-contact: keine Antwort \(3× Netzfehler: Load failed\); Server per HTTP: HTTP 200/.test(String(err?.message))) throw err;
+        }
+        if (sent.length !== 1 + V.POST_RESEND_PAUSES_MS.length) throw new Error(`${sent.length} sends on a lasting gap`);
+      } finally {
+        w.close();
+      }
+    } finally {
+      globalThis.fetch = Real;
+    }
   });
 } catch (err) {
   fail++;
