@@ -1394,6 +1394,98 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
     q.forgetTarget(EMPF, () => false);
     ok(q.loadOrdersOfFamily("chat").length === 0, "20f: das Entfernen der Person nimmt die Chat-Signale mit");
   }
+
+  // ── 21) DIE VERLAUF-RUECKHOLUNG IM TOPF (4349b) ────────────────────────────
+  //
+  // Die Frage eines leeren Geraets und das Ja des Kontakts lagen bis 4349b je
+  // auf dem Geraet, das sie schrieb. Jetzt sind sie Auftraege des Topfs (Familie
+  // `chat`, Schlangen `restore-ask` / `restore-grant`):
+  //   Frage: das Handy fragt, das Tablet stellt zu — die Frage nennt das HANDY,
+  //     Ben bindet sie an Annas Konto und antwortet dem Handy, eine fremde Leitung
+  //     faellt durch;
+  //   Ja: Anna (Handy) sagt Ja zu Bens Frage, das Tablet stellt zu und baut die
+  //     Pakete aus SEINER Abschrift des Chats; Ben legt den Verlauf ab und
+  //     quittiert erst das vollstaendige — die Quittung raeumt fuer beide.
+  {
+    const sig = await import("../src/app/lib/chat-signals.ts");
+    const rx = await import("../src/app/lib/chat-signals-receive.ts");
+    const hr = await import("../src/app/lib/history-restore.ts");
+    const chats = await import("../src/app/lib/chats.ts");
+    const { flushReceiptQueue, receiptOf } = await import("../src/app/lib/circle-receipts.ts");
+    const nachricht = (id, sender, text) => ({ id, text, sender, timestamp: OLD, status: "delivered", type: "text" });
+    const raumF = [FREMD2, EMPF].sort().join(":");
+
+    // Frage. Part 20 forgot Ben at its end — the phone introduces us again (rule 3).
+    welt("absender");
+    alsA(A_HANDY);
+    q.noteIntroduced(EMPF, true);
+    ok(sig.addRestoreAskPending(raumH, { requestId: "rq21", askedBy: A_HANDY }, "ob-21-ask") === true, "21 ask a1: das Handy legt seine Frage fuer Ben an");
+    const askOrder = q.loadQueueOrders(EMPF, "chat", "restore-ask")[0];
+    ok(!!askOrder && askOrder.kind === "history-restore-ask" && askOrder.createdBy === A_HANDY, "21 ask a2: … als Auftrag im Topf (Zeile history-restore-ask)");
+    alsA(A_TABLET);
+    const fragen = [];
+    await flushReceiptQueue({
+      roomId: raumT, ops: sig.restoreAskReceipts, peerAcknowledges: true, items: sig.restoreAskReceipts.load(raumT),
+      send: async (item, o) => { fragen.push({ fromDeviceId: item.askedBy, requestId: item.requestId, _ob: o }); return true; },
+      clearOnSendOk: () => { throw new Error("cleared by own send ok"); },
+    });
+    ok(fragen.length === 1 && fragen[0]._ob === "ob-21-ask" && fragen[0].fromDeviceId === A_HANDY,
+      "21 ask a3: das Tablet stellt sie zu — mit der Kennung des Handys, und sie nennt das HANDY als Fragenden");
+    welt("empf21");
+    if (store.size === 0) await empfaenger("empf21", {}, () => {});
+    ok(rx.restoreAskerRoom(raumF, A_HANDY) === null, "21 ask b0 Gegenprobe: ueber eine FREMDE Leitung wird Annas Handy nicht angenommen");
+    const gebunden = rx.restoreAskerRoom(raumT, A_HANDY);
+    ok(gebunden?.asker === A_HANDY && gebunden?.roomId === raumH, "21 ask b1: ueber die Tablet-Leitung bindet Ben die Frage an Annas Konto — die Antwort geht an das HANDY");
+    welt("absender");
+    alsA(A_TABLET);
+    ok(sig.removeChatSignalsByAckIds(raumT, ["ob-21-ask"]) === 1, "21 ask c1: die Quittung auf der Tablet-Leitung raeumt die Frage");
+    alsA(A_HANDY);
+    ok(sig.loadRestoreAskPending(raumH).length === 0, "21 ask c2: … fuer BEIDE Geraete");
+
+    // Ja
+    welt("absender");
+    alsA(A_HANDY);
+    ok(sig.addRestoreGrantPending(raumH, { requestId: "rq21g", grantedAt: Date.now() }, "ob-21-grant") === true, "21 grant a1: Annas Handy legt sein Ja fuer Bens Geraet an");
+    const grantOrder = q.loadQueueOrders(EMPF, "chat", "restore-grant")[0];
+    ok(!!grantOrder && grantOrder.kind === "history-restore-grant" && JSON.stringify(grantOrder.order).length < 400,
+      "21 grant a2: … als Auftrag im Topf, OHNE Nachrichten (er bleibt klein)");
+    alsA(A_TABLET);
+    // Die Abschrift des Tablets: sein Chat mit Ben (wie ihn der Spiegel ihm gab).
+    chats.saveHistory(raumT, [nachricht("g1", "me", "Anna sagt hallo"), nachricht("g2", "them", "Ben antwortet")], { mirror: false });
+    const pakete = [];
+    await flushReceiptQueue({
+      roomId: raumT, ops: sig.restoreGrantReceipts, peerAcknowledges: true, items: sig.restoreGrantReceipts.load(raumT),
+      send: async (item, o) => {
+        const teile = hr.buildRestorePackets(raumT);
+        teile.forEach((m, idx) => pakete.push({ requestId: item.requestId, idx, total: teile.length, messages: m, _ob: o }));
+        return true;
+      },
+      clearOnSendOk: () => { throw new Error("cleared by own send ok"); },
+    });
+    ok(pakete.length === 1 && pakete[0]._ob === "ob-21-grant" && pakete[0].messages.length === 2,
+      "21 grant a3: das Tablet baut die Pakete aus SEINER Abschrift und schickt sie mit der Kennung des Handys");
+    welt("empf21");
+    hr.noteRestoreAsk(raumH, raumH);
+    ok(hr.isRestoreAskOpen(rx.chatRoomOfLine(raumT), "rq21g") === false, "21 grant b0 Gegenprobe: eine Antwort auf eine andere Anfrage passt nicht");
+    const offen = JSON.parse(localStorage.getItem(`aregoland_history_restore_ask_${raumH}`));
+    localStorage.setItem(`aregoland_history_restore_ask_${raumH}`, JSON.stringify({ ...offen, requestId: "rq21g" }));
+    const kanon = rx.chatRoomOfLine(raumT);
+    ok(kanon === raumH && hr.isRestoreAskOpen(kanon, "rq21g"), "21 grant b1: ueber die Tablet-Leitung findet Ben seine EIGENE offene Frage (in Annas Unterhaltung)");
+    const r = hr.stageRestorePacketFull({ canonicalRoomId: kanon, ...pakete[0] });
+    ok(r.complete && r.added === 2 && chats.loadHistory(raumH).find((m) => m.id === "g1")?.sender === "them",
+      "21 grant b2: der Verlauf ist vollstaendig da (Seiten gedreht) — erst jetzt wird quittiert");
+    welt("absender");
+    alsA(A_TABLET);
+    ok(sig.removeChatSignalsByAckIds(raumT, ["ob-21-grant"]) === 1, "21 grant c1: die Quittung raeumt das Ja");
+    alsA(A_HANDY);
+    ok(sig.loadRestoreGrantPending(raumH).length === 0 && hr.loadRestoreGrant(raumH) === null, "21 grant c2: … fuer BEIDE Geraete");
+
+    // Der Umzug: ein altes Ja geht einmal in den Topf.
+    localStorage.setItem(`aregoland_history_restore_grant_${raumH}`, JSON.stringify({ requestId: "rq21m", canonicalRoomId: raumH, grantedAt: Date.now() }));
+    ok(hr.migrateLegacyRestore() === 1 && hr.loadRestoreGrant(raumH)?.requestId === "rq21m"
+      && localStorage.getItem(`aregoland_history_restore_grant_${raumH}`) === null, "21m: das alte Ja zieht einmal in den Topf");
+    q.forgetTarget(EMPF, () => false);
+  }
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

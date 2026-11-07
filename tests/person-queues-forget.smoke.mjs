@@ -143,8 +143,8 @@ async function saeen(target) {
   edit.addDeletePending(r, `d-${target}`);
   restore.noteRestoreAsk(r, r);
   // Das „Ja" entsteht nur aus einer eingegangenen Frage; gesaet wird darum der
-  // Eintrag selbst, unter dem Schluessel, den `loadRestoreGrant` liest.
-  store.set(`aregoland_history_restore_grant_${r}`, JSON.stringify({ requestId: `rq-${target}`, canonicalRoomId: r, grantedAt: Date.now() }));
+  // Auftrag selbst — seit 4349b im reisenden Topf (`loadRestoreGrant` liest ihn dort).
+  edit.addRestoreGrantPending(r, { requestId: `rq-${target}`, grantedAt: Date.now() });
   resync.noteCalendarResync(r, `cr-${target}`);
   edit.savePendingChatClear(r);
   outbox.addContactOutbox({ kind: "sym-pairing", targetDeviceId: target, queuedAt: Date.now() });

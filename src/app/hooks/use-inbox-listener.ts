@@ -31,6 +31,7 @@ import { migrateLegacyTaskQueue } from "@/app/lib/task-invitations";
 import { migrateLegacyCalendarQueue } from "@/app/lib/calendar-invitations";
 import { migrateLegacyCircleQueues } from "@/app/lib/circle-receipt-queues";
 import { migrateLegacyChatSignals } from "@/app/lib/chat-signals";
+import { migrateLegacyRestore } from "@/app/lib/history-restore";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getLineProof, resetOwnershipProof } from "@/app/auth/ownership-proof";
 import { SESSION_TOKEN_REFUSED_EVENT, setSessionToken } from "@/app/auth/session-token";
@@ -383,7 +384,8 @@ export function useInboxListener(args: InboxListenerArgs) {
     const kreis = migrateLegacyCircleQueues();
     if (kreis > 0) console.info(`[4348] ${kreis} wartende Kreis-Sendung(en) in den reisenden Topf gehoben`);
     // 4349: the chat signals too (corrections, a pending „delete for both").
-    const chatSignale = migrateLegacyChatSignals();
+    // 4349b: and the history restore's old ask/yes outboxes.
+    const chatSignale = migrateLegacyChatSignals() + migrateLegacyRestore();
     if (chatSignale > 0) console.info(`[4349] ${chatSignale} wartende Chat-Signal(e) in den reisenden Topf gehoben`);
 
     const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 15000, 60000] as const;

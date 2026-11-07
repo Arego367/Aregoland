@@ -151,9 +151,69 @@ export function clearPendingChatClear(roomId: string): void {
   if (hasPendingChatClear(roomId)) writeChatClearPending(roomId, []);
 }
 
+// ── 4349b: the history restore — the ask and the yes ─────────────────────────
+
+/**
+ * My ask for the shared history of a 1:1 chat, waiting to reach the contact.
+ * `askedBy` is the device that asked and will be filled — a sister device that
+ * delivers the ask names it, and the contact answers THAT device. The proof
+ * that this device asked stays on it (`history-restore.ts`, its own key).
+ */
+export interface PendingRestoreAsk {
+  requestId: string;
+  askedBy: string;
+}
+
+/**
+ * My „Ja" to a contact's ask, waiting to reach the device that asked (the
+ * order's target). No messages: whoever delivers builds the packets from its
+ * own copy of the chat (row `history-restore-grant`).
+ */
+export interface PendingRestoreGrant {
+  requestId: string;
+  grantedAt: number;
+}
+
+export const writeRestoreAskPending = writer<PendingRestoreAsk>("restore-ask", "history-restore-ask");
+export const writeRestoreGrantPending = writer<PendingRestoreGrant>("restore-grant", "history-restore-grant");
+
+export function loadRestoreAskPending(roomId: string): WithReceipt<PendingRestoreAsk>[] {
+  return load<PendingRestoreAsk>(roomId, "restore-ask");
+}
+
+/** One ask per line: a newer one replaces the older. `false`: nothing stored. */
+export function addRestoreAskPending(roomId: string, item: PendingRestoreAsk, ack: AckId = null): boolean {
+  return writeRestoreAskPending(roomId, [stampReceipt(item, "history-restore-ask", ack)]);
+}
+
+export function clearRestoreAskPending(roomId: string): void {
+  if (loadRestoreAskPending(roomId).length) writeRestoreAskPending(roomId, []);
+}
+
+export function loadRestoreGrantPending(roomId: string): WithReceipt<PendingRestoreGrant>[] {
+  return load<PendingRestoreGrant>(roomId, "restore-grant");
+}
+
+/** One yes per line (towards the asking device): a newer one replaces the older. */
+export function addRestoreGrantPending(roomId: string, item: PendingRestoreGrant, ack: AckId = null): boolean {
+  return writeRestoreGrantPending(roomId, [stampReceipt(item, "history-restore-grant", ack)]);
+}
+
+export function clearRestoreGrantPending(roomId: string): void {
+  if (loadRestoreGrantPending(roomId).length) writeRestoreGrantPending(roomId, []);
+}
+
+/** Every pair room — of this device — with a waiting yes. */
+export function listRestoreGrantRooms(): string[] {
+  return circleQueueRooms("restore-grant");
+}
+
 /** Every pair room — of this device — with a waiting chat signal. */
 export function listChatSignalRooms(): string[] {
-  return Array.from(new Set([...circleQueueRooms("edit"), ...circleQueueRooms("delete"), ...circleQueueRooms("clear")]));
+  return Array.from(new Set([
+    ...circleQueueRooms("edit"), ...circleQueueRooms("delete"), ...circleQueueRooms("clear"),
+    ...circleQueueRooms("restore-ask"), ...circleQueueRooms("restore-grant"),
+  ]));
 }
 
 // ── The receipt operations (built on first use — the door's import cycle) ────
@@ -195,8 +255,19 @@ export const chatClearReceipts = lazy<PendingClearItem>("chat-clear", {
   mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "clear"),
 });
 
+export const restoreAskReceipts = lazy<PendingRestoreAsk>("history-restore-ask", {
+  load: loadRestoreAskPending,
+  write: writeRestoreAskPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "restore-ask"),
+});
+export const restoreGrantReceipts = lazy<PendingRestoreGrant>("history-restore-grant", {
+  load: loadRestoreGrantPending,
+  write: writeRestoreGrantPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "restore-grant"),
+});
+
 const CHAT_SIGNAL_QUEUES: readonly ReceiptQueueOps<object>[] = [
-  editReceipts, deleteReceipts, chatClearReceipts,
+  editReceipts, deleteReceipts, chatClearReceipts, restoreAskReceipts, restoreGrantReceipts,
 ] as unknown as ReceiptQueueOps<object>[];
 
 /** A receipt came back on this line — clear whichever chat signal waited for it. */

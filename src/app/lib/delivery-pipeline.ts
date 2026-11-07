@@ -297,7 +297,10 @@ export type DeliveryKind =
   // „delete for both" of a whole 1:1 chat.
   | "message-edit"
   | "message-delete"
-  | "chat-clear";
+  | "chat-clear"
+  // 4349b: „Verlauf zurückholen" — the ask of an empty device and the contact's yes.
+  | "history-restore-ask"
+  | "history-restore-grant";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -916,6 +919,16 @@ const CHAT_SIGNAL_MIRROR_WHY =
 /** 4349: why a chat signal is never held back for a sibling device. */
 const CHAT_SIGNAL_SPREAD_WHY =
   "The signal changes a message that lies on every device of the person it went to; no mirror on that side carries the change on (a correction or deletion is not a new message there). Each device gets it itself.";
+
+/** 4349b: why the history restore goes to one device. */
+const RESTORE_ANCHOR_WHY =
+  "One device: the ask goes to the contact's device the chat is with, the yes to the one device that asked (its id travels in the ask) — the history is restored on the empty device, nowhere else.";
+/** 4349b: why the restore clears by the receipt only where the other side acknowledges it. */
+const RESTORE_ACK_WHY =
+  "An app version before 4349b does not acknowledge an ask or a restored history (`restoreAckCapable` absent from its handshake). Towards it the door clears the entry once the channel took the bytes (for the yes: all its packets), as before; towards a device that acknowledges, only its receipt does — for the yes the receipt comes once the last packet completed the history there.";
+/** 4349b: why the restore has no mirror of its own. */
+const RESTORE_MIRROR_WHY =
+  "Only the waiting order travels to my own devices (pot `delivery_order`). The proof that THIS device asked stays on it (`aregoland_history_restore_ask_`), and a restored history is not mirrored (1649).";
 
 /** Warum eine Sorte ohne eigenen Spiegel nie stoppt. */
 const NO_MIRROR_SPREAD_WHY =
@@ -1982,6 +1995,57 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   },
 
   /**
+   * 4349b: „Verlauf zurückholen" — the ask of a device whose 1:1 chat is empty
+   * (`history_restore_request`, `history-restore.ts`). Until 4349b it waited on
+   * the asking device in a key of its own and went once; now it is an order of
+   * the travelling pot (family `chat`, queue `restore-ask`): any own device may
+   * deliver it — it still names the ASKING device (`fromDeviceId`), and the
+   * answer goes there — and without a line it goes to the contact's Nest.
+   */
+  "history-restore-ask": {
+    targets: { how: "anchor-only", why: RESTORE_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: RESTORE_ACK_WHY,
+    },
+    mirror: { via: "none", why: RESTORE_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+  },
+
+  /**
+   * 4349b: the contact's „Ja" to that ask — the shared history, in packets
+   * (`history_restore_chunk`), to the ONE device that asked. The order carries
+   * no messages: whichever own device delivers it builds the packets from ITS
+   * OWN copy of the chat (`buildRestorePackets`) — up to 200 messages would
+   * otherwise travel through the synced pot to every own device, and the chat
+   * mirror already gives each of them the same conversation; only today's
+   * state goes, what was deleted stays deleted.
+   */
+  "history-restore-grant": {
+    targets: { how: "anchor-only", why: RESTORE_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: RESTORE_ACK_WHY,
+    },
+    mirror: { via: "none", why: RESTORE_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+  },
+
+  /**
    * „Mahlzeiten teilen" (0.1.106, `meal-suggestions.ts`): my meals with their
    * times, to the devices of the contacts and group members I picked, as a
    * suggestion for their Alltag. Sent like a circle area — a pair room per
@@ -2720,6 +2784,8 @@ const PARK_ALWAYS_WITH_ID: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>([
   "group-area", "group-moment", "group-timeline", "meal-suggestion", "group-area-switch",
   // 4349: the chat signals run the same queue (`chat-signals.ts`).
   "message-edit", "message-delete", "chat-clear",
+  // 4349b: the history restore runs it too.
+  "history-restore-ask", "history-restore-grant",
 ]);
 
 /** Der Rumpf von {@link deliver}, nachdem die Ziele feststehen. */

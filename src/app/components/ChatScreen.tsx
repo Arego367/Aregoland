@@ -894,7 +894,7 @@ export default function ChatScreen({
     if (!isPairRoom(roomId)) return;
     noteRestoreAsk(roomId, canonicalRoomId);
     setRestoreAsked(true);
-    window.dispatchEvent(new CustomEvent(RESTORE_FLUSH_EVENT, { detail: { roomId } }));
+    window.dispatchEvent(new CustomEvent(RESTORE_FLUSH_EVENT, { detail: { roomId, ask: true } }));
     // Kein Erfolgs-Toast: das Banner darüber schaltet sichtbar auf „warte auf
     // Antwort" um — das ist die Rückmeldung (0.1.56).
   }, [roomId, canonicalRoomId]);
@@ -905,7 +905,9 @@ export default function ChatScreen({
     setRestoreRequest(null);
     if (!granted) return;
     window.dispatchEvent(
-      new CustomEvent(RESTORE_FLUSH_EVENT, { detail: { roomId: granted.transportRoomId } }),
+      new CustomEvent(RESTORE_FLUSH_EVENT, {
+        detail: { roomId: granted.transportRoomId, grant: { requestId: granted.grant.requestId, grantedAt: granted.grant.grantedAt } },
+      }),
     );
     // Kein Erfolgs-Toast: die Frage verschwindet aus dem Verlauf.
   }, [canonicalRoomId]);

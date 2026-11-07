@@ -14,7 +14,9 @@
  * The hook (`use-p2p-handlers.ts`) calls these and refreshes the screen.
  */
 import { clearChatLocal, clearHistory, loadHistory, saveHistory } from "@/app/lib/chats";
-import { resolveCanonicalRoomId } from "@/app/lib/app-helpers";
+import { getPeerIdFromRoomId, resolveCanonicalRoomId } from "@/app/lib/app-helpers";
+import { deriveRoomId } from "@/app/auth/share";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import {
   CHAT_SIGNAL_NOT_STORED_WHY, CHAT_SIGNAL_NOT_THEIRS_WHY, EDIT_NO_MESSAGE_WHY, FILED, neverFiled, notYetFiled, type ReceiptVerdict,
@@ -72,4 +74,21 @@ export function applyIncomingChatClear(transportRoomId: string): ChatSignalOutco
   const roomId = chatRoomOfLine(transportRoomId);
   clearChatLocal(roomId);
   return { verdict: FILED, roomId, changed: true };
+}
+
+/**
+ * 4349b: the device a history restore ask comes FROM, and the pair room its
+ * answer goes over. The ask names the asking device (`fromDeviceId`); a sister
+ * device of that person may deliver it (the travelling pot). Taken only from
+ * the line's own device or a proven device of the same account — anything else
+ * is `null` (refused): the restored history goes to exactly the device that asked.
+ */
+export function restoreAskerRoom(lineRoomId: string, fromDeviceId: unknown): { asker: string; roomId: string } | null {
+  const me = ownIdentityForRoom(lineRoomId)?.deviceId;
+  const peer = me ? getPeerIdFromRoomId(lineRoomId, me) : null;
+  if (!me || !peer) return null;
+  const asker = typeof fromDeviceId === "string" && fromDeviceId ? fromDeviceId : peer;
+  if (asker === peer) return { asker, roomId: lineRoomId };
+  if (!isSenderAccountProven(asker, peer)) return null;
+  return { asker, roomId: deriveRoomId(me, asker) };
 }

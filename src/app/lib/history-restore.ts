@@ -56,6 +56,13 @@ import { loadContacts } from "@/app/auth/contacts";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { writeLocal, readLocal, dropLocal, listLocalKeys, type LocalKey, localKey, localKeyFamily } from "@/app/lib/local-store";
+import {
+  clearRestoreAskPending, clearRestoreGrantPending, listRestoreGrantRooms, loadRestoreGrantPending, writeRestoreAskPending,
+  writeRestoreGrantPending,
+} from "@/app/lib/chat-signals";
+import { resolveCanonicalRoomId } from "@/app/lib/app-helpers";
+import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
+import { targetOfRoom } from "@/app/lib/delivery-queue";
 
 // ── Deckel und Fenster ───────────────────────────────────────────────────────
 
@@ -123,9 +130,11 @@ const DECLINED_KEY = localKey("aregoland_history_restore_declined", {
   why: "Ruhezeit nach einem „Nein“ je Chat auf diesem Gerät.",
 });
 /**
- * Meine eigene offene Anfrage je Room (Anfragenden-Seite). Zugleich Outbox: der
- * zentrale Wieder-Online-Flush (`chats.ts` → ROOM_PENDING_PREFIXES) stößt sie
- * erneut an, wenn der Kontakt gerade offline war.
+ * Meine eigene offene Anfrage je Room (Anfragenden-Seite) — der Nachweis „DIESES
+ * Gerät hat gefragt", ohne den kein Rückhol-Paket übernommen wird. 4349b: the
+ * DELIVERY of the ask is an order of the travelling pot (`chat-signals.ts`,
+ * queue `restore-ask`); this key stays on the device as the proof, and keeps the
+ * room in the reconnect round (`ROOM_PENDING_PREFIXES`) so the answer can come.
  */
 const ASK_PREFIX = "aregoland_history_restore_ask_";
 const askKey = localKeyFamily(ASK_PREFIX, {
@@ -133,13 +142,14 @@ const askKey = localKeyFamily(ASK_PREFIX, {
   why: "Eigene offene Rückhol-Anfrage dieses leeren Geräts, zugleich Outbox.",
 });
 /**
- * Mein erteiltes Ja je Room (Empfänger-Seite). Auch Outbox: war der Anfragende
- * beim Ja gerade offline, geht der Verlauf beim nächsten Treffen raus.
+ * 4349b: the OLD key of my yes per room — until 4349b the outbox of the grant.
+ * The yes is an order of the travelling pot now (queue `restore-grant`); an old
+ * entry moves there once at start ({@link migrateLegacyRestore}).
  */
 const GRANT_PREFIX = "aregoland_history_restore_grant_";
 const grantKey = localKeyFamily(GRANT_PREFIX, {
   stays: "transport",
-  why: "Erteiltes Ja als Outbox bis zum nächsten Treffen.",
+  why: "4349b: altes erteiltes Ja — wird beim Start einmal in den reisenden Topf (`delivery_order`) gelegt und dann entfernt.",
 });
 
 /** Die offene Anfrage in diesem Chat hat sich geändert (Frage kam/ging). */
@@ -151,6 +161,17 @@ export const RESTORE_REQUEST_EVENT = "aregoland-history-restore-changed";
  * Transport-Wissen.
  */
 export const RESTORE_FLUSH_EVENT = "aregoland-history-restore-flush";
+
+/**
+ * 4349b: what the flush event carries — the room, and what is new: `ask` (this
+ * device just asked) or `grant` (the human just said „Ja"). Both go through the
+ * delivery door; without either the event only runs what already waits.
+ */
+export interface RestoreFlushDetail {
+  roomId: string;
+  ask?: boolean;
+  grant?: { requestId: string; grantedAt: number };
+}
 
 // ── Datenformen ──────────────────────────────────────────────────────────────
 
@@ -179,7 +200,11 @@ export interface OutgoingRestoreAsk {
   canonicalRoomId: string;
   /** Wann der Nutzer gefragt hat — die Lebensdauer läuft ab hier. */
   askedAt: number;
-  /** Auf `false` gesetzt, sobald die Anfrage draußen ist (Outbox-Erledigung). */
+  /**
+   * Until 4349b: `true` until the ask was out (the outbox). Since 4349b the ask
+   * goes as an order of the pot and this is written `false`; a `true` names an
+   * old ask that still has to move into the pot ({@link migrateLegacyRestore}).
+   */
   pending: boolean;
 }
 
@@ -251,37 +276,26 @@ export function loadRestoreAsk(transportRoomId: string): OutgoingRestoreAsk | nu
 }
 
 /**
- * Merkt die eigene Anfrage vor (Outbox + offenes Zeitfenster) und gibt sie
- * zurück. Der Aufrufer schickt sie anschließend über die Leitung; klappt das
- * nicht, reicht der Wieder-Online-Flush sie nach.
+ * Merkt die eigene Anfrage vor (das offene Zeitfenster, der Nachweis) und gibt
+ * sie zurück. 4349b: the caller hands it to the delivery door (row
+ * `history-restore-ask`), which parks it in the pot and sends it.
  */
 export function noteRestoreAsk(transportRoomId: string, canonicalRoomId: string): OutgoingRestoreAsk {
   const ask: OutgoingRestoreAsk = {
     requestId: newRequestId(),
     canonicalRoomId,
     askedAt: Date.now(),
-    pending: true,
+    pending: false,
   };
   writeJson(askKey(transportRoomId), ask);
   emitChanged(canonicalRoomId);
   return ask;
 }
 
-/**
- * Die Anfrage ist raus — sie muss nicht mehr nachgereicht werden. Der Eintrag
- * BLEIBT: er ist zugleich der Nachweis „ich habe selbst gefragt", ohne den keine
- * Antwort übernommen wird, und er hält den Room in der Wieder-Online-Runde,
- * damit die Antwort ankommt.
- */
-export function markRestoreAskSent(transportRoomId: string): void {
-  const ask = loadRestoreAsk(transportRoomId);
-  if (!ask || !ask.pending) return;
-  writeJson(askKey(transportRoomId), { ...ask, pending: false });
-}
-
-/** Anfrage vergessen (Fenster zu, Outbox leer). */
+/** Anfrage vergessen (Fenster zu, Auftrag im Topf weg). */
 export function clearRestoreAsk(transportRoomId: string): void {
   dropLocal(ASK_PREFIX + transportRoomId); // 2943: shelf too
+  clearRestoreAskPending(transportRoomId);
 }
 
 /**
@@ -291,16 +305,14 @@ export function clearRestoreAsk(transportRoomId: string): void {
  * Auftrag bei jedem Online-Werden wieder eine Verbindung hoch. Lesen genügt:
  * {@link loadRestoreAsk}/{@link loadRestoreGrant} räumen selbst auf.
  */
-/** 2943 (I MED 1): ask/grant keys on disk AND on the shelf (full quota). */
+/** 2943 (I MED 1): the ask keys on disk AND on the shelf (full quota). */
 function restoreOutboxKeys(): string[] {
-  return [...listLocalKeys(ASK_PREFIX), ...listLocalKeys(GRANT_PREFIX)];
+  return listLocalKeys(ASK_PREFIX);
 }
 
 export function pruneRestoreOutbox(): void {
-  for (const key of restoreOutboxKeys()) {
-    if (key.startsWith(ASK_PREFIX)) loadRestoreAsk(key.slice(ASK_PREFIX.length));
-    else if (key.startsWith(GRANT_PREFIX)) loadRestoreGrant(key.slice(GRANT_PREFIX.length));
-  }
+  for (const key of restoreOutboxKeys()) loadRestoreAsk(key.slice(ASK_PREFIX.length));
+  for (const roomId of listRestoreGrantRooms()) loadRestoreGrant(roomId);
 }
 
 /**
@@ -451,7 +463,8 @@ export function acceptRestoreRequest(canonicalRoomId: string): {
     canonicalRoomId,
     grantedAt: Date.now(),
   };
-  writeJson(grantKey(req.transportRoomId), grant);
+  // 4349b: the caller hands the yes to the delivery door (row
+  // `history-restore-grant`), which parks it in the pot towards the asking device.
   removeIncomingRestoreRequest(canonicalRoomId);
   return { grant, transportRoomId: req.transportRoomId };
 }
@@ -465,17 +478,52 @@ export function acceptRestoreRequest(canonicalRoomId: string): {
  * fragt neu und wird neu gefragt.
  */
 export function loadRestoreGrant(transportRoomId: string): RestoreGrant | null {
-  const grant = readJson<RestoreGrant | null>(GRANT_PREFIX + transportRoomId, null);
+  // 4349b: the yes lies in the travelling pot, towards the asking device; its
+  // chat is THIS device's conversation with that person.
+  const grant = loadRestoreGrantPending(transportRoomId)[0];
   if (!grant || typeof grant.requestId !== "string") return null;
   if (Date.now() - grant.grantedAt > RESTORE_TTL_MS) {
     clearRestoreGrant(transportRoomId);
     return null;
   }
-  return grant;
+  const me = ownIdentityForRoom(transportRoomId)?.deviceId;
+  return { requestId: grant.requestId, grantedAt: grant.grantedAt, canonicalRoomId: resolveCanonicalRoomId(transportRoomId, me) };
 }
 
 export function clearRestoreGrant(transportRoomId: string): void {
-  dropLocal(GRANT_PREFIX + transportRoomId); // 2943: shelf too
+  dropLocal(GRANT_PREFIX + transportRoomId); // 2943: shelf too (an old key)
+  clearRestoreGrantPending(transportRoomId);
+}
+
+/**
+ * 4349b: the old outboxes into the pot — once, at start. An old yes
+ * (`aregoland_history_restore_grant_<room>`) becomes the order towards that
+ * room's device; an old ask still marked `pending` becomes the order of this
+ * device's ask (its proof key stays). Laid without marks: the queue run gives
+ * them their deadline and receipt id. A room this account cannot name stays.
+ * Returns how many moved.
+ */
+export function migrateLegacyRestore(): number {
+  let moved = 0;
+  for (const key of listLocalKeys(GRANT_PREFIX)) {
+    const roomId = key.slice(GRANT_PREFIX.length);
+    if (!targetOfRoom(roomId)) continue;
+    const old = readJson<RestoreGrant | null>(key, null);
+    if (old && typeof old.requestId === "string" && Number.isFinite(old.grantedAt)
+      && !writeRestoreGrantPending(roomId, [{ requestId: old.requestId, grantedAt: old.grantedAt }])) continue;
+    dropLocal(key);
+    moved++;
+  }
+  for (const key of listLocalKeys(ASK_PREFIX)) {
+    const roomId = key.slice(ASK_PREFIX.length);
+    const ask = loadRestoreAsk(roomId);
+    const me = ownIdentityForRoom(roomId)?.deviceId;
+    if (!ask?.pending || !me || !targetOfRoom(roomId)) continue;
+    if (!writeRestoreAskPending(roomId, [{ requestId: ask.requestId, askedBy: me }])) continue;
+    writeJson(askKey(roomId), { ...ask, pending: false });
+    moved++;
+  }
+  return moved;
 }
 
 
@@ -645,18 +693,35 @@ export function stageRestorePacket(input: {
   total: number;
   messages: unknown;
 }): number {
+  return stageRestorePacketFull(input).added;
+}
+
+/**
+ * 4349b: {@link stageRestorePacket} with what the receipt needs — `complete`:
+ * this packet finished the history (or there was nothing to give), so the
+ * giver's order may clear; `false` while packets are missing or the packet was
+ * not taken.
+ */
+export function stageRestorePacketFull(input: {
+  canonicalRoomId: string;
+  requestId: string;
+  idx: number;
+  total: number;
+  messages: unknown;
+}): { added: number; complete: boolean } {
+  const none = { added: 0, complete: false };
   const { canonicalRoomId, requestId } = input;
-  if (!isPersistableRoom(canonicalRoomId)) return 0;
+  if (!isPersistableRoom(canonicalRoomId)) return none;
   const total = Number(input.total);
   const idx = Number(input.idx);
-  if (!Number.isInteger(total) || total < 0 || total > MAX_PACKETS) return 0;
-  if (!Number.isInteger(idx) || idx < 0 || idx >= Math.max(total, 1)) return 0;
+  if (!Number.isInteger(total) || total < 0 || total > MAX_PACKETS) return none;
+  if (!Number.isInteger(idx) || idx < 0 || idx >= Math.max(total, 1)) return none;
 
   // „Nichts zu geben" (Ja erteilt, Verlauf leer): Fenster schließen, fertig.
   if (total === 0) {
     clearBuffer(canonicalRoomId);
     finishRestore(canonicalRoomId);
-    return 0;
+    return { added: 0, complete: true };
   }
 
   const existing = loadBuffer(canonicalRoomId);
@@ -681,9 +746,9 @@ export function stageRestorePacket(input: {
   writeJson(bufferKey(canonicalRoomId), buf);
 
   for (let i = 0; i < total; i++) {
-    if (!buf.parts[String(i)]) return 0; // noch nicht vollständig
+    if (!buf.parts[String(i)]) return none; // noch nicht vollständig
   }
-  return applyBuffer(canonicalRoomId, buf);
+  return { added: applyBuffer(canonicalRoomId, buf), complete: true };
 }
 
 /** Setzt die vollständige Sendung als Block vor den vorhandenen Verlauf. */
@@ -746,12 +811,10 @@ export function clearRestoreStateForRoom(canonicalRoomId: string): void {
     writeJson(DECLINED_KEY, declined);
   }
   for (const key of restoreOutboxKeys()) {
-    if (key.startsWith(ASK_PREFIX)) {
-      const roomId = key.slice(ASK_PREFIX.length);
-      if (loadRestoreAsk(roomId)?.canonicalRoomId === canonicalRoomId) clearRestoreAsk(roomId);
-    } else if (key.startsWith(GRANT_PREFIX)) {
-      const roomId = key.slice(GRANT_PREFIX.length);
-      if (loadRestoreGrant(roomId)?.canonicalRoomId === canonicalRoomId) clearRestoreGrant(roomId);
-    }
+    const roomId = key.slice(ASK_PREFIX.length);
+    if (loadRestoreAsk(roomId)?.canonicalRoomId === canonicalRoomId) clearRestoreAsk(roomId);
+  }
+  for (const roomId of listRestoreGrantRooms()) {
+    if (loadRestoreGrant(roomId)?.canonicalRoomId === canonicalRoomId) clearRestoreGrant(roomId);
   }
 }

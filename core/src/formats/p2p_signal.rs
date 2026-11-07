@@ -170,7 +170,8 @@ pub fn read_room_signal(text: &str) -> RoomSignal {
 const CAPS: [&str; 5] = ["deliveryCapable", "haveCapable", "groupAckCapable", "groupAreaAckCapable", "groupTimelineAckCapable"];
 /// 4348d: `groupAreaSwitchAckCapable` — it acknowledges the area switch (`_ob` → `pkt_ack`).
 /// 4349: `chatSignalAckCapable` — it acknowledges a correction, a deleted message and a deleted chat.
-const CAPS_AFTER_WIRE: [&str; 7] = [
+/// 4349b: `restoreAckCapable` — it acknowledges a history restore ask and a completed restored history.
+const CAPS_AFTER_WIRE: [&str; 8] = [
     "planAckCapable",
     "spreadAckCapable",
     "attachmentAckCapable",
@@ -178,6 +179,7 @@ const CAPS_AFTER_WIRE: [&str; 7] = [
     "mealSuggestionCapable",
     "groupAreaSwitchAckCapable",
     "chatSignalAckCapable",
+    "restoreAckCapable",
 ];
 
 /// What goes into this side's introduction beside the identity payload.

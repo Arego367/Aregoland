@@ -131,6 +131,8 @@ export const SEND_WAY_KINDS = {
   sendEdit: ['message-edit'],
   sendDelete: ['message-delete'],
   sendChatClear: ['chat-clear'],
+  sendHistoryRestoreRequest: ['history-restore-ask'],
+  sendHistoryRestoreChunk: ['history-restore-grant'],
   sendGroupCallRing: ['group-call'],
   sendGroupCallCancel: ['group-call'],
   // 2943 (G MED 8): the attachment blob (11.20, group and task scope) belongs to
@@ -295,6 +297,9 @@ export interface P2PIdentityInfo {
    *  (`msg_edit`/`msg_delete`/`chat_clear`, `pkt_ack` auf `_ob`). Wer es nicht ansagt, bekommt sie
    *  wie bisher — sein Eintrag räumt nach dem Senden. */
   chatSignalAckCapable?: boolean;
+  /** 4349b: Die Gegenseite quittiert die Frage nach dem Verlauf und den vollständig angekommenen Verlauf
+   *  (`history_restore_request`/`history_restore_chunk`, `pkt_ack` auf `_ob`). */
+  restoreAckCapable?: boolean;
 }
 
 /**
@@ -847,6 +852,8 @@ interface Conn {
   peerGroupAreaSwitchAckCapable?: boolean;
   /** 4349: die Gegenseite quittiert die Chat-Signale (`chatSignalAckCapable`). */
   peerChatSignalAckCapable?: boolean;
+  /** 4349b: die Gegenseite quittiert die Verlauf-Rückholung (`restoreAckCapable`). */
+  peerRestoreAckCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -2099,6 +2106,8 @@ export interface HistoryRestoreRequestMessage {
   fromDeviceId: string;
   fromName: ShareableName;
   ts: string;
+  /** 4349b: the door's receipt id (`pkt_ack`), set when the peer acknowledges the restore. */
+  _ob?: string;
 }
 
 /**
@@ -2114,6 +2123,8 @@ export interface HistoryRestoreChunkMessage {
   /** Gesamtzahl der Pakete; 0 heißt „Ja erteilt, aber nichts zu geben". */
   total: number;
   messages: unknown[];
+  /** 4349b: the grant's receipt id — the same on every packet; the asker acknowledges it once the history is complete. */
+  _ob?: string;
 }
 
 /**
@@ -2198,6 +2209,7 @@ const NEST_INGEST_TAGS: ReadonlySet<OutboundKey> = new Set<OutboundKey>([
   'pinboard_post', 'bring_list_post', 'food_offer_post', 'meal_suggestion_post', 'poll_post', 'timetable_plan', 'cost_item', 'budget_item',
   'group_areas', // 4348d
   'msg_edit', 'msg_delete', 'chat_clear', // 4349
+  'history_restore_request', 'history_restore_chunk', // 4349b
 ]);
 
 /**
@@ -2433,8 +2445,8 @@ export class P2PManager {
   private groupEventCb: GroupEventCb | null = null;
   private profileShareCb: ProfileShareCb | null = null;
   private deviceRosterCb: DeviceRosterCb | null = null;
-  private historyRestoreRequestCb: ((roomId: string, msg: HistoryRestoreRequestMessage) => void) | null = null;
-  private historyRestoreChunkCb: ((roomId: string, msg: HistoryRestoreChunkMessage) => void) | null = null;
+  private historyRestoreRequestCb: ((roomId: string, msg: HistoryRestoreRequestMessage) => ReceiptResult) | null = null;
+  private historyRestoreChunkCb: ((roomId: string, msg: HistoryRestoreChunkMessage) => ReceiptResult) | null = null;
   private calendarResyncOfferCb: ((roomId: string, msg: CalendarResyncOfferMessage) => void) | null = null;
   private mlsWelcomeCb: MlsWelcomeCb | null = null;
   private messageEditCb: ((roomId: string, msgId: string, newText: string) => ReceiptResult) | null = null;
@@ -2744,6 +2756,8 @@ export class P2PManager {
   peerSupportsGroupAreaSwitchAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAreaSwitchAckCapable === true; }
   /** 4349: quittiert die Gegenseite Bearbeiten, Löschen und „Für beide löschen"? */
   peerSupportsChatSignalAck(roomId: string): boolean { return this.conns.get(roomId)?.peerChatSignalAckCapable === true; }
+  /** 4349b: quittiert die Gegenseite die Verlauf-Rückholung? */
+  peerSupportsRestoreAck(roomId: string): boolean { return this.conns.get(roomId)?.peerRestoreAckCapable === true; }
   /** 2950q: quittiert die Gegenseite Kreis-Anhänge? */
   peerSupportsAttachmentAck(roomId: string): boolean { return this.conns.get(roomId)?.peerAttachmentAckCapable === true; }
   /** 1490be: does the peer read a moment's small version (and ask for the original)? */
@@ -2931,8 +2945,8 @@ export class P2PManager {
       cb(roomId, msg);
     };
   }
-  onHistoryRestoreRequest(cb: (roomId: string, msg: HistoryRestoreRequestMessage) => void) { this.historyRestoreRequestCb = cb; }
-  onHistoryRestoreChunk(cb: (roomId: string, msg: HistoryRestoreChunkMessage) => void) { this.historyRestoreChunkCb = cb; }
+  onHistoryRestoreRequest(cb: (roomId: string, msg: HistoryRestoreRequestMessage) => ReceiptResult) { this.historyRestoreRequestCb = cb; }
+  onHistoryRestoreChunk(cb: (roomId: string, msg: HistoryRestoreChunkMessage) => ReceiptResult) { this.historyRestoreChunkCb = cb; }
   onCalendarResyncOffer(cb: (roomId: string, msg: CalendarResyncOfferMessage) => void) { this.calendarResyncOfferCb = cb; }
   onMlsWelcome(cb: MlsWelcomeCb) { this.mlsWelcomeCb = cb; }
   onMessageEdit(cb: (roomId: string, msgId: string, newText: string) => ReceiptResult) { this.messageEditCb = cb; }
@@ -4288,9 +4302,12 @@ export class P2PManager {
     } catch { return false; }
   }
 
-  async sendHistoryRestoreRequest(roomId: string, msg: HistoryRestoreRequestMessage): Promise<boolean> {
+  /** 901 / 4349b: row `history-restore-ask`, to the contact's Nest without a line. */
+  async sendHistoryRestoreRequest(room: SendRoom, msg: HistoryRestoreRequestMessage): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendHistoryRestoreRequest');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'history_restore_request', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'history_restore_request');
@@ -4304,9 +4321,12 @@ export class P2PManager {
    * Fail-closed wie eine normale Chat-Nachricht (`chatFailClosed`): über eine
    * ungeprüfte Leitung geht ein ganzer Verlauf erst recht nicht raus.
    */
-  async sendHistoryRestoreChunk(roomId: string, msg: HistoryRestoreChunkMessage): Promise<boolean> {
+  async sendHistoryRestoreChunk(room: SendRoom, msg: HistoryRestoreChunkMessage): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendHistoryRestoreChunk');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    // 4349b: without a line each packet goes to the asker's Nest (one small mail each); the order stays.
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'history_restore_chunk', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'history_restore_chunk');
@@ -6373,6 +6393,7 @@ export class P2PManager {
           c.peerMealSuggestionCapable = caps.mealSuggestionCapable; // 0.1.106
           c.peerGroupAreaSwitchAckCapable = caps.groupAreaSwitchAckCapable; // 4348d
           c.peerChatSignalAckCapable = caps.chatSignalAckCapable; // 4349
+          c.peerRestoreAckCapable = caps.restoreAckCapable; // 4349b
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
           c.peerCompactWire = caps.compactWire;
@@ -7482,14 +7503,18 @@ export class P2PManager {
           try {
             const req = JSON.parse(text) as HistoryRestoreRequestMessage;
             if (req._t === 'history_restore_request' && req.requestId) {
-              this.historyRestoreRequestCb?.(c.roomId, req);
+              // 4349b: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
+              const filed = this.historyRestoreRequestCb?.(c.roomId, req);
+              if (typeof req._ob === 'string' && req._ob) this.ackWhenFiled(c.roomId, [req._ob], filed, 'door-ack');
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'history_restore_chunk') {
           try {
             const chunk = JSON.parse(text) as HistoryRestoreChunkMessage;
             if (chunk._t === 'history_restore_chunk' && chunk.requestId) {
-              this.historyRestoreChunkCb?.(c.roomId, chunk);
+              // 4349b: acknowledged only once the history is complete (the handler's verdict).
+              const filed = this.historyRestoreChunkCb?.(c.roomId, chunk);
+              if (typeof chunk._ob === 'string' && chunk._ob) this.ackWhenFiled(c.roomId, [chunk._ob], filed, 'door-ack');
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'calendar_resync_offer') {

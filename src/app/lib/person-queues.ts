@@ -12,12 +12,13 @@
  * WHICH QUEUES BELONG HERE: the ones that serve the CONTACT, keyed by the pair
  * room with that device. The measure is the relation a queue serves, not the
  * device it goes to:
- *  - **In:** the file queue (direct files only), the history restore ask and
- *    grant, the calendar re-sync grant, and the contact outbox (pairing,
- *    request, recommendation). Since 4349 the text corrections, the deleted
- *    messages and a pending „delete for both" lie in the pot (family `chat`,
- *    `chat-signals.ts`); `forgetTarget` takes them, and they are cleared here
- *    too, so removing a person sends nothing more either way.
+ *  - **In:** the file queue (direct files only), the calendar re-sync grant,
+ *    and the contact outbox (pairing, request, recommendation). Since 4349 the
+ *    text corrections, the deleted messages and a pending „delete for both" —
+ *    and since 4349b the history restore ask and yes (the ask's proof key stays
+ *    on the device) — lie in the pot (family `chat`, `chat-signals.ts`);
+ *    `forgetTarget` takes them, and they are cleared here too, so removing a
+ *    person sends nothing more either way.
  *  - **Out — circle queues** (areas, pinboard, moments, attachments, circle
  *    events, circle files): removing a contact does not end a shared circle.
  *    The circle keeps sending to its members, so a queue emptied here would

@@ -43,7 +43,7 @@ import { CoreCard, CoreRefused, queryCard } from "@/app/lib/core/app-core";
 /** The rows whose queues carry these marks (1758l: areas and moments, 1758m: the timeline). */
 /** The rows these receipt queues serve — the circle's, and „Mahlzeiten teilen" (0.1.106), which travels the same way. */
 /** 4349: and the three chat signals (`chat-signals.ts`), which wait for their receipt the same way. */
-export type CircleReceiptKind = Extract<DeliveryKind, "group-area" | "group-moment" | "group-timeline" | "meal-suggestion" | "group-area-switch" | "message-edit" | "message-delete" | "chat-clear">;
+export type CircleReceiptKind = Extract<DeliveryKind, "group-area" | "group-moment" | "group-timeline" | "meal-suggestion" | "group-area-switch" | "message-edit" | "message-delete" | "chat-clear" | "history-restore-ask" | "history-restore-grant">;
 
 /** What an entry knows about its receipt. */
 export interface PendingReceipt {

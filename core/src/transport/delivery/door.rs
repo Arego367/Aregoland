@@ -43,6 +43,8 @@ pub const PARK_ALWAYS_WITH_ID: &[DeliveryKind] = &[
     DeliveryKind::MessageEdit,
     DeliveryKind::MessageDelete,
     DeliveryKind::ChatClear,
+    DeliveryKind::HistoryRestoreAsk,
+    DeliveryKind::HistoryRestoreGrant,
 ];
 
 /// `DeliveryPhase`.

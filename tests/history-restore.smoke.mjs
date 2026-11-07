@@ -60,7 +60,6 @@ await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const {
   canAskForHistory,
   noteRestoreAsk,
-  markRestoreAskSent,
   isRestoreAskOpen,
   noteIncomingRestoreRequest,
   getIncomingRestoreRequest,
@@ -133,6 +132,11 @@ expect("Nichts tun = nichts erteilt", loadRestoreGrant(ROOM), null);
 
 const granted = acceptRestoreRequest(ROOM);
 expect("Ja erteilt genau diese Anfrage", granted?.grant.requestId, "r1");
+// 4349b: the yes is laid into the travelling pot by the delivery door (the
+// hook's `deliverRestore`), not by `acceptRestoreRequest` — laid here as the door does.
+expect("das Ja selbst legt noch nichts ab (die Tür tut es)", loadRestoreGrant(ROOM), null);
+const { addRestoreGrantPending } = await import("../src/app/lib/chat-signals.ts");
+expect("die Tür legt das Ja in den Topf", addRestoreGrantPending(ROOM, { requestId: granted.grant.requestId, grantedAt: granted.grant.grantedAt }), true);
 expect("Ja liegt als Auftrag bereit", loadRestoreGrant(ROOM)?.requestId, "r1");
 expect("Frage ist nach dem Ja weg", getIncomingRestoreRequest(ROOM), null);
 
@@ -182,7 +186,6 @@ expect("ohne eigene Anfrage ist kein Fenster offen", isRestoreAskOpen(ROOM), fal
 reset();
 expect("leerer Chat darf fragen", canAskForHistory(ROOM), true);
 const ask = noteRestoreAsk(ROOM, ROOM);
-markRestoreAskSent(ROOM);
 expect("nach dem Absenden ist das Antwort-Fenster offen", isRestoreAskOpen(ROOM, ask.requestId), true);
 expect("fremde Anfrage-Nummer passt nicht ins Fenster", isRestoreAskOpen(ROOM, "andere"), false);
 

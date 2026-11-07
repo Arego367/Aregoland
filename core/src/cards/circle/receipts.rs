@@ -206,7 +206,9 @@ fn kind_of(name: &str) -> Result<DeliveryKind, CoreError> {
             | DeliveryKind::GroupAreaSwitch
             | DeliveryKind::MessageEdit
             | DeliveryKind::MessageDelete
-            | DeliveryKind::ChatClear),
+            | DeliveryKind::ChatClear
+            | DeliveryKind::HistoryRestoreAsk
+            | DeliveryKind::HistoryRestoreGrant),
         ) => Ok(k),
         _ => Err(CoreError::Format(format!("receipts: `{name}` is no circle receipt row"))),
     }

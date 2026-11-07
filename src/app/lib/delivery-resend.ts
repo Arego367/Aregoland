@@ -77,8 +77,8 @@ if (import.meta.hot) import.meta.hot.dispose(() => resendIssuer.release());
  * ohne dass es jemandem auffiel (Befund des Prüfers, 1825an).
  *
  * ZWEI DAVON WIEGEN SCHWERER ALS DIE ÜBRIGEN, und darum stehen sie auch in der
- * Card: `sendHistoryRestoreChunk`/`sendCalendarResyncOffer` schicken den
- * ganzen Verlauf bzw. alle Termine paketweise neu — genau die Last, für die die
+ * Card: `sendCalendarResyncOffer` schickt alle Termine paketweise neu (the
+ * history restore has its rows since 4349b) — genau die Last, für die die
  * Welle gebaut wurde, und die Welle zählt sie nicht mit. (`sendChatClear` stood
  * here too; since 4349 it has its row, `chat-clear`, as `sendEdit` has
  * `message-edit`.)
@@ -95,8 +95,6 @@ export const RESEND_WAYS_WITHOUT_ROW: readonly string[] = Object.freeze([
   "sendEventAlternativeProposal",
   "sendFamilyReward",
   "sendFamilyRound",
-  "sendHistoryRestoreChunk",
-  "sendHistoryRestoreRequest",
   "sendMomentMediaRequest",
   "sendPocketMoneyConfig",
   "sendPocketMoneyEntry",

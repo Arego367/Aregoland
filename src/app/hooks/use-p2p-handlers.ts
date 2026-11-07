@@ -110,16 +110,18 @@ import { SENDING_RESEND_EVENT, type SendingResendDetail } from "@/app/lib/sendin
 import { applyReceivedProposalResponse, applyReceivedRsvp } from "@/app/lib/calendar-events-store";
 import {
   loadRestoreAsk,
-  markRestoreAskSent,
   loadRestoreGrant,
   clearRestoreGrant,
   isRestoreAskOpen,
   noteIncomingRestoreRequest,
   buildRestorePackets,
-  stageRestorePacket,
+  stageRestorePacketFull,
   pruneRestoreOutbox,
   RESTORE_FLUSH_EVENT,
+  type RestoreFlushDetail,
 } from "@/app/lib/history-restore";
+import { deliver } from "@/app/lib/delivery-pipeline";
+import { sendDeliveryWake } from "@/app/lib/delivery-push";
 import {
   applyResyncInvites,
   applyResyncOwnEvents,
@@ -160,8 +162,10 @@ import { flushAbsencePendingQueue } from "@/app/lib/absence-pending";
 import {
   chatClearReceipts, clearPendingChatClear, deleteReceipts, editReceipts, loadChatClearPending, loadDeletePending, loadEditPending,
   removeChatSignalsByAckIds, removeDeletePending, removeEditPending,
+  addRestoreAskPending, addRestoreGrantPending, clearRestoreAskPending, loadRestoreAskPending, loadRestoreGrantPending,
+  restoreAskReceipts, restoreGrantReceipts, type PendingRestoreAsk, type PendingRestoreGrant,
 } from "@/app/lib/chat-signals";
-import { applyIncomingChatClear, applyIncomingDelete, applyIncomingEdit } from "@/app/lib/chat-signals-receive";
+import { applyIncomingChatClear, applyIncomingDelete, applyIncomingEdit, restoreAskerRoom } from "@/app/lib/chat-signals-receive";
 import { handleIncomingWelcome, type MlsWelcomeInner } from "@/app/lib/mls/welcome";
 import { loadWelcomePending, addWelcomePending, removeWelcomePending } from "@/app/lib/mls/welcome-pending";
 import { groupEventForSend, loadGroupEventPending, removeGroupEventPending } from "@/app/lib/group-event-pending";
@@ -241,13 +245,13 @@ import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { clearedByFor, knownKind, quietAfterFor, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import {
   FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
-  AREA_SWITCH_NOT_ALLOWED_WHY, AREA_SWITCH_NOT_PLACED_WHY, CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, circleNotPlacedWhy, MOMENT_UNBOUND_WHY, MOMENT_UNKNOWN_SENDER_WHY, MOMENT_TOMBSTONED_WHY, MOMENT_NOT_MINE_WHY, MOMENT_MALFORMED_WHY, MOMENT_NOT_STORED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_STORE_FULL_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, MOMENT_REACTION_NO_MOMENT_WHY, MOMENT_REACTION_WAITS_WHY, shareGateVerdict,
+  AREA_SWITCH_NOT_ALLOWED_WHY, AREA_SWITCH_NOT_PLACED_WHY, RESTORE_ASK_NOT_NOTED_WHY, RESTORE_INCOMPLETE_WHY, RESTORE_NOT_ASKED_WHY, CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, circleNotPlacedWhy, MOMENT_UNBOUND_WHY, MOMENT_UNKNOWN_SENDER_WHY, MOMENT_TOMBSTONED_WHY, MOMENT_NOT_MINE_WHY, MOMENT_MALFORMED_WHY, MOMENT_NOT_STORED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_STORE_FULL_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, MOMENT_REACTION_NO_MOMENT_WHY, MOMENT_REACTION_WAITS_WHY, shareGateVerdict,
   TIMELINE_ANNOUNCE_ALREADY_IN_WHY, TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
   TIMELINE_OWNER_PROTECTED_WHY, TIMELINE_SENDER_NOT_LINE_WHY,
   REWARD_MALFORMED_WHY, REWARD_NOT_GUARDIAN_WHY, APPROVAL_NOT_APPLIED_WHY,
 } from "@/app/lib/receipt-verdict";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
-import type { P2PManager, P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
+import type { P2PManager, P2PStatus, CallSignal, HistoryRestoreRequestMessage } from "@/app/lib/p2p-manager";
 import type { CalendarEvent } from "@/app/types";
 import {
   getPeerIdFromRoomId,
@@ -1526,59 +1530,136 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     /**
-     * 901: Die eigene Rückhol-Anfrage nachreichen. War der Kontakt beim Tippen
-     * offline, wartet sie lokal (eiserne Regel: kein Server-Puffer) und geht
-     * beim nächsten Treffen raus.
+     * 901 / 4349b: the ask as it goes on the wire — it names the ASKING device
+     * (`askedBy`), also when a sister device delivers it: the contact answers
+     * that device. 3005e: my name only to a peer who may see my „Persönliche Daten".
      */
-    async function flushRestoreAsk(roomId: string) {
-      const ask = loadRestoreAsk(roomId);
-      if (!ask?.pending) return;
+    function restoreAskWire(roomId: string, item: PendingRestoreAsk, ob: string | null): HistoryRestoreRequestMessage | null {
       const me = ownIdentityForRoom(roomId);
-      if (!me) return;
-      // 3005e: my name only to a peer who may see my „Persönliche Daten".
+      if (!me) return null;
       const askPeer = getPeerIdFromRoomId(roomId, me.deviceId);
-      const ok = await manager.sendHistoryRestoreRequest(roomId, {
+      return {
         _t: 'history_restore_request',
-        requestId: ask.requestId,
-        fromDeviceId: me.deviceId,
+        requestId: item.requestId,
+        fromDeviceId: item.askedBy,
         fromName: askPeer ? ownNameTo(ownShareableName(), [askPeer], me.deviceId) : NO_NAME,
         ts: new Date().toISOString(),
-      });
-      if (ok) markRestoreAskSent(roomId);
+        ...(ob ? { _ob: ob } : {}),
+      };
     }
 
     /**
-     * 901: Ein erteiltes „Ja" ausliefern — der gemeinsame Verlauf geht in Paketen
-     * raus. Bricht es mittendrin ab (Netz weg), bleibt der Auftrag liegen und
-     * der nächste Flush schickt ihn KOMPLETT neu; der Empfänger sammelt erst und
-     * schreibt als Block, es entsteht also kein halber Verlauf und kein Doppel.
+     * 901 / 4349b: the yes, packet by packet, built from THIS device's own copy
+     * of the chat with the asking device's person (`buildRestorePackets` — today's
+     * state, what was deleted stays deleted). Every packet carries the same `_ob`;
+     * the asker acknowledges it once the history is complete. `true` only when
+     * every packet went out — a break leaves the order, the next run starts over.
+     */
+    async function sendRestorePackets(room: SendRoom, roomId: string, item: PendingRestoreGrant, ob: string | null): Promise<boolean> {
+      const me = ownIdentityForRoom(roomId);
+      if (!me) return false;
+      const packets = buildRestorePackets(resolveCanonicalRoomId(roomId, me.deviceId));
+      const extra = ob ? { _ob: ob } : {};
+      if (packets.length === 0) {
+        // Ja erteilt, aber nichts (mehr) zu geben — sauber melden statt schweigen.
+        return manager.sendHistoryRestoreChunk(room, { _t: 'history_restore_chunk', requestId: item.requestId, idx: 0, total: 0, messages: [], ...extra });
+      }
+      for (let idx = 0; idx < packets.length; idx++) {
+        const ok = await manager.sendHistoryRestoreChunk(room, {
+          _t: 'history_restore_chunk', requestId: item.requestId, idx, total: packets.length, messages: packets[idx], ...extra,
+        });
+        if (!ok) return false;
+      }
+      logDiag('chat', 'history restore → peer', `room=${shortId(roomId)} n=${packets.length}`);
+      return true;
+    }
+
+    /**
+     * 4349b: a fresh ask or yes — through the delivery door (rows
+     * `history-restore-ask` / `history-restore-grant`): parked before sending in
+     * the travelling pot, cleared by the receipt of a device that acknowledges
+     * it (`restoreAckCapable`), else by the send success; woken silently, and to
+     * the contact's Nest without a line.
+     */
+    async function deliverRestore(detail: RestoreFlushDetail) {
+      const roomId = detail.roomId;
+      const me = ownIdentityForRoom(roomId);
+      if (!me) return;
+      const peer = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peer) return;
+      const waker = { deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me) };
+      const common = {
+        ensure: (t: { roomId: string }) => manager.connect(t.roomId),
+        acknowledges: (t: { roomId: string }) => manager.peerSupportsRestoreAck(t.roomId),
+        wake: (t: Parameters<typeof sendDeliveryWake>[1], how: Parameters<typeof sendDeliveryWake>[2]) => sendDeliveryWake(waker, t, how, { chat: t.roomId }),
+      };
+      if (detail.ask) {
+        const ask = loadRestoreAsk(roomId);
+        if (!ask || loadRestoreAskPending(roomId).some((q) => q.requestId === ask.requestId)) return;
+        const item: PendingRestoreAsk = { requestId: ask.requestId, askedBy: me.deviceId };
+        await deliver('history-restore-ask', { fromDeviceId: me.deviceId, anchors: [peer] }, {
+          ...common,
+          park: (t, ack) => addRestoreAskPending(t.roomId, item, ack),
+          unpark: (t) => clearRestoreAskPending(t.roomId),
+          send: async (t, ack) => {
+            const wire = restoreAskWire(t.roomId, item, ack);
+            return !!wire && manager.sendHistoryRestoreRequest(t.room, wire);
+          },
+        });
+      }
+      if (detail.grant) {
+        const item: PendingRestoreGrant = { requestId: detail.grant.requestId, grantedAt: detail.grant.grantedAt };
+        await deliver('history-restore-grant', { fromDeviceId: me.deviceId, anchors: [peer] }, {
+          ...common,
+          park: (t, ack) => addRestoreGrantPending(t.roomId, item, ack),
+          unpark: (t) => clearRestoreGrant(t.roomId),
+          send: (t, ack) => sendRestorePackets(t.room, t.roomId, item, ack),
+        });
+      }
+    }
+
+    /**
+     * 901 / 4349b: the waiting ask of this line — through the common queue run
+     * (`flushReceiptQueue`) and the resend door; a sister device sends only
+     * where the contact can place it, and names the asking device.
+     */
+    async function flushRestoreAsk(roomId: string) {
+      if (!loadRestoreAskPending(roomId).length) return;
+      restoreAskReceipts.ensureDeadlines(roomId);
+      await flushReceiptQueue({
+        roomId,
+        ops: restoreAskReceipts,
+        peerAcknowledges: manager.peerSupportsRestoreAck(roomId),
+        items: loadRestoreAskPending(roomId),
+        send: (item, ob, marks) => resendFromQueue(
+          { kind: 'history-restore-ask', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
+          async (raum) => {
+            const wire = restoreAskWire(roomId, item, ob);
+            return !!wire && manager.sendHistoryRestoreRequest(raum, wire);
+          },
+        ),
+        clearOnSendOk: () => clearRestoreAskPending(roomId),
+      });
+    }
+
+    /**
+     * 901 / 4349b: the waiting yes of this line (towards the asking device).
+     * Its trying ends after seven days, as the yes itself does (`RESTORE_TTL_MS`).
      */
     async function flushRestoreGrant(roomId: string) {
-      const grant = loadRestoreGrant(roomId);
-      if (!grant) return;
-      const packets = buildRestorePackets(grant.canonicalRoomId);
-      const total = packets.length;
-      if (total === 0) {
-        // Ja erteilt, aber nichts (mehr) zu geben — sauber melden statt schweigen,
-        // sonst wartet der Fragende ins Leere.
-        const ok = await manager.sendHistoryRestoreChunk(roomId, {
-          _t: 'history_restore_chunk', requestId: grant.requestId, idx: 0, total: 0, messages: [],
-        });
-        if (ok) clearRestoreGrant(roomId);
-        return;
-      }
-      for (let idx = 0; idx < total; idx++) {
-        const ok = await manager.sendHistoryRestoreChunk(roomId, {
-          _t: 'history_restore_chunk',
-          requestId: grant.requestId,
-          idx,
-          total,
-          messages: packets[idx],
-        });
-        if (!ok) return; // Abbruch → Auftrag bleibt, der nächste Flush fängt vorn an
-      }
-      clearRestoreGrant(roomId);
-      logDiag('chat', 'history restore → peer', `room=${shortId(roomId)} n=${total}`);
+      if (!loadRestoreGrant(roomId)) return;
+      restoreGrantReceipts.ensureDeadlines(roomId);
+      await flushReceiptQueue({
+        roomId,
+        ops: restoreGrantReceipts,
+        peerAcknowledges: manager.peerSupportsRestoreAck(roomId),
+        items: loadRestoreGrantPending(roomId),
+        send: (item, ob, marks) => resendFromQueue(
+          { kind: 'history-restore-grant', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
+          (raum) => sendRestorePackets(raum, roomId, item, ob),
+        ),
+        clearOnSendOk: () => clearRestoreGrant(roomId),
+      });
     }
 
     /**
@@ -2626,21 +2707,29 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Die GEMEINSAMEN TERMINE (901c) beantwortet dasselbe Paket sofort und ohne
     // eigene Frage: zurück geht nur, woran der Fragende ohnehin schon beteiligt
     // ist (Begründung in `calendar-resync.ts`).
-    manager.onHistoryRestoreRequest((roomId, req) => {
-      const me = ownIdentityForRoom(roomId);
-      if (!me) return;
-      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId) return;
+    manager.onHistoryRestoreRequest((lineRoomId, req) => {
+      const me = ownIdentityForRoom(lineRoomId);
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      const peerId = getPeerIdFromRoomId(lineRoomId, me.deviceId);
+      if (!peerId) return notYetFiled(NO_IDENTITY_WHY);
+      // 4349b: the ask names the ASKING device; a sister device of that person
+      // may deliver it. The answer goes to the asker, over its own pair room —
+      // a device that is not the line's nor a proven device of its account is refused.
+      const bound = restoreAskerRoom(lineRoomId, req.fromDeviceId);
+      if (!bound) return notYetFiled(SENDER_UNPROVEN_WHY);
+      const { asker, roomId } = bound;
       const canonical = resolveCanonicalRoomId(roomId, me.deviceId);
 
-      // (1) Chat-Verlauf: nur die Frage stellen.
-      if (noteIncomingRestoreRequest({
+      // (1) Chat-Verlauf: nur die Frage stellen. Every refusal is acknowledged
+      // as filed-never: the asker learns nothing, the same as after a „Nein".
+      const noted = noteIncomingRestoreRequest({
         requestId: req.requestId,
         canonicalRoomId: canonical,
         transportRoomId: roomId,
-        fromDeviceId: peerId,
+        fromDeviceId: asker,
         fromName: wireName(req.fromName),
-      })) {
+      });
+      if (noted) {
         logDiag('chat', 'history restore ← peer', `room=${shortId(roomId)} gefragt`);
       }
 
@@ -2652,6 +2741,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // sein Verlauf leer ist — und der füllt sich gerade.
       noteCalendarResync(roomId, req.requestId);
       void flushCalendarResync(roomId);
+      return noted ? FILED : neverFiled(RESTORE_ASK_NOT_NOTED_WHY);
     });
 
     // 901b: Ein Stück des zurückgeholten Verlaufs. Übernommen wird NUR, was auf
@@ -2660,13 +2750,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // (die Seiten werden beim Einsortieren gedreht).
     manager.onHistoryRestoreChunk((roomId, chunk) => {
       const me = ownIdentityForRoom(roomId);
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const canonical = resolveCanonicalRoomId(roomId, me.deviceId);
       if (!isRestoreAskOpen(canonical, chunk.requestId)) {
         logDiag('chat', 'history restore ← peer verworfen', 'keine offene eigene Anfrage');
-        return;
+        // 4349b: also the resend of a history already restored here (its
+        // receipt was lost) — nothing to do, and the giver stops.
+        return neverFiled(RESTORE_NOT_ASKED_WHY);
       }
-      const added = stageRestorePacket({
+      const { added, complete } = stageRestorePacketFull({
         canonicalRoomId: canonical,
         requestId: chunk.requestId,
         idx: chunk.idx,
@@ -2678,6 +2770,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         setToast({ text: i18n.t('chat.restore.doneToast', { count: added }), type: 'info' });
         setChatListVersion((v) => v + 1);
       }
+      // 4349b: the receipt answers the yes as a whole — only the last packet carries it.
+      return complete ? FILED : notYetFiled(RESTORE_INCOMPLETE_WHY);
     });
 
     // 901c: Die gemeinsamen Termine zurück. Gleiche Schranke wie beim Verlauf —
@@ -5235,7 +5329,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // reached — read before the queues below clear their entries.
       for (const weg of circleSendingsAnsweredBy(roomId, ackIds)) noteSendingReached(weg.sending, weg.target, weg.receipt);
       removeCirclePendingByAckIds(roomId, ackIds); // 1758l: Kreis-Bereiche und Momente
-      removeChatSignalsByAckIds(roomId, ackIds); // 4349: Bearbeiten, Löschen, „Für beide löschen"
+      removeChatSignalsByAckIds(roomId, ackIds); // 4349: Bearbeiten, Löschen, „Für beide löschen", Rückholung (4349b)
       // 1817: die Quittung der Geräte-Liste. Erst hier steht fest, dass die
       // Gegenseite sie WIRKLICH liegen hat — und ob als Beweis oder als
       // Behauptung. Das Ziel steht in der Kennung selbst; die Gegenseite hat sie
@@ -5772,12 +5866,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Wieder-Online-Flush reicht ihn nach — ohne dass irgendetwas am Server
     // zwischengelagert würde.
     const onRestoreFlush = (e: Event) => {
-      const detail = (e as CustomEvent<{ roomId?: string }>).detail;
+      const detail = (e as CustomEvent<RestoreFlushDetail>).detail;
       const roomId = detail?.roomId;
       if (!roomId) return;
       manager.connect(roomId);
-      void flushRestoreAsk(roomId);
-      void flushRestoreGrant(roomId);
+      // 4349b: a fresh ask or yes goes through the door; what already waits, through its queue run.
+      void deliverRestore(detail).catch((err) => console.warn('[p2p] restore delivery failed', err))
+        .then(() => flushRestoreAsk(roomId)).then(() => flushRestoreGrant(roomId));
       void flushCalendarResync(roomId);
     };
     listenEarly(window, RESTORE_FLUSH_EVENT, onRestoreFlush, 'use-p2p-handlers');

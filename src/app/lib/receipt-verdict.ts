@@ -310,6 +310,15 @@ export const CIRCLE_MALFORMED_WHY =
 /** 2950b: a circle packet that breaks a fixed rule of its area — out of bounds, or a change only another member may make. */
 export const CIRCLE_REFUSED_WHY =
   "Das Kreis-Paket bricht eine feste Regel seines Bereichs: ein Betrag, Datum oder eine Liste außerhalb der Grenzen, oder eine Änderung, die nur der Verfasser oder die genannte Seite machen darf (eine Ausgabe durch ihren Ersteller, ein Ausgleich vom Schuldner gemeldet und vom Gläubiger bestätigt). Dasselbe Paket noch einmal zu schicken ändert daran nichts.";
+/** 4349b: an ask for the history this side does not put to its human (unknown, cool-down, nothing here). */
+export const RESTORE_ASK_NOT_NOTED_WHY =
+  "Die Frage nach dem Verlauf wird hier nicht gestellt (unbekannter Absender, Ruhezeit nach einem Nein, oder hier liegt kein Verlauf). Quittiert wird trotzdem — der Fragende erfährt nichts, wie bei einem Nein.";
+/** 4349b: a restore packet while the history is not complete yet. */
+export const RESTORE_INCOMPLETE_WHY =
+  "Ein Teil des Verlaufs liegt im Zwischenlager; quittiert wird erst, wenn alle Teile da sind.";
+/** 4349b: a restore packet without an own open ask (also the resend of a history already restored). */
+export const RESTORE_NOT_ASKED_WHY =
+  "Hier ist keine eigene, offene Frage nach diesem Verlauf (nie gefragt, abgelaufen, oder schon zurückgeholt). Dasselbe Paket noch einmal zu schicken ändert daran nichts.";
 /** 4349: a chat signal (correction, deletion) that names no message or no text. */
 export const CHAT_SIGNAL_MALFORMED_WHY =
   "Das Chat-Signal nennt keine Nachricht oder keinen Text. Dasselbe Paket noch einmal zu schicken ändert daran nichts.";

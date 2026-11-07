@@ -49,8 +49,8 @@ export type CirclePotQueue = "pinboard" | "bring" | "food" | "meal" | "poll" | "
   | ChatPotQueue;
 
 /** 4349: the chat signals' queues — their orders are of the family `chat`. */
-export type ChatPotQueue = "edit" | "delete" | "clear";
-const CHAT_QUEUES: ReadonlySet<CirclePotQueue> = new Set<CirclePotQueue>(["edit", "delete", "clear"]);
+export type ChatPotQueue = "edit" | "delete" | "clear" | "restore-ask" | "restore-grant";
+const CHAT_QUEUES: ReadonlySet<CirclePotQueue> = new Set<CirclePotQueue>(["edit", "delete", "clear", "restore-ask", "restore-grant"]);
 
 /** The family a queue's orders lie under. */
 function familyOf(queue: CirclePotQueue): DeliveryFamily {

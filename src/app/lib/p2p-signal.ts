@@ -125,6 +125,8 @@ export interface IdCaps {
   groupAreaSwitchAckCapable: boolean;
   /** 4349: it acknowledges a correction, a deleted message and a deleted chat (`_ob` → `pkt_ack`). */
   chatSignalAckCapable: boolean;
+  /** 4349b: it acknowledges a history restore ask and a completed restored history (`_ob` → `pkt_ack`). */
+  restoreAckCapable: boolean;
   /** Card 0.70: the compact frame's version it reads — a whole number, else 0. */
   compactWire: number;
   /** 2943 (K MED 2): it withholds its name from this side. */

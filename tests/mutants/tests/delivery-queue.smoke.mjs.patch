@@ -63,3 +63,12 @@
    // The same text again (a resend whose receipt was lost) is filed as it stands.
    if (history[idx].text === text && history[idx].isEdited) return { verdict: FILED, roomId, changed: false };
    history[idx] = { ...history[idx], text, isEdited: true };
+--- a/src/app/lib/chat-signals-receive.ts
++++ b/src/app/lib/chat-signals-receive.ts
+@@ -90,5 +90,5 @@
+   const asker = typeof fromDeviceId === "string" && fromDeviceId ? fromDeviceId : peer;
+   if (asker === peer) return { asker, roomId: lineRoomId };
+-  if (!isSenderAccountProven(asker, peer)) return null;
++  if (!isSenderAccountProven(asker, peer) && false) return null; // mutant 4349b: any device may name itself the asker
+   return { asker, roomId: deriveRoomId(me, asker) };
+ }
