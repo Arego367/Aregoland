@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The native Android app — check build (cover sheet 4075, card 0 App Module.md 0.135).
 #
-# Android lint (accessibility rules as errors), the JVM tests — the building-block
+# The core for the phone ABIs (NDK, cover 4076b), Android lint (accessibility rules
+# as errors), the JVM tests — the core opened through its Kotlin face, the building-block
 # gallery photographed in light/dark, 100/200 % text, German and Arabic, with the
 # Accessibility Test Framework on every picture — and the debug APK. Everything
 # lands in ONE zip, aregoland-android-native-<commit>.zip: gallery/, lint.txt, the
@@ -69,6 +70,38 @@ log "Gradle: ${GRADLE_BIN} | JDK ${java_full} | SDK ${ANDROID_HOME}"
 # gen-locales first: the strings part imports src/i18n/locales.generated.ts,
 # which a fresh checkout does not have (seat build run 14719 was red on it). ─
 ( cd "${REPO_ROOT}" && pnpm install --frozen-lockfile && pnpm exec tsx scripts/gen-locales.ts && pnpm exec tsx scripts/native-shared/run.ts --write strings )
+
+# ── The core (cover 4076b, card 0.133/0.135) ─────────────────────────────────
+# libaregoland_core.so for the two phone ABIs the app ships (arm64-v8a: the
+# phones; x86_64: the emulators), cross-compiled with the NDK of toolchain.lock
+# at the app's minSdk, 16 KB pages (Android 15 devices refuse 4 KB-aligned
+# libraries); plus the host build the JVM tests load through JNA. Release
+# profile of core/Cargo.toml (size, LTO, stripped) for all three.
+: "${NDK_HOME:=${ANDROID_HOME}/ndk/${AREGOLAND_TOOLCHAIN_NDK}}"
+[[ -d "${NDK_HOME}" ]] || fail "Android NDK ${AREGOLAND_TOOLCHAIN_NDK} missing: ${NDK_HOME}"
+NDK_BIN="${NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+MIN_SDK=24
+CORE_TARGET_DIR="$( (cd "${REPO_ROOT}/core" && cargo metadata --format-version 1 --no-deps --locked) | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
+export AREGOLAND_CORE_JNILIBS="${PROJECT}/app/build/generated/aregoland/jniLibs"
+rm -rf "${AREGOLAND_CORE_JNILIBS}"
+for pair in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
+  abi="${pair%%:*}"; triple="${pair#*:}"
+  up="$(tr 'a-z-' 'A-Z_' <<<"${triple}")"; low="${triple//-/_}"
+  clang="${NDK_BIN}/${triple}${MIN_SDK}-clang"
+  [[ -x "${clang}" ]] || fail "no ${clang}"
+  log "core for ${abi} (${triple})…"
+  env "CC_${low}=${clang}" "AR_${low}=${NDK_BIN}/llvm-ar" \
+      "CARGO_TARGET_${up}_LINKER=${clang}" \
+      "CARGO_TARGET_${up}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384" \
+      cargo build --manifest-path "${REPO_ROOT}/core/Cargo.toml" --locked --release --lib --target "${triple}" \
+    || fail "the core does not build for ${triple}"
+  mkdir -p "${AREGOLAND_CORE_JNILIBS}/${abi}"
+  cp "${CORE_TARGET_DIR}/${triple}/release/libaregoland_core.so" "${AREGOLAND_CORE_JNILIBS}/${abi}/"
+done
+log "core for the JVM tests (host)…"
+cargo build --manifest-path "${REPO_ROOT}/core/Cargo.toml" --locked --release --lib || fail "the core does not build for the host"
+export AREGOLAND_CORE_HOST_LIB="${CORE_TARGET_DIR}/release/libaregoland_core.so"
+[[ -f "${AREGOLAND_CORE_HOST_LIB}" ]] || fail "no ${AREGOLAND_CORE_HOST_LIB}"
 
 # ── Lint, the gallery tests, the APK ─────────────────────────────────────────
 rc=0
