@@ -234,10 +234,16 @@ export interface IceTally {
   local: Record<string, number>;
   remote: Record<string, number>;
   mdns: number;
+  /**
+   * 4487: own candidates still in the send queue when the call ended — they
+   * never left on any way (no relay room, no open data channel). „fern keine"
+   * on the other side then reads as this side's path, not as a loss in transit.
+   */
+  unsent: number;
 }
 
 export function newIceTally(): IceTally {
-  return { turn: null, local: {}, remote: {}, mdns: 0 };
+  return { turn: null, local: {}, remote: {}, mdns: 0, unsent: 0 };
 }
 
 /** Counts one candidate line (`candidate:… typ host …`, with or without `a=`); true for a `.local` address. */
@@ -268,7 +274,8 @@ function tallyPart(c: Record<string, number>): string {
  */
 export function iceTallyText(t: IceTally, iceState: string, gathering?: string): string {
   const turn = t.turn === null ? "?" : t.turn ? "ja" : "nein";
-  return `TURN ${turn}, lokal ${tallyPart(t.local)}, fern ${tallyPart(t.remote)}${t.mdns ? ` (mdns ${t.mdns})` : ""}, Netzpfad ${iceState}${gathering ? `, Sammlung ${gathering}` : ""}`;
+  const unsent = t.unsent ? ` (${t.unsent} nie gesendet)` : "";
+  return `TURN ${turn}, lokal ${tallyPart(t.local)}${unsent}, fern ${tallyPart(t.remote)}${t.mdns ? ` (mdns ${t.mdns})` : ""}, Netzpfad ${iceState}${gathering ? `, Sammlung ${gathering}` : ""}`;
 }
 
 /** 3884 — how long the caller's offer may stay unmade before the trail names it. */

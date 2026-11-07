@@ -924,6 +924,8 @@ export class CallManager {
     this.pcReady = null;
     this.offerSignal = null;
     this.ringingIce = [];
+    // 4487: what of our own candidates never left (the queue holds them until a way is open).
+    this.iceTally.unsent = this.outgoing.filter((s) => s.action === 'ice').length;
     this.clearOutgoing();
     this.mediaReported = false; // 3426aa
 

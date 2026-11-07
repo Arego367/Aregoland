@@ -61,6 +61,10 @@ ok(!/\d+\.\d+\.\d+\.\d+|\.local/.test(text), 'no address in the tally');
 ok(D.iceTallyText(D.newIceTally(), 'new') === 'TURN ?, lokal keine, fern keine, Netzpfad new', 'nothing gathered reads „keine"');
 // 3884: the gathering state says whether this side gathered at all.
 ok(D.iceTallyText(D.newIceTally(), 'new', 'new') === 'TURN ?, lokal keine, fern keine, Netzpfad new, Sammlung new', 'with the gathering state the tally names it [core]');
+// 4487: own candidates the queue still held at the end never left — said beside the local count.
+const held = { ...D.newIceTally(), unsent: 3 };
+D.tallyCandidate(held.local, 'candidate:5 1 udp 2122260223 10.0.0.2 50000 typ host generation 0');
+ok(D.iceTallyText(held, 'disconnected') === 'TURN ?, lokal host 1 (3 nie gesendet), fern keine, Netzpfad disconnected', 'candidates never sent are named [core]');
 const iceSince = Date.now();
 D.logCallDiag(D.ICE_TALLY_EVENT, text);
 ok(D.iceTallySince(iceSince) === text, 'the newest tally since the dial is read back [core]');
