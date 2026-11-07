@@ -840,6 +840,27 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
   ok(lesen.readCircleObjectState("poll", "u-1", jetzt).state === null, "11g5: … und am Ding steht für die aufgegebene Sendung nichts mehr");
   ok(nachsenden.giveUpCircleGroup(H, jetzt) === 0 && pinnwand.loadPinboardPending(rB).length === 1, "11g6: Gegenprobe — eine andere Gruppe gibt nichts auf");
 
+  // 4393 (Aras: „Nicht mehr senden" gedrückt, die Zeile steht wieder da): ein
+  // Moment, den das Schwestergeraet noch fuehrt. Seit 4348c liegt er im
+  // reisenden Topf — aufgegeben auf EINEM Geraet ist er auf allen weg, und eine
+  // spaetere Abschrift der Schwester (neuerer Stempel, ihr eigener Versuch)
+  // holt ihn nicht zurueck: die Loesch-Notiz ist endgueltig.
+  frisch();
+  const momentPost = { kind: "post", momentId: "m-4393", moment: { id: "m-4393", groupId: G, authorDeviceId: ICH, createdAt: "2026-11-05T12:00:00.000Z", updatedAt: "2026-11-05T12:00:00.000Z", recipients: [{ deviceId: ICH, name: "Ich" }, { deviceId: ANNA, name: "Anna" }] } };
+  momente.addMomentPending(rA, momentPost, "ob-m4393");
+  kreis.momentReceipts.endTrying(rA, "ob-m4393", jetzt);
+  jetzt += 1;
+  const momentAuftrag = q.loadOrdersOfFamily("circle").find((o) => o.order?.item?.momentId === "m-4393");
+  ok(!!momentAuftrag && lesen.readCircleGroupStates(jetzt).states.get(G) === "not-delivered",
+     "11g7: der Moment an Anna endete — er liegt als Auftrag im Topf, X in der Zeile");
+  ok(nachsenden.giveUpCircleGroup(G, jetzt) === 1 && !lesen.readCircleGroupStates(jetzt).states.has(G),
+     "11g8: „Nicht mehr senden“ nimmt ihn — die Zeile ist leer");
+  q.deliveryOrderPot.applyUpsert({
+    ...momentAuftrag, updatedAt: new Date(jetzt + 5_000).toISOString(), attemptsBy: { [ANNA_TABLET]: 1 },
+  }, { live: true });
+  ok(!q.loadOrdersOfFamily("circle").some((o) => o.order?.item?.momentId === "m-4393") && !lesen.readCircleGroupStates(jetzt).states.has(G),
+     "11g9: eine spaetere Abschrift des Schwestergeraets holt den aufgegebenen Moment NICHT zurueck — die Zeile bleibt leer");
+
   // Die Aufgaben-Einladung stellt sich in die Menschen-Zeile.
   frisch();
   localStorage.setItem("aregoland_chats", JSON.stringify([{ id: ANNA, name: "Anna", avatarUrl: "", isGroup: false, lastMessage: "", time: "", sortKey: jetzt - TAG, unreadCount: 0, roomId: rA }]));

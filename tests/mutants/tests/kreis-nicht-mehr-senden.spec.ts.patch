@@ -1,0 +1,11 @@
+--- a/src/app/components/KreisScreen.tsx
++++ b/src/app/components/KreisScreen.tsx
+@@ -3164,7 +3164,7 @@
+           setGiveUp(null);
+           if (!target) return;
+           if (target.what === "invite") giveUpGroupInvite(target.groupId);
+-          else giveUpCircleGroup(target.groupId);
++          else void target.groupId;
+         }}
+       />
+       {/* Rückfrage vor der Moderation — `layer="stacked"`, sonst läge sie unter
