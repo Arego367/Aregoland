@@ -10,11 +10,16 @@
     "noSecureContextBody": "Aregoland kann hier keine Schlüssel erzeugen: Der Browser erlaubt das nur über eine sichere Verbindung (https). Öffne Aregoland über https://.",
     "otherTitle": "Dein Konto konnte nicht angelegt werden",
     "otherBody": "Beim Anlegen deines Kontos auf diesem Gerät ist etwas schiefgegangen. Gelöscht wurde nichts. Tippe auf „Erneut versuchen“.",
+    "openFailedTitle": "Dein Konto auf diesem Gerät lässt sich gerade nicht öffnen",
+    "openFailedBody": "Gelöscht wurde nichts, und es wurde nichts verändert. Vielleicht ist der Speicher des Geräts voll oder das Gerät noch beschäftigt. Schaff Platz, falls nötig, und tippe auf „Erneut versuchen“.",
     "linkPendingTitle": "Die Verknüpfung dieses Geräts ist noch offen",
     "linkPendingBody": "Dieses Gerät wurde gerade mit einem Konto verknüpft, aber die Antwort des Servers ist nicht angekommen. Angelegt oder gelöscht wurde nichts. Sobald eine Verbindung steht, tippe auf „Erneut versuchen“.",
     "linkRefusedTitle": "Dieses Gerät wurde nicht verknüpft",
     "linkRefusedBody": "Der Server kennt die Verknüpfung dieses Geräts mit dem Konto nicht. Du kannst es noch einmal versuchen oder hier mit einem neuen, leeren Konto anfangen und das Gerät danach erneut hinzufügen. Auf deinen anderen Geräten ändert sich nichts.",
     "startFreshAction": "Mit neuem Konto anfangen"
+  },
+  "nativeApp": {
+    "rootedBrowserOnly": "Aregoland läuft auf gerooteten Geräten nur im Browser."
   },
   "spaceInbox": {
     "graceExpiredBody": "Niemand hat die Gründerschaft übernommen. {{name}} wurde gelöscht.",

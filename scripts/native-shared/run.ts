@@ -6,7 +6,7 @@
  *
  * `pnpm native:gen` writes, `pnpm build` checks (so the land gate is red when a
  * committed output no longer matches its source). Parts: tokens, glyphs,
- * strings, vectors, doors.
+ * strings, vectors, doors, content.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -25,6 +25,7 @@ async function loadParts(): Promise<Part[]> {
     import('./strings'),
     import('./vectors'),
     import('./doors'),
+    import('./content'),
   ]);
   return mods.map((m) => m.part);
 }

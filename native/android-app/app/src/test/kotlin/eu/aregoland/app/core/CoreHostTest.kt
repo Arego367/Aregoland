@@ -93,6 +93,25 @@ class CoreHostTest {
     }
 
     @Test
+    fun wipeRemovesStoreAndKeyAndTheNextOpenStartsFresh() {
+        val root = dir.newFolder("core")
+        val vault = softVault()
+        opened(CoreHost.open(root, CoreHost.World.TEST, "p0", vault)).core.close()
+        opened(CoreHost.open(root, CoreHost.World.TEST, "p1", vault)).core.close()
+        opened(CoreHost.open(root, CoreHost.World.REAL, "p0", vault)).core.close()
+        assertTrue(CoreHost.open(root, CoreHost.World.TEST, "p0", softVault()) is CoreHost.CoreStart.KeyGone)
+
+        assertTrue(CoreHost.wipe(root, CoreHost.World.TEST, "p0"))
+        assertTrue(File(root, "test").list()!!.none { it.startsWith("p0.") })
+        // Another profile and the other world are not touched.
+        assertTrue(File(root, "test/p1.sqlite").isFile && File(root, "test/p1.seal").isFile)
+        assertTrue(File(root, "real/p0.sqlite").isFile && File(root, "real/p0.seal").isFile)
+        val again = opened(CoreHost.open(root, CoreHost.World.TEST, "p0", vault))
+        assertTrue("created fresh", again.created)
+        again.core.close()
+    }
+
+    @Test
     fun worldsKeepSeparateFilesAndIdsStayInTheFolder() {
         val root = dir.newFolder("core")
         assertEquals(File(root, "real/p0.sqlite"), CoreHost.storeFile(root, CoreHost.World.REAL, "p0"))

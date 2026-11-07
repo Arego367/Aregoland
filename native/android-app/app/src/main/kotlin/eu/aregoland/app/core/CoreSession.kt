@@ -25,27 +25,50 @@ object CoreSession {
     var state: CoreHost.CoreStart? by mutableStateOf(null)
         private set
 
-    private var started = false
+    private var opening = false
 
+    private fun world(app: Context): CoreHost.World = when (val w = app.getString(R.string.aregoland_core_world)) {
+        CoreHost.World.REAL.wire -> CoreHost.World.REAL
+        CoreHost.World.TEST.wire -> CoreHost.World.TEST
+        else -> error("aregoland_core_world is \"$w\"")
+    }
+
+    private fun root(app: Context) = File(app.filesDir, "core")
+
+    /** Opens the profile once per process (a new activity after a rotation finds it done); [retry] opens again. */
     fun start(context: Context) {
         synchronized(this) {
-            if (started) return
-            started = true
+            if (opening || state != null) return
+            opening = true
         }
         val app = context.applicationContext
-        val world = when (val w = app.getString(R.string.aregoland_core_world)) {
-            CoreHost.World.REAL.wire -> CoreHost.World.REAL
-            CoreHost.World.TEST.wire -> CoreHost.World.TEST
-            else -> error("aregoland_core_world is \"$w\"")
-        }
+        val world = world(app)
         Thread({
-            val result = CoreHost.open(File(app.filesDir, "core"), world, FIRST_PROFILE, SealKeyVault.androidKeyStore())
+            val result = CoreHost.open(root(app), world, FIRST_PROFILE, SealKeyVault.androidKeyStore())
             when (result) {
                 is CoreHost.CoreStart.Open -> Log.i(TAG, "open world=${world.wire} created=${result.created} cards=${result.core.cards().joinToString(",")}")
                 is CoreHost.CoreStart.KeyGone -> Log.w(TAG, "key gone, store left untouched: ${result.detail}")
                 is CoreHost.CoreStart.Failed -> Log.w(TAG, "open failed: ${result.detail}")
             }
+            synchronized(this) { opening = false }
             state = result
         }, "core-open").start()
+    }
+
+    /** „Erneut versuchen" on the start's problem screen: the cover again, then a new open. */
+    fun retry(context: Context) {
+        if (state is CoreHost.CoreStart.Open) return
+        state = null
+        start(context)
+    }
+
+    /** „Daten auf diesem Gerät löschen" (after its confirmation): false when a file stayed. */
+    fun wipe(context: Context): Boolean {
+        if (state is CoreHost.CoreStart.Open) return false
+        val app = context.applicationContext
+        val gone = CoreHost.wipe(root(app), world(app), FIRST_PROFILE)
+        Log.w(TAG, "wipe of profile $FIRST_PROFILE by the person: ${if (gone) "done" else "a file stayed"}")
+        if (gone) retry(app)
+        return gone
     }
 }
