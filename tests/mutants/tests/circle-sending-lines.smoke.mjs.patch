@@ -1,0 +1,11 @@
+--- a/src/app/lib/circle-sending-lines.ts
++++ b/src/app/lib/circle-sending-lines.ts
+@@ -108,7 +108,7 @@
+   if (names.length <= 1) return names[0] ?? "";
+   if (names.length === 2) return t("kreis.sendingNamesTwo", { a: names[0], b: names[1] });
+   if (names.length === 3) return t("kreis.sendingNamesThree", { a: names[0], b: names[1], c: names[2] });
+-  return t("kreis.sendingNamesMore", { a: names[0], b: names[1], count: names.length - 2 });
++  return names.join(", ");
+ }
+ 
+ function firstName(name: string | null | undefined): string | null {

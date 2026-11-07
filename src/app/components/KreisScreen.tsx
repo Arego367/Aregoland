@@ -37,6 +37,7 @@ import {
   Play,
   Plus,
   Settings2,
+  ChevronDown,
   ShieldAlert,
   ShieldCheck,
   ShoppingCart,
@@ -137,6 +138,7 @@ import { localImageSrc } from "@/app/lib/safe-image-src";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { readCircleGroupStates, readDeclinedAnswersOnTheirWay, type CircleGroupStates } from "@/app/lib/sending-read";
+import { circleSendingNames, readCircleGroupLines, type CircleSendingLine } from "@/app/lib/circle-sending-lines";
 import { useSendingRead } from "@/app/hooks/use-sending-state";
 import { giveUpCircleGroup, giveUpGroupInvite, resendCircleGroup } from "@/app/lib/sending-resend";
 import { FoodOfferSheet, GroupFoodSection } from "./KreisFoodSection";
@@ -528,6 +530,7 @@ function dayOfMonthLabel(day: string): string {
 }
 
 const EMPTY_CIRCLE_GROUP_STATES: CircleGroupStates = { states: new Map(), nextChangeAt: null };
+const EMPTY_CIRCLE_GROUP_LINES: { lines: Map<string, CircleSendingLine[]>; nextChangeAt: number | null } = { lines: new Map(), nextChangeAt: null };
 
 export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed, initialOpenKids = false, onInitialOpenKidsConsumed, initialFoodOffer = null, onInitialFoodOfferConsumed, initialRecipeShare = null, onInitialRecipeShareConsumed, initialBringList = null, onInitialBringListConsumed, onOpenGroupChange }: KreisScreenProps) {
   const { t } = useTranslation();
@@ -860,6 +863,23 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     (now) => readCircleGroupStates(now),
     EMPTY_CIRCLE_GROUP_STATES,
   );
+  // 4393 (0.1.68 „It says what did not arrive and to whom"): per group with
+  // an X, one line per not-delivered Sendung — „‹what› · an ‹first names›".
+  const { i18n: kreisI18n } = useTranslation();
+  const circleLines = useSendingRead(
+    `kreis-group-lines:${kreisI18n.language}`,
+    (now) => {
+      const { states, nextChangeAt } = readCircleGroupStates(now);
+      const lines = new Map<string, CircleSendingLine[]>();
+      for (const [groupId, state] of states) {
+        if (state === "not-delivered") lines.set(groupId, readCircleGroupLines(groupId, (k, v) => t(k, v), now));
+      }
+      return { lines, nextChangeAt };
+    },
+    EMPTY_CIRCLE_GROUP_LINES,
+  );
+  // 4393: which groups' rows show all their lines (from four, two stand).
+  const [sendingLinesOpen, setSendingLinesOpen] = useState<ReadonlySet<string>>(() => new Set());
 
   // BEITRAGEN in einer Gruppe, die es schon gibt — Moment teilen, Pinnwand,
   // Wer-bringt-was, Abstimmung, Kosten, Stundenplan. Das trägt KEINE Stufe:
@@ -2456,6 +2476,15 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     <div>
                       <p className="text-sm font-medium text-fg truncate">{chat.name}</p>
                       <GroupSendingWord state={zustand} />
+                      <SendingLinesList
+                        lines={circleLines.lines.get(chat.id) ?? []}
+                        open={sendingLinesOpen.has(chat.id)}
+                        onToggle={() => setSendingLinesOpen((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(chat.id)) next.delete(chat.id); else next.add(chat.id);
+                          return next;
+                        })}
+                      />
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <Button
@@ -3155,7 +3184,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         open={giveUp !== null}
         onOpenChange={(o) => { if (!o) setGiveUp(null); }}
         title={t("kreis.sendingGiveUpTitle")}
-        description={giveUp ? t("kreis.sendingGiveUpBody", { name: giveUp.name }) : ""}
+        description={giveUp
+          ? (giveUp.what === "group" && (circleLines.lines.get(giveUp.groupId)?.length ?? 0) > 0
+            ? t("kreis.sendingGiveUpListIntro")
+            : t("kreis.sendingGiveUpBody", { name: giveUp.name }))
+          : ""}
         confirmLabel={t("kreis.sendingGiveUp")}
         cancelLabel={t("common.cancel")}
         variant="destructive"
@@ -3166,7 +3199,24 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           if (target.what === "invite") giveUpGroupInvite(target.groupId);
           else giveUpCircleGroup(target.groupId);
         }}
-      />
+      >
+        {/* 4393: everything that stops, with its names, as in the row — then what stays. */}
+        {giveUp?.what === "group" && (circleLines.lines.get(giveUp.groupId)?.length ?? 0) > 0 && (
+          <div className="mb-5 space-y-2">
+            <ul className="list-disc ps-4 text-sm text-fg space-y-0.5">
+              {(circleLines.lines.get(giveUp.groupId) ?? []).map((line) => (
+                <li key={line.id}>
+                  {line.what}
+                  {line.names.length > 0 && (
+                    <span className="text-fg-muted"> · {t("kreis.sendingLineTo", { names: circleSendingNames(line.names, t) })}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p className="text-sm text-fg-muted">{t("kreis.sendingGiveUpKeep")}</p>
+          </div>
+        )}
+      </ConfirmDialog>
       {/* Rückfrage vor der Moderation — `layer="stacked"`, sonst läge sie unter
           der Vollansicht. Der Wortlaut verspricht nichts Endgültiges: der Moment
           wird AUS DER GRUPPE entfernt, nicht „überall gelöscht" (P11). */}
@@ -7928,3 +7978,40 @@ function MomentComposeSheet({
   );
 }
 
+/**
+ * 4393 (0.1.68 „It says what did not arrive and to whom"): the lines under
+ * „Nicht zugestellt" — one per not-delivered Sendung, „‹what› · an ‹names›".
+ * Up to three all stand; from four, two stand and „‹n› weitere zeigen" opens
+ * the rest („Weniger zeigen"). The row's two buttons act on all of them.
+ */
+function SendingLinesList({ lines, open, onToggle }: { lines: CircleSendingLine[]; open: boolean; onToggle: () => void }) {
+  const { t } = useTranslation();
+  if (lines.length === 0) return null;
+  const folds = lines.length >= 4;
+  const shown = folds && !open ? lines.slice(0, 2) : lines;
+  return (
+    <div className="flex flex-col gap-0.5 mt-1">
+      <ul className="flex flex-col gap-0.5 text-xs leading-snug" data-sending-lines={lines.length}>
+        {shown.map((line) => (
+          <li key={line.id} className="text-fg">
+            {line.what}
+            {line.names.length > 0 && (
+              <span className="text-fg-muted"> · {t("kreis.sendingLineTo", { names: circleSendingNames(line.names, t) })}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {folds && (
+        <button
+          type="button"
+          className="self-start inline-flex items-center gap-1 text-xs font-medium text-accent min-h-[44px] -my-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+          aria-expanded={open}
+          onClick={onToggle}
+        >
+          {open ? t("kreis.sendingShowLess") : t("kreis.sendingShowMore", { count: lines.length - 2 })}
+          <ChevronDown size={14} aria-hidden="true" className={open ? "rotate-180" : undefined} />
+        </button>
+      )}
+    </div>
+  );
+}

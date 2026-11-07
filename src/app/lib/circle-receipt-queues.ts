@@ -212,6 +212,8 @@ export interface CirclePendingEntry {
 
 /** Where each queue's lines lie — the scan's half of the table above. */
 interface CircleScan<T extends object> {
+  /** 4393: which queue — what the row above the group list names. */
+  queue: CircleQueueName;
   ops: ReceiptQueueOps<T>;
   rooms(): string[];
   load(roomId: string): WithReceipt<T>[];
@@ -227,18 +229,18 @@ function scan<T extends object>(s: CircleScan<T>): CircleScan<object> {
 // (`receipts.rs` `group_of` / `key_of`): meals shared with people and a task
 // proof (`scope: 'task'`) belong to no circle and join no group row.
 const CIRCLE_SCANS: readonly CircleScan<object>[] = [
-  scan<PinboardEntry>({ ops: pinboardReceipts, rooms: listPinboardPendingRooms, load: loadPinboardPending, write: writePinboardPending }),
-  scan<BringList>({ ops: bringReceipts, rooms: listBringPendingRooms, load: loadBringPending, write: writeBringPending }),
-  scan<FoodOffer>({ ops: foodReceipts, rooms: listFoodPendingRooms, load: loadFoodPending, write: writeFoodPending }),
-  scan<MealSuggestion>({ ops: mealSuggestionReceipts, rooms: listMealSuggestionPendingRooms, load: loadMealSuggestionPending, write: writeMealSuggestionPending }),
-  scan<Poll>({ ops: pollReceipts, rooms: listPollPendingRooms, load: loadPollPending, write: writePollPending }),
-  scan<TimetablePlan>({ ops: timetableReceipts, rooms: listTimetablePendingRooms, load: loadTimetablePending, write: writeTimetablePending }),
-  scan<PendingCostItem>({ ops: costReceipts, rooms: listCostPendingRooms, load: loadCostPending, write: writeCostPending }),
-  scan<PendingBudgetItem>({ ops: budgetReceipts, rooms: listBudgetPendingRooms, load: loadBudgetPending, write: writeBudgetPending }),
-  scan<PendingMomentItem>({ ops: momentReceipts, rooms: () => (cardsReady() ? listMomentPendingRooms() : []), load: loadMomentPending, write: writeMomentPending }),
-  scan<PendingAttachment>({ ops: attachmentReceipts, rooms: listAttachmentPendingRooms, load: loadAttachmentPending, write: writeAttachmentPending }),
-  scan<PendingGroupEvent>({ ops: groupEventReceipts, rooms: listGroupEventPendingRooms, load: loadGroupEventPending, write: writeGroupEventPending }),
-  scan<GroupAreaConfig>({ ops: areaSwitchReceipts, rooms: listGroupAreasPendingRooms, load: loadGroupAreasPending, write: writeGroupAreasPending }),
+  scan<PinboardEntry>({ queue: "pinboard", ops: pinboardReceipts, rooms: listPinboardPendingRooms, load: loadPinboardPending, write: writePinboardPending }),
+  scan<BringList>({ queue: "bring", ops: bringReceipts, rooms: listBringPendingRooms, load: loadBringPending, write: writeBringPending }),
+  scan<FoodOffer>({ queue: "food", ops: foodReceipts, rooms: listFoodPendingRooms, load: loadFoodPending, write: writeFoodPending }),
+  scan<MealSuggestion>({ queue: "meal", ops: mealSuggestionReceipts, rooms: listMealSuggestionPendingRooms, load: loadMealSuggestionPending, write: writeMealSuggestionPending }),
+  scan<Poll>({ queue: "poll", ops: pollReceipts, rooms: listPollPendingRooms, load: loadPollPending, write: writePollPending }),
+  scan<TimetablePlan>({ queue: "timetable", ops: timetableReceipts, rooms: listTimetablePendingRooms, load: loadTimetablePending, write: writeTimetablePending }),
+  scan<PendingCostItem>({ queue: "cost", ops: costReceipts, rooms: listCostPendingRooms, load: loadCostPending, write: writeCostPending }),
+  scan<PendingBudgetItem>({ queue: "budget", ops: budgetReceipts, rooms: listBudgetPendingRooms, load: loadBudgetPending, write: writeBudgetPending }),
+  scan<PendingMomentItem>({ queue: "moment", ops: momentReceipts, rooms: () => (cardsReady() ? listMomentPendingRooms() : []), load: loadMomentPending, write: writeMomentPending }),
+  scan<PendingAttachment>({ queue: "attachment", ops: attachmentReceipts, rooms: listAttachmentPendingRooms, load: loadAttachmentPending, write: writeAttachmentPending }),
+  scan<PendingGroupEvent>({ queue: "timeline", ops: groupEventReceipts, rooms: listGroupEventPendingRooms, load: loadGroupEventPending, write: writeGroupEventPending }),
+  scan<GroupAreaConfig>({ queue: "areas", ops: areaSwitchReceipts, rooms: listGroupAreasPendingRooms, load: loadGroupAreasPending, write: writeGroupAreasPending }),
 ];
 
 /**
@@ -274,6 +276,37 @@ export function readCirclePending(): CirclePendingEntry[] {
       for (const e of s.ops.scan(s.load(roomId), rules)) {
         out.push({ groupId: e.groupId, key: e.key, roomId, target, triesUntil: e.triesUntil });
       }
+    }
+  }
+  return out;
+}
+
+/** 4393: one waiting entry with its queue and the object it carries — what the row names. */
+export interface CirclePendingItem extends CirclePendingEntry {
+  queue: CircleQueueName;
+  item: object;
+}
+
+/**
+ * 4393 (0.1.68 „It says what did not arrive and to whom"): the same entries as
+ * {@link readCirclePending}, each with its queue and the object it carries, so
+ * the row can say „Umfrage „Grillen?“ · an Karin". One row per entry in its
+ * order — the scan's answer is matched by index; a scan that is not one row
+ * per entry gives nothing for that line (as the give-up does).
+ */
+export function readCirclePendingItems(): CirclePendingItem[] {
+  const rules = momentGroupLookup();
+  const out: CirclePendingItem[] = [];
+  for (const s of CIRCLE_SCANS) {
+    for (const roomId of s.rooms()) {
+      const target = targetOfRoom(roomId);
+      if (!target) continue;
+      const items = s.load(roomId);
+      const rows = s.ops.scan(items, rules);
+      if (rows.length !== items.length) continue;
+      rows.forEach((e, i) => {
+        out.push({ groupId: e.groupId, key: e.key, roomId, target, triesUntil: e.triesUntil, queue: s.queue, item: items[i] });
+      });
     }
   }
   return out;

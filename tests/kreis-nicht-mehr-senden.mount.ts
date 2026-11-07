@@ -51,21 +51,25 @@ function seedGruppenChat(gruppe: string): void {
   }]));
 }
 
-/** One poll of mine into the group, parked for Anna, whose trying ENDED. */
-function parkEnded(gruppe: string): void {
+/** `count` polls of mine into the group, parked for Anna, whose trying ENDED. */
+function parkEnded(gruppe: string, count = 1): void {
   const room = [IDENTITY.deviceId, PEER].sort().join(':');
   const now = new Date().toISOString();
-  const poll = { id: `nms-poll-${gruppe}`, groupId: gruppe, question: 'Grillen?', options: [], multi: false, votes: [], createdBy: IDENTITY.deviceId, createdAt: now, updatedAt: now };
-  if (!writePollPending(room, [stampReceipt(poll, 'group-area', 'nms-ack')] as never)) throw new Error('poll entry not stored');
-  pollReceipts.endTrying(room, 'nms-ack', Date.now() - 1000);
+  const questions = ['Grillen?', 'Wandern?', 'Kino?', 'Baden?', 'Zelten?'];
+  const entries = questions.slice(0, count).map((question, i) => stampReceipt(
+    { id: `nms-poll-${i}-${gruppe}`, groupId: gruppe, question, options: [], multi: false, votes: [], createdBy: IDENTITY.deviceId, createdAt: now, updatedAt: now },
+    'group-area', `nms-ack-${i}`,
+  ));
+  if (!writePollPending(room, entries as never)) throw new Error('poll entries not stored');
+  for (let i = 0; i < count; i++) pollReceipts.endTrying(room, `nms-ack-${i}`, Date.now() - 1000);
 }
 
-export async function mountKreisNichtZugestellt(): Promise<void> {
+export async function mountKreisNichtZugestellt(count = 1): Promise<void> {
   await ensureRealKeyPair();
   seedStorage();
   const gruppe = await bindeGrundGruppe();
   seedGruppenChat(gruppe);
-  parkEnded(gruppe);
+  parkEnded(gruppe, count);
   await i18n.changeLanguage('de');
   window.__nmsGruppe = gruppe;
   window.__nmsLiegt = () => readCirclePending().filter((e) => e.groupId === gruppe).length;
