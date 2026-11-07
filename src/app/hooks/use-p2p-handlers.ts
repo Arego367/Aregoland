@@ -193,6 +193,7 @@ import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { applyCardAvatarToIdentity, applyCardToIdentity } from "@/app/lib/identities/identity-card-share";
 import { sendIdentityCardOver } from "@/app/hooks/use-profile-broadcast";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
+import { announceDayWake } from "@/app/lib/day-wake-notice";
 import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { applyReceivedFamilyReward, loadFamilyAwards } from "@/app/lib/family-rewards";
@@ -2580,6 +2581,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           type: 'info',
           onClick: () => deliverNotificationTarget({ screen: 'calendar' }),
         });
+        // 4393: with the app not visible, the system notice says who and what (preview level).
+        announceDayWake('calendar', 'calendar', {
+          senderDeviceId: invite.organizerDeviceId, senderName: invite.organizerName, objectTitle: invite.title,
+          named: me.deviceId === loadIdentity()?.deviceId, target: { screen: 'calendar' },
+        });
       }
       // Ein Termin vom eigenen Verwalter geht als zugesagt rein — nur wenn noch offen,
       // damit reconcile/Geräte-Sync eine schon getroffene Ab-/Zusage nicht überschreibt.
@@ -2873,6 +2879,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           text: i18n.t(isListItem ? 'settings.notifToastNewListItem' : 'settings.notifToastNewTask'),
           type: 'info',
           onClick: () => deliverNotificationTarget({ screen: 'calendar' }),
+        });
+        // 4393: a list entry travels in the `task` row — it woke as `task`.
+        announceDayWake('task', isListItem ? 'listItem' : 'task', {
+          senderDeviceId: peerId, senderName: msg.senderName, objectTitle: msg.task.title,
+          named: me.deviceId === loadIdentity()?.deviceId, target: { screen: 'calendar' },
         });
       }
       // 1844: dieselbe Frage, die die Meldung oben schon stellt — liegt sie
@@ -3725,6 +3736,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           text: i18n.t('settings.notifToastNewList'),
           type: 'info',
           onClick: () => deliverNotificationTarget({ screen: 'calendar' }),
+        });
+        announceDayWake('list', 'list', {
+          senderDeviceId: peerId, senderName: msg.senderName, objectTitle: msg.list.title,
+          named: me.deviceId === loadIdentity()?.deviceId, target: { screen: 'calendar' },
         });
       }
       return loadTaskLists().some((l) => l.id === msg.listId)

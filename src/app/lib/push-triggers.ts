@@ -14,8 +14,9 @@
 import { isChildAccount } from "@/app/lib/child-lock";
 import { decideNotif, type NotifCategory } from "@/app/lib/notif-gate";
 import { effectiveChatPreviewLevel } from "@/app/lib/notif-content";
-import { postAppNotification } from "@/app/lib/app-notification";
-import type { NotificationTarget } from "@/app/lib/notification-target";
+import { appIsVisible, postAppNotification } from "@/app/lib/app-notification";
+import { encodeNotificationTarget, type NotificationTarget } from "@/app/lib/notification-target";
+import { nativeEnrichWakeup } from "@/app/lib/native/bridge";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import i18n from "@/i18n/i18n";
 
@@ -162,7 +163,6 @@ export function pushTriggerShownText(
  */
 export function firePushTrigger(key: PushTriggerKey, opts: PushTriggerOptions): void {
   if (typeof window === "undefined") return;
-  if (!("Notification" in window) || Notification.permission !== "granted") return;
 
   const settings = loadPushTriggerSettings();
   if (!settings[key]) return;
@@ -173,6 +173,15 @@ export function firePushTrigger(key: PushTriggerKey, opts: PushTriggerOptions): 
   if (!decision.show) return;
 
   const shown = pushTriggerShownText(key, opts, (k) => i18n.t(k));
+  // 4393: the Android shell has no web `Notification` — its system notice is
+  // the wake notice, named here (what and who, by the preview level). The kind
+  // is the one the sender woke with: a list entry's state wakes as `list`,
+  // everything else of a task as `task` (DELIVERY_RULES `wake`).
+  if (!appIsVisible()) {
+    nativeEnrichWakeup(TRIGGER_CATEGORY[key] === "list" ? "list" : "task", shown.title, shown.body,
+      encodeNotificationTarget(opts.target ?? { screen: "calendar" }));
+  }
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
   postAppNotification(
     shown.title,
     {

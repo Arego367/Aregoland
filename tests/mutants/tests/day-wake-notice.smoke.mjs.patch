@@ -1,0 +1,11 @@
+--- a/src/app/lib/day-wake-notice.ts
++++ b/src/app/lib/day-wake-notice.ts
+@@ -57,7 +57,7 @@
+   const kindWords = t(WHAT_KEY[what]);
+   if (opts.level === "none" || !opts.named || !opts.senderName) return { title: kindWords };
+   const title = opts.objectTitle?.trim();
+-  if (opts.level === "full" && title) {
++  if (opts.level === "nofull" && title) {
+     return { title: opts.senderName, body: t("settings.notifWakeWithTitle", { what: kindWords, title }) };
+   }
+   return { title: opts.senderName, body: kindWords };
