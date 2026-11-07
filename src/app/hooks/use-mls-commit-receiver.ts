@@ -7,6 +7,7 @@ import {
   subscribeMlsBroadcastPersistent,
   publishMlsBroadcast,
   encodeBroadcastMessage,
+  mlsBroadcastRoute,
   applyIncomingCommit,
   getLocalEpoch,
   createResyncGroupInfo,
@@ -323,20 +324,19 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
       // spiegelt sie an alle Raum-Sockets inkl. dieses Dauer-Subscribers zurück,
       // darum ist der Filter zwingend. Alle Pfade laufen durch entry.queue, damit
       // Group-State-Mutationen eines Raums streng nacheinander passieren.
-      if (msg.senderDeviceId === entry.myDeviceId) return;
-      if (msg.kind === "commit") {
+      const route = mlsBroadcastRoute(msg, entry.myDeviceId);
+      if (route === "commit") {
         entry.queue = entry.queue.then(async () => {
           if (entry.closed) return;
           await applyOrResync(entry, msg);
         });
-      } else if (msg.kind === "resync-request") {
+      } else if (route === "resync-request") {
         entry.queue = entry.queue.then(async () => {
           if (entry.closed) return;
           await respondToResyncRequest(entry, msg);
         });
-      } else if (msg.kind === "resync-tree") {
-        // Nur der adressierte Anfrager verarbeitet die Tree-Antwort.
-        if (msg.targetDeviceId !== entry.myDeviceId) return;
+      } else if (route === "resync-tree") {
+        // Nur der adressierte Anfrager verarbeitet die Tree-Antwort (mlsBroadcastRoute).
         entry.queue = entry.queue.then(async () => {
           if (entry.closed) return;
           await applyResyncTree(entry, msg);

@@ -20,6 +20,10 @@
 //!                                              holds the pair code, link, acknowledge
 //!   aregoland-cli --state DIR sync [S] [POT=JSON]  own-device sync over the relay;
 //!                                              sends POT once as a value change
+//!   aregoland-cli --state DIR house-member [S] the web founder adds the CLI to a house and
+//!                                              its MLS group (4018a); the code from DIR/invite-code
+//!   aregoland-cli --state DIR house-found [S]  the CLI founds a house and adds a web device to
+//!                                              it and its MLS group (4018a); code to DIR/invite-code-out
 //!   aregoland-cli --state DIR listen [S]       stay online S seconds (default
 //!                                              300): answer contact requests,
 //!                                              take answers to own requests
@@ -30,6 +34,7 @@
 mod bundle;
 mod contact;
 mod crypto;
+mod house;
 mod own;
 mod p2p;
 mod signal;
@@ -44,7 +49,7 @@ use std::time::Duration;
 type Result<T> = std::result::Result<T, String>;
 
 fn usage() -> String {
-    "usage: aregoland-cli --state DIR (init [NAME] | show | signin | role ROLE | partners | request ID [SECONDS] | chat ID [SECONDS] | account | code | pair-add CODE [S] | pair-join [S] | sync [S] [POT=JSON] | listen [SECONDS])".into()
+    "usage: aregoland-cli --state DIR (init [NAME] | show | signin | role ROLE | partners | request ID [SECONDS] | chat ID [SECONDS] | account | code | pair-add CODE [S] | pair-join [S] | sync [S] [POT=JSON] | house-member [S] | house-found [S] | listen [SECONDS])".into()
 }
 
 #[tokio::main]
@@ -243,6 +248,15 @@ async fn run(args: Vec<String>) -> Result<()> {
             let mut line = ws::Line::sign_in(&s, &[]).await?;
             let got = own::sync(&mut s, &mut line, secs, set, log).await?;
             log(json!({ "event": "sync-done", "changesIn": got.len() }));
+        }
+        "house-member" | "house-found" => {
+            let mut s = State::load(&dir)?;
+            let secs: u64 = rest.first().and_then(|x| x.parse().ok()).unwrap_or(300);
+            if cmd == "house-member" {
+                house::member(&dir, &mut s, secs).await?;
+            } else {
+                house::found(&dir, &mut s, secs).await?;
+            }
         }
         "listen" => {
             let mut s = State::load(&dir)?;

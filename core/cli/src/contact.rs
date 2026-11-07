@@ -93,6 +93,7 @@ fn contact_from(s: &State, msg: &Value, how: &str) -> Result<Contact> {
 }
 
 /// What a frame did, for the log.
+#[derive(Debug)]
 pub enum Outcome {
     Accepted(String),
     Answered(String),

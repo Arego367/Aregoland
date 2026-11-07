@@ -98,6 +98,7 @@ pub mod room_cloud;
 pub mod room_rights;
 pub mod server;
 pub mod look;
+pub mod mls_group;
 pub mod node_grants;
 pub mod node_line;
 pub mod node_list;

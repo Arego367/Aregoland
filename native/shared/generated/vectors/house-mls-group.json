@@ -1,0 +1,1446 @@
+{
+  "cases": [
+    {
+      "args": {
+        "value": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":1}"
+      },
+      "fn": "isMlsWelcomeInner",
+      "name": "welcome form: a whole Welcome",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "value": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\"}"
+      },
+      "fn": "isMlsWelcomeInner",
+      "name": "welcome form: no epoch",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "value": "{\"v\":2,\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":1}"
+      },
+      "fn": "isMlsWelcomeInner",
+      "name": "welcome form: version 2",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "value": "{\"v\":\"1\",\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":1}"
+      },
+      "fn": "isMlsWelcomeInner",
+      "name": "welcome form: version as text",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "value": "{\"v\":1,\"spaceId\":\"\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":1}"
+      },
+      "fn": "isMlsWelcomeInner",
+      "name": "welcome form: an empty house",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "value": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"ownKeyPackage\":\"AAED\",\"epoch\":1}"
+      },
+      "fn": "isMlsWelcomeInner",
+      "name": "welcome form: no welcome",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "value": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"\",\"epoch\":1}"
+      },
+      "fn": "isMlsWelcomeInner",
+      "name": "welcome form: an empty key package",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "value": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":5,\"ownKeyPackage\":\"AAED\",\"epoch\":1}"
+      },
+      "fn": "isMlsWelcomeInner",
+      "name": "welcome form: a welcome as number",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "value": "null"
+      },
+      "fn": "isMlsWelcomeInner",
+      "name": "welcome form: null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "value": "\"mls_welcome\""
+      },
+      "fn": "isMlsWelcomeInner",
+      "name": "welcome form: a text",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "value": "[{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":1}]"
+      },
+      "fn": "isMlsWelcomeInner",
+      "name": "welcome form: a list",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "value": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":1,\"from\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"admin\":true}"
+      },
+      "fn": "isMlsWelcomeInner",
+      "name": "welcome form: extra members",
+      "ret": "true"
+    },
+    {
+      "args": {},
+      "fn": "isMlsWelcomeInner",
+      "name": "welcome form: undefined",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "value": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":1}"
+      },
+      "fn": "isMlsWelcomeInner",
+      "name": "welcome form: version 1.0 as number",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "epoch": "3",
+        "ownKeyPackage": "\"S1A=\"",
+        "spaceId": "\"space-4018-haus\"",
+        "welcome": "\"V0VMQ09NRQ==\""
+      },
+      "fn": "mlsWelcomeInner",
+      "name": "welcome for an added device: a device of the group",
+      "ret": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"V0VMQ09NRQ==\",\"ownKeyPackage\":\"S1A=\",\"epoch\":3}"
+    },
+    {
+      "args": {
+        "epoch": "0",
+        "ownKeyPackage": "\"Qg==\"",
+        "spaceId": "\"space-4018-haus\"",
+        "welcome": "\"QQ==\""
+      },
+      "fn": "mlsWelcomeInner",
+      "name": "welcome for an added device: epoch 0",
+      "ret": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"QQ==\",\"ownKeyPackage\":\"Qg==\",\"epoch\":0}"
+    },
+    {
+      "args": {
+        "senderDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "spaceId": "\"space-4018-haus\"",
+        "spacesText": "\"[{\\\"id\\\":\\\"space-4018-haus\\\",\\\"name\\\":\\\"Haus\\\",\\\"founderId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"members\\\":[{\\\"deviceId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"role\\\":\\\"founder\\\",\\\"memberDevices\\\":{\\\"devices\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\"}]}},{\\\"deviceId\\\":\\\"a1a1a1a1a1a1a1a1a1a1a1a1\\\",\\\"role\\\":\\\"guest\\\"}]}]\""
+      },
+      "fn": "welcomeSenderVerdict",
+      "name": "welcome sender: the founder",
+      "ret": "\"founder\""
+    },
+    {
+      "args": {
+        "senderDeviceId": "\"f1f1f1f1f1f1f1f1f1f1f1f1\"",
+        "spaceId": "\"space-4018-haus\"",
+        "spacesText": "\"[{\\\"id\\\":\\\"space-4018-haus\\\",\\\"name\\\":\\\"Haus\\\",\\\"founderId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"members\\\":[{\\\"deviceId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"role\\\":\\\"founder\\\",\\\"memberDevices\\\":{\\\"devices\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\"}]}},{\\\"deviceId\\\":\\\"a1a1a1a1a1a1a1a1a1a1a1a1\\\",\\\"role\\\":\\\"guest\\\"}]}]\""
+      },
+      "fn": "welcomeSenderVerdict",
+      "name": "welcome sender: the founder's sibling",
+      "ret": "\"founder\""
+    },
+    {
+      "args": {
+        "senderDeviceId": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+        "spaceId": "\"space-4018-haus\"",
+        "spacesText": "\"[{\\\"id\\\":\\\"space-4018-haus\\\",\\\"name\\\":\\\"Haus\\\",\\\"founderId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"members\\\":[{\\\"deviceId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"role\\\":\\\"founder\\\",\\\"memberDevices\\\":{\\\"devices\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\"}]}},{\\\"deviceId\\\":\\\"a1a1a1a1a1a1a1a1a1a1a1a1\\\",\\\"role\\\":\\\"guest\\\"}]}]\""
+      },
+      "fn": "welcomeSenderVerdict",
+      "name": "welcome sender: a member",
+      "ret": "\"not-founder\""
+    },
+    {
+      "args": {
+        "senderDeviceId": "\"b9b9b9b9b9b9b9b9b9b9b9b9\"",
+        "spaceId": "\"space-4018-haus\"",
+        "spacesText": "\"[{\\\"id\\\":\\\"space-4018-haus\\\",\\\"name\\\":\\\"Haus\\\",\\\"founderId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"members\\\":[{\\\"deviceId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"role\\\":\\\"founder\\\",\\\"memberDevices\\\":{\\\"devices\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\"}]}},{\\\"deviceId\\\":\\\"a1a1a1a1a1a1a1a1a1a1a1a1\\\",\\\"role\\\":\\\"guest\\\"}]}]\""
+      },
+      "fn": "welcomeSenderVerdict",
+      "name": "welcome sender: a stranger",
+      "ret": "\"not-founder\""
+    },
+    {
+      "args": {
+        "senderDeviceId": "\"b9b9b9b9b9b9b9b9b9b9b9b9\"",
+        "spaceId": "\"space-4018-haus\"",
+        "spacesText": "\"[{\\\"id\\\":\\\"space-4018-haus\\\",\\\"name\\\":\\\"Haus\\\",\\\"founderId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"members\\\":[{\\\"deviceId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"role\\\":\\\"founder\\\",\\\"memberDevices\\\":{\\\"devices\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\"}]}},{\\\"deviceId\\\":\\\"a1a1a1a1a1a1a1a1a1a1a1a1\\\",\\\"role\\\":\\\"guest\\\"}]},{\\\"id\\\":\\\"space-andere\\\",\\\"founderId\\\":\\\"b9b9b9b9b9b9b9b9b9b9b9b9\\\",\\\"members\\\":[{\\\"deviceId\\\":\\\"b9b9b9b9b9b9b9b9b9b9b9b9\\\",\\\"role\\\":\\\"founder\\\"}]}]\""
+      },
+      "fn": "welcomeSenderVerdict",
+      "name": "welcome sender: the founder of another house",
+      "ret": "\"not-founder\""
+    },
+    {
+      "args": {
+        "senderDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "spaceId": "\"space-4018-haus\"",
+        "spacesText": "\"[{\\\"id\\\":\\\"space-andere\\\",\\\"founderId\\\":\\\"b9b9b9b9b9b9b9b9b9b9b9b9\\\",\\\"members\\\":[{\\\"deviceId\\\":\\\"b9b9b9b9b9b9b9b9b9b9b9b9\\\",\\\"role\\\":\\\"founder\\\"}]}]\""
+      },
+      "fn": "welcomeSenderVerdict",
+      "name": "welcome sender: a house this device does not hold",
+      "ret": "\"unknown-space\""
+    },
+    {
+      "args": {
+        "senderDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "spaceId": "\"space-4018-haus\""
+      },
+      "fn": "welcomeSenderVerdict",
+      "name": "welcome sender: no house list",
+      "ret": "\"unknown-space\""
+    },
+    {
+      "args": {
+        "senderDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "spaceId": "\"space-4018-haus\"",
+        "spacesText": "\"{nicht json\""
+      },
+      "fn": "welcomeSenderVerdict",
+      "name": "welcome sender: a broken list",
+      "ret": "\"unknown-space\""
+    },
+    {
+      "args": {
+        "senderDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "spaceId": "\"space-4018-haus\"",
+        "spacesText": "\"{\\\"space-4018-haus\\\":{\\\"id\\\":\\\"space-4018-haus\\\",\\\"name\\\":\\\"Haus\\\",\\\"founderId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"members\\\":[{\\\"deviceId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"role\\\":\\\"founder\\\",\\\"memberDevices\\\":{\\\"devices\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\"}]}},{\\\"deviceId\\\":\\\"a1a1a1a1a1a1a1a1a1a1a1a1\\\",\\\"role\\\":\\\"guest\\\"}]}}\""
+      },
+      "fn": "welcomeSenderVerdict",
+      "name": "welcome sender: the list is an object",
+      "ret": "\"unknown-space\""
+    },
+    {
+      "args": {
+        "senderDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "spaceId": "\"space-4018-haus\"",
+        "spacesText": "\"[null,{\\\"id\\\":\\\"space-4018-haus\\\",\\\"name\\\":\\\"Haus\\\",\\\"founderId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"members\\\":[{\\\"deviceId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"role\\\":\\\"founder\\\",\\\"memberDevices\\\":{\\\"devices\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\"}]}},{\\\"deviceId\\\":\\\"a1a1a1a1a1a1a1a1a1a1a1a1\\\",\\\"role\\\":\\\"guest\\\"}]}]\""
+      },
+      "fn": "welcomeSenderVerdict",
+      "name": "welcome sender: null in the list",
+      "ret": "\"founder\""
+    },
+    {
+      "args": {
+        "senderDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "spaceId": "\"space-4018-haus\"",
+        "spacesText": "\"[{\\\"id\\\":\\\"space-4018-haus\\\",\\\"name\\\":\\\"Haus\\\",\\\"members\\\":[{\\\"deviceId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"role\\\":\\\"founder\\\",\\\"memberDevices\\\":{\\\"devices\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\"}]}},{\\\"deviceId\\\":\\\"a1a1a1a1a1a1a1a1a1a1a1a1\\\",\\\"role\\\":\\\"guest\\\"}]}]\""
+      },
+      "fn": "welcomeSenderVerdict",
+      "name": "welcome sender: a house without founder",
+      "ret": "\"not-founder\""
+    },
+    {
+      "args": {
+        "senderDeviceId": "\"\"",
+        "spaceId": "\"space-4018-haus\"",
+        "spacesText": "\"[{\\\"id\\\":\\\"space-4018-haus\\\",\\\"name\\\":\\\"Haus\\\",\\\"founderId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"members\\\":[{\\\"deviceId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"role\\\":\\\"founder\\\",\\\"memberDevices\\\":{\\\"devices\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\"}]}},{\\\"deviceId\\\":\\\"a1a1a1a1a1a1a1a1a1a1a1a1\\\",\\\"role\\\":\\\"guest\\\"}]}]\""
+      },
+      "fn": "welcomeSenderVerdict",
+      "name": "welcome sender: no sender",
+      "ret": "\"not-founder\""
+    },
+    {
+      "args": {
+        "senderDeviceId": "\"f1f1f1f1f1f1f1f1f1f1f1f1\"",
+        "spaceId": "\"space-4018-haus\"",
+        "spacesText": "\"[{\\\"id\\\":\\\"space-4018-haus\\\",\\\"name\\\":\\\"Haus\\\",\\\"founderId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"members\\\":[{\\\"deviceId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"role\\\":\\\"founder\\\"},{\\\"deviceId\\\":\\\"a1a1a1a1a1a1a1a1a1a1a1a1\\\",\\\"memberDevices\\\":{\\\"devices\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\"}]}}]}]\""
+      },
+      "fn": "welcomeSenderVerdict",
+      "name": "welcome sender: the sibling outside the founder entry",
+      "ret": "\"not-founder\""
+    },
+    {
+      "args": {
+        "senderDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "spaceId": "\"space-4018-haus\"",
+        "spacesText": "\"[{\\\"id\\\":\\\"space-4018-haus\\\",\\\"name\\\":\\\"Haus\\\",\\\"founderId\\\":\\\"b9b9b9b9b9b9b9b9b9b9b9b9\\\",\\\"members\\\":[{\\\"deviceId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"role\\\":\\\"founder\\\",\\\"memberDevices\\\":{\\\"devices\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\"}]}},{\\\"deviceId\\\":\\\"a1a1a1a1a1a1a1a1a1a1a1a1\\\",\\\"role\\\":\\\"guest\\\"}]},{\\\"id\\\":\\\"space-4018-haus\\\",\\\"name\\\":\\\"Haus\\\",\\\"founderId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"members\\\":[{\\\"deviceId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"role\\\":\\\"founder\\\",\\\"memberDevices\\\":{\\\"devices\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\"}]}},{\\\"deviceId\\\":\\\"a1a1a1a1a1a1a1a1a1a1a1a1\\\",\\\"role\\\":\\\"guest\\\"}]}]\""
+      },
+      "fn": "welcomeSenderVerdict",
+      "name": "welcome sender: two houses with the same id",
+      "ret": "\"not-founder\""
+    },
+    {
+      "args": {
+        "senderDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "spaceId": "\"4018\"",
+        "spacesText": "\"[{\\\"id\\\":4018,\\\"name\\\":\\\"Haus\\\",\\\"founderId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"members\\\":[{\\\"deviceId\\\":\\\"f0f0f0f0f0f0f0f0f0f0f0f0\\\",\\\"role\\\":\\\"founder\\\",\\\"memberDevices\\\":{\\\"devices\\\":[{\\\"deviceId\\\":\\\"f1f1f1f1f1f1f1f1f1f1f1f1\\\"}]}},{\\\"deviceId\\\":\\\"a1a1a1a1a1a1a1a1a1a1a1a1\\\",\\\"role\\\":\\\"guest\\\"}]}]\""
+      },
+      "fn": "welcomeSenderVerdict",
+      "name": "welcome sender: the house id as number",
+      "ret": "\"unknown-space\""
+    },
+    {
+      "args": {},
+      "fn": "welcomePendingLoad",
+      "name": "outbox load: empty",
+      "ret": "[]"
+    },
+    {
+      "args": {
+        "text": "\"[{\\\"key\\\":\\\"welcome:space-4018-haus\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+      },
+      "fn": "welcomePendingLoad",
+      "name": "outbox load: one",
+      "ret": "[{\"key\":\"welcome:space-4018-haus\",\"inner\":{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":1}}]"
+    },
+    {
+      "args": {
+        "text": "\"[{\""
+      },
+      "fn": "welcomePendingLoad",
+      "name": "outbox load: broken text",
+      "ret": "[]"
+    },
+    {
+      "args": {
+        "text": "\"{\\\"a\\\":1}\""
+      },
+      "fn": "welcomePendingLoad",
+      "name": "outbox load: an object",
+      "ret": "{\"a\":1}"
+    },
+    {
+      "args": {
+        "text": "\"7\""
+      },
+      "fn": "welcomePendingLoad",
+      "name": "outbox load: a number",
+      "ret": "7"
+    },
+    {
+      "args": {
+        "inner": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":1}"
+      },
+      "fn": "welcomePendingAdd",
+      "name": "outbox add: into an empty outbox",
+      "ret": "\"[{\\\"key\\\":\\\"welcome:space-4018-haus\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+    },
+    {
+      "args": {
+        "inner": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":2}",
+        "text": "\"[{\\\"key\\\":\\\"welcome:space-4018-haus\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+      },
+      "fn": "welcomePendingAdd",
+      "name": "outbox add: a fresher one replaces the older",
+      "ret": "\"[{\\\"key\\\":\\\"welcome:space-4018-haus\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":2}}]\""
+    },
+    {
+      "args": {
+        "inner": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":1}",
+        "text": "\"[{\\\"key\\\":\\\"welcome:space-andere\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-andere\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+      },
+      "fn": "welcomePendingAdd",
+      "name": "outbox add: beside another house",
+      "ret": "\"[{\\\"key\\\":\\\"welcome:space-andere\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-andere\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}},{\\\"key\\\":\\\"welcome:space-4018-haus\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+    },
+    {
+      "args": {
+        "inner": "{\"v\":1,\"spaceId\":7,\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":1}"
+      },
+      "fn": "welcomePendingAdd",
+      "name": "outbox add: a house id that is no text",
+      "ret": "\"[{\\\"key\\\":\\\"welcome:7\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":7,\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+    },
+    {
+      "args": {
+        "inner": "{\"v\":1}"
+      },
+      "fn": "welcomePendingAdd",
+      "name": "outbox add: no house id",
+      "ret": "\"[{\\\"key\\\":\\\"welcome:undefined\\\",\\\"inner\\\":{\\\"v\\\":1}}]\""
+    },
+    {
+      "args": {
+        "inner": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":1}",
+        "text": "\"[{\""
+      },
+      "fn": "welcomePendingAdd",
+      "name": "outbox add: into broken text",
+      "ret": "\"[{\\\"key\\\":\\\"welcome:space-4018-haus\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+    },
+    {
+      "args": {
+        "inner": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":1}",
+        "text": "\"{\\\"a\\\":1}\""
+      },
+      "fn": "welcomePendingAdd",
+      "name": "outbox add: into an object",
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "inner": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":1}",
+        "text": "\"[null]\""
+      },
+      "fn": "welcomePendingAdd",
+      "name": "outbox add: beside a null entry",
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "inner": "{\"v\":1,\"spaceId\":\"space-4018-haus\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":2}",
+        "text": "\"[{\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+      },
+      "fn": "welcomePendingAdd",
+      "name": "outbox add: beside an entry without key",
+      "ret": "\"[{\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}},{\\\"key\\\":\\\"welcome:space-4018-haus\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":2}}]\""
+    },
+    {
+      "args": {
+        "inner": "{\"v\":1,\"spaceId\":\"space-Ä-🏠\",\"welcome\":\"AAEC\",\"ownKeyPackage\":\"AAED\",\"epoch\":1}"
+      },
+      "fn": "welcomePendingAdd",
+      "name": "outbox add: umlauts and emoji",
+      "ret": "\"[{\\\"key\\\":\\\"welcome:space-Ä-🏠\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-Ä-🏠\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+    },
+    {
+      "args": {
+        "key": "\"welcome:space-4018-haus\"",
+        "text": "\"[{\\\"key\\\":\\\"welcome:space-4018-haus\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+      },
+      "fn": "welcomePendingRemove",
+      "name": "outbox remove: the last one",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "key": "\"welcome:space-4018-haus\"",
+        "text": "\"[{\\\"key\\\":\\\"welcome:space-4018-haus\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}},{\\\"key\\\":\\\"welcome:space-andere\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-andere\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+      },
+      "fn": "welcomePendingRemove",
+      "name": "outbox remove: one of two",
+      "ret": "\"[{\\\"key\\\":\\\"welcome:space-andere\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-andere\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+    },
+    {
+      "args": {
+        "key": "\"welcome:space-x\"",
+        "text": "\"[{\\\"key\\\":\\\"welcome:space-4018-haus\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+      },
+      "fn": "welcomePendingRemove",
+      "name": "outbox remove: a key not there",
+      "ret": "\"[{\\\"key\\\":\\\"welcome:space-4018-haus\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+    },
+    {
+      "args": {
+        "key": "\"welcome:space-4018-haus\""
+      },
+      "fn": "welcomePendingRemove",
+      "name": "outbox remove: from an empty outbox",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "key": "\"welcome:space-4018-haus\"",
+        "text": "\"[{\""
+      },
+      "fn": "welcomePendingRemove",
+      "name": "outbox remove: from broken text",
+      "ret": "null"
+    },
+    {
+      "args": {
+        "key": "\"welcome:space-4018-haus\"",
+        "text": "\"[{\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}},{\\\"key\\\":\\\"welcome:space-4018-haus\\\",\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+      },
+      "fn": "welcomePendingRemove",
+      "name": "outbox remove: beside an entry without key",
+      "ret": "\"[{\\\"inner\\\":{\\\"v\\\":1,\\\"spaceId\\\":\\\"space-4018-haus\\\",\\\"welcome\\\":\\\"AAEC\\\",\\\"ownKeyPackage\\\":\\\"AAED\\\",\\\"epoch\\\":1}}]\""
+    },
+    {
+      "args": {
+        "key": "\"welcome:space-4018-haus\"",
+        "text": "\"{\\\"a\\\":1}\""
+      },
+      "fn": "welcomePendingRemove",
+      "name": "outbox remove: from an object",
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "members": "[{\"deviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"f1f1f1f1f1f1f1f1f1f1f1f1\"}]}},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"memberDevices\":{\"devices\":[]}}]"
+      },
+      "fn": "resolveSpaceMemberDevices",
+      "name": "resolution: every member answered",
+      "ret": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[],\"complete\":true}"
+    },
+    {
+      "args": {
+        "members": "[{\"deviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"memberDevices\":{\"devices\":[]}},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\"}]"
+      },
+      "fn": "resolveSpaceMemberDevices",
+      "name": "resolution: a member without a list",
+      "ret": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"complete\":false}"
+    },
+    {
+      "args": {
+        "members": "[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"memberDevices\":{\"devices\":\"x\"}}]"
+      },
+      "fn": "resolveSpaceMemberDevices",
+      "name": "resolution: a list that is no list",
+      "ret": "{\"devices\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"complete\":false}"
+    },
+    {
+      "args": {
+        "members": "[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"memberDevices\":null}]"
+      },
+      "fn": "resolveSpaceMemberDevices",
+      "name": "resolution: a list of nothing",
+      "ret": "{\"devices\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"complete\":false}"
+    },
+    {
+      "args": {
+        "members": "[{\"deviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"f1f1f1f1f1f1f1f1f1f1f1f1\"},{\"deviceId\":\"f1f1f1f1f1f1f1f1f1f1f1f1\"}]}},{\"deviceId\":\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"memberDevices\":{\"devices\":[{\"deviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}]}}]"
+      },
+      "fn": "resolveSpaceMemberDevices",
+      "name": "resolution: a device twice",
+      "ret": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\"],\"pending\":[],\"complete\":true}"
+    },
+    {
+      "args": {
+        "members": "[null,{},{\"deviceId\":\"\"},{\"deviceId\":5},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"memberDevices\":{\"devices\":[null,{},{\"deviceId\":7},{\"deviceId\":\"\"},{\"deviceId\":\"a2a2a2a2a2a2a2a2a2a2a2a2\"}]}}]"
+      },
+      "fn": "resolveSpaceMemberDevices",
+      "name": "resolution: bad entries",
+      "ret": "{\"devices\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"a2a2a2a2a2a2a2a2a2a2a2a2\"],\"pending\":[],\"complete\":true}"
+    },
+    {
+      "args": {
+        "members": "[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\"},{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\"}]"
+      },
+      "fn": "resolveSpaceMemberDevices",
+      "name": "resolution: a member twice without a list",
+      "ret": "{\"devices\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"complete\":false}"
+    },
+    {
+      "args": {},
+      "fn": "resolveSpaceMemberDevices",
+      "name": "resolution: no members",
+      "ret": "{\"devices\":[],\"pending\":[],\"complete\":true}"
+    },
+    {
+      "args": {
+        "members": "null"
+      },
+      "fn": "resolveSpaceMemberDevices",
+      "name": "resolution: null",
+      "ret": "{\"devices\":[],\"pending\":[],\"complete\":true}"
+    },
+    {
+      "args": {
+        "members": "[]"
+      },
+      "fn": "resolveSpaceMemberDevices",
+      "name": "resolution: empty",
+      "ret": "{\"devices\":[],\"pending\":[],\"complete\":true}"
+    },
+    {
+      "args": {
+        "members": "\"ab\""
+      },
+      "fn": "resolveSpaceMemberDevices",
+      "name": "resolution: a text",
+      "ret": "{\"devices\":[],\"pending\":[],\"complete\":true}"
+    },
+    {
+      "args": {
+        "members": "5"
+      },
+      "fn": "resolveSpaceMemberDevices",
+      "name": "resolution: a number",
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "members": "[{\"deviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"memberDevices\":\"proof\"}]"
+      },
+      "fn": "resolveSpaceMemberDevices",
+      "name": "resolution: a list whose proof is a text",
+      "ret": "{\"devices\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"complete\":false}"
+    },
+    {
+      "args": {
+        "currentLeaves": "[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"]",
+        "myDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[],\"complete\":true}"
+      },
+      "fn": "planMlsMembership",
+      "name": "membership plan: a new device",
+      "ret": "{\"missing\":[\"f1f1f1f1f1f1f1f1f1f1f1f1\"],\"stale\":[]}"
+    },
+    {
+      "args": {
+        "currentLeaves": "[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"a2a2a2a2a2a2a2a2a2a2a2a2\"]",
+        "myDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[],\"complete\":true}"
+      },
+      "fn": "planMlsMembership",
+      "name": "membership plan: a device that left, complete",
+      "ret": "{\"missing\":[],\"stale\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\"]}"
+    },
+    {
+      "args": {
+        "currentLeaves": "[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"a2a2a2a2a2a2a2a2a2a2a2a2\"]",
+        "myDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"complete\":false}"
+      },
+      "fn": "planMlsMembership",
+      "name": "membership plan: a device that left, incomplete",
+      "ret": "{\"missing\":[],\"stale\":[]}"
+    },
+    {
+      "args": {
+        "currentLeaves": "[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"node-Knoten_01-abc\"]",
+        "myDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"complete\":false}"
+      },
+      "fn": "planMlsMembership",
+      "name": "membership plan: a node leaf that left, incomplete",
+      "ret": "{\"missing\":[],\"stale\":[\"node-Knoten_01-abc\"]}"
+    },
+    {
+      "args": {
+        "currentLeaves": "[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"]",
+        "myDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "resolution": "{\"devices\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[],\"complete\":true}"
+      },
+      "fn": "planMlsMembership",
+      "name": "membership plan: my own leaf is never stale",
+      "ret": "{\"missing\":[],\"stale\":[]}"
+    },
+    {
+      "args": {
+        "currentLeaves": "[]",
+        "myDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[],\"complete\":true}"
+      },
+      "fn": "planMlsMembership",
+      "name": "membership plan: my own device is never missing",
+      "ret": "{\"missing\":[\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"stale\":[]}"
+    },
+    {
+      "args": {
+        "currentLeaves": "[]",
+        "myDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[],\"complete\":true}"
+      },
+      "fn": "planMlsMembership",
+      "name": "membership plan: no leaves",
+      "ret": "{\"missing\":[\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"stale\":[]}"
+    },
+    {
+      "args": {
+        "currentLeaves": "[\"f0f0f0f0f0f0f0f0f0f0f0f0\"]",
+        "myDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "resolution": "{}"
+      },
+      "fn": "planMlsMembership",
+      "name": "membership plan: devices undefined",
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "myDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[],\"complete\":true}"
+      },
+      "fn": "planMlsMembership",
+      "name": "membership plan: leaves undefined",
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "currentLeaves": "[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"a2a2a2a2a2a2a2a2a2a2a2a2\"]",
+        "myDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"complete\":\"yes\"}"
+      },
+      "fn": "planMlsMembership",
+      "name": "membership plan: complete as text",
+      "ret": "{\"missing\":[],\"stale\":[\"a2a2a2a2a2a2a2a2a2a2a2a2\"]}"
+    },
+    {
+      "args": {
+        "currentLeaves": "[[\"node-Knoten_01-abc\"]]",
+        "myDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"complete\":false}"
+      },
+      "fn": "planMlsMembership",
+      "name": "membership plan: a leaf that is a list",
+      "ret": "{\"missing\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"stale\":[[\"node-Knoten_01-abc\"]]}"
+    },
+    {
+      "args": {
+        "currentLeaves": "[]",
+        "myDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "resolution": "{\"devices\":\"ab\",\"complete\":true}"
+      },
+      "fn": "planMlsMembership",
+      "name": "membership plan: devices as text",
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "currentLeaves": "[]",
+        "myDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\""
+      },
+      "fn": "planMlsMembership",
+      "name": "membership plan: no resolution",
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "id": "\"node-Knoten_01-abc\""
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: \"node-Knoten_01-abc\"",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "id": "\"node-1234567\""
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: \"node-1234567\"",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "id": "\"node-12345678\""
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: \"node-12345678\"",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "id": "\"node-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: \"node-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "id": "\"node-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: \"node-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "id": "\"node-abc.defgh\""
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: \"node-abc.defgh\"",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "id": "\"Node-abcdefgh\""
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: \"Node-abcdefgh\"",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "id": "\"node-äbcdefgh\""
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: \"node-äbcdefgh\"",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "id": "\"f0f0f0f0f0f0f0f0f0f0f0f0\""
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: \"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "id": "\"\""
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: \"\"",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "id": "null"
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "id": "5"
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: 5",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "id": "[\"node-abcdefgh\"]"
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: [\"node-abcdefgh\"]",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "id": "{\"id\":\"node-Knoten_01-abc\"}"
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: {\"id\":\"node-Knoten_01-abc\"}",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "id": "\"xnode-abcdefgh\""
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: \"xnode-abcdefgh\"",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "id": "\"node-abcdefgh\\n\""
+      },
+      "fn": "isNodeLeafId",
+      "name": "node leaf: \"node-abcdefgh\\n\"",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "nodes": "[\"node-Knoten_01-abc\"]",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[],\"complete\":true}"
+      },
+      "fn": "withHouseNodes",
+      "name": "house nodes: a node joins",
+      "ret": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"node-Knoten_01-abc\"],\"pending\":[],\"complete\":true}"
+    },
+    {
+      "args": {
+        "nodes": "[\"node-Knoten_01-abc\"]",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"node-Knoten_01-abc\"],\"pending\":[],\"complete\":true}"
+      },
+      "fn": "withHouseNodes",
+      "name": "house nodes: a node already in",
+      "ret": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"node-Knoten_01-abc\"],\"pending\":[],\"complete\":true}"
+    },
+    {
+      "args": {
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[],\"complete\":true}"
+      },
+      "fn": "withHouseNodes",
+      "name": "house nodes: no nodes",
+      "ret": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[],\"complete\":true}"
+    },
+    {
+      "args": {
+        "nodes": "null",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[],\"complete\":true}"
+      },
+      "fn": "withHouseNodes",
+      "name": "house nodes: null nodes",
+      "ret": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[],\"complete\":true}"
+    },
+    {
+      "args": {
+        "nodes": "[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"x\",5]",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[],\"complete\":true}"
+      },
+      "fn": "withHouseNodes",
+      "name": "house nodes: ids that are no node",
+      "ret": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[],\"complete\":true}"
+    },
+    {
+      "args": {
+        "nodes": "[\"node-Knoten_01-abc\",\"node-zweiter-01\",\"node-Knoten_01-abc\"]",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"complete\":false}"
+      },
+      "fn": "withHouseNodes",
+      "name": "house nodes: two nodes, one twice",
+      "ret": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"node-Knoten_01-abc\",\"node-zweiter-01\",\"node-Knoten_01-abc\"],\"pending\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"complete\":false}"
+    },
+    {
+      "args": {
+        "nodes": "\"node-abcdefgh\"",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"f1f1f1f1f1f1f1f1f1f1f1f1\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[],\"complete\":true}"
+      },
+      "fn": "withHouseNodes",
+      "name": "house nodes: nodes as text",
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "nodes": "[\"node-Knoten_01-abc\"]",
+        "resolution": "{}"
+      },
+      "fn": "withHouseNodes",
+      "name": "house nodes: resolution without devices",
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "nodes": "[\"f0f0f0f0f0f0f0f0f0f0f0f0\"]",
+        "resolution": "{}"
+      },
+      "fn": "withHouseNodes",
+      "name": "house nodes: resolution without devices and no node",
+      "ret": "{}"
+    },
+    {
+      "args": {
+        "nodes": "[\"node-zweiter-01\"]",
+        "resolution": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"pending\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"complete\":false}"
+      },
+      "fn": "withHouseNodes",
+      "name": "house nodes: an incomplete resolution keeps its pending",
+      "ret": "{\"devices\":[\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"a1a1a1a1a1a1a1a1a1a1a1a1\",\"node-zweiter-01\"],\"pending\":[\"a1a1a1a1a1a1a1a1a1a1a1a1\"],\"complete\":false}"
+    },
+    {
+      "args": {
+        "space": "{\"members\":[{\"deviceId\":\"m0\"},{\"deviceId\":\"m1\"}]}",
+        "threshold": "3"
+      },
+      "fn": "desiredEncryptionMode",
+      "name": "desired protocol: below the threshold",
+      "ret": "\"sender-keys\""
+    },
+    {
+      "args": {
+        "space": "{\"members\":[{\"deviceId\":\"m0\"},{\"deviceId\":\"m1\"},{\"deviceId\":\"m2\"}]}",
+        "threshold": "3"
+      },
+      "fn": "desiredEncryptionMode",
+      "name": "desired protocol: at the threshold",
+      "ret": "\"mls\""
+    },
+    {
+      "args": {
+        "space": "{\"members\":[{\"deviceId\":\"m0\"},{\"deviceId\":\"m1\"},{\"deviceId\":\"m2\"},{\"deviceId\":\"m3\"}]}",
+        "threshold": "3"
+      },
+      "fn": "desiredEncryptionMode",
+      "name": "desired protocol: above",
+      "ret": "\"mls\""
+    },
+    {
+      "args": {
+        "space": "{\"members\":[],\"encryptionProtocol\":\"mls\"}",
+        "threshold": "1000"
+      },
+      "fn": "desiredEncryptionMode",
+      "name": "desired protocol: set to MLS",
+      "ret": "\"mls\""
+    },
+    {
+      "args": {
+        "space": "{\"members\":[{\"deviceId\":\"m0\"},{\"deviceId\":\"m1\"},{\"deviceId\":\"m2\"},{\"deviceId\":\"m3\"},{\"deviceId\":\"m4\"}],\"encryptionProtocol\":\"sender-keys\"}",
+        "threshold": "2"
+      },
+      "fn": "desiredEncryptionMode",
+      "name": "desired protocol: set to sender keys",
+      "ret": "\"sender-keys\""
+    },
+    {
+      "args": {
+        "space": "{\"members\":[{\"deviceId\":\"m0\"},{\"deviceId\":\"m1\"},{\"deviceId\":\"m2\"},{\"deviceId\":\"m3\"},{\"deviceId\":\"m4\"}],\"encryptionProtocol\":\"olm\"}",
+        "threshold": "2"
+      },
+      "fn": "desiredEncryptionMode",
+      "name": "desired protocol: an unknown protocol",
+      "ret": "\"mls\""
+    },
+    {
+      "args": {
+        "space": "{}",
+        "threshold": "1"
+      },
+      "fn": "desiredEncryptionMode",
+      "name": "desired protocol: no members",
+      "ret": "\"sender-keys\""
+    },
+    {
+      "args": {
+        "space": "{\"members\":null}",
+        "threshold": "1"
+      },
+      "fn": "desiredEncryptionMode",
+      "name": "desired protocol: members null",
+      "ret": "\"sender-keys\""
+    },
+    {
+      "args": {
+        "space": "{\"members\":\"abc\"}",
+        "threshold": "3"
+      },
+      "fn": "desiredEncryptionMode",
+      "name": "desired protocol: members as text",
+      "ret": "\"mls\""
+    },
+    {
+      "args": {
+        "space": "{\"members\":{\"length\":9}}",
+        "threshold": "3"
+      },
+      "fn": "desiredEncryptionMode",
+      "name": "desired protocol: members as object with length",
+      "ret": "\"mls\""
+    },
+    {
+      "args": {
+        "space": "{\"members\":[{\"deviceId\":\"m0\"},{\"deviceId\":\"m1\"}]}",
+        "threshold": "1000"
+      },
+      "fn": "desiredEncryptionMode",
+      "name": "desired protocol: the default threshold",
+      "ret": "\"sender-keys\""
+    },
+    {
+      "args": {
+        "space": "{\"members\":[{\"deviceId\":\"m0\"}]}",
+        "threshold": "1"
+      },
+      "fn": "desiredEncryptionMode",
+      "name": "desired protocol: a threshold of 1 with one member",
+      "ret": "\"mls\""
+    },
+    {
+      "args": {
+        "threshold": "1"
+      },
+      "fn": "desiredEncryptionMode",
+      "name": "desired protocol: no space",
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "space": "null",
+        "threshold": "1"
+      },
+      "fn": "desiredEncryptionMode",
+      "name": "desired protocol: null space",
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "space": "{\"encryptionProtocol\":\"mls\"}"
+      },
+      "fn": "activeEncryptionMode",
+      "name": "active protocol: MLS",
+      "ret": "\"mls\""
+    },
+    {
+      "args": {
+        "space": "{\"encryptionProtocol\":\"sender-keys\"}"
+      },
+      "fn": "activeEncryptionMode",
+      "name": "active protocol: sender keys",
+      "ret": "\"sender-keys\""
+    },
+    {
+      "args": {
+        "space": "{}"
+      },
+      "fn": "activeEncryptionMode",
+      "name": "active protocol: none",
+      "ret": "\"sender-keys\""
+    },
+    {
+      "args": {
+        "space": "{\"encryptionProtocol\":\"MLS\"}"
+      },
+      "fn": "activeEncryptionMode",
+      "name": "active protocol: MLS in capitals",
+      "ret": "\"sender-keys\""
+    },
+    {
+      "args": {},
+      "fn": "activeEncryptionMode",
+      "name": "active protocol: no space",
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "acting": "true",
+        "space": "{\"founderId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"members\":[{\"deviceId\":\"m0\"},{\"deviceId\":\"m1\"}]}",
+        "threshold": "2"
+      },
+      "fn": "shouldRunSwitch",
+      "name": "switch: the acting founder above the threshold",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "acting": "false",
+        "space": "{\"founderId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"members\":[{\"deviceId\":\"m0\"},{\"deviceId\":\"m1\"}]}",
+        "threshold": "2"
+      },
+      "fn": "shouldRunSwitch",
+      "name": "switch: not acting",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "acting": "true",
+        "space": "{\"founderId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"members\":[{\"deviceId\":\"m0\"}]}",
+        "threshold": "2"
+      },
+      "fn": "shouldRunSwitch",
+      "name": "switch: below the threshold",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "acting": "true",
+        "space": "{\"founderId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"members\":[{\"deviceId\":\"m0\"},{\"deviceId\":\"m1\"},{\"deviceId\":\"m2\"},{\"deviceId\":\"m3\"},{\"deviceId\":\"m4\"}],\"encryptionProtocol\":\"mls\"}",
+        "threshold": "2"
+      },
+      "fn": "shouldRunSwitch",
+      "name": "switch: already MLS",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "acting": "true",
+        "space": "{\"founderId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"members\":[{\"deviceId\":\"m0\"},{\"deviceId\":\"m1\"},{\"deviceId\":\"m2\"},{\"deviceId\":\"m3\"},{\"deviceId\":\"m4\"}],\"encryptionProtocol\":\"sender-keys\"}",
+        "threshold": "2"
+      },
+      "fn": "shouldRunSwitch",
+      "name": "switch: set to sender keys",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "acting": "true",
+        "space": "{\"members\":[{\"deviceId\":\"m0\"},{\"deviceId\":\"m1\"},{\"deviceId\":\"m2\"},{\"deviceId\":\"m3\"},{\"deviceId\":\"m4\"}]}",
+        "threshold": "2"
+      },
+      "fn": "shouldRunSwitch",
+      "name": "switch: no founder",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "acting": "\"ja\"",
+        "space": "{\"founderId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"members\":[{\"deviceId\":\"m0\"},{\"deviceId\":\"m1\"}]}",
+        "threshold": "2"
+      },
+      "fn": "shouldRunSwitch",
+      "name": "switch: acting as text",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "acting": "null",
+        "space": "{\"founderId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"members\":[{\"deviceId\":\"m0\"},{\"deviceId\":\"m1\"}]}",
+        "threshold": "2"
+      },
+      "fn": "shouldRunSwitch",
+      "name": "switch: acting null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "acting": "true",
+        "space": "{\"founderId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"members\":[{\"deviceId\":\"m0\"},{\"deviceId\":\"m1\"},{\"deviceId\":\"m2\"},{\"deviceId\":\"m3\"},{\"deviceId\":\"m4\"}]}",
+        "threshold": "1000"
+      },
+      "fn": "shouldRunSwitch",
+      "name": "switch: the default threshold",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "acting": "true",
+        "threshold": "2"
+      },
+      "fn": "shouldRunSwitch",
+      "name": "switch: no space, acting",
+      "ret": "throws TypeError"
+    },
+    {
+      "args": {
+        "acting": "false",
+        "threshold": "2"
+      },
+      "fn": "shouldRunSwitch",
+      "name": "switch: no space, not acting",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "epoch": "2",
+        "kind": "\"commit\"",
+        "msg": "\"AAECAw==\"",
+        "senderDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "senderRegistrationId": "4711"
+      },
+      "fn": "encodeBroadcastMessage",
+      "name": "broadcast: a commit",
+      "ret": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"commit\",\"msg\":\"AAECAw==\",\"epoch\":2,\"senderRegistrationId\":4711,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}"
+    },
+    {
+      "args": {
+        "epoch": "3",
+        "kind": "\"application\"",
+        "msg": "\"SGFsbG8=\"",
+        "senderDeviceId": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+        "senderRegistrationId": "1"
+      },
+      "fn": "encodeBroadcastMessage",
+      "name": "broadcast: an application message",
+      "ret": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"application\",\"msg\":\"SGFsbG8=\",\"epoch\":3,\"senderRegistrationId\":1,\"senderDeviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\"}"
+    },
+    {
+      "args": {
+        "epoch": "1",
+        "kind": "\"resync-request\"",
+        "msg": "\"\"",
+        "senderDeviceId": "\"a1a1a1a1a1a1a1a1a1a1a1a1\"",
+        "senderRegistrationId": "9"
+      },
+      "fn": "encodeBroadcastMessage",
+      "name": "broadcast: a resync request",
+      "ret": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"resync-request\",\"msg\":\"\",\"epoch\":1,\"senderRegistrationId\":9,\"senderDeviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\"}"
+    },
+    {
+      "args": {
+        "epoch": "4",
+        "kind": "\"resync-tree\"",
+        "msg": "\"AQ==\"",
+        "senderDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "senderRegistrationId": "9",
+        "targetDeviceId": "\"a1a1a1a1a1a1a1a1a1a1a1a1\""
+      },
+      "fn": "encodeBroadcastMessage",
+      "name": "broadcast: a tree answer",
+      "ret": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"resync-tree\",\"msg\":\"AQ==\",\"epoch\":4,\"senderRegistrationId\":9,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"targetDeviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\"}"
+    },
+    {
+      "args": {
+        "epoch": "4",
+        "kind": "\"resync-tree\"",
+        "msg": "\"AQ==\"",
+        "senderDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\"",
+        "senderRegistrationId": "9",
+        "targetDeviceId": "\"\""
+      },
+      "fn": "encodeBroadcastMessage",
+      "name": "broadcast: an empty target",
+      "ret": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"resync-tree\",\"msg\":\"AQ==\",\"epoch\":4,\"senderRegistrationId\":9,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}"
+    },
+    {
+      "args": {
+        "data": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"commit\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}"
+      },
+      "fn": "isMlsBroadcastMessage",
+      "name": "broadcast frame: a commit",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "data": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"application\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}"
+      },
+      "fn": "isMlsBroadcastMessage",
+      "name": "broadcast frame: an application message",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "data": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"resync-request\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}"
+      },
+      "fn": "isMlsBroadcastMessage",
+      "name": "broadcast frame: a resync request",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "data": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"resync-tree\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}"
+      },
+      "fn": "isMlsBroadcastMessage",
+      "name": "broadcast frame: a tree answer",
+      "ret": "true"
+    },
+    {
+      "args": {
+        "data": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"welcome\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}"
+      },
+      "fn": "isMlsBroadcastMessage",
+      "name": "broadcast frame: an unknown kind",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "data": "{\"algo\":\"mls-rfc9420-v1\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}"
+      },
+      "fn": "isMlsBroadcastMessage",
+      "name": "broadcast frame: no kind",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "data": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":1,\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}"
+      },
+      "fn": "isMlsBroadcastMessage",
+      "name": "broadcast frame: a kind as number",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "data": "{\"algo\":\"mls-rfc9420-v2\",\"kind\":\"commit\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}"
+      },
+      "fn": "isMlsBroadcastMessage",
+      "name": "broadcast frame: another marker",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "data": "{\"kind\":\"commit\"}"
+      },
+      "fn": "isMlsBroadcastMessage",
+      "name": "broadcast frame: no marker",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "data": "{\"type\":\"joined\",\"room\":\"space-mls:space-4018-haus\"}"
+      },
+      "fn": "isMlsBroadcastMessage",
+      "name": "broadcast frame: a server frame",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "data": "null"
+      },
+      "fn": "isMlsBroadcastMessage",
+      "name": "broadcast frame: null",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "data": "\"commit\""
+      },
+      "fn": "isMlsBroadcastMessage",
+      "name": "broadcast frame: a text",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "data": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"Commit\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}"
+      },
+      "fn": "isMlsBroadcastMessage",
+      "name": "broadcast frame: kind in capitals",
+      "ret": "false"
+    },
+    {
+      "args": {
+        "msg": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"commit\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}",
+        "myDeviceId": "\"a1a1a1a1a1a1a1a1a1a1a1a1\""
+      },
+      "fn": "mlsBroadcastRoute",
+      "name": "broadcast route: a commit from the founder",
+      "ret": "\"commit\""
+    },
+    {
+      "args": {
+        "msg": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"commit\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}",
+        "myDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\""
+      },
+      "fn": "mlsBroadcastRoute",
+      "name": "broadcast route: my own echo",
+      "ret": "\"ignore\""
+    },
+    {
+      "args": {
+        "msg": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"resync-request\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"a2a2a2a2a2a2a2a2a2a2a2a2\"}",
+        "myDeviceId": "\"a1a1a1a1a1a1a1a1a1a1a1a1\""
+      },
+      "fn": "mlsBroadcastRoute",
+      "name": "broadcast route: a resync request",
+      "ret": "\"resync-request\""
+    },
+    {
+      "args": {
+        "msg": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"resync-tree\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"targetDeviceId\":\"a1a1a1a1a1a1a1a1a1a1a1a1\"}",
+        "myDeviceId": "\"a1a1a1a1a1a1a1a1a1a1a1a1\""
+      },
+      "fn": "mlsBroadcastRoute",
+      "name": "broadcast route: a tree answer for me",
+      "ret": "\"resync-tree\""
+    },
+    {
+      "args": {
+        "msg": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"resync-tree\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"targetDeviceId\":\"a2a2a2a2a2a2a2a2a2a2a2a2\"}",
+        "myDeviceId": "\"a1a1a1a1a1a1a1a1a1a1a1a1\""
+      },
+      "fn": "mlsBroadcastRoute",
+      "name": "broadcast route: a tree answer for another",
+      "ret": "\"ignore\""
+    },
+    {
+      "args": {
+        "msg": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"resync-tree\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}",
+        "myDeviceId": "\"a1a1a1a1a1a1a1a1a1a1a1a1\""
+      },
+      "fn": "mlsBroadcastRoute",
+      "name": "broadcast route: a tree answer without target",
+      "ret": "\"ignore\""
+    },
+    {
+      "args": {
+        "msg": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"application\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}",
+        "myDeviceId": "\"a1a1a1a1a1a1a1a1a1a1a1a1\""
+      },
+      "fn": "mlsBroadcastRoute",
+      "name": "broadcast route: an application message",
+      "ret": "\"ignore\""
+    },
+    {
+      "args": {
+        "msg": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"x\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}",
+        "myDeviceId": "\"a1a1a1a1a1a1a1a1a1a1a1a1\""
+      },
+      "fn": "mlsBroadcastRoute",
+      "name": "broadcast route: an unknown kind",
+      "ret": "\"ignore\""
+    },
+    {
+      "args": {
+        "msg": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"resync-tree\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1,\"senderDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\",\"targetDeviceId\":\"f0f0f0f0f0f0f0f0f0f0f0f0\"}",
+        "myDeviceId": "\"f0f0f0f0f0f0f0f0f0f0f0f0\""
+      },
+      "fn": "mlsBroadcastRoute",
+      "name": "broadcast route: my own tree answer",
+      "ret": "\"ignore\""
+    },
+    {
+      "args": {
+        "msg": "{\"algo\":\"mls-rfc9420-v1\",\"kind\":\"commit\",\"msg\":\"AA==\",\"epoch\":1,\"senderRegistrationId\":1}",
+        "myDeviceId": "\"a1a1a1a1a1a1a1a1a1a1a1a1\""
+      },
+      "fn": "mlsBroadcastRoute",
+      "name": "broadcast route: no sender",
+      "ret": "\"commit\""
+    }
+  ],
+  "note": "Card 6 house MLS group (4018a): every case is one web function of mls/welcome.ts, welcome-pending.ts, member-device-resolution.ts, mode.ts, auto-switch.ts or commit-broadcast.ts with its arguments (args, each JSON text) and its answer (ret, JSON text or \"throws <name>\"); for the outbox ret is the stored text after the call (null = removed)."
+}

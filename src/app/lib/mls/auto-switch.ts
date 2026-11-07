@@ -12,10 +12,7 @@
 //   * Beim Beitritt-/Add-Pfad: wenn die neue Mitgliederzahl die Schwelle
 //     erreicht UND `encryptionProtocol` noch nicht 'mls' ist.
 
-import {
-  getDesiredEncryptionMode,
-  type SpaceLike,
-} from './mode';
+import { slimForMlsRules, type SpaceLike } from './mode';
 import {
   generateKeyPackageBatch,
   storePrivatePackages,
@@ -33,6 +30,8 @@ import {
   listGroupMemberIdentities,
 } from './group-manager';
 import type { MlsWelcomeInner } from './welcome';
+import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
+import { getMlsThreshold } from './threshold';
 import {
   publishMlsBroadcast,
   encodeBroadcastMessage,
@@ -99,10 +98,8 @@ export function shouldRunSwitch(args: {
   space: SpaceLike & { founderId?: string };
   acting: boolean;
 }): boolean {
-  if (!args.acting) return false;
-  if (!args.space.founderId) return false;
-  if (args.space.encryptionProtocol === 'mls') return false;
-  return getDesiredEncryptionMode(args.space) === 'mls';
+  // 4018a: the core's (`mls_group.rs`), at the threshold in force.
+  return houseRoles<boolean>('shouldRunSwitch', { space: T(slimForMlsRules(args.space)), acting: T(args.acting), threshold: T(getMlsThreshold()) });
 }
 
 /** Bootstrap-Pipeline: KeyPackages anlegen, eigene Group starten, alle
@@ -200,6 +197,11 @@ export async function runMlsBootstrap(args: {
   };
 }
 
+/** The Welcome of one added device: the group's Welcome and the device's own KeyPackage (380a). */
+export function mlsWelcomeInnerFor(spaceId: string, welcome: string, ownKeyPackage: string, epoch: number): MlsWelcomeInner {
+  return houseRoles<MlsWelcomeInner>('mlsWelcomeInner', { spaceId: T(spaceId), welcome: T(welcome), ownKeyPackage: T(ownKeyPackage), epoch: T(epoch) });
+}
+
 /** Gemeinsamer Add-Pfad für Bootstrap (340a) und Mitgliedschafts-Abgleich
  *  (340c): erzeugt EINEN Add-Commit über alle übergebenen Geräte-KeyPackages,
  *  fanout-et das Welcome direkt P2P an jedes neue Gerät (380a) und broadcastet
@@ -221,13 +223,7 @@ async function commitAddsAndFanout(args: {
   if (welcomeBytes) {
     const welcomeBase64 = bytesToBase64(welcomeBytes);
     for (const add of args.adds) {
-      const inner: MlsWelcomeInner = {
-        v: 1,
-        spaceId: args.spaceId,
-        welcome: welcomeBase64,
-        ownKeyPackage: add.encodedPublic,
-        epoch: newEpoch,
-      };
+      const inner = mlsWelcomeInnerFor(args.spaceId, welcomeBase64, add.encodedPublic, newEpoch);
       // 380a: Welcome direkt P2P statt über den entfernten Server-Relay. Die
       // lib kennt den P2PManager nicht — der Outbox-Bridge-Listener (mit
       // Manager-Zugriff, use-p2p-handlers.ts) baut die 1:1-Pair-Room auf, sendet

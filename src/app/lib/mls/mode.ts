@@ -15,6 +15,16 @@
 // MLS vor; die Voll-Impl löst dann den Bootstrap aus und setzt `mls` als Lock.
 
 import { getMlsThreshold } from './threshold';
+import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
+/*
+ * 4018a: which protocol a house wants and runs is the core's (`core/src/cards/house/mls_group.rs`, card 6 6.141 part 11).
+ * Only the members the rule reads cross: a house may carry its whole chat.
+ */
+
+/** The part of a house the rules read (`null`/`undefined` cross as they are and throw as the web did). */
+function slim(space: SpaceLike & { founderId?: string }): unknown {
+  return space == null ? space : { founderId: space.founderId, members: space.members, encryptionProtocol: space.encryptionProtocol };
+}
 
 export type EncryptionMode = 'sender-keys' | 'mls';
 
@@ -23,20 +33,16 @@ export interface SpaceLike {
   encryptionProtocol?: EncryptionMode;
 }
 
-function memberCount(space: SpaceLike): number {
-  return space.members?.length ?? 0;
-}
-
 /** Was *sollte* der Raum benutzen, gegeben Mitgliederzahl und Schwelle?
  *  Foundation-Helper — gibt das Soll zurück. Ist nicht zwingend das Ist
  *  (siehe `getActiveEncryptionMode`). */
+export { slim as slimForMlsRules };
+
 export function getDesiredEncryptionMode(
   space: SpaceLike,
   threshold: number = getMlsThreshold(),
 ): EncryptionMode {
-  if (space.encryptionProtocol === 'mls') return 'mls';
-  if (space.encryptionProtocol === 'sender-keys') return 'sender-keys';
-  return memberCount(space) >= threshold ? 'mls' : 'sender-keys';
+  return houseRoles<EncryptionMode>('desiredEncryptionMode', { space: T(slim(space)), threshold: T(threshold) });
 }
 
 /** Was läuft *tatsächlich* im Raum? Foundation 1215: bis die Voll-Impl landet,
@@ -46,7 +52,7 @@ export function getDesiredEncryptionMode(
  *  `space.encryptionProtocol === 'mls'` heißt Bootstrap abgeschlossen → MLS
  *  ist aktiv. */
 export function getActiveEncryptionMode(space: SpaceLike): EncryptionMode {
-  return space.encryptionProtocol === 'mls' ? 'mls' : 'sender-keys';
+  return houseRoles<EncryptionMode>('activeEncryptionMode', { space: T(slim(space)) });
 }
 
 /** Sind Desired und Active gleich? Wenn nein, ist ein Switch fällig (Bootstrap

@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/mls_group.rs
++++ b/core/src/cards/house/mls_group.rs
+@@ -267,7 +267,7 @@
+     let missing: Vec<Jv> = devices.iter().filter(|id| !pjs::same(Some(id), my) && !ist.has(id)).cloned().collect();
+     let leaves = elements(leaves)?;
+     let complete = pjs::index(resolution, "complete")?.is_some_and(|c| c.truthy());
+-    let stale: Vec<Jv> = leaves.iter().filter(|id| !pjs::same(Some(id), my) && !soll.has(id) && (complete || is_node_leaf(Some(id)))).cloned().collect();
++    let stale: Vec<Jv> = leaves.iter().filter(|id| !pjs::same(Some(id), my) && !soll.has(id) /* mutant 4018a: a leaf goes while a list is missing */).cloned().collect();
+     Ok(obj(vec![("missing", Some(Jv::Arr(missing))), ("stale", Some(Jv::Arr(stale)))]))
+ }
+ 

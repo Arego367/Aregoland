@@ -42,6 +42,11 @@
  */
 
 import type { SpaceMemberDevices } from "@/app/lib/spaces-domain";
+import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
+/*
+ * 4018a: the resolution, the plan and the node leaves are the core's (`core/src/cards/house/mls_group.rs`, card 6 6.141 part 11,
+ * start module).
+ */
 
 /**
  * So viel von einem Mitglied, wie die Auflösung braucht. Bewusst STRUKTURELL
@@ -83,25 +88,7 @@ export interface SpaceDeviceResolution {
 export function resolveSpaceMemberDevices(
   members: readonly (ResolvableMember | null | undefined)[] | undefined,
 ): SpaceDeviceResolution {
-  const devices = new Set<string>();
-  const pending: string[] = [];
-  for (const m of members ?? []) {
-    const memberId = m?.deviceId;
-    if (typeof memberId !== "string" || !memberId) continue;
-    devices.add(memberId);
-    const proof = m?.memberDevices;
-    if (!proof || !Array.isArray(proof.devices)) {
-      // Kein Beweis = keine Auskunft. NICHT „ist eben allein": genau diese
-      // Verwechslung soll die leere, unterschriebene Liste verhindern.
-      if (!pending.includes(memberId)) pending.push(memberId);
-      continue;
-    }
-    for (const d of proof.devices) {
-      const id = d?.deviceId;
-      if (typeof id === "string" && id) devices.add(id);
-    }
-  }
-  return { devices: [...devices], pending, complete: pending.length === 0 };
+  return houseRoles<SpaceDeviceResolution>("resolveSpaceMemberDevices", { members: T(members) });
 }
 
 /** Was der Abgleich tun soll — rein gerechnet, ohne MLS und ohne Speicher. */
@@ -128,21 +115,12 @@ export function planMlsMembership(args: {
   resolution: SpaceDeviceResolution;
   currentLeaves: readonly string[];
 }): MlsMembershipPlan {
-  const soll = new Set(args.resolution.devices);
-  const ist = new Set(args.currentLeaves);
-  return {
-    missing: args.resolution.devices.filter(id => id !== args.myDeviceId && !ist.has(id)),
-    // 3510cq: a node's leaf goes as soon as the node is no longer in the set
-    // (its grant went) — a node id is never a member's second device, so the
-    // gap above cannot hide one.
-    stale: args.currentLeaves.filter(id => id !== args.myDeviceId && !soll.has(id)
-      && (args.resolution.complete || isNodeLeafId(id))),
-  };
+  return houseRoles<MlsMembershipPlan>("planMlsMembership", { myDeviceId: T(args.myDeviceId), resolution: T(args.resolution), currentLeaves: T(args.currentLeaves) });
 }
 
-/** 3510cq: a house node's leaf id (the form of `isNodeId`, node-grant.ts — kept here, this file imports nothing). */
+/** 3510cq: a house node's leaf id (the form of `isNodeId`, node-grant.ts). */
 export function isNodeLeafId(id: string): boolean {
-  return /^node-[A-Za-z0-9_-]{8,64}$/.test(id);
+  return houseRoles<boolean>("isNodeLeafId", { id: T(id) });
 }
 
 /**
@@ -150,6 +128,5 @@ export function isNodeLeafId(id: string): boolean {
  * leaf. They never make the resolution incomplete: a node has no device list.
  */
 export function withHouseNodes(resolution: SpaceDeviceResolution, nodes: readonly string[] | undefined): SpaceDeviceResolution {
-  const extra = (nodes ?? []).filter(id => isNodeLeafId(id) && !resolution.devices.includes(id));
-  return extra.length ? { ...resolution, devices: [...resolution.devices, ...extra] } : resolution;
+  return houseRoles<SpaceDeviceResolution>("withHouseNodes", { resolution: T(resolution), nodes: T(nodes) });
 }

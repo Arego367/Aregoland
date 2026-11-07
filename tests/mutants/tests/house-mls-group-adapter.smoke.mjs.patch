@@ -1,0 +1,11 @@
+--- a/src/app/lib/mls/mode.ts
++++ b/src/app/lib/mls/mode.ts
+@@ -23,7 +23,7 @@
+ 
+ /** The part of a house the rules read (`null`/`undefined` cross as they are and throw as the web did). */
+ function slim(space: SpaceLike & { founderId?: string }): unknown {
+-  return space == null ? space : { founderId: space.founderId, members: space.members, encryptionProtocol: space.encryptionProtocol };
++  return space == null ? space : { founderId: space.founderId, encryptionProtocol: space.encryptionProtocol };  /* mutant 4018a: the house crosses without its members */
+ }
+ 
+ export type EncryptionMode = 'sender-keys' | 'mls';

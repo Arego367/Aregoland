@@ -12,6 +12,12 @@
 // gemeinsamen Online-Fenster nachgereicht (Flush beim `connected`-Status,
 // Weck-Ruf bringt den Empfänger online) — konsistent mit 379a/d.
 
+import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
+/*
+ * 4018a: the Welcome's form and its sender's verdict are the core's (`core/src/cards/house/mls_group.rs`, card 6 6.141 part 11,
+ * start module); the hold, the join, the Signal store and the MLS state stay here.
+ */
+
 /** Inhalt des Welcome — wird direkt über den E2E-DataChannel zugestellt. */
 export interface MlsWelcomeInner {
   v: 1;
@@ -27,14 +33,7 @@ export interface MlsWelcomeInner {
 
 /** Plausibilitätsprüfung eines empfangenen Welcome-Inners (Wire-Struktur). */
 export function isMlsWelcomeInner(value: unknown): value is MlsWelcomeInner {
-  if (!value || typeof value !== 'object') return false;
-  const v = value as Partial<MlsWelcomeInner>;
-  return (
-    v.v === 1 &&
-    typeof v.spaceId === 'string' && !!v.spaceId &&
-    typeof v.welcome === 'string' && !!v.welcome &&
-    typeof v.ownKeyPackage === 'string' && !!v.ownKeyPackage
-  );
+  return houseRoles<boolean>('isMlsWelcomeInner', { value: T(value) });
 }
 
 // ── Sender binding ─────────────────────────────────────────────────────────
@@ -63,14 +62,7 @@ type SenderVerdict = 'founder' | 'not-founder' | 'unknown-space';
  */
 export async function judgeWelcomeSender(spaceId: string, senderDeviceId: string): Promise<SenderVerdict> { // exported as a test seam (3510ac)
   const { readLocal } = await import('@/app/lib/local-store');
-  const { isFounderSender } = await import('@/app/lib/founder-acting');
-  let spaces: unknown;
-  try { spaces = JSON.parse(readLocal(SPACES_KEY) ?? '[]'); } catch { spaces = []; }
-  const space = Array.isArray(spaces)
-    ? (spaces as Array<{ id?: string; founderId?: string; members?: [] }>).find((s) => s && s.id === spaceId)
-    : undefined;
-  if (!space) return 'unknown-space';
-  return isFounderSender(space, senderDeviceId) ? 'founder' : 'not-founder';
+  return houseRoles<SenderVerdict>('welcomeSenderVerdict', { spacesText: T(readLocal(SPACES_KEY) ?? undefined), spaceId: T(spaceId), senderDeviceId: T(senderDeviceId) });
 }
 
 interface HeldWelcome { inner: MlsWelcomeInner; myDeviceId: string; senderDeviceId: string; until: number }

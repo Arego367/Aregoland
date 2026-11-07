@@ -55,6 +55,9 @@ import { attachSpaceSocketAuth } from '@/app/lib/space-socket-auth';
 import { type WiederverbindePlan } from '@/app/lib/reconnect-plan';
 import { keepSocketOpen } from '@/app/lib/persistent-socket';
 import { markMlsLineFull, clearMlsLineFull } from './line-refusal';
+import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
+// 4018a: the broadcast's wire form, which frame is one and the receiver's route are the core's
+// (`core/src/cards/house/mls_group.rs`, card 6 6.141 part 11); the sockets stay here.
 
 
 // 596b: Neben Commit/Application zwei Epoch-Reconciliation-Marker. Fällt ein
@@ -93,9 +96,17 @@ export interface MlsBroadcastMessage {
   targetDeviceId?: string;
 }
 
-const BROADCAST_KINDS: ReadonlySet<string> = new Set<MlsBroadcastKind>([
-  'commit', 'application', 'resync-request', 'resync-tree',
-]);
+/** A socket frame that is a broadcast: the wire marker and one of the four kinds. */
+export function isMlsBroadcastMessage(data: unknown): boolean {
+  return houseRoles<boolean>('isMlsBroadcastMessage', { data: T(data) });
+}
+
+/** What the receiver does with a broadcast: its own echo and a tree answer for another device are ignored. */
+export type MlsBroadcastRoute = 'ignore' | 'commit' | 'resync-request' | 'resync-tree';
+
+export function mlsBroadcastRoute(msg: MlsBroadcastMessage, myDeviceId: string): MlsBroadcastRoute {
+  return houseRoles<MlsBroadcastRoute>('mlsBroadcastRoute', { msg: T(msg), myDeviceId: T(myDeviceId) });
+}
 
 function roomId(spaceId: string): string {
   return `space-mls:${spaceId}`;
@@ -154,7 +165,7 @@ export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBr
         opts.onJoined?.();
         return;
       }
-      if (data?.algo === 'mls-rfc9420-v1' && typeof data.kind === 'string' && BROADCAST_KINDS.has(data.kind)) {
+      if (isMlsBroadcastMessage(data)) {
         opts.onMessage(data as MlsBroadcastMessage);
       }
     } catch {
@@ -371,13 +382,8 @@ export function encodeBroadcastMessage(args: {
   /** Nur `resync-tree`: Anfrager-deviceId, an den die Tree-Antwort geht. */
   targetDeviceId?: string;
 }): MlsBroadcastMessage {
-  return {
-    algo: 'mls-rfc9420-v1',
-    kind: args.kind,
-    msg: bytesToBase64(args.mlsMessageBytes),
-    epoch: args.epoch,
-    senderRegistrationId: args.senderRegistrationId,
-    senderDeviceId: args.senderDeviceId,
-    ...(args.targetDeviceId ? { targetDeviceId: args.targetDeviceId } : {}),
-  };
+  return houseRoles<MlsBroadcastMessage>('encodeBroadcastMessage', {
+    kind: T(args.kind), msg: T(bytesToBase64(args.mlsMessageBytes)), epoch: T(args.epoch),
+    senderRegistrationId: T(args.senderRegistrationId), senderDeviceId: T(args.senderDeviceId), targetDeviceId: T(args.targetDeviceId),
+  });
 }

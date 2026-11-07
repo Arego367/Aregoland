@@ -1,0 +1,11 @@
+--- a/core/src/cards/house/mls_group.rs
++++ b/core/src/cards/house/mls_group.rs
+@@ -215,7 +215,7 @@
+ pub fn is_node_leaf(id: Option<&Jv>) -> bool {
+     let s = js::string_of(id);
+     let Some(rest) = s.strip_prefix(&"node-".encode_utf16().collect::<Vec<_>>()[..]) else { return false };
+-    (8..=64).contains(&rest.len()) && rest.iter().all(|&u| u < 0x80 && ((u as u8).is_ascii_alphanumeric() || u == b'_' as u16 || u == b'-' as u16))
++    (8..=65).contains(&rest.len()) /* mutant 4018a: a node id one unit past its bound counts */ && rest.iter().all(|&u| u < 0x80 && ((u as u8).is_ascii_alphanumeric() || u == b'_' as u16 || u == b'-' as u16))
+ }
+ 
+ /// A JavaScript `Set` of values that came through JSON (SameValueZero: texts,

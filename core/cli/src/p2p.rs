@@ -58,6 +58,10 @@ pub enum Event {
     PeerIntroduced { olm: bool },
     Chat { id: String, text: String },
     Ack(Vec<String>),
+    /// The MLS KeyPackages the peer offered in its introduction (379e), base64.
+    KeyPackages(Vec<String>),
+    /// An `mls_welcome` from the peer (380a): the Welcome's inner, unchecked.
+    MlsWelcome(Value),
     Other { app_type: String },
     Note(String),
 }
@@ -83,6 +87,8 @@ pub struct PairLine {
     tx: mpsc::UnboundedSender<Rtc>,
     rx: mpsc::UnboundedReceiver<Rtc>,
     ice: Vec<RTCIceServer>,
+    /// The KeyPackages this side offers in its introduction (`mlsKeyPackages`), base64.
+    pub key_packages: Vec<String>,
 }
 
 async fn ice_servers(token: &str) -> Vec<RTCIceServer> {
@@ -110,7 +116,7 @@ impl PairLine {
         line.join(s, &room).await?;
         let (tx, rx) = mpsc::unbounded_channel();
         let peer_bundle = s.contacts.get(peer).and_then(|c| c.bundle.clone());
-        Ok(PairLine { peer: peer.into(), room, pc: None, channel: None, open: false, eph: None, ecdh: None, peer_bundle, pending_ice: vec![], tx, rx, ice })
+        Ok(PairLine { peer: peer.into(), room, pc: None, channel: None, open: false, eph: None, ecdh: None, peer_bundle, pending_ice: vec![], tx, rx, ice, key_packages: vec![] })
     }
 
     async fn new_pc(&mut self) -> Result<Arc<RTCPeerConnection>> {
@@ -326,6 +332,10 @@ impl PairLine {
             "spreadAckCapable": true,
             "signalBundle": own_bundle(s),
         });
+        let mut payload = payload;
+        if !self.key_packages.is_empty() {
+            payload["mlsKeyPackages"] = json!(self.key_packages);
+        }
         let sealed = self.ecdh_seal(Some("id"), &payload.to_string())?;
         self.channel.as_ref().ok_or("no channel")?.send_text(sealed).await.map_err(err)?;
         Ok(())
@@ -375,6 +385,10 @@ impl PairLine {
                     s.save()?;
                 }
                 events.push(Event::PeerIntroduced { olm: self.peer_bundle.as_ref().and_then(|b| b.get("olm")).is_some() });
+                let kps: Vec<String> = info["mlsKeyPackages"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                if !kps.is_empty() {
+                    events.push(Event::KeyPackages(kps));
+                }
             }
             None => {
                 let m: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
@@ -391,6 +405,7 @@ impl PairLine {
                 let ids = v.as_array().or_else(|| v["ids"].as_array()).cloned().unwrap_or_default();
                 events.push(Event::Ack(ids.iter().filter_map(|x| x.as_str().map(String::from)).collect()));
             }
+            Some("mls_welcome") => events.push(Event::MlsWelcome(serde_json::from_str(&text).unwrap_or(Value::Null))),
             Some(t) => events.push(Event::Other { app_type: t.into() }),
         }
         Ok(())
