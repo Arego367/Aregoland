@@ -791,10 +791,17 @@ function openShelfDb(): Promise<IDBDatabase> {
         const db = req.result;
         if (!db.objectStoreNames.contains(SHELF_STORE)) db.createObjectStore(SHELF_STORE);
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        // 4483: closed by the browser (storage cleared, disk error) — opened anew next time.
+        req.result.onclose = () => { if (shelfDb === opening) shelfDb = null; };
+        resolve(req.result);
+      };
       req.onerror = () => reject(req.error);
     } catch (e) { reject(e); }
   });
+  const opening = shelfDb;
+  // 4483: a failed open is not kept either.
+  shelfDb.catch(() => { if (shelfDb === opening) shelfDb = null; });
   return shelfDb;
 }
 

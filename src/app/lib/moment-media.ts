@@ -197,10 +197,13 @@ function openDb(): Promise<IDBDatabase> {
       // Hebt ein anderer Tab später die Version an, geben wir unsere Verbindung
       // frei, statt ihn zu blockieren.
       req.result.onversionchange = () => { req.result.close(); dbPromise = null; };
+      // 4483: closed by the browser (storage cleared, disk error) — opened anew next time.
+      req.result.onclose = () => { if (dbPromise === opening) dbPromise = null; };
       resolve(req.result);
     };
     req.onerror = () => reject(req.error);
   });
+  const opening = dbPromise;
   // Ein gescheiterter Versuch darf nicht für immer hängen bleiben: sonst
   // scheitert auch jeder spätere Zugriff, obwohl der blockierende Tab längst zu
   // ist. Nächster Aufruf versucht es frisch.

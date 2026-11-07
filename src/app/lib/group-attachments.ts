@@ -112,10 +112,17 @@ function openDb(): Promise<IDBDatabase> {
         const db = req.result;
         if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        // 4483: closed by the browser (storage cleared, disk error) — opened anew next time.
+        req.result.onclose = () => { if (dbPromise === opening) dbPromise = null; };
+        resolve(req.result);
+      };
       req.onerror = () => reject(req.error);
     } catch (e) { reject(e); }
   });
+  const opening = dbPromise;
+  // 4483: a failed open is not kept either.
+  dbPromise.catch(() => { if (dbPromise === opening) dbPromise = null; });
   return dbPromise;
 }
 

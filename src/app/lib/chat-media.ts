@@ -287,10 +287,13 @@ function openDb(): Promise<IDBDatabase> {
     };
     req.onsuccess = () => {
       req.result.onversionchange = () => { req.result.close(); dbPromise = null; };
+      // 4483: closed by the browser (storage cleared, disk error) — opened anew next time.
+      req.result.onclose = () => { if (dbPromise === opening) dbPromise = null; };
       resolve(req.result);
     };
     req.onerror = () => reject(req.error);
   });
+  const opening = dbPromise;
   // Ein gescheiterter Versuch darf nicht für immer hängen bleiben.
   dbPromise.catch(() => { dbPromise = null; });
   return dbPromise;

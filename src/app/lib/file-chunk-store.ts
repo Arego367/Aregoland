@@ -281,10 +281,17 @@ function openDb(): Promise<IDBDatabase> {
     };
     req.onsuccess = () => {
       req.result.onversionchange = () => { req.result.close(); dbPromise = null; };
+      // 4483: closed by the browser (its storage cleared, a disk error) — no
+      // `versionchange` comes then. Kept, every later transaction threw „The
+      // database connection is closing" until the page was reloaded: kind's
+      // emulator took no file from kind2 for hours, and since that error is no
+      // refusal, kind2 resent each picture without an end.
+      req.result.onclose = () => { if (dbPromise === opening) dbPromise = null; };
       resolve(req.result);
     };
     req.onerror = () => reject(req.error);
   });
+  const opening = dbPromise;
   dbPromise.catch(() => { dbPromise = null; });
   return dbPromise;
 }

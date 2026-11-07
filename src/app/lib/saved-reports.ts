@@ -100,11 +100,14 @@ function openDb(): Promise<IDBDatabase> {
       const db = req.result;
       // Account deletion deletes this database: let it, instead of blocking it.
       db.onversionchange = () => { db.close(); dbPromise = null; };
+      // 4483: closed by the browser (storage cleared, disk error) — opened anew next time.
+      db.onclose = () => { if (dbPromise === opening) dbPromise = null; };
       resolve(db);
     };
     req.onerror = () => { dbPromise = null; reject(req.error); };
     req.onblocked = () => { dbPromise = null; reject(new Error("saved_reports_db_blocked")); };
   });
+  const opening = dbPromise;
   return dbPromise;
 }
 
