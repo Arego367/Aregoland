@@ -34,6 +34,13 @@
 #                      way past two core changes that both rebuilt one module
 #                      (4167): CC commits the zip's files onto the
 #                      candidate; a seat may ask for it too
+#             bindings the core's native bindings (3997, card 0.133): the
+#                      committed Kotlin/Swift/C# compared with what the core
+#                      generates, then the Kotlin smoke on the JVM with JNA and
+#                      the C# smoke on .NET against the core's library —
+#                      scripts/bindings-smoke.sh (compilers fetched once into
+#                      ~/.cache/aregoland-bindings by pinned hash); Swift runs
+#                      on the Mac (devices/bindings-swift.sh)
 #             android-test, windows-test, linux-test
 #                      the TEST APP of that shell (3653d, card 0.130): the same
 #                      source built with AREGOLAND_TEST_APP=1 under its own
@@ -123,6 +130,11 @@ kind_wasm() {
 	# The core's tests and its byte proof — the same script the land gate
 	# runs on a candidate that touches the core (4094).
 	"$REPO_ROOT/scripts/core-check.sh"
+}
+
+kind_bindings() {
+	# 3997 — the bindings' byte check, then the Kotlin and C# smokes.
+	"$REPO_ROOT/scripts/bindings-smoke.sh"
 }
 
 kind_wasm_write() {
@@ -289,15 +301,15 @@ kind_linux_test() {
 }
 
 export OUT SHORT REPO_ROOT TAURI_DIR ohne_updater
-export -f log ablegen kind_rust kind_android kind_android_test kind_android_native kind_shell kind_windows kind_windows_test kind_msix kind_linux kind_linux_test kind_wasm kind_wasm_write
+export -f log ablegen kind_rust kind_android kind_android_test kind_android_native kind_shell kind_windows kind_windows_test kind_msix kind_linux kind_linux_test kind_wasm kind_wasm_write kind_bindings
 
 # ── run them ─────────────────────────────────────────────────────────────
 declare -A gewollt=()
 IFS=',' read -r -a liste <<<"$KINDS"
 for k in "${liste[@]}"; do
 	case "$k" in
-		rust | android | android-test | android-native | shell | windows | windows-test | msix | linux | linux-test | wasm | wasm-write) gewollt[$k]=1 ;;
-		*) log "unknown kind '$k' (rust, android, android-test, android-native, shell, windows, windows-test, msix, linux, linux-test, wasm, wasm-write)"; log "RESULT red"; exit 2 ;;
+		rust | android | android-test | android-native | shell | windows | windows-test | msix | linux | linux-test | wasm | wasm-write | bindings) gewollt[$k]=1 ;;
+		*) log "unknown kind '$k' (rust, android, android-test, android-native, shell, windows, windows-test, msix, linux, linux-test, wasm, wasm-write, bindings)"; log "RESULT red"; exit 2 ;;
 	esac
 done
 
@@ -327,7 +339,7 @@ if [[ -n "${gewollt[rust]:-}${gewollt[android]:-}${gewollt[android-test]:-}${gew
 	fi
 fi
 
-for k in rust android android-test android-native shell windows windows-test msix linux linux-test wasm wasm-write; do
+for k in rust android android-test android-native shell windows windows-test msix linux linux-test wasm wasm-write bindings; do
 	[ -n "${gewollt[$k]:-}" ] || continue
 	t=$SECONDS
 	log "$k: building…"

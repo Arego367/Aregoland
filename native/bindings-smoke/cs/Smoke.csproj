@@ -1,0 +1,22 @@
+<!-- The C# bindings smoke (N2 bindings, cover sheet 3997; card 0.133): the
+     generated bindings (native/shared/generated/bindings/cs) and Smoke.cs, no
+     package from NuGet. Run by scripts/bindings-smoke.sh (seat build kind
+     `bindings`); the library aregoland_core is found through
+     LD_LIBRARY_PATH on the build server, beside the .exe on Windows. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Smoke.cs" />
+    <Compile Include="../../shared/generated/bindings/cs/aregoland_core.cs" />
+  </ItemGroup>
+</Project>

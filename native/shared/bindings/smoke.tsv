@@ -1,0 +1,38 @@
+# Bindings smoke table (task 3997, N2 bindings). The bindings smokes of every
+# language (Kotlin, Swift, C#) replay it against the core's AppModel, and
+# core/tests/bindings_smoke.rs replays it in Rust so every row is known right.
+# UTF-8, tab-separated, lines starting with # are comments. Columns:
+#   card         the card number (0 App ... 14 Cooking)
+#   verb         act | query
+#   input        the action / question JSON, one compact line (keys sorted)
+#   must-contain a literal substring:
+#                act   -> read(card) serialised compactly must contain it after
+#                         the action; "-" = the card's read shows no stored state,
+#                         the query row after it on the same card is the proof
+#                query -> the answer serialised compactly must contain it
+# Run on a fresh empty profile, rows in order. Every act writes to the profile
+# store: after closing the profile and opening the same file with a new
+# AppModel, every act row's substring is still in read(card) and every query
+# row still answers with its substring. Nothing here needs the network or a
+# fixed clock.
+0	act	{"settings":{"config":"{\"mode\":\"dark\"}","id":"smoke-profile","name":"Smoke","op":"addProfile"}}	smoke-profile
+2	act	{"identity":{"name":"Smoke Phone","op":"setDeviceName"}}	-
+2	query	{"identity":{"q":"deviceName"}}	Smoke Phone
+3	act	{"start":{"op":"save","screen":"calendar"}}	"saved":"calendar"
+4	act	{"notes":{"fields":"{\"note\":\"smoke note\"}","id":"c3c3c3c3c3c3","op":"save"}}	-
+4	query	{"notes":{"id":"c3c3c3c3c3c3","q":"get"}}	smoke note
+5	act	{"layout":{"args":"{\"value\":{\"weekPlan\":false}}","q":"save"}}	-
+5	query	{"layout":{"args":"{}","q":"load"}}	\"weekPlan\":false
+6	act	{"look":{"id":"smoke-space","off":true,"op":"setOff"}}	-
+6	query	{"look":{"id":"smoke-space","q":"off"}}	true
+7	act	{"links":{"on":true,"op":"setEnabled"}}	-
+7	query	{"links":{"q":"enabled"}}	true
+8	act	{"categories":{"deviceId":"smoke-device","op":"save","prefs":"[{\"id\":\"dating\",\"visible\":false}]"}}	-
+8	query	{"categories":{"deviceId":"smoke-device","q":"load"}}	{"id":"dating","visible":false}
+9	query	{"prices":{"cents":"450","q":"formatEuro"}}	4,50
+10	act	{"folderMode":{"folderId":"smoke-folder","mode":"list","op":"save"}}	-
+10	query	{"folderMode":{"folderId":"smoke-folder","q":"load"}}	"list"
+11	act	{"news":{"area":"pinboard","key":"smoke-group","now":1,"op":"note","visible":false}}	"keys":["smoke-group"]
+12	act	{"questions":{"id":"dq-smoke","op":"add","text":"Smoke question?"}}	dq-smoke
+13	act	{"filters":{"id":"\"f-smoke\"","input":"{\"name\":\"Smoke\",\"entryIds\":[]}","op":"add"}}	f-smoke
+14	act	{"settings":{"op":"save","value":"{\"kcal\":true}"}}	\"kcal\":true

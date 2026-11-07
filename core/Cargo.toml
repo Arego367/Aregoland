@@ -93,6 +93,15 @@ tokio = { version = "=1.54.1", default-features = false, features = ["rt", "net"
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "__rustls-tls"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
 
+# The native apps' face of the core (N2 bindings, 3997; Aras' Yes for UniFFI
+# and JNA, 3642g/Q424): `src/ffi.rs` exports the app model through UniFFI's
+# scaffolding; the Kotlin, Swift and C# files are generated from this
+# library by `core/bindgen` (`scripts/core-bindings.sh`, card 0.133). Pinned
+# exactly to the UniFFI that uniffi-bindgen-cs v0.11.1 is built for — the
+# scaffolding and every generator must speak the same contract version. No
+# default features: no CLI, no build-time bindgen in the shipped library.
+uniffi = { version = "=0.31.0", default-features = false }
+
 # The crate itself with the test module, for its own tests only (3642bl):
 # dev-dependencies never reach a build, so `cargo build` and the WebAssembly
 # builds stay without `test-module`, while `cargo test` checks it.

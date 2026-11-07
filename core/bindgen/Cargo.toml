@@ -1,0 +1,28 @@
+# The bindings generator (N2 bindings, 3997; card 0.133): writes the Kotlin,
+# Swift and C# side of `aregoland-core`'s UniFFI face (`src/ffi.rs`) from the
+# built library — `scripts/core-bindings.sh` runs it. A build tool: nothing of
+# it ships (3273c), so its own project and lock like `core/cli`, and none of
+# its crates (clap, askama, toml, …) reach the core's lock. Both generators are
+# pinned to UniFFI 0.31.0, the version the core's scaffolding is built with.
+[package]
+name = "aregoland-bindgen"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+[[bin]]
+name = "uniffi-bindgen-cs"
+path = "src/bin/uniffi-bindgen-cs.rs"
+
+[dependencies]
+# Kotlin and Swift: UniFFI's own generator.
+uniffi = { version = "=0.31.0", features = ["cli"] }
+# C#: NordSecurity's generator, the commit of its tag v0.11.1+v0.31.0 (not
+# on crates.io).
+uniffi-bindgen-cs = { git = "https://github.com/NordSecurity/uniffi-bindgen-cs", rev = "7b1aaae16388a8d1e739114a632f357e1926296e" }
+anyhow = "1"

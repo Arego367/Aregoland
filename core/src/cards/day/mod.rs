@@ -482,6 +482,9 @@ impl ViewModel for Day {
             Part::Rrule | Part::Series | Part::Span => return Err(unknown(a.part.name(), &a.q)),
             part => store_a(cx, part, &a.q, &a.args)?,
         };
+        // The contract (`ViewModel::act`): a change the module wrote is told.
+        // Missing until the bindings smoke heard nothing for card 5 (3997).
+        cx.changes.changed(Card::Day);
         Ok(answer(v))
     }
 }

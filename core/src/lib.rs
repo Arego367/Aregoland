@@ -33,6 +33,13 @@ pub mod calls;
 // app ships stays as it is.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod device_accent;
+// The native apps' face (N2 bindings, 3997, card 0.133): the app model
+// through UniFFI for Kotlin, Swift and C#. Never in a WebAssembly module —
+// the web has its own face (`wasm`).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi;
+#[cfg(not(target_arch = "wasm32"))]
+uniffi::setup_scaffolding!("aregoland_core");
 // MLS: native builds, and on the web the MLS module only (3901a, CEO 3901n).
 #[cfg(any(not(target_arch = "wasm32"), feature = "mls-module"))]
 pub mod mls;

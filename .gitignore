@@ -82,3 +82,7 @@ native/shared/generated/strings/
 # 3534c — the core's cargo build tree (the web app's copy lies in src/app/lib/core/wasm/)
 core/target/
 core/cli/target/
+core/bindgen/target/
+# the C# bindings smoke builds beside its project (scripts/bindings-smoke.sh removes them)
+native/bindings-smoke/cs/bin/
+native/bindings-smoke/cs/obj/

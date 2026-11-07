@@ -1,0 +1,17 @@
+# The names the generated bindings carry (N2 bindings, 3997; card 0.133).
+# Read by `scripts/core-bindings.sh` (UniFFI and uniffi-bindgen-cs, library
+# mode). The library is `aregoland_core` on every platform: libaregoland_core.so
+# (Android, Linux), aregoland_core.dll (Windows), the static library or
+# framework on Apple.
+[bindings.kotlin]
+package_name = "eu.aregoland.core"
+cdylib_name = "aregoland_core"
+
+[bindings.swift]
+module_name = "AregolandCore"
+ffi_module_name = "AregolandCoreFFI"
+ffi_module_filename = "AregolandCoreFFI"
+
+[bindings.csharp]
+namespace = "Aregoland.Core"
+cdylib_name = "aregoland_core"
