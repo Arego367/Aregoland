@@ -1,0 +1,500 @@
+//! The live line's beat, card 0's part `line` (4454b, start module; card 0
+//! 0.134.8). The rules every line of the app follows when it falls and is
+//! built again — the same for the web and the native apps, which hang their
+//! own timers and sockets on them:
+//!
+//! * **the reconnect wait** (TS `reconnect-plan.ts`, 1535/1671): the pause
+//!   doubles from 3 s with every failed attempt up to a cap of 5 min and never
+//!   gives up; a line that stood for 10 s starts over (a refusal at the join
+//!   gate dies in milliseconds — the lifetime is the one thing that tells the
+//!   two apart, never the close code); the pause is spread downwards only
+//!   (`wait × [0.75, 1]`), so a cap is a cap;
+//! * **the connect stagger** (TS `connect-stagger.ts`, 1826): the first room
+//!   at once, every further one 150 ms later, the last within 2.5 s, a room
+//!   named twice counts once; the preferred rooms go first;
+//! * **the renegotiate ladder** (TS `renegotiate-ladder.ts`, 896/3491/3630c/
+//!   4120/4185): 1/3/8/20/30 s, then a slow loop from 60 s doubling up to
+//!   15 min, never a stop; the notes the diagnose line carries;
+//! * **the inbox line's watch list** (TS `presence-watch-list.ts`, 1377f/
+//!   2802i/2943): family and outbox targets and house members first, then the
+//!   contacts — and the contacts rotate past the server's 200, so over a few
+//!   rounds every contact is watched.
+//!
+//! **What stays on each platform:** the timers, the sockets and their close
+//! events, the random draw (handed in as `random`), and where the lists come
+//! from (the stores of cards 2, 4 and 6 answer and the platform hands their
+//! answers in). The rotation's offset is the platform's to keep between two
+//! calls: the core answers the next one.
+//!
+//! Every answer is JSON TEXT, written as JavaScript's `JSON.stringify` writes
+//! it — member order and numbers included (`core/tests/vectors_line_beat.rs`
+//! against `line-beat.json`, written by the web before the move).
+//!
+//! **One deliberate difference:** `random` is clamped to `[0, 1]` (a value
+//! that is no number counts as 1). JavaScript's `Math.random` never leaves
+//! that range, so nothing the web did changes — but a draw from a native
+//! platform's own source can no longer push a wait past the cap
+//! (`attack_line_beat.rs`).
+
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::js::{js_num, js_str, JsObject};
+use crate::viewmodel::{Context, CoreError};
+
+/// `WIEDERVERBINDEN_BASIS_MS`: the first pause after a drop.
+pub const RECONNECT_BASE_MS: f64 = 3_000.0;
+/// `WIEDERVERBINDEN_DECKEL_MS`: the cap — twelve tries an hour for whom the gate refuses for good.
+pub const RECONNECT_CAP_MS: f64 = 300_000.0;
+/// `WIEDERVERBINDEN_STABIL_MS`: from this lifetime a line "really worked" and the count starts over.
+pub const RECONNECT_STABLE_MS: f64 = 10_000.0;
+/// From this many failures the doubling is not computed any more (2^2000 is no number).
+const RECONNECT_CAP_FROM: f64 = 40.0;
+
+/// `CONNECT_STAGGER_STEP_MS` / `CONNECT_STAGGER_WINDOW_MS`.
+pub const STAGGER_STEP_MS: f64 = 150.0;
+pub const STAGGER_WINDOW_MS: f64 = 2_500.0;
+
+/// `RENEGOTIATE_DELAYS_MS`: the fast ladder right after the break.
+pub const RENEGOTIATE_DELAYS_MS: [f64; 5] = [1_000.0, 3_000.0, 8_000.0, 20_000.0, 30_000.0];
+/// `RENEGOTIATE_IDLE_RETRY_MS` / `_MAX_MS`: the slow loop, doubling to its ceiling (3491).
+pub const RENEGOTIATE_IDLE_RETRY_MS: f64 = 60_000.0;
+pub const RENEGOTIATE_IDLE_RETRY_MAX_MS: f64 = 15.0 * 60_000.0;
+/// `RENEGOTIATE_CLEANUP_MS`: how long a started try gets before its hung build is cleared.
+pub const RENEGOTIATE_CLEANUP_MS: f64 = 25_000.0;
+/// `RENEGOTIATE_LATE_MS`: a timer this much late slept with the app (3630c).
+pub const RENEGOTIATE_LATE_MS: f64 = 10_000.0;
+/// `RENEGOTIATE_BUILD_FRESH_MS` / `_HANG_MS` (4185).
+pub const RENEGOTIATE_BUILD_FRESH_MS: f64 = 20_000.0;
+pub const RENEGOTIATE_BUILD_HANG_MS: f64 = RENEGOTIATE_BUILD_FRESH_MS + 1_000.0;
+
+/// What the signaling server takes of a watch list (2943).
+pub const WATCH_MAX: usize = 200;
+
+/// A JavaScript number across the border: JSON has no `Infinity` or `NaN`,
+/// so those travel as their names (`String(n)`); anything else is refused.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct JsNum(pub f64);
+
+/// `String(n)` — how a template literal writes a number.
+fn num_text(n: f64) -> String {
+    if n.is_nan() {
+        "NaN".to_string()
+    } else if n.is_infinite() {
+        if n > 0.0 { "Infinity" } else { "-Infinity" }.to_string()
+    } else {
+        js_num(n)
+    }
+}
+
+/// The part's questions, `{"q": …, members}`. Read by hand from the JSON
+/// value (see [`LineQuery::from_value`]) rather than by serde's derive: the
+/// derived visitors of fourteen shapes cost the start module ~80 KB (measured
+/// 07.11.2026), the hand reader a fraction. The rules are serde's: a member of
+/// the wrong type, a missing one or one the shape does not know is refused.
+#[derive(Debug, Clone)]
+pub enum LineQuery {
+    /// The names the platforms keep for their timers.
+    Names {},
+    /// `nachAbbruch`: a line fell after `lifetimeMs`.
+    Reconnect { failures: f64, lifetime_ms: JsNum, random: f64, base_ms: Option<f64>, cap_ms: Option<f64>, stable_ms: Option<f64> },
+    /// `connectStaggerDelayMs`.
+    StaggerDelay { index: f64, total: f64 },
+    /// `staggerConnects`' plan: each room once, with its delay.
+    StaggerPlan { rooms: Vec<String> },
+    /// `preferRooms`.
+    PreferRooms { rooms: Vec<String>, preferred: Vec<String> },
+    /// `renegotiateReset`.
+    RenegotiateReset {},
+    /// `renegotiateDelayMs`.
+    RenegotiateDelay { attempts: f64, slow: bool },
+    /// `renegotiateNextStep`.
+    RenegotiateNext { attempts: f64, slow: bool },
+    /// `renegotiateAfterCleanup`.
+    RenegotiateAfterCleanup { attempts: f64, slow: bool },
+    /// `renegotiateLateNote`.
+    LateNote { late_ms: JsNum },
+    /// `renegotiatePauseNote`.
+    PauseNote { line_open: bool, peers_in_room: Option<f64> },
+    /// `renegotiateRoomPauseNote`.
+    RoomPauseNote { room_joined: bool, rejection: Option<String> },
+    /// `buildHangNote`.
+    BuildHangNote { channel_state: Option<String>, pc_state: Option<String>, step: Option<String> },
+    /// `presenceWatchList`: the sources' answers in, the list and the next rotation out.
+    WatchList {
+        children: Vec<Value>,
+        guardians: Vec<Value>,
+        guardian_devices: Vec<Value>,
+        outbox_targets: Vec<Value>,
+        house_members: Vec<(String, Value)>,
+        contacts: Vec<Value>,
+        outbox_spaces: Vec<(String, Value)>,
+        rotation: u64,
+    },
+}
+
+type Obj = serde_json::Map<String, Value>;
+
+fn bad(why: &str) -> CoreError {
+    CoreError::Format(format!("line: {why}"))
+}
+
+fn num(o: &Obj, k: &str) -> Result<f64, CoreError> {
+    o.get(k).and_then(Value::as_f64).ok_or_else(|| bad(k))
+}
+
+fn opt_num(o: &Obj, k: &str) -> Result<Option<f64>, CoreError> {
+    match o.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v.as_f64().map(Some).ok_or_else(|| bad(k)),
+    }
+}
+
+fn js_num_of(o: &Obj, k: &str) -> Result<JsNum, CoreError> {
+    match o.get(k) {
+        Some(Value::Number(n)) => n.as_f64().map(JsNum).ok_or_else(|| bad(k)),
+        Some(Value::String(t)) if t == "Infinity" => Ok(JsNum(f64::INFINITY)),
+        Some(Value::String(t)) if t == "-Infinity" => Ok(JsNum(f64::NEG_INFINITY)),
+        Some(Value::String(t)) if t == "NaN" => Ok(JsNum(f64::NAN)),
+        _ => Err(bad(k)),
+    }
+}
+
+fn flag(o: &Obj, k: &str) -> Result<bool, CoreError> {
+    o.get(k).and_then(Value::as_bool).ok_or_else(|| bad(k))
+}
+
+fn opt_text_of(o: &Obj, k: &str) -> Result<Option<String>, CoreError> {
+    match o.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(t)) => Ok(Some(t.clone())),
+        _ => Err(bad(k)),
+    }
+}
+
+fn values(o: &Obj, k: &str) -> Result<Vec<Value>, CoreError> {
+    o.get(k).and_then(Value::as_array).cloned().ok_or_else(|| bad(k))
+}
+
+fn texts(o: &Obj, k: &str) -> Result<Vec<String>, CoreError> {
+    values(o, k)?.into_iter().map(|v| v.as_str().map(str::to_string).ok_or_else(|| bad(k))).collect()
+}
+
+fn pairs(o: &Obj, k: &str) -> Result<Vec<(String, Value)>, CoreError> {
+    values(o, k)?
+        .into_iter()
+        .map(|p| match p {
+            Value::Array(mut kv) if kv.len() == 2 => {
+                let v = kv.pop().unwrap_or(Value::Null);
+                match kv.pop() {
+                    Some(Value::String(name)) => Ok((name, v)),
+                    _ => Err(bad(k)),
+                }
+            }
+            _ => Err(bad(k)),
+        })
+        .collect()
+}
+
+impl LineQuery {
+    /// Reads one question; refuses what serde's derive would refuse.
+    pub fn from_value(v: Value) -> Result<LineQuery, CoreError> {
+        let Value::Object(o) = v else { return Err(bad("not an object")) };
+        let q = o.get("q").and_then(Value::as_str).ok_or_else(|| bad("q"))?.to_string();
+        let known: &[&str] = match q.as_str() {
+            "names" | "renegotiateReset" => &[],
+            "reconnect" => &["failures", "lifetimeMs", "random", "baseMs", "capMs", "stableMs"],
+            "staggerDelay" => &["index", "total"],
+            "staggerPlan" => &["rooms"],
+            "preferRooms" => &["rooms", "preferred"],
+            "renegotiateDelay" | "renegotiateNext" | "renegotiateAfterCleanup" => &["attempts", "slow"],
+            "lateNote" => &["lateMs"],
+            "pauseNote" => &["lineOpen", "peersInRoom"],
+            "roomPauseNote" => &["roomJoined", "rejection"],
+            "buildHangNote" => &["channelState", "pcState", "step"],
+            "watchList" => &["children", "guardians", "guardianDevices", "outboxTargets", "houseMembers", "contacts", "outboxSpaces", "rotation"],
+            _ => return Err(bad("unknown question")),
+        };
+        if let Some(extra) = o.keys().find(|k| *k != "q" && !known.contains(&k.as_str())) {
+            return Err(bad(&format!("unknown member {extra}")));
+        }
+        Ok(match q.as_str() {
+            "names" => LineQuery::Names {},
+            "renegotiateReset" => LineQuery::RenegotiateReset {},
+            "reconnect" => LineQuery::Reconnect {
+                failures: num(&o, "failures")?,
+                lifetime_ms: js_num_of(&o, "lifetimeMs")?,
+                random: num(&o, "random")?,
+                base_ms: opt_num(&o, "baseMs")?,
+                cap_ms: opt_num(&o, "capMs")?,
+                stable_ms: opt_num(&o, "stableMs")?,
+            },
+            "staggerDelay" => LineQuery::StaggerDelay { index: num(&o, "index")?, total: num(&o, "total")? },
+            "staggerPlan" => LineQuery::StaggerPlan { rooms: texts(&o, "rooms")? },
+            "preferRooms" => LineQuery::PreferRooms { rooms: texts(&o, "rooms")?, preferred: texts(&o, "preferred")? },
+            "renegotiateDelay" => LineQuery::RenegotiateDelay { attempts: num(&o, "attempts")?, slow: flag(&o, "slow")? },
+            "renegotiateNext" => LineQuery::RenegotiateNext { attempts: num(&o, "attempts")?, slow: flag(&o, "slow")? },
+            "renegotiateAfterCleanup" => LineQuery::RenegotiateAfterCleanup { attempts: num(&o, "attempts")?, slow: flag(&o, "slow")? },
+            "lateNote" => LineQuery::LateNote { late_ms: js_num_of(&o, "lateMs")? },
+            "pauseNote" => LineQuery::PauseNote { line_open: flag(&o, "lineOpen")?, peers_in_room: opt_num(&o, "peersInRoom")? },
+            "roomPauseNote" => LineQuery::RoomPauseNote { room_joined: flag(&o, "roomJoined")?, rejection: opt_text_of(&o, "rejection")? },
+            "buildHangNote" => LineQuery::BuildHangNote {
+                channel_state: opt_text_of(&o, "channelState")?,
+                pc_state: opt_text_of(&o, "pcState")?,
+                step: opt_text_of(&o, "step")?,
+            },
+            _ => LineQuery::WatchList {
+                children: values(&o, "children")?,
+                guardians: values(&o, "guardians")?,
+                guardian_devices: values(&o, "guardianDevices")?,
+                outbox_targets: values(&o, "outboxTargets")?,
+                house_members: pairs(&o, "houseMembers")?,
+                contacts: values(&o, "contacts")?,
+                outbox_spaces: pairs(&o, "outboxSpaces")?,
+                rotation: o.get("rotation").and_then(Value::as_u64).ok_or_else(|| bad("rotation"))?,
+            },
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for LineQuery {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<LineQuery, D::Error> {
+        LineQuery::from_value(Value::deserialize(d)?).map_err(|e| serde::de::Error::custom(format!("{e:?}")))
+    }
+}
+
+/// The part's face: no state, no store — rules over what is handed in.
+#[derive(Debug, Default)]
+pub struct Line;
+
+impl Line {
+    pub fn query(&self, _cx: &Context, q: LineQuery) -> Result<Value, CoreError> {
+        Ok(Value::String(answer(q)))
+    }
+}
+
+/// `Math.round`.
+fn js_round(x: f64) -> f64 {
+    let f = x.floor();
+    if x - f >= 0.5 { f + 1.0 } else { f }
+}
+
+/// The random draw, kept inside `[0, 1]` (see the module head).
+fn draw(r: f64) -> f64 {
+    if r.is_nan() { 1.0 } else { r.clamp(0.0, 1.0) }
+}
+
+/// One reconnect step: the failures after it and the wait before the next try.
+pub fn reconnect(failures: f64, lifetime_ms: f64, random: f64, base: f64, cap: f64, stable: f64) -> (f64, f64) {
+    let mut n = failures;
+    if lifetime_ms.is_finite() && lifetime_ms >= stable {
+        n = 0.0;
+    }
+    n += 1.0;
+    // The cap compared BEFORE the spread: 2^2000 is Infinity, Infinity × 0.8 is no wait.
+    let raw = if n >= RECONNECT_CAP_FROM { cap } else { (base * 2f64.powf(n - 1.0)).min(cap) };
+    (n, js_round(raw * (0.75 + draw(random) * 0.25)))
+}
+
+/// `connectStaggerDelayMs`.
+pub fn stagger_delay(index: f64, total: f64) -> f64 {
+    if index <= 0.0 || total <= 1.0 {
+        return 0.0;
+    }
+    let step = STAGGER_STEP_MS.min(STAGGER_WINDOW_MS / (total - 1.0));
+    js_round(index * step)
+}
+
+fn unique(rooms: &[String]) -> Vec<&String> {
+    let mut seen = std::collections::HashSet::new();
+    rooms.iter().filter(|r| seen.insert(r.as_str())).collect()
+}
+
+/// `renegotiateDelayMs`; `None` where JavaScript read no step (an index that is no whole number).
+pub fn renegotiate_delay(attempts: f64, slow: bool) -> Option<f64> {
+    if slow {
+        let round = (attempts - RENEGOTIATE_DELAYS_MS.len() as f64).max(0.0);
+        return Some((RENEGOTIATE_IDLE_RETRY_MS * 2f64.powf(round)).min(RENEGOTIATE_IDLE_RETRY_MAX_MS));
+    }
+    let i = attempts.max(0.0).min((RENEGOTIATE_DELAYS_MS.len() - 1) as f64);
+    if i.fract() != 0.0 || i.is_nan() {
+        return None;
+    }
+    Some(RENEGOTIATE_DELAYS_MS[i as usize])
+}
+
+/// `renegotiateNextStep`: there is deliberately no stop.
+pub fn renegotiate_next(attempts: f64, slow: bool) -> &'static str {
+    if !slow && attempts < RENEGOTIATE_DELAYS_MS.len() as f64 { "ladder" } else { "cleanup" }
+}
+
+fn ladder_text(attempts: f64, slow: bool) -> String {
+    format!("{{\"attempts\":{},\"slow\":{}}}", js_num(attempts), slow)
+}
+
+fn opt_text(s: Option<String>) -> String {
+    s.map_or_else(|| "null".to_string(), |t| js_str(&t))
+}
+
+/// A JSON value as `JSON.stringify` writes it (ids are strings; a number in JavaScript's form).
+fn value_text(v: &Value) -> String {
+    match v {
+        Value::Number(n) => js_num(n.as_f64().unwrap_or(f64::NAN)),
+        other => serde_json::to_string(other).unwrap_or_else(|_| "null".to_string()),
+    }
+}
+
+/// JavaScript's truthiness of a list entry.
+fn truthy(v: &Value) -> bool {
+    crate::js::truthy(Some(v))
+}
+
+/// SameValueZero's key of a JSON value: a number by its value, anything else by its text.
+fn same_key(v: &Value) -> String {
+    match v {
+        Value::Number(n) => format!("n{}", js_num(n.as_f64().unwrap_or(f64::NAN))),
+        other => format!("v{}", serde_json::to_string(other).unwrap_or_default()),
+    }
+}
+
+/// `[...new Set(xs)]` — SameValueZero over JSON values, linear as a Set is.
+fn push_unique(out: &mut Vec<Value>, seen: &mut std::collections::HashSet<String>, xs: impl IntoIterator<Item = Value>) {
+    for x in xs {
+        if seen.insert(same_key(&x)) {
+            out.push(x);
+        }
+    }
+}
+
+/// `presenceWatchList` over the sources' answers: the list text and the next rotation.
+#[allow(clippy::too_many_arguments)]
+pub fn watch_list(
+    children: Vec<Value>,
+    guardians: Vec<Value>,
+    guardian_devices: Vec<Value>,
+    outbox_targets: Vec<Value>,
+    house_members: Vec<(String, Value)>,
+    contacts: Vec<Value>,
+    outbox_spaces: Vec<(String, Value)>,
+    rotation: u64,
+) -> (String, u64) {
+    let mut house = JsObject::new();
+    for (k, v) in house_members {
+        house.set(&k, v);
+    }
+    let mut head = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    push_unique(&mut head, &mut seen, children);
+    push_unique(&mut head, &mut seen, guardians);
+    push_unique(&mut head, &mut seen, guardian_devices);
+    push_unique(&mut head, &mut seen, outbox_targets);
+    push_unique(&mut head, &mut seen, house.keys().map(|k| Value::String(k.to_string())).collect::<Vec<_>>());
+    let head: Vec<Value> = head.into_iter().filter(truthy).collect();
+    let in_head: std::collections::HashSet<String> = head.iter().map(same_key).collect();
+    let mut uniq = Vec::new();
+    push_unique(&mut uniq, &mut std::collections::HashSet::new(), contacts);
+    let contacts: Vec<Value> = uniq.into_iter().filter(|id| truthy(id) && !in_head.contains(&same_key(id))).collect();
+
+    // 2943: past the server's 200 the contact part rotates per call.
+    let room = WATCH_MAX.saturating_sub(head.len());
+    let mut next = rotation;
+    let mut rotated: Vec<&Value> = contacts.iter().collect();
+    if contacts.len() > room && !contacts.is_empty() {
+        let len = contacts.len() as u64;
+        let start = (rotation % len) as usize;
+        // JavaScript's `(rotation + room) % len`, without the overflow a u64 has and a double has not.
+        next = (rotation % len + room.max(1) as u64) % len;
+        rotated = contacts[start..].iter().chain(contacts[..start].iter()).collect();
+    }
+
+    let mut spaces = house;
+    for (k, v) in outbox_spaces {
+        spaces.set(&k, v);
+    }
+    let ids: Vec<String> = head.iter().chain(rotated).map(value_text).collect();
+    let members: Vec<String> = spaces.iter().map(|(k, v)| format!("{}:{}", js_str(k), value_text(v))).collect();
+    (format!("{{\"watchIds\":[{}],\"watchSpaces\":{{{}}}}}", ids.join(","), members.join(",")), next)
+}
+
+fn list_text(xs: &[&String]) -> String {
+    format!("[{}]", xs.iter().map(|r| js_str(r)).collect::<Vec<_>>().join(","))
+}
+
+fn answer(q: LineQuery) -> String {
+    match q {
+        LineQuery::Names {} => {
+            let delays: Vec<String> = RENEGOTIATE_DELAYS_MS.iter().map(|d| js_num(*d)).collect();
+            format!(
+                "{{\"reconnect\":{{\"baseMs\":{},\"capMs\":{},\"stableMs\":{}}},\"stagger\":{{\"stepMs\":{},\"windowMs\":{}}},\"renegotiate\":{{\"delaysMs\":[{}],\"idleRetryMs\":{},\"idleRetryMaxMs\":{},\"cleanupMs\":{},\"lateMs\":{},\"buildFreshMs\":{},\"buildHangMs\":{}}},\"watchMax\":{}}}",
+                js_num(RECONNECT_BASE_MS), js_num(RECONNECT_CAP_MS), js_num(RECONNECT_STABLE_MS),
+                js_num(STAGGER_STEP_MS), js_num(STAGGER_WINDOW_MS),
+                delays.join(","), js_num(RENEGOTIATE_IDLE_RETRY_MS), js_num(RENEGOTIATE_IDLE_RETRY_MAX_MS),
+                js_num(RENEGOTIATE_CLEANUP_MS), js_num(RENEGOTIATE_LATE_MS), js_num(RENEGOTIATE_BUILD_FRESH_MS), js_num(RENEGOTIATE_BUILD_HANG_MS),
+                WATCH_MAX,
+            )
+        }
+        LineQuery::Reconnect { failures, lifetime_ms, random, base_ms, cap_ms, stable_ms } => {
+            let (n, wait) = reconnect(
+                failures,
+                lifetime_ms.0,
+                random,
+                base_ms.unwrap_or(RECONNECT_BASE_MS),
+                cap_ms.unwrap_or(RECONNECT_CAP_MS),
+                stable_ms.unwrap_or(RECONNECT_STABLE_MS),
+            );
+            format!("{{\"failures\":{},\"waitMs\":{}}}", js_num(n), js_num(wait))
+        }
+        LineQuery::StaggerDelay { index, total } => js_num(stagger_delay(index, total)),
+        LineQuery::StaggerPlan { rooms } => {
+            let u = unique(&rooms);
+            let steps: Vec<String> = u
+                .iter()
+                .enumerate()
+                .map(|(i, r)| format!("{{\"room\":{},\"delayMs\":{}}}", js_str(r), js_num(stagger_delay(i as f64, u.len() as f64))))
+                .collect();
+            format!("[{}]", steps.join(","))
+        }
+        LineQuery::PreferRooms { rooms, preferred } => {
+            let u = unique(&rooms);
+            let pick = |want: bool| u.iter().copied().filter(|r| preferred.contains(r) == want).collect::<Vec<_>>();
+            let mut out = pick(true);
+            out.extend(pick(false));
+            list_text(&out)
+        }
+        LineQuery::RenegotiateReset {} => ladder_text(0.0, false),
+        LineQuery::RenegotiateDelay { attempts, slow } => renegotiate_delay(attempts, slow).map_or_else(|| "null".to_string(), js_num),
+        LineQuery::RenegotiateNext { attempts, slow } => js_str(renegotiate_next(attempts, slow)),
+        LineQuery::RenegotiateAfterCleanup { attempts, .. } => ladder_text(attempts, true),
+        LineQuery::LateNote { late_ms } => {
+            // `!(lateMs > LATE)`: NaN is never late.
+            let l = late_ms.0;
+            let note = if l > RENEGOTIATE_LATE_MS { format!(" late={}s (app asleep)", num_text(js_round(l / 1000.0))) } else { String::new() };
+            js_str(&note)
+        }
+        LineQuery::PauseNote { line_open, peers_in_room } => opt_text(if !line_open {
+            Some("signaling line down — its rejoin takes over".to_string())
+        } else if peers_in_room == Some(0.0) {
+            Some("other side left the room — its next join takes over".to_string())
+        } else {
+            None
+        }),
+        LineQuery::RoomPauseNote { room_joined, rejection } => opt_text(if room_joined {
+            None
+        } else {
+            Some(match rejection.filter(|r| !r.is_empty()) {
+                Some(r) => format!("room join refused ({r}) — its next join takes over"),
+                None => "room not joined yet — its join takes over".to_string(),
+            })
+        }),
+        LineQuery::BuildHangNote { channel_state, pc_state, step } => opt_text(if channel_state.as_deref() == Some("open") {
+            None
+        } else {
+            let at = step.filter(|s| !s.is_empty()).map(|s| format!(", at „{s}“")).unwrap_or_default();
+            Some(format!("pc {}, channel {}{}", pc_state.as_deref().unwrap_or("none"), channel_state.as_deref().unwrap_or("none"), at))
+        }),
+        LineQuery::WatchList { children, guardians, guardian_devices, outbox_targets, house_members, contacts, outbox_spaces, rotation } => {
+            let (text, next) = watch_list(children, guardians, guardian_devices, outbox_targets, house_members, contacts, outbox_spaces, rotation);
+            format!("{{\"ret\":{},\"rotation\":{}}}", js_str(&text), next)
+        }
+    }
+}

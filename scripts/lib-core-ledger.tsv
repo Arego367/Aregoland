@@ -72,7 +72,6 @@ src/app/lib/cloud-file-io.ts	GLUE	0	platform: cloud upload/load
 src/app/lib/cloud-file-sync.ts	GLUE	0	platform: cloud file events
 src/app/lib/cloud-offload-engine.ts	ADAPTER	0	hands on: plan via cloud-offload (core)
 src/app/lib/co-guardian-consents.ts	LOGIC	30	to move: remember co-guardian consents (only yes)
-src/app/lib/connect-stagger.ts	MIXED	15	to move: stagger delays, preferred-room order
 src/app/lib/contact-absence-store.ts	MIXED	15	to move: newest device profile wins for absences; hide-today
 src/app/lib/contact-absence.ts	LOGIC	150	to move: absence validation, audience filter, shown-absence pick, hold rule
 src/app/lib/contact-accept.ts	GLUE	0	platform: contact code accept orchestration
@@ -274,7 +273,7 @@ src/app/lib/passwords/webauthn.ts	GLUE	0	platform: CBOR/WebAuthn crypto
 src/app/lib/paste-notation.ts	VIEW	0	screens: html to notation
 src/app/lib/pay-status.ts	LOGIC	45	to move: pay state machine trial/grace/suspend/delete
 src/app/lib/pending-file-store.ts	GLUE	0	platform: IDB
-src/app/lib/persistent-socket.ts	MIXED	40	to move: reconnect success criteria, retry hookup (class unsure)
+src/app/lib/persistent-socket.ts	GLUE	0	platform: hangs the line beat (reconnect-plan.ts, card 0 part `line` on the core, 4454b) onto a WebSocket — timers, the close event, the guard against a replaced socket
 src/app/lib/person-picker.ts	LOGIC	20	to move: fold devices into persons
 src/app/lib/person-queues.ts	GLUE	0	platform: clear queues on removal
 src/app/lib/photo-capture-info.ts	GLUE	0	platform: EXIF read
@@ -282,7 +281,6 @@ src/app/lib/photo-text.ts	GLUE	0	platform: OCR wrapper
 src/app/lib/picked-file-type.ts	GLUE	0	platform: mime fallback
 src/app/lib/playground-host.ts	GLUE	0	platform: host check
 src/app/lib/pocket-money.ts	LOGIC	950	to move: credit schedules, ledger validation, peer acceptance, merges, balance
-src/app/lib/presence-watch-list.ts	LOGIC	20	to move: who is watched on inbox line, cap
 src/app/lib/privacy-consent.ts	GLUE	0	platform: consent flag
 src/app/lib/privacy-visibility.ts	MIXED	50	to move: strictest-wins merge, incoming validation
 src/app/lib/profile-avatar.ts	VIEW	0	screens: avatar/initials
@@ -300,12 +298,10 @@ src/app/lib/random-id.ts	GLUE	0	platform: ids
 src/app/lib/receipt-verdict.ts	MIXED	50	to move: receipt due rules, stored-yes binding
 src/app/lib/recipe-from-text.ts	LOGIC	60	to move: recipe parsing from OCR text (class unsure)
 src/app/lib/recipe-import.ts	MIXED	120	to move: schema.org recipe extraction, ingredient parsing
-src/app/lib/reconnect-plan.ts	LOGIC	30	to move: exponential backoff, cap, jitter, stable reset
 src/app/lib/reject-templates.ts	MIXED	25	to move: template store, max length
 src/app/lib/reminder-quiet.ts	LOGIC	45	to move: quiet-window end, defer/show decision
 src/app/lib/reminder-text.ts	VIEW	0	screens: reminder text rendering
 src/app/lib/removed-devices.ts	MIXED	50	to move: removed-device notes sync/merge
-src/app/lib/renegotiate-ladder.ts	LOGIC	45	to move: WebRTC renegotiate retry ladder
 src/app/lib/reply-quote.ts	LOGIC	30	to move: wire reply validation, quote resolution
 src/app/lib/report-pdf.ts	GLUE	0	platform: canvas PDF
 src/app/lib/report-zip.ts	GLUE	0	platform: zip

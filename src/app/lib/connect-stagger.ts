@@ -23,16 +23,20 @@
  *
  * Was sie NICHT tut: sie spart keinen einzigen Aufbau. Jeder Raum mit Wartendem
  * braucht seine Leitung; die Staffel nimmt den Schub, nicht die Menge.
+ *
+ * Auf dem Kern (4454b): die Regel — Verzug, Reihenfolge, Doppelte — rechnet
+ * card 0's part `line` (`core/src/cards/app/line.rs`, card 0 0.134.8); hier
+ * bleiben die Zeitgeber und der Aufruf je Raum. Die beiden Namen gleichen den
+ * Zahlen des Kerns (`tests/line-beat-core.smoke.mjs`).
  */
+import { lineAsk } from "@/app/lib/core/line-core";
 
 export const CONNECT_STAGGER_STEP_MS = 150;
 export const CONNECT_STAGGER_WINDOW_MS = 2_500;
 
 /** Verzug für den `index`-ten von `total` Räumen (0 = sofort). */
 export function connectStaggerDelayMs(index: number, total: number): number {
-  if (index <= 0 || total <= 1) return 0;
-  const step = Math.min(CONNECT_STAGGER_STEP_MS, CONNECT_STAGGER_WINDOW_MS / (total - 1));
-  return Math.round(index * step);
+  return lineAsk<number>({ q: "staggerDelay", index, total });
 }
 
 /**
@@ -41,8 +45,7 @@ export function connectStaggerDelayMs(index: number, total: number): number {
  * bekommt den sofortigen ersten Platz.
  */
 export function preferRooms(roomIds: readonly string[], preferred: ReadonlySet<string>): string[] {
-  const unique = [...new Set(roomIds)];
-  return [...unique.filter((r) => preferred.has(r)), ...unique.filter((r) => !preferred.has(r))];
+  return lineAsk<string[]>({ q: "preferRooms", rooms: [...roomIds], preferred: [...preferred] });
 }
 
 export interface ConnectStagger {
@@ -69,16 +72,17 @@ export function staggerConnects(
   connect: (roomId: string) => void,
   timers: StaggerTimers = browserTimers,
 ): ConnectStagger {
-  const unique = [...new Set(roomIds)];
+  // Each room once, with its delay: the core's plan (the first one at 0, at once).
+  const plan = lineAsk<Array<{ room: string; delayMs: number }>>({ q: "staggerPlan", rooms: [...roomIds] });
   let cancelled = false;
   const handles: unknown[] = [];
   const run = (roomId: string) => {
     if (cancelled) return;
     try { connect(roomId); } catch (err) { console.warn('[connect-stagger] Anstoß fehlgeschlagen:', roomId, err); }
   };
-  unique.forEach((roomId, i) => {
-    if (i === 0) { run(roomId); return; }
-    handles.push(timers.set(() => run(roomId), connectStaggerDelayMs(i, unique.length)));
+  plan.forEach(({ room, delayMs }, i) => {
+    if (i === 0) { run(room); return; }
+    handles.push(timers.set(() => run(room), delayMs));
   });
   return {
     cancel() {

@@ -1,20 +1,19 @@
---- a/src/app/lib/renegotiate-ladder.ts
-+++ b/src/app/lib/renegotiate-ladder.ts
-@@ -110,7 +110,7 @@
-  */
- export function renegotiatePauseNote(s: { lineOpen: boolean; peersInRoom: number | undefined }): string | null {
-   if (!s.lineOpen) return 'signaling line down — its rejoin takes over';
--  if (s.peersInRoom === 0) return 'other side left the room — its next join takes over';
-+  // mutant 3630c: empty room pauses silently
-   return null;
- }
- 
-@@ -124,7 +124,7 @@
-  * join takes over: once it stands, the other side's `peer_joined` builds.
-  */
- export function renegotiateRoomPauseNote(s: { roomJoined: boolean; rejection: string | undefined }): string | null {
--  if (s.roomJoined) return null;
-+  if (s.roomJoined || true) return null; // mutant 4120: a refused room re-offers anyway
-   return s.rejection
-     ? `room join refused (${s.rejection}) — its next join takes over`
-     : 'room not joined yet — its join takes over';
+# 4454b: the code under test runs in the core (WebAssembly, card 0 part `line`). Measure: patch -p1 < this, `pnpm core:wasm`, run the smoke (red), patch -p1 -R, `pnpm core:wasm`.
+diff --git a/core/src/cards/app/line.rs b/core/src/cards/app/line.rs
+--- a/core/src/cards/app/line.rs
++++ b/core/src/cards/app/line.rs
+@@ -473,12 +473,12 @@
+         }
+         LineQuery::PauseNote { line_open, peers_in_room } => opt_text(if !line_open {
+             Some("signaling line down — its rejoin takes over".to_string())
+-        } else if peers_in_room == Some(0.0) {
++        } else if peers_in_room == Some(0.0) && false { // mutant 3630c: empty room pauses silently
+             Some("other side left the room — its next join takes over".to_string())
+         } else {
+             None
+         }),
+-        LineQuery::RoomPauseNote { room_joined, rejection } => opt_text(if room_joined {
++        LineQuery::RoomPauseNote { room_joined, rejection } => opt_text(if room_joined || true { // mutant 4120: a refused room re-offers anyway
+             None
+         } else {
+             Some(match rejection.filter(|r| !r.is_empty()) {

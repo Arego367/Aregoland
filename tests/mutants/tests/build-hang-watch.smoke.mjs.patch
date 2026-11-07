@@ -1,10 +1,14 @@
---- a/src/app/lib/renegotiate-ladder.ts
-+++ b/src/app/lib/renegotiate-ladder.ts
-@@ -154,6 +154,6 @@
-  * answer says where it stood, or null when the line stands.
-  */
- export function buildHangNote(s: { channelState: string | undefined; pcState: string | undefined; step: string | undefined }): string | null {
--  if (s.channelState === 'open') return null;
-+  if (s.channelState === 'open' || true) return null; // mutant 4185: a hung build never hands over
-   return `pc ${s.pcState ?? 'none'}, channel ${s.channelState ?? 'none'}${s.step ? `, at „${s.step}“` : ''}`;
- }
+# 4454b: the code under test runs in the core (WebAssembly, card 0 part `line`). Measure: patch -p1 < this, `pnpm core:wasm`, run the smoke (red), patch -p1 -R, `pnpm core:wasm`.
+diff --git a/core/src/cards/app/line.rs b/core/src/cards/app/line.rs
+--- a/core/src/cards/app/line.rs
++++ b/core/src/cards/app/line.rs
+@@ -486,7 +486,8 @@
+                 None => "room not joined yet — its join takes over".to_string(),
+             })
+         }),
+-        LineQuery::BuildHangNote { channel_state, pc_state, step } => opt_text(if channel_state.as_deref() == Some("open") {
++        // mutant 4185: a hung build never hands over
++        LineQuery::BuildHangNote { channel_state, pc_state, step } => opt_text(if channel_state.as_deref() == Some("open") || true {
+             None
+         } else {
+             let at = step.filter(|s| !s.is_empty()).map(|s| format!(", at „{s}“")).unwrap_or_default();

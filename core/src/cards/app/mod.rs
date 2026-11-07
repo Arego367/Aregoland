@@ -22,6 +22,9 @@ use crate::viewmodel::{Card, Context, CoreError, ViewModel};
 
 pub mod app_lock;
 pub mod fsk;
+// The live line's beat (4454b): a start-module part, the lines run from the first second.
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod line;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod reports;
 pub mod diag;
@@ -98,6 +101,8 @@ pub enum AppQuery {
     Notif(notif::NotifQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     NestGate(nest_gate::NestGateQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Line(line::LineQuery),
 }
 
 impl ViewModel for App {
@@ -138,6 +143,8 @@ impl ViewModel for App {
             AppQuery::Diag(q) => self.diag.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppQuery::NestGate(q) => nest_gate::NestGate.query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            AppQuery::Line(q) => line::Line.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppQuery::Reports(q) => self.reports.query(cx, q),
         }

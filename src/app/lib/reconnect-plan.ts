@@ -78,15 +78,25 @@
  * and no house, only intervals. How the beat is HUNG onto a socket is one floor
  * down, in `persistent-socket.ts`; the channel is the one caller that overrides
  * the cap, and its reason stands with it.
+ *
+ * ── AUF DEM KERN (4454b) ──────────────────────────────────────────────────
+ *
+ * Die Regel selbst rechnet der Kern (card 0's part `line`,
+ * `core/src/cards/app/line.rs`, card 0 0.134.8) — dieselbe für die nativen
+ * Apps. Hier bleiben der Zähler zwischen zwei Abbrüchen, der Zufallszug und
+ * die Namen, die die Aufrufer für ihre Zeitgeber brauchen; dass sie den
+ * Zahlen des Kerns gleichen, hält `tests/line-beat-core.smoke.mjs`.
  */
+import { lineAsk, lineNum } from "@/app/lib/core/line-core";
+
 
 /** Erster Abstand nach einem Abbruch. Bewusst unverändert gegenüber dem festen
  *  Takt von vorher: der Fall, den er trägt (das Publikations-Fenster), soll
- *  nicht langsamer werden als er war. */
+ *  nicht langsamer werden als er war. (Ein Name; die Zahl ist die des Kerns.) */
 export const WIEDERVERBINDEN_BASIS_MS = 3_000;
 
 /** Obergrenze. Bei 5 Minuten macht ein dauerhaft Ausgeschlossener zwölf
- *  Versuche je Stunde statt zwölfhundert. */
+ *  Versuche je Stunde statt zwölfhundert. (Ein Name; die Zahl ist die des Kerns.) */
 export const WIEDERVERBINDEN_DECKEL_MS = 300_000;
 
 /** Ab dieser Lebensdauer gilt eine Leitung als „hat wirklich gearbeitet" und
@@ -96,7 +106,7 @@ export const WIEDERVERBINDEN_DECKEL_MS = 300_000;
  *  Leitung stirbt nach wenigen Millisekunden (gemessen in
  *  `tests/mls-wiederverbinden.smoke.mjs`, Zahl im Kopf des Laufs). Zehn
  *  Sekunden liegen weit darüber und weit unter jeder Leitung, die wirklich
- *  etwas getan hat. */
+ *  etwas getan hat. (Ein Name; die Zahl ist die des Kerns.) */
 export const WIEDERVERBINDEN_STABIL_MS = 10_000;
 
 export interface WiederverbindePlanOptionen {
@@ -122,30 +132,26 @@ export interface WiederverbindePlan {
 }
 
 export function erzeugeWiederverbindePlan(opt: WiederverbindePlanOptionen = {}): WiederverbindePlan {
-  const basis = opt.basisMs ?? WIEDERVERBINDEN_BASIS_MS;
-  const deckel = opt.deckelMs ?? WIEDERVERBINDEN_DECKEL_MS;
-  const stabil = opt.stabilMs ?? WIEDERVERBINDEN_STABIL_MS;
   const zufall = opt.zufall ?? Math.random;
-
   let erfolglose = 0;
   let letzter = 0;
 
   return {
     nachAbbruch(lebensdauerMs: number): number {
-      // Eine Leitung, die lange genug stand, war keine Abweisung. Der Zähler
-      // fängt von vorn an — sonst schleppte ein Gerät mit wackligem Netz seinen
-      // Abstand über Stunden mit, obwohl es willkommen ist.
-      if (Number.isFinite(lebensdauerMs) && lebensdauerMs >= stabil) erfolglose = 0;
-      erfolglose += 1;
-      // 2^(n-1), aber ohne die Exponentialrechnung ins Unendliche laufen zu
-      // lassen: `2 ** 2000` ist `Infinity`, und `Math.min(Infinity, deckel)`
-      // wäre zwar noch richtig, `Infinity * 0.8` aber nicht mehr. Der
-      // Deckel-Vergleich steht darum VOR der Streuung.
-      const roh = erfolglose >= 40 ? deckel : Math.min(basis * 2 ** (erfolglose - 1), deckel);
-      // Streuung nur nach unten (siehe Kopf): nach oben risse sie den Deckel.
-      const gestreut = Math.round(roh * (0.75 + zufall() * 0.25));
-      letzter = gestreut;
-      return gestreut;
+      // Zurücksetzen nach einer stabilen Leitung, Verdoppeln, Deckel und
+      // Streuung nach unten: alles der Kern (Kopf, „Auf dem Kern").
+      const r = lineAsk<{ failures: number; waitMs: number }>({
+        q: "reconnect",
+        failures: erfolglose,
+        lifetimeMs: lineNum(lebensdauerMs),
+        random: zufall(),
+        baseMs: opt.basisMs ?? undefined,
+        capMs: opt.deckelMs ?? undefined,
+        stableMs: opt.stabilMs ?? undefined,
+      });
+      erfolglose = r.failures;
+      letzter = r.waitMs;
+      return r.waitMs;
     },
     stand() {
       return { erfolgloseVersuche: erfolglose, letzterAbstandMs: letzter };

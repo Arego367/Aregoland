@@ -29,7 +29,14 @@
  * Versuch der langsamen Schleife verdoppelt jetzt die Pause, bis
  * {@link RENEGOTIATE_IDLE_RETRY_MAX_MS}. Kommt die Gegenseite wirklich zurück,
  * löst ihr Beitritt (`peer_joined`) den Aufbau ohnehin sofort aus.
+ *
+ * 4454b — auf dem Kern: die Treppe, die Dauerschleife und jede Notiz rechnet
+ * card 0's part `line` (`core/src/cards/app/line.rs`, card 0 0.134.8) —
+ * dieselbe für die nativen Apps. Hier bleiben die Namen, an denen der
+ * P2PManager seine Zeitgeber stellt; dass sie den Zahlen des Kerns gleichen,
+ * hält `tests/line-beat-core.smoke.mjs`.
  */
+import { lineAsk, lineNum } from "@/app/lib/core/line-core";
 
 /** Schnelle Treppe direkt nach dem Bruch (Netz-Blip, Pfadwechsel). */
 export const RENEGOTIATE_DELAYS_MS = [1_000, 3_000, 8_000, 20_000, 30_000] as const;
@@ -53,18 +60,14 @@ export interface RenegotiateLadder {
 
 /** Startzustand — auch der Zustand nach Erfolg oder echtem neuem Anstoß. */
 export function renegotiateReset(): RenegotiateLadder {
-  return { attempts: 0, slow: false };
+  return lineAsk<RenegotiateLadder>({ q: "renegotiateReset" });
 }
 
 /** Wartezeit bis zum nächsten Versuch. */
 export function renegotiateDelayMs(l: RenegotiateLadder): number {
-  if (l.slow) {
-    // 3491: jede Runde der Dauerschleife verdoppelt die Pause (Zähler läuft weiter, s. unten).
-    const round = Math.max(0, l.attempts - RENEGOTIATE_DELAYS_MS.length);
-    return Math.min(RENEGOTIATE_IDLE_RETRY_MS * 2 ** round, RENEGOTIATE_IDLE_RETRY_MAX_MS);
-  }
-  const i = Math.min(Math.max(l.attempts, 0), RENEGOTIATE_DELAYS_MS.length - 1);
-  return RENEGOTIATE_DELAYS_MS[i];
+  // 3491: jede Runde der Dauerschleife verdoppelt die Pause (Zähler läuft weiter, s. unten).
+  // A count that is no whole number names no step (null) — JavaScript read `undefined` there.
+  return lineAsk<number | null>({ q: "renegotiateDelay", attempts: l.attempts, slow: l.slow }) ?? (undefined as unknown as number);
 }
 
 /**
@@ -74,8 +77,7 @@ export function renegotiateDelayMs(l: RenegotiateLadder): number {
  * Es gibt bewusst KEIN `'stop'` — genau das war der Fehler.
  */
 export function renegotiateNextStep(l: RenegotiateLadder): 'ladder' | 'cleanup' {
-  if (!l.slow && l.attempts < RENEGOTIATE_DELAYS_MS.length) return 'ladder';
-  return 'cleanup';
+  return lineAsk<'ladder' | 'cleanup'>({ q: "renegotiateNext", attempts: l.attempts, slow: l.slow });
 }
 
 /**
@@ -85,7 +87,7 @@ export function renegotiateNextStep(l: RenegotiateLadder): 'ladder' | 'cleanup' 
  * `renegotiateReset` (Erfolg / neuer Anstoß).
  */
 export function renegotiateAfterCleanup(l: RenegotiateLadder): RenegotiateLadder {
-  return { attempts: l.attempts, slow: true };
+  return lineAsk<RenegotiateLadder>({ q: "renegotiateAfterCleanup", attempts: l.attempts, slow: l.slow });
 }
 
 /**
@@ -98,8 +100,7 @@ export const RENEGOTIATE_LATE_MS = 10_000;
 
 /** Suffix for the try line: empty when on time, else how late and why. */
 export function renegotiateLateNote(lateMs: number): string {
-  if (!(lateMs > RENEGOTIATE_LATE_MS)) return '';
-  return ` late=${Math.round(lateMs / 1000)}s (app asleep)`;
+  return lineAsk<string>({ q: "lateNote", lateMs: lineNum(lateMs) });
 }
 
 /**
@@ -109,9 +110,7 @@ export function renegotiateLateNote(lateMs: number): string {
  * other side had left the room, and nothing said so.
  */
 export function renegotiatePauseNote(s: { lineOpen: boolean; peersInRoom: number | undefined }): string | null {
-  if (!s.lineOpen) return 'signaling line down — its rejoin takes over';
-  if (s.peersInRoom === 0) return 'other side left the room — its next join takes over';
-  return null;
+  return lineAsk<string | null>({ q: "pauseNote", lineOpen: s.lineOpen, peersInRoom: s.peersInRoom });
 }
 
 /**
@@ -124,10 +123,7 @@ export function renegotiatePauseNote(s: { lineOpen: boolean; peersInRoom: number
  * join takes over: once it stands, the other side's `peer_joined` builds.
  */
 export function renegotiateRoomPauseNote(s: { roomJoined: boolean; rejection: string | undefined }): string | null {
-  if (s.roomJoined) return null;
-  return s.rejection
-    ? `room join refused (${s.rejection}) — its next join takes over`
-    : 'room not joined yet — its join takes over';
+  return lineAsk<string | null>({ q: "roomPauseNote", roomJoined: s.roomJoined, rejection: s.rejection });
 }
 
 /**
@@ -154,6 +150,5 @@ export const RENEGOTIATE_BUILD_HANG_MS = RENEGOTIATE_BUILD_FRESH_MS + 1_000;
  * answer says where it stood, or null when the line stands.
  */
 export function buildHangNote(s: { channelState: string | undefined; pcState: string | undefined; step: string | undefined }): string | null {
-  if (s.channelState === 'open') return null;
-  return `pc ${s.pcState ?? 'none'}, channel ${s.channelState ?? 'none'}${s.step ? `, at „${s.step}“` : ''}`;
+  return lineAsk<string | null>({ q: "buildHangNote", channelState: s.channelState, pcState: s.pcState, step: s.step });
 }
