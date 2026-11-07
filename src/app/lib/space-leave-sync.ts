@@ -156,10 +156,16 @@ async function postAs(fromDeviceId: string, target: string, payload: SpaceLeaveM
     if (!token) { leaveDiag('house leave not sent', payload.space_id, target, 'no-line-token'); return false; }
     const enc = await encryptSpaceSync(fromDeviceId, target, payload);
     if (!enc) { leaveDiag('house leave not sent', payload.space_id, target, 'no-seal'); return false; }
+    // 4015ah: marked like a report (`report: true`, 2961ax): a member the
+    // house soft-blocked may no longer post there, but may still leave it —
+    // unmarked, `/space-sync` refused the leave with 403 and the member stayed
+    // in everyone's members tab for good. The mark passes only encrypted and
+    // small, and the receiving app takes nothing out of a marked packet but a
+    // report, a sender-key ask or a leave (`reportMarkCarries`).
     const res = await fetch(`${BASE}/space-sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-session-token': token },
-      body: JSON.stringify({ target_user_id: target, space_id: payload.space_id, enc }),
+      body: JSON.stringify({ target_user_id: target, space_id: payload.space_id, enc, report: true }),
     });
     if (!res.ok) leaveDiag('house leave not sent', payload.space_id, target, `status=${res.status}`);
     return res.ok;

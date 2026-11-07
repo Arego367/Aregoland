@@ -2671,7 +2671,8 @@ export function useInboxListener(args: InboxListenerArgs) {
             // nothing else — a full sync under the mark would carry the very
             // posts the block cuts off. 4012ce: a reader's sender-key ask
             // rides the same mark (`reportMarkCarries`) — the blocked member
-            // must still read, and the ask carries no post.
+            // must still read, and the ask carries no post. 4015ah: so does a
+            // leave — a blocked member may still leave the house.
             if ((msg as { report?: unknown }).report === true && !reportMarkCarries(payload)) {
               return;
             }

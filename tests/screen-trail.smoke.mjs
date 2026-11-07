@@ -7,10 +7,11 @@
 //   • die Startseite leert den Weg; ohne Herkunft gilt der Ersatz des Bildschirms
 //   • ein Sprung auf einen schon besuchten Bildschirm kürzt den Weg (keine Schleife)
 //   • ein nicht mehr erreichbarer Bildschirm wird übersprungen
+//   • 4015ag: nach einem Neuladen geht Zurück über den Ersatz zur Startseite, nie im Kreis
 //
 // Läuft als:  npx tsx tests/screen-trail.smoke.mjs
 
-import { trailAfterMove, trailBackTarget, trailWithSpot } from "../src/app/lib/screen-trail.ts";
+import { trailAfterBack, trailAfterMove, trailBackTarget, trailWithSpot } from "../src/app/lib/screen-trail.ts";
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -63,6 +64,35 @@ eq("unreachable spaces skipped", trailBackTarget(t4, "calendar", "dashboard", (s
 // A house left on its tab opens there again.
 const t5 = walk(["spaces", "calendar"], { spaces: { space: { spaceId: "h1", tab: "tasks" } } });
 eq("house spot kept", trailBackTarget(t5, "calendar", "dashboard", all).spot, { space: { spaceId: "h1", tab: "tasks" } });
+
+// 4015ag: after a reload the trail is only the restored screen. Back presses as
+// App.tsx's goBack does them: the target, then the open screen off, then the move.
+const back = (trail, current, fallback) => {
+  const stop = trailBackTarget(trail, current, fallback, all);
+  return { to: stop.screen, trail: trailAfterMove(trailAfterBack(trail, current), stop.screen, "dashboard") };
+};
+{
+  // Guardian: Familie & Kinder (fallback Kreis) ↔ Kreis (fallback Startseite).
+  const fallbacks = { family: "kreis", kreis: "dashboard", guardians: "kreis" };
+  for (const start of ["family", "guardians"]) {
+    let trail = walk([start]);
+    let here = start;
+    const went = [];
+    for (let i = 0; i < 4 && here !== "dashboard"; i++) {
+      const b = back(trail, here, fallbacks[here]);
+      went.push(b.to);
+      trail = b.trail;
+      here = b.to;
+    }
+    eq(`reload on ${start}: back reaches the start page`, went, ["kreis", "dashboard"]);
+  }
+  // A walked trail is unchanged by it: Kreis → Kalender → back → Kreis → back → Start.
+  let t = walk(["kreis", "calendar"]);
+  const b1 = back(t, "calendar", "dashboard");
+  const b2 = back(b1.trail, b1.to, "dashboard");
+  eq("walked trail: back, back", [b1.to, b2.to], ["kreis", "dashboard"]);
+  eq("trailAfterBack takes the open screen and above off", trailAfterBack(walk(["kreis", "family", "calendar"]), "family").map((s) => s.screen), ["kreis"]);
+}
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log("all ok");

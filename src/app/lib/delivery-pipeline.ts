@@ -1634,7 +1634,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   "space-leave": {
     targets: {
       how: "server-relay",
-      why: "The leave travels like every house packet over `/space-sync` (one sealed envelope per named device: the founder and the admins of the member's own roster, each with its devices). The door's pair rooms do not carry house traffic (1646), so `deliver(\"space-leave\")` throws; the sending stays in `space-leave-sync.ts`.",
+      why: "The leave travels like every house packet over `/space-sync` (one sealed envelope per named device: the founder and the admins of the member's own roster, each with its devices). The door's pair rooms do not carry house traffic (1646), so `deliver(\"space-leave\")` throws; the sending stays in `space-leave-sync.ts`. It carries the report mark (`report: true`, 4015ah): a member the house soft-blocked may no longer post, but may still leave — unmarked, the server refused the leave with 403 and the member stayed in every roster.",
     },
     // The server wakes a target that took no frame (`wakeupTargetDevices` at `/space-sync`).
     wake: { via: "wakeup", kind: "space", onRevoke: null, audience: "unreached", capPerSend: null },

@@ -232,7 +232,7 @@ import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getLineProof } from "@/app/auth/ownership-proof";
-import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, mainProfileLabel, ownShareableName, ownShareableNameAs, resolvePeerLabel, resolvePeerName, resolveMemberShareableName } from "@/app/lib/app-helpers";
+import { resolveSenderDisplayName, resolveKnownSenderName, resolveMemberName, ownDisplayName, ownKnownDisplayName, mainProfileLabel, ownShareableName, ownShareableNameAs, resolvePeerLabel, resolvePeerName, resolveMemberShareableName } from "@/app/lib/app-helpers";
 import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
 import WishesTab from "./spaces/WishesTab";
@@ -13286,7 +13286,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         // AL-ID → Platzhalter. Die ID steht ohnehin beschriftet darunter.
                         const reqOwnName = req.user_name?.trim();
                         const reqNameIsOwn = !!reqOwnName && !isDeviceId(reqOwnName);
-                        const reqName = reqNameIsOwn ? reqOwnName : resolveSenderDisplayName(req.user_id);
+                        // 4015ag: the AL-ID the request carries is the step before the
+                        // placeholder — a nameless request was headed „Unbekannt" while its
+                        // AL-ID stood in the „Kennung" row right below.
+                        const reqName = reqNameIsOwn
+                          ? reqOwnName
+                          : resolveKnownSenderName(req.user_id) ?? (req.al_id || resolveSenderDisplayName(req.user_id));
                         // 1220 (Schritt K): Entschieden, aber noch nicht abgeholt.
                         // Der Eintrag verschwand früher im Moment des Antwortens —
                         // der Gründer erfuhr nie, ob seine Zusage je angekommen ist.

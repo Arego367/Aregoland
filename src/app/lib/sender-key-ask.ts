@@ -49,6 +49,7 @@ import { loadSpaces, memberHasDevice, filterRoomsForRecipient, type Space } from
 import { loadOwnSenderKey } from './sender-keys';
 import { distributeOwnSenderKey, memberCanReadChannel, type SenderKeyChannel } from './sender-key-distribution';
 import { isSpaceReportMessage } from './space-report-send';
+import { isSpaceLeaveMessage } from './space-leave-sync';
 
 export const SENDER_KEY_ASK_KIND = 'sender-key-ask';
 
@@ -85,7 +86,8 @@ export const SENDER_KEY_ASK_SYNC_OPTS = { noFanout: true, report: true } as cons
  * carry the very posts the block cuts off.
  */
 export function reportMarkCarries(payload: unknown): boolean {
-  return isSpaceReportMessage(payload) || isSenderKeyAskMessage(payload);
+  // 4015ah: a leave rides the mark too — a soft-blocked member may still leave.
+  return isSpaceReportMessage(payload) || isSenderKeyAskMessage(payload) || isSpaceLeaveMessage(payload);
 }
 
 /** The shape check at the entry (S13). `null` = not an ask we read. */

@@ -42,6 +42,22 @@ export function trailAfterMove<S extends string>(trail: readonly TrailStop<S>[],
   return [...trail, { screen: to }];
 }
 
+/**
+ * 4015ag: the trail as a BACK press leaves it — the open screen (and anything
+ * above it) taken off before the move. Without this, back to a screen's
+ * fallback was stacked on top like a forward jump: after a reload the trail
+ * was only the restored screen, back from Familie & Kinder went to its
+ * fallback Kreis ([family, kreis]), back from Kreis found Familie below it,
+ * and the arrow went round between the two for ever. Taken off first, the
+ * fallback becomes the bottom, and its own back goes on down to the start page.
+ */
+export function trailAfterBack<S extends string>(trail: readonly TrailStop<S>[], current: S): TrailStop<S>[] {
+  for (let i = trail.length - 1; i >= 0; i--) {
+    if (trail[i].screen === current) return trail.slice(0, i);
+  }
+  return [...trail];
+}
+
 /** The trail with the open screen's (last stop's) spot noted, as it is left. */
 export function trailWithSpot<S extends string>(trail: readonly TrailStop<S>[], screen: S, spot: TrailSpot | undefined): TrailStop<S>[] {
   const last = trail[trail.length - 1];

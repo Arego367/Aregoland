@@ -162,7 +162,7 @@ import { chatBackStop, chatBackTarget, chatOriginOnOpen, type ChatOrigin } from 
 import { installDeviceBack, setDeviceBackFallback } from "@/app/lib/device-back";
 import { installBrowserBack, syncBrowserBack } from "@/app/lib/browser-back";
 import { isDemoRun } from "@/app/lib/demo-run";
-import { trailAfterMove, trailBackTarget, trailWithSpot, type TrailStop } from "@/app/lib/screen-trail";
+import { trailAfterBack, trailAfterMove, trailBackTarget, trailWithSpot, type TrailStop } from "@/app/lib/screen-trail";
 import { pruneDrafts } from "@/app/lib/drafts";
 import { initBackground } from "@/app/lib/background";
 import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
@@ -1910,6 +1910,9 @@ export default function App() {
     }
     if (stop.screen === "kreis" && stop.spot?.groupId) setKreisInitialOpenGroupId(currentGroupId(stop.spot.groupId));
     if (stop.screen === "spaces" && stop.spot?.space) setSpaceDeepLink({ ...stop.spot.space });
+    // 4015ag: a back press takes the open screen off the trail first, so a
+    // fallback lands below it and never forms a loop (screen-trail.ts).
+    trailRef.current = trailAfterBack(trailRef.current, currentScreen);
     setCurrentScreen(stop.screen);
   };
   goBackRef.current = goBack;

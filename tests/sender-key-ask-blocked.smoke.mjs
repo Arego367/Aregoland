@@ -52,6 +52,10 @@ const ask = { kind: SENDER_KEY_ASK_KIND, v: 1, space_id: "space-S", channel_id: 
 const report = { kind: "space-report", space_id: "space-S", reports: [{ id: "r1" }] };
 ok(reportMarkCarries(ask), "2: a key ask is taken out of a marked packet");
 ok(reportMarkCarries(report), "2: a report is taken as before");
+// 4015ah: a soft-blocked member may still leave — the leave rides the mark.
+const leave = { kind: "space-leave", space_id: "space-S", leave: { v: 1, space_id: "space-S", member_id: "B", device_id: "B", founder_id: "F", left_at: 1, signature: "sig" } };
+ok(reportMarkCarries(leave), "2: a leave is taken out of a marked packet");
+ok(!reportMarkCarries({ kind: "space-leave-done", space_id: "space-S", member_id: "B", left_at: 1 }), "3: the founder's answer is not taken under the mark (it needs none)");
 
 // 3.
 ok(!reportMarkCarries({ space_id: "space-S", members: [], channels: [{ id: "ch-x" }], posts: [{ id: "p" }] }), "3: a full sync under the mark is not taken");
