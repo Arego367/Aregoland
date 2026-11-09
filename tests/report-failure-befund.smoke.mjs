@@ -280,6 +280,72 @@ const LIVE_REGION = (ist, deckel, stumm) => [
     'without the line it stays the step alone');
 }
 
+// ── 11. A build log names its red stage (4624) ───────────────────────────
+// native-android reported three times (#1583, #1905, #2046) with nothing
+// readable: no output in the body, and no gate vocabulary knows Gradle or
+// pnpm. `--bau-befund <log> <id>` reads the job's own log and always names a
+// stage — a missing log too.
+{
+  function bau(log) {
+    const datei = join(arbeit, 'bau.log');
+    if (log === null) return run(join(arbeit, 'fehlt.log'));
+    writeFileSync(datei, log);
+    return run(datei);
+  }
+  function run(datei) {
+    const r = spawnSync('python3', [SKRIPT, '--bau-befund', datei, 'native-android/failed'], { encoding: 'utf8' });
+    try { return JSON.parse(r.stdout.trim().split('\n').pop()); } catch { return { pruefungen: [], kaputt: r.stdout + r.stderr }; }
+  }
+  const kopf = [
+    '[native-android] Gradle: /g/bin/gradle | JDK 17 | SDK /sdk',
+    '[native-android] web bundle (vite build → dist/)…',
+    '✓ built in 21.3s',
+  ];
+  const gradle = (zeile, ort) => bau([...kopf,
+    '[native-android] checkNativeHttpGuard + checkMediaPickerChoice + assembleStoreDebug + assembleDevappDebug…',
+    '> Task :app:compileStoreDebugKotlin FAILED',
+    `e: file:///home/b/workspace/Aregoland/native/android/app/src/main/App.kt:${zeile}:5 ${ort}`,
+    '', 'FAILURE: Build failed with an exception.', '',
+    '* What went wrong:',
+    "Execution failed for task ':app:compileStoreDebugKotlin'.",
+    '> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers',
+  ].join('\n'));
+  const g1 = gradle(12, 'Unresolved reference: foo');
+  const g2 = gradle(40, 'Unresolved reference: foo');
+  const g3 = gradle(12, 'Type mismatch: inferred type is String');
+  ok(g1.lesbar && g1.pruefungen[0]?.pruefung === 'native-android: gradle :app:compileStoreDebugKotlin',
+    'a Gradle failure names the stage and the red task');
+  ok(/native\/android\/app\/src\/main\/App\.kt:12:5 Unresolved reference: foo/.test(g1.pruefungen[0]?.zusicherung ?? ''),
+    'the compiler line is the assertion, without the runner path');
+  ok(schluessel(g1)[0] === schluessel(g2)[0], 'the same compile error on another line counts together');
+  ok(schluessel(g1)[0] !== schluessel(g3)[0], 'another compile error counts apart');
+
+  const pnpm = bau([...kopf.slice(0, 2), ' ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with "frozen-lockfile"'].join('\n'));
+  ok(pnpm.pruefungen[0]?.pruefung === 'native-android: web bundle' && /^ERR_PNPM_OUTDATED_LOCKFILE/.test(pnpm.pruefungen[0]?.zusicherung ?? ''),
+    'a pnpm failure names the web bundle stage');
+
+  const upload = bau([...kopf,
+    '[native-android] built aregoland-kotlin-test-abc.apk (30M, sha256 x)',
+    '[native-android] upload try 1 of aregoland-kotlin-test-abc.apk: HTTP 500, answer: {}',
+    '[native-android] ERROR: upload of aregoland-kotlin-test-abc.apk failed',
+  ].join('\n'));
+  ok(upload.pruefungen[0]?.pruefung === 'native-android: publish' && upload.pruefungen[0]?.zusicherung === 'upload of aregoland-kotlin-test-abc.apk failed',
+    "the script's own ERROR line names the publish stage");
+
+  const zeit = bau([...kopf, '[build-timeout] the Kotlin shell build ran over 1800s and was aborted'].join('\n'));
+  ok(zeit.pruefungen[0]?.pruefung === 'native-android: time limit', 'a time-out names the time limit');
+
+  const fremd = bau([...kopf, 'something nobody knows'].join('\n'));
+  ok(fremd.lesbar && /last line: something nobody knows/.test(fremd.pruefungen[0]?.zusicherung ?? ''),
+    'an unknown end still names where it stopped and its last line');
+
+  const fehlt = bau(null);
+  ok(fehlt.lesbar && fehlt.pruefungen[0]?.pruefung === 'native-android: no output',
+    'a missing log is a reason of its own, never „not readable"');
+  ok(!feld(g1).includes('not readable') && !feld(fehlt).includes('not readable'),
+    'the field never says „not readable" for a build log');
+}
+
 if (failed) {
   console.error(`\n${failed} Prüfung(en) rot`);
   process.exit(1);

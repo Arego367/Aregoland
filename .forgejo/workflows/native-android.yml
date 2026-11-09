@@ -46,21 +46,35 @@ jobs:
       # In build-android's own workspace (no lock: nothing else builds there
       # while this job holds the runner). A debug build without Rust takes a
       # few minutes; 1800 s is the bound.
+      #
+      # 4624: the whole output goes into a log as well — the failure report
+      # reads its red stage from it (report-failure.py --bau-befund). Without
+      # it three reports named nothing (#1583, #1905, #2046).
       - name: Build the debug APK and publish the preview
         env:
           COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
-          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "no commit sha ('$COMMIT')"; exit 1; }
-          W="$HOME/workspace/Aregoland"
-          [ -d "$W/.git" ] || git clone -q https://forgejo.aregoland.de/Aregoland/aregoland.git "$W"
-          cd "$W"
-          timeout 300 git fetch -q origin main
-          git merge-base --is-ancestor "$COMMIT" origin/main || { echo "$COMMIT is not on main — nothing is built"; exit 1; }
-          git reset -q --hard "$COMMIT"
-          git clean -fdxq -e node_modules -e desktop/src-tauri/target
-          AREGOLAND_FORGEJO_ENV="$HOME/.config/aregoland/forgejo.env" NATIVE_PUBLISH=1 \
-            timeout -k 60s 1800s bash native/android/build-shell.sh
+          LOG="${RUNNER_TEMP:-/tmp}/native-android.log"
+          rm -f "$LOG"
+          (
+            set -euo pipefail
+            [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "no commit sha ('$COMMIT')"; exit 1; }
+            W="$HOME/workspace/Aregoland"
+            [ -d "$W/.git" ] || git clone -q https://forgejo.aregoland.de/Aregoland/aregoland.git "$W"
+            cd "$W"
+            timeout 300 git fetch -q origin main || { echo "[native-android] ERROR: git fetch of main failed or ran over 300s"; exit 1; }
+            git merge-base --is-ancestor "$COMMIT" origin/main || { echo "$COMMIT is not on main — nothing is built"; exit 1; }
+            git reset -q --hard "$COMMIT"
+            git clean -fdxq -e node_modules -e desktop/src-tauri/target
+            rc=0
+            AREGOLAND_FORGEJO_ENV="$HOME/.config/aregoland/forgejo.env" NATIVE_PUBLISH=1 \
+              timeout -k 60s 1800s bash native/android/build-shell.sh || rc=$?
+            if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+              echo "[build-timeout] the Kotlin shell build ran over 1800s and was aborted"
+            fi
+            exit $rc
+          ) 2>&1 | tee "$LOG"
 
       - name: Open a failure issue on Forgejo (CC makes it a tester task)
         if: failure()
@@ -76,6 +90,12 @@ jobs:
           fi
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
+          try:
+              with open(os.path.join(os.environ.get("RUNNER_TEMP") or "/tmp", "native-android.log"),
+                        encoding="utf-8", errors="replace") as f:
+                  tail = f.read()[-4000:].replace("`" * 3, "'" * 3)
+          except OSError:
+              tail = "(no build log)"
           payload = {
             "title": "[Native-Android-Build-Failure] Kotlin test shell build failed",
             "id": "native-android/failed",
@@ -84,12 +104,17 @@ jobs:
               f"**Commit:** `{os.environ['COMMIT']}`\n\n"
               f"The build of the Kotlin test shell (native/android/build-shell.sh, "
               f"cover sheet 2711) failed. This shell is a test beside the Tauri app: "
-              f"no release and no user is affected. The step and the error stand in "
-              f"the Forgejo run log.\n"
+              f"no release and no user is affected. The red stage stands in the field "
+              f"above; the end of the output is below, all of it in the Forgejo run.\n\n"
+              f"```\n{tail}\n```\n"
             ),
           }
           print(json.dumps(payload))
           PYEOF
+          # 4624: the red stage of the whole log — the field at the top of the issue.
+          REPORT_BEFUND=$(python3 .forgejo/scripts/report-failure.py --bau-befund \
+            "${RUNNER_TEMP:-/tmp}/native-android.log" native-android/failed 2>/dev/null | tail -n 1) || true
+          export REPORT_BEFUND
           python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
             || curl -sk -X POST "$REPO_API" \
                  -H "Authorization: token $FORGEJO_TOKEN" \

@@ -43,12 +43,17 @@ Aufruf:
   python3 .forgejo/scripts/report-failure.py --outdated
   python3 .forgejo/scripts/report-failure.py --kennung /tmp/core-flows-gate.log
   python3 .forgejo/scripts/report-failure.py --befund /tmp/core-flows-gate.log
+  python3 .forgejo/scripts/report-failure.py --bau-befund <build.log> <melder>/<zustand>
 
   python3 .forgejo/scripts/report-failure.py --resolved "<title>" ["<title>" ...]
 
   The fifth form REPORTS NOTHING either: a job that ended GREEN closes the
   open reports it would itself have opened on red (2737). Reasons and limits
   at schliessen_wenn_gruen().
+
+  The sixth form REPORTS NOTHING: the finding of a BUILD log (no gate
+  phases — Gradle, pnpm, the job's own `ERROR:` lines) as one JSON line for
+  REPORT_BEFUND, always naming a stage. Reasons at bau_ursache() (4624).
 
   Die vierte Form MELDET NICHTS. Sie gibt den Befund des GANZEN Protokolls —
   welche Pruefungen rot sind, mit Zusicherung und Zaehl-Schluessel — als eine
@@ -1041,6 +1046,102 @@ def befund_ausgeben(pfad):
     print(json.dumps(befund_mit_schluesseln(rote_pruefungen(text)), ensure_ascii=False))
 
 
+# 4624 — A BUILD LOG (no gate phases): the native-android job (build-shell.sh:
+# pnpm/vite, Gradle, the store-shell check, the pre-release upload) reported
+# three times without a single readable line — the body carried no output at
+# all, and none of the gate vocabularies above knows a Gradle or a pnpm error.
+# bau_ursache() reads the job's own log and names the STAGE that broke and its
+# sentence. Most specific first: the script's own `ERROR:` line (fail()), then
+# the tools' own words, then a generic red line, then where the log stopped.
+BAU_FEHLER_RE = re.compile(r"^\[[\w-]+\] ERROR: (.+)$")
+BAU_LOG_RE = re.compile(r"^\[[\w-]+\] (?!ERROR: )(.+?)(?:…|\.\.\.)?\s*$")
+BAU_STUFEN = [
+    # (Stufe, Muster der Stufen-Zeile in build-shell.sh)
+    ("web bundle", re.compile(r"^\[[\w-]+\] web bundle")),
+    ("gradle", re.compile(r"^\[[\w-]+\] check\w+ \+ ")),
+    ("publish", re.compile(r"^\[[\w-]+\] (?:built |kept in |upload try )")),
+]
+
+
+def _bau_stufe(zeilen, bis=None):
+    """Die Stufe, in der das Protokoll bis Zeile `bis` zuletzt stand."""
+    stufe = None
+    for z in zeilen[:bis]:
+        for name, muster in BAU_STUFEN:
+            if muster.match(z):
+                stufe = name
+    return stufe
+
+
+def bau_ursache(text):
+    """(Stufe, Satz) des roten Schritts eines Bau-Protokolls — nie leer.
+
+    Ein leeres Protokoll ist selbst eine Ursache: der Schritt schrieb nichts
+    (er fiel vor dem ersten Befehl, oder das Protokoll ging nicht an).
+    """
+    zeilen = [z.rstrip() for z in ANSI_RE.sub("", (text or "").replace("\r", "")).split("\n")]
+    voll = [z for z in zeilen if z.strip()]
+    if not voll:
+        return ("no output", "the build step wrote no output")
+    for z in voll:
+        if z.startswith("[build-timeout] "):
+            return ("time limit", _satz(z[len("[build-timeout] "):]))
+    for z in voll:
+        m = re.match(r"^(no commit sha .+|\S+ is not on main — nothing is built)$", z)
+        if m:
+            return ("checkout", _satz(m.group(1)))
+    fehler = [(i, m.group(1)) for i, m in enumerate(map(BAU_FEHLER_RE.match, voll)) if m]
+    # Gradle: `* What went wrong:` und der Satz darunter; davor die rote Aufgabe.
+    for i, z in enumerate(voll):
+        if z.strip() == "* What went wrong:":
+            satz = next((x.strip() for x in voll[i + 1:i + 4]
+                         if x.strip() and not x.strip().startswith(">")), None)
+            folge = next((x.strip()[2:] for x in voll[i + 1:i + 6]
+                          if x.strip().startswith("> ")), None)
+            aufgabe = next((m.group(1) for m in (re.match(r"^> Task (\S+) FAILED$", x.strip())
+                                                  for x in voll[:i]) if m), None)
+            # Kotlin/Java name the broken line themselves (`e: file:///…:12:5 …`).
+            quelle = next((_satz(re.sub(r"^(?:e|error): (?:file://)?\S*?/native/", "native/", x.strip()))
+                           for x in voll[:i] if re.match(r"^(?:e|error): \S", x.strip())), None)
+            teile = [t for t in (satz, quelle or folge) if t]
+            return ("gradle" + (" " + aufgabe if aufgabe else ""),
+                    _satz(" — ".join(teile) or "Gradle failed"))
+    if fehler:
+        i, satz = fehler[-1]
+        return (_bau_stufe(voll, i) or "build", _satz(satz))
+    for i, z in enumerate(voll):
+        m = re.match(r"^\s*(ERR_PNPM_\w+.*)$", z)
+        if m:
+            return ("web bundle", _satz(m.group(1)))
+        if z.strip() == "error during build:" and i + 1 < len(voll):
+            return ("web bundle", _satz(voll[i + 1]))
+    saetze = _rot_saetze(voll)
+    if saetze:
+        return (_bau_stufe(voll) or "output", saetze[0])
+    stand = [m.group(1) for m in map(BAU_LOG_RE.match, voll) if m]
+    wo = _bau_stufe(voll) or "output"
+    return (wo, _satz("ended red after: %s — last line: %s"
+                      % (stand[-1] if stand else "(no step line)", voll[-1].strip())))
+
+
+def bau_befund_ausgeben(pfad, ident):
+    """Der Befund eines BAU-Protokolls als EINE JSON-Zeile, fuer REPORT_BEFUND.
+
+    Anders als --befund nennt er IMMER eine Pruefung (`<melder>: <stufe>`) —
+    auch ein fehlendes Protokoll ist ein Grund, den das Ticket sagt (4624).
+    """
+    try:
+        with open(pfad, "r", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        text = ""
+    stufe, satz = bau_ursache(text)
+    melder = (ident or "build").split("/")[0]
+    befund = {"lesbar": True, "phase": None, "weitere": 0, "grund": None,
+              "pruefungen": [{"pruefung": "%s: %s" % (melder, stufe), "zusicherung": satz}]}
+    print(json.dumps(befund_mit_schluesseln(befund, ident=ident), ensure_ascii=False))
+
+
 def befund_lesen(titel, text, payload, ident=None):
     """Der Befund: mitgegeben (REPORT_BEFUND / Feld `befund`) oder aus dem Text."""
     for roh in ((os.environ.get("REPORT_BEFUND") or "").strip(), payload.get("befund")):
@@ -1191,6 +1292,10 @@ def main():
     if "--kennung" in sys.argv[1:]:
         rest = [a for a in sys.argv[1:] if a != "--kennung"]
         kennung_ausgeben(rest[0] if rest else "/tmp/core-flows-gate.log")
+        return
+    if sys.argv[1:2] == ["--bau-befund"]:
+        rest = sys.argv[2:]
+        bau_befund_ausgeben(rest[0] if rest else "", rest[1] if len(rest) > 1 else None)
         return
     if "--befund" in sys.argv[1:]:
         rest = [a for a in sys.argv[1:] if a != "--befund"]
