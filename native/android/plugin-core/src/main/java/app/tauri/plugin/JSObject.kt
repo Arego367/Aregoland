@@ -11,8 +11,18 @@ import org.json.JSONObject
  * is until the switch-over), the shell supplies the same name with the same
  * shape. It exists only in this build; delete it the day the plugin file takes
  * a plain JSONObject.
+ *
+ * Tauri's JSObject also narrows put(...) to return JSObject, so the shared files
+ * chain it where a JSObject is expected (CallAudioRouter.kt, 4470c). The same
+ * overrides stand here, or `JSObject().put(...)` is only a JSONObject (4628).
  */
 open class JSObject : JSONObject {
     constructor() : super()
     constructor(json: String) : super(json)
+
+    override fun put(name: String, value: Boolean): JSObject { super.put(name, value); return this }
+    override fun put(name: String, value: Int): JSObject { super.put(name, value); return this }
+    override fun put(name: String, value: Long): JSObject { super.put(name, value); return this }
+    override fun put(name: String, value: Double): JSObject { super.put(name, value); return this }
+    override fun put(name: String, value: Any?): JSObject { super.put(name, value); return this }
 }

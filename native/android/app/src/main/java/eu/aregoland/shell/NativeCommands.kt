@@ -548,7 +548,14 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                     Runtime.getRuntime().exit(0)
                 }
             }
-            "set_call_audio_mode" -> { CallAudioRouter.setMode(ctx, call.bool("active"), call.bool("speaker")); call.resolve() }
+            // 4470: the route the call view picked (earpiece, speaker, bluetooth, wired),
+            // `speaker` the older form; every later route change reaches the page as
+            // `callAudioRoutes`. The answer is the router's state, as in the Tauri glue.
+            "set_call_audio_mode" -> {
+                CallAudioRouter.onChange = { state -> activity.runOnUiThread { events.trigger("callAudioRoutes", state) } }
+                val route = call.optStr("route") ?: if (call.optBool("speaker") == true) CallAudioRouter.SPEAKER else null
+                call.resolve(CallAudioRouter.setMode(ctx, call.bool("active"), route))
+            }
 
             "register_listener" -> { events.registerChannel(call.str("event"), call.str("handler")); call.resolve() }
             "remove_listener" -> { events.removeChannel(call.str("event"), call.long("channelId")); call.resolve() }
