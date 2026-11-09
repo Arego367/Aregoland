@@ -20,6 +20,20 @@
 # SILENT_MIN minutes while the app has run at least as long = renewed, under
 # the same once-an-hour bound.
 #
+# Safari's own network process is the third case (4625): on 09.11, after 18
+# days of running, Safari's WebKit network process (the one serving safari-mac)
+# had its kernel flow table full — the kernel logged `com.apple.WebKit(<pid>)
+# failed to add flow … flow advisory table full: num 1024 max 1024` some
+# 570,000 times in 14 hours, in a burst every half hour. safari-mac's requests
+# to dev then hung for minutes (`/whoami`, `/version`, „Server per HTTP: keine
+# Antwort") and its results reached dev up to 12 minutes late, while
+# grosseltern on the same Mac stayed on time. Those lines come from the kernel,
+# not from the process, so they are counted by the process id they name; the
+# test app's process is counted the same way. Safari itself is not ended: only
+# its network process gets the signal, and WebKit starts a new one at the next
+# request — the page's open requests and lines fail once and are made anew.
+# Its own once-an-hour bound, and it does not wait for the test app to run.
+#
 # So the Mac watches: every five minutes it counts those lines of the test
 # app's own network process (the one whose open files lie in the app's
 # container) over the last ten minutes. At BOUND or more the app is ended and
@@ -33,6 +47,8 @@
 #   kz-device mac start <folder> mac-app-keeper log       its last 40 lines
 #   kz-device mac start <folder> mac-app-keeper count     the count right now
 #   kz-device mac start <folder> mac-app-keeper renew     a renewal at once
+#   kz-device mac start <folder> mac-app-keeper renew-safari   Safari's network
+#       process renewed at once (4625)
 #   (no word)                                             one round — launchd's call
 # Bash 3.2 (macOS): no associative arrays, no mapfile.
 set -uo pipefail
@@ -43,6 +59,9 @@ STATE=$BASE/mac-app-keeper.renewed
 LABEL=de.aregoland.macappkeeper
 PLIST=$HOME/Library/LaunchAgents/$LABEL.plist
 BUNDLE=eu.aregoland.app.test
+# 4625: Safari's container, and when its network process was last renewed
+SAFARI_BUNDLE=com.apple.Safari
+SAFARI_STATE=$BASE/mac-app-keeper.safari-renewed
 # A healthy network process logs none; 3989's onset was ~12 in ten minutes,
 # a sick one some 1,300.
 BOUND=50
@@ -63,13 +82,13 @@ app_pid() {
 	pgrep -f '/AregolandTest\.app/Contents/MacOS/AregolandTest$' | head -1
 }
 
-# The WebKit network process serving the test app: its open files lie in the
-# app's container (Safari's in com.apple.Safari's).
+# The WebKit network process serving the container $1 (default the test app):
+# its open files lie in that container (Safari's in com.apple.Safari's).
 net_pid() {
-	local p
+	local p box=${1:-$BUNDLE}
 	for p in $(pgrep -f com.apple.WebKit.Networking); do
 		# grep reads to the end: with -q lsof would die on a closed pipe, and pipefail fail the match
-		lsof -p "$p" 2>/dev/null | grep -F "/Library/Containers/$BUNDLE/" >/dev/null && { echo "$p"; return; }
+		lsof -p "$p" 2>/dev/null | grep -F "/Library/Containers/$box/" >/dev/null && { echo "$p"; return; }
 	done
 }
 
@@ -96,11 +115,40 @@ app_minutes() {
 	echo "$t" | awk -F'[-:]' '{ if (NF == 4) print $1*1440 + $2*60 + $3; else if (NF == 3) print $1*60 + $2; else print $1 }'
 }
 
-# Its refused flows over the last ten minutes.
+# Its refused flows over the last ten minutes: its own NECP lines (3837) and
+# the kernel's full-flow-table lines naming it (4625).
 refusals() {
 	log show --last 10m --style compact \
-		--predicate "processID == $1 AND eventMessage CONTAINS \"NECP_CLIENT_ACTION_ADD_FLOW\" AND eventMessage CONTAINS \"Cannot allocate memory\"" \
-		2>/dev/null | grep -c 'Cannot allocate memory'
+		--predicate "(processID == $1 AND eventMessage CONTAINS \"NECP_CLIENT_ACTION_ADD_FLOW\" AND eventMessage CONTAINS \"Cannot allocate memory\") OR (eventMessage CONTAINS \"flow advisory table full\" AND eventMessage CONTAINS \"com.apple.WebKit($1)\")" \
+		2>/dev/null | grep -cE 'Cannot allocate memory|flow advisory table full'
+}
+
+# 4625: Safari's network process $1 gets a signal; WebKit starts a new one at
+# the next request. $2 says why.
+renew_safari_net() {
+	date +%s >"$SAFARI_STATE"
+	say "$2 — ending Safari's network process $1"
+	kill "$1" 2>/dev/null
+	for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$1" 2>/dev/null || break; sleep 1; done
+	kill -0 "$1" 2>/dev/null && kill -9 "$1" 2>/dev/null
+	sleep 5
+	say "Safari's network process now: $(net_pid "$SAFARI_BUNDLE")"
+}
+
+# 4625: one round for Safari (safari-mac) — its own bound and spacing.
+safari_round() {
+	local net n now last
+	net=$(net_pid "$SAFARI_BUNDLE")
+	[ -n "$net" ] || return 0
+	n=$(refusals "$net")
+	[ "${n:-0}" -ge "$BOUND" ] || return 0
+	now=$(date +%s)
+	last=$(cat "$SAFARI_STATE" 2>/dev/null || echo 0)
+	if [ $((now - last)) -lt "$SPACING" ]; then
+		say "Safari's network process $net refused $n flows in 10 min — renewed $(((now - last) / 60)) min ago, waits"
+		return 0
+	fi
+	renew_safari_net "$net" "Safari's network process $net refused $n flows in 10 min"
 }
 
 # Ends the test app $1 and starts it anew from where it ran; $2 says why.
@@ -166,17 +214,29 @@ EOF
 		tail -2 "$LOG"
 		exit 0
 		;;
+	renew-safari)
+		net=$(net_pid "$SAFARI_BUNDLE")
+		[ -n "$net" ] || { echo "no network process of Safari"; exit 0; }
+		renew_safari_net "$net" "asked by hand"
+		tail -2 "$LOG"
+		exit 0
+		;;
 	count)
 		echo "$ROLE silent for $(silent_minutes) min (bound $SILENT_MIN)"
 		net=$(net_pid)
-		[ -n "$net" ] || { echo "no network process of the test app"; exit 0; }
-		echo "network process $net: $(refusals "$net") refused flows in the last 10 minutes (bound $BOUND)"
+		if [ -n "$net" ]; then echo "network process $net: $(refusals "$net") refused flows in the last 10 minutes (bound $BOUND)"
+		else echo "no network process of the test app"; fi
+		net=$(net_pid "$SAFARI_BUNDLE")
+		if [ -n "$net" ]; then echo "Safari's network process $net: $(refusals "$net") refused flows in the last 10 minutes (bound $BOUND)"
+		else echo "no network process of Safari"; fi
 		exit 0
 		;;
 esac
 
 # a job drives the devices right now — its own starts are its business
 [ -f "$BASE/runner.lock/current" ] && exit 0
+# 4625: Safari first — it does not depend on the test app running
+safari_round
 app=$(app_pid)
 [ -n "$app" ] || exit 0
 why=
