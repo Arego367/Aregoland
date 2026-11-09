@@ -27,6 +27,16 @@
  *     ein IPC-Ruf, der die Seite anhält, bis die Datei geschrieben ist — die
  *     Ringe schrieben sich alle paar Sekunden neu (kind: 259 Rufe, 39,7 s
  *     blockiert in 300 s).
+ *   * 4518: dieselbe Lücke gilt für jeden GROSSEN Wert (ab
+ *     {@link BIG_MIRROR_CHARS} Zeichen, gemessen an der letzten Schrift),
+ *     gleich welcher Art — die Änderungs-Historie des Geräte-Abgleichs
+ *     (~380k), die Zustell-Warteschlange, Verläufe. Nach 4488 blieb kind zu
+ *     91 % blockiert: 20 Rufe, 10,4 s, die Historie allein 2,3 M Zeichen in
+ *     3 min. Ein großer Wert geht als Ganzes über die Grenze, egal wie wenig
+ *     sich änderte; was im Spiegel fehlen kann, ist höchstens die letzte
+ *     Minute — derselbe Preis wie bei den Mitschnitten, und nur, wenn der
+ *     Browser-Speicher geräumt wird, BEVOR die Seite verdeckt oder geschlossen
+ *     wurde.
  *   * Voll-Abgleich beim Start (verzögert, 8 s nach Init): ALLE aktuellen
  *     Schlüssel einmal als dirty markieren (erster Lauf füllt so den ganzen
  *     Spiegel) und Spiegel-Dateien ohne lebenden Schlüssel wegräumen — auch die
@@ -78,8 +88,18 @@ let flushRunning: Promise<void> | null = null;
  * of measurements is what such a rescue may lose.
  */
 export const SLOW_MIRROR_GAP_MS = 60_000;
+/**
+ * 4518: a value this long (characters of the STORED form — a sealed entry
+ * holds about half as many characters as its plaintext has bytes, so ~30 KB
+ * of plaintext) takes the same gap as a diagnostics key. Below it lie the bulk
+ * of the keys (contacts, settings, marks) — they keep going after the quiet 1.5 s.
+ */
+export const BIG_MIRROR_CHARS = 16_000;
 /** Stored names known to belong to a diagnostics key (by the name the page used). */
-const slowKeys = new Set<string>();
+const diagKeys = new Set<string>();
+/** Stored names whose last mirrored value was big ({@link BIG_MIRROR_CHARS}). */
+const bigKeys = new Set<string>();
+const isSlow = (key: string): boolean => diagKeys.has(key) || bigKeys.has(key);
 /** When each slow key was last written into the native store. */
 const slowWrittenAt = new Map<string, number>();
 /** Slow keys that changed inside their gap and wait for their turn. */
@@ -174,10 +194,10 @@ export function storedValueToFile(rawKey: string, value: string): Uint8Array | n
 function markDirty(key: string, name?: string): void {
   if (silenced) return;
   if (name !== undefined) {
-    if (isDiagnosticsName(name)) slowKeys.add(key);
-    else slowKeys.delete(key);
+    if (isDiagnosticsName(name)) diagKeys.add(key);
+    else diagKeys.delete(key);
   }
-  if (slowKeys.has(key) && !dirty.has(key)) {
+  if (isSlow(key) && !dirty.has(key)) {
     const last = slowWrittenAt.get(key);
     if (last !== undefined && Date.now() - last < SLOW_MIRROR_GAP_MS) {
       if (!slowWaiting.has(key)) {
@@ -215,12 +235,15 @@ async function flush(): Promise<void> {
         }
         continue;
       }
-      if (slowKeys.has(key)) {
-        slowWrittenAt.set(key, Date.now());
-        slowWaiting.delete(key);
-      }
       try {
         const value = vaultRawGet(key);
+        // 4518: the size of what goes now decides the lane of the next change.
+        if (value !== null && value.length >= BIG_MIRROR_CHARS) bigKeys.add(key);
+        else bigKeys.delete(key);
+        if (isSlow(key)) {
+          slowWrittenAt.set(key, Date.now());
+          slowWaiting.delete(key);
+        }
         if (value === null) {
           await appStorageDelete(keyToFile(key));
         } else {
