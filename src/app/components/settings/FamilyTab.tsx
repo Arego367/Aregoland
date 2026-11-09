@@ -2311,7 +2311,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           title={childDisplayName}
           titleIcon={
             <div className="w-8 h-8 rounded-full bg-icon-pink-solid flex items-center justify-center text-white font-bold text-sm overflow-hidden">
-              {childAvatarBase64 ? <img src={childAvatarBase64} alt="" className="w-full h-full object-cover" /> : childInitial}
+              {childAvatarBase64 ? <img decoding="async" src={childAvatarBase64} alt="" className="w-full h-full object-cover" /> : childInitial}
             </div>
           }
           onBack={() => { setSelectedChild(null); setChildFirstName(''); setChildLastName(''); setChildNickname(''); setChildStatus(''); setChildAddresses([]); setChildSocialLinks([]); setChildContactEntries([]); setChildAvatarBase64(null); setChildSettingsView('profile'); }}
@@ -2389,7 +2389,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               <div className="flex justify-center">
                 {isSelfDetermined ? (
                   <div className="w-24 h-24 rounded-full border-4 border-line shadow-xl bg-icon-pink-solid flex items-center justify-center overflow-hidden">
-                    {childAvatarBase64 ? <img src={childAvatarBase64} alt="" className="w-full h-full object-cover" /> : <span className="text-3xl font-bold text-fg select-none">{childInitial}</span>}
+                    {childAvatarBase64 ? <img decoding="async" src={childAvatarBase64} alt="" className="w-full h-full object-cover" /> : <span className="text-3xl font-bold text-fg select-none">{childInitial}</span>}
                   </div>
                 ) : (
                 <div
@@ -2401,7 +2401,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   className="relative group cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <div className="w-24 h-24 rounded-full border-4 border-line shadow-xl bg-icon-pink-solid flex items-center justify-center overflow-hidden">
-                    {childAvatarBase64 ? <img src={childAvatarBase64} alt="" className="w-full h-full object-cover" /> : <span className="text-3xl font-bold text-fg select-none">{childInitial}</span>}
+                    {childAvatarBase64 ? <img decoding="async" src={childAvatarBase64} alt="" className="w-full h-full object-cover" /> : <span className="text-3xl font-bold text-fg select-none">{childInitial}</span>}
                   </div>
                   {/* Ebene AUF dem Kind-Profilbild → Aufschrift auf Medien (0.1.27). */}
                   <div className={`absolute inset-0 ${MEDIA_SURFACE} rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity`}><Camera size={24} aria-hidden="true" /></div>

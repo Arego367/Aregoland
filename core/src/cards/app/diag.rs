@@ -49,7 +49,7 @@ use crate::viewmodel::{Context, CoreError};
 /// The probes, in registry order (the Diagnose page sets its own display
 /// order). A new probe is a row here, its i18n strings and its `logDiag`
 /// calls; the network probe needs no hooks (it listens on `window.fetch`).
-pub const DIAG_PROBES: [&str; 11] = ["connection", "delivery", "push", "sync", "day", "guardian", "chat", "cloud", "discover", "network", "sensors"];
+pub const DIAG_PROBES: [&str; 12] = ["connection", "delivery", "push", "sync", "day", "guardian", "chat", "cloud", "discover", "network", "sensors", "speed"];
 
 /// Lines a probe keeps (a ring in the store that survives the WebView's cold start).
 pub const MAX_ENTRIES: usize = 240;

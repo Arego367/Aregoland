@@ -75,7 +75,8 @@
       "cloud",
       "discover",
       "network",
-      "sensors"
+      "sensors",
+      "speed"
     ],
     "repeatLookback": 3,
     "repeatWindowMs": 600000
@@ -2174,8 +2175,8 @@
           "now": 1792584000000,
           "op": "summary",
           "ret": {
-            "on": 12,
-            "total": 12
+            "on": 13,
+            "total": 13
           }
         },
         {
@@ -2192,6 +2193,7 @@
               "aregoland_diag_network_enabled": "false",
               "aregoland_diag_push_enabled": "false",
               "aregoland_diag_sensors_enabled": "false",
+              "aregoland_diag_speed_enabled": "false",
               "aregoland_diag_sync_enabled": "false"
             }
           },
@@ -2215,6 +2217,7 @@
               "aregoland_diag_network_enabled": "false",
               "aregoland_diag_push_enabled": "false",
               "aregoland_diag_sensors_enabled": "false",
+              "aregoland_diag_speed_enabled": "false",
               "aregoland_diag_sync_enabled": "false"
             }
           },
@@ -2223,7 +2226,7 @@
           "op": "summary",
           "ret": {
             "on": 0,
-            "total": 12
+            "total": 13
           }
         },
         {
@@ -2240,6 +2243,7 @@
               "aregoland_diag_network_enabled": "false",
               "aregoland_diag_push_enabled": "false",
               "aregoland_diag_sensors_enabled": "false",
+              "aregoland_diag_speed_enabled": "false",
               "aregoland_diag_sync_enabled": "false"
             }
           },
@@ -2263,6 +2267,7 @@
               "aregoland_diag_network_enabled": "false",
               "aregoland_diag_push_enabled": "false",
               "aregoland_diag_sensors_enabled": "false",
+              "aregoland_diag_speed_enabled": "false",
               "aregoland_diag_sync_enabled": "false"
             }
           },
@@ -2271,7 +2276,7 @@
           "op": "summary",
           "ret": {
             "on": 1,
-            "total": 12
+            "total": 13
           }
         },
         {
@@ -2288,6 +2293,7 @@
               "aregoland_diag_network_enabled": "true",
               "aregoland_diag_push_enabled": "true",
               "aregoland_diag_sensors_enabled": "true",
+              "aregoland_diag_speed_enabled": "true",
               "aregoland_diag_sync_enabled": "true"
             }
           },
@@ -2311,6 +2317,7 @@
               "aregoland_diag_network_enabled": "true",
               "aregoland_diag_push_enabled": "true",
               "aregoland_diag_sensors_enabled": "true",
+              "aregoland_diag_speed_enabled": "true",
               "aregoland_diag_sync_enabled": "true"
             }
           },
@@ -2318,8 +2325,8 @@
           "now": 1792584001000,
           "op": "summary",
           "ret": {
-            "on": 12,
-            "total": 12
+            "on": 13,
+            "total": 13
           }
         },
         {
@@ -2336,6 +2343,7 @@
               "aregoland_diag_network_enabled": "true",
               "aregoland_diag_push_enabled": "true",
               "aregoland_diag_sensors_enabled": "true",
+              "aregoland_diag_speed_enabled": "true",
               "aregoland_diag_sync_enabled": "true"
             }
           },
@@ -2360,6 +2368,7 @@
               "aregoland_diag_push": "[{\"t\":1792584001000,\"ev\":\"Zustand beim Einschalten\",\"d\":\"Berechtigung=unbekannt Weck-Kanal=keiner\"}]",
               "aregoland_diag_push_enabled": "true",
               "aregoland_diag_sensors_enabled": "true",
+              "aregoland_diag_speed_enabled": "true",
               "aregoland_diag_sync_enabled": "true"
             }
           },

@@ -2,6 +2,8 @@ import type { WireReply } from "@/app/lib/reply-quote";
 import { clockStamp } from "@/app/lib/clock-format";
 import { createRingGiveUp } from "@/app/lib/group-ring-give-up";
 import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from "react";
+import { ScreenStanding } from "@/app/components/ScreenStanding";
+import { noteScreenRender } from "@/app/lib/load-times";
 import { GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/group-create-request";
 import { MotionConfig } from "@/app/components/ui/motion";
 
@@ -379,6 +381,9 @@ export default function App() {
     return start && isTileReachable(start.screen) ? start : null;
   });
   const [currentScreen, setCurrentScreen] = useState<"dashboard" | "profile" | "qrcode" | "settings" | "help" | "family" | "menschen" | "spaces" | "discover" | "world" | "kreis" | "diary" | "passwords" | "cooking" | "chatConversation" | "groupProfile" | "cloud" | "calendar" | "weather" | "money">(notificationStart?.screen ?? "dashboard");
+  // 4433g (0.136): the probe „Ladezeiten" counts a screen opening from the
+  // render that brings the new screen (right after the tap, a link or a notification).
+  noteScreenRender(currentScreen);
   // „chatConversation" ist seit dem Standard-Kopf im Chat (0.1.1) ein echter
   // Ausgangspunkt: der Chat hat jetzt das Konto-Menü rechts, also führt der Weg
   // Profil/QR-Code/Einstellungen/Hilfe auch wieder in den Chat zurück.
@@ -4851,6 +4856,8 @@ export default function App() {
         onHome={currentScreen === "dashboard" ? undefined : () => setCurrentScreen("dashboard")}
       >
       <Suspense fallback={<div className="min-h-dvh" aria-busy="true" aria-live="polite" />}>
+        {/* 4433g: commits with the screen, i.e. once its piece is loaded (0.136). */}
+        <ScreenStanding key={currentScreen} screen={currentScreen} />
         {currentScreen === "dashboard" && (
           <DashboardScreen
             chatUnreadCount={totalUnread}

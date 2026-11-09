@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Wifi, Send, BellRing, Smartphone, CalendarDays, Users, Info, MessageSquare, Cloud, Globe, Server, Camera, SlidersHorizontal, UploadCloud, TriangleAlert, SendHorizontal } from "lucide-react";
+import { Wifi, Send, BellRing, Smartphone, CalendarDays, Users, Info, MessageSquare, Cloud, Globe, Server, Camera, SlidersHorizontal, UploadCloud, TriangleAlert, SendHorizontal, Gauge } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import NoticeBox from "./NoticeBox";
 import Button from "./Button";
@@ -329,6 +329,17 @@ export default function DiagnosticsTab({
             tone="amber"
             isOpen={open === "sensors"}
             onToggle={() => toggle("sensors")}
+            syncSignal={syncTick}
+            onEnabledChange={bump}
+          />
+
+          {/* Ladezeiten (4433g) — Start und Öffnen der Bildschirme, nur Millisekunden. */}
+          <ProbeSection
+            id="speed"
+            icon={Gauge}
+            tone="indigo"
+            isOpen={open === "speed"}
+            onToggle={() => toggle("speed")}
             syncSignal={syncTick}
             onEnabledChange={bump}
           />

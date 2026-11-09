@@ -9074,7 +9074,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         >
           {/* Icon */}
           {(() => {
-            if (app?.icon?.type === "image") return <img src={app.icon.value} className="shrink-0 w-14 h-14 rounded-xl object-cover" />;
+            if (app?.icon?.type === "image") return <img loading="lazy" decoding="async" src={app.icon.value} className="shrink-0 w-14 h-14 rounded-xl object-cover" />;
             if (app?.icon?.type === "emoji") return <div className={`shrink-0 w-14 h-14 rounded-xl ${MEDIA_SURFACE} backdrop-blur-sm flex items-center justify-center text-2xl`}>{app.icon.value}</div>;
             return <div className={`shrink-0 w-14 h-14 rounded-xl ${MEDIA_SURFACE} backdrop-blur-sm flex items-center justify-center text-xl font-bold`}>{(space.name[0] ?? "").toUpperCase()}</div>;
           })()}
@@ -12441,7 +12441,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     title={`:${em.shortcode}:`}
                                     className="w-9 h-9 rounded-lg bg-surface hover:bg-surface-2 flex items-center justify-center transition-colors p-1"
                                   >
-                                    <img src={em.imageData} alt={em.shortcode} className="w-full h-full object-contain" />
+                                    <img loading="lazy" decoding="async" src={em.imageData} alt={em.shortcode} className="w-full h-full object-contain" />
                                   </button>
                                 ))}
                               </div>
@@ -14009,7 +14009,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <button onClick={() => setShowIconPicker(!showIconPicker)}
                                 aria-label={t('spaces.pickIconAria')}
                                 className="w-16 h-16 rounded-xl border-2 border-line hover:border-line flex items-center justify-center transition-all overflow-hidden bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                                {app.icon?.type === "image" ? <img src={app.icon.value} className="w-full h-full object-cover" /> :
+                                {app.icon?.type === "image" ? <img loading="lazy" decoding="async" src={app.icon.value} className="w-full h-full object-cover" /> :
                                  app.icon?.type === "emoji" ? <span className="text-2xl">{app.icon.value}</span> :
                                  <span className="text-xl font-bold text-fg">{(selectedSpace.name[0] ?? "").toUpperCase()}</span>}
                               </button>
@@ -14376,7 +14376,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="grid grid-cols-3 gap-2">
                               {customEmojis.map(em => (
                                 <div key={em.id} className="bg-surface border border-line rounded-xl p-2 flex flex-col items-center gap-1">
-                                  <img src={em.imageData} alt={em.shortcode} className="w-12 h-12 object-contain" />
+                                  <img loading="lazy" decoding="async" src={em.imageData} alt={em.shortcode} className="w-12 h-12 object-contain" />
                                   <span className="text-[10px] text-fg-muted font-mono truncate w-full text-center">:{em.shortcode}:</span>
                                   <Button
                                     variant="soft"

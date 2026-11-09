@@ -1,0 +1,11 @@
+--- a/src/app/hooks/use-near-view.ts
++++ b/src/app/hooks/use-near-view.ts
+@@ -55,7 +55,7 @@
+  * (the tile needs no bytes, e.g. a text moment) observes nothing.
+  */
+ export function useNearView<T extends Element = HTMLElement>(enabled = true): [(el: T | null) => void, boolean] {
+-  const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined");
++  const [near, setNear] = useState(() => true); // mutant 4433d: every tile reads at once
+   const ref = useCallback((el: T | null) => {
+     if (!el || !enabled) return;
+     const obs = observer();

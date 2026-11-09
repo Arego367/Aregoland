@@ -13,6 +13,7 @@
   import { installBundleIntegrityHeader } from "./app/lib/bundle-integrity";
   import { startSilentAutoUpdate } from "./app/lib/version-sync";
   import { hideBootSplash } from "./app/lib/boot-splash";
+  import { finishBoot } from "./app/lib/load-times";
   import { initNativeBridge, drainNativeColdStartCalls, nativeAckNotificationTarget } from "./app/lib/native/bridge";
   import { initBootCallInbox, peekBootAcceptedCall } from "./app/lib/boot-call";
   import { initCallDiagnostics } from "./app/lib/call-diagnostics";
@@ -282,7 +283,11 @@
     // echten Paint der App ausblenden — kein weißer Screen zwischen Reload/
     // Kaltstart und fertigem Render. Doppeltes requestAnimationFrame stellt
     // sicher, dass der erste App-Frame schon steht.
-    requestAnimationFrame(() => requestAnimationFrame(() => hideBootSplash()));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      hideBootSplash();
+      // 4433g (0.136): the first screen stands — the start's load times go into the probe.
+      finishBoot((ev, detail) => logDiag("speed", ev, detail));
+    }));
 
     // Aufgabe 38: stilles Auto-Update — neue Web-Version im Hintergrund
     // bereitlegen (kein Banner, kein Klick). Aktiv wird sie erst beim nächsten

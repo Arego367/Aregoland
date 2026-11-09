@@ -132,6 +132,7 @@ import { MissingAttachmentNotice, StorageCheckNotice } from "@/app/components/Mi
 import type { StorageReadFailure } from "@/app/lib/storage-read";
 import { ImagePlaceholder } from "@/app/components/ImageWithFallback";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
+import { useNearView } from "@/app/hooks/use-near-view";
 import { buildPersonIndex, countPersons } from "@/app/lib/person-identity";
 import { toDateStr } from "@/app/lib/calendar-grid";
 import { localImageSrc } from "@/app/lib/safe-image-src";
@@ -4785,7 +4786,7 @@ function CostReceipt({ receiptId, groupId }: { receiptId: string; groupId: strin
         aria-expanded={open}
         className="shrink-0 w-11 h-11 -my-1.5 flex items-center justify-center rounded-lg text-fg-muted hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
-        <img src={url} alt="" className="h-7 w-7 rounded object-cover border border-line" />
+        <img loading="lazy" decoding="async" src={url} alt="" className="h-7 w-7 rounded object-cover border border-line" />
       </button>
       {open && (
         <img src={url} alt={t("kreis.costReceiptAlt")} className="mt-1 basis-full max-h-56 w-auto rounded-lg border border-line object-contain" />
@@ -6013,7 +6014,7 @@ function GroupCard({ chat, news, onOpen }: { chat: PersistedChat; news?: KreisNe
     : news?.length ? newsSubtitle(t, news) : (chat.lastMessage || undefined);
   const avatarSrc = localImageSrc(chat.avatarUrl); // 2950f: no remote fetch from a wire value
   const avatar = avatarSrc
-    ? <img src={avatarSrc} alt="" aria-hidden="true" className="w-9 h-9 rounded-full object-cover shrink-0" />
+    ? <img loading="lazy" decoding="async" src={avatarSrc} alt="" aria-hidden="true" className="w-9 h-9 rounded-full object-cover shrink-0" />
     : <InitialBubble name={chat.name} tone={toneForId(chat.id)} />;
   return (
     <KreisRowCard
@@ -6492,18 +6493,32 @@ function MomentTileWaiting({ moment, square }: { moment: Moment; square?: boolea
  */
 function MomentTileMedia({ moment }: { moment: Moment }) {
   const kind = momentMediaKind(moment);
+  // 4433d (0.1.117): the bytes are read only once the tile is near the view.
+  const [nearRef, near] = useNearView<HTMLSpanElement>(kind !== null);
+  if (!kind) return null;
+  return (
+    <span ref={nearRef} className="block">
+      <MomentTileMediaInner moment={moment} kind={kind} near={near} />
+    </span>
+  );
+}
+
+function MomentTileMediaInner({ moment, kind, near }: { moment: Moment; kind: ReturnType<typeof momentMediaKind>; near: boolean }) {
   // `wanted: false` beim Video — der Haken läuft (Regeln der Haken), lädt aber
   // nichts. Für ein Play-Zeichen ein 3-MB-Video aus dem Speicher zu holen wäre
-  // genau das, was **P10** verbietet.
-  const { url, settled } = useMomentMedia(moment, kind === "photo");
-  const videoStill = useMomentSmall(moment, kind === "video");
+  // genau das, was **P10** verbietet. Not near yet (4433d) is „still read",
+  // never „not here" — so `settled` waits for `near` too (0.1.69).
+  const media = useMomentMedia(moment, near && kind === "photo");
+  const url = media.url;
+  const settled = near && media.settled;
+  const videoStill = useMomentSmall(moment, near && kind === "video");
   const videoBytes = momentVideoBytes(moment);
   // 1490bd (0.1.27): a video tile carries its still frame blurred, the play sign and the size.
   // 3892: the download sign while the video still has to be loaded — play only once it is here.
   if (kind === "video") {
     return (
       <span className="relative aspect-video bg-surface flex items-center justify-center overflow-hidden">
-        {videoStill && <img src={videoStill} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover blur-sm scale-110" />}
+        {videoStill && <img loading="lazy" decoding="async" src={videoStill} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover blur-sm scale-110" />}
         {videoBytes && <MediaLabel className="absolute bottom-1 end-1 text-[10px] font-medium">{formatBytes(videoBytes)}</MediaLabel>}
         {/* Aufschrift auf Medien (0.1.27): eigene Fläche statt Theme-Rolle —
             `text-fg` wäre im Hellmodus dunkel auf dunklem Schleier. */}
@@ -6514,7 +6529,7 @@ function MomentTileMedia({ moment }: { moment: Moment }) {
     );
   }
   if (kind === "photo" && url) {
-    return <img src={url} alt="" aria-hidden="true" className="w-full aspect-video object-cover" />;
+    return <img src={url} alt="" aria-hidden="true" decoding="async" className="w-full aspect-video object-cover" />;
   }
   if (kind === "photo" && settled) {
     // Nachgesehen, liegt hier nicht: der Platzhalter sagt, dass dort ein Bild
@@ -7374,12 +7389,18 @@ function MomentTagSheet({ open, title, hint, album, onClose, onSet }: {
 /** 1490bh: a picture of the look back — a photo itself, a video its still frame (never the video). */
 function OnThisDayThumb({ moment }: { moment: Moment }) {
   const kind = momentMediaKind(moment);
-  const { url } = useMomentMedia(moment, kind === "photo");
-  const still = useMomentSmall(moment, kind === "video");
+  // 4433d (0.1.117): read only near the view; before that the box stays empty.
+  const [nearRef, near] = useNearView<HTMLSpanElement>();
+  const { url } = useMomentMedia(moment, near && kind === "photo");
+  const still = useMomentSmall(moment, near && kind === "video");
   const src = kind === "video" ? still : url;
-  return src
-    ? <img src={src} alt="" aria-hidden="true" className="w-full h-full object-cover" />
-    : <ImagePlaceholder decorative className="w-full h-full" />;
+  return (
+    <span ref={nearRef} className="block w-full h-full">
+      {src
+        ? <img src={src} alt="" aria-hidden="true" decoding="async" className="w-full h-full object-cover" />
+        : near && <ImagePlaceholder decorative className="w-full h-full" />}
+    </span>
+  );
 }
 
 /**
@@ -7521,8 +7542,14 @@ function MomentPeriodTile({ label, countLabel, moments, onOpen }: { label: strin
 }
 
 function MomentCoverImage({ moment }: { moment: Moment }) {
-  const { url } = useMomentMedia(moment);
-  return url ? <img src={url} alt="" className="w-full h-full object-cover" /> : null;
+  // 4433d (0.1.117): a period tile's cover is read only near the view.
+  const [nearRef, near] = useNearView<HTMLSpanElement>();
+  const { url } = useMomentMedia(moment, near);
+  return (
+    <span ref={nearRef} className="block w-full h-full">
+      {url && <img src={url} alt="" decoding="async" className="w-full h-full object-cover" />}
+    </span>
+  );
 }
 
 /**
@@ -7537,8 +7564,13 @@ function MomentSquareTile({ moment, onOpen, selected }: {
 }) {
   const { t } = useTranslation();
   const kind = momentMediaKind(moment);
-  const { url, settled } = useMomentMedia(moment, kind === "photo");
-  const videoStill = useMomentSmall(moment, kind === "video");
+  // 4433d (0.1.117): the bytes are read only once the tile is near the view;
+  // until then it is „still read", never „not here" (0.1.69).
+  const [nearRef, near] = useNearView<HTMLButtonElement>(kind !== null);
+  const media = useMomentMedia(moment, near && kind === "photo");
+  const url = media.url;
+  const settled = near && media.settled;
+  const videoStill = useMomentSmall(moment, near && kind === "video");
   const videoBytes = momentVideoBytes(moment);
   let inner: ReactNode;
   if (isMomentRemoved(moment)) {
@@ -7549,7 +7581,7 @@ function MomentSquareTile({ moment, onOpen, selected }: {
     // 1490bd (0.1.27): the still frame blurred, the play sign and the size; 3892: download sign while it waits.
     inner = (
       <>
-        {videoStill && <img src={videoStill} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover blur-sm scale-110" />}
+        {videoStill && <img loading="lazy" decoding="async" src={videoStill} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover blur-sm scale-110" />}
         <span aria-hidden="true" className={`relative w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
           {momentVideoWaits(moment) ? <Download size={18} /> : <Play size={18} className="ms-0.5" />}
         </span>
@@ -7557,7 +7589,7 @@ function MomentSquareTile({ moment, onOpen, selected }: {
       </>
     );
   } else if (kind === "photo" && url) {
-    inner = <img src={url} alt="" aria-hidden="true" className="w-full h-full object-cover" />;
+    inner = <img src={url} alt="" aria-hidden="true" decoding="async" className="w-full h-full object-cover" />;
   } else if (kind === "photo" && settled) {
     inner = <ImagePlaceholder decorative className="w-full h-full" />;
   } else if (kind === "photo") {
@@ -7568,6 +7600,7 @@ function MomentSquareTile({ moment, onOpen, selected }: {
   const author = momentAuthorLabel(moment.authorDeviceId, moment.authorName);
   return (
     <button
+      ref={nearRef}
       type="button"
       onClick={onOpen}
       aria-label={selected === undefined ? t("kreis.openPostAria", { author }) : t("kreis.selectPostAria", { author })}

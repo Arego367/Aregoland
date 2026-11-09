@@ -17,7 +17,7 @@ export function ImageWithFallback(props: React.ImgHTMLAttributes<HTMLImageElemen
   return didError ? (
     <ImagePlaceholder className={className} style={style} originalUrl={src} />
   ) : (
-    <img src={src} alt={alt} className={className} style={style} {...rest} onError={handleError} />
+    <img decoding="async" src={src} alt={alt} className={className} style={style} {...rest} onError={handleError} />
   )
 }
 

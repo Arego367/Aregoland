@@ -556,7 +556,7 @@ function TileRow({ pref, onToggle, onPersonalize }: TileRowProps) {
         <GripVertical size={18} aria-hidden="true" />
       </button>
       {image ? (
-        <img src={image} alt="" aria-hidden="true" className="w-9 h-9 rounded-lg object-cover shrink-0" />
+        <img loading="lazy" decoding="async" src={image} alt="" aria-hidden="true" className="w-9 h-9 rounded-lg object-cover shrink-0" />
       ) : badgeTone ? (
         <div className={`${badgeTone} p-2 rounded-lg text-fg shrink-0`}>
           <Icon size={18} aria-hidden="true" />
@@ -634,7 +634,7 @@ function TilePersonalizeDialog({ pref, onClose, onLabel, onTone, onIcon, onPickI
         {/* Live-Vorschau der Kachel */}
         <div className="w-14 h-14 rounded-2xl overflow-hidden shrink-0 flex items-center justify-center text-fg shadow-lg shadow-fg/20">
           {image ? (
-            <img src={image} alt="" aria-hidden="true" className="w-14 h-14 object-cover" />
+            <img loading="lazy" decoding="async" src={image} alt="" aria-hidden="true" className="w-14 h-14 object-cover" />
           ) : (
             <div className={`w-14 h-14 flex items-center justify-center ${previewTone}`}>
               <CurrentIcon size={26} aria-hidden="true" />

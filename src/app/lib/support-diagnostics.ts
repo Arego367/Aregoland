@@ -49,6 +49,7 @@ export const REPORT_TITLE_DE: Record<(typeof DIAG_PROBES)[number], string> = {
   discover: "Welt & Entdecken",
   network: "Server- & Netz-Anfragen",
   sensors: "Sensor-Zugriffe",
+  speed: "Ladezeiten",
 };
 
 /**

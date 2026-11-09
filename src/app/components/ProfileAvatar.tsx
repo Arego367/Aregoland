@@ -47,7 +47,7 @@ const ProfileAvatar = forwardRef<HTMLButtonElement, ProfileAvatarProps>(
         {/* Avatar-Inhalt rund beschneiden. */}
         <span className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
           {avatar.avatarBase64 ? (
-            <img src={avatar.avatarBase64} alt="" className="w-full h-full object-cover" />
+            <img loading="lazy" decoding="async" src={avatar.avatarBase64} alt="" className="w-full h-full object-cover" />
           ) : (
             <span className="text-sm font-bold select-none" aria-hidden="true">{avatar.initials}</span>
           )}

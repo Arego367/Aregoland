@@ -36,7 +36,7 @@ export function RecipePicture({ recipe, className, iconSize = 26 }: { recipe: Re
   // The photo arrives from the person's other devices too: only a picture the device holds goes into `src`.
   const src = localImageSrc(recipe.photo);
   return src ? (
-    <img src={src} alt="" className={`object-cover bg-surface-2 ${className ?? ""}`} />
+    <img loading="lazy" decoding="async" src={src} alt="" className={`object-cover bg-surface-2 ${className ?? ""}`} />
   ) : (
     <span className={`flex items-center justify-center bg-surface-2 text-fg-muted ${className ?? ""}`} aria-hidden="true">
       <ImageIcon size={iconSize} />

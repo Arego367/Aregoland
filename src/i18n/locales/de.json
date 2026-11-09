@@ -2606,6 +2606,10 @@
       "sensors": {
         "title": "Sensor-Zugriffe",
         "intro": "Schreibt mit, wann die App auf Kamera, Mikrofon oder Standort zugreift und wann sie sie wieder freigibt — z. B. beim Anruf, beim Foto oder beim Wetter-Standort. So siehst du genau, wann ein Sensor an ist. Aufgezeichnet wird nur das An/Aus, nie ein Bild, Ton oder eine Koordinate."
+      },
+      "speed": {
+        "title": "Ladezeiten",
+        "intro": "Schreibt mit, wie lange die App auf diesem Gerät zum Starten braucht und wie lange ein Bildschirm zum Öffnen braucht, etwa der Chat, Menschen oder der Kreis. So sehen wir, wo es auf langsamen Handys hakt. Aufgezeichnet werden nur die Zeiten in Millisekunden und der Name des Bildschirms, nie ein Inhalt."
       }
     },
     "notifications": "Benachrichtigungen",

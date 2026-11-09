@@ -12,6 +12,7 @@
 import { isPlaygroundHost } from "./app/lib/playground-host";
 import { RESTORE_FAILURE_TEXT, holdMirrorAside, restoreIdbIfWiped, restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
 import { openDeviceVault } from "./app/lib/vault/local-vault";
+import { markBoot } from "./app/lib/load-times";
 import { claimAppInstance } from "./app/lib/app-instance";
 import { mayReloadForMissingChunk } from "./app/lib/chunk-reload-guard";
 import { sayBootStuck } from "./app/lib/boot-stuck-notice";
@@ -123,6 +124,7 @@ async function bootOnStore(): Promise<void> {
   // Daten, die sie nicht lesen kann, ein neues Konto an (P16); der
   // Start-Schirm sagt stattdessen, warum.
   const vaultOpened = await openDeviceVault();
+  markBoot("vault"); // 4433g: real load times (0.136)
   if (vaultOpened.state === "failed") {
     const { showVaultFailure } = await import("./app/lib/vault/boot-failure");
     showVaultFailure(vaultOpened.reason);
@@ -137,6 +139,7 @@ async function bootOnStore(): Promise<void> {
     // dito — Fehler-Markierung (__aregolandIdbRestoreFailed) pausiert den Abzug.
   }
   await startCore();
+  markBoot("core");
   await import("./main-app");
 }
 

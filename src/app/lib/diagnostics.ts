@@ -116,7 +116,8 @@ export type ProbeId =
   | "cloud"
   | "discover"
   | "network"
-  | "sensors";
+  | "sensors"
+  | "speed";
 
 /**
  * Sonden-Register (the core holds the same list, `DIAG_PROBES` in diag.rs; the
@@ -139,6 +140,7 @@ export const DIAG_PROBES: readonly ProbeId[] = [
   "discover",
   "network",
   "sensors",
+  "speed",
 ];
 
 /**
