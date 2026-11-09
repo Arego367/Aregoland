@@ -216,6 +216,7 @@ import { fileFingerprint } from "@/app/lib/file-chunk-store";
 // 1024er-Basis bis Terabyte, damit „2,0 GB" überall dasselbe heißt.
 import { formatBytes, type StorageFitBlocker } from "@/app/lib/storage-limit";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
+import { useTailWindow } from "@/app/hooks/use-tail-window";
 import { MissingMediaNotice } from "@/app/components/MissingMediaNotice";
 import { useDraft } from "@/app/hooks/use-draft";
 import { readDraft, writeDraft } from "@/app/lib/drafts";
@@ -1287,6 +1288,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     openChannel ? `space-chat:${openChannel.id}` : null,
   );
   const chatEndRef = useRef<HTMLDivElement>(null);
+  // 4433e (0.1.118): a long house chat draws its newest messages, older ones as the person scrolls up.
+  const spaceChatScrollRef = useRef<HTMLDivElement>(null);
+  const spaceTail = useTailWindow(chatMessages, openChannel?.id ?? "", spaceChatScrollRef);
   // 863f: Wiederhol-Bremse für die Vollmacht-Pflege (Signatur des letzten Laufs
   // je Haus) — siehe `maintainRoleDelegations`.
   const delegationRunSigRef = useRef<Map<string, string>>(new Map());
@@ -7794,6 +7798,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!spaceChatHighlightId || !openChannel) return;
     if (!chatMessages.some(m => m.id === spaceChatHighlightId)) return;
     const id = spaceChatHighlightId;
+    // 4433e: a message above the drawn part is drawn first; this runs again once it is.
+    if (spaceTail.reveal(id)) return;
     requestAnimationFrame(() => {
       const el = document.querySelector<HTMLElement>(
         `[data-space-chat-msg="${globalThis.CSS.escape(id)}"]`,
@@ -7802,7 +7808,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     });
     const timeout = setTimeout(() => setSpaceChatHighlightId(null), 1800);
     return () => clearTimeout(timeout);
-  }, [spaceChatHighlightId, openChannel?.id, chatMessages]);
+  }, [spaceChatHighlightId, openChannel?.id, chatMessages, spaceTail.hiddenCount]);
 
   // 1160b: Wenn ein channel-DeepLink den `pendingChannelOpenId` gesetzt hat,
   // warten wir auf einen Render mit gesetztem `selectedSpace` und öffnen dann
@@ -12092,6 +12098,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                     {/* Messages */}
                     <div
+                      ref={spaceChatScrollRef}
                       className="flex-1 overflow-y-auto px-4 py-3 space-y-3"
                       // 4220u: only the person's own scroll up shows the jump button (as in ChatScreen).
                       onWheel={noteChatScrollIntent}
@@ -12119,7 +12126,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <p className="text-xs">{t('spaces.noMessagesYet')}</p>
                         </div>
                       )}
-                      {chatMessages.map(rawMsg => {
+                      {/* 4433e (0.1.118): above the oldest drawn message — near the view, the next ones are drawn. */}
+                      {spaceTail.hiddenCount > 0 && <div ref={spaceTail.sentinelRef} aria-hidden="true" className="h-px" />}
+                      {spaceTail.shown.map(rawMsg => {
                         // 2945: every field read below is type-checked first.
                         const msg = safeChatMsgForRender(rawMsg);
                         const isMe = msg.authorId === identity?.deviceId;

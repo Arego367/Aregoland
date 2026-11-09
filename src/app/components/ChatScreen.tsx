@@ -29,6 +29,7 @@ import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import { deleteChatMedia, externalizeMedia, hasMedia } from "@/app/lib/chat-media";
 import { PHOTO_MAX_EDGE } from "@/app/lib/moments";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
+import { useTailWindow } from "@/app/hooks/use-tail-window";
 import { MissingMediaNotice } from "@/app/components/MissingMediaNotice";
 import { useDraft } from "@/app/hooks/use-draft";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
@@ -2304,6 +2305,8 @@ export default function ChatScreen({
     setAwayFromLatest(false);
   }, [roomId]);
   const shownMessageIds = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
+  // 4433e (0.1.118): a long chat draws its newest messages, older ones as the person scrolls up.
+  const tail = useTailWindow(messages, roomId, scrollAreaRef);
   const scrollToBottom = (behavior: ScrollBehavior = "smooth") => {
     const area = scrollAreaRef.current;
     stickToBottomRef.current = true;
@@ -2379,6 +2382,8 @@ export default function ChatScreen({
     if (!deepLinkMessageId || consumedDeepLinkRef.current === deepLinkMessageId) return;
     let highlightTimeout: ReturnType<typeof setTimeout> | null = null;
     const tryScroll = () => {
+      // 4433e: a message above the drawn part is drawn first; the retry below finds it.
+      if (tail.reveal(deepLinkMessageId)) return false;
       const el = document.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(deepLinkMessageId)}"]`);
       if (!el) return false;
       stickToBottomRef.current = false;
@@ -2404,6 +2409,8 @@ export default function ChatScreen({
 
   /** 3384 — from „Markierte Nachrichten" back to the message, with the same highlight as a deep link. */
   const jumpToMessage = (id: string) => {
+    // 4433e: a marked message above the drawn part is drawn first, then reached.
+    const drawnFirst = tail.reveal(id);
     setTimeout(() => {
       const el = document.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(id)}"]`);
       if (!el) return;
@@ -2414,7 +2421,7 @@ export default function ChatScreen({
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       setHighlightedMsgId(id);
       setTimeout(() => setHighlightedMsgId((h) => (h === id ? null : h)), 1800);
-    }, 50);
+    }, drawnFirst ? 150 : 50);
   };
   /** A marked message as one line: its text, or what it is. */
   const markedLine = (m: StoredMessage): string => {
@@ -3243,7 +3250,9 @@ export default function ChatScreen({
           </NoticeBox>
         )}
 
-        {messages.map((msg) => {
+        {/* 4433e (0.1.118): above the oldest drawn message — near the view, the next ones are drawn. */}
+        {tail.hiddenCount > 0 && <div ref={tail.sentinelRef} aria-hidden="true" className="h-px shrink-0" />}
+        {tail.shown.map((msg) => {
           // 440ae: Anruf-Verlaufs-Zeile (zentrierte Pille mit Telefon-Icon,
           // Richtung, Medium, Dauer und Uhrzeit) — wie eine normale Anrufliste.
           if (msg.type === 'call') {

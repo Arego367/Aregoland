@@ -1,0 +1,11 @@
+--- a/src/app/hooks/use-tail-window.ts
++++ b/src/app/hooks/use-tail-window.ts
+@@ -77,7 +77,7 @@
+     const area = scrollRef.current;
+     holdRef.current = null;
+     if (hold === null || !area) return;
+-    area.scrollTop = area.scrollHeight - hold;
++    void hold; // mutant 4433e: the place is left to the browser
+   }, [count, scrollRef]);
+ 
+   const [sentinel, setSentinel] = useState<HTMLElement | null>(null);

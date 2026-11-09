@@ -1,0 +1,11 @@
+--- a/src/app/hooks/use-tail-window.ts
++++ b/src/app/hooks/use-tail-window.ts
+@@ -39,7 +39,7 @@
+ 
+ /** Where the drawn part starts, for `count` drawn of `total` (pure; the smoke holds it). */
+ export function tailStart(total: number, count: number): number {
+-  return Math.max(0, total - Math.max(0, count));
++  return 0; // mutant 4433e: every message drawn
+ }
+ 
+ /** How many to draw so that index `index` is in, with a step of air above it. */

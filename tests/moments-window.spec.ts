@@ -174,7 +174,7 @@ test('Alle Momente: albums, people, tags', async ({ page }) => {
 
   // Choose one, then the whole day: both of that day.
   await host.getByRole('button', { name: 'Auswählen' }).click();
-  const choose = host.getByRole('button', { name: 'Beitrag von Ben auswählen' });
+  const choose = host.getByRole('checkbox', { name: 'Beitrag von Ben auswählen' }); // a checkbox since 3636
   await expect(choose).toHaveCount(2);
   await choose.first().click();
   await expect(host.getByText('Ein Moment ausgewählt')).toBeVisible();
