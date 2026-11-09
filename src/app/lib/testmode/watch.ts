@@ -24,8 +24,38 @@
 
 import { rawStoreView } from '@/app/lib/vault/local-vault';
 
-/** One host's minute. */
-export interface HostZeile { h: string; n: number; o: number; i: number }
+/**
+ * Who asked first for a host this minute (4621): `app` — a script of the
+ * page's own origin; `extension` — a browser extension's script running in the
+ * page; `foreign` — a script of another origin; `none` — no script frame to
+ * read (an inline or native caller). Only the kind travels, never a path.
+ */
+export type Caller = 'app' | 'extension' | 'foreign' | 'none';
+/** One host's minute; `v` names the first caller's kind (4621). */
+export interface HostZeile { h: string; n: number; o: number; i: number; v?: Caller }
+
+const EXTENSION_SCHEME = /^(?:chrome|moz|safari-web|ms-browser)-extension:$/;
+
+/**
+ * The kind of script that called a way out, read off a stack taken inside the
+ * watch (Chrome's „    at f (url:l:c)", Firefox/Safari's „f@url:l:c"). The
+ * leading frames carry the watch's own file; the first frame of another file is
+ * the caller. All frames in that one file: the caller sits beside the watch in
+ * the app's own bundle.
+ */
+export function callerKind(stack: string | undefined, origin: string | undefined): Caller {
+  const urls: string[] = [];
+  for (const line of (stack ?? '').split('\n')) {
+    const m = /([a-z][a-z0-9+.-]*:\/\/[^\s()]+?)(?::\d+){1,2}\)?\s*$/i.exec(line.trim());
+    if (m) urls.push(m[1]);
+  }
+  if (!urls.length) return 'none';
+  const caller = urls.find((x) => x !== urls[0]) ?? urls[0];
+  let u: URL;
+  try { u = new URL(caller); } catch { return 'none'; }
+  if (EXTENSION_SCHEME.test(u.protocol)) return 'extension';
+  return origin && u.origin === origin ? 'app' : 'foreign';
+}
 export interface Fund { k: string; kind: 'jwk-private' | 'pem-private' | 'seed-words' }
 
 /** The shell's own pseudo-hosts — the bridge, the bundle, the stream — are no traffic. */
@@ -36,7 +66,7 @@ export class NetBuch {
   n = 0;
   hidden = 0;
 
-  note(url: string | URL, out: number, hiddenNow: boolean, base?: string): string | null {
+  note(url: string | URL, out: number, hiddenNow: boolean, base?: string, caller?: () => Caller): string | null {
     let host: string;
     try {
       const u = typeof url === 'string' ? new URL(url, base) : url;
@@ -45,7 +75,7 @@ export class NetBuch {
       return null;
     }
     if (!host || INTERN.test(host.replace(/:\d+$/, ''))) return null;
-    const z = this.hosts.get(host) ?? { h: host.slice(0, 100), n: 0, o: 0, i: 0 };
+    const z = this.hosts.get(host) ?? { h: host.slice(0, 100), n: 0, o: 0, i: 0, ...(caller ? { v: caller() } : {}) };
     z.n += 1;
     z.o += Math.max(0, out | 0);
     this.hosts.set(host, z);
@@ -163,12 +193,15 @@ export function startWatch(): NetBuch {
   const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
   const base = typeof location !== 'undefined' ? location.href : undefined;
   const w = window as unknown as Record<string, unknown> & typeof globalThis;
+  const origin = typeof location !== 'undefined' ? location.origin : undefined;
+  // Read only when a host is new in the minute: the stack is taken here, inside the wrapper.
+  const who = (): Caller => { try { return callerKind(new Error().stack, origin); } catch { return 'none'; } };
 
   lay('fetch', () => {
     const realFetch = w.fetch.bind(w);
     const watched = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = input instanceof Request ? input.url : input;
-      const host = b.note(url as string | URL, bodySize(init?.body), hidden(), base);
+      const host = b.note(url as string | URL, bodySize(init?.body), hidden(), base, who);
       const res = await realFetch(input, init);
       b.received(host, Number(res.headers.get('content-length') ?? 0));
       return res;
@@ -187,7 +220,7 @@ export function startWatch(): NetBuch {
     } as typeof XHR.prototype.open;
     XHR.prototype.send = function (this: XMLHttpRequest & { __h?: string | URL }, body?: Document | XMLHttpRequestBodyInit | null) {
       if (this.__h !== undefined) {
-        const host = b.note(this.__h, bodySize(body), hidden(), base);
+        const host = b.note(this.__h, bodySize(body), hidden(), base, who);
         this.addEventListener('loadend', () => b.received(host, Number(this.getResponseHeader('content-length') ?? 0)));
       }
       return send.call(this, body as XMLHttpRequestBodyInit | null | undefined);
@@ -199,7 +232,7 @@ export function startWatch(): NetBuch {
     if (!WS) return;
     const watched = new Proxy(WS, {
       construct(target, args: [string | URL, (string | string[])?]) {
-        b.note(args[0], 0, hidden(), base);
+        b.note(args[0], 0, hidden(), base, who);
         return new target(...args);
       },
     });
@@ -210,7 +243,7 @@ export function startWatch(): NetBuch {
     if (!ES) return;
     const watched = new Proxy(ES, {
       construct(target, args: [string | URL, EventSourceInit?]) {
-        b.note(args[0], 0, hidden(), base);
+        b.note(args[0], 0, hidden(), base, who);
         return new target(...args);
       },
     });
@@ -220,7 +253,7 @@ export function startWatch(): NetBuch {
     if (typeof navigator === 'undefined' || typeof navigator.sendBeacon !== 'function') return;
     const beacon = navigator.sendBeacon.bind(navigator);
     const watched = (url: string | URL, data?: BodyInit | null) => {
-      b.note(url, bodySize(data), hidden(), base);
+      b.note(url, bodySize(data), hidden(), base, who);
       return beacon(url, data);
     };
     if (!replaceProp(navigator, 'sendBeacon', watched)) throw new Error('sendBeacon');
@@ -234,7 +267,7 @@ export function startWatch(): NetBuch {
           for (const u of Array.isArray(s.urls) ? s.urls : [s.urls]) {
             // stun:host:port / turn:host:port?transport=… — read as a URL with a scheme of its own
             const m = /^(?:stuns?|turns?):([^?;]+)/.exec(u);
-            if (m) b.note(`https://${m[1]}`, 0, hidden());
+            if (m) b.note(`https://${m[1]}`, 0, hidden(), undefined, who);
           }
         }
         return new target(...args);
@@ -251,7 +284,7 @@ export function startWatch(): NetBuch {
     const watched = (cmd: string, args?: unknown, opts?: unknown) => {
       if (cmd === 'native_http_request') {
         const r = (args as { request?: { url?: string; bodyB64?: string } } | undefined)?.request;
-        if (r?.url) b.note(r.url, Math.floor(((r.bodyB64 ?? '').length * 3) / 4), hidden());
+        if (r?.url) b.note(r.url, Math.floor(((r.bodyB64 ?? '').length * 3) / 4), hidden(), undefined, who);
       }
       return invoke(cmd, args, opts);
     };

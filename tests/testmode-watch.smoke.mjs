@@ -5,7 +5,7 @@
 // Runs as:  npx tsx tests/testmode-watch.smoke.mjs
 
 globalThis.window = globalThis;
-const { secretKind, scanStorage, NetBuch, startWatch, watchFigures, replaceProp } = await import('../src/app/lib/testmode/watch.ts');
+const { secretKind, scanStorage, NetBuch, startWatch, watchFigures, replaceProp, callerKind } = await import('../src/app/lib/testmode/watch.ts');
 const { readMetrics } = await import('../signaling-server/testgeraete.js');
 
 let failed = 0;
@@ -38,6 +38,31 @@ ok(app && app.n === 2 && app.o === 120 && app.i === 2048, 'count and bytes per h
 ok(!t.hosts.some((x) => x.h.startsWith('ipc.')) && t.hosts.some((x) => x.h === 'dev.aregoland.eu'), 'the shell\'s bridge is no traffic, a socket is');
 ok(t.n === 3 && t.hidden === 1, 'requests and those while hidden are counted');
 ok(b.take().hosts.length === 0, 'the next minute starts empty');
+
+console.log('\n— who asked (4621) —');
+{
+  const app = 'https://dev.aregoland.eu';
+  const chrome = (...urls) => ['Error', ...urls.map((u) => `    at f (${u}:1:200)`)].join('\n');
+  const firefox = (...urls) => urls.map((u) => `f@${u}:1:200`).join('\n');
+  const watchFile = `${app}/assets/metrics-AbC.js`;
+  ok(callerKind(chrome(watchFile, watchFile, 'chrome-extension://abcdef/inpage.js', `${app}/assets/main-X.js`), app) === 'extension', 'an extension script in the page is named as such [core]');
+  ok(callerKind(chrome(watchFile, watchFile, `${app}/assets/weather-Y.js`), app) === 'app', 'an app chunk is the app');
+  ok(callerKind(chrome(watchFile, watchFile, watchFile), app) === 'app', 'a caller beside the watch in its own chunk is the app');
+  ok(callerKind(firefox(watchFile, 'https://cdn.fremd.example/x.js?v=2'), app) === 'foreign', 'a script of another origin is foreign (Firefox frames)');
+  ok(callerKind(firefox(watchFile, 'moz-extension://1234-5678/c.js'), app) === 'extension', 'a Firefox extension too');
+  ok(callerKind('Error\n    at <anonymous>', app) === 'none' && callerKind(undefined, app) === 'none', 'no frame to read is none');
+  const bb = new NetBuch();
+  bb.note('https://www.google.com/', 0, false, undefined, () => 'extension');
+  bb.note('https://www.google.com/x', 0, false, undefined, () => 'app');
+  bb.note('https://dev.aregoland.eu/a', 0, false);
+  const rows = bb.take().hosts;
+  ok(rows.find((x) => x.h === 'www.google.com')?.v === 'extension', 'the first caller of a host in the minute is kept');
+  ok(!('v' in rows.find((x) => x.h === 'dev.aregoland.eu')), 'without a reader the row has no caller');
+  const r = readMetrics({ hosts: rows });
+  ok(r.value && r.value.hosts.length === 2 && r.value.hosts.find((x) => x.h === 'www.google.com').v === 'extension' && !r.value.dropped, 'the door takes the caller\'s kind [core]');
+  const odd = readMetrics({ hosts: [{ h: 'a.b', n: 1, o: 0, i: 0, v: 'https://a.b/x.js' }] });
+  ok(odd.value && odd.value.hosts.length === 0 && odd.value.dropped === 1, 'a caller that is no known kind (a path) is left out');
+}
 
 console.log('\n— the door —');
 ok(!readMetrics({ v: 1, hosts: t.hosts, secrets: funde }).error, 'the door takes both lists as sent [core]');

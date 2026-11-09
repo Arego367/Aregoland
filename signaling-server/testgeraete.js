@@ -154,10 +154,13 @@ export const METRICS_MAX_BYTES = 4096;
 /**
  * 3653F: a figures row's `metrics` — an object of numbers, booleans and short
  * words, one level of nesting at most (the shell's own part), plus two lists
- * of the security view (3653ac): `hosts` ({h, n, o, i}) and `secrets` ({k,
+ * of the security view (3653ac): `hosts` ({h, n, o, i}, and `v` the caller's kind, 4621) and `secrets` ({k,
  * kind} — a storage key's name and the kind of finding, never a value).
  * Anything else is refused, so the door never stores a person's text by accident.
  */
+/** 4621: the kinds of script a host row may name as its first caller (watch.ts `Caller`). */
+const HOST_CALLERS = ['app', 'extension', 'foreign', 'none'];
+
 export function readMetrics(m) {
   if (m === undefined || m === null) return { value: null };
   if (typeof m !== 'object' || Array.isArray(m)) return { error: 'bad_metrics' };
@@ -187,8 +190,10 @@ export function readMetrics(m) {
     return ok.map(pick);
   };
   const lists = {};
-  const h = list(hosts, 30, (x) => Object.keys(x).length === 4 && typeof x.h === 'string' && /^[a-z0-9.-]{1,100}(:\d{1,5})?$/.test(x.h)
-    && ['n', 'o', 'i'].every((k) => Number.isInteger(x[k]) && x[k] >= 0), (x) => ({ h: x.h, n: x.n, o: x.o, i: x.i }));
+  // 4621: `v` — the first caller's kind (app, extension, foreign, none), a word, never a path.
+  const h = list(hosts, 30, (x) => Object.keys(x).length === ('v' in x ? 5 : 4) && typeof x.h === 'string' && /^[a-z0-9.-]{1,100}(:\d{1,5})?$/.test(x.h)
+    && ['n', 'o', 'i'].every((k) => Number.isInteger(x[k]) && x[k] >= 0) && (!('v' in x) || HOST_CALLERS.includes(x.v)),
+  (x) => ({ h: x.h, n: x.n, o: x.o, i: x.i, ...('v' in x ? { v: x.v } : {}) }));
   if (h) lists.hosts = h;
   const sec = list(secrets, 20, (x) => Object.keys(x).length === 2 && typeof x.k === 'string' && /^[\w.:/-]{1,80}$/.test(x.k)
     && ['jwk-private', 'pem-private', 'seed-words'].includes(x.kind), (x) => ({ k: x.k, kind: x.kind }));

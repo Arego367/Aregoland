@@ -1,6 +1,6 @@
 --- a/src/app/lib/testmode/watch.ts
 +++ b/src/app/lib/testmode/watch.ts
-@@ -87,7 +87,7 @@
+@@ -117,7 +117,7 @@
  /** What a stored value must never be in plaintext — the kind, or null. */
  export function secretKind(value: string): Fund['kind'] | null {
    if (PEM.test(value)) return 'pem-private';
