@@ -316,6 +316,9 @@ export const RESTORE_ASK_NOT_NOTED_WHY =
 /** 4349b: a restore packet while the history is not complete yet. */
 export const RESTORE_INCOMPLETE_WHY =
   "Ein Teil des Verlaufs liegt im Zwischenlager; quittiert wird erst, wenn alle Teile da sind.";
+/** 4349c: a packet of the shared appointments that is not the last one. */
+export const RESYNC_PART_WHY =
+  "Ein Teil der gemeinsamen Termine ist abgelegt; quittiert wird mit dem letzten Teil.";
 /** 4349b: a restore packet without an own open ask (also the resend of a history already restored). */
 export const RESTORE_NOT_ASKED_WHY =
   "Hier ist keine eigene, offene Frage nach diesem Verlauf (nie gefragt, abgelaufen, oder schon zurückgeholt). Dasselbe Paket noch einmal zu schicken ändert daran nichts.";

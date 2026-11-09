@@ -125,8 +125,9 @@ import { sendDeliveryWake } from "@/app/lib/delivery-push";
 import {
   applyResyncInvites,
   applyResyncOwnEvents,
-  noteCalendarResync,
-  deliverCalendarResync,
+  sendCalendarResyncPackets,
+  loadCalendarResync,
+  clearCalendarResync,
   pruneCalendarResync,
 } from "@/app/lib/calendar-resync";
 import { addInboxEntry as addProposalInboxEntry } from "@/app/lib/calendar-proposals";
@@ -164,6 +165,7 @@ import {
   removeChatSignalsByAckIds, removeDeletePending, removeEditPending,
   addRestoreAskPending, addRestoreGrantPending, clearRestoreAskPending, loadRestoreAskPending, loadRestoreGrantPending,
   restoreAskReceipts, restoreGrantReceipts, type PendingRestoreAsk, type PendingRestoreGrant,
+  addCalendarResyncPending, calendarResyncReceipts, clearCalendarResyncPending, loadCalendarResyncPending, type PendingCalendarResync,
 } from "@/app/lib/chat-signals";
 import { applyIncomingChatClear, applyIncomingDelete, applyIncomingEdit, restoreAskerRoom } from "@/app/lib/chat-signals-receive";
 import { handleIncomingWelcome, type MlsWelcomeInner } from "@/app/lib/mls/welcome";
@@ -245,7 +247,7 @@ import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { clearedByFor, knownKind, quietAfterFor, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import {
   FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
-  AREA_SWITCH_NOT_ALLOWED_WHY, AREA_SWITCH_NOT_PLACED_WHY, RESTORE_ASK_NOT_NOTED_WHY, RESTORE_INCOMPLETE_WHY, RESTORE_NOT_ASKED_WHY, CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, circleNotPlacedWhy, MOMENT_UNBOUND_WHY, MOMENT_UNKNOWN_SENDER_WHY, MOMENT_TOMBSTONED_WHY, MOMENT_NOT_MINE_WHY, MOMENT_MALFORMED_WHY, MOMENT_NOT_STORED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_STORE_FULL_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, MOMENT_REACTION_NO_MOMENT_WHY, MOMENT_REACTION_WAITS_WHY, shareGateVerdict,
+  AREA_SWITCH_NOT_ALLOWED_WHY, AREA_SWITCH_NOT_PLACED_WHY, RESTORE_ASK_NOT_NOTED_WHY, RESTORE_INCOMPLETE_WHY, RESTORE_NOT_ASKED_WHY, RESYNC_PART_WHY, CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, circleNotPlacedWhy, MOMENT_UNBOUND_WHY, MOMENT_UNKNOWN_SENDER_WHY, MOMENT_TOMBSTONED_WHY, MOMENT_NOT_MINE_WHY, MOMENT_MALFORMED_WHY, MOMENT_NOT_STORED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_STORE_FULL_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, MOMENT_REACTION_NO_MOMENT_WHY, MOMENT_REACTION_WAITS_WHY, shareGateVerdict,
   TIMELINE_ANNOUNCE_ALREADY_IN_WHY, TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
   TIMELINE_OWNER_PROTECTED_WHY, TIMELINE_SENDER_NOT_LINE_WHY,
   REWARD_MALFORMED_WHY, REWARD_NOT_GUARDIAN_WHY, APPROVAL_NOT_APPLIED_WHY,
@@ -1670,19 +1672,78 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
      * Der Empfänger legt nur an, was er noch nicht hat — ein zweiter Durchlauf
      * dupliziert also nichts.
      */
-    async function flushCalendarResync(roomId: string) {
+    /**
+     * 4349c: the packets of one owed resync, built from THIS device's calendar
+     * for the asking device (the pair room's other side); every packet carries
+     * the same `_ob`. Nothing shared to give: the order ends here (`"skip"`).
+     */
+    async function sendResyncFor(room: SendRoom, roomId: string, item: PendingCalendarResync, ob: string | null): Promise<boolean | 'skip'> {
       const me = ownIdentityForRoom(roomId);
       const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
-      if (!me || !peerId) return;
-      const result = await deliverCalendarResync({
-        roomId,
+      if (!me || !peerId) return false;
+      const result = await sendCalendarResyncPackets({
+        requestId: item.requestId,
         peerId,
         myDeviceId: me.deviceId,
         myName: ownShareableName(), // 3005e: gated per invitee in `buildCalendarInviteMessage`
-        send: (packet) =>
-          manager.sendCalendarResyncOffer(roomId, { _t: 'calendar_resync_offer', ...packet }),
+        send: (packet) => manager.sendCalendarResyncOffer(room, { _t: 'calendar_resync_offer', ...packet, ...(ob ? { _ob: ob } : {}) }),
       });
+      if (result === 'nothing') { clearCalendarResync(roomId); return 'skip'; }
       if (result === 'done') logDiag('day', 'calendar resync → peer', `room=${shortId(roomId)}`);
+      return result === 'done';
+    }
+
+    /**
+     * 4349c: a fresh resync order (an ask came in) — through the delivery door
+     * (row `calendar-resync`) towards the ASKING device: parked before sending
+     * in the travelling pot, woken silently, to its Nest without a line.
+     */
+    async function deliverCalendarResyncOrder(roomId: string, requestId: string) {
+      const me = ownIdentityForRoom(roomId);
+      const peer = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
+      if (!me || !peer) return;
+      const item: PendingCalendarResync = { requestId, createdAt: Date.now() };
+      const waker = { deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me) };
+      await whenCards();
+      await deliver('calendar-resync', { fromDeviceId: me.deviceId, anchors: [peer] }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: (t) => manager.peerSupportsCalendarResyncAck(t.roomId),
+        park: (t, ack) => addCalendarResyncPending(t.roomId, item, ack),
+        unpark: (t) => clearCalendarResyncPending(t.roomId),
+        send: async (t, ack) => (await sendResyncFor(t.room, t.roomId, item, ack)) === true,
+        wake: (t, how) => sendDeliveryWake(waker, t, how, { chat: t.roomId }),
+      });
+    }
+
+    /**
+     * 901c / 4349c: the owed shared appointments of this line — through the
+     * common queue run and the resend door; a sister device sends only where
+     * the asker can place it, from its own calendar. Built fresh each run: the
+     * asker only lays what it does not have yet.
+     */
+    async function flushCalendarResync(roomId: string) {
+      if (!loadCalendarResync(roomId)) return;
+      await whenCards();
+      calendarResyncReceipts.ensureDeadlines(roomId);
+      await flushReceiptQueue({
+        roomId,
+        ops: calendarResyncReceipts,
+        peerAcknowledges: manager.peerSupportsCalendarResyncAck(roomId),
+        items: loadCalendarResyncPending(roomId),
+        send: async (item, ob, marks) => {
+          let skipped = false;
+          const r = await resendFromQueue(
+            { kind: 'calendar-resync', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
+            async (raum) => {
+              const out = await sendResyncFor(raum, roomId, item, ob);
+              if (out === 'skip') { skipped = true; return true; }
+              return out;
+            },
+          );
+          return skipped ? 'skip' : r;
+        },
+        clearOnSendOk: () => clearCalendarResync(roomId),
+      });
     }
 
     // 1645a: die EINE Flush-Kette, dieselbe wie beim Mount-Durchgang. Vorher
@@ -2739,8 +2800,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // geriegelt; blockt der Riegel gerade, wäre ein einmaliger Versuch still
       // verloren. Der Fragende holt das nicht nach: er darf nur fragen, solange
       // sein Verlauf leer ist — und der füllt sich gerade.
-      noteCalendarResync(roomId, req.requestId);
-      void flushCalendarResync(roomId);
+      // 4349c: towards the ASKING device, through the delivery door.
+      void deliverCalendarResyncOrder(roomId, req.requestId).catch((err) => console.warn('[p2p] calendar resync failed', err));
       return noted ? FILED : neverFiled(RESTORE_ASK_NOT_NOTED_WHY);
     });
 
@@ -2780,11 +2841,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 3897a: the own appointments are written by the core's cards module.
       await whenCards();
       const me = ownIdentityForRoom(roomId);
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId) return;
+      if (!peerId) return notYetFiled(NO_IDENTITY_WHY);
       const canonical = resolveCanonicalRoomId(roomId, me.deviceId);
-      if (!isRestoreAskOpen(canonical, offer.requestId)) return;
+      // 4349c: no own open ask (never asked, expired, or already answered) —
+      // nothing to do, and the giver stops.
+      if (!isRestoreAskOpen(canonical, offer.requestId)) return neverFiled(RESTORE_NOT_ASKED_WHY);
       const invites = applyResyncInvites({ invites: offer.invites, peerId });
       const own = applyResyncOwnEvents({
         events: offer.own,
@@ -2799,6 +2862,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         logDiag('day', 'calendar resync ← peer', `room=${shortId(roomId)} n=${invites + own}`);
         setToast({ text: i18n.t('chat.restore.calendarToast', { count: invites + own }), type: 'info' });
       }
+      // 4349c: the receipt answers the order as a whole — it comes with the last packet.
+      return Number(offer.idx) >= Number(offer.total) - 1 ? FILED : notYetFiled(RESYNC_PART_WHY);
     });
 
     // 817h: Einladungs-Absage empfangen → NICHT mehr still löschen, sondern

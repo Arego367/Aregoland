@@ -1486,6 +1486,60 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
       && localStorage.getItem(`aregoland_history_restore_grant_${raumH}`) === null, "21m: das alte Ja zieht einmal in den Topf");
     q.forgetTarget(EMPF, () => false);
   }
+
+  // ── 22) DIE GEMEINSAMEN TERMINE ZURUECK (4349c) ────────────────────────────
+  //
+  // Bens leeres Geraet hat gefragt; Annas Handy schuldet ihm die gemeinsamen
+  // Termine. Bis 4349c lag der Auftrag im Speicher des Kerns auf dem Handy;
+  // jetzt ist er ein Auftrag des Topfs (Schlange `resync`), ohne Termine: das
+  // Tablet stellt zu und baut die Pakete aus SEINEM Kalender — ein Termin, den
+  // das Handy organisiert, gehoert Annas Konto und reist mit. Ben legt ihn ab.
+  {
+    const sig = await import("../src/app/lib/chat-signals.ts");
+    const cr = await import("../src/app/lib/calendar-resync.ts");
+    const { flushReceiptQueue, receiptOf } = await import("../src/app/lib/circle-receipts.ts");
+    welt("absender");
+    alsA(A_HANDY);
+    q.noteIntroduced(EMPF, true);
+    // Annas Geraete kennen einander (der Geraete-Abgleich): beide sind „ich".
+    localStorage.setItem("aregoland_device_sync_known_devices", JSON.stringify([A_HANDY, A_TABLET]));
+    const tag = new Date(Date.now() + 3 * 86_400_000);
+    const iso = `${tag.getFullYear()}-${String(tag.getMonth() + 1).padStart(2, "0")}-${String(tag.getDate()).padStart(2, "0")}`;
+    localStorage.setItem("aregoland_calendar_events", JSON.stringify([
+      { id: "e22", title: "Kino", date: iso, startTime: "20:00", duration: "2h", reminder: "none", color: "blue",
+        organizerDeviceId: A_HANDY, invitees: [{ deviceId: EMPF, displayName: "Ben", status: "accepted" }] },
+    ]));
+    ok(sig.addCalendarResyncPending(raumH, { requestId: "rq22", createdAt: Date.now() }, "ob-22") === true, "22 a1: das Handy legt den Termin-Ruecklauf fuer Bens Geraet an");
+    const order = q.loadQueueOrders(EMPF, "chat", "resync")[0];
+    ok(!!order && order.kind === "calendar-resync" && !JSON.stringify(order.order).includes("Kino"), "22 a2: … als Auftrag im Topf, OHNE Termine");
+    alsA(A_TABLET);
+    const amTablet = sig.calendarResyncReceipts.load(raumT);
+    ok(amTablet.length === 1 && receiptOf(amTablet[0]).ackId === "ob-22", "22 a3: das Tablet findet ihn unter SEINEM Raum, mit der Kennung des Handys");
+    const pakete = [];
+    await flushReceiptQueue({
+      roomId: raumT, ops: sig.calendarResyncReceipts, peerAcknowledges: true, items: amTablet,
+      send: async (item, o) => (await cr.sendCalendarResyncPackets({
+        requestId: item.requestId, peerId: EMPF, myDeviceId: A_TABLET, myName: "Anna",
+        send: async (p) => { pakete.push({ ...p, _ob: o }); return true; },
+      })) === "done",
+      clearOnSendOk: () => { throw new Error("cleared by own send ok"); },
+    });
+    const einladungen = pakete.flatMap((p) => p.invites);
+    ok(pakete.length >= 1 && pakete.every((p) => p._ob === "ob-22") && einladungen.some((i) => i.eventId === "e22"),
+      "22 a4: das Tablet baut die Pakete aus SEINEM Kalender — der Termin des Handys reist mit, unter der Kennung des Handys");
+    welt("empf22");
+    if (store.size === 0) await empfaenger("empf22", {}, () => {
+      localStorage.setItem("aregoland_calendar_invitations", JSON.stringify([]));
+    });
+    ok(cr.applyResyncInvites({ invites: structuredClone(einladungen), peerId: FREMD2 }) === 0, "22 b0 Gegenprobe: ueber eine FREMDE Leitung legt Ben nichts an");
+    ok(cr.applyResyncInvites({ invites: structuredClone(einladungen), peerId: A_TABLET }) === 1, "22 b1: ueber die Tablet-Leitung legt Ben die Einladung an — der Organisator ist Annas Konto");
+    welt("absender");
+    alsA(A_TABLET);
+    ok(sig.removeChatSignalsByAckIds(raumT, ["ob-22"]) === 1, "22 c1: die Quittung (mit dem letzten Paket) raeumt den Auftrag");
+    alsA(A_HANDY);
+    ok(cr.loadCalendarResync(raumH) === null, "22 c2: … fuer BEIDE Geraete");
+    q.forgetTarget(EMPF, () => false);
+  }
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

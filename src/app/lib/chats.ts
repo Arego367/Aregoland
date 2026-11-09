@@ -994,7 +994,7 @@ const ROOM_PENDING_PREFIXES = [
   // erreichbar ist (kein Server-Puffer).
   'aregoland_history_restore_ask_',
   // 4349b: an old yes (`aregoland_history_restore_grant_`) moves into the pot at start; its room comes from the orders.
-  'aregoland_calendar_resync_grant_',
+  // 4349c: an old resync order (`aregoland_calendar_resync_grant_`) moves into the pot at start; its room comes from the orders.
   // 2912w: flushed by the 'connected' branch too (flushAllPendingTypes), so a
   // room whose only waiting item is one of these must get the wake as well.
   'aregoland_shopping_pending_',

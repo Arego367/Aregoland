@@ -32,6 +32,7 @@ import { migrateLegacyCalendarQueue } from "@/app/lib/calendar-invitations";
 import { migrateLegacyCircleQueues } from "@/app/lib/circle-receipt-queues";
 import { migrateLegacyChatSignals } from "@/app/lib/chat-signals";
 import { migrateLegacyRestore } from "@/app/lib/history-restore";
+import { migrateLegacyCalendarResync } from "@/app/lib/calendar-resync";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getLineProof, resetOwnershipProof } from "@/app/auth/ownership-proof";
 import { SESSION_TOKEN_REFUSED_EVENT, setSessionToken } from "@/app/auth/session-token";
@@ -387,6 +388,10 @@ export function useInboxListener(args: InboxListenerArgs) {
     // 4349b: and the history restore's old ask/yes outboxes.
     const chatSignale = migrateLegacyChatSignals() + migrateLegacyRestore();
     if (chatSignale > 0) console.info(`[4349] ${chatSignale} wartende Chat-Signal(e) in den reisenden Topf gehoben`);
+    // 4349c: the old resync orders lie in the core's store — moved once its cards module stands.
+    void migrateLegacyCalendarResync().then((n) => {
+      if (n > 0) console.info(`[4349c] ${n} Termin-Rücklauf/-läufe in den reisenden Topf gehoben`);
+    }).catch((err) => console.warn('[4349c] resync move failed', err));
 
     const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 15000, 60000] as const;
     // 3359: how long a refused session token waits before it may trigger the next fresh login.

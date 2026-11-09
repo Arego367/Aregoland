@@ -133,6 +133,7 @@ export const SEND_WAY_KINDS = {
   sendChatClear: ['chat-clear'],
   sendHistoryRestoreRequest: ['history-restore-ask'],
   sendHistoryRestoreChunk: ['history-restore-grant'],
+  sendCalendarResyncOffer: ['calendar-resync'],
   sendGroupCallRing: ['group-call'],
   sendGroupCallCancel: ['group-call'],
   // 2943 (G MED 8): the attachment blob (11.20, group and task scope) belongs to
@@ -300,6 +301,8 @@ export interface P2PIdentityInfo {
   /** 4349b: Die Gegenseite quittiert die Frage nach dem Verlauf und den vollständig angekommenen Verlauf
    *  (`history_restore_request`/`history_restore_chunk`, `pkt_ack` auf `_ob`). */
   restoreAckCapable?: boolean;
+  /** 4349c: Die Gegenseite quittiert die gemeinsamen Termine zurück (`calendar_resync_offer`, `pkt_ack` auf `_ob`). */
+  calendarResyncAckCapable?: boolean;
 }
 
 /**
@@ -854,6 +857,8 @@ interface Conn {
   peerChatSignalAckCapable?: boolean;
   /** 4349b: die Gegenseite quittiert die Verlauf-Rückholung (`restoreAckCapable`). */
   peerRestoreAckCapable?: boolean;
+  /** 4349c: die Gegenseite quittiert die gemeinsamen Termine (`calendarResyncAckCapable`). */
+  peerCalendarResyncAckCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -2141,6 +2146,8 @@ export interface CalendarResyncOfferMessage {
   invites: unknown[];
   /** Termine, die der FRAGENDE organisiert hat (aus der Einladungs-Kopie). */
   own: unknown[];
+  /** 4349c: the order's receipt id — the same on every packet; the asker acknowledges it with the last one. */
+  _ob?: string;
 }
 
 /**
@@ -2210,6 +2217,7 @@ const NEST_INGEST_TAGS: ReadonlySet<OutboundKey> = new Set<OutboundKey>([
   'group_areas', // 4348d
   'msg_edit', 'msg_delete', 'chat_clear', // 4349
   'history_restore_request', 'history_restore_chunk', // 4349b
+  'calendar_resync_offer', // 4349c
 ]);
 
 /**
@@ -2447,7 +2455,7 @@ export class P2PManager {
   private deviceRosterCb: DeviceRosterCb | null = null;
   private historyRestoreRequestCb: ((roomId: string, msg: HistoryRestoreRequestMessage) => ReceiptResult) | null = null;
   private historyRestoreChunkCb: ((roomId: string, msg: HistoryRestoreChunkMessage) => ReceiptResult) | null = null;
-  private calendarResyncOfferCb: ((roomId: string, msg: CalendarResyncOfferMessage) => void) | null = null;
+  private calendarResyncOfferCb: ((roomId: string, msg: CalendarResyncOfferMessage) => ReceiptResult) | null = null;
   private mlsWelcomeCb: MlsWelcomeCb | null = null;
   private messageEditCb: ((roomId: string, msgId: string, newText: string) => ReceiptResult) | null = null;
   private messageDeleteCb: ((roomId: string, msgId: string) => ReceiptResult) | null = null;
@@ -2758,6 +2766,8 @@ export class P2PManager {
   peerSupportsChatSignalAck(roomId: string): boolean { return this.conns.get(roomId)?.peerChatSignalAckCapable === true; }
   /** 4349b: quittiert die Gegenseite die Verlauf-Rückholung? */
   peerSupportsRestoreAck(roomId: string): boolean { return this.conns.get(roomId)?.peerRestoreAckCapable === true; }
+  /** 4349c: quittiert die Gegenseite die gemeinsamen Termine zurück? */
+  peerSupportsCalendarResyncAck(roomId: string): boolean { return this.conns.get(roomId)?.peerCalendarResyncAckCapable === true; }
   /** 2950q: quittiert die Gegenseite Kreis-Anhänge? */
   peerSupportsAttachmentAck(roomId: string): boolean { return this.conns.get(roomId)?.peerAttachmentAckCapable === true; }
   /** 1490be: does the peer read a moment's small version (and ask for the original)? */
@@ -2947,7 +2957,7 @@ export class P2PManager {
   }
   onHistoryRestoreRequest(cb: (roomId: string, msg: HistoryRestoreRequestMessage) => ReceiptResult) { this.historyRestoreRequestCb = cb; }
   onHistoryRestoreChunk(cb: (roomId: string, msg: HistoryRestoreChunkMessage) => ReceiptResult) { this.historyRestoreChunkCb = cb; }
-  onCalendarResyncOffer(cb: (roomId: string, msg: CalendarResyncOfferMessage) => void) { this.calendarResyncOfferCb = cb; }
+  onCalendarResyncOffer(cb: (roomId: string, msg: CalendarResyncOfferMessage) => ReceiptResult) { this.calendarResyncOfferCb = cb; }
   onMlsWelcome(cb: MlsWelcomeCb) { this.mlsWelcomeCb = cb; }
   onMessageEdit(cb: (roomId: string, msgId: string, newText: string) => ReceiptResult) { this.messageEditCb = cb; }
   onMessageDelete(cb: (roomId: string, msgId: string) => ReceiptResult) { this.messageDeleteCb = cb; }
@@ -4336,9 +4346,12 @@ export class P2PManager {
   }
 
   /** 901c: Die gemeinsamen Termine zurück an den Fragenden. */
-  async sendCalendarResyncOffer(roomId: string, msg: CalendarResyncOfferMessage): Promise<boolean> {
+  async sendCalendarResyncOffer(room: SendRoom, msg: CalendarResyncOfferMessage): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendCalendarResyncOffer');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    // 4349c: without a line each packet goes to the asker's Nest; the order stays.
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'calendar_resync_offer', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'calendar_resync_offer');
@@ -6394,6 +6407,7 @@ export class P2PManager {
           c.peerGroupAreaSwitchAckCapable = caps.groupAreaSwitchAckCapable; // 4348d
           c.peerChatSignalAckCapable = caps.chatSignalAckCapable; // 4349
           c.peerRestoreAckCapable = caps.restoreAckCapable; // 4349b
+          c.peerCalendarResyncAckCapable = caps.calendarResyncAckCapable; // 4349c
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
           c.peerCompactWire = caps.compactWire;
@@ -7521,7 +7535,9 @@ export class P2PManager {
           try {
             const offer = JSON.parse(text) as CalendarResyncOfferMessage;
             if (offer._t === 'calendar_resync_offer' && offer.requestId) {
-              this.calendarResyncOfferCb?.(c.roomId, offer);
+              // 4349c: acknowledged with the last packet, once it was taken in (the handler's verdict).
+              const filed = this.calendarResyncOfferCb?.(c.roomId, offer);
+              if (typeof offer._ob === 'string' && offer._ob) this.ackWhenFiled(c.roomId, [offer._ob], filed, 'door-ack');
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'file') {

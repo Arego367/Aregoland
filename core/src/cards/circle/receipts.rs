@@ -208,7 +208,8 @@ fn kind_of(name: &str) -> Result<DeliveryKind, CoreError> {
             | DeliveryKind::MessageDelete
             | DeliveryKind::ChatClear
             | DeliveryKind::HistoryRestoreAsk
-            | DeliveryKind::HistoryRestoreGrant),
+            | DeliveryKind::HistoryRestoreGrant
+            | DeliveryKind::CalendarResync),
         ) => Ok(k),
         _ => Err(CoreError::Format(format!("receipts: `{name}` is no circle receipt row"))),
     }

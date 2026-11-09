@@ -365,18 +365,31 @@ export async function build() {
     invs2('capped', Array.from({ length: 205 }, (_, i) => ({ eventId: `w${i}`, date: '2026-10-25', startTime: '10:00', duration: '1h', organizerDeviceId: PEER })), PEER);
 
     // ── the resync order ────────────────────────────────────────────────────
+    // 4349c: the web's order lies in the travelling pot now; the core's order
+    // ops stay for the one-time move of old orders. Driven here as the web's
+    // functions drove them before (`calendar-resync.ts` up to 4349b).
+    const { calendarSyncCall } = await import('../../../src/app/lib/calendar-sync');
+    const ORDER = {
+      noteCalendarResync: (roomId: string, requestId: string) => {
+        if (!roomId || !requestId) return;
+        calendarSyncCall<void>(true, 'orderNote', { roomId, requestId });
+      },
+      loadCalendarResync: (roomId: string) => calendarSyncCall<unknown>(true, 'orderLoad', { roomId, ttl: RESTORE_TTL_MS }),
+      pruneCalendarResync: () => { calendarSyncCall<void>(true, 'orderPrune', { ttl: RESTORE_TTL_MS }); },
+      clearCalendarResync: (roomId: string) => { calendarSyncCall<void>(true, 'orderClear', { roomId }); },
+    };
     const ttl = RESTORE_TTL_MS;
     scenario('order', {
       aregoland_calendar_resync_grant_room2: { requestId: 'old', createdAt: FIXED_NOW - ttl - 1 },
     });
-    step('a', 'orderNote', { roomId: 'room1', requestId: 'q1' }, () => CR.noteCalendarResync('room1', 'q1'));
-    step('a', 'orderNote', { roomId: '', requestId: 'q1' }, () => CR.noteCalendarResync('', 'q1'));
-    step('a', 'orderNote', { roomId: 'room1', requestId: '' }, () => CR.noteCalendarResync('room1', ''));
-    step('a', 'orderLoad', { roomId: 'room1', ttl }, () => CR.loadCalendarResync('room1'));
-    step('a', 'orderLoad', { roomId: 'room9', ttl }, () => CR.loadCalendarResync('room9'));
-    step('a', 'orderPrune', { ttl }, () => CR.pruneCalendarResync());
-    step('a', 'orderClear', { roomId: 'room1' }, () => CR.clearCalendarResync('room1'));
-    step('a', 'orderLoad', { roomId: 'room1', ttl }, () => CR.loadCalendarResync('room1'));
+    step('a', 'orderNote', { roomId: 'room1', requestId: 'q1' }, () => ORDER.noteCalendarResync('room1', 'q1'));
+    step('a', 'orderNote', { roomId: '', requestId: 'q1' }, () => ORDER.noteCalendarResync('', 'q1'));
+    step('a', 'orderNote', { roomId: 'room1', requestId: '' }, () => ORDER.noteCalendarResync('room1', ''));
+    step('a', 'orderLoad', { roomId: 'room1', ttl }, () => ORDER.loadCalendarResync('room1'));
+    step('a', 'orderLoad', { roomId: 'room9', ttl }, () => ORDER.loadCalendarResync('room9'));
+    step('a', 'orderPrune', { ttl }, () => ORDER.pruneCalendarResync());
+    step('a', 'orderClear', { roomId: 'room1' }, () => ORDER.clearCalendarResync('room1'));
+    step('a', 'orderLoad', { roomId: 'room1', ttl }, () => ORDER.loadCalendarResync('room1'));
     for (const [name, rec] of [
       ['edge', { requestId: 'e', createdAt: FIXED_NOW - ttl }], ['past edge', { requestId: 'e', createdAt: FIXED_NOW - ttl - 1 }],
       ['text stamp', { requestId: 'e', createdAt: String(FIXED_NOW) }], ['no stamp', { requestId: 'e' }], ['no id', { createdAt: FIXED_NOW }],
@@ -384,7 +397,7 @@ export async function build() {
       ['broken', '{'], ['null', 'null'], ['list', '[1]'], ['number', '5'],
     ] as Array<[string, unknown]>) {
       scenario(`order ${name}`, { aregoland_calendar_resync_grant_room1: rec });
-      step('a', 'orderLoad', { roomId: 'room1', ttl }, () => CR.loadCalendarResync('room1'));
+      step('a', 'orderLoad', { roomId: 'room1', ttl }, () => ORDER.loadCalendarResync('room1'));
     }
 
     // ── the task pots ───────────────────────────────────────────────────────

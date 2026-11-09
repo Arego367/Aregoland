@@ -414,6 +414,112 @@
     {
       "clearedBy": {
         "acknowledges": "ack",
+        "notAcknowledges": "own-send-ok"
+      },
+      "kind": "calendar-resync",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": 8,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "before-resend",
+          "by": "door-ack"
+        },
+        "durability": {
+          "clearedBy": "ack-if-acknowledged",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": 8
+        },
+        "mirror": {
+          "via": "none"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "revoke",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": "calendar-resync",
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "revoke"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "revoke",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
         "notAcknowledges": "ack"
       },
       "kind": "calendar-revoke",

@@ -171,7 +171,8 @@ const CAPS: [&str; 5] = ["deliveryCapable", "haveCapable", "groupAckCapable", "g
 /// 4348d: `groupAreaSwitchAckCapable` — it acknowledges the area switch (`_ob` → `pkt_ack`).
 /// 4349: `chatSignalAckCapable` — it acknowledges a correction, a deleted message and a deleted chat.
 /// 4349b: `restoreAckCapable` — it acknowledges a history restore ask and a completed restored history.
-const CAPS_AFTER_WIRE: [&str; 8] = [
+/// 4349c: `calendarResyncAckCapable` — it acknowledges the shared appointments back.
+const CAPS_AFTER_WIRE: [&str; 9] = [
     "planAckCapable",
     "spreadAckCapable",
     "attachmentAckCapable",
@@ -180,6 +181,7 @@ const CAPS_AFTER_WIRE: [&str; 8] = [
     "groupAreaSwitchAckCapable",
     "chatSignalAckCapable",
     "restoreAckCapable",
+    "calendarResyncAckCapable",
 ];
 
 /// What goes into this side's introduction beside the identity payload.

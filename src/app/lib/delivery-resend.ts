@@ -76,12 +76,11 @@ if (import.meta.hot) import.meta.hot.dispose(() => resendIssuer.release());
  * Der Anlass: die Aufzählung stand in Card 0.68 und war um vier Wege veraltet,
  * ohne dass es jemandem auffiel (Befund des Prüfers, 1825an).
  *
- * ZWEI DAVON WIEGEN SCHWERER ALS DIE ÜBRIGEN, und darum stehen sie auch in der
- * Card: `sendCalendarResyncOffer` schickt alle Termine paketweise neu (the
- * history restore has its rows since 4349b) — genau die Last, für die die
- * Welle gebaut wurde, und die Welle zählt sie nicht mit. (`sendChatClear` stood
- * here too; since 4349 it has its row, `chat-clear`, as `sendEdit` has
- * `message-edit`.)
+ * Two of them used to weigh more than the rest and stood in the card as well:
+ * `sendChatClear`, which ran in the same loop as text and file, and the two
+ * that resend a whole history or all shared appointments packet by packet.
+ * All three have their rows now (`chat-clear` since 4349, the history restore
+ * since 4349b, the shared appointments back since 4349c).
  */
 export const RESEND_WAYS_WITHOUT_ROW: readonly string[] = Object.freeze([
   "sendAbsenceRelay",
@@ -89,7 +88,6 @@ export const RESEND_WAYS_WITHOUT_ROW: readonly string[] = Object.freeze([
   "sendBookingRelay",
   "sendCalendarProposal",
   "sendCalendarProposalResponse",
-  "sendCalendarResyncOffer",
   "sendCalendarRsvp",
   "sendDeviceRoster",
   "sendEventAlternativeProposal",

@@ -300,7 +300,9 @@ export type DeliveryKind =
   | "chat-clear"
   // 4349b: „Verlauf zurückholen" — the ask of an empty device and the contact's yes.
   | "history-restore-ask"
-  | "history-restore-grant";
+  | "history-restore-grant"
+  // 4349c: the shared appointments back to that same asking device.
+  | "calendar-resync";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -2046,6 +2048,35 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   },
 
   /**
+   * 4349c: the shared appointments back to a device that asked for its history
+   * (`calendar_resync_offer`, `calendar-resync.ts`) — answered without a
+   * question of its own (only what was shared with the asker already). Until
+   * 4349c an order of the core's on the giving device
+   * (`aregoland_calendar_resync_grant_<room>`); now an order of the travelling
+   * pot (family `chat`, queue `resync`) towards the ASKING device. It carries no
+   * appointments: whichever own device delivers it builds the packets from its
+   * own calendar (`buildCalendarResync` — the core takes every appointment
+   * whose organizer belongs to my account, the synced pots give each own device
+   * the same ones).
+   */
+  "calendar-resync": {
+    targets: { how: "anchor-only", why: RESTORE_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: "An app version before 4349c does not acknowledge the shared appointments (`calendarResyncAckCapable` absent from its handshake). Towards it the door clears the entry once the channel took all packets, as before; towards a device that acknowledges, only its receipt does — it comes with the last packet, once the device took it in.",
+    },
+    mirror: { via: "none", why: RESTORE_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+  },
+
+  /**
    * „Mahlzeiten teilen" (0.1.106, `meal-suggestions.ts`): my meals with their
    * times, to the devices of the contacts and group members I picked, as a
    * suggestion for their Alltag. Sent like a circle area — a pair room per
@@ -2786,6 +2817,8 @@ const PARK_ALWAYS_WITH_ID: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>([
   "message-edit", "message-delete", "chat-clear",
   // 4349b: the history restore runs it too.
   "history-restore-ask", "history-restore-grant",
+  // 4349c: and the shared appointments back.
+  "calendar-resync",
 ]);
 
 /** Der Rumpf von {@link deliver}, nachdem die Ziele feststehen. */

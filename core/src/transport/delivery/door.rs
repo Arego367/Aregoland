@@ -45,6 +45,7 @@ pub const PARK_ALWAYS_WITH_ID: &[DeliveryKind] = &[
     DeliveryKind::ChatClear,
     DeliveryKind::HistoryRestoreAsk,
     DeliveryKind::HistoryRestoreGrant,
+    DeliveryKind::CalendarResync,
 ];
 
 /// `DeliveryPhase`.

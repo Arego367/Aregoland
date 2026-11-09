@@ -145,7 +145,7 @@ async function saeen(target) {
   // Das „Ja" entsteht nur aus einer eingegangenen Frage; gesaet wird darum der
   // Auftrag selbst — seit 4349b im reisenden Topf (`loadRestoreGrant` liest ihn dort).
   edit.addRestoreGrantPending(r, { requestId: `rq-${target}`, grantedAt: Date.now() });
-  resync.noteCalendarResync(r, `cr-${target}`);
+  edit.addCalendarResyncPending(r, { requestId: `cr-${target}`, createdAt: Date.now() }); // 4349c: in the pot
   edit.savePendingChatClear(r);
   outbox.addContactOutbox({ kind: "sym-pairing", targetDeviceId: target, queuedAt: Date.now() });
   outbox.addContactOutbox({ kind: "contact-share", targetDeviceId: target, queuedAt: Date.now() });

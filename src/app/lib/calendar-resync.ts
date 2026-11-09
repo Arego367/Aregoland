@@ -46,13 +46,17 @@
 import type { ShareableName } from "@/app/lib/shareable-name";
 import type { CalendarEvent, InviteStatus } from "@/app/types";
 import type { CalendarInviteMessage } from "@/app/lib/p2p-manager";
-import { cardsReady, whenCards } from "@/app/lib/core/app-core";
+import { whenCards } from "@/app/lib/core/app-core";
 import { buildCalendarInviteMessage } from "@/app/lib/calendar-invitations";
 import { calendarSyncCall, POT_EVENT, POT_INVITATION } from "@/app/lib/calendar-sync";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { RESTORE_TTL_MS } from "@/app/lib/history-restore";
-import { localKeyFamily } from "@/app/lib/local-store";
+import { listLocalKeys, localKeyFamily } from "@/app/lib/local-store";
+import { targetOfRoom } from "@/app/lib/delivery-queue";
+import {
+  clearCalendarResyncPending, listCalendarResyncRooms, loadCalendarResyncPending, writeCalendarResyncPending,
+} from "@/app/lib/chat-signals";
 import { parseCalendarInvite, parseResyncOwnEvent } from "@/app/lib/day-wire-guard";
 
 /** Höchstens so viele Termine je Richtung — Deckel gegen aufgeblähte Antworten. */
@@ -100,14 +104,7 @@ function todayIso(): string {
 /** Card 4's line proof: does device `id` belong to the account of `of`? */
 const proven = (id: string, of: string): boolean => isSenderAccountProven(id, of);
 
-/**
- * Before the cards module stands an order write follows once it does, in
- * call order (the delivery waits for the module too).
- */
-function withCards(fn: () => void): void {
-  if (cardsReady()) fn();
-  else void whenCards().then(fn).catch((err: unknown) => console.warn("[calendar] resync order failed", err));
-}
+
 
 // ── Gebende Seite: die Antwort bauen ─────────────────────────────────────────
 
@@ -206,88 +203,97 @@ export function applyResyncInvites(input: {
 // ── Outbox: die Antwort wartet, bis sie wirklich rausgeht ───────────────────
 //
 // Die Antwort war zuerst ein SOFORT-REFLEX auf die eingehende Anfrage — und
-// konnte damit still verloren gehen: Die Anfrage selbst ist inhaltsfrei und
-// läuft auch über eine noch ungeprüfte Leitung herein, das Senden der Termine
-// ist aber (zu Recht) fail-closed geriegelt. Steht die geprüfte Signal-Linie in
-// genau diesem Moment noch nicht, blockt der Riegel — und es gab nichts, was
-// den Versuch wiederholt hätte.
+// konnte damit still verloren gehen: das Senden der Termine ist (zu Recht)
+// fail-closed geriegelt, und „der Fragende versucht es halt nochmal" trägt
+// nicht — er darf nur fragen, solange sein Verlauf leer ist, und der füllt
+// sich gerade durch die Rückholung.
 //
-// „Der Fragende versucht es halt nochmal" trägt hier NICHT: Er darf nur fragen,
-// solange sein Verlauf leer ist (`canAskForHistory`), und genau der füllt sich
-// gerade durch die Rückholung. Es gibt also keinen zweiten Anlauf; die Termine
-// wären für immer weg gewesen.
-//
-// Darum derselbe Weg wie beim erteilten Verlauf-Ja: Auftrag lokal ablegen, im
-// Wieder-Online-Flush ausliefern, erst nach ERFOLG löschen. Kein Server-Puffer —
-// der Auftrag liegt auf dem Gerät des Gebenden.
+// 4349c: the order is one of the travelling pot (`chat-signals.ts`, queue
+// `resync`, row `calendar-resync`) towards the ASKING device — every own device
+// may deliver it, each from its own calendar; to the asker's Nest without a
+// line; cleared by the asker's receipt on the last packet (or, towards an app
+// before 4349c, once all packets went out). Until 4349c it lay in the core's
+// store per line (`aregoland_calendar_resync_grant_<room>`, part `sync`,
+// `order*`); an old order moves into the pot once at start
+// ({@link migrateLegacyCalendarResync}) — that move is the only reader left
+// of the core's order ops.
 
 const RESYNC_PREFIX = "aregoland_calendar_resync_grant_";
 const resyncKey = localKeyFamily(RESYNC_PREFIX, {
   stays: "transport",
-  why: "Offener Rücklauf-Auftrag je Leitung, der beim nächsten Treffen ausgeliefert und dann gelöscht wird.",
+  why: "4349c: alter Rücklauf-Auftrag je Leitung — wird beim Start einmal in den reisenden Topf (`delivery_order`) gelegt und dann entfernt.",
 });
-// Read and written by the core (part `sync`, `order*`); the door is answered here.
+// Read by the core (part `sync`, `order*`) for the one-time move; the door is answered here.
 void resyncKey;
 
-/** Ein noch nicht ausgelieferter Termin-Rücklauf, je Transport-Room. */
+/** Ein noch nicht ausgelieferter Termin-Rücklauf, je Transport-Room (zum fragenden Gerät). */
 export interface CalendarResyncOrder {
   requestId: string;
   createdAt: number;
 }
 
 /**
- * Merkt vor, dass diesem Room die gemeinsamen Termine zustehen. Ein neuer
- * Auftrag ersetzt den alten (es zählt immer die jüngste Anfrage).
- */
-export function noteCalendarResync(transportRoomId: string, requestId: string): void {
-  if (!transportRoomId || !requestId) return;
-  withCards(() => calendarSyncCall<void>(true, "orderNote", { roomId: transportRoomId, requestId }));
-}
-
-/**
  * Der offene Auftrag — oder null. Räumt sich selbst weg, wenn er zu alt ist:
  * dieselbe Frist wie die Anfrage, auf die er antwortet ({@link RESTORE_TTL_MS}).
- * Ein ewiger Eintrag hielte den Room sonst für immer in der Wieder-Online-Runde.
- * Needs the cards module (the delivery waits for it).
  */
 export function loadCalendarResync(transportRoomId: string): CalendarResyncOrder | null {
-  return calendarSyncCall<CalendarResyncOrder | null>(true, "orderLoad", { roomId: transportRoomId, ttl: RESTORE_TTL_MS });
+  const order = loadCalendarResyncPending(transportRoomId)[0];
+  if (!order || typeof order.requestId !== "string") return null;
+  if (!(Date.now() - order.createdAt <= RESTORE_TTL_MS)) {
+    clearCalendarResync(transportRoomId);
+    return null;
+  }
+  return { requestId: order.requestId, createdAt: order.createdAt };
 }
 
 export function clearCalendarResync(transportRoomId: string): void {
-  // 2943 (I MED 1): the shelf too — the core's store door drops both.
-  withCards(() => calendarSyncCall<void>(true, "orderClear", { roomId: transportRoomId }));
+  clearCalendarResyncPending(transportRoomId);
 }
 
 /** Abgelaufene Aufträge wegräumen (Lesen genügt — {@link loadCalendarResync} räumt selbst). */
 export function pruneCalendarResync(): void {
-  // The family's keys include those that live only on the catch-up shelf
-  // (2943 I MED 1) — a raw key scan would never prune those.
-  withCards(() => calendarSyncCall<void>(true, "orderPrune", { ttl: RESTORE_TTL_MS }));
+  for (const roomId of listCalendarResyncRooms()) loadCalendarResync(roomId);
+}
+
+/**
+ * 4349c: the old orders of the core's store into the pot — once, when the
+ * cards module stands. Laid without marks (the queue run gives them their
+ * deadline and receipt id); a room this account cannot name stays. Returns
+ * how many moved.
+ */
+export async function migrateLegacyCalendarResync(): Promise<number> {
+  await whenCards();
+  let moved = 0;
+  for (const key of listLocalKeys(RESYNC_PREFIX)) {
+    const roomId = key.slice(RESYNC_PREFIX.length);
+    if (!targetOfRoom(roomId)) continue;
+    const old = calendarSyncCall<CalendarResyncOrder | null>(true, "orderLoad", { roomId, ttl: RESTORE_TTL_MS });
+    if (old && !writeCalendarResyncPending(roomId, [{ requestId: old.requestId, createdAt: old.createdAt }])) continue;
+    calendarSyncCall<void>(true, "orderClear", { roomId });
+    moved++;
+  }
+  return moved;
 }
 
 /** Was beim Ausliefern herauskam. */
 export type ResyncDelivery =
-  /** Alles raus, Auftrag erledigt. */
+  /** Alles raus. */
   | "done"
   /** Es ging (noch) nicht raus — der Auftrag BLEIBT für den nächsten Anlauf. */
   | "kept"
-  /** Kein Auftrag da bzw. nichts Gemeinsames zu geben — nichts zu tun. */
+  /** Nichts Gemeinsames zu geben — nichts geht hinaus. */
   | "nothing";
+
 /**
- * Den offenen Auftrag ausliefern. Das Senden reicht der Aufrufer herein (nur er
- * kennt den P2P-Manager) — der Ablauf selbst steht hier, weil an ihm die
- * Zusicherung hängt: **Geht ein Paket nicht raus, bleibt der Auftrag liegen.**
- * Genau das fehlte anfangs und ließ die Termine still verschwinden, wenn der
- * fail-closed-Riegel im falschen Moment zuschlug.
- *
- * Der nächste Anlauf baut die Pakete FRISCH und schickt alle noch einmal. Das
- * ist Absicht: der Empfänger legt nur an, was er noch nicht hat, ein zweiter
- * Durchlauf dupliziert also nichts — und ein inzwischen geänderter Termin reist
- * im neuen Stand.
+ * 4349c: the packets of one order, built FRESH from THIS device's calendar for
+ * the asking device, and sent. The order is the queue's: this only says what
+ * happened — „done" (every packet went out), „kept" (one did not; the next
+ * run starts over), „nothing" (nothing shared to give). Built fresh on purpose:
+ * the asker only lays what it does not have yet, a second run duplicates
+ * nothing, and a changed appointment travels in its new state.
  */
-export async function deliverCalendarResync(input: {
-  roomId: string;
+export async function sendCalendarResyncPackets(input: {
+  requestId: string;
   peerId: string;
   myDeviceId: string;
   myName: ShareableName;
@@ -299,10 +305,8 @@ export async function deliverCalendarResync(input: {
     own: unknown[];
   }) => Promise<boolean>;
 }): Promise<ResyncDelivery> {
-  // 3897a, 4100: the order and the own appointments are the core's (cards module).
+  // 3897a, 4100: the own appointments are the core's (cards module).
   await whenCards();
-  const order = loadCalendarResync(input.roomId);
-  if (!order) return "nothing";
   const packets = chunkCalendarResync(
     buildCalendarResync({
       peerId: input.peerId,
@@ -310,16 +314,10 @@ export async function deliverCalendarResync(input: {
       myName: input.myName,
     }),
   );
-  if (packets.length === 0) {
-    // Nichts Gemeinsames da — erledigt, ohne dass etwas rausgeht. Sonst läge der
-    // Auftrag die volle Frist herum und zöge bei jedem Online-Werden eine
-    // Verbindung hoch.
-    clearCalendarResync(input.roomId);
-    return "nothing";
-  }
+  if (packets.length === 0) return "nothing";
   for (let idx = 0; idx < packets.length; idx++) {
     const ok = await input.send({
-      requestId: order.requestId,
+      requestId: input.requestId,
       idx,
       total: packets.length,
       invites: packets[idx].invites,
@@ -327,6 +325,5 @@ export async function deliverCalendarResync(input: {
     });
     if (!ok) return "kept";
   }
-  clearCalendarResync(input.roomId);
   return "done";
 }

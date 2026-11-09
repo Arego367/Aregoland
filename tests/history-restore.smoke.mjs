@@ -73,9 +73,8 @@ const {
 
 const {
   buildCalendarResync,
-  noteCalendarResync,
   loadCalendarResync,
-  deliverCalendarResync,
+  sendCalendarResyncPackets,
 } = await import("../src/app/lib/calendar-resync.ts");
 
 // ── Aufbau ───────────────────────────────────────────────────────────────────
@@ -289,36 +288,35 @@ localStorage.setItem("aregoland_calendar_events", JSON.stringify([
 ]));
 localStorage.setItem("aregoland_calendar_invitations", JSON.stringify([]));
 
+// 4349c: the order lies in the travelling pot (`chat-signals.ts`, queue
+// `resync`) and the queue run clears it; the packets are built fresh from
+// this device's calendar for each run (`sendCalendarResyncPackets`).
+const { addCalendarResyncPending } = await import("../src/app/lib/chat-signals.ts");
+const lay = (requestId, createdAt = Date.now()) => addCalendarResyncPending(ROOM, { requestId, createdAt });
 const deliver = (send) =>
-  deliverCalendarResync({ roomId: ROOM, peerId: ANNA, myDeviceId: ME, myName: "Ich", send });
+  sendCalendarResyncPackets({ requestId: "r-cal-1", peerId: ANNA, myDeviceId: ME, myName: "Ich", send });
 
-noteCalendarResync(ROOM, "r-cal-1");
+expect("der Auftrag liegt im Topf", lay("r-cal-1"), true);
 expect("Auftrag liegt bereit", loadCalendarResync(ROOM)?.requestId, "r-cal-1");
 
-// Riegel zu: nichts geht raus.
+// Riegel zu: nichts geht raus — der Auftrag ist der Schlange, er bleibt.
 let versuche = 0;
-expect("Riegel zu → Auftrag bleibt", await deliver(async () => { versuche++; return false; }), "kept");
+expect("Riegel zu → nichts raus", await deliver(async () => { versuche++; return false; }), "kept");
 expect("… und wurde wirklich versucht", versuche, 1);
 expect("… der Auftrag liegt noch", loadCalendarResync(ROOM)?.requestId, "r-cal-1");
 
-// Leitung steht: jetzt geht alles raus und der Auftrag ist erledigt.
+// Leitung steht: jetzt geht alles raus.
 const raus = [];
 expect("Leitung offen → ausgeliefert", await deliver(async (p) => { raus.push(p); return true; }), "done");
 expect("… mit dem gemeinsamen Termin", raus.flatMap((p) => p.invites).map((i) => i.eventId).join(","), "e1");
-expect("… Auftrag ist weg", loadCalendarResync(ROOM), null);
-expect("… und wird nicht erneut geschickt", await deliver(async () => true), "nothing");
+expect("… unter der Anfrage-Nummer", raus.every((p) => p.requestId === "r-cal-1"), true);
 
 // Abgelaufener Auftrag räumt sich selbst weg (sonst zöge er ewig Verbindungen hoch).
-noteCalendarResync(ROOM, "r-cal-alt");
-const calKey = "aregoland_calendar_resync_grant_" + ROOM;
-const alt = JSON.parse(localStorage.getItem(calKey));
-localStorage.setItem(calKey, JSON.stringify({ ...alt, createdAt: Date.now() - 8 * 24 * 60 * 60 * 1000 }));
+lay("r-cal-alt", Date.now() - 8 * 24 * 60 * 60 * 1000);
 expect("uralter Auftrag räumt sich weg", loadCalendarResync(ROOM), null);
 
-// Nichts Gemeinsames zu geben → Auftrag sofort erledigt, kein Dauer-Eintrag.
+// Nichts Gemeinsames zu geben → nichts geht hinaus (die Schlange räumt dann).
 localStorage.setItem("aregoland_calendar_events", JSON.stringify([]));
-noteCalendarResync(ROOM, "r-cal-leer");
-expect("nichts zu geben → erledigt", await deliver(async () => true), "nothing");
-expect("… ohne Rest-Auftrag", loadCalendarResync(ROOM), null);
+expect("nichts zu geben → nichts", await deliver(async () => true), "nothing");
 
 process.exit(failed ? 1 : 0);

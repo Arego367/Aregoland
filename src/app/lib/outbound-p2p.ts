@@ -126,6 +126,7 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   // 4349b: the history restore, in the pot too.
   history_restore_request: { row: "history-restore-ask" },
   history_restore_chunk: { row: "history-restore-grant" },
+  calendar_resync_offer: { row: "calendar-resync" },
 
   // ── Nothing waits ───────────────────────────────────────────────────────
   msg_ack: { waits: "never", why: "A receipt. Lost, the sender's entry stays and its queue asks before it resends (`ask`), so the answer comes again." },
@@ -142,7 +143,6 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   device_roster: { waits: "never", why: "Nothing is stored: the current device list is built and sent again on every connect to a roster peer." },
 
   // ── A queue of its own ──────────────────────────────────────────────────
-  calendar_resync_offer: { waits: "own-queue", queue: "calendar-resync.ts", ends: RESTORE_DEADLINE, why: "The resync order waits; a batch that did not go out keeps the order for the next connect." },
   booking_relay: { waits: "own-queue", queue: "booking-pending.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "The booking waits and the peer is woken." },
   absence_relay: { waits: "own-queue", queue: "absence-pending.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "The absence waits and the peer is woken." },
   pocket_money_config: { waits: "own-queue", queue: "pocket-money.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "Parked when the send did not go out." },

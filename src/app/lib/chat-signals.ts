@@ -203,6 +203,36 @@ export function clearRestoreGrantPending(roomId: string): void {
   if (loadRestoreGrantPending(roomId).length) writeRestoreGrantPending(roomId, []);
 }
 
+/**
+ * 4349c: the shared appointments owed to a device that asked for its history
+ * (row `calendar-resync`, towards the ASKING device). No appointments: whoever
+ * delivers builds the packets from its own calendar.
+ */
+export interface PendingCalendarResync {
+  requestId: string;
+  createdAt: number;
+}
+
+export const writeCalendarResyncPending = writer<PendingCalendarResync>("resync", "calendar-resync");
+
+export function loadCalendarResyncPending(roomId: string): WithReceipt<PendingCalendarResync>[] {
+  return load<PendingCalendarResync>(roomId, "resync");
+}
+
+/** One per line: the newest ask counts. `false`: nothing stored. */
+export function addCalendarResyncPending(roomId: string, item: PendingCalendarResync, ack: AckId = null): boolean {
+  return writeCalendarResyncPending(roomId, [stampReceipt(item, "calendar-resync", ack)]);
+}
+
+export function clearCalendarResyncPending(roomId: string): void {
+  if (loadCalendarResyncPending(roomId).length) writeCalendarResyncPending(roomId, []);
+}
+
+/** Every pair room — of this device — with owed shared appointments. */
+export function listCalendarResyncRooms(): string[] {
+  return circleQueueRooms("resync");
+}
+
 /** Every pair room — of this device — with a waiting yes. */
 export function listRestoreGrantRooms(): string[] {
   return circleQueueRooms("restore-grant");
@@ -212,7 +242,7 @@ export function listRestoreGrantRooms(): string[] {
 export function listChatSignalRooms(): string[] {
   return Array.from(new Set([
     ...circleQueueRooms("edit"), ...circleQueueRooms("delete"), ...circleQueueRooms("clear"),
-    ...circleQueueRooms("restore-ask"), ...circleQueueRooms("restore-grant"),
+    ...circleQueueRooms("restore-ask"), ...circleQueueRooms("restore-grant"), ...circleQueueRooms("resync"),
   ]));
 }
 
@@ -266,8 +296,14 @@ export const restoreGrantReceipts = lazy<PendingRestoreGrant>("history-restore-g
   mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "restore-grant"),
 });
 
+export const calendarResyncReceipts = lazy<PendingCalendarResync>("calendar-resync", {
+  load: loadCalendarResyncPending,
+  write: writeCalendarResyncPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "resync"),
+});
+
 const CHAT_SIGNAL_QUEUES: readonly ReceiptQueueOps<object>[] = [
-  editReceipts, deleteReceipts, chatClearReceipts, restoreAskReceipts, restoreGrantReceipts,
+  editReceipts, deleteReceipts, chatClearReceipts, restoreAskReceipts, restoreGrantReceipts, calendarResyncReceipts,
 ] as unknown as ReceiptQueueOps<object>[];
 
 /** A receipt came back on this line — clear whichever chat signal waited for it. */

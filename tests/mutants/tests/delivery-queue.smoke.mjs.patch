@@ -72,3 +72,11 @@
 +  if (!isSenderAccountProven(asker, peer) && false) return null; // mutant 4349b: any device may name itself the asker
    return { asker, roomId: deriveRoomId(me, asker) };
  }
+--- a/src/app/lib/chat-signals.ts
++++ b/src/app/lib/chat-signals.ts
+@@ -222,4 +222,4 @@
+ /** One per line: the newest ask counts. `false`: nothing stored. */
+ export function addCalendarResyncPending(roomId: string, item: PendingCalendarResync, ack: AckId = null): boolean {
+-  return writeCalendarResyncPending(roomId, [stampReceipt(item, "calendar-resync", ack)]);
++  return writeCalendarResyncPending(roomId, [stampReceipt(item, "calendar-resync", null)]); // mutant 4349c: the receipt id is lost at parking
+ }
