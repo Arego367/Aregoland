@@ -252,7 +252,10 @@ export const REVOKE_NO_TARGET_WHY =
  * it was (#159-#162).
  */
 export function circleNotPlacedWhy(kind: string): string {
-  return `[${kind}] ${CIRCLE_NOT_PLACED_WHY}`;
+  // 4393u: one sentence per cause where the kind narrows it — a report then names
+  // the cause instead of three at once (the family's reports #159–#202).
+  if (kind === "moment-revoke") return `[${kind}] ${MOMENT_REVOKE_UNBOUND_WHY}`;
+  return `[${kind}] ${CIRCLE_AREA_NOT_PLACED_WHY}`;
 }
 
 /* 4222f: why a moment's door did not take it — one sentence per exit
@@ -277,9 +280,12 @@ export const MOMENT_MALFORMED_WHY =
 export const MOMENT_NOT_STORED_WHY =
   "[moment] Der Moment kam durch die Tür, wurde aber nicht gespeichert — inzwischen kam ein neuerer Stand, oder der Speicher hat das Schreiben abgelehnt. Ein späterer Anlauf kann ihn speichern, darum keine Quittung.";
 
-/** 1758l: a circle packet the handler could not place — a later run may. */
-export const CIRCLE_NOT_PLACED_WHY =
-  "Das Kreis-Paket wurde hier nicht abgelegt: der Absender ist dem Verfasser nicht zugeordnet, der Moment, auf den es zeigt, ist noch nicht da, oder das Speichern schlug fehl. Jedes davon kann sich ohne Zutun des Absenders ändern — darum keine Quittung: das Paket soll wiederkommen.";
+/** 4393u: a withdrawal for a moment that lies here — refused only when its sender is not provably the author's account. */
+export const MOMENT_REVOKE_UNBOUND_WHY =
+  "Der Rückzug wurde nicht angewendet: der Moment liegt hier, aber das Gerät, von dem der Rückzug kam, ist dem Verfasser (noch) nicht belegt zugeordnet. Seine beglaubigte Geräte-Liste kann noch ankommen — darum keine Quittung: der Rückzug soll wiederkommen.";
+/** 4393u: an area packet (Pinnwand, Mitbringliste, Essen, Umfrage, Stundenplan, Kosten, Budget) — it points at no moment, so two causes remain. */
+export const CIRCLE_AREA_NOT_PLACED_WHY =
+  "Das Kreis-Paket wurde hier nicht abgelegt: der Absender ist dem Verfasser nicht belegt zugeordnet, oder das Speichern schlug fehl. Beides kann sich ohne Zutun des Absenders ändern — darum keine Quittung: das Paket soll wiederkommen.";
 /** 4219: a heart or comment whose moment does not (yet) lie here — its own sentence, so a report tells it from the rest. */
 export const MOMENT_REACTION_WAITS_WHY =
   "Das Herz oder der Kommentar zeigt auf einen Moment, den dieses Gerät nicht in einer Form hält, die es annimmt (noch nicht angekommen, oder sein Absender noch nicht zugeordnet). Innerhalb der Frist des Absenders kann der Moment noch kommen — darum keine Quittung: das Paket soll wiederkommen.";

@@ -1,0 +1,10 @@
+--- a/src/app/hooks/use-p2p-handlers.ts
++++ b/src/app/hooks/use-p2p-handlers.ts
+@@ -3221,7 +3221,6 @@
+       if (filed) return FILED;
+       if (await reactionFindsNoMoment(msg?.momentId, msg?.at)) return neverFiled(MOMENT_REACTION_NO_MOMENT_WHY);
+       logReactionWaits('Herz', roomId, held, msg?.deviceId, peerId);
+-      if (!held) askMissingMoment(roomId, msg?.momentId);
+       return notYetFiled(MOMENT_REACTION_WAITS_WHY);
+     });
+     manager.onMomentComment(async (roomId, msg) => {

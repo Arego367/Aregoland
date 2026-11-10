@@ -186,7 +186,7 @@ import { kreisIdentity } from "@/app/lib/identities/kreis-identity";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { isOwnContactPeer } from "@/app/lib/contact-added-notice";
-import { isListPeer, isSenderAccountProven, isSenderProvenByActorProof, isTaskInviteConsistent } from "@/app/lib/task-invitations";
+import { isListPeer, isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof, isTaskInviteConsistent } from "@/app/lib/task-invitations";
 import {
   GROUP_SENDER_NOT_BROUGHT_WHY,
   GROUP_SENDER_NOT_LINE_WHY,
@@ -609,6 +609,19 @@ const coMemberHandshakeNames = new Map<string, string>();
  *
  * Cleanup disconnects all P2P rooms when the manager changes.
  */
+
+/**
+ * 4393u: a heart or comment that waits — content-free, so the next report says
+ * WHY: its moment is not here at all, or it is here and the heart's sender is not
+ * provably the device it came over (claimed only, or not even claimed).
+ */
+function logReactionWaits(what: string, roomId: string, momentHeld: boolean, senderDeviceId: unknown, peerId: string | null): void {
+  const sender = typeof senderDeviceId === 'string' ? senderDeviceId : '';
+  const line = !!sender && sender === peerId;
+  const claimed = !line && !!sender && !!peerId && isSenderAccountBound(sender, peerId);
+  const proven = !line && !!sender && !!peerId && isSenderAccountProven(sender, peerId);
+  logDiag('delivery', `${what} wartet auf Moment`, `room=${shortId(roomId)} moment=${momentHeld ? 'da' : 'fehlt'} absender=${line ? 'leitung' : proven ? 'belegt' : claimed ? 'behauptet' : 'fremd'}`);
+}
 
 export function useP2PHandlers(args: UseP2PHandlersArgs) {
   const {
@@ -3097,7 +3110,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       switch (doorExit as MomentDoorExit | null) { // set in the callback above
         case 'tombstoned': return neverFiled(MOMENT_TOMBSTONED_WHY);
         case 'notMine': return neverFiled(MOMENT_NOT_MINE_WHY);
-        case 'unbound': return notYetFiled(MOMENT_UNBOUND_WHY);
+        case 'unbound':
+          // 4393u: which half of the binding is missing — the device only CLAIMED
+          // for the author's account (no attested roster here), or not even that.
+          // Content-free: short ids and yes/no.
+          logDiag('delivery', 'Moment nicht zugeordnet', `room=${shortId(roomId)} author=${shortId(moment?.authorDeviceId ?? '')} same-line=${moment?.authorDeviceId === peerId ? 'ja' : 'nein'} behauptet=${peerId && moment?.authorDeviceId && isSenderAccountBound(moment.authorDeviceId, peerId) ? 'ja' : 'nein'} belegt=nein`);
+          return notYetFiled(MOMENT_UNBOUND_WHY);
         case 'unknownSender': return notYetFiled(MOMENT_UNKNOWN_SENDER_WHY);
         case 'malformed': return notYetFiled(MOMENT_MALFORMED_WHY);
         default: return notYetFiled(MOMENT_NOT_STORED_WHY);
@@ -3125,6 +3143,20 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       momentMediaProgressAt.set(momentId, Date.now()); // 3892: bytes are coming — no new ask
       window.dispatchEvent(new CustomEvent(MOMENT_MEDIA_PROGRESS_EVENT, { detail: { momentId, received, total } }));
     });
+    // 4393u: a heart or comment came for a moment this device never placed — ask
+    // its sender for the moment over the same line (the media ask, answered also
+    // for a moment without a medium), once per moment and run. P2P only: the
+    // sender holds it, nothing waits anywhere else (Aras 4393m).
+    const askedMissingMoments = new Set<string>();
+    const askMissingMoment = (roomId: string, momentId: unknown): void => {
+      if (typeof momentId !== 'string' || !momentId) return;
+      const key = `${roomId}|${momentId}`;
+      if (askedMissingMoments.has(key)) return;
+      askedMissingMoments.add(key);
+      void manager.sendMomentMediaRequest(roomId, { _t: 'moment_media_request', momentId })
+        .then((ok) => logDiag('delivery', 'Moment nachgefragt', `room=${shortId(roomId)} ${ok ? 'gesendet' : 'nicht gesendet'}`))
+        .catch(() => { /* the next heart asks again in the next run */ });
+    };
     const answerMomentMedia = async (roomId: string, momentId: string, from = 0): Promise<void> => {
       await whenCards(); // 4000b
       const me = ownIdentityForRoom(roomId);
@@ -3132,7 +3164,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!peerId) return;
       const moment = loadMoments().find((m) => m.id === momentId);
       // 1490be: only an original is sent on an ask — a device that holds the small version has none to give.
-      if (!moment || isMomentRemoved(moment) || !momentHasMedia(moment) || moment.mediaSmall) return;
+      // 4393u: a moment WITHOUT a medium is answered too — the ask then comes from
+      // a receiver that got a heart or comment for a moment it never placed.
+      if (!moment || isMomentRemoved(moment) || (momentHasMedia(moment) && moment.mediaSmall)) return;
       if (!moment.recipients.some((r) => isSenderAccountProven(r.deviceId, peerId))) return;
       const key = `${roomId}|${moment.id}`;
       if (momentMediaAnswering.has(key)) { momentMediaAskedAgain.add(key); return; }
@@ -3182,9 +3216,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
       // 2950d: not in the warm feed — maybe in the cold archive (1493).
       // 4219: and where its moment will never take it here, the receipt goes.
-      const filed = loadMoments().some((m) => m.id === msg.momentId) ? false : await applyArchivedMomentReaction(msg, peerId);
+      const held = loadMoments().some((m) => m.id === msg.momentId);
+      const filed = held ? false : await applyArchivedMomentReaction(msg, peerId);
       if (filed) return FILED;
-      return (await reactionFindsNoMoment(msg?.momentId, msg?.at)) ? neverFiled(MOMENT_REACTION_NO_MOMENT_WHY) : notYetFiled(MOMENT_REACTION_WAITS_WHY);
+      if (await reactionFindsNoMoment(msg?.momentId, msg?.at)) return neverFiled(MOMENT_REACTION_NO_MOMENT_WHY);
+      logReactionWaits('Herz', roomId, held, msg?.deviceId, peerId);
+      if (!held) askMissingMoment(roomId, msg?.momentId);
+      return notYetFiled(MOMENT_REACTION_WAITS_WHY);
     });
     manager.onMomentComment(async (roomId, msg) => {
       await whenCards(); // 4000b
@@ -3199,9 +3237,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
       // 2950d: not in the warm feed — maybe in the cold archive (1493).
       // 4219: and where its moment will never take it here, the receipt goes.
-      const filed = loadMoments().some((m) => m.id === msg.momentId) ? false : await applyArchivedMomentComment(msg, peerId);
+      const held = loadMoments().some((m) => m.id === msg.momentId);
+      const filed = held ? false : await applyArchivedMomentComment(msg, peerId);
       if (filed) return FILED;
-      return (await reactionFindsNoMoment(msg?.momentId, msg?.comment?.createdAt)) ? neverFiled(MOMENT_REACTION_NO_MOMENT_WHY) : notYetFiled(MOMENT_REACTION_WAITS_WHY);
+      if (await reactionFindsNoMoment(msg?.momentId, msg?.comment?.createdAt)) return neverFiled(MOMENT_REACTION_NO_MOMENT_WHY);
+      logReactionWaits('Kommentar', roomId, held, msg?.comment?.authorDeviceId, peerId);
+      if (!held) askMissingMoment(roomId, msg?.momentId);
+      return notYetFiled(MOMENT_REACTION_WAITS_WHY);
     });
 
     // Group call ring (11.12): live-only over the 1:1 line. The claimed caller
