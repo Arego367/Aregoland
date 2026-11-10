@@ -13,24 +13,27 @@
  * The yes covers exactly what the guardian was shown ({@link calendarInviteDigest}):
  * an invitation the organizer changed meanwhile asks again instead of riding
  * on the old yes.
+ *
+ * 4456c: the rules (digest, staleness, caps, the same invitation again, a
+ * changed one, another inviter) run in the core (card 2, part
+ * `childCalendar`, `core/src/cards/account/child_calendar.rs`, start module).
+ * Here stay what is the web's: `Date.parse` of a day the app did not write
+ * (the core asks), the name's wire form, which group of mine the inviter is
+ * in, the question through the relay, whether a line is the organizer's.
  */
-import { sha256 } from "@/app/lib/vault/sync-crypto";
-import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
+
+import { localKey } from "@/app/lib/local-store";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { listGroupIds, loadGroupMembers, loadGroupMeta } from "@/app/lib/menschen-group-members";
 import { requestCalendarInviteApproval, sendCalendarInviteWithdrawal } from "@/app/lib/parent-inbox";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
-const HELD_KEY = localKey("aregoland_calendar_invites_held", {
+/** The store the core writes (its key is generated from this declaration). */
+export const CALENDAR_INVITES_HELD_KEY = localKey("aregoland_calendar_invites_held", {
   stays: "transport",
   why: "Termin-Einladung an ein Kind unter 12, die auf das Ja des Verwalters wartet — kam nur an dieses Gerät.",
 });
-
-/** At most this many wait at once, and this many from one inviter (like the pending shares, 2943). */
-const MAX_HELD = 30;
-const MAX_HELD_PER_SENDER = 10;
-/** A held invitation whose day lies this long behind asks for nothing any more. */
-const STALE_AFTER_DAYS = 2;
 
 /** What the guardian is shown — and what his yes is bound to. */
 export interface CalendarInviteFacts {
@@ -55,31 +58,35 @@ export interface HeldCalendarInvite extends CalendarInviteFacts {
   heldAt: number;
 }
 
+interface Need { key: string; fn: string; args: (string | null)[] }
+
+/** One call of the core's `childCalendar` part, answering what it asks (`Date.parse`). */
+function calendarCore<T>(act: boolean, body: Record<string, unknown>): T {
+  const answers: Record<string, unknown> = {};
+  for (;;) {
+    const call = { childCalendar: { ...body, answers } };
+    const out = (act ? actCard(CoreCard.Account, call) : queryCard(CoreCard.Account, call)) as T | { need: Need[] };
+    if (!out || typeof out !== "object" || !("need" in out)) return out as T;
+    for (const n of out.need) {
+      // NaN does not cross as JSON: `null`.
+      const ms = Date.parse(JSON.parse(n.args[0] ?? "null") as string);
+      answers[n.key] = Number.isNaN(ms) ? null : ms;
+    }
+  }
+}
+
 /** The digest over the shown facts — the child computes it, the guardian signs it back. */
 export function calendarInviteDigest(f: CalendarInviteFacts): string {
-  const canonical = JSON.stringify([
-    f.eventId, f.title, f.date, f.startTime ?? "", f.duration ?? "", f.customDurationMinutes ?? 0,
-    f.endDate ?? "", f.address ?? "", f.organizerDeviceId,
-  ]);
-  return Array.from(sha256(new TextEncoder().encode(canonical)), (b) => b.toString(16).padStart(2, "0")).join("");
+  return queryCard<string>(CoreCard.Account, { childCalendar: { q: "digest", facts: JSON.stringify(f) } });
 }
 
 export function loadHeldCalendarInvites(now = Date.now()): HeldCalendarInvite[] {
-  return readLocalList<HeldCalendarInvite>(HELD_KEY)
-    .filter((h) => !!h && typeof h.eventId === "string" && typeof h.digest === "string" && !isStale(h, now));
-}
-
-function isStale(h: { date: string; endDate?: string }, now: number): boolean {
-  const last = Date.parse(`${h.endDate || h.date}T23:59:59`);
-  return Number.isFinite(last) && now - last > STALE_AFTER_DAYS * 86_400_000;
+  return JSON.parse(calendarCore<string>(false, { q: "held", now })) as HeldCalendarInvite[];
 }
 
 export function heldCalendarInvite(eventId: string): HeldCalendarInvite | null {
-  return loadHeldCalendarInvites().find((h) => h.eventId === eventId) ?? null;
-}
-
-function save(list: HeldCalendarInvite[]): boolean {
-  return writeLocalList(HELD_KEY, list);
+  const one = calendarCore<string | null>(false, { q: "heldOne", event: String(eventId), now: Date.now() });
+  return one === null ? null : (JSON.parse(one) as HeldCalendarInvite);
 }
 
 /** The one group of mine the inviter stands in, by name — none or several: nothing. */
@@ -105,28 +112,20 @@ export function holdCalendarInviteForGuardian(args: {
   record: unknown;
 }, now = Date.now()): boolean {
   const { facts } = args;
-  if (!facts.eventId || !facts.organizerDeviceId || isStale(facts, now)) return false;
-  const digest = calendarInviteDigest(facts);
-  const list = loadHeldCalendarInvites(now);
-  const prev = list.find((h) => h.eventId === facts.eventId);
-  if (prev && prev.organizerDeviceId !== facts.organizerDeviceId) return false;
-  if (prev && prev.digest === digest) return true;
-  const rest = list.filter((h) => h.eventId !== facts.eventId);
-  if (!prev && (rest.length >= MAX_HELD
-    || rest.filter((h) => h.organizerDeviceId === facts.organizerDeviceId).length >= MAX_HELD_PER_SENDER)) return false;
-  const entry: HeldCalendarInvite = {
-    ...facts,
-    organizerName: wireName(args.organizerName),
-    ...(groupNameOf(facts.organizerDeviceId) ? { groupName: groupNameOf(facts.organizerDeviceId) } : {}),
-    record: args.record,
-    digest,
-    heldAt: now,
-  };
-  if (!save([...rest, entry])) return false;
-  if (!requestCalendarInviteApproval(entry)) {
+  const group = facts.eventId && facts.organizerDeviceId ? groupNameOf(facts.organizerDeviceId) : undefined;
+  const out = calendarCore<{ result: "no" | "same" | "held"; entry?: string; undo?: string }>(true, {
+    op: "hold",
+    facts: JSON.stringify(facts),
+    name: JSON.stringify(wireName(args.organizerName)),
+    ...(group ? { group } : {}),
+    ...(args.record === undefined ? {} : { record: JSON.stringify(args.record) }),
+    now,
+  });
+  if (out.result !== "held") return out.result === "same";
+  if (!requestCalendarInviteApproval(JSON.parse(out.entry as string) as HeldCalendarInvite)) {
     // Not in the queue: nothing would ever ask — hold nothing either, so a
     // resend of the invitation tries again.
-    save(prev ? list : rest);
+    actCard(CoreCard.Account, { childCalendar: { op: "restore", list: out.undo } });
     return false;
   }
   return true;
@@ -134,9 +133,7 @@ export function holdCalendarInviteForGuardian(args: {
 
 /** The guardian's yes filed it (or it went otherwise) — it waits no longer. */
 export function releaseHeldCalendarInvite(eventId: string): void {
-  const list = loadHeldCalendarInvites();
-  const rest = list.filter((h) => h.eventId !== eventId);
-  if (rest.length !== list.length) save(rest);
+  calendarCore<null>(true, { op: "release", event: String(eventId), now: Date.now() });
 }
 
 /**

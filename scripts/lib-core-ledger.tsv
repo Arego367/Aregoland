@@ -34,11 +34,9 @@ src/app/lib/bundle-integrity.ts	GLUE	0	platform: fetch header
 src/app/lib/calendar-bar-date.ts	VIEW	0	screens: date labels
 src/app/lib/calendar-feed-moved.ts	GLUE	0	platform: one-time notice flag
 src/app/lib/calendar-former-stores.ts	GLUE	0	platform: drop old keys
-src/app/lib/calendar-guardian-hold.ts	LOGIC	70	to move: hold child invites: caps, staleness, organizer check, digest
 src/app/lib/calendar-invite-gate.ts	LOGIC	25	to move: consent decision for incoming calendar invite
 src/app/lib/calendar-invite-when.ts	VIEW	0	screens: when-line; end-time rule maybe duplicated (class unsure)
 src/app/lib/calendar-keys.ts	GLUE	0	platform: key declarations
-src/app/lib/calendar-proposals.ts	LOGIC	130	to move: child proposal outbox/inbox status machine
 src/app/lib/calendar-share.ts	ADAPTER	0	hands on: delegates to calendar-invitations answer
 src/app/lib/call-accept-handover.ts	GLUE	0	platform: handover polling timer
 src/app/lib/call-audio-route.ts	VIEW	0	screens: which sound-output button the call bar paints from the shell's routes (4470)

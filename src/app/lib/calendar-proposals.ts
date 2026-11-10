@@ -3,19 +3,27 @@
  *
  * Outbox: Vorschläge die das Kind gesendet hat, mit Status pending|approved|declined.
  * Inbox: Vorschläge die ein Verwalter empfangen hat, mit Annehmen/Ablehnen-Aktion.
+ *
+ * 4456c: the stores' rules (read raw, what is added, a status set, an entry
+ * replaced or removed, the guardian's house list, none from 12 on, the
+ * display filter) run in the core (card 2, part `childCalendar`,
+ * `core/src/cards/account/child_calendar.rs`); the times, who is a child and
+ * self-determined (card 4) and the events stay here.
  */
 
 import type { ShareableName } from "@/app/lib/shareable-name";
 import type { CalendarEvent } from "@/app/types";
-import { isChildAccount, isChildSelfDetermined, CHILD_SETTINGS_KEY } from "@/app/lib/child-lock";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { isChildAccount, isChildSelfDetermined } from "@/app/lib/child-lock";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { loadScopedGuardianSpaceFilter, hiddenGuardianSpaces, loadScopeSpaces, guardianDeviceIds } from "@/app/lib/guardian-calendar-scope";
 
-const OUTBOX_KEY = localKey("aregoland_calendar_proposals_outbox", {
+/** The stores the core writes (their keys are generated from these declarations). */
+export const OUTBOX_KEY = localKey("aregoland_calendar_proposals_outbox", {
   stays: "unserved",
   why: "Gesendete Vorschläge samt Status sind Verlauf des Kindes und fehlen auf seinen anderen Geräten.",
 });
-const INBOX_KEY = localKey("aregoland_calendar_proposals_inbox", {
+export const INBOX_KEY = localKey("aregoland_calendar_proposals_inbox", {
   stays: "unserved",
   why: "Vorschläge des Kindes gehen an EIN Verwalter-Gerät; seine anderen Geräte sehen sie und ihre Erledigung nicht.",
 });
@@ -69,66 +77,64 @@ function notifyInbox() {
   }
 }
 
+/** The core's part; a list that is none throws a `TypeError`, as `push`/`findIndex` did. */
+function proposals<T>(act: boolean, body: Record<string, unknown>): T {
+  const call = { childCalendar: body };
+  try {
+    return (act ? actCard<T>(CoreCard.Account, call) : queryCard<T>(CoreCard.Account, call));
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw msg.includes("TypeError") ? new TypeError(msg) : err;
+  }
+}
+
 // ── Outbox (Kind-Seite) ─────────────────────────────────────────────────────
 
 export function loadOutbox(): OutboxEntry[] {
-  try {
-    return JSON.parse(localStorage.getItem(OUTBOX_KEY) ?? "[]");
-  } catch { return []; }
+  return JSON.parse(proposals<string>(false, { q: "outbox" })) as OutboxEntry[];
 }
 
 export function saveOutbox(items: OutboxEntry[]) {
-  writeLocal(OUTBOX_KEY, JSON.stringify(items));
+  proposals(true, { op: "saveOutbox", items: JSON.stringify(items) });
   notifyOutbox();
 }
 
 export function addOutboxEntry(proposal: CalendarProposal): OutboxEntry {
-  const list = loadOutbox();
-  const entry: OutboxEntry = { ...proposal, status: "pending" };
-  list.push(entry);
-  saveOutbox(list);
+  const entry = JSON.parse(proposals<string>(true, { op: "addOutbox", proposal: JSON.stringify(proposal) })) as OutboxEntry;
+  notifyOutbox();
   return entry;
 }
 
 export function setOutboxStatus(proposalId: string, status: ProposalStatus, declineNote?: string): OutboxEntry | null {
-  const list = loadOutbox();
-  const idx = list.findIndex((e) => e.proposalId === proposalId);
-  if (idx < 0) return null;
-  list[idx] = { ...list[idx], status, resolvedAt: new Date().toISOString(), declineNote };
-  saveOutbox(list);
-  return list[idx];
+  const out = proposals<string | null>(true, {
+    op: "setStatus", id: String(proposalId), status, at: new Date().toISOString(),
+    ...(declineNote === undefined ? {} : { note: declineNote }),
+  });
+  if (out === null) return null;
+  notifyOutbox();
+  return JSON.parse(out) as OutboxEntry;
 }
 
 // ── Inbox (Eltern-Seite) ────────────────────────────────────────────────────
 
 export function loadInbox(): InboxEntry[] {
-  try {
-    return JSON.parse(localStorage.getItem(INBOX_KEY) ?? "[]");
-  } catch { return []; }
+  return JSON.parse(proposals<string>(false, { q: "inbox" })) as InboxEntry[];
 }
 
 export function saveInbox(items: InboxEntry[]) {
-  writeLocal(INBOX_KEY, JSON.stringify(items));
+  proposals(true, { op: "saveInbox", items: JSON.stringify(items) });
   notifyInbox();
 }
 
 export function addInboxEntry(proposal: CalendarProposal): InboxEntry {
-  const list = loadInbox();
-  const existingIdx = list.findIndex((e) => e.proposalId === proposal.proposalId);
-  const entry: InboxEntry = {
-    ...proposal,
-    receivedAt: new Date().toISOString(),
-    resolved: false,
-  };
-  if (existingIdx >= 0) list[existingIdx] = entry;
-  else list.push(entry);
-  saveInbox(list);
+  const entry = JSON.parse(proposals<string>(true, { op: "addInbox", proposal: JSON.stringify(proposal), at: new Date().toISOString() })) as InboxEntry;
+  notifyInbox();
   return entry;
 }
 
 export function removeInboxEntry(proposalId: string) {
-  const list = loadInbox().filter((e) => e.proposalId !== proposalId);
-  saveInbox(list);
+  proposals(true, { op: "removeInbox", id: String(proposalId) });
+  notifyInbox();
 }
 
 // ── visibleSpaceIds Helper (Eltern-Whitelist für Kinder-Kalender-Layer) ─────
@@ -146,12 +152,7 @@ export function removeInboxEntry(proposalId: string) {
  * falls das Konto je unter 12 zurückfällt).
  */
 export function loadVisibleSpaceIds(): string[] | null {
-  if (isChildSelfDetermined()) return null;
-  try {
-    const settings = JSON.parse(localStorage.getItem(CHILD_SETTINGS_KEY) ?? "{}");
-    if (!Array.isArray(settings.visibleSpaceIds)) return null;
-    return settings.visibleSpaceIds.filter((x: unknown): x is string => typeof x === "string");
-  } catch { return null; }
+  return queryCard<string[] | null>(CoreCard.Account, { childCalendar: { q: "visibleSpaces", selfDetermined: isChildSelfDetermined() } });
 }
 
 /**
@@ -161,15 +162,10 @@ export function loadVisibleSpaceIds(): string[] | null {
  * das erst danach dazukommt.
  */
 export function saveVisibleSpaceIds(ids: string[] | null): void {
-  try {
-    const settings = JSON.parse(localStorage.getItem(CHILD_SETTINGS_KEY) ?? "{}");
-    if (ids === null) delete settings.visibleSpaceIds;
-    else settings.visibleSpaceIds = ids;
-    writeLocal(CHILD_SETTINGS_KEY, JSON.stringify(settings));
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("aregoland-child-settings-changed"));
-    }
-  } catch {}
+  const out = actCard<{ written: boolean }>(CoreCard.Account, { childCalendar: { op: "saveVisibleSpaces", ids } });
+  if (out.written && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("aregoland-child-settings-changed"));
+  }
 }
 
 /**
@@ -199,7 +195,8 @@ export function loadHiddenGuardianSpaces(): { id: string; name: string }[] {
  * wegfällt — ein Lese-Weg löscht nichts.
  */
 export function filterBySpaceFilter<T extends { spaceId: string }>(items: T[], filter: string[] | null): T[] {
+  // No filter: the very list (callers keep its identity).
   if (filter === null) return items;
-  const allow = new Set(filter);
-  return items.filter((item) => allow.has(item.spaceId));
+  const keep = queryCard<number[]>(CoreCard.Account, { childCalendar: { q: "spaceFilter", spaceIds: items.map((item) => item.spaceId ?? null), filter } });
+  return keep.map((i) => items[i]);
 }
