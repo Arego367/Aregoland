@@ -41,7 +41,7 @@ import { readLocal, readLocalList, placeLocal, placeLocalList, localKey, localKe
 import { areaStampMs, isAcceptableAreaStamp } from "@/app/lib/area-stamp";
 // 4456h: the credit half is the core's — asked in `pocket-money-credit.ts`.
 import {
-  isCalendarDate, creditDatesBetween, computeDueCreditDates, scheduledCredits, closeCreditSchedule,
+  creditDatesBetween, computeDueCreditDates, scheduledCredits, closeCreditSchedule,
   creditHistoryRoot, startAfterHistory, legacyCarriedCredits, mergeCarriedCredits, mergeIncomingSchedule,
   isValidCreditHistory, creditIdFor,
   type CreditRule, type ClosedCreditPeriod, type CarriedCredit, type CreditSchedule, type ScheduledCredit,
@@ -55,6 +55,15 @@ export type { CreditRule, ClosedCreditPeriod, CarriedCredit, CreditSchedule, Sch
 // 4456r: the configs are the core's — asked in `pocket-money-config.ts`.
 import { loadPocketMoneyConfigs, getPocketMoneyConfig, hasUnassignedPocketMoney, liftPocketMoneyCarried, setPocketMoneyConfig, applyIncomingPocketMoneyConfig } from "@/app/lib/pocket-money-config";
 export { loadPocketMoneyConfigs, getPocketMoneyConfig, hasUnassignedPocketMoney, liftPocketMoneyCarried, setPocketMoneyConfig, applyIncomingPocketMoneyConfig };
+// 4456s: the ledger is the core's — asked in `pocket-money-ledger.ts`.
+import {
+  loadPocketMoneyEntries, loadPocketMoneyLedger, loadPocketMoneyRows, pocketMoneyBalanceCents, applyIncomingPocketMoneyEntry,
+  applyPocketMoneyEntryFromPeer, addPocketMoneyExpense, addPocketMoneyCorrection, markPocketMoneyPaid, confirmPocketMoneyReceived,
+} from "@/app/lib/pocket-money-ledger";
+export {
+  loadPocketMoneyLedger, loadPocketMoneyRows, pocketMoneyBalanceCents, applyIncomingPocketMoneyEntry,
+  applyPocketMoneyEntryFromPeer, addPocketMoneyExpense, addPocketMoneyCorrection, markPocketMoneyPaid, confirmPocketMoneyReceived,
+};
 
 export const CONFIG_KEY = localKey("aregoland_pocket_money_config", { travels: "pot", pot: "pocket_money_config" });
 export const LEDGER_KEY = localKey("aregoland_pocket_money_ledger", { travels: "pot", pot: "pocket_money_entry" });
@@ -200,31 +209,10 @@ function heldOnDevice(placement: LocalPlacement): boolean {
  * geht immer eine flache Kopie, damit ein Aufrufer, der die Liste/Tabelle
  * erweitert, den Vorrat nicht mitverändert.
  */
-let ledgerMemo: { raw: string | null; list: PocketMoneyEntry[] } | null = null;
 
 // (4456r: the configs are read and written by the core, `pocket-money-config.ts`.)
 
-function readLedger(): PocketMoneyEntry[] {
-  // Ueber `readLocalList` (1409n) — dieselbe Sicht, die der Geraete-Abgleich in
-  // `readState` benutzt. Sonst rechnet der Stand auf dem Schirm mit einem anderen
-  // Kassenbuch als das, was den Geschwistergeraeten angeboten wird.
-  // 2950f: `readLocal` liefert denselben Text wie `readLocalList` — nur bei
-  // geändertem Text wird neu geparst (4456r: so war es auch bei den Einstellungen, die jetzt der Kern liest).
-  const text = readLocal(LEDGER_KEY);
-  if (!ledgerMemo || ledgerMemo.raw !== text) ledgerMemo = { raw: text, list: readLocalList<PocketMoneyEntry>(LEDGER_KEY) };
-  return [...ledgerMemo.list];
-}
 
-/**
- * Ablegen — `false` heisst, das Kassenbuch liegt NIRGENDS (1409e, 1889x).
- *
- * Hier haengt Geld dran: eine bestaetigte Taschengeld-Buchung, die nirgends
- * liegt, ist fuer das Kind verschwunden. Jeder Aufrufer liest das Ergebnis,
- * bevor er die Buchung zurueckgibt oder spiegelt.
- */
-function writeLedger(entries: PocketMoneyEntry[]): boolean {
-  return heldOnDevice(placeLocal(LEDGER_KEY, JSON.stringify(entries)));
-}
 
 function readRequests(): PocketMoneyRequest[] {
   return readLocalList<PocketMoneyRequest>(REQUESTS_KEY);
@@ -240,15 +228,6 @@ function notify(): void {
   try { window.dispatchEvent(new Event(POCKET_MONEY_EVENT)); } catch { /* noop */ }
 }
 
-/**
- * 2950f (2912x): der LOKALE Kalendertag. Mit `toISOString()` (UTC) buchte ein
- * Gerät in Berlin zwischen Mitternacht und 1/2 Uhr auf GESTERN, und eine
- * Gutschrift des Tages erschien erst Stunden später.
- */
-function todayLocal(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 
 function randomId(prefix: string): string {
   const random = crypto.getRandomValues(new Uint8Array(8));
@@ -262,87 +241,16 @@ function randomId(prefix: string): string {
 
 
 
-/** Id eines Altbestands-Datensatzes — auf jedem Gerät gleich. */
-function carriedRecordId(c: CarriedCredit): string {
-  return `pmk-${c.id}-${c.amountCents}`;
-}
 
 
-/** Der Altbestand eines Kindes: die Datensätze im Buch, vereinigt mit der Transport-Kopie. */
-function carriedFor(childId: string): CarriedCredit[] {
-  const aliases = childAliasSet(childId);
-  const records = readLedger()
-    .filter((e) => e.kind === "carried" && aliases.has(e.childId) && typeof e.refId === "string")
-    .map((e) => ({ id: e.refId as string, date: e.date, amountCents: e.amountCents }));
-  return mergeCarriedCredits(getPocketMoneyConfig(childId)?.carried ?? [], records);
-}
 
 
 
 // ── Kassenbuch ───────────────────────────────────────────────────────────────
 
-/** Die GESPEICHERTEN Gutschrift-Datensätze eines Kindes — nur noch Altbestand. */
-function storedCreditsOf(childId: string): PocketMoneyEntry[] {
-  const aliases = childAliasSet(childId);
-  return readLedger().filter((e) => e.kind === "credit" && aliases.has(e.childId));
-}
 
-/**
- * Die Gutschriften, die zählen: aus der Einstellung gerechnet, dazu ihr
- * Altbestand. Gespeicherte Gutschrift-Datensätze zählen nur ohne Einstellung
- * (sie bleiben liegen, Insert-only).
- */
-function creditEntriesFor(childId: string, today: string): PocketMoneyEntry[] {
-  const config = getPocketMoneyConfig(childId);
-  const stored = onePerDate(storedCreditsOf(childId));
-  if (!config) return stored;
-  const toEntry = (c: ScheduledCredit): PocketMoneyEntry => ({
-    id: c.id,
-    childId: config.childId,
-    kind: "credit",
-    amountCents: c.amountCents,
-    date: c.date,
-    createdBy: config.configuredBy,
-    createdAt: `${c.date}T00:00:00.000Z`,
-  });
-  // Die Id trägt die Kennung der EINSTELLUNG, nicht die gefragte (1347a) —
-  // so hat jeder Tag genau eine Id, egal unter welcher Kennung gelesen wird.
-  const idFor = (date: string) => creditIdFor(config.childId, date);
-  // Eine Einstellung ohne `history` (von vor der Vorgeschichte) rechnet wie
-  // eine mit leerer: was sie vor ihrem Beginn nicht selbst kann, muss als
-  // Altbestand da sein. Gespeicherte Gutschrift-Datensätze zählen nie direkt —
-  // sonst zählte ein Kind-Gerät, was es unter einer veralteten Einstellung
-  // selbst gebucht hat. Die Hebung (`liftPocketMoneyCarried`) holt sie beim
-  // Verwalter ins Buch; gestempelt wird dafür nichts, also braucht es auch kein
-  // Zeichen in der Einstellung, dass gehoben wurde.
-  return scheduledCredits({ ...config, history: config.history ?? [], carried: carriedFor(childId) }, idFor, today).map(toEntry);
-}
 
-/** Je Tag eine Gutschrift — bei zwei Kennungen entscheidet die Id, auf jedem Gerät gleich. */
-function onePerDate(credits: PocketMoneyEntry[]): PocketMoneyEntry[] {
-  const byDate = new Map<string, PocketMoneyEntry>();
-  for (const e of [...credits].sort((a, b) => a.id.localeCompare(b.id))) {
-    if (!byDate.has(e.date)) byDate.set(e.date, e);
-  }
-  return [...byDate.values()];
-}
 
-/**
- * Der Buchbestand eines Kindes, neueste zuerst: die gespeicherten Buchungen
- * (inklusive der `correction`-Datensätze) und die Gutschriften aus der
- * Einstellung. Zum ANZEIGEN nimm `loadPocketMoneyRows`: dort ist jede Korrektur
- * schon in ihre Buchung gefaltet, sonst stünde sie als eigene Zeile daneben und
- * der Leser zählte sie doppelt.
- */
-export function loadPocketMoneyLedger(childId: string, today = todayLocal()): PocketMoneyEntry[] {
-  const aliases = childAliasSet(childId); // 1347a: ein Kind, mehrere Geräte-Kennungen
-  return [
-    // `carried` ist kein eigener Posten, sondern trägt eine Gutschrift — er
-    // geht über `creditEntriesFor` ein, nicht als Zeile.
-    ...readLedger().filter((e) => e.kind !== "credit" && e.kind !== "carried" && aliases.has(e.childId)),
-    ...creditEntriesFor(childId, today),
-  ].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
-}
 
 // ── Wire hygiene (entries and requests from peers / own devices) ─────────────
 
@@ -361,17 +269,6 @@ function isOptWireText(v: unknown): boolean {
   return v === undefined || (typeof v === "string" && v.length <= MAX_WIRE_TEXT_LEN);
 }
 
-function pickEntryFields(e: PocketMoneyEntry): PocketMoneyEntry {
-  const out: PocketMoneyEntry = {
-    id: e.id, childId: e.childId, kind: e.kind, amountCents: e.amountCents,
-    date: e.date, createdBy: e.createdBy, createdAt: e.createdAt,
-  };
-  if (e.note !== undefined) out.note = e.note;
-  if (e.payoutStatus !== undefined) out.payoutStatus = e.payoutStatus;
-  if (e.updatedAt !== undefined) out.updatedAt = e.updatedAt;
-  if (e.refId !== undefined) out.refId = e.refId;
-  return out;
-}
 
 function pickRequestFields(r: PocketMoneyRequest): PocketMoneyRequest {
   const out: PocketMoneyRequest = {
@@ -384,188 +281,12 @@ function pickRequestFields(r: PocketMoneyRequest): PocketMoneyRequest {
   return out;
 }
 
-/**
- * Buchung übernehmen — Insert-only-Union per Id (keine Doppel-Buchung). Einzige
- * erlaubte Änderung an Bestand: der payout-Quittungs-Übergang
- * `pending_child → confirmed` mit neuerem LWW-Stempel (nie rückwärts).
- *
- * Eine Richtigstellung ändert darum NIE die falsche Buchung, sondern kommt als
- * eigener `correction`-Datensatz dazu (`refId` zeigt auf sie). Insert-only
- * bleibt heil, und im Kassenbuch bleibt sichtbar, dass korrigiert wurde.
- */
-export function applyIncomingPocketMoneyEntry(raw: unknown): boolean {
-  const e = raw as Partial<PocketMoneyEntry>;
-  if (!e || typeof e !== "object" || !isWireId(e.id) || !isWireId(e.childId)) return false;
-  if (!isOptWireId(e.createdBy) || !isOptWireText(e.note) || !isOptWireId(e.refId) || !isOptWireId(e.updatedAt)) return false;
-  if (e.payoutStatus !== undefined && e.payoutStatus !== "pending_child" && e.payoutStatus !== "confirmed") return false;
-  if (e.kind !== "credit" && e.kind !== "expense" && e.kind !== "payout" && e.kind !== "correction" && e.kind !== "carried") return false;
-  if (!isBoundedEntry(e)) return false;
-  if (e.kind === "carried") {
-    // Ein Altbestands-Datensatz trägt genau eine Gutschrift aus dem
-    // Gutschrift-Band, und seine Id ist aus ihr abgeleitet — sonst stünden zwei
-    // Fassungen desselben Datensatzes unter einer Id, und welche bliebe, hinge
-    // an der Ankunft.
-    if (typeof e.refId !== "string" || !e.refId.startsWith("pm-")) return false;
-    if (!Number.isInteger(e.amountCents) || (e.amountCents as number) < 0 || (e.amountCents as number) > MAX_CREDIT_CENTS) return false;
-    if (typeof e.date !== "string" || !DATE_RE.test(e.date)) return false;
-    if (e.id !== carriedRecordId({ id: e.refId, date: e.date, amountCents: e.amountCents as number })) return false;
-  } else if (e.kind === "correction") {
-    // Eine Korrektur trägt den richtigen Betrag — 0 heißt „gestrichen" — und
-    // muss sagen, WELCHE Buchung sie richtigstellt. Ohne Bezug wäre sie eine
-    // Buchung ohne Richtung und würde still im Stand mitrechnen.
-    if (typeof e.refId !== "string" || !e.refId || e.refId === e.id) return false;
-    if (!Number.isInteger(e.amountCents) || (e.amountCents as number) < 0) return false;
-  } else if (!Number.isInteger(e.amountCents) || (e.amountCents as number) <= 0) return false;
-  if (typeof e.date !== "string" || e.date.length > 32 || typeof e.createdAt !== "string" || e.createdAt.length > 64) return false;
-  const ledger = readLedger();
-  const idx = ledger.findIndex((x) => x.id === e.id);
-  if (idx >= 0) {
-    const local = ledger[idx];
-    if (local.kind !== "payout" || e.kind !== "payout") return false;
-    if (local.payoutStatus === "confirmed" || e.payoutStatus !== "confirmed") return false;
-    const localAt = Date.parse(local.updatedAt ?? local.createdAt) || 0;
-    const remoteAt = Date.parse((e.updatedAt as string) ?? "") || 0;
-    if (remoteAt <= localAt) return false;
-    ledger[idx] = { ...local, payoutStatus: "confirmed", updatedAt: e.updatedAt as string };
-    // Nicht abgelegt ⇒ nicht uebernommen (1409e).
-    if (!writeLedger(ledger)) return false;
-    notify();
-    return true;
-  }
-  // Only the known fields go into the book — no foreign extras ride along.
-  ledger.push(pickEntryFields(e as PocketMoneyEntry));
-  if (!writeLedger(ledger)) return false;
-  notify();
-  return true;
-}
 
-/**
- * Rollen-Matrix für Buchungen von der GEGENSEITE (Kind ↔ Verwalter) — die
- * Transportschicht hat Konto-Bindung + Safe-Space-Mitgliedschaft schon
- * geprüft und sagt uns nur noch, ob der Absender das Kind ist:
- * - `credit` NIE über P2P (jede Seite errechnet Gutschriften nur selbst).
- * - `carried` nie als Buchung — nur in der Einstellung eines Verwalters.
- * - `expense` nur vom Verwalter.
- * - `payout` neu (pending_child) nur vom Verwalter; `confirmed` nur vom Kind.
- * - `correction` nur vom Verwalter — Buchungen trägt nur er ein, also kann
- *   auch nur er sich vertippt haben. Ein Kind, das seinen eigenen Stand
- *   „richtigstellt", schriebe sich sonst Taschengeld dazu.
- */
-export function applyPocketMoneyEntryFromPeer(raw: unknown, senderIsChild: boolean): boolean {
-  const e = raw as Partial<PocketMoneyEntry>;
-  if (!e || typeof e.kind !== "string") return false;
-  if (e.kind === "credit") return false;
-  // Altbestand kommt nur mit der Einstellung, und die sendet nur ein Verwalter.
-  if (e.kind === "carried") return false;
-  if (e.kind === "expense" && senderIsChild) return false;
-  if (e.kind === "correction" && senderIsChild) return false;
-  if (e.kind === "payout") {
-    const isConfirm = e.payoutStatus === "confirmed";
-    if (isConfirm && !senderIsChild) return false;
-    if (!isConfirm && senderIsChild) return false;
-    // 2950f: das Kind QUITTIERT nur — es legt keine Auszahlung an. Eine
-    // bestätigte Auszahlung, zu der hier keine offene (`pending_child`) liegt,
-    // käme aus dem Nichts.
-    if (isConfirm && !readLedger().some((x) => x.id === e.id && x.kind === "payout")) return false;
-  }
-  return applyIncomingPocketMoneyEntry(e);
-}
 
 // ── Ausgaben + Bargeld-Quittung ──────────────────────────────────────────────
 
-/** Verwalter trägt eine Ausgabe ein (sofort stand-wirksam). Gibt den Eintrag zurück. */
-export function addPocketMoneyExpense(args: {
-  childId: string;
-  amountCents: number;
-  note: string;
-  createdBy: string;
-}): PocketMoneyEntry | null {
-  if (!Number.isInteger(args.amountCents) || args.amountCents <= 0 || args.amountCents > MAX_ENTRY_CENTS) return null;
-  const entry: PocketMoneyEntry = {
-    id: randomId("pme"),
-    childId: args.childId,
-    kind: "expense",
-    amountCents: args.amountCents,
-    date: todayLocal(),
-    note: args.note.trim() || undefined,
-    createdBy: args.createdBy,
-    createdAt: new Date().toISOString(),
-  };
-  const ledger = readLedger();
-  ledger.push(entry);
-  // Erst ablegen, dann spiegeln und melden (1409e) — eine Buchung, die nirgends
-  // liegt, darf der Aufrufer nicht als getaetigt zurueckbekommen.
-  if (!writeLedger(ledger)) return null;
-  syncUpsert(POT_ENTRY, entry);
-  notify();
-  return entry;
-}
 
-/**
- * Verwalter stellt eine falsch eingetragene Buchung richtig (Aras 1336g: „Ich
- * kann das Taschengeld nicht bearbeiten, wenn es falsch eingetragen war.").
- *
- * Die falsche Buchung wird NICHT überschrieben — sie bleibt im Buch stehen und
- * bekommt einen eigenen `correction`-Datensatz zur Seite, der den richtigen
- * Betrag (und die richtige Notiz) trägt. `amountCents: 0` streicht die Buchung.
- * So bleibt Insert-only heil, beide Seiten sehen DASS korrigiert wurde, und der
- * Stand stimmt trotzdem.
- *
- * Nicht korrigierbar ist eine Korrektur selbst: wer sich beim Richtigstellen
- * vertut, korrigiert wieder die ursprüngliche Buchung — die jüngste Korrektur
- * gilt. Sonst entstünde eine Kette, deren Ende von der Ankunfts-Reihenfolge
- * abhinge, und zwei Geräte rechneten verschiedene Stände.
- */
-export function addPocketMoneyCorrection(args: {
-  childId: string;
-  refId: string;
-  /** Der richtige Betrag in Cent; 0 = Buchung gestrichen. */
-  amountCents: number;
-  note?: string;
-  createdBy: string;
-}): PocketMoneyEntry | null {
-  if (!Number.isInteger(args.amountCents) || args.amountCents < 0) return null;
-  // Im BUCH gesucht, nicht im Speicher: eine Gutschrift wird gerechnet und
-  // liegt nirgends als Datensatz — richtigstellbar muss sie trotzdem sein.
-  const target = loadPocketMoneyLedger(args.childId).find((e) => e.id === args.refId);
-  // Alias-Vergleich statt Gleichheit (1347a): die falsche Buchung kann unter
-  // einer FRÜHEREN Kennung desselben Kindes liegen — mit `!==` ließe sich
-  // ausgerechnet die alte Buchung nicht mehr richtigstellen, obwohl sie im
-  // Kassenbuch steht und der Knopf daran hängt.
-  if (!target || !childAliasSet(args.childId).has(target.childId) || target.kind === "correction") return null;
-  const entry: PocketMoneyEntry = {
-    id: randomId("pmc"),
-    childId: args.childId,
-    kind: "correction",
-    amountCents: args.amountCents,
-    // Das DATUM der ursprünglichen Buchung, nicht das von heute: die Zeile
-    // bleibt dort im Buch stehen, wo der Vorgang war.
-    date: target.date,
-    note: args.note?.trim() || undefined,
-    createdBy: args.createdBy,
-    createdAt: new Date().toISOString(),
-    refId: args.refId,
-  };
-  if (!applyIncomingPocketMoneyEntry(entry)) return null;
-  syncUpsert(POT_ENTRY, entry);
-  return entry;
-}
 
-/**
- * Je Buchung die GÜLTIGE Korrektur (die jüngste). Bei gleichem Zeitstempel
- * entscheidet die Id — zwei Verwalter dürfen dieselbe Buchung im selben
- * Augenblick anfassen, und danach muss auf jedem Gerät dasselbe herauskommen.
- */
-function latestCorrections(entries: PocketMoneyEntry[]): Map<string, PocketMoneyEntry> {
-  const best = new Map<string, PocketMoneyEntry>();
-  for (const e of entries) {
-    if (e.kind !== "correction" || !e.refId) continue;
-    const prev = best.get(e.refId);
-    const wins = !prev || (e.createdAt !== prev.createdAt ? e.createdAt > prev.createdAt : e.id > prev.id);
-    if (wins) best.set(e.refId, e);
-  }
-  return best;
-}
 
 /** Eine Zeile des Kassenbuchs, wie sie angezeigt wird — Korrektur schon gefaltet. */
 export interface PocketMoneyLedgerRow {
@@ -579,75 +300,8 @@ export interface PocketMoneyLedgerRow {
   correction?: PocketMoneyEntry;
 }
 
-/**
- * Das Kassenbuch zum ANZEIGEN, neueste zuerst: echte Buchungen als Zeilen,
- * jede Korrektur in ihre Buchung gefaltet. Eine Korrektur ohne Buchung (das
- * Paket kam vor der Einstellung an, aus der die Gutschrift gerechnet wird)
- * fällt still weg — sie greift, sobald ihre Buchung da ist.
- */
-export function loadPocketMoneyRows(childId: string, today = todayLocal()): PocketMoneyLedgerRow[] {
-  const entries = loadPocketMoneyLedger(childId, today);
-  const corrections = latestCorrections(entries);
-  return entries
-    .filter((e) => e.kind !== "correction")
-    .map((entry) => {
-      const correction = corrections.get(entry.id);
-      return {
-        entry,
-        amountCents: correction ? correction.amountCents : entry.amountCents,
-        note: correction ? (correction.note ?? entry.note) : entry.note,
-        correction,
-      };
-    });
-}
 
-/**
- * Verwalter quittiert „ausgezahlt" zu einer Bargeld-Anfrage: die Anfrage wird
- * erledigt und ein payout-Eintrag (pending_child) entsteht — der Stand sinkt
- * erst, wenn das Kind „erhalten" bestätigt.
- */
-export function markPocketMoneyPaid(request: PocketMoneyRequest, paidBy: string): PocketMoneyEntry | null {
-  if (request.kind !== "cash" || request.status !== "open") return null;
-  if (!Number.isInteger(request.amountCents) || (request.amountCents ?? 0) <= 0) return null;
-  const entry: PocketMoneyEntry = {
-    id: `pmp-${request.id}`,
-    childId: request.childId,
-    kind: "payout",
-    amountCents: request.amountCents as number,
-    date: todayLocal(),
-    note: request.text?.trim() || undefined,
-    createdBy: paidBy,
-    createdAt: new Date().toISOString(),
-    payoutStatus: "pending_child",
-    updatedAt: new Date().toISOString(),
-  };
-  // 2950f (2912x): eine Auszahlung, die ein früherer Tipp schon abgelegt hat,
-  // dessen Erledigen der Anfrage aber scheiterte (Speicher voll) — dieser Tipp
-  // holt nur das Erledigen nach. Vorher traf der zweite Tipp die vorhandene Id,
-  // gab `null` zurück, und die Anfrage blieb für immer offen.
-  const earlier = readLedger().find((x) => x.id === entry.id);
-  if (earlier) return resolvePocketMoneyRequest(request.id, "done", paidBy) ? earlier : null;
-  if (!applyIncomingPocketMoneyEntry(entry)) return null;
-  syncUpsert(POT_ENTRY, entry);
-  // Ein gescheitertes Erledigen lässt die Anfrage offen; der nächste Tipp holt es nach (oben).
-  resolvePocketMoneyRequest(request.id, "done", paidBy);
-  return entry;
-}
 
-/** Kind bestätigt „erhalten" — erst jetzt wird die Auszahlung stand-wirksam. */
-export function confirmPocketMoneyReceived(entryId: string): PocketMoneyEntry | null {
-  const ledger = readLedger();
-  const idx = ledger.findIndex((x) => x.id === entryId);
-  if (idx < 0) return null;
-  const local = ledger[idx];
-  if (local.kind !== "payout" || local.payoutStatus !== "pending_child") return null;
-  const updated: PocketMoneyEntry = { ...local, payoutStatus: "confirmed", updatedAt: new Date().toISOString() };
-  ledger[idx] = updated;
-  if (!writeLedger(ledger)) return null;
-  syncUpsert(POT_ENTRY, updated);
-  notify();
-  return updated;
-}
 
 // ── Wünsche + Bargeld-Anfragen ───────────────────────────────────────────────
 
@@ -748,7 +402,6 @@ export function applyPocketMoneyRequestFromPeer(raw: unknown, senderIsChild: boo
 // ── Gutschrift-Rechnung (geteilt mit dem Budget, 11.23) ─────────────────────
 
 /** Wann eine Gutschrift fällig ist — Rhythmus ohne Zeitraum. */
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_CREDIT_CENTS = 1_000_00;
 // (4456h: the caps of a schedule — 5000 dates, 5000 per list, no period
 // before 2026-01-01 (2950f) — are the core's, `credit.rs`.)
@@ -759,33 +412,7 @@ const MAX_CREDIT_CENTS = 1_000_00;
  */
 const MAX_ENTRY_CENTS = MAX_CREDIT_CENTS;
 
-/** 2950f: ein echtes Kalenderdatum `YYYY-MM-DD` (kein 2026-02-31, keine beliebige Zeichenkette). */
-function isBoundedEntry(e: Partial<PocketMoneyEntry>): boolean {
-  if (typeof e.amountCents !== "number" || e.amountCents > MAX_ENTRY_CENTS) return false;
-  return isCalendarDate(e.date);
-}
 
-/**
- * Stand in Cent: Gutschriften − Ausgaben − BESTÄTIGTE Auszahlungen, jede
- * Buchung mit dem Betrag ihrer jüngsten Korrektur. Eine Korrektur zählt nie
- * für sich — sie hat keine eigene Richtung, sondern ersetzt einen Betrag.
- */
-export function pocketMoneyBalanceCents(childId: string, today = todayLocal()): number {
-  // Beides zusammen: die Buchungen ALLER Kennungen dieses Kindes (1347a) und je
-  // Buchung der Betrag ihrer jüngsten Korrektur (1350). Der Alias-Topf muss vor
-  // dem Falten stehen — eine Korrektur unter der NEUEN Kennung zeigt sonst auf
-  // eine Buchung unter der alten und fände sie nicht.
-  const mine = loadPocketMoneyLedger(childId, today);
-  const corrections = latestCorrections(mine);
-  const amountOf = (e: PocketMoneyEntry) => corrections.get(e.id)?.amountCents ?? e.amountCents;
-  let sum = 0;
-  for (const e of mine) {
-    if (e.kind === "credit") sum += amountOf(e);
-    else if (e.kind === "expense") sum -= amountOf(e);
-    else if (e.kind === "payout" && e.payoutStatus === "confirmed") sum -= amountOf(e);
-  }
-  return sum;
-}
 
 /** Anzeige-Format „12,50 €" — Standard-Formatierung statt Eigenbau. */
 export function formatCents(cents: number): string {
@@ -886,7 +513,7 @@ export function initPocketMoneySync(): void {
     updatedAtOf: (e) => e.updatedAt ?? e.createdAt ?? "",
     applyUpsert: (e) => applyIncomingPocketMoneyEntry(e),
     applyRemove: () => false,
-    readState: () => readLedger(),
+    readState: () => loadPocketMoneyEntries(),
   });
   registerSyncPot<PocketMoneyRequest>({
     pot: POT_REQUEST,

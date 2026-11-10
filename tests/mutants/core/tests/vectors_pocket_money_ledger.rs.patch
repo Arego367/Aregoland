@@ -1,0 +1,11 @@
+--- a/core/src/cards/circle/pocket_money.rs
++++ b/core/src/cards/circle/pocket_money.rs
+@@ -389,7 +389,7 @@
+         }
+     }
+     out.extend(credit_entries(tx, ask, child, aliases, today, now)?);
+-    credit::locale_sort(ask, &mut out, &|e: &Jv| Some(credit::add(e.get("date"), e.get("createdAt"))), true)?;
++    credit::locale_sort(ask, &mut out, &|e: &Jv| Some(credit::add(e.get("date"), e.get("createdAt"))), false)?; // mutant 4456s: oldest first
+     Ok(out)
+ }
+ 

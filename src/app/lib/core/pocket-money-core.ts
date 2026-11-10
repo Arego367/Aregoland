@@ -41,6 +41,10 @@ export function askCircle<T>(part: "credit" | "pocketMoney", act: boolean, body:
           prev = t;
         }
         answers[n.key] = list.map((t) => rank.get(t));
+      } else if (n.fn === "rid") {
+        // An id the web draws where its code drew one (`randomId(prefix)` of `pocket-money.ts`).
+        const bytes = crypto.getRandomValues(new Uint8Array(8));
+        answers[n.key] = `${a[0] as string}-${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
       } else {
         throw new Error(`credit: the core asked ${n.fn}`);
       }

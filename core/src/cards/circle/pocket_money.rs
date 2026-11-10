@@ -24,7 +24,7 @@
 
 use serde_json::{json, Value};
 
-use super::ask::{Ask, Run};
+use super::ask::{Ask, Halt, Run};
 use super::credit;
 use super::stamp;
 use crate::doors::{keys, LocalKey};
@@ -43,6 +43,14 @@ pub enum PocketQuery {
     Config { child: String, aliases: Vec<String>, answers: Option<Value> },
     /// TS `hasUnassignedPocketMoney` with the ids of every known child.
     Unassigned { known: Vec<String> },
+    /// TS `loadPocketMoneyLedger(childId, today)` (4456s), as JSON text.
+    Ledger { child: String, aliases: Vec<String>, today: String, answers: Option<Value> },
+    /// TS `loadPocketMoneyRows(childId, today)`, as JSON text.
+    Rows { child: String, aliases: Vec<String>, today: String, answers: Option<Value> },
+    /// The ledger pot's state (`readLedger()`), as JSON text.
+    Entries,
+    /// TS `pocketMoneyBalanceCents(childId, today)`.
+    Balance { child: String, aliases: Vec<String>, today: String, answers: Option<Value> },
 }
 
 #[derive(Debug, Clone)]
@@ -53,6 +61,18 @@ pub enum PocketAction {
     Lift { child: String, aliases: Vec<String>, answers: Option<Value> },
     /// TS `applyIncomingPocketMoneyConfig(raw)`: `{taken, fresh, written}`.
     Incoming { raw: String, now: f64, answers: Option<Value> },
+    /// TS `applyIncomingPocketMoneyEntry(raw)` (4456s): `{applied}`.
+    Entry { raw: String, answers: Option<Value> },
+    /// TS `applyPocketMoneyEntryFromPeer(raw, senderIsChild)`: `{applied}`.
+    Peer { raw: String, child: bool, answers: Option<Value> },
+    /// TS `addPocketMoneyExpense(args)` (the id drawn by the web, asked): `{entry}`.
+    Expense { args: String, today: String, at: String, answers: Option<Value> },
+    /// TS `addPocketMoneyCorrection(args)`: `{entry}`.
+    Correction { args: String, aliases: Vec<String>, today: String, at: String, answers: Option<Value> },
+    /// TS `markPocketMoneyPaid(request, paidBy)` up to resolving the request: `{entry, earlier}`.
+    Paid { request: String, by: String, today: String, at: String, answers: Option<Value> },
+    /// TS `confirmPocketMoneyReceived(entryId)`: `{entry}`.
+    Confirm { id: String, at: String },
 }
 
 impl PocketQuery {
@@ -69,6 +89,13 @@ impl PocketQuery {
                 m.opt_value("answers")?;
                 PocketQuery::Unassigned { known: m.strings("known")? }
             }
+            "entries" => {
+                m.opt_value("answers")?;
+                PocketQuery::Entries
+            }
+            "ledger" => PocketQuery::Ledger { child: m.string("child")?, aliases: m.strings("aliases")?, today: m.string("today")?, answers: m.opt_value("answers")? },
+            "rows" => PocketQuery::Rows { child: m.string("child")?, aliases: m.strings("aliases")?, today: m.string("today")?, answers: m.opt_value("answers")? },
+            "balance" => PocketQuery::Balance { child: m.string("child")?, aliases: m.strings("aliases")?, today: m.string("today")?, answers: m.opt_value("answers")? },
             other => return Err(format!("pocket money question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -83,6 +110,15 @@ impl PocketAction {
             "set" => PocketAction::Set { args: m.string("args")?, aliases: m.strings("aliases")?, today: m.string("today")?, at: m.string("at")?, answers: m.opt_value("answers")? },
             "lift" => PocketAction::Lift { child: m.string("child")?, aliases: m.strings("aliases")?, answers: m.opt_value("answers")? },
             "incoming" => PocketAction::Incoming { raw: m.string("raw")?, now: m.number("now")?, answers: m.opt_value("answers")? },
+            "entry" => PocketAction::Entry { raw: m.string("raw")?, answers: m.opt_value("answers")? },
+            "peer" => PocketAction::Peer { raw: m.string("raw")?, child: m.bool("child")?, answers: m.opt_value("answers")? },
+            "expense" => PocketAction::Expense { args: m.string("args")?, today: m.string("today")?, at: m.string("at")?, answers: m.opt_value("answers")? },
+            "correction" => PocketAction::Correction { args: m.string("args")?, aliases: m.strings("aliases")?, today: m.string("today")?, at: m.string("at")?, answers: m.opt_value("answers")? },
+            "paid" => PocketAction::Paid { request: m.string("request")?, by: m.string("by")?, today: m.string("today")?, at: m.string("at")?, answers: m.opt_value("answers")? },
+            "confirm" => {
+                m.opt_value("answers")?;
+                PocketAction::Confirm { id: m.string("id")?, at: m.string("at")? }
+            }
             other => return Err(format!("pocket money action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -280,6 +316,240 @@ fn valid_config(c: &Jv) -> bool {
     credit::valid_history(c, "pm-")
 }
 
+
+// ── The ledger (4456s) ──────────────────────────────────────────────────────
+
+const MAX_WIRE_ID: usize = 200;
+const MAX_WIRE_TEXT: usize = 4000;
+
+fn is_str_eq(v: Option<&Jv>, s: &str) -> bool {
+    v.is_some_and(|x| x.is_str(s))
+}
+
+/// A Map key as JavaScript tells values apart (type and value).
+fn key_text(v: Option<&Jv>) -> String {
+    v.map_or("undefined".into(), Jv::text)
+}
+
+/// TS `onePerDate`: sorted by id (`localeCompare`), the first one of each day.
+fn one_per_date(ask: &mut Ask, credits: &[Jv]) -> Result<Vec<Jv>, CoreError> {
+    let mut sorted = credits.to_vec();
+    credit::locale_sort(ask, &mut sorted, &|e: &Jv| e.get("id").cloned(), false)?;
+    let mut seen: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for e in sorted {
+        let k = key_text(e.get("date"));
+        if !seen.contains(&k) {
+            seen.push(k);
+            out.push(e);
+        }
+    }
+    Ok(out)
+}
+
+/// TS `creditEntriesFor`: the schedule's credits as ledger rows, else the stored ones.
+fn credit_entries(tx: &Tx, ask: &mut Ask, child: &str, aliases: &[String], today: &str, now: f64) -> Result<Vec<Jv>, CoreError> {
+    let config = tx.config(ask, child, aliases, now).filter(Jv::truthy);
+    let stored = one_per_date(ask, &tx.stored_credits(aliases)?)?;
+    let Some(config) = config else { return Ok(stored) };
+    let mut sched = config.spread();
+    sched.set("history", config.get("history").filter(|h| !matches!(h, Jv::Null)).cloned().unwrap_or(Jv::Arr(Vec::new())));
+    sched.set("carried", Jv::Arr(tx.carried_for(ask, child, aliases, now)?));
+    let owner = str_of(config.get("childId"));
+    let id_for = |d: &[u16]| Jv::s(&format!("pm-{}-{}", owner, crate::jsv::jv::lossy(d)));
+    let credits = credit::scheduled(ask, &Jv::Obj(sched), &id_for, &Jv::s(today))?;
+    Ok(credits
+        .into_iter()
+        .map(|c| {
+            let mut o = Jv::obj();
+            for (k, v) in [("id", c.get("id")), ("childId", config.get("childId"))] {
+                if let Some(v) = v {
+                    o.set(k, v.clone());
+                }
+            }
+            o.set("kind", Jv::s("credit"));
+            for (k, v) in [("amountCents", c.get("amountCents")), ("date", c.get("date")), ("createdBy", config.get("configuredBy"))] {
+                if let Some(v) = v {
+                    o.set(k, v.clone());
+                }
+            }
+            o.set("createdAt", Jv::s(&format!("{}T00:00:00.000Z", str_of(c.get("date")))));
+            Jv::Obj(o)
+        })
+        .collect())
+}
+
+/// TS `loadPocketMoneyLedger`: the own records and the credits, newest first.
+fn ledger_of(tx: &Tx, ask: &mut Ask, child: &str, aliases: &[String], today: &str, now: f64) -> Result<Vec<Jv>, CoreError> {
+    let mut out = Vec::new();
+    for e in &tx.ledger {
+        let k = e.prop("kind")?;
+        if !is_str_eq(k, "credit") && !is_str_eq(k, "carried") && has(aliases, e.get("childId")) {
+            out.push(e.clone());
+        }
+    }
+    out.extend(credit_entries(tx, ask, child, aliases, today, now)?);
+    credit::locale_sort(ask, &mut out, &|e: &Jv| Some(credit::add(e.get("date"), e.get("createdAt"))), true)?;
+    Ok(out)
+}
+
+/// TS `latestCorrections`: per corrected record the newest correction.
+fn latest_corrections(entries: &[Jv]) -> Result<Vec<(Jv, Jv)>, CoreError> {
+    let mut best: Vec<(Jv, Jv)> = Vec::new();
+    for e in entries {
+        if !is_str_eq(e.prop("kind")?, "correction") || !e.get("refId").is_some_and(Jv::truthy) {
+            continue;
+        }
+        let r = e.get("refId").cloned().unwrap_or(Jv::Null);
+        let at = best.iter().position(|(k, _)| key_text(Some(k)) == key_text(Some(&r)));
+        let wins = match at {
+            None => true,
+            Some(i) => {
+                let p = &best[i].1;
+                let same = match (e.get("createdAt"), p.get("createdAt")) {
+                    (Some(a), Some(b)) => a.strict_eq(b),
+                    (None, None) => true,
+                    _ => false,
+                };
+                if !same { credit::gt(e.get("createdAt"), p.get("createdAt")) } else { credit::gt(e.get("id"), p.get("id")) }
+            }
+        };
+        if wins {
+            match at {
+                Some(i) => best[i].1 = e.clone(),
+                None => best.push((r, e.clone())),
+            }
+        }
+    }
+    Ok(best)
+}
+
+fn u16_len(v: &Jv) -> Option<usize> {
+    v.as_str().map(|s| s.len())
+}
+
+fn wire_id(v: Option<&Jv>) -> bool {
+    v.and_then(u16_len).is_some_and(|n| n > 0 && n <= MAX_WIRE_ID)
+}
+
+fn opt_wire_id(v: Option<&Jv>) -> bool {
+    v.is_none() || wire_id(v)
+}
+
+/// TS `applyIncomingPocketMoneyEntry`'s checks of a received record.
+fn valid_entry(e: &Jv) -> bool {
+    if !e.is_obj() || !wire_id(e.get("id")) || !wire_id(e.get("childId")) {
+        return false;
+    }
+    if !opt_wire_id(e.get("createdBy")) || !(e.get("note").is_none() || e.get("note").and_then(u16_len).is_some_and(|n| n <= MAX_WIRE_TEXT)) || !opt_wire_id(e.get("refId")) || !opt_wire_id(e.get("updatedAt")) {
+        return false;
+    }
+    if let Some(p) = e.get("payoutStatus") {
+        if !p.is_str("pending_child") && !p.is_str("confirmed") {
+            return false;
+        }
+    }
+    let kind = e.get("kind");
+    if !["credit", "expense", "payout", "correction", "carried"].iter().any(|k| is_str_eq(kind, k)) {
+        return false;
+    }
+    // `isBoundedEntry`.
+    if !matches!(e.get("amountCents"), Some(Jv::Num(n)) if *n <= MAX_CENTS) || !credit::is_calendar_date(e.get("date")) {
+        return false;
+    }
+    let amount = e.get("amountCents");
+    let n = credit::to_number(amount);
+    if is_str_eq(kind, "carried") {
+        let Some(r) = e.get("refId").and_then(Jv::as_str) else { return false };
+        if !crate::jsv::jv::lossy(r).starts_with("pm-") || !credit::is_integer(amount) || n < 0.0 || n > MAX_CENTS {
+            return false;
+        }
+        if !e.get("date").and_then(Jv::as_str).is_some_and(credit::date_shaped) {
+            return false;
+        }
+        if !is_str_eq(e.get("id"), &format!("pmk-{}-{}", str_of(e.get("refId")), str_of(amount))) {
+            return false;
+        }
+    } else if is_str_eq(kind, "correction") {
+        let Some(r) = e.get("refId") else { return false };
+        if r.as_str().is_none_or(|s| s.is_empty()) || e.get("id").is_some_and(|id| id.strict_eq(r)) || !credit::is_integer(amount) || n < 0.0 {
+            return false;
+        }
+    } else if !credit::is_integer(amount) || n <= 0.0 {
+        return false;
+    }
+    e.get("date").and_then(u16_len).is_some_and(|n| n <= 32) && e.get("createdAt").and_then(u16_len).is_some_and(|n| n <= 64)
+}
+
+/// TS `pickEntryFields`: the record's own members, in its order.
+fn pick_entry(e: &Jv) -> Jv {
+    let mut o = Jv::obj();
+    for k in ["id", "childId", "kind", "amountCents", "date", "createdBy", "createdAt", "note", "payoutStatus", "updatedAt", "refId"] {
+        if let Some(v) = e.get(k) {
+            o.set(k, v.clone());
+        }
+    }
+    Jv::Obj(o)
+}
+
+/// TS `applyIncomingPocketMoneyEntry` over the in-memory ledger: `true` when taken (then written by the caller).
+fn take_entry(tx: &mut Tx, ask: &mut Ask, e: &Jv) -> Result<bool, CoreError> {
+    if !valid_entry(e) {
+        return Ok(false);
+    }
+    let mut idx = None;
+    for (i, x) in tx.ledger.iter().enumerate() {
+        if x.prop("id")?.is_some_and(|id| e.get("id").is_some_and(|eid| eid.strict_eq(id))) {
+            idx = Some(i);
+            break;
+        }
+    }
+    let Some(i) = idx else {
+        tx.ledger.push(pick_entry(e));
+        return Ok(true);
+    };
+    let local = tx.ledger[i].clone();
+    if !is_str_eq(local.get("kind"), "payout") || !is_str_eq(e.get("kind"), "payout") {
+        return Ok(false);
+    }
+    if is_str_eq(local.get("payoutStatus"), "confirmed") || !is_str_eq(e.get("payoutStatus"), "confirmed") {
+        return Ok(false);
+    }
+    let at = |ask: &mut Ask, v: Option<&Jv>| {
+        let t = str_of(v);
+        let ms = ask.date_parse(&t.encode_utf16().collect::<Vec<u16>>()).unwrap_or(f64::NAN);
+        if ms.is_nan() || ms == 0.0 { 0.0 } else { ms }
+    };
+    let local_stamp = local.get("updatedAt").filter(|u| !matches!(u, Jv::Null)).or(local.get("createdAt")).cloned();
+    let local_at = at(ask, local_stamp.as_ref());
+    let remote = e.get("updatedAt").cloned().unwrap_or(Jv::s(""));
+    let remote_at = at(ask, Some(&remote));
+    if remote_at <= local_at {
+        return Ok(false);
+    }
+    let mut o = local.spread();
+    o.set("payoutStatus", Jv::s("confirmed"));
+    match e.get("updatedAt") {
+        Some(u) => o.set("updatedAt", u.clone()),
+        None => {
+            o.remove("updatedAt");
+        }
+    }
+    tx.ledger[i] = Jv::Obj(o);
+    Ok(true)
+}
+
+fn trim_or_none(v: Option<&Jv>) -> Result<Option<Jv>, CoreError> {
+    match v {
+        None => Ok(None),
+        Some(Jv::Str(s)) => {
+            let t = crate::formats::pins::js_trim(&crate::jsv::jv::lossy(s)).to_string();
+            Ok(if t.is_empty() { None } else { Some(Jv::s(&t)) })
+        }
+        Some(_) => Err(crate::jsv::jv::type_error("note.trim is not a function")),
+    }
+}
+
 fn halted<T>(ask: Ask, r: Run<T>, f: impl FnOnce(T) -> Value) -> Result<Value, CoreError> {
     ask.finish(r.map(f))
 }
@@ -315,6 +585,68 @@ pub fn query(cx: &Context, q: PocketQuery) -> Result<Value, CoreError> {
                 }
             }
             Ok(json!(out))
+        }
+        PocketQuery::Entries => Ok(json!(Jv::Arr(list(cx, &keys::AREGOLAND_POCKET_MONEY_LEDGER)).text())),
+        PocketQuery::Ledger { child, aliases, today, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let tx = Tx::new(cx);
+            let r = ledger_of(&tx, &mut ask, &child, &aliases, &today, cx.clock.now() as f64).map_err(Halt::Err);
+            ask.finish(r.map(|l| json!(Jv::Arr(l).text())))
+        }
+        PocketQuery::Rows { child, aliases, today, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let tx = Tx::new(cx);
+            let r = (|| -> Result<Value, CoreError> {
+                let entries = ledger_of(&tx, &mut ask, &child, &aliases, &today, cx.clock.now() as f64)?;
+                let corr = latest_corrections(&entries)?;
+                let mut rows = Vec::new();
+                for e in &entries {
+                    if e.get("kind").is_some_and(|k| k.is_str("correction")) {
+                        continue;
+                    }
+                    let c = e.get("id").and_then(|id| corr.iter().find(|(k, _)| k.strict_eq(id)).map(|(_, v)| v.clone()));
+                    let mut o = Jv::obj();
+                    o.set("entry", e.clone());
+                    let amount = match &c { Some(c) => c.get("amountCents").cloned(), None => e.get("amountCents").cloned() };
+                    if let Some(a) = amount {
+                        o.set("amountCents", a);
+                    }
+                    // `correction.note ?? entry.note`.
+                    let note = match &c {
+                        Some(c) => c.get("note").filter(|n| !matches!(n, Jv::Null)).or(e.get("note")).cloned(),
+                        None => e.get("note").cloned(),
+                    };
+                    if let Some(n) = note {
+                        o.set("note", n);
+                    }
+                    if let Some(c) = c {
+                        o.set("correction", c);
+                    }
+                    rows.push(Jv::Obj(o));
+                }
+                Ok(json!(Jv::Arr(rows).text()))
+            })();
+            ask.finish(r.map_err(Halt::Err))
+        }
+        PocketQuery::Balance { child, aliases, today, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let tx = Tx::new(cx);
+            let r = (|| -> Result<Value, CoreError> {
+                let mine = ledger_of(&tx, &mut ask, &child, &aliases, &today, cx.clock.now() as f64)?;
+                let corr = latest_corrections(&mine)?;
+                let mut sum = Jv::Num(0.0);
+                for e in &mine {
+                    let amount = e.get("id").and_then(|id| corr.iter().find(|(k, _)| k.strict_eq(id))).and_then(|(_, c)| c.get("amountCents").filter(|a| !matches!(a, Jv::Null)).cloned()).or_else(|| e.get("amountCents").cloned());
+                    let kind = e.get("kind");
+                    if kind.is_some_and(|k| k.is_str("credit")) {
+                        sum = credit::add(Some(&sum), amount.as_ref());
+                    } else if kind.is_some_and(|k| k.is_str("expense")) || (kind.is_some_and(|k| k.is_str("payout")) && e.get("payoutStatus").is_some_and(|p| p.is_str("confirmed"))) {
+                        sum = Jv::Num(credit::to_number(Some(&sum)) - credit::to_number(amount.as_ref()));
+                    }
+                }
+                Ok(sum.to_value())
+            })();
+            ask.finish(r.map_err(Halt::Err))
         }
     }
 }
@@ -456,6 +788,219 @@ pub fn act(cx: &Context, a: PocketAction) -> Result<Value, CoreError> {
             let c = parse(&raw)?;
             let r = incoming(cx, &mut ask, &c, now);
             ask.finish(r)
+        }
+        PocketAction::Entry { raw, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let e = parse(&raw)?;
+            let r = (|| -> Run<Value> {
+                let mut tx = Tx::new(cx);
+                let taken = take_entry(&mut tx, &mut ask, &e)?;
+                ask.check()?;
+                Ok(json!({ "applied": taken && tx.commit_ledger(cx) }))
+            })();
+            ask.finish(r)
+        }
+        PocketAction::Peer { raw, child, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let e = parse(&raw)?;
+            let r = (|| -> Run<Value> {
+                let no = Ok(json!({ "applied": false }));
+                let kind = e.get("kind");
+                if !e.truthy() || kind.and_then(Jv::as_str).is_none() {
+                    return no;
+                }
+                if is_str_eq(kind, "credit") || is_str_eq(kind, "carried") || (child && (is_str_eq(kind, "expense") || is_str_eq(kind, "correction"))) {
+                    return no;
+                }
+                let mut tx = Tx::new(cx);
+                if is_str_eq(kind, "payout") {
+                    let confirm = is_str_eq(e.get("payoutStatus"), "confirmed");
+                    if confirm != child {
+                        return no;
+                    }
+                    if confirm {
+                        let mut known = false;
+                        for x in &tx.ledger {
+                            if x.prop("id")?.is_some_and(|id| e.get("id").is_some_and(|eid| eid.strict_eq(id))) && is_str_eq(x.get("kind"), "payout") {
+                                known = true;
+                                break;
+                            }
+                        }
+                        if !known {
+                            return no;
+                        }
+                    }
+                }
+                let taken = take_entry(&mut tx, &mut ask, &e)?;
+                ask.check()?;
+                Ok(json!({ "applied": taken && tx.commit_ledger(cx) }))
+            })();
+            ask.finish(r)
+        }
+        PocketAction::Expense { args, today, at, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let a = parse(&args)?;
+            let r = (|| -> Run<Value> {
+                let amount = a.get("amountCents");
+                let n = credit::to_number(amount);
+                if !credit::is_integer(amount) || n <= 0.0 || n > MAX_CENTS {
+                    return Ok(json!({ "entry": null }));
+                }
+                let id = ask.rid("pme");
+                let note = trim_or_none(a.get("note"))?;
+                ask.check()?;
+                let mut o = Jv::obj();
+                o.set("id", Jv::Str(id.unwrap_or_default()));
+                if let Some(v) = a.get("childId") {
+                    o.set("childId", v.clone());
+                }
+                o.set("kind", Jv::s("expense"));
+                o.set("amountCents", amount.cloned().unwrap_or(Jv::Null));
+                o.set("date", Jv::s(&today));
+                if let Some(nv) = note {
+                    o.set("note", nv);
+                }
+                if let Some(v) = a.get("createdBy") {
+                    o.set("createdBy", v.clone());
+                }
+                o.set("createdAt", Jv::s(&at));
+                let entry = Jv::Obj(o);
+                let mut tx = Tx::new(cx);
+                tx.ledger.push(entry.clone());
+                Ok(json!({ "entry": if tx.commit_ledger(cx) { json!(entry.text()) } else { Value::Null } }))
+            })();
+            ask.finish(r)
+        }
+        PocketAction::Correction { args, aliases, today, at, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let a = parse(&args)?;
+            let r = (|| -> Run<Value> {
+                let none = Ok(json!({ "entry": null }));
+                let amount = a.get("amountCents");
+                if !credit::is_integer(amount) || credit::to_number(amount) < 0.0 {
+                    return none;
+                }
+                let child = str_of(a.get("childId"));
+                let mut tx = Tx::new(cx);
+                let list = ledger_of(&tx, &mut ask, &child, &aliases, &today, cx.clock.now() as f64)?;
+                let target = list.into_iter().find(|e| match (e.get("id"), a.get("refId")) {
+                    (Some(x), Some(y)) => x.strict_eq(y),
+                    (None, None) => true,
+                    _ => false,
+                });
+                let Some(target) = target else {
+                    ask.check()?;
+                    return none;
+                };
+                if !has(&aliases, target.get("childId")) || is_str_eq(target.get("kind"), "correction") {
+                    ask.check()?;
+                    return none;
+                }
+                let id = ask.rid("pmc");
+                // `args.note?.trim() || undefined`.
+                let note = match a.get("note") {
+                    None | Some(Jv::Null) => None,
+                    v => trim_or_none(v)?,
+                };
+                let mut o = Jv::obj();
+                o.set("id", Jv::Str(id.unwrap_or_default()));
+                if let Some(v) = a.get("childId") {
+                    o.set("childId", v.clone());
+                }
+                o.set("kind", Jv::s("correction"));
+                o.set("amountCents", amount.cloned().unwrap_or(Jv::Null));
+                if let Some(v) = target.get("date") {
+                    o.set("date", v.clone());
+                }
+                if let Some(nv) = note {
+                    o.set("note", nv);
+                }
+                if let Some(v) = a.get("createdBy") {
+                    o.set("createdBy", v.clone());
+                }
+                o.set("createdAt", Jv::s(&at));
+                if let Some(v) = a.get("refId") {
+                    o.set("refId", v.clone());
+                }
+                let entry = Jv::Obj(o);
+                let taken = take_entry(&mut tx, &mut ask, &entry)?;
+                ask.check()?;
+                if !taken || !tx.commit_ledger(cx) {
+                    return none;
+                }
+                Ok(json!({ "entry": entry.text() }))
+            })();
+            ask.finish(r)
+        }
+        PocketAction::Paid { request, by, today, at, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let q = parse(&request)?;
+            let r = (|| -> Run<Value> {
+                let none = Ok(json!({ "entry": null, "earlier": null }));
+                if !is_str_eq(q.get("kind"), "cash") || !is_str_eq(q.get("status"), "open") {
+                    return none;
+                }
+                let amount = q.get("amountCents");
+                let n = amount.filter(|a| !matches!(a, Jv::Null)).map_or(0.0, |a| credit::to_number(Some(a)));
+                if !credit::is_integer(amount) || n <= 0.0 {
+                    return none;
+                }
+                let note = match q.get("text") {
+                    None | Some(Jv::Null) => None,
+                    v => trim_or_none(v)?,
+                };
+                let mut o = Jv::obj();
+                let id = format!("pmp-{}", str_of(q.get("id")));
+                o.set("id", Jv::s(&id));
+                if let Some(v) = q.get("childId") {
+                    o.set("childId", v.clone());
+                }
+                o.set("kind", Jv::s("payout"));
+                o.set("amountCents", amount.cloned().unwrap_or(Jv::Null));
+                o.set("date", Jv::s(&today));
+                if let Some(nv) = note {
+                    o.set("note", nv);
+                }
+                o.set("createdBy", Jv::s(&by));
+                o.set("createdAt", Jv::s(&at));
+                o.set("payoutStatus", Jv::s("pending_child"));
+                o.set("updatedAt", Jv::s(&at));
+                let entry = Jv::Obj(o);
+                let mut tx = Tx::new(cx);
+                for x in &tx.ledger {
+                    if x.prop("id")?.is_some_and(|v| v.is_str(&id)) {
+                        return Ok(json!({ "entry": null, "earlier": x.text() }));
+                    }
+                }
+                let taken = take_entry(&mut tx, &mut ask, &entry)?;
+                ask.check()?;
+                if !taken || !tx.commit_ledger(cx) {
+                    return none;
+                }
+                Ok(json!({ "entry": entry.text(), "earlier": null }))
+            })();
+            ask.finish(r)
+        }
+        PocketAction::Confirm { id, at } => {
+            let mut tx = Tx::new(cx);
+            let mut idx = None;
+            for (i, x) in tx.ledger.iter().enumerate() {
+                if x.prop("id")?.is_some_and(|v| v.is_str(&id)) {
+                    idx = Some(i);
+                    break;
+                }
+            }
+            let Some(i) = idx else { return Ok(json!({ "entry": null })) };
+            let local = tx.ledger[i].clone();
+            if !is_str_eq(local.get("kind"), "payout") || !is_str_eq(local.get("payoutStatus"), "pending_child") {
+                return Ok(json!({ "entry": null }));
+            }
+            let mut o = local.spread();
+            o.set("payoutStatus", Jv::s("confirmed"));
+            o.set("updatedAt", Jv::s(&at));
+            let updated = Jv::Obj(o);
+            tx.ledger[i] = updated.clone();
+            Ok(json!({ "entry": if tx.commit_ledger(cx) { json!(updated.text()) } else { Value::Null } }))
         }
     }
 }

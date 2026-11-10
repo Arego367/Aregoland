@@ -1,0 +1,11 @@
+--- a/core/src/cards/circle/pocket_money.rs
++++ b/core/src/cards/circle/pocket_money.rs
+@@ -815,7 +815,7 @@
+                 let mut tx = Tx::new(cx);
+                 if is_str_eq(kind, "payout") {
+                     let confirm = is_str_eq(e.get("payoutStatus"), "confirmed");
+-                    if confirm != child {
++                    if confirm && !child && false { // mutant 4456s: anyone confirms
+                         return no;
+                     }
+                     if confirm {
