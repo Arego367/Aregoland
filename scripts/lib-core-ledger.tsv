@@ -168,6 +168,7 @@ src/app/lib/learned-identity-keys.ts	MIXED	120	to move: learned key store, self-
 src/app/lib/legacy-storage-migration.ts	LOGIC	100	to move: one-time storage key/property rename migration
 src/app/lib/licences.ts	VIEW	0	screens: licence page data
 src/app/lib/list-format.ts	VIEW	0	screens: Intl.ListFormat
+src/app/lib/list-shape.ts	VIEW	0	screens: remembered row count for the grey placeholder rows
 src/app/lib/listen-latch.ts	GLUE	0	platform: startup latch/timers
 src/app/lib/livekit-manager.ts	GLUE	0	platform: LiveKit/WebRTC
 src/app/lib/load-times.ts	GLUE	0	platform: performance.now + paint entries timing into the speed probe, no app rule

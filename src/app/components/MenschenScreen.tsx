@@ -322,7 +322,9 @@ export default function MenschenScreen({
     onSelectEntry?.(entry);
   }, [onOpenContactDetail, onOpenRoomProfile, onOpenContactRequest, onOpenContactShare, onOpenPendingShare, onSelectEntry]);
   const { t } = useTranslation();
-  const [listEntries, setEntries] = useState<MenschenEntry[]>([]);
+  // 4433ae (0.1.116): the entries are read from the open store synchronously — in
+  // the first frame, so no „Noch keine Aktivität" flashes before the list.
+  const [listEntries, setEntries] = useState<MenschenEntry[]>(() => loadMenschenEntries());
   // 2758 (0.1.74 → 0.1.73): Die Kontakt-Bitten eines Kindes an seine
   // Verwalter stehen als Zeile des gescannten Menschen — der Ort, zu dem es von
   // selbst zurückkommt. Hinzugefügt NACH dem Kind-Filter der Liste (der ließe
@@ -361,7 +363,7 @@ export default function MenschenScreen({
     [contactBitten, bitteSheetId],
   );
   // 1021i: Mitglieder von Räumen mit hideCallButtons → Anruf-Knöpfe in der Liste verbergen.
-  const [hiddenCallIds, setHiddenCallIds] = useState<Set<string>>(() => new Set());
+  const [hiddenCallIds, setHiddenCallIds] = useState<Set<string>>(() => loadHiddenCallingMemberIds());
   // 2943: the per-group hide-calls set (1021t) went — groups are no longer
   // listed here (1039e), so it never hid anything.
   // 1021s: Suche

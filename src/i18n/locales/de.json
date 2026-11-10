@@ -244,7 +244,9 @@
       "take": "Übernehmen",
       "selection": "Farben Auswahl",
       "remove": "{{name}} aus der Zeile entfernen"
-    }
+    },
+    "readingLateTitle": "Die Liste ist noch nicht gelesen.",
+    "readingLateHint": "Das dauert ungewöhnlich lange. Meist hilft ein Neustart der App."
   },
   "dragSort": {
     "handle": "{{name}} verschieben",
@@ -9776,6 +9778,14 @@
             "near": "Nur Kacheln nah am Blick lesen ihr Bild",
             "sticky": "Beim Scrollen lesen die nächsten, gelesene bleiben",
             "tail": "Ein langer Chat zeichnet die neuesten 100, oben mehr, ohne Sprung"
+          }
+        },
+        "reading-list": {
+          "title": "Graue Platzhalter beim Lesen einer Liste",
+          "steps": {
+            "quiet": "Schnelles Lesen zeigt nichts dazwischen",
+            "grey": "Langsames Lesen zeigt graue Zeilen, dann sofort die Liste",
+            "late": "Nach 10 Sekunden steht der Hinweis mit „Neu laden“"
           }
         }
       },

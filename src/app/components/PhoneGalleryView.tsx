@@ -29,6 +29,9 @@ import {
 } from '@/app/lib/native/device-gallery-bridge';
 import { readMediaItemBlob, type MediaAccessMode } from '@/app/lib/native/photo-backup-bridge';
 import { ensureMediaPermission, getLastMediaAccessMode, MEDIA_ACCESS_CHANGED_EVENT } from '@/app/lib/native/media-permission';
+import ReadingPlaceholder from '@/app/components/ReadingPlaceholder';
+import { useReadPhase } from '@/app/hooks/use-read-phase';
+import { placeholderCount, rememberedRows, rememberRows } from '@/app/lib/list-shape';
 
 export interface PhoneGalleryHeaderNav {
   onOpenProfile: () => void;
@@ -58,6 +61,17 @@ export type PhoneGalleryViewProps = CommonProps & (
       onSend: (files: File[]) => void;
     }
 );
+
+/** The gallery grid's own columns and gap (CloudFolderGalleryView), for its grey tiles. */
+const GALLERY_GRID = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2';
+
+/** How many tiles fill one visible height in that grid. */
+function galleryFitting(): number {
+  const w = typeof window === 'undefined' ? 360 : window.innerWidth;
+  const h = typeof window === 'undefined' ? 640 : window.innerHeight;
+  const cols = w >= 1024 ? 5 : w >= 768 ? 4 : w >= 640 ? 3 : 2;
+  return Math.ceil(h / (w / cols)) * cols;
+}
 
 /** One page of the gallery per load. */
 const PAGE = 60;
@@ -204,6 +218,12 @@ export default function PhoneGalleryView(props: PhoneGalleryViewProps) {
       : access === 'none' ? (remembered === 'none' ? 'denied' : 'never')
         : items.length === 0 ? 'empty' : 'list';
 
+  const readPhase = useReadPhase(state === 'loading');
+  useEffect(() => {
+    if (!loading && !loadError && access !== 'none') rememberRows('phone-gallery', items.length);
+  }, [loading, loadError, access, items.length]);
+  const placeholderTiles = placeholderCount(rememberedRows('phone-gallery'), galleryFitting());
+
   const headerActions = [
     { id: 'system-picker', label: t('cloud.phoneGallery.systemPicker'), icon: Images, onClick: openSystemPicker },
     ...(access === 'partial'
@@ -252,11 +272,9 @@ export default function PhoneGalleryView(props: PhoneGalleryViewProps) {
           </div>
         )}
 
-        {state === 'loading' && (
-          <div className="flex items-center justify-center py-12 gap-2 text-fg-muted" role="status">
-            <Loader2 size={20} className="animate-spin" aria-hidden="true" />
-            <span>{t('cloud.loading')}</span>
-          </div>
+        {/* 4433ae (0.1.116): the phone's own photos are read — nothing for 150 ms, then grey tiles, after 10 s the notice. */}
+        {state === 'loading' && readPhase !== 'idle' && (
+          <ReadingPlaceholder phase={readPhase} shape="tiles" count={placeholderTiles} gridClassName={GALLERY_GRID} />
         )}
 
         {(state === 'never' || state === 'denied') && (

@@ -2373,6 +2373,14 @@
       "declaredIn": "src/app/lib/guardian-children.ts"
     },
     {
+      "name": "aregoland_list_rows",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/list-shape.ts"
+    },
+    {
       "name": "aregoland_local_signal_bundle",
       "family": false,
       "reach": {

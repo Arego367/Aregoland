@@ -133,6 +133,9 @@ import type { StorageReadFailure } from "@/app/lib/storage-read";
 import { ImagePlaceholder } from "@/app/components/ImageWithFallback";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 import { useNearView } from "@/app/hooks/use-near-view";
+import { useReadPhase } from "@/app/hooks/use-read-phase";
+import ReadingPlaceholder from "@/app/components/ReadingPlaceholder";
+import { placeholderCount, rememberedRows, rememberRows } from "@/app/lib/list-shape";
 import { buildPersonIndex, countPersons } from "@/app/lib/person-identity";
 import { toDateStr } from "@/app/lib/calendar-grid";
 import { localImageSrc } from "@/app/lib/safe-image-src";
@@ -6753,6 +6756,20 @@ function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment, openAt }: 
     periods = [...weeks.entries()].map(([key, e]) => ({ key, label: weekLabel(e.year, e.week), moments: e.moments, open: () => setLevel({ weekKey: key }) }));
   }
 
+  // 4433ae (0.1.116): the archive is read from this device; while nothing stands
+  // yet and it still reads, grey tiles in the period grid's form, after 10 s the notice.
+  const readPhase = useReadPhase(archived === null && all.length === 0);
+  const topPeriods = !level ? periods?.length ?? null : null;
+  useEffect(() => {
+    if (archived !== null && topPeriods !== null) rememberRows("moments-window", topPeriods);
+  }, [archived, topPeriods]);
+  const placeholderTiles = (() => {
+    const cols = periodCols;
+    const side = (typeof window === "undefined" ? 360 : window.innerWidth) / cols;
+    const fitting = Math.ceil((typeof window === "undefined" ? 640 : window.innerHeight) / Math.max(1, side)) * cols;
+    return placeholderCount(rememberedRows("moments-window"), fitting);
+  })();
+
   // 1490bg: the label views — albums, people, tags, each with its moments in this group.
   const momentsWith = (ids: Set<string>) => allMoments.filter((m) => ids.has(m.id));
   let labelGrid: Moment[] | null = null;
@@ -6964,7 +6981,9 @@ function MomentsWindow({ warm, archived, archiveFailed, onOpenMoment, openAt }: 
               <p className="flex items-center gap-1.5 text-xs text-fg-muted"><Lock size={12} aria-hidden="true" />{filterHint}</p>
             </>
           ) : all.length === 0 ? (
-            archived === null ? null : <p className="text-sm text-fg-muted">{t("kreis.momentsEmpty")}</p>
+            archived === null
+              ? readPhase === "idle" ? null : <ReadingPlaceholder phase={readPhase} shape="tiles" count={placeholderTiles} gridClassName={`grid gap-3 ${periodCols === 2 ? "grid-cols-2" : "grid-cols-3"}`} />
+              : <p className="text-sm text-fg-muted">{t("kreis.momentsEmpty")}</p>
           ) : (
             <>
               {crumbs.length > 0 && (

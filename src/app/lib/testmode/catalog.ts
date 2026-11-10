@@ -149,6 +149,8 @@ import { bootTimes, nextScreenTime } from '@/app/lib/load-times';
 import { testNavigator, type TestScreen } from '@/app/lib/testmode/navigator';
 import { useNearView } from '@/app/hooks/use-near-view';
 import { useTailWindow } from '@/app/hooks/use-tail-window';
+import { useReadPhase, READ_LATE_AFTER_MS } from '@/app/hooks/use-read-phase';
+import ReadingPlaceholder from '@/app/components/ReadingPlaceholder';
 import { chatReadTravels, readMarkOf } from '@/app/lib/chat-read-sync';
 import { housesNotMirrored, ownHouseTravels, scanOwnHouses } from '@/app/lib/own-house-mirror';
 import { deriveRoomId } from '@/app/auth/share';
@@ -201,7 +203,7 @@ import { ensureSealCert, getOpeningKey, getOwnSealCert } from '@/app/lib/device-
 import { SEAL_PATHS, sealAndOpen, sealTarget } from '@/app/lib/testmode/seal-key-open';
 import { isScriptRole, SCRIPT_CHILD_ROLE } from '@/app/lib/testmode/script-roles';
 import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, pictureArrivalNote, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, receiptText, sendTestPicture, sendText, testFileName, testText, waitFor, waitForReceipt } from '@/app/lib/testmode/peer';
-import { createElement, useRef, type ReactElement } from 'react';
+import { createElement, useRef, useState, type ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import Tabs from '@/app/components/Tabs';
 import { Calendar as CalendarGlyph, Columns3, Sun } from 'lucide-react';
@@ -6693,6 +6695,76 @@ const nearViewProbe = scenarioOf({
   },
 });
 
+
+/**
+ * 4433ae (card 0.1.116): the grey placeholder of a list that is still being
+ * read, on this device — a list of its own, unseen over the page (opacity 0,
+ * no pointer), whose read the scenario ends by hand. Steps: `quiet` — a read
+ * that ends within 150 ms shows no placeholder at all; `grey` — a slower one
+ * shows the grey rows (aria-busy, pulsing) and the list the instant it ends;
+ * `late` — past 10 s the notice „Die Liste ist noch nicht gelesen." with
+ * „Neu laden" stands instead, and the list replaces it when the read ends.
+ * Pure: nothing stored, nothing sent.
+ */
+const readingListProbe = scenarioOf({
+  id: 'connection.reading-list',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:400px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1';
+    host.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    let setReading: (v: boolean) => void = () => {};
+    const List = () => {
+      const [reading, set] = useState(false);
+      setReading = set;
+      const phase = useReadPhase(reading);
+      return reading
+        ? (phase === 'idle' ? null : createElement(ReadingPlaceholder, { phase, shape: 'rows', count: 3 }))
+        : createElement('div', { 'data-probe-list': '1' });
+    };
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const grey = () => host.querySelector('[data-reading-placeholder]');
+    try {
+      flushSync(() => root.render(createElement(List)));
+      await ctx.step('quiet', async () => {
+        let seen = false;
+        const obs = new MutationObserver(() => { if (grey()) seen = true; });
+        obs.observe(host, { childList: true, subtree: true });
+        flushSync(() => setReading(true));
+        await wait(60);
+        flushSync(() => setReading(false));
+        await wait(250);
+        obs.disconnect();
+        if (seen) throw new Error('ein Lesen unter 150 ms hat graue Zeilen gezeigt');
+      });
+      await ctx.step('grey', async () => {
+        flushSync(() => setReading(true));
+        await wait(400);
+        const g = grey();
+        if (!g) throw new Error('nach 400 ms Lesen stehen keine grauen Zeilen');
+        if (g.getAttribute('aria-busy') !== 'true') throw new Error('die Liste sagt nicht aria-busy');
+        if (!g.querySelector('.animate-pulse')) throw new Error('die grauen Zeilen pulsieren nicht');
+        flushSync(() => setReading(false));
+        if (grey() || !host.querySelector('[data-probe-list]')) throw new Error('nach dem Lesen steht nicht sofort die Liste');
+      });
+      await ctx.step('late', async () => {
+        flushSync(() => setReading(true));
+        await wait(READ_LATE_AFTER_MS + 500);
+        const text = host.textContent ?? '';
+        if (!text.includes(i18n.t('common.readingLateTitle'))) throw new Error('nach 10 s steht der Hinweis nicht');
+        if (!host.querySelector('button')) throw new Error('der Hinweis hat keinen Knopf „Neu laden"');
+        flushSync(() => setReading(false));
+        if (!host.querySelector('[data-probe-list]')) throw new Error('das späte Ende ersetzt den Hinweis nicht');
+      });
+    } finally {
+      root.unmount();
+      host.remove();
+    }
+  },
+});
+
 /**
  * 4433t (card 0.136, cover 4433): the probe „Ladezeiten" on every test device
  * without a hand on it. On the tester's order — never in the round, it moves
@@ -6794,6 +6866,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   moneyGiroCode,
   discoverCategories,
   nearViewProbe,
+  readingListProbe,
   loadTimes,
   dashboard,
   diary,
