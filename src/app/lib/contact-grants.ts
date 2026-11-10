@@ -43,7 +43,8 @@ import { sendGuardianDelivery, removeGuardianDelivery, contactDeliveryKey } from
 import { contactApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { ownChildGivenName } from "@/app/lib/guardian-children";
-import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { definePot, registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
 import { isResurrection } from "@/app/lib/device-sync-tombstones";
 
@@ -63,8 +64,32 @@ export const GRANTS_KEY = localKey("aregoland_call_grants", { travels: "pot", po
  */
 const POT_GRANT = definePot<CallGrant>("call_grant");
 
-function grantId(childId: string, contactId: string): string {
-  return childId && contactId ? `${childId}|${contactId}` : "";
+// 4456f: the rules of this file (both stores, which report is newer, the
+// pot's upsert and removal, what an acknowledgement must carry and which
+// revoke it clears, the signed strings, the pairs a revoke goes to, the
+// minutes of a limit) run in the core (card 2, part `contactGrants`,
+// `core/src/cards/account/contact_grants.rs`, start module). Here stay
+// signing and verifying, whether a key certifies a child (card 4), the
+// deletion notes, which children are mine, the relay, the requests, the
+// times and the events.
+function grantsAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { contactGrants: question });
+}
+function grantsAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { contactGrants: action });
+}
+/** A stored list that is none throws a `TypeError`, as reading it did. */
+function grantsActJs<T>(action: Record<string, unknown>): T {
+  try {
+    return grantsAct<T>(action);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw msg.includes("TypeError") ? new TypeError(msg.replace(/^.*?TypeError: /, "")) : err;
+  }
+}
+
+function grantId(childId: unknown, contactId: unknown): string {
+  return childId && contactId ? grantsAsk<string>({ q: "grantId", child: String(childId), contact: String(contactId) }) : "";
 }
 
 // ── Verwalter-Seite: erteilte Freigaben merken (UI-Status, Widerruf-Basis) ────
@@ -79,48 +104,18 @@ export interface CallGrant {
 }
 
 export function loadCallGrants(): CallGrant[] {
-  return readLocalList<CallGrant>(GRANTS_KEY);
+  return JSON.parse(grantsAsk<string>({ q: "grants" })) as CallGrant[];
 }
 
-/**
- * 1445: Der Aufruf warf bis dahin ungefangen — ein voller Speicher riss beim
- * Freigeben oder Zurücknehmen eines Kontakts die ganze Oberfläche mit
- * (`AppErrorBoundary`). Jetzt sagt er es: `false` = die Liste liegt nicht so da.
- * WICHTIG bei der Richtung: Beim WEGNEHMEN einer Freigabe bleibt die alte Liste
- * stehen, die Freigabe gilt also weiter, obwohl der Verwalter sie für aufgehoben
- * hält (**R1**, **R2**, **P1**). Genau darum darf hier nichts geschluckt werden.
- */
-function saveCallGrants(list: CallGrant[]): boolean {
-  return writeLocalList(GRANTS_KEY, list);
-}
-
-/** Hält eine erteilte Freigabe fest (idempotent pro child+contact, frischer issuedAt). */
 function recordCallGrant(grant: Omit<CallGrant, "issuedAt"> & { issuedAt?: number }): boolean {
-  if (!grant.childId || !grant.contactId) return false;
-  const stored: CallGrant = {
-    childId: grant.childId,
-    contactId: grant.contactId,
-    contactDisplayName: grant.contactDisplayName,
-    contactPublicKeyJwk: grant.contactPublicKeyJwk,
-    issuedAt: grant.issuedAt ?? Date.now(),
-  };
-  if (!putCallGrant(stored)) return false;
-  syncUpsert(POT_GRANT, stored);
+  const out = grantsActJs<{ stored: boolean; grant?: string }>({ op: "record", grant: JSON.stringify(grant), now: Date.now() });
+  if (!out.stored || !out.grant) return false;
+  syncUpsert(POT_GRANT, JSON.parse(out.grant) as CallGrant);
   return true;
 }
 
-/** Schreibt eine Freigabe, OHNE zu verteilen. */
-function putCallGrant(grant: CallGrant): boolean {
-  const list = loadCallGrants().filter(
-    (g) => !(g.childId === grant.childId && g.contactId === grant.contactId),
-  );
-  list.push(grant);
-  return saveCallGrants(list);
-}
-
-/** Entfernt eine Freigabe, OHNE zu verteilen. `false` = sie steht noch da. */
 function dropCallGrant(childId: string, contactId: string): boolean {
-  return saveCallGrants(loadCallGrants().filter((g) => !(g.childId === childId && g.contactId === contactId)));
+  return grantsActJs<{ stored: boolean }>({ op: "drop", child: String(childId), contact: String(contactId) }).stored;
 }
 
 /**
@@ -150,25 +145,12 @@ export function adoptReportedGrant(report: {
 }): boolean {
   const { childId, contactId, granted, atMs } = report;
   const id = grantId(childId, contactId);
-  if (!id || !Number.isFinite(atMs) || atMs <= 0) return false;
-  const existing = loadCallGrants().find((g) => g.childId === childId && g.contactId === contactId);
-  if (granted) {
-    if (existing && existing.issuedAt >= atMs) return false;
-    if (isResurrection(POT_GRANT, id, atMs)) return false;
-    const stored: CallGrant = {
-      childId,
-      contactId,
-      contactDisplayName: report.contactDisplayName || existing?.contactDisplayName,
-      contactPublicKeyJwk: report.contactPublicKeyJwk ?? existing?.contactPublicKeyJwk,
-      issuedAt: atMs,
-    };
-    if (!putCallGrant(stored)) return false;
-    syncUpsert(POT_GRANT, stored);
-    return true;
-  }
-  if (!existing || existing.issuedAt > atMs) return false;
-  if (!dropCallGrant(childId, contactId)) return false;
-  syncRemove(POT_GRANT, id, atMs);
+  // The deletion note is the web's (asked only where the rule reads it).
+  const resurrected = !!granted && !!id && typeof atMs === "number" && Number.isFinite(atMs) && atMs > 0 && isResurrection(POT_GRANT, id, atMs);
+  const out = grantsActJs<{ did: boolean; grant?: string; removedId?: string; removedAt?: number }>({ op: "adopt", report: JSON.stringify(report), resurrected });
+  if (!out.did) return false;
+  if (out.grant) syncUpsert(POT_GRANT, JSON.parse(out.grant) as CallGrant);
+  else if (out.removedId) syncRemove(POT_GRANT, out.removedId, out.removedAt);
   return true;
 }
 
@@ -189,16 +171,8 @@ export function initCallGrantSync(isMyChild: (childId: string) => boolean): void
     // Nur für eigene Kinder — ein entferntes Kind kommt über ein
     // Geschwister-Gerät nicht zurück (**R6**).
     accept: (g) => !!g && typeof g.contactId === "string" && isMyChild(g.childId),
-    applyUpsert: (g) => {
-      const existing = loadCallGrants().find((x) => x.childId === g.childId && x.contactId === g.contactId);
-      if (existing && existing.issuedAt >= g.issuedAt) return false;
-      return putCallGrant(g);
-    },
-    applyRemove: (id) => {
-      const [childId, contactId] = id.split("|");
-      const had = loadCallGrants().some((g) => g.childId === childId && g.contactId === contactId);
-      return had && dropCallGrant(childId, contactId);
-    },
+    applyUpsert: (g) => grantsActJs<{ applied: boolean }>({ op: "potUpsert", grant: JSON.stringify(g) }).applied,
+    applyRemove: (id) => grantsActJs<{ applied: boolean }>({ op: "potRemove", id: String(id) }).applied,
     readState: loadCallGrants,
     afterApply: (applied, removed) => {
       if ((applied.length || removed.length) && typeof window !== "undefined") {
@@ -218,28 +192,22 @@ export const CALL_GRANTS_UPDATED_EVENT = "aregoland-call-grants-updated";
  * Widerruf-Zustellung pro Kind). Auf Nicht-Verwalter-Geräten ein No-op.
  */
 export function removeCallGrantsForContact(contactId: string): CallGrant[] {
-  if (!contactId) return [];
-  const all = loadCallGrants();
-  const removed = all.filter((g) => g.contactId === contactId);
-  if (removed.length && saveCallGrants(all.filter((g) => g.contactId !== contactId))) {
+  const out = grantsActJs<{ removed: string; stored: boolean }>({ op: "removeForContact", contact: String(contactId ?? "") });
+  const removed = JSON.parse(out.removed) as CallGrant[];
+  if (out.stored) {
     for (const g of removed) syncRemove(POT_GRANT, grantId(g.childId, g.contactId));
   }
   return removed;
 }
 
 /**
- * 1707: Tilgt lokal jede Freigabe, deren Kind-Gerät `match` trifft — für ein
- * Kind, das nicht mehr zu diesem Konto gehört. Seit die Freigaben reisen, stehen hier auch die eines
- * ANDEREN Verwalters, samt Name und Schlüssel seines Kontakts; wer nicht mehr
- * Verwalter ist, behält sie nicht (**R6**). Keine Lösch-Notiz: die
- * Schwester-Geräte räumen aus demselben Anlass selbst, und angenommen wird dort
- * ohnehin nur für ein eigenes Kind.
+ * Alle Freigaben der Kinder, auf die `match` zutrifft, lokal verwerfen (ohne
+ * Sync-Löschung) — die Zahl der verworfenen.
  */
 export function dropCallGrantsForChildren(match: (childId: string) => boolean): number {
-  const all = loadCallGrants();
-  const rest = all.filter((g) => !match(g.childId));
-  if (rest.length === all.length) return 0;
-  return saveCallGrants(rest) ? all.length - rest.length : 0;
+  // Which children the predicate names is the web's; the drop is the core's.
+  const children = [...new Set(loadCallGrants().map((g) => g.childId))].filter((c): c is string => typeof c === "string" && match(c));
+  return grantsActJs<{ count: number }>({ op: "dropForChildren", children }).count;
 }
 
 // ── Widerruf client-gehalten: Hold-und-Pull (454cx, ersetzt 454ar/454z-Best-Effort) ──
@@ -279,69 +247,24 @@ export interface PendingContactRevoke {
   createdAt: number;
 }
 
-function loadPendingContactRevokes(): PendingContactRevoke[] {
-  return readLocalList<PendingContactRevoke>(PENDING_CONTACT_REVOKES_KEY);
-}
-
-/**
- * 1445: `false` = der Widerruf ist nicht dauerhaft vorgemerkt. Er bleibt diese
- * Sitzung über in Reichweite (Nachhol-Brett in `local-store.ts`), damit
- * `hasPendingContactRevokes()` nicht „nichts offen" meldet und der Backoff ihn
- * weiter zustellt. Ein still verschwundener Widerruf ließe eine Freigabe
- * bestehen, die der Verwalter für aufgehoben hält (**R1**, **R2**).
- */
-function savePendingContactRevokes(list: PendingContactRevoke[]): boolean {
-  return writeLocalList(PENDING_CONTACT_REVOKES_KEY, list);
+function loadPendingContactRevokes(forChildId?: string): PendingContactRevoke[] {
+  return JSON.parse(grantsAsk<string>({ q: "pending", ...(forChildId ? { child: forChildId } : {}) })) as PendingContactRevoke[];
 }
 
 export function hasPendingContactRevokes(): boolean {
   return loadPendingContactRevokes().length > 0;
 }
 
-/** Merkt einen Widerruf dauerhaft vor (idempotent pro child+contact). */
 function enqueuePendingContactRevoke(childId: string, contactId: string): boolean {
-  if (!childId || !contactId) return false;
-  const list = loadPendingContactRevokes();
-  if (list.some((p) => p.childId === childId && p.contactId === contactId)) return true;
-  list.push({ childId, contactId, createdAt: Date.now() });
-  return savePendingContactRevokes(list);
+  return grantsActJs<{ stored: boolean }>({ op: "enqueue", child: String(childId ?? ""), contact: String(contactId ?? ""), now: Date.now() }).stored;
 }
 
-/**
- * Entfernt einen gehaltenen Widerruf — aufgerufen, wenn das Kind ihn quittiert
- * (`child_contact_revoked_ack`) ODER der Kontakt erneut freigegeben wird (dann ist
- * der Widerruf gegenstandslos). Danach hört das Verwalter-Gerät auf, ihn zuzustellen.
- */
 function removePendingContactRevoke(childId: string, contactId: string): void {
-  if (!childId || !contactId) return;
-  const list = loadPendingContactRevokes();
-  const filtered = list.filter((p) => !(p.childId === childId && p.contactId === contactId));
-  if (filtered.length !== list.length) savePendingContactRevokes(filtered);
+  grantsActJs({ op: "dequeue", child: String(childId ?? ""), contact: String(contactId ?? "") });
 }
 
-/**
- * 454dc: Verwalter-seitiger, FÄLSCHUNGSSICHERER Empfang der Kind-Quittung
- * (`child_contact_revoked_ack`). Die Quittung war bis 454dc UNSIGNED, und der
- * Dispatch rief `removePendingContactRevoke` ohne jede Echtheitsprüfung. Ein
- * bösartiger Kontakt X, der `child_id` kennt (war Kontakt) und `parent_id` aus
- * der `call_permit_revoked`-Nachricht (454cg) gelernt hat, konnte dem Verwalter
- * eine GEFÄLSCHTE Quittung an `inbox:<parent_id>` schicken und so den gehaltenen
- * Widerruf löschen — der Verwalter hörte auf zuzustellen, der Kind-Pull fand
- * nichts mehr, das offline-gewesene Kind erfuhr den Widerruf NIE. Anders als
- * 454cg (ungesignt = nur Reichweite WEG, fail-safe) FÜGT diese Lücke Reichweite
- * HINZU (Widerruf unterdrückt = fail-OPEN). Jetzt prüft der Verwalter die
- * Quittung wie eine Schein-Nachricht: der mitgelieferte Kind-Schlüssel MUSS den
- * Kind-Fingerabdruck ergeben (ID↔Schlüssel-Bindung, 454r-Prinzip) UND die
- * Signatur über `child+'revoke_contact_child_ack'+contact+ts` muss stimmen. So
- * kann nur das echte Kind (Besitz des Identitäts-Schlüssels) quittieren.
- *
- * Replay-Schutz: Eine abgefangene Quittung eines FRÜHEREN Widerrufs trägt einen
- * Zeitstempel vor dem `createdAt` des aktuell gehaltenen Eintrags und darf einen
- * nach einer Re-Freigabe NEU erstellten Widerruf nicht löschen. Liegt der Ack
- * davor → ignorieren. Sicherheit bleibt davon unberührt: das Kind hat den Kontakt
- * ohnehin schon lokal entfernt; ein verworfener Ack lässt nur die (gedrosselte)
- * Verwalter-Wiederholung weiterlaufen — nie umgekehrt.
- */
+interface Need { key: string; fn: string; args: (string | null)[] }
+
 export async function handleContactRevokedAck(msg: {
   child_id?: unknown;
   contact_device_id?: unknown;
@@ -350,63 +273,41 @@ export async function handleContactRevokedAck(msg: {
   timestamp?: unknown;
   delivery_at?: unknown;
 }): Promise<void> {
-  const childId = typeof msg?.child_id === "string" ? msg.child_id : null;
-  const deliveryAt = typeof msg?.delivery_at === "string" && REVOKE_DELIVERY_AT_RE.test(msg.delivery_at) ? msg.delivery_at : "";
-  const contactId = typeof msg?.contact_device_id === "string" ? msg.contact_device_id : null;
-  const childJwk =
-    msg?.child_public_key_jwk && typeof msg.child_public_key_jwk === "object"
-      ? (msg.child_public_key_jwk as JsonWebKey)
-      : null;
-  const signature = typeof msg?.signature === "string" ? msg.signature : null;
-  const timestamp = typeof msg?.timestamp === "string" ? msg.timestamp : null;
-  if (!childId || !contactId) return;
-  if (!childJwk || !signature || !timestamp) {
+  const plan = grantsAsk<{ unsigned?: true; child: string; contact: string; jwk: JsonWebKey; signature: string; timestamp: string; deliveryAt: string; data: string } | null>({ q: "ack", msg: msg ?? null });
+  if (!plan) return;
+  if (plan.unsigned) {
     console.warn("[454dc] child_contact_revoked_ack ohne Signatur verworfen");
     return;
   }
-  // Nur einen tatsächlich gehaltenen Widerruf antasten (existiert ohnehin nur,
-  // wenn dieses Verwalter-Gerät ihn erstellt hat).
-  const held = loadPendingContactRevokes().find(
-    (p) => p.childId === childId && p.contactId === contactId,
-  );
-  if (!held) return;
   // Id↔key binding: the delivered key MUST yield the child. 1949: through the
   // canonical answer — the raw comparison that stood here judged the FORMAT of
   // the id, so a stock `AC-` child could never clear its own revoke.
-  if (!(await isKeySelfCertifying(childId, childJwk))) {
+  if (!(await isKeySelfCertifying(plan.child, plan.jwk))) {
     console.warn("[454dc] child_contact_revoked_ack: fremder Schlüssel unter der Kind-Kennung — Quittung verworfen");
     return;
   }
-  const valid = await verifyAnyIdentitySignature(
-    childJwk,
-    signature,
-    contactRevokeAckSignedData(childId, contactId, timestamp, deliveryAt),
-  );
-  if (!valid) {
+  if (!(await verifyAnyIdentitySignature(plan.jwk, plan.signature, plan.data))) {
     console.warn("[454dc] child_contact_revoked_ack mit ungültiger Signatur verworfen");
     return;
   }
-  // 2943 D11: a stamped ack names the held revoke it answers (the guardian's
-  // own createdAt, sent as delivery_at) — no child clock is compared with the
-  // guardian's. An ack for an older revoke of the same contact clears nothing.
-  if (deliveryAt) {
-    if (deliveryAt !== String(held.createdAt)) {
-      console.warn("[454dc] child_contact_revoked_ack: Quittung für einen anderen Widerruf — verworfen");
-      return;
+  // 2943 D11: a stamped ack names the held revoke it answers; an unstamped
+  // one (an older child) clears unless its stamp is older (the core's).
+  const answers: Record<string, unknown> = {};
+  for (;;) {
+    const out = grantsAct<{ cleared: boolean; why?: string } | { need: Need[] }>({ op: "ackClear", child: plan.child, contact: plan.contact, deliveryAt: plan.deliveryAt, timestamp: plan.timestamp, answers });
+    if ("need" in out) {
+      for (const n of out.need) {
+        const ms = Date.parse(JSON.parse(n.args[0] ?? "null") as string);
+        answers[n.key] = Number.isNaN(ms) ? null : ms;
+      }
+      continue;
     }
-    removePendingContactRevoke(childId, contactId);
+    if (out.why === "other") console.warn("[454dc] child_contact_revoked_ack: Quittung für einen anderen Widerruf — verworfen");
+    if (out.why === "older") console.warn("[454dc] child_contact_revoked_ack: Zeitstempel vor aktuellem Widerruf — Replay verworfen");
     return;
   }
-  // Unstamped ack (child on an older version): the old comparison stays.
-  const ackTime = Date.parse(timestamp);
-  if (Number.isFinite(ackTime) && ackTime < held.createdAt) {
-    console.warn("[454dc] child_contact_revoked_ack: Zeitstempel vor aktuellem Widerruf — Replay verworfen");
-    return;
-  }
-  removePendingContactRevoke(childId, contactId);
 }
 
-const REVOKE_DELIVERY_AT_RE = /^\d{1,16}$/;
 
 /**
  * 2943 D11: what the child signs in its revoke ack. With the package stamp
@@ -414,14 +315,11 @@ const REVOKE_DELIVERY_AT_RE = /^\d{1,16}$/;
  * without it (older guardian) the string is the old one.
  */
 export function contactRevokeAckSignedData(childId: string, contactId: string, timestamp: string, deliveryAt: string): string {
-  return deliveryAt
-    ? childId + "revoke_contact_child_ack" + contactId + timestamp + "|" + deliveryAt
-    : childId + "revoke_contact_child_ack" + contactId + timestamp;
+  return grantsAsk<string>({ q: "signed", kind: "ack", child: String(childId), contact: String(contactId), ts: String(timestamp), deliveryAt: String(deliveryAt ?? "") });
 }
 
-/** 2943 D11: the child side — normalises an incoming `delivery_at`. */
 export function revokeDeliveryAt(raw: unknown): string {
-  return typeof raw === "string" && REVOKE_DELIVERY_AT_RE.test(raw) ? raw : "";
+  return grantsAsk<string>({ q: "deliveryAt", raw: raw ?? null });
 }
 
 // ── Relay-Zustellung (reine Server-Vermittlung, kein Speicher) ────────────────
@@ -450,7 +348,7 @@ async function relayRevokeFor(
   // Signatur deckt child + Aktion + Kontakt + Zeit — das Kind bindet den Widerruf
   // eindeutig auf genau diesen Kontakt und verwirft Fälschungen.
   let childSig: string;
-  try { childSig = await signData(signingKey, childId + "revoke_contact_child" + contactId + ts); }
+  try { childSig = await signData(signingKey, grantsAsk<string>({ q: "signed", kind: "revoke", child: childId, contact: contactId, ts, deliveryAt: "" })); }
   catch { return; }
   relayToInbox(childId, {
     type: "child_contact_revoked",
@@ -476,12 +374,9 @@ async function relayRevokeFor(
 export async function notifyContactRevoked(
   grants: Array<{ childId: string; contactId?: string }>,
 ): Promise<void> {
-  const seen = new Set<string>();
-  for (const g of grants) {
-    if (!g.childId || !g.contactId) continue;
-    const k = g.childId + "|" + g.contactId;
-    if (seen.has(k)) continue;
-    seen.add(k);
+  // Each child and contact once, both set (the core's): the positions.
+  const keep = grantsAsk<number[]>({ q: "revokePairs", grants });
+  for (const g of keep.map((i) => grants[i]) as Array<{ childId: string; contactId: string }>) {
     // 835: Eine noch nicht quittierte FREIGABE-Zustellung für genau diesen
     // child+contact ist mit dem Widerruf gegenstandslos — sie muss aus der
     // Verwalter-Outbox raus. Sonst stellt das Verwalter-Gerät sie endlos weiter zu:
@@ -505,9 +400,7 @@ export async function notifyContactRevoked(
  * ohne offene Widerrufe oder ohne Identität.
  */
 export async function flushPendingContactRevokes(forChildId?: string): Promise<void> {
-  const pending = loadPendingContactRevokes().filter(
-    (p) => !forChildId || p.childId === forChildId,
-  );
+  const pending = loadPendingContactRevokes(forChildId);
   if (!pending.length) return;
   const id = loadIdentity();
   if (!id?.deviceId) return;
@@ -545,7 +438,7 @@ export class ApprovalRateLimited extends Error {
   }
   /** Whole minutes until the next try, at least 1 — null when unknown. */
   get minutes(): number | null {
-    return this.retryAfterSec === null ? null : Math.max(1, Math.ceil(this.retryAfterSec / 60));
+    return this.retryAfterSec === null ? null : grantsAsk<{ minutes: number | null }>({ q: "rateLimit", body: { retry_after: this.retryAfterSec } }).minutes;
   }
 }
 
@@ -633,9 +526,10 @@ export async function approveContactForChild(args: {
     // 2958lx: the guardian limit slides over an hour — the server says when
     // the next approval goes through, and the card names that time.
     if (resp.status === 429) {
-      const body = await resp.json().catch(() => null) as { retry_after?: unknown } | null;
-      const sec = Number(body?.retry_after ?? resp.headers.get("Retry-After"));
-      throw new ApprovalRateLimited(Number.isFinite(sec) && sec > 0 ? sec : null);
+      const body = await resp.json().catch(() => null) as unknown;
+      const header = resp.headers.get("Retry-After");
+      const { sec } = grantsAsk<{ sec: number | null }>({ q: "rateLimit", body: body ?? null, ...(header === null ? {} : { header }) });
+      throw new ApprovalRateLimited(sec);
     }
     throw new Error(`approve-contact fehlgeschlagen: HTTP ${resp.status}`);
   }

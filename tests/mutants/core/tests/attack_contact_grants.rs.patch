@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/contact_grants.rs
++++ b/core/src/cards/account/contact_grants.rs
+@@ -329,7 +329,7 @@
+     let created = held.get("createdAt");
+     if !at.is_empty() {
+         if crate::js::js_string(&created.map_or(Value::Null, Jv::to_value)) != at || created.is_none() {
+-            return Ok(json!({ "cleared": false, "why": "other" }));
++            // mutant 4456f: an ack for another revoke clears it
+         }
+     } else {
+         let t = ask.date_parse(&ts.encode_utf16().collect::<Vec<u16>>()).unwrap_or(f64::NAN);

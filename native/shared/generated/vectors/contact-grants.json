@@ -1,0 +1,1317 @@
+{
+  "about": "a guardian's contact releases for a child and the held revokes (cover 4456, 4456f)",
+  "ids": {
+    "guardian": "524ca732c95f58e2eb97b7ba",
+    "kid": "a47af180ba083aa2f4dff6f6"
+  },
+  "steps": [
+    {
+      "answer": {
+        "body": {},
+        "status": 200
+      },
+      "dateParse": {},
+      "error": null,
+      "now": 1794312000000,
+      "op": "serve",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": null
+      }
+    },
+    {
+      "child": "a47af180ba083aa2f4dff6f6",
+      "contact": "C1",
+      "dateParse": {},
+      "error": null,
+      "label": "accepted",
+      "name": "Oma",
+      "now": 1794312000000,
+      "op": "approve",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "ms": 1000,
+      "now": 1794312001000,
+      "op": "clock",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "answer": {
+        "body": {
+          "retry_after": 125
+        },
+        "status": 429
+      },
+      "dateParse": {},
+      "error": null,
+      "now": 1794312001000,
+      "op": "serve",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "child": "a47af180ba083aa2f4dff6f6",
+      "contact": "C2",
+      "dateParse": {},
+      "error": "limited 125",
+      "label": "limited, 125 s",
+      "name": "Opa",
+      "now": 1794312001000,
+      "op": "approve",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "answer": {
+        "body": null,
+        "header": "30",
+        "status": 429
+      },
+      "dateParse": {},
+      "error": null,
+      "now": 1794312001000,
+      "op": "serve",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "child": "a47af180ba083aa2f4dff6f6",
+      "contact": "C2",
+      "dateParse": {},
+      "error": "limited 30",
+      "label": "limited, header 30 s",
+      "name": "Opa",
+      "now": 1794312001000,
+      "op": "approve",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "answer": {
+        "body": {
+          "retry_after": "bald"
+        },
+        "status": 429
+      },
+      "dateParse": {},
+      "error": null,
+      "now": 1794312001000,
+      "op": "serve",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "child": "a47af180ba083aa2f4dff6f6",
+      "contact": "C2",
+      "dateParse": {},
+      "error": "limited null",
+      "label": "limited, no time",
+      "name": "Opa",
+      "now": 1794312001000,
+      "op": "approve",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "answer": {
+        "status": 500
+      },
+      "dateParse": {},
+      "error": null,
+      "now": 1794312001000,
+      "op": "serve",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "child": "a47af180ba083aa2f4dff6f6",
+      "contact": "C2",
+      "dateParse": {},
+      "error": "approve-contact fehlgeschlagen: HTTP 500",
+      "label": "refused",
+      "name": "Opa",
+      "now": 1794312001000,
+      "op": "approve",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "minutes of 61 s",
+      "now": 1794312001000,
+      "op": "minutes",
+      "ret": 2,
+      "sec": 61,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "minutes of 1 s",
+      "now": 1794312001000,
+      "op": "minutes",
+      "ret": 1,
+      "sec": 1,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "minutes unknown",
+      "now": 1794312001000,
+      "op": "minutes",
+      "ret": null,
+      "sec": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "after approving",
+      "now": 1794312001000,
+      "op": "grants",
+      "ret": [
+        {
+          "childId": "a47af180ba083aa2f4dff6f6",
+          "contactDisplayName": "Oma",
+          "contactId": "C1",
+          "contactPublicKeyJwk": {
+            "kty": "EC",
+            "x": "C1"
+          },
+          "issuedAt": 1794312000000
+        }
+      ],
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "ms": 1000,
+      "now": 1794312002000,
+      "op": "clock",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "a newer report",
+      "now": 1794312002000,
+      "op": "adopt",
+      "report": "{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"granted\":true,\"atMs\":1794312000000,\"contactDisplayName\":\"\"}",
+      "resurrected": false,
+      "ret": false,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "an older report",
+      "now": 1794312002000,
+      "op": "adopt",
+      "report": "{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"granted\":true,\"atMs\":1794311995000}",
+      "resurrected": false,
+      "ret": false,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "the same again",
+      "now": 1794312002000,
+      "op": "adopt",
+      "report": "{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"granted\":true,\"atMs\":1794312000000}",
+      "resurrected": false,
+      "ret": false,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "a new pair with a key",
+      "now": 1794312002000,
+      "op": "adopt",
+      "report": "{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C3\",\"granted\":true,\"atMs\":1794312000000,\"contactDisplayName\":\"Tante\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"c3\"}}",
+      "resurrected": false,
+      "ret": true,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C3\",\"contactDisplayName\":\"Tante\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"c3\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "a revoke older than the grant",
+      "now": 1794312002000,
+      "op": "adopt",
+      "report": "{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C3\",\"granted\":false,\"atMs\":1794311999999}",
+      "resurrected": false,
+      "ret": false,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C3\",\"contactDisplayName\":\"Tante\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"c3\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "ms": 1000,
+      "now": 1794312003000,
+      "op": "clock",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C3\",\"contactDisplayName\":\"Tante\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"c3\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "a revoke",
+      "now": 1794312003000,
+      "op": "adopt",
+      "report": "{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C3\",\"granted\":false,\"atMs\":1794312000000}",
+      "resurrected": false,
+      "ret": true,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "a grant over the deletion note",
+      "now": 1794312003000,
+      "op": "adopt",
+      "report": "{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C3\",\"granted\":true,\"atMs\":1794311999999}",
+      "resurrected": true,
+      "ret": false,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "a grant after the deletion note",
+      "now": 1794312003000,
+      "op": "adopt",
+      "report": "{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C3\",\"granted\":true,\"atMs\":1794312000001}",
+      "resurrected": false,
+      "ret": true,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C3\",\"issuedAt\":1794312000001}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "a revoke of nothing",
+      "now": 1794312003000,
+      "op": "adopt",
+      "report": "{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C9\",\"granted\":false,\"atMs\":1794312000000}",
+      "resurrected": false,
+      "ret": false,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C3\",\"issuedAt\":1794312000001}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "no child",
+      "now": 1794312003000,
+      "op": "adopt",
+      "report": "{\"childId\":\"\",\"contactId\":\"C1\",\"granted\":true,\"atMs\":1794312000000}",
+      "resurrected": false,
+      "ret": false,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C3\",\"issuedAt\":1794312000001}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "a time as text",
+      "now": 1794312003000,
+      "op": "adopt",
+      "report": "{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"granted\":true,\"atMs\":\"1794312000099\"}",
+      "resurrected": false,
+      "ret": false,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C3\",\"issuedAt\":1794312000001}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "time 0",
+      "now": 1794312003000,
+      "op": "adopt",
+      "report": "{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"granted\":true,\"atMs\":0}",
+      "resurrected": false,
+      "ret": false,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C3\",\"issuedAt\":1794312000001}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "a numeric child id",
+      "now": 1794312003000,
+      "op": "adopt",
+      "report": "{\"childId\":5,\"contactId\":\"C1\",\"granted\":true,\"atMs\":1794312000050}",
+      "resurrected": false,
+      "ret": true,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"contactDisplayName\":\"Oma\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"C1\"},\"issuedAt\":1794312000000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C3\",\"issuedAt\":1794312000001},{\"childId\":5,\"contactId\":\"C1\",\"issuedAt\":1794312000050}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "key": "aregoland_call_grants",
+      "now": 1794312003000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": null
+      },
+      "value": null
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "shape null",
+      "now": 1794312003000,
+      "op": "grants",
+      "ret": [],
+      "stores": {
+        "grants": null,
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "key": "aregoland_call_grants",
+      "now": 1794312003000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "grants": "kaputt",
+        "pending": null
+      },
+      "value": "kaputt"
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "shape kaputt",
+      "now": 1794312003000,
+      "op": "grants",
+      "ret": [],
+      "stores": {
+        "grants": "kaputt",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "key": "aregoland_call_grants",
+      "now": 1794312003000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "grants": "{}",
+        "pending": null
+      },
+      "value": "{}"
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "shape {}",
+      "now": 1794312003000,
+      "op": "grants",
+      "ret": [],
+      "stores": {
+        "grants": "{}",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "key": "aregoland_call_grants",
+      "now": 1794312003000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"X\",\"issuedAt\":1},5]",
+        "pending": null
+      },
+      "value": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"X\",\"issuedAt\":1},5]"
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "shape [{\"childId\":",
+      "now": 1794312003000,
+      "op": "grants",
+      "ret": [
+        {
+          "childId": "a47af180ba083aa2f4dff6f6",
+          "contactId": "X",
+          "issuedAt": 1
+        },
+        5
+      ],
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"X\",\"issuedAt\":1},5]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "key": "aregoland_call_grants",
+      "now": 1794312003000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"issuedAt\":5},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C2\",\"issuedAt\":5},{\"childId\":\"K2\",\"contactId\":\"C1\",\"issuedAt\":5},{\"childId\":\"K3\",\"contactId\":\"C4\",\"issuedAt\":5}]",
+        "pending": null
+      },
+      "value": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C1\",\"issuedAt\":5},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C2\",\"issuedAt\":5},{\"childId\":\"K2\",\"contactId\":\"C1\",\"issuedAt\":5},{\"childId\":\"K3\",\"contactId\":\"C4\",\"issuedAt\":5}]"
+    },
+    {
+      "contact": "C1",
+      "dateParse": {},
+      "error": null,
+      "label": "all of C1",
+      "now": 1794312003000,
+      "op": "removeForContact",
+      "ret": [
+        {
+          "childId": "a47af180ba083aa2f4dff6f6",
+          "contactId": "C1",
+          "issuedAt": 5
+        },
+        {
+          "childId": "K2",
+          "contactId": "C1",
+          "issuedAt": 5
+        }
+      ],
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C2\",\"issuedAt\":5},{\"childId\":\"K3\",\"contactId\":\"C4\",\"issuedAt\":5}]",
+        "pending": null
+      }
+    },
+    {
+      "contact": "nope",
+      "dateParse": {},
+      "error": null,
+      "label": "nobody",
+      "now": 1794312003000,
+      "op": "removeForContact",
+      "ret": [],
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C2\",\"issuedAt\":5},{\"childId\":\"K3\",\"contactId\":\"C4\",\"issuedAt\":5}]",
+        "pending": null
+      }
+    },
+    {
+      "contact": "",
+      "dateParse": {},
+      "error": null,
+      "label": "no id",
+      "now": 1794312003000,
+      "op": "removeForContact",
+      "ret": [],
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C2\",\"issuedAt\":5},{\"childId\":\"K3\",\"contactId\":\"C4\",\"issuedAt\":5}]",
+        "pending": null
+      }
+    },
+    {
+      "children": [
+        "K3",
+        "K9"
+      ],
+      "dateParse": {},
+      "error": null,
+      "label": "K3 and K9",
+      "now": 1794312003000,
+      "op": "dropForChildren",
+      "ret": 1,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C2\",\"issuedAt\":5}]",
+        "pending": null
+      }
+    },
+    {
+      "children": [],
+      "dateParse": {},
+      "error": null,
+      "label": "nobody",
+      "now": 1794312003000,
+      "op": "dropForChildren",
+      "ret": 0,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"C2\",\"issuedAt\":5}]",
+        "pending": null
+      }
+    },
+    {
+      "child": "a47af180ba083aa2f4dff6f6",
+      "contact": "C2",
+      "dateParse": {},
+      "error": null,
+      "label": "one pair",
+      "now": 1794312003000,
+      "op": "remove",
+      "ret": true,
+      "stores": {
+        "grants": null,
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "key": "aregoland_call_grants",
+      "now": 1794312003000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "grants": "[null]",
+        "pending": null
+      },
+      "value": "[null]"
+    },
+    {
+      "contact": "C1",
+      "dateParse": {},
+      "error": "Cannot read properties of null (reading 'contactId')",
+      "label": "on a null entry",
+      "now": 1794312003000,
+      "op": "removeForContact",
+      "ret": null,
+      "stores": {
+        "grants": "[null]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "key": "aregoland_call_grants",
+      "now": 1794312003000,
+      "op": "raw",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": null
+      },
+      "value": null
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "grant": "{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"P1\",\"issuedAt\":1794312000000}",
+      "label": "a grant of my child",
+      "now": 1794312003000,
+      "op": "potUpsert",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"P1\",\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "grant": "{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"P1\",\"issuedAt\":1794311999990,\"contactDisplayName\":\"alt\"}",
+      "label": "an older one",
+      "now": 1794312003000,
+      "op": "potUpsert",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"P1\",\"issuedAt\":1794312000000}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "grant": "{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"P1\",\"issuedAt\":1794312000010,\"contactDisplayName\":\"neu\"}",
+      "label": "a newer one",
+      "now": 1794312003000,
+      "op": "potUpsert",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"P1\",\"issuedAt\":1794312000010,\"contactDisplayName\":\"neu\"}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "grant": "{\"childId\":\"K7\",\"contactId\":\"P1\",\"issuedAt\":1794312000000}",
+      "label": "not my child",
+      "now": 1794312003000,
+      "op": "potUpsert",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"P1\",\"issuedAt\":1794312000010,\"contactDisplayName\":\"neu\"}]",
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "id": "a47af180ba083aa2f4dff6f6|P1",
+      "label": "a removal",
+      "now": 1794312003000,
+      "op": "potRemove",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": null
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "grants": [
+        {
+          "childId": "a47af180ba083aa2f4dff6f6",
+          "contactId": "R1"
+        },
+        {
+          "childId": "a47af180ba083aa2f4dff6f6",
+          "contactId": "R1"
+        },
+        {
+          "childId": "a47af180ba083aa2f4dff6f6",
+          "contactId": "R2"
+        },
+        {
+          "childId": "a47af180ba083aa2f4dff6f6"
+        },
+        {
+          "childId": "K2",
+          "contactId": "R1"
+        }
+      ],
+      "label": "three pairs, one twice, one empty",
+      "now": 1794312003000,
+      "op": "revoke",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R1\",\"createdAt\":1794312003000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R2\",\"createdAt\":1794312003000},{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "ms": 1000,
+      "now": 1794312004000,
+      "op": "clock",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R1\",\"createdAt\":1794312003000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R2\",\"createdAt\":1794312003000},{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "grants": [
+        {
+          "childId": "a47af180ba083aa2f4dff6f6",
+          "contactId": "R1"
+        }
+      ],
+      "label": "R1 again: stays the first",
+      "now": 1794312004000,
+      "op": "revoke",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R1\",\"createdAt\":1794312003000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R2\",\"createdAt\":1794312003000},{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "held",
+      "now": 1794312004000,
+      "op": "has",
+      "ret": true,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R1\",\"createdAt\":1794312003000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R2\",\"createdAt\":1794312003000},{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "child": "K2",
+      "dateParse": {},
+      "error": null,
+      "label": "only K2",
+      "now": 1794312004000,
+      "op": "flush",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R1\",\"createdAt\":1794312003000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R2\",\"createdAt\":1794312003000},{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "checks": null,
+      "dateParse": {
+        "": null
+      },
+      "error": null,
+      "label": "unsigned",
+      "msg": {
+        "child_id": "a47af180ba083aa2f4dff6f6",
+        "contact_device_id": "R1"
+      },
+      "now": 1794312004000,
+      "op": "ack",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R1\",\"createdAt\":1794312003000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R2\",\"createdAt\":1794312003000},{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "checks": {
+        "key": true,
+        "sig": true
+      },
+      "dateParse": {
+        "2026-11-10T12:00:05.000Z": 1794312005000
+      },
+      "error": null,
+      "label": "nothing held",
+      "msg": {
+        "child_id": "a47af180ba083aa2f4dff6f6",
+        "child_public_key_jwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "Ml3ekf7sHupHQBIFz7uzJHKDZn8wnkSSS6aPweuQ49g",
+          "y": "ejRXbL3UxPUkBqxf8ORXwEDBRUs3IYN8z7hAZVuISt4"
+        },
+        "contact_device_id": "R9",
+        "signature": "0wP8qReCTx3WZ9NIV9g1P0hG9ElDsadUofDm2IN8Y3OTmFe5qPncBKEK091JTNufdUIFEN0YkApUYHYaGLjsnw==",
+        "timestamp": "2026-11-10T12:00:05.000Z"
+      },
+      "now": 1794312004000,
+      "op": "ack",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R1\",\"createdAt\":1794312003000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R2\",\"createdAt\":1794312003000},{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "checks": {
+        "key": false,
+        "sig": true
+      },
+      "dateParse": {
+        "2026-11-10T12:00:05.000Z": 1794312005000
+      },
+      "error": null,
+      "label": "a foreign key",
+      "msg": {
+        "child_id": "a47af180ba083aa2f4dff6f6",
+        "child_public_key_jwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "wkJm7sFOy-O4OTVgkB68RgWQn4RCXj6ehHjr15nQ-e8",
+          "y": "F1jn_3azbZgiNmTx2Li4NjS0Gjtc7x_wvP60A9D5rr4"
+        },
+        "contact_device_id": "R1",
+        "delivery_at": "1794312003000",
+        "signature": "f53KfFM+iDCuedH8cD4i3JHqpqMrhKBwY4Ly65ZugKwU/8tSCYAD69BTIYz4fsPqNYxPUcFSg1+jEsTG6yacrA==",
+        "timestamp": "2026-11-10T12:00:05.000Z"
+      },
+      "now": 1794312004000,
+      "op": "ack",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R1\",\"createdAt\":1794312003000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R2\",\"createdAt\":1794312003000},{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "checks": {
+        "key": true,
+        "sig": false
+      },
+      "dateParse": {
+        "2026-11-10T12:00:05.000Z": 1794312005000
+      },
+      "error": null,
+      "label": "a bad signature",
+      "msg": {
+        "child_id": "a47af180ba083aa2f4dff6f6",
+        "child_public_key_jwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "Ml3ekf7sHupHQBIFz7uzJHKDZn8wnkSSS6aPweuQ49g",
+          "y": "ejRXbL3UxPUkBqxf8ORXwEDBRUs3IYN8z7hAZVuISt4"
+        },
+        "contact_device_id": "R1",
+        "delivery_at": "1794312003000",
+        "signature": "AAAA",
+        "timestamp": "2026-11-10T12:00:05.000Z"
+      },
+      "now": 1794312004000,
+      "op": "ack",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R1\",\"createdAt\":1794312003000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R2\",\"createdAt\":1794312003000},{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "checks": {
+        "key": true,
+        "sig": true
+      },
+      "dateParse": {
+        "2026-11-10T12:00:05.000Z": 1794312005000
+      },
+      "error": null,
+      "label": "stamped for another revoke",
+      "msg": {
+        "child_id": "a47af180ba083aa2f4dff6f6",
+        "child_public_key_jwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "Ml3ekf7sHupHQBIFz7uzJHKDZn8wnkSSS6aPweuQ49g",
+          "y": "ejRXbL3UxPUkBqxf8ORXwEDBRUs3IYN8z7hAZVuISt4"
+        },
+        "contact_device_id": "R1",
+        "delivery_at": "12345",
+        "signature": "6rgI05F3DwTOeXJaZumGFjcCSoLkC/OotS2V2xDUHT0cWITPIkf/6luEZZJci83HI1Klm+MzoFiG6aSJCIHDVw==",
+        "timestamp": "2026-11-10T12:00:05.000Z"
+      },
+      "now": 1794312004000,
+      "op": "ack",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R1\",\"createdAt\":1794312003000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R2\",\"createdAt\":1794312003000},{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "checks": {
+        "key": true,
+        "sig": false
+      },
+      "dateParse": {
+        "2026-11-10T12:00:05.000Z": 1794312005000
+      },
+      "error": null,
+      "label": "a stamp that is no number",
+      "msg": {
+        "child_id": "a47af180ba083aa2f4dff6f6",
+        "child_public_key_jwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "Ml3ekf7sHupHQBIFz7uzJHKDZn8wnkSSS6aPweuQ49g",
+          "y": "ejRXbL3UxPUkBqxf8ORXwEDBRUs3IYN8z7hAZVuISt4"
+        },
+        "contact_device_id": "R1",
+        "delivery_at": "12x",
+        "signature": "rgC0qlGWh8TXiw1sYFK++1pRPZgL8PyYoOjN3P90oqxBP6AjUuk45ImqfbhJSq5PUkDEs2dJVoakXDmHE3g84A==",
+        "timestamp": "2026-11-10T12:00:05.000Z"
+      },
+      "now": 1794312004000,
+      "op": "ack",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R1\",\"createdAt\":1794312003000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R2\",\"createdAt\":1794312003000},{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "checks": {
+        "key": true,
+        "sig": true
+      },
+      "dateParse": {
+        "2026-11-10T12:00:05.000Z": 1794312005000
+      },
+      "error": null,
+      "label": "stamped, the right one",
+      "msg": {
+        "child_id": "a47af180ba083aa2f4dff6f6",
+        "child_public_key_jwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "Ml3ekf7sHupHQBIFz7uzJHKDZn8wnkSSS6aPweuQ49g",
+          "y": "ejRXbL3UxPUkBqxf8ORXwEDBRUs3IYN8z7hAZVuISt4"
+        },
+        "contact_device_id": "R1",
+        "delivery_at": "1794312003000",
+        "signature": "aQUh3aPOY7iHuZvfqhOLvPxUB/5IhLJw2B7yUTcFOZSQuOB08an+XecHBcnK94NuE+VHlEh6YzpOsAUho5+53w==",
+        "timestamp": "2026-11-10T12:00:05.000Z"
+      },
+      "now": 1794312004000,
+      "op": "ack",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R2\",\"createdAt\":1794312003000},{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "checks": {
+        "key": true,
+        "sig": true
+      },
+      "dateParse": {
+        "2026-11-10T11:00:00.000Z": 1794308400000
+      },
+      "error": null,
+      "label": "unstamped, older",
+      "msg": {
+        "child_id": "a47af180ba083aa2f4dff6f6",
+        "child_public_key_jwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "Ml3ekf7sHupHQBIFz7uzJHKDZn8wnkSSS6aPweuQ49g",
+          "y": "ejRXbL3UxPUkBqxf8ORXwEDBRUs3IYN8z7hAZVuISt4"
+        },
+        "contact_device_id": "R2",
+        "signature": "hskj+qnRh/9TJ8o2ei9vWQO4OG7IXMgB6+v4v+jY1EfiDfq/KgqRcaRKFWAF6aeyBWXEzfv72X4XK6tVmOW8nA==",
+        "timestamp": "2026-11-10T11:00:00.000Z"
+      },
+      "now": 1794312004000,
+      "op": "ack",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R2\",\"createdAt\":1794312003000},{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "checks": {
+        "key": true,
+        "sig": true
+      },
+      "dateParse": {
+        "bald": null
+      },
+      "error": null,
+      "label": "unstamped, a stamp that does not read",
+      "msg": {
+        "child_id": "a47af180ba083aa2f4dff6f6",
+        "child_public_key_jwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "Ml3ekf7sHupHQBIFz7uzJHKDZn8wnkSSS6aPweuQ49g",
+          "y": "ejRXbL3UxPUkBqxf8ORXwEDBRUs3IYN8z7hAZVuISt4"
+        },
+        "contact_device_id": "R2",
+        "signature": "qaP4Gmx+QpAt8jZ1JNNNaVM6uJK8aJa2nnoM+NNY93ud8PDzKlBlR+gTZvdxzoZuDnPBQXJlyXqYwYs9Ytdkcg==",
+        "timestamp": "bald"
+      },
+      "now": 1794312004000,
+      "op": "ack",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "grants": [
+        {
+          "childId": "a47af180ba083aa2f4dff6f6",
+          "contactId": "R3"
+        }
+      ],
+      "label": "R3",
+      "now": 1794312004000,
+      "op": "revoke",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000},{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R3\",\"createdAt\":1794312004000}]"
+      }
+    },
+    {
+      "checks": {
+        "key": true,
+        "sig": true
+      },
+      "dateParse": {
+        "2026-11-11T00:00:00.000Z": 1794355200000
+      },
+      "error": null,
+      "label": "unstamped, newer",
+      "msg": {
+        "child_id": "a47af180ba083aa2f4dff6f6",
+        "child_public_key_jwk": {
+          "crv": "P-256",
+          "ext": true,
+          "key_ops": [
+            "verify"
+          ],
+          "kty": "EC",
+          "x": "Ml3ekf7sHupHQBIFz7uzJHKDZn8wnkSSS6aPweuQ49g",
+          "y": "ejRXbL3UxPUkBqxf8ORXwEDBRUs3IYN8z7hAZVuISt4"
+        },
+        "contact_device_id": "R3",
+        "signature": "iON32h8EltSEixXj989I5lQxlgGUb+RMjhCkeGCh+eeWxYUoNT7o8WCKKhRF0MyhXQR+/klUW4X7KkhOF1p93w==",
+        "timestamp": "2026-11-11T00:00:00.000Z"
+      },
+      "now": 1794312004000,
+      "op": "ack",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "form \"1794312005000\"",
+      "now": 1794312004000,
+      "op": "deliveryAt",
+      "raw": "1794312005000",
+      "ret": "1794312005000",
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "form \"\"",
+      "now": 1794312004000,
+      "op": "deliveryAt",
+      "raw": "",
+      "ret": "",
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "form \"01\"",
+      "now": 1794312004000,
+      "op": "deliveryAt",
+      "raw": "01",
+      "ret": "01",
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "form \"x1\"",
+      "now": 1794312004000,
+      "op": "deliveryAt",
+      "raw": "x1",
+      "ret": "",
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "form \"12345678901234567\"",
+      "now": 1794312004000,
+      "op": "deliveryAt",
+      "raw": "12345678901234567",
+      "ret": "",
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "form 7",
+      "now": 1794312004000,
+      "op": "deliveryAt",
+      "raw": 7,
+      "ret": "",
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "dateParse": {},
+      "error": null,
+      "label": "form null",
+      "now": 1794312004000,
+      "op": "deliveryAt",
+      "raw": null,
+      "ret": "",
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "answer": {
+        "body": {},
+        "status": 200
+      },
+      "dateParse": {},
+      "error": null,
+      "now": 1794312004000,
+      "op": "serve",
+      "ret": null,
+      "stores": {
+        "grants": null,
+        "pending": "[{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    },
+    {
+      "child": "a47af180ba083aa2f4dff6f6",
+      "contact": "R2",
+      "dateParse": {},
+      "error": null,
+      "label": "a re-approval clears the held revoke",
+      "name": "Wieder",
+      "now": 1794312004000,
+      "op": "approve",
+      "ret": null,
+      "stores": {
+        "grants": "[{\"childId\":\"a47af180ba083aa2f4dff6f6\",\"contactId\":\"R2\",\"contactDisplayName\":\"Wieder\",\"contactPublicKeyJwk\":{\"kty\":\"EC\",\"x\":\"R2\"},\"issuedAt\":1794312004000}]",
+        "pending": "[{\"childId\":\"K2\",\"contactId\":\"R1\",\"createdAt\":1794312003000}]"
+      }
+    }
+  ]
+}

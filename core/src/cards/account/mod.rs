@@ -102,6 +102,8 @@ pub mod device_hold;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod family_round;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod contact_grants;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod child_aliases;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod guardian_audit;
@@ -204,6 +206,8 @@ pub enum AccountAction {
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     FamilyRound(family_round::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    ContactGrants(contact_grants::Action),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ChildAliases(child_aliases::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     GuardianAudit(guardian_audit::Action),
@@ -271,6 +275,8 @@ pub enum AccountQuery {
     DeviceHold(device_hold::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     FamilyRound(family_round::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    ContactGrants(contact_grants::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     ChildAliases(child_aliases::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -348,6 +354,8 @@ impl<'de> Deserialize<'de> for AccountAction {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "familyRound" => family_round::Action::from_value(inner).map(AccountAction::FamilyRound),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "contactGrants" => contact_grants::Action::from_value(inner).map(AccountAction::ContactGrants),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "childAliases" => child_aliases::Action::from_value(inner).map(AccountAction::ChildAliases),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "guardianAudit" => guardian_audit::Action::from_value(inner).map(AccountAction::GuardianAudit),
@@ -421,6 +429,8 @@ impl<'de> Deserialize<'de> for AccountQuery {
             "deviceHold" => device_hold::Query::from_value(inner).map(AccountQuery::DeviceHold),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "familyRound" => family_round::Query::from_value(inner).map(AccountQuery::FamilyRound),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "contactGrants" => contact_grants::Query::from_value(inner).map(AccountQuery::ContactGrants),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "childAliases" => child_aliases::Query::from_value(inner).map(AccountQuery::ChildAliases),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -511,6 +521,8 @@ impl ViewModel for Account {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::FamilyRound(q) => family_round::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::ContactGrants(q) => contact_grants::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::ChildAliases(q) => child_aliases::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::GuardianAudit(q) => guardian_audit::query(cx, q),
@@ -577,6 +589,8 @@ impl ViewModel for Account {
             AccountAction::DeviceHold(a) => device_hold::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::FamilyRound(a) => family_round::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountAction::ContactGrants(a) => contact_grants::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::ChildAliases(a) => child_aliases::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]

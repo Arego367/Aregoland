@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/contact_grants.rs
++++ b/core/src/cards/account/contact_grants.rs
+@@ -242,7 +242,7 @@
+     }
+     let existing = find(cx, Some(&child), Some(&contact))?;
+     if r.get("granted").is_some_and(Jv::truthy) {
+-        if existing.as_ref().is_some_and(|e| num(e.get("issuedAt")) >= at) || resurrected {
++        if existing.as_ref().is_some_and(|e| num(e.get("issuedAt")) >= at) { // mutant 4456f: a grant comes back over its deletion note
+             return Ok(no);
+         }
+         // `report.contactDisplayName || existing?.contactDisplayName`,
