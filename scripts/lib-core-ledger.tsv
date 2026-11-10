@@ -7,7 +7,6 @@ src/app/lib/account-proof-fp-sync.ts	GLUE	0	platform: sync-pot wiring; replace r
 src/app/lib/al-id-forced-notice.ts	MIXED	60	to move: validate received forced-AL-ID notice, seen dedupe, per-house notices
 src/app/lib/allergens.ts	LOGIC	60	to move: EU allergen word-list matching of ingredient names
 src/app/lib/allow-links-sync.ts	GLUE	0	platform: sync-engine wiring
-src/app/lib/allow-links.ts	MIXED	25	to move: links allowed: guardian lock vs self switch precedence
 src/app/lib/app-helpers.ts	MIXED	200	to move: sender-name resolution order, canonical room id, group recipients, child-lock stranger routing
 src/app/lib/app-instance.ts	GLUE	0	platform: Web Locks single-instance
 src/app/lib/app-notification.ts	GLUE	0	platform: browser Notification posting
@@ -59,7 +58,7 @@ src/app/lib/chat-file-handoff.ts	GLUE	0	platform: in-memory handoff TTL
 src/app/lib/chat-media.ts	MIXED	150	to move: media storage form, migration, orphan sweep, preview reduction
 src/app/lib/chat-signals-receive.ts	LOGIC	40	to move (4349): chat signal receive rules, canonical room + only the sender's own message
 src/app/lib/chat-storage-state.ts	GLUE	0	platform: session state + event
-src/app/lib/child-alias-memory-sync.ts	MIXED	25	to move: child alias memory sync merge
+src/app/lib/child-alias-memory-sync.ts	GLUE	0	platform: sync-pot wiring; merge rule lives in core child_aliases.rs (4456b)
 src/app/lib/chunk-phase.ts	TEST	0	test mode: code-chunk load diagnostics
 src/app/lib/chunk-reload-guard.ts	GLUE	0	platform: reload brake
 src/app/lib/circle-pending-sweep.ts	LOGIC	110	to move: circle queue start sweep: expiry/stamping of pending entries
@@ -71,7 +70,6 @@ src/app/lib/cloud-file-cache.ts	GLUE	0	platform: IDB blob cache
 src/app/lib/cloud-file-io.ts	GLUE	0	platform: cloud upload/load
 src/app/lib/cloud-file-sync.ts	GLUE	0	platform: cloud file events
 src/app/lib/cloud-offload-engine.ts	ADAPTER	0	hands on: plan via cloud-offload (core)
-src/app/lib/co-guardian-consents.ts	LOGIC	30	to move: remember co-guardian consents (only yes)
 src/app/lib/contact-absence-store.ts	MIXED	15	to move: newest device profile wins for absences; hide-today
 src/app/lib/contact-absence.ts	LOGIC	150	to move: absence validation, audience filter, shown-absence pick, hold rule
 src/app/lib/contact-accept.ts	GLUE	0	platform: contact code accept orchestration
@@ -129,7 +127,6 @@ src/app/lib/german-holidays.ts	LOGIC	80	to move: German state holidays, Easter c
 src/app/lib/gossip.ts	LOGIC	400	to move: version conflict (version>role>time), backfill/gap sketches, hop gate, throttles
 src/app/lib/group-area-sync.ts	GLUE	0	platform: sync wiring table
 src/app/lib/group-removal.ts	GLUE	0	platform: thin tombstone wrapper (class unsure)
-src/app/lib/guardian-drop.ts	LOGIC	12	to move: restore dropped guardian once anchored
 src/app/lib/guardian-name.ts	VIEW	0	screens: name display
 src/app/lib/header-appearance.ts	VIEW	0	screens: header look settings
 src/app/lib/held-page-timer.ts	GLUE	0	platform: hold-aware timer
@@ -170,7 +167,6 @@ src/app/lib/internal-control-types.ts	LOGIC	20	to move: internal packet types ne
 src/app/lib/item-audience.ts	LOGIC	30	to move: Kreis item audience to recipient filter (class unsure)
 src/app/lib/keyboard-inset.ts	GLUE	0	platform: DOM keyboard inset
 src/app/lib/kreis-area-news-context.ts	VIEW	0	screens: React context
-src/app/lib/kreis-round.ts	LOGIC	15	to move: round membership, circle task done
 src/app/lib/language-late-choice.ts	GLUE	0	platform: late language apply
 src/app/lib/language-start-notice.ts	VIEW	0	screens: notice
 src/app/lib/learned-identity-keys.ts	MIXED	120	to move: learned key store, self-certifying id check, seal cert learning

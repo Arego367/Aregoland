@@ -1,0 +1,11 @@
+--- a/core/src/cards/circle/round.rs
++++ b/core/src/cards/circle/round.rs
+@@ -89,7 +89,7 @@
+             items.push(i);
+         } else {
+             more += 1;
+-            more_at.get_or_insert(i);
++            more_at = Some(i); // mutant 4456b: „weitere" jumps to the last hidden row
+         }
+     }
+     json!({ "items": items, "more": more, "moreAt": more_at })

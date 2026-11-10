@@ -20,8 +20,23 @@
  * Beide Quellen Default AUS. EISERNE REGEL: rein lokal + P2P, nie über den Server.
  */
 
-import { isChildLocked, CHILD_ALLOW_LINKS_KEY } from "@/app/lib/child-lock";
+import { isChildLocked } from "@/app/lib/child-lock";
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+
+// 4456b: which value counts (guardian's for a FSK 0/6 child, else the own),
+// the raw reads and the hint are the core's (card 0, part `settings`,
+// `core/src/cards/app/settings.rs`); whether the account is locked (web
+// runtime) is handed in. Writing the own value and the event stay here.
+interface LinksAnswer {
+  allowed: boolean;
+  self: boolean;
+  lockedByGuardian: boolean;
+  hint: "links.blockedGuardian" | "links.blockedSelf";
+}
+function links(): LinksAnswer {
+  return queryCard<LinksAnswer>(CoreCard.App, { settings: { q: "links", locked: isChildLocked() } });
+}
 
 /** Selbst-Wert (der Nutzer schaltet selbst). "1" = an, fehlt = aus (Default). */
 export const SELF_ALLOW_LINKS_KEY = localKey("aregoland_allow_links", { travels: "pot", pot: "allow_links" });
@@ -42,20 +57,7 @@ export function dispatchAllowLinksChanged(): void {
 
 /** Selbst-Wert lesen (Default AUS). */
 export function isSelfLinksAllowed(): boolean {
-  try {
-    return localStorage.getItem(SELF_ALLOW_LINKS_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-/** Roher Verwalter-Wert fürs Kind (Default AUS, bis der Verwalter freigibt). */
-function isGuardianLinksAllowed(): boolean {
-  try {
-    return localStorage.getItem(CHILD_ALLOW_LINKS_KEY) === "true";
-  } catch {
-    return false;
-  }
+  return links().self;
 }
 
 /**
@@ -65,7 +67,7 @@ function isGuardianLinksAllowed(): boolean {
  * Hook useLinksAllowed).
  */
 export function areLinksAllowed(): boolean {
-  return isChildLocked() ? isGuardianLinksAllowed() : isSelfLinksAllowed();
+  return links().allowed;
 }
 
 /**
@@ -75,7 +77,7 @@ export function areLinksAllowed(): boolean {
  * genügt {@link isChildLocked}; ein separater Verwalter-Zähl-Check ist unnötig.
  */
 export function isLinksLockedByGuardian(): boolean {
-  return isChildLocked();
+  return links().lockedByGuardian;
 }
 
 /** Selbst-Wert lokal schreiben + Event feuern (KEIN Geräteabgleich — den macht allow-links-sync). */
@@ -101,5 +103,5 @@ export function applySelfAllowLinks(value: unknown): void {
  * Zur Tap-Zeit gelesen, damit ein FSK-Wechsel sofort greift.
  */
 export function linkBlockedHintKey(): "links.blockedGuardian" | "links.blockedSelf" {
-  return isLinksLockedByGuardian() ? "links.blockedGuardian" : "links.blockedSelf";
+  return links().hint;
 }

@@ -43,6 +43,13 @@ pub enum Query {
     Split { known: Vec<String>, server: Value },
     /// TS `loadDroppedGuardians`.
     Dropped,
+    /// TS `isGuardianDropShown` (guardian-drop.ts, 4456b): a child account
+    /// (`child`, as the web knows it) with no guardian and a note.
+    DropShown { child: bool },
+    /// TS `repairDroppedGuardians`' choice (4456b): the noted ids that are
+    /// anchored now (`anchored` = card 4's anchor ids) — never one the note
+    /// does not name.
+    Adoptable { anchored: Vec<String> },
     /// The raw AL-IDs in the requests' store, for the web to normalise.
     AlIds,
     /// TS `loadGuardianBitten`, as JSON text.
@@ -107,6 +114,8 @@ impl Query {
             },
             "split" => Query::Split { known: m.strings("known")?, server: m.required("server")? },
             "dropped" => Query::Dropped,
+            "dropShown" => Query::DropShown { child: m.bool("child")? },
+            "adoptable" => Query::Adoptable { anchored: m.strings("anchored")? },
             "alIds" => Query::AlIds,
             "bitten" => Query::Bitten { norm: norm(&mut m)? },
             "withdrawn" => Query::Withdrawn { id: m.string("id")?, norm: norm(&mut m)? },
@@ -164,6 +173,12 @@ fn js_sort(list: &mut [String]) {
 }
 
 // ── The dropped-guardian note ───────────────────────────────────────────────
+
+/// `getVerwalter().length > 0`, from the identity part.
+fn has_guardian(cx: &Context) -> Result<bool, CoreError> {
+    let text = super::identity::query(cx, super::identity::Query::Guardians)?;
+    Ok(text.as_str().and_then(Jv::parse).is_some_and(|v| matches!(v, Jv::Arr(a) if !a.is_empty())))
+}
 
 fn dropped(cx: &Context) -> Vec<String> {
     let raw = cx.store.get(&keys::AREGOLAND_GUARDIAN_DROP_NOTE).ok().flatten().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
@@ -363,6 +378,8 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             json!({ "witnessed": witnessed, "unwitnessed": unwitnessed })
         }
         Query::Dropped => json!(dropped(cx)),
+        Query::DropShown { child } => json!(child && !has_guardian(cx)? && !dropped(cx).is_empty()),
+        Query::Adoptable { anchored } => json!(dropped(cx).into_iter().filter(|g| !g.is_empty() && anchored.contains(g)).collect::<Vec<_>>()),
         Query::AlIds => {
             let mut out: Vec<String> = Vec::new();
             if let Some(Jv::Arr(list)) = raw_bitten(cx) {

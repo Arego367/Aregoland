@@ -86,6 +86,10 @@
 //!   handler, the start sweep and every flush ask synchronously from the
 //!   start on. The lists stay with their stores; a question answers the
 //!   changed list and the adapter writes it.
+//! * `round` — the round rules of a group window (11.2, 4456b): who is in a
+//!   round, the rows an area shows, when a group task is done. In the START
+//!   module: the group window and the test device's scenario ask
+//!   synchronously.
 //!
 //! Across the border an action, a question and an answer name their part:
 //! `{"news": {"op": "note", …}}`, `{"queues": {"q": "live", …}}`. The
@@ -108,6 +112,8 @@ pub mod family;
 pub mod groups;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod receipts;
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod round;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod timetable;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -246,6 +252,8 @@ pub enum CircleQuery {
     Attachments(attachments::AttachmentsQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     AttachmentHead(attachment_head::HeadQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Round(round::RoundQuery),
 }
 
 /// The one member of `{"<part>": {…}}`.
@@ -352,6 +360,8 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "attachments" => attachments::AttachmentsQuery::parse(body).map(CircleQuery::Attachments),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "attachmentHead" => attachment_head::HeadQuery::parse(body).map(CircleQuery::AttachmentHead),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            "round" => round::RoundQuery::parse(body).map(CircleQuery::Round),
             other => Err(format!("circle query: unknown part `{other}`")),
         }
         .map_err(D::Error::custom)
@@ -419,6 +429,8 @@ impl ViewModel for Circle {
             CircleQuery::Attachments(q) => attachments::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleQuery::AttachmentHead(q) => attachment_head::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            CircleQuery::Round(q) => round::query(cx, q),
         }
     }
 

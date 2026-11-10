@@ -1,23 +1,23 @@
 {
   "built_by": "scripts/core-wasm.sh (3534c)",
   "wasm_bindgen": "0.2.129",
-  "sources": "e5a733ef3f0cddadfc1d3617342176136328eac9bc008e581aeffd3e566cf1c7",
+  "sources": "1527d5a81c305f6f67b532aafd810d93d4fc664a97a4160583536b2344d65b2b",
   "files": {
     "aregoland_core.js": "b0fcf139230c3f7b0aba9a04be099f8d26e1c846b85ed61d620e5a6d60921a79",
     "aregoland_core.d.ts": "f62c3122c69661acc7229e382fefa89405f4db01fa1f7af4d02e7f7d356e6092",
-    "aregoland_core_bg.wasm": "a72c2a6f0fbc71c41f5f39b71fc249eac1ce1383feab3d9861eb8f55a0308b4a",
+    "aregoland_core_bg.wasm": "b49b6231105c1e61e3d796870302d5a0f80a5f3452ba999aa93f38e3e57e11ca",
     "aregoland_core_bg.wasm.d.ts": "18e6622be01aa9e86f3b247e803687ab9bbf1f2afe768afc1af8c24580286943",
     "aregoland_cards.js": "a0106d60ce5572520a4a407775aa26e38f880ddf08c1674da7b42012464e5fcc",
     "aregoland_cards.d.ts": "ae38372e675f2dcbc1b52f48a9cb0ea488d8087e518ce10ba82bee150b1a6f12",
-    "aregoland_cards_bg.wasm": "645d67a924333eb1cf2705590a61859f70ab9d2496366afc301dec2c3c63219e",
+    "aregoland_cards_bg.wasm": "c094122fd300f400175720538cd67f1a519678e2cfe5c875fe32460c33428e67",
     "aregoland_cards_bg.wasm.d.ts": "1f9a739fc26bf4c64fbd8bf098124344e59e4255e320e050a889a6f37386d67b",
     "aregoland_testmode.js": "53c3b7b380b259e37a87eb9f1d934315c930121c7327b7408a722b4f0de2844f",
     "aregoland_testmode.d.ts": "aea5e3b1664e2a84a6ac6efe7484aeed9d97d31b7ddd0b8ccdedf8950ed2b88e",
-    "aregoland_testmode_bg.wasm": "49eefe2c850c6494ed1461e174a26576b25b3174b9407233d927326b8964ff5a",
+    "aregoland_testmode_bg.wasm": "78610f4fd45a679aa4b13dc451b701c6e9a0ed93011bc8be11f800cb6a5be3a7",
     "aregoland_testmode_bg.wasm.d.ts": "ddd2b028c7b4e035050f73b77144ae9b7c0b347b5cf5edfcdc703c79e298c290",
     "aregoland_mls.js": "e42935825f1a3575d6e5460435f262a67b41ae1fa89fc11969e1af420d5787d3",
     "aregoland_mls.d.ts": "29bef3e74790a9b58878328660b2b47d482e2811792304b780719ab273978096",
-    "aregoland_mls_bg.wasm": "8e7f7d7e9ebe352bad4008f4bac832588432dc38c85e27d3d85630e689ab3334",
+    "aregoland_mls_bg.wasm": "13684bb5477b44c8a201bdb84ac9ea7249605201bab33883b28c65ea0c66c766",
     "aregoland_mls_bg.wasm.d.ts": "39f33ffe7e5d17807f82d4ac8b31ae26f7bc9a85842b8afc9db9228a48d0b8da"
   }
 }

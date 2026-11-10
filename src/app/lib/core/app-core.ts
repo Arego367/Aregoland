@@ -98,10 +98,12 @@ const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identi
  * (`spaces-domain.ts`); the area switches (4005: the receivers, the group
  * packets' meta, a group's teardown and move and the sync pot ask them from
  * the start on); the receipt queues' rules (4001: the receipt handler, the
- * start sweep and every flush ask them from the start on). Card 11's other
+ * start sweep and every flush ask them from the start on); the round rules
+ * (4456b: the group window builds its rows synchronously, the test device's
+ * scenario asks without waiting). Card 11's other
  * parts (and its read model) are in the cards module.
  */
-const START_MODULE_CIRCLE_PARTS: ReadonlySet<string> = new Set<string>(['groups', 'rewards', 'familyMove', 'timetable', 'areaSwitches', 'receipts', 'attachmentHead']);
+const START_MODULE_CIRCLE_PARTS: ReadonlySet<string> = new Set<string>(['groups', 'rewards', 'familyMove', 'timetable', 'areaSwitches', 'receipts', 'attachmentHead', 'round']);
 
 function namesPart(payload: unknown, parts: ReadonlySet<string>): boolean {
   return !!payload && typeof payload === 'object' && Object.keys(payload).some((k) => parts.has(k));

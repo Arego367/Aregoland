@@ -702,6 +702,10 @@ pub enum SettingsQuery {
     Languages {},
     /// `languageName(code)`.
     LanguageName { code: String },
+    /// The „Links erlauben" switch (allow-links.ts, 838, 4456b): `locked` =
+    /// a FSK 0/6 child (`isChildLocked`, as the web knows it). Answers
+    /// `{allowed, self, lockedByGuardian, hint}`.
+    Links { locked: bool },
 }
 
 /// Everything the settings part shows: the active look (`null` when the
@@ -742,6 +746,7 @@ impl Settings {
             SettingsQuery::Decode { input } => decode_share(&input).map(|o| json!(stringify(&J::Obj(o)))).unwrap_or(Value::Null),
             SettingsQuery::Languages {} => json!(languages_text()),
             SettingsQuery::LanguageName { code } => json!(language_name(&code)),
+            SettingsQuery::Links { locked } => links(cx, locked),
         })
     }
 
@@ -825,4 +830,24 @@ mod tests {
             assert_eq!(to_js_string(&parse(text).unwrap()), want);
         }
     }
+}
+
+/// TS `isSelfLinksAllowed` / `isGuardianLinksAllowed`: the value as the store
+/// committed it (raw `getItem`), default off.
+fn committed_is(cx: &Context, key: &crate::doors::LocalKey, on: &str) -> bool {
+    cx.store.get_committed(key).ok().flatten().is_some_and(|b| b == on.as_bytes())
+}
+
+/// TS `areLinksAllowed`, `isLinksLockedByGuardian`, `linkBlockedHintKey`: a
+/// FSK 0/6 child follows its guardian's value, everyone else their own; both
+/// default off.
+fn links(cx: &Context, locked: bool) -> Value {
+    let own = committed_is(cx, &keys::AREGOLAND_ALLOW_LINKS, "1");
+    let allowed = if locked { committed_is(cx, &keys::AREGOLAND_CHILD_ALLOW_LINKS, "true") } else { own };
+    json!({
+        "allowed": allowed,
+        "self": own,
+        "lockedByGuardian": locked,
+        "hint": if locked { "links.blockedGuardian" } else { "links.blockedSelf" },
+    })
 }

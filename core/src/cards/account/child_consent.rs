@@ -50,6 +50,8 @@ pub enum Query {
     IncomingConsent { message: Value, me: String, ttl: f64 },
     /// TS `applyIncomingChildLinkConsentDecline`'s checks: `{newParent, guardian, childTs}` or null.
     IncomingDecline { message: Value, me: String, ttl: f64 },
+    /// TS `consentedCoGuardianIds` (co-guardian-consents.ts, 4456b).
+    CoGuardians { child: String },
 }
 
 #[derive(Debug, Clone)]
@@ -65,6 +67,9 @@ pub enum Action {
     Issue { ticket: String, ttl: f64 },
     /// TS `claimChildLinkTicket`; `valid` = the ticket's shape as the web checked it.
     Claim { ticket: String, child: String, valid: bool, ttl: f64 },
+    /// TS `rememberCoGuardianConsent` with the time the web read (4456b):
+    /// `{saved, stored}` — `saved` false = nothing was written.
+    RememberCoGuardian { child: String, guardian: String, at: String },
 }
 
 impl Query {
@@ -79,6 +84,7 @@ impl Query {
             "verifyConsent" => Query::VerifyConsent { child: m.string("child")?, new_parent: m.string("newParent")?, child_ts: m.string("childTs")?, consent: m.required("consent")?, ttl: m.number("ttl")? },
             "incomingConsent" => Query::IncomingConsent { message: m.required("message")?, me: m.string("me")?, ttl: m.number("ttl")? },
             "incomingDecline" => Query::IncomingDecline { message: m.required("message")?, me: m.string("me")?, ttl: m.number("ttl")? },
+            "coGuardians" => Query::CoGuardians { child: m.string("child")? },
             other => return Err(format!("child consent question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -95,6 +101,7 @@ impl Action {
             "decide" => Action::Decide { child: m.string("child")?, new_parent: m.string("newParent")?, child_ts: m.string("childTs")?, decision: m.string("decision")? },
             "issue" => Action::Issue { ticket: m.string("ticket")?, ttl: m.number("ttl")? },
             "claim" => Action::Claim { ticket: m.string("ticket")?, child: m.string("child")?, valid: m.bool("valid")?, ttl: m.number("ttl")? },
+            "rememberCoGuardian" => Action::RememberCoGuardian { child: m.string("child")?, guardian: m.string("guardian")?, at: m.string("at")? },
             other => return Err(format!("child consent action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -187,6 +194,54 @@ pub(crate) fn verify_consent(cx: &Context, child: &str, new_parent: &str, child_
         return Value::Null;
     }
     consent.clone()
+}
+
+// ── The co-guardians this device consented to (1752, 4456b) ────────────────
+
+/// A child has two guardians at most; this reaches far (R6).
+const MAX_CO_GUARDIAN_CONSENTS: usize = 32;
+
+fn nonempty_str(e: &Jv, k: &str) -> bool {
+    e.get(k).and_then(Jv::as_str).is_some_and(|s| !s.is_empty())
+}
+
+/// TS `readAll`: read RAW (what the store committed, no shelf) — a witness is
+/// a permission, not a queue. Only entries with both ids as non-empty texts.
+fn co_guardian_consents(cx: &Context) -> Vec<Jv> {
+    let raw = cx.store.get_committed(&keys::AREGOLAND_CO_GUARDIAN_CONSENTS).ok().flatten().and_then(|b| String::from_utf8(b).ok());
+    let parsed = match raw {
+        None => Some(Jv::Arr(Vec::new())),
+        Some(t) => Jv::parse(&t),
+    };
+    match parsed {
+        Some(Jv::Arr(a)) => a.into_iter().filter(|e| e.truthy() && nonempty_str(e, "childId") && nonempty_str(e, "guardianId")).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn co_guardians(cx: &Context, child: &str) -> Vec<Jv> {
+    if child.is_empty() {
+        return Vec::new();
+    }
+    co_guardian_consents(cx).into_iter().filter(|e| e.get("childId").is_some_and(|c| c.is_str(child))).filter_map(|e| e.get("guardianId").cloned()).collect()
+}
+
+fn remember_co_guardian(cx: &Context, child: &str, guardian: &str, at: &str) -> Value {
+    if child.is_empty() || guardian.is_empty() {
+        return json!({ "saved": false, "stored": false });
+    }
+    let mut rest: Vec<Jv> = co_guardian_consents(cx)
+        .into_iter()
+        .filter(|e| !(e.get("childId").is_some_and(|c| c.is_str(child)) && e.get("guardianId").is_some_and(|g| g.is_str(guardian))))
+        .collect();
+    let mut o = Jv::obj();
+    o.set("childId", Jv::s(child));
+    o.set("guardianId", Jv::s(guardian));
+    o.set("at", Jv::s(at));
+    rest.push(Jv::Obj(o));
+    let keep = rest.split_off(rest.len().saturating_sub(MAX_CO_GUARDIAN_CONSENTS));
+    let stored = cx.store.put(&keys::AREGOLAND_CO_GUARDIAN_CONSENTS, Jv::Arr(keep).text().as_bytes()).is_ok();
+    json!({ "saved": true, "stored": stored })
 }
 
 // ── The requests a guardian device holds ────────────────────────────────────
@@ -286,6 +341,7 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             }
             json!({ "newParent": new_parent, "guardian": guardian, "childTs": child_ts })
         }
+        Query::CoGuardians { child } => Value::Array(co_guardians(cx, &child).iter().map(Jv::to_value).collect()),
     })
 }
 
@@ -365,6 +421,7 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             save(cx, tk, &next[from..])
         }
         Action::Claim { ticket, child, valid, ttl } => claim(cx, &ticket, &child, valid, ttl)?,
+        Action::RememberCoGuardian { child, guardian, at } => remember_co_guardian(cx, &child, &guardian, &at),
     };
     Ok((answer, false))
 }

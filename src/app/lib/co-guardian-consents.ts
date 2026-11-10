@@ -16,19 +16,19 @@
  * Er erlaubt für sich genommen nichts: bezeugt heißt nicht „gilt". Weitergereicht
  * wird eine Kennung erst, wenn der Server sie AUCH als Verwalter nennt.
  *
- * Bewusst abhängigkeits-arm (nur `local-store`), damit `child-link-consent.ts`
- * beim Zustimmen schreiben kann, ohne den Baum der Prüfstelle einzufangen.
+ * 4456b: the rules (raw read, only a yes, the same pair once, at most 32) run
+ * in the core (card 2, part `childConsent`, `core/src/cards/account/child_consent.rs`);
+ * this file draws the time and hands in.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
-const KEY = localKey("aregoland_co_guardian_consents", {
+/** The store the core writes (its key is generated from this declaration). */
+export const CO_GUARDIAN_CONSENTS_KEY = localKey("aregoland_co_guardian_consents", {
   stays: "device",
   why: "Was dieses Gerät beim Zustimmen selbst gesehen hat; ein anderes eigenes Gerät hat es nie bezeugt.",
 });
-
-/** Obergrenze — ein Kind hat höchstens zwei Verwalter, das reicht weit (**R6**). */
-const MAX_ENTRIES = 32;
 
 export interface CoGuardianConsent {
   /** Das Kind-Gerät, das um Zustimmung gebeten hat. */
@@ -40,36 +40,17 @@ export interface CoGuardianConsent {
 }
 
 /**
- * ROH gelesen (`localStorage.getItem`), ohne Nachhol-Brett — ein Zeugnis ist eine
- * ERLAUBNIS, keine Warteschlange: was der Speicher nicht angenommen hat, bezeugt
- * nichts (dieselbe Trennlinie wie `guardian-anchors-read.ts`, 1409z).
- */
-function readAll(): CoGuardianConsent[] {
-  try {
-    const arr = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-    return Array.isArray(arr)
-      ? arr.filter((e): e is CoGuardianConsent =>
-        !!e && typeof e.childId === "string" && !!e.childId
-        && typeof e.guardianId === "string" && !!e.guardianId)
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
  * Eine gegebene Zustimmung merken. `false` = sie liegt NICHT so da (1409m) — die
  * Zustimmung selbst gilt trotzdem; es fehlt dann nur später dieses Zeugnis.
  */
 export function rememberCoGuardianConsent(childId: string, guardianId: string): boolean {
-  if (!childId || !guardianId) return false;
-  const rest = readAll().filter((e) => !(e.childId === childId && e.guardianId === guardianId));
-  rest.push({ childId, guardianId, at: new Date().toISOString() });
-  return writeLocal(KEY, JSON.stringify(rest.slice(-MAX_ENTRIES)));
+  const out = actCard<{ saved: boolean; stored: boolean }>(CoreCard.Account, {
+    childConsent: { op: "rememberCoGuardian", child: String(childId ?? ""), guardian: String(guardianId ?? ""), at: new Date().toISOString() },
+  });
+  return out.saved && out.stored;
 }
 
 /** Die Mit-Verwalter, denen dieses Gerät für genau dieses Kind-Gerät zugestimmt hat. */
 export function consentedCoGuardianIds(childId: string): string[] {
-  if (!childId) return [];
-  return readAll().filter((e) => e.childId === childId).map((e) => e.guardianId);
+  return queryCard<string[]>(CoreCard.Account, { childConsent: { q: "coGuardians", child: String(childId ?? "") } });
 }
