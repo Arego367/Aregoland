@@ -159,6 +159,18 @@ impl AppCore {
         self.0.act(card_of(card)?, action).map(|v| v.to_string()).map_err(core_err)
     }
 
+    /// [`Self::act`] for a card whose answer IS a text (card 0's part
+    /// `delivery`, 4454u): that text as it is, not quoted once more — a large
+    /// answer is then parsed once by the caller, not twice.
+    #[wasm_bindgen(js_name = actText)]
+    pub fn act_text(&mut self, card: u8, action: &str) -> Result<String, JsError> {
+        let action = serde_json::from_str(action).map_err(|e| JsError::new(&format!("format: action is no JSON: {e}")))?;
+        self.0.act(card_of(card)?, action).map(|v| match v {
+            serde_json::Value::String(t) => t,
+            other => other.to_string(),
+        }).map_err(core_err)
+    }
+
     /// `f(cardNumber)` after every change a module made; the number cancels it.
     pub fn subscribe(&self, f: Function) -> f64 {
         let f = JsFn(f);

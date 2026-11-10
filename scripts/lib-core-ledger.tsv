@@ -86,7 +86,6 @@ src/app/lib/delivery-ask.ts	MIXED	70	to move: ask-before-resend collection, dead
 src/app/lib/delivery-diag.ts	TEST	0	test mode: delivery probe diagnostics
 src/app/lib/delivery-pipeline.ts	LOGIC	900	to move: per-kind delivery rules: targets, wake, clear, resend, deadlines, door
 src/app/lib/delivery-push.ts	GLUE	0	platform: wake instruction to push
-src/app/lib/delivery-queue.ts	LOGIC	700	to move: order merge counters/deadlines, brake, retry cap, who may deliver
 src/app/lib/delivery-refusal.ts	LOGIC	12	to move: refusal ends trying for all room queues
 src/app/lib/delivery-resend.ts	MIXED	60	to move: resend door routing per queue way
 src/app/lib/delivery-targets.ts	LOGIC	90	to move: recipient device fan-out from proven rosters

@@ -344,6 +344,19 @@ export function actCard<T = null>(card: CoreCard, action: unknown): T {
   }
 }
 
+/**
+ * {@link actCard} for an action whose answer is a text (card 0's part
+ * `delivery`, 4454u): the text as the card wrote it, unparsed — a caller that
+ * caches by the text parses a large answer once, or not at all.
+ */
+export function actCardText(card: CoreCard, action: unknown): string {
+  try {
+    return the(card, action).actText(card, JSON.stringify(action));
+  } catch (err) {
+    throw translated(err);
+  }
+}
+
 /** `fn` after every change of the card; returns the cancel. */
 export function onCardChange(card: CoreCard, fn: () => void): () => void {
   let set = listeners.get(card);

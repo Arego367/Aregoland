@@ -5,6 +5,12 @@ export class AppCore {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * [`Self::act`] for a card whose answer IS a text (card 0's part
+     * `delivery`, 4454u): that text as it is, not quoted once more — a large
+     * answer is then parsed once by the caller, not twice.
+     */
+    actText(card: number, action: string): string;
+    /**
      * Runs one action (JSON) of the card; its outcome as JSON.
      */
     act(card: number, action: string): string;
@@ -369,6 +375,7 @@ export interface InitOutput {
     readonly __wbg_wireframeparts_free: (a: number, b: number) => void;
     readonly __wbg_wireunpacked_free: (a: number, b: number) => void;
     readonly appcore_act: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly appcore_actText: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly appcore_cards: (a: number, b: number) => void;
     readonly appcore_new: (a: number, b: number, c: number, d: number) => void;
     readonly appcore_query: (a: number, b: number, c: number, d: number, e: number) => void;

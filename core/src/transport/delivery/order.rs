@@ -138,6 +138,10 @@ fn order_travels(order: &Obj) -> bool {
 
 /// `isCircleOrder`: the order names its circle (`order.groupId`).
 pub fn is_circle_order(order: &Obj) -> bool {
+    // 4348/4350: every order of the circle and the house families is a circle's.
+    if matches!(get_str(order, "family"), Some("circle" | "house")) {
+        return true;
+    }
     matches!(get(order, "order").and_then(|o| o.field("groupId")), Some(Json::Str(g)) if !g.is_empty())
 }
 
@@ -273,7 +277,8 @@ pub struct OrderQueue {
     last_queued_ms: Millis,
     /// 4332d: packets sealed before their order was parked, `<target>|<id>` → (packet, when).
     carries: Vec<(String, Json, Millis)>,
-    changed: bool,
+    /// How many writes (or held writes) happened — the web fired its change event once each.
+    changes: u32,
     schedule: bool,
 }
 
@@ -321,7 +326,12 @@ impl OrderQueue {
 
     /// A write (or a held write) happened since the last call: announce the change.
     pub fn take_changed(&mut self) -> bool {
-        std::mem::take(&mut self.changed)
+        self.take_changes() > 0
+    }
+
+    /// How many change events the writes since the last call fired on the web.
+    pub fn take_changes(&mut self) -> u32 {
+        std::mem::take(&mut self.changes)
     }
 
     /// A held write was arranged since the last call: the platform arranges a flush.
@@ -408,7 +418,7 @@ impl OrderQueue {
         } else {
             Placement::Nowhere
         };
-        self.changed = true;
+        self.changes += 1;
         if placement == Placement::Stored {
             for o in &list {
                 if get_str(o, "id").is_some_and(|id| travel.contains(id)) {
@@ -428,7 +438,7 @@ impl OrderQueue {
         }
         self.waiting = Some(list);
         self.to_travel.extend(travel);
-        self.changed = true;
+        self.changes += 1;
         if self.save_at.is_none() {
             self.schedule = true;
             self.save_at = Some(now.unwrap_or(0) + ATTEMPT_SAVE_DELAY_MS);
@@ -831,6 +841,8 @@ impl OrderQueue {
         let Some(idx) = all.iter().position(|o| get_str(o, "id") == Some(&id)) else { return };
         let mut next = all[idx].clone();
         let payload = patch(get(&next, "order").unwrap_or(&Json::Null));
+        // 4332d: a carried packet is the OLD content — an edit takes it off the order.
+        json::remove(&mut next, "carry");
         set(&mut next, "order", Some(payload));
         set(&mut next, "updatedAt", Some(s(&iso(now))));
         all[idx] = next.clone();
@@ -1215,7 +1227,7 @@ pub struct RosterIntro {
 }
 
 /// The open introductions — runtime only, never stored (`offeneVorstellungen`).
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct RosterIntros {
     open: Vec<(String, String, bool)>,
 }

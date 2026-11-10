@@ -40,6 +40,7 @@ export const __wbg_set_wireunpacked_text: (a: number, b: number, c: number) => v
 export const __wbg_wireframeparts_free: (a: number, b: number) => void;
 export const __wbg_wireunpacked_free: (a: number, b: number) => void;
 export const appcore_act: (a: number, b: number, c: number, d: number, e: number) => void;
+export const appcore_actText: (a: number, b: number, c: number, d: number, e: number) => void;
 export const appcore_cards: (a: number, b: number) => void;
 export const appcore_new: (a: number, b: number, c: number, d: number) => void;
 export const appcore_query: (a: number, b: number, c: number, d: number, e: number) => void;

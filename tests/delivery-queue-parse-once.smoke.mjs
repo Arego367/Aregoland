@@ -44,7 +44,13 @@ JSON.parse = function (text, ...rest) { if (typeof text === "string" && text.len
 let seen = 0;
 for (let i = 0; i < 200; i++) { seen += q.loadOrdersOf(T[i % 3], "text").length; q.targetsWithOrders(); q.loadOrdersOfFamily("calendar"); }
 ok(seen === 200 * 500, "every read finds its orders");
-ok(bigParses === 1, `600 reads of an unchanged queue parse it once (${bigParses}) [core]`);
+// 4454u: the rules (filter, order) are the core's, so each kind of read has
+// its own answer — the three targets' text orders and the calendar family are
+// four large answers. Each is parsed once (the read cache in
+// delivery-queue.ts, keyed by the core's answer text); an unchanged queue is
+// never parsed again, however often it is read. The core keeps its own parse
+// of the stored text (`OrderQueue::read`).
+ok(bigParses <= 4, `600 reads of an unchanged queue parse each kind of read once (${bigParses} of 4) [core]`);
 
 const a = q.loadOrders(T[0]);
 a.push({ fake: true });

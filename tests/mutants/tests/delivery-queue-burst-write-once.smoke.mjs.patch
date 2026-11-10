@@ -1,11 +1,13 @@
---- a/src/app/lib/delivery-queue.ts
-+++ b/src/app/lib/delivery-queue.ts
+# 4454u: the queue runs in the core (WebAssembly, card 0 part `delivery`). Measure: patch -p1 < this, `pnpm core:wasm`, run the smoke (red), patch -p1 -R, `pnpm core:wasm`.
+diff --git a/core/src/transport/delivery/order.rs b/core/src/transport/delivery/order.rs
+--- a/core/src/transport/delivery/order.rs
++++ b/core/src/transport/delivery/order.rs
 @@ -448,7 +448,7 @@
-  * the own devices once stored. `false`: nothing stored (1409f).
-  */
- function writeOrdersBurst(list: DeliveryOrder[], travel: readonly DeliveryOrder[] = []): boolean {
--  if (holdingWrites) return writeOrdersLater(list, travel.map((o) => o.id));
-+  if (holdingWrites && false) return writeOrdersLater(list, travel.map((o) => o.id)); // mutant 4301: every burst write at once
-   if (!writeOrders(list)) return false;
-   for (const o of travel) travelOrder(o);
-   return true;
+ 
+     /// `writeOrdersBurst` (4301): held → waits with the attempts; else now, and the touched travel.
+     fn write_burst(&mut self, store: &dyn Store, list: Vec<Obj>, travel: &[Obj], now: Option<Millis>) -> bool {
+-        if self.holding {
++        if self.holding && false { // mutant 4301: every burst write at once
+             let ids: Vec<String> = travel.iter().filter_map(|o| get_str(o, "id").map(str::to_string)).collect();
+             return self.write_later(store, list, ids, now);
+         }

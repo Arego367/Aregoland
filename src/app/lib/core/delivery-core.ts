@@ -4,7 +4,7 @@
  * `transport::delivery`). Every answer is JSON text, as `JSON.stringify`
  * writes it. The send records are actions that announce no change of card 0.
  */
-import { actCard, CoreCard, queryCard } from "@/app/lib/core/app-core";
+import { actCard, actCardText, CoreCard, queryCard } from "@/app/lib/core/app-core";
 
 /** One question to the part; the answer parsed. */
 export function deliveryAsk<T>(question: Record<string, unknown>): T {
@@ -18,7 +18,7 @@ export function deliveryAct<T>(action: Record<string, unknown>): T {
 
 /** One action on the part, its answer as the core wrote it (for a caller that caches by text). */
 export function deliveryActText(action: Record<string, unknown>): string {
-  return actCard<string>(CoreCard.App, { delivery: action });
+  return actCardText(CoreCard.App, { delivery: action });
 }
 
 /** A JavaScript number for the border: JSON has no Infinity or NaN, so those travel as their names. */

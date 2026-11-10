@@ -1,14 +1,19 @@
---- a/src/app/lib/delivery-queue.ts
-+++ b/src/app/lib/delivery-queue.ts
-@@ -1166,7 +1166,7 @@
-   // nicht wartet (Regel 1) — seit 1758h je Ziel, nicht je Sorte. Keine Liste
-   // von Sorten — eine Liste waere ab der naechsten neuen Zeile falsch.
-   const zeile = travellingKind(order.kind, targetAcknowledges);
--  if (zeile === null) return false;
-+  if (zeile === null || ["group-message", "task-status", "task-list-item-status", "task-decline", "task-approval-report", "task-approval-decision", "family-reward", "calendar-proposal", "calendar-proposal-response", "calendar-counter"].includes(zeile)) return false; // mutant 4347: the list held back again
-   // Nur die BEGLAUBIGTE Ablage öffnet das Tor. Eine Behauptung trägt beim
-   // Empfänger keine Berechtigung, und die Kreis-Sorten rechnen ohnehin über den
-   // Beleg — ein Tor, das beides gleich behandelt, wäre beim nächsten Umzug in
+# 4454u: the queue runs in the core (WebAssembly, card 0 part `delivery`). Measure: patch -p1 < this, `pnpm core:wasm`, run the smoke (red), patch -p1 -R, `pnpm core:wasm`.
+diff --git a/core/src/transport/delivery/order.rs b/core/src/transport/delivery/order.rs
+--- a/core/src/transport/delivery/order.rs
++++ b/core/src/transport/delivery/order.rs
+@@ -1114,7 +1114,10 @@
+         if truthy(get(order, "createdBy")) && get_str(order, "createdBy") == Some(self.me.as_str()) {
+             return true;
+         }
+-        if travelling_kind(get_str(order, "kind"), target_acknowledges).is_none() {
++        // mutant 4347: the list held back again
++        if travelling_kind(get_str(order, "kind"), target_acknowledges).is_none()
++            || ["group-message", "task-status", "task-list-item-status", "task-decline", "task-approval-report", "task-approval-decision", "family-reward", "calendar-proposal", "calendar-proposal-response", "calendar-counter"].contains(&get_str(order, "kind").unwrap_or(""))
++        {
+             return false;
+         }
+         Self::intros(store).iter().any(|i| i.id == target && i.attested)
 --- a/src/app/lib/circle-receipts.ts
 +++ b/src/app/lib/circle-receipts.ts
 @@ -359,7 +359,7 @@

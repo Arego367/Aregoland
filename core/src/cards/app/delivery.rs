@@ -24,6 +24,7 @@ use crate::doors::DeliveryKind;
 use crate::js::{js_num, js_str};
 use crate::transport::delivery::json::{js, Json};
 use crate::transport::delivery::ledger::{ended_targets_of, merge_records, Ledger, Record};
+use crate::transport::delivery::order::{OrderQueue, RosterIntros};
 use crate::transport::delivery::SyncOut;
 use crate::transport::delivery::resend::{resend_spacing_ms, ResendSpacing, RESEND_SPACING_MAX_MS, RESEND_THROTTLE_MS};
 use crate::transport::delivery::state::{fold, FoldInput, SendingOrder};
@@ -36,11 +37,15 @@ use crate::viewmodel::{Context, CoreError};
 pub struct Delivery {
     pub spacing: ResendSpacing,
     pub ledger: Ledger,
+    /// The travelling queue (4454u): its waiting attempts, held writes, queue
+    /// times and waiting packets live per page, as the web's module state did.
+    pub queue: OrderQueue,
+    pub rosters: RosterIntros,
 }
 
 impl Default for Delivery {
     fn default() -> Delivery {
-        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind() }
+        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind(), queue: OrderQueue::new(""), rosters: RosterIntros::default() }
     }
 }
 
@@ -218,7 +223,10 @@ impl Delivery {
                 only(o, &["q"], "names")?;
                 format!("{{\"throttleMs\":{RESEND_THROTTLE_MS},\"spacingMaxMs\":{RESEND_SPACING_MAX_MS}}}")
             }
-            _ => return Err(bad("unknown question")),
+            other => match super::delivery_queue::query(other, o)? {
+                Some(t) => t,
+                None => return Err(bad("unknown question")),
+            },
         }))
     }
 
@@ -324,7 +332,10 @@ impl Delivery {
                 self.ledger.flush(&*_cx.store);
                 ledger_done(&mut self.ledger, "null".to_string())
             }
-            _ => return Err(bad("unknown action")),
+            other => match super::delivery_queue::act(&mut self.queue, &mut self.rosters, _cx, other, o)? {
+                Some(t) => t,
+                None => return Err(bad("unknown action")),
+            },
         }))
     }
 }
