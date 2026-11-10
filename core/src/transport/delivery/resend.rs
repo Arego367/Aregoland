@@ -31,7 +31,7 @@ pub fn resend_spacing_ms(unacked_before: f64) -> Millis {
 
 /// The door's records of when it last sent an entry (`lastSendAt`,
 /// `letUpRecords`) — in memory: a restart may knock once more, never once less.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct ResendSpacing {
     last: BTreeMap<String, Millis>,
     let_up: BTreeSet<String>,
@@ -56,10 +56,16 @@ impl ResendSpacing {
 
     /// `noteDoorSend`: the send BEGAN at `started_at`.
     pub fn note_send(&mut self, kind: DeliveryKind, room: &str, receipt: Option<&str>, started_at: Millis, unacked_before: u64) {
+        self.note_send_js(kind, room, receipt, started_at, unacked_before as f64);
+    }
+
+    /// [`Self::note_send`] with the count as JavaScript hands it (4454d): a
+    /// count above 0 marks the record as one whose spacing let up.
+    pub fn note_send_js(&mut self, kind: DeliveryKind, room: &str, receipt: Option<&str>, started_at: Millis, unacked_before: f64) {
         let Some(receipt) = receipt.filter(|r| !r.is_empty()) else { return };
         let key = spacing_key(kind, room, receipt);
         self.last.insert(key.clone(), started_at);
-        if unacked_before > 0 {
+        if unacked_before > 0.0 {
             self.let_up.insert(key);
         } else {
             self.let_up.remove(&key);
@@ -73,12 +79,26 @@ impl ResendSpacing {
         }
     }
 
+    /// `resendDueInMs`: how long until this entry may be sent again (0 = now).
+    pub fn due_in_ms(&self, kind: DeliveryKind, room: &str, receipt: Option<&str>, unacked_before: f64, now: Millis) -> Millis {
+        let Some(receipt) = receipt.filter(|r| !r.is_empty()) else { return 0 };
+        match self.last.get(&spacing_key(kind, room, receipt)) {
+            None => 0,
+            Some(t) => (t + resend_spacing_ms(unacked_before) - now).max(0),
+        }
+    }
+
     /// `resendNotDue`: too early to send this entry again? Forgets the record once it is due.
     pub fn not_due(&mut self, kind: DeliveryKind, room: &str, receipt: Option<&str>, unacked_before: u64, now: Millis) -> bool {
+        self.not_due_js(kind, room, receipt, unacked_before as f64, now)
+    }
+
+    /// [`Self::not_due`] with the count as JavaScript hands it (4454d).
+    pub fn not_due_js(&mut self, kind: DeliveryKind, room: &str, receipt: Option<&str>, unacked_before: f64, now: Millis) -> bool {
         let Some(receipt) = receipt.filter(|r| !r.is_empty()) else { return false };
         let k = spacing_key(kind, room, receipt);
         let Some(t) = self.last.get(&k).copied() else { return false };
-        if now - t >= resend_spacing_ms(unacked_before as f64) {
+        if now - t >= resend_spacing_ms(unacked_before) {
             self.last.remove(&k);
             self.let_up.remove(&k);
             return false;

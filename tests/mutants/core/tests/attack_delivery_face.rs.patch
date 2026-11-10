@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/delivery.rs b/core/src/cards/app/delivery.rs
+--- a/core/src/cards/app/delivery.rs
++++ b/core/src/cards/app/delivery.rs
+@@ -61,7 +61,7 @@
+         Some(Value::String(t)) if t == "Infinity" => Ok(f64::INFINITY),
+         Some(Value::String(t)) if t == "-Infinity" => Ok(f64::NEG_INFINITY),
+         Some(Value::String(t)) if t == "NaN" => Ok(f64::NAN),
+-        _ => Err(bad(k)),
++        _ => Ok(f64::NAN), // mutant 4454d: anything that is no number counts as NaN
+     }
+ }
+ 

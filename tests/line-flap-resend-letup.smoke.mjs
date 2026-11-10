@@ -77,7 +77,10 @@ const ROOM = "room-flap-0001";
   const second = await resendFromQueue(req, send);
   ok(second === "not-due" && sends === 1, "3 right after the close it is not due — no second send");
   const real = Date.now;
-  Date.now = () => real() + resendSpacingMs(2);
+  // 4454d: the spacing is the core's, and the core reads the clock through
+  // Date.now — so the stand-in clock may not call into the core itself.
+  const spacing = resendSpacingMs(2);
+  Date.now = () => real() + spacing;
   try {
     const third = await resendFromQueue(req, send);
     ok(third === true && sends === 2, "3 after its spacing it goes out again");

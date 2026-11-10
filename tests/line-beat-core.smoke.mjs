@@ -25,6 +25,9 @@
 //       connect timeout, idle release) are the core's (`muxNames`)
 //   M2  4454c: `signaling-mux.ts` keeps no backoff table, no jitter and no
 //       refusal set of its own
+//   D1  4454d: the resend spacing's names (throttle, ceiling) are the core's
+//       (card 0 part `delivery`), and `resend-spacing.ts` / `sending-state.ts`
+//       keep no record map and no fold of their own
 //
 // Runs as:  npx tsx tests/line-beat-core.smoke.mjs
 // Mutant:   tests/mutants/tests/line-beat-core.smoke.mjs.patch — the web's
@@ -117,6 +120,16 @@ for (const f of ["reconnect-plan", "connect-stagger", "renegotiate-ladder", "pre
     `M1 the mux's timer names are the core's (${JSON.stringify(m)})`);
   const src = readFileSync(new URL("../src/app/lib/signaling-mux.ts", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   ok(!/_DELAYS_MS\s*=|jitteredDelay|TRANSIENT_REJECTIONS|SIGNING_STUCK_MS|Math\.random\(\)\s*\*/.test(src), "M2 signaling-mux.ts keeps no backoff table, jitter or refusal set");
+}
+
+{
+  const spacing = await import("../src/app/lib/resend-spacing.ts");
+  const { deliveryAsk } = await import("../src/app/lib/core/delivery-core.ts");
+  const d = deliveryAsk({ q: "names" });
+  ok(d.throttleMs === spacing.RESEND_THROTTLE_MS && d.spacingMaxMs === spacing.RESEND_SPACING_MAX_MS, `D1 the spacing names are the core's (${JSON.stringify(d)})`);
+  const strip = (f) => readFileSync(new URL(`../src/app/lib/${f}.ts`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  ok(!/new (Map|Set)\(|2 \*\*/.test(strip("resend-spacing").replace("new Set<DoorSendListener>()", "")), "D1 resend-spacing.ts keeps no record map and no spacing rule");
+  ok(!/tryingEnded|persons\.push|Math\.min/.test(strip("sending-state")), "D1 sending-state.ts folds nothing itself");
 }
 
 if (failed) {

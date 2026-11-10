@@ -25,6 +25,9 @@ pub mod fsk;
 // The live line's beat (4454b): a start-module part, the lines run from the first second.
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod line;
+// The delivery store's face (4454d): a start-module part, every send asks it.
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+pub mod delivery;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod line_mux;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -50,6 +53,8 @@ pub struct App {
     pub diag: diag::Diag,
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     pub notif: notif::Notif,
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    pub delivery: delivery::Delivery,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -84,6 +89,8 @@ pub enum AppAction {
     Diag(diag::DiagAction),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Notif(notif::NotifAction),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Delivery(Value),
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -105,6 +112,8 @@ pub enum AppQuery {
     NestGate(nest_gate::NestGateQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Line(line::LineQuery),
+    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+    Delivery(Value),
 }
 
 impl ViewModel for App {
@@ -147,12 +156,19 @@ impl ViewModel for App {
             AppQuery::NestGate(q) => nest_gate::NestGate.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppQuery::Line(q) => line::Line.query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            AppQuery::Delivery(q) => self.delivery.query(cx, &q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppQuery::Reports(q) => self.reports.query(cx, q),
         }
     }
 
     fn act(&mut self, cx: &Context, action: AppAction) -> Result<Value, CoreError> {
+        // The door's send records change no screen: no change of card 0 is announced (4454d).
+        #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+        if let AppAction::Delivery(a) = &action {
+            return self.delivery.act(cx, a);
+        }
         let done = match action {
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Fsk(a) => serde_json::to_value(self.fsk.act(cx, a)?).map_err(|e| CoreError::Format(e.to_string()))?,
@@ -162,6 +178,8 @@ impl ViewModel for App {
             AppAction::AppLock(a) => serde_json::to_value(self.app_lock.act(cx, a)?).map_err(|e| CoreError::Format(e.to_string()))?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Notif(a) => self.notif.act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+            AppAction::Delivery(_) => unreachable!("answered above"),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Diag(a) => self.diag.act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]

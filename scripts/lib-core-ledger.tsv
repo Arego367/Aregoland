@@ -307,7 +307,6 @@ src/app/lib/reply-quote.ts	LOGIC	30	to move: wire reply validation, quote resolu
 src/app/lib/report-pdf.ts	GLUE	0	platform: canvas PDF
 src/app/lib/report-zip.ts	GLUE	0	platform: zip
 src/app/lib/resend-recheck.ts	GLUE	0	platform: recheck timer
-src/app/lib/resend-spacing.ts	LOGIC	120	to move: resend backoff spacing, due checks
 src/app/lib/resend-wake.ts	LOGIC	180	to move: resend wake budget, knocks per absence, sweep
 src/app/lib/restore-choice.ts	LOGIC	600	to move: restore groups, phases, period filters, widen, offers
 src/app/lib/room-chain-guard.ts	GLUE	0	platform: single-run guard
@@ -326,7 +325,6 @@ src/app/lib/sender-keys.ts	MIXED	60	to move: sender-key sharing, non-member prun
 src/app/lib/sending-ledger.ts	LOGIC	350	to move: ledger records parked/reached/ended, merge, travel rule, sweep
 src/app/lib/sending-read.ts	LOGIC	520	to move: send-state reading from ledger/queues, member fit, undelivered chats; Kreis row lines what/whom (4393)
 src/app/lib/sending-resend.ts	LOGIC	150	to move: resend/give-up new deadlines per ended order
-src/app/lib/sending-state.ts	LOGIC	60	to move: fold orders to delivery state
 src/app/lib/sending-sweep.ts	LOGIC	80	to move: ledger retention sweep rules
 src/app/lib/server-base.ts	GLUE	0	platform: URLs
 src/app/lib/server-frame-proof.ts	GLUE	0	platform: HMAC check

@@ -25,7 +25,7 @@
  * combination.
  */
 
-import { tryingEnded } from "@/app/lib/delivery-pipeline";
+import { deliveryAsk, deliveryNum } from "@/app/lib/core/delivery-core";
 
 /** The three states. There is no fourth — `tests/sending-state.smoke.mjs` reads this union. */
 export type SendingState = "in-delivery" | "delivered" | "not-delivered";
@@ -72,61 +72,29 @@ export interface SendingFold {
   nextChangeAt: number | null;
 }
 
-type PersonState = "reached" | "ended" | "waiting" | "unknown";
-
 /** Fold the orders and receipts of one sending into its one state. */
 export function foldSendingState(input: SendingFoldInput): SendingFold {
-  if (input.done) return { state: "delivered", nextChangeAt: null };
-
-  const recorded = input.recipients.length > 0;
-  // Persons: groups of device ids. From the recipients if the sending was
-  // recorded; otherwise from the orders that lie here — then there is no
-  // complete set, and nothing may come out as „delivered".
-  const persons: string[][] = [];
-  const place = (device: string) => {
-    for (const group of persons) {
-      if (group.some((d) => d === device || input.samePerson(d, device))) {
-        if (!group.includes(device)) group.push(device);
-        return;
-      }
-    }
-    persons.push([device]);
-  };
-  for (const r of input.recipients) if (r) place(r);
-  if (!recorded) for (const o of input.orders) if (o.target) place(o.target);
-
-  const belongs = (group: string[], device: string) =>
-    group.some((d) => d === device || input.samePerson(d, device));
-
-  let nextChangeAt: number | null = null;
-  const states: PersonState[] = persons.map((group) => {
-    // A receipt counts only for the order that is on its way now: same target,
-    // same receipt. An unrecorded sending has no parked receipt to compare.
-    const reached = recorded && Object.entries(input.reached).some(
-      ([device, receipt]) => input.parked[device] === receipt && belongs(group, device),
-    );
-    if (reached) return "reached";
-    const mine = input.orders.filter((o) => belongs(group, o.target));
-    if (mine.length === 0) {
-      // 3644: the order ended and left the queue — its mark stands in the ledger.
-      const left = recorded && Object.entries(input.ended ?? {}).some(
-        ([device, receipt]) => input.parked[device] === receipt && belongs(group, device),
-      );
-      return left ? "ended" : "unknown";
-    }
-    const open = mine.filter((o) => !tryingEnded(o.triesUntil, input.now));
-    if (open.length === 0) return "ended";
-    for (const o of open) {
-      if (typeof o.triesUntil === "number" && Number.isFinite(o.triesUntil)) {
-        nextChangeAt = nextChangeAt === null ? o.triesUntil : Math.min(nextChangeAt, o.triesUntil);
-      }
-    }
-    return "waiting";
+  // 4454d: the fold is the core's (card 0 part `delivery`, `transport::delivery::state`).
+  // Whether two devices are one person is card 4's answer — handed in as the
+  // ordered pairs over every device the fold can meet.
+  const devices = [...new Set([
+    ...input.recipients,
+    ...input.orders.map((o) => o.target),
+    ...Object.keys(input.parked),
+    ...Object.keys(input.reached),
+    ...Object.keys(input.ended ?? {}),
+  ])].filter(Boolean);
+  const same: Array<[string, string]> = [];
+  for (const a of devices) for (const b of devices) if (a !== b && input.samePerson(a, b)) same.push([a, b]);
+  return deliveryAsk<SendingFold>({
+    q: "fold",
+    recipients: [...input.recipients],
+    parked: Object.entries(input.parked),
+    reached: Object.entries(input.reached),
+    ended: Object.entries(input.ended ?? {}),
+    done: !!input.done,
+    orders: input.orders.map((o) => (typeof o.triesUntil === "number" ? { target: o.target, triesUntil: deliveryNum(o.triesUntil) } : { target: o.target })),
+    same,
+    now: input.now,
   });
-
-  if (states.length === 0) return { state: null, nextChangeAt: null };
-  if (states.includes("ended")) return { state: "not-delivered", nextChangeAt };
-  if (states.includes("waiting")) return { state: "in-delivery", nextChangeAt };
-  if (states.includes("unknown")) return { state: null, nextChangeAt: null };
-  return { state: recorded ? "delivered" : null, nextChangeAt: null };
 }

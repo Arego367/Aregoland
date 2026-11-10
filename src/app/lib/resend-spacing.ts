@@ -20,6 +20,7 @@
  */
 
 import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
+import { deliveryAct, deliveryAsk, deliveryNum } from "@/app/lib/core/delivery-core";
 
 /** The plain throttle: the receipt of the last send may still be on its way. */
 export const RESEND_THROTTLE_MS = 15_000;
@@ -53,29 +54,18 @@ export const RESEND_SPACING_MAX_MS = 5 * 60_000;
  * fewer bytes and wakes for nothing.
  */
 export function resendSpacingMs(unackedBefore = 0): number {
-  const n = Number.isFinite(unackedBefore) && unackedBefore > 0 ? Math.floor(unackedBefore) : 0;
-  // 2^n capped before it can overflow into nonsense.
-  return Math.min(RESEND_THROTTLE_MS * 2 ** Math.min(n, 16), RESEND_SPACING_MAX_MS);
+  // 4454d: the table is the core's (card 0 part `delivery`, `transport::delivery::resend`).
+  return deliveryAsk<number>({ q: "spacingMs", unacked: deliveryNum(unackedBefore) });
 }
 
-/**
+/*
  * When the door last sent an entry out, keyed by row, pair room and receipt
- * id. In memory: a restart may knock once more than needed, never once less.
- *
- * Only entries that wait for a receipt are recorded. One that its own send
- * success clears is gone after the send, so nothing would ever be spaced.
+ * id — and which of those resends had already let up (3362): the core keeps
+ * them (card 0 part `delivery`, 4454d), one set per page, in memory: a
+ * restart may knock once more than needed, never once less. Only entries
+ * that wait for a receipt are recorded. Above 500 records the ones older
+ * than the ceiling are dropped.
  */
-const lastSendAt = new Map<string, number>();
-
-/** 3362: the records of resends whose spacing had already let up. */
-const letUpRecords = new Set<string>();
-
-/** Above this many records, the ones older than the ceiling are dropped. */
-const PRUNE_ABOVE = 500;
-
-function spacingKey(kind: DeliveryKind, roomId: string, receipt: string): string {
-  return `${kind}|${roomId}|${receipt}`;
-}
 
 /**
  * 4249: who hears that the door recorded a send — `(kind, roomId, dueInMs)`,
@@ -104,32 +94,16 @@ export function noteDoorSend(
   roomId: string,
   receipt: string | null | undefined,
   startedAt: number,
-  /** 3362: the queue's counter of unacknowledged runs before this send. */
   unackedBefore = 0,
 ): void {
-  if (!receipt) return;
-  const key = spacingKey(kind, roomId, receipt);
-  lastSendAt.set(key, startedAt);
-  if (unackedBefore > 0) letUpRecords.add(key);
-  else letUpRecords.delete(key);
-  if (lastSendAt.size > PRUNE_ABOVE) {
-    for (const [k, t] of lastSendAt) {
-      if (startedAt - t >= RESEND_SPACING_MAX_MS) { lastSendAt.delete(k); letUpRecords.delete(k); }
-    }
-  }
-  const dueInMs = Math.max(0, startedAt + resendSpacingMs(unackedBefore) - Date.now());
+  // 4454d: the record (and its prune) is the core's — one set per page, in memory.
+  const dueInMs = deliveryAct<number | null>({ op: "noteSend", kind, room: roomId, receipt: receipt ?? null, startedAt, unacked: deliveryNum(unackedBefore), now: Date.now() });
+  if (dueInMs === null) return;
   for (const listener of doorSendListeners) {
     try { listener(kind, roomId, dueInMs); } catch { /* a listener never breaks the record */ }
   }
 }
 
-/**
- * Is it too early to send this waiting entry again?
- *
- * `unackedBefore` is the queue's counter of runs the line took without a
- * receipt, the same counter the cap reads. An entry without a receipt id is
- * never too early: nothing waits for it, so nothing repeats.
- */
 export function resendNotDue(
   kind: DeliveryKind,
   roomId: string,
@@ -137,16 +111,7 @@ export function resendNotDue(
   unackedBefore: number,
   now: number = Date.now(),
 ): boolean {
-  if (!receipt) return false;
-  const k = spacingKey(kind, roomId, receipt);
-  const t = lastSendAt.get(k);
-  if (t === undefined) return false;
-  if (now - t >= resendSpacingMs(unackedBefore)) {
-    lastSendAt.delete(k);
-    letUpRecords.delete(k);
-    return false;
-  }
-  return true;
+  return deliveryAct<boolean>({ op: "notDue", kind, room: roomId, receipt: receipt ?? null, unacked: deliveryNum(unackedBefore), now });
 }
 
 /** 4126: how long until {@link resendNotDue} lets this entry go again — 0 when it does now. */
@@ -157,9 +122,7 @@ export function resendDueInMs(
   unackedBefore: number,
   now: number = Date.now(),
 ): number {
-  if (!receipt) return 0;
-  const t = lastSendAt.get(spacingKey(kind, roomId, receipt));
-  return t === undefined ? 0 : Math.max(0, t + resendSpacingMs(unackedBefore) - now);
+  return deliveryAsk<number>({ q: "dueIn", kind, room: roomId, receipt: receipt ?? null, unacked: deliveryNum(unackedBefore), now });
 }
 
 /**
@@ -175,9 +138,5 @@ export function resendDueInMs(
  * seconds would otherwise get it again on every reconnect.
  */
 export function forgetFreshDoorSends(roomId: string, now: number = Date.now()): void {
-  for (const [k, t] of lastSendAt) {
-    if (now - t >= RESEND_THROTTLE_MS) continue;
-    if (letUpRecords.has(k)) continue;
-    if (k.split("|")[1] === roomId) lastSendAt.delete(k);
-  }
+  deliveryAct<null>({ op: "forgetFresh", room: roomId, now });
 }
