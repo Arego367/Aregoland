@@ -184,7 +184,7 @@ try {
       await V.goOnline(cut, (await V.loadVirtualWorld(memory())).guardian);
       throw new Error('a line opened on a closed port');
     } catch (err) {
-      if (!/ging nicht auf; Server per HTTP: HTTP 200; Leitungen der Seite: \d+ offen, \d+ im Aufbau, \d+ schließend, \d+ seit Start/.test(String(err?.message))) throw err;
+      if (!/ging nicht auf, auch nicht beim zweiten Versuch; Server per HTTP: HTTP 200; Leitungen der Seite: \d+ offen, \d+ im Aufbau, \d+ schließend, \d+ seit Start/.test(String(err?.message))) throw err;
     }
   });
 
@@ -197,10 +197,23 @@ try {
       (await V.openLine(cut)).close();
       throw new Error('a line opened on a closed port');
     } catch (err) {
-      if (!/ging nicht auf; Server per HTTP: HTTP 200; Leitungen der Seite: \d+ offen, \d+ im Aufbau, \d+ schließend, \d+ seit Start/.test(String(err?.message))) throw err;
+      if (!/ging nicht auf, auch nicht beim zweiten Versuch; Server per HTTP: HTTP 200; Leitungen der Seite: \d+ offen, \d+ im Aufbau, \d+ schließend, \d+ seit Start/.test(String(err?.message))) throw err;
     }
     const open = await V.openLine(server);
     open.close();
+  });
+
+  // 4635: the iPhone's house heartbeat went red on one line that did not open
+  // while HTTP answered; the second try opens it, and only one socket stays.
+  await check('8b a line that fails once opens on the second try', async () => {
+    const dead = await smokePort();
+    let tries = 0;
+    const flaky = { url: server.url, wsUrl: () => (++tries === 1 ? `ws://127.0.0.1:${dead}/ws-signal` : server.wsUrl()) };
+    const ws = await V.openLine(flaky, undefined, 50);
+    try {
+      if (tries !== 2) throw new Error(`${tries} tries instead of 2`);
+      if (ws.readyState !== 1) throw new Error(`second line not open (readyState ${ws.readyState})`);
+    } finally { ws.close(); }
   });
 
   await check('9 the world holds one line at a time, and none after close', async () => {

@@ -146,10 +146,17 @@ export async function httpProbe(server: VirtualServer, ms = 5_000): Promise<stri
 }
 
 /**
- * A line of its own to `server`, open or refused within 10 s; a refusal
- * carries what plain HTTP reached meanwhile (3786, 3807). The caller closes it.
+ * 4635: the pause before a bare line is tried a second time. The elternteil
+ * iPhone's house heartbeat went red once on a line that did not open in 10 s
+ * while plain HTTP answered 200 and the page's own two lines stood — the next
+ * scenarios, a page start later, opened theirs at once. As a POST without any
+ * answer (4485), one line that never opened says nothing about the section;
+ * a line that stays shut twice still goes red, with both tries named.
  */
-export async function openLine(server: VirtualServer, signal?: AbortSignal): Promise<WebSocket> {
+export const LINE_RETRY_PAUSE_MS = 1_500;
+
+/** One try: the socket open within 10 s, or the reason it is not (the socket is closed then). */
+async function tryLine(server: VirtualServer, signal?: AbortSignal): Promise<WebSocket> {
   const ws = new WebSocket(server.wsUrl());
   const onAbort = () => { try { ws.close(); } catch { /* never opened */ } };
   signal?.addEventListener('abort', onAbort, { once: true });
@@ -162,14 +169,40 @@ export async function openLine(server: VirtualServer, signal?: AbortSignal): Pro
     return ws;
   } catch (err) {
     // 3786: a line still connecting is closed here, or it may open late and
-    // stay on the server unproven; the probe tells a device without any
-    // network from one whose line alone does not come up.
+    // stay on the server unproven.
     signal?.removeEventListener('abort', onAbort);
     try { ws.close(); } catch { /* never opened */ }
-    // 4247: and how many lines this page holds, by who opened them — the iPhone
-    // had hours of no new line that a page restart ended.
-    throw new Error(`${(err as Error).message}; ${await httpProbe(server)}; ${socketCensus()}`);
+    throw err;
   }
+}
+
+/**
+ * A line of its own to `server`, open or refused within 10 s, tried twice
+ * (4635); a refusal carries what plain HTTP reached meanwhile (3786, 3807).
+ * The caller closes it.
+ */
+export async function openLine(server: VirtualServer, signal?: AbortSignal, pauseMs = LINE_RETRY_PAUSE_MS): Promise<WebSocket> {
+  let first: Error;
+  try {
+    return await tryLine(server, signal);
+  } catch (err) {
+    first = err as Error;
+  }
+  if (!signal?.aborted) {
+    await new Promise((r) => setTimeout(r, pauseMs));
+    if (!signal?.aborted) {
+      try {
+        return await tryLine(server, signal);
+      } catch (err) {
+        const why = (err as Error).message.replace(/^die Leitung zum Server ging nicht auf ?/, '');
+        first = new Error(`${first.message}, auch nicht beim zweiten Versuch${why ? ` ${why}` : ''}`);
+      }
+    }
+  }
+  // The probe tells a device without any network from one whose line alone
+  // does not come up. 4247: and how many lines this page holds, by who opened
+  // them — the iPhone had hours of no new line that a page restart ended.
+  throw new Error(`${first.message}; ${await httpProbe(server)}; ${socketCensus()}`);
 }
 
 /**
