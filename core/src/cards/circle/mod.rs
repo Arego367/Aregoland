@@ -142,6 +142,8 @@ pub mod credit;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod credit_face;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod pocket_money;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod group_budget;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod pinboard;
@@ -205,6 +207,8 @@ pub enum CircleAction {
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     GroupBudget(group_budget::BudgetAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    PocketMoney(pocket_money::PocketAction),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Attachments(attachments::AttachmentsAction),
 }
 
@@ -252,6 +256,8 @@ pub enum CircleQuery {
     GroupBudget(group_budget::BudgetQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Credit(credit_face::CreditQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    PocketMoney(pocket_money::PocketQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Attachments(attachments::AttachmentsQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -309,6 +315,8 @@ impl<'de> Deserialize<'de> for CircleAction {
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "groupBudget" => group_budget::BudgetAction::parse(body).map(CircleAction::GroupBudget),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "pocketMoney" => pocket_money::PocketAction::parse(body).map(CircleAction::PocketMoney),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "attachments" => attachments::AttachmentsAction::parse(body).map(CircleAction::Attachments),
             other => Err(format!("circle action: unknown part `{other}`")),
         }
@@ -362,6 +370,8 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "groupBudget" => group_budget::BudgetQuery::parse(body).map(CircleQuery::GroupBudget),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "credit" => credit_face::CreditQuery::parse(body).map(CircleQuery::Credit),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "pocketMoney" => pocket_money::PocketQuery::parse(body).map(CircleQuery::PocketMoney),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "attachments" => attachments::AttachmentsQuery::parse(body).map(CircleQuery::Attachments),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -434,6 +444,8 @@ impl ViewModel for Circle {
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::Credit(q) => credit_face::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleQuery::PocketMoney(q) => pocket_money::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::Attachments(q) => attachments::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleQuery::AttachmentHead(q) => attachment_head::query(cx, q),
@@ -478,6 +490,8 @@ impl ViewModel for Circle {
             CircleAction::CostSplit(a) => cost_split::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::GroupBudget(a) => group_budget::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleAction::PocketMoney(a) => pocket_money::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::Attachments(a) => attachments::act(cx, a)?,
         };

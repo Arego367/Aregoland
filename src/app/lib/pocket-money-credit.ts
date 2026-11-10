@@ -7,7 +7,7 @@
  * does not read, `localeCompare`) and puts the caller's ids where the core
  * marks them. `pocket-money.ts` re-exports it.
  */
-import { queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
+import { askCircle } from "@/app/lib/core/pocket-money-core";
 import type { PocketMoneyRhythm } from "@/app/lib/pocket-money";
 
 export interface CreditRule {
@@ -61,44 +61,13 @@ export interface ScheduledCredit {
 // in the core (`core/src/cards/circle/credit_face.rs` over `credit.rs`, cards
 // module). The web answers `Date.parse` of a day the core does not read and
 // `localeCompare`; the caller's ids are put where the core marks them.
-interface CreditNeed { key: string; fn: string; args: (string | null)[] }
 const CREDIT_ID_FOR = "\u0000idFor";
 function creditAsk<T>(q: string, args: Record<string, unknown>): T {
   const texts: Record<string, string> = {};
   for (const [k, v] of Object.entries(args)) if (v !== undefined) texts[k] = JSON.stringify(v);
-  const answers: Record<string, unknown> = {};
-  for (;;) {
-    let out: T | { need: CreditNeed[] };
-    try {
-      out = queryCard<T | { need: CreditNeed[] }>(CoreCard.Circle, { credit: { q, ...texts, answers } });
-    } catch (err) {
-      if (err instanceof CoreRefused && err.rule === "cooking-type-error") throw new TypeError("a credit rule read a value that is none");
-      throw err;
-    }
-    if (!out || typeof out !== "object" || !("need" in out)) return out as T;
-    for (const n of out.need) {
-      const a = n.args.map((x) => (x === null ? undefined : JSON.parse(x)));
-      if (n.fn === "dateParse") {
-        const ms = Date.parse(a[0] as string);
-        answers[n.key] = Number.isNaN(ms) ? null : ms;
-      } else if (n.fn === "collate") {
-        // The rank of each text in `[...texts].sort((a, b) => a.localeCompare(b))`.
-        const list = a[0] as string[];
-        const rank = new Map<string, number>();
-        let r = -1;
-        let prev: string | undefined;
-        for (const t of [...list].sort((x, y) => x.localeCompare(y))) {
-          if (prev === undefined || prev.localeCompare(t) !== 0) r++;
-          rank.set(t, r);
-          prev = t;
-        }
-        answers[n.key] = list.map((t) => rank.get(t));
-      } else {
-        throw new Error(`credit: the core asked ${n.fn}`);
-      }
-    }
-  }
+  return askCircle<T>("credit", false, { q, ...texts });
 }
+
 
 export function isCalendarDate(v: unknown): v is string {
   return creditAsk<boolean>("calendarDate", { v });

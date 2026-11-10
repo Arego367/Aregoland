@@ -52,6 +52,9 @@ export {
   isValidCreditHistory, creditIdFor,
 };
 export type { CreditRule, ClosedCreditPeriod, CarriedCredit, CreditSchedule, ScheduledCredit };
+// 4456r: the configs are the core's — asked in `pocket-money-config.ts`.
+import { loadPocketMoneyConfigs, getPocketMoneyConfig, hasUnassignedPocketMoney, liftPocketMoneyCarried, setPocketMoneyConfig, applyIncomingPocketMoneyConfig } from "@/app/lib/pocket-money-config";
+export { loadPocketMoneyConfigs, getPocketMoneyConfig, hasUnassignedPocketMoney, liftPocketMoneyCarried, setPocketMoneyConfig, applyIncomingPocketMoneyConfig };
 
 export const CONFIG_KEY = localKey("aregoland_pocket_money_config", { travels: "pot", pot: "pocket_money_config" });
 export const LEDGER_KEY = localKey("aregoland_pocket_money_ledger", { travels: "pot", pot: "pocket_money_entry" });
@@ -197,33 +200,16 @@ function heldOnDevice(placement: LocalPlacement): boolean {
  * geht immer eine flache Kopie, damit ein Aufrufer, der die Liste/Tabelle
  * erweitert, den Vorrat nicht mitverändert.
  */
-let configsMemo: { raw: string | null; map: Record<string, PocketMoneyConfig> } | null = null;
 let ledgerMemo: { raw: string | null; list: PocketMoneyEntry[] } | null = null;
 
-function readConfigs(): Record<string, PocketMoneyConfig> {
-  const text = readLocal(CONFIG_KEY);
-  if (!configsMemo || configsMemo.raw !== text) {
-    let map: Record<string, PocketMoneyConfig> = {};
-    try {
-      const raw = JSON.parse(text ?? "{}");
-      if (raw && typeof raw === "object" && !Array.isArray(raw)) map = raw;
-    } catch { /* kaputter Stand = leer */ }
-    configsMemo = { raw: text, map };
-  }
-  return { ...configsMemo.map };
-}
-
-/** Ablegen — `false` heisst, die Einstellungen liegen NIRGENDS (1409e, 1889x). */
-function writeConfigs(map: Record<string, PocketMoneyConfig>): boolean {
-  return heldOnDevice(placeLocal(CONFIG_KEY, JSON.stringify(map)));
-}
+// (4456r: the configs are read and written by the core, `pocket-money-config.ts`.)
 
 function readLedger(): PocketMoneyEntry[] {
   // Ueber `readLocalList` (1409n) — dieselbe Sicht, die der Geraete-Abgleich in
   // `readState` benutzt. Sonst rechnet der Stand auf dem Schirm mit einem anderen
   // Kassenbuch als das, was den Geschwistergeraeten angeboten wird.
   // 2950f: `readLocal` liefert denselben Text wie `readLocalList` — nur bei
-  // geändertem Text wird neu geparst (siehe `configsMemo`).
+  // geändertem Text wird neu geparst (4456r: so war es auch bei den Einstellungen, die jetzt der Kern liest).
   const text = readLocal(LEDGER_KEY);
   if (!ledgerMemo || ledgerMemo.raw !== text) ledgerMemo = { raw: text, list: readLocalList<PocketMoneyEntry>(LEDGER_KEY) };
   return [...ledgerMemo.list];
@@ -271,132 +257,16 @@ function randomId(prefix: string): string {
 
 // ── Einstellung ──────────────────────────────────────────────────────────────
 
-export function loadPocketMoneyConfigs(): Record<string, PocketMoneyConfig> {
-  return readConfigs();
-}
 
-/**
- * Die Einstellung dieses Kindes.
- *
- * 1347a: Gelesen wird über ALLE Geräte-Kennungen des Kindes
- * ({@link childAliasSet}) — Verwalter und Kind meinen nicht dieselbe: der
- * Verwalter rechnet mit dem Vertreter der Geräte-Gruppe, das Kind auf seinem
- * Gerät mit seiner eigenen Kennung, und ein neu gekoppeltes Kind-Gerät bringt
- * eine weitere mit. Vorher war das Taschengeld auf jeder Seite weg, die gerade
- * eine andere Kennung führte. Bei mehreren Ständen gewinnt der jüngste
- * (`updatedAt`) — dieselbe LWW-Regel wie beim Empfang.
- */
-export function getPocketMoneyConfig(childId: string): PocketMoneyConfig | null {
-  const map = readConfigs();
-  // 2950f (2912x): der direkte Schlüssel tritt an wie jeder Alias — vorher
-  // gewann er auch dann, wenn ein Alias-Eintrag jünger war.
-  let best: PocketMoneyConfig | null = map[childId] ?? null;
-  for (const alias of childAliasSet(childId)) {
-    const config = map[alias];
-    if (!config) continue;
-    if (!best || areaStampMs(config.updatedAt) > areaStampMs(best.updatedAt)) best = config;
-  }
-  return best;
-}
 
-/**
- * 1403: Liegt auf diesem Gerät Taschengeld, das KEINEM der genannten Menschen
- * zugeordnet werden kann (`childIds`: die Kinder auf der Karte, dazu das
- * eigene Gerät)?
- *
- * Das ist der Zustand, in dem die Daten da sind und der Weg dorthin fehlt —
- * etwa auf einem neu eingerichteten Verwalter-Gerät, bevor das Kind-Geräte-
- * Gedächtnis von einem eigenen Gerät angekommen ist. Ohne diese Frage sähe die
- * Karte gesund aus und böte „einrichten" an: eine zweite Einstellung neben
- * dem Kassenbuch, das nur niemand findet (**P14**). Die Antwort sagt nicht,
- * WESSEN Taschengeld es ist — das weiß dieses Gerät gerade nicht.
- */
-export function hasUnassignedPocketMoney(childIds: readonly string[]): boolean {
-  const known = new Set<string>();
-  for (const id of childIds) for (const alias of childAliasSet(id)) known.add(alias);
-  const stray = (id: unknown): boolean => typeof id === "string" && id !== "" && !known.has(id);
-  return Object.keys(readConfigs()).some(stray)
-    || readLedger().some((e) => stray(e?.childId))
-    || readRequests().some((r) => stray(r?.childId));
-}
 
-function isValidConfigShape(c: Partial<PocketMoneyConfig>): boolean {
-  if (!c || typeof c.childId !== "string" || !c.childId) return false;
-  if (!Number.isInteger(c.amountCents) || (c.amountCents as number) <= 0 || (c.amountCents as number) > 1_000_00) return false;
-  if (c.rhythm !== "weekly" && c.rhythm !== "monthly") return false;
-  if (c.rhythm === "weekly" && !(Number.isInteger(c.weekday) && (c.weekday as number) >= 0 && (c.weekday as number) <= 6)) return false;
-  if (c.rhythm === "monthly" && !(Number.isInteger(c.dayOfMonth) && (c.dayOfMonth as number) >= 1 && (c.dayOfMonth as number) <= 28)) return false;
-  if (typeof c.startDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(c.startDate)) return false;
-  if (typeof c.active !== "boolean") return false;
-  return isValidCreditHistory(c, "pm-");
-}
 
-/**
- * Altbestand heben und heilen: die gespeicherten Gutschriften bis zum Beginn
- * der Vorgeschichte (und was eine empfangene Fassung in `carried` mitbrachte)
- * werden `carried`-Datensätze im Kassenbuch. Nur so erreicht das Kind, was vor
- * der letzten Änderung schon gutgeschrieben war.
- *
- * Die EINSTELLUNG fasst das nicht an und stempelt nichts. Das ist die Bauform
- * (1889p): die Entscheidung des Verwalters (Betrag, Rhythmus, Vorgeschichte,
- * läuft/pausiert) geht nach LWW über `updatedAt`, der Altbestand wächst nur und
- * wird vereinigt. Reisten beide in EINER Fassung mit EINEM Stempel, müsste eine
- * Heilung neu stempeln, um sich zu verbreiten — und ein veraltetes Zweitgerät
- * drehte damit die jüngere Entscheidung zurück (1889m). Darum hat der
- * Altbestand eigene Datensätze mit eigener Id: der Geräte-Abgleich verteilt sie
- * Insert-only, ganz ohne Stempel-Frage.
- *
- * Rückgabe: die Einstellung mit vollem `carried` ZUM VERSCHICKEN an Kind und
- * Mit-Verwalter — unverändert gestempelt —, wenn Datensätze dazukamen; sonst
- * `null` (auch: nicht abgelegt).
- */
-export function liftPocketMoneyCarried(childId: string): PocketMoneyConfig | null {
-  const config = getPocketMoneyConfig(childId);
-  if (!config) return null;
-  const candidates = mergeCarriedCredits(
-    config.carried ?? [],
-    legacyCarriedCredits(storedCreditsOf(childId), creditHistoryRoot(config)),
-  );
-  const added = storeCarriedRecords(config, candidates);
-  if (!added) return null;
-  return { ...config, carried: carriedFor(childId) };
-}
 
 /** Id eines Altbestands-Datensatzes — auf jedem Gerät gleich. */
 function carriedRecordId(c: CarriedCredit): string {
   return `pmk-${c.id}-${c.amountCents}`;
 }
 
-/**
- * `carried`-Datensätze ablegen, die noch fehlen. `true` = mindestens einer kam
- * dazu und liegt da; `false` = nichts Neues oder nicht abgelegt.
- */
-function storeCarriedRecords(config: PocketMoneyConfig, credits: CarriedCredit[]): boolean {
-  const ledger = readLedger();
-  const known = new Set(ledger.map((e) => e.id));
-  const fresh: PocketMoneyEntry[] = [];
-  for (const c of credits) {
-    const id = carriedRecordId(c);
-    if (known.has(id)) continue;
-    known.add(id);
-    fresh.push({
-      id,
-      childId: config.childId,
-      kind: "carried",
-      refId: c.id,
-      amountCents: c.amountCents,
-      date: c.date,
-      createdBy: config.configuredBy,
-      // Fest, nicht „jetzt": zwei Geräte legen denselben Datensatz gleich an.
-      createdAt: `${c.date}T00:00:00.000Z`,
-    });
-  }
-  if (fresh.length === 0) return false;
-  if (!writeLedger([...ledger, ...fresh])) return false;
-  for (const e of fresh) syncUpsert(POT_ENTRY, e);
-  notify();
-  return true;
-}
 
 /** Der Altbestand eines Kindes: die Datensätze im Buch, vereinigt mit der Transport-Kopie. */
 function carriedFor(childId: string): CarriedCredit[] {
@@ -407,83 +277,7 @@ function carriedFor(childId: string): CarriedCredit[] {
   return mergeCarriedCredits(getPocketMoneyConfig(childId)?.carried ?? [], records);
 }
 
-/**
- * Verwalter richtet ein bzw. ändert. Erzwingt die Zäsur (`startDate` = heute),
- * schließt die bisherige Einstellung als Zeitraum in `history` ab und verteilt
- * an die eigenen Geräte; den P2P-Versand an Kind + Mit-Verwalter stößt die UI
- * über das Send-Event an (App-Schicht hat die Leitungen).
- */
-export function setPocketMoneyConfig(args: {
-  childId: string;
-  amountCents: number;
-  rhythm: PocketMoneyRhythm;
-  weekday?: number;
-  dayOfMonth?: number;
-  active: boolean;
-  configuredBy: string;
-}): PocketMoneyConfig | null {
-  const today = todayLocal();
-  const prev = getPocketMoneyConfig(args.childId);
-  // Erst den Altbestand heben (eigene Datensätze), dann die Entscheidung
-  // schreiben — die Transport-Kopie trägt dann alles, was dieses Gerät kennt.
-  if (prev) storeCarriedRecords(prev, mergeCarriedCredits(
-    prev.carried ?? [],
-    legacyCarriedCredits(storedCreditsOf(args.childId), creditHistoryRoot(prev)),
-  ));
-  const past = prev
-    ? closeCreditSchedule(prev, today, carriedFor(args.childId))
-    : { history: [], carried: [] };
-  const config: PocketMoneyConfig = {
-    childId: args.childId,
-    amountCents: Math.round(args.amountCents),
-    rhythm: args.rhythm,
-    weekday: args.rhythm === "weekly" ? args.weekday : undefined,
-    dayOfMonth: args.rhythm === "monthly" ? args.dayOfMonth : undefined,
-    startDate: startAfterHistory(past.history, today),
-    active: args.active,
-    configuredBy: args.configuredBy,
-    updatedAt: new Date().toISOString(),
-    history: past.history,
-    carried: past.carried,
-  };
-  if (!isValidConfigShape(config)) return null;
-  const map = readConfigs();
-  map[config.childId] = config;
-  // Nirgends abgelegt ⇒ nicht eingestellt (1409e, 1889n): sonst meldet die
-  // Oberfläche ein Ja, verschickt die Fassung an Kind und Mit-Verwalter, und
-  // auf diesem Gerät gilt weiter die alte — die Divergenz aus 1889 auf anderem Weg.
-  // Fing das Nachhol-Brett sie auf, gilt sie als eingestellt und wird verschickt
-  // (1889x): dieses Gerät führt sie, und ein „nicht gespeichert" wäre gelogen.
-  if (!writeConfigs(map)) return null;
-  syncUpsert(POT_CONFIG, config);
-  notify();
-  return config;
-}
 
-/**
- * Fern-Einstellung übernehmen (eigene Geräte UND Kind/Mit-Verwalter). Zwei
- * Sorten, zwei Regeln (1889p): die Entscheidung geht nach LWW; der mitgereiste
- * Altbestand (`carried`) wird zu Datensätzen im Buch — IMMER, auch aus einer
- * älteren Fassung, weil er nur wächst und kein „jünger" kennt. Eine ärmere
- * Fassung kann darum nichts wegnehmen (1889d), und eine veraltete Fassung, die
- * nur Altbestand bringt, dreht keine Entscheidung zurück (1889m).
- */
-export function applyIncomingPocketMoneyConfig(raw: unknown): boolean {
-  const c = raw as Partial<PocketMoneyConfig>;
-  // 2950c: der Stempel ist eine Zeit und nicht weiter voraus als die Toleranz
-  // (`area-stamp.ts`) — ein „9999-…" fror sonst jede spätere Einstellung ein.
-  if (!isValidConfigShape(c) || !isAcceptableAreaStamp(c.updatedAt)) return false;
-  const incoming = c as PocketMoneyConfig;
-  const liftedCarried = storeCarriedRecords(incoming, incoming.carried ?? []);
-  const map = readConfigs();
-  const local = map[incoming.childId];
-  const next = mergeIncomingSchedule(local, incoming);
-  if (!next) return liftedCarried;
-  map[incoming.childId] = next;
-  if (!writeConfigs(map)) return false;
-  notify();
-  return true;
-}
 
 // ── Kassenbuch ───────────────────────────────────────────────────────────────
 
@@ -1083,7 +877,7 @@ export function initPocketMoneySync(): void {
     updatedAtOf: (c) => c.updatedAt ?? "",
     applyUpsert: (c) => applyIncomingPocketMoneyConfig(c),
     applyRemove: () => false,
-    readState: () => Object.values(readConfigs()),
+    readState: () => Object.values(loadPocketMoneyConfigs()),
   });
   registerSyncPot<PocketMoneyEntry>({
     pot: POT_ENTRY,
