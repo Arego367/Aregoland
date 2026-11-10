@@ -99,7 +99,6 @@ src/app/lib/development-phase.ts	GLUE	0	platform: flag
 src/app/lib/device-back.ts	GLUE	0	platform: Android back handling
 src/app/lib/device-cert-hint.ts	LOGIC	80	to move: whether device needs account cert and toward whom
 src/app/lib/device-directory.ts	MIXED	40	to move: device card merge from several sources
-src/app/lib/device-hold.ts	MIXED	120	to move: child<12 device hold status/waiting/guardian answer flow
 src/app/lib/device-last-seen.ts	GLUE	0	platform: local last-seen store
 src/app/lib/device-seal-key.ts	MIXED	70	to move: seal cert create/verify rules, key canonical form
 src/app/lib/device-unlisted.ts	LOGIC	90	to move: detect own device removed from account list

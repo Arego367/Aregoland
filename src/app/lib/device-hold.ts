@@ -23,6 +23,13 @@
  *
  * Wer Ja sagen darf, entscheidet allein der Server am gespeicherten Verwalter
  * (S17); diese Datei trägt nur die Unterschriften hin.
+ *
+ * 4456d: the rules (the signed strings, which answers count, both stores,
+ * which names a notice may carry, what a status changes, the nudge's gap,
+ * how the guardian's list is read) run in the core (card 2, part
+ * `deviceHold`, `core/src/cards/account/device_hold.rs`, start module). Here
+ * stay the requests, signing and sealing, the names by card 4's rules, the
+ * times, the timers and the events.
  */
 
 import { loadIdentity, getSigningKey, getVerwalter, defaultDeviceName, buildWhoamiUrl, type UserIdentity } from "@/app/auth/identity";
@@ -30,7 +37,8 @@ import { signData } from "@/app/auth/crypto";
 import { encryptStringForRecipient, decryptStringFromSender, isEncryptedRecipientName } from "@/app/lib/cross-owner-crypto";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { relayToInbox } from "@/app/lib/inbox-relay";
-import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { guardianName, guardianShareableName } from "@/app/lib/guardian-name";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import type { DeviceAddQr } from "@/app/lib/device-pairing";
@@ -53,6 +61,17 @@ export class DeviceHeldError extends Error {
 
 function newTimestamp(): string {
   return new Date().toISOString();
+}
+
+function holdAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { deviceHold: question });
+}
+function holdAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { deviceHold: action });
+}
+/** The string a request signs (`kind` and its texts, the core's). */
+function signedString(kind: string, ...args: string[]): string {
+  return holdAsk<string>({ q: "signed", kind, args });
 }
 
 // ── Die Namen der Verwalter ─────────────────────────────────────────────────
@@ -113,7 +132,7 @@ async function postDeviceHold(
   const self = loadIdentity();
   if (!self) throw new Error("device_hold_no_identity");
   const timestamp = newTimestamp();
-  const signature = await signData(getSigningKey(self), self.deviceId + "device_hold_" + action + newDeviceId + timestamp);
+  const signature = await signData(getSigningKey(self), signedString(action, self.deviceId, newDeviceId, timestamp));
   const resp = await fetch("/identity/device-hold", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -129,12 +148,13 @@ async function postDeviceHold(
   });
   if (!resp.ok) throw new Error(`device_hold_http_${resp.status}`);
   const data = await resp.json() as { status?: unknown };
-  const status = data?.status;
-  if (status === "free" || status === "pending" || status === "approved" || status === "linked" || status === "none") return status;
+  const status = holdAsk<DeviceHoldStatus | null>({ q: "status", answer: data?.status ?? null });
+  if (status !== null) return status;
   throw new Error("device_hold_bad_answer");
 }
 
-const SENT_KEY = localKey("aregoland_device_holds_sent", {
+/** The stores the core writes (their keys are generated from these declarations). */
+export const SENT_KEY = localKey("aregoland_device_holds_sent", {
   stays: "device",
   why: "Nur das Gerät, das den Code des neuen Geräts gelesen hat, kennt dessen öffentlichen Schlüssel und stellt nach dem Ja von hier aus zu.",
 });
@@ -145,23 +165,16 @@ export interface SentDeviceHold {
 }
 
 export function loadSentDeviceHolds(): SentDeviceHold[] {
-  return readLocalList<SentDeviceHold>(SENT_KEY).filter(
-    (h) => !!h && typeof h === "object" && !!h.target && typeof h.target.deviceId === "string",
-  );
+  return JSON.parse(holdAsk<string>({ q: "sent" })) as SentDeviceHold[];
 }
 
 function rememberSentHold(target: DeviceAddQr): void {
-  const list = loadSentDeviceHolds().filter((h) => h.target.deviceId !== target.deviceId);
-  list.push({ target, requestedAt: Date.now() });
-  writeLocalList(SENT_KEY, list);
+  holdAct({ op: "rememberSent", target: JSON.stringify(target), at: Date.now() });
   window.dispatchEvent(new Event(DEVICE_HOLD_CHANGED_EVENT));
 }
 
 export function forgetSentDeviceHold(deviceId: string): void {
-  const list = loadSentDeviceHolds();
-  const next = list.filter((h) => h.target.deviceId !== deviceId);
-  if (next.length === list.length) return;
-  writeLocalList(SENT_KEY, next);
+  if (!holdAct<{ changed: boolean }>({ op: "forgetSent", id: String(deviceId) }).changed) return;
   window.dispatchEvent(new Event(DEVICE_HOLD_CHANGED_EVENT));
 }
 
@@ -225,7 +238,7 @@ async function sendHoldNotice(target: DeviceAddQr): Promise<void> {
 
 // ── N: das wartende Gerät ───────────────────────────────────────────────────
 
-const WAITING_KEY = localKey("aregoland_device_hold_waiting", {
+export const WAITING_KEY = localKey("aregoland_device_hold_waiting", {
   stays: "device",
   why: "Dieses Gerät gehört noch zu keinem Konto; es merkt sich nur, dass und auf wen es wartet, damit es das nach einem Neustart weiter sagt.",
 });
@@ -239,20 +252,13 @@ export interface DeviceHoldWaiting {
 }
 
 export function loadDeviceHoldWaiting(): DeviceHoldWaiting | null {
-  const [entry] = readLocalList<DeviceHoldWaiting>(WAITING_KEY);
-  const self = loadIdentity();
-  if (!entry || !self || entry.deviceId !== self.deviceId) return null;
-  return {
-    deviceId: entry.deviceId,
-    guardianNames: Array.isArray(entry.guardianNames) ? entry.guardianNames.filter((n) => typeof n === "string") : [],
-    since: typeof entry.since === "number" ? entry.since : Date.now(),
-    approved: entry.approved === true,
-  };
+  const text = holdAsk<string | null>({ q: "waiting", me: loadIdentity()?.deviceId ?? null, now: Date.now() });
+  return text === null ? null : (JSON.parse(text) as DeviceHoldWaiting);
 }
 
-function saveWaiting(entry: DeviceHoldWaiting | null): void {
-  writeLocalList(WAITING_KEY, entry ? [entry] : []);
-  window.dispatchEvent(new Event(DEVICE_HOLD_CHANGED_EVENT));
+/** A change of the waiting entry is told (as the save did). */
+function told(changed: boolean): void {
+  if (changed) window.dispatchEvent(new Event(DEVICE_HOLD_CHANGED_EVENT));
 }
 
 /**
@@ -267,8 +273,7 @@ export function holdEndedDeclined(): boolean {
 
 /** Das Gerät gehört jetzt zu einem Konto, oder es wartet nicht mehr. */
 export function clearDeviceHoldWaiting(): void {
-  if (readLocalList(WAITING_KEY).length === 0) return;
-  saveWaiting(null);
+  told(holdAct<{ changed: boolean }>({ op: "clearWaiting" }).changed);
 }
 
 /**
@@ -277,9 +282,7 @@ export function clearDeviceHoldWaiting(): void {
  * nicht; ein vorhandener Hinweis bleibt, wie er ist.
  */
 export function markOwnDeviceHeld(): void {
-  const self = loadIdentity();
-  if (!self || loadDeviceHoldWaiting()) return;
-  saveWaiting({ deviceId: self.deviceId, guardianNames: [], since: Date.now(), approved: false });
+  told(holdAct<{ changed: boolean }>({ op: "markOwnHeld", me: loadIdentity()?.deviceId ?? null, now: Date.now() }).changed);
 }
 
 /**
@@ -292,17 +295,16 @@ export async function acceptDeviceHoldNotice(sealed: string): Promise<void> {
   if (!self || !isEncryptedRecipientName(sealed)) return;
   const openingKey = getOpeningKey(self);
   if (!openingKey) return;
-  let names: string[] = [];
+  let names: string[] | null;
   try {
-    const plain = JSON.parse(await decryptStringFromSender(openingKey, self.deviceId, sealed)) as { v?: unknown; guardian_names?: unknown };
-    if (plain?.v !== 1 || !Array.isArray(plain.guardian_names)) return;
-    names = plain.guardian_names.filter((n): n is string => typeof n === "string" && n.trim().length > 0).map((n) => n.slice(0, 80)).slice(0, 2);
+    names = holdAsk<string[] | null>({ q: "noticeNames", plain: await decryptStringFromSender(openingKey, self.deviceId, sealed) });
   } catch {
     return;
   }
+  if (names === null) return;
   const status = await ownHoldStatus();
-  if (status !== "pending" && status !== "approved") return;
-  saveWaiting({ deviceId: self.deviceId, guardianNames: names, since: Date.now(), approved: status === "approved" });
+  if (status === null) return;
+  told(holdAct<{ changed: boolean }>({ op: "acceptNotice", me: self.deviceId, names, status, now: Date.now() }).changed);
 }
 
 async function ownHoldStatus(): Promise<DeviceHoldStatus | null> {
@@ -327,13 +329,9 @@ export async function refreshOwnDeviceHold(): Promise<DeviceHoldStatus | null> {
   if (!waiting) return null;
   const status = await ownHoldStatus();
   if (status === null) return null;
-  if (status === "none") {
-    lastHoldDeclined = true;
-    clearDeviceHoldWaiting();
-    return status;
-  }
-  const approved = status === "approved";
-  if (approved !== waiting.approved) saveWaiting({ ...waiting, approved });
+  const out = holdAct<{ declined: boolean; changed: boolean }>({ op: "refresh", me: loadIdentity()?.deviceId ?? null, status, now: Date.now() });
+  if (out.declined) lastHoldDeclined = true;
+  told(out.changed);
   return status;
 }
 
@@ -343,18 +341,17 @@ export async function refreshOwnDeviceHold(): Promise<DeviceHoldStatus | null> {
  * Fragen beim Neuzeichnen, und ein schon gekoppeltes Gerät, das der Verwalter
  * eben freigegeben hat, holt seinen Vertrauensstatus aus `/whoami`.
  */
-/** 2943 C12: a wire nudge flood must not become a request flood. */
-const HOLD_NUDGE_MIN_GAP_MS = 3_000;
+// 2943 C12: a wire nudge flood must not become a request flood (the gap is the core's).
 let lastHoldNudgeAt = 0;
 let trailingHoldNudge: ReturnType<typeof setTimeout> | null = null;
 
 export function onDeviceHoldChanged(): void {
   const now = Date.now();
-  if (now - lastHoldNudgeAt < HOLD_NUDGE_MIN_GAP_MS) {
+  const gap = holdAsk<{ go?: true; wait?: number }>({ q: "nudge", now, last: lastHoldNudgeAt });
+  if (gap.wait !== undefined) {
     // One trailing run catches a real second change inside the gap.
     if (!trailingHoldNudge) {
-      trailingHoldNudge = setTimeout(() => { trailingHoldNudge = null; onDeviceHoldChanged(); },
-        HOLD_NUDGE_MIN_GAP_MS - (now - lastHoldNudgeAt));
+      trailingHoldNudge = setTimeout(() => { trailingHoldNudge = null; onDeviceHoldChanged(); }, gap.wait);
     }
     return;
   }
@@ -387,7 +384,7 @@ export async function signDeviceHoldClaim(
 ): Promise<{ device_id: string; signature: string; public_key_jwk: JsonWebKey } | null> {
   if (previous.deviceId === newDeviceId) return null;
   try {
-    const signature = await signData(getSigningKey(previous), previous.deviceId + "device_hold_claim" + newDeviceId + eudiHash + timestamp);
+    const signature = await signData(getSigningKey(previous), signedString("claim", previous.deviceId, newDeviceId, eudiHash, timestamp));
     return { device_id: previous.deviceId, signature, public_key_jwk: previous.publicKeyJwk };
   } catch {
     return null;
@@ -428,22 +425,13 @@ async function postChildDeviceHolds(body: Record<string, unknown>, signed: (id: 
 /** Die wartenden Geräte aller eigenen Kinder unter 12. `null`: keine Antwort. */
 export async function fetchChildDeviceHolds(): Promise<ChildDeviceHold[] | null> {
   try {
-    const resp = await postChildDeviceHolds({ action: "list" }, (id, ts) => id + "child_device_holds" + ts);
+    const resp = await postChildDeviceHolds({ action: "list" }, (id, ts) => signedString("list", id, ts));
     if (!resp) return null;
     if (resp.status === 403) return [];
     if (!resp.ok) return null;
-    const data = await resp.json() as { holds?: unknown };
-    if (!Array.isArray(data?.holds)) return null;
-    return data.holds
-      .filter((h): h is Record<string, unknown> => !!h && typeof h === "object")
-      .filter((h) => typeof h.device_id === "string" && typeof h.child_id === "string")
-      .map((h) => ({
-        deviceId: h.device_id as string,
-        childId: h.child_id as string,
-        deviceName: typeof h.device_name === "string" && h.device_name.trim() ? h.device_name : null,
-        requestedAt: typeof h.requested_at === "string" ? h.requested_at : "",
-        state: h.state === "unconfirmed" ? "unconfirmed" : "pending",
-      }));
+    const data = await resp.json() as unknown;
+    const list = holdAsk<string | null>({ q: "childHolds", data: data ?? null });
+    return list === null ? null : (JSON.parse(list) as ChildDeviceHold[]);
   } catch {
     return null;
   }
@@ -459,7 +447,7 @@ export async function answerChildDeviceHold(
   try {
     const resp = await postChildDeviceHolds(
       { action: "answer", child_id: hold.childId, device_id: hold.deviceId, approve },
-      (id, ts) => id + "child_device_hold_answer" + hold.childId + hold.deviceId + (approve ? "yes" : "no") + ts,
+      (id, ts) => signedString("answer", id, hold.childId, hold.deviceId, approve ? "yes" : "no", ts),
     );
     if (!resp) return { ok: false, error: "no_identity" };
     if (!resp.ok) {
