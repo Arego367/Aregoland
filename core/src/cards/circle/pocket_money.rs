@@ -51,6 +51,12 @@ pub enum PocketQuery {
     Entries,
     /// TS `pocketMoneyBalanceCents(childId, today)`.
     Balance { child: String, aliases: Vec<String>, today: String, answers: Option<Value> },
+    /// `loadPocketMoneyRequests`: a child's requests over its ids, newest first (4456t).
+    Requests { child: String, aliases: Vec<String>, answers: Option<Value> },
+    /// The requests pot's state: the stored requests as they lie.
+    AllRequests,
+    /// `loadPocketMoneyPending`: the queue of one line.
+    Pending { room: String },
 }
 
 #[derive(Debug, Clone)]
@@ -73,6 +79,18 @@ pub enum PocketAction {
     Paid { request: String, by: String, today: String, at: String, answers: Option<Value> },
     /// TS `confirmPocketMoneyReceived(entryId)`: `{entry}`.
     Confirm { id: String, at: String },
+    /// `addPocketMoneyRequest` (4456t): `{request}` or `null`.
+    Request { args: String, at: String, answers: Option<Value> },
+    /// `resolvePocketMoneyRequest`: only an open request.
+    Resolve { id: String, status: String, by: String, at: String },
+    /// `applyIncomingPocketMoneyRequest`.
+    RequestIn { raw: String, answers: Option<Value> },
+    /// `applyPocketMoneyRequestFromPeer`: only the child opens, only a guardian resolves.
+    RequestPeer { raw: String, child: bool, answers: Option<Value> },
+    /// `addPocketMoneyPending`: one item per slot, at most 500 per line.
+    PendingAdd { room: String, item: String },
+    /// `removePocketMoneyPending`: the item that was sent leaves.
+    PendingRemove { room: String, item: String },
 }
 
 impl PocketQuery {
@@ -96,6 +114,15 @@ impl PocketQuery {
             "ledger" => PocketQuery::Ledger { child: m.string("child")?, aliases: m.strings("aliases")?, today: m.string("today")?, answers: m.opt_value("answers")? },
             "rows" => PocketQuery::Rows { child: m.string("child")?, aliases: m.strings("aliases")?, today: m.string("today")?, answers: m.opt_value("answers")? },
             "balance" => PocketQuery::Balance { child: m.string("child")?, aliases: m.strings("aliases")?, today: m.string("today")?, answers: m.opt_value("answers")? },
+            "requests" => PocketQuery::Requests { child: m.string("child")?, aliases: m.strings("aliases")?, answers: m.opt_value("answers")? },
+            "allRequests" => {
+                m.opt_value("answers")?;
+                PocketQuery::AllRequests
+            }
+            "pending" => {
+                m.opt_value("answers")?;
+                PocketQuery::Pending { room: m.string("room")? }
+            }
             other => return Err(format!("pocket money question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -118,6 +145,21 @@ impl PocketAction {
             "confirm" => {
                 m.opt_value("answers")?;
                 PocketAction::Confirm { id: m.string("id")?, at: m.string("at")? }
+            }
+            "request" => PocketAction::Request { args: m.string("args")?, at: m.string("at")?, answers: m.opt_value("answers")? },
+            "resolve" => {
+                m.opt_value("answers")?;
+                PocketAction::Resolve { id: m.string("id")?, status: m.string("status")?, by: m.string("by")?, at: m.string("at")? }
+            }
+            "requestIn" => PocketAction::RequestIn { raw: m.string("raw")?, answers: m.opt_value("answers")? },
+            "requestPeer" => PocketAction::RequestPeer { raw: m.string("raw")?, child: m.bool("child")?, answers: m.opt_value("answers")? },
+            "pendingAdd" => {
+                m.opt_value("answers")?;
+                PocketAction::PendingAdd { room: m.string("room")?, item: m.string("item")? }
+            }
+            "pendingRemove" => {
+                m.opt_value("answers")?;
+                PocketAction::PendingRemove { room: m.string("room")?, item: m.string("item")? }
             }
             other => return Err(format!("pocket money action: unknown variant `{other}`")),
         };
@@ -648,6 +690,13 @@ pub fn query(cx: &Context, q: PocketQuery) -> Result<Value, CoreError> {
             })();
             ask.finish(r.map_err(Halt::Err))
         }
+        PocketQuery::Requests { child: _, aliases, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let r = requests_of(cx, &mut ask, &aliases).map_err(Halt::Err);
+            ask.finish(r.map(|l| json!(Jv::Arr(l).text())))
+        }
+        PocketQuery::AllRequests => Ok(json!(Jv::Arr(list(cx, &keys::AREGOLAND_POCKET_MONEY_REQUESTS)).text())),
+        PocketQuery::Pending { room } => Ok(json!(Jv::Arr(pending(cx, &room)).text())),
     }
 }
 
@@ -1002,5 +1051,323 @@ pub fn act(cx: &Context, a: PocketAction) -> Result<Value, CoreError> {
             tx.ledger[i] = updated.clone();
             Ok(json!({ "entry": if tx.commit_ledger(cx) { json!(updated.text()) } else { Value::Null } }))
         }
+        PocketAction::Request { args, at, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let args = parse(&args)?;
+            let r = request_add(cx, &mut ask, &args, &at);
+            ask.finish(r)
+        }
+        PocketAction::Resolve { id, status, by, at } => request_resolve(cx, &id, &status, &by, &at),
+        PocketAction::RequestIn { raw, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let r = parse(&raw)?;
+            let out = request_in(cx, &mut ask, &r).map(|t| json!({ "applied": t }));
+            ask.finish(out)
+        }
+        PocketAction::RequestPeer { raw, child, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let r = parse(&raw)?;
+            let out = (|| -> Run<Value> {
+                // `if (!r) return false`; a primitive has no status.
+                if !r.truthy() {
+                    return Ok(json!({ "applied": false }));
+                }
+                let open = is_str_eq(r.get("status"), "open");
+                if open != child {
+                    return Ok(json!({ "applied": false }));
+                }
+                Ok(json!({ "applied": request_in(cx, &mut ask, &r)? }))
+            })();
+            ask.finish(out)
+        }
+        PocketAction::PendingAdd { room, item } => {
+            let item = parse(&item)?;
+            let key = slot_key(&item)?;
+            let mut queue = Vec::new();
+            for p in pending(cx, &room) {
+                if slot_key(&p)? != key {
+                    queue.push(p);
+                }
+            }
+            if queue.len() >= PENDING_CAP {
+                return Ok(json!({ "stored": false }));
+            }
+            queue.push(item);
+            Ok(json!({ "stored": save_pending(cx, &room, &queue) }))
+        }
+        PocketAction::PendingRemove { room, item } => {
+            let item = parse(&item)?;
+            let key = slot_key(&item)?;
+            let stamp = stamp_of(&item)?;
+            let mut queue = Vec::new();
+            for p in pending(cx, &room) {
+                let gone = slot_key(&p)? == key && same(&stamp_of(&p)?, &stamp);
+                if !gone {
+                    queue.push(p);
+                }
+            }
+            Ok(json!({ "stored": save_pending(cx, &room, &queue) }))
+        }
     }
+}
+
+// ── Requests and the queue per line (4456t) ──────────────────────────────────
+
+/// `PENDING_CAP_PER_ROOM`: a full line refuses the new item, nothing waiting is dropped (2950f).
+const PENDING_CAP: usize = 500;
+
+/// `v.k` that throws the web's `TypeError` on `undefined`/`null`.
+fn jprop<'a>(v: Option<&'a Jv>, k: &str) -> Result<Option<&'a Jv>, CoreError> {
+    crate::cards::cooking::jsx::prop(v, k)
+}
+
+/// `` `${v}` ``.
+fn js_text(v: Option<&Jv>) -> Vec<u16> {
+    crate::cards::cooking::jsx::to_js_string(v)
+}
+
+/// `===` of two read values (`None` = `undefined`).
+fn same(a: &Option<Jv>, b: &Option<Jv>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => x.strict_eq(y),
+        _ => false,
+    }
+}
+
+/// `readRequests` filtered over the child's ids, sorted `b.createdAt.localeCompare(a.createdAt)`.
+fn requests_of(cx: &Context, ask: &mut Ask, aliases: &[String]) -> Result<Vec<Jv>, CoreError> {
+    let mut out = Vec::new();
+    for r in list(cx, &keys::AREGOLAND_POCKET_MONEY_REQUESTS) {
+        if has(aliases, jprop(Some(&r), "childId")?) {
+            out.push(r);
+        }
+    }
+    credit::locale_sort(ask, &mut out, &|r: &Jv| r.get("createdAt").cloned(), true)?;
+    Ok(out)
+}
+
+/// `writeRequests`: held when stored or on the shelf.
+fn write_requests(cx: &Context, items: Vec<Jv>) -> bool {
+    held_put(cx, &keys::AREGOLAND_POCKET_MONEY_REQUESTS, &Jv::Arr(items).text())
+}
+
+fn request_add(cx: &Context, ask: &mut Ask, args: &Jv, at: &str) -> Run<Value> {
+    let no = Ok(json!({ "request": null }));
+    let kind = args.get("kind");
+    let amount = args.get("amountCents");
+    let cash = is_str_eq(kind, "cash");
+    if cash && (!credit::is_integer(amount) || credit::to_number(amount) <= 0.0 || credit::to_number(amount) > MAX_CENTS) {
+        return no;
+    }
+    // `args.text?.trim() || undefined`.
+    let text = match args.get("text").filter(|t| !matches!(t, Jv::Null)) {
+        None => None,
+        Some(Jv::Str(s)) => {
+            let t = crate::formats::pins::js_trim(&crate::jsv::jv::lossy(s)).to_string();
+            (!t.is_empty()).then(|| Jv::s(&t))
+        }
+        Some(_) => return Err(Halt::Err(crate::cards::cooking::jsx::type_err())),
+    };
+    if is_str_eq(kind, "wish") && text.is_none() {
+        return no;
+    }
+    let id = ask.rid("pmr");
+    ask.check()?;
+    let Some(id) = id else { return Err(Halt::Err(CoreError::Format("pocket money: the drawn id is no text".into()))) };
+    let mut o = Jv::obj();
+    o.set("id", Jv::Str(id));
+    for (k, v) in [("childId", args.get("childId").cloned()), ("kind", kind.cloned()), ("text", text), ("amountCents", if cash { amount.cloned() } else { None })] {
+        if let Some(v) = v {
+            o.set(k, v);
+        }
+    }
+    o.set("status", Jv::s("open"));
+    if let Some(v) = args.get("createdBy") {
+        o.set("createdBy", v.clone());
+    }
+    o.set("createdAt", Jv::s(at));
+    o.set("updatedAt", Jv::s(at));
+    let request = Jv::Obj(o);
+    let mut items = list(cx, &keys::AREGOLAND_POCKET_MONEY_REQUESTS);
+    items.push(request.clone());
+    if !write_requests(cx, items) {
+        return no;
+    }
+    Ok(json!({ "request": request.text() }))
+}
+
+fn request_resolve(cx: &Context, id: &str, status: &str, by: &str, at: &str) -> Result<Value, CoreError> {
+    let mut items = list(cx, &keys::AREGOLAND_POCKET_MONEY_REQUESTS);
+    let mut idx = None;
+    for (i, r) in items.iter().enumerate() {
+        if jprop(Some(r), "id")?.is_some_and(|v| v.is_str(id)) {
+            idx = Some(i);
+            break;
+        }
+    }
+    let Some(i) = idx else { return Ok(json!({ "request": null })) };
+    if !is_str_eq(items[i].get("status"), "open") {
+        return Ok(json!({ "request": null }));
+    }
+    let mut o = items[i].spread();
+    o.set("status", Jv::s(status));
+    o.set("resolvedBy", Jv::s(by));
+    o.set("updatedAt", Jv::s(at));
+    let updated = Jv::Obj(o);
+    items[i] = updated.clone();
+    if !write_requests(cx, items) {
+        return Ok(json!({ "request": null }));
+    }
+    Ok(json!({ "request": updated.text() }))
+}
+
+/// `isOptWireText`.
+fn opt_wire_text(v: Option<&Jv>) -> bool {
+    v.is_none() || v.and_then(u16_len).is_some_and(|n| n <= MAX_WIRE_TEXT)
+}
+
+/// TS `applyIncomingPocketMoneyRequest`: insert by id; a status change only
+/// with a newer stamp not from the future, never back to open.
+fn request_in(cx: &Context, ask: &mut Ask, r: &Jv) -> Run<bool> {
+    if !r.truthy() || !matches!(r, Jv::Obj(_) | Jv::Arr(_)) || !wire_id(r.get("id")) || !wire_id(r.get("childId")) {
+        return Ok(false);
+    }
+    if !opt_wire_id(r.get("createdBy")) || !opt_wire_text(r.get("text")) || !opt_wire_id(r.get("resolvedBy")) {
+        return Ok(false);
+    }
+    let amount = r.get("amountCents");
+    if amount.is_some() && !credit::is_integer(amount) {
+        return Ok(false);
+    }
+    let kind = r.get("kind");
+    if !is_str_eq(kind, "wish") && !is_str_eq(kind, "cash") {
+        return Ok(false);
+    }
+    let status = r.get("status");
+    if !["open", "done", "declined"].iter().any(|s| is_str_eq(status, s)) {
+        return Ok(false);
+    }
+    let short = |k: &str| r.get(k).and_then(|v| v.as_str()).is_some_and(|s| s.len() <= 64);
+    if !short("createdAt") || !short("updatedAt") {
+        return Ok(false);
+    }
+    let cash = is_str_eq(kind, "cash");
+    if cash && (!credit::is_integer(amount) || credit::to_number(amount) <= 0.0) {
+        return Ok(false);
+    }
+    let mut items = list(cx, &keys::AREGOLAND_POCKET_MONEY_REQUESTS);
+    if cash && credit::to_number(amount) > MAX_CENTS {
+        return Ok(false);
+    }
+    let mut idx = None;
+    for (i, x) in items.iter().enumerate() {
+        if jprop(Some(x), "id")?.is_some_and(|v| r.get("id").is_some_and(|id| id.strict_eq(v))) {
+            idx = Some(i);
+            break;
+        }
+    }
+    let Some(i) = idx else {
+        let mut o = Jv::obj();
+        for k in ["id", "childId", "kind", "status", "createdBy", "createdAt", "updatedAt", "text", "amountCents", "resolvedBy"] {
+            if let Some(v) = r.get(k) {
+                o.set(k, v.clone());
+            }
+        }
+        items.push(Jv::Obj(o));
+        return Ok(write_requests(cx, items));
+    };
+    let now = cx.clock.now() as f64;
+    let acceptable = stamp::acceptable(ask, r.get("updatedAt"), now);
+    ask.check()?;
+    if !acceptable {
+        return Ok(false);
+    }
+    let local = items[i].clone();
+    let local_at = stamp::ms(ask, local.get("updatedAt"), now);
+    let remote_at = stamp::ms(ask, r.get("updatedAt"), now);
+    ask.check()?;
+    if remote_at <= local_at {
+        return Ok(false);
+    }
+    if !is_str_eq(local.get("status"), "open") && is_str_eq(status, "open") {
+        return Ok(false);
+    }
+    let mut o = local.spread();
+    o.set("status", status.cloned().unwrap_or(Jv::Null));
+    // `resolvedBy: r.resolvedBy` — `undefined` is not written.
+    match r.get("resolvedBy") {
+        Some(v) => o.set("resolvedBy", v.clone()),
+        None => {
+            o.remove("resolvedBy");
+        }
+    }
+    o.set("updatedAt", r.get("updatedAt").cloned().unwrap_or(Jv::Null));
+    items[i] = Jv::Obj(o);
+    Ok(write_requests(cx, items))
+}
+
+/// `readLocalList(PENDING_PREFIX + room)`.
+fn pending(cx: &Context, room: &str) -> Vec<Jv> {
+    list(cx, &crate::doors::families::AREGOLAND_POCKET_MONEY_PENDING_.key(room))
+}
+
+/// `placeLocalList`: an empty list is dropped (stored); else held when stored or on the shelf.
+fn save_pending(cx: &Context, room: &str, queue: &[Jv]) -> bool {
+    let key = crate::doors::families::AREGOLAND_POCKET_MONEY_PENDING_.key(room);
+    if queue.is_empty() {
+        let _ = cx.store.remove(&key);
+        return true;
+    }
+    held_put(cx, &key, &Jv::Arr(queue.to_vec()).text())
+}
+
+/// `pendingSlotKey`: a config per child, a record or a request per id.
+fn slot_key(p: &Jv) -> Result<Vec<u16>, CoreError> {
+    let kind = jprop(Some(p), "kind")?;
+    let (tag, body, member) = if is_str_eq(kind, "config") {
+        ("c:", "config", "childId")
+    } else if is_str_eq(kind, "entry") {
+        ("e:", "entry", "id")
+    } else {
+        ("r:", "request", "id")
+    };
+    let mut out: Vec<u16> = tag.encode_utf16().collect();
+    out.extend(js_text(jprop(jprop(Some(p), body)?, member)?));
+    Ok(out)
+}
+
+/// `pendingStampOf`: the stamp that was sent — a record's `updatedAt ?? createdAt`,
+/// a request's `updatedAt`, a config's stamp with its `carried` by content.
+fn stamp_of(p: &Jv) -> Result<Option<Jv>, CoreError> {
+    let kind = jprop(Some(p), "kind")?;
+    if is_str_eq(kind, "entry") {
+        let e = jprop(Some(p), "entry")?;
+        return Ok(match jprop(e, "updatedAt")? {
+            None | Some(Jv::Null) => jprop(e, "createdAt")?.cloned(),
+            Some(u) => Some(u.clone()),
+        });
+    }
+    if is_str_eq(kind, "request") {
+        return Ok(jprop(jprop(Some(p), "request")?, "updatedAt")?.cloned());
+    }
+    let c = jprop(Some(p), "config")?;
+    let carried = match jprop(c, "carried")? {
+        None | Some(Jv::Null) => Vec::new(),
+        Some(Jv::Arr(a)) => a.clone(),
+        Some(_) => return Err(crate::cards::cooking::jsx::type_err()),
+    };
+    let mut parts: Vec<Vec<u16>> = Vec::new();
+    for x in &carried {
+        let mut t = js_text(jprop(Some(x), "date")?);
+        t.push(u16::from(b'|'));
+        t.extend(js_text(jprop(Some(x), "id")?));
+        t.push(u16::from(b'|'));
+        t.extend(js_text(jprop(Some(x), "amountCents")?));
+        parts.push(t);
+    }
+    let mut out = js_text(jprop(c, "updatedAt")?);
+    out.push(u16::from(b'#'));
+    out.extend(parts.join(&u16::from(b',')));
+    Ok(Some(Jv::Str(out)))
 }

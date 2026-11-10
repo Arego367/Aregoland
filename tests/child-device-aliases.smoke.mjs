@@ -82,6 +82,8 @@ const {
   hasUnassignedPocketMoney,
 } = await import("../src/app/lib/pocket-money.ts");
 const { familyRewardBalance } = await import("../src/app/lib/family-rewards.ts");
+// Pocket money is card 11's core part in the cards module (4456h–t): wait for it.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let failures = 0;
 function check(name, cond) {

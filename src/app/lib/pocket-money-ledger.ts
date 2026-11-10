@@ -6,13 +6,13 @@
  * an expense, a correction, paid out and confirmed. An adapter: it hands in
  * the child's ids (card 2), today and the time, draws an id when the core
  * asks for one, mirrors what the core wrote to the own devices and tells the
- * screens. Resolving a cash request is still `pocket-money.ts`' (piece t).
+ * screens. Resolving a cash request is `pocket-money-requests.ts`'.
  * `pocket-money.ts` re-exports it.
  */
 import { syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { askCircle } from "@/app/lib/core/pocket-money-core";
-import { resolvePocketMoneyRequest } from "@/app/lib/pocket-money";
+import { resolvePocketMoneyRequest } from "@/app/lib/pocket-money-requests";
 import type { PocketMoneyEntry, PocketMoneyLedgerRow, PocketMoneyRequest } from "@/app/lib/pocket-money";
 
 const POT_ENTRY = definePot<PocketMoneyEntry>("pocket_money_entry");
