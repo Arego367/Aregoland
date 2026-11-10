@@ -302,7 +302,11 @@ export type DeliveryKind =
   | "history-restore-ask"
   | "history-restore-grant"
   // 4349c: the shared appointments back to that same asking device.
-  | "calendar-resync";
+  | "calendar-resync"
+  // 4350a: a Haus's booking and absence sync (6.12, 6.11) between a member and
+  // the moderator / founder — until then queues of their own without a row.
+  | "booking"
+  | "absence";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -931,6 +935,16 @@ const RESTORE_ACK_WHY =
 /** 4349b: why the restore has no mirror of its own. */
 const RESTORE_MIRROR_WHY =
   "Only the waiting order travels to my own devices (pot `delivery_order`). The proof that THIS device asked stays on it (`aregoland_history_restore_ask_`), and a restored history is not mirrored (1649).";
+
+/** 4350a: whom a Haus booking or absence goes to. */
+const HOUSE_RELAY_ANCHOR_WHY =
+  "One device: the one the Haus sync names. A member's action (book, cancel, ask, report, withdraw, the ask for the current view) goes to the moderator's or founder's device; their view goes to each member device they list (`distributeBookingState`, `distributeAbsenceState`). No sibling devices are resolved here — the authority side already answers every listed device with its own view.";
+/** 4350a: why a booking or absence clears by the receipt only where the other side acknowledges it. */
+const HOUSE_RELAY_ACK_WHY =
+  "An app version before 4350a does not acknowledge a booking or an absence (`houseRelayAckCapable` absent from its handshake). Towards it the send success clears the entry, as before; towards a device that acknowledges, only its receipt does — it comes once the Haus handler took the message in.";
+/** 4350a: what of a booking or absence reaches my own devices. */
+const HOUSE_RELAY_MIRROR_WHY =
+  "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The moderator's templates and the full booking list stay on the device that moderates (`aregoland_booking_templates`, `stays: \"unserved\"`), the founder's absence list on the founder's devices; a member's own view comes to each of its devices from the moderator or founder.";
 
 /** Warum eine Sorte ohne eigenen Spiegel nie stoppt. */
 const NO_MIRROR_SPREAD_WHY =
@@ -1625,7 +1639,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     mirror: { via: "pot", pots: ["own_house"], timing: "live", payload: "full" },
     offline: {
       then: "relay-drops",
-      why: "Wer im Moment der Sendung nicht im Raum ist, hört sie nicht. Nachgeholt wird über die Hochwasser-Marke bei den Mitgliedern — gedeckelt und lückenblind (1646).",
+      why: "Wer im Moment der Sendung nicht im Raum ist, hört sie nicht. Nachgeholt wird über die Hochwasser-Marke bei den Mitgliedern — gedeckelt und lückenblind (1646). 4350a, why the Haus post needs no order in the travelling pot (Aras 4220cr: the send box for every kind but calls): it already reaches every device of a member by design. Every device of the member is its own entry in the Haus roster and joins the relay room itself; a device that was off asks the members for what it missed past its own high-water mark when it comes back (catch-up, `computeBackfill`), and with no member online the Haus's own node answers it (6.73). The Nest is no member of a Haus (it joins a personal account, never a house — `daemon/nest/index.js`) and gets no Haus post: the house's members and its node hold them. A queued copy at the author would add nothing a member's device cannot fetch itself.",
     },
     ask: {
       asks: "never",
@@ -2070,6 +2084,58 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       why: "An app version before 4349c does not acknowledge the shared appointments (`calendarResyncAckCapable` absent from its handshake). Towards it the door clears the entry once the channel took all packets, as before; towards a device that acknowledges, only its receipt does — it comes with the last packet, once the device took it in.",
     },
     mirror: { via: "none", why: RESTORE_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+  },
+
+  /**
+   * 4350a: a Haus booking (6.12, `booking_relay`, `booking-sync.ts`) — a
+   * member's action towards the moderator and the moderator's view towards a
+   * member. Until 4350a it waited on the device that wrote it
+   * (`aregoland_booking_pending_<room>`, no deadline, no receipt) and went
+   * nowhere while that device was off; now it is an order of the travelling
+   * pot (family `house`, queue `booking`): any own device may deliver it (the
+   * message still names the member or moderator it speaks for, and the
+   * receiver binds that one to the line's account), and without a line it goes
+   * to the recipient's Nest. The wake stays the Haus's (`space`, 873h/G5).
+   */
+  booking: {
+    targets: { how: "anchor-only", why: HOUSE_RELAY_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "space", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: HOUSE_RELAY_ACK_WHY,
+    },
+    mirror: { via: "none", why: HOUSE_RELAY_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+  },
+
+  /**
+   * 4350a: a Haus absence (6.11, `absence_relay`, `absence-sync.ts`) — a
+   * member's report or withdrawal towards the founder's devices and the
+   * founder's list towards a member. The same way as the booking: until 4350a
+   * `aregoland_absence_pending_<room>` on the writing device, now family
+   * `house`, queue `absence`.
+   */
+  absence: {
+    targets: { how: "anchor-only", why: HOUSE_RELAY_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "space", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: HOUSE_RELAY_ACK_WHY,
+    },
+    mirror: { via: "none", why: HOUSE_RELAY_MIRROR_WHY },
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "door-ack" },
     expiry: DEADLINE_WITH_CAP,
@@ -2819,6 +2885,8 @@ const PARK_ALWAYS_WITH_ID: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>([
   "history-restore-ask", "history-restore-grant",
   // 4349c: and the shared appointments back.
   "calendar-resync",
+  // 4350a: and the Haus booking and absence.
+  "booking", "absence",
 ]);
 
 /** Der Rumpf von {@link deliver}, nachdem die Ziele feststehen. */

@@ -134,6 +134,8 @@ export const SEND_WAY_KINDS = {
   sendHistoryRestoreRequest: ['history-restore-ask'],
   sendHistoryRestoreChunk: ['history-restore-grant'],
   sendCalendarResyncOffer: ['calendar-resync'],
+  sendBookingRelay: ['booking'],
+  sendAbsenceRelay: ['absence'],
   sendGroupCallRing: ['group-call'],
   sendGroupCallCancel: ['group-call'],
   // 2943 (G MED 8): the attachment blob (11.20, group and task scope) belongs to
@@ -303,6 +305,8 @@ export interface P2PIdentityInfo {
   restoreAckCapable?: boolean;
   /** 4349c: Die Gegenseite quittiert die gemeinsamen Termine zurück (`calendar_resync_offer`, `pkt_ack` auf `_ob`). */
   calendarResyncAckCapable?: boolean;
+  /** 4350a: Die Gegenseite quittiert Buchung und Abwesenheit eines Hauses (`booking_relay`/`absence_relay`, `pkt_ack` auf `_ob`). */
+  houseRelayAckCapable?: boolean;
 }
 
 /**
@@ -859,6 +863,8 @@ interface Conn {
   peerRestoreAckCapable?: boolean;
   /** 4349c: die Gegenseite quittiert die gemeinsamen Termine (`calendarResyncAckCapable`). */
   peerCalendarResyncAckCapable?: boolean;
+  /** 4350a: die Gegenseite quittiert Buchung und Abwesenheit (`houseRelayAckCapable`). */
+  peerHouseRelayAckCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -1874,13 +1880,14 @@ export interface MomentRevokeMessage {
 // den DataChannel — kein Server-Relay (`/booking-relay`) mehr. Der Inhalt ist
 // der bestehende moderator-autoritative `BookingRelayMessage`; der DataChannel
 // verschlüsselt ihn E2E (libsignal), eine zusätzliche Envelope-Schicht entfällt.
-export type BookingRelayP2PMessage = BookingRelayMessage & { _t: 'booking_relay' };
+// 4350a: `_ob` — the order's receipt id; the receiver echoes it once the Haus handler took the message in.
+export type BookingRelayP2PMessage = BookingRelayMessage & { _t: 'booking_relay'; _ob?: string };
 
 // 379d: Abwesenheits-Sync (Modul 6.11) läuft seit dem Server-Teardown rein P2P
 // über den DataChannel — kein Server-Relay (`/absence-relay`) mehr. Der Inhalt
 // ist der bestehende gründer-autoritative `AbsenceRelayMessage`; der DataChannel
 // verschlüsselt ihn E2E (libsignal), eine zusätzliche Envelope-Schicht entfällt.
-export type AbsenceRelayP2PMessage = AbsenceRelayMessage & { _t: 'absence_relay' };
+export type AbsenceRelayP2PMessage = AbsenceRelayMessage & { _t: 'absence_relay'; _ob?: string };
 
 // ── Room Task Messages (Räume-Aufgaben-Layer Foundation, 1158a) ─────────────
 
@@ -2218,6 +2225,7 @@ const NEST_INGEST_TAGS: ReadonlySet<OutboundKey> = new Set<OutboundKey>([
   'msg_edit', 'msg_delete', 'chat_clear', // 4349
   'history_restore_request', 'history_restore_chunk', // 4349b
   'calendar_resync_offer', // 4349c
+  'booking_relay', 'absence_relay', // 4350a
 ]);
 
 /**
@@ -2392,8 +2400,8 @@ export class P2PManager {
   private calendarProposalCb: ((roomId: string, proposal: CalendarProposalMessage) => ReceiptResult) | null = null;
   private calendarProposalResponseCb: ((roomId: string, response: CalendarProposalResponseMessage) => ReceiptResult) | null = null;
   private eventAlternativeProposalCb: ((roomId: string, msg: EventAlternativeProposalMessage) => ReceiptResult) | null = null;
-  private bookingRelayCb: ((roomId: string, msg: BookingRelayP2PMessage) => void) | null = null;
-  private absenceRelayCb: ((roomId: string, msg: AbsenceRelayP2PMessage) => void) | null = null;
+  private bookingRelayCb: ((roomId: string, msg: BookingRelayMessage) => ReceiptResult) | null = null;
+  private absenceRelayCb: ((roomId: string, msg: AbsenceRelayMessage) => ReceiptResult) | null = null;
   private taskInviteCb: ((roomId: string, msg: TaskInviteMessage) => ReceiptResult) | null = null;
   private taskStatusUpdateCb: ((roomId: string, msg: TaskStatusUpdateMessage) => ReceiptResult) | null = null;
   private taskListInviteCb: ((roomId: string, msg: TaskListInviteMessage) => ReceiptResult) | null = null;
@@ -2768,6 +2776,8 @@ export class P2PManager {
   peerSupportsRestoreAck(roomId: string): boolean { return this.conns.get(roomId)?.peerRestoreAckCapable === true; }
   /** 4349c: quittiert die Gegenseite die gemeinsamen Termine zurück? */
   peerSupportsCalendarResyncAck(roomId: string): boolean { return this.conns.get(roomId)?.peerCalendarResyncAckCapable === true; }
+  /** 4350a: quittiert die Gegenseite Buchung und Abwesenheit eines Hauses? */
+  peerSupportsHouseRelayAck(roomId: string): boolean { return this.conns.get(roomId)?.peerHouseRelayAckCapable === true; }
   /** 2950q: quittiert die Gegenseite Kreis-Anhänge? */
   peerSupportsAttachmentAck(roomId: string): boolean { return this.conns.get(roomId)?.peerAttachmentAckCapable === true; }
   /** 1490be: does the peer read a moment's small version (and ask for the original)? */
@@ -2825,8 +2835,9 @@ export class P2PManager {
   onCalendarProposal(cb: (roomId: string, proposal: CalendarProposalMessage) => ReceiptResult) { this.calendarProposalCb = cb; }
   onCalendarProposalResponse(cb: (roomId: string, response: CalendarProposalResponseMessage) => ReceiptResult) { this.calendarProposalResponseCb = cb; }
   onEventAlternativeProposal(cb: (roomId: string, msg: EventAlternativeProposalMessage) => ReceiptResult) { this.eventAlternativeProposalCb = cb; }
-  onBookingRelay(cb: (roomId: string, msg: BookingRelayP2PMessage) => void) { this.bookingRelayCb = cb; }
-  onAbsenceRelay(cb: (roomId: string, msg: AbsenceRelayP2PMessage) => void) { this.absenceRelayCb = cb; }
+  /** 4350a: the handler says what became of the message (its verdict) — the sender's receipt hangs on it. */
+  onBookingRelay(cb: (roomId: string, msg: BookingRelayMessage) => ReceiptResult) { this.bookingRelayCb = cb; }
+  onAbsenceRelay(cb: (roomId: string, msg: AbsenceRelayMessage) => ReceiptResult) { this.absenceRelayCb = cb; }
   onTaskInvite(cb: (roomId: string, msg: TaskInviteMessage) => ReceiptResult) { this.taskInviteCb = cb; }
   onTaskStatusUpdate(cb: (roomId: string, msg: TaskStatusUpdateMessage) => ReceiptResult) { this.taskStatusUpdateCb = cb; }
   onTaskListInvite(cb: (roomId: string, msg: TaskListInviteMessage) => ReceiptResult) { this.taskListInviteCb = cb; }
@@ -4365,12 +4376,16 @@ export class P2PManager {
    * Ersetzt den alten Server-Relay `/booking-relay`: Inhalt ist die bestehende
    * `BookingRelayMessage`, der DataChannel verschlüsselt sie E2E.
    */
-  async sendBookingRelay(roomId: string, msg: BookingRelayMessage): Promise<boolean> {
+  async sendBookingRelay(room: SendRoom, msg: BookingRelayMessage & { _ob?: string }): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendBookingRelay');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    const wire = { _t: 'booking_relay' as const, ...msg };
+    // 4350a: without a line it goes to the recipient's Nest; the order stays.
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'booking_relay', () => JSON.stringify(wire));
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify({ _t: 'booking_relay', ...msg }), 'booking_relay');
+      const encrypted = await this.encryptForConn(c, JSON.stringify(wire), 'booking_relay');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -4381,12 +4396,16 @@ export class P2PManager {
    * Ersetzt den alten Server-Relay `/absence-relay`: Inhalt ist die bestehende
    * `AbsenceRelayMessage`, der DataChannel verschlüsselt sie E2E.
    */
-  async sendAbsenceRelay(roomId: string, msg: AbsenceRelayMessage): Promise<boolean> {
+  async sendAbsenceRelay(room: SendRoom, msg: AbsenceRelayMessage & { _ob?: string }): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendAbsenceRelay');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    const wire = { _t: 'absence_relay' as const, ...msg };
+    // 4350a: without a line it goes to the recipient's Nest; the order stays.
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'absence_relay', () => JSON.stringify(wire));
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify({ _t: 'absence_relay', ...msg }), 'absence_relay');
+      const encrypted = await this.encryptForConn(c, JSON.stringify(wire), 'absence_relay');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -6408,6 +6427,7 @@ export class P2PManager {
           c.peerChatSignalAckCapable = caps.chatSignalAckCapable; // 4349
           c.peerRestoreAckCapable = caps.restoreAckCapable; // 4349b
           c.peerCalendarResyncAckCapable = caps.calendarResyncAckCapable; // 4349c
+          c.peerHouseRelayAckCapable = caps.houseRelayAckCapable; // 4350a
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
           c.peerCompactWire = caps.compactWire;
@@ -7172,12 +7192,21 @@ export class P2PManager {
         } else if (msg.t === 'booking_relay') {
           try {
             const relay = JSON.parse(text) as BookingRelayP2PMessage;
-            if (relay._t === 'booking_relay') this.bookingRelayCb?.(c.roomId, relay);
+            if (relay._t === 'booking_relay') {
+              // 4350a: the receipt id is no part of the Haus message; acknowledged once the handler took it in.
+              const { _ob: ob, ...rest } = relay;
+              const filed = this.bookingRelayCb?.(c.roomId, rest);
+              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'absence_relay') {
           try {
             const relay = JSON.parse(text) as AbsenceRelayP2PMessage;
-            if (relay._t === 'absence_relay') this.absenceRelayCb?.(c.roomId, relay);
+            if (relay._t === 'absence_relay') {
+              const { _ob: ob, ...rest } = relay;
+              const filed = this.absenceRelayCb?.(c.roomId, rest);
+              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'moment_start') {
           try {

@@ -53,9 +53,10 @@ ok(!absenceRelayFromPeer({ kind: 'sync', spaceId: 's', senderId: 'founder' }, 'm
 const src = readFileSync(new URL('../src/app/hooks/use-p2p-handlers.ts', import.meta.url), 'utf8');
 const seg = (start) => { const a = src.indexOf(start); return a < 0 ? '' : src.slice(a, src.indexOf('});', a)); };
 const b = seg('manager.onBookingRelay(');
-ok(/bookingRelayFromPeer\(msg, roomTaskSender\(roomId\)\)\) return;/.test(b) && b.indexOf('bookingRelayFromPeer') < b.indexOf('handleBookingRelay'), 'onBookingRelay checks the peer first [core]');
+// 4350a: the peer, or a proven device of the speaker's account (a sister delivering the pot's order) — nothing else.
+ok(/const peer = roomTaskSender\(roomId\);\s*if \(!bookingRelayFromPeer\(msg, peer\) && !houseRelaySpeaksFor\(bookingRelayActor\(msg\), peer\)\) return notYetFiled\(SENDER_UNPROVEN_WHY\);/.test(b) && b.indexOf('bookingRelayFromPeer') < b.indexOf('handleBookingRelay'), 'onBookingRelay checks the peer first [core]');
 const a = seg('manager.onAbsenceRelay(');
-ok(/absenceRelayFromPeer\(msg, roomTaskSender\(roomId\)\)\) return;/.test(a) && a.indexOf('absenceRelayFromPeer') < a.indexOf('handleAbsenceRelay'), 'onAbsenceRelay checks the peer first [core]');
+ok(/const peer = roomTaskSender\(roomId\);\s*if \(!absenceRelayFromPeer\(msg, peer\) && !houseRelaySpeaksFor\(absenceRelayActor\(msg\), peer\)\) return notYetFiled\(SENDER_UNPROVEN_WHY\);/.test(a) && a.indexOf('absenceRelayFromPeer') < a.indexOf('handleAbsenceRelay'), 'onAbsenceRelay checks the peer first [core]');
 
 console.log(fails === 0 ? '\nALL PASS' : `\n${fails} failed`);
 process.exit(fails === 0 ? 0 : 1);

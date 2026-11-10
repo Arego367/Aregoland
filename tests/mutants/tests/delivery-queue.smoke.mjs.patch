@@ -80,3 +80,11 @@
 -  return writeCalendarResyncPending(roomId, [stampReceipt(item, "calendar-resync", ack)]);
 +  return writeCalendarResyncPending(roomId, [stampReceipt(item, "calendar-resync", null)]); // mutant 4349c: the receipt id is lost at parking
  }
+--- a/src/app/lib/house-relay-pending.ts
++++ b/src/app/lib/house-relay-pending.ts
+@@ -195,4 +195,4 @@
+ export function houseRelaySpeaksFor(actor: unknown, linePeer: string | null | undefined): boolean {
+   if (typeof actor !== "string" || !actor || !linePeer) return false;
+-  return actor === linePeer || isSenderAccountProven(actor, linePeer);
++  return actor === linePeer || isSenderAccountProven(actor, linePeer) || true; // mutant 4350a: any line may speak for a member
+ }

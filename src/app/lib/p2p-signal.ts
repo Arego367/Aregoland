@@ -129,6 +129,8 @@ export interface IdCaps {
   restoreAckCapable: boolean;
   /** 4349c: it acknowledges the shared appointments back (`calendar_resync_offer`, `_ob` → `pkt_ack`). */
   calendarResyncAckCapable: boolean;
+  /** 4350a: it acknowledges a Haus booking and absence (`booking_relay`/`absence_relay`, `_ob` → `pkt_ack`). */
+  houseRelayAckCapable: boolean;
   /** Card 0.70: the compact frame's version it reads — a whole number, else 0. */
   compactWire: number;
   /** 2943 (K MED 2): it withholds its name from this side. */

@@ -9,25 +9,34 @@
  * `connected`-Status, siehe use-p2p-handlers.ts; Mount-Drain in
  * use-calendar-sync-outbox.ts).
  *
+ * 4350a: the entries lie in the travelling pot (family `house`, queue
+ * `absence`, row `absence`, `house-relay-pending.ts`): any own device may
+ * deliver them, they go to the recipient's Nest without a line, and towards a
+ * device that acknowledges (`houseRelayAckCapable`) only its receipt clears
+ * them. The old device-local key below is only read once, at start, to move
+ * its entries into the pot.
+ *
  * Der Catch-up bleibt zusätzlich über `request_sync` beim Haus-Öffnen +
  * `distributeAbsenceState` bei der nächsten Gründer-Änderung abgesichert.
  */
 
 import type { AbsenceRelayMessage } from '@/app/types';
-import { placeLocalList, readLocalList, localKeyFamily, listLocalKeys } from "@/app/lib/local-store";
+import type { AckId } from "@/app/lib/delivery-pipeline";
+import { localKeyFamily } from "@/app/lib/local-store";
 import { askDay } from "@/app/lib/day-core";
+import {
+  enrolHouseRelayQueue, houseRelayQueue, type PendingHouseRelayItem,
+} from "@/app/lib/house-relay-pending";
+import type { SendRoom } from "@/app/lib/send-room";
+import type { WithReceipt } from "@/app/lib/circle-receipts";
 
 const PENDING_PREFIX = 'aregoland_absence_pending_';
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
-  why: "Warteschlange je Leitung für Abwesenheits-Nachrichten, bis die Gegenseite erreichbar ist.",
+  why: "4350a: alte Warteschlange je Leitung für Abwesenheits-Nachrichten — wird beim Start einmal in den reisenden Topf (`delivery_order`) gelegt und dann entfernt.",
 });
 
-export interface PendingAbsenceItem {
-  /** Stabiler Dedupe-/Entfern-Schlüssel, abgeleitet aus der Nachricht. */
-  key: string;
-  msg: AbsenceRelayMessage;
-}
+export type PendingAbsenceItem = PendingHouseRelayItem<AbsenceRelayMessage>;
 
 /**
  * Stabiler Schlüssel pro Nachricht: gleiche Aktion ersetzt die ältere im Puffer
@@ -39,20 +48,21 @@ export function absencePendingKey(msg: AbsenceRelayMessage): string {
   return askDay("absence", "pendingKey", { msg });
 }
 
-/** Read through the local-store door, so a queue the storage refused (and the shelf caught) is seen (P16). */
-export function loadAbsencePending(roomId: string): PendingAbsenceItem[] {
-  return readLocalList<PendingAbsenceItem>(PENDING_PREFIX + roomId);
+export const absenceQueue = enrolHouseRelayQueue(houseRelayQueue<AbsenceRelayMessage>({
+  kind: "absence", queue: "absence", part: "absence", legacyPrefix: PENDING_PREFIX, legacyKey: pendingKey,
+}));
+
+/** The waiting entries of one pair room, oldest first. */
+export function loadAbsencePending(roomId: string): WithReceipt<PendingAbsenceItem>[] {
+  return absenceQueue.load(roomId);
 }
 
 /**
- * Queue a message for this pair room. `false` = it lies nowhere (neither
- * stored nor on the catch-up shelf), i.e. it is NOT queued (P16).
+ * Queue a message for this pair room. `ack`: the receipt id the door minted
+ * for this target. `false` = it lies nowhere, i.e. it is NOT queued (P16).
  */
-export function addAbsencePending(roomId: string, msg: AbsenceRelayMessage): boolean {
-  const key = absencePendingKey(msg);
-  const queue = loadAbsencePending(roomId).filter((q) => q.key !== key);
-  queue.push({ key, msg });
-  return placeLocalList(pendingKey(roomId), queue) !== 'nowhere';
+export function addAbsencePending(roomId: string, msg: AbsenceRelayMessage, ack: AckId = null): boolean {
+  return absenceQueue.add(roomId, msg, ack);
 }
 
 /**
@@ -61,38 +71,30 @@ export function addAbsencePending(roomId: string, msg: AbsenceRelayMessage): boo
  * one was on its way, must stay.
  */
 export function removeAbsencePending(roomId: string, key: string, msg?: AbsenceRelayMessage): void {
-  const sent = msg === undefined ? null : JSON.stringify(msg);
-  const remaining = loadAbsencePending(roomId)
-    .filter((q) => !(q.key === key && (sent === null || JSON.stringify(q.msg) === sent)));
-  // An empty list drops the key through `dropLocal`, which also clears a shelved copy.
-  placeLocalList(pendingKey(roomId), remaining);
+  absenceQueue.remove(roomId, key, msg);
 }
 
-/** All pair rooms with queued items — including queues that only the shelf holds. */
+/** Every pair room — of this device — with a waiting entry. */
 export function listAbsencePendingRooms(): string[] {
-  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
+  return absenceQueue.rooms();
 }
-
-const flushing = new Map<string, Promise<void>>();
 
 /**
- * Re-send the queue of one pair room, in order; stop at the first failure.
- * ONE flush per room at a time: the mount drain and the 'connected' flush both
- * call this and before sent every queued item twice.
+ * Re-send the queue of one pair room, in order, through the common queue run
+ * (`flushReceiptQueue`). ONE flush per room at a time: the mount drain and the
+ * 'connected' flush both call this and before sent every queued item twice.
  */
 export function flushAbsencePendingQueue(
-  manager: { sendAbsenceRelay(roomId: string, msg: AbsenceRelayMessage): Promise<boolean> },
+  manager: { sendAbsenceRelay(room: SendRoom, msg: AbsenceRelayMessage & { _ob?: string }): Promise<boolean>; peerSupportsHouseRelayAck(roomId: string): boolean },
   roomId: string,
 ): Promise<void> {
-  const running = flushing.get(roomId);
-  if (running) return running;
-  const run = (async () => {
-    for (const item of loadAbsencePending(roomId)) {
-      const ok = await manager.sendAbsenceRelay(roomId, item.msg);
-      if (!ok) break;
-      removeAbsencePending(roomId, item.key, item.msg);
-    }
-  })().finally(() => { flushing.delete(roomId); });
-  flushing.set(roomId, run);
-  return run;
+  return absenceQueue.flush({
+    send: (room, msg) => manager.sendAbsenceRelay(room, msg),
+    acknowledges: (r) => manager.peerSupportsHouseRelayAck(r),
+  }, roomId);
+}
+
+/** Once, at start: the old device-local queue into the pot. Returns how many moved. */
+export function migrateLegacyAbsencePending(): number {
+  return absenceQueue.migrate();
 }

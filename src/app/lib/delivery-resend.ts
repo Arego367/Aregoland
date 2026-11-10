@@ -83,9 +83,7 @@ if (import.meta.hot) import.meta.hot.dispose(() => resendIssuer.release());
  * since 4349b, the shared appointments back since 4349c).
  */
 export const RESEND_WAYS_WITHOUT_ROW: readonly string[] = Object.freeze([
-  "sendAbsenceRelay",
   "sendAvatarChunks",
-  "sendBookingRelay",
   "sendCalendarProposal",
   "sendCalendarProposalResponse",
   "sendCalendarRsvp",

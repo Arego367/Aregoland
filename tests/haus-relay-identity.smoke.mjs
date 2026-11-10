@@ -69,6 +69,22 @@ function handler(name) {
   const scope = {
     hausSide, deriveRoomId,
     manager: new Proxy({}, { get: (_t, k) => (k === "connect" || String(k).startsWith("peerSupports") ? () => true : async (room, msg) => { sent.push({ fn: String(k), room, msg }); return true; }) }),
+    // 4350a: booking and absence go through the delivery door — its stand-in
+    // builds each target's room from the request's sender, as the door does,
+    // so the room the send gets names the sending identity.
+    deliver: async (_kind, req, wire) => {
+      for (const a of req.anchors) {
+        const roomId = deriveRoomId(req.fromDeviceId, a);
+        const t = { deviceId: a, roomId, room: roomId };
+        await wire.park?.(t, null);
+        await wire.send(t, null);
+      }
+      return { delivered: true, parkedDeviceIds: [] };
+    },
+    sendDeliveryWake: () => {},
+    bookingPendingKey: () => "k", absencePendingKey: () => "k",
+    addBookingPending: () => true, removeBookingPending: () => {},
+    addAbsencePending: () => true, removeAbsencePending: () => {},
     console: { log() {}, warn() {}, error() {} },
   };
   return { fn: drive(cut(HOOK, byName(name)).text, scope).value, sent };

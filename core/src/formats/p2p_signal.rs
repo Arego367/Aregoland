@@ -172,7 +172,8 @@ const CAPS: [&str; 5] = ["deliveryCapable", "haveCapable", "groupAckCapable", "g
 /// 4349: `chatSignalAckCapable` — it acknowledges a correction, a deleted message and a deleted chat.
 /// 4349b: `restoreAckCapable` — it acknowledges a history restore ask and a completed restored history.
 /// 4349c: `calendarResyncAckCapable` — it acknowledges the shared appointments back.
-const CAPS_AFTER_WIRE: [&str; 9] = [
+/// 4350a: `houseRelayAckCapable` — it acknowledges a Haus booking and absence.
+const CAPS_AFTER_WIRE: [&str; 10] = [
     "planAckCapable",
     "spreadAckCapable",
     "attachmentAckCapable",
@@ -182,6 +183,7 @@ const CAPS_AFTER_WIRE: [&str; 9] = [
     "chatSignalAckCapable",
     "restoreAckCapable",
     "calendarResyncAckCapable",
+    "houseRelayAckCapable",
 ];
 
 /// What goes into this side's introduction beside the identity payload.

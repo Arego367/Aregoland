@@ -35,6 +35,9 @@
  * (queues `edit`, `delete`, `clear`, `chat-signals.ts`) — the same entry
  * shape with its marks, the same three rules; only the family differs, so
  * nothing that reads the circle's orders ({@link isCircleOrder}) takes them.
+ *
+ * 4350a: a Haus's booking and absence sync lie the same way under the family
+ * `house` (queues `booking`, `absence`).
  */
 import {
   attemptsOf, loadQueueOrders, mayIDeliver, placeQueueOrders, roomOfTarget, takeBrakeTurn, targetOfRoom,
@@ -46,15 +49,21 @@ import { dropLocal, listLocalKeys, readLocalList, type LocalKey } from "@/app/li
 /** The circle queues that lie in the pot, by the core's names (`receipts.rs` `Queue`). */
 export type CirclePotQueue = "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "timeline" | "areas" | "moment"
   // 4349: the chat signals (family `chat`).
-  | ChatPotQueue;
+  | ChatPotQueue
+  // 4350a: the Haus syncs (family `house`).
+  | HousePotQueue;
 
 /** 4349: the chat signals' queues — their orders are of the family `chat`. */
 export type ChatPotQueue = "edit" | "delete" | "clear" | "restore-ask" | "restore-grant" | "resync";
 const CHAT_QUEUES: ReadonlySet<CirclePotQueue> = new Set<CirclePotQueue>(["edit", "delete", "clear", "restore-ask", "restore-grant", "resync"]);
 
+/** 4350a: the Haus syncs' queues — their orders are of the family `house`. */
+export type HousePotQueue = "booking" | "absence";
+const HOUSE_QUEUES: ReadonlySet<CirclePotQueue> = new Set<CirclePotQueue>(["booking", "absence"]);
+
 /** The family a queue's orders lie under. */
 function familyOf(queue: CirclePotQueue): DeliveryFamily {
-  return CHAT_QUEUES.has(queue) ? "chat" : "circle";
+  return CHAT_QUEUES.has(queue) ? "chat" : HOUSE_QUEUES.has(queue) ? "house" : "circle";
 }
 
 /**

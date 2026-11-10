@@ -1540,6 +1540,110 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
     ok(cr.loadCalendarResync(raumH) === null, "22 c2: … fuer BEIDE Geraete");
     q.forgetTarget(EMPF, () => false);
   }
+
+  // ── 23) BUCHUNG UND ABWESENHEIT EINES HAUSES IM TOPF (4350a) ───────────────
+  //
+  // Bis 4350a lag eine Haus-Buchung (6.12) oder -Abwesenheit (6.11) nur auf dem
+  // Geraet, das sie schrieb (`aregoland_booking_pending_<raum>`), ohne Quittung
+  // und ohne Frist. Jetzt ist sie ein Auftrag des Topfs (Familie `house`):
+  //   a) das Handy legt sie ueber den ECHTEN Speicher an, das Tablet laesst den
+  //      ECHTEN Nachsende-Lauf ueber SEINEN Raum laufen — die Nachricht spricht
+  //      weiter fuer das Handy (`memberId` / `reportedBy`), mit dessen Kennung;
+  //   b) der Empfaenger nimmt sie ueber die Tablet-Leitung an, weil das Tablet
+  //      ein belegtes Geraet desselben Kontos ist — ueber eine FREMDE Leitung nicht;
+  //   c) die Quittung auf der Tablet-Leitung raeumt den Auftrag fuer beide.
+  {
+    const bp = await import("../src/app/lib/booking-pending.ts");
+    const ap = await import("../src/app/lib/absence-pending.ts");
+    const hr = await import("../src/app/lib/house-relay-pending.ts");
+    const bs = await import("../src/app/lib/booking-sync.ts");
+    const as = await import("../src/app/lib/absence-sync.ts");
+    const { receiptOf } = await import("../src/app/lib/circle-receipts.ts");
+    welt("absender");
+    alsA(A_HANDY);
+    q.noteIntroduced(EMPF, true);
+    const leitungAus = (raus, ack) => ({
+      sendBookingRelay: async (room, msg) => { raus.push({ room, msg }); return true; },
+      sendAbsenceRelay: async (room, msg) => { raus.push({ room, msg }); return true; },
+      peerSupportsHouseRelayAck: () => ack,
+    });
+    const sorten = [
+      { name: "booking", mod: bp, add: bp.addBookingPending, load: bp.loadBookingPending, flush: bp.flushBookingPendingQueue,
+        remove: bp.removeBookingPending, keyOf: bp.bookingPendingKey, fromPeer: bs.bookingRelayFromPeer, actor: bs.bookingRelayActor,
+        msg: (who, slot = "s1") => ({ kind: "book_slot", spaceId: "HAUS23", templateId: "t23", slotId: slot, memberId: who }),
+        migrate: bp.migrateLegacyBookingPending, prefix: "aregoland_booking_pending_" },
+      { name: "absence", mod: ap, add: ap.addAbsencePending, load: ap.loadAbsencePending, flush: ap.flushAbsencePendingQueue,
+        remove: ap.removeAbsencePending, keyOf: ap.absencePendingKey, fromPeer: as.absenceRelayFromPeer, actor: as.absenceRelayActor,
+        msg: (who, id = "w1") => ({ kind: "withdraw", spaceId: "HAUS23", absenceId: id, reportedBy: who }),
+        migrate: ap.migrateLegacyAbsencePending, prefix: "aregoland_absence_pending_" },
+    ];
+    for (const k of sorten) {
+      welt("absender");
+      alsA(A_HANDY);
+      const ob = `ob-23-${k.name}`;
+      const msg = k.msg(A_HANDY);
+      ok(k.add(raumH, msg, ob) === true, `23 ${k.name} a1: das Handy legt die Nachricht fuer Bens Geraet an`);
+      const order = q.loadQueueOrders(EMPF, "house", k.name)[0];
+      ok(!!order && order.family === "house" && order.kind === k.name && order.createdBy === A_HANDY,
+        `23 ${k.name} a2: … als Auftrag im Topf (Familie house, Zeile ${k.name})`);
+      ok(q.isCircleOrder(order) === true, `23 ${k.name} a3: … der einem entfernten Kontakt NICHT mitgenommen wird (er dient dem Haus)`);
+      alsA(A_TABLET);
+      const amTablet = k.load(raumT);
+      ok(amTablet.length === 1 && receiptOf(amTablet[0]).ackId === ob, `23 ${k.name} a4: das Tablet findet ihn unter SEINEM Raum, mit der Kennung des Handys`);
+      const raus = [];
+      await k.flush(leitungAus(raus, true), raumT);
+      ok(raus.length === 1 && raus[0].msg._ob === ob && !("_receipt" in raus[0].msg) && k.actor(raus[0].msg) === A_HANDY,
+        `23 ${k.name} a5: das Tablet schickt sie genau einmal, mit derselben Kennung, ohne Marken, im Namen des Handys`);
+      ok(k.load(raumT).length === 1, `23 ${k.name} a6: … und sie bleibt liegen, bis die Quittung kommt`);
+      const aufDemDraht = { ...raus[0].msg };
+      delete aufDemDraht._ob;
+      welt(`empf23-${k.name}`);
+      if (store.size === 0) await empfaenger(`empf23-${k.name}`, {});
+      ok(k.fromPeer(aufDemDraht, A_TABLET) === false, `23 ${k.name} b0: die alte Regel allein (Sprecher = Leitung) haette die Zustellung des Tablets verworfen`);
+      ok(hr.houseRelaySpeaksFor(k.actor(aufDemDraht), A_TABLET) === true, `23 ${k.name} b1: ueber die Tablet-Leitung nimmt Ben sie an — das Tablet ist ein belegtes Geraet von Annas Konto`);
+      ok(hr.houseRelaySpeaksFor(k.actor(aufDemDraht), FREMD2) === false, `23 ${k.name} b2 Gegenprobe: ueber eine FREMDE Leitung nicht — niemand bucht oder meldet in fremdem Namen`);
+      ok(hr.houseRelaySpeaksFor("", A_TABLET) === false, `23 ${k.name} b3: eine Nachricht, die fuer niemanden spricht, nimmt er nicht an`);
+      welt("absender");
+      alsA(A_TABLET);
+      ok(hr.removeHouseRelaysByAckIds(raumT, [ob]) === 1, `23 ${k.name} c1: die Quittung auf der Tablet-Leitung raeumt den Eintrag`);
+      alsA(A_HANDY);
+      ok(k.load(raumH).length === 0, `23 ${k.name} c2: … fuer BEIDE Geraete`);
+
+      // Eine Gegenseite vor 4350a quittiert nicht: das Schwestergeraet stellt
+      // dann nicht zu, und beim Erzeuger raeumt der eigene Sende-Erfolg.
+      k.add(raumH, k.msg(A_HANDY, "alt"), `ob-23-${k.name}-alt`);
+      alsA(A_TABLET);
+      const vomTablet = [];
+      await k.flush(leitungAus(vomTablet, false), raumT);
+      ok(vomTablet.length === 0, `23 ${k.name} d1: zu einer Gegenseite ohne Quittung stellt das Tablet NICHT zu`);
+      alsA(A_HANDY);
+      const vomHandy = [];
+      await k.flush(leitungAus(vomHandy, false), raumH);
+      ok(vomHandy.length === 1 && !("_ob" in vomHandy[0].msg) && k.load(raumH).length === 0,
+        `23 ${k.name} d2: … das Handy schickt sie ohne Kennung, und der Sende-Erfolg raeumt sie (wie vor 4350a)`);
+
+      // Eine Aktion, ein Platz: die neuere ersetzt die aeltere; wer die
+      // gesendete raeumt, laesst die inzwischen neuere liegen.
+      const erst = k.msg(A_HANDY), dann = { ...k.msg(A_HANDY), note: "neu" };
+      k.add(raumH, erst, null);
+      k.add(raumH, dann, null);
+      ok(k.load(raumH).length === 1, `23 ${k.name} e1: dieselbe Aktion zweimal — ein Eintrag`);
+      k.remove(raumH, k.keyOf(erst), erst);
+      ok(k.load(raumH).length === 1, `23 ${k.name} e2: die gesendete aeltere zu raeumen laesst die neuere liegen`);
+      k.remove(raumH, k.keyOf(dann));
+      ok(k.load(raumH).length === 0, `23 ${k.name} e3: ohne Nachricht geraeumt ist der Platz leer`);
+
+      // Der Umzug: der alte Raum-Schluessel geht einmal in den Topf.
+      localStorage.setItem(`${k.prefix}${raumH}`, JSON.stringify([{ key: k.keyOf(msg), msg }]));
+      localStorage.setItem(`${k.prefix}kein-raum`, JSON.stringify([{ key: k.keyOf(msg), msg }]));
+      ok(k.migrate() === 1 && localStorage.getItem(`${k.prefix}${raumH}`) === null, `23 ${k.name} m1: der alte Schluessel zieht einmal in den Topf`);
+      ok(localStorage.getItem(`${k.prefix}kein-raum`) !== null, `23 ${k.name} m2: ein Schluessel ohne Paar-Raum dieses Kontos bleibt liegen`);
+      ok(JSON.stringify(k.load(raumH)[0]?.msg) === JSON.stringify(msg) && k.migrate() === 0, `23 ${k.name} m3: … mit seiner Nachricht, und ein zweiter Start hebt nichts doppelt`);
+      localStorage.removeItem(`${k.prefix}kein-raum`);
+      k.remove(raumH, k.keyOf(msg));
+    }
+    q.forgetTarget(EMPF, () => false);
+  }
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

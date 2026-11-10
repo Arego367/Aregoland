@@ -33,6 +33,8 @@ import { migrateLegacyCircleQueues } from "@/app/lib/circle-receipt-queues";
 import { migrateLegacyChatSignals } from "@/app/lib/chat-signals";
 import { migrateLegacyRestore } from "@/app/lib/history-restore";
 import { migrateLegacyCalendarResync } from "@/app/lib/calendar-resync";
+import { migrateLegacyBookingPending } from "@/app/lib/booking-pending";
+import { migrateLegacyAbsencePending } from "@/app/lib/absence-pending";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getLineProof, resetOwnershipProof } from "@/app/auth/ownership-proof";
 import { SESSION_TOKEN_REFUSED_EVENT, setSessionToken } from "@/app/auth/session-token";
@@ -392,6 +394,9 @@ export function useInboxListener(args: InboxListenerArgs) {
     void migrateLegacyCalendarResync().then((n) => {
       if (n > 0) console.info(`[4349c] ${n} Termin-Rücklauf/-läufe in den reisenden Topf gehoben`);
     }).catch((err) => console.warn('[4349c] resync move failed', err));
+    // 4350a: the old booking and absence outboxes of a Haus.
+    const hausSync = migrateLegacyBookingPending() + migrateLegacyAbsencePending();
+    if (hausSync > 0) console.info(`[4350a] ${hausSync} wartende Haus-Buchung(en)/-Abwesenheit(en) in den reisenden Topf gehoben`);
 
     const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 15000, 60000] as const;
     // 3359: how long a refused session token waits before it may trigger the next fresh login.

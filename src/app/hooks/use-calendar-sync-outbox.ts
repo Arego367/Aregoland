@@ -1103,22 +1103,22 @@ export function useCalendarSyncOutbox(opts: {
       if (!detail?.targetUserId || !detail?.message) return;
       const side = hausSide(detail.message.spaceId); // 3301 (H5c)
       if (!side) return;
-      const { myDeviceId, wakePeer } = side;
+      const { myDeviceId, waker } = side;
       if (detail.targetUserId === myDeviceId) return;
-      const roomId = deriveRoomId(myDeviceId, detail.targetUserId);
-      manager.connect(roomId);
-      // Park before sending, clear on a successful send (P16) — see room tasks.
-      const parked = addBookingPending(roomId, detail.message);
-      const sent = await manager.sendBookingRelay(roomId, detail.message);
-      if (sent) {
-        removeBookingPending(roomId, bookingPendingKey(detail.message), detail.message);
-      } else {
-        if (!parked) console.warn('[booking] message neither sent nor queued', roomId);
-        // 873h/G5: Elternsprechtag-Buchung (6.12) weckt den offline-Empfänger jetzt
-        // (kind 'space' → „Neues aus dem Haus") — vorher blieb sie bis zum nächsten
-        // zufälligen P2P-Treffen liegen. Inhaltsfrei; der Inhalt reist P2P nach.
-        wakePeer(detail.targetUserId, 'space');
-      }
+      const message = detail.message;
+      const key = bookingPendingKey(message);
+      // 4350a: through the delivery door (row `booking`): parked in the travelling
+      // pot before sending, cleared by the receipt of a device that acknowledges
+      // it (`houseRelayAckCapable`), else by the send success; without a line it
+      // goes to the recipient's Nest. The wake stays the Haus's (`space`, 873h/G5).
+      await deliver("booking", { fromDeviceId: myDeviceId, anchors: [detail.targetUserId] }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: (t) => manager.peerSupportsHouseRelayAck(t.roomId),
+        park: (t, ack) => addBookingPending(t.roomId, message, ack),
+        unpark: (t) => removeBookingPending(t.roomId, key, message),
+        send: (t, ack) => manager.sendBookingRelay(t.room, ack ? { ...message, _ob: ack } : message),
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     // ── Abwesenheits-Sync Fan-Out (379d) ───────────────────────────────────
@@ -1131,21 +1131,22 @@ export function useCalendarSyncOutbox(opts: {
       if (!detail?.targetUserId || !detail?.message) return;
       const side = hausSide(detail.message.spaceId); // 3301 (H5c)
       if (!side) return;
-      const { myDeviceId, wakePeer } = side;
+      const { myDeviceId, waker } = side;
       if (detail.targetUserId === myDeviceId) return;
-      const roomId = deriveRoomId(myDeviceId, detail.targetUserId);
-      manager.connect(roomId);
-      // Park before sending, clear on a successful send (P16) — see room tasks.
-      const parked = addAbsencePending(roomId, detail.message);
-      const sent = await manager.sendAbsenceRelay(roomId, detail.message);
-      if (sent) {
-        removeAbsencePending(roomId, absencePendingKey(detail.message), detail.message);
-      } else {
-        if (!parked) console.warn('[absence] message neither sent nor queued', roomId);
-        // 873h/G5: Krank/Urlaub-Abwesenheit (6.11) weckt den offline-Empfänger jetzt
-        // (kind 'space' → „Neues aus dem Haus"). Inhaltsfrei; der Inhalt reist P2P nach.
-        wakePeer(detail.targetUserId, 'space');
-      }
+      const message = detail.message;
+      const key = absencePendingKey(message);
+      // 4350a: through the delivery door (row `absence`): parked in the travelling
+      // pot before sending, cleared by the receipt of a device that acknowledges
+      // it (`houseRelayAckCapable`), else by the send success; without a line it
+      // goes to the recipient's Nest. The wake stays the Haus's (`space`, 873h/G5).
+      await deliver("absence", { fromDeviceId: myDeviceId, anchors: [detail.targetUserId] }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: (t) => manager.peerSupportsHouseRelayAck(t.roomId),
+        park: (t, ack) => addAbsencePending(t.roomId, message, ack),
+        unpark: (t) => removeAbsencePending(t.roomId, key, message),
+        send: (t, ack) => manager.sendAbsenceRelay(t.room, ack ? { ...message, _ob: ack } : message),
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     // ── Taschengeld-Einstellung (11.14) ─────────────────────────────────────

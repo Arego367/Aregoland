@@ -156,9 +156,10 @@ import {
   handleRoomTaskComment,
   flushRoomTaskPendingQueue,
 } from "@/app/lib/room-task-pending";
-import { handleBookingRelay, bookingRelayFromPeer } from "@/app/lib/booking-sync";
+import { handleBookingRelay, bookingRelayActor, bookingRelayFromPeer } from "@/app/lib/booking-sync";
 import { flushBookingPendingQueue } from "@/app/lib/booking-pending";
-import { handleAbsenceRelay, absenceRelayFromPeer } from "@/app/lib/absence-sync";
+import { handleAbsenceRelay, absenceRelayActor, absenceRelayFromPeer } from "@/app/lib/absence-sync";
+import { houseRelaySpeaksFor, removeHouseRelaysByAckIds } from "@/app/lib/house-relay-pending";
 import { flushAbsencePendingQueue } from "@/app/lib/absence-pending";
 import {
   chatClearReceipts, clearPendingChatClear, deleteReceipts, editReceipts, loadChatClearPending, loadDeletePending, loadEditPending,
@@ -3971,11 +3972,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // 3005x: and taken only by the identity whose room it came over.
     // 4025: the check runs in the core's cards module — a message that comes
     // before it stands waits for it.
-    manager.onBookingRelay((roomId, msg) => {
-      afterCards(() => {
-        if (!bookingRelayFromPeer(msg, roomTaskSender(roomId))) return;
-        handleBookingRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null).catch(() => {});
-      });
+    // 4350a: a sister device of the one it speaks for may deliver it (the
+    // order lies in the travelling pot) — the speaker must then be a proven
+    // device of the line's account (`houseRelaySpeaksFor`). The verdict is the
+    // sender's receipt: taken in once the Haus handler ran (`FILED`), not yet
+    // while the speaker is unproven (it may come again proven) or the handler
+    // threw (a full store).
+    manager.onBookingRelay(async (roomId, msg) => {
+      if (!cardsReady()) await whenCards();
+      const peer = roomTaskSender(roomId);
+      if (!bookingRelayFromPeer(msg, peer) && !houseRelaySpeaksFor(bookingRelayActor(msg), peer)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      await handleBookingRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null);
+      return FILED;
     });
 
     // 379d: Abwesenheits-Sync über P2P empfangen. Die gründer-autoritative Logik
@@ -3983,11 +3991,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // 3005q: bound to the transport peer, as the booking relay above.
     // 4026: the check runs in the core's cards module — a message that comes
     // before it stands waits for it.
-    manager.onAbsenceRelay((roomId, msg) => {
-      afterCards(() => {
-        if (!absenceRelayFromPeer(msg, roomTaskSender(roomId))) return;
-        handleAbsenceRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null).catch(() => {});
-      });
+    // 4350a: the same binding and verdict as the booking above.
+    manager.onAbsenceRelay(async (roomId, msg) => {
+      if (!cardsReady()) await whenCards();
+      const peer = roomTaskSender(roomId);
+      if (!absenceRelayFromPeer(msg, peer) && !houseRelaySpeaksFor(absenceRelayActor(msg), peer)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      await handleAbsenceRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null);
+      return FILED;
     });
 
     // 3522: a file's head arrived. Two things follow from it, both only for a
@@ -5395,6 +5405,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       for (const weg of circleSendingsAnsweredBy(roomId, ackIds)) noteSendingReached(weg.sending, weg.target, weg.receipt);
       removeCirclePendingByAckIds(roomId, ackIds); // 1758l: Kreis-Bereiche und Momente
       removeChatSignalsByAckIds(roomId, ackIds); // 4349: Bearbeiten, Löschen, „Für beide löschen", Rückholung (4349b)
+      removeHouseRelaysByAckIds(roomId, ackIds); // 4350a: Haus-Buchung und -Abwesenheit
       // 1817: die Quittung der Geräte-Liste. Erst hier steht fest, dass die
       // Gegenseite sie WIRKLICH liegen hat — und ob als Beweis oder als
       // Behauptung. Das Ziel steht in der Kennung selbst; die Gegenseite hat sie

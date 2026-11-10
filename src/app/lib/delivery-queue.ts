@@ -115,8 +115,10 @@ export const BRAKE_MS = 90_000;
  * that wait for a receipt (`circle-pot.ts`); each of its orders names its queue
  * in `order.queue`. 4349: `chat` — the chat signals (correction, deletion of a
  * message, deletion of a chat for both, `chat-signals.ts`), laid the same way.
+ * 4350a: `house` — a Haus's booking and absence sync (`booking-pending.ts`,
+ * `absence-pending.ts`), laid the same way.
  */
-export type DeliveryFamily = "text" | "task" | "calendar" | "circle" | "chat";
+export type DeliveryFamily = "text" | "task" | "calendar" | "circle" | "chat" | "house";
 
 /** A delivery that is waiting — the order, not the envelope. */
 export interface DeliveryOrder {
@@ -1232,6 +1234,9 @@ export function isCircleOrder(order: DeliveryOrder): boolean {
   // 4348: every order of the circle queues stays with the circle (a shared
   // meal names no circle, but its queue was never a contact's either).
   if (order.family === "circle") return true;
+  // 4350a: a Haus's booking and absence serve the Haus, not the contact — a
+  // removed contact who is still a member keeps getting them.
+  if (order.family === "house") return true;
   const groupId = (order.order as { groupId?: unknown } | undefined)?.groupId;
   return typeof groupId === "string" && groupId !== "";
 }

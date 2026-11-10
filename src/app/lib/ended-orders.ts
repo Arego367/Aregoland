@@ -26,7 +26,9 @@
  * NOT HERE: the file queue (IndexedDB, not the key store; its bytes are the
  * message's own media) and the circle queues — neither was the cost. 4349:
  * the chat signals (family `chat`) leave like a text — a correction or a
- * deletion that ended for a week is no Sendung anyone still waits on.
+ * deletion that ended for a week is no Sendung anyone still waits on. 4350a:
+ * the Haus booking and absence (family `house`) leave the same way — the next
+ * view of the moderator or founder replaces whatever ended.
  */
 
 import { loadOrdersOfFamily, removeOrders, type DeliveryFamily } from "@/app/lib/delivery-queue";
@@ -43,7 +45,7 @@ export const ENDED_ORDER_SWEEP_EVERY_MS = 60 * 60 * 1000;
 /** The first look after start — not inside the busy start itself. */
 const FIRST_SWEEP_AFTER_MS = 60_000;
 
-const FAMILIES: readonly DeliveryFamily[] = ["text", "task", "calendar", "chat"];
+const FAMILIES: readonly DeliveryFamily[] = ["text", "task", "calendar", "chat", "house"];
 
 export function endedOrderKeepMs(testWorld: boolean = isPlaygroundHost()): number {
   return testWorld ? ENDED_ORDER_KEEP_TEST_MS : ENDED_ORDER_KEEP_MS;

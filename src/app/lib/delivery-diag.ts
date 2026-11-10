@@ -180,6 +180,8 @@ const KIND_LABEL: Record<DeliveryKind, string> = {
   "history-restore-ask": "Verlauf-Rückholung: Frage",
   "history-restore-grant": "Verlauf-Rückholung: Verlauf",
   "calendar-resync": "Gemeinsame Termine zurück",
+  booking: "Haus-Buchung",
+  absence: "Haus-Abwesenheit",
   // 1874: die zwölf Sorten, die seither eine Zeile tragen. Ihr Transport läuft
   // weiter beim Feature, aber der Name gehört hierher — sonst übersetzt dieses
   // Modul nicht, und genau das soll der `Record` erzwingen.
