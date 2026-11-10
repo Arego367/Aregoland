@@ -9769,6 +9769,14 @@
             "round1": "Erste Runde: Menschen, Kreis, Chat, Häuser",
             "round2": "Zweite Runde: dieselben Bildschirme noch einmal"
           }
+        },
+        "near-view": {
+          "title": "Lange Listen: nur was nah ist",
+          "steps": {
+            "near": "Nur Kacheln nah am Blick lesen ihr Bild",
+            "sticky": "Beim Scrollen lesen die nächsten, gelesene bleiben",
+            "tail": "Ein langer Chat zeichnet die neuesten 100, oben mehr, ohne Sprung"
+          }
         }
       },
       "chat": {

@@ -26145,6 +26145,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.near-view",
+            "st": "reihe"
+          },
+          {
             "id": "connection.load-times",
             "st": "reihe"
           },
@@ -26697,6 +26701,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.near-view",
+            "st": "reihe"
+          },
+          {
             "id": "connection.load-times",
             "st": "reihe"
           },
@@ -27274,6 +27282,10 @@
           },
           {
             "id": "connection.discover-categories",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.near-view",
             "st": "reihe"
           },
           {
@@ -27826,6 +27838,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.near-view",
+            "st": "reihe"
+          },
+          {
             "id": "connection.load-times",
             "st": "reihe"
           },
@@ -28364,6 +28380,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.near-view",
+            "st": "reihe"
+          },
+          {
             "id": "connection.load-times",
             "st": "reihe"
           },
@@ -28679,6 +28699,7 @@
           "connection.money-prices",
           "connection.money-girocode",
           "connection.discover-categories",
+          "connection.near-view",
           "connection.load-times",
           "connection.dashboard",
           "connection.diary",
@@ -28785,6 +28806,7 @@
           "connection.money-prices",
           "connection.money-girocode",
           "connection.discover-categories",
+          "connection.near-view",
           "connection.load-times",
           "connection.dashboard",
           "connection.diary",
@@ -28891,6 +28913,7 @@
           "connection.money-prices",
           "connection.money-girocode",
           "connection.discover-categories",
+          "connection.near-view",
           "connection.load-times",
           "connection.dashboard",
           "connection.diary",
@@ -29008,6 +29031,7 @@
           "connection.money-prices",
           "connection.money-girocode",
           "connection.discover-categories",
+          "connection.near-view",
           "connection.load-times",
           "connection.dashboard",
           "connection.diary",
@@ -29136,6 +29160,7 @@
           "connection.money-prices",
           "connection.money-girocode",
           "connection.discover-categories",
+          "connection.near-view",
           "connection.load-times",
           "connection.dashboard",
           "connection.diary",
@@ -30985,6 +31010,20 @@
         "gate",
         "stored",
         "live"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.near-view",
+      "needs": [],
+      "sections": [
+        "0.1.117",
+        "0.1.118"
+      ],
+      "steps": [
+        "near",
+        "sticky",
+        "tail"
       ]
     },
     {

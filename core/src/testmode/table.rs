@@ -82,6 +82,8 @@ pub const SCENARIOS: &[Row] = &[
     // 0.134.5), so the run waits for that module and also asks the screen's
     // gate: this device's level decides whether Entdecken shows anything.
     row("connection.discover-categories", "connection", &[], &["8", "8.8", "8.11", "8.*"], &["gate", "stored", "live"], None),
+    // 4433ab: long lists read and draw only what is near (0.1.117, 0.1.118), on this device only.
+    row("connection.near-view", "connection", &[], &["0.1.117", "0.1.118"], &["near", "sticky", "tail"], None),
     // 4433t: the probe „Ladezeiten" (0.136) on every test device — only on the
     // tester's order (the web's body is `onOrder`): it moves the app's own screens.
     row("connection.load-times", "connection", &[], &["0.136", "0.1.118", "0.130"], &["start", "round1", "round2"], None),

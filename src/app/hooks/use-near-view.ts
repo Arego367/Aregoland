@@ -8,8 +8,11 @@
  *
  * - **Sticky:** once near, it stays near. Scrolling back and forth reads nothing
  *   twice and the picture never disappears again under the finger.
- * - **One observer per page,** shared by every tile — a moment window with a
- *   few hundred tiles does not make a few hundred observers.
+ * - **One observer per scroll box,** shared by its tiles — a moment window
+ *   with a few hundred tiles does not make a few hundred observers. Against
+ *   the box, not the page: the browser clips a tile to its box before the
+ *   margin counts, so against the page a boxed list read only what was
+ *   already in view (4433ab).
  * - **Without IntersectionObserver** (very old WebView) everything counts as
  *   near: the list behaves as before, it does not stay empty.
  *
@@ -25,23 +28,40 @@ export const NEAR_VIEW_MARGIN = "100% 0px";
 
 type Wake = () => void;
 
-let shared: IntersectionObserver | null = null;
-const waiting = new Map<Element, Wake>();
+// One observer per scroll box (null = the page itself). A tile is clipped to
+// its scroll box before the observer's margin counts, so against the page
+// the margin did nothing for a list in its own box — the tile was read only
+// once it was already in view (4433ab). Against its own box, „one screen
+// ahead" is one box height ahead.
+const observers = new Map<Element | null, IntersectionObserver>();
+const waiting = new Map<Element, { wake: Wake; obs: IntersectionObserver }>();
 
-function observer(): IntersectionObserver | null {
+/** The nearest ancestor that scrolls vertically, or null for the page. */
+export function scrollBoxOf(el: Element): Element | null {
+  for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+    const y = getComputedStyle(p).overflowY;
+    if (y === "auto" || y === "scroll" || y === "overlay") return p;
+  }
+  return null;
+}
+
+function observer(box: Element | null): IntersectionObserver | null {
   if (typeof IntersectionObserver === "undefined") return null;
-  if (!shared) {
-    shared = new IntersectionObserver((entries) => {
+  let obs = observers.get(box);
+  if (!obs) {
+    const made = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
-        const wake = waiting.get(entry.target);
+        const w = waiting.get(entry.target);
         waiting.delete(entry.target);
-        shared?.unobserve(entry.target);
-        wake?.();
+        made.unobserve(entry.target);
+        w?.wake();
       }
-    }, { rootMargin: NEAR_VIEW_MARGIN });
+    }, { root: box, rootMargin: NEAR_VIEW_MARGIN });
+    observers.set(box, made);
+    obs = made;
   }
-  return shared;
+  return obs;
 }
 
 /** Test seam: how many elements still wait to come near. */
@@ -58,11 +78,11 @@ export function useNearView<T extends Element = HTMLElement>(enabled = true): [(
   const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined");
   const ref = useCallback((el: T | null) => {
     if (!el || !enabled) return;
-    const obs = observer();
+    const obs = observer(typeof getComputedStyle === "function" ? scrollBoxOf(el) : null);
     if (!obs) { setNear(true); return; }
     // A callback ref is called with null on unmount; an element that left
     // the page before it came near is forgotten by the sweep below.
-    waiting.set(el, () => setNear(true));
+    waiting.set(el, { wake: () => setNear(true), obs });
     obs.observe(el);
     releaseLater(el);
   }, [enabled]);
@@ -87,8 +107,8 @@ function sweep() {
   for (const el of pendingCheck) {
     if (!waiting.has(el)) { pendingCheck.delete(el); continue; }
     if (!el.isConnected) {
+      waiting.get(el)?.obs.unobserve(el);
       waiting.delete(el);
-      shared?.unobserve(el);
       pendingCheck.delete(el);
     }
   }
