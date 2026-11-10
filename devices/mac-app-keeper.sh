@@ -34,6 +34,15 @@
 # request — the page's open requests and lines fail once and are made anew.
 # Its own once-an-hour bound, and it does not wait for the test app to run.
 #
+# A closed lid is the fourth case (4670), and no restart cures it: from 08.11
+# ~15:37 UTC the MacBook stood clamshelled (sleep is off, so it ran on), its
+# built-in microphone cut off in hardware. Every capture start of a call then
+# waited coreaudiod's 10 s for a microphone timeline that never came
+# („could not establish a timeline after waiting 10000000 microseconds"), and
+# WebKit held the page that long — grosseltern's `connection.page-load` read a
+# 10 s block in every window with a call. `count` names the lid; opening it is
+# a person's job.
+#
 # So the Mac watches: every five minutes it counts those lines of the test
 # app's own network process (the one whose open files lie in the app's
 # container) over the last ten minutes. At BOUND or more the app is ended and
@@ -45,7 +54,7 @@
 #       ~/kz/mac-app-keeper.sh with a launchd agent (one round every 5 minutes);
 #       again = the newer script replaces the old one
 #   kz-device mac start <folder> mac-app-keeper log       its last 40 lines
-#   kz-device mac start <folder> mac-app-keeper count     the count right now
+#   kz-device mac start <folder> mac-app-keeper count     the counts right now, and the lid (4670)
 #   kz-device mac start <folder> mac-app-keeper renew     a renewal at once
 #   kz-device mac start <folder> mac-app-keeper renew-safari   Safari's network
 #       process renewed at once (4625)
@@ -229,6 +238,10 @@ EOF
 		net=$(net_pid "$SAFARI_BUNDLE")
 		if [ -n "$net" ]; then echo "Safari's network process $net: $(refusals "$net") refused flows in the last 10 minutes (bound $BOUND)"
 		else echo "no network process of Safari"; fi
+		# 4670: a closed lid cuts the built-in microphone off — every call's capture waits 10 s
+		if ioreg -r -k AppleClamshellState -d 4 2>/dev/null | grep -q '"AppleClamshellState" = Yes'; then
+			echo "lid: CLOSED — the built-in microphone is cut off; every call start holds the test app's page 10 s (4670); only opening the lid cures it"
+		else echo "lid: open"; fi
 		exit 0
 		;;
 esac
