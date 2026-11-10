@@ -6704,8 +6704,13 @@ const nearViewProbe = scenarioOf({
  * shows the grey rows (aria-busy, pulsing) and the list the instant it ends;
  * `late` — past 10 s the notice „Die Liste ist noch nicht gelesen." with
  * „Neu laden" stands instead, and the list replaces it when the read ends.
+ * A busy device's timers fire late (4671): early is red, late within 5 s green.
  * Pure: nothing stored, nothing sent.
  */
+/** 4671: how long a busy device may take past the 150 ms before the grey rows must stand. */
+const READ_GREY_BOUND_MS = 5_000;
+/** The card's own 150 ms (0.1.116) — not the hook's constant, so a hook that shows grey at once is caught. */
+const CARD_GREY_AFTER_MS = 150;
 const readingListProbe = scenarioOf({
   id: 'connection.reading-list',
   timeoutMs: 30_000,
@@ -6728,32 +6733,44 @@ const readingListProbe = scenarioOf({
     const grey = () => host.querySelector('[data-reading-placeholder]');
     try {
       flushSync(() => root.render(createElement(List)));
+      // 4671: a busy device (kind, Android) fires the 150 ms timer late — so
+      // every step judges by when a thing appeared, not by what stands at a
+      // fixed wall-clock moment: early is red, late within a bound is green.
       await ctx.step('quiet', async () => {
-        let seen = false;
-        const obs = new MutationObserver(() => { if (grey()) seen = true; });
+        let seenAfter = -1;
+        let startedAt = 0;
+        const obs = new MutationObserver(() => { if (seenAfter < 0 && grey()) seenAfter = performance.now() - startedAt; });
         obs.observe(host, { childList: true, subtree: true });
+        startedAt = performance.now();
         flushSync(() => setReading(true));
         await wait(60);
         flushSync(() => setReading(false));
         await wait(250);
         obs.disconnect();
-        if (seen) throw new Error('ein Lesen unter 150 ms hat graue Zeilen gezeigt');
+        if (seenAfter >= 0 && seenAfter < CARD_GREY_AFTER_MS) throw new Error(`ein Lesen unter 150 ms hat graue Zeilen gezeigt (nach ${Math.round(seenAfter)} ms)`);
       });
       await ctx.step('grey', async () => {
+        const startedAt = performance.now();
         flushSync(() => setReading(true));
-        await wait(400);
-        const g = grey();
-        if (!g) throw new Error('nach 400 ms Lesen stehen keine grauen Zeilen');
+        let g = grey();
+        while (!g && performance.now() - startedAt < READ_GREY_BOUND_MS) { await wait(20); g = grey(); }
+        if (!g) throw new Error(`nach ${READ_GREY_BOUND_MS / 1000} s Lesen stehen keine grauen Zeilen`);
         if (g.getAttribute('aria-busy') !== 'true') throw new Error('die Liste sagt nicht aria-busy');
         if (!g.querySelector('.animate-pulse')) throw new Error('die grauen Zeilen pulsieren nicht');
         flushSync(() => setReading(false));
         if (grey() || !host.querySelector('[data-probe-list]')) throw new Error('nach dem Lesen steht nicht sofort die Liste');
       });
       await ctx.step('late', async () => {
+        const title = i18n.t('common.readingLateTitle');
+        const startedAt = performance.now();
         flushSync(() => setReading(true));
-        await wait(READ_LATE_AFTER_MS + 500);
-        const text = host.textContent ?? '';
-        if (!text.includes(i18n.t('common.readingLateTitle'))) throw new Error('nach 10 s steht der Hinweis nicht');
+        let shownAfter = -1;
+        while (performance.now() - startedAt < READ_LATE_AFTER_MS + READ_GREY_BOUND_MS) {
+          await wait(100);
+          if ((host.textContent ?? '').includes(title)) { shownAfter = performance.now() - startedAt; break; }
+        }
+        if (shownAfter < 0) throw new Error(`nach ${(READ_LATE_AFTER_MS + READ_GREY_BOUND_MS) / 1000} s steht der Hinweis nicht`);
+        if (shownAfter < READ_LATE_AFTER_MS) throw new Error(`der Hinweis kam schon nach ${Math.round(shownAfter)} ms, nicht erst nach 10 s`);
         if (!host.querySelector('button')) throw new Error('der Hinweis hat keinen Knopf „Neu laden"');
         flushSync(() => setReading(false));
         if (!host.querySelector('[data-probe-list]')) throw new Error('das späte Ende ersetzt den Hinweis nicht');
