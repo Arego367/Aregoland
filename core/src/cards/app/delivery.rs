@@ -22,15 +22,53 @@ use serde_json::Value;
 
 use crate::doors::DeliveryKind;
 use crate::js::{js_num, js_str};
+use crate::transport::delivery::json::{js, Json};
+use crate::transport::delivery::ledger::{ended_targets_of, merge_records, Ledger, Record};
+use crate::transport::delivery::SyncOut;
 use crate::transport::delivery::resend::{resend_spacing_ms, ResendSpacing, RESEND_SPACING_MAX_MS, RESEND_THROTTLE_MS};
 use crate::transport::delivery::state::{fold, FoldInput, SendingOrder};
 use crate::transport::Millis;
 use crate::viewmodel::{Context, CoreError};
 
-/// The part's state: the door's send records of this page.
-#[derive(Debug, Default)]
+/// The part's state: the door's send records of this page, and the sending
+/// ledger with its write-behind (3858; 4454p).
+#[derive(Debug)]
 pub struct Delivery {
     pub spacing: ResendSpacing,
+    pub ledger: Ledger,
+}
+
+impl Default for Delivery {
+    fn default() -> Delivery {
+        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind() }
+    }
+}
+
+/// A record handed in as its JSON text (member order is part of the stored form).
+fn record_text(o: &Obj, k: &str) -> Result<Json, CoreError> {
+    js::parse(&text(o, k)?).ok_or_else(|| bad(k))
+}
+
+/// The answer of a ledger write: what it returned and what the platform must do now.
+fn ledger_done(l: &mut Ledger, ret: String) -> String {
+    let notes = l.take_notes();
+    let sync: Vec<String> = l
+        .take_sync()
+        .into_iter()
+        .map(|o| match o {
+            SyncOut::Upsert { value, .. } => format!("{{\"op\":\"upsert\",\"value\":{}}}", js::stringify(&value)),
+            SyncOut::Remove { id, .. } => format!("{{\"op\":\"remove\",\"id\":{}}}", js_str(&id)),
+        })
+        .collect();
+    format!("{{\"ret\":{ret},\"changed\":{},\"schedule\":{},\"dropped\":{},\"sync\":[{}]}}", notes.changed, notes.schedule, notes.dropped, sync.join(","))
+}
+
+fn list_text(records: impl IntoIterator<Item = Json>) -> String {
+    js::stringify(&Json::Arr(records.into_iter().collect()))
+}
+
+fn ids_text(ids: &[String]) -> String {
+    format!("[{}]", ids.iter().map(|i| js_str(i)).collect::<Vec<_>>().join(","))
 }
 
 type Obj = serde_json::Map<String, Value>;
@@ -163,6 +201,19 @@ impl Delivery {
                 let ms = self.spacing.due_in_ms(kind(o)?, &text(o, "room")?, opt_text(o, "receipt")?.as_deref(), js_number(o, "unacked")?, num(o, "now")? as Millis);
                 js_num(ms as f64)
             }
+            // ── the sending ledger (4454p); its reads are actions (see `act`) ──
+            "endedTargets" => {
+                only(o, &["q", "record"], "endedTargets")?;
+                let rec = match o.get("record") {
+                    None | Some(Value::Null) => None,
+                    Some(_) => Some(Record(record_text(o, "record")?)),
+                };
+                ids_text(&ended_targets_of(rec.as_ref()))
+            }
+            "merge" => {
+                only(o, &["q", "mine", "theirs"], "merge")?;
+                js::stringify(&merge_records(&record_text(o, "mine")?, &record_text(o, "theirs")?))
+            }
             "names" => {
                 only(o, &["q"], "names")?;
                 format!("{{\"throttleMs\":{RESEND_THROTTLE_MS},\"spacingMaxMs\":{RESEND_SPACING_MAX_MS}}}")
@@ -198,6 +249,80 @@ impl Delivery {
                 only(o, &["op", "room", "now"], "forgetFresh")?;
                 self.spacing.forget_fresh(&text(o, "room")?, num(o, "now")? as Millis);
                 "null".to_string()
+            }
+            // ── the sending ledger (4454p): every write answers {ret, changed, schedule, dropped, sync} ──
+            // Its reads are actions too: like the web's `readAll`, a read drops a
+            // waiting list whose base moved on (and the platform its timer).
+            "ledgerAll" => {
+                only(o, &["op"], "ledgerAll")?;
+                self.ledger.settle(&*_cx.store);
+                let all = list_text(self.ledger.view(&*_cx.store).into_iter().map(|(_, r)| r));
+                ledger_done(&mut self.ledger, all)
+            }
+            "ledgerGet" => {
+                only(o, &["op", "id"], "ledgerGet")?;
+                self.ledger.settle(&*_cx.store);
+                let got = self.ledger.get(&*_cx.store, &text(o, "id")?).map_or_else(|| "null".to_string(), |r| js::stringify(&r.0));
+                ledger_done(&mut self.ledger, got)
+            }
+            "ledgerPrefix" => {
+                only(o, &["op", "prefix"], "ledgerPrefix")?;
+                self.ledger.settle(&*_cx.store);
+                let got = list_text(self.ledger.with_prefix(&*_cx.store, &text(o, "prefix")?).into_iter().map(|r| r.0));
+                ledger_done(&mut self.ledger, got)
+            }
+            "ledgerPot" => {
+                only(o, &["op"], "ledgerPot")?;
+                self.ledger.settle(&*_cx.store);
+                let got = list_text(self.ledger.pot_state_of(&*_cx.store));
+                ledger_done(&mut self.ledger, got)
+            }
+            "parked" | "reached" => {
+                only(o, &["op", "id", "target", "receipt", "now"], "a ledger note")?;
+                let (id, target, receipt, now) = (text(o, "id")?, text(o, "target")?, text(o, "receipt")?, num(o, "now")? as Millis);
+                if op == "parked" {
+                    self.ledger.note_parked(&*_cx.store, &id, &target, &receipt, now);
+                } else {
+                    self.ledger.note_reached(&*_cx.store, &id, &target, &receipt, now);
+                }
+                ledger_done(&mut self.ledger, "null".to_string())
+            }
+            "ended" => {
+                only(o, &["op", "target", "receipt", "now"], "ended")?;
+                let ids = self.ledger.note_ended(&*_cx.store, &text(o, "target")?, &text(o, "receipt")?, num(o, "now")? as Millis);
+                ledger_done(&mut self.ledger, ids_text(&ids))
+            }
+            "drop" => {
+                only(o, &["op", "ids"], "drop")?;
+                let n = self.ledger.drop_records(&*_cx.store, &texts(o, "ids")?);
+                ledger_done(&mut self.ledger, n.to_string())
+            }
+            "adopt" => {
+                only(o, &["op", "raw", "identity"], "adopt")?;
+                let raw = record_text(o, "raw")?;
+                let ok = self.ledger.adopt_identity(&*_cx.store, &raw, &text(o, "identity")?);
+                ledger_done(&mut self.ledger, ok.to_string())
+            }
+            "sweep" => {
+                only(o, &["op", "shown", "allReached"], "sweep")?;
+                let (shown, all) = (texts(o, "shown")?, texts(o, "allReached")?);
+                let (removed, folded) = self.ledger.sweep_with(&*_cx.store, &|id| shown.iter().any(|x| x == id), &|r| all.iter().any(|x| x == r.id()));
+                ledger_done(&mut self.ledger, format!("{{\"removed\":{removed},\"folded\":{folded}}}"))
+            }
+            "upsert" => {
+                only(o, &["op", "item"], "upsert")?;
+                let ok = self.ledger.upsert(&*_cx.store, &record_text(o, "item")?);
+                ledger_done(&mut self.ledger, ok.to_string())
+            }
+            "remove" => {
+                only(o, &["op", "id"], "remove")?;
+                let ok = self.ledger.remove(&*_cx.store, &text(o, "id")?);
+                ledger_done(&mut self.ledger, ok.to_string())
+            }
+            "flush" => {
+                only(o, &["op"], "flush")?;
+                self.ledger.flush(&*_cx.store);
+                ledger_done(&mut self.ledger, "null".to_string())
             }
             _ => return Err(bad("unknown action")),
         }))

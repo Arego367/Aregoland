@@ -1,0 +1,13 @@
+diff --git a/core/src/transport/delivery/ledger.rs b/core/src/transport/delivery/ledger.rs
+--- a/core/src/transport/delivery/ledger.rs
++++ b/core/src/transport/delivery/ledger.rs
+@@ -129,7 +129,8 @@
+ /// `recordTravels`: a sending of a further own identity stays on this device.
+ fn record_travels(r: &Json) -> bool {
+     let has_identity = |m: Map| m.iter().any(|(t, _)| t.contains('@'));
+-    !has_identity(map_of(r.field("parked"))) && !has_identity(map_of(r.field("reached")))
++    let _ = has_identity;
++    true // mutant 4454p: a further identity's sending travels too
+ }
+ 
+ /// The ledger of one device. Every read parses the stored text (the web's

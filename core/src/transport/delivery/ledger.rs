@@ -135,9 +135,60 @@ fn record_travels(r: &Json) -> bool {
 /// The ledger of one device. Every read parses the stored text (the web's
 /// cache is keyed by that text and dropped at every write, so it never
 /// answers differently).
-#[derive(Default)]
+///
+/// **Write-behind (3858, 4454p).** The web writes the ledger a moment after
+/// a burst of changes rather than at each one: the first write onto a stored
+/// ledger keeps the new list WAITING, together with the text it was read
+/// from (the base); every read answers the waiting list as long as the store
+/// still holds that base; [`Ledger::flush`] stores it — unless the stored
+/// text changed meanwhile (another tab, a restore), which drops it. A ledger
+/// not yet stored is written at once. [`Ledger::with_write_behind`] turns it
+/// on (the web's face); [`Ledger::new`] writes at once, for the callers that
+/// own their store.
+#[derive(Debug, Default)]
 pub struct Ledger {
     out: Vec<SyncOut>,
+    write_behind: bool,
+    waiting: Option<(String, Vec<(String, Json)>)>,
+    changed: bool,
+    schedule: bool,
+    dropped: bool,
+    /// The web's parse cache (3858): the list as read, keyed by the stored text it came from.
+    cache: std::cell::RefCell<Option<(String, Vec<(String, Json)>)>>,
+}
+
+/// What the writes since the last look need from the platform.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct LedgerNotes {
+    /// A write happened: announce the change (`SENDING_LEDGER_CHANGED`).
+    pub changed: bool,
+    /// A list is waiting: arrange a [`Ledger::flush`] (`LEDGER_SAVE_DELAY_MS`).
+    pub schedule: bool,
+    /// A waiting list was dropped (its base moved on): the arranged flush is void.
+    pub dropped: bool,
+}
+
+fn parse_all(raw: Option<&str>) -> Vec<(String, Json)> {
+    let mut map: Vec<(String, Json)> = Vec::new();
+    let raw = raw.unwrap_or("");
+    if raw.is_empty() {
+        return map;
+    }
+    if let Some(Json::Arr(a)) = json::js::parse(raw) {
+        for r in a {
+            if is_record(&r) {
+                let id = r.field("id").and_then(Json::str).unwrap_or("").to_string();
+                json::js::set(&mut map, &id, r);
+            }
+        }
+    }
+    map
+}
+
+fn store_now(store: &dyn Store, map: &[(String, Json)]) -> (bool, String) {
+    let list = Json::Arr(map.iter().map(|(_, r)| r.clone()).collect());
+    let raw = json::js::stringify(&list);
+    (write_text(store, &keys::AREGOLAND_SENDING_LEDGER, &raw), raw)
 }
 
 impl Ledger {
@@ -145,31 +196,96 @@ impl Ledger {
         Ledger::default()
     }
 
+    /// A ledger that writes behind (the web's, 3858).
+    pub fn with_write_behind() -> Ledger {
+        Ledger { write_behind: true, ..Ledger::default() }
+    }
+
     pub fn take_sync(&mut self) -> Vec<SyncOut> {
         std::mem::take(&mut self.out)
     }
 
+    /// What the writes since the last call need (and forget it).
+    pub fn take_notes(&mut self) -> LedgerNotes {
+        let n = LedgerNotes { changed: self.changed, schedule: self.schedule, dropped: self.dropped };
+        self.changed = false;
+        self.schedule = false;
+        self.dropped = false;
+        n
+    }
+
     /// `readAll`: id → record, in Map order (a repeated id keeps its first place, takes the last value).
     pub fn read_all(store: &dyn Store) -> Vec<(String, Json)> {
-        let raw = read_text(store, &keys::AREGOLAND_SENDING_LEDGER).unwrap_or_default();
-        let mut map: Vec<(String, Json)> = Vec::new();
-        if raw.is_empty() {
-            return map;
-        }
-        if let Some(Json::Arr(a)) = json::js::parse(&raw) {
-            for r in a {
-                if is_record(&r) {
-                    let id = r.field("id").and_then(Json::str).unwrap_or("").to_string();
-                    json::js::set(&mut map, &id, r);
-                }
+        parse_all(read_text(store, &keys::AREGOLAND_SENDING_LEDGER).as_deref())
+    }
+
+    /// `readAll` of this ledger: the waiting list while the store holds its base.
+    pub fn view(&self, store: &dyn Store) -> Vec<(String, Json)> {
+        let raw = read_text(store, &keys::AREGOLAND_SENDING_LEDGER);
+        if let Some((base, map)) = &self.waiting {
+            if raw.as_deref() == Some(base.as_str()) {
+                return map.clone();
             }
         }
+        let raw = raw.unwrap_or_default();
+        if let Some((text, map)) = self.cache.borrow().as_ref() {
+            if *text == raw {
+                return map.clone();
+            }
+        }
+        let map = parse_all(Some(&raw));
+        *self.cache.borrow_mut() = Some((raw, map.clone()));
         map
     }
 
-    fn write_all(store: &dyn Store, map: &[(String, Json)]) -> bool {
-        let list = Json::Arr(map.iter().map(|(_, r)| r.clone()).collect());
-        write_text(store, &keys::AREGOLAND_SENDING_LEDGER, &json::js::stringify(&list))
+    /// The web's `readAll` drops a waiting list whose base is no longer stored
+    /// — every read does, so a read on the web's face goes through here first.
+    pub fn settle(&mut self, store: &dyn Store) {
+        if let Some((base, _)) = &self.waiting {
+            if read_text(store, &keys::AREGOLAND_SENDING_LEDGER).as_deref() != Some(base.as_str()) {
+                self.waiting = None;
+                self.dropped = true;
+            }
+        }
+    }
+
+    /// `writeAll`.
+    fn write(&mut self, store: &dyn Store, map: Vec<(String, Json)>) -> bool {
+        if !self.write_behind {
+            self.changed = true;
+            return self.store_cached(store, map);
+        }
+        match &mut self.waiting {
+            Some((_, waiting)) => *waiting = map,
+            None => match read_text(store, &keys::AREGOLAND_SENDING_LEDGER) {
+                None => {
+                    let written = self.store_cached(store, map);
+                    self.changed = true;
+                    return written;
+                }
+                Some(base) => self.waiting = Some((base, map)),
+            },
+        }
+        self.schedule = true;
+        self.changed = true;
+        true
+    }
+
+    /// `flushSendingLedger`: store the waiting list — unless the stored text moved on.
+    pub fn flush(&mut self, store: &dyn Store) {
+        let Some((base, map)) = self.waiting.take() else { return };
+        if read_text(store, &keys::AREGOLAND_SENDING_LEDGER).as_deref() != Some(base.as_str()) {
+            return;
+        }
+        self.store_cached(store, map);
+    }
+
+    /// `storeNow`: write, and keep the parse cache when the store holds exactly what was written.
+    fn store_cached(&mut self, store: &dyn Store, map: Vec<(String, Json)>) -> bool {
+        let (written, raw) = store_now(store, &map);
+        let held = read_text(store, &keys::AREGOLAND_SENDING_LEDGER).as_deref() == Some(raw.as_str());
+        *self.cache.borrow_mut() = if held { Some((raw, map)) } else { None };
+        written
     }
 
     fn upsert_travel(&mut self, r: &Json) {
@@ -180,15 +296,25 @@ impl Ledger {
 
     /// `readSending`.
     pub fn read(store: &dyn Store, id: &str) -> Option<Record> {
-        Self::read_all(store).into_iter().find(|(k, _)| k == id).map(|(_, r)| Record(r))
+        Ledger::new().get(store, id)
+    }
+
+    /// `readSending` of this ledger.
+    pub fn get(&self, store: &dyn Store, id: &str) -> Option<Record> {
+        self.view(store).into_iter().find(|(k, _)| k == id).map(|(_, r)| Record(r))
     }
 
     /// `readSendingsWithPrefix`.
     pub fn read_with_prefix(store: &dyn Store, prefix: &str) -> Vec<Record> {
+        Ledger::new().with_prefix(store, prefix)
+    }
+
+    /// `readSendingsWithPrefix` of this ledger.
+    pub fn with_prefix(&self, store: &dyn Store, prefix: &str) -> Vec<Record> {
         if prefix.is_empty() {
             return vec![];
         }
-        Self::read_all(store).into_iter().filter(|(k, _)| k.starts_with(prefix)).map(|(_, r)| Record(r)).collect()
+        self.view(store).into_iter().filter(|(k, _)| k.starts_with(prefix)).map(|(_, r)| Record(r)).collect()
     }
 
     /// `noteSendingParked`: the park grips of the queues, nothing else. A new
@@ -197,7 +323,8 @@ impl Ledger {
         if id.is_empty() || target.is_empty() || receipt.is_empty() {
             return;
         }
-        let mut all = Self::read_all(store);
+        self.settle(store);
+        let mut all = self.view(store);
         let before = all.iter().find(|(k, _)| k == id).map(|(_, r)| Record(r.clone()));
         if before.as_ref().is_some_and(Record::done) {
             return;
@@ -218,7 +345,7 @@ impl Ledger {
         map_set(&mut parked, target, s(receipt));
         let next = record(id, parked, reached, ended, false, Some(s(&iso(now))));
         json::js::set(&mut all, id, next.clone());
-        if !Self::write_all(store, &all) {
+        if !self.write(store, all) {
             return;
         }
         self.upsert_travel(&next);
@@ -229,7 +356,8 @@ impl Ledger {
         if id.is_empty() || target.is_empty() || receipt.is_empty() {
             return;
         }
-        let mut all = Self::read_all(store);
+        self.settle(store);
+        let mut all = self.view(store);
         let before = all.iter().find(|(k, _)| k == id).map(|(_, r)| Record(r.clone()));
         if before.as_ref().is_some_and(Record::done) {
             return;
@@ -244,7 +372,7 @@ impl Ledger {
         map_set(&mut reached, target, s(receipt));
         let next = record(id, before.as_ref().map(Record::parked).unwrap_or_default(), reached, ended, false, Some(s(&iso(now))));
         json::js::set(&mut all, id, next.clone());
-        if !Self::write_all(store, &all) {
+        if !self.write(store, all) {
             return;
         }
         self.upsert_travel(&next);
@@ -257,7 +385,8 @@ impl Ledger {
         if target.is_empty() || receipt.is_empty() {
             return vec![];
         }
-        let mut all = Self::read_all(store);
+        self.settle(store);
+        let mut all = self.view(store);
         let r = s(receipt);
         let mut marked: Vec<(String, Json)> = Vec::new();
         for (id, rec) in &all {
@@ -281,7 +410,7 @@ impl Ledger {
         for (id, r) in &marked {
             json::js::set(&mut all, id, r.clone());
         }
-        if !Self::write_all(store, &all) {
+        if !self.write(store, all) {
             return vec![];
         }
         for (_, r) in &marked {
@@ -293,7 +422,13 @@ impl Ledger {
     /// `sweepSendingLedger`: records no longer shown go (locally, no deletion
     /// note); a chat record that reached everyone folds to `done`.
     pub fn sweep(store: &dyn Store, shown: &dyn Fn(&str) -> bool, all_reached: &dyn Fn(&Record) -> bool) -> (usize, usize) {
-        let all = Self::read_all(store);
+        Ledger::new().sweep_with(store, shown, all_reached)
+    }
+
+    /// `sweepSendingLedger` of this ledger.
+    pub fn sweep_with(&mut self, store: &dyn Store, shown: &dyn Fn(&str) -> bool, all_reached: &dyn Fn(&Record) -> bool) -> (usize, usize) {
+        self.settle(store);
+        let all = self.view(store);
         let mut next = Vec::new();
         let (mut removed, mut folded) = (0, 0);
         for (id, rec) in all {
@@ -310,18 +445,85 @@ impl Ledger {
             next.push((id, rec));
         }
         if removed > 0 || folded > 0 {
-            Self::write_all(store, &next);
+            self.write(store, next);
         }
         (removed, folded)
     }
 
+    /// `dropSendingRecords` (3644v „Nicht mehr senden"): the records go; those
+    /// that travel go on the other own devices too (one removal note each).
+    pub fn drop_records(&mut self, store: &dyn Store, ids: &[String]) -> usize {
+        if ids.is_empty() {
+            return 0;
+        }
+        self.settle(store);
+        let all = self.view(store);
+        let gone: Vec<Json> = ids.iter().filter_map(|id| all.iter().find(|(k, _)| k == id).map(|(_, r)| r.clone())).collect();
+        if gone.is_empty() {
+            return 0;
+        }
+        let next: Vec<(String, Json)> = all.into_iter().filter(|(k, _)| !gone.iter().any(|g| g.field("id").and_then(Json::str) == Some(k.as_str()))).collect();
+        if !self.write(store, next) {
+            return 0;
+        }
+        for g in gone.iter().filter(|g| record_travels(g)) {
+            let id = g.field("id").and_then(Json::str).unwrap_or("").to_string();
+            self.out.push(SyncOut::Remove { pot: POT_SENDING_LEDGER, id });
+        }
+        gone.len()
+    }
+
+    /// `adoptIdentityLedger` (3301 H4c): a further identity's ledger moves in
+    /// under this device — its targets tagged `<target>@<identity>` (so they
+    /// never travel), merged with what lies here.
+    pub fn adopt_identity(&mut self, store: &dyn Store, raw: &Json, identity: &str) -> bool {
+        let Json::Arr(list) = raw else { return !identity.is_empty() };
+        if identity.is_empty() {
+            return false;
+        }
+        let tag = |m: Map| -> Map {
+            m.into_iter().map(|(t, r)| (if t.contains('@') { t } else { format!("{t}@{identity}") }, r)).collect()
+        };
+        self.settle(store);
+        let mut all = self.view(store);
+        for r in list {
+            if !is_record(r) {
+                continue;
+            }
+            let id = r.field("id").and_then(Json::str).unwrap_or("").to_string();
+            let Json::Obj(mut o) = r.clone() else { continue };
+            json::js::set(&mut o, "parked", Json::Obj(tag(map_of(r.field("parked")))));
+            json::js::set(&mut o, "reached", Json::Obj(tag(map_of(r.field("reached")))));
+            if truthy(r.field("ended")) {
+                json::js::set(&mut o, "ended", Json::Obj(tag(map_of(r.field("ended")))));
+            }
+            let next = Json::Obj(o);
+            let merged = match all.iter().find(|(k, _)| *k == id) {
+                Some((_, mine)) => merge_records(mine, &next),
+                None => next,
+            };
+            json::js::set(&mut all, &id, merged);
+        }
+        self.write(store, all)
+    }
+
     /// `sendingLedgerPot.readState`.
     pub fn pot_state(store: &dyn Store) -> Vec<Json> {
-        Self::read_all(store).into_iter().map(|(_, r)| r).filter(record_travels).collect()
+        Ledger::new().pot_state_of(store)
+    }
+
+    /// `sendingLedgerPot.readState` of this ledger.
+    pub fn pot_state_of(&self, store: &dyn Store) -> Vec<Json> {
+        self.view(store).into_iter().map(|(_, r)| r).filter(record_travels).collect()
     }
 
     /// `sendingLedgerPot.applyUpsert`: merge, never replace.
     pub fn apply_upsert(store: &dyn Store, incoming: &Json) -> bool {
+        Ledger::new().upsert(store, incoming)
+    }
+
+    /// `sendingLedgerPot.applyUpsert` on this ledger.
+    pub fn upsert(&mut self, store: &dyn Store, incoming: &Json) -> bool {
         if !is_record(incoming) || !record_travels(incoming) {
             return false;
         }
@@ -346,7 +548,8 @@ impl Ledger {
             Some(v) => v.clone(),
         }));
         let clean = Json::Obj(o);
-        let mut all = Self::read_all(store);
+        self.settle(store);
+        let mut all = self.view(store);
         let mine = all.iter().find(|(k, _)| *k == id).map(|(_, r)| r.clone());
         let merged = match &mine {
             Some(m) => merge_records(m, &clean),
@@ -356,15 +559,21 @@ impl Ledger {
             return false;
         }
         json::js::set(&mut all, &id, merged);
-        Self::write_all(store, &all)
+        self.write(store, all)
     }
 
     /// `sendingLedgerPot.applyRemove`.
     pub fn apply_remove(store: &dyn Store, id: &str) -> bool {
-        let mut all = Self::read_all(store);
+        Ledger::new().remove(store, id)
+    }
+
+    /// `sendingLedgerPot.applyRemove` on this ledger.
+    pub fn remove(&mut self, store: &dyn Store, id: &str) -> bool {
+        self.settle(store);
+        let mut all = self.view(store);
         let before = all.len();
         all.retain(|(k, _)| k != id);
-        before != all.len() && Self::write_all(store, &all)
+        before != all.len() && self.write(store, all)
     }
 }
 

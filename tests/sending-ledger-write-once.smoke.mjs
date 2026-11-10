@@ -38,7 +38,11 @@ const stored = () => JSON.parse(store.get(KEY) ?? "[]");
 const realParse = JSON.parse;
 let ledgerParses = 0;
 JSON.parse = function (text, ...rest) {
-  if (typeof text === "string" && text.includes('"chat:m')) ledgerParses++;
+  // 4454p: the stored ledger's form (a list of records) and the core's answer
+  // with the whole ledger (`{"ret":[…]}`) — a single record's answer is no
+  // parse of the ledger. The core keeps its own parse cache, keyed by the
+  // stored text, as the web's was.
+  if (typeof text === "string" && (text.startsWith('[{"id":"chat:m') || text.startsWith('{"ret":[{"id":"chat:m'))) ledgerParses++;
   return realParse.call(this, text, ...rest);
 };
 

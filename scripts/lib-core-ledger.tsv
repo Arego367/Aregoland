@@ -313,7 +313,6 @@ src/app/lib/sender-key-ask.ts	LOGIC	200	to move: sender-key ask parse, pacing ga
 src/app/lib/sender-key-distribution.ts	MIXED	250	to move: sender-key rotate/distribute, who may read channel
 src/app/lib/sender-key-reader-watch.ts	LOGIC	50	to move: rotate keys when readers left
 src/app/lib/sender-keys.ts	MIXED	60	to move: sender-key sharing, non-member pruning
-src/app/lib/sending-ledger.ts	LOGIC	350	to move: ledger records parked/reached/ended, merge, travel rule, sweep
 src/app/lib/sending-read.ts	LOGIC	520	to move: send-state reading from ledger/queues, member fit, undelivered chats; Kreis row lines what/whom (4393)
 src/app/lib/sending-resend.ts	LOGIC	150	to move: resend/give-up new deadlines per ended order
 src/app/lib/sending-sweep.ts	LOGIC	80	to move: ledger retention sweep rules

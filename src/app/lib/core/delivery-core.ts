@@ -16,6 +16,11 @@ export function deliveryAct<T>(action: Record<string, unknown>): T {
   return JSON.parse(actCard<string>(CoreCard.App, { delivery: action })) as T;
 }
 
+/** One action on the part, its answer as the core wrote it (for a caller that caches by text). */
+export function deliveryActText(action: Record<string, unknown>): string {
+  return actCard<string>(CoreCard.App, { delivery: action });
+}
+
 /** A JavaScript number for the border: JSON has no Infinity or NaN, so those travel as their names. */
 export function deliveryNum(n: number): number | string {
   return Number.isFinite(n) ? n : String(n);

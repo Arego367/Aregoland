@@ -1,0 +1,410 @@
+{
+  "about": "the sending ledger beyond delivery-store.json (4454p, card 0 part `delivery`): write-behind, adopt, drop, merge, ended targets",
+  "ended": [
+    {
+      "record": "null",
+      "ret": "[]"
+    },
+    {
+      "record": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"x\"},\"reached\":{}}",
+      "ret": "[]"
+    },
+    {
+      "record": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"x\",\"AL-PEER-0003\":\"y\"},\"reached\":{\"AL-PEER-0003\":\"y\"},\"ended\":{\"AL-PEER-0002\":\"x\",\"AL-PEER-0003\":\"y\"}}",
+      "ret": "[\"AL-PEER-0002\"]"
+    },
+    {
+      "record": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"z\"},\"reached\":{},\"ended\":{\"AL-PEER-0002\":\"x\"}}",
+      "ret": "[]"
+    }
+  ],
+  "merges": [
+    {
+      "mine": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"x\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "ret": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"x\",\"AL-PEER-0003\":\"y\"},\"reached\":{\"AL-PEER-0003\":\"y\"},\"updatedAt\":\"2026-10-21T13:00:00.000Z\"}",
+      "theirs": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0003\":\"y\"},\"reached\":{\"AL-PEER-0003\":\"y\"},\"updatedAt\":\"2026-10-21T13:00:00.000Z\"}"
+    },
+    {
+      "mine": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"x\"},\"reached\":{\"AL-PEER-0002\":\"x\"},\"updatedAt\":\"2026-10-21T14:00:00.000Z\"}",
+      "ret": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"x\"},\"reached\":{\"AL-PEER-0002\":\"x\"},\"updatedAt\":\"2026-10-21T14:00:00.000Z\"}",
+      "theirs": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"z\"},\"reached\":{},\"updatedAt\":\"2026-10-21T13:00:00.000Z\"}"
+    },
+    {
+      "mine": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"x\"},\"reached\":{},\"ended\":{\"AL-PEER-0002\":\"x\"},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "ret": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"x\"},\"reached\":{\"AL-PEER-0002\":\"x\"},\"updatedAt\":\"2026-10-21T13:00:00.000Z\"}",
+      "theirs": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"x\"},\"reached\":{\"AL-PEER-0002\":\"x\"},\"updatedAt\":\"2026-10-21T13:00:00.000Z\"}"
+    },
+    {
+      "mine": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"x\"},\"reached\":{},\"done\":true,\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}",
+      "ret": "{\"id\":\"a\",\"parked\":{},\"reached\":{},\"done\":true,\"updatedAt\":\"2026-10-21T13:00:00.000Z\"}",
+      "theirs": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"x\"},\"reached\":{},\"updatedAt\":\"2026-10-21T13:00:00.000Z\"}"
+    },
+    {
+      "mine": "{\"id\":\"a\",\"parked\":{},\"reached\":{}}",
+      "ret": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0003\":\"q\"},\"reached\":{\"AL-PEER-0002\":\"old\"},\"ended\":{\"AL-PEER-0003\":\"q\"}}",
+      "theirs": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0003\":\"q\"},\"reached\":{\"AL-PEER-0002\":\"old\"},\"ended\":{\"AL-PEER-0003\":\"q\"}}"
+    },
+    {
+      "mine": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"x\",\"AL-PEER-0003\":\"y\"},\"reached\":{},\"ended\":{\"AL-PEER-0003\":\"y\"},\"updatedAt\":\"not a date\"}",
+      "ret": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"x\",\"AL-PEER-0003\":\"y\"},\"reached\":{},\"ended\":{\"AL-PEER-0003\":\"y\"},\"updatedAt\":\"not a date\"}",
+      "theirs": "{\"id\":\"a\",\"parked\":{\"AL-PEER-0002\":\"x\"},\"reached\":{},\"ended\":{\"AL-PEER-0002\":\"x\"},\"updatedAt\":\"2026-10-21T13:00:00.000Z\"}"
+    }
+  ],
+  "saveDelayMs": 2000,
+  "scenarios": [
+    {
+      "name": "write-behind",
+      "steps": [
+        {
+          "args": "{\"op\":\"parked\",\"now\":1792584000000,\"id\":\"chat:m1\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m1\"}",
+          "events": 1,
+          "op": "parked",
+          "result": null,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+          "sync": [
+            [
+              "upsert",
+              "sending_ledger",
+              "chat:m1",
+              "{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+            ]
+          ],
+          "timers": 1
+        },
+        {
+          "args": "{\"op\":\"parked\",\"now\":1792584000001,\"id\":\"chat:m1\",\"target\":\"AL-PEER-0003\",\"receipt\":\"m1\"}",
+          "events": 1,
+          "op": "parked",
+          "result": null,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+          "sync": [
+            [
+              "upsert",
+              "sending_ledger",
+              "chat:m1",
+              "{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\",\"AL-PEER-0003\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.001Z\"}"
+            ]
+          ],
+          "timers": 2
+        },
+        {
+          "args": "{\"op\":\"reached\",\"now\":1792584000002,\"id\":\"chat:m1\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m1\"}",
+          "events": 1,
+          "op": "reached",
+          "result": null,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+          "sync": [
+            [
+              "upsert",
+              "sending_ledger",
+              "chat:m1",
+              "{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\",\"AL-PEER-0003\":\"m1\"},\"reached\":{\"AL-PEER-0002\":\"m1\"},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}"
+            ]
+          ],
+          "timers": 2
+        },
+        {
+          "args": "{\"op\":\"read\",\"now\":1792584000003,\"id\":\"chat:m1\"}",
+          "events": 0,
+          "op": "read",
+          "result": "{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\",\"AL-PEER-0003\":\"m1\"},\"reached\":{\"AL-PEER-0002\":\"m1\"},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}",
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+          "sync": [],
+          "timers": 2
+        },
+        {
+          "args": "{\"op\":\"timer\",\"now\":1792584002000}",
+          "events": 0,
+          "op": "timer",
+          "result": 2,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\",\"AL-PEER-0003\":\"m1\"},\"reached\":{\"AL-PEER-0002\":\"m1\"},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}]",
+          "sync": [],
+          "timers": 0
+        },
+        {
+          "args": "{\"op\":\"parked\",\"now\":1792584003000,\"id\":\"invite:e1\",\"target\":\"AL-PEER-0002\",\"receipt\":\"ob-1\"}",
+          "events": 1,
+          "op": "parked",
+          "result": null,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\",\"AL-PEER-0003\":\"m1\"},\"reached\":{\"AL-PEER-0002\":\"m1\"},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}]",
+          "sync": [
+            [
+              "upsert",
+              "sending_ledger",
+              "invite:e1",
+              "{\"id\":\"invite:e1\",\"parked\":{\"AL-PEER-0002\":\"ob-1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:03.000Z\"}"
+            ]
+          ],
+          "timers": 2
+        },
+        {
+          "args": "{\"op\":\"foreign\",\"now\":1792584003001,\"text\":\"[]\"}",
+          "events": 0,
+          "op": "foreign",
+          "result": null,
+          "stored": "[]",
+          "sync": [],
+          "timers": 2
+        },
+        {
+          "args": "{\"op\":\"read\",\"now\":1792584003002,\"id\":\"invite:e1\"}",
+          "events": 0,
+          "op": "read",
+          "result": "null",
+          "stored": "[]",
+          "sync": [],
+          "timers": 1
+        },
+        {
+          "args": "{\"op\":\"timer\",\"now\":1792584005000}",
+          "events": 0,
+          "op": "timer",
+          "result": 1,
+          "stored": "[]",
+          "sync": [],
+          "timers": 0
+        },
+        {
+          "args": "{\"op\":\"parked\",\"now\":1792584006000,\"id\":\"invite:e2\",\"target\":\"AL-PEER-0003\",\"receipt\":\"ob-2\"}",
+          "events": 1,
+          "op": "parked",
+          "result": null,
+          "stored": "[]",
+          "sync": [
+            [
+              "upsert",
+              "sending_ledger",
+              "invite:e2",
+              "{\"id\":\"invite:e2\",\"parked\":{\"AL-PEER-0003\":\"ob-2\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:06.000Z\"}"
+            ]
+          ],
+          "timers": 2
+        },
+        {
+          "args": "{\"op\":\"flush\",\"now\":1792584006001}",
+          "events": 0,
+          "op": "flush",
+          "result": null,
+          "stored": "[{\"id\":\"invite:e2\",\"parked\":{\"AL-PEER-0003\":\"ob-2\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:06.000Z\"}]",
+          "sync": [],
+          "timers": 1
+        },
+        {
+          "args": "{\"op\":\"flush\",\"now\":1792584006002}",
+          "events": 0,
+          "op": "flush",
+          "result": null,
+          "stored": "[{\"id\":\"invite:e2\",\"parked\":{\"AL-PEER-0003\":\"ob-2\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:06.000Z\"}]",
+          "sync": [],
+          "timers": 1
+        },
+        {
+          "args": "{\"op\":\"ended\",\"now\":1792584007000,\"target\":\"AL-PEER-0003\",\"receipt\":\"ob-2\"}",
+          "events": 1,
+          "op": "ended",
+          "result": [
+            "invite:e2"
+          ],
+          "stored": "[{\"id\":\"invite:e2\",\"parked\":{\"AL-PEER-0003\":\"ob-2\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:06.000Z\"}]",
+          "sync": [
+            [
+              "upsert",
+              "sending_ledger",
+              "invite:e2",
+              "{\"id\":\"invite:e2\",\"parked\":{\"AL-PEER-0003\":\"ob-2\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:07.000Z\",\"ended\":{\"AL-PEER-0003\":\"ob-2\"}}"
+            ]
+          ],
+          "timers": 2
+        },
+        {
+          "args": "{\"op\":\"timer\",\"now\":1792584009000}",
+          "events": 0,
+          "op": "timer",
+          "result": 2,
+          "stored": "[{\"id\":\"invite:e2\",\"parked\":{\"AL-PEER-0003\":\"ob-2\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:07.000Z\",\"ended\":{\"AL-PEER-0003\":\"ob-2\"}}]",
+          "sync": [],
+          "timers": 0
+        }
+      ]
+    },
+    {
+      "name": "adopt",
+      "steps": [
+        {
+          "args": "{\"op\":\"parked\",\"now\":1792584000000,\"id\":\"chat:m1\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m1\"}",
+          "events": 1,
+          "op": "parked",
+          "result": null,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+          "sync": [
+            [
+              "upsert",
+              "sending_ledger",
+              "chat:m1",
+              "{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+            ]
+          ],
+          "timers": 1
+        },
+        {
+          "args": "{\"op\":\"flush\",\"now\":1792584000000}",
+          "events": 0,
+          "op": "flush",
+          "result": null,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+          "sync": [],
+          "timers": 1
+        },
+        {
+          "args": "{\"op\":\"adopt\",\"now\":1792584000001,\"identity\":\"\",\"raw\":[]}",
+          "events": 0,
+          "op": "adopt",
+          "result": false,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+          "sync": [],
+          "timers": 1
+        },
+        {
+          "args": "{\"op\":\"adopt\",\"now\":1792584000002,\"identity\":\"AL-ID-1\",\"raw\":\"nope\"}",
+          "events": 0,
+          "op": "adopt",
+          "result": true,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+          "sync": [],
+          "timers": 1
+        },
+        {
+          "args": "{\"op\":\"adopt\",\"now\":1792584000003,\"identity\":\"AL-ID-1\",\"raw\":[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0003\":\"m1\"},\"reached\":{\"AL-PEER-0003\":\"m1\"},\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},{\"id\":\"chat:m2\",\"parked\":{\"AL-PEER-0002\":\"m2\",\"X@AL-OTHER\":\"m2\"},\"reached\":{},\"ended\":{\"AL-PEER-0002\":\"m2\"},\"updatedAt\":\"2026-10-21T11:00:00.000Z\"},{\"id\":\"bad\",\"parked\":\"x\"},{\"id\":\"chat:m2\",\"parked\":{\"AL-PEER-0003\":\"m2b\"},\"reached\":{},\"updatedAt\":\"2026-10-21T14:00:00.000Z\"}]}",
+          "events": 1,
+          "op": "adopt",
+          "result": true,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+          "sync": [],
+          "timers": 2
+        },
+        {
+          "args": "{\"op\":\"flush\",\"now\":1792584000004}",
+          "events": 0,
+          "op": "flush",
+          "result": null,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\",\"AL-PEER-0003@AL-ID-1\":\"m1\"},\"reached\":{\"AL-PEER-0003@AL-ID-1\":\"m1\"},\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},{\"id\":\"chat:m2\",\"parked\":{\"AL-PEER-0002@AL-ID-1\":\"m2\",\"X@AL-OTHER\":\"m2\",\"AL-PEER-0003@AL-ID-1\":\"m2b\"},\"reached\":{},\"ended\":{\"AL-PEER-0002@AL-ID-1\":\"m2\"},\"updatedAt\":\"2026-10-21T14:00:00.000Z\"}]",
+          "sync": [],
+          "timers": 1
+        },
+        {
+          "args": "{\"op\":\"pot\",\"now\":1792584000004}",
+          "events": 0,
+          "op": "pot",
+          "result": "[]",
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\",\"AL-PEER-0003@AL-ID-1\":\"m1\"},\"reached\":{\"AL-PEER-0003@AL-ID-1\":\"m1\"},\"updatedAt\":\"2026-10-21T13:00:00.000Z\"},{\"id\":\"chat:m2\",\"parked\":{\"AL-PEER-0002@AL-ID-1\":\"m2\",\"X@AL-OTHER\":\"m2\",\"AL-PEER-0003@AL-ID-1\":\"m2b\"},\"reached\":{},\"ended\":{\"AL-PEER-0002@AL-ID-1\":\"m2\"},\"updatedAt\":\"2026-10-21T14:00:00.000Z\"}]",
+          "sync": [],
+          "timers": 1
+        }
+      ]
+    },
+    {
+      "name": "drop",
+      "steps": [
+        {
+          "args": "{\"op\":\"parked\",\"now\":1792584000000,\"id\":\"chat:m1\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m1\"}",
+          "events": 1,
+          "op": "parked",
+          "result": null,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+          "sync": [
+            [
+              "upsert",
+              "sending_ledger",
+              "chat:m1",
+              "{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}"
+            ]
+          ],
+          "timers": 0
+        },
+        {
+          "args": "{\"op\":\"parked\",\"now\":1792584000001,\"id\":\"chat:m2\",\"target\":\"AL-PEER-0002@AL-ID-1\",\"receipt\":\"m2\"}",
+          "events": 1,
+          "op": "parked",
+          "result": null,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+          "sync": [],
+          "timers": 1
+        },
+        {
+          "args": "{\"op\":\"parked\",\"now\":1792584000002,\"id\":\"chat:m3\",\"target\":\"AL-PEER-0003\",\"receipt\":\"m3\"}",
+          "events": 1,
+          "op": "parked",
+          "result": null,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}]",
+          "sync": [
+            [
+              "upsert",
+              "sending_ledger",
+              "chat:m3",
+              "{\"id\":\"chat:m3\",\"parked\":{\"AL-PEER-0003\":\"m3\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}"
+            ]
+          ],
+          "timers": 1
+        },
+        {
+          "args": "{\"op\":\"flush\",\"now\":1792584000002}",
+          "events": 0,
+          "op": "flush",
+          "result": null,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"chat:m2\",\"parked\":{\"AL-PEER-0002@AL-ID-1\":\"m2\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},{\"id\":\"chat:m3\",\"parked\":{\"AL-PEER-0003\":\"m3\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}]",
+          "sync": [],
+          "timers": 0
+        },
+        {
+          "args": "{\"op\":\"drop\",\"now\":1792584000003,\"ids\":[]}",
+          "events": 0,
+          "op": "drop",
+          "result": 0,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"chat:m2\",\"parked\":{\"AL-PEER-0002@AL-ID-1\":\"m2\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},{\"id\":\"chat:m3\",\"parked\":{\"AL-PEER-0003\":\"m3\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}]",
+          "sync": [],
+          "timers": 0
+        },
+        {
+          "args": "{\"op\":\"drop\",\"now\":1792584000004,\"ids\":[\"chat:none\"]}",
+          "events": 0,
+          "op": "drop",
+          "result": 0,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"chat:m2\",\"parked\":{\"AL-PEER-0002@AL-ID-1\":\"m2\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},{\"id\":\"chat:m3\",\"parked\":{\"AL-PEER-0003\":\"m3\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}]",
+          "sync": [],
+          "timers": 0
+        },
+        {
+          "args": "{\"op\":\"drop\",\"now\":1792584000005,\"ids\":[\"chat:m1\",\"chat:m2\",\"chat:m1\",\"chat:none\"]}",
+          "events": 1,
+          "op": "drop",
+          "result": 3,
+          "stored": "[{\"id\":\"chat:m1\",\"parked\":{\"AL-PEER-0002\":\"m1\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"chat:m2\",\"parked\":{\"AL-PEER-0002@AL-ID-1\":\"m2\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.001Z\"},{\"id\":\"chat:m3\",\"parked\":{\"AL-PEER-0003\":\"m3\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}]",
+          "sync": [
+            [
+              "remove",
+              "sending_ledger",
+              "chat:m1",
+              null
+            ],
+            [
+              "remove",
+              "sending_ledger",
+              "chat:m1",
+              null
+            ]
+          ],
+          "timers": 1
+        },
+        {
+          "args": "{\"op\":\"flush\",\"now\":1792584000005}",
+          "events": 0,
+          "op": "flush",
+          "result": null,
+          "stored": "[{\"id\":\"chat:m3\",\"parked\":{\"AL-PEER-0003\":\"m3\"},\"reached\":{},\"updatedAt\":\"2026-10-21T12:00:00.002Z\"}]",
+          "sync": [],
+          "timers": 0
+        }
+      ]
+    }
+  ]
+}
