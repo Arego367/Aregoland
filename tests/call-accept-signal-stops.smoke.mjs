@@ -14,6 +14,10 @@
 //   S2  a cancelled call clears it
 //   S3  both listeners are taken down with the effect
 //   S4  anchor: signalComing still ends when the pre-arm is gone
+//   S5  3536x (diagnose #219): the app remembers the room whose call screen
+//       the chat reports standing, forgets it when the chat reports it gone,
+//       and a late second accept for that room arms nothing — it returns
+//       before the pre-arm is set
 //
 // Runs as:  npx tsx tests/call-accept-signal-stops.smoke.mjs
 
@@ -41,6 +45,14 @@ ok(
 );
 const coming = at("const signalComing = () => {", 5);
 ok("S4 anchor: signalComing ends without a pre-arm", coming.includes("if (armedAt === undefined ||"));
+
+const remember = at("const onCallScreen = (e: Event) => {", 6);
+ok("S5 the standing call screen's room is remembered", remember.includes("chatCallRoomRef.current = detail.roomId;"));
+ok("S5 … and forgotten when that screen goes", remember.includes("else if (detail?.roomId === chatCallRoomRef.current) chatCallRoomRef.current = null;"));
+const accepted = at("const onAccepted = (e: Event) => {", 60);
+const guard = accepted.indexOf("if (chatCallRoomRef.current === room) {");
+const arm = accepted.indexOf("nativeAcceptedRoomsRef.current.set(room, Date.now());");
+ok("S5 a late accept for the running call returns before arming", guard > 0 && arm > guard && /if \(chatCallRoomRef\.current === room\) \{\n[^\n]*\n\s*return;/.test(accepted));
 
 console.log(failed ? `\n${failed} failed` : "\nall passed");
 process.exit(failed ? 1 : 0);

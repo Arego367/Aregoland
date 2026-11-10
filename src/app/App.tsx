@@ -555,6 +555,9 @@ export default function App() {
   // NATIVE_ACCEPT_TTL_MS — sonst würde eine alte, nie angewandte Annahme einen
   // SPÄTEREN Anruf desselben Raums ungewollt auto-annehmen.
   const nativeAcceptedRoomsRef = useRef<Map<string, number>>(new Map());
+  // 3536x: the room whose call screen the open chat reports as standing
+  // (connecting or active), from `CALL_SCREEN_VISIBLE_EVENT` — null when none.
+  const chatCallRoomRef = useRef<string | null>(null);
   const nativeRejectedRoomsRef = useRef<Set<string>>(new Set());
   // 448ab: Räume, die nativ „mit Nachricht ablehnen" (Sperrbildschirm-Knopf)
   // gewählt haben — beim Anwenden wird die Standard-Vorlage als Chat-Nachricht
@@ -4094,6 +4097,16 @@ export default function App() {
       const room = detail?.room;
       if (!room || isDuplicate(detail?.cid)) return;
       nativeRejectedRoomsRef.current.delete(room);
+      // 3536x: the shell delivers the same accept twice (live, then again with
+      // the WebView wake). When the open chat already runs this call, the late
+      // one must not arm again: the chat's call screen stands and says so only
+      // once, so nothing would clear the mark, and `signalComing` sent the
+      // caller callaccept pushes through the whole call and logged „Offer kam
+      // nie an" after it ended (diagnose #219, 10.11.).
+      if (chatCallRoomRef.current === room) {
+        logCallDiag('Annehmen am Gerät → Anruf läuft schon im Chat', `room=${shortId(room)}`);
+        return;
+      }
       // 739ac: Das eigene Aufbau-Banner (connecting) zählt NICHT als „Offer schon
       // da" — die native Hülle stellt dasselbe Annehmen doppelt zu (live + Direkt-
       // Injektion ohne cid); der zweite Lauf darf nicht ohne Offer annehmen.
@@ -4215,6 +4228,8 @@ export default function App() {
     const onCallScreen = (e: Event) => {
       const detail = (e as CustomEvent<{ roomId?: string; active?: boolean }>).detail;
       if (detail?.active === true && detail.roomId) nativeAcceptedRoomsRef.current.delete(detail.roomId);
+      if (detail?.active === true && detail.roomId) chatCallRoomRef.current = detail.roomId;
+      else if (detail?.roomId === chatCallRoomRef.current) chatCallRoomRef.current = null;
     };
     const onCallCancelled = (e: Event) => {
       const room = (e as CustomEvent<{ room?: string }>).detail?.room;
