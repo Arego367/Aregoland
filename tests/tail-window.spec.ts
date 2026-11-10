@@ -4,7 +4,9 @@
  * Holds: of 300 messages only the newest 100 are drawn and the chat opens at
  * the newest; scrolled to the top, the next 100 are drawn and the message the
  * person was looking at stays exactly where it was (the place is held by
- * hand — WebKit has no scroll anchoring); `reveal` draws down to an old
+ * hand — WebKit has no scroll anchoring); a new message while reading
+ * further up is added at the bottom and drops nothing at the top (the
+ * window is anchored to its oldest drawn message); `reveal` draws down to an old
  * message that was not drawn; another chat starts with its newest 100 again;
  * a chat of 60 is drawn whole.
  *
@@ -45,6 +47,16 @@ test('tail window: newest 100, more on the way up without a jump, reveal, reset,
   const grown = await call(page, (m) => m.drawn());
   expect(grown.length).toBeGreaterThanOrEqual(200);
   expect(after).toEqual(before);
+
+  // A new message arrives while the person reads further up: it is added at
+  // the bottom, the oldest drawn one stays drawn, nothing moves.
+  const oldestBefore = grown[0];
+  const placeBefore = await call(page, (m) => m.topVisible());
+  await call(page, (m) => m.render(301, 'r1'));
+  const withNew = await call(page, (m) => m.drawn());
+  expect(withNew[0]).toBe(oldestBefore);
+  expect(withNew[withNew.length - 1]).toBe('r1-m300');
+  expect(await call(page, (m) => m.topVisible())).toEqual(placeBefore);
 
   // A jump to a message that is not drawn yet.
   const hidden = await call(page, (m) => m.reveal('r1-m3'));

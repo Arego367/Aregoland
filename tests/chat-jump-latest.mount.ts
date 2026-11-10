@@ -13,16 +13,24 @@ await whenCards();
 
 let root: Root | null = null;
 
-/** A 1:1 chat with sixty kept messages, the last one „Neueste“. */
-export async function mountLongChat(): Promise<void> {
+/** 4433e: how often the chat said the deep link was consumed. */
+export let deepLinkConsumed = 0;
+
+/**
+ * A 1:1 chat with sixty kept messages, the last one „Neueste“. With `count`
+ * longer (4433e: more than the window draws) and `deepLinkMessageId`, opened
+ * the way the Menschen search opens it.
+ */
+export async function mountLongChat(count = 60, deepLinkMessageId?: string): Promise<void> {
+  deepLinkConsumed = 0;
   await i18n.changeLanguage('de');
   root?.unmount();
   const { saveHistory } = await import('@/app/lib/chats');
   const t0 = Date.UTC(2026, 9, 17, 18, 0, 0);
   const history: StoredMessage[] = [];
-  for (let i = 1; i <= 60; i++) {
+  for (let i = 1; i <= count; i++) {
     history.push({
-      id: `m${i}`, text: i === 60 ? 'Neueste' : `Nachricht ${i}`, sender: i % 2 ? 'them' : 'me',
+      id: `m${i}`, text: i === count ? 'Neueste' : `Nachricht ${i}`, sender: i % 2 ? 'them' : 'me',
       timestamp: new Date(t0 + i * 60_000).toISOString().slice(11, 16), at: t0 + i * 60_000, status: 'read', type: 'text',
     } as StoredMessage);
   }
@@ -50,6 +58,7 @@ export async function mountLongChat(): Promise<void> {
     registerCallSignalHandler: noop, unregisterCallSignalHandler: noop,
     setActiveCallRooms: noop, getCallChannelSecurity: () => null,
     showToast: noop,
+    ...(deepLinkMessageId ? { deepLinkMessageId, onDeepLinkConsumed: () => { deepLinkConsumed++; } } : {}),
   } as never));
   await new Promise((r) => setTimeout(r, 2000));
 }

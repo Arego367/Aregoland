@@ -1,6 +1,6 @@
 --- a/src/app/hooks/use-tail-window.ts
 +++ b/src/app/hooks/use-tail-window.ts
-@@ -39,7 +39,7 @@
+@@ -41,7 +41,7 @@
  
  /** Where the drawn part starts, for `count` drawn of `total` (pure; the smoke holds it). */
  export function tailStart(total: number, count: number): number {

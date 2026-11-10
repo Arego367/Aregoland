@@ -45,3 +45,19 @@ test('the chat keeps to the newest message; the button leads back to it', async 
   await expect(host.getByText('Neueste', { exact: true })).toBeInViewport();
   await expect(jump).toHaveCount(0);
 });
+
+// 4433e (card 0.1.118): a deep link to a message above the drawn window — the
+// Menschen search opening an old message — draws down to it and lands on it.
+test('a deep link to a message older than the newest 100 is drawn, reached and highlighted', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/chat-jump-latest.mount.ts');
+    await (m as never as { mountLongChat: (n: number, id: string) => Promise<void> }).mountLongChat(250, 'm1');
+  });
+  const first = page.locator('#jump-host [data-msg-id="m1"]');
+  await expect(first).toHaveCount(1, { timeout: 5000 });
+  await expect(first).toHaveClass(/ring-warning/, { timeout: 3000 });
+  await expect(first).toBeInViewport();
+  const consumed = await page.evaluate(async () => (await import('/tests/chat-jump-latest.mount.ts') as never as { deepLinkConsumed: number }).deepLinkConsumed);
+  expect(consumed).toBe(1);
+});

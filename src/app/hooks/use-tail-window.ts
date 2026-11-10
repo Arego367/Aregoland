@@ -17,8 +17,10 @@
  *   that is not drawn yet (search, a marked message, a deep link) before the
  *   caller scrolls to it.
  * - **A short chat is drawn whole,** as before: up to one step nothing changes.
- * - **New messages** come at the bottom and are always drawn; the window only
- *   ever grows while the chat stays open, and starts again on another chat.
+ * - **New messages** come at the bottom and are always drawn. The window is
+ *   anchored to its oldest drawn message, so it only ever grows while the
+ *   chat stays open (a new message never drops the top one), and starts
+ *   again on another chat.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
@@ -53,24 +55,33 @@ export function useTailWindow<T extends { id: string }>(
   resetKey: string,
   scrollRef: RefObject<HTMLElement | null>,
 ): TailWindow<T> {
-  const [count, setCount] = useState(TAIL_WINDOW_STEP);
+  // The window is anchored to its oldest drawn message, not to a count: a
+  // message arriving at the bottom is added there and never drops the top
+  // one above the view (which would shift the content on WebKit).
+  const [anchorId, setAnchorId] = useState<string | null>(null);
   // Another chat starts with the newest step again.
   const [keyFor, setKeyFor] = useState(resetKey);
   if (keyFor !== resetKey) {
     setKeyFor(resetKey);
-    setCount(TAIL_WINDOW_STEP);
+    setAnchorId(null);
   }
 
-  const start = tailStart(items.length, count);
+  const anchorIndex = anchorId === null ? -1 : items.findIndex((m) => m.id === anchorId);
+  const start = anchorIndex >= 0 ? anchorIndex : tailStart(items.length, TAIL_WINDOW_STEP);
+  // First drawn (or the anchor gone with a deleted message): anchor here.
+  const startId = items[start]?.id ?? null;
+  if (keyFor === resetKey && anchorIndex < 0 && startId !== null && startId !== anchorId) setAnchorId(startId);
   const hiddenCount = start;
 
   // The distance from the bottom, taken right before more is drawn above.
   const holdRef = useRef<number | null>(null);
-  const grow = useCallback((next: number) => {
+  const growTo = useCallback((nextStart: number) => {
+    const target = items[Math.max(0, nextStart)];
+    if (!target) return;
     const area = scrollRef.current;
     if (area) holdRef.current = area.scrollHeight - area.scrollTop;
-    setCount((c) => Math.max(c, next));
-  }, [scrollRef]);
+    setAnchorId(target.id);
+  }, [items, scrollRef]);
 
   useLayoutEffect(() => {
     const hold = holdRef.current;
@@ -78,25 +89,25 @@ export function useTailWindow<T extends { id: string }>(
     holdRef.current = null;
     if (hold === null || !area) return;
     area.scrollTop = area.scrollHeight - hold;
-  }, [count, scrollRef]);
+  }, [anchorId, scrollRef]);
 
   const [sentinel, setSentinel] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!sentinel || hiddenCount === 0) return;
-    if (typeof IntersectionObserver === "undefined") { grow(items.length); return; }
+    if (typeof IntersectionObserver === "undefined") { growTo(0); return; }
     const obs = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) grow(count + TAIL_WINDOW_STEP);
+      if (entries.some((e) => e.isIntersecting)) growTo(Math.max(0, start - TAIL_WINDOW_STEP));
     }, { root: scrollRef.current, rootMargin: "100% 0px 0px 0px" });
     obs.observe(sentinel);
     return () => obs.disconnect();
-  }, [sentinel, hiddenCount, count, items.length, grow, scrollRef]);
+  }, [sentinel, hiddenCount, start, growTo, scrollRef]);
 
   const reveal = useCallback((id: string): boolean => {
     const index = items.findIndex((m) => m.id === id);
-    if (index < 0 || index >= tailStart(items.length, count)) return false;
-    grow(countToReveal(items.length, index));
+    if (index < 0 || index >= start) return false;
+    growTo(items.length - countToReveal(items.length, index));
     return true;
-  }, [items, count, grow]);
+  }, [items, start, growTo]);
 
   return { shown: start === 0 ? items : items.slice(start), hiddenCount, sentinelRef: setSentinel, reveal };
 }

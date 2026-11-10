@@ -2404,8 +2404,9 @@ export default function ChatScreen({
       clearTimeout(retry);
       if (highlightTimeout) clearTimeout(highlightTimeout);
     };
+    // 4433e: `tail.hiddenCount` — after a reveal the window grew, and this runs again with the message drawn.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deepLinkMessageId, messages.length]);
+  }, [deepLinkMessageId, messages.length, tail.hiddenCount]);
 
   /** 3384 — from „Markierte Nachrichten" back to the message, with the same highlight as a deep link. */
   const jumpToMessage = (id: string) => {
