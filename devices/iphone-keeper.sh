@@ -14,10 +14,25 @@
 # the test iPhone therefore has no code (Aras, 3624). Nothing happens while a
 # job runs (the runner's lock), so no job's own start is disturbed.
 #
+# The second case (4637): the test app's WebKit network process fills its
+# kernel flow table — the iPhone's log reads `flow_owner_flowadv_index_alloc
+# com.apple.WebKit(<pid>) flow advisory table full: num 512 max 512` about
+# once a second, and the page's requests and lines to the server hang
+# („Server per HTTP: keine Antwort") while the server answers everyone else.
+# Only 9 peer connections were alive then, so it is WebKit's own leak, as on
+# the Mac (4625). Every 5 minutes a round reads 20 s of the iPhone's log
+# (idevicesyslog) and, at 5 or more such lines naming that process, ends only
+# the network process (SIGKILL via devicectl): the page stays, WebKit starts a
+# new one at the next request. At most once an hour. These are kernel lines,
+# so the pid is matched in the text.
+#
 #   kz-device mac start <folder> iphone-keeper install   lays it on the Mac as
 #       ~/kz/iphone-keeper.sh with a launchd agent (one round a minute) and
 #       runs one round at once; again = the newer script replaces the old one
 #   kz-device mac start <folder> iphone-keeper log       its last 40 lines
+#   kz-device mac start <folder> iphone-keeper count     the network process
+#       and its full-table lines in 20 s of the iPhone's log, nothing changed
+#   kz-device mac start <folder> iphone-keeper renew-net ends it at once
 #   (no word)                                             one round — launchd's call
 # Bash 3.2 (macOS): no associative arrays, no mapfile.
 set -uo pipefail
@@ -25,6 +40,8 @@ export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 BASE=$HOME/kz
 LOG=$BASE/iphone-keeper.log
 STATE=$BASE/iphone-keeper.springboard
+NET_LOOK=$BASE/iphone-keeper.netlook   # mtime = the last log read
+NET_RENEW=$BASE/iphone-keeper.netrenew # mtime = the last renewal
 LABEL=de.aregoland.iphonekeeper
 PLIST=$HOME/Library/LaunchAgents/$LABEL.plist
 
@@ -35,7 +52,50 @@ say() {
 	echo "$(date '+%Y-%m-%d %H:%M:%S') $line" >>"$LOG"
 }
 
+# the WebKit network process of the test app; there is one per app
+net_pid() {
+	printf '%s\n' "$1" | awk '/\/com\.apple\.WebKit\.Networking *$/ { print $1; exit }'
+}
+# full-table lines naming pid $2 in 20 s of the iPhone $1's log
+net_full_count() {
+	local f="$BASE/iphone-keeper.syslog" p
+	idevicesyslog -u "$1" >"$f" 2>/dev/null &
+	p=$!
+	sleep 20
+	kill "$p" 2>/dev/null
+	wait "$p" 2>/dev/null
+	grep -c "com.apple.WebKit($2) flow advisory table full" "$f" 2>/dev/null
+	rm -f "$f"
+}
+net_renew() {
+	if out=$(xcrun devicectl device process signal --device "$1" --pid "$2" --signal SIGKILL 2>&1); then
+		touch "$NET_RENEW"
+		say "ended the network process $2 ($3)"
+	else
+		say "ending the network process $2 failed: $(printf '%s' "$out" | grep -v '^ *$' | tail -1)"
+	fi
+}
+# true when $1 is older than $2 seconds or missing
+older() {
+	[ -f "$1" ] || return 0
+	[ $(($(date +%s) - $(stat -f %m "$1"))) -ge "$2" ]
+}
+
 case "${1:-}" in
+	count | renew-net)
+		udid=$(idevice_id -l 2>/dev/null | head -1)
+		[ -n "$udid" ] || { echo "no iPhone on the cable"; exit 2; }
+		net=$(net_pid "$(xcrun devicectl device info processes --device "$udid" 2>/dev/null)")
+		[ -n "$net" ] || { echo "no WebKit network process on the iPhone"; exit 0; }
+		if [ "$1" = count ]; then
+			echo "network process $net: $(net_full_count "$udid" "$net") full-table lines in 20 s"
+			ls -l "$NET_RENEW" 2>/dev/null | sed 's/^/last renewal: /'
+		else
+			net_renew "$udid" "$net" "by hand"
+			tail -1 "$LOG"
+		fi
+		exit 0
+		;;
 	install)
 		mkdir -p "$BASE" "$(dirname "$PLIST")"
 		cp "${BASH_SOURCE[0]}" "$BASE/iphone-keeper.sh" && chmod 755 "$BASE/iphone-keeper.sh"
@@ -82,6 +142,13 @@ springboard=$(printf '%s\n' "$procs" | awk '/\/SpringBoard\.app\/SpringBoard *$/
 # 3653d: the test app (eu.aregoland.app.test) is what runs the test run
 app=$(printf '%s\n' "$procs" | awk '/\/AregolandTest\.app\/AregolandTest *$/ { print $1; exit }')
 [ -n "$springboard" ] || { say "no process list from the iPhone"; exit 0; }
+# 4637: the network process's flow table, every 5 minutes, renewed at most hourly
+net=$(net_pid "$procs")
+if [ -n "$app" ] && [ -n "$net" ] && older "$NET_LOOK" 290 && older "$NET_RENEW" 3600; then
+	touch "$NET_LOOK"
+	full=$(net_full_count "$udid" "$net")
+	[ "${full:-0}" -ge 5 ] && net_renew "$udid" "$net" "$full full-table lines in 20 s"
+fi
 before=$(cat "$STATE" 2>/dev/null)
 [ "$springboard" = "$before" ] && [ -n "$app" ] && exit 0
 why="SpringBoard ${before:-unknown} → $springboard, app ${app:-not running}"
