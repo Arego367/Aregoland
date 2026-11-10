@@ -184,6 +184,8 @@ export async function build() {
       j({ enabled: 1, preset: 'push' }), j({ enabled: true, preset: 'other' }), j({ enabled: true, preset: 'push', ledger: {} }), j({ enabled: true, preset: 'push', __proto__x: 1 }),
       `{"enabled":true,"preset":"push","x":"${'y'.repeat(500)}"}`, 'not json', '[]', 'null', '', { enabled: true, preset: 'push' }, null, 7,
     ];
+    // 4456g: the named examples the settings screens offer, as the web exports them.
+    step('q', 'rwPresets', {}, () => R.REWARD_PRESETS);
     for (const raw of raws) step('q', 'rwParseGuardian', { raw }, () => R.parseGuardianRewardSetting(raw));
     for (const s of [{ enabled: true, preset: 'push', scheme: { weeklyBonus: 20, weeklyGoalDays: 6 } }, { enabled: false, preset: 'custom', scheme: { weeklyBonus: 7, weeklyGoalDays: 2, extra: 1 } }]) {
       step('q', 'rwGuardianPayload', { s }, () => R.guardianRewardPayload(s as never));

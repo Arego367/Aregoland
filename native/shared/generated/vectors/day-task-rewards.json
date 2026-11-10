@@ -2059,6 +2059,21 @@
       },
       "steps": [
         {
+          "a": "{}",
+          "after": {
+            "store": {
+              "aregoland_reward_config": "{\"enabled\":true,\"preset\":\"gentle\",\"scheme\":{\"weeklyBonus\":5,\"weeklyGoalDays\":6},\"ledger\":{\"weeks\":[{\"w\":\"2026-09-21\",\"tasks\":3,\"days\":6,\"bonus\":5,\"goal\":6},{\"w\":\"2026-09-28\",\"tasks\":3,\"days\":6,\"bonus\":5,\"goal\":6}]}}"
+            }
+          },
+          "ev": [],
+          "in": {
+            "days": {}
+          },
+          "k": "q",
+          "q": "rwPresets",
+          "ret": "{\"v\":{\"gentle\":{\"weeklyBonus\":5,\"weeklyGoalDays\":6},\"push\":{\"weeklyBonus\":20,\"weeklyGoalDays\":6},\"pointsOnly\":{\"weeklyBonus\":0,\"weeklyGoalDays\":6}}}"
+        },
+        {
           "a": "{\"raw\":\"{\\\"enabled\\\":true,\\\"preset\\\":\\\"push\\\"}\"}",
           "after": {
             "store": {

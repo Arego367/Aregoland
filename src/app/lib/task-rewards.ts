@@ -138,23 +138,24 @@ export interface RewardLedger {
 export const REWARD_LEDGER_MAX_WEEKS = 520;
 
 /** Die fertigen Beispiele („oben zum Antippen"). Werte kanonisch, nicht gespeichert. */
-export const REWARD_PRESETS: Record<Exclude<RewardPreset, "custom">, RewardScheme> = {
-  gentle: { weeklyBonus: 5, weeklyGoalDays: 6 },
-  push: { weeklyBonus: 20, weeklyGoalDays: 6 },
-  pointsOnly: { weeklyBonus: 0, weeklyGoalDays: 6 },
-};
+// 4456g: the named examples are the core's (card 5, part `tasks`, `rwPresets`);
+// read when asked — a screen reads them after the cards module stands, and
+// nothing reads them while this module loads.
+export const REWARD_PRESETS: Readonly<Record<Exclude<RewardPreset, "custom">, RewardScheme>> = Object.defineProperties({} as Record<Exclude<RewardPreset, "custom">, RewardScheme>, {
+  gentle: { enumerable: true, get: () => rewardsCall<Record<string, RewardScheme>>(false, "rwPresets", {}).gentle },
+  push: { enumerable: true, get: () => rewardsCall<Record<string, RewardScheme>>(false, "rwPresets", {}).push },
+  pointsOnly: { enumerable: true, get: () => rewardsCall<Record<string, RewardScheme>>(false, "rwPresets", {}).pointsOnly },
+});
 
 export const REWARD_MAX_WEEKLY_BONUS = 500;
 
 export const DEFAULT_REWARD_CONFIG: RewardConfig = {
   enabled: true,
   preset: "gentle",
-  scheme: REWARD_PRESETS.gentle,
+  get scheme() { return REWARD_PRESETS.gentle; },
 };
 
-function isPreset(v: unknown): v is RewardPreset {
-  return v === "gentle" || v === "push" || v === "pointsOnly" || v === "custom";
-}
+// (4456g: which preset names count is the core's.)
 
 /**
  * Roh-Wert säubern. Benannte Beispiele bekommen IMMER die kanonischen Werte
@@ -225,44 +226,14 @@ export type GuardianRewardSetting = Pick<RewardConfig, "enabled" | "preset" | "s
  */
 export const GUARDIAN_REWARD_PAYLOAD_MAX = 512;
 
-const GUARDIAN_REWARD_FIELDS = new Set(["enabled", "preset", "scheme"]);
-
-function isWholeIn(n: unknown, lo: number, hi: number): n is number {
-  return typeof n === "number" && Number.isInteger(n) && n >= lo && n <= hi;
-}
-
-/**
- * Reads a guardian's reward value — strictly. `null` = not a value this app
- * understands (the caller answers „not understood", 1979f): not an object, a
- * field it does not know (a `ledger` included — the weeks are never the
- * guardian's), `enabled` not a boolean, an unknown preset, or a custom scheme
- * outside its bounds. Nothing is clamped here: a value the guardian did not
- * mean must not stand as if he had sent it. Named presets take their canonical
- * values whatever scheme came along (like {@link normalizeRewardConfig}).
- */
 export function parseGuardianRewardSetting(raw: unknown): GuardianRewardSetting | null {
-  let v: unknown = raw;
-  if (typeof raw === "string") {
-    if (raw.length > GUARDIAN_REWARD_PAYLOAD_MAX) return null;
-    try { v = JSON.parse(raw); } catch { return null; }
-  }
-  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
-  const o = v as Record<string, unknown>;
-  if (Object.keys(o).some((k) => !GUARDIAN_REWARD_FIELDS.has(k))) return null;
-  if (typeof o.enabled !== "boolean" || !isPreset(o.preset)) return null;
-  if (o.preset !== "custom") {
-    if (o.scheme !== undefined && (!o.scheme || typeof o.scheme !== "object")) return null;
-    return { enabled: o.enabled, preset: o.preset, scheme: { ...REWARD_PRESETS[o.preset] } };
-  }
-  const s = o.scheme as Record<string, unknown> | null | undefined;
-  if (!s || typeof s !== "object" || Array.isArray(s)) return null;
-  if (!isWholeIn(s.weeklyBonus, 0, REWARD_MAX_WEEKLY_BONUS) || !isWholeIn(s.weeklyGoalDays, 1, 7)) return null;
-  return { enabled: o.enabled, preset: "custom", scheme: { weeklyBonus: s.weeklyBonus, weeklyGoalDays: s.weeklyGoalDays } };
+  // 4456g: strict, the core's (fields, presets, whole numbers in range, 512 characters).
+  return rewardsCall<GuardianRewardSetting | null>(false, "rwParseGuardian", { raw });
 }
 
 /** The payload form of a guardian reward value (what `applyGuardianSetting('rewards')` reads). */
 export function guardianRewardPayload(s: GuardianRewardSetting): string {
-  return JSON.stringify({ enabled: s.enabled, preset: s.preset, scheme: { weeklyBonus: s.scheme.weeklyBonus, weeklyGoalDays: s.scheme.weeklyGoalDays } });
+  return rewardsCall<string>(false, "rwGuardianPayload", { s });
 }
 
 /** The guardian-relevant part of this account's current reward config. */

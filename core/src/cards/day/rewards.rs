@@ -773,6 +773,8 @@ pub fn query(s: &mut Session, q: &str, g: &dyn Fn(&str) -> Option<Jv>) -> R<Opti
         "rwMerge" => merge_ledgers(g("a").as_ref(), g("b").as_ref())?,
         "rwLoad" => Some(s.reward_config()?),
         "rwCurrentGuardian" => Some(s.current_guardian()?),
+        // `REWARD_PRESETS` (4456g): the named examples, fresh objects.
+        "rwPresets" => Some(obj(vec![("gentle", preset_scheme("gentle")), ("push", preset_scheme("push")), ("pointsOnly", preset_scheme("pointsOnly"))])),
         "rwParseGuardian" => Some(parse_guardian(g("raw").as_ref())),
         "rwGuardianPayload" => Some(guardian_payload(g("s").as_ref())?),
         "rwActivity" => {
