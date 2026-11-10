@@ -17,7 +17,16 @@ import type {
   RoomTaskCommentMessage,
 } from '@/app/lib/p2p-manager';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { localKeyFamily, listLocalKeys } from "@/app/lib/local-store";
+import { localKeyFamily } from "@/app/lib/local-store";
+import type { AckId } from "@/app/lib/delivery-pipeline";
+import { registerAskSource } from "@/app/lib/delivery-ask";
+import {
+  announceCirclePending, flushReceiptQueue, receiptQueue, stampReceipt, type ReceiptQueueOps, type WithReceipt,
+} from "@/app/lib/circle-receipts";
+import { circleQueueRooms, loadCircleQueue, mayDeliverCircleItem, moveLegacyCircleQueue, writeCircleQueue } from "@/app/lib/circle-pot";
+import { targetOfRoom } from "@/app/lib/delivery-queue";
+import { resendFromQueue } from "@/app/lib/delivery-resend";
+import type { SendRoom } from "@/app/lib/send-room";
 import { houseRoles, houseRolesAct, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
 
 // 4013e (N2, 3642s): the queue's records and the receivers' two questions run
@@ -33,14 +42,22 @@ function wire(args: Record<string, unknown>): Record<string, string | undefined>
 }
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
+//
+// 4350b: the queue lies in the travelling pot (family `house`, queue
+// `room-task`, `circle-pot.ts`): every own device may deliver an entry, it goes
+// to the recipient's Nest without a line, and towards a device that
+// acknowledges room tasks (`roomTaskAckCapable`) only its receipt (`_ob` →
+// `pkt_ack`) clears it; towards an older one the send success, as before. The
+// rules (one entry per kind and key, a removal takes the task's queued changes
+// along, clearing only the message that went out) stay the core's
+// (`room_pending.rs`): the web hands it the line's list and lays the list it
+// answers. Rows `room-task` (task, comment) and `room-task-revoke` (removal).
 
 const PENDING_PREFIX = 'aregoland_room_tasks_pending_';
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
-  why: "Warteschlange je Leitung für Raum-Aufgaben-Pakete an Mitglieder.",
+  why: "4350b: alte Warteschlange je Leitung für Raum-Aufgaben-Pakete — wird beim Start einmal in den reisenden Topf (`delivery_order`) gelegt und dann entfernt.",
 });
-// The core names the key itself (`room_pending.rs`); declared here for the door list.
-void pendingKey;
 
 export interface PendingRoomTaskUpsert {
   kind: 'room_task_upsert';
@@ -69,9 +86,30 @@ export type PendingRoomTaskItem =
   | PendingRoomTaskRemove
   | PendingRoomTaskComment;
 
-/** Read through the local-store door, so a queue the storage refused (and the shelf caught) is seen (P16). */
-export function loadRoomTaskPending(roomId: string): PendingRoomTaskItem[] {
-  return houseRoles<PendingRoomTaskItem[]>('loadRoomTaskPending', wire({ roomId }));
+/** The row an entry goes under: its removal wakes silently. */
+export function roomTaskRow(item: unknown): "room-task" | "room-task-revoke" {
+  return (item as { kind?: unknown } | null)?.kind === 'room_task_remove' ? "room-task-revoke" : "room-task";
+}
+
+/** One line's list as the pot holds it — the core picks the entries that count. */
+function lineQueue(roomId: string): unknown[] {
+  return loadCircleQueue<unknown>(roomId, "room-task");
+}
+
+/** Lay one line's whole list (the vectors' writer, and the receipt run's). `false`: nothing stored. */
+export function writeRoomTaskPending(roomId: string, items: unknown[]): boolean {
+  return writeLine(roomId, items);
+}
+
+function writeLine(roomId: string, items: unknown[]): boolean {
+  const stored = writeCircleQueue(roomId, "room-task", roomTaskRow, items);
+  announceCirclePending();
+  return stored;
+}
+
+/** The entries of one pair room, oldest first, with their marks. */
+export function loadRoomTaskPending(roomId: string): WithReceipt<PendingRoomTaskItem>[] {
+  return houseRoles<WithReceipt<PendingRoomTaskItem>[]>('roomTasksAsLoaded', wire({ queue: lineQueue(roomId) }));
 }
 
 /** The dedupe/remove key of a queued item — what `removeRoomTaskPending` expects. */
@@ -80,13 +118,14 @@ export function roomTaskPendingKey(item: PendingRoomTaskItem): string {
 }
 
 /**
- * Queue an item for this pair room. `false` = it lies nowhere (neither stored
- * nor on the catch-up shelf), i.e. it is NOT queued (P16). A new item replaces
- * one of its kind and key; a removal takes the task's queued upserts and
- * comments along.
+ * Queue an item for this pair room. `ack`: the receipt id the door minted for
+ * this target. `false` = it lies nowhere, i.e. it is NOT queued (P16). A new
+ * item replaces one of its kind and key; a removal takes the task's queued
+ * upserts and comments along.
  */
-export function addRoomTaskPending(roomId: string, item: PendingRoomTaskItem): boolean {
-  return houseRolesAct<boolean>('addRoomTaskPending', wire({ roomId, item }));
+export function addRoomTaskPending(roomId: string, item: PendingRoomTaskItem, ack: AckId = null): boolean {
+  const stamped = stampReceipt(item, roomTaskRow(item), ack);
+  return writeLine(roomId, houseRoles<unknown[]>('roomTasksParked', wire({ queue: lineQueue(roomId), item: stamped })));
 }
 
 /**
@@ -100,42 +139,98 @@ export function removeRoomTaskPending(
   key: string,
   msg?: PendingRoomTaskItem['msg'],
 ): void {
-  houseRolesAct<void>('removeRoomTaskPending', wire({ roomId, kind, key, msg }));
+  const queue = lineQueue(roomId);
+  const kept = houseRoles<unknown[]>('roomTasksWithout', wire({ queue, kind, key, msg }));
+  if (kept.length !== queue.length) writeLine(roomId, kept);
 }
 
-/** All pair rooms with queued items — including queues that only the shelf holds. */
+/** Every pair room — of THIS device — with a waiting room task. */
 export function listRoomTaskPendingRooms(): string[] {
-  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
+  return circleQueueRooms("room-task");
+}
+
+// Built on first use: the receipt rules ask the door's tables, and this module
+// is loaded inside the door's import cycle.
+let ops: ReceiptQueueOps<PendingRoomTaskItem> | null = null;
+const realOps = () => (ops ??= receiptQueue<PendingRoomTaskItem>("room-task", {
+  load: loadRoomTaskPending,
+  write: writeLine,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "room-task"),
+}));
+export const roomTaskReceipts: ReceiptQueueOps<PendingRoomTaskItem> = {
+  kind: "room-task",
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "room-task"),
+  removeByAckIds: (roomId, ackIds) => realOps().removeByAckIds(roomId, ackIds),
+  bumpAttempts: (roomId, ackId) => realOps().bumpAttempts(roomId, ackId),
+  endTrying: (roomId, ackId, until) => realOps().endTrying(roomId, ackId, until),
+  ensureDeadlines: (roomId, now) => realOps().ensureDeadlines(roomId, now),
+  ensureReceiptIds: (roomId) => realOps().ensureReceiptIds(roomId),
+  load: (roomId) => realOps().load(roomId),
+  askIds: (roomId) => realOps().askIds(roomId),
+  reopenEnded: (roomId, pick, now) => realOps().reopenEnded(roomId, pick, now),
+  reopenPicked: (roomId, pick, rules, now) => realOps().reopenPicked(roomId, pick, rules, now),
+  scan: (items, rules) => realOps().scan(items, rules),
+  sweep: (roomId, target, rules, now) => realOps().sweep(roomId, target, rules, now),
+  sendingsAnsweredBy: (roomId, ackIds) => realOps().sendingsAnsweredBy(roomId, ackIds),
+};
+
+/** A receipt came back on this line — clear whichever room task waited for it. */
+export function removeRoomTasksByAckIds(roomId: string, ackIds: readonly string[]): number {
+  if (!ackIds.length || !targetOfRoom(roomId)) return 0;
+  return roomTaskReceipts.removeByAckIds(roomId, ackIds);
+}
+
+registerAskSource("room-tasks", (roomId) =>
+  targetOfRoom(roomId) ? roomTaskReceipts.askIds(roomId).map((id) => ({ kind: roomTaskRow(null), id })) : [],
+);
+
+/** Once, at start: the old device-local queue into the pot. Returns how many moved. */
+export function migrateLegacyRoomTaskPending(): number {
+  return moveLegacyCircleQueue(PENDING_PREFIX, pendingKey, "room-task", roomTaskRow);
 }
 
 /** The sending side of the P2P manager this queue needs. */
 export interface RoomTaskSender {
-  sendRoomTaskUpsert(roomId: string, msg: RoomTaskUpsertMessage): Promise<boolean>;
-  sendRoomTaskRemove(roomId: string, msg: RoomTaskRemoveMessage): Promise<boolean>;
-  sendRoomTaskComment(roomId: string, msg: RoomTaskCommentMessage): Promise<boolean>;
+  sendRoomTaskUpsert(room: SendRoom, msg: RoomTaskUpsertMessage & { _ob?: string }): Promise<boolean>;
+  sendRoomTaskRemove(room: SendRoom, msg: RoomTaskRemoveMessage & { _ob?: string }): Promise<boolean>;
+  sendRoomTaskComment(room: SendRoom, msg: RoomTaskCommentMessage & { _ob?: string }): Promise<boolean>;
+  /** Does the device on this line acknowledge room tasks (`roomTaskAckCapable`)? */
+  peerSupportsRoomTaskAck(roomId: string): boolean;
+}
+
+/** One entry on the wire — through the send way of its kind, with its receipt id. */
+export function sendRoomTaskItem(manager: RoomTaskSender, room: SendRoom, item: PendingRoomTaskItem, ob: string | null): Promise<boolean> {
+  const o = ob ? { _ob: ob } : {};
+  if (item.kind === 'room_task_upsert') return manager.sendRoomTaskUpsert(room, { ...item.msg, ...o });
+  if (item.kind === 'room_task_remove') return manager.sendRoomTaskRemove(room, { ...item.msg, ...o });
+  return manager.sendRoomTaskComment(room, { ...item.msg, ...o });
 }
 
 const flushing = new Map<string, Promise<void>>();
 
 /**
- * Re-send the queue of one pair room, in order; stop at the first failure.
- *
- * ONE flush per room at a time: the mount drain and the 'connected' flush both
- * call this, and before they ran side by side and sent every queued item twice.
- * A second call while one runs gets the running one.
+ * Re-send the queue of one pair room, in order, through the common queue run
+ * (`flushReceiptQueue`). ONE flush per room at a time: the mount drain and the
+ * 'connected' flush both call this, and before they ran side by side and sent
+ * every queued item twice. A second call while one runs gets the running one.
  */
 export function flushRoomTaskPendingQueue(manager: RoomTaskSender, roomId: string): Promise<void> {
   const running = flushing.get(roomId);
   if (running) return running;
   const run = (async () => {
-    for (const item of loadRoomTaskPending(roomId)) {
-      let ok = false;
-      if (item.kind === 'room_task_upsert') ok = await manager.sendRoomTaskUpsert(roomId, item.msg);
-      else if (item.kind === 'room_task_remove') ok = await manager.sendRoomTaskRemove(roomId, item.msg);
-      else if (item.kind === 'room_task_comment') ok = await manager.sendRoomTaskComment(roomId, item.msg);
-      if (!ok) break;
-      removeRoomTaskPending(roomId, item.kind, roomTaskPendingKey(item), item.msg);
-    }
+    if (!lineQueue(roomId).length) return;
+    roomTaskReceipts.ensureDeadlines(roomId);
+    await flushReceiptQueue({
+      roomId,
+      ops: roomTaskReceipts,
+      peerAcknowledges: manager.peerSupportsRoomTaskAck(roomId),
+      items: loadRoomTaskPending(roomId),
+      send: (item, ob, marks) => resendFromQueue(
+        { kind: roomTaskRow(item), roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: "queue" },
+        (room) => sendRoomTaskItem(manager, room, item, ob),
+      ),
+      clearOnSendOk: (item) => removeRoomTaskPending(roomId, item.kind, roomTaskPendingKey(item), item.msg),
+    });
   })().finally(() => { flushing.delete(roomId); });
   flushing.set(roomId, run);
   return run;

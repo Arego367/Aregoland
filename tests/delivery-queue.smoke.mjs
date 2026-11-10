@@ -1644,6 +1644,86 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
     }
     q.forgetTarget(EMPF, () => false);
   }
+
+  // ── 24) DIE RAUM-AUFGABEN EINES HAUSES IM TOPF (4350b) ────────────────────
+  //
+  // Bis 4350b lag eine Raum-Aufgabe (anlegen, aendern, kommentieren, entfernen)
+  // nur auf dem Geraet, das sie schrieb (die Schlange des Kerns,
+  // `aregoland_room_tasks_pending_<raum>`). Jetzt liegt sie im Topf (Familie
+  // `house`, Schlange `room-task`, Zeilen `room-task` / `room-task-revoke`):
+  //   a) das Handy legt sie an, das Tablet stellt sie ueber SEINEN Raum zu;
+  //   b) Ben nimmt sie an, weil das Haus das Tablet als Geraet von Anna fuehrt —
+  //      ueber eine FREMDE Leitung nicht;
+  //   c) die Quittung raeumt sie fuer beide.
+  {
+    const rt = await import("../src/app/lib/room-task-pending.ts");
+    const { receiptOf } = await import("../src/app/lib/circle-receipts.ts");
+    const HAUS = "HAUS24";
+    const aufgabe = (id, o = {}) => ({ id, spaceId: HAUS, title: "Aufraeumen", createdBy: A_HANDY, createdAt: "2026-02-01T00:00:00.000Z",
+      updatedAt: "2026-02-01T00:00:00.000Z", status: "open", assignedTo: [], ...o });
+    const up = (id, o) => ({ kind: "room_task_upsert", spaceId: HAUS, taskId: id, msg: { _t: "room_task_upsert", spaceId: HAUS, task: aufgabe(id, o) } });
+    const rm = (id) => ({ kind: "room_task_remove", spaceId: HAUS, taskId: id, msg: { _t: "room_task_remove", spaceId: HAUS, taskId: id, removedAt: "2026-02-02T00:00:00.000Z" } });
+    const leitung = (raus, ack) => ({
+      sendRoomTaskUpsert: async (room, msg) => { raus.push(msg); return true; },
+      sendRoomTaskRemove: async (room, msg) => { raus.push(msg); return true; },
+      sendRoomTaskComment: async (room, msg) => { raus.push(msg); return true; },
+      peerSupportsRoomTaskAck: () => ack,
+    });
+    welt("absender");
+    alsA(A_HANDY);
+    q.noteIntroduced(EMPF, true);
+    ok(rt.addRoomTaskPending(raumH, up("rt24"), "ob-24") === true, "24 a1: das Handy legt die Raum-Aufgabe fuer Bens Geraet an");
+    const order = q.loadQueueOrders(EMPF, "house", "room-task")[0];
+    ok(!!order && order.kind === "room-task" && order.createdBy === A_HANDY && q.isCircleOrder(order) === true,
+      "24 a2: … als Auftrag im Topf (Familie house, Zeile room-task), der beim Entfernen eines Kontakts bleibt");
+    alsA(A_TABLET);
+    const amTablet = rt.loadRoomTaskPending(raumT);
+    ok(amTablet.length === 1 && receiptOf(amTablet[0]).ackId === "ob-24", "24 a3: das Tablet findet ihn unter SEINEM Raum, mit der Kennung des Handys");
+    const raus = [];
+    await rt.flushRoomTaskPendingQueue(leitung(raus, true), raumT);
+    ok(raus.length === 1 && raus[0]._ob === "ob-24" && raus[0].task?.id === "rt24" && !("_receipt" in raus[0]),
+      "24 a4: das Tablet schickt sie genau einmal, mit derselben Kennung, ohne Marken");
+    // Ben: Mitglied des Hauses, Anna mit ihren zwei Geraeten im Haus-Verzeichnis.
+    welt("empf24");
+    localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: EMPF, displayName: "Ben", keyType: "jwk" }));
+    localStorage.setItem("aregoland_spaces", JSON.stringify([{ id: HAUS, founderId: A_HANDY, members: [
+      { deviceId: A_HANDY, role: "founder", memberDevices: { devices: [{ deviceId: A_HANDY }, { deviceId: A_TABLET }] } },
+      { deviceId: EMPF, role: "member" },
+    ] }]));
+    const { _ob: _x, ...paket } = raus[0];
+    void _x;
+    ok(rt.handleRoomTaskUpsert(structuredClone(paket), FREMD2) === false, "24 b0 Gegenprobe: ueber eine FREMDE Leitung nimmt Ben sie nicht an");
+    ok(rt.handleRoomTaskUpsert(structuredClone(paket), A_TABLET) === true, "24 b1: ueber die Tablet-Leitung nimmt Ben sie an — das Haus fuehrt das Tablet als Annas Geraet");
+    welt("absender");
+    alsA(A_TABLET);
+    ok(rt.removeRoomTasksByAckIds(raumT, ["ob-24"]) === 1, "24 c1: die Quittung auf der Tablet-Leitung raeumt den Eintrag");
+    alsA(A_HANDY);
+    ok(rt.loadRoomTaskPending(raumH).length === 0, "24 c2: … fuer BEIDE Geraete");
+
+    // Das Entfernen geht unter seiner eigenen Zeile (stiller Weckruf) und nimmt die wartende Aenderung mit.
+    rt.addRoomTaskPending(raumH, up("rt24b"), "ob-24b");
+    rt.addRoomTaskPending(raumH, rm("rt24b"), "ob-24c");
+    const reste = q.loadQueueOrders(EMPF, "house", "room-task");
+    ok(reste.length === 1 && reste[0].kind === "room-task-revoke", "24 d1: das Entfernen nimmt die wartende Aenderung mit und liegt unter `room-task-revoke`");
+    // Eine Gegenseite vor 4350b: das Tablet stellt nicht zu, beim Handy raeumt der Sende-Erfolg.
+    alsA(A_TABLET);
+    const vomTablet = [];
+    await rt.flushRoomTaskPendingQueue(leitung(vomTablet, false), raumT);
+    ok(vomTablet.length === 0, "24 d2: zu einer Gegenseite ohne Quittung stellt das Tablet NICHT zu");
+    alsA(A_HANDY);
+    const vomHandy = [];
+    await rt.flushRoomTaskPendingQueue(leitung(vomHandy, false), raumH);
+    ok(vomHandy.length === 1 && !("_ob" in vomHandy[0]) && rt.loadRoomTaskPending(raumH).length === 0,
+      "24 d3: … das Handy schickt sie ohne Kennung, und der Sende-Erfolg raeumt sie (wie vor 4350b)");
+
+    // Der Umzug: der alte Raum-Schluessel des Kerns zieht einmal in den Topf.
+    localStorage.setItem(`aregoland_room_tasks_pending_${raumH}`, JSON.stringify([up("rt24m")]));
+    ok(rt.migrateLegacyRoomTaskPending() === 1 && localStorage.getItem(`aregoland_room_tasks_pending_${raumH}`) === null
+      && rt.loadRoomTaskPending(raumH)[0]?.taskId === "rt24m" && rt.migrateLegacyRoomTaskPending() === 0,
+      "24 m1: der alte Schluessel zieht einmal in den Topf, und ein zweiter Start hebt nichts doppelt");
+    rt.removeRoomTaskPending(raumH, "room_task_upsert", `${HAUS}:rt24m`);
+    q.forgetTarget(EMPF, () => false);
+  }
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

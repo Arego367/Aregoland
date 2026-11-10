@@ -40,7 +40,7 @@
  * `house` (queues `booking`, `absence`).
  */
 import {
-  attemptsOf, loadQueueOrders, mayIDeliver, placeQueueOrders, roomOfTarget, takeBrakeTurn, targetOfRoom,
+  attemptsOf, loadOrdersOfFamily, loadQueueOrders, mayIDeliver, removeOrders, placeQueueOrders, roomOfTarget, takeBrakeTurn, targetOfRoom,
   targetsWithQueue, type DeliveryFamily, type DeliveryOrder, type QueueSlot,
 } from "@/app/lib/delivery-queue";
 import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
@@ -58,8 +58,8 @@ export type ChatPotQueue = "edit" | "delete" | "clear" | "restore-ask" | "restor
 const CHAT_QUEUES: ReadonlySet<CirclePotQueue> = new Set<CirclePotQueue>(["edit", "delete", "clear", "restore-ask", "restore-grant", "resync"]);
 
 /** 4350a: the Haus syncs' queues — their orders are of the family `house`. */
-export type HousePotQueue = "booking" | "absence";
-const HOUSE_QUEUES: ReadonlySet<CirclePotQueue> = new Set<CirclePotQueue>(["booking", "absence"]);
+export type HousePotQueue = "booking" | "absence" | "room-task";
+const HOUSE_QUEUES: ReadonlySet<CirclePotQueue> = new Set<CirclePotQueue>(["booking", "absence", "room-task"]);
 
 /** The family a queue's orders lie under. */
 function familyOf(queue: CirclePotQueue): DeliveryFamily {
@@ -137,14 +137,20 @@ export function loadCircleQueue<T>(roomId: string, queue: CirclePotQueue): T[] {
  * An entry that is no object (a broken stored text of the old key) is no
  * order and is not laid — every writer of these queues writes objects.
  */
-export function writeCircleQueue(roomId: string, queue: CirclePotQueue, kind: DeliveryKind, items: readonly unknown[]): boolean {
+export function writeCircleQueue(
+  roomId: string,
+  queue: CirclePotQueue,
+  /** The entries' row — or, for a queue that holds two rows (4350b: a room task and its removal), the row of each entry. */
+  kind: DeliveryKind | ((item: unknown) => DeliveryKind),
+  items: readonly unknown[],
+): boolean {
   const target = targetOfRoom(roomId);
   if (!target) {
     console.error(`[4348] ${queue}: "${roomId}" ist kein Paar-Raum dieses Kontos — nichts abgelegt`);
     return false;
   }
   const entries = items.filter((item) => !!item && typeof item === "object" && !Array.isArray(item));
-  return placeQueueOrders(target, familyOf(queue), queue, entries.map((item) => slotOf(item, queue, kind)), !SHELF_IS_NOT_HELD.has(queue));
+  return placeQueueOrders(target, familyOf(queue), queue, entries.map((item) => slotOf(item, queue, typeof kind === "function" ? kind(item) : kind)), !SHELF_IS_NOT_HELD.has(queue));
 }
 
 function slotOf(item: unknown, queue: CirclePotQueue, kind: DeliveryKind): QueueSlot {
@@ -188,7 +194,7 @@ export function mayDeliverCircleItem(roomId: string, item: unknown, peerAcknowle
  * a move is no new sending, **S15**); a room this account cannot name stays
  * lying instead of being dropped silently. Returns how many entries moved.
  */
-export function moveLegacyCircleQueue(prefix: string, key: (roomId: string) => LocalKey, queue: CirclePotQueue, kind: DeliveryKind): number {
+export function moveLegacyCircleQueue(prefix: string, key: (roomId: string) => LocalKey, queue: CirclePotQueue, kind: DeliveryKind | ((item: unknown) => DeliveryKind)): number {
   let moved = 0;
   for (const name of listLocalKeys(prefix)) {
     const roomId = name.slice(prefix.length);
@@ -200,4 +206,26 @@ export function moveLegacyCircleQueue(prefix: string, key: (roomId: string) => L
     moved += old.length;
   }
   return moved;
+}
+
+/**
+ * 4350b: a Haus cleared from this device (`purgeSpaceData`) takes its waiting
+ * Haus orders along — the room tasks, bookings and absences of THAT house
+ * (family `house`; the house is the entry's `spaceId`, or its message's). Until
+ * 4350b the purge took the room tasks out of their old per-line key entry by
+ * entry; the pot has no house in its key, so the entries are read. Every own
+ * device sees the removal (the pot travels). Returns how many went.
+ */
+export function dropHouseOrdersOfSpace(spaceId: string): number {
+  if (!spaceId) return 0;
+  const byTarget = new Map<string, string[]>();
+  for (const o of loadOrdersOfFamily("house")) {
+    const item = (o.order as { item?: { spaceId?: unknown; msg?: { spaceId?: unknown } | null } | null }).item;
+    const space = item?.spaceId ?? item?.msg?.spaceId;
+    if (space !== spaceId) continue;
+    byTarget.set(o.target, [...(byTarget.get(o.target) ?? []), o.receipt]);
+  }
+  let n = 0;
+  for (const [target, receipts] of byTarget) n += removeOrders(target, receipts).length;
+  return n;
 }

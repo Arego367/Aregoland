@@ -130,6 +130,10 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   // 4350a: a Haus's booking and absence, in the pot too.
   booking_relay: { row: "booking" },
   absence_relay: { row: "absence" },
+  // 4350b: the room tasks, in the pot too.
+  room_task_upsert: { row: "room-task" },
+  room_task_comment: { row: "room-task" },
+  room_task_remove: { row: "room-task-revoke" },
 
   // ── Nothing waits ───────────────────────────────────────────────────────
   msg_ack: { waits: "never", why: "A receipt. Lost, the sender's entry stays and its queue asks before it resends (`ask`), so the answer comes again." },
@@ -152,8 +156,5 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   family_round: { waits: "own-queue", queue: "family-round.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "Parked when the send did not go out." },
   group_areas: { waits: "own-queue", queue: "group-areas.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "The area config is parked when the send did not go out." },
   shopping_list_post: { waits: "own-queue", queue: "shopping-list.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "Parked when the send did not go out." },
-  room_task_upsert: { waits: "own-queue", queue: "room-task-pending.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "Parked when the send did not go out." },
-  room_task_remove: { waits: "own-queue", queue: "room-task-pending.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "Parked when the send did not go out." },
-  room_task_comment: { waits: "own-queue", queue: "room-task-pending.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "Parked when the send did not go out." },
   mls_welcome: { waits: "own-queue", queue: "mls/welcome-pending.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "The welcome waits and is sent on the next connect; the founder's membership reconcile offers it again." },
 };

@@ -1,15 +1,17 @@
 //! The pending queues per pair line (4013e, card 6 6.141 part 6e;
 //! `room-task-pending.ts` and `group-event-pending.ts`).
 //!
-//! THE ROOM-TASK QUEUE (`aregoland_room_tasks_pending_<line>`) holds the
+//! THE ROOM-TASK QUEUE holds the
 //! upserts, removals and comments a member has not taken yet. An item's key is
 //! `<house>:<task>` (a comment adds `:<comment>`); a new item replaces one of
 //! its kind and key, and a removal takes every queued upsert and comment of its
 //! task along — sent after it they would only be refused, or bring the task
 //! back at an older peer. An item goes off the queue only when it carries
 //! exactly the message that went out (a newer upsert queued meanwhile stays).
-//! The queue is read through `readLocal` (a list, `[]` for anything else),
-//! written through `placeLocalList` (an empty list drops the key).
+//! Since 4350b it lies in the travelling pot (`circle-pot.ts`, queue
+//! `room-task`; until then `aregoland_room_tasks_pending_<line>`): the web
+//! hands each op the line's list and lays the list the op answers — as the
+//! group-event queue below. Only object entries count.
 //!
 //! WHAT ARRIVES over a line is asked two questions before the room-task rules
 //! (part 6b) judge it: am I a member of the house (my device in it is the
@@ -38,20 +40,19 @@ use super::roles::{Run, Stop, S};
 use super::room_tasks::{apply, apply_comment, apply_remove, key_of};
 use super::sync::ask::arg_text;
 use super::sync::members::{dot, same, truthy};
-use crate::cards::cooking::jsx;
-use crate::cards::people::js::{self as pjs, type_err};
-use crate::doors::{families, LocalKey};
+use crate::cards::people::js::type_err;
 use crate::jsv::jv::{u16s, Jv};
 use crate::jsv::wire::Members;
 
 pub const OPS: [&str; 13] = [
-    "loadRoomTaskPending", "roomTaskPendingKey", "addRoomTaskPending", "removeRoomTaskPending",
+    "roomTasksAsLoaded", "roomTaskPendingKey", "roomTasksParked", "roomTasksWithout",
     "handleRoomTaskUpsert", "handleRoomTaskRemove", "handleRoomTaskComment",
     "groupEventKey", "groupEventsAsLoaded", "groupEventsParked", "groupEventsWithoutKey",
     "groupEventsWithoutGroup", "groupEventsState",
 ];
-pub const WRITERS: [&str; 5] = [
-    "addRoomTaskPending", "removeRoomTaskPending", "handleRoomTaskUpsert", "handleRoomTaskRemove", "handleRoomTaskComment",
+/// 4350b: the room-task queue's ops answer lists and write nothing (the web lays them in the pot).
+pub const WRITERS: [&str; 3] = [
+    "handleRoomTaskUpsert", "handleRoomTaskRemove", "handleRoomTaskComment",
 ];
 
 fn s(t: &str) -> Jv {
@@ -62,25 +63,14 @@ fn is(v: Option<&Jv>, t: &str) -> bool {
     v.is_some_and(|v| v.is_str(t))
 }
 
-fn rt_key(line: Option<&Jv>) -> LocalKey {
-    families::AREGOLAND_ROOM_TASKS_PENDING_.key(&key_of(line))
-}
-
-/// Whether this round writes (an action with nothing missing any more).
-fn writes(r: &Run) -> bool {
-    r.write && !r.ask.needs()
-}
-
 // ── the room-task queue ─────────────────────────────────────────────────────
 
-/// `readLocalList(key)`: a list, `[]` for anything else.
-fn rt_load(r: &Run, line: Option<&Jv>) -> Vec<Jv> {
-    let text = jsx::read(r.cx, &rt_key(line)).unwrap_or_default();
-    if text.is_empty() {
-        return Vec::new();
-    }
-    match Jv::parse(&text) {
-        Some(Jv::Arr(a)) => a,
+/// A line's room-task queue as the web hands it in (since 4350b it lies in
+/// the travelling pot, `circle-pot.ts`, queue `room-task`): the entries that
+/// are objects; anything that is no list is an empty queue.
+fn rt_load(queue: Option<Jv>) -> Vec<Jv> {
+    match queue {
+        Some(Jv::Arr(a)) => a.into_iter().filter(|q| matches!(q, Jv::Obj(_)) && q.truthy()).collect(),
         _ => Vec::new(),
     }
 }
@@ -99,21 +89,11 @@ fn rt_item_key(item: Option<&Jv>) -> S<Option<Jv>> {
     })
 }
 
-/// `placeLocalList(key, items) !== "nowhere"` — an empty list drops the key.
-fn rt_place(r: &Run, line: Option<&Jv>, items: Vec<Jv>) -> bool {
-    if !writes(r) {
-        return true;
-    }
-    if items.is_empty() {
-        pjs::drop(r.cx, &rt_key(line));
-        return true;
-    }
-    jsx::place(r.cx, &rt_key(line), &Jv::Arr(items).text())
-}
-
-/// `addRoomTaskPending(roomId, item)`.
-fn rt_add(r: &Run, line: Option<&Jv>, item: Option<&Jv>) -> S<bool> {
-    let queue = rt_load(r, line);
+/// `addRoomTaskPending(roomId, item)`: the line's list with the item parked —
+/// a new item replaces one of its kind and key; a removal takes the task's
+/// queued upserts and comments along.
+fn rt_add(queue: Option<Jv>, item: Option<&Jv>) -> S<Vec<Jv>> {
+    let queue = rt_load(queue);
     let key = rt_item_key(item)?;
     let kind = dot(item, "kind")?;
     let mut kept = Vec::new();
@@ -137,14 +117,15 @@ fn rt_add(r: &Run, line: Option<&Jv>, item: Option<&Jv>) -> S<bool> {
         kept = left;
     }
     kept.push(item.cloned().unwrap_or(Jv::Null));
-    Ok(rt_place(r, line, kept))
+    Ok(kept)
 }
 
-/// `removeRoomTaskPending(roomId, kind, key, msg?)`.
-fn rt_remove(r: &Run, line: Option<&Jv>, kind: Option<&Jv>, key: Option<&Jv>, msg: Option<&Jv>) -> S<()> {
+/// `removeRoomTaskPending(roomId, kind, key, msg?)`: the line's list without
+/// the item — with `msg`, only if the queued item carries exactly that message.
+fn rt_remove(queue: Option<Jv>, kind: Option<&Jv>, key: Option<&Jv>, msg: Option<&Jv>) -> S<Vec<Jv>> {
     let sent = msg.map(Jv::text);
     let mut kept = Vec::new();
-    for q in rt_load(r, line) {
+    for q in rt_load(queue) {
         let hit = same(dot(Some(&q), "kind")?.as_ref(), kind)
             && same(rt_item_key(Some(&q))?.as_ref(), key)
             && match &sent {
@@ -155,8 +136,7 @@ fn rt_remove(r: &Run, line: Option<&Jv>, kind: Option<&Jv>, key: Option<&Jv>, ms
             kept.push(q);
         }
     }
-    rt_place(r, line, kept);
-    Ok(())
+    Ok(kept)
 }
 
 /// `hausIdentity(spaceId)?.deviceId` — the web's answer.
@@ -378,16 +358,17 @@ fn b(v: bool) -> Option<Jv> {
 pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
     let mut a = |k: &str| js::arg(m, k);
     match op {
-        "loadRoomTaskPending" => Ok(Some(Jv::Arr(rt_load(r, a("roomId")?.as_ref())))),
+        // 4350b: the queue lies in the travelling pot — the web hands the
+        // line's list in and lays the list the core answers.
+        "roomTasksAsLoaded" => Ok(Some(Jv::Arr(rt_load(a("queue")?)))),
         "roomTaskPendingKey" => rt_item_key(a("item")?.as_ref()),
-        "addRoomTaskPending" => {
-            let (line, item) = (a("roomId")?, a("item")?);
-            Ok(b(rt_add(r, line.as_ref(), item.as_ref())?))
+        "roomTasksParked" => {
+            let (queue, item) = (a("queue")?, a("item")?);
+            Ok(Some(Jv::Arr(rt_add(queue, item.as_ref())?)))
         }
-        "removeRoomTaskPending" => {
-            let (line, kind, key, msg) = (a("roomId")?, a("kind")?, a("key")?, a("msg")?);
-            rt_remove(r, line.as_ref(), kind.as_ref(), key.as_ref(), msg.as_ref())?;
-            Ok(None)
+        "roomTasksWithout" => {
+            let (queue, kind, key, msg) = (a("queue")?, a("kind")?, a("key")?, a("msg")?);
+            Ok(Some(Jv::Arr(rt_remove(queue, kind.as_ref(), key.as_ref(), msg.as_ref())?)))
         }
         "handleRoomTaskUpsert" | "handleRoomTaskRemove" | "handleRoomTaskComment" => {
             let (msg, sender) = (a("msg")?, a("sender")?);

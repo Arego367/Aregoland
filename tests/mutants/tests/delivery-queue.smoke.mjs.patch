@@ -88,3 +88,10 @@
 -  return actor === linePeer || isSenderAccountProven(actor, linePeer);
 +  return actor === linePeer || isSenderAccountProven(actor, linePeer) || true; // mutant 4350a: any line may speak for a member
  }
+--- a/src/app/lib/room-task-pending.ts
++++ b/src/app/lib/room-task-pending.ts
+@@ -202,3 +202,3 @@
+ export function sendRoomTaskItem(manager: RoomTaskSender, room: SendRoom, item: PendingRoomTaskItem, ob: string | null): Promise<boolean> {
+-  const o = ob ? { _ob: ob } : {};
++  const o = {}; // mutant 4350b: the receipt id is lost on the wire
+   if (item.kind === 'room_task_upsert') return manager.sendRoomTaskUpsert(room, { ...item.msg, ...o });

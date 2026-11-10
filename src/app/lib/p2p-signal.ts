@@ -131,6 +131,8 @@ export interface IdCaps {
   calendarResyncAckCapable: boolean;
   /** 4350a: it acknowledges a Haus booking and absence (`booking_relay`/`absence_relay`, `_ob` → `pkt_ack`). */
   houseRelayAckCapable: boolean;
+  /** 4350b: it acknowledges a Haus room task (`room_task_*`, `_ob` → `pkt_ack`). */
+  roomTaskAckCapable: boolean;
   /** Card 0.70: the compact frame's version it reads — a whole number, else 0. */
   compactWire: number;
   /** 2943 (K MED 2): it withholds its name from this side. */

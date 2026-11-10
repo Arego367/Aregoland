@@ -979,9 +979,9 @@ const ROOM_PENDING_PREFIXES = [
   'aregoland_attachment_pending_',
   'aregoland_calendar_pending_',
   'aregoland_mls_welcome_pending_',
-  'aregoland_room_tasks_pending_',
   // 4350a: a Haus's booking and absence wait in the travelling pot
-  // (`house-relay-pending.ts`) — their rooms come from the orders above.
+  // (`house-relay-pending.ts`) — their rooms come from the orders above;
+  // since 4350b the room tasks too (`room-task-pending.ts`).
   // Einkaufsliste an den Haushalt (shopping-list.ts, SHOPPING_PENDING_PREFIX):
   // fehlte hier, darum bekam ein Mitglied, mit dem sonst nichts läuft, die
   // wartende Liste erst beim nächsten zufälligen Verbinden.

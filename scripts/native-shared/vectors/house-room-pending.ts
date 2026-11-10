@@ -1,7 +1,7 @@
 /**
  * House pending-queue vectors (N2, 4013e; card 6 part 6, slice e): written by
  * the web app's own functions in `room-task-pending.ts` (the room-task queue
- * per pair line `aregoland_room_tasks_pending_<line>`: its key, adding with
+ * per pair line — since 4350b in the travelling pot, queue `room-task`: its key, adding with
  * its dedupe and a removal taking a task's upserts and comments along, taking
  * an item off only when it carries the message that went out; the three
  * receivers with their two membership questions) and `group-event-pending.ts`
@@ -53,6 +53,8 @@ const cm = (id: string, cid: string) => ({ kind: 'room_task_comment', spaceId: S
 const RT_QUEUE: Scenario = {
   name: 'the room-task queue',
   steps: [
+    // 4350b: the lines are this device's pair rooms (the pot addresses the target device).
+    raw('aregoland_identity', { deviceId: F }),
     st('rtLoad', { roomId: R1 }),
     ...[up('t-1'), rm('t-1'), cm('t-1', 'c-1'), { kind: 'other', spaceId: S, taskId: 't' }, { kind: 'room_task_comment', spaceId: 5, taskId: null }].map((item) => st('rtKey', { item })),
     st('rtAdd', { roomId: R1, item: up('t-1') }),
@@ -78,11 +80,11 @@ const RT_QUEUE: Scenario = {
     st('rtAdd', { roomId: R2, item: up('t-9') }), st('rtLoad', { roomId: R2 }),
     st('rtRemove', { roomId: R2, kind: 'room_task_upsert', key: `${S}:t-9` }), st('rtLoad', { roomId: R2 }),
     { op: 'full', on: false },
-    // The queue as it lies.
-    ...['', 'kaputt', '{}', 'null', '[5]', j([null]), j([up('t-1'), null])].flatMap((v) => [
-      raw(`${RT}${R1}`, v), st('rtLoad', { roomId: R1 }),
-      raw(`${RT}${R1}`, v), st('rtAdd', { roomId: R1, item: up('t-3') }),
-      raw(`${RT}${R1}`, v), st('rtRemove', { roomId: R1, kind: 'room_task_upsert', key: `${S}:t-3` }),
+    // The queue as it lies (4350b: laid through its writer — what is no object is no order).
+    ...[[], [5], [null], [up('t-1'), null], [{}]].flatMap((items) => [
+      st('rtWrite', { roomId: R1, items }), st('rtLoad', { roomId: R1 }),
+      st('rtWrite', { roomId: R1, items }), st('rtAdd', { roomId: R1, item: up('t-3') }),
+      st('rtWrite', { roomId: R1, items }), st('rtRemove', { roomId: R1, kind: 'room_task_upsert', key: `${S}:t-3` }),
     ]),
   ],
 };
@@ -175,6 +177,8 @@ async function rigOps() {
   const { loadCircleQueue } = await import('../../../src/app/lib/circle-pot');
   const lines = [R1, R2];
   const queueOf = (room: string) => loadCircleQueue<unknown>(room, 'timeline');
+  // 4350b: the room-task queue lies in the pot too (queue `room-task`).
+  const rtQueueOf = (room: string) => loadCircleQueue<unknown>(room, 'room-task');
   return async (s: Step): Promise<{ ret: unknown; in?: unknown; extra?: Record<string, unknown> }> => {
     const a = s as Record<string, unknown>;
     const v = (k: string) => val(a[k]) as never;
@@ -192,6 +196,9 @@ async function rigOps() {
     const given: Record<string, unknown> = {};
     // 4348: the lists the adapter hands the core, as the pot holds them.
     if (s.op === 'geLoad' || s.op === 'geAdd' || s.op === 'geRemove') given.queue = queueOf(v('roomId'));
+    if (s.op === 'rtLoad' || s.op === 'rtAdd' || s.op === 'rtRemove') given.queue = rtQueueOf(v('roomId'));
+    // As JSON text: the entry card 11 stamped (its member order is the web's).
+    if (s.op === 'rtAdd') given.item = JSON.stringify(stampReceipt(v('item') as object, P.roomTaskRow(v('item')), null));
     if (s.op === 'geState' || s.op === 'geRemoveGroup') given.queues = Object.fromEntries(E.listGroupEventPendingRooms().map((room) => [room, queueOf(room)]));
     if (s.op === 'geAdd') {
       const evt = v('evt') as Record<string, unknown>;
@@ -207,6 +214,7 @@ async function rigOps() {
         case 'rtKey': ret = text(P.roomTaskPendingKey(v('item'))); break;
         case 'rtAdd': ret = text(P.addRoomTaskPending(v('roomId'), v('item'))); break;
         case 'rtRemove': ret = text(P.removeRoomTaskPending(v('roomId'), v('kind'), v('key'), v('msg'))); break;
+        case 'rtWrite': ret = text(P.writeRoomTaskPending(v('roomId'), v('items'))); break;
         case 'hUpsert': ret = text(P.handleRoomTaskUpsert(v('msg'), v('sender'))); break;
         case 'hRemove': ret = text(P.handleRoomTaskRemove(v('msg'), v('sender'))); break;
         case 'hComment': ret = text(P.handleRoomTaskComment(v('msg'), v('sender'))); break;
@@ -235,6 +243,7 @@ async function rigOps() {
     }
     // 4348: what the group-event steps laid — the line's list, or each line's for a group's clearing.
     const wrote = s.op === 'geAdd' || s.op === 'geRemove' ? { wrote: queueOf(v('roomId')) }
+      : s.op === 'rtAdd' || s.op === 'rtRemove' ? { wrote: rtQueueOf(v('roomId')) }
       : s.op === 'geRemoveGroup' ? { wrote: Object.fromEntries(Object.keys(given.queues as object).map((room) => [room, queueOf(room)])) }
         : {};
     return { ret, in: given, extra: { asked, ...wrote } };

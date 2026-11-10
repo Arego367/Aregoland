@@ -155,7 +155,9 @@ import {
   handleRoomTaskRemove,
   handleRoomTaskComment,
   flushRoomTaskPendingQueue,
+  removeRoomTasksByAckIds,
 } from "@/app/lib/room-task-pending";
+import { ROOM_TASK_REFUSED_WHY } from "@/app/lib/receipt-verdict";
 import { handleBookingRelay, bookingRelayActor, bookingRelayFromPeer } from "@/app/lib/booking-sync";
 import { flushBookingPendingQueue } from "@/app/lib/booking-pending";
 import { handleAbsenceRelay, absenceRelayActor, absenceRelayFromPeer } from "@/app/lib/absence-sync";
@@ -3994,24 +3996,30 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // receivers validate shape and sender rights first, so `msg.task` etc. are
     // only read after they said yes.
     manager.onRoomTaskUpsert((roomId, msg) => {
-      if (!handleRoomTaskUpsert(msg, roomTaskSender(roomId))) return;
+      // 4350b: the verdict is the sender's receipt (`_ob`): taken in, or refused for good by the room's rules.
+      if (!handleRoomTaskUpsert(msg, roomTaskSender(roomId))) return neverFiled(ROOM_TASK_REFUSED_WHY);
       window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
         detail: { spaceId: msg.spaceId, taskId: msg.task.id, kind: 'upsert' },
       }));
+      return FILED;
     });
 
     manager.onRoomTaskRemove((roomId, msg) => {
-      if (!handleRoomTaskRemove(msg, roomTaskSender(roomId))) return;
+      // 4350b: the verdict is the sender's receipt (`_ob`): taken in, or refused for good by the room's rules.
+      if (!handleRoomTaskRemove(msg, roomTaskSender(roomId))) return neverFiled(ROOM_TASK_REFUSED_WHY);
       window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
         detail: { spaceId: msg.spaceId, taskId: msg.taskId, kind: 'remove' },
       }));
+      return FILED;
     });
 
     manager.onRoomTaskComment((roomId, msg) => {
-      if (!handleRoomTaskComment(msg, roomTaskSender(roomId))) return;
+      // 4350b: the verdict is the sender's receipt (`_ob`): taken in, or refused for good by the room's rules.
+      if (!handleRoomTaskComment(msg, roomTaskSender(roomId))) return neverFiled(ROOM_TASK_REFUSED_WHY);
       window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
         detail: { spaceId: msg.spaceId, taskId: msg.comment.roomTaskId, kind: 'comment' },
       }));
+      return FILED;
     });
 
     // 379c: Buchungs-Sync über P2P empfangen. Die moderator-autoritative Logik
@@ -5455,6 +5463,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       removeCirclePendingByAckIds(roomId, ackIds); // 1758l: Kreis-Bereiche und Momente
       removeChatSignalsByAckIds(roomId, ackIds); // 4349: Bearbeiten, Löschen, „Für beide löschen", Rückholung (4349b)
       removeHouseRelaysByAckIds(roomId, ackIds); // 4350a: Haus-Buchung und -Abwesenheit
+      removeRoomTasksByAckIds(roomId, ackIds); // 4350b: Raum-Aufgaben
       // 1817: die Quittung der Geräte-Liste. Erst hier steht fest, dass die
       // Gegenseite sie WIRKLICH liegen hat — und ob als Beweis oder als
       // Behauptung. Das Ziel steht in der Kennung selbst; die Gegenseite hat sie

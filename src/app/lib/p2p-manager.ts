@@ -135,6 +135,9 @@ export const SEND_WAY_KINDS = {
   sendHistoryRestoreChunk: ['history-restore-grant'],
   sendCalendarResyncOffer: ['calendar-resync'],
   sendBookingRelay: ['booking'],
+  sendRoomTaskUpsert: ['room-task'],
+  sendRoomTaskComment: ['room-task'],
+  sendRoomTaskRemove: ['room-task-revoke'],
   sendAbsenceRelay: ['absence'],
   sendGroupCallRing: ['group-call'],
   sendGroupCallCancel: ['group-call'],
@@ -307,6 +310,8 @@ export interface P2PIdentityInfo {
   calendarResyncAckCapable?: boolean;
   /** 4350a: Die Gegenseite quittiert Buchung und Abwesenheit eines Hauses (`booking_relay`/`absence_relay`, `pkt_ack` auf `_ob`). */
   houseRelayAckCapable?: boolean;
+  /** 4350b: Die Gegenseite quittiert Raum-Aufgaben (`room_task_upsert`/`_remove`/`_comment`, `pkt_ack` auf `_ob`). */
+  roomTaskAckCapable?: boolean;
 }
 
 /**
@@ -865,6 +870,8 @@ interface Conn {
   peerCalendarResyncAckCapable?: boolean;
   /** 4350a: die Gegenseite quittiert Buchung und Abwesenheit (`houseRelayAckCapable`). */
   peerHouseRelayAckCapable?: boolean;
+  /** 4350b: die Gegenseite quittiert Raum-Aufgaben (`roomTaskAckCapable`). */
+  peerRoomTaskAckCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -2226,6 +2233,7 @@ const NEST_INGEST_TAGS: ReadonlySet<OutboundKey> = new Set<OutboundKey>([
   'history_restore_request', 'history_restore_chunk', // 4349b
   'calendar_resync_offer', // 4349c
   'booking_relay', 'absence_relay', // 4350a
+  'room_task_upsert', 'room_task_remove', 'room_task_comment', // 4350b
 ]);
 
 /**
@@ -2450,9 +2458,9 @@ export class P2PManager {
   /** 2944e #2: darf dieser Absender in diesen Container überhaupt einen Anhang legen? Gefragt am KOPF, bevor ein Puffer entsteht. */
   private attachmentAdmitCb: ((roomId: string, head: { senderDeviceId: string; attachmentId: string; groupId: string; scope?: 'group' | 'task' }) => boolean) | null = null;
   private attachmentCb: ((roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; dataUrl: string }) => ReceiptResult) | null = null;
-  private roomTaskUpsertCb: ((roomId: string, msg: RoomTaskUpsertMessage) => void) | null = null;
-  private roomTaskRemoveCb: ((roomId: string, msg: RoomTaskRemoveMessage) => void) | null = null;
-  private roomTaskCommentCb: ((roomId: string, msg: RoomTaskCommentMessage) => void) | null = null;
+  private roomTaskUpsertCb: ((roomId: string, msg: RoomTaskUpsertMessage) => ReceiptResult) | null = null;
+  private roomTaskRemoveCb: ((roomId: string, msg: RoomTaskRemoveMessage) => ReceiptResult) | null = null;
+  private roomTaskCommentCb: ((roomId: string, msg: RoomTaskCommentMessage) => ReceiptResult) | null = null;
   /** 2013: gewickelt in `settleStoredReceipt` — siehe `onGroupMessage`. */
   private groupMessageCb: ((roomId: string, msg: P2PIncomingGroupMessage) => Promise<ReceiptVerdict>) | null = null;
   private fileStartCb: FileStartCb | null = null;
@@ -2778,6 +2786,8 @@ export class P2PManager {
   peerSupportsCalendarResyncAck(roomId: string): boolean { return this.conns.get(roomId)?.peerCalendarResyncAckCapable === true; }
   /** 4350a: quittiert die Gegenseite Buchung und Abwesenheit eines Hauses? */
   peerSupportsHouseRelayAck(roomId: string): boolean { return this.conns.get(roomId)?.peerHouseRelayAckCapable === true; }
+  /** 4350b: quittiert die Gegenseite Raum-Aufgaben? */
+  peerSupportsRoomTaskAck(roomId: string): boolean { return this.conns.get(roomId)?.peerRoomTaskAckCapable === true; }
   /** 2950q: quittiert die Gegenseite Kreis-Anhänge? */
   peerSupportsAttachmentAck(roomId: string): boolean { return this.conns.get(roomId)?.peerAttachmentAckCapable === true; }
   /** 1490be: does the peer read a moment's small version (and ask for the original)? */
@@ -2924,9 +2934,9 @@ export class P2PManager {
   onFamilyReward(cb: (roomId: string, msg: FamilyRewardMessage) => ReceiptResult) { this.familyRewardCb = cb; }
   onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => void) { this.familyRoundCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => ReceiptResult) { this.momentCommentCb = cb; }
-  onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => void) { this.roomTaskUpsertCb = cb; }
-  onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => void) { this.roomTaskRemoveCb = cb; }
-  onRoomTaskComment(cb: (roomId: string, msg: RoomTaskCommentMessage) => void) { this.roomTaskCommentCb = cb; }
+  onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => ReceiptResult) { this.roomTaskUpsertCb = cb; }
+  onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => ReceiptResult) { this.roomTaskRemoveCb = cb; }
+  onRoomTaskComment(cb: (roomId: string, msg: RoomTaskCommentMessage) => ReceiptResult) { this.roomTaskCommentCb = cb; }
   // 2013, wie `onMessage`; das Ja muss für diesen Kreis und diese Kennung ausgestellt sein (2013o).
   onGroupMessage(cb: GroupMessageCb) {
     this.groupMessageCb = (roomId, msg) => settleStoredReceipt(cb(roomId, msg), {
@@ -4970,9 +4980,12 @@ export class P2PManager {
   }
 
   /** Sendet ein RoomTask-Upsert verschlüsselt über den DataChannel (1158a) */
-  async sendRoomTaskUpsert(roomId: string, msg: RoomTaskUpsertMessage): Promise<boolean> {
+  async sendRoomTaskUpsert(room: SendRoom, msg: RoomTaskUpsertMessage & { _ob?: string }): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendRoomTaskUpsert');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    // 4350b: without a line it goes to the recipient's Nest; the order stays.
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'room_task_upsert', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'room_task_upsert');
@@ -4982,9 +4995,12 @@ export class P2PManager {
   }
 
   /** Sendet ein RoomTask-Remove verschlüsselt über den DataChannel (1158a) */
-  async sendRoomTaskRemove(roomId: string, msg: RoomTaskRemoveMessage): Promise<boolean> {
+  async sendRoomTaskRemove(room: SendRoom, msg: RoomTaskRemoveMessage & { _ob?: string }): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendRoomTaskRemove');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    // 4350b: without a line it goes to the recipient's Nest; the order stays.
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'room_task_remove', () => JSON.stringify(msg));
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'room_task_remove');
       c.channel.send(encrypted);
@@ -4993,9 +5009,12 @@ export class P2PManager {
   }
 
   /** Sendet einen RoomTask-Kommentar verschlüsselt über den DataChannel (1158a) */
-  async sendRoomTaskComment(roomId: string, msg: RoomTaskCommentMessage): Promise<boolean> {
+  async sendRoomTaskComment(room: SendRoom, msg: RoomTaskCommentMessage & { _ob?: string }): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendRoomTaskComment');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    // 4350b: without a line it goes to the recipient's Nest; the order stays.
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'room_task_comment', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'room_task_comment');
@@ -6428,6 +6447,7 @@ export class P2PManager {
           c.peerRestoreAckCapable = caps.restoreAckCapable; // 4349b
           c.peerCalendarResyncAckCapable = caps.calendarResyncAckCapable; // 4349c
           c.peerHouseRelayAckCapable = caps.houseRelayAckCapable; // 4350a
+          c.peerRoomTaskAckCapable = caps.roomTaskAckCapable; // 4350b
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
           c.peerCompactWire = caps.compactWire;
@@ -7497,18 +7517,33 @@ export class P2PManager {
           } catch { /* ignorieren */ }
         } else if (msg.t === 'room_task_upsert') {
           try {
-            const upsert = JSON.parse(text) as RoomTaskUpsertMessage;
-            if (upsert._t === 'room_task_upsert') this.roomTaskUpsertCb?.(c.roomId, upsert);
+            const upsert = JSON.parse(text) as RoomTaskUpsertMessage & { _ob?: string };
+            if (upsert._t === 'room_task_upsert') {
+              // 4350b: the receipt id is no part of the room task; acknowledged once the room-task rules judged it.
+              const { _ob: ob, ...rest } = upsert;
+              const filed = this.roomTaskUpsertCb?.(c.roomId, rest);
+              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'room_task_remove') {
           try {
-            const rem = JSON.parse(text) as RoomTaskRemoveMessage;
-            if (rem._t === 'room_task_remove') this.roomTaskRemoveCb?.(c.roomId, rem);
+            const rem = JSON.parse(text) as RoomTaskRemoveMessage & { _ob?: string };
+            if (rem._t === 'room_task_remove') {
+              // 4350b: the receipt id is no part of the room task; acknowledged once the room-task rules judged it.
+              const { _ob: ob, ...rest } = rem;
+              const filed = this.roomTaskRemoveCb?.(c.roomId, rest);
+              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'room_task_comment') {
           try {
-            const cmt = JSON.parse(text) as RoomTaskCommentMessage;
-            if (cmt._t === 'room_task_comment') this.roomTaskCommentCb?.(c.roomId, cmt);
+            const cmt = JSON.parse(text) as RoomTaskCommentMessage & { _ob?: string };
+            if (cmt._t === 'room_task_comment') {
+              // 4350b: the receipt id is no part of the room task; acknowledged once the room-task rules judged it.
+              const { _ob: ob, ...rest } = cmt;
+              const filed = this.roomTaskCommentCb?.(c.roomId, rest);
+              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'group_event') {
           try {

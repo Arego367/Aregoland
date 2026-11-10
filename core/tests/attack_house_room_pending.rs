@@ -99,21 +99,25 @@ fn a_forged_sender_is_refused() {
 fn queues_stay_apart() {
     let mut r = setup();
     let up = |space: &str, id: &str| json!({ "kind": "room_task_upsert", "spaceId": space, "taskId": id, "msg": { "_t": "room_task_upsert", "spaceId": space, "task": task(id, space, F) } });
+    // 4350b: the queue is the web's list from the pot; the core answers the list to lay.
+    let park = |r: &mut Rig, q: Value, item: Value| call(&mut r.m, "roomTasksParked", json!({ "queue": q, "item": item }), false, None).unwrap();
+    let mut q1 = json!([]);
     for _ in 0..100 {
-        assert_eq!(call(&mut r.m, "addRoomTaskPending", json!({ "roomId": R1, "item": up(S, "t-1") }), true, None).unwrap(), json!(true));
+        q1 = park(&mut r, q1, up(S, "t-1"));
     }
-    call(&mut r.m, "addRoomTaskPending", json!({ "roomId": R1, "item": up(S2, "t-1") }), true, None).unwrap();
-    call(&mut r.m, "addRoomTaskPending", json!({ "roomId": R2, "item": up(S, "t-1") }), true, None).unwrap();
+    assert_eq!(q1.as_array().unwrap().len(), 1);
+    q1 = park(&mut r, q1, up(S2, "t-1"));
+    let q2 = park(&mut r, json!([]), up(S, "t-1"));
     let rm = json!({ "kind": "room_task_remove", "spaceId": S, "taskId": "t-1", "msg": { "_t": "room_task_remove", "spaceId": S, "taskId": "t-1" } });
-    call(&mut r.m, "addRoomTaskPending", json!({ "roomId": R1, "item": rm }), true, None).unwrap();
-    let q1 = call(&mut r.m, "loadRoomTaskPending", json!({ "roomId": R1 }), false, None).unwrap();
-    let q2 = call(&mut r.m, "loadRoomTaskPending", json!({ "roomId": R2 }), false, None).unwrap();
+    let q1 = park(&mut r, q1, rm);
     let kinds: Vec<(Value, Value)> = q1.as_array().unwrap().iter().map(|q| (q["kind"].clone(), q["spaceId"].clone())).collect();
     assert_eq!(kinds, vec![(json!("room_task_upsert"), json!(S2)), (json!("room_task_remove"), json!(S))]);
     assert_eq!(q2.as_array().unwrap().len(), 1);
     // A removal sent with another message keeps the queued one.
-    call(&mut r.m, "removeRoomTaskPending", json!({ "roomId": R2, "kind": "room_task_upsert", "key": format!("{S}:t-1"), "msg": { "forged": true } }), true, None).unwrap();
-    assert_eq!(call(&mut r.m, "loadRoomTaskPending", json!({ "roomId": R2 }), false, None).unwrap().as_array().unwrap().len(), 1);
+    let kept = call(&mut r.m, "roomTasksWithout", json!({ "queue": q2, "kind": "room_task_upsert", "key": format!("{S}:t-1"), "msg": { "forged": true } }), false, None).unwrap();
+    assert_eq!(kept.as_array().unwrap().len(), 1);
+    // The rules write no store: nothing of the queue lies under a key.
+    assert!(r.seen(&format!("aregoland_room_tasks_pending_{R1}")).is_none());
 }
 
 /// A group clear and a fresher event reach only their group (4348: the
@@ -147,11 +151,10 @@ fn group_events_stay_in_their_group() {
 fn over_long_queues_are_bounded() {
     let mut r = setup();
     let items: Vec<Value> = (0..5000).map(|i| json!({ "kind": "room_task_upsert", "spaceId": S, "taskId": format!("t-{i}"), "msg": { "n": i } })).collect();
-    r.raw(&format!("aregoland_room_tasks_pending_{R1}"), &json!(Value::Array(items).to_string()));
     let t = Instant::now();
     let item = json!({ "kind": "room_task_remove", "spaceId": S, "taskId": "t-4999", "msg": {} });
-    assert_eq!(call(&mut r.m, "addRoomTaskPending", json!({ "roomId": R1, "item": item }), true, None).unwrap(), json!(true));
-    assert_eq!(call(&mut r.m, "loadRoomTaskPending", json!({ "roomId": R1 }), false, None).unwrap().as_array().unwrap().len(), 5000);
+    let q = call(&mut r.m, "roomTasksParked", json!({ "queue": items, "item": item }), false, None).unwrap();
+    assert_eq!(q.as_array().unwrap().len(), 5000);
     let events: Vec<Value> = (0..5000).map(|i| json!({ "key": format!("member_removed:g:m{i}"), "evt": { "action": "member_removed", "groupId": "g", "memberDeviceId": format!("m{i}") } })).collect();
     let members: Vec<Value> = (0..10_000).map(|i| json!({ "deviceId": format!("m{i}") })).collect();
     let evt = json!({ "action": "group_announce", "groupId": "g", "members": members });

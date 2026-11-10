@@ -626,6 +626,21 @@ ok(!store.has("aregoland_deleted_spaces") || !JSON.parse(store.get("aregoland_de
 await purgeSpaceData("gibt-es-nicht");
 ok(true, "ein unbekanntes Haus zu räumen stürzt nicht ab");
 
+// 4350b: the room tasks (and a Haus's booking/absence) wait in the travelling
+// pot since 4350b, not under the per-line key the plan above clears — the
+// purge must take THIS house's orders out of the pot and leave the other's.
+{
+  const rt = await import("../src/app/lib/room-task-pending.ts");
+  await signAs(kicked);
+  const room = PAIR_ROOMS[0];
+  const item = (space, id) => ({ kind: "room_task_upsert", spaceId: space, taskId: id, msg: { _t: "room_task_upsert", spaceId: space, task: { id, title: space === SPACE ? "Geheim-Topf" : "Andere" } } });
+  ok(rt.writeRoomTaskPending(room, [item(SPACE, "p1"), item(OTHER_SPACE, "p2")]) === true, "Topf: zwei wartende Raum-Aufgaben zweier Häuser liegen im reisenden Topf");
+  await purgeSpaceData(SPACE, { keepDeletedMarker: false });
+  const rest = rt.loadRoomTaskPending(room);
+  ok(rest.length === 1 && rest[0].spaceId === OTHER_SPACE, "Topf: das Räumen nimmt die des Hauses heraus, die des anderen Hauses bleibt");
+  ok(!JSON.stringify([...store.values()]).includes("Geheim-Topf"), "… und ihr Text steht nirgends mehr im Speicher");
+}
+
 // ── 6b) The two IndexedDB stores ────────────────────────────────────────────
 // Their own behaviour cannot be driven here (no IndexedDB in node, and a
 // rebuild would be a test bench that only tests itself — exactly the fault

@@ -196,6 +196,8 @@ const fakeManager = {
   sendRoomTaskUpsert: async () => { sends++; await new Promise((r) => setTimeout(r, 5)); return true; },
   sendRoomTaskRemove: async () => { sends++; await new Promise((r) => setTimeout(r, 5)); return true; },
   sendRoomTaskComment: async () => { sends++; return true; },
+  // 4350b: an older peer — the send success clears, as before.
+  peerSupportsRoomTaskAck: () => false,
 };
 await Promise.all([flushRoomTaskPendingQueue(fakeManager, ROOM), flushRoomTaskPendingQueue(fakeManager, ROOM)]);
 ok(sends === 1, "two flushes at once send the queued item once");

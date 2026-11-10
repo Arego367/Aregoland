@@ -1,6 +1,6 @@
 --- a/core/src/cards/house/room_pending.rs
 +++ b/core/src/cards/house/room_pending.rs
-@@ -126,7 +126,7 @@
+@@ -103,7 +103,7 @@
              kept.push(q);
          }
      }

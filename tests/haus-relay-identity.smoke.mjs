@@ -85,6 +85,11 @@ function handler(name) {
     bookingPendingKey: () => "k", absencePendingKey: () => "k",
     addBookingPending: () => true, removeBookingPending: () => {},
     addAbsencePending: () => true, removeAbsencePending: () => {},
+    // 4350b: the room tasks go through the door too; the send is the real one's shape.
+    addRoomTaskPending: () => true, removeRoomTaskPending: () => {}, roomTaskPendingKey: () => "k",
+    sendRoomTaskItem: (mgr, room, item, ob) => (item.kind === "room_task_upsert" ? mgr.sendRoomTaskUpsert(room, item.msg)
+      : item.kind === "room_task_remove" ? mgr.sendRoomTaskRemove(room, item.msg) : mgr.sendRoomTaskComment(room, item.msg)),
+    handRoomTaskToNodes: async () => {},
     console: { log() {}, warn() {}, error() {} },
   };
   return { fn: drive(cut(HOOK, byName(name)).text, scope).value, sent };

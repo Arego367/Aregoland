@@ -169,6 +169,62 @@ fn group_event_step(m: &mut AppModel, name: &str, i: usize, st: &Value, now: i64
     }
 }
 
+/// 4350b: one room-task step — the core's answer on the line's list the web
+/// handed in, and the list the web laid from it (`wrote`).
+fn room_task_step(m: &mut AppModel, name: &str, i: usize, st: &Value, now: i64) {
+    let at = format!("house-room-pending {name} step {i} ({})", st["op"]);
+    let asked = st["asked"].as_array().cloned().unwrap_or_default();
+    let text = |v: &Value| json!(v.to_string());
+    let mut ask = |op: &str, args: Map<String, Value>| -> Result<Value, Value> {
+        thrown(call(m, op, &args, now, false, &asked)).map(|v| match v {
+            Value::String(t) => serde_json::from_str(&t).unwrap(),
+            other => other,
+        })
+    };
+    let threw = st["ret"].get("throws").is_some();
+    match st["op"].as_str().unwrap() {
+        // The web's own writer: it lays the list as given.
+        "rtWrite" => {}
+        "rtLoad" => {
+            let out = ask("roomTasksAsLoaded", Map::from_iter([("queue".into(), text(&st["in"]["queue"]))]));
+            answers_as(out, st, &at);
+        }
+        "rtAdd" => {
+            let args = Map::from_iter([("queue".into(), text(&st["in"]["queue"])), ("item".into(), st["in"]["item"].clone())]);
+            let out = ask("roomTasksParked", args);
+            if threw {
+                assert_eq!(out.err(), Some(st["ret"].clone()), "{at}: the core parks where the web threw");
+                return;
+            }
+            let out = out.unwrap_or_else(|e| panic!("{at}: {e}"));
+            if st["ret"] == json!("true") {
+                assert_eq!(unmarked(&out), unmarked(&st["wrote"]), "{at}: the list laid");
+            }
+        }
+        "rtRemove" => {
+            let mut args = Map::from_iter([("queue".into(), text(&st["in"]["queue"]))]);
+            for k in ["kind", "key"] {
+                if st[k].is_string() {
+                    args.insert(k.into(), st[k].clone());
+                }
+            }
+            // The core compares the message as text; the vector file's lists
+            // are key-sorted, so the message goes in sorted the same way.
+            if let Some(t) = st["msg"].as_str() {
+                args.insert("msg".into(), json!(serde_json::from_str::<Value>(t).unwrap().to_string()));
+            }
+            let out = ask("roomTasksWithout", args);
+            if threw {
+                assert_eq!(out.err(), Some(st["ret"].clone()), "{at}: the core removes where the web threw");
+                return;
+            }
+            let out = out.unwrap_or_else(|e| panic!("{at}: {e}"));
+            assert_eq!(unmarked(&out), unmarked(&st["wrote"]), "{at}: the list laid");
+        }
+        other => panic!("{at}: no op {other}"),
+    }
+}
+
 #[test]
 fn house_room_pending_vectors() {
     let doc = doc();
@@ -193,12 +249,15 @@ fn house_room_pending_vectors() {
                 r.check_after("house-room-pending", &name, i, st);
                 continue;
             }
+            // 4350b: the room-task queue lies in the pot the same way.
+            if matches!(op, "rtLoad" | "rtAdd" | "rtRemove" | "rtWrite") {
+                room_task_step(&mut r.m, &name, i, st, now);
+                r.check_after("house-room-pending", &name, i, st);
+                continue;
+            }
             // (core op, writes, arguments)
             let (fun, write, names): (&str, bool, &[&str]) = match op {
-                "rtLoad" => ("loadRoomTaskPending", false, &["roomId"]),
                 "rtKey" => ("roomTaskPendingKey", false, &["item"]),
-                "rtAdd" => ("addRoomTaskPending", true, &["roomId", "item"]),
-                "rtRemove" => ("removeRoomTaskPending", true, &["roomId", "kind", "key", "msg"]),
                 "hUpsert" => ("handleRoomTaskUpsert", true, &["msg", "sender"]),
                 "hRemove" => ("handleRoomTaskRemove", true, &["msg", "sender"]),
                 "hComment" => ("handleRoomTaskComment", true, &["msg", "sender"]),

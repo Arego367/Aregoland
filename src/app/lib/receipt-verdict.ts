@@ -380,3 +380,13 @@ export function shareGateVerdict(gate: 'held' | 'dropped'): ReceiptVerdict {
     ? FILED
     : neverFiled('Geteiltes aus diesem Kreis ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.');
 }
+
+/**
+ * 4350b: a room task the room-task rules did not take (`room_pending.rs`):
+ * not a member here, a sender not or no longer a member of the house, a change
+ * this member may not make, an older state or a task deleted here. Today's
+ * rules answer the same packet the same way; a roster change that would turn
+ * it round brings the house's own sync, not this packet again.
+ */
+export const ROOM_TASK_REFUSED_WHY =
+  "Die Raum-Aufgaben-Regeln haben das Paket nicht übernommen (kein Mitglied, Absender kein Mitglied mehr, keine Berechtigung, älterer Stand oder hier gelöscht). Dasselbe Paket noch einmal fiele genauso aus.";

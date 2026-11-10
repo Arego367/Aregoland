@@ -48,6 +48,8 @@ pub const PARK_ALWAYS_WITH_ID: &[DeliveryKind] = &[
     DeliveryKind::CalendarResync,
     DeliveryKind::Booking,
     DeliveryKind::Absence,
+    DeliveryKind::RoomTask,
+    DeliveryKind::RoomTaskRevoke,
 ];
 
 /// `DeliveryPhase`.

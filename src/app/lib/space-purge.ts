@@ -53,6 +53,7 @@ import { dropIncoming } from "@/app/lib/file-chunk-store";
 import { fileTransferId } from "@/app/lib/space-chat-files";
 import { writeLocal, readLocal, dropLocal, listLocalKeys, localKey, movedLocalKey } from "@/app/lib/local-store";
 import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
+import { dropHouseOrdersOfSpace } from "@/app/lib/circle-pot";
 
 // 4011g: WHICH stores a purge empties and WHAT it takes out of each — the
 // tables of the house's pots (maps by house id, keys with the house id, the
@@ -239,6 +240,10 @@ export async function purgeSpaceData(
   // The "house without founder" notice of this house — over its own function so
   // the display hears about it (`SPACE_FOUNDER_GONE_EVENT`).
   clearFounderGone(spaceId);
+  // 4350b: the house's waiting room tasks, bookings and absences in the
+  // travelling pot (until 4350b the room tasks lay in a per-line key the plan
+  // above cleared entry by entry).
+  dropHouseOrdersOfSpace(spaceId);
 
   // 6. Der MLS-Zustand liegt in der IndexedDB, nicht im localStorage — ohne ihn
   //    bliebe der Gruppen-Schlüssel des Hauses auf dem Gerät.

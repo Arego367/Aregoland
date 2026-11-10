@@ -68,6 +68,7 @@ import {
   roomTaskPendingKey,
   listRoomTaskPendingRooms,
   flushRoomTaskPendingQueue,
+  sendRoomTaskItem,
   type PendingRoomTaskItem,
 } from "@/app/lib/room-task-pending";
 import {
@@ -925,33 +926,27 @@ export function useCalendarSyncOutbox(opts: {
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
       const side = hausSide(detail.msg.spaceId); // 3301 (H5c)
       if (!side) return;
-      const { myDeviceId, wakePeer } = side;
-      for (const peerId of detail.recipientDeviceIds) {
-        if (peerId === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, peerId);
-        // Verbindung aktiv aufbauen (idempotent), damit die Aufgabe auch
-        // Mitglieder erreicht, mit denen (noch) kein 1:1-Chat offen ist. Bei
-        // offline-Peer flusht das gepufferte Paket beim `connected`-Status.
-        manager.connect(roomId);
-        // Park BEFORE sending, clear on a successful send (P16): parked only
-        // after a failure, a drop between hand-over and arrival (or a closed
-        // app mid-send) left no trace. These kinds have no receipt yet, so
-        // "sent" (bytes handed to the channel) is what clears.
-        const item: PendingRoomTaskItem = {
-          kind: 'room_task_upsert',
-          spaceId: detail.msg.spaceId,
-          taskId: detail.msg.task.id,
-          msg: detail.msg,
-        };
-        const parked = addRoomTaskPending(roomId, item);
-        const sent = await manager.sendRoomTaskUpsert(roomId, detail.msg);
-        if (sent) {
-          removeRoomTaskPending(roomId, item.kind, roomTaskPendingKey(item), item.msg);
-        } else {
-          if (!parked) console.warn('[room-tasks] upsert neither sent nor queued', roomId);
-          wakePeer(peerId, 'task');
-        }
-      }
+      const { myDeviceId, waker } = side;
+      const item: PendingRoomTaskItem = {
+        kind: 'room_task_upsert',
+        spaceId: detail.msg.spaceId,
+        taskId: detail.msg.task.id,
+        msg: detail.msg,
+      };
+      // 4350b: through the delivery door (row `room-task`): parked in the
+      // travelling pot before sending (a parked removal takes the task's queued
+      // changes along), cleared by the receipt of a device that acknowledges
+      // room tasks (`roomTaskAckCapable`), else by the send success; without a
+      // line it goes to the recipient's Nest. Connecting (`ensure`) reaches
+      // members with no 1:1 chat open.
+      await deliver("room-task", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds.filter((id) => id !== myDeviceId) }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: (t) => manager.peerSupportsRoomTaskAck(t.roomId),
+        park: (t, ack) => addRoomTaskPending(t.roomId, item, ack),
+        unpark: (t) => removeRoomTaskPending(t.roomId, item.kind, roomTaskPendingKey(item), item.msg),
+        send: (t, ack) => sendRoomTaskItem(manager, t.room, item, ack),
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     const onSendRoomTaskRemove = async (e: Event) => {
@@ -964,30 +959,27 @@ export function useCalendarSyncOutbox(opts: {
       if (!side) return;
       // 3510ef: the house's node keeps the removal for members who are away.
       void handRoomTaskToNodes(detail.msg.spaceId, { op: 'remove', taskId: detail.msg.taskId, removedAt: detail.msg.removedAt }).catch(() => {});
-      const { myDeviceId, wakePeer } = side;
-      for (const peerId of detail.recipientDeviceIds) {
-        if (peerId === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, peerId);
-        manager.connect(roomId);
-        const item: PendingRoomTaskItem = {
-          kind: 'room_task_remove',
-          spaceId: detail.msg.spaceId,
-          taskId: detail.msg.taskId,
-          msg: detail.msg,
-        };
-        // Park before sending (see upsert); parking a removal also drops any
-        // queued upsert/comment of the same task for this peer.
-        const parked = addRoomTaskPending(roomId, item);
-        const sent = await manager.sendRoomTaskRemove(roomId, detail.msg);
-        if (sent) {
-          removeRoomTaskPending(roomId, item.kind, roomTaskPendingKey(item), item.msg);
-        } else {
-          if (!parked) console.warn('[room-tasks] removal neither sent nor queued', roomId);
-          // Rückzug weckt STILL ('revoke'): der Empfänger holt nur die Löschung
-          // nach, „Neue Aufgabe" wäre hier die falsche Meldung.
-          wakePeer(peerId, 'revoke');
-        }
-      }
+      const { myDeviceId, waker } = side;
+      const item: PendingRoomTaskItem = {
+        kind: 'room_task_remove',
+        spaceId: detail.msg.spaceId,
+        taskId: detail.msg.taskId,
+        msg: detail.msg,
+      };
+      // 4350b: through the delivery door (row `room-task-revoke`): parked in the
+      // travelling pot before sending (a parked removal takes the task's queued
+      // changes along), cleared by the receipt of a device that acknowledges
+      // room tasks (`roomTaskAckCapable`), else by the send success; without a
+      // line it goes to the recipient's Nest. Connecting (`ensure`) reaches
+      // members with no 1:1 chat open.
+      await deliver("room-task-revoke", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds.filter((id) => id !== myDeviceId) }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: (t) => manager.peerSupportsRoomTaskAck(t.roomId),
+        park: (t, ack) => addRoomTaskPending(t.roomId, item, ack),
+        unpark: (t) => removeRoomTaskPending(t.roomId, item.kind, roomTaskPendingKey(item), item.msg),
+        send: (t, ack) => sendRoomTaskItem(manager, t.room, item, ack),
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     const onSendRoomTaskComment = async (e: Event) => {
@@ -1000,27 +992,28 @@ export function useCalendarSyncOutbox(opts: {
       if (!side) return;
       // 3510ef: … and the comment.
       void handRoomTaskToNodes(detail.msg.spaceId, { op: 'comment', comment: detail.msg.comment }).catch(() => {});
-      const { myDeviceId, wakePeer } = side;
-      for (const peerId of detail.recipientDeviceIds) {
-        if (peerId === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, peerId);
-        manager.connect(roomId);
-        const item: PendingRoomTaskItem = {
-          kind: 'room_task_comment',
-          spaceId: detail.msg.spaceId,
-          taskId: detail.msg.comment.roomTaskId,
-          commentId: detail.msg.comment.id,
-          msg: detail.msg,
-        };
-        const parked = addRoomTaskPending(roomId, item);
-        const sent = await manager.sendRoomTaskComment(roomId, detail.msg);
-        if (sent) {
-          removeRoomTaskPending(roomId, item.kind, roomTaskPendingKey(item), item.msg);
-        } else {
-          if (!parked) console.warn('[room-tasks] comment neither sent nor queued', roomId);
-          wakePeer(peerId, 'task');
-        }
-      }
+      const { myDeviceId, waker } = side;
+      const item: PendingRoomTaskItem = {
+        kind: 'room_task_comment',
+        spaceId: detail.msg.spaceId,
+        taskId: detail.msg.comment.roomTaskId,
+        commentId: detail.msg.comment.id,
+        msg: detail.msg,
+      };
+      // 4350b: through the delivery door (row `room-task`): parked in the
+      // travelling pot before sending (a parked removal takes the task's queued
+      // changes along), cleared by the receipt of a device that acknowledges
+      // room tasks (`roomTaskAckCapable`), else by the send success; without a
+      // line it goes to the recipient's Nest. Connecting (`ensure`) reaches
+      // members with no 1:1 chat open.
+      await deliver("room-task", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds.filter((id) => id !== myDeviceId) }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: (t) => manager.peerSupportsRoomTaskAck(t.roomId),
+        park: (t, ack) => addRoomTaskPending(t.roomId, item, ack),
+        unpark: (t) => removeRoomTaskPending(t.roomId, item.kind, roomTaskPendingKey(item), item.msg),
+        send: (t, ack) => sendRoomTaskItem(manager, t.room, item, ack),
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     /**

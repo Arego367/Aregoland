@@ -73,6 +73,8 @@ await P.flushRoomTaskPendingQueue({
   sendRoomTaskUpsert: async (_r, m) => { sent.push(`up:${m.task.id}`); return true; },
   sendRoomTaskRemove: async (_r, m) => { sent.push(`rm:${m.taskId}`); return true; },
   sendRoomTaskComment: async () => true,
+  // 4350b: an older peer — the send success clears, as before.
+  peerSupportsRoomTaskAck: () => false,
 }, R1);
 ok(sent.join() === "up:t-1,rm:t-2" && P.loadRoomTaskPending(R1).length === 0 && P.listRoomTaskPendingRooms().length === 0, "3 the flush sends in order and clears the queue", sent.join());
 

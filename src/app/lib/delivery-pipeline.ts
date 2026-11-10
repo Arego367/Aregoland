@@ -306,7 +306,11 @@ export type DeliveryKind =
   // 4350a: a Haus's booking and absence sync (6.12, 6.11) between a member and
   // the moderator / founder — until then queues of their own without a row.
   | "booking"
-  | "absence";
+  | "absence"
+  // 4350b: a Haus room task to the room's members — the task or its comment,
+  // and its removal (the removal wakes silently, as `task-revoke`).
+  | "room-task"
+  | "room-task-revoke";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -945,6 +949,16 @@ const HOUSE_RELAY_ACK_WHY =
 /** 4350a: what of a booking or absence reaches my own devices. */
 const HOUSE_RELAY_MIRROR_WHY =
   "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The moderator's templates and the full booking list stay on the device that moderates (`aregoland_booking_templates`, `stays: \"unserved\"`), the founder's absence list on the founder's devices; a member's own view comes to each of its devices from the moderator or founder.";
+
+/** 4350b: whom a Haus room task goes to. */
+const ROOM_TASK_ANCHOR_WHY =
+  "Every device the sender's room lists for the room's members (`recipientDeviceIds`, the house roster's devices of each member) — no sibling resolved here: the roster already names each member's devices.";
+/** 4350b: why a room task clears by the receipt only where the other side acknowledges it. */
+const ROOM_TASK_ACK_WHY =
+  "An app version before 4350b does not acknowledge a room task (`roomTaskAckCapable` absent from its handshake). Towards it the send success clears the entry, as before; towards a device that acknowledges, only its receipt does — it comes once the room-task rules judged the packet (taken in, or refused for good by the room's rules).";
+/** 4350b: what of a room task reaches my own devices. */
+const ROOM_TASK_MIRROR_WHY =
+  "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The room's tasks themselves are the house's (`aregoland_room_tasks_<house>`) and reach my other devices with the house (`own_house`); this row adds no second copy.";
 
 /** Warum eine Sorte ohne eigenen Spiegel nie stoppt. */
 const NO_MIRROR_SPREAD_WHY =
@@ -2119,6 +2133,56 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   },
 
   /**
+   * 4350b: a Haus room task (`room_task_upsert`, `room_task_comment`,
+   * `room-task-pending.ts`) to the room's members. Until 4350b it waited on the
+   * device that wrote it (`aregoland_room_tasks_pending_<room>`, the core's
+   * queue, no deadline, no receipt); now it is an order of the travelling pot
+   * (family `house`, queue `room-task`): any own device may deliver it, and
+   * without a line it goes to the recipient's Nest. The receiver's rules judge
+   * the line's device as a member device of the house (`room_pending.rs`), so a
+   * sister device of the author stands where the author stood.
+   */
+  "room-task": {
+    targets: { how: "anchor-only", why: ROOM_TASK_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "task", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: ROOM_TASK_ACK_WHY,
+    },
+    mirror: { via: "none", why: ROOM_TASK_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+  },
+
+  /**
+   * 4350b: the removal of a Haus room task (`room_task_remove`). The same way
+   * as `room-task`, in the same queue (a parked removal takes the task's queued
+   * changes and comments along); it wakes silently — the recipient only
+   * catches up on the removal, „Neue Aufgabe" would be the wrong notice.
+   */
+  "room-task-revoke": {
+    targets: { how: "anchor-only", why: ROOM_TASK_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: ROOM_TASK_ACK_WHY,
+    },
+    mirror: { via: "none", why: ROOM_TASK_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+  },
+
+  /**
    * 4350a: a Haus absence (6.11, `absence_relay`, `absence-sync.ts`) — a
    * member's report or withdrawal towards the founder's devices and the
    * founder's list towards a member. The same way as the booking: until 4350a
@@ -2887,6 +2951,8 @@ const PARK_ALWAYS_WITH_ID: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>([
   "calendar-resync",
   // 4350a: and the Haus booking and absence.
   "booking", "absence",
+  // 4350b: and the room tasks.
+  "room-task", "room-task-revoke",
 ]);
 
 /** Der Rumpf von {@link deliver}, nachdem die Ziele feststehen. */
