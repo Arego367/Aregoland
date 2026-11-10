@@ -21,10 +21,15 @@
 # („Server per HTTP: keine Antwort") while the server answers everyone else.
 # Only 9 peer connections were alive then, so it is WebKit's own leak, as on
 # the Mac (4625). Every 5 minutes a round reads 20 s of the iPhone's log
-# (idevicesyslog) and, at 5 or more such lines naming that process, ends only
-# the network process (SIGKILL via devicectl): the page stays, WebKit starts a
-# new one at the next request. At most once an hour. These are kernel lines,
-# so the pid is matched in the text.
+# (idevicesyslog) and, at 5 or more such lines naming that process, starts the
+# test app anew (devicectl launch --terminate-existing). At most once an hour.
+# These are kernel lines, so the pid is matched in the text.
+# Ending only the network process is not enough (4640): the page stays and
+# its HTTP comes back, but WebRTC does not — every new peer connection of
+# that page stays at ICE „gathering" with no candidate pairs, and every
+# partner's chat, picture, call and pair room with elternteil went red
+# (10.11, from about 02:15 UTC to the fresh start). A fresh app is a fresh
+# page with a fresh network process.
 #
 #   kz-device mac start <folder> iphone-keeper install   lays it on the Mac as
 #       ~/kz/iphone-keeper.sh with a launchd agent (one round a minute) and
@@ -32,7 +37,8 @@
 #   kz-device mac start <folder> iphone-keeper log       its last 40 lines
 #   kz-device mac start <folder> iphone-keeper count     the network process
 #       and its full-table lines in 20 s of the iPhone's log, nothing changed
-#   kz-device mac start <folder> iphone-keeper renew-net ends it at once
+#   kz-device mac start <folder> iphone-keeper renew-net starts the test app
+#       anew at once (the cure for the full table and for a dead WebRTC)
 #   (no word)                                             one round — launchd's call
 # Bash 3.2 (macOS): no associative arrays, no mapfile.
 set -uo pipefail
@@ -67,12 +73,14 @@ net_full_count() {
 	grep -c "com.apple.WebKit($2) flow advisory table full" "$f" 2>/dev/null
 	rm -f "$f"
 }
+# 4640: the whole test app, never the network process alone — that leaves
+# the page with a dead WebRTC (see above)
 net_renew() {
-	if out=$(xcrun devicectl device process signal --device "$1" --pid "$2" --signal SIGKILL 2>&1); then
+	if out=$(xcrun devicectl device process launch --device "$1" --terminate-existing eu.aregoland.app.test 2>&1); then
 		touch "$NET_RENEW"
-		say "ended the network process $2 ($3)"
+		say "started the test app anew, network process was $2 ($3)"
 	else
-		say "ending the network process $2 failed: $(printf '%s' "$out" | grep -v '^ *$' | tail -1)"
+		say "starting the test app anew failed (network process $2): $(printf '%s' "$out" | grep -v '^ *$' | tail -1)"
 	fi
 }
 # true when $1 is older than $2 seconds or missing
