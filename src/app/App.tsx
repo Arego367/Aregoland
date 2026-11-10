@@ -1954,6 +1954,12 @@ export default function App() {
     if (target === "kreis" && activeChatData.isGroup) setKreisInitialOpenGroupId(currentGroupId(activeChatData.id));
     else if (target === "kreis" && stop.spot?.groupId) setKreisInitialOpenGroupId(currentGroupId(stop.spot.groupId));
     if (target === "spaces" && stop.spot?.space) setSpaceDeepLink({ ...stop.spot.space });
+    // 4673 (Support #218): the chat comes off the trail before the move, as
+    // every other back press does (4015ag). Opened without a stop below it (a
+    // notification, a restored spot) the trail was [chat]; back went to the
+    // origin Menschen stacked ON TOP — [chat, menschen] — and back on Menschen
+    // found the chat below it and opened it again, round and round.
+    trailRef.current = trailAfterBack(trailRef.current, "chatConversation" as AppScreen);
     setCurrentScreen(target);
   };
 
