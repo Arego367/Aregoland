@@ -242,7 +242,7 @@ EOF
 		else echo "no network process of Safari"; fi
 		# 4670: a closed lid cuts the built-in microphone off — every call's capture waits 10 s
 		if ioreg -r -k AppleClamshellState -d 4 2>/dev/null | grep -q '"AppleClamshellState" = Yes'; then
-			echo "lid: CLOSED — the built-in microphone is cut off; every call start holds the test app's page 10 s (4670); a person opens it, then `sudo killall coreaudiod` and a renew"
+			echo "lid: CLOSED — the built-in microphone is cut off; every call start holds the test app's page 10 s (4670); a person opens it, then sudo killall coreaudiod (on the Mac) and a renew"
 		else echo "lid: open"; fi
 		exit 0
 		;;
