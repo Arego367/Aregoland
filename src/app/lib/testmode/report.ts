@@ -56,6 +56,8 @@ export async function resultBody(r: ScenarioResult): Promise<Record<string, unkn
     durationMs: Math.max(0, Math.round(r.durationMs)),
     at: r.at,
     ...(await editionFields()),
+    // 4433t: a scenario's figures (connection.load-times) travel in the door's `metrics`.
+    ...(r.metrics ? { metrics: { ...r.metrics } } : {}),
   };
 }
 

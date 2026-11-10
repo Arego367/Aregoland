@@ -8,6 +8,7 @@ import { setStartStage, startTestRun, watchStart } from "@/app/lib/testmode/test
 import { startPartnerHalf } from "@/app/lib/testmode/partner-half";
 import { startMetrics } from "@/app/lib/testmode/metrics";
 import { loadTestCore, testCoreLoaded } from "@/app/lib/testmode/testmode-core";
+import { setTestNavigator, type TestNavigator } from "@/app/lib/testmode/navigator";
 
 /** 4442: how often the host asks again for a test module that did not load. */
 const CORE_RETRY_MS = 3_000;
@@ -22,7 +23,7 @@ const CORE_RETRY_MS = 3_000;
  * forgotten here and the role pick comes again, a role the server gives this
  * account instead is taken over. No answer → the run starts as before.
  */
-export default function TestModeHost({ ready, navigateTo, screen }: {
+export default function TestModeHost({ ready, navigateTo, screen, testNavigator }: {
   ready: boolean;
   /**
    * 3522au: the app's own screen beneath. A tapped „Neue Datei" opens its chat
@@ -33,6 +34,8 @@ export default function TestModeHost({ ready, navigateTo, screen }: {
   screen: string;
   /** App's account-menu targets; the Testlauf screen closes, the app goes there (designer 3461bc). */
   navigateTo: (screen: "profile" | "qrcode" | "settings" | "help") => void;
+  /** 4433t: the app's hand on its screens for `connection.load-times` (testmode/navigator.ts). */
+  testNavigator?: TestNavigator;
 }) {
   const [, setTick] = useState(0);
   // 4442: the run screen and the role pick read the core's scenario table as
@@ -98,6 +101,12 @@ export default function TestModeHost({ ready, navigateTo, screen }: {
     return () => { cancelled = true; };
   }, [on, ready, role]);
 
+  // 4433t: the app's hand on its screens, only while test mode runs here.
+  useEffect(() => {
+    if (!on || !testNavigator) return;
+    setTestNavigator(testNavigator);
+    return () => setTestNavigator(null);
+  }, [on, testNavigator]);
   if (!on || !ready || !coreThere) return null;
   if (!role) {
     return (

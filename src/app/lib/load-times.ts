@@ -108,7 +108,29 @@ export function noteScreenStanding(screen: string, at: number = now()): number |
   askedAt = null;
   if (took < 0 || took > SCREEN_ASK_WINDOW_MS) return null;
   writer?.(`screen ${screen}`, `${Math.round(took)} ms`);
+  for (const w of [...waiters]) if (w.screen === screen) { waiters.delete(w); w.resolve(took); }
   return took;
+}
+
+const waiters = new Set<{ screen: string; resolve: (ms: number) => void }>();
+
+/**
+ * 4433t (test mode, `connection.load-times`): the next opening time of
+ * `screen`, as written into the probe; null after `timeoutMs` (the screen did
+ * not stand, or not by an ask).
+ */
+export function nextScreenTime(screen: string, timeoutMs: number): Promise<number | null> {
+  return new Promise((resolve) => {
+    const w = { screen, resolve: (ms: number) => { clearTimeout(timer); resolve(ms); } };
+    const timer = setTimeout(() => { waiters.delete(w); resolve(null); }, timeoutMs);
+    waiters.add(w);
+  });
+}
+
+/** 4433t: this page's start in ms since its own start (null = a point never reached). */
+export function bootTimes(): { paint: number | null; vault: number | null; core: number | null; usable: number | null } {
+  const r = (v: number | undefined) => (v === undefined ? null : Math.round(v));
+  return { paint: r(firstPaint()), vault: r(boot.vault), core: r(boot.core), usable: r(boot.usable) };
 }
 
 /** Test seam: forget everything (one page = one start). */
@@ -118,4 +140,5 @@ export function resetLoadTimesForTest(): void {
   startWritten = false;
   askedAt = null;
   lastScreen = null;
+  waiters.clear();
 }

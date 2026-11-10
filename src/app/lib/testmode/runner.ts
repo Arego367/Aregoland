@@ -19,6 +19,8 @@ export interface ScenarioResult {
   durationMs: number;
   /** Start of the run, ms since epoch. */
   at: number;
+  /** 4433t: the figures the run gave (`ctx.figures`), sent as the row's `metrics`. */
+  metrics?: Readonly<Record<string, number | null>>;
 }
 
 export const DEFAULT_TIMEOUT_MS = 60_000;
@@ -48,9 +50,12 @@ export async function runScenario(
   // moment the time ran out — an aborted step may still settle after that.
   let current: string | null = null;
   let blamed: string | null | undefined;
+  let figures: Record<string, number | null> | null = null;
+  const withFigures = <R extends ScenarioResult>(r: R): R => (figures ? { ...r, metrics: figures } : r);
   const ctx: ScenarioContext = {
     role: opts.role,
     signal: ctrl.signal,
+    figures(m) { figures = { ...(figures ?? {}), ...m }; },
     async step(name, fn) {
       current = name;
       opts.onStep?.(name);
@@ -78,9 +83,9 @@ export async function runScenario(
         }, timeoutMs);
       }),
     ]);
-    return { scenario: s.id, category: s.category, sections: s.sections, ok: true, failedStep: null, error: null, durationMs: now() - at, at };
+    return withFigures({ scenario: s.id, category: s.category, sections: s.sections, ok: true, failedStep: null, error: null, durationMs: now() - at, at });
   } catch (e) {
-    return {
+    return withFigures({
       scenario: s.id,
       category: s.category,
       sections: s.sections,
@@ -89,7 +94,7 @@ export async function runScenario(
       error: errorText(e),
       durationMs: now() - at,
       at,
-    };
+    });
   } finally {
     clearTimeout(timer);
     opts.signal?.removeEventListener('abort', onOuterAbort);

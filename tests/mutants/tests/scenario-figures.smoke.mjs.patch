@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/runner.ts
++++ b/src/app/lib/testmode/runner.ts
+@@ -51,7 +51,7 @@
+   let current: string | null = null;
+   let blamed: string | null | undefined;
+   let figures: Record<string, number | null> | null = null;
+-  const withFigures = <R extends ScenarioResult>(r: R): R => (figures ? { ...r, metrics: figures } : r);
++  const withFigures = <R extends ScenarioResult>(r: R): R => r; // mutant 4433t: the figures stay behind
+   const ctx: ScenarioContext = {
+     role: opts.role,
+     signal: ctrl.signal,

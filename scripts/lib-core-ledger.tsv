@@ -389,6 +389,7 @@ src/app/lib/testmode/device-probe.ts	TEST	0	test mode: test mode
 src/app/lib/testmode/house-partner.ts	TEST	0	test mode: test scenario
 src/app/lib/testmode/metrics.ts	TEST	0	test mode: the test device figures
 src/app/lib/testmode/mls-lifecycle.ts	TEST	0	test mode: test scenario
+src/app/lib/testmode/navigator.ts	TEST	0	test mode: App hands its screen setter to the load-times scenario
 src/app/lib/testmode/new-code.ts	TEST	0	test mode: test reload
 src/app/lib/testmode/order.ts	TEST	0	test mode: testmode
 src/app/lib/testmode/own-copy.ts	TEST	0	test mode: test profile copy

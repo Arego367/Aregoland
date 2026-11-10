@@ -9761,6 +9761,14 @@
             "stranger": "Fremder hält das Haus nicht am Leben",
             "fsk": "FSK-Lebenszeichen ohne Freigabe abgelehnt"
           }
+        },
+        "load-times": {
+          "title": "Ladezeiten: Start und Bildschirme",
+          "steps": {
+            "start": "Der Start dieser Seite ist gemessen",
+            "round1": "Erste Runde: Menschen, Kreis, Chat, Häuser",
+            "round2": "Zweite Runde: dieselben Bildschirme noch einmal"
+          }
         }
       },
       "chat": {

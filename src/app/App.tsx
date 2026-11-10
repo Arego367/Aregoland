@@ -4,6 +4,7 @@ import { createRingGiveUp } from "@/app/lib/group-ring-give-up";
 import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from "react";
 import { ScreenStanding } from "@/app/components/ScreenStanding";
 import { noteScreenRender } from "@/app/lib/load-times";
+import type { TestNavigator } from "@/app/lib/testmode/navigator";
 import { GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/group-create-request";
 import { MotionConfig } from "@/app/components/ui/motion";
 
@@ -1740,6 +1741,17 @@ export default function App() {
   const farewellSaidRef = useRef(false);
   const endAccountSessionRef = useRef(endAccountSession);
   endAccountSessionRef.current = endAccountSession;
+
+  // 4433t: the test app's hand on its screens (testmode/navigator.ts) — a tile's and a chat row's way in.
+  const testNavigatorForHost: TestNavigator = {
+    open: (screen) => setCurrentScreen(screen),
+    openChat: (chatId) => {
+      const c = loadPersistedChats().find((x) => x.id === chatId);
+      if (!c) return false;
+      openChat(c.id, { id: c.id, name: c.name, avatarUrl: c.avatarUrl, isGroup: c.isGroup, roomId: c.roomId, identityId: c.identityId, peerId: c.peerId });
+      return true;
+    },
+  };
 
   const navigateTo = (screen: "profile" | "qrcode" | "settings" | "help") => {
     // returnTo setzen fuer alle Screens die ueber AppHeader-Dropdown navigieren
@@ -4724,7 +4736,7 @@ export default function App() {
     {/* 3461ac: the test mode (only in the test app, on a test device in the test world) — role pick, then the test run. */}
     {TestModeHost && (
       // 4442: an error of the test mode never covers the app (QuietBoundary).
-      <QuietBoundary name="TestModeHost"><Suspense fallback={null}><TestModeHost ready={Boolean(identity) && !zeigtWillkommen && !accountEnded} navigateTo={navigateTo} screen={currentScreen} /></Suspense></QuietBoundary>
+      <QuietBoundary name="TestModeHost"><Suspense fallback={null}><TestModeHost ready={Boolean(identity) && !zeigtWillkommen && !accountEnded} navigateTo={navigateTo} screen={currentScreen} testNavigator={testNavigatorForHost} /></Suspense></QuietBoundary>
     )}
     {zeigtWillkommen && (
       <AfterPaint><OnboardingScreen

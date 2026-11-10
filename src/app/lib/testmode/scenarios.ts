@@ -44,6 +44,11 @@ export interface ScenarioContext {
   signal: AbortSignal;
   /** Runs one named step; a throw inside names this step as the failed one. */
   step<T>(name: string, fn: () => Promise<T>): Promise<T>;
+  /**
+   * 4433t: figures this run measured (flat numbers, null for „not measured"),
+   * sent with its result as `metrics` — the result door keeps them per row.
+   */
+  figures?(m: Readonly<Record<string, number | null>>): void;
 }
 
 export interface Scenario {
