@@ -164,6 +164,15 @@ export function findContactByDevice(deviceId: string): string | null {
 }
 
 /**
+ * 4455b: the proven attestations of this run ({@link provenAttested}) as a
+ * plain record — the input the core's device directory reads them from
+ * (`device-directory.ts`). A copy; nothing here feeds the index.
+ */
+export function provenAttestedIds(): Record<string, string[]> {
+  return Object.fromEntries([...provenAttested].map(([k, ids]) => [k, [...ids]]));
+}
+
+/**
  * Alle gespeicherten Kontakt-Geräte-Listen — je Eintrag die bekannte Geräte-ID des
  * Kontakts (Schlüssel) plus die von ihm geteilte Geräte-Liste. Grundlage für die
  * Personen-Gruppierung ({@link person-identity}, Aufgabe 538): so lassen sich alle

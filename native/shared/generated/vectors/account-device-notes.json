@@ -1,0 +1,2900 @@
+{
+  "about": "what an account's devices note about each other: removed and suspended devices, this device unlisted, the device directory and the cert hint (card 2, cover 4455 piece b)",
+  "ids": {
+    "me": "7b711826386e131166c73df0"
+  },
+  "steps": [
+    {
+      "error": null,
+      "events": [],
+      "label": "nothing noted",
+      "now": 1794042000000,
+      "op": "removedRead",
+      "others": {},
+      "removed": null,
+      "ret": [],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "D1",
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "the phone, lock signal sent",
+      "lock": true,
+      "name": "Handy",
+      "now": 1794042000000,
+      "op": "removedNote",
+      "others": {},
+      "removed": "[{\"id\":\"D1\",\"name\":\"Handy\",\"updatedAt\":\"2026-11-07T09:00:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 60000,
+      "now": 1794042060000,
+      "op": "clock",
+      "others": {},
+      "removed": "[{\"id\":\"D1\",\"name\":\"Handy\",\"updatedAt\":\"2026-11-07T09:00:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "D2",
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "the tablet, no lock signal, key rotated",
+      "lock": false,
+      "name": "Tablet",
+      "now": 1794042060000,
+      "op": "removedNote",
+      "others": {},
+      "removed": "[{\"id\":\"D2\",\"name\":\"Tablet\",\"updatedAt\":\"2026-11-07T09:01:00.000Z\",\"lockSignalSent\":false,\"keyRotated\":true},{\"id\":\"D1\",\"name\":\"Handy\",\"updatedAt\":\"2026-11-07T09:00:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "rotated": true,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 60000,
+      "now": 1794042120000,
+      "op": "clock",
+      "others": {},
+      "removed": "[{\"id\":\"D2\",\"name\":\"Tablet\",\"updatedAt\":\"2026-11-07T09:01:00.000Z\",\"lockSignalSent\":false,\"keyRotated\":true},{\"id\":\"D1\",\"name\":\"Handy\",\"updatedAt\":\"2026-11-07T09:00:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "D3",
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "a name not given",
+      "lock": true,
+      "name": null,
+      "now": 1794042120000,
+      "op": "removedNote",
+      "others": {},
+      "removed": "[{\"id\":\"D3\",\"name\":\"\",\"updatedAt\":\"2026-11-07T09:02:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D2\",\"name\":\"Tablet\",\"updatedAt\":\"2026-11-07T09:01:00.000Z\",\"lockSignalSent\":false,\"keyRotated\":true},{\"id\":\"D1\",\"name\":\"Handy\",\"updatedAt\":\"2026-11-07T09:00:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "rotated": false,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "",
+      "error": null,
+      "events": [],
+      "label": "no id: nothing",
+      "lock": true,
+      "name": "Leer",
+      "now": 1794042120000,
+      "op": "removedNote",
+      "others": {},
+      "removed": "[{\"id\":\"D3\",\"name\":\"\",\"updatedAt\":\"2026-11-07T09:02:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D2\",\"name\":\"Tablet\",\"updatedAt\":\"2026-11-07T09:01:00.000Z\",\"lockSignalSent\":false,\"keyRotated\":true},{\"id\":\"D1\",\"name\":\"Handy\",\"updatedAt\":\"2026-11-07T09:00:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "newest first",
+      "now": 1794042120000,
+      "op": "removedRead",
+      "others": {},
+      "removed": "[{\"id\":\"D3\",\"name\":\"\",\"updatedAt\":\"2026-11-07T09:02:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D2\",\"name\":\"Tablet\",\"updatedAt\":\"2026-11-07T09:01:00.000Z\",\"lockSignalSent\":false,\"keyRotated\":true},{\"id\":\"D1\",\"name\":\"Handy\",\"updatedAt\":\"2026-11-07T09:00:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": [
+        {
+          "id": "D3",
+          "lockSignalSent": true,
+          "name": "",
+          "updatedAt": "2026-11-07T09:02:00.000Z"
+        },
+        {
+          "id": "D2",
+          "keyRotated": true,
+          "lockSignalSent": false,
+          "name": "Tablet",
+          "updatedAt": "2026-11-07T09:01:00.000Z"
+        },
+        {
+          "id": "D1",
+          "lockSignalSent": true,
+          "name": "Handy",
+          "updatedAt": "2026-11-07T09:00:00.000Z"
+        }
+      ],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 60000,
+      "now": 1794042180000,
+      "op": "clock",
+      "others": {},
+      "removed": "[{\"id\":\"D3\",\"name\":\"\",\"updatedAt\":\"2026-11-07T09:02:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D2\",\"name\":\"Tablet\",\"updatedAt\":\"2026-11-07T09:01:00.000Z\",\"lockSignalSent\":false,\"keyRotated\":true},{\"id\":\"D1\",\"name\":\"Handy\",\"updatedAt\":\"2026-11-07T09:00:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "D1",
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "the phone again: it moves up",
+      "lock": false,
+      "name": "Handy neu",
+      "now": 1794042180000,
+      "op": "removedNote",
+      "others": {},
+      "removed": "[{\"id\":\"D1\",\"name\":\"Handy neu\",\"updatedAt\":\"2026-11-07T09:03:00.000Z\",\"lockSignalSent\":false},{\"id\":\"D3\",\"name\":\"\",\"updatedAt\":\"2026-11-07T09:02:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D2\",\"name\":\"Tablet\",\"updatedAt\":\"2026-11-07T09:01:00.000Z\",\"lockSignalSent\":false,\"keyRotated\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "the phone first",
+      "now": 1794042180000,
+      "op": "removedRead",
+      "others": {},
+      "removed": "[{\"id\":\"D1\",\"name\":\"Handy neu\",\"updatedAt\":\"2026-11-07T09:03:00.000Z\",\"lockSignalSent\":false},{\"id\":\"D3\",\"name\":\"\",\"updatedAt\":\"2026-11-07T09:02:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D2\",\"name\":\"Tablet\",\"updatedAt\":\"2026-11-07T09:01:00.000Z\",\"lockSignalSent\":false,\"keyRotated\":true}]",
+      "ret": [
+        {
+          "id": "D1",
+          "lockSignalSent": false,
+          "name": "Handy neu",
+          "updatedAt": "2026-11-07T09:03:00.000Z"
+        },
+        {
+          "id": "D3",
+          "lockSignalSent": true,
+          "name": "",
+          "updatedAt": "2026-11-07T09:02:00.000Z"
+        },
+        {
+          "id": "D2",
+          "keyRotated": true,
+          "lockSignalSent": false,
+          "name": "Tablet",
+          "updatedAt": "2026-11-07T09:01:00.000Z"
+        }
+      ],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 604800000,
+      "now": 1794646980000,
+      "op": "clock",
+      "others": {},
+      "removed": "[{\"id\":\"D1\",\"name\":\"Handy neu\",\"updatedAt\":\"2026-11-07T09:03:00.000Z\",\"lockSignalSent\":false},{\"id\":\"D3\",\"name\":\"\",\"updatedAt\":\"2026-11-07T09:02:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D2\",\"name\":\"Tablet\",\"updatedAt\":\"2026-11-07T09:01:00.000Z\",\"lockSignalSent\":false,\"keyRotated\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "D4",
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "the laptop a week later",
+      "lock": true,
+      "name": "Laptop",
+      "now": 1794646980000,
+      "op": "removedNote",
+      "others": {},
+      "removed": "[{\"id\":\"D4\",\"name\":\"Laptop\",\"updatedAt\":\"2026-11-14T09:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D1\",\"name\":\"Handy neu\",\"updatedAt\":\"2026-11-07T09:03:00.000Z\",\"lockSignalSent\":false},{\"id\":\"D3\",\"name\":\"\",\"updatedAt\":\"2026-11-07T09:02:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D2\",\"name\":\"Tablet\",\"updatedAt\":\"2026-11-07T09:01:00.000Z\",\"lockSignalSent\":false,\"keyRotated\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 604800000,
+      "now": 1795251780000,
+      "op": "clock",
+      "others": {},
+      "removed": "[{\"id\":\"D4\",\"name\":\"Laptop\",\"updatedAt\":\"2026-11-14T09:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D1\",\"name\":\"Handy neu\",\"updatedAt\":\"2026-11-07T09:03:00.000Z\",\"lockSignalSent\":false},{\"id\":\"D3\",\"name\":\"\",\"updatedAt\":\"2026-11-07T09:02:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D2\",\"name\":\"Tablet\",\"updatedAt\":\"2026-11-07T09:01:00.000Z\",\"lockSignalSent\":false,\"keyRotated\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "two weeks on: the first three swept",
+      "now": 1795251780000,
+      "op": "removedRead",
+      "others": {},
+      "removed": "[{\"id\":\"D4\",\"name\":\"Laptop\",\"updatedAt\":\"2026-11-14T09:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D1\",\"name\":\"Handy neu\",\"updatedAt\":\"2026-11-07T09:03:00.000Z\",\"lockSignalSent\":false}]",
+      "ret": [
+        {
+          "id": "D4",
+          "lockSignalSent": true,
+          "name": "Laptop",
+          "updatedAt": "2026-11-14T09:03:00.000Z"
+        },
+        {
+          "id": "D1",
+          "lockSignalSent": false,
+          "name": "Handy neu",
+          "updatedAt": "2026-11-07T09:03:00.000Z"
+        }
+      ],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "D4",
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "dismissed",
+      "now": 1795251780000,
+      "op": "removedDismiss",
+      "others": {
+        "aregoland_sync_tombstones": "{\"removed_device\":{\"D4\":1795251780000}}"
+      },
+      "removed": "[{\"id\":\"D1\",\"name\":\"Handy neu\",\"updatedAt\":\"2026-11-07T09:03:00.000Z\",\"lockSignalSent\":false}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "D9",
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "an unknown device",
+      "now": 1795251780000,
+      "op": "removedDismiss",
+      "others": {
+        "aregoland_sync_tombstones": "{\"removed_device\":{\"D4\":1795251780000,\"D9\":1795251780000}}"
+      },
+      "removed": "[{\"id\":\"D1\",\"name\":\"Handy neu\",\"updatedAt\":\"2026-11-07T09:03:00.000Z\",\"lockSignalSent\":false}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "empty",
+      "now": 1795251780000,
+      "op": "removedRead",
+      "others": {},
+      "removed": "[{\"id\":\"D1\",\"name\":\"Handy neu\",\"updatedAt\":\"2026-11-07T09:03:00.000Z\",\"lockSignalSent\":false}]",
+      "ret": [
+        {
+          "id": "D1",
+          "lockSignalSent": false,
+          "name": "Handy neu",
+          "updatedAt": "2026-11-07T09:03:00.000Z"
+        }
+      ],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_removed_devices",
+      "now": 1795251780000,
+      "op": "raw",
+      "others": {},
+      "removed": "[{\"id\":\"E1\",\"name\":\"a\",\"updatedAt\":\"2026-11-21T08:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"E2\",\"name\":\"b\",\"updatedAt\":\"2026-11-21T08:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"E3\",\"name\":\"c\",\"updatedAt\":\"2026-11-21T07:03:00.000Z\",\"lockSignalSent\":false},{\"id\":\"E4\",\"name\":\"d\",\"updatedAt\":\"2026-11-21T08:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"E5\",\"name\":\"e\",\"updatedAt\":\"2026-11-21T08:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "[{\"id\":\"E1\",\"name\":\"a\",\"updatedAt\":\"2026-11-21T08:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"E2\",\"name\":\"b\",\"updatedAt\":\"2026-11-21T08:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"E3\",\"name\":\"c\",\"updatedAt\":\"2026-11-21T07:03:00.000Z\",\"lockSignalSent\":false},{\"id\":\"E4\",\"name\":\"d\",\"updatedAt\":\"2026-11-21T08:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"E5\",\"name\":\"e\",\"updatedAt\":\"2026-11-21T08:03:00.000Z\",\"lockSignalSent\":true}]"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "equal stamps",
+      "now": 1795251780000,
+      "op": "removedRead",
+      "others": {},
+      "removed": "[{\"id\":\"E1\",\"name\":\"a\",\"updatedAt\":\"2026-11-21T08:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"E2\",\"name\":\"b\",\"updatedAt\":\"2026-11-21T08:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"E3\",\"name\":\"c\",\"updatedAt\":\"2026-11-21T07:03:00.000Z\",\"lockSignalSent\":false},{\"id\":\"E4\",\"name\":\"d\",\"updatedAt\":\"2026-11-21T08:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"E5\",\"name\":\"e\",\"updatedAt\":\"2026-11-21T08:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": [
+        {
+          "id": "E5",
+          "lockSignalSent": true,
+          "name": "e",
+          "updatedAt": "2026-11-21T08:03:00.000Z"
+        },
+        {
+          "id": "E4",
+          "lockSignalSent": true,
+          "name": "d",
+          "updatedAt": "2026-11-21T08:03:00.000Z"
+        },
+        {
+          "id": "E2",
+          "lockSignalSent": true,
+          "name": "b",
+          "updatedAt": "2026-11-21T08:03:00.000Z"
+        },
+        {
+          "id": "E1",
+          "lockSignalSent": true,
+          "name": "a",
+          "updatedAt": "2026-11-21T08:03:00.000Z"
+        },
+        {
+          "id": "E3",
+          "lockSignalSent": false,
+          "name": "c",
+          "updatedAt": "2026-11-21T07:03:00.000Z"
+        }
+      ],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_removed_devices",
+      "now": 1795251780000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape null",
+      "now": 1795251780000,
+      "op": "removedRead",
+      "others": {},
+      "removed": null,
+      "ret": [],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_removed_devices",
+      "now": 1795251780000,
+      "op": "raw",
+      "others": {},
+      "removed": "",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": ""
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape ",
+      "now": 1795251780000,
+      "op": "removedRead",
+      "others": {},
+      "removed": "",
+      "ret": [],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_removed_devices",
+      "now": 1795251780000,
+      "op": "raw",
+      "others": {},
+      "removed": "kaputt",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "kaputt"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape kaputt",
+      "now": 1795251780000,
+      "op": "removedRead",
+      "others": {},
+      "removed": "kaputt",
+      "ret": [],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_removed_devices",
+      "now": 1795251780000,
+      "op": "raw",
+      "others": {},
+      "removed": "{}",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "{}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape {}",
+      "now": 1795251780000,
+      "op": "removedRead",
+      "others": {},
+      "removed": "{}",
+      "ret": [],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_removed_devices",
+      "now": 1795251780000,
+      "op": "raw",
+      "others": {},
+      "removed": "5",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "5"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape 5",
+      "now": 1795251780000,
+      "op": "removedRead",
+      "others": {},
+      "removed": "5",
+      "ret": [],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_removed_devices",
+      "now": 1795251780000,
+      "op": "raw",
+      "others": {},
+      "removed": "[]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "[]"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape []",
+      "now": 1795251780000,
+      "op": "removedRead",
+      "others": {},
+      "removed": "[]",
+      "ret": [],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_removed_devices",
+      "now": 1795251780000,
+      "op": "raw",
+      "others": {},
+      "removed": "[5,\"x\",{\"id\":\"F1\"},{\"id\":\"F2\",\"updatedAt\":\"bad\"},{\"id\":\"F3\",\"updatedAt\":\"2026-11-20T09:03:00.000Z\",\"extra\":1},{\"updatedAt\":\"2026-11-21T09:03:00.000Z\"},{\"id\":\"F4\",\"updatedAt\":\"2026-11-22T09:03:00.000Z\"}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "[5,\"x\",{\"id\":\"F1\"},{\"id\":\"F2\",\"updatedAt\":\"bad\"},{\"id\":\"F3\",\"updatedAt\":\"2026-11-20T09:03:00.000Z\",\"extra\":1},{\"updatedAt\":\"2026-11-21T09:03:00.000Z\"},{\"id\":\"F4\",\"updatedAt\":\"2026-11-22T09:03:00.000Z\"}]"
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "shape mixed",
+      "now": 1795251780000,
+      "op": "removedRead",
+      "others": {},
+      "removed": "[{\"id\":\"F3\",\"updatedAt\":\"2026-11-20T09:03:00.000Z\",\"extra\":1},{\"updatedAt\":\"2026-11-21T09:03:00.000Z\"},{\"id\":\"F4\",\"updatedAt\":\"2026-11-22T09:03:00.000Z\"}]",
+      "ret": [
+        {
+          "id": "F4",
+          "updatedAt": "2026-11-22T09:03:00.000Z"
+        },
+        {
+          "updatedAt": "2026-11-21T09:03:00.000Z"
+        },
+        {
+          "extra": 1,
+          "id": "F3",
+          "updatedAt": "2026-11-20T09:03:00.000Z"
+        }
+      ],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_removed_devices",
+      "now": 1795251780000,
+      "op": "raw",
+      "others": {},
+      "removed": "[null,{\"id\":\"G1\",\"name\":\"g\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "[null,{\"id\":\"G1\",\"name\":\"g\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]"
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "a null note is dropped on reading",
+      "now": 1795251780000,
+      "op": "removedRead",
+      "others": {},
+      "removed": "[{\"id\":\"G1\",\"name\":\"g\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": [
+        {
+          "id": "G1",
+          "lockSignalSent": true,
+          "name": "g",
+          "updatedAt": "2026-11-21T09:03:00.000Z"
+        }
+      ],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_removed_devices",
+      "now": 1795251780000,
+      "op": "raw",
+      "others": {},
+      "removed": "[null,{\"id\":\"G1\",\"name\":\"g\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "[null,{\"id\":\"G1\",\"name\":\"g\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]"
+    },
+    {
+      "device": "G2",
+      "error": "threw",
+      "events": [],
+      "label": "a null note throws on noting",
+      "lock": true,
+      "name": "h",
+      "now": 1795251780000,
+      "op": "removedNote",
+      "others": {},
+      "removed": "[null,{\"id\":\"G1\",\"name\":\"g\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "G1",
+      "error": "threw",
+      "events": [],
+      "label": "and on dismissing",
+      "now": 1795251780000,
+      "op": "removedDismiss",
+      "others": {},
+      "removed": "[null,{\"id\":\"G1\",\"name\":\"g\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_removed_devices",
+      "now": 1795251780000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": null
+    },
+    {
+      "device": "D7",
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "a first note",
+      "lock": true,
+      "name": "Alt",
+      "now": 1795251780000,
+      "op": "removedNote",
+      "others": {},
+      "removed": "[{\"id\":\"D7\",\"name\":\"Alt\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "now": 1795251780000,
+      "on": true,
+      "op": "refuse",
+      "others": {},
+      "removed": "[{\"id\":\"D7\",\"name\":\"Alt\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "D5",
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "the store refuses: nothing spread",
+      "lock": true,
+      "name": "Uhr",
+      "now": 1795251780000,
+      "op": "removedNote",
+      "others": {},
+      "removed": "[{\"id\":\"D7\",\"name\":\"Alt\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "D5",
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "the store refuses a dismiss",
+      "now": 1795251780000,
+      "op": "removedDismiss",
+      "others": {},
+      "removed": "[{\"id\":\"D7\",\"name\":\"Alt\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "now": 1795251780000,
+      "on": false,
+      "op": "refuse",
+      "others": {},
+      "removed": "[{\"id\":\"D7\",\"name\":\"Alt\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "D5",
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "the watch",
+      "lock": true,
+      "name": "Uhr",
+      "now": 1795251780000,
+      "op": "removedNote",
+      "others": {},
+      "removed": "[{\"id\":\"D5\",\"name\":\"Uhr\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D7\",\"name\":\"Alt\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "now": 1795251780000,
+      "on": true,
+      "op": "refuse",
+      "others": {},
+      "removed": "[{\"id\":\"D5\",\"name\":\"Uhr\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D7\",\"name\":\"Alt\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "D5",
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "the store refuses a dismiss: the note stays",
+      "now": 1795251780000,
+      "op": "removedDismiss",
+      "others": {},
+      "removed": "[{\"id\":\"D5\",\"name\":\"Uhr\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D7\",\"name\":\"Alt\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "now": 1795251780000,
+      "on": false,
+      "op": "refuse",
+      "others": {},
+      "removed": "[{\"id\":\"D5\",\"name\":\"Uhr\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D7\",\"name\":\"Alt\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "D6",
+      "error": null,
+      "events": [
+        "aregoland-removed-devices-changed"
+      ],
+      "label": "written again: the refused write is lifted",
+      "lock": true,
+      "name": "PC",
+      "now": 1795251780000,
+      "op": "removedNote",
+      "others": {},
+      "removed": "[{\"id\":\"D6\",\"name\":\"PC\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true},{\"id\":\"D7\",\"name\":\"Alt\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\",\"lockSignalSent\":true}]",
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_removed_devices",
+      "now": 1795251780000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "nothing noted",
+      "now": 1795251780000,
+      "op": "suspendedRead",
+      "others": {},
+      "removed": null,
+      "ret": [],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "S1",
+      "error": null,
+      "events": [
+        "aregoland-suspended-devices-changed"
+      ],
+      "label": "the phone",
+      "name": "Handy",
+      "now": 1795251780000,
+      "op": "suspendedNote",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S1\",\"name\":\"Handy\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 60000,
+      "now": 1795251840000,
+      "op": "clock",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S1\",\"name\":\"Handy\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "device": "S2",
+      "error": null,
+      "events": [
+        "aregoland-suspended-devices-changed"
+      ],
+      "label": "no name",
+      "name": null,
+      "now": 1795251840000,
+      "op": "suspendedNote",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S2\",\"name\":\"\",\"updatedAt\":\"2026-11-21T09:04:00.000Z\"},{\"id\":\"S1\",\"name\":\"Handy\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "device": "",
+      "error": null,
+      "events": [],
+      "label": "no id",
+      "name": "x",
+      "now": 1795251840000,
+      "op": "suspendedNote",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S2\",\"name\":\"\",\"updatedAt\":\"2026-11-21T09:04:00.000Z\"},{\"id\":\"S1\",\"name\":\"Handy\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "newest first",
+      "now": 1795251840000,
+      "op": "suspendedRead",
+      "others": {},
+      "removed": null,
+      "ret": [
+        {
+          "id": "S2",
+          "name": "",
+          "updatedAt": "2026-11-21T09:04:00.000Z"
+        },
+        {
+          "id": "S1",
+          "name": "Handy",
+          "updatedAt": "2026-11-21T09:03:00.000Z"
+        }
+      ],
+      "suspended": "[{\"id\":\"S2\",\"name\":\"\",\"updatedAt\":\"2026-11-21T09:04:00.000Z\"},{\"id\":\"S1\",\"name\":\"Handy\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 60000,
+      "now": 1795251900000,
+      "op": "clock",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S2\",\"name\":\"\",\"updatedAt\":\"2026-11-21T09:04:00.000Z\"},{\"id\":\"S1\",\"name\":\"Handy\",\"updatedAt\":\"2026-11-21T09:03:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "device": "S1",
+      "error": null,
+      "events": [
+        "aregoland-suspended-devices-changed"
+      ],
+      "label": "the phone again",
+      "name": "Handy 2",
+      "now": 1795251900000,
+      "op": "suspendedNote",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S1\",\"name\":\"Handy 2\",\"updatedAt\":\"2026-11-21T09:05:00.000Z\"},{\"id\":\"S2\",\"name\":\"\",\"updatedAt\":\"2026-11-21T09:04:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "moved up",
+      "now": 1795251900000,
+      "op": "suspendedRead",
+      "others": {},
+      "removed": null,
+      "ret": [
+        {
+          "id": "S1",
+          "name": "Handy 2",
+          "updatedAt": "2026-11-21T09:05:00.000Z"
+        },
+        {
+          "id": "S2",
+          "name": "",
+          "updatedAt": "2026-11-21T09:04:00.000Z"
+        }
+      ],
+      "suspended": "[{\"id\":\"S1\",\"name\":\"Handy 2\",\"updatedAt\":\"2026-11-21T09:05:00.000Z\"},{\"id\":\"S2\",\"name\":\"\",\"updatedAt\":\"2026-11-21T09:04:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "now": 1795251900000,
+      "on": true,
+      "op": "refuse",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S1\",\"name\":\"Handy 2\",\"updatedAt\":\"2026-11-21T09:05:00.000Z\"},{\"id\":\"S2\",\"name\":\"\",\"updatedAt\":\"2026-11-21T09:04:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "device": "S3",
+      "error": null,
+      "events": [
+        "aregoland-suspended-devices-changed"
+      ],
+      "label": "refused",
+      "name": "Uhr",
+      "now": 1795251900000,
+      "op": "suspendedNote",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S1\",\"name\":\"Handy 2\",\"updatedAt\":\"2026-11-21T09:05:00.000Z\"},{\"id\":\"S2\",\"name\":\"\",\"updatedAt\":\"2026-11-21T09:04:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "device": "S1",
+      "error": null,
+      "events": [
+        "aregoland-suspended-devices-changed"
+      ],
+      "label": "refused dismiss",
+      "now": 1795251900000,
+      "op": "suspendedDismiss",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S1\",\"name\":\"Handy 2\",\"updatedAt\":\"2026-11-21T09:05:00.000Z\"},{\"id\":\"S2\",\"name\":\"\",\"updatedAt\":\"2026-11-21T09:04:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "now": 1795251900000,
+      "on": false,
+      "op": "refuse",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S1\",\"name\":\"Handy 2\",\"updatedAt\":\"2026-11-21T09:05:00.000Z\"},{\"id\":\"S2\",\"name\":\"\",\"updatedAt\":\"2026-11-21T09:04:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "device": "S7",
+      "error": null,
+      "events": [
+        "aregoland-suspended-devices-changed"
+      ],
+      "label": "written again: lifted",
+      "name": "Uhr",
+      "now": 1795251900000,
+      "op": "suspendedNote",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S7\",\"name\":\"Uhr\",\"updatedAt\":\"2026-11-21T09:05:00.000Z\"},{\"id\":\"S3\",\"name\":\"Uhr\",\"updatedAt\":\"2026-11-21T09:05:00.000Z\"},{\"id\":\"S2\",\"name\":\"\",\"updatedAt\":\"2026-11-21T09:04:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 1296000000,
+      "now": 1796547900000,
+      "op": "clock",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S7\",\"name\":\"Uhr\",\"updatedAt\":\"2026-11-21T09:05:00.000Z\"},{\"id\":\"S3\",\"name\":\"Uhr\",\"updatedAt\":\"2026-11-21T09:05:00.000Z\"},{\"id\":\"S2\",\"name\":\"\",\"updatedAt\":\"2026-11-21T09:04:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-suspended-devices-changed"
+      ],
+      "label": "expired: swept",
+      "now": 1796547900000,
+      "op": "suspendedRead",
+      "others": {},
+      "removed": null,
+      "ret": [],
+      "suspended": "[]",
+      "unlisted": null
+    },
+    {
+      "device": "S4",
+      "error": null,
+      "events": [
+        "aregoland-suspended-devices-changed"
+      ],
+      "label": "a fresh one",
+      "name": "PC",
+      "now": 1796547900000,
+      "op": "suspendedNote",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S4\",\"name\":\"PC\",\"updatedAt\":\"2026-12-06T09:05:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "device": "S4",
+      "error": null,
+      "events": [
+        "aregoland-suspended-devices-changed"
+      ],
+      "label": "dismissed",
+      "now": 1796547900000,
+      "op": "suspendedDismiss",
+      "others": {
+        "aregoland_sync_tombstones": "{\"removed_device\":{\"D4\":1795251780000,\"D9\":1795251780000},\"suspended_device\":{\"S4\":1796547900000}}"
+      },
+      "removed": null,
+      "ret": null,
+      "suspended": "[]",
+      "unlisted": null
+    },
+    {
+      "device": "S9",
+      "error": null,
+      "events": [
+        "aregoland-suspended-devices-changed"
+      ],
+      "label": "unknown",
+      "now": 1796547900000,
+      "op": "suspendedDismiss",
+      "others": {
+        "aregoland_sync_tombstones": "{\"removed_device\":{\"D4\":1795251780000,\"D9\":1795251780000},\"suspended_device\":{\"S4\":1796547900000,\"S9\":1796547900000}}"
+      },
+      "removed": null,
+      "ret": null,
+      "suspended": "[]",
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_suspended_devices",
+      "now": 1796547900000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "kaputt",
+      "unlisted": null,
+      "value": "kaputt"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape kaputt",
+      "now": 1796547900000,
+      "op": "suspendedRead",
+      "others": {},
+      "removed": null,
+      "ret": [],
+      "suspended": "kaputt",
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_suspended_devices",
+      "now": 1796547900000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "{\"id\":\"x\"}",
+      "unlisted": null,
+      "value": "{\"id\":\"x\"}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape {\"id\":\"x\"}",
+      "now": 1796547900000,
+      "op": "suspendedRead",
+      "others": {},
+      "removed": null,
+      "ret": [],
+      "suspended": "{\"id\":\"x\"}",
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_suspended_devices",
+      "now": 1796547900000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S5\",\"updatedAt\":\"2026-12-06T09:05:00.000Z\"},null,{\"id\":\"S8\",\"updatedAt\":\"2026-12-06T09:05:00.000Z\"}]",
+      "unlisted": null,
+      "value": "[{\"id\":\"S5\",\"updatedAt\":\"2026-12-06T09:05:00.000Z\"},null,{\"id\":\"S8\",\"updatedAt\":\"2026-12-06T09:05:00.000Z\"}]"
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-suspended-devices-changed"
+      ],
+      "label": "shape mixed",
+      "now": 1796547900000,
+      "op": "suspendedRead",
+      "others": {},
+      "removed": null,
+      "ret": [
+        {
+          "id": "S8",
+          "updatedAt": "2026-12-06T09:05:00.000Z"
+        },
+        {
+          "id": "S5",
+          "updatedAt": "2026-12-06T09:05:00.000Z"
+        }
+      ],
+      "suspended": "[{\"id\":\"S5\",\"updatedAt\":\"2026-12-06T09:05:00.000Z\"},{\"id\":\"S8\",\"updatedAt\":\"2026-12-06T09:05:00.000Z\"}]",
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_suspended_devices",
+      "now": 1796547900000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S5\",\"updatedAt\":\"2026-12-06T09:05:00.000Z\"},null]",
+      "unlisted": null,
+      "value": "[{\"id\":\"S5\",\"updatedAt\":\"2026-12-06T09:05:00.000Z\"},null]"
+    },
+    {
+      "device": "S6",
+      "error": "threw",
+      "events": [],
+      "label": "a null note throws",
+      "name": "y",
+      "now": 1796547900000,
+      "op": "suspendedNote",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": "[{\"id\":\"S5\",\"updatedAt\":\"2026-12-06T09:05:00.000Z\"},null]",
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_suspended_devices",
+      "now": 1796547900000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "no evidence",
+      "now": 1796547900000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "unanswered: nothing",
+      "now": 1796547900000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "unanswered",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "listed with nothing: nothing",
+      "now": 1796547900000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "listed",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "missing: the first",
+      "now": 1796547900000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796547900000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 600000,
+      "now": 1796548500000,
+      "op": "clock",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796547900000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "ten minutes on: the same breath",
+      "now": 1796548500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796547900000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 3600000,
+      "now": 1796552100000,
+      "op": "clock",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796547900000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "an hour on: the second",
+      "now": 1796552100000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796552100000,\"count\":2,\"spanMs\":4200000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "two are not enough",
+      "now": 1796552100000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796552100000,\"count\":2,\"spanMs\":4200000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 36000000,
+      "now": 1796588100000,
+      "op": "clock",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796552100000,\"count\":2,\"spanMs\":4200000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "the third, eleven hours",
+      "now": 1796588100000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796588100000,\"count\":3,\"spanMs\":40200000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "not a day yet",
+      "now": 1796588100000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796588100000,\"count\":3,\"spanMs\":40200000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 46800000,
+      "now": 1796634900000,
+      "op": "clock",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796588100000,\"count\":3,\"spanMs\":40200000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "the fourth: thirteen hours count twelve",
+      "now": 1796634900000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796634900000,\"count\":4,\"spanMs\":83400000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "a day not reached",
+      "now": 1796634900000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796634900000,\"count\":4,\"spanMs\":83400000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 3600000,
+      "now": 1796638500000,
+      "op": "clock",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796634900000,\"count\":4,\"spanMs\":83400000}"
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-device-unlisted-changed"
+      ],
+      "label": "the fifth: a day of span",
+      "now": 1796638500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796638500000,\"count\":5,\"spanMs\":87000000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "visible",
+      "now": 1796638500000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": true,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796638500000,\"count\":5,\"spanMs\":87000000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "unanswered keeps it",
+      "now": 1796638500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "unanswered",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796638500000,\"count\":5,\"spanMs\":87000000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "still visible",
+      "now": 1796638500000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": true,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796638500000,\"count\":5,\"spanMs\":87000000}"
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-device-unlisted-changed"
+      ],
+      "label": "listed: it ends",
+      "now": 1796638500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "listed",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "gone",
+      "now": 1796638500000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "missing again",
+      "now": 1796638500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796638500000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 157680000000,
+      "now": 1954318500000,
+      "op": "clock",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1796638500000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "a jump of years counts half a day",
+      "now": 1954318500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954318500000,\"count\":2,\"spanMs\":43200000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 7200000,
+      "now": 1954325700000,
+      "op": "clock",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954318500000,\"count\":2,\"spanMs\":43200000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "a third",
+      "now": 1954325700000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954325700000,\"count\":3,\"spanMs\":50400000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "half a day and two hours: not yet",
+      "now": 1954325700000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954325700000,\"count\":3,\"spanMs\":50400000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": 43200000,
+      "now": 1954368900000,
+      "op": "clock",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954325700000,\"count\":3,\"spanMs\":50400000}"
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-device-unlisted-changed"
+      ],
+      "label": "another half day",
+      "now": 1954368900000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954368900000,\"count\":4,\"spanMs\":93600000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "now visible",
+      "now": 1954368900000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": true,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954368900000,\"count\":4,\"spanMs\":93600000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": -10800000,
+      "now": 1954358100000,
+      "op": "clock",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954368900000,\"count\":4,\"spanMs\":93600000}"
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-device-unlisted-changed"
+      ],
+      "label": "the clock ran back: dropped",
+      "now": 1954358100000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "gone after the clock ran back",
+      "now": 1954358100000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "missing anew",
+      "now": 1954358100000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954358100000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "ms": -3600000,
+      "now": 1954354500000,
+      "op": "clock",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954358100000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "back again, nothing visible: dropped quietly",
+      "now": 1954354500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_device_unlisted",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "",
+      "value": ""
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape ",
+      "now": 1954354500000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": ""
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "missing on ",
+      "now": 1954354500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954354500000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_device_unlisted",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "kaputt",
+      "value": "kaputt"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape kaputt",
+      "now": 1954354500000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": "kaputt"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "missing on kaputt",
+      "now": 1954354500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954354500000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_device_unlisted",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "null",
+      "value": "null"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape null",
+      "now": 1954354500000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": "null"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "missing on null",
+      "now": 1954354500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954354500000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_device_unlisted",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "[]",
+      "value": "[]"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape []",
+      "now": 1954354500000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": "[]"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "missing on []",
+      "now": 1954354500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954354500000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_device_unlisted",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "5",
+      "value": "5"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape 5",
+      "now": 1954354500000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": "5"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "missing on 5",
+      "now": 1954354500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954354500000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_device_unlisted",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1,\"count\":2}",
+      "value": "{\"lastAt\":1,\"count\":2}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape {\"lastAt\":1,\"c",
+      "now": 1954354500000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1,\"count\":2}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "missing on {\"lastAt\":1,\"c",
+      "now": 1954354500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954354500000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_device_unlisted",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1,\"count\":3,\"firstAt\":0}",
+      "value": "{\"lastAt\":1,\"count\":3,\"firstAt\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape {\"lastAt\":1,\"c",
+      "now": 1954354500000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1,\"count\":3,\"firstAt\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "missing on {\"lastAt\":1,\"c",
+      "now": 1954354500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954354500000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_device_unlisted",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954354500000,\"count\":3,\"spanMs\":86400000}",
+      "value": "{\"lastAt\":1954354500000,\"count\":3,\"spanMs\":86400000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape {\"lastAt\":T,\"count\":3,\"spanMs\"",
+      "now": 1954354500000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": true,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954354500000,\"count\":3,\"spanMs\":86400000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "missing on {\"lastAt\":T,\"count\":3,\"spanMs\"",
+      "now": 1954354500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954354500000,\"count\":3,\"spanMs\":86400000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_device_unlisted",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":\"1954354500000\",\"count\":3,\"spanMs\":86400000}",
+      "value": "{\"lastAt\":\"1954354500000\",\"count\":3,\"spanMs\":86400000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape {\"lastAt\":\"T\",\"count\":3,\"spanM",
+      "now": 1954354500000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":\"1954354500000\",\"count\":3,\"spanMs\":86400000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "missing on {\"lastAt\":\"T\",\"count\":3,\"spanM",
+      "now": 1954354500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954354500000,\"count\":1,\"spanMs\":0}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_device_unlisted",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"spanMs\":86400000,\"count\":5,\"lastAt\":1954347300000,\"x\":1}",
+      "value": "{\"spanMs\":86400000,\"count\":5,\"lastAt\":1954347300000,\"x\":1}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape {\"spanMs\":T,\"count\":5,\"lastAt\"",
+      "now": 1954354500000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": true,
+      "suspended": null,
+      "unlisted": "{\"spanMs\":86400000,\"count\":5,\"lastAt\":1954347300000,\"x\":1}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "missing on {\"spanMs\":T,\"count\":5,\"lastAt\"",
+      "now": 1954354500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954354500000,\"count\":6,\"spanMs\":93600000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_device_unlisted",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954358100000,\"count\":4,\"spanMs\":86400000}",
+      "value": "{\"lastAt\":1954358100000,\"count\":4,\"spanMs\":86400000}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape {\"lastAt\":T,\"count\":4,\"spanMs\"",
+      "now": 1954354500000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": true,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954358100000,\"count\":4,\"spanMs\":86400000}"
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-device-unlisted-changed"
+      ],
+      "label": "missing on {\"lastAt\":T,\"count\":4,\"spanMs\"",
+      "now": 1954354500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_device_unlisted",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954352700000,\"count\":3,\"spanMs\":86399999}",
+      "value": "{\"lastAt\":1954352700000,\"count\":3,\"spanMs\":86399999}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "shape {\"lastAt\":T,\"count\":3,\"spanMs\"",
+      "now": 1954354500000,
+      "op": "unlisted",
+      "others": {},
+      "removed": null,
+      "ret": false,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954352700000,\"count\":3,\"spanMs\":86399999}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "missing on {\"lastAt\":T,\"count\":3,\"spanMs\"",
+      "now": 1954354500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "missing",
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954352700000,\"count\":3,\"spanMs\":86399999}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_device_unlisted",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": "{\"lastAt\":1954354500000,\"count\":3,\"spanMs\":86400000}",
+      "value": "{\"lastAt\":1954354500000,\"count\":3,\"spanMs\":86400000}"
+    },
+    {
+      "error": null,
+      "events": [
+        "aregoland-device-unlisted-changed"
+      ],
+      "label": "listed on visible evidence",
+      "now": 1954354500000,
+      "op": "registry",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "state": "listed",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_device_unlisted",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": null
+    },
+    {
+      "device": "",
+      "error": null,
+      "events": [],
+      "label": "no id",
+      "now": 1954354500000,
+      "op": "profile",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "X1",
+      "error": null,
+      "events": [],
+      "label": "nobody knows it",
+      "now": 1954354500000,
+      "op": "profile",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_account_devices",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "{\"O1\":{\"deviceId\":\"O1\",\"name\":\"Mein Handy\",\"kind\":\"android-phone\",\"shell\":\"app\",\"appVersion\":\"1.2\",\"profileAt\":\"2026-11-01T08:01:00.000Z\",\"extra\":\"x\"},\"O2\":{\"deviceId\":\"O2\"},\"O3\":{\"deviceId\":\"O3\",\"kind\":\"windows-pc\",\"profileAt\":\"2026-11-01T08:02:00.000Z\"}}"
+    },
+    {
+      "device": "O1",
+      "error": null,
+      "events": [],
+      "label": "from the own roster",
+      "now": 1954354500000,
+      "op": "profile",
+      "others": {},
+      "removed": null,
+      "ret": {
+        "appVersion": "1.2",
+        "kind": "android-phone",
+        "name": "Mein Handy",
+        "profileAt": "2026-11-01T08:01:00.000Z",
+        "shell": "app"
+      },
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "O2",
+      "error": null,
+      "events": [],
+      "label": "an own device without a profile",
+      "now": 1954354500000,
+      "op": "profile",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "O3",
+      "error": null,
+      "events": [],
+      "label": "kind only",
+      "now": 1954354500000,
+      "op": "profile",
+      "others": {},
+      "removed": null,
+      "ret": {
+        "kind": "windows-pc",
+        "profileAt": "2026-11-01T08:02:00.000Z"
+      },
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_contact_device_rosters",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "{\"K1\":{\"devices\":[{\"deviceId\":\"K1\",\"name\":\"Lenas Handy\",\"kind\":\"iphone\",\"profileAt\":\"2026-11-01T08:03:00.000Z\"},{\"deviceId\":\"K2\",\"name\":\"behauptet\",\"profileAt\":\"2026-11-01T08:04:00.000Z\"},{\"deviceId\":\"O2\",\"name\":\"fremd\",\"profileAt\":\"2026-11-01T08:05:00.000Z\"}],\"updatedAt\":\"2026-11-01T08:03:00.000Z\"},\"M1\":{\"devices\":[{\"deviceId\":\"M1\",\"name\":\"Max\",\"profileAt\":\"2026-11-01T08:06:00.000Z\"},{\"deviceId\":\"K1\",\"name\":\"Lenas Handy (von Max)\",\"profileAt\":\"2026-11-01T08:07:00.000Z\"}],\"updatedAt\":\"2026-11-01T08:06:00.000Z\"},\"N1\":{\"devices\":[{\"deviceId\":\"N1\",\"name\":\"Alt\",\"profileAt\":\"2026-11-01T08:00:00.000Z\"},{\"deviceId\":\"K1\",\"name\":\"älter\",\"profileAt\":\"2026-11-01T08:02:00.000Z\"}]}}"
+    },
+    {
+      "device": "K1",
+      "error": null,
+      "events": [],
+      "label": "a contact names itself; the fresher list wins",
+      "now": 1954354500000,
+      "op": "profile",
+      "others": {},
+      "removed": null,
+      "ret": {
+        "kind": "iphone",
+        "name": "Lenas Handy",
+        "profileAt": "2026-11-01T08:03:00.000Z"
+      },
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "K2",
+      "error": null,
+      "events": [],
+      "label": "a claimed sibling is not taken",
+      "now": 1954354500000,
+      "op": "profile",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "O2",
+      "error": null,
+      "events": [],
+      "label": "an own device a contact names: not taken",
+      "now": 1954354500000,
+      "op": "profile",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "M1",
+      "error": null,
+      "events": [],
+      "label": "a contact itself",
+      "now": 1954354500000,
+      "op": "profile",
+      "others": {},
+      "removed": null,
+      "ret": {
+        "name": "Max",
+        "profileAt": "2026-11-01T08:06:00.000Z"
+      },
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_peer_device_names",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "{\"K1\":{\"deviceId\":\"K1\",\"name\":\"Lena\",\"profileAt\":\"2026-11-01T08:08:00.000Z\"},\"M1\":{\"deviceId\":\"M1\",\"name\":\"Maxi\",\"profileAt\":\"2026-11-01T08:01:00.000Z\"},\"X2\":{\"deviceId\":\"X2\",\"name\":\"Kind\",\"profileAt\":\"2026-11-01T08:01:00.000Z\"},\"O3\":{\"deviceId\":\"O3\",\"name\":\"\",\"profileAt\":\"2026-11-01T08:09:00.000Z\"}}"
+    },
+    {
+      "device": "K1",
+      "error": null,
+      "events": [],
+      "label": "a newer name given here",
+      "now": 1954354500000,
+      "op": "profile",
+      "others": {},
+      "removed": null,
+      "ret": {
+        "kind": "iphone",
+        "name": "Lena",
+        "profileAt": "2026-11-01T08:08:00.000Z"
+      },
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "M1",
+      "error": null,
+      "events": [],
+      "label": "an older name given here",
+      "now": 1954354500000,
+      "op": "profile",
+      "others": {},
+      "removed": null,
+      "ret": {
+        "name": "Max",
+        "profileAt": "2026-11-01T08:06:00.000Z"
+      },
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "X2",
+      "error": null,
+      "events": [],
+      "label": "only a name given here",
+      "now": 1954354500000,
+      "op": "profile",
+      "others": {},
+      "removed": null,
+      "ret": {
+        "name": "Kind",
+        "profileAt": "2026-11-01T08:01:00.000Z"
+      },
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "device": "O3",
+      "error": null,
+      "events": [],
+      "label": "an empty name given here",
+      "now": 1954354500000,
+      "op": "profile",
+      "others": {},
+      "removed": null,
+      "ret": {
+        "kind": "windows-pc",
+        "profileAt": "2026-11-01T08:02:00.000Z"
+      },
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "ids": [
+        "O3",
+        "K1",
+        "X1",
+        "O2"
+      ],
+      "label": "cards for a list",
+      "now": 1954354500000,
+      "op": "cards",
+      "others": {},
+      "removed": null,
+      "ret": [
+        {
+          "appVersion": null,
+          "art": "Unknown",
+          "deviceId": "O3",
+          "hasProfile": true,
+          "kind": "windows-pc",
+          "label": "Numbered (2)",
+          "lastSeenAt": null
+        },
+        {
+          "appVersion": null,
+          "art": "Unknown",
+          "deviceId": "K1",
+          "hasProfile": true,
+          "kind": "iphone",
+          "label": "Lena",
+          "lastSeenAt": null
+        },
+        {
+          "appVersion": null,
+          "art": null,
+          "deviceId": "X1",
+          "hasProfile": false,
+          "kind": null,
+          "label": "Numbered (3)",
+          "lastSeenAt": null
+        },
+        {
+          "appVersion": null,
+          "art": null,
+          "deviceId": "O2",
+          "hasProfile": false,
+          "kind": null,
+          "label": "Numbered",
+          "lastSeenAt": null
+        }
+      ],
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_account_devices",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_contact_device_rosters",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_peer_device_names",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "no identity",
+      "now": 1954354500000,
+      "op": "certHint",
+      "others": {},
+      "removed": null,
+      "ret": "none",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_identity",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "{\"deviceId\":\"7b711826386e131166c73df0\",\"displayName\":\"Ich\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"dsnjE8KZmNWz85UXR3vBoB5USWOA0S1Wjd1ZmoWUMEc\",\"y\":\"v7o6Kdbmd9ZrcU7XuDICeBVtvnlKnMTKctFCR9jjRk0\",\"ext\":true},\"privateKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"dsnjE8KZmNWz85UXR3vBoB5USWOA0S1Wjd1ZmoWUMEc\",\"y\":\"v7o6Kdbmd9ZrcU7XuDICeBVtvnlKnMTKctFCR9jjRk0\",\"d\":\"TWyLqsnoDCtKaYinxuUJKEdmhaTD4gYlRGOCocDfAyM\",\"ext\":true},\"keyType\":\"jwk\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "a software key",
+      "now": 1954354500000,
+      "op": "certHint",
+      "others": {},
+      "removed": null,
+      "ret": "none",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_identity",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "{\"deviceId\":\"7b711826386e131166c73df0\",\"displayName\":\"Ich\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"dsnjE8KZmNWz85UXR3vBoB5USWOA0S1Wjd1ZmoWUMEc\",\"y\":\"v7o6Kdbmd9ZrcU7XuDICeBVtvnlKnMTKctFCR9jjRk0\",\"ext\":true},\"privateKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"dsnjE8KZmNWz85UXR3vBoB5USWOA0S1Wjd1ZmoWUMEc\",\"y\":\"v7o6Kdbmd9ZrcU7XuDICeBVtvnlKnMTKctFCR9jjRk0\",\"d\":\"TWyLqsnoDCtKaYinxuUJKEdmhaTD4gYlRGOCocDfAyM\",\"ext\":true},\"keyType\":\"webauthn\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "a touch key, one device",
+      "now": 1954354500000,
+      "op": "certHint",
+      "others": {},
+      "removed": null,
+      "ret": "none",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_account_devices",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "{\"7b711826386e131166c73df0\":{\"deviceId\":\"7b711826386e131166c73df0\"}}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "only itself in the roster",
+      "now": 1954354500000,
+      "op": "certHint",
+      "others": {},
+      "removed": null,
+      "ret": "none",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_account_devices",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "{\"7b711826386e131166c73df0\":{\"deviceId\":\"7b711826386e131166c73df0\"},\"Z2\":{\"deviceId\":\"Z2\"}}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "a second device, nobody to prove to",
+      "now": 1954354500000,
+      "op": "certHint",
+      "others": {},
+      "removed": null,
+      "ret": "none",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_group_members",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "{\"g1\":[{\"deviceId\":\"Q1\"},{\"deviceId\":\"Z2\"}]}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "the second device is in a group",
+      "now": 1954354500000,
+      "op": "certHint",
+      "others": {},
+      "removed": null,
+      "ret": "groups",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_contacts",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "[{\"id\":\"C1\",\"deviceId\":\"C1\",\"name\":\"Lena\",\"displayName\":\"Lena\"}]"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "contacts",
+      "now": 1954354500000,
+      "op": "certHint",
+      "others": {},
+      "removed": null,
+      "ret": "contacts",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_linked_children",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "[{\"childId\":\"A1\",\"displayName\":\"Kind\"}]"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "a linked child: guardian",
+      "now": 1954354500000,
+      "op": "certHint",
+      "others": {},
+      "removed": null,
+      "ret": "guardian",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_identity",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "{\"deviceId\":\"7b711826386e131166c73df0\",\"displayName\":\"Ich\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"dsnjE8KZmNWz85UXR3vBoB5USWOA0S1Wjd1ZmoWUMEc\",\"y\":\"v7o6Kdbmd9ZrcU7XuDICeBVtvnlKnMTKctFCR9jjRk0\",\"ext\":true},\"privateKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"dsnjE8KZmNWz85UXR3vBoB5USWOA0S1Wjd1ZmoWUMEc\",\"y\":\"v7o6Kdbmd9ZrcU7XuDICeBVtvnlKnMTKctFCR9jjRk0\",\"d\":\"TWyLqsnoDCtKaYinxuUJKEdmhaTD4gYlRGOCocDfAyM\",\"ext\":true},\"keyType\":\"webauthn\",\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"is_child\":true}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "a child account with a linked child: contacts",
+      "now": 1954354500000,
+      "op": "certHint",
+      "others": {},
+      "removed": null,
+      "ret": "contacts",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_identity",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "{\"deviceId\":\"7b711826386e131166c73df0\",\"displayName\":\"Ich\",\"publicKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"dsnjE8KZmNWz85UXR3vBoB5USWOA0S1Wjd1ZmoWUMEc\",\"y\":\"v7o6Kdbmd9ZrcU7XuDICeBVtvnlKnMTKctFCR9jjRk0\",\"ext\":true},\"privateKeyJwk\":{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"dsnjE8KZmNWz85UXR3vBoB5USWOA0S1Wjd1ZmoWUMEc\",\"y\":\"v7o6Kdbmd9ZrcU7XuDICeBVtvnlKnMTKctFCR9jjRk0\",\"d\":\"TWyLqsnoDCtKaYinxuUJKEdmhaTD4gYlRGOCocDfAyM\",\"ext\":true},\"keyType\":\"webauthn\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "an account key and its cert",
+      "now": 1954354500000,
+      "op": "accountKey",
+      "others": {},
+      "removed": null,
+      "ret": {
+        "cert": "{\"pub\":\"{\\\"kty\\\":\\\"EC\\\",\\\"crv\\\":\\\"P-256\\\",\\\"x\\\":\\\"wn6cruqvB4G8n5hG6jat0TdGZk_dcMvgLr5TnIRbnNc\\\",\\\"y\\\":\\\"u1l6BvVIGwzj-9yj2fDzlTnFaJRhVQXegX7he4I7cds\\\"}\",\"sig\":\"cert-sig\"}",
+        "key": "{\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"wn6cruqvB4G8n5hG6jat0TdGZk_dcMvgLr5TnIRbnNc\",\"y\":\"u1l6BvVIGwzj-9yj2fDzlTnFaJRhVQXegX7he4I7cds\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"wn6cruqvB4G8n5hG6jat0TdGZk_dcMvgLr5TnIRbnNc\",\"y\":\"u1l6BvVIGwzj-9yj2fDzlTnFaJRhVQXegX7he4I7cds\",\"crv\":\"P-256\",\"d\":\"dRCOkbEsPskCzj7tc5hNn-fNgVFqOjXJ2LqhL15Xzt0\"},\"createdAt\":\"2031-12-06T20:15:00.000Z\"}"
+      },
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "a cert: nothing",
+      "now": 1954354500000,
+      "op": "certHint",
+      "others": {},
+      "removed": null,
+      "ret": "none",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_account_key_cert",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "{\"pub\":\"other\",\"sig\":\"cert-sig\"}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "a cert of an old key counts as missing",
+      "now": 1954354500000,
+      "op": "certHint",
+      "others": {},
+      "removed": null,
+      "ret": "guardian",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_linked_children",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_contacts",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "the group only",
+      "now": 1954354500000,
+      "op": "certHint",
+      "others": {},
+      "removed": null,
+      "ret": "groups",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_group_members",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "{\"g1\":[{\"deviceId\":\"Q1\"}]}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "nobody",
+      "now": 1954354500000,
+      "op": "certHint",
+      "others": {},
+      "removed": null,
+      "ret": "none",
+      "suspended": null,
+      "unlisted": null
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_group_members",
+      "now": 1954354500000,
+      "op": "raw",
+      "others": {},
+      "removed": null,
+      "ret": null,
+      "suspended": null,
+      "unlisted": null,
+      "value": "{\"g1\":[{\"deviceId\":\"7b711826386e131166c73df0\"}]}"
+    },
+    {
+      "error": null,
+      "events": [],
+      "label": "only this device in a group",
+      "now": 1954354500000,
+      "op": "certHint",
+      "others": {},
+      "removed": null,
+      "ret": "groups",
+      "suspended": null,
+      "unlisted": null
+    }
+  ]
+}

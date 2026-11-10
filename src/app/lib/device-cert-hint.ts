@@ -110,38 +110,35 @@
  * Nachricht gemacht hat, steht hier nirgends und darf hier nirgends stehen
  * (**P9**).
  */
-import { loadIdentity, requiresTouchToSign } from "@/app/auth/identity";
+import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { isChildAccount } from "@/app/lib/child-lock";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
-import { getAccountKeyCertSig } from "@/app/lib/account-key-cert";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 /** Welcher Hinweis ist fällig — und damit, welcher Verlust droht. */
 export type CertHintCase = "none" | "guardian" | "contacts" | "groups";
 
+/**
+ * 4455b: the three preconditions and the order of the cases run in the core's
+ * account card (part `deviceNotes`, `core/src/cards/account/device_notes.rs`),
+ * which reads the own roster and the cert itself. What other cards answer goes
+ * in with the question (card 0.134.3): a child account, the linked children,
+ * the contacts, and which own devices are in a shared group — asked of the
+ * ACCOUNT's devices, not this one (1606j).
+ */
 export function deviceCertHintCase(): CertHintCase {
   const identity = loadIdentity();
-  if (!identity || !requiresTouchToSign(identity)) return "none";
-  if (getAccountRoster().filter((d) => d.deviceId !== identity.deviceId).length === 0) return "none";
-  if (getAccountKeyCertSig()) return "none";
-  // 1657: `isChildAccount` gehoert an DIESE Zeile, nicht nach oben. Es sagt „ein
-  // Kind ist kein Verwalter" — eine Aussage ueber den Verwalter-Text, nicht
-  // darueber, ob dieses Geraet erreichbar ist. Oben schnitt es die beiden
-  // anderen Faelle mit ab, und ein Kind auf Android (Fingerabdruck-Konto) fiel
-  // damit still aus den Zielen.
-  if (!isChildAccount() && loadLinkedChildren().length > 0) return "guardian";
-  if (loadContacts().length > 0) return "contacts";
-  // 1606j: Eine gemeinsame Gruppe zählt genauso. Gefragt wird nach dem KONTO,
-  // nicht nach diesem Gerät — im Mitglieder-Spiegel der Gruppe steht genau EIN
-  // Gerät je Person, und das handelnde Zweitgerät ist gerade NICHT dieses eine
-  // (sonst bräuchte es den Beleg nicht). Wer hier `isMemberOfAnyGroup` mit der
-  // eigenen Kennung fragt, bekommt auf dem betroffenen Gerät immer `false` und
-  // damit nie einen Hinweis.
-  if (getAccountRoster().some((d) => isMemberOfAnyGroup(d.deviceId))) return "groups";
-  // Weder Kinder noch Kontakte noch Gruppe: es gibt niemanden, dem gegenüber die
-  // Geräte zusammengehören müssten. Kommt später jemand dazu, greift der Hinweis
-  // von selbst — die Bedingung wird bei jedem Listen-Ereignis neu gerechnet.
-  return "none";
+  return queryCard<CertHintCase>(CoreCard.Account, {
+    deviceNotes: {
+      q: "certHint",
+      ...(identity ? { device: identity.deviceId, keyType: identity.keyType ?? null } : {}),
+      child: isChildAccount(),
+      children: loadLinkedChildren().length,
+      contacts: loadContacts().length,
+      inGroup: getAccountRoster().map((d) => d.deviceId).filter((id) => !!id && isMemberOfAnyGroup(id)),
+    },
+  });
 }

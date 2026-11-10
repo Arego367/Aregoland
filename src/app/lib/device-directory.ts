@@ -14,10 +14,9 @@
  * davon.
  */
 
-import { getAccountRoster } from "@/app/lib/account-devices";
-import { getAllContactRosters } from "@/app/lib/contact-device-rosters";
+import { provenAttestedIds } from "@/app/lib/contact-device-rosters";
 import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
-import { getPeerDeviceName } from "@/app/lib/peer-device-names";
+import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 import {
   deviceArtLabel,
   hasDeviceProfile,
@@ -45,38 +44,19 @@ export interface DeviceCard {
 
 /**
  * Den Steckbrief zu einer Geräte-ID heraussuchen — erst in der eigenen
- * Konto-Liste, dann in allen geteilten Listen. Null, wenn keine Quelle das Gerät
- * kennt (dann bleibt es bei der neutralen Bezeichnung).
+ * Konto-Liste, dann in allen geteilten Listen (2943: nur, was die Liste BELEGT
+ * oder der Kontakt für sich selbst sagt; der frischere Stand gewinnt), und ein
+ * hier vergebener Name, wenn er neuer ist (941 C). Null, wenn keine Quelle das
+ * Gerät kennt (dann bleibt es bei der neutralen Bezeichnung).
+ *
+ * 4455b: the rule runs in the core's account card (part `deviceNotes`,
+ * `core/src/cards/account/device_notes.rs`); the proven attestations are this
+ * run's memory and go in with the question.
  */
 export function getDeviceProfile(deviceId: string): DeviceProfile | null { // test seam (2943l)
   if (!deviceId) return null;
-
-  let best: DeviceProfile | null = null;
-  const own = getAccountRoster().find((d) => d.deviceId === deviceId);
-  if (own && hasDeviceProfile(own)) best = pickProfile(own);
-
-  if (!best) {
-    for (const roster of getAllContactRosters()) {
-      for (const d of roster.devices) {
-        if (d.deviceId !== deviceId || !hasDeviceProfile(d)) continue;
-        // 2943: nur Steckbriefe, die die Liste BELEGT (oder der Kontakt für sich
-        // selbst) — sonst gäbe jeder Kontakt fremden Geräten Namen.
-        if (d.deviceId !== roster.knownDeviceId && !roster.attestedIds.includes(d.deviceId)) continue;
-        // Mehrere Kontakte können dasselbe Gerät kennen — der frischere Stand gewinnt.
-        if (!best || stampOf(d.profileAt) > stampOf(best.profileAt)) best = pickProfile(d);
-      }
-    }
-  }
-
-  // 941 (Schritt C): Habe ich dem Gerät selbst einen Namen gegeben (Verwalter →
-  // Kind-Gerät) und ist der neuer als der mitgeteilte, gilt meiner. Der Rest des
-  // Steckbriefs (Art, Version) bleibt in jedem Fall der des Geräts — den kann
-  // nur es selbst kennen.
-  const mine = getPeerDeviceName(deviceId);
-  if (mine && stampOf(mine.profileAt) > stampOf(best?.profileAt)) {
-    return { ...(best ?? {}), name: mine.name, profileAt: mine.profileAt };
-  }
-  return best;
+  const text = queryCard<string | null>(CoreCard.Account, { deviceNotes: { q: "profile", device: deviceId, attested: provenAttestedIds() } });
+  return text === null ? null : JSON.parse(text) as DeviceProfile;
 }
 
 /**
@@ -98,13 +78,4 @@ export function buildDeviceCards(deviceIds: string[]): DeviceCard[] {
     lastSeenAt: getDeviceLastSeen(deviceId),
     hasProfile: hasDeviceProfile(profile),
   }));
-}
-
-function pickProfile(d: DeviceProfile): DeviceProfile {
-  return { name: d.name, kind: d.kind, shell: d.shell, appVersion: d.appVersion, profileAt: d.profileAt };
-}
-
-function stampOf(iso: string | undefined): number {
-  const n = Date.parse(iso ?? "");
-  return Number.isNaN(n) ? 0 : n;
 }

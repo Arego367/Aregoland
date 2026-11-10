@@ -21,20 +21,14 @@
  */
 
 import { registerJsonArrayPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
-import { readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, CoreCard } from "@/app/lib/core/app-core";
 
 const STORAGE_KEY = localKey("aregoland_removed_devices", { travels: "pot", pot: "removed_device" });
 const POT_REMOVED_DEVICE = definePot<RemovedDeviceNote>("removed_device");
 
 /** Feuert nach jeder Änderung (lokal wie über den Abgleich) — die Liste hängt daran. */
 export const REMOVED_DEVICES_CHANGED_EVENT = "aregoland-removed-devices-changed";
-
-/**
- * Wie lange die Notiz stehen bleibt. Sie ist eine Nachricht an den Nutzer, kein
- * Verlauf: Nach zwei Wochen hat jeder sie gesehen, und eine Liste alter
- * Entfernungen wäre genau das Protokoll, das wir nirgends führen (R6).
- */
-const KEEP_MS = 14 * 24 * 60 * 60_000;
 
 export interface RemovedDeviceNote {
   /** Kennung des entfernten Geräts. */
@@ -57,21 +51,14 @@ export interface RemovedDeviceNote {
   keyRotated?: boolean;
 }
 
-function readAll(): RemovedDeviceNote[] {
-  // Ueber `readLocalList` (1409n) — dieselbe Sicht wie `readState` im Verteiler.
-  return readLocalList<RemovedDeviceNote>(STORAGE_KEY);
-}
-
 /**
- * Ablegen — `false` heisst, die Notizen liegen NICHT so da (1409f).
- *
- * `emitChanged()` feuert trotzdem: seine Hoerer lesen mit `readAll()` nach und
- * sehen damit den wahren Bestand.
+ * 4455b: the list and its rules (14 days, newest first, the sweep on reading,
+ * the shelf of a refused write) run in the core's account card (part
+ * `deviceNotes`, start module, `core/src/cards/account/device_notes.rs`).
+ * Here: the change event and the spreading to the own devices.
  */
-function writeAll(list: RemovedDeviceNote[]): boolean {
-  const written = writeLocal(STORAGE_KEY, JSON.stringify(list));
-  emitChanged();
-  return written;
+function notesAct<R>(action: Record<string, unknown>): R {
+  return actCard<R>(CoreCard.Account, { deviceNotes: action });
 }
 
 function emitChanged(): void {
@@ -84,37 +71,24 @@ function emitChanged(): void {
 
 /**
  * Die noch gültigen Notizen, jüngste zuerst. Abgelaufene werden beim Lesen
- * weggeräumt — kein eigener Aufräum-Takt für so etwas Kleines.
+ * weggeräumt — nur lokal, NICHT über den Abgleich: jedes Gerät rechnet
+ * dieselbe Frist selbst aus.
  */
 export function getRemovedDeviceNotes(): RemovedDeviceNote[] {
-  const cutoff = Date.now() - KEEP_MS;
-  const all = readAll();
-  const fresh = all.filter((n) => {
-    const at = Date.parse(n?.updatedAt ?? "");
-    return Number.isFinite(at) && at >= cutoff;
-  });
-  if (fresh.length !== all.length) {
-    // Nur lokal wegräumen, NICHT über den Abgleich löschen: jedes Gerät rechnet
-    // dieselbe Frist selbst aus. Ein synchronisiertes Löschen würde nur eine
-    // Lösch-Notiz durch die Gegend schicken, die überall ohnehin fällig ist.
-    writeAll(fresh);
-  }
-  return [...fresh].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+  const out = notesAct<{ notes: string; swept: boolean }>({ op: "read", list: "removed" });
+  if (out.swept) emitChanged();
+  return JSON.parse(out.notes) as RemovedDeviceNote[];
 }
 
 /** Notiz anlegen und an die eigenen weiteren Geräte verteilen. */
 export function noteDeviceRemoved(deviceId: string, name: string, lockSignalSent: boolean, keyRotated = false): void {
   if (!deviceId) return;
-  const note: RemovedDeviceNote = {
-    id: deviceId,
-    name: name || "",
-    updatedAt: new Date().toISOString(),
-    lockSignalSent,
-    ...(keyRotated ? { keyRotated: true } : {}),
-  };
-  // Erst ablegen, dann an die eigenen Geraete spiegeln (1409f).
-  if (!writeAll([note, ...readAll().filter((n) => n.id !== deviceId)])) return;
-  syncUpsert(POT_REMOVED_DEVICE, note);
+  // Erst ablegen, dann an die eigenen Geraete spiegeln (1409f): nicht abgelegt
+  // ⇒ nichts hinaus. Das Ereignis feuert trotzdem — seine Hoerer lesen nach.
+  const out = notesAct<{ note: string | null; stored: boolean }>({ op: "note", list: "removed", device: deviceId, name, lock: lockSignalSent, rotated: keyRotated });
+  emitChanged();
+  if (!out.stored || out.note === null) return;
+  syncUpsert(POT_REMOVED_DEVICE, JSON.parse(out.note) as RemovedDeviceNote);
 }
 
 /**
@@ -124,7 +98,9 @@ export function noteDeviceRemoved(deviceId: string, name: string, lockSignalSent
 export function dismissRemovedDeviceNote(deviceId: string): void {
   // Nicht abgelegt ⇒ die Notiz steht noch: dann darf auch keine Loesch-Notiz
   // hinausgehen, sonst waere sie hier da und ueberall sonst weg (1409f).
-  if (!writeAll(readAll().filter((n) => n.id !== deviceId))) return;
+  const out = notesAct<{ stored: boolean }>({ op: "dismiss", list: "removed", device: deviceId });
+  emitChanged();
+  if (!out.stored) return;
   syncRemove(POT_REMOVED_DEVICE, deviceId);
 }
 

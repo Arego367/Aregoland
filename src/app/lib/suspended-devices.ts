@@ -24,21 +24,14 @@
  */
 
 import { registerJsonArrayPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
-import { readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, CoreCard } from "@/app/lib/core/app-core";
 
 const STORAGE_KEY = localKey("aregoland_suspended_devices", { travels: "pot", pot: "suspended_device" });
 const POT_SUSPENDED_DEVICE = definePot<SuspendedDeviceNote>("suspended_device");
 
 /** Feuert nach jeder Änderung (lokal wie über den Abgleich) — die Liste hängt daran. */
 export const SUSPENDED_DEVICES_CHANGED_EVENT = "aregoland-suspended-devices-changed";
-
-/**
- * Wie lange die Notiz stehen bleibt — dieselben zwei Wochen wie bei den
- * entfernten Geräten. Sie ist eine Nachricht an den Nutzer, kein Verlauf: eine
- * Liste alter Stilllegungen wäre genau das Protokoll, das wir nirgends führen
- * (R6).
- */
-const KEEP_MS = 14 * 24 * 60 * 60_000;
 
 export interface SuspendedDeviceNote {
   /** Kennung des stillgelegten Geräts. */
@@ -49,21 +42,14 @@ export interface SuspendedDeviceNote {
   updatedAt: string;
 }
 
-function readAll(): SuspendedDeviceNote[] {
-  // Ueber `readLocalList` (1409n) — dieselbe Sicht wie `readState` im Verteiler.
-  return readLocalList<SuspendedDeviceNote>(STORAGE_KEY);
-}
-
 /**
- * Ablegen — `false` heisst, die Notizen liegen NICHT so da (1409f).
- *
- * `emitChanged()` feuert trotzdem: seine Hoerer lesen mit `readAll()` nach und
- * sehen damit den wahren Bestand.
+ * 4455b: the list and its rules (14 days, newest first, the sweep on reading,
+ * the shelf of a refused write) run in the core's account card (part
+ * `deviceNotes`, start module, `core/src/cards/account/device_notes.rs`).
+ * Here: the change event and the spreading to the own devices.
  */
-function writeAll(list: SuspendedDeviceNote[]): boolean {
-  const written = writeLocal(STORAGE_KEY, JSON.stringify(list));
-  emitChanged();
-  return written;
+function notesAct<R>(action: Record<string, unknown>): R {
+  return actCard<R>(CoreCard.Account, { deviceNotes: action });
 }
 
 function emitChanged(): void {
@@ -76,34 +62,24 @@ function emitChanged(): void {
 
 /**
  * Die noch gültigen Notizen, jüngste zuerst. Abgelaufene werden beim Lesen
- * weggeräumt — kein eigener Aufräum-Takt für so etwas Kleines.
+ * weggeräumt — nur lokal, NICHT über den Abgleich: jedes Gerät rechnet
+ * dieselbe Frist selbst aus.
  */
 export function getSuspendedDeviceNotes(): SuspendedDeviceNote[] {
-  const cutoff = Date.now() - KEEP_MS;
-  const all = readAll();
-  const fresh = all.filter((n) => {
-    const at = Date.parse(n?.updatedAt ?? "");
-    return Number.isFinite(at) && at >= cutoff;
-  });
-  if (fresh.length !== all.length) {
-    // Nur lokal wegräumen, NICHT über den Abgleich löschen: jedes Gerät rechnet
-    // dieselbe Frist selbst aus.
-    writeAll(fresh);
-  }
-  return [...fresh].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+  const out = notesAct<{ notes: string; swept: boolean }>({ op: "read", list: "suspended" });
+  if (out.swept) emitChanged();
+  return JSON.parse(out.notes) as SuspendedDeviceNote[];
 }
 
 /** Notiz anlegen und an die eigenen weiteren Geräte verteilen. */
 export function noteDeviceSuspended(deviceId: string, name: string): void {
   if (!deviceId) return;
-  const note: SuspendedDeviceNote = {
-    id: deviceId,
-    name: name || "",
-    updatedAt: new Date().toISOString(),
-  };
-  // Erst ablegen, dann an die eigenen Geraete spiegeln (1409f).
-  if (!writeAll([note, ...readAll().filter((n) => n.id !== deviceId)])) return;
-  syncUpsert(POT_SUSPENDED_DEVICE, note);
+  // Erst ablegen, dann an die eigenen Geraete spiegeln (1409f): nicht abgelegt
+  // ⇒ nichts hinaus. Das Ereignis feuert trotzdem — seine Hoerer lesen nach.
+  const out = notesAct<{ note: string | null; stored: boolean }>({ op: "note", list: "suspended", device: deviceId, name });
+  emitChanged();
+  if (!out.stored || out.note === null) return;
+  syncUpsert(POT_SUSPENDED_DEVICE, JSON.parse(out.note) as SuspendedDeviceNote);
 }
 
 /**
@@ -113,7 +89,9 @@ export function noteDeviceSuspended(deviceId: string, name: string): void {
 export function dismissSuspendedDeviceNote(deviceId: string): void {
   // Nicht abgelegt ⇒ die Notiz steht noch: dann darf auch keine Loesch-Notiz
   // hinausgehen, sonst waere sie hier da und ueberall sonst weg (1409f).
-  if (!writeAll(readAll().filter((n) => n.id !== deviceId))) return;
+  const out = notesAct<{ stored: boolean }>({ op: "dismiss", list: "suspended", device: deviceId });
+  emitChanged();
+  if (!out.stored) return;
   syncRemove(POT_SUSPENDED_DEVICE, deviceId);
 }
 

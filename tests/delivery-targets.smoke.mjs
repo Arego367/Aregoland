@@ -1330,6 +1330,10 @@ const INVENTAR = [
   // heraus: die eine RECHNET (sie ist der einzige Weg, den Topf zu fuellen), die
   // andere leert ihn.
   { name: "verifyStoredAttestations", art: "belegt" },
+  // 4455b: der Schluss dieser Sitzung als Kopie — die Eingabe, aus der der
+  // Kern im Geraete-Verzeichnis liest, was eine Liste BELEGT. Behauptetes
+  // kommt nicht heraus; gefuellt wird der Topf weiter nur durch die Pruefung.
+  { name: "provenAttestedIds", art: "belegt" },
   { name: "clearProvenAttestations", art: "schreibt" },
   // Weder Liste noch neutral: sie gibt eine ZUORDNUNG heraus, die aus
   // Behauptetem folgt (ein fremdes Geraet wird dem Behauptenden zugeschlagen —
