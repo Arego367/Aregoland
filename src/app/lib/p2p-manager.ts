@@ -139,6 +139,9 @@ export const SEND_WAY_KINDS = {
   sendRoomTaskComment: ['room-task'],
   sendRoomTaskRemove: ['room-task-revoke'],
   sendShoppingList: ['shopping-list'],
+  sendPocketMoneyConfig: ['pocket-money'],
+  sendPocketMoneyEntry: ['pocket-money'],
+  sendPocketMoneyRequest: ['pocket-money'],
   sendAbsenceRelay: ['absence'],
   sendGroupCallRing: ['group-call'],
   sendGroupCallCancel: ['group-call'],
@@ -315,6 +318,8 @@ export interface P2PIdentityInfo {
   roomTaskAckCapable?: boolean;
   /** 4350c: Die Gegenseite quittiert die Einkaufsliste (`shopping_list_post`, `pkt_ack` auf `_ob`). */
   shoppingAckCapable?: boolean;
+  /** 4350d: Die Gegenseite quittiert Taschengeld (`pocket_money_*`, `pkt_ack` auf `_ob`). */
+  pocketMoneyAckCapable?: boolean;
 }
 
 /**
@@ -877,6 +882,8 @@ interface Conn {
   peerRoomTaskAckCapable?: boolean;
   /** 4350c: die Gegenseite quittiert die Einkaufsliste (`shoppingAckCapable`). */
   peerShoppingAckCapable?: boolean;
+  /** 4350d: die Gegenseite quittiert Taschengeld (`pocketMoneyAckCapable`). */
+  peerPocketMoneyAckCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -2240,6 +2247,7 @@ const NEST_INGEST_TAGS: ReadonlySet<OutboundKey> = new Set<OutboundKey>([
   'booking_relay', 'absence_relay', // 4350a
   'room_task_upsert', 'room_task_remove', 'room_task_comment', // 4350b
   'shopping_list_post', // 4350c
+  'pocket_money_config', 'pocket_money_entry', 'pocket_money_request', // 4350d
 ]);
 
 /**
@@ -2441,7 +2449,7 @@ export class P2PManager {
   private groupCallRingCb: ((roomId: string, msg: GroupCallRingMessage) => void) | null = null;
   private groupCallCancelCb: ((roomId: string, msg: GroupCallCancelMessage) => void) | null = null;
   private groupCallKeyCb: ((roomId: string, msg: GroupCallKeyMessage) => void) | null = null;
-  private pocketMoneyConfigCb: ((roomId: string, msg: PocketMoneyConfigMessage) => void) | null = null;
+  private pocketMoneyConfigCb: ((roomId: string, msg: PocketMoneyConfigMessage) => ReceiptResult) | null = null;
   private groupAreaConfigCb: ((roomId: string, msg: GroupAreaConfigMessage) => ReceiptResult) | null = null;
   private pinboardCb: ((roomId: string, msg: PinboardMessage) => ReceiptResult) | null = null;
   private bringListCb: ((roomId: string, msg: BringListMessage) => ReceiptResult) | null = null;
@@ -2451,8 +2459,8 @@ export class P2PManager {
   private timetableCb: ((roomId: string, msg: TimetablePlanMessage) => ReceiptResult) | null = null;
   private costItemCb: ((roomId: string, msg: CostItemMessage) => ReceiptResult) | null = null;
   private budgetItemCb: ((roomId: string, msg: BudgetItemMessage) => ReceiptResult) | null = null;
-  private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => void) | null = null;
-  private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => void) | null = null;
+  private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => ReceiptResult) | null = null;
+  private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => ReceiptResult) | null = null;
   private familyRewardCb: ((roomId: string, msg: FamilyRewardMessage) => ReceiptResult) | null = null;
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
@@ -2796,6 +2804,8 @@ export class P2PManager {
   peerSupportsRoomTaskAck(roomId: string): boolean { return this.conns.get(roomId)?.peerRoomTaskAckCapable === true; }
   /** 4350c: quittiert die Gegenseite die Einkaufsliste? */
   peerSupportsShoppingAck(roomId: string): boolean { return this.conns.get(roomId)?.peerShoppingAckCapable === true; }
+  /** 4350d: quittiert die Gegenseite Taschengeld? */
+  peerSupportsPocketMoneyAck(roomId: string): boolean { return this.conns.get(roomId)?.peerPocketMoneyAckCapable === true; }
   /** 2950q: quittiert die Gegenseite Kreis-Anhänge? */
   peerSupportsAttachmentAck(roomId: string): boolean { return this.conns.get(roomId)?.peerAttachmentAckCapable === true; }
   /** 1490be: does the peer read a moment's small version (and ask for the original)? */
@@ -2874,7 +2884,7 @@ export class P2PManager {
   onGroupCallRing(cb: (roomId: string, msg: GroupCallRingMessage) => void) { this.groupCallRingCb = cb; }
   onGroupCallCancel(cb: (roomId: string, msg: GroupCallCancelMessage) => void) { this.groupCallCancelCb = cb; }
   onGroupCallKey(cb: (roomId: string, msg: GroupCallKeyMessage) => void) { this.groupCallKeyCb = cb; }
-  onPocketMoneyConfig(cb: (roomId: string, msg: PocketMoneyConfigMessage) => void) { this.pocketMoneyConfigCb = cb; }
+  onPocketMoneyConfig(cb: (roomId: string, msg: PocketMoneyConfigMessage) => ReceiptResult) { this.pocketMoneyConfigCb = cb; }
   onGroupAreaConfig(cb: (roomId: string, msg: GroupAreaConfigMessage) => ReceiptResult) { this.groupAreaConfigCb = cb; }
   onPinboardPost(cb: (roomId: string, msg: PinboardMessage) => ReceiptResult) { this.pinboardCb = cb; }
   onBringList(cb: (roomId: string, msg: BringListMessage) => ReceiptResult) { this.bringListCb = cb; }
@@ -2938,8 +2948,8 @@ export class P2PManager {
       this.momentSweepTimer = null;
     }
   }
-  onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => void) { this.pocketMoneyEntryCb = cb; }
-  onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => void) { this.pocketMoneyRequestCb = cb; }
+  onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => ReceiptResult) { this.pocketMoneyEntryCb = cb; }
+  onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => ReceiptResult) { this.pocketMoneyRequestCb = cb; }
   onFamilyReward(cb: (roomId: string, msg: FamilyRewardMessage) => ReceiptResult) { this.familyRewardCb = cb; }
   onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => void) { this.familyRoundCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => ReceiptResult) { this.momentCommentCb = cb; }
@@ -4608,9 +4618,12 @@ export class P2PManager {
   }
 
   /** Sendet die Taschengeld-Einstellung an ein Kind-/Mit-Verwalter-Gerät. */
-  async sendPocketMoneyConfig(roomId: string, msg: PocketMoneyConfigMessage): Promise<boolean> {
+  async sendPocketMoneyConfig(room: SendRoom, msg: PocketMoneyConfigMessage & { _ob?: string }): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendPocketMoneyConfig');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    // 4350d: without a line it goes to the recipient's Nest; the order stays.
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'pocket_money_config', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_config');
@@ -4803,9 +4816,12 @@ export class P2PManager {
   }
 
   /** Sendet eine Taschengeld-Buchung (Ausgabe/Quittung). */
-  async sendPocketMoneyEntry(roomId: string, msg: PocketMoneyEntryMessage): Promise<boolean> {
+  async sendPocketMoneyEntry(room: SendRoom, msg: PocketMoneyEntryMessage & { _ob?: string }): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendPocketMoneyEntry');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    // 4350d: without a line it goes to the recipient's Nest; the order stays.
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'pocket_money_entry', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_entry');
@@ -4827,9 +4843,12 @@ export class P2PManager {
   }
 
   /** Sendet einen Taschengeld-Wunsch / eine Bargeld-Anfrage bzw. deren Auflösung. */
-  async sendPocketMoneyRequest(roomId: string, msg: PocketMoneyRequestMessage): Promise<boolean> {
+  async sendPocketMoneyRequest(room: SendRoom, msg: PocketMoneyRequestMessage & { _ob?: string }): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendPocketMoneyRequest');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    // 4350d: without a line it goes to the recipient's Nest; the order stays.
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'pocket_money_request', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pocket_money_request');
@@ -6461,6 +6480,7 @@ export class P2PManager {
           c.peerHouseRelayAckCapable = caps.houseRelayAckCapable; // 4350a
           c.peerRoomTaskAckCapable = caps.roomTaskAckCapable; // 4350b
           c.peerShoppingAckCapable = caps.shoppingAckCapable; // 4350c
+          c.peerPocketMoneyAckCapable = caps.pocketMoneyAckCapable; // 4350d
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
           c.peerCompactWire = caps.compactWire;
@@ -7331,8 +7351,13 @@ export class P2PManager {
           } catch { /* ignorieren */ }
         } else if (msg.t === 'pocket_money_config') {
           try {
-            const pm = JSON.parse(text) as PocketMoneyConfigMessage;
-            if (pm._t === 'pocket_money_config') this.pocketMoneyConfigCb?.(c.roomId, pm);
+            const pm = JSON.parse(text) as PocketMoneyConfigMessage & { _ob?: string };
+            if (pm._t === 'pocket_money_config') {
+              // 4350d: the receipt id is no part of the packet; acknowledged once the handler took it in.
+              const { _ob: ob, ...rest } = pm;
+              const filed = this.pocketMoneyConfigCb?.(c.roomId, rest);
+              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'group_areas') {
           try {
@@ -7426,13 +7451,23 @@ export class P2PManager {
           } catch { /* ignorieren */ }
         } else if (msg.t === 'pocket_money_entry') {
           try {
-            const pm = JSON.parse(text) as PocketMoneyEntryMessage;
-            if (pm._t === 'pocket_money_entry') this.pocketMoneyEntryCb?.(c.roomId, pm);
+            const pm = JSON.parse(text) as PocketMoneyEntryMessage & { _ob?: string };
+            if (pm._t === 'pocket_money_entry') {
+              // 4350d: the receipt id is no part of the packet; acknowledged once the handler took it in.
+              const { _ob: ob, ...rest } = pm;
+              const filed = this.pocketMoneyEntryCb?.(c.roomId, rest);
+              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'pocket_money_request') {
           try {
-            const pm = JSON.parse(text) as PocketMoneyRequestMessage;
-            if (pm._t === 'pocket_money_request') this.pocketMoneyRequestCb?.(c.roomId, pm);
+            const pm = JSON.parse(text) as PocketMoneyRequestMessage & { _ob?: string };
+            if (pm._t === 'pocket_money_request') {
+              // 4350d: the receipt id is no part of the packet; acknowledged once the handler took it in.
+              const { _ob: ob, ...rest } = pm;
+              const filed = this.pocketMoneyRequestCb?.(c.roomId, rest);
+              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'family_reward') {
           try {

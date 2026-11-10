@@ -970,7 +970,7 @@ export function migrateLegacyTextQueue(): number {
  */
 const ROOM_PENDING_PREFIXES = [
   'aregoland_family_round_pending_',
-  'aregoland_pocket_money_pending_',
+  // 4350d: pocket money waits in the travelling pot — its rooms come from the orders above.
   // 4348: Pinnwand, Bringliste, Essen, Abstimmung, Kosten, Budget, the group
   // timeline, the area switch, the moments (and the timetable and shared
   // meals, never listed here) wait in the travelling pot — their rooms come from the

@@ -400,3 +400,13 @@ export const SHOPPING_NOT_MEMBER_WHY =
 /** 4350c: the share gate turned the list away (refused before, or guardian-only). */
 export const SHOPPING_DROPPED_WHY =
   "Diese Einkaufsliste ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.";
+
+/** 4350d: a pocket money packet without its setting, booking or wish. */
+export const POCKET_MONEY_MALFORMED_WHY =
+  "Das Taschengeld-Paket trägt weder Einstellung noch Buchung noch Wunsch. Dasselbe Paket noch einmal bliebe leer.";
+/** 4350d: a setting from someone who is not the child's guardian — only a guardian sets it. */
+export const POCKET_MONEY_NOT_GUARDIAN_WHY =
+  "Die Taschengeld-Einstellung setzt nur ein Verwalter des Kindes; dieser Absender ist hier keiner (das Kind selbst, oder er gehört zu keinem Kind dieses Geräts). Dasselbe Paket noch einmal fiele genauso aus.";
+/** 4350d: the sender is not (yet) placeable as the child or one of its guardians. */
+export const POCKET_MONEY_SENDER_UNKNOWN_WHY =
+  "Der Absender ist auf diesem Gerät (noch) weder das Kind noch einer seiner Verwalter (`pocketMoneySenderRole`) — die Verknüpfung oder die belegte Geräte-Liste kann ohne sein Zutun ankommen. Darum keine Quittung: das Paket soll wiederkommen.";

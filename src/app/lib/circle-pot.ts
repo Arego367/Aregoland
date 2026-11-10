@@ -58,8 +58,8 @@ export type ChatPotQueue = "edit" | "delete" | "clear" | "restore-ask" | "restor
 const CHAT_QUEUES: ReadonlySet<CirclePotQueue> = new Set<CirclePotQueue>(["edit", "delete", "clear", "restore-ask", "restore-grant", "resync"]);
 
 /** 4350a: the Haus syncs' queues — their orders are of the family `house`. */
-export type HousePotQueue = "booking" | "absence" | "room-task" | "shopping";
-const HOUSE_QUEUES: ReadonlySet<CirclePotQueue> = new Set<CirclePotQueue>(["booking", "absence", "room-task", "shopping"]);
+export type HousePotQueue = "booking" | "absence" | "room-task" | "shopping" | "pocket-money";
+const HOUSE_QUEUES: ReadonlySet<CirclePotQueue> = new Set<CirclePotQueue>(["booking", "absence", "room-task", "shopping", "pocket-money"]);
 
 /** The family a queue's orders lie under. */
 function familyOf(queue: CirclePotQueue): DeliveryFamily {

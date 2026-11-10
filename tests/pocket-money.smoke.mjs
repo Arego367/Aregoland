@@ -65,6 +65,10 @@ function check(name, cond) {
 }
 
 const CHILD = "AC-KIND";
+// 4350d: the queue per line lies in the travelling pot, addressed by the target
+// device — its lines are pair rooms of THIS device ("ME:<peer>").
+const ME_DEVICE = "ME";
+globalThis.localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ME_DEVICE, displayName: "Ich" }));
 
 // 1) Termin-Rechnung
 const weeklyCfg = { childId: CHILD, amountCents: 250, rhythm: "weekly", weekday: 6, startDate: "2026-06-01", active: true, configuredBy: "AC-V", updatedAt: "2026-06-01T00:00:00Z" };
@@ -111,9 +115,9 @@ check("Duplikat wird verworfen (keine Doppel-Buchung)", applyIncomingPocketMoney
 check("kaputte Buchung wird verworfen", applyIncomingPocketMoneyEntry({ ...entry, id: "pm-x-2", kind: "steal" }) === false);
 
 // 5) Pending: je Kind nur die neueste Einstellung
-addPocketMoneyPending("room-1", { kind: "config", config: weeklyCfg });
-addPocketMoneyPending("room-1", { kind: "config", config: newer });
-const pend = loadPocketMoneyPending("room-1");
+addPocketMoneyPending("ME:room-1", { kind: "config", config: weeklyCfg });
+addPocketMoneyPending("ME:room-1", { kind: "config", config: newer });
+const pend = loadPocketMoneyPending("ME:room-1");
 check("Outbox hält je Kind nur die neueste Einstellung", pend.length === 1 && pend[0].config.amountCents === 400);
 
 // 6) Anzeige — in der App-Sprache (0.1.84), nicht in der des Geräts (2820)
@@ -159,10 +163,10 @@ check("Wunsch ablehnen (LWW-gestempelt)", declined !== null && declined.status =
 check("Wieder-Öffnen von außen wird verworfen", applyPocketMoneyRequestFromPeer({ ...declined, status: "open", updatedAt: new Date(Date.now() + 300_000).toISOString() }, true) === false);
 
 // 11) Outbox-Slots je Art
-addPocketMoneyPending("room-2", { kind: "entry", entry: payout });
-addPocketMoneyPending("room-2", { kind: "entry", entry: confirmed });
-addPocketMoneyPending("room-2", { kind: "request", request: wish });
-const pend2 = loadPocketMoneyPending("room-2");
+addPocketMoneyPending("ME:room-2", { kind: "entry", entry: payout });
+addPocketMoneyPending("ME:room-2", { kind: "entry", entry: confirmed });
+addPocketMoneyPending("ME:room-2", { kind: "request", request: wish });
+const pend2 = loadPocketMoneyPending("ME:room-2");
 check("Outbox: je Buchung nur die neueste Fassung + Anfrage daneben", pend2.length === 2 && pend2.some((x) => x.kind === "entry" && x.entry.payoutStatus === "confirmed") && pend2.some((x) => x.kind === "request"));
 
 
@@ -500,6 +504,7 @@ check("Zeitraum ohne gültigen Rhythmus wird verworfen",
   const vorher = new Map(store);
   const setItem = globalThis.localStorage.setItem;
   store.clear();
+  store.set("aregoland_identity", JSON.stringify({ deviceId: ME_DEVICE, displayName: "Ich" })); // 4350d: the lines are pair rooms of this device
   applyIncomingPocketMoneyConfig({ childId: EMMA, amountCents: 500, rhythm: "weekly", weekday: 2, startDate: "2026-09-02", active: true, configuredBy: "AC-V", updatedAt: "2026-09-02T08:00:00.000Z", history: [], carried: [] });
   // Die Einstellungs-Datei ist so groß, dass sie nicht mehr aufs Nachhol-Brett
   // passt (512 KB je Schlüssel) — und der Speicher lehnt ab.
@@ -527,6 +532,7 @@ check("Zeitraum ohne gültigen Rhythmus wird verworfen",
   const vorher = new Map(store);
   const setItem = globalThis.localStorage.setItem;
   store.clear();
+  store.set("aregoland_identity", JSON.stringify({ deviceId: ME_DEVICE, displayName: "Ich" })); // 4350d: the lines are pair rooms of this device
   applyIncomingPocketMoneyConfig({ childId: EMMA, amountCents: 500, rhythm: "weekly", weekday: 2, startDate: "2026-09-02", active: true, configuredBy: "AC-V", updatedAt: "2026-09-02T08:00:00.000Z", history: [], carried: [] });
   // Nur DIESER Schlüssel wird abgelehnt, und der Wert ist klein — das Brett
   // (512 KB je Schlüssel) nimmt ihn also.
@@ -543,13 +549,13 @@ check("Zeitraum ohne gültigen Rhythmus wird verworfen",
   // einen Absturz läuft und die folgenden Messungen verschluckt.
   const zumSenden = ergebnis ?? getPocketMoneyConfig(EMMA);
   check("… und die Fassung lässt sich einreihen",
-    addPocketMoneyPending("raum-brett", { kind: "config", config: zumSenden }) === true
-    && loadPocketMoneyPending("raum-brett").length === 1);
+    addPocketMoneyPending("ME:raum-brett", { kind: "config", config: zumSenden }) === true
+    && loadPocketMoneyPending("ME:raum-brett").length === 1);
   globalThis.localStorage.setItem = setItem;
   // Wieder Platz: der Nachzügler wird beim nächsten gelungenen Schreibvorgang
   // wirklich abgelegt (und das Brett ist danach leer — sonst verdeckte es die
   // folgenden Teile).
-  addPocketMoneyPending("raum-fluss", { kind: "config", config: zumSenden });
+  addPocketMoneyPending("ME:raum-fluss", { kind: "config", config: zumSenden });
   check("… und beim nächsten freien Platz liegt sie wirklich im Speicher",
     JSON.parse(store.get("aregoland_pocket_money_config"))[EMMA].amountCents === 2000);
   store.clear(); for (const [k, v] of vorher) store.set(k, v);
@@ -563,17 +569,18 @@ check("Zeitraum ohne gültigen Rhythmus wird verworfen",
 {
   const vorher = new Map(store);
   store.clear();
+  store.set("aregoland_identity", JSON.stringify({ deviceId: ME_DEVICE, displayName: "Ich" })); // 4350d
   const basis = { childId: EMMA, amountCents: 500, rhythm: "weekly", weekday: 2, startDate: "2026-09-02", active: true, configuredBy: "AC-V", updatedAt: "2026-09-02T08:00:00.000Z", history: [] };
   const arm = { ...basis, carried: [{ id: "pm-x-2026-08-25", date: "2026-08-25", amountCents: 1000 }] };
   const reich = { ...basis, carried: [{ id: "pm-x-2026-08-25", date: "2026-08-25", amountCents: 1681 }] };
-  addPocketMoneyPending("raum-z", { kind: "config", config: arm });
-  addPocketMoneyPending("raum-z", { kind: "config", config: reich });
-  removePocketMoneyPending("raum-z", { kind: "config", config: arm });
-  const rest = loadPocketMoneyPending("raum-z");
+  addPocketMoneyPending("ME:raum-z", { kind: "config", config: arm });
+  addPocketMoneyPending("ME:raum-z", { kind: "config", config: reich });
+  removePocketMoneyPending("ME:raum-z", { kind: "config", config: arm });
+  const rest = loadPocketMoneyPending("ME:raum-z");
   check("gleicher Stempel, gleiche Länge, anderer Inhalt: die reichere bleibt stehen",
     rest.length === 1 && rest[0].config.carried[0].amountCents === 1681);
-  removePocketMoneyPending("raum-z", { kind: "config", config: reich });
-  check("… und was wirklich verschickt wurde, geht raus", loadPocketMoneyPending("raum-z").length === 0);
+  removePocketMoneyPending("ME:raum-z", { kind: "config", config: reich });
+  check("… und was wirklich verschickt wurde, geht raus", loadPocketMoneyPending("ME:raum-z").length === 0);
   store.clear(); for (const [k, v] of vorher) store.set(k, v);
 }
 

@@ -40,7 +40,6 @@ import { SHOPPING_ITEMS_KEY, SHOPPING_PANTRY_KEY, SHOPPING_MEMBERS_KEY } from "@
 import { WEEK_PLAN_HANDLED_KEY } from "@/app/lib/week-plan";
 import { FAMILY_ROUND_PENDING_PREFIX } from "@/app/lib/family-round";
 import { ATTACHMENT_PENDING_PREFIX } from "@/app/lib/group-attachments";
-import { POCKET_MONEY_PENDING_PREFIX } from "@/app/lib/pocket-money";
 import { MOMENTS_KEY } from "@/app/lib/moments";
 import { DELIVERY_QUEUE_STORAGE_KEY } from "@/app/lib/delivery-queue";
 import { BACKGROUND_SETTINGS_KEY } from "@/app/lib/background";
@@ -196,7 +195,7 @@ export const ROOM_QUEUE_STORAGE_KEYS = [
   // ein abgelehnter Schreibversuch DIESES Schlüssels.
   DELIVERY_QUEUE_STORAGE_KEY,
   // 4350c: the shopping list waits in the travelling pot too (key above).
-  POCKET_MONEY_PENDING_PREFIX,
+  // 4350d: pocket money waits in the travelling pot too (key above).
   FAMILY_ROUND_PENDING_PREFIX,
   ATTACHMENT_PENDING_PREFIX,
 ];

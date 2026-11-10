@@ -55,8 +55,14 @@ pub enum PocketQuery {
     Requests { child: String, aliases: Vec<String>, answers: Option<Value> },
     /// The requests pot's state: the stored requests as they lie.
     AllRequests,
-    /// `loadPocketMoneyPending`: the queue of one line.
-    Pending { room: String },
+    /// `loadPocketMoneyPending`: the queue of one line, as the web hands it in
+    /// (4350d: it lies in the travelling pot, `circle-pot.ts`, queue `pocket-money`).
+    Pending { queue: String },
+    /// `addPocketMoneyPending`: one item per slot, at most 500 per line — the
+    /// list to lay, or `null` when the line is full (nothing waiting is dropped).
+    PendingParked { queue: String, item: String },
+    /// `removePocketMoneyPending`: the list without the item that was sent.
+    PendingWithout { queue: String, item: String },
 }
 
 #[derive(Debug, Clone)]
@@ -87,10 +93,6 @@ pub enum PocketAction {
     RequestIn { raw: String, answers: Option<Value> },
     /// `applyPocketMoneyRequestFromPeer`: only the child opens, only a guardian resolves.
     RequestPeer { raw: String, child: bool, answers: Option<Value> },
-    /// `addPocketMoneyPending`: one item per slot, at most 500 per line.
-    PendingAdd { room: String, item: String },
-    /// `removePocketMoneyPending`: the item that was sent leaves.
-    PendingRemove { room: String, item: String },
 }
 
 impl PocketQuery {
@@ -121,7 +123,15 @@ impl PocketQuery {
             }
             "pending" => {
                 m.opt_value("answers")?;
-                PocketQuery::Pending { room: m.string("room")? }
+                PocketQuery::Pending { queue: m.string("queue")? }
+            }
+            "pendingParked" => {
+                m.opt_value("answers")?;
+                PocketQuery::PendingParked { queue: m.string("queue")?, item: m.string("item")? }
+            }
+            "pendingWithout" => {
+                m.opt_value("answers")?;
+                PocketQuery::PendingWithout { queue: m.string("queue")?, item: m.string("item")? }
             }
             other => return Err(format!("pocket money question: unknown variant `{other}`")),
         };
@@ -153,14 +163,6 @@ impl PocketAction {
             }
             "requestIn" => PocketAction::RequestIn { raw: m.string("raw")?, answers: m.opt_value("answers")? },
             "requestPeer" => PocketAction::RequestPeer { raw: m.string("raw")?, child: m.bool("child")?, answers: m.opt_value("answers")? },
-            "pendingAdd" => {
-                m.opt_value("answers")?;
-                PocketAction::PendingAdd { room: m.string("room")?, item: m.string("item")? }
-            }
-            "pendingRemove" => {
-                m.opt_value("answers")?;
-                PocketAction::PendingRemove { room: m.string("room")?, item: m.string("item")? }
-            }
             other => return Err(format!("pocket money action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -696,7 +698,34 @@ pub fn query(cx: &Context, q: PocketQuery) -> Result<Value, CoreError> {
             ask.finish(r.map(|l| json!(Jv::Arr(l).text())))
         }
         PocketQuery::AllRequests => Ok(json!(Jv::Arr(list(cx, &keys::AREGOLAND_POCKET_MONEY_REQUESTS)).text())),
-        PocketQuery::Pending { room } => Ok(json!(Jv::Arr(pending(cx, &room)).text())),
+        PocketQuery::Pending { queue } => Ok(json!(Jv::Arr(pending(&queue)).text())),
+        PocketQuery::PendingParked { queue, item } => {
+            let item = Jv::parse(&item).ok_or_else(|| CoreError::Format("pocket money: not JSON".into()))?;
+            let key = slot_key(&item)?;
+            let mut kept = Vec::new();
+            for p in pending(&queue) {
+                if slot_key(&p)? != key {
+                    kept.push(p);
+                }
+            }
+            if kept.len() >= PENDING_CAP {
+                return Ok(json!({ "queue": null }));
+            }
+            kept.push(item);
+            Ok(json!({ "queue": Jv::Arr(kept).text() }))
+        }
+        PocketQuery::PendingWithout { queue, item } => {
+            let item = Jv::parse(&item).ok_or_else(|| CoreError::Format("pocket money: not JSON".into()))?;
+            let key = slot_key(&item)?;
+            let stamp = stamp_of(&item)?;
+            let mut kept = Vec::new();
+            for p in pending(&queue) {
+                if !(slot_key(&p)? == key && same(&stamp_of(&p)?, &stamp)) {
+                    kept.push(p);
+                }
+            }
+            Ok(json!({ "queue": Jv::Arr(kept).text() }))
+        }
     }
 }
 
@@ -1080,34 +1109,6 @@ pub fn act(cx: &Context, a: PocketAction) -> Result<Value, CoreError> {
             })();
             ask.finish(out)
         }
-        PocketAction::PendingAdd { room, item } => {
-            let item = parse(&item)?;
-            let key = slot_key(&item)?;
-            let mut queue = Vec::new();
-            for p in pending(cx, &room) {
-                if slot_key(&p)? != key {
-                    queue.push(p);
-                }
-            }
-            if queue.len() >= PENDING_CAP {
-                return Ok(json!({ "stored": false }));
-            }
-            queue.push(item);
-            Ok(json!({ "stored": save_pending(cx, &room, &queue) }))
-        }
-        PocketAction::PendingRemove { room, item } => {
-            let item = parse(&item)?;
-            let key = slot_key(&item)?;
-            let stamp = stamp_of(&item)?;
-            let mut queue = Vec::new();
-            for p in pending(cx, &room) {
-                let gone = slot_key(&p)? == key && same(&stamp_of(&p)?, &stamp);
-                if !gone {
-                    queue.push(p);
-                }
-            }
-            Ok(json!({ "stored": save_pending(cx, &room, &queue) }))
-        }
     }
 }
 
@@ -1307,19 +1308,13 @@ fn request_in(cx: &Context, ask: &mut Ask, r: &Jv) -> Run<bool> {
     Ok(write_requests(cx, items))
 }
 
-/// `readLocalList(PENDING_PREFIX + room)`.
-fn pending(cx: &Context, room: &str) -> Vec<Jv> {
-    list(cx, &crate::doors::families::AREGOLAND_POCKET_MONEY_PENDING_.key(room))
-}
-
-/// `placeLocalList`: an empty list is dropped (stored); else held when stored or on the shelf.
-fn save_pending(cx: &Context, room: &str, queue: &[Jv]) -> bool {
-    let key = crate::doors::families::AREGOLAND_POCKET_MONEY_PENDING_.key(room);
-    if queue.is_empty() {
-        let _ = cx.store.remove(&key);
-        return true;
+/// A line's queue as the web hands it in: a list, `[]` for anything else
+/// (4350d: the core no longer reads or writes `aregoland_pocket_money_pending_<room>`).
+fn pending(queue: &str) -> Vec<Jv> {
+    match Jv::parse(queue) {
+        Some(Jv::Arr(a)) => a,
+        _ => Vec::new(),
     }
-    held_put(cx, &key, &Jv::Arr(queue.to_vec()).text())
 }
 
 /// `pendingSlotKey`: a config per child, a record or a request per id.

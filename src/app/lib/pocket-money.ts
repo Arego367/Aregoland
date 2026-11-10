@@ -80,16 +80,7 @@ export {
 
 export const CONFIG_KEY = localKey("aregoland_pocket_money_config", { travels: "pot", pot: "pocket_money_config" });
 export const LEDGER_KEY = localKey("aregoland_pocket_money_ledger", { travels: "pot", pot: "pocket_money_entry" });
-/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
- *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
- *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
- *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const POCKET_MONEY_PENDING_PREFIX = "aregoland_pocket_money_pending_";
-/** The keys the core reads and writes (4456r–t), declared here at the door. */
-export const POCKET_MONEY_PENDING_KEY = localKeyFamily(POCKET_MONEY_PENDING_PREFIX, {
-  stays: "transport",
-  why: "Warteschlange je Leitung für Taschengeld-Pakete.",
-});
+// 4350d: the queue per line lies in the travelling pot (`pocket-money-requests.ts`).
 const POT_CONFIG = definePot<PocketMoneyConfig>("pocket_money_config");
 const POT_ENTRY = definePot<PocketMoneyEntry>("pocket_money_entry");
 export const POCKET_MONEY_REQUESTS_KEY = localKey("aregoland_pocket_money_requests", { travels: "pot", pot: "pocket_money_request" });

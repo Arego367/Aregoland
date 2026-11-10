@@ -135,6 +135,8 @@ export interface IdCaps {
   roomTaskAckCapable: boolean;
   /** 4350c: it acknowledges the household's shopping list (`shopping_list_post`, `_ob` → `pkt_ack`). */
   shoppingAckCapable: boolean;
+  /** 4350d: it acknowledges a child's pocket money (`pocket_money_*`, `_ob` → `pkt_ack`). */
+  pocketMoneyAckCapable: boolean;
   /** Card 0.70: the compact frame's version it reads — a whole number, else 0. */
   compactWire: number;
   /** 2943 (K MED 2): it withholds its name from this side. */

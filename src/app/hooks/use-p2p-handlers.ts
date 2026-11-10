@@ -157,6 +157,7 @@ import {
   flushRoomTaskPendingQueue,
   removeRoomTasksByAckIds,
 } from "@/app/lib/room-task-pending";
+import { POCKET_MONEY_MALFORMED_WHY, POCKET_MONEY_NOT_GUARDIAN_WHY, POCKET_MONEY_SENDER_UNKNOWN_WHY } from "@/app/lib/receipt-verdict";
 import { ROOM_TASK_REFUSED_WHY, SHOPPING_DROPPED_WHY, SHOPPING_MALFORMED_WHY, SHOPPING_NOT_MEMBER_WHY } from "@/app/lib/receipt-verdict";
 import { handleBookingRelay, bookingRelayActor, bookingRelayFromPeer } from "@/app/lib/booking-sync";
 import { flushBookingPendingQueue } from "@/app/lib/booking-pending";
@@ -204,7 +205,8 @@ import { sendIdentityCardOver } from "@/app/hooks/use-profile-broadcast";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { announceDayWake } from "@/app/lib/day-wake-notice";
 import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-call";
-import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
+import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer } from "@/app/lib/pocket-money";
+import { flushPocketMoneyPendingQueue, removePocketMoneyByAckIds } from "@/app/lib/pocket-money-requests";
 import { applyReceivedFamilyReward, loadFamilyAwards } from "@/app/lib/family-rewards";
 import { applyIncomingGroupAreaConfig, enabledGroupAreas, loadGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
 import { mayChangeGroupAreas, applyGroupAreasFromWire } from "@/app/lib/group-area-gate";
@@ -1290,21 +1292,20 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // Taschengeld (11.14) — Einstellungen, Buchungen + Anfragen nachreichen
     async function flushPendingPocketMoney(roomId: string) {
-      const items = loadPocketMoneyPending(roomId);
-      for (const item of items) {
-        const me = ownIdentityForRoom(roomId);
-        if (!me) return;
-        let ok = false;
-        if (item.kind === 'config') {
-          ok = await manager.sendPocketMoneyConfig(roomId, { _t: 'pocket_money_config', senderDeviceId: me.deviceId, config: item.config });
-        } else if (item.kind === 'entry') {
-          ok = await manager.sendPocketMoneyEntry(roomId, { _t: 'pocket_money_entry', senderDeviceId: me.deviceId, entry: item.entry });
-        } else {
-          ok = await manager.sendPocketMoneyRequest(roomId, { _t: 'pocket_money_request', senderDeviceId: me.deviceId, request: item.request });
-        }
-        if (ok) removePocketMoneyPending(roomId, item);
-        else break;
-      }
+      // 4350d: the waiting pocket money lies in the travelling pot; the common
+      // queue run sends it, in the name of THIS device (the receiver binds it
+      // to the guardian's or child's account).
+      await flushPocketMoneyPendingQueue({
+        acknowledges: (r) => manager.peerSupportsPocketMoneyAck(r),
+        send: (raum, item, ob) => {
+          const me = ownIdentityForRoom(roomId);
+          if (!me) return Promise.resolve(false);
+          const o = ob ? { _ob: ob } : {};
+          if (item.kind === 'config') return manager.sendPocketMoneyConfig(raum, { _t: 'pocket_money_config', senderDeviceId: me.deviceId, config: item.config, ...o });
+          if (item.kind === 'entry') return manager.sendPocketMoneyEntry(raum, { _t: 'pocket_money_entry', senderDeviceId: me.deviceId, entry: item.entry, ...o });
+          return manager.sendPocketMoneyRequest(raum, { _t: 'pocket_money_request', senderDeviceId: me.deviceId, request: item.request, ...o });
+        },
+      }, roomId);
     }
 
     // Bereichs-Einschalt-Stand (11.17) — pro Peer-Room nachreichen
@@ -3396,37 +3397,45 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (guardianIds.some((g) => g === senderDeviceId || isSenderAccountProven(g, senderDeviceId))) return 'guardian';
       return null;
     };
-    manager.onPocketMoneyConfig((roomId, msg) => {
-      if (!msg?.config) return;
+    // 4350d: the verdict is the sender's receipt (`_ob`).
+    manager.onPocketMoneyConfig(async (roomId, msg) => {
+      if (!msg?.config) return neverFiled(POCKET_MONEY_MALFORMED_WHY);
       const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.config.childId);
-      if (role !== 'guardian') return; // das Kind setzt die Einstellung nie
+      if (!role) return notYetFiled(POCKET_MONEY_SENDER_UNKNOWN_WHY);
+      if (role !== 'guardian') return neverFiled(POCKET_MONEY_NOT_GUARDIAN_WHY); // das Kind setzt die Einstellung nie
+      // 4456h: the rules are card 11's in the cards module.
+      if (!cardsReady()) await whenCards();
       // 3454: what changed stands in the children window — its „Neu".
-      // 4456h: the credit rules are card 11's in the cards module.
-      afterCards(() => {
-        if (storesChangedBy(['aregoland_pocket_money_config'], () => applyIncomingPocketMoneyConfig(msg.config)).changed) {
-          void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
-        }
-      });
+      if (storesChangedBy(['aregoland_pocket_money_config'], () => applyIncomingPocketMoneyConfig(msg.config)).changed) {
+        void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
+      }
+      return FILED;
     });
-    manager.onPocketMoneyEntry((roomId, msg) => {
-      if (!msg?.entry) return;
+    // 4350d: the verdict is the sender's receipt (`_ob`).
+    manager.onPocketMoneyEntry(async (roomId, msg) => {
+      if (!msg?.entry) return neverFiled(POCKET_MONEY_MALFORMED_WHY);
       const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.entry.childId);
-      if (!role) return;
-      afterCards(() => {
-        if (storesChangedBy(['aregoland_pocket_money_ledger'], () => applyPocketMoneyEntryFromPeer(msg.entry, role === 'child')).changed) {
-          void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
-        }
-      });
+      if (!role) return notYetFiled(POCKET_MONEY_SENDER_UNKNOWN_WHY);
+      // 4456h: the rules are card 11's in the cards module.
+      if (!cardsReady()) await whenCards();
+      // 3454: what changed stands in the children window — its „Neu".
+      if (storesChangedBy(['aregoland_pocket_money_ledger'], () => applyPocketMoneyEntryFromPeer(msg.entry, role === 'child')).changed) {
+        void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
+      }
+      return FILED;
     });
-    manager.onPocketMoneyRequest((roomId, msg) => {
-      if (!msg?.request) return;
+    // 4350d: the verdict is the sender's receipt (`_ob`).
+    manager.onPocketMoneyRequest(async (roomId, msg) => {
+      if (!msg?.request) return neverFiled(POCKET_MONEY_MALFORMED_WHY);
       const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.request.childId);
-      if (!role) return;
-      afterCards(() => {
-        if (storesChangedBy(['aregoland_pocket_money_requests'], () => applyPocketMoneyRequestFromPeer(msg.request, role === 'child')).changed) {
-          void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
-        }
-      });
+      if (!role) return notYetFiled(POCKET_MONEY_SENDER_UNKNOWN_WHY);
+      // 4456h: the rules are card 11's in the cards module.
+      if (!cardsReady()) await whenCards();
+      // 3454: what changed stands in the children window — its „Neu".
+      if (storesChangedBy(['aregoland_pocket_money_requests'], () => applyPocketMoneyRequestFromPeer(msg.request, role === 'child')).changed) {
+        void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
+      }
+      return FILED;
     });
     // Familien-Belohnung (11.24): NUR ein Verwalter des Kindes prägt Punkte —
     // der Absender muss (a) ein Verwalter des `childDeviceId` sein (dieselbe
@@ -5463,6 +5472,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       removeHouseRelaysByAckIds(roomId, ackIds); // 4350a: Haus-Buchung und -Abwesenheit
       removeRoomTasksByAckIds(roomId, ackIds); // 4350b: Raum-Aufgaben
       removeShoppingByAckIds(roomId, ackIds); // 4350c: Einkaufsliste
+      removePocketMoneyByAckIds(roomId, ackIds); // 4350d: Taschengeld
       // 1817: die Quittung der Geräte-Liste. Erst hier steht fest, dass die
       // Gegenseite sie WIRKLICH liegen hat — und ob als Beweis oder als
       // Behauptung. Das Ziel steht in der Kennung selbst; die Gegenseite hat sie

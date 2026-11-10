@@ -388,7 +388,7 @@ fn the_circle_door_ids_park_with_an_id_even_without_receipts() {
     // the TS set (delivery-pipeline.ts PARK_ALWAYS_WITH_ID), member for member
     assert_eq!(
         PARK_ALWAYS_WITH_ID.iter().map(|k| k.as_str()).collect::<Vec<_>>(),
-        vec!["group-area", "group-moment", "group-timeline", "meal-suggestion", "group-area-switch", "message-edit", "message-delete", "chat-clear", "history-restore-ask", "history-restore-grant", "calendar-resync", "booking", "absence", "room-task", "room-task-revoke", "shopping-list"]
+        vec!["group-area", "group-moment", "group-timeline", "meal-suggestion", "group-area-switch", "message-edit", "message-delete", "chat-clear", "history-restore-ask", "history-restore-grant", "calendar-resync", "booking", "absence", "room-task", "room-task-revoke", "shopping-list", "pocket-money"]
     );
     for kind in PARK_ALWAYS_WITH_ID {
         let req = DeliveryRequest { from_device_id: ME.into(), anchors: vec![P2.into()] };

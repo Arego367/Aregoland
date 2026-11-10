@@ -51,6 +51,7 @@ pub const PARK_ALWAYS_WITH_ID: &[DeliveryKind] = &[
     DeliveryKind::RoomTask,
     DeliveryKind::RoomTaskRevoke,
     DeliveryKind::ShoppingList,
+    DeliveryKind::PocketMoney,
 ];
 
 /// `DeliveryPhase`.

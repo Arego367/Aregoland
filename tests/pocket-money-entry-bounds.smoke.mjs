@@ -63,6 +63,10 @@ const ok = (label, cond) => {
 
 const CHILD = "AC-KIND-B";
 const GUARDIAN = "AC-V";
+// 4350d: the queue per line lies in the travelling pot, addressed by the target
+// device — its lines are pair rooms of THIS device ("ME:<peer>").
+const ME_DEVICE = "ME";
+globalThis.localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ME_DEVICE, displayName: "Ich" }));
 let seq = 0;
 const nextId = (p) => `${p}-${(++seq).toString(16).padStart(16, "0")}`;
 const booking = (over = {}) => ({
@@ -137,7 +141,7 @@ ok("…and books no second payout",
   loadPocketMoneyLedger(CHILD, "2026-12-31").filter((e) => e.id === filed.id).length === 1);
 
 console.log("── 7) send queue cap ──");
-const ROOM = "pm-room-cap";
+const ROOM = "ME:pm-room-cap";
 let allIn = true;
 const firstPkt = booking();
 allIn = addPocketMoneyPending(ROOM, { kind: "entry", entry: firstPkt }) && allIn;

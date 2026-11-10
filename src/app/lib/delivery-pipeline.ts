@@ -312,7 +312,10 @@ export type DeliveryKind =
   | "room-task"
   | "room-task-revoke"
   // 4350c: the household's shopping list (5.62) to the household's devices.
-  | "shopping-list";
+  | "shopping-list"
+  // 4350d: a child's pocket money (11.14) — the setting, a booking, a wish —
+  // between the child's devices and its guardians.
+  | "pocket-money";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -969,6 +972,14 @@ const SHOPPING_ACK_WHY =
   "An app version before 4350c does not acknowledge the shopping list (`shoppingAckCapable` absent from its handshake). Towards it the send success clears the entry, as before; towards a device that acknowledges, only its receipt does — it comes once the list was taken in (or refused for good: the sender is no member of that household). One entry per line: the whole list travels, so a newer version replaces the waiting one.";
 const SHOPPING_MIRROR_WHY =
   "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The list itself reaches my other devices through its own pots (`shopping_item`, the roster); this row adds no second copy.";
+
+/** 4350d: whom pocket money goes to, and what clears it. */
+const POCKET_MONEY_ANCHOR_WHY =
+  "Every device of the child's round the sender names (`targetDeviceIds`: the child's devices and the co-guardians') but my own — no sibling resolved here: the round already lists each device.";
+const POCKET_MONEY_ACK_WHY =
+  "An app version before 4350d does not acknowledge pocket money (`pocketMoneyAckCapable` absent from its handshake). Towards it the send success clears the entry, as before; towards a device that acknowledges, only its receipt does — it comes once the child's or guardian's device took it in (or for good refused it).";
+const POCKET_MONEY_MIRROR_WHY =
+  "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The setting, the ledger and the wishes reach my other devices through their own pots (`pocket_money_config`, `_entry`, `_request`); this row adds no second copy.";
 
 /** Warum eine Sorte ohne eigenen Spiegel nie stoppt. */
 const NO_MIRROR_SPREAD_WHY =
@@ -2143,6 +2154,35 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   },
 
   /**
+   * 4350d: a child's pocket money (11.14, `pocket_money_config` / `_entry` /
+   * `_request`, `pocket-money.ts`). Until 4350d it waited on the device that
+   * wrote it (`aregoland_pocket_money_pending_<room>`, the core's key — one
+   * item per slot, a setting per child, a booking or a wish per id — no
+   * deadline, no receipt); now an order of the travelling pot (family `house`,
+   * queue `pocket-money`, the same slot rules): any own device may deliver it —
+   * it goes out in the name of the device that sends it, which the receiver
+   * binds to the guardian's or child's account (`pocketMoneySenderRole`) — and
+   * without a line it goes to the recipient's Nest. The wake is the circle's
+   * (`moment`, 3313); a silent setting (the carried balance lifted) wakes nobody.
+   */
+  "pocket-money": {
+    targets: { how: "anchor-only", why: POCKET_MONEY_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "moment", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: POCKET_MONEY_ACK_WHY,
+    },
+    mirror: { via: "none", why: POCKET_MONEY_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+  },
+
+  /**
    * 4350c: the household's shopping list (5.62, `shopping_list_post`,
    * `shopping-list.ts`) — the whole list to every device of the household.
    * Until 4350c the newest version waited on the device that wrote it
@@ -2994,6 +3034,8 @@ const PARK_ALWAYS_WITH_ID: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>([
   "room-task", "room-task-revoke",
   // 4350c: and the shopping list.
   "shopping-list",
+  // 4350d: and pocket money.
+  "pocket-money",
 ]);
 
 /** Der Rumpf von {@link deliver}, nachdem die Ziele feststehen. */

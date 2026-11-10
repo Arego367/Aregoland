@@ -1149,30 +1149,22 @@ export function useCalendarSyncOutbox(opts: {
     const onSendPocketMoneyConfig = async (e: Event) => {
       const detail = (e as CustomEvent<{ config: PocketMoneyConfig; targetDeviceIds: string[]; silent?: boolean }>).detail;
       if (!detail?.config || !Array.isArray(detail.targetDeviceIds)) return;
-      const msg: PocketMoneyConfigMessage = {
-        _t: 'pocket_money_config',
-        senderDeviceId: myDeviceId,
-        config: detail.config,
-      };
-      for (const target of detail.targetDeviceIds) {
-        if (!target || target === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, target);
-        manager.connect(roomId);
-        // Park before sending, clear on a successful send (P16) — see room tasks.
-        const item: PocketMoneyPending = { kind: 'config', config: detail.config };
-        const parked = addPocketMoneyPending(roomId, item);
-        const sent = await manager.sendPocketMoneyConfig(roomId, msg);
-        if (sent) {
-          removePocketMoneyPending(roomId, item);
-        } else {
-          if (!parked) console.warn('[pocket-money] config neither sent nor queued', roomId);
-          // 3313: pocket money lives in the circle (child card), so the wake is
-          // `moment` („Neues im Kreis", tap → Kreis) — not `family`, which led to
-          // „Familie & Kinder" where none of it is shown. `silent` = the carried
-          // balance lifted on opening the circle, nothing anyone did.
-          if (!detail.silent) wakePeer(target, 'moment');
-        }
-      }
+      const msg: PocketMoneyConfigMessage = { _t: 'pocket_money_config', senderDeviceId: myDeviceId, config: detail.config };
+      const { waker } = sideOf(identity);
+      const item: PocketMoneyPending = { kind: 'config', config: detail.config };
+      // 4350d: through the delivery door (row `pocket-money`): parked in the
+      // travelling pot before sending (one item per slot), cleared by the
+      // receipt of a device that acknowledges (`pocketMoneyAckCapable`), else by
+      // the send success; without a line it goes to the recipient's Nest. 3313:
+      // the wake is the circle's (`moment`); `silent` = the carried balance lifted on opening the circle, nothing anyone did.
+      await deliver("pocket-money", { fromDeviceId: myDeviceId, anchors: detail.targetDeviceIds.filter((id) => !!id && id !== myDeviceId) }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: (t) => manager.peerSupportsPocketMoneyAck(t.roomId),
+        park: (t, ack) => addPocketMoneyPending(t.roomId, item, ack),
+        unpark: (t) => { removePocketMoneyPending(t.roomId, item); },
+        send: (t, ack) => manager.sendPocketMoneyConfig(t.room, ack ? { ...msg, _ob: ack } : msg),
+        wake: (t, how) => { if (!detail.silent) sendDeliveryWake(waker, t, how); },
+      });
     };
 
     listenEarly(window, 'aregoland-send-calendar-invite', onSendInvite, 'use-calendar-sync-outbox');
@@ -1187,39 +1179,41 @@ export function useCalendarSyncOutbox(opts: {
       const detail = (e as CustomEvent<{ entry: PocketMoneyEntry; targetDeviceIds: string[] }>).detail;
       if (!detail?.entry || !Array.isArray(detail.targetDeviceIds)) return;
       const msg: PocketMoneyEntryMessage = { _t: 'pocket_money_entry', senderDeviceId: myDeviceId, entry: detail.entry };
-      for (const target of detail.targetDeviceIds) {
-        if (!target || target === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, target);
-        manager.connect(roomId);
-        const item: PocketMoneyPending = { kind: 'entry', entry: detail.entry };
-        const parked = addPocketMoneyPending(roomId, item);
-        const sent = await manager.sendPocketMoneyEntry(roomId, msg);
-        if (sent) {
-          removePocketMoneyPending(roomId, item);
-        } else {
-          if (!parked) console.warn('[pocket-money] entry neither sent nor queued', roomId);
-          wakePeer(target, 'moment');
-        }
-      }
+      const { waker } = sideOf(identity);
+      const item: PocketMoneyPending = { kind: 'entry', entry: detail.entry };
+      // 4350d: through the delivery door (row `pocket-money`): parked in the
+      // travelling pot before sending (one item per slot), cleared by the
+      // receipt of a device that acknowledges (`pocketMoneyAckCapable`), else by
+      // the send success; without a line it goes to the recipient's Nest. 3313:
+      // the wake is the circle's (`moment`).
+      await deliver("pocket-money", { fromDeviceId: myDeviceId, anchors: detail.targetDeviceIds.filter((id) => !!id && id !== myDeviceId) }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: (t) => manager.peerSupportsPocketMoneyAck(t.roomId),
+        park: (t, ack) => addPocketMoneyPending(t.roomId, item, ack),
+        unpark: (t) => { removePocketMoneyPending(t.roomId, item); },
+        send: (t, ack) => manager.sendPocketMoneyEntry(t.room, ack ? { ...msg, _ob: ack } : msg),
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
     const onSendPocketMoneyRequest = async (e: Event) => {
       const detail = (e as CustomEvent<{ request: PocketMoneyRequest; targetDeviceIds: string[] }>).detail;
       if (!detail?.request || !Array.isArray(detail.targetDeviceIds)) return;
       const msg: PocketMoneyRequestMessage = { _t: 'pocket_money_request', senderDeviceId: myDeviceId, request: detail.request };
-      for (const target of detail.targetDeviceIds) {
-        if (!target || target === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, target);
-        manager.connect(roomId);
-        const item: PocketMoneyPending = { kind: 'request', request: detail.request };
-        const parked = addPocketMoneyPending(roomId, item);
-        const sent = await manager.sendPocketMoneyRequest(roomId, msg);
-        if (sent) {
-          removePocketMoneyPending(roomId, item);
-        } else {
-          if (!parked) console.warn('[pocket-money] request neither sent nor queued', roomId);
-          wakePeer(target, 'moment');
-        }
-      }
+      const { waker } = sideOf(identity);
+      const item: PocketMoneyPending = { kind: 'request', request: detail.request };
+      // 4350d: through the delivery door (row `pocket-money`): parked in the
+      // travelling pot before sending (one item per slot), cleared by the
+      // receipt of a device that acknowledges (`pocketMoneyAckCapable`), else by
+      // the send success; without a line it goes to the recipient's Nest. 3313:
+      // the wake is the circle's (`moment`).
+      await deliver("pocket-money", { fromDeviceId: myDeviceId, anchors: detail.targetDeviceIds.filter((id) => !!id && id !== myDeviceId) }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: (t) => manager.peerSupportsPocketMoneyAck(t.roomId),
+        park: (t, ack) => addPocketMoneyPending(t.roomId, item, ack),
+        unpark: (t) => { removePocketMoneyPending(t.roomId, item); },
+        send: (t, ack) => manager.sendPocketMoneyRequest(t.room, ack ? { ...msg, _ob: ack } : msg),
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     // Familien-Belohnung (11.24): Verwalter prägt einen Punkt → an Kind + Mit-

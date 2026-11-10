@@ -46,7 +46,14 @@ export async function build() {
     const win = (globalThis as unknown as { window: Record<string, unknown> }).window;
     win.dispatchEvent = () => true;
 
-    const KEYS = { requests: 'aregoland_pocket_money_requests', room1: 'aregoland_pocket_money_pending_room1', room2: 'aregoland_pocket_money_pending_room2' } as const;
+    // 4350d: the queue per line lies in the travelling pot — the steps carry the
+    // line's list handed in (`queue`), the stamped entry (`stamped`) and the list
+    // laid (`wrote`), all as JSON text.
+    const KEYS = { requests: 'aregoland_pocket_money_requests' } as const;
+    const R1 = 'ME:P1', R2 = 'ME:P2';
+    const { loadCircleQueue } = await import('../../../src/app/lib/circle-pot');
+    const { stampReceipt } = await import('../../../src/app/lib/circle-receipts');
+    const RQ = await import('../../../src/app/lib/pocket-money-requests');
     const steps: Array<{ step: Step; run: () => unknown }> = [];
     const st = (step: Step, run: () => unknown) => steps.push({ step, run });
     const raw = (key: string, value: string | null) => st({ op: 'raw', key, value }, () => { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); });
@@ -128,35 +135,34 @@ export async function build() {
     const qAdd = (label: string, room: string, item: unknown) => st({ op: 'pendingAdd', label, room, item: JSON.stringify(item) }, () => P.addPocketMoneyPending(room, item as never));
     const qRemove = (label: string, room: string, item: unknown) => st({ op: 'pendingRemove', label, room, item: JSON.stringify(item) }, () => P.removePocketMoneyPending(room, item as never));
     const qLoad = (label: string, room: string) => st({ op: 'pending', label, room }, () => P.loadPocketMoneyPending(room));
-    qLoad('empty', 'room1');
-    qAdd('a config', 'room1', { kind: 'config', config: cfg({ carried: [{ id: 'pm-K1-2026-09-07', date: '2026-09-07', amountCents: 300 }] }) });
-    qAdd('a newer config', 'room1', { kind: 'config', config: cfg({ updatedAt: '2026-10-06T00:00:00.000Z', carried: [{ id: 'pm-K1-2026-09-07', date: '2026-09-07', amountCents: 300 }] }) });
-    qAdd('a config of another child', 'room1', { kind: 'config', config: cfg({ childId: 'K3' }) });
-    qAdd('a record', 'room1', { kind: 'entry', entry: ent('e1') });
-    qAdd('a payout', 'room1', { kind: 'entry', entry: ent('pmp-1', { kind: 'payout', payoutStatus: 'pending_child', updatedAt: null }) });
-    qAdd('a request', 'room1', { kind: 'request', request: req('r1') });
-    qAdd('another line', 'room2', { kind: 'request', request: req('r1') });
-    qLoad('the line', 'room1');
-    qRemove('the config with other carried', 'room1', { kind: 'config', config: cfg({ updatedAt: '2026-10-06T00:00:00.000Z', carried: [{ id: 'pm-K1-2026-09-07', date: '2026-09-07', amountCents: 301 }] }) });
-    qRemove('the config sent', 'room1', { kind: 'config', config: cfg({ updatedAt: '2026-10-06T00:00:00.000Z', carried: [{ id: 'pm-K1-2026-09-07', date: '2026-09-07', amountCents: 300 }] }) });
-    qRemove('a config without carried', 'room1', { kind: 'config', config: cfg({ childId: 'K3' }) });
-    qRemove('a record with another stamp', 'room1', { kind: 'entry', entry: ent('e1', { updatedAt: '2026-10-21T10:00:00.000Z' }) });
-    qRemove('a record sent', 'room1', { kind: 'entry', entry: ent('e1') });
-    qRemove('a payout over its createdAt', 'room1', { kind: 'entry', entry: ent('pmp-1', { kind: 'payout' }) });
-    qRemove('a request of an older stamp', 'room1', { kind: 'request', request: req('r1', { updatedAt: 'x' }) });
-    qRemove('a request sent', 'room1', { kind: 'request', request: req('r1') });
-    qRemove('from an empty line', 'room1', { kind: 'request', request: req('r1') });
-    qLoad('the other line', 'room2');
+    const qWrite = (label: string, room: string, items: unknown[]) => st({ op: 'pendingWrite', label, room, items: JSON.stringify(items) }, () => RQ.writePocketMoneyPending(room, items));
+    qLoad('empty', R1);
+    qAdd('a config', R1, { kind: 'config', config: cfg({ carried: [{ id: 'pm-K1-2026-09-07', date: '2026-09-07', amountCents: 300 }] }) });
+    qAdd('a newer config', R1, { kind: 'config', config: cfg({ updatedAt: '2026-10-06T00:00:00.000Z', carried: [{ id: 'pm-K1-2026-09-07', date: '2026-09-07', amountCents: 300 }] }) });
+    qAdd('a config of another child', R1, { kind: 'config', config: cfg({ childId: 'K3' }) });
+    qAdd('a record', R1, { kind: 'entry', entry: ent('e1') });
+    qAdd('a payout', R1, { kind: 'entry', entry: ent('pmp-1', { kind: 'payout', payoutStatus: 'pending_child', updatedAt: null }) });
+    qAdd('a request', R1, { kind: 'request', request: req('r1') });
+    qAdd('another line', R2, { kind: 'request', request: req('r1') });
+    qLoad('the line', R1);
+    qRemove('the config with other carried', R1, { kind: 'config', config: cfg({ updatedAt: '2026-10-06T00:00:00.000Z', carried: [{ id: 'pm-K1-2026-09-07', date: '2026-09-07', amountCents: 301 }] }) });
+    qRemove('the config sent', R1, { kind: 'config', config: cfg({ updatedAt: '2026-10-06T00:00:00.000Z', carried: [{ id: 'pm-K1-2026-09-07', date: '2026-09-07', amountCents: 300 }] }) });
+    qRemove('a config without carried', R1, { kind: 'config', config: cfg({ childId: 'K3' }) });
+    qRemove('a record with another stamp', R1, { kind: 'entry', entry: ent('e1', { updatedAt: '2026-10-21T10:00:00.000Z' }) });
+    qRemove('a record sent', R1, { kind: 'entry', entry: ent('e1') });
+    qRemove('a payout over its createdAt', R1, { kind: 'entry', entry: ent('pmp-1', { kind: 'payout' }) });
+    qRemove('a request of an older stamp', R1, { kind: 'request', request: req('r1', { updatedAt: 'x' }) });
+    qRemove('a request sent', R1, { kind: 'request', request: req('r1') });
+    qRemove('from an empty line', R1, { kind: 'request', request: req('r1') });
+    qLoad('the other line', R2);
     const full = Array.from({ length: 500 }, (_, i) => ({ kind: 'entry', entry: { id: `f${i}` } }));
-    raw(KEYS.room1, JSON.stringify(full));
-    qAdd('a full line', 'room1', { kind: 'entry', entry: { id: 'f500' } });
-    qAdd('a full line, the same slot', 'room1', { kind: 'entry', entry: { id: 'f3', updatedAt: 'u' } });
-    raw(KEYS.room1, JSON.stringify([null]));
-    qAdd('over an item that is none', 'room1', { kind: 'entry', entry: ent('g1') });
-    raw(KEYS.room1, 'kaputt');
-    qLoad('a line that does not read', 'room1');
-    qAdd('onto a line that does not read', 'room1', { kind: 'entry', entry: ent('g2') });
-    qAdd('an item without its body', 'room2', { kind: 'config' });
+    qWrite('a full line', R1, full);
+    qAdd('a full line', R1, { kind: 'entry', entry: { id: 'f500' } });
+    qAdd('a full line, the same slot', R1, { kind: 'entry', entry: { id: 'f3', updatedAt: 'u' } });
+    qWrite('a line laid with what is no entry', R1, [null, 5, 'kaputt']);
+    qLoad('a line of nothing that counts', R1);
+    qAdd('onto it', R1, { kind: 'entry', entry: ent('g2') });
+    qAdd('an item without its body', R2, { kind: 'config' });
 
     const strings = (v: unknown, out: Set<string>) => {
       if (typeof v === 'string') { out.add(v); if (v.startsWith('{') || v.startsWith('[')) { try { strings(JSON.parse(v), out); } catch { /* text */ } } }
@@ -166,6 +172,11 @@ export async function build() {
     const out: unknown[] = [];
     for (const { step, run } of steps) {
       if (typeof step.child === 'string') step.aliases = [...A.childAliasSet(step.child as string)];
+      const pend = step.op === 'pending' || step.op === 'pendingAdd' || step.op === 'pendingRemove';
+      if (pend) step.queue = JSON.stringify(loadCircleQueue(step.room as string, 'pocket-money'));
+      if (step.op === 'pendingAdd') {
+        try { step.stamped = JSON.stringify(stampReceipt(JSON.parse(step.item as string), 'pocket-money', null)); } catch { step.stamped = step.item; }
+      }
       step.at = new Date().toISOString();
       const texts = new Set<string>(['']);
       strings(step, texts);
@@ -178,6 +189,7 @@ export async function build() {
       try { ret = (await run()) ?? null; } catch (e) { error = `threw ${(e as Error)?.name ?? 'Error'}`; }
       // The id the web drew (answered to the core's `rid`).
       if (step.op === 'request' && ret && typeof ret === 'object') step.drawn = (ret as { id: string }).id;
+      if (step.op === 'pendingAdd' || step.op === 'pendingRemove') step.wrote = JSON.stringify(loadCircleQueue(step.room as string, 'pocket-money'));
       const stores: Record<string, string | null> = {};
       for (const [k, name] of Object.entries(KEYS)) stores[k] = localStorage.getItem(name);
       out.push({ ...step, now, error, ret: ret === null ? null : JSON.parse(JSON.stringify(ret)), stores });

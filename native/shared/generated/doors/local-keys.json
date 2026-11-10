@@ -3047,7 +3047,7 @@
       "reach": {
         "stays": "transport"
       },
-      "declaredIn": "src/app/lib/pocket-money.ts"
+      "declaredIn": "src/app/lib/pocket-money-requests.ts"
     },
     {
       "name": "aregoland_pocket_money_requests",

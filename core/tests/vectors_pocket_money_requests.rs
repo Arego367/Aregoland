@@ -36,6 +36,19 @@ fn answer(n: &Value, step: &Value, at: &str) -> Value {
     }
 }
 
+/// A list as JSON text, parsed, without the pot's own mark of each entry (`_receipt.order`).
+fn unmarked(t: &str) -> Value {
+    let mut v: Value = serde_json::from_str(t).unwrap();
+    if let Some(a) = v.as_array_mut() {
+        for e in a {
+            if let Some(r) = e.get_mut("_receipt").and_then(Value::as_object_mut) {
+                r.remove("order");
+            }
+        }
+    }
+    v
+}
+
 #[test]
 fn the_pocket_money_requests_step_by_step() {
     let p = format!("{}/../native/shared/generated/vectors/pocket-money-requests.json", env!("CARGO_MANIFEST_DIR"));
@@ -47,11 +60,7 @@ fn the_pocket_money_requests_step_by_step() {
     let n = now.clone();
     let cx = Context { store: store.clone(), world: World::Test, changes: Changes::new(), clock: Clock::from_fn(move || n.load(Ordering::SeqCst)) };
     let mut m = AppModel::new(cx);
-    let stores: [(&str, LocalKey); 3] = [
-        ("requests", keys::AREGOLAND_POCKET_MONEY_REQUESTS),
-        ("room1", families::AREGOLAND_POCKET_MONEY_PENDING_.key("room1")),
-        ("room2", families::AREGOLAND_POCKET_MONEY_PENDING_.key("room2")),
-    ];
+    let stores: [(&str, LocalKey); 1] = [("requests", keys::AREGOLAND_POCKET_MONEY_REQUESTS)];
     let mut threw = 0;
     for (i, step) in steps.iter().enumerate() {
         let op = step["op"].as_str().unwrap();
@@ -83,7 +92,9 @@ fn the_pocket_money_requests_step_by_step() {
             }
             "clock" => Ok(Value::Null),
             "requests" => call(&mut m, false, json!({ "q": "requests", "child": step["child"], "aliases": step["aliases"] })).map(|o| text(&o)),
-            "pending" => call(&mut m, false, json!({ "q": "pending", "room": step["room"] })).map(|o| text(&o)),
+            // 4350d: the queue lies in the travelling pot — the web hands the
+            // line's list in (`queue`) and lays the list the core answers (`wrote`).
+            "pending" => call(&mut m, false, json!({ "q": "pending", "queue": step["queue"] })).map(|o| text(&o)),
             "request" => call(&mut m, true, json!({ "op": "request", "args": step["args"], "at": step["at"] })).map(|o| text(&o["request"])),
             "resolve" => call(&mut m, true, json!({ "op": "resolve", "id": step["id"], "status": step["status"], "by": step["by"], "at": step["at"] })).map(|o| text(&o["request"])),
             "resolveFirst" => {
@@ -93,8 +104,19 @@ fn the_pocket_money_requests_step_by_step() {
             }
             "requestIn" => call(&mut m, true, json!({ "op": "requestIn", "raw": step["raw"] })).map(|o| o["applied"].clone()),
             "requestPeer" => call(&mut m, true, json!({ "op": "requestPeer", "raw": step["raw"], "child": step["child"] })).map(|o| o["applied"].clone()),
-            "pendingAdd" => call(&mut m, true, json!({ "op": "pendingAdd", "room": step["room"], "item": step["item"] })).map(|o| o["stored"].clone()),
-            "pendingRemove" => call(&mut m, true, json!({ "op": "pendingRemove", "room": step["room"], "item": step["item"] })).map(|o| o["stored"].clone()),
+            "pendingAdd" => call(&mut m, false, json!({ "q": "pendingParked", "queue": step["queue"], "item": step["stamped"] })).map(|o| match o["queue"].as_str() {
+                None => json!(false),
+                Some(q) => {
+                    assert_eq!(unmarked(q), unmarked(step["wrote"].as_str().unwrap()), "{at}: the list laid");
+                    json!(true)
+                }
+            }),
+            "pendingRemove" => call(&mut m, false, json!({ "q": "pendingWithout", "queue": step["queue"], "item": step["item"] })).map(|o| {
+                assert_eq!(unmarked(o["queue"].as_str().unwrap()), unmarked(step["wrote"].as_str().unwrap()), "{at}: the list laid");
+                json!(true)
+            }),
+            // The web's own writer: it lays the list as given.
+            "pendingWrite" => Ok(json!(true)),
             other => panic!("{at}: unknown op {other}"),
         };
         match (&step["error"], got) {
@@ -111,5 +133,6 @@ fn the_pocket_money_requests_step_by_step() {
             assert_eq!(store.get(k).unwrap().map_or(Value::Null, |b| json!(String::from_utf8(b).unwrap())), step["stores"][*name], "{at}: store {name}");
         }
     }
-    assert!(threw >= 6, "the TypeErrors were not all replayed");
+    let expected = steps.iter().filter(|s| !s["error"].is_null()).count();
+    assert!(threw == expected && threw >= 4, "the TypeErrors were not all replayed");
 }

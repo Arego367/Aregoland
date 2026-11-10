@@ -1790,6 +1790,69 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
     shop.removeShoppingPending(raumH);
     q.forgetTarget(EMPF, () => false);
   }
+
+  // ── 26) TASCHENGELD IM TOPF (4350d) ──────────────────────────────────────
+  //
+  // Bis 4350d lag ein Taschengeld-Paket (Einstellung, Buchung, Wunsch) nur auf
+  // dem Geraet, das es schrieb (`aregoland_pocket_money_pending_<raum>`, der
+  // Schluessel des Kerns). Jetzt ist es ein Auftrag des Topfs (Familie `house`,
+  // Schlange `pocket-money`), mit denselben Platz-Regeln des Kerns:
+  //   a) Annas Handy (Verwalterin) legt die Einstellung fuer Bens Geraet an, das
+  //      Tablet stellt sie ueber SEINEN Raum zu — im Namen des Tablets;
+  //   b) Ben erkennt im Tablet ein Geraet der Verwalterin (ueber ihr Konto), ein fremdes nicht;
+  //   c) die Quittung raeumt sie fuer beide.
+  {
+    const pm = await import("../src/app/lib/pocket-money-requests.ts");
+    const { isSenderAccountProven } = await import("../src/app/lib/task-invitations.ts");
+    const { receiptOf } = await import("../src/app/lib/circle-receipts.ts");
+    const cfg = (amount) => ({ childId: EMPF, amountCents: amount, rhythm: "weekly", weekday: 1, startDate: "2026-10-05", active: true, configuredBy: A_HANDY, updatedAt: `2026-10-05T00:00:0${amount % 10}.000Z`, history: [] });
+    const leitung = (raus, ack) => ({ send: async (room, item, ob) => { raus.push({ item, ob }); return true; }, acknowledges: () => ack });
+    welt("absender");
+    alsA(A_HANDY);
+    q.noteIntroduced(EMPF, true);
+    ok(pm.addPocketMoneyPending(raumH, { kind: "config", config: cfg(500) }, "ob-26") === true, "26 a1: das Handy legt die Einstellung fuer Bens Geraet an");
+    const order = q.loadQueueOrders(EMPF, "house", "pocket-money")[0];
+    ok(!!order && order.kind === "pocket-money" && order.createdBy === A_HANDY, "26 a2: … als Auftrag im Topf (Familie house, Zeile pocket-money)");
+    alsA(A_TABLET);
+    const amTablet = pm.loadPocketMoneyPending(raumT);
+    ok(amTablet.length === 1 && receiptOf(amTablet[0]).ackId === "ob-26", "26 a3: das Tablet findet ihn unter SEINEM Raum, mit der Kennung des Handys");
+    const raus = [];
+    await pm.flushPocketMoneyPendingQueue(leitung(raus, true), raumT);
+    ok(raus.length === 1 && raus[0].ob === "ob-26" && raus[0].item.config.amountCents === 500 && !("_receipt" in raus[0].item),
+      "26 a4: das Tablet schickt sie genau einmal, mit derselben Kennung, ohne Marken");
+    welt("empf26");
+    if (store.size === 0) await empfaenger("empf26", {});
+    ok(isSenderAccountProven(A_HANDY, A_TABLET) === true, "26 b1: Ben erkennt im Tablet ein Geraet der Verwalterin (ueber ihr belegtes Konto)");
+    ok(isSenderAccountProven(A_HANDY, FREMD2) === false, "26 b0 Gegenprobe: ein fremdes Geraet nicht");
+    welt("absender");
+    alsA(A_TABLET);
+    ok(pm.removePocketMoneyByAckIds(raumT, ["ob-26"]) === 1, "26 c1: die Quittung auf der Tablet-Leitung raeumt den Eintrag");
+    alsA(A_HANDY);
+    ok(pm.loadPocketMoneyPending(raumH).length === 0, "26 c2: … fuer BEIDE Geraete");
+
+    // Ein Platz je Kind: die neuere Einstellung ersetzt die wartende; die gesendete aeltere raeumt die neuere nicht.
+    pm.addPocketMoneyPending(raumH, { kind: "config", config: cfg(300) }, null);
+    pm.addPocketMoneyPending(raumH, { kind: "config", config: cfg(400) }, null);
+    ok(pm.loadPocketMoneyPending(raumH).length === 1 && pm.loadPocketMoneyPending(raumH)[0].config.amountCents === 400, "26 e1: die neuere Einstellung ersetzt die wartende");
+    // Eine Gegenseite vor 4350d: das Tablet stellt nicht zu, beim Handy raeumt der Sende-Erfolg.
+    alsA(A_TABLET);
+    const vomTablet = [];
+    await pm.flushPocketMoneyPendingQueue(leitung(vomTablet, false), raumT);
+    ok(vomTablet.length === 0, "26 d1: zu einer Gegenseite ohne Quittung stellt das Tablet NICHT zu");
+    alsA(A_HANDY);
+    const vomHandy = [];
+    await pm.flushPocketMoneyPendingQueue(leitung(vomHandy, false), raumH);
+    ok(vomHandy.length === 1 && vomHandy[0].ob === null && pm.loadPocketMoneyPending(raumH).length === 0,
+      "26 d2: … das Handy schickt sie ohne Kennung, und der Sende-Erfolg raeumt sie (wie vor 4350d)");
+
+    // Der Umzug: der alte Raum-Schluessel des Kerns zieht einmal in den Topf.
+    localStorage.setItem(`aregoland_pocket_money_pending_${raumH}`, JSON.stringify([{ kind: "config", config: cfg(700) }]));
+    ok(pm.migrateLegacyPocketMoneyPending() === 1 && localStorage.getItem(`aregoland_pocket_money_pending_${raumH}`) === null
+      && pm.loadPocketMoneyPending(raumH)[0]?.config.amountCents === 700 && pm.migrateLegacyPocketMoneyPending() === 0,
+      "26 m1: der alte Schluessel zieht einmal in den Topf, und ein zweiter Start hebt nichts doppelt");
+    pm.removePocketMoneyPending(raumH, { kind: "config", config: cfg(700) });
+    q.forgetTarget(EMPF, () => false);
+  }
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

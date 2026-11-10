@@ -103,3 +103,10 @@
 -  writeQueue(roomId, sent === undefined ? [] : items.filter((e) => JSON.stringify(e.msg.payload) !== JSON.stringify(sent)));
 +  writeQueue(roomId, []); // mutant 4350c: clearing the sent version takes a newer one along
  }
+--- a/src/app/lib/pocket-money-requests.ts
++++ b/src/app/lib/pocket-money-requests.ts
+@@ -214,3 +214,3 @@
+         { kind: "pocket-money", roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: "queue" },
+-        (room) => sender.send(room, item, ob),
++        (room) => sender.send(room, item, null), // mutant 4350d: the receipt id is lost on the wire
+       ),

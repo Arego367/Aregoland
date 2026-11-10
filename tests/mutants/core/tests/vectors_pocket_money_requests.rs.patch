@@ -1,11 +1,11 @@
 --- a/core/src/cards/circle/pocket_money.rs
 +++ b/core/src/cards/circle/pocket_money.rs
-@@ -1089,7 +1089,7 @@
-                     queue.push(p);
+@@ -708,7 +708,7 @@
+                     kept.push(p);
                  }
              }
--            if queue.len() >= PENDING_CAP {
-+            if queue.len() > PENDING_CAP { // mutant 4456t: one past the cap
-                 return Ok(json!({ "stored": false }));
+-            if kept.len() >= PENDING_CAP {
++            if kept.len() > PENDING_CAP { // mutant 4456t: one past the cap
+                 return Ok(json!({ "queue": null }));
              }
-             queue.push(item);
+             kept.push(item);
