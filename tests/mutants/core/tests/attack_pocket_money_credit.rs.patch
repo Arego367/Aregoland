@@ -1,0 +1,11 @@
+--- a/core/src/cards/circle/credit.rs
++++ b/core/src/cards/circle/credit.rs
+@@ -378,7 +378,7 @@
+         let Some(Jv::Num(w)) = r("weekday").filter(|v| is_integer(Some(v))) else { return Ok(out) };
+         let shift = ((w - utc_parts(from_ms).2) + 7.0) % 7.0;
+         let mut t = from_ms + shift * DAY_MS;
+-        while t <= until_ms && out.len() < MAX_CREDIT_DATES {
++        while t <= until_ms && out.len() <= MAX_CREDIT_DATES { // mutant 4456h: one weekly credit past the cap
+             out.push(day_string(t)?);
+             t += 7.0 * DAY_MS;
+         }

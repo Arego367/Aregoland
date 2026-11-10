@@ -44,6 +44,8 @@ globalThis.CustomEvent = class CustomEvent extends Event {
 };
 
 const pm = await import("../src/app/lib/pocket-money.ts");
+// 4456h: the credit rules are card 11's in the core's cards module — loaded at start in the app.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 const {
   applyIncomingPocketMoneyEntry, applyPocketMoneyEntryFromPeer, applyIncomingPocketMoneyRequest,
   addPocketMoneyExpense, addPocketMoneyRequest, markPocketMoneyPaid, loadPocketMoneyRequests,

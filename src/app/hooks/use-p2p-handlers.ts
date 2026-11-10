@@ -3408,25 +3408,32 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.config.childId);
       if (role !== 'guardian') return; // das Kind setzt die Einstellung nie
       // 3454: what changed stands in the children window — its „Neu".
-      if (storesChangedBy(['aregoland_pocket_money_config'], () => applyIncomingPocketMoneyConfig(msg.config)).changed) {
-        void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
-      }
+      // 4456h: the credit rules are card 11's in the cards module.
+      afterCards(() => {
+        if (storesChangedBy(['aregoland_pocket_money_config'], () => applyIncomingPocketMoneyConfig(msg.config)).changed) {
+          void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
+        }
+      });
     });
     manager.onPocketMoneyEntry((roomId, msg) => {
       if (!msg?.entry) return;
       const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.entry.childId);
       if (!role) return;
-      if (storesChangedBy(['aregoland_pocket_money_ledger'], () => applyPocketMoneyEntryFromPeer(msg.entry, role === 'child')).changed) {
-        void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
-      }
+      afterCards(() => {
+        if (storesChangedBy(['aregoland_pocket_money_ledger'], () => applyPocketMoneyEntryFromPeer(msg.entry, role === 'child')).changed) {
+          void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
+        }
+      });
     });
     manager.onPocketMoneyRequest((roomId, msg) => {
       if (!msg?.request) return;
       const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.request.childId);
       if (!role) return;
-      if (storesChangedBy(['aregoland_pocket_money_requests'], () => applyPocketMoneyRequestFromPeer(msg.request, role === 'child')).changed) {
-        void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
-      }
+      afterCards(() => {
+        if (storesChangedBy(['aregoland_pocket_money_requests'], () => applyPocketMoneyRequestFromPeer(msg.request, role === 'child')).changed) {
+          void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'pocketMoney');
+        }
+      });
     });
     // Familien-Belohnung (11.24): NUR ein Verwalter des Kindes prägt Punkte —
     // der Absender muss (a) ein Verwalter des `childDeviceId` sein (dieselbe

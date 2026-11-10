@@ -1,8 +1,8 @@
 --- a/src/app/lib/pocket-money.ts
 +++ b/src/app/lib/pocket-money.ts
-@@ -1017,8 +1017,8 @@
+@@ -1049,8 +1049,8 @@
+ }
  
- /** 2950f: Betrag und Datum einer Buchung in den Grenzen (Form und Art prüft der Aufrufer). */
  function isBoundedEntry(e: Partial<PocketMoneyEntry>): boolean {
 -  if (typeof e.amountCents !== "number" || e.amountCents > MAX_ENTRY_CENTS) return false;
 -  return isCalendarDate(e.date);
@@ -10,4 +10,4 @@
 +  return typeof e.date === "string";
  }
  
- function dayString(ms: number): string {
+ export function creditDatesBetween(rule: CreditRule, from: string, until: string): string[] {

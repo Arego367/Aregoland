@@ -39,6 +39,19 @@ import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { readLocal, readLocalList, placeLocal, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
 import { areaStampMs, isAcceptableAreaStamp } from "@/app/lib/area-stamp";
+// 4456h: the credit half is the core's — asked in `pocket-money-credit.ts`.
+import {
+  isCalendarDate, creditDatesBetween, computeDueCreditDates, scheduledCredits, closeCreditSchedule,
+  creditHistoryRoot, startAfterHistory, legacyCarriedCredits, mergeCarriedCredits, mergeIncomingSchedule,
+  isValidCreditHistory, creditIdFor,
+  type CreditRule, type ClosedCreditPeriod, type CarriedCredit, type CreditSchedule, type ScheduledCredit,
+} from "@/app/lib/pocket-money-credit";
+export {
+  creditDatesBetween, computeDueCreditDates, scheduledCredits, closeCreditSchedule,
+  creditHistoryRoot, startAfterHistory, legacyCarriedCredits, mergeCarriedCredits, mergeIncomingSchedule,
+  isValidCreditHistory, creditIdFor,
+};
+export type { CreditRule, ClosedCreditPeriod, CarriedCredit, CreditSchedule, ScheduledCredit };
 
 export const CONFIG_KEY = localKey("aregoland_pocket_money_config", { travels: "pot", pot: "pocket_money_config" });
 export const LEDGER_KEY = localKey("aregoland_pocket_money_ledger", { travels: "pot", pot: "pocket_money_entry" });
@@ -941,66 +954,10 @@ export function applyPocketMoneyRequestFromPeer(raw: unknown, senderIsChild: boo
 // ── Gutschrift-Rechnung (geteilt mit dem Budget, 11.23) ─────────────────────
 
 /** Wann eine Gutschrift fällig ist — Rhythmus ohne Zeitraum. */
-export interface CreditRule {
-  rhythm: PocketMoneyRhythm;
-  /** 0-6, nur bei `weekly`. */
-  weekday?: number;
-  /** 1-28, nur bei `monthly`. */
-  dayOfMonth?: number;
-}
-
-/** Eine abgelöste Einstellung: ihre Termine von `from` bis `until` (beide einschließlich). */
-export interface ClosedCreditPeriod extends CreditRule {
-  from: string;
-  /** Der Tag, an dem sie abgelöst wurde. */
-  until: string;
-  amountCents: number;
-}
-
-/** Eine Gutschrift aus der Zeit, bevor die Einstellung ihre Vorgeschichte trug. */
-export interface CarriedCredit {
-  id: string;
-  date: string;
-  amountCents: number;
-}
-
-/**
- * Gutschrift-Plan — der strukturelle Kern, den die Rechnung braucht. Bewusst
- * OHNE Kind-Bezug: dieselbe Termin-Logik trägt das Taschengeld (je KIND) und den
- * Budget-Modus (je MITGLIED, `group-budget.ts`). Die Termine hängen nur am
- * Rhythmus, der Zäsur und der Vorgeschichte, nicht daran, WESSEN Kassenbuch es
- * ist. `PocketMoneyConfig` und `BudgetConfig` erfüllen den Typ strukturell.
- */
-export interface CreditSchedule extends CreditRule {
-  active: boolean;
-  /** YYYY-MM-DD — die Zäsur; jede Einstellungs-Änderung setzt sie auf heute. */
-  startDate: string;
-  amountCents: number;
-  history?: ClosedCreditPeriod[];
-  carried?: CarriedCredit[];
-}
-
-export interface ScheduledCredit {
-  id: string;
-  date: string;
-  amountCents: number;
-}
-
-const DAY_MS = 86400000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-/** Sicherheits-Deckel je Rechnung — kein Boden: ein Boden ließe alte Gutschriften verschwinden. */
-const MAX_CREDIT_DATES = 5000;
-/** Höchstzahl je Liste (`history`, `carried`) am Empfang. */
-export const MAX_CREDIT_HISTORY = 5000;
 const MAX_CREDIT_CENTS = 1_000_00;
-/**
- * 2950f: frühester Tag, an dem ein Zeitraum (`startDate`, `history[].from`)
- * oder ein Altbestand beginnen darf. Taschengeld und Frei-Betrag gibt es seit
- * Juli 2026 — ein Beginn davor entsteht auf keinem normalen Weg. Ohne Boden am
- * EMPFANG schrieb eine Einstellung ab 1930 dem Kind bis zu 5000 Gutschriften
- * gut. (Kein Boden in der RECHNUNG — siehe `MAX_CREDIT_DATES`.)
- */
-const MIN_CREDIT_DATE = "2026-01-01";
+// (4456h: the caps of a schedule — 5000 dates, 5000 per list, no period
+// before 2026-01-01 (2950f) — are the core's, `credit.rs`.)
 /**
  * 2950f: Obergrenze JEDER Buchung und Bargeld-Anfrage (Ausgabe, Auszahlung,
  * Richtigstellung) — dieselbe wie im Eingabefeld (1000 €). Bis 2950 hatte der
@@ -1009,259 +966,9 @@ const MIN_CREDIT_DATE = "2026-01-01";
 const MAX_ENTRY_CENTS = MAX_CREDIT_CENTS;
 
 /** 2950f: ein echtes Kalenderdatum `YYYY-MM-DD` (kein 2026-02-31, keine beliebige Zeichenkette). */
-function isCalendarDate(v: unknown): v is string {
-  if (typeof v !== "string" || !DATE_RE.test(v)) return false;
-  const ms = Date.parse(`${v}T00:00:00Z`);
-  return Number.isFinite(ms) && dayString(ms) === v;
-}
-
-/** 2950f: Betrag und Datum einer Buchung in den Grenzen (Form und Art prüft der Aufrufer). */
 function isBoundedEntry(e: Partial<PocketMoneyEntry>): boolean {
   if (typeof e.amountCents !== "number" || e.amountCents > MAX_ENTRY_CENTS) return false;
   return isCalendarDate(e.date);
-}
-
-function dayString(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
-
-/** Alle Termine einer Regel von `from` bis `until`, beide einschließlich. */
-export function creditDatesBetween(rule: CreditRule, from: string, until: string): string[] {
-  const out: string[] = [];
-  const fromMs = Date.parse(from + "T00:00:00Z");
-  const untilMs = Date.parse(until + "T00:00:00Z");
-  if (!Number.isFinite(fromMs) || !Number.isFinite(untilMs) || fromMs > untilMs) return out;
-  if (rule.rhythm === "weekly") {
-    if (!Number.isInteger(rule.weekday)) return out;
-    const shift = ((rule.weekday as number) - new Date(fromMs).getUTCDay() + 7) % 7;
-    for (let t = fromMs + shift * DAY_MS; t <= untilMs && out.length < MAX_CREDIT_DATES; t += 7 * DAY_MS) {
-      out.push(dayString(t));
-    }
-    return out;
-  }
-  if (!Number.isInteger(rule.dayOfMonth)) return out;
-  const first = new Date(fromMs);
-  let year = first.getUTCFullYear();
-  let month = first.getUTCMonth();
-  while (out.length < MAX_CREDIT_DATES) {
-    const t = Date.UTC(year, month, rule.dayOfMonth as number);
-    if (t > untilMs) break;
-    if (t >= fromMs) out.push(dayString(t));
-    month += 1;
-    if (month === 12) { month = 0; year += 1; }
-  }
-  return out;
-}
-
-/** Die fälligen Termine des LAUFENDEN Zeitraums: von `startDate` bis `today`. */
-export function computeDueCreditDates(config: CreditSchedule, today: string): string[] {
-  if (!config.active) return [];
-  return creditDatesBetween(config, config.startDate, today);
-}
-
-/**
- * Jede Gutschrift, die eine Einstellung trägt — Altbestand, abgelöste
- * Zeiträume, laufender Zeitraum, in dieser Reihenfolge. Ein Tag zählt EINMAL:
- * der erste Treffer gilt. So bleibt am Tag einer Änderung die Gutschrift der
- * alten Einstellung stehen, wenn sie da schon fällig war.
- */
-export function scheduledCredits(
-  schedule: CreditSchedule,
-  idFor: (date: string) => string,
-  today: string,
-): ScheduledCredit[] {
-  const byDate = new Map<string, ScheduledCredit>();
-  const take = (credit: ScheduledCredit) => { if (!byDate.has(credit.date)) byDate.set(credit.date, credit); };
-  for (const c of schedule.carried ?? []) take({ id: c.id, date: c.date, amountCents: c.amountCents });
-  for (const p of schedule.history ?? []) {
-    const until = p.until < today ? p.until : today;
-    for (const date of creditDatesBetween(p, p.from, until)) take({ id: idFor(date), date, amountCents: p.amountCents });
-  }
-  for (const date of computeDueCreditDates(schedule, today)) {
-    take({ id: idFor(date), date, amountCents: schedule.amountCents });
-  }
-  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
-}
-
-/**
- * Die Vorgeschichte der NÄCHSTEN Einstellung: die bisherige wird bis heute
- * abgeschlossen. `legacy` (gespeicherte Gutschriften vor ihrem Beginn) wird mit
- * ihrem `carried` VEREINIGT — nie ersetzt, auch dann nicht, wenn sie schon eine
- * Vorgeschichte trug. Eine zu arm gehobene Fassung heilt so auch bei der
- * nächsten Änderung.
- */
-export function closeCreditSchedule(
-  prev: CreditSchedule,
-  today: string,
-  legacy: CarriedCredit[],
-): { history: ClosedCreditPeriod[]; carried: CarriedCredit[] } {
-  const history = [...(prev.history ?? [])];
-  if (prev.active && prev.startDate <= today) {
-    history.push({
-      from: prev.startDate,
-      until: today,
-      amountCents: prev.amountCents,
-      rhythm: prev.rhythm,
-      ...(prev.rhythm === "weekly" ? { weekday: prev.weekday } : { dayOfMonth: prev.dayOfMonth }),
-    });
-  }
-  return { history, carried: mergeCarriedCredits(prev.carried ?? [], legacy) };
-}
-
-/**
- * Wo die Vorgeschichte beginnt: der früheste Tag, den die Einstellung selbst
- * rechnen kann. Was davor gebucht wurde, kann nur `carried` tragen.
- */
-export function creditHistoryRoot(schedule: CreditSchedule): string {
-  let root = schedule.startDate;
-  for (const p of schedule.history ?? []) if (p.from < root) root = p.from;
-  return root;
-}
-
-/**
- * Der Beginn des neuen Zeitraums: heute — aber nie vor dem Ende der
- * Vorgeschichte (eine zurückgestellte Uhr ergäbe sonst eine Einstellung, die
- * die eigene Formprüfung verwirft).
- */
-export function startAfterHistory(history: ClosedCreditPeriod[], today: string): string {
-  const last = history[history.length - 1];
-  return last && last.until > today ? last.until : today;
-}
-
-/**
- * Gespeicherte Gutschriften als `carried`: die bis einschließlich `root` (dem
- * Beginn der Vorgeschichte) datierten — was danach liegt, rechnet die
- * Einstellung selbst. Am Tag `root` gewinnt ohnehin `carried`, dieselbe Regel
- * wie am Tag einer Änderung. Je Tag eine (`mergeCarriedCredits`).
- */
-export function legacyCarriedCredits(
-  stored: { id: string; kind: string; date: string; amountCents: number }[],
-  root: string,
-): CarriedCredit[] {
-  return mergeCarriedCredits(
-    [],
-    stored
-      .filter((e) => e.kind === "credit" && e.date <= root)
-      .map((e) => ({ id: e.id, date: e.date, amountCents: e.amountCents })),
-  );
-}
-
-/**
- * Zwei `carried`-Listen vereinigen — je Tag eine Gutschrift. Bei zwei
- * Einträgen für denselben Tag (zwei Kennungen desselben Kindes) entscheidet die
- * kleinere Id, dann der höhere Betrag: vertauschbar und reihenfolge-frei, also
- * auf jedem Gerät dasselbe Ergebnis, egal welche Fassung zuerst kam.
- */
-export function mergeCarriedCredits(a: CarriedCredit[], b: CarriedCredit[]): CarriedCredit[] {
-  const byDate = new Map<string, CarriedCredit>();
-  for (const c of [...a, ...b]) {
-    const prev = byDate.get(c.date);
-    const wins = !prev || c.id < prev.id || (c.id === prev.id && c.amountCents > prev.amountCents);
-    if (wins) byDate.set(c.date, { id: c.id, date: c.date, amountCents: c.amountCents });
-  }
-  return [...byDate.values()].sort((x, y) => x.date.localeCompare(y.date));
-}
-
-function sameCarried(a: CarriedCredit[], b: CarriedCredit[]): boolean {
-  if (a.length !== b.length) return false;
-  const key = (c: CarriedCredit) => `${c.date}|${c.id}|${c.amountCents}`;
-  const bs = new Set(b.map(key));
-  return a.every((c) => bs.has(key(c)));
-}
-
-/**
- * Empfangene Fassung mit der eigenen zusammenführen: die Einstellung nach LWW,
- * `carried` vereinigt. `null` = am eigenen Stand ändert sich nichts.
- */
-export function mergeIncomingSchedule<T extends CreditSchedule & { updatedAt: string }>(local: T | undefined, remote: T): T | null {
-  if (!local) return remote;
-  // 2950c: `areaStampMs` — ein liegender Stempel weit in der Zukunft (vor 2950
-  // angenommen) zählt als der älteste, die nächste echte Änderung löst ihn.
-  const remoteNewer = areaStampMs(local.updatedAt) < areaStampMs(remote.updatedAt);
-  const winner = remoteNewer ? remote : local;
-  // Ohne Vorgeschichte (Altbestand) liest die Rechnung das Buch, nicht
-  // `carried` — dort gibt es nichts zu vereinigen.
-  if (winner.history === undefined) return remoteNewer ? remote : null;
-  const carried = mergeCarriedCredits(local.carried ?? [], remote.carried ?? []);
-  if (carried.length > MAX_CREDIT_HISTORY) return remoteNewer ? remote : null;
-  if (!remoteNewer && sameCarried(carried, local.carried ?? [])) return null;
-  return { ...winner, carried };
-}
-
-function isValidRule(r: Partial<CreditRule>): boolean {
-  if (r.rhythm === "weekly") return Number.isInteger(r.weekday) && (r.weekday as number) >= 0 && (r.weekday as number) <= 6;
-  if (r.rhythm === "monthly") return Number.isInteger(r.dayOfMonth) && (r.dayOfMonth as number) >= 1 && (r.dayOfMonth as number) <= 28;
-  return false;
-}
-
-/** Obergrenze der Termine eines Zeitraums — gerechnet, ohne sie aufzuzählen. */
-function upperDateCount(p: ClosedCreditPeriod | Partial<ClosedCreditPeriod>): number {
-  const fromMs = Date.parse(p.from + "T00:00:00Z");
-  const untilMs = Date.parse(p.until + "T00:00:00Z");
-  if (!Number.isFinite(fromMs) || !Number.isFinite(untilMs)) return Infinity;
-  if (p.rhythm === "weekly") return Math.floor((untilMs - fromMs) / (7 * DAY_MS)) + 1;
-  const a = new Date(fromMs);
-  const b = new Date(untilMs);
-  return (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth()) + 1;
-}
-
-function isValidCents(n: unknown): boolean {
-  return Number.isInteger(n) && (n as number) >= 0 && (n as number) <= MAX_CREDIT_CENTS;
-}
-
-/**
- * Form der Vorgeschichte am Empfang. `carriedPrefix` hält die Ids im Band der
- * Gutschriften — sonst adressierte ein `carried`-Eintrag eine Ausgabe.
- *
- * Die Zeiträume müssen AUFEINANDER folgen (jeder beginnt frühestens, wo der
- * vorige endet; der laufende frühestens am Ende des letzten) — so, wie
- * `closeCreditSchedule` sie erzeugt. Gerechnet wird bei JEDEM Lesen; die Arbeit
- * hängt an der Summe der Termine. Aufeinanderfolgende Zeiträume sind zusammen
- * nie länger als die Laufzeit; überlappende multiplizieren sich — 5000
- * gleiche Zeiträume kosteten 24 s je Lesen, synchron im Render-Pfad (1889e).
- * Sie entstehen auf keinem normalen Weg, also werden sie nicht angenommen.
- * Dazu ein Deckel auf die Termine, die die Vorgeschichte höchstens ergibt
- * (`MAX_CREDIT_DATES`, ~96 Jahre wöchentlich): ohne ihn trüge ein Zeitraum ab
- * dem Jahr 1 noch eine knappe Sekunde je Lesen.
- */
-export function isValidCreditHistory(
-  c: { history?: unknown; carried?: unknown; startDate?: unknown },
-  carriedPrefix: string,
-): boolean {
-  // 2950f: der laufende Zeitraum ist ein echtes Datum und beginnt nicht vor dem Boden.
-  if (!isCalendarDate(c.startDate) || c.startDate < MIN_CREDIT_DATE) return false;
-  if (c.history !== undefined) {
-    if (!Array.isArray(c.history) || c.history.length > MAX_CREDIT_HISTORY) return false;
-    let lastUntil = "";
-    let dates = 0;
-    for (const raw of c.history) {
-      const p = raw as Partial<ClosedCreditPeriod>;
-      if (!p || typeof p.from !== "string" || typeof p.until !== "string") return false;
-      if (!DATE_RE.test(p.from) || !DATE_RE.test(p.until) || p.from > p.until) return false;
-      if (p.from < MIN_CREDIT_DATE) return false; // 2950f
-      if (p.from < lastUntil) return false;
-      if (!isValidCents(p.amountCents) || !isValidRule(p)) return false;
-      dates += upperDateCount(p);
-      if (dates > MAX_CREDIT_DATES) return false;
-      lastUntil = p.until;
-    }
-    if (lastUntil && (typeof c.startDate !== "string" || c.startDate < lastUntil)) return false;
-  }
-  if (c.carried !== undefined) {
-    if (!Array.isArray(c.carried) || c.carried.length > MAX_CREDIT_HISTORY) return false;
-    for (const raw of c.carried) {
-      const k = raw as Partial<CarriedCredit>;
-      if (!k || typeof k.id !== "string" || !k.id.startsWith(carriedPrefix)) return false;
-      if (typeof k.date !== "string" || !DATE_RE.test(k.date) || !isValidCents(k.amountCents)) return false;
-      if (k.date < MIN_CREDIT_DATE) return false; // 2950f
-    }
-  }
-  return true;
-}
-
-/** Feste Gutschrift-Id — auf jedem Gerät identisch. */
-export function creditIdFor(childId: string, date: string): string {
-  return `pm-${childId}-${date}`;
 }
 
 /**

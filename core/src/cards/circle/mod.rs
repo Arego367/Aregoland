@@ -140,6 +140,8 @@ pub mod cost_split;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod credit;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod credit_face;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod group_budget;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod pinboard;
@@ -249,6 +251,8 @@ pub enum CircleQuery {
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     GroupBudget(group_budget::BudgetQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    Credit(credit_face::CreditQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Attachments(attachments::AttachmentsQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     AttachmentHead(attachment_head::HeadQuery),
@@ -357,6 +361,8 @@ impl<'de> Deserialize<'de> for CircleQuery {
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "groupBudget" => group_budget::BudgetQuery::parse(body).map(CircleQuery::GroupBudget),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "credit" => credit_face::CreditQuery::parse(body).map(CircleQuery::Credit),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "attachments" => attachments::AttachmentsQuery::parse(body).map(CircleQuery::Attachments),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "attachmentHead" => attachment_head::HeadQuery::parse(body).map(CircleQuery::AttachmentHead),
@@ -425,6 +431,8 @@ impl ViewModel for Circle {
             CircleQuery::CostSplit(q) => cost_split::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::GroupBudget(q) => group_budget::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleQuery::Credit(q) => credit_face::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::Attachments(q) => attachments::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]

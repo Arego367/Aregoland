@@ -52,6 +52,8 @@ const {
   applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer,
   addPocketMoneyCorrection, loadPocketMoneyRows,
 } = await import("../src/app/lib/pocket-money.ts");
+// 4456h: the credit rules are card 11's in the core's cards module — loaded at start in the app.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 // 2912x: „heute" ist der LOKALE Kalendertag (wie im Code) — der UTC-Tag wich
 // zwischen Mitternacht und 01:00/02:00 ab, und der Test wurde dann rot.
 const { todayLocal } = await import("../src/app/lib/calendar-grid.ts");
