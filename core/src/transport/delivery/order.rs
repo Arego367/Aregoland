@@ -229,6 +229,21 @@ fn str_lt(a: Option<&str>, b: Option<&str>) -> bool {
     }
 }
 
+/// JavaScript's `t < v` for a number against a stored member.
+fn js_lt(t: f64, v: &Json) -> bool {
+    let x = match v {
+        Json::Num(x) => *x,
+        Json::Null => 0.0,
+        Json::Bool(b) => f64::from(u8::from(*b)),
+        Json::Str(s) => {
+            let s = s.trim();
+            if s.is_empty() { 0.0 } else { s.parse().unwrap_or(f64::NAN) }
+        }
+        _ => f64::NAN,
+    };
+    t < x
+}
+
 /// The introduction note (rule 3): this target holds our ATTESTED device list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Intro {
@@ -239,16 +254,55 @@ pub struct Intro {
 /// The queue of one device. Owns the web's in-memory state (the parsed
 /// cache with its `undefined` holes, the waiting attempts); the stored text
 /// lives in the [`Store`] handed to every call.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct OrderQueue {
     me: String,
     parsed: Option<(String, Vec<Obj>)>,
     waiting: Option<Vec<Obj>>,
-    waiting_base: String,
+    /// The stored text the waiting list was read from (`None`: no key then).
+    waiting_base: Option<String>,
+    /// The device the waiting list was written for (4454q: an empty store under
+    /// another device is not this list's store).
+    waiting_me: String,
     to_travel: BTreeSet<String>,
     save_at: Option<Millis>,
     out: Vec<SyncOut>,
+    /// `holdDeliveryWrites` (4301): bursts of counters and clearings wait with the attempts.
+    holding: bool,
+    /// 4348: queue times never repeat on this device.
+    last_queued_ms: Millis,
+    /// 4332d: packets sealed before their order was parked, `<target>|<id>` → (packet, when).
+    carries: Vec<(String, Json, Millis)>,
+    changed: bool,
+    schedule: bool,
 }
+
+/// Where a written list ended up (`placeLocal`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Placement {
+    /// In the store.
+    Stored,
+    /// The store refused, its shelf holds it: in reach this session, tried further.
+    Shelved,
+    /// Nowhere.
+    Nowhere,
+}
+
+/// One entry of a queue's whole list (`QueueSlot`, 4348).
+#[derive(Debug, Clone)]
+pub struct QueueSlot {
+    pub receipt: String,
+    /// A new entry, minted just now — one read from the pot that is gone meanwhile is not brought back.
+    pub fresh: bool,
+    pub kind: Option<DeliveryKind>,
+    pub order: Json,
+    pub tries_until: Option<f64>,
+    /// The account-wide runs without a receipt, as the queue counted them.
+    pub attempts: f64,
+}
+
+/// 4332d: how long a packet sealed before its order was parked waits for it.
+pub const CARRY_WAIT_MS: Millis = 60_000;
 
 impl OrderQueue {
     /// `me` is `loadIdentity()?.deviceId` ("" without an identity).
@@ -258,6 +312,26 @@ impl OrderQueue {
 
     pub fn me(&self) -> &str {
         &self.me
+    }
+
+    /// The device this queue writes for (the web reads `myDeviceId()` at every call).
+    pub fn set_me(&mut self, me: &str) {
+        self.me = me.to_string();
+    }
+
+    /// A write (or a held write) happened since the last call: announce the change.
+    pub fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
+    }
+
+    /// A held write was arranged since the last call: the platform arranges a flush.
+    pub fn take_schedule(&mut self) -> bool {
+        std::mem::take(&mut self.schedule)
+    }
+
+    /// `holdDeliveryWrites` (4301): from now on bursts of counters and clearings wait.
+    pub fn hold_writes(&mut self) {
+        self.holding = true;
     }
 
     /// What this queue wants sent over the device sync since the last call.
@@ -286,24 +360,23 @@ impl OrderQueue {
     /// `flushDeliveryAttempts`: write the waiting counters now (page going away).
     pub fn flush_attempts(&mut self, store: &dyn Store) {
         let Some(list) = self.waiting.clone() else { return };
-        // The key gone (account wiped), or the stored text changed under the
-        // waiting list (3642at, the rule `read` keeps since 3644): the store
-        // wins, the waiting list is not written over it.
-        match read_text(store, &keys::AREGOLAND_DELIVERY_QUEUE) {
-            Some(raw) if raw == self.waiting_base => {}
-            _ => {
-                self.drop_waiting();
-                return;
-            }
+        // The stored text changed under the waiting list (3642at, the rule
+        // `read` keeps since 3644), or the store is empty and this is another
+        // device now (an account change): the store wins.
+        let stored = read_text(store, &keys::AREGOLAND_DELIVERY_QUEUE);
+        if stored != self.waiting_base || (stored.is_none() && self.me != self.waiting_me) {
+            self.drop_waiting();
+            return;
         }
         self.write(store, list);
     }
 
     fn read(&mut self, store: &dyn Store) -> Vec<Obj> {
-        let raw = read_text(store, &keys::AREGOLAND_DELIVERY_QUEUE).unwrap_or_default();
-        if self.waiting.is_some() && raw != self.waiting_base {
+        let stored = read_text(store, &keys::AREGOLAND_DELIVERY_QUEUE);
+        if self.waiting.is_some() && stored != self.waiting_base {
             self.drop_waiting();
         }
+        let raw = stored.unwrap_or_default();
         if let Some(w) = &self.waiting {
             return w.clone();
         }
@@ -317,12 +390,26 @@ impl OrderQueue {
         list
     }
 
+    /// `writeOrders`: `true` only when the store holds it.
     fn write(&mut self, store: &dyn Store, list: Vec<Obj>) -> bool {
+        self.place(store, list) == Placement::Stored
+    }
+
+    /// `placeOrders`: write now; the waiting counters go with it.
+    fn place(&mut self, store: &dyn Store, list: Vec<Obj>) -> Placement {
         let travel = std::mem::take(&mut self.to_travel);
         self.drop_waiting();
         let raw = stringify_list(&list);
-        let written = write_text(store, &keys::AREGOLAND_DELIVERY_QUEUE, &raw);
-        if written {
+        let placement = if write_text(store, &keys::AREGOLAND_DELIVERY_QUEUE, &raw) {
+            Placement::Stored
+        } else if read_text(store, &keys::AREGOLAND_DELIVERY_QUEUE).as_deref() == Some(raw.as_str()) {
+            // Refused, but the store door's shelf holds it (readLocal answers it).
+            Placement::Shelved
+        } else {
+            Placement::Nowhere
+        };
+        self.changed = true;
+        if placement == Placement::Stored {
             for o in &list {
                 if get_str(o, "id").is_some_and(|id| travel.contains(id)) {
                     self.travel(o);
@@ -330,7 +417,38 @@ impl OrderQueue {
             }
             self.parsed = Some((raw, list));
         }
-        written
+        placement
+    }
+
+    /// `writeOrdersLater` (3672): the list waits; every read answers it.
+    fn write_later(&mut self, store: &dyn Store, list: Vec<Obj>, travel: impl IntoIterator<Item = String>, now: Option<Millis>) -> bool {
+        if self.waiting.is_none() {
+            self.waiting_base = read_text(store, &keys::AREGOLAND_DELIVERY_QUEUE);
+            self.waiting_me = self.me.clone();
+        }
+        self.waiting = Some(list);
+        self.to_travel.extend(travel);
+        self.changed = true;
+        if self.save_at.is_none() {
+            self.schedule = true;
+            self.save_at = Some(now.unwrap_or(0) + ATTEMPT_SAVE_DELAY_MS);
+        }
+        true
+    }
+
+    /// `writeOrdersBurst` (4301): held → waits with the attempts; else now, and the touched travel.
+    fn write_burst(&mut self, store: &dyn Store, list: Vec<Obj>, travel: &[Obj], now: Option<Millis>) -> bool {
+        if self.holding {
+            let ids: Vec<String> = travel.iter().filter_map(|o| get_str(o, "id").map(str::to_string)).collect();
+            return self.write_later(store, list, ids, now);
+        }
+        if !self.write(store, list) {
+            return false;
+        }
+        for o in travel {
+            self.travel(o);
+        }
+        true
     }
 
     fn travel(&mut self, o: &Obj) {
@@ -440,11 +558,269 @@ impl OrderQueue {
             ("triesUntil".into(), kind.and_then(|k| tries_until_for(k, now)).map(|t| n(t as f64))),
             ("attemptsBy".into(), Some(Json::Obj(attempts))),
         ];
+        let mut entry = entry;
+        if let Some(carry) = self.take_waiting_carry(target, receipt, get(&entry, "order"), now) {
+            if truthy(Some(&carry)) {
+                entry.push(("carry".into(), Some(carry)));
+            }
+        }
         all.push(entry.clone());
         if !self.write(store, all) {
             return false;
         }
         self.travel(&entry);
+        true
+    }
+
+    // ── 4332d: the packet carried with an order ─────────────────────────────
+
+    /// `orderAnswersTo`: its receipt, or the `ackId` of its order, is one of `ids`.
+    fn answers_to(o: &Obj, ids: &[String]) -> bool {
+        let ack = get(o, "order").and_then(|p| p.field("ackId")).and_then(Json::str);
+        get_str(o, "receipt").is_some_and(|r| ids.iter().any(|i| i == r)) || ack.is_some_and(|a| ids.iter().any(|i| i == a))
+    }
+
+    /// `attachCarry`: the sealed packet rides with the parked order it answers to;
+    /// an order that carries one keeps it; not parked yet → it waits [`CARRY_WAIT_MS`].
+    /// `true` when it hangs on an order now.
+    pub fn attach_carry(&mut self, store: &dyn Store, target: &str, ids: &[String], carry: Json, now: Millis) -> bool {
+        if target.is_empty() || ids.is_empty() {
+            return false;
+        }
+        let mut all = self.read(store);
+        let Some(idx) = all.iter().position(|o| get_str(o, "target") == Some(target) && Self::answers_to(o, ids)) else {
+            self.carries.retain(|(_, _, at)| now - at <= CARRY_WAIT_MS);
+            for id in ids {
+                let key = format!("{target}|{id}");
+                match self.carries.iter_mut().find(|(k, _, _)| *k == key) {
+                    Some(slot) => *slot = (key, carry.clone(), now),
+                    None => self.carries.push((key, carry.clone(), now)),
+                }
+            }
+            return false;
+        };
+        if truthy(get(&all[idx], "carry")) {
+            return true;
+        }
+        let mut next = all[idx].clone();
+        set(&mut next, "carry", Some(carry));
+        set(&mut next, "updatedAt", Some(s(&iso(now))));
+        all[idx] = next.clone();
+        if !self.write(store, all) {
+            return false;
+        }
+        self.travel(&next);
+        true
+    }
+
+    /// `takeWaitingCarry`: the packet waiting for this receipt (or its order's `ackId`).
+    fn take_waiting_carry(&mut self, target: &str, receipt: &str, order: Option<&Json>, now: Millis) -> Option<Json> {
+        let ack = order.and_then(|p| p.field("ackId")).and_then(Json::str).map(str::to_string);
+        let mut ids = vec![receipt.to_string()];
+        ids.extend(ack);
+        for id in ids {
+            let key = format!("{target}|{id}");
+            let Some(pos) = self.carries.iter().position(|(k, _, _)| *k == key) else { continue };
+            let (_, carry, at) = self.carries.remove(pos);
+            if now - at <= CARRY_WAIT_MS {
+                return Some(carry);
+            }
+        }
+        None
+    }
+
+    // ── 4348: a queue's whole list ──────────────────────────────────────────
+
+    fn queue_of(o: &Obj) -> Option<&Json> {
+        get(o, "order").and_then(|p| p.field("queue"))
+    }
+
+    /// `loadQueueOrders`: one queue's orders of a family towards one target, oldest first.
+    pub fn load_queue_orders(&mut self, store: &dyn Store, target: &str, family: &str, queue: &str) -> Vec<Obj> {
+        self.load_orders_of(store, target, family).into_iter().filter(|o| Self::queue_of(o).and_then(Json::str) == Some(queue)).collect()
+    }
+
+    /// `targetsWithQueue`: every target with an order of this queue.
+    pub fn targets_with_queue(&mut self, store: &dyn Store, family: &str, queue: &str) -> Vec<String> {
+        let mut seen: Vec<String> = Vec::new();
+        for o in self.read(store) {
+            if get_str(&o, "family") != Some(family) || Self::queue_of(&o).and_then(Json::str) != Some(queue) {
+                continue;
+            }
+            let t = get_str(&o, "target").unwrap_or("").to_string();
+            if !t.is_empty() && !seen.contains(&t) {
+                seen.push(t);
+            }
+        }
+        seen
+    }
+
+    /// `nextQueuedAt`: never the same queue time twice.
+    fn next_queued_at(&mut self, now: Millis) -> String {
+        self.last_queued_ms = now.max(self.last_queued_ms + 1);
+        iso(self.last_queued_ms)
+    }
+
+    /// `placeQueueOrders` (4348): lay one queue's whole list towards one target
+    /// into the pot — a slot not in it goes (its deletion note clears it
+    /// everywhere), a fresh one is queued, a known one takes its changes: a
+    /// lowered deadline stays (`min`), a raised or removed one is a new round
+    /// with the counter at zero, a counter the queue raised goes into THIS
+    /// device's slot, a changed order drops its carried packet. `shelf_holds`:
+    /// a write the store refused but its shelf holds counts as held (else the
+    /// old list goes back and nothing was placed). `false`: nothing stored.
+    pub fn place_queue_orders(&mut self, store: &dyn Store, target: &str, family: &str, queue: &str, slots: &[QueueSlot], shelf_holds: bool, now: Millis) -> bool {
+        if target.is_empty() {
+            return false;
+        }
+        let me = self.me.clone();
+        let all = self.read(store);
+        let is_mine = |o: &Obj| get_str(o, "target") == Some(target) && get_str(o, "family") == Some(family) && Self::queue_of(o).and_then(Json::str) == Some(queue);
+        // `new Map(… [receipt, o])`: the first place, the last value.
+        let mut was: Vec<(Json, Obj)> = Vec::new();
+        let mut by_receipt: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        for o in all.iter().filter(|o| is_mine(o)) {
+            let r = get(o, "receipt").cloned().unwrap_or(Json::Null);
+            let k = json::js::stringify(&r);
+            match by_receipt.get(&k) {
+                Some(&i) => was[i].1 = o.clone(),
+                None => {
+                    by_receipt.insert(k, was.len());
+                    was.push((r, o.clone()));
+                }
+            }
+        }
+        let mut kept: BTreeSet<String> = BTreeSet::new();
+        let mut changed: Vec<(String, Obj)> = Vec::new();
+        let mut added: Vec<Obj> = Vec::new();
+        let mut urgent = false;
+        for slot in slots {
+            if slot.receipt.is_empty() || kept.contains(&order_id(target, &slot.receipt)) {
+                continue;
+            }
+            let before = by_receipt.get(&json::js::stringify(&s(&slot.receipt))).map(|&i| was[i].1.clone());
+            let Some(before) = before else {
+                if !slot.fresh {
+                    continue;
+                }
+                let at = self.next_queued_at(now);
+                let id = order_id(target, &slot.receipt);
+                let mut entry: Obj = vec![
+                    ("id".into(), Some(s(&id))),
+                    ("family".into(), Some(s(family))),
+                    ("kind".into(), Some(slot.kind.map_or(Json::Null, |k| s(k.as_str())))),
+                    ("target".into(), Some(s(target))),
+                    ("receipt".into(), Some(s(&slot.receipt))),
+                    ("order".into(), Some(slot.order.clone())),
+                    ("queuedAt".into(), Some(s(&at))),
+                    ("updatedAt".into(), Some(s(&at))),
+                    ("createdBy".into(), Some(s(&me))),
+                ];
+                if let Some(t) = slot.tries_until {
+                    entry.push(("triesUntil".into(), Some(n(t))));
+                }
+                let counters = if slot.attempts > 0.0 && !me.is_empty() { vec![(me.clone(), n(slot.attempts))] } else { vec![] };
+                entry.push(("attemptsBy".into(), Some(Json::Obj(counters))));
+                kept.insert(id);
+                added.push(entry);
+                urgent = true;
+                continue;
+            };
+            let bid = get_str(&before, "id").unwrap_or("").to_string();
+            kept.insert(bid.clone());
+            let mut next = before.clone();
+            let mut moved = false;
+            let stored_until = get(&before, "triesUntil");
+            let same_until = match (slot.tries_until, stored_until) {
+                (None, None) => true,
+                (Some(t), Some(Json::Num(x))) => t == *x,
+                _ => false,
+            };
+            if !same_until {
+                let before_until = match stored_until {
+                    None => None,
+                    Some(v) => Some(v.clone()),
+                };
+                // `s.triesUntil < before.triesUntil` — JavaScript's `<` on what is stored.
+                let lowered = slot.tries_until.is_some_and(|t| match &before_until {
+                    None => true,
+                    Some(v) => js_lt(t, v),
+                });
+                json::remove(&mut next, "triesUntil");
+                if lowered {
+                    next.push(("triesUntil".into(), Some(n(slot.tries_until.unwrap_or(f64::NAN)))));
+                } else {
+                    if let Some(t) = slot.tries_until {
+                        next.push(("triesUntil".into(), Some(n(t))));
+                    }
+                    set(&mut next, "attemptsBy", Some(Json::Obj(vec![])));
+                    let round = match get(&before, "round") {
+                        None | Some(Json::Null) => 0.0,
+                        Some(v) => v.num().unwrap_or(f64::NAN),
+                    };
+                    set(&mut next, "round", Some(n(round + 1.0)));
+                }
+                moved = true;
+                urgent = true;
+            }
+            let have = attempts_of(&next) as f64;
+            if slot.attempts > have && !me.is_empty() {
+                let mut counters = map_of(get(&next, "attemptsBy"));
+                let mine = map_get(&counters, &me).and_then(Json::num).unwrap_or(0.0);
+                map_set(&mut counters, &me, n(mine + (slot.attempts - have)));
+                set(&mut next, "attemptsBy", Some(Json::Obj(counters)));
+                moved = true;
+            }
+            let before_order = get(&before, "order").map(json::js::stringify);
+            if Some(json::js::stringify(&slot.order)) != before_order {
+                json::remove(&mut next, "carry");
+                set(&mut next, "order", Some(slot.order.clone()));
+                moved = true;
+                urgent = true;
+            }
+            if moved {
+                set(&mut next, "updatedAt", Some(s(&iso(now))));
+                changed.push((bid, next));
+            }
+        }
+        let removed: Vec<Obj> = was.iter().map(|(_, o)| o.clone()).filter(|o| !get_str(o, "id").is_some_and(|id| kept.contains(id))).collect();
+        if added.is_empty() && changed.is_empty() && removed.is_empty() {
+            return true;
+        }
+        let gone: BTreeSet<String> = removed.iter().filter_map(|o| get_str(o, "id").map(str::to_string)).collect();
+        let changed_by_id: std::collections::HashMap<&str, &Obj> = changed.iter().map(|(k, c)| (k.as_str(), c)).collect();
+        let mut list: Vec<Obj> = all
+            .iter()
+            .filter(|o| !get_str(o, "id").is_some_and(|id| gone.contains(id)))
+            .map(|o| {
+                let id = get_str(o, "id").unwrap_or("");
+                changed_by_id.get(id).map_or_else(|| o.clone(), |c| (*c).clone())
+            })
+            .collect();
+        list.extend(added.iter().cloned());
+        let travel: Vec<Obj> = changed.iter().map(|(_, c)| c.clone()).chain(added.iter().cloned()).collect();
+        if !urgent && self.holding {
+            let ids: Vec<String> = travel.iter().filter_map(|o| get_str(o, "id").map(str::to_string)).collect();
+            self.write_later(store, list, ids, Some(now));
+        } else {
+            match self.place(store, list) {
+                Placement::Nowhere => return false,
+                Placement::Shelved if !shelf_holds => {
+                    // 4348c: „not held" means it lies nowhere — the pot as it was goes back.
+                    self.place(store, all);
+                    return false;
+                }
+                Placement::Stored => {
+                    for o in &travel {
+                        self.travel(o);
+                    }
+                }
+                Placement::Shelved => {}
+            }
+        }
+        for o in removed.iter().filter(|o| order_travels(o)) {
+            self.out.push(SyncOut::Remove { pot: POT_DELIVERY_ORDER, id: get_str(o, "id").unwrap_or("").to_string() });
+        }
         true
     }
 
@@ -480,14 +856,7 @@ impl OrderQueue {
         set(&mut next, "attemptsBy", Some(Json::Obj(counters)));
         set(&mut next, "updatedAt", Some(s(&iso(now))));
         all[idx] = next.clone();
-        if self.waiting.is_none() {
-            self.waiting_base = read_text(store, &keys::AREGOLAND_DELIVERY_QUEUE).unwrap_or_default();
-        }
-        self.waiting = Some(all);
-        self.to_travel.insert(id);
-        if self.save_at.is_none() {
-            self.save_at = Some(now + ATTEMPT_SAVE_DELAY_MS);
-        }
+        self.write_later(store, all, [id], Some(now));
         attempts_of(&next)
     }
 
@@ -529,12 +898,10 @@ impl OrderQueue {
                 changed
             })
             .collect();
-        if touched.is_empty() || !self.write(store, next) {
+        if touched.is_empty() {
             return;
         }
-        for o in &touched {
-            self.travel(o);
-        }
+        self.write_burst(store, next, &touched, Some(now));
     }
 
     /// `resendOrder`: „send again" for ONE ended order — a new deadline from
@@ -573,7 +940,7 @@ impl OrderQueue {
         if removed.is_empty() {
             return vec![];
         }
-        if !self.write(store, all.into_iter().filter(|o| !hit(o)).collect()) {
+        if !self.write_burst(store, all.into_iter().filter(|o| !hit(o)).collect(), &[], None) {
             return vec![];
         }
         for o in &removed {
@@ -776,7 +1143,7 @@ impl OrderQueue {
                 set(&mut entry, "attemptsBy", Some(Json::Obj(vec![])));
             }
             all.push(without_old_fields(entry));
-            return self.write(store, all);
+            return self.write_burst(store, all, &[], None);
         };
         let mine = all[idx].clone();
         let newer = later(get_str(&inc, "updatedAt"), get_str(&mine, "updatedAt"));
@@ -785,7 +1152,7 @@ impl OrderQueue {
             set(&mut merged, &k, v);
         }
         all[idx] = without_old_fields(merged);
-        self.write(store, all)
+        self.write_burst(store, all, &[], None)
     }
 
     /// `deliveryOrderPot.applyRemove`.
@@ -795,7 +1162,7 @@ impl OrderQueue {
         if next.len() == all.len() {
             return false;
         }
-        self.write(store, next)
+        self.write_burst(store, next, &[], None)
     }
 
     /// `deliveryIntroPot.applyUpsert`: only upwards.
