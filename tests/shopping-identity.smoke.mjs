@@ -102,8 +102,14 @@ const selfSide = drive(cut(HOOK, byName("selfSide")).text, { sideOf, identity: P
 async function out(detail) {
   const sent = [];
   const fn = drive(cut(HOOK, byName("onSendShoppingList")).text, {
-    selfSide, deriveRoomId, addShoppingPending: () => true, loadShoppingPending: () => [], removeShoppingPending: () => {},
-    manager: { connect: () => {}, sendShoppingList: async (room, msg) => { sent.push({ room, msg }); return true; } },
+    selfSide, deriveRoomId, addShoppingPending: () => true, removeShoppingPending: () => {},
+    cardsReady: () => true, whenCards: async () => {}, sendDeliveryWake: () => {},
+    // 4350c: the list goes through the delivery door — its stand-in builds each target's room from the sender, as the door does.
+    deliver: async (_kind, req, wire) => {
+      for (const a of req.anchors) { const roomId = deriveRoomId(req.fromDeviceId, a); const t = { deviceId: a, roomId, room: roomId }; await wire.park?.(t, null); await wire.send(t, null); }
+      return { delivered: true, parkedDeviceIds: [] };
+    },
+    manager: { connect: () => {}, peerSupportsShoppingAck: () => false, sendShoppingList: async (room, msg) => { sent.push({ room, msg }); return true; } },
     console: { log() {}, warn() {}, error() {} },
   }).value;
   await fn({ detail });

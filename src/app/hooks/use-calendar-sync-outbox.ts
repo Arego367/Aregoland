@@ -116,7 +116,7 @@ import { addPinboardPending, removePinboardPending, type PinboardEntry } from "@
 import { addBringPending, removeBringPending, type BringList } from "@/app/lib/bring-list";
 import { addFoodPending, removeFoodPending, FOOD_SEND_EVENT, type FoodOffer } from "@/app/lib/food-offers";
 import { addMealSuggestionPending, removeMealSuggestionPending, MEAL_SUGGESTION_SEND_EVENT, type MealSuggestion } from "@/app/lib/meal-suggestions";
-import { addShoppingPending, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
+import { addShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import type { ShoppingListPayload } from "@/app/types";
 import { addPollPending, removePollPending, type Poll } from "@/app/lib/poll";
@@ -1392,35 +1392,28 @@ export function useCalendarSyncOutbox(opts: {
     const onSendShoppingList = async (e: Event) => {
       const detail = (e as CustomEvent<{ payload: ShoppingListPayload; recipientDeviceIds: string[]; silent?: boolean; fromDeviceId?: string }>).detail;
       if (!detail?.payload || !Array.isArray(detail.recipientDeviceIds)) return;
-      // 3897an: the outbox is card 5's, in the core's cards module.
+      // 3897an: the receipt stamp is card 11's, in the core's cards module.
       if (!cardsReady()) await whenCards();
       // 3301 (H5c): a profile's household list goes as the profile.
       const side = selfSide(detail.fromDeviceId);
       if (!side) return;
-      const { myDeviceId, wakePeer } = side;
+      const { myDeviceId, waker } = side;
       const msg: ShoppingListMessage = { _t: 'shopping_list_post', senderDeviceId: myDeviceId, payload: detail.payload };
-      for (const target of detail.recipientDeviceIds) {
-        if (!target || target === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, target);
-        manager.connect(roomId);
-        // Park before sending, clear on a successful send (P16) — see room
-        // tasks. The queue holds only the newest list per room, so it is
-        // cleared only if it still holds exactly what went out.
-        const parked = addShoppingPending(roomId, detail.payload);
-        const sent = await manager.sendShoppingList(roomId, msg);
-        if (sent) {
-          const queued = loadShoppingPending(roomId);
-          if (queued.length === 1 && JSON.stringify(queued[0]) === JSON.stringify(detail.payload)) {
-            removeShoppingPending(roomId);
-          }
-        } else {
-          if (!parked) console.warn('[shopping] list neither sent nor queued', roomId);
-          // 3313: the shopping list is shown in Alltag, so it wakes as a list
-          // entry (tap → Alltag). `silent` = the meal-plan reconcile at midnight
-          // or app start: nobody did anything, nobody is woken for it.
-          if (!detail.silent) wakePeer(target, 'list');
-        }
-      }
+      // 4350c: through the delivery door (row `shopping-list`): parked in the
+      // travelling pot before sending (one version per line — the newest
+      // replaces the waiting one), cleared by the receipt of a device that
+      // acknowledges (`shoppingAckCapable`), else by the send success; without a
+      // line it goes to the recipient's Nest. 3313: the list wakes as a list
+      // entry (tap → Alltag); `silent` = the meal-plan reconcile at midnight or
+      // app start: nobody did anything, nobody is woken for it.
+      await deliver("shopping-list", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds.filter((id) => !!id && id !== myDeviceId) }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: (t) => manager.peerSupportsShoppingAck(t.roomId),
+        park: (t, ack) => addShoppingPending(t.roomId, msg, ack),
+        unpark: (t) => removeShoppingPending(t.roomId, detail.payload),
+        send: (t, ack) => manager.sendShoppingList(t.room, ack ? { ...msg, _ob: ack } : msg),
+        wake: (t, how) => { if (!detail.silent) sendDeliveryWake(waker, t, how); },
+      });
     };
 
     // Abstimmung (11.21): P2P an alle Gruppen-Mitglieder-Geräte.

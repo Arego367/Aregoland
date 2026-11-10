@@ -97,11 +97,6 @@ fn a_mistagged_entry_writes_into_no_list() {
     assert_eq!(stored(&r, "aregoland_shopping_items_id_p2").as_deref(), Some("[]"));
 }
 
-#[test]
-fn a_sent_version_never_takes_a_newer_one_out() {
-    let mut r = rig();
-    let newer = json!([{ "items": [{ "id": "m:2" }], "members": [] }]);
-    seed(&r, "aregoland_shopping_pending_room1", newer.clone());
-    run(&mut r, true, "shopPendingRemove", json!({ "roomId": "room1", "sent": [{ "items": [{ "id": "m:1" }], "members": [] }] }), json!({})).unwrap();
-    assert_eq!(stored(&r, "aregoland_shopping_pending_room1"), Some(newer.to_string()));
-}
+// 4350c: `a_sent_version_never_takes_a_newer_one_out` stood here — the outbox
+// left the core for the travelling pot (`shopping-list.ts`); the same rule is
+// run in `tests/delivery-queue.smoke.mjs` part 25 („e2").

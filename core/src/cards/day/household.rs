@@ -39,10 +39,6 @@ fn members_key(scope: Option<&Jv>) -> LocalKey {
     if truthy(scope) { families::AREGOLAND_SHOPPING_MEMBERS_ID_.key(&String::from_utf16_lossy(&to_str(scope))) } else { keys::AREGOLAND_SHOPPING_MEMBERS.clone() }
 }
 
-fn pending_key(room: Option<&Jv>) -> LocalKey {
-    families::AREGOLAND_SHOPPING_PENDING_.key(&String::from_utf16_lossy(&to_str(room)))
-}
-
 fn json(v: &Jv) -> String {
     super::store::stringify(v).unwrap_or_default()
 }
@@ -426,11 +422,6 @@ impl<'a> Session<'a> {
         Ok(changed)
     }
 
-    /// `loadShoppingPending(roomId)`.
-    pub fn shop_pending(&self, room: Option<&Jv>) -> Vec<Jv> {
-        self.read_list(&pending_key(room))
-    }
-
     /// The pots' item side: `applyShoppingItemUpsert(incoming)`.
     pub fn shop_pot_upsert(&mut self, incoming: Option<&Jv>) -> R<bool> {
         let id = match get(incoming, "id")? {
@@ -569,7 +560,6 @@ pub fn query(s: &mut Session, q: &str, g: &dyn Fn(&str) -> Option<Jv>) -> R<Opti
         "shopMergeMembers" => Some(Jv::Arr(merge_members(g("a").as_ref(), g("b").as_ref())?)),
         "shopPayload" => Some(s.shop_payload(g("scope").as_ref())),
         "shopSenderMember" => Some(Jv::Bool(s.shop_sender_member(g("sender").as_ref(), g("members").as_ref(), g("scope").as_ref(), g("me").as_ref())?)),
-        "shopPending" => Some(Jv::Arr(s.shop_pending(g("roomId").as_ref()))),
         _ => return Ok(None),
     }))
 }
@@ -592,22 +582,6 @@ pub fn act(s: &mut Session, q: &str, g: &dyn Fn(&str) -> Option<Jv>) -> R<Option
             let changed = s.shop_received(g("payload").as_ref(), g("scope").as_ref())?;
             // A refused write changed nothing that stands.
             Written { ret: Some(Jv::Bool(changed)), refused: Some(Jv::Bool(false)) }
-        }
-        "shopPendingAdd" => {
-            let payload = or_undef(g("payload"));
-            let room = g("roomId");
-            s.write(&pending_key(room.as_ref()), json(&Jv::Arr(vec![payload])));
-            yes(true)
-        }
-        "shopPendingRemove" => {
-            let room = g("roomId");
-            if let Some(sent) = g("sent") {
-                if json(&Jv::Arr(s.shop_pending(room.as_ref()))) != json(&sent) {
-                    return Ok(Some(none()));
-                }
-            }
-            let _ = s.cx.store.remove(&pending_key(room.as_ref()));
-            none()
         }
         // The page's item pot answered `true` whether or not its save stood.
         "shopPotUpsert" => {

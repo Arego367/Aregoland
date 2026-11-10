@@ -390,3 +390,13 @@ export function shareGateVerdict(gate: 'held' | 'dropped'): ReceiptVerdict {
  */
 export const ROOM_TASK_REFUSED_WHY =
   "Die Raum-Aufgaben-Regeln haben das Paket nicht übernommen (kein Mitglied, Absender kein Mitglied mehr, keine Berechtigung, älterer Stand oder hier gelöscht). Dasselbe Paket noch einmal fiele genauso aus.";
+
+/** 4350c: a shopping list without its list. */
+export const SHOPPING_MALFORMED_WHY =
+  "Das Einkaufslisten-Paket trägt keine Liste. Dasselbe Paket noch einmal bliebe leer.";
+/** 4350c: the author is no member of my household (`isShoppingSenderMember`). */
+export const SHOPPING_NOT_MEMBER_WHY =
+  "Der Absender ist kein Mitglied dieses Haushalts. Wer in den Haushalt kommt, schickt danach seine neue Fassung; dieses Paket noch einmal fiele genauso aus.";
+/** 4350c: the share gate turned the list away (refused before, or guardian-only). */
+export const SHOPPING_DROPPED_WHY =
+  "Diese Einkaufsliste ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.";

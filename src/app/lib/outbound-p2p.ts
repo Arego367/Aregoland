@@ -134,6 +134,8 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   room_task_upsert: { row: "room-task" },
   room_task_comment: { row: "room-task" },
   room_task_remove: { row: "room-task-revoke" },
+  // 4350c: the shopping list, in the pot too.
+  shopping_list_post: { row: "shopping-list" },
 
   // ── Nothing waits ───────────────────────────────────────────────────────
   msg_ack: { waits: "never", why: "A receipt. Lost, the sender's entry stays and its queue asks before it resends (`ask`), so the answer comes again." },
@@ -155,6 +157,5 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   pocket_money_request: { waits: "own-queue", queue: "pocket-money.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "Parked when the send did not go out." },
   family_round: { waits: "own-queue", queue: "family-round.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "Parked when the send did not go out." },
   group_areas: { waits: "own-queue", queue: "group-areas.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "The area config is parked when the send did not go out." },
-  shopping_list_post: { waits: "own-queue", queue: "shopping-list.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "Parked when the send did not go out." },
   mls_welcome: { waits: "own-queue", queue: "mls/welcome-pending.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "The welcome waits and is sent on the next connect; the founder's membership reconcile offers it again." },
 };

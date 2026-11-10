@@ -1724,6 +1724,72 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
     rt.removeRoomTaskPending(raumH, "room_task_upsert", `${HAUS}:rt24m`);
     q.forgetTarget(EMPF, () => false);
   }
+
+  // ── 25) DIE EINKAUFSLISTE IM TOPF (4350c) ────────────────────────────────
+  //
+  // Bis 4350c lag die neueste Fassung der Haushalts-Liste nur auf dem Geraet,
+  // das sie schrieb (`aregoland_shopping_pending_<raum>`, der Schluessel des
+  // Kerns). Jetzt ist sie ein Auftrag des Topfs (Familie `house`, Schlange
+  // `shopping`, Zeile `shopping-list`), eine Fassung je Leitung:
+  //   a) das Handy legt sie an, das Tablet stellt sie ueber SEINEN Raum zu —
+  //      die Nachricht nennt weiter das Handy als Absender;
+  //   b) Ben bindet den Absender an das Konto der Tablet-Leitung, eine fremde nicht;
+  //   c) die Quittung raeumt sie fuer beide.
+  {
+    const shop = await import("../src/app/lib/shopping-list.ts");
+    const { isSenderAccountProven } = await import("../src/app/lib/task-invitations.ts");
+    const { receiptOf } = await import("../src/app/lib/circle-receipts.ts");
+    const liste = (name) => ({ items: [{ id: `m:${name}`, name, updatedAt: "2026-02-01T00:00:00.000Z" }], members: [] });
+    const nachricht = (name) => ({ _t: "shopping_list_post", senderDeviceId: A_HANDY, payload: liste(name) });
+    const leitung = (raus, ack) => ({ sendShoppingList: async (room, msg) => { raus.push(msg); return true; }, peerSupportsShoppingAck: () => ack });
+    welt("absender");
+    alsA(A_HANDY);
+    q.noteIntroduced(EMPF, true);
+    ok(shop.addShoppingPending(raumH, nachricht("Milch"), "ob-25") === true, "25 a1: das Handy legt die Liste fuer Bens Geraet an");
+    const order = q.loadQueueOrders(EMPF, "house", "shopping")[0];
+    ok(!!order && order.kind === "shopping-list" && order.createdBy === A_HANDY, "25 a2: … als Auftrag im Topf (Familie house, Zeile shopping-list)");
+    alsA(A_TABLET);
+    const amTablet = shop.loadShoppingPendingEntries(raumT);
+    ok(amTablet.length === 1 && receiptOf(amTablet[0]).ackId === "ob-25", "25 a3: das Tablet findet sie unter SEINEM Raum, mit der Kennung des Handys");
+    const raus = [];
+    await shop.flushShoppingPendingQueue(leitung(raus, true), raumT);
+    ok(raus.length === 1 && raus[0]._ob === "ob-25" && raus[0].senderDeviceId === A_HANDY && !("_receipt" in raus[0]),
+      "25 a4: das Tablet schickt sie genau einmal, mit derselben Kennung, im Namen des Handys");
+    welt("empf25");
+    if (store.size === 0) await empfaenger("empf25", {});
+    ok(isSenderAccountProven(A_HANDY, A_TABLET) === true, "25 b1: ueber die Tablet-Leitung bindet Ben den Absender (das Handy) an Annas Konto");
+    ok(isSenderAccountProven(A_HANDY, FREMD2) === false, "25 b0 Gegenprobe: ueber eine FREMDE Leitung nicht");
+    welt("absender");
+    alsA(A_TABLET);
+    ok(shop.removeShoppingByAckIds(raumT, ["ob-25"]) === 1, "25 c1: die Quittung auf der Tablet-Leitung raeumt den Eintrag");
+    alsA(A_HANDY);
+    ok(shop.loadShoppingPending(raumH).length === 0, "25 c2: … fuer BEIDE Geraete");
+
+    // Eine Fassung je Leitung; wer die gesendete raeumt, laesst die inzwischen neuere liegen.
+    shop.addShoppingPending(raumH, nachricht("Brot"), null);
+    shop.addShoppingPending(raumH, nachricht("Butter"), null);
+    ok(shop.loadShoppingPending(raumH).length === 1 && shop.loadShoppingPending(raumH)[0].items[0].name === "Butter", "25 e1: die neuere Fassung ersetzt die wartende");
+    shop.removeShoppingPending(raumH, liste("Brot"));
+    ok(shop.loadShoppingPending(raumH).length === 1, "25 e2: die gesendete aeltere zu raeumen laesst die neuere liegen");
+    // Eine Gegenseite vor 4350c: das Tablet stellt nicht zu, beim Handy raeumt der Sende-Erfolg.
+    alsA(A_TABLET);
+    const vomTablet = [];
+    await shop.flushShoppingPendingQueue(leitung(vomTablet, false), raumT);
+    ok(vomTablet.length === 0, "25 d1: zu einer Gegenseite ohne Quittung stellt das Tablet NICHT zu");
+    alsA(A_HANDY);
+    const vomHandy = [];
+    await shop.flushShoppingPendingQueue(leitung(vomHandy, false), raumH);
+    ok(vomHandy.length === 1 && !("_ob" in vomHandy[0]) && shop.loadShoppingPending(raumH).length === 0,
+      "25 d2: … das Handy schickt sie ohne Kennung, und der Sende-Erfolg raeumt sie (wie vor 4350c)");
+
+    // Der Umzug: der alte Raum-Schluessel des Kerns (eine Liste von Fassungen) zieht einmal in den Topf.
+    localStorage.setItem(`aregoland_shopping_pending_${raumH}`, JSON.stringify([liste("Alt")]));
+    ok(shop.migrateLegacyShoppingPending() === 1 && localStorage.getItem(`aregoland_shopping_pending_${raumH}`) === null
+      && shop.loadShoppingPendingEntries(raumH)[0]?.msg.senderDeviceId === A_HANDY && shop.migrateLegacyShoppingPending() === 0,
+      "25 m1: der alte Schluessel zieht einmal in den Topf, als Nachricht dieses Geraets");
+    shop.removeShoppingPending(raumH);
+    q.forgetTarget(EMPF, () => false);
+  }
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

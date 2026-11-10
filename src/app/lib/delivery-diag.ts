@@ -184,6 +184,7 @@ const KIND_LABEL: Record<DeliveryKind, string> = {
   absence: "Haus-Abwesenheit",
   "room-task": "Raum-Aufgabe",
   "room-task-revoke": "Raum-Aufgabe entfernt",
+  "shopping-list": "Einkaufsliste",
   // 1874: die zwölf Sorten, die seither eine Zeile tragen. Ihr Transport läuft
   // weiter beim Feature, aber der Name gehört hierher — sonst übersetzt dieses
   // Modul nicht, und genau das soll der `Record` erzwingen.

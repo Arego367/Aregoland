@@ -133,6 +133,8 @@ export interface IdCaps {
   houseRelayAckCapable: boolean;
   /** 4350b: it acknowledges a Haus room task (`room_task_*`, `_ob` → `pkt_ack`). */
   roomTaskAckCapable: boolean;
+  /** 4350c: it acknowledges the household's shopping list (`shopping_list_post`, `_ob` → `pkt_ack`). */
+  shoppingAckCapable: boolean;
   /** Card 0.70: the compact frame's version it reads — a whole number, else 0. */
   compactWire: number;
   /** 2943 (K MED 2): it withholds its name from this side. */

@@ -53,7 +53,6 @@ import {
   STORAGE_VIEW_PREFIX,
 } from "@/app/lib/weather";
 import { SPACES_KEY } from "@/app/lib/spaces-domain";
-import { SHOPPING_PENDING_PREFIX } from "@/app/lib/shopping-list";
 import { KNOWN_DEVICES_KEY } from "@/app/lib/device-sync";
 import { CLOUD_INDEX_STORAGE_KEYS } from "@/app/lib/cloud-index-sync";
 import { CLOUD_FOLDER_SECRETS_KEY } from "@/app/lib/cloud-folder-secret-sync";
@@ -196,7 +195,7 @@ export const ROOM_QUEUE_STORAGE_KEYS = [
   // Einladung) warten im reisenden Topf — eine abgelehnte Kreis-Sendung ist
   // ein abgelehnter Schreibversuch DIESES Schlüssels.
   DELIVERY_QUEUE_STORAGE_KEY,
-  SHOPPING_PENDING_PREFIX,
+  // 4350c: the shopping list waits in the travelling pot too (key above).
   POCKET_MONEY_PENDING_PREFIX,
   FAMILY_ROUND_PENDING_PREFIX,
   ATTACHMENT_PENDING_PREFIX,

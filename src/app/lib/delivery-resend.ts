@@ -96,7 +96,6 @@ export const RESEND_WAYS_WITHOUT_ROW: readonly string[] = Object.freeze([
   "sendPocketMoneyEntry",
   "sendPocketMoneyRequest",
   "sendProfileShare",
-  "sendShoppingList",
   "sendTaskApprovalDecision",
   "sendTaskApprovalReport",
   "sendTaskInviteDecline",

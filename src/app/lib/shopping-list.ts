@@ -89,7 +89,18 @@ import {
   syncUpsert,
   syncRemove,
 } from "@/app/lib/sync-engine";
-import { localKey, localKeyFamily } from "@/app/lib/local-store";
+import { dropLocal, listLocalKeys, localKey, localKeyFamily, readLocalList } from "@/app/lib/local-store";
+import type { AckId } from "@/app/lib/delivery-pipeline";
+import type { ShoppingListMessage } from "@/app/lib/p2p-manager";
+import type { SendRoom } from "@/app/lib/send-room";
+import { registerAskSource } from "@/app/lib/delivery-ask";
+import {
+  announceCirclePending, flushReceiptQueue, receiptQueue, stampReceipt, type ReceiptQueueOps, type WithReceipt,
+} from "@/app/lib/circle-receipts";
+import { circleQueueRooms, loadCircleQueue, mayDeliverCircleItem, writeCircleQueue } from "@/app/lib/circle-pot";
+import { targetOfRoom } from "@/app/lib/delivery-queue";
+import { resendFromQueue } from "@/app/lib/delivery-resend";
+import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 
 export const SHOPPING_ITEMS_KEY = localKey("aregoland_shopping_items", { travels: "pot", pot: "shopping_item" });
 export const SHOPPING_PANTRY_KEY = localKey("aregoland_shopping_pantry", { travels: "pot", pot: "shopping_pantry" });
@@ -610,43 +621,165 @@ export function applyReceivedShoppingList(payload: unknown, _fromDeviceId?: stri
 }
 
 // ── Pending-Outbox (Mitglied offline) ─────────────────────────────────────────
+//
+// 4350c: the waiting list lies in the travelling pot (family `house`, queue
+// `shopping`, row `shopping-list`, `circle-pot.ts`): one entry per line — the
+// whole list travels, so a newer version replaces the waiting one; every own
+// device may deliver it (it carries the message as built, author included),
+// without a line it goes to the recipient's Nest, and towards a device that
+// acknowledges (`shoppingAckCapable`) only its receipt clears it; towards an
+// older one the send success, as before. Until 4350c the core kept it under
+// `aregoland_shopping_pending_<room>`; that key is read once, at start, to
+// move it.
 
-/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
- *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
- *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
- *  Schluessel liesse den Hinweis sonst still verschwinden. */
+/** Exportiert fuer `storage-watch-keys.ts` bis 4350c; seitdem nur der alte Schlüssel des Umzugs. */
 export const SHOPPING_PENDING_PREFIX = "aregoland_shopping_pending_";
 export const SHOPPING_PENDING_KEY = localKeyFamily(SHOPPING_PENDING_PREFIX, {
   stays: "transport",
-  why: "Warteschlange je Leitung mit der neuesten Fassung der Einkaufsliste.",
+  why: "4350c: alte Warteschlange je Leitung mit der neuesten Fassung der Einkaufsliste — wird beim Start einmal in den reisenden Topf (`delivery_order`) gelegt und dann entfernt.",
 });
 
+/** One waiting list on one line: the message as it goes out (its author and the whole list). */
+export interface PendingShoppingList {
+  msg: ShoppingListMessage;
+}
+
+function loadQueue(roomId: string): WithReceipt<PendingShoppingList>[] {
+  return loadCircleQueue<WithReceipt<PendingShoppingList>>(roomId, "shopping")
+    .filter((e) => !!e && typeof e === "object" && !!(e as PendingShoppingList).msg);
+}
+
+function writeQueue(roomId: string, items: WithReceipt<PendingShoppingList>[]): boolean {
+  const stored = writeCircleQueue(roomId, "shopping", "shopping-list", items);
+  announceCirclePending();
+  return stored;
+}
+
+/** The waiting entries of one line (at most one), with their marks. */
+export function loadShoppingPendingEntries(roomId: string): WithReceipt<PendingShoppingList>[] {
+  return loadQueue(roomId);
+}
+
+/** The waiting versions of the list on one line (at most one). */
 export function loadShoppingPending(roomId: string): ShoppingListPayload[] {
-  return shopAsk<ShoppingListPayload[]>("shopPending", { roomId });
+  return loadQueue(roomId).map((e) => e.msg.payload);
 }
 
 /**
  * Einreihen — je Room nur die NEUESTE Fassung (die ganze Liste reist im Paket).
- *
- * 1445: `false` = die Fassung liegt NICHT dauerhaft in der Warteschlange. Der
- * abgelehnte Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
- * `local-store.ts`), und der zentrale Wieder-Online-Anstoß
- * (`getRoomsWithPending` in `chats.ts`, Präfix in `ROOM_PENDING_PREFIXES`) sieht
- * den Raum weiter — was nicht eingereiht werden konnte, gilt als nicht
- * abgeschickt und wird weiter versucht (**P16**).
+ * `ack`: the receipt id the door minted for this target. `false` = die Fassung
+ * liegt NICHT im Topf; was nicht eingereiht werden konnte, gilt als nicht
+ * abgeschickt (**P16**).
  */
-export function addShoppingPending(roomId: string, payload: ShoppingListPayload): boolean {
-  return shopAct<boolean>("shopPendingAdd", { roomId, payload });
+export function addShoppingPending(roomId: string, msg: ShoppingListMessage, ack: AckId = null): boolean {
+  return writeQueue(roomId, [stampReceipt<PendingShoppingList>({ msg }, "shopping-list", ack)]);
 }
 
 /**
- * Austragen nach dem Nachreichen. Mit `sent` (die gerade verschickten Fassungen)
- * nur, wenn die Warteschlange noch GENAU das enthält — eine neuere Fassung, die
- * während des (asynchronen) Sendens eingereiht wurde, bleibt liegen und reist
- * beim nächsten Anstoß (2945 step-i). Ohne `sent`: bedingungslos.
+ * Austragen. Mit `sent` (die gerade verschickte Fassung) nur, wenn die
+ * Warteschlange noch GENAU sie enthält — eine neuere Fassung, die während des
+ * (asynchronen) Sendens eingereiht wurde, bleibt liegen (2945 step-i). Ohne
+ * `sent`: bedingungslos.
  */
-export function removeShoppingPending(roomId: string, sent?: ShoppingListPayload[]): void {
-  shopAct("shopPendingRemove", { roomId, ...(sent ? { sent } : {}) });
+export function removeShoppingPending(roomId: string, sent?: ShoppingListPayload): void {
+  const items = loadQueue(roomId);
+  if (!items.length) return;
+  if (sent !== undefined && !items.some((e) => JSON.stringify(e.msg.payload) === JSON.stringify(sent))) return;
+  writeQueue(roomId, sent === undefined ? [] : items.filter((e) => JSON.stringify(e.msg.payload) !== JSON.stringify(sent)));
+}
+
+/** Every pair room — of THIS device — with a waiting list. */
+export function listShoppingPendingRooms(): string[] {
+  return circleQueueRooms("shopping");
+}
+
+// Built on first use: the receipt rules ask the door's tables, and this module
+// is loaded inside the door's import cycle.
+let shopOps: ReceiptQueueOps<PendingShoppingList> | null = null;
+const realShopOps = () => (shopOps ??= receiptQueue<PendingShoppingList>("shopping-list", {
+  load: loadQueue,
+  write: writeQueue,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "shopping"),
+}));
+export const shoppingReceipts: ReceiptQueueOps<PendingShoppingList> = {
+  kind: "shopping-list",
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "shopping"),
+  removeByAckIds: (roomId, ackIds) => realShopOps().removeByAckIds(roomId, ackIds),
+  bumpAttempts: (roomId, ackId) => realShopOps().bumpAttempts(roomId, ackId),
+  endTrying: (roomId, ackId, until) => realShopOps().endTrying(roomId, ackId, until),
+  ensureDeadlines: (roomId, now) => realShopOps().ensureDeadlines(roomId, now),
+  ensureReceiptIds: (roomId) => realShopOps().ensureReceiptIds(roomId),
+  load: (roomId) => realShopOps().load(roomId),
+  askIds: (roomId) => realShopOps().askIds(roomId),
+  reopenEnded: (roomId, pick, now) => realShopOps().reopenEnded(roomId, pick, now),
+  reopenPicked: (roomId, pick, rules, now) => realShopOps().reopenPicked(roomId, pick, rules, now),
+  scan: (items, rules) => realShopOps().scan(items, rules),
+  sweep: (roomId, target, rules, now) => realShopOps().sweep(roomId, target, rules, now),
+  sendingsAnsweredBy: (roomId, ackIds) => realShopOps().sendingsAnsweredBy(roomId, ackIds),
+};
+
+/** A receipt came back on this line — clear the list that waited for it. */
+export function removeShoppingByAckIds(roomId: string, ackIds: readonly string[]): number {
+  if (!ackIds.length || !targetOfRoom(roomId)) return 0;
+  return shoppingReceipts.removeByAckIds(roomId, ackIds);
+}
+
+registerAskSource("shopping-list", (roomId) =>
+  targetOfRoom(roomId) ? shoppingReceipts.askIds(roomId).map((id) => ({ kind: "shopping-list" as const, id })) : [],
+);
+
+/** What a flush needs of the P2P manager. */
+export interface ShoppingSender {
+  sendShoppingList(room: SendRoom, msg: ShoppingListMessage & { _ob?: string }): Promise<boolean>;
+  /** Does the device on this line acknowledge the list (`shoppingAckCapable`)? */
+  peerSupportsShoppingAck(roomId: string): boolean;
+}
+
+const flushing = new Map<string, Promise<void>>();
+
+/** Re-send this line's waiting list through the common queue run; one run per line at a time. */
+export function flushShoppingPendingQueue(manager: ShoppingSender, roomId: string): Promise<void> {
+  const running = flushing.get(roomId);
+  if (running) return running;
+  const run = (async () => {
+    if (!loadQueue(roomId).length) return;
+    shoppingReceipts.ensureDeadlines(roomId);
+    await flushReceiptQueue({
+      roomId,
+      ops: shoppingReceipts,
+      peerAcknowledges: manager.peerSupportsShoppingAck(roomId),
+      items: loadQueue(roomId),
+      send: (item, ob, marks) => resendFromQueue(
+        { kind: "shopping-list", roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: "queue" },
+        (room) => manager.sendShoppingList(room, ob ? { ...item.msg, _ob: ob } : item.msg),
+      ),
+      // Only what went out: a newer version queued meanwhile stays.
+      clearOnSendOk: (item) => removeShoppingPending(roomId, item.msg.payload),
+    });
+  })().finally(() => { flushing.delete(roomId); });
+  flushing.set(roomId, run);
+  return run;
+}
+
+/**
+ * Once, at start: the old device-local version (`aregoland_shopping_pending_<room>`,
+ * a list of payloads) into the pot, as the message my device would have sent.
+ * A line this account cannot name stays lying. Returns how many moved.
+ */
+export function migrateLegacyShoppingPending(): number {
+  let moved = 0;
+  for (const name of listLocalKeys(SHOPPING_PENDING_PREFIX)) {
+    const roomId = name.slice(SHOPPING_PENDING_PREFIX.length);
+    const me = ownIdentityForRoom(roomId)?.deviceId;
+    if (!me || !targetOfRoom(roomId)) continue;
+    const old = readLocalList<ShoppingListPayload>(name).filter((p) => !!p && typeof p === "object");
+    const newest = old[old.length - 1];
+    if (newest && !loadQueue(roomId).length
+      && !writeQueue(roomId, [{ msg: { _t: "shopping_list_post", senderDeviceId: me, payload: newest } }])) continue;
+    dropLocal(SHOPPING_PENDING_KEY(roomId));
+    if (newest) moved++;
+  }
+  return moved;
 }
 
 // ── Registrierung am Verteiler ───────────────────────────────────────────────

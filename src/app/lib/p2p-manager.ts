@@ -138,6 +138,7 @@ export const SEND_WAY_KINDS = {
   sendRoomTaskUpsert: ['room-task'],
   sendRoomTaskComment: ['room-task'],
   sendRoomTaskRemove: ['room-task-revoke'],
+  sendShoppingList: ['shopping-list'],
   sendAbsenceRelay: ['absence'],
   sendGroupCallRing: ['group-call'],
   sendGroupCallCancel: ['group-call'],
@@ -312,6 +313,8 @@ export interface P2PIdentityInfo {
   houseRelayAckCapable?: boolean;
   /** 4350b: Die Gegenseite quittiert Raum-Aufgaben (`room_task_upsert`/`_remove`/`_comment`, `pkt_ack` auf `_ob`). */
   roomTaskAckCapable?: boolean;
+  /** 4350c: Die Gegenseite quittiert die Einkaufsliste (`shopping_list_post`, `pkt_ack` auf `_ob`). */
+  shoppingAckCapable?: boolean;
 }
 
 /**
@@ -872,6 +875,8 @@ interface Conn {
   peerHouseRelayAckCapable?: boolean;
   /** 4350b: die Gegenseite quittiert Raum-Aufgaben (`roomTaskAckCapable`). */
   peerRoomTaskAckCapable?: boolean;
+  /** 4350c: die Gegenseite quittiert die Einkaufsliste (`shoppingAckCapable`). */
+  peerShoppingAckCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -2234,6 +2239,7 @@ const NEST_INGEST_TAGS: ReadonlySet<OutboundKey> = new Set<OutboundKey>([
   'calendar_resync_offer', // 4349c
   'booking_relay', 'absence_relay', // 4350a
   'room_task_upsert', 'room_task_remove', 'room_task_comment', // 4350b
+  'shopping_list_post', // 4350c
 ]);
 
 /**
@@ -2440,7 +2446,7 @@ export class P2PManager {
   private pinboardCb: ((roomId: string, msg: PinboardMessage) => ReceiptResult) | null = null;
   private bringListCb: ((roomId: string, msg: BringListMessage) => ReceiptResult) | null = null;
   private foodOfferCb: ((roomId: string, msg: FoodOfferMessage) => ReceiptResult) | null = null;
-  private shoppingListCb: ((roomId: string, msg: ShoppingListMessage) => void) | null = null;
+  private shoppingListCb: ((roomId: string, msg: ShoppingListMessage) => ReceiptResult) | null = null;
   private pollCb: ((roomId: string, msg: PollMessage) => ReceiptResult) | null = null;
   private timetableCb: ((roomId: string, msg: TimetablePlanMessage) => ReceiptResult) | null = null;
   private costItemCb: ((roomId: string, msg: CostItemMessage) => ReceiptResult) | null = null;
@@ -2788,6 +2794,8 @@ export class P2PManager {
   peerSupportsHouseRelayAck(roomId: string): boolean { return this.conns.get(roomId)?.peerHouseRelayAckCapable === true; }
   /** 4350b: quittiert die Gegenseite Raum-Aufgaben? */
   peerSupportsRoomTaskAck(roomId: string): boolean { return this.conns.get(roomId)?.peerRoomTaskAckCapable === true; }
+  /** 4350c: quittiert die Gegenseite die Einkaufsliste? */
+  peerSupportsShoppingAck(roomId: string): boolean { return this.conns.get(roomId)?.peerShoppingAckCapable === true; }
   /** 2950q: quittiert die Gegenseite Kreis-Anhänge? */
   peerSupportsAttachmentAck(roomId: string): boolean { return this.conns.get(roomId)?.peerAttachmentAckCapable === true; }
   /** 1490be: does the peer read a moment's small version (and ask for the original)? */
@@ -2886,7 +2894,8 @@ export class P2PManager {
       return true;
     } catch { return false; }
   }
-  onShoppingList(cb: (roomId: string, msg: ShoppingListMessage) => void) { this.shoppingListCb = cb; }
+  /** 4350c: the handler says what became of the list (its verdict) — the sender's receipt hangs on it. */
+  onShoppingList(cb: (roomId: string, msg: ShoppingListMessage) => ReceiptResult) { this.shoppingListCb = cb; }
   onPoll(cb: (roomId: string, msg: PollMessage) => ReceiptResult) { this.pollCb = cb; }
   onTimetablePlan(cb: (roomId: string, msg: TimetablePlanMessage) => ReceiptResult) { this.timetableCb = cb; }
   onCostItem(cb: (roomId: string, msg: CostItemMessage) => ReceiptResult) { this.costItemCb = cb; }
@@ -4670,9 +4679,12 @@ export class P2PManager {
   }
 
   /** Sendet die gemeinsame Einkaufsliste (5.62) an ein Haushalts-Mitglieder-Gerät. */
-  async sendShoppingList(roomId: string, msg: ShoppingListMessage): Promise<boolean> {
+  async sendShoppingList(room: SendRoom, msg: ShoppingListMessage & { _ob?: string }): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendShoppingList');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    // 4350c: without a line it goes to the recipient's Nest; the order stays.
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'shopping_list_post', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'shopping_list_post');
@@ -6448,6 +6460,7 @@ export class P2PManager {
           c.peerCalendarResyncAckCapable = caps.calendarResyncAckCapable; // 4349c
           c.peerHouseRelayAckCapable = caps.houseRelayAckCapable; // 4350a
           c.peerRoomTaskAckCapable = caps.roomTaskAckCapable; // 4350b
+          c.peerShoppingAckCapable = caps.shoppingAckCapable; // 4350c
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
           c.peerCompactWire = caps.compactWire;
@@ -7367,8 +7380,13 @@ export class P2PManager {
           } catch { /* ignorieren */ }
         } else if (msg.t === 'shopping_list_post') {
           try {
-            const sl = JSON.parse(text) as ShoppingListMessage;
-            if (sl._t === 'shopping_list_post') this.shoppingListCb?.(c.roomId, sl);
+            const sl = JSON.parse(text) as ShoppingListMessage & { _ob?: string };
+            if (sl._t === 'shopping_list_post') {
+              // 4350c: the receipt id is no part of the list; acknowledged once the household took it in.
+              const { _ob: ob, ...rest } = sl;
+              const filed = this.shoppingListCb?.(c.roomId, rest);
+              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'poll_post') {
           try {

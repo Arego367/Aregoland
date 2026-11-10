@@ -157,7 +157,7 @@ import {
   flushRoomTaskPendingQueue,
   removeRoomTasksByAckIds,
 } from "@/app/lib/room-task-pending";
-import { ROOM_TASK_REFUSED_WHY } from "@/app/lib/receipt-verdict";
+import { ROOM_TASK_REFUSED_WHY, SHOPPING_DROPPED_WHY, SHOPPING_MALFORMED_WHY, SHOPPING_NOT_MEMBER_WHY } from "@/app/lib/receipt-verdict";
 import { handleBookingRelay, bookingRelayActor, bookingRelayFromPeer } from "@/app/lib/booking-sync";
 import { flushBookingPendingQueue } from "@/app/lib/booking-pending";
 import { handleAbsenceRelay, absenceRelayActor, absenceRelayFromPeer } from "@/app/lib/absence-sync";
@@ -213,7 +213,7 @@ import { applyReceivedBringList, bringListWaitsForCreator, isBringListRefused, i
 import { applyReceivedMealSuggestion, isMealSuggestionSenderKnown, loadMealSuggestionPending, removeMealSuggestionPending } from "@/app/lib/meal-suggestions";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { applyReceivedFoodOffer, foodOfferWaitsForAuthor, isFoodOfferRefused, isFoodSenderMember, loadFoodOffers, loadFoodPending, removeFoodPending } from "@/app/lib/food-offers";
-import { activeMembers as activeShoppingMembers, applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
+import { activeMembers as activeShoppingMembers, applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, flushShoppingPendingQueue, removeShoppingByAckIds } from "@/app/lib/shopping-list";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { applyReceivedPoll, isPollRefused, pollWaitsForCreator, isPollSenderMember, loadPolls, loadPollPending, removePollPending } from "@/app/lib/poll";
 import { applyReceivedTimetablePlan, isTimetablePlanRefused, isTimetableStoreFull, timetablePlanWaitsForCreator, isTimetableSenderMember, loadTimetablePlans, loadTimetablePending, removeTimetablePending } from "@/app/lib/group-timetable";
@@ -1415,23 +1415,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // Einkaufsliste (5.62) — pro Haushalts-Peer-Room den wartenden Voll-Stand nachreichen
     async function flushPendingShoppingList(roomId: string): Promise<void> {
-      // 3897an: the outbox is card 5's, in the core's cards module — the other
-      // kinds of the chain do not wait for it.
+      // 3897an: the receipt rules are card 11's, in the core's cards module —
+      // the other kinds of the chain do not wait for it.
       if (!cardsReady()) {
         void whenCards().then(() => flushPendingShoppingList(roomId)).catch((err: unknown) => console.warn('[p2p] shopping flush failed', err));
         return;
       }
-      const items = loadShoppingPending(roomId);
-      if (items.length === 0) return;
-      const me = ownIdentityForRoom(roomId);
-      if (!me) return;
-      for (const payload of items) {
-        const ok = await manager.sendShoppingList(roomId, { _t: 'shopping_list_post', senderDeviceId: me.deviceId, payload });
-        if (!ok) return; // Leitung noch nicht bereit → beim nächsten Connect erneut
-      }
-      // Nur austragen, was verschickt wurde: eine während des Sendens eingereihte
-      // neuere Fassung bleibt liegen.
-      removeShoppingPending(roomId, items);
+      // 4350c: the waiting version lies in the travelling pot; the common queue run sends it.
+      await flushShoppingPendingQueue(manager, roomId);
     }
 
     // Abstimmungen (11.21) — pro Peer-Room nachreichen
@@ -3593,14 +3584,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Haushalts-Mitglied — entweder schon in meinem Roster oder (Bootstrap beim
     // Dazukommen) der mitgereiste Roster führt Sender UND mich als aktiv. So schiebt
     // kein Fremder eine Liste unter; ein neues Mitglied kommt trotzdem sauber rein.
-    manager.onShoppingList((roomId, msg) => {
-      if (!msg?.payload) return;
+    // 4350c: the verdict is the sender's receipt (`_ob`). A sister device of
+    // the author may deliver it (the travelling pot): the author stands in the
+    // message, and is bound to the line's account (`isSenderAccountProven`).
+    manager.onShoppingList(async (roomId, msg) => {
+      if (!msg?.payload) return neverFiled(SHOPPING_MALFORMED_WHY);
       // 3897c: the list's store is card 5's, in the core's cards module.
-      afterCards(() => {
+      if (!cardsReady()) await whenCards();
+      {
         const me = ownIdentityForRoom(roomId);
-        if (!me) return;
+        if (!me) return notYetFiled(NO_IDENTITY_WHY);
         const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-        if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
+        if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
         // 2944f #1: in meinen Roster kommen nur Menschen, die ich kenne — ich
         // selbst, das Konto des Absenders, meine Kontakte (samt ihrer Geräte) und
         // wer ohnehin schon drinsteht. Sonst schrieb ein Absender beliebige
@@ -3626,12 +3621,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             m.deviceId === me.deviceId || localRoster.has(m.deviceId) || contactIds.has(m.deviceId)
             || isContactsDevice(m.deviceId) || isSenderAccountProven(m.deviceId, peerId)));
         const payload = { ...msg.payload, members };
-        if (!isShoppingSenderMember(msg.senderDeviceId, members, scope)) return;
+        if (!isShoppingSenderMember(msg.senderDeviceId, members, scope)) return neverFiled(SHOPPING_NOT_MEMBER_WHY);
         // Zustimmung beim Teilen (864): eine Einkaufsliste eines neuen Haushalts erst
         // nach Annehmen; bin ich schon Mitglied (isKnown), fließen Änderungen ohne Abfrage.
-        if (gateIncomingShare({ kind: 'shopping_list', objectId: scope ? `shopping:${scope}` : 'shopping', fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { payload, senderDeviceId: msg.senderDeviceId, scope } }) !== 'apply') return;
+        const gate = gateIncomingShare({ kind: 'shopping_list', objectId: scope ? `shopping:${scope}` : 'shopping', fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { payload, senderDeviceId: msg.senderDeviceId, scope } });
+        if (gate === 'held') return FILED; // liegt in der Zustimmungs-Warteschlange
+        if (gate !== 'apply') return neverFiled(SHOPPING_DROPPED_WHY);
         applyReceivedShoppingList(payload, msg.senderDeviceId, scope);
-      });
+        return FILED;
+      }
     });
 
     // Abstimmung (11.21): der SENDER muss ein Mitglied der Gruppe sein —
@@ -5464,6 +5462,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       removeChatSignalsByAckIds(roomId, ackIds); // 4349: Bearbeiten, Löschen, „Für beide löschen", Rückholung (4349b)
       removeHouseRelaysByAckIds(roomId, ackIds); // 4350a: Haus-Buchung und -Abwesenheit
       removeRoomTasksByAckIds(roomId, ackIds); // 4350b: Raum-Aufgaben
+      removeShoppingByAckIds(roomId, ackIds); // 4350c: Einkaufsliste
       // 1817: die Quittung der Geräte-Liste. Erst hier steht fest, dass die
       // Gegenseite sie WIRKLICH liegen hat — und ob als Beweis oder als
       // Behauptung. Das Ziel steht in der Kennung selbst; die Gegenseite hat sie

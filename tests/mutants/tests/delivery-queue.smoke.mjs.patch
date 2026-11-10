@@ -95,3 +95,11 @@
 -  const o = ob ? { _ob: ob } : {};
 +  const o = {}; // mutant 4350b: the receipt id is lost on the wire
    if (item.kind === 'room_task_upsert') return manager.sendRoomTaskUpsert(room, { ...item.msg, ...o });
+--- a/src/app/lib/shopping-list.ts
++++ b/src/app/lib/shopping-list.ts
+@@ -686,4 +686,3 @@
+   if (!items.length) return;
+-  if (sent !== undefined && !items.some((e) => JSON.stringify(e.msg.payload) === JSON.stringify(sent))) return;
+-  writeQueue(roomId, sent === undefined ? [] : items.filter((e) => JSON.stringify(e.msg.payload) !== JSON.stringify(sent)));
++  writeQueue(roomId, []); // mutant 4350c: clearing the sent version takes a newer one along
+ }

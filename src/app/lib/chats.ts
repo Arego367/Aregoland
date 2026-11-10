@@ -982,10 +982,8 @@ const ROOM_PENDING_PREFIXES = [
   // 4350a: a Haus's booking and absence wait in the travelling pot
   // (`house-relay-pending.ts`) — their rooms come from the orders above;
   // since 4350b the room tasks too (`room-task-pending.ts`).
-  // Einkaufsliste an den Haushalt (shopping-list.ts, SHOPPING_PENDING_PREFIX):
-  // fehlte hier, darum bekam ein Mitglied, mit dem sonst nichts läuft, die
-  // wartende Liste erst beim nächsten zufälligen Verbinden.
-  'aregoland_shopping_pending_',
+  // 4350c: the shopping list waits in the travelling pot (`shopping-list.ts`) —
+  // its rooms come from the orders above.
   // 4349: the corrections, the deleted messages and a pending „delete for
   // both" wait in the travelling pot (`chat-signals.ts`) — their rooms come
   // from the orders above.
@@ -997,7 +995,6 @@ const ROOM_PENDING_PREFIXES = [
   // 4349c: an old resync order (`aregoland_calendar_resync_grant_`) moves into the pot at start; its room comes from the orders.
   // 2912w: flushed by the 'connected' branch too (flushAllPendingTypes), so a
   // room whose only waiting item is one of these must get the wake as well.
-  'aregoland_shopping_pending_',
   'aregoland_group_timetable_pending_',
 ];
 

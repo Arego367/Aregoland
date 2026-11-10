@@ -196,13 +196,20 @@ ok(copyPreviousWeekMeals("2026-07-15") === 1, "danach wieder: 1 übernommen");
 fresh();
 const { addShoppingPending } = await import("../src/app/lib/shopping-list.ts");
 const { getRoomsWithPending } = await import("../src/app/lib/chats.ts");
-addShoppingPending("roomShop", { items: [], members: [] });
-ok((await getRoomsWithPending()).includes("roomShop"), "getRoomsWithPending sieht die Einkaufslisten-Warteschlange");
+// 4350c: the list waits in the travelling pot, addressed by the target device —
+// the line is a pair room of THIS device.
+const ME_SHOP = "aaaaaaaaaaaaaaaaaaaaaaaa", PEER_SHOP = "bbbbbbbbbbbbbbbbbbbbbbbb";
+const roomShop = [ME_SHOP, PEER_SHOP].sort().join(":");
+const shopMsg = { _t: "shopping_list_post", senderDeviceId: ME_SHOP, payload: { items: [], members: [] } };
+store.set("aregoland_identity", JSON.stringify({ deviceId: ME_SHOP, displayName: "Ich" }));
+addShoppingPending(roomShop, shopMsg);
+ok((await getRoomsWithPending()).includes(roomShop), "getRoomsWithPending sieht die Einkaufslisten-Warteschlange");
 store.clear();
+store.set("aregoland_identity", JSON.stringify({ deviceId: ME_SHOP, displayName: "Ich" }));
 full();
-addShoppingPending("roomShelf", { items: [], members: [] }); // abgelehnt → Nachhol-Brett
+addShoppingPending(roomShop, shopMsg); // abgelehnt → Nachhol-Brett des Topfs
 unfull();
-ok((await getRoomsWithPending()).includes("roomShelf"), "… auch wenn sie nur auf dem Nachhol-Brett liegt (readLocal statt localStorage)");
+ok((await getRoomsWithPending()).includes(roomShop), "… auch wenn sie nur auf dem Nachhol-Brett liegt (readLocal statt localStorage)");
 resetLocalWriteState();
 
 console.log(`\n${pass} ok, ${fail} fehlgeschlagen`);

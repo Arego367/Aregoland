@@ -310,7 +310,9 @@ export type DeliveryKind =
   // 4350b: a Haus room task to the room's members — the task or its comment,
   // and its removal (the removal wakes silently, as `task-revoke`).
   | "room-task"
-  | "room-task-revoke";
+  | "room-task-revoke"
+  // 4350c: the household's shopping list (5.62) to the household's devices.
+  | "shopping-list";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -959,6 +961,14 @@ const ROOM_TASK_ACK_WHY =
 /** 4350b: what of a room task reaches my own devices. */
 const ROOM_TASK_MIRROR_WHY =
   "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The room's tasks themselves are the house's (`aregoland_room_tasks_<house>`) and reach my other devices with the house (`own_house`); this row adds no second copy.";
+
+/** 4350c: whom the shopping list goes to, and why one waiting copy per line is enough. */
+const SHOPPING_ANCHOR_WHY =
+  "Every device the household roster lists (`recipientDeviceIds`, members with their devices) but my own — no sibling resolved here: the roster already names each member's devices.";
+const SHOPPING_ACK_WHY =
+  "An app version before 4350c does not acknowledge the shopping list (`shoppingAckCapable` absent from its handshake). Towards it the send success clears the entry, as before; towards a device that acknowledges, only its receipt does — it comes once the list was taken in (or refused for good: the sender is no member of that household). One entry per line: the whole list travels, so a newer version replaces the waiting one.";
+const SHOPPING_MIRROR_WHY =
+  "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The list itself reaches my other devices through its own pots (`shopping_item`, the roster); this row adds no second copy.";
 
 /** Warum eine Sorte ohne eigenen Spiegel nie stoppt. */
 const NO_MIRROR_SPREAD_WHY =
@@ -2133,6 +2143,35 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   },
 
   /**
+   * 4350c: the household's shopping list (5.62, `shopping_list_post`,
+   * `shopping-list.ts`) — the whole list to every device of the household.
+   * Until 4350c the newest version waited on the device that wrote it
+   * (`aregoland_shopping_pending_<room>`, the core's key, no deadline, no
+   * receipt); now it is an order of the travelling pot (family `house`, queue
+   * `shopping`, one per line): any own device may deliver it — it still names
+   * its author (`senderDeviceId`), and the receiver binds the author to the
+   * line's account — and without a line it goes to the recipient's Nest. The
+   * wake is the list's (`list`); a silent send (the meal plan's reconcile at
+   * midnight or start) wakes nobody, as before.
+   */
+  "shopping-list": {
+    targets: { how: "anchor-only", why: SHOPPING_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "list", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: SHOPPING_ACK_WHY,
+    },
+    mirror: { via: "none", why: SHOPPING_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+  },
+
+  /**
    * 4350b: a Haus room task (`room_task_upsert`, `room_task_comment`,
    * `room-task-pending.ts`) to the room's members. Until 4350b it waited on the
    * device that wrote it (`aregoland_room_tasks_pending_<room>`, the core's
@@ -2953,6 +2992,8 @@ const PARK_ALWAYS_WITH_ID: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>([
   "booking", "absence",
   // 4350b: and the room tasks.
   "room-task", "room-task-revoke",
+  // 4350c: and the shopping list.
+  "shopping-list",
 ]);
 
 /** Der Rumpf von {@link deliver}, nachdem die Ziele feststehen. */

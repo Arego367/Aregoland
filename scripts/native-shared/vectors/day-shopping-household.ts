@@ -211,17 +211,8 @@ export async function build() {
     scenario('received into a profile', { aregoland_shopping_items_id_p1: [I('m:1')] });
     recv({ items: [I('m:2')], members: [M(PEER)] }, 'p1');
 
-    // ── the pending outbox ──────────────────────────────────────────────────
-    scenario('pending', { aregoland_shopping_pending_room1: [{ items: [], members: [] }] });
-    const v1 = { items: [I('m:1')], members: [M(PEER)] };
-    const v2 = { items: [I('m:2')], members: [] };
-    step('q', 'shopPending', { roomId: 'room1' }, () => S.loadShoppingPending('room1'));
-    step('q', 'shopPending', { roomId: 'room9' }, () => S.loadShoppingPending('room9'));
-    step('a', 'shopPendingAdd', { roomId: 'room1', payload: v1 }, () => S.addShoppingPending('room1', v1 as never));
-    step('a', 'shopPendingRemove', { roomId: 'room1', sent: [v2] }, () => S.removeShoppingPending('room1', [v2] as never));
-    step('a', 'shopPendingRemove', { roomId: 'room1', sent: [v1] }, () => S.removeShoppingPending('room1', [v1] as never));
-    step('a', 'shopPendingAdd', { roomId: 'room1', payload: v2 }, () => S.addShoppingPending('room1', v2 as never));
-    step('a', 'shopPendingRemove', { roomId: 'room1' }, () => S.removeShoppingPending('room1'));
+    // (4350c: the pending outbox left the core — it lies in the travelling pot,
+    // `shopping-list.ts`, and is run by `tests/delivery-queue.smoke.mjs` part 25.)
 
     // ── the device-sync pots ────────────────────────────────────────────────
     scenario('pots', { aregoland_shopping_items: [I('m:1'), I('m:2')], aregoland_shopping_items_id_p1: [I('m:1')], aregoland_shopping_members_id_p1: [M(PEER)] });

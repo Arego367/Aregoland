@@ -174,7 +174,8 @@ const CAPS: [&str; 5] = ["deliveryCapable", "haveCapable", "groupAckCapable", "g
 /// 4349c: `calendarResyncAckCapable` — it acknowledges the shared appointments back.
 /// 4350a: `houseRelayAckCapable` — it acknowledges a Haus booking and absence.
 /// 4350b: `roomTaskAckCapable` — it acknowledges a Haus room task.
-const CAPS_AFTER_WIRE: [&str; 11] = [
+/// 4350c: `shoppingAckCapable` — it acknowledges the household's shopping list.
+const CAPS_AFTER_WIRE: [&str; 12] = [
     "planAckCapable",
     "spreadAckCapable",
     "attachmentAckCapable",
@@ -186,6 +187,7 @@ const CAPS_AFTER_WIRE: [&str; 11] = [
     "calendarResyncAckCapable",
     "houseRelayAckCapable",
     "roomTaskAckCapable",
+    "shoppingAckCapable",
 ];
 
 /// What goes into this side's introduction beside the identity payload.
