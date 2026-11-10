@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/family_round.rs
++++ b/core/src/cards/account/family_round.rs
+@@ -123,7 +123,7 @@
+             _ => return false,
+         }
+     }
+-    guardians.len() <= MAX_GUARDIANS && r.get("updatedAt").is_some_and(|u| u.as_str().is_some())
++    r.get("updatedAt") /* mutant 4456e: any number of guardians */.is_some_and(|u| u.as_str().is_some())
+ }
+ 
+ /// `String(v)`, `undefined` for a missing member.

@@ -114,7 +114,6 @@ src/app/lib/ended-orders.ts	MIXED	20	to move: ended-order retention 7d/1d sweep
 src/app/lib/eudi-sandbox.ts	GLUE	0	platform: EUDI network round trip
 src/app/lib/event-colors.ts	MIXED	15	to move: colour math (view) + synced colour-row validation
 src/app/lib/family-card.ts	GLUE	0	platform: send family card
-src/app/lib/family-round.ts	LOGIC	150	to move: round validation, LWW, child-only authority, pending outbox
 src/app/lib/file-chunk-store.ts	MIXED	40	to move: incoming file plausibility/size caps; IDB chunks
 src/app/lib/file-start-tap.ts	MIXED	12	to move: tap redemption screen rules, mime category
 src/app/lib/founder-record-resign.ts	GLUE	0	platform: re-sign orchestration (class unsure)

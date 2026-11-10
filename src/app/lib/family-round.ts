@@ -15,21 +15,28 @@
  *
  * Die Kind-Seite liest die Runde nicht: sie kennt ihre Verwalter direkt. Und
  * Momente hängen nicht daran — ein Moment trägt seine Empfänger selbst.
+ *
+ * 4456e: the rules (reading over the child's ids, the exact read, the own
+ * round, the shape, the newer stamp, the queue per line) run in the core
+ * (card 2, part `familyRound`, `core/src/cards/account/family_round.rs`,
+ * start module). Here stay whether this account is a child, the stamp's
+ * time, `Date.parse` of a stamp the core does not read (it asks), the pot and
+ * the event.
  */
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
-import { childDeviceAliases } from "@/app/lib/child-device-aliases";
-import { getVerwalter } from "@/app/auth/identity";
 import { isChildAccount } from "@/app/lib/child-lock";
-import { readLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { localKey, localKeyFamily } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
-const ROUND_KEY = localKey("aregoland_family_round", { travels: "pot", pot: "family_round" });
+/** The store the core writes (its keys are generated from these declarations). */
+export const ROUND_KEY = localKey("aregoland_family_round", { travels: "pot", pot: "family_round" });
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const FAMILY_ROUND_PENDING_PREFIX = "aregoland_family_round_pending_";
 const PENDING_PREFIX = FAMILY_ROUND_PENDING_PREFIX;
-const pendingKey = localKeyFamily(PENDING_PREFIX, {
+export const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
   why: "Warteschlange je Leitung für Runden an Kind und Mit-Verwalter.",
 });
@@ -72,16 +79,37 @@ export interface FamilyRound {
   updatedAt: string;
 }
 
-function readRounds(): Record<string, FamilyRound> {
-  try {
-    const raw = JSON.parse(readLocal(ROUND_KEY) ?? "{}");
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  } catch { return {}; }
+function roundAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { familyRound: question });
 }
 
-/** Ablegen — `false` heisst, die Runden liegen NICHT so da (1409f). */
-function writeRounds(map: Record<string, FamilyRound>): boolean {
-  return writeLocal(ROUND_KEY, JSON.stringify(map));
+interface Need { key: string; fn: string; args: (string | null)[] }
+
+/** An action that may ask `Date.parse` of a stamp the core does not read. */
+function roundAct<T>(action: Record<string, unknown>): T {
+  const answers: Record<string, unknown> = {};
+  for (;;) {
+    const out = actCard<T | { need: Need[] }>(CoreCard.Account, { familyRound: { ...action, answers } });
+    if (!out || typeof out !== "object" || !("need" in out)) return out as T;
+    for (const n of out.need) {
+      const ms = Date.parse(JSON.parse(n.args[0] ?? "null") as string);
+      answers[n.key] = Number.isNaN(ms) ? null : ms;
+    }
+  }
+}
+
+/** A list that is none throws a `TypeError`, as `filter` on it did. */
+function roundQueue<T>(action: Record<string, unknown>): T {
+  try {
+    return actCard<T>(CoreCard.Account, { familyRound: action });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw msg.includes("TypeError") ? new TypeError(msg) : err;
+  }
+}
+
+function parsed(text: string | null): FamilyRound | null {
+  return text === null ? null : (JSON.parse(text) as FamilyRound);
 }
 
 function notify(): void {
@@ -98,16 +126,7 @@ function notify(): void {
  * sonst keine Runde, und daran hängt die Rollen-Zuordnung des Taschengelds.
  */
 export function getFamilyRound(childId: string): FamilyRound | null {
-  const map = readRounds();
-  const direct = map[childId];
-  if (direct) return direct;
-  let best: FamilyRound | null = null;
-  for (const alias of childDeviceAliases(childId)) {
-    const round = map[alias];
-    if (!round) continue;
-    if (!best || (round.updatedAt ?? "") > (best.updatedAt ?? "")) best = round;
-  }
-  return best;
+  return parsed(roundAsk<string | null>({ q: "round", child: String(childId) }));
 }
 
 /**
@@ -121,14 +140,7 @@ export function getFamilyRound(childId: string): FamilyRound | null {
  *  * Kein Nachhol-Brett: eine nicht abgelegte Runde bezeugt nichts (1409z).
  */
 export function getFamilyRoundExact(childId: string): FamilyRound | null {
-  if (!childId) return null;
-  try {
-    const raw = JSON.parse(localStorage.getItem(ROUND_KEY) ?? "{}");
-    const round = raw && typeof raw === "object" && !Array.isArray(raw) ? raw[childId] : null;
-    return round && isValidRoundShape(round) && round.childId === childId ? round : null;
-  } catch {
-    return null;
-  }
+  return parsed(roundAsk<string | null>({ q: "exact", child: String(childId ?? "") }));
 }
 
 /**
@@ -138,40 +150,16 @@ export function getFamilyRoundExact(childId: string): FamilyRound | null {
  * senden.
  */
 export function computeOwnFamilyRound(myDeviceId: string): FamilyRound | null {
-  if (!isChildAccount()) return null;
-  return {
-    childId: myDeviceId,
-    guardianIds: getVerwalter(),
-    siblingIds: [],
-    sentBy: myDeviceId,
-    updatedAt: new Date().toISOString(),
-  };
+  return parsed(roundAsk<string | null>({ q: "own", me: String(myDeviceId), child: isChildAccount(), at: new Date().toISOString() }));
 }
 
-function isValidRoundShape(r: Partial<FamilyRound>): boolean {
-  if (!r || typeof r.childId !== "string" || !r.childId) return false;
-  if (!Array.isArray(r.guardianIds) || !r.guardianIds.every((x) => typeof x === "string" && x)) return false;
-  // siblingIds-optional: fehlt das Feld, ist die Runde trotzdem ganz. Ist es da,
-  // gelten dieselben Grenzen wie früher (eine aufgeblähte Runde bleibt draußen).
-  if (r.siblingIds !== undefined) {
-    if (!Array.isArray(r.siblingIds) || !r.siblingIds.every((x) => typeof x === "string" && x)) return false;
-    if (r.siblingIds.length > 32) return false;
-  }
-  if (r.guardianIds.length > 8) return false;
-  return typeof r.updatedAt === "string";
-}
+// (4456e: `isValidRoundShape` — siblingIds-optional — is the core's.)
 
 /** Empfangene Runde übernehmen (Verwalter-P2P oder eigene Geräte) — LWW. */
 export function applyIncomingFamilyRound(raw: unknown): boolean {
-  const r = raw as Partial<FamilyRound>;
-  if (!isValidRoundShape(r)) return false;
-  const map = readRounds();
-  const local = map[r.childId as string];
-  if (local && Date.parse(local.updatedAt) >= (Date.parse(r.updatedAt as string) || 0)) return false;
-  map[r.childId as string] = r as FamilyRound;
+  if (!roundAct<{ taken: boolean }>({ op: "incoming", round: JSON.stringify(raw ?? null) }).taken) return false;
   // Erst ablegen, dann spiegeln und melden (1409f).
-  if (!writeRounds(map)) return false;
-  syncUpsert(POT_ROUND, r as FamilyRound);
+  syncUpsert(POT_ROUND, raw as FamilyRound);
   notify();
   return true;
 }
@@ -179,7 +167,7 @@ export function applyIncomingFamilyRound(raw: unknown): boolean {
 // ── Pending-Outbox (Kind offline) ────────────────────────────────────────────
 
 export function loadFamilyRoundPending(roomId: string): FamilyRound[] {
-  return readLocalList<FamilyRound>(PENDING_PREFIX + roomId);
+  return JSON.parse(roundAsk<string>({ q: "pending", room: String(roomId) })) as FamilyRound[];
 }
 
 /** Einreihen — je Kind nur die NEUESTE Runde (ersetzt Wartendes). */
@@ -190,15 +178,11 @@ export function loadFamilyRoundPending(roomId: string): FamilyRound[] {
  * abgeschickt und wird weiter versucht (**P16**).
  */
 export function addFamilyRoundPending(roomId: string, round: FamilyRound): boolean {
-  const queue = loadFamilyRoundPending(roomId).filter((p) => p.childId !== round.childId);
-  queue.push(round);
-  return writeLocalList(pendingKey(roomId), queue.slice(-10));
+  return roundQueue<{ stored: boolean }>({ op: "addPending", room: String(roomId), round: JSON.stringify(round) }).stored;
 }
 
 export function removeFamilyRoundPending(roomId: string, round: FamilyRound): boolean {
-  const queue = loadFamilyRoundPending(roomId)
-    .filter((p) => !(p.childId === round.childId && p.updatedAt === round.updatedAt));
-  return writeLocalList(pendingKey(roomId), queue);
+  return roundQueue<{ stored: boolean }>({ op: "removePending", room: String(roomId), round: JSON.stringify(round) }).stored;
 }
 
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
@@ -215,16 +199,11 @@ export function initFamilyRoundSync(): void {
     applyUpsert: (r) => {
       // Direkt-Übernahme ohne Re-Broadcast-Schleife: der Topf ruft uns nur
       // zwischen den eigenen Geräten — gleiche LWW-Regel wie der P2P-Empfang.
-      const map = readRounds();
-      const local = map[(r as FamilyRound).childId];
-      if (local && Date.parse(local.updatedAt) >= (Date.parse((r as FamilyRound).updatedAt) || 0)) return false;
-      if (!isValidRoundShape(r as Partial<FamilyRound>)) return false;
-      map[(r as FamilyRound).childId] = r as FamilyRound;
-      writeRounds(map);
+      if (!roundAct<{ taken: boolean }>({ op: "potUpsert", round: JSON.stringify(r) }).taken) return false;
       notify();
       return true;
     },
     applyRemove: () => false,
-    readState: () => Object.values(readRounds()),
+    readState: () => JSON.parse(roundAsk<string>({ q: "all" })) as FamilyRound[],
   });
 }
