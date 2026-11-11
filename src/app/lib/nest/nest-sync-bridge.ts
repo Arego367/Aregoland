@@ -251,6 +251,9 @@ export class NestSyncBridge {
     const known = eps.map((e) => e.deviceId).filter((id): id is string => !!id);
     await dropOwnCardIfNoNest(known).catch(() => { /* next round */ });
     for (const ep of eps) {
+      // 4564c: a Nest in its pause after a refusal is left alone here too — the
+      // mail list got the same 401 every minute (#198 „nest mail list 401/429").
+      if (this.isRefused(ep)) continue;
       // 3361: an address in its backoff waits it out — 4220ba: unless the line can carry it.
       if (nestUnreachable(ep.url) && !nestHasLineRoute()) continue;
       await takeNestMail(ep, this.material, known).catch(() => { /* next round */ });

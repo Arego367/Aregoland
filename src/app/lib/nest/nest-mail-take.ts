@@ -115,6 +115,15 @@ export async function dropOwnCardIfNoNest(knownNestIds: string[]): Promise<void>
 }
 
 /**
+ * 4564c: a Nest from before its mailbox (4220ba, 03.11) answers `GET /nest/mail`
+ * with 404 — report #210 showed four of them every minute, for days, at the
+ * heal tick. Once it said so, that address is asked again only after this long
+ * (the owner may update the Nest meanwhile; an app start asks at once).
+ */
+export const NO_MAILBOX_RECHECK_MS = 60 * 60_000;
+const noMailboxAt = new Map<string, number>();
+
+/**
  * One round against one Nest. `known` = the device ids of all Nests this
  * device has (for the card). Answers how many items were taken.
  */
@@ -127,16 +136,21 @@ export async function takeNestMail(
   const me = loadIdentity()?.deviceId;
   if (!sink || !me) return { taken: 0, left: 0 };
   const base = ep.url.replace(/\/+$/, "");
+  const asked = noMailboxAt.get(base);
+  if (asked !== undefined && Date.now() - asked < NO_MAILBOX_RECHECK_MS) return { taken: 0, left: 0 };
   let since = 0;
   let taken = 0;
   let left = 0;
   for (let page = 0; page < NEST_MAIL_PAGES_PER_ROUND; page++) {
     const res = await nestFetch(`${base}/nest/mail?since=${encodeURIComponent(String(since))}`, {}, material.authToken);
     if (!res.ok) {
-      // An older Nest has no mailbox (404) — nothing to take, nothing to say.
-      if (res.status !== 404) logDiag("sync", "nest mail list failed", `status=${res.status}`);
+      // An older Nest has no mailbox (404) — nothing to take, nothing to say,
+      // and nothing to ask for the next hour (4564c).
+      if (res.status === 404) noMailboxAt.set(base, Date.now());
+      else logDiag("sync", "nest mail list failed", `status=${res.status}`);
       break;
     }
+    noMailboxAt.delete(base);
     const plain = await openPiece(material.key, new Uint8Array(await res.arrayBuffer()));
     if (plain === null) break;
     let answer: MailAnswer;

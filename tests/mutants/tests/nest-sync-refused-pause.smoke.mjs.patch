@@ -1,6 +1,6 @@
 --- a/src/app/lib/nest/nest-sync-bridge.ts
 +++ b/src/app/lib/nest/nest-sync-bridge.ts
-@@ -309,7 +309,6 @@
+@@ -312,7 +312,6 @@
      for (const ep of this.endpoints()) {
        // 3361: an address in its backoff waits it out — 4220ba: unless the line can carry it.
        if (nestUnreachable(ep.url) && !nestHasLineRoute()) continue;

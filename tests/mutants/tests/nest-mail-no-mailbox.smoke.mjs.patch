@@ -1,0 +1,10 @@
+--- a/src/app/lib/nest/nest-mail-take.ts
++++ b/src/app/lib/nest/nest-mail-take.ts
+@@ -137,7 +137,6 @@
+   if (!sink || !me) return { taken: 0, left: 0 };
+   const base = ep.url.replace(/\/+$/, "");
+   const asked = noMailboxAt.get(base);
+-  if (asked !== undefined && Date.now() - asked < NO_MAILBOX_RECHECK_MS) return { taken: 0, left: 0 };
+   let since = 0;
+   let taken = 0;
+   let left = 0;
