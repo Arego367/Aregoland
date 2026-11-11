@@ -201,6 +201,7 @@ src/app/lib/native/ota.ts	GLUE	0	platform: OTA downloader wrappers
 src/app/lib/native/photo-backup-bridge.ts	GLUE	0	platform: Tauri bridge
 src/app/lib/native/storage-mirror-boot.ts	GLUE	0	platform: localStorage restore from the native mirror at boot
 src/app/lib/native/storage-mirror.ts	GLUE	0	platform: localStorage file mirror
+src/app/lib/native/store-call-stats.ts	GLUE	0	platform: counts how long the shell store calls hold the page (page-load measure)
 src/app/lib/nest/folder-place.ts	GLUE	0	platform: path helpers
 src/app/lib/nest/folder-shell-android.ts	GLUE	0	platform: plugin commands
 src/app/lib/nest/folder-shell-desktop.ts	GLUE	0	platform: folder hands of the desktop and Mac shells
