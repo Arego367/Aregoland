@@ -140,6 +140,8 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   pocket_money_config: { row: "pocket-money" },
   pocket_money_entry: { row: "pocket-money" },
   pocket_money_request: { row: "pocket-money" },
+  // 4350e: the family round, in the pot too.
+  family_round: { row: "family-round" },
 
   // ── Nothing waits ───────────────────────────────────────────────────────
   msg_ack: { waits: "never", why: "A receipt. Lost, the sender's entry stays and its queue asks before it resends (`ask`), so the answer comes again." },
@@ -156,7 +158,6 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   device_roster: { waits: "never", why: "Nothing is stored: the current device list is built and sent again on every connect to a roster peer." },
 
   // ── A queue of its own ──────────────────────────────────────────────────
-  family_round: { waits: "own-queue", queue: "family-round.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "Parked when the send did not go out." },
   group_areas: { waits: "own-queue", queue: "group-areas.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "The area config is parked when the send did not go out." },
   mls_welcome: { waits: "own-queue", queue: "mls/welcome-pending.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "The welcome waits and is sent on the next connect; the founder's membership reconcile offers it again." },
 };

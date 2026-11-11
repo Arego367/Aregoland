@@ -176,7 +176,8 @@ const CAPS: [&str; 5] = ["deliveryCapable", "haveCapable", "groupAckCapable", "g
 /// 4350b: `roomTaskAckCapable` — it acknowledges a Haus room task.
 /// 4350c: `shoppingAckCapable` — it acknowledges the household's shopping list.
 /// 4350d: `pocketMoneyAckCapable` — it acknowledges a child's pocket money.
-const CAPS_AFTER_WIRE: [&str; 13] = [
+/// 4350e: `familyRoundAckCapable` — it acknowledges a child's family round.
+const CAPS_AFTER_WIRE: [&str; 14] = [
     "planAckCapable",
     "spreadAckCapable",
     "attachmentAckCapable",
@@ -190,6 +191,7 @@ const CAPS_AFTER_WIRE: [&str; 13] = [
     "roomTaskAckCapable",
     "shoppingAckCapable",
     "pocketMoneyAckCapable",
+    "familyRoundAckCapable",
 ];
 
 /// What goes into this side's introduction beside the identity payload.

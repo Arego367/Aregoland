@@ -115,3 +115,10 @@ diff --git a/core/src/transport/delivery/order.rs b/core/src/transport/delivery/
 -        (room) => sender.send(room, item, ob),
 +        (room) => sender.send(room, item, null), // mutant 4350d: the receipt id is lost on the wire
        ),
+--- a/src/app/lib/family-round.ts
++++ b/src/app/lib/family-round.ts
+@@ -291,3 +291,3 @@
+         { kind: "family-round", roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: "queue" },
+-        (room) => sender.send(room, item, ob),
++        (room) => sender.send(room, item, null), // mutant 4350e: the receipt id is lost on the wire
+       ),

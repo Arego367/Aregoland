@@ -410,3 +410,13 @@ export const POCKET_MONEY_NOT_GUARDIAN_WHY =
 /** 4350d: the sender is not (yet) placeable as the child or one of its guardians. */
 export const POCKET_MONEY_SENDER_UNKNOWN_WHY =
   "Der Absender ist auf diesem Gerät (noch) weder das Kind noch einer seiner Verwalter (`pocketMoneySenderRole`) — die Verknüpfung oder die belegte Geräte-Liste kann ohne sein Zutun ankommen. Darum keine Quittung: das Paket soll wiederkommen.";
+
+/** 4350e: a family round packet without its round. */
+export const FAMILY_ROUND_MALFORMED_WHY =
+  "Das Familien-Runden-Paket trägt keine Runde. Dasselbe Paket noch einmal bliebe leer.";
+/** 4350e: the round does not come from the child it names (or not yet placeable as such). */
+export const FAMILY_ROUND_NOT_CHILD_WHY =
+  "Die Runde kommt nicht nachweislich vom Kind, das sie nennt — nur das Kind sendet seine Verwalter-Liste. Die belegte Geräte-Liste des Kindes kann ohne sein Zutun ankommen; darum keine Quittung.";
+/** 4350e: the child is not (yet) linked to this device as mine. */
+export const FAMILY_ROUND_NOT_MY_CHILD_WHY =
+  "Das genannte Kind ist auf diesem Gerät (noch) nicht als eigenes Kind verknüpft. Die Verknüpfung kann ohne Zutun des Absenders ankommen; darum keine Quittung.";

@@ -1245,24 +1245,21 @@ export function useCalendarSyncOutbox(opts: {
       const detail = (e as CustomEvent<{ round: FamilyRound; targetDeviceIds: string[]; silent?: boolean }>).detail;
       if (!detail?.round || !Array.isArray(detail.targetDeviceIds)) return;
       const msg: FamilyRoundMessage = { _t: 'family_round', senderDeviceId: myDeviceId, round: detail.round };
-      for (const target of detail.targetDeviceIds) {
-        if (!target || target === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, target);
-        manager.connect(roomId);
-        // Park before sending, clear on a successful send (P16) — see room tasks.
-        const parked = addFamilyRoundPending(roomId, detail.round);
-        const sent = await manager.sendFamilyRound(roomId, msg);
-        if (sent) {
-          removeFamilyRoundPending(roomId, detail.round);
-        } else {
-          if (!parked) console.warn('[family-round] round neither sent nor queued', roomId);
-          // `silent` = reiner Abgleich beim App-Start, kein neues Ereignis.
-          // Ohne diese Schranke meldete jeder App-Start dem Handy „Neue
-          // Familien-Meldung", obwohl niemand etwas getan hatte. Der Stand
-          // liegt trotzdem in der Outbox und geht beim nächsten Treffen raus.
-          if (!detail.silent) wakePeer(target, 'family');
-        }
-      }
+      const { waker } = sideOf(identity);
+      // 4350e: through the delivery door (row `family-round`): parked in the
+      // travelling pot before sending (one round per child), cleared by the
+      // receipt of a device that acknowledges (`familyRoundAckCapable`), else by
+      // the send success; without a line it goes to the recipient's Nest.
+      // `silent` = reiner Abgleich beim App-Start, kein neues Ereignis — ohne
+      // diese Schranke meldete jeder App-Start „Neue Familien-Meldung".
+      await deliver("family-round", { fromDeviceId: myDeviceId, anchors: detail.targetDeviceIds.filter((id) => !!id && id !== myDeviceId) }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: (t) => manager.peerSupportsFamilyRoundAck(t.roomId),
+        park: (t, ack) => addFamilyRoundPending(t.roomId, detail.round, ack),
+        unpark: (t) => { removeFamilyRoundPending(t.roomId, detail.round); },
+        send: (t, ack) => manager.sendFamilyRound(t.room, ack ? { ...msg, _ob: ack } : msg),
+        wake: (t, how) => { if (!detail.silent) sendDeliveryWake(waker, t, how); },
+      });
     };
 
     // Bereichs-Einschalt-Stand (11.17): geteilt an alle Gruppen-Mitglieder-Geräte.

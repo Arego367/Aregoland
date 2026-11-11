@@ -157,6 +157,7 @@ import {
   flushRoomTaskPendingQueue,
   removeRoomTasksByAckIds,
 } from "@/app/lib/room-task-pending";
+import { FAMILY_ROUND_MALFORMED_WHY, FAMILY_ROUND_NOT_CHILD_WHY, FAMILY_ROUND_NOT_MY_CHILD_WHY } from "@/app/lib/receipt-verdict";
 import { POCKET_MONEY_MALFORMED_WHY, POCKET_MONEY_NOT_GUARDIAN_WHY, POCKET_MONEY_SENDER_UNKNOWN_WHY } from "@/app/lib/receipt-verdict";
 import { ROOM_TASK_REFUSED_WHY, SHOPPING_DROPPED_WHY, SHOPPING_MALFORMED_WHY, SHOPPING_NOT_MEMBER_WHY } from "@/app/lib/receipt-verdict";
 import { handleBookingRelay, bookingRelayActor, bookingRelayFromPeer } from "@/app/lib/booking-sync";
@@ -230,7 +231,7 @@ import "@/app/lib/calendar-share";
 import { fileReceivedAttachment, getAttachment, isAttachmentSenderAdmitted, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
-import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
+import { applyIncomingFamilyRound, getFamilyRound, flushFamilyRoundPendingQueue, removeFamilyRoundByAckIds } from "@/app/lib/family-round";
 import { isUnknownSender, loadUnknownPolicy, shouldDropIncomingFrom } from "@/app/lib/menschen-unknown";
 import { groupRingRefusal } from "@/app/lib/group-call-ring-gate";
 import { isChatMuted } from "@/app/lib/chat-mute";
@@ -1456,14 +1457,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // Familien-Runden (11.15) — pro Peer-Room nachreichen
     async function flushPendingFamilyRound(roomId: string) {
-      const items = loadFamilyRoundPending(roomId);
-      for (const round of items) {
-        const me = ownIdentityForRoom(roomId);
-        if (!me) return;
-        const ok = await manager.sendFamilyRound(roomId, { _t: 'family_round', senderDeviceId: me.deviceId, round });
-        if (ok) removeFamilyRoundPending(roomId, round);
-        else break;
-      }
+      // 4350e: the waiting rounds lie in the travelling pot; the common queue
+      // run sends them, in the name of THIS device.
+      await flushFamilyRoundPendingQueue({
+        acknowledges: (r) => manager.peerSupportsFamilyRoundAck(r),
+        send: (raum, round, ob) => {
+          const me = ownIdentityForRoom(roomId);
+          if (!me) return Promise.resolve(false);
+          return manager.sendFamilyRound(raum, { _t: 'family_round', senderDeviceId: me.deviceId, round, ...(ob ? { _ob: ob } : {}) });
+        },
+      }, roomId);
     }
 
     // Räume-Aufgaben-Outbox (1158a) — pro Peer-Room nachreichen
@@ -3785,16 +3788,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // (Absender konto-gebunden zum Peer UND zum Kind), und nur, wenn ich ein
     // Verwalter dieses Kindes bin. Eine Runde, die ein Verwalter schickt, hat
     // keine Autorität: sie trüge nur ihn selbst als Verwalter.
+    // 4350e: the verdict is the sender's receipt (`_ob`). A sister device of the
+    // child may deliver it (the travelling pot): it is bound to the child's account.
     manager.onFamilyRound((roomId, msg) => {
-      if (!msg?.round) return;
+      if (!msg?.round) return neverFiled(FAMILY_ROUND_MALFORMED_WHY);
       const me = ownIdentityForRoom(roomId);
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
       const childId = msg.round.childId;
-      if (msg.senderDeviceId !== childId && !isSenderAccountProven(childId, msg.senderDeviceId)) return;
-      if (!isMyChild(childId)) return;
+      if (msg.senderDeviceId !== childId && !isSenderAccountProven(childId, msg.senderDeviceId)) return notYetFiled(FAMILY_ROUND_NOT_CHILD_WHY);
+      if (!isMyChild(childId)) return notYetFiled(FAMILY_ROUND_NOT_MY_CHILD_WHY);
       applyIncomingFamilyRound(msg.round);
+      return FILED;
     });
 
     // Absender-Bindung: die im Paket behauptete Mitglieds-ID muss KONTO-weit
@@ -5473,6 +5479,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       removeRoomTasksByAckIds(roomId, ackIds); // 4350b: Raum-Aufgaben
       removeShoppingByAckIds(roomId, ackIds); // 4350c: Einkaufsliste
       removePocketMoneyByAckIds(roomId, ackIds); // 4350d: Taschengeld
+      removeFamilyRoundByAckIds(roomId, ackIds); // 4350e: Familien-Runde
       // 1817: die Quittung der Geräte-Liste. Erst hier steht fest, dass die
       // Gegenseite sie WIRKLICH liegen hat — und ob als Beweis oder als
       // Behauptung. Das Ziel steht in der Kennung selbst; die Gegenseite hat sie

@@ -78,11 +78,14 @@ fn an_adult_has_no_own_round() {
 
 #[test]
 fn the_queue_stays_capped() {
-    let (mut m, store) = rig();
+    // 4350e: the queue is the web's list from the pot; the core answers the list to lay.
+    let (mut m, _store) = rig();
+    let mut q = "[]".to_string();
     for i in 0..200 {
-        m.act(Card::Account, json!({ "familyRound": { "op": "addPending", "room": "R", "round": round(&format!("K{i}"), "x").to_string() } })).unwrap();
+        let o = m.query(Card::Account, json!({ "familyRound": { "q": "pendingParked", "queue": q, "round": round(&format!("K{i}"), "x").to_string() } })).unwrap();
+        q = o["queue"].as_str().unwrap().to_string();
     }
-    let q: Value = serde_json::from_slice(&store.get(&families::AREGOLAND_FAMILY_ROUND_PENDING_.key("R")).unwrap().unwrap()).unwrap();
+    let q: Value = serde_json::from_str(&q).unwrap();
     assert_eq!(q.as_array().unwrap().len(), 10);
     assert_eq!(q[9]["childId"], json!("K199"));
 }
@@ -90,10 +93,10 @@ fn the_queue_stays_capped() {
 #[test]
 fn bent_questions_are_refused() {
     let (mut m, _) = rig();
-    for q in [json!({ "q": "round" }), json!({ "q": "own", "me": "ME", "child": "yes", "at": "t" }), json!({ "q": "all", "x": 1 })] {
+    for q in [json!({ "q": "round" }), json!({ "q": "own", "me": "ME", "child": "yes", "at": "t" }), json!({ "q": "all", "x": 1 }), json!({ "q": "pendingParked", "queue": "[]" }), json!({ "q": "pendingWithout", "queue": 5, "round": "{}" })] {
         assert!(m.query(Card::Account, json!({ "familyRound": q.clone() })).is_err(), "{q}");
     }
-    for a in [json!({ "op": "incoming", "round": "not json" }), json!({ "op": "addPending", "room": "R" }), json!({ "op": "removePending", "room": 5, "round": "{}" })] {
+    for a in [json!({ "op": "incoming", "round": "not json" }), json!({ "op": "addPending", "room": "R" })] {
         assert!(m.act(Card::Account, json!({ "familyRound": a.clone() })).is_err(), "{a}");
     }
 }

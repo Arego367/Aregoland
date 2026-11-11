@@ -20,7 +20,7 @@
 use serde_json::{json, Value};
 
 use crate::cards::circle::ask::{Ask, Run};
-use crate::doors::{families, keys};
+use crate::doors::keys;
 use crate::jsv::jv::{lossy, Jv};
 use crate::jsv::wire::Members;
 use crate::viewmodel::{Context, CoreError};
@@ -37,8 +37,14 @@ pub enum Query {
     Exact { child: String },
     /// TS `computeOwnFamilyRound(me)` with the web's child flag and time.
     Own { me: String, child: bool, at: String },
-    /// TS `loadFamilyRoundPending(room)`, as JSON text.
-    Pending { room: String },
+    /// TS `loadFamilyRoundPending(room)`, as JSON text — 4350d/e: the line's list
+    /// as the web hands it in (it lies in the travelling pot, queue `family-round`).
+    Pending { queue: String },
+    /// TS `addFamilyRoundPending(room, round)`: the list to lay (`{queue}`, JSON text) —
+    /// one round per child (a newer replaces the waiting one), at most `MAX_PENDING`.
+    PendingParked { queue: String, round: String },
+    /// TS `removeFamilyRoundPending(room, round)`: the list without the round sent (same child, same stamp).
+    PendingWithout { queue: String, round: String },
     /// The pot's state (`readState`): the rounds as a JSON text list.
     All,
 }
@@ -49,10 +55,6 @@ pub enum Action {
     Incoming { round: String, answers: Option<Value> },
     /// The pot's `applyUpsert` (the same rule, the stamp checked first): `{taken}`.
     PotUpsert { round: String, answers: Option<Value> },
-    /// TS `addFamilyRoundPending(room, round)`: `{stored}`.
-    AddPending { room: String, round: String },
-    /// TS `removeFamilyRoundPending(room, round)`: `{stored}`.
-    RemovePending { room: String, round: String },
 }
 
 impl Query {
@@ -62,7 +64,9 @@ impl Query {
             "round" => Query::Round { child: m.string("child")? },
             "exact" => Query::Exact { child: m.string("child")? },
             "own" => Query::Own { me: m.string("me")?, child: m.bool("child")?, at: m.string("at")? },
-            "pending" => Query::Pending { room: m.string("room")? },
+            "pending" => Query::Pending { queue: m.string("queue")? },
+            "pendingParked" => Query::PendingParked { queue: m.string("queue")?, round: m.string("round")? },
+            "pendingWithout" => Query::PendingWithout { queue: m.string("queue")?, round: m.string("round")? },
             "all" => Query::All,
             other => return Err(format!("family round question: unknown variant `{other}`")),
         };
@@ -77,8 +81,6 @@ impl Action {
         let out = match op.as_str() {
             "incoming" => Action::Incoming { round: m.string("round")?, answers: m.opt_value("answers")? },
             "potUpsert" => Action::PotUpsert { round: m.string("round")?, answers: m.opt_value("answers")? },
-            "addPending" => Action::AddPending { room: m.string("room")?, round: m.string("round")? },
-            "removePending" => Action::RemovePending { room: m.string("room")?, round: m.string("round")? },
             other => return Err(format!("family round action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -217,26 +219,11 @@ fn exact(cx: &Context, child: &str) -> Option<Jv> {
     (valid(r) && r.get("childId").is_some_and(|c| c.is_str(child))).then(|| r.clone())
 }
 
-fn pending(cx: &Context, room: &str) -> Vec<Jv> {
-    let key = families::AREGOLAND_FAMILY_ROUND_PENDING_.key(room);
-    let raw = cx.store.get(&key).ok().flatten().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
-    if raw.is_empty() {
-        return Vec::new();
-    }
-    match Jv::parse(&raw) {
+fn pending(queue: &str) -> Vec<Jv> {
+    match Jv::parse(queue) {
         Some(Jv::Arr(a)) => a,
         _ => Vec::new(),
     }
-}
-
-/// `writeLocalList`: an empty list is dropped; `true` when stored.
-fn save_pending(cx: &Context, room: &str, list: &[Jv]) -> bool {
-    let key = families::AREGOLAND_FAMILY_ROUND_PENDING_.key(room);
-    if list.is_empty() {
-        let _ = cx.store.remove(&key);
-        return true;
-    }
-    cx.store.put(&key, Jv::Arr(list.to_vec()).text().as_bytes()).is_ok()
 }
 
 /// `p.childId === round.childId` on a queued entry (`null` throws, as it did).
@@ -297,7 +284,34 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             o.set("updatedAt", Jv::s(&at));
             json!(Jv::Obj(o).text())
         }
-        Query::Pending { room } => json!(Jv::Arr(pending(cx, &room)).text()),
+        Query::Pending { queue } => json!(Jv::Arr(pending(&queue)).text()),
+        Query::PendingParked { queue, round } => {
+            let r = parse(&round)?;
+            let mut kept = Vec::new();
+            for p in pending(&queue) {
+                if !same_child(&p, &r)? {
+                    kept.push(p);
+                }
+            }
+            kept.push(r);
+            let keep = kept.split_off(kept.len().saturating_sub(MAX_PENDING));
+            json!({ "queue": Jv::Arr(keep).text() })
+        }
+        Query::PendingWithout { queue, round } => {
+            let r = parse(&round)?;
+            let mut kept = Vec::new();
+            for p in pending(&queue) {
+                let same_stamp = match (p.prop("updatedAt")?, r.get("updatedAt")) {
+                    (None, None) => true,
+                    (Some(a), Some(b)) => a.strict_eq(b),
+                    _ => false,
+                };
+                if !(same_child(&p, &r)? && same_stamp) {
+                    kept.push(p);
+                }
+            }
+            json!({ "queue": Jv::Arr(kept).text() })
+        }
         Query::All => json!(Jv::Arr(rounds(cx).iter().map(|(_, v)| v.clone()).collect()).text()),
     })
 }
@@ -315,33 +329,6 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             let r = parse(&round)?;
             let run = pot_upsert(cx, &mut ask, &r);
             ask.finish(run)?
-        }
-        Action::AddPending { room, round } => {
-            let r = parse(&round)?;
-            let mut queue = Vec::new();
-            for p in pending(cx, &room) {
-                if !same_child(&p, &r)? {
-                    queue.push(p);
-                }
-            }
-            queue.push(r);
-            let keep = queue.split_off(queue.len().saturating_sub(MAX_PENDING));
-            json!({ "stored": save_pending(cx, &room, &keep) })
-        }
-        Action::RemovePending { room, round } => {
-            let r = parse(&round)?;
-            let mut queue = Vec::new();
-            for p in pending(cx, &room) {
-                let same_stamp = match (p.prop("updatedAt")?, r.get("updatedAt")) {
-                    (None, None) => true,
-                    (Some(a), Some(b)) => a.strict_eq(b),
-                    _ => false,
-                };
-                if !(same_child(&p, &r)? && same_stamp) {
-                    queue.push(p);
-                }
-            }
-            json!({ "stored": save_pending(cx, &room, &queue) })
         }
     };
     Ok((answer, false))

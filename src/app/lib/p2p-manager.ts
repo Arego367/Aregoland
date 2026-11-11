@@ -142,6 +142,7 @@ export const SEND_WAY_KINDS = {
   sendPocketMoneyConfig: ['pocket-money'],
   sendPocketMoneyEntry: ['pocket-money'],
   sendPocketMoneyRequest: ['pocket-money'],
+  sendFamilyRound: ['family-round'],
   sendAbsenceRelay: ['absence'],
   sendGroupCallRing: ['group-call'],
   sendGroupCallCancel: ['group-call'],
@@ -320,6 +321,8 @@ export interface P2PIdentityInfo {
   shoppingAckCapable?: boolean;
   /** 4350d: Die Gegenseite quittiert Taschengeld (`pocket_money_*`, `pkt_ack` auf `_ob`). */
   pocketMoneyAckCapable?: boolean;
+  /** 4350e: Die Gegenseite quittiert die Familien-Runde (`family_round`, `pkt_ack` auf `_ob`). */
+  familyRoundAckCapable?: boolean;
 }
 
 /**
@@ -884,6 +887,8 @@ interface Conn {
   peerShoppingAckCapable?: boolean;
   /** 4350d: die Gegenseite quittiert Taschengeld (`pocketMoneyAckCapable`). */
   peerPocketMoneyAckCapable?: boolean;
+  /** 4350e: die Gegenseite quittiert die Familien-Runde (`familyRoundAckCapable`). */
+  peerFamilyRoundAckCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -2248,6 +2253,7 @@ const NEST_INGEST_TAGS: ReadonlySet<OutboundKey> = new Set<OutboundKey>([
   'room_task_upsert', 'room_task_remove', 'room_task_comment', // 4350b
   'shopping_list_post', // 4350c
   'pocket_money_config', 'pocket_money_entry', 'pocket_money_request', // 4350d
+  'family_round', // 4350e
 ]);
 
 /**
@@ -2462,7 +2468,7 @@ export class P2PManager {
   private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => ReceiptResult) | null = null;
   private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => ReceiptResult) | null = null;
   private familyRewardCb: ((roomId: string, msg: FamilyRewardMessage) => ReceiptResult) | null = null;
-  private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
+  private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => ReceiptResult) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
   private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: Map<number, string>; received: number; mediaKind: 'photo' | 'video'; mediaBytes?: number; lastAt: number; ob?: string; small?: { originalBytes: number } }>();
@@ -2806,6 +2812,8 @@ export class P2PManager {
   peerSupportsShoppingAck(roomId: string): boolean { return this.conns.get(roomId)?.peerShoppingAckCapable === true; }
   /** 4350d: quittiert die Gegenseite Taschengeld? */
   peerSupportsPocketMoneyAck(roomId: string): boolean { return this.conns.get(roomId)?.peerPocketMoneyAckCapable === true; }
+  /** 4350e: quittiert die Gegenseite die Familien-Runde? */
+  peerSupportsFamilyRoundAck(roomId: string): boolean { return this.conns.get(roomId)?.peerFamilyRoundAckCapable === true; }
   /** 2950q: quittiert die Gegenseite Kreis-Anhänge? */
   peerSupportsAttachmentAck(roomId: string): boolean { return this.conns.get(roomId)?.peerAttachmentAckCapable === true; }
   /** 1490be: does the peer read a moment's small version (and ask for the original)? */
@@ -2951,7 +2959,8 @@ export class P2PManager {
   onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => ReceiptResult) { this.pocketMoneyEntryCb = cb; }
   onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => ReceiptResult) { this.pocketMoneyRequestCb = cb; }
   onFamilyReward(cb: (roomId: string, msg: FamilyRewardMessage) => ReceiptResult) { this.familyRewardCb = cb; }
-  onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => void) { this.familyRoundCb = cb; }
+  /** 4350e: the handler says what became of the round (its verdict) — the sender's receipt hangs on it. */
+  onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => ReceiptResult) { this.familyRoundCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => ReceiptResult) { this.momentCommentCb = cb; }
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => ReceiptResult) { this.roomTaskUpsertCb = cb; }
   onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => ReceiptResult) { this.roomTaskRemoveCb = cb; }
@@ -4858,9 +4867,12 @@ export class P2PManager {
   }
 
   /** Teilt einem Kind-Gerät seine Familien-Runde mit (Momente-Publikum). */
-  async sendFamilyRound(roomId: string, msg: FamilyRoundMessage): Promise<boolean> {
+  async sendFamilyRound(room: SendRoom, msg: FamilyRoundMessage & { _ob?: string }): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendFamilyRound');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    // 4350e: without a line it goes to the recipient's Nest; the order stays.
+    if (!this.isEncryptionReady(c)) return this.offerNest(roomId, 'family_round', () => JSON.stringify(msg));
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'family_round');
@@ -6481,6 +6493,7 @@ export class P2PManager {
           c.peerRoomTaskAckCapable = caps.roomTaskAckCapable; // 4350b
           c.peerShoppingAckCapable = caps.shoppingAckCapable; // 4350c
           c.peerPocketMoneyAckCapable = caps.pocketMoneyAckCapable; // 4350d
+          c.peerFamilyRoundAckCapable = caps.familyRoundAckCapable; // 4350e
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
           c.peerCompactWire = caps.compactWire;
@@ -7480,8 +7493,13 @@ export class P2PManager {
           } catch { /* ignorieren */ }
         } else if (msg.t === 'family_round') {
           try {
-            const fr = JSON.parse(text) as FamilyRoundMessage;
-            if (fr._t === 'family_round') this.familyRoundCb?.(c.roomId, fr);
+            const fr = JSON.parse(text) as FamilyRoundMessage & { _ob?: string };
+            if (fr._t === 'family_round') {
+              // 4350e: the receipt id is no part of the round; acknowledged once the handler judged it.
+              const { _ob: ob, ...rest } = fr;
+              const filed = this.familyRoundCb?.(c.roomId, rest);
+              if (typeof ob === 'string' && ob) this.ackWhenFiled(c.roomId, [ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'family_group') {
           // Rückgebaute Sorte (Aras 1039b): ein noch nicht aktualisiertes Gerät

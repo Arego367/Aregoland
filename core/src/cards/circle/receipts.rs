@@ -215,7 +215,8 @@ fn kind_of(name: &str) -> Result<DeliveryKind, CoreError> {
             | DeliveryKind::RoomTask
             | DeliveryKind::RoomTaskRevoke
             | DeliveryKind::ShoppingList
-            | DeliveryKind::PocketMoney),
+            | DeliveryKind::PocketMoney
+            | DeliveryKind::FamilyRound),
         ) => Ok(k),
         _ => Err(CoreError::Format(format!("receipts: `{name}` is no circle receipt row"))),
     }

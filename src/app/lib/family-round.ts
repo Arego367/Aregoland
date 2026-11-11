@@ -27,6 +27,15 @@ import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { isChildAccount } from "@/app/lib/child-lock";
 import { localKey, localKeyFamily } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+import type { AckId } from "@/app/lib/delivery-pipeline";
+import type { SendRoom } from "@/app/lib/send-room";
+import { registerAskSource } from "@/app/lib/delivery-ask";
+import {
+  announceCirclePending, flushReceiptQueue, receiptQueue, stampReceipt, type ReceiptQueueOps, type WithReceipt,
+} from "@/app/lib/circle-receipts";
+import { loadCircleQueue, mayDeliverCircleItem, moveLegacyCircleQueue, writeCircleQueue } from "@/app/lib/circle-pot";
+import { targetOfRoom } from "@/app/lib/delivery-queue";
+import { resendFromQueue } from "@/app/lib/delivery-resend";
 
 /** The store the core writes (its keys are generated from these declarations). */
 export const ROUND_KEY = localKey("aregoland_family_round", { travels: "pot", pot: "family_round" });
@@ -38,7 +47,7 @@ export const FAMILY_ROUND_PENDING_PREFIX = "aregoland_family_round_pending_";
 const PENDING_PREFIX = FAMILY_ROUND_PENDING_PREFIX;
 export const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
-  why: "Warteschlange je Leitung für Runden an Kind und Mit-Verwalter.",
+  why: "4350e: alte Warteschlange je Leitung für Runden an Kind und Mit-Verwalter — wird beim Start einmal in den reisenden Topf (`delivery_order`) gelegt und dann entfernt.",
 });
 const POT_ROUND = definePot<FamilyRound>("family_round");
 
@@ -98,15 +107,6 @@ function roundAct<T>(action: Record<string, unknown>): T {
   }
 }
 
-/** A list that is none throws a `TypeError`, as `filter` on it did. */
-function roundQueue<T>(action: Record<string, unknown>): T {
-  try {
-    return actCard<T>(CoreCard.Account, { familyRound: action });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    throw msg.includes("TypeError") ? new TypeError(msg) : err;
-  }
-}
 
 function parsed(text: string | null): FamilyRound | null {
   return text === null ? null : (JSON.parse(text) as FamilyRound);
@@ -165,24 +165,137 @@ export function applyIncomingFamilyRound(raw: unknown): boolean {
 }
 
 // ── Pending-Outbox (Kind offline) ────────────────────────────────────────────
+//
+// 4350e: the queue per line lies in the travelling pot (family `house`, queue
+// `family-round`, row `family-round`, `circle-pot.ts`): every own device may
+// deliver an entry (in the name of the delivering device, which the receiver
+// binds to the child's account), without a line it goes to the recipient's Nest,
+// and towards a device that acknowledges (`familyRoundAckCapable`) only its
+// receipt clears it; towards an older one the send success, as before. The rules
+// stay the core's (one round per child, the newest kept, at most ten per line;
+// leaving only with the stamp that was sent): the web hands it the line's list
+// and lays the list it answers. Until 4350e `aregoland_family_round_pending_<room>`
+// in the core; read once at start to move it.
 
-export function loadFamilyRoundPending(roomId: string): FamilyRound[] {
-  return JSON.parse(roundAsk<string>({ q: "pending", room: String(roomId) })) as FamilyRound[];
+/** A list question that throws a `TypeError` as the web did (a queued entry that is none). */
+function roundListQ<T>(question: Record<string, unknown>): T {
+  try {
+    return roundAsk<T>(question);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw msg.includes("TypeError") ? new TypeError(msg) : err;
+  }
 }
 
-/** Einreihen — je Kind nur die NEUESTE Runde (ersetzt Wartendes). */
+function lineQueue(roomId: string): unknown[] {
+  return loadCircleQueue<unknown>(roomId, "family-round");
+}
+
+function writeLine(roomId: string, items: unknown[]): boolean {
+  const stored = writeCircleQueue(roomId, "family-round", "family-round", items);
+  announceCirclePending();
+  return stored;
+}
+
+export function loadFamilyRoundPending(roomId: string): WithReceipt<FamilyRound>[] {
+  return JSON.parse(roundListQ<string>({ q: "pending", queue: JSON.stringify(lineQueue(roomId)) })) as WithReceipt<FamilyRound>[];
+}
+
 /**
- * 1445: `false` = die Sendung liegt NICHT dauerhaft in der Warteschlange. Der
- * abgelehnte Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
- * `local-store.ts`) — was nicht eingereiht werden konnte, gilt als nicht
- * abgeschickt und wird weiter versucht (**P16**).
+ * Einreihen — je Kind nur die NEUESTE Runde (ersetzt Wartendes). `ack`: the
+ * receipt id the door minted for this target. `false` = die Sendung liegt NICHT
+ * im Topf; was nicht eingereiht werden konnte, gilt als nicht abgeschickt (**P16**).
  */
-export function addFamilyRoundPending(roomId: string, round: FamilyRound): boolean {
-  return roundQueue<{ stored: boolean }>({ op: "addPending", room: String(roomId), round: JSON.stringify(round) }).stored;
+export function addFamilyRoundPending(roomId: string, round: FamilyRound, ack: AckId = null): boolean {
+  const stamped = stampReceipt<FamilyRound>(round, "family-round", ack);
+  const out = roundListQ<{ queue: string }>({ q: "pendingParked", queue: JSON.stringify(lineQueue(roomId)), round: JSON.stringify(stamped) });
+  return writeLine(roomId, JSON.parse(out.queue) as unknown[]);
 }
 
+/** Nur die Runde, die WIRKLICH verschickt wurde (dasselbe Kind, derselbe Stempel), verlässt die Warteschlange. */
 export function removeFamilyRoundPending(roomId: string, round: FamilyRound): boolean {
-  return roundQueue<{ stored: boolean }>({ op: "removePending", room: String(roomId), round: JSON.stringify(round) }).stored;
+  const queue = lineQueue(roomId);
+  const out = roundListQ<{ queue: string }>({ q: "pendingWithout", queue: JSON.stringify(queue), round: JSON.stringify(round) });
+  const kept = JSON.parse(out.queue) as unknown[];
+  return kept.length === queue.length || writeLine(roomId, kept);
+}
+
+/** Lay one line's whole list (the vectors' writer). `false`: nothing stored. */
+export function writeFamilyRoundPending(roomId: string, items: unknown[]): boolean {
+  return writeLine(roomId, items);
+}
+
+// Built on first use: the receipt rules ask the door's tables, and this module
+// is loaded inside the door's import cycle.
+let ops: ReceiptQueueOps<FamilyRound> | null = null;
+const realOps = () => (ops ??= receiptQueue<FamilyRound>("family-round", {
+  load: loadFamilyRoundPending,
+  write: writeLine,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "family-round"),
+}));
+export const familyRoundReceipts: ReceiptQueueOps<FamilyRound> = {
+  kind: "family-round",
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "family-round"),
+  removeByAckIds: (roomId, ackIds) => realOps().removeByAckIds(roomId, ackIds),
+  bumpAttempts: (roomId, ackId) => realOps().bumpAttempts(roomId, ackId),
+  endTrying: (roomId, ackId, until) => realOps().endTrying(roomId, ackId, until),
+  ensureDeadlines: (roomId, now) => realOps().ensureDeadlines(roomId, now),
+  ensureReceiptIds: (roomId) => realOps().ensureReceiptIds(roomId),
+  load: (roomId) => realOps().load(roomId),
+  askIds: (roomId) => realOps().askIds(roomId),
+  reopenEnded: (roomId, pick, now) => realOps().reopenEnded(roomId, pick, now),
+  reopenPicked: (roomId, pick, rules, now) => realOps().reopenPicked(roomId, pick, rules, now),
+  scan: (items, rules) => realOps().scan(items, rules),
+  sweep: (roomId, target, rules, now) => realOps().sweep(roomId, target, rules, now),
+  sendingsAnsweredBy: (roomId, ackIds) => realOps().sendingsAnsweredBy(roomId, ackIds),
+};
+
+/** A receipt came back on this line — clear whichever round waited for it. */
+export function removeFamilyRoundByAckIds(roomId: string, ackIds: readonly string[]): number {
+  if (!ackIds.length || !targetOfRoom(roomId)) return 0;
+  return familyRoundReceipts.removeByAckIds(roomId, ackIds);
+}
+
+registerAskSource("family-round", (roomId) =>
+  targetOfRoom(roomId) ? familyRoundReceipts.askIds(roomId).map((id) => ({ kind: "family-round" as const, id })) : [],
+);
+
+/** Once, at start: the old device-local queue into the pot. Returns how many moved. */
+export function migrateLegacyFamilyRoundPending(): number {
+  return moveLegacyCircleQueue(PENDING_PREFIX, pendingKey, "family-round", "family-round");
+}
+
+/** What a flush needs of the P2P manager. */
+export interface FamilyRoundSender {
+  /** One round on the wire, in the name of THIS device; `ob` its receipt id. */
+  send(room: SendRoom, round: FamilyRound, ob: string | null): Promise<boolean>;
+  /** Does the device on this line acknowledge the round (`familyRoundAckCapable`)? */
+  acknowledges(roomId: string): boolean;
+}
+
+const flushing = new Map<string, Promise<void>>();
+
+/** Re-send this line's rounds, in order, through the common queue run; one run per line at a time. */
+export function flushFamilyRoundPendingQueue(sender: FamilyRoundSender, roomId: string): Promise<void> {
+  const running = flushing.get(roomId);
+  if (running) return running;
+  const run = (async () => {
+    if (!lineQueue(roomId).length) return;
+    familyRoundReceipts.ensureDeadlines(roomId);
+    await flushReceiptQueue({
+      roomId,
+      ops: familyRoundReceipts,
+      peerAcknowledges: sender.acknowledges(roomId),
+      items: loadFamilyRoundPending(roomId),
+      send: (item, ob, marks) => resendFromQueue(
+        { kind: "family-round", roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: "queue" },
+        (room) => sender.send(room, item, ob),
+      ),
+      clearOnSendOk: (item) => { removeFamilyRoundPending(roomId, item); },
+    });
+  })().finally(() => { flushing.delete(roomId); });
+  flushing.set(roomId, run);
+  return run;
 }
 
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────

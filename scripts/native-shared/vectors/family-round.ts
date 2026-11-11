@@ -51,7 +51,6 @@ export async function build() {
     F.initFamilyRoundSync();
 
     const ROUNDS = 'aregoland_family_round';
-    const pend = (room: string) => `aregoland_family_round_pending_${room}`;
     const steps: Array<{ step: Step; run: () => unknown }> = [];
     const st = (step: Step, run: () => unknown) => steps.push({ step, run });
     const raw = (key: string, value: string | null) => st({ op: 'raw', key, value }, () => { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); });
@@ -133,28 +132,33 @@ export async function build() {
     pot('an older round', round('K1', '2026-11-01T00:00:00.000Z'));
     pot('a bent round', { childId: 'K8', guardianIds: [5], updatedAt: '2026-11-11T00:00:00.000Z' });
     pot('a new child', round('K9', '2026-11-11T00:00:00.000Z'));
-    st({ op: 'all', label: 'the pot\'s state' }, () => F.loadFamilyRoundPending('none').length);
+    st({ op: 'all', label: 'the pot\'s state' }, () => F.loadFamilyRoundPending('ME:none').length);
 
     // ── The queue per line ──
+    // 4350e: it lies in the travelling pot — its lines are pair rooms of this
+    // device; each step carries the line's list handed in (`queue`), the
+    // stamped round (`stamped`) and the list laid (`wrote`), all as JSON text.
+    const { loadCircleQueue } = await import('../../../src/app/lib/circle-pot');
+    const { stampReceipt } = await import('../../../src/app/lib/circle-receipts');
+    raw('aregoland_identity', JSON.stringify({ deviceId: 'ME', displayName: 'Ich', publicKeyJwk: {}, privateKeyJwk: {} }));
+    const R1 = 'ME:R1', R2 = 'ME:R2', R3 = 'ME:R3';
     const add = (label: string, room: string, r: unknown) => st({ op: 'addPending', label, room, round: JSON.stringify(r) }, () => F.addFamilyRoundPending(room, r as never));
     const remove = (label: string, room: string, r: unknown) => st({ op: 'removePending', label, room, round: JSON.stringify(r) }, () => F.removeFamilyRoundPending(room, r as never));
-    add('a first one', 'R1', round('K1', 'a'));
-    add('the same child again: replaced', 'R1', round('K1', 'b'));
-    add('another child', 'R1', round('K2', 'c'));
-    st({ op: 'addPending', label: '12 children (10 kept)', room: 'R2' }, () => { const r: boolean[] = []; for (let i = 0; i < 12; i++) r.push(F.addFamilyRoundPending('R2', round(`C${i}`, 'x') as never)); return r; });
-    st({ op: 'pending', label: 'the queue', room: 'R1' }, () => F.loadFamilyRoundPending('R1'));
-    remove('an older stamp stays', 'R1', round('K1', 'a'));
-    remove('the right one goes', 'R1', round('K1', 'b'));
-    remove('the last one goes: the key goes', 'R1', round('K2', 'c'));
-    for (const shape of ['kaputt', '{}', JSON.stringify([5, { childId: 'K1', updatedAt: 'z' }])]) {
-      raw(pend('R3'), shape);
-      add(`add on ${shape.slice(0, 12)}`, 'R3', round('K1', 'n'));
-      raw(pend('R3'), shape);
-      remove(`remove on ${shape.slice(0, 12)}`, 'R3', round('K1', 'z'));
+    const write = (label: string, room: string, items: unknown[]) => st({ op: 'pendingWrite', label, room, items: JSON.stringify(items) }, () => F.writeFamilyRoundPending(room, items));
+    add('a first one', R1, round('K1', 'a'));
+    add('the same child again: replaced', R1, round('K1', 'b'));
+    add('another child', R1, round('K2', 'c'));
+    st({ op: 'addMany', label: '12 children (10 kept)', room: R2 }, () => { const r: boolean[] = []; for (let i = 0; i < 12; i++) r.push(F.addFamilyRoundPending(R2, round(`C${i}`, 'x') as never)); return r; });
+    st({ op: 'pending', label: 'the queue', room: R1 }, () => F.loadFamilyRoundPending(R1));
+    remove('an older stamp stays', R1, round('K1', 'a'));
+    remove('the right one goes', R1, round('K1', 'b'));
+    remove('the last one goes', R1, round('K2', 'c'));
+    for (const items of [[], [5, { childId: 'K1', updatedAt: 'z' }], [null, 'kaputt']]) {
+      write(`a line laid with ${JSON.stringify(items).slice(0, 12)}`, R3, items);
+      add(`add on ${JSON.stringify(items).slice(0, 12)}`, R3, round('K1', 'n'));
+      write(`a line laid with ${JSON.stringify(items).slice(0, 12)}`, R3, items);
+      remove(`remove on ${JSON.stringify(items).slice(0, 12)}`, R3, round('K1', 'z'));
     }
-    raw(pend('R3'), JSON.stringify([null]));
-    add('add on a null entry', 'R3', round('K1', 'n'));
-    remove('remove on a null entry', 'R3', round('K1', 'n'));
 
     const out: unknown[] = [];
     for (const { step, run } of steps) {
@@ -168,11 +172,15 @@ export async function build() {
         try { stored = (JSON.parse(localStorage.getItem(ROUNDS) ?? '{}') as Record<string, { updatedAt?: unknown } | null>)?.[String(incoming?.childId)]?.updatedAt; } catch { stored = undefined; }
         for (const x of [incoming?.updatedAt, stored]) { const ms = realParse(String(x)); parsed.set(String(x), Number.isNaN(ms) ? null : ms); }
       }
+      const pendOp = ['pending', 'addPending', 'removePending', 'addMany'].includes(step.op as string);
+      if (pendOp) step.queue = JSON.stringify(loadCircleQueue(step.room as string, 'family-round'));
+      if (step.op === 'addPending') step.stamped = JSON.stringify(stampReceipt(JSON.parse(step.round as string), 'family-round', null));
+      if (step.op === 'addMany') step.stamped = JSON.stringify(Array.from({ length: 12 }, (_, i) => stampReceipt(round(`C${i}`, 'x'), 'family-round', null)));
       let ret: unknown = null;
       let error: string | null = null;
       try { ret = (await run()) ?? null; } catch (e) { error = `threw ${(e as Error)?.name ?? 'Error'}`; }
+      if (pendOp && step.op !== 'pending') step.wrote = JSON.stringify(loadCircleQueue(step.room as string, 'family-round'));
       const stores: Record<string, string | null> = { rounds: localStorage.getItem(ROUNDS) };
-      for (const r of ['R1', 'R2', 'R3']) stores[r] = localStorage.getItem(pend(r));
       out.push({ ...step, now, error, ret, dateParse: Object.fromEntries(parsed), stores });
     }
     localStorage.clear();
@@ -188,6 +196,6 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
   const steps = doc.steps as Array<{ op: string; label: string; error: string | null; ret: unknown; stores: Record<string, string | null> }>;
   if (!steps.some((s) => s.op === 'incoming' && s.ret === true) || !steps.some((s) => s.op === 'incoming' && s.ret === false)) problems.push('family-round: incoming never both taken and refused');
   if (!steps.some((s) => s.op === 'pot' && (s.stores.rounds ?? '').includes('K9'))) problems.push('family-round: the pot never took a round');
-  if (!steps.some((s) => s.error)) problems.push('family-round: no bent queue threw');
+  // 4350e: the queue lies in the pot, whose writer lays only entries that are objects — no bent entry reaches the rules any more.
   return problems;
 }

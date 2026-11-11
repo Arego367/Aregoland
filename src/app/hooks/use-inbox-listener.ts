@@ -38,6 +38,7 @@ import { migrateLegacyAbsencePending } from "@/app/lib/absence-pending";
 import { migrateLegacyRoomTaskPending } from "@/app/lib/room-task-pending";
 import { migrateLegacyShoppingPending } from "@/app/lib/shopping-list";
 import { migrateLegacyPocketMoneyPending } from "@/app/lib/pocket-money-requests";
+import { migrateLegacyFamilyRoundPending } from "@/app/lib/family-round";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getLineProof, resetOwnershipProof } from "@/app/auth/ownership-proof";
 import { SESSION_TOKEN_REFUSED_EVENT, setSessionToken } from "@/app/auth/session-token";
@@ -403,7 +404,9 @@ export function useInboxListener(args: InboxListenerArgs) {
       // 4350c: and the household's shopping list.
       + migrateLegacyShoppingPending()
       // 4350d: and pocket money.
-      + migrateLegacyPocketMoneyPending();
+      + migrateLegacyPocketMoneyPending()
+      // 4350e: and the family round.
+      + migrateLegacyFamilyRoundPending();
     if (hausSync > 0) console.info(`[4350a] ${hausSync} wartende Haus-Buchung(en)/-Abwesenheit(en) in den reisenden Topf gehoben`);
 
     const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 15000, 60000] as const;

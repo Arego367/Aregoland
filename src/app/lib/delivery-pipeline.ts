@@ -315,7 +315,9 @@ export type DeliveryKind =
   | "shopping-list"
   // 4350d: a child's pocket money (11.14) — the setting, a booking, a wish —
   // between the child's devices and its guardians.
-  | "pocket-money";
+  | "pocket-money"
+  // 4350e: a child's family round (11.15) — its guardians, to its guardians' devices.
+  | "family-round";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -980,6 +982,14 @@ const POCKET_MONEY_ACK_WHY =
   "An app version before 4350d does not acknowledge pocket money (`pocketMoneyAckCapable` absent from its handshake). Towards it the send success clears the entry, as before; towards a device that acknowledges, only its receipt does — it comes once the child's or guardian's device took it in (or for good refused it).";
 const POCKET_MONEY_MIRROR_WHY =
   "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The setting, the ledger and the wishes reach my other devices through their own pots (`pocket_money_config`, `_entry`, `_request`); this row adds no second copy.";
+
+/** 4350e: whom the family round goes to, and what clears it. */
+const FAMILY_ROUND_ANCHOR_WHY =
+  "Every device the sender names (`targetDeviceIds`: the guardians' devices, or the child's) but my own — no sibling resolved here: the list already names each device.";
+const FAMILY_ROUND_ACK_WHY =
+  "An app version before 4350e does not acknowledge the family round (`familyRoundAckCapable` absent from its handshake). Towards it the send success clears the entry, as before; towards a device that acknowledges, only its receipt does — it comes once the round was judged (taken in, or for good refused: not from the child, or the child is none of mine).";
+const FAMILY_ROUND_MIRROR_WHY =
+  "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The round itself reaches my other devices through its own pot (`family_round`); this row adds no second copy.";
 
 /** Warum eine Sorte ohne eigenen Spiegel nie stoppt. */
 const NO_MIRROR_SPREAD_WHY =
@@ -2154,6 +2164,34 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   },
 
   /**
+   * 4350e: a child's family round (11.15, `family_round`, `family-round.ts`) —
+   * the list of its guardians. Until 4350e it waited on the device that wrote
+   * it (`aregoland_family_round_pending_<room>`, the core's key — one round per
+   * child, the newest kept, at most ten per line); now an order of the
+   * travelling pot (family `house`, queue `family-round`, the same rules): any
+   * own device may deliver it — in the name of the delivering device, which the
+   * receiver binds to the child's account — and without a line it goes to the
+   * recipient's Nest. The wake is the family's (`family`); a silent round (the
+   * reconcile at app start) wakes nobody.
+   */
+  "family-round": {
+    targets: { how: "anchor-only", why: FAMILY_ROUND_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "family", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: FAMILY_ROUND_ACK_WHY,
+    },
+    mirror: { via: "none", why: FAMILY_ROUND_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+  },
+
+  /**
    * 4350d: a child's pocket money (11.14, `pocket_money_config` / `_entry` /
    * `_request`, `pocket-money.ts`). Until 4350d it waited on the device that
    * wrote it (`aregoland_pocket_money_pending_<room>`, the core's key — one
@@ -3036,6 +3074,8 @@ const PARK_ALWAYS_WITH_ID: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>([
   "shopping-list",
   // 4350d: and pocket money.
   "pocket-money",
+  // 4350e: and the family round.
+  "family-round",
 ]);
 
 /** Der Rumpf von {@link deliver}, nachdem die Ziele feststehen. */

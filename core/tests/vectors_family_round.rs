@@ -50,6 +50,19 @@ fn text(v: Value) -> Value {
     v.as_str().map_or(v.clone(), |t| serde_json::from_str(t).unwrap())
 }
 
+/// A list as JSON text, parsed, without the pot's own mark of each entry (`_receipt.order`).
+fn unmarked(t: &str) -> Value {
+    let mut v: Value = serde_json::from_str(t).unwrap();
+    if let Some(a) = v.as_array_mut() {
+        for e in a {
+            if let Some(r) = e.get_mut("_receipt").and_then(Value::as_object_mut) {
+                r.remove("order");
+            }
+        }
+    }
+    v
+}
+
 #[test]
 fn the_family_round_step_by_step() {
     let p = format!("{}/../native/shared/generated/vectors/family-round.json", env!("CARGO_MANIFEST_DIR"));
@@ -61,12 +74,10 @@ fn the_family_round_step_by_step() {
     let n = now.clone();
     let cx = Context { store: store.clone(), world: World::Test, changes: Changes::new(), clock: Clock::from_fn(move || n.load(Ordering::SeqCst)) };
     let mut r = Rig { m: AppModel::new(cx), store };
-    let room = |name: &str| families::AREGOLAND_FAMILY_ROUND_PENDING_.key(name);
     for (i, step) in steps.iter().enumerate() {
         let at = format!("family round step {i} {} {}", step["op"], step["label"]);
         let t = step["now"].as_i64().unwrap();
         now.store(t, Ordering::SeqCst);
-        let label = step["label"].as_str().unwrap_or("");
         let s = |k: &str| step[k].as_str().unwrap().to_string();
         let res: Result<Value, String> = match step["op"].as_str().unwrap() {
             "raw" => {
@@ -75,7 +86,7 @@ fn the_family_round_step_by_step() {
                     "aregoland_identity" => keys::AREGOLAND_IDENTITY,
                     "aregoland_linked_children" => keys::AREGOLAND_LINKED_CHILDREN,
                     "aregoland_family_round" => keys::AREGOLAND_FAMILY_ROUND,
-                    other => room(other.strip_prefix("aregoland_family_round_pending_").unwrap_or_else(|| panic!("{at}: no key {other}"))),
+                    other => panic!("{at}: no key {other}"),
                 };
                 match step["value"].as_str() {
                     Some(text) => r.store.put(&key, text.as_bytes()).unwrap(),
@@ -92,18 +103,31 @@ fn the_family_round_step_by_step() {
                 r.asking(json!({ "op": "potUpsert", "round": step["round"] }), &step["dateParse"], &at);
                 Ok(Value::Null)
             }
-            "all" => r.call(false, json!({ "q": "pending", "room": "none" })).map(|t| json!(text(t).as_array().unwrap().len())),
-            "addPending" if label == "12 children (10 kept)" => Ok(Value::Array(
-                (0..12)
-                    .map(|i| {
-                        let rd = format!(r#"{{"childId":"C{i}","guardianIds":["G1","G2"],"siblingIds":[],"sentBy":"C{i}","updatedAt":"x"}}"#);
-                        r.call(true, json!({ "op": "addPending", "room": "R2", "round": rd })).unwrap()["stored"].clone()
-                    })
-                    .collect(),
-            )),
-            "addPending" => r.call(true, json!({ "op": "addPending", "room": s("room"), "round": step["round"] })).map(|o| o["stored"].clone()),
-            "removePending" => r.call(true, json!({ "op": "removePending", "room": s("room"), "round": step["round"] })).map(|o| o["stored"].clone()),
-            "pending" => r.call(false, json!({ "q": "pending", "room": s("room") })).map(text),
+            // 4350e: the queue lies in the travelling pot — the web hands the
+            // line's list in (`queue`) and lays the list the core answers (`wrote`).
+            "all" => r.call(false, json!({ "q": "pending", "queue": "[]" })).map(|t| json!(text(t).as_array().unwrap().len())),
+            "pendingWrite" => Ok(json!(true)),
+            "addMany" => {
+                let mut q = s("queue");
+                let stamps: Vec<Value> = serde_json::from_str(&s("stamped")).unwrap();
+                let mut out = Vec::new();
+                for st in stamps {
+                    let o = r.call(false, json!({ "q": "pendingParked", "queue": q, "round": st.to_string() })).unwrap();
+                    q = o["queue"].as_str().unwrap().to_string();
+                    out.push(json!(true));
+                }
+                assert_eq!(unmarked(&q), unmarked(&s("wrote")), "{at}: the list laid");
+                Ok(Value::Array(out))
+            }
+            "addPending" => r.call(false, json!({ "q": "pendingParked", "queue": step["queue"], "round": step["stamped"] })).map(|o| {
+                assert_eq!(unmarked(o["queue"].as_str().unwrap()), unmarked(&s("wrote")), "{at}: the list laid");
+                json!(true)
+            }),
+            "removePending" => r.call(false, json!({ "q": "pendingWithout", "queue": step["queue"], "round": step["round"] })).map(|o| {
+                assert_eq!(unmarked(o["queue"].as_str().unwrap()), unmarked(&s("wrote")), "{at}: the list laid");
+                json!(true)
+            }),
+            "pending" => r.call(false, json!({ "q": "pending", "queue": step["queue"] })).map(text),
             other => panic!("{at}: unknown op {other}"),
         };
         match (&res, step["error"].as_str()) {
@@ -113,8 +137,5 @@ fn the_family_round_step_by_step() {
             (Ok(ret), None) => assert_eq!(ret, &step["ret"], "{at}: answer"),
         }
         assert_eq!(r.get(&keys::AREGOLAND_FAMILY_ROUND), step["stores"]["rounds"], "{at}: rounds");
-        for name in ["R1", "R2", "R3"] {
-            assert_eq!(r.get(&room(name)), step["stores"][name], "{at}: queue {name}");
-        }
     }
 }

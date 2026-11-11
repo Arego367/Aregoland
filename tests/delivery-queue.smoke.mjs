@@ -1853,6 +1853,71 @@ q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
     pm.removePocketMoneyPending(raumH, { kind: "config", config: cfg(700) });
     q.forgetTarget(EMPF, () => false);
   }
+
+  // ── 27) DIE FAMILIEN-RUNDE IM TOPF (4350e) ──────────────────────────────
+  //
+  // Bis 4350e lag die Runde eines Kindes (seine Verwalter-Liste) nur auf dem
+  // Geraet, das sie schrieb (`aregoland_family_round_pending_<raum>`). Jetzt ist
+  // sie ein Auftrag des Topfs (Familie `house`, Schlange `family-round`), eine
+  // Runde je Kind:
+  //   a) Annas Handy (hier: das Kind) legt sie fuer Bens Geraet an, das Tablet
+  //      stellt sie ueber SEINEN Raum zu — im Namen des Tablets;
+  //   b) Ben bindet das Tablet an das Konto des Kindes, ein fremdes Geraet nicht;
+  //   c) die Quittung raeumt sie fuer beide.
+  {
+    const fr = await import("../src/app/lib/family-round.ts");
+    const { isSenderAccountProven } = await import("../src/app/lib/task-invitations.ts");
+    const { receiptOf } = await import("../src/app/lib/circle-receipts.ts");
+    const runde = (stamp) => ({ childId: A_HANDY, guardianIds: [EMPF], siblingIds: [], sentBy: A_HANDY, updatedAt: `2026-11-11T00:00:0${stamp}.000Z` });
+    const leitung = (raus, ack) => ({ send: async (room, round, ob) => { raus.push({ round, ob }); return true; }, acknowledges: () => ack });
+    welt("absender");
+    alsA(A_HANDY);
+    q.noteIntroduced(EMPF, true);
+    ok(fr.addFamilyRoundPending(raumH, runde(1), "ob-27") === true, "27 a1: das Handy legt die Runde fuer Bens Geraet an");
+    const order = q.loadQueueOrders(EMPF, "house", "family-round")[0];
+    ok(!!order && order.kind === "family-round" && order.createdBy === A_HANDY, "27 a2: … als Auftrag im Topf (Familie house, Zeile family-round)");
+    alsA(A_TABLET);
+    const amTablet = fr.loadFamilyRoundPending(raumT);
+    ok(amTablet.length === 1 && receiptOf(amTablet[0]).ackId === "ob-27", "27 a3: das Tablet findet sie unter SEINEM Raum, mit der Kennung des Handys");
+    const raus = [];
+    await fr.flushFamilyRoundPendingQueue(leitung(raus, true), raumT);
+    ok(raus.length === 1 && raus[0].ob === "ob-27" && raus[0].round.childId === A_HANDY && !("_receipt" in raus[0].round),
+      "27 a4: das Tablet schickt sie genau einmal, mit derselben Kennung, ohne Marken");
+    welt("empf27");
+    if (store.size === 0) await empfaenger("empf27", {});
+    ok(isSenderAccountProven(A_HANDY, A_TABLET) === true, "27 b1: Ben bindet das Tablet an das Konto des Kindes");
+    ok(isSenderAccountProven(A_HANDY, FREMD2) === false, "27 b0 Gegenprobe: ein fremdes Geraet nicht");
+    welt("absender");
+    alsA(A_TABLET);
+    ok(fr.removeFamilyRoundByAckIds(raumT, ["ob-27"]) === 1, "27 c1: die Quittung auf der Tablet-Leitung raeumt den Eintrag");
+    alsA(A_HANDY);
+    ok(fr.loadFamilyRoundPending(raumH).length === 0, "27 c2: … fuer BEIDE Geraete");
+
+    // Eine Runde je Kind; die gesendete aeltere raeumt die neuere nicht.
+    fr.addFamilyRoundPending(raumH, runde(2), null);
+    fr.addFamilyRoundPending(raumH, runde(3), null);
+    ok(fr.loadFamilyRoundPending(raumH).length === 1 && fr.loadFamilyRoundPending(raumH)[0].updatedAt.endsWith("03.000Z"), "27 e1: die neuere Runde ersetzt die wartende");
+    fr.removeFamilyRoundPending(raumH, runde(2));
+    ok(fr.loadFamilyRoundPending(raumH).length === 1, "27 e2: die gesendete aeltere zu raeumen laesst die neuere liegen");
+    // Eine Gegenseite vor 4350e: das Tablet stellt nicht zu, beim Handy raeumt der Sende-Erfolg.
+    alsA(A_TABLET);
+    const vomTablet = [];
+    await fr.flushFamilyRoundPendingQueue(leitung(vomTablet, false), raumT);
+    ok(vomTablet.length === 0, "27 d1: zu einer Gegenseite ohne Quittung stellt das Tablet NICHT zu");
+    alsA(A_HANDY);
+    const vomHandy = [];
+    await fr.flushFamilyRoundPendingQueue(leitung(vomHandy, false), raumH);
+    ok(vomHandy.length === 1 && vomHandy[0].ob === null && fr.loadFamilyRoundPending(raumH).length === 0,
+      "27 d2: … das Handy schickt sie ohne Kennung, und der Sende-Erfolg raeumt sie (wie vor 4350e)");
+
+    // Der Umzug: der alte Raum-Schluessel des Kerns zieht einmal in den Topf.
+    localStorage.setItem(`aregoland_family_round_pending_${raumH}`, JSON.stringify([runde(4)]));
+    ok(fr.migrateLegacyFamilyRoundPending() === 1 && localStorage.getItem(`aregoland_family_round_pending_${raumH}`) === null
+      && fr.loadFamilyRoundPending(raumH)[0]?.updatedAt.endsWith("04.000Z") && fr.migrateLegacyFamilyRoundPending() === 0,
+      "27 m1: der alte Schluessel zieht einmal in den Topf, und ein zweiter Start hebt nichts doppelt");
+    fr.removeFamilyRoundPending(raumH, runde(4));
+    q.forgetTarget(EMPF, () => false);
+  }
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

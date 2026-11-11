@@ -137,6 +137,8 @@ export interface IdCaps {
   shoppingAckCapable: boolean;
   /** 4350d: it acknowledges a child's pocket money (`pocket_money_*`, `_ob` → `pkt_ack`). */
   pocketMoneyAckCapable: boolean;
+  /** 4350e: it acknowledges a child's family round (`family_round`, `_ob` → `pkt_ack`). */
+  familyRoundAckCapable: boolean;
   /** Card 0.70: the compact frame's version it reads — a whole number, else 0. */
   compactWire: number;
   /** 2943 (K MED 2): it withholds its name from this side. */
