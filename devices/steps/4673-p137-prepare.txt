@@ -1,0 +1,37 @@
+# 4673, card 0 P137 (Support #218): PREPARE A for the server sender's send -
+# loop paused (and kept paused for the check job), bundle checked, log
+# started, shade cleared, app swiped away, screen off. Then the server sender
+# sends, then 4673-p137-check.txt with its sent=<ms>.
+# A = the device whose test app holds the role kind (`kz-host action app
+# dev-testrolle liste`: kind on „Android-Handy"; on 11.11 that is
+# emulator-5554 - the Galaxy's test app account had ended). B = the server
+# sender, the hidden role skript-sender, partner of kind only
+# (scripts/devices/server-sender.mjs). Why not a second account in the
+# release app on the emulator (4673q): beside the kind loop the 2 GB
+# emulator's release app hung in „isn't responding" on every screen of its
+# first start (load 12.9 on 2 cores, 82 % kernel time, the app itself at
+# 0.2 %), and the walk could not get past it.
+#   adb-steps devices/steps/4673-p137-prepare.txt a=emulator-5554 apkg=eu.aregoland.app.test abundle=dev
+# The fix (2c98827) lives in the web bundle; `bundle dev` makes sure the test
+# app shows dev's current one, which carries it.
+pkg {apkg}
+on {a}
+launch
+sleep 8
+# out of a chat left open (3522bb)
+reach Menschen|People
+# pause the Testlauf loop (3576q/3576ag); leave it by the header arrow (3522bq)
+tap? Anhalten
+tap? Testlauf ansehen
+tap? Anhalten
+wait Angehalten 30
+bundle {abundle}
+leave-testlauf
+reach Menschen|People
+# the loop stays paused for the check job, which resumes it (3522bs)
+keep-paused
+logcat-start
+clear-shade
+# like swiping it away: HOME, then am kill - never force-stop
+close
+lock

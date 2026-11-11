@@ -1,0 +1,82 @@
+# 4673, card 0 P137 (Support #218): back out of a chat opened by a notice tap
+# leaves it for good. CHECK on A after the server sender's send (prepared by
+# 4673-p137-prepare.txt): the notice comes, its tap opens the chat with B,
+# then two backs - with a screen read after each:
+#   after the 1st back: Menschen - a header „Zurück" stands, the chat's head
+#     („Kontakt-Details öffnen") is gone and STAYS gone 5 s later;
+#   after the 2nd back: the start page - no header „Zurück" (only the start
+#     page has none, 3576bl), no chat head, still so 5 s later.
+# The loop of #218 was Menschen and chat in turn every 1-2 s.
+# The back button, then a second round with the chat restored
+#   after a restart (A opens B's chat, the app is closed and started again,
+#   back twice). The gesture: 4673-p137-gesture.txt after a second send.
+# At the end the loop runs again.
+#   adb-steps devices/steps/4673-p137-check.txt a=emulator-5554 apkg=eu.aregoland.app.test toB=<B's name at A> sent=<ms from the sender>
+# toB: `server-sender.mjs status` prints it (a name with a space or umlaut:
+# a part of it). Never a third back: on the start page it leaves the app.
+pkg {apkg}
+on {a}
+logcat-watch
+mark-at {sent}
+# a wake held in the sender's pause series comes within 5 min (1924, 3522am)
+expect-some 330 Neue Datei|New file
+unlock
+open-notice Neue Datei|New file
+tap-reached 30
+# a cold start may lay the Testlauf screen over the chat
+leave-testlauf
+wait~ Kontakt-Details|contact details 60
+shot button-chat
+back
+sleep 2
+wait Zurück|Back 10
+gone Kontakt-Details öffnen|Open contact details 10
+sleep 5
+screen
+gone Kontakt-Details öffnen|Open contact details 3
+shot button-back1
+back
+sleep 2
+gone Zurück|Back 10
+gone Kontakt-Details öffnen|Open contact details 3
+sleep 5
+screen
+gone Zurück|Back 3
+gone Kontakt-Details öffnen|Open contact details 3
+shot button-back2
+#
+# ── the chat restored after a restart ─────────────────────────────────────
+reach Menschen|People
+tap Menschen|People
+tap~ {toB}
+wait~ Kontakt-Details|contact details 30
+close
+sleep 3
+launch
+sleep 10
+leave-testlauf
+wait~ Kontakt-Details|contact details 60
+shot restore-chat
+back
+sleep 2
+wait Zurück|Back 10
+gone Kontakt-Details öffnen|Open contact details 10
+sleep 5
+screen
+gone Kontakt-Details öffnen|Open contact details 3
+shot restore-back1
+back
+sleep 2
+gone Zurück|Back 10
+gone Kontakt-Details öffnen|Open contact details 3
+sleep 5
+screen
+gone Zurück|Back 3
+gone Kontakt-Details öffnen|Open contact details 3
+shot restore-back2
+logcat-dump
+# the loop runs again
+reach Menschen|People
+tap Testlauf ansehen
+tap Weiter
+leave-testlauf

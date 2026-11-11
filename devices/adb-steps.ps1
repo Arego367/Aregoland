@@ -59,6 +59,8 @@
 #                          (`wait~` / `gone~`: any text containing it, e.g. a message bubble)
 #   type <text>            adb input text (ASCII; spaces allowed)
 #   back | home | key <code> | sleep <s>
+#   edge-back              the back gesture: a swipe in from the left edge (4673);
+#                          stops on a device without gesture navigation
 #   keyboard-away          BACK only if the keyboard shows (never closes the sheet)
 #   safe-top <percent>     the top of the safe band for the taps that follow (default 35):
 #                          a node above it is scrolled down before the tap - for a
@@ -1305,6 +1307,21 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 		}
 		'type' { Need-Dev; Adb shell input text ($rest -replace ' ', '%s') | Out-Null; Start-Sleep -Milliseconds 600 }
 		'back' { Need-Dev; Adb shell input keyevent 4 | Out-Null; Start-Sleep -Seconds 1 }
+		'edge-back' {
+			# 4673: the back GESTURE - a swipe in from the screen's left edge at
+			# mid height, as a thumb does it. Android takes it as back only under
+			# gesture navigation (secure navigation_mode 2); with the three
+			# buttons the swipe would only scroll the page, so the step stops
+			# and says so instead of passing for a back that never happened.
+			Need-Dev
+			$mode = ((Adb shell settings get secure navigation_mode) | Out-String).Trim()
+			if ($mode -ne '2') { Fail "edge-back: $($script:dev) has no gesture navigation (navigation_mode=$mode) - the edge swipe is no back there; switch it in the device's settings or leave the step out" }
+			$size = Screen-Size
+			$y = [int]($size[1] / 2)
+			Adb shell input swipe 2 $y ([int]($size[0] * 0.45)) $y 250 | Out-Null
+			Say "  swiped in from the left edge at y=$y (gesture back)"
+			Start-Sleep -Seconds 1
+		}
 		'safe-top' {
 			if ($rest -notmatch '^(\d{1,2})$') { Fail 'safe-top wants a percent of the height: safe-top 52' }
 			$script:safeTopShare = [int]$Matches[1] / 100
