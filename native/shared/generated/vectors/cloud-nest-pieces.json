@@ -544,7 +544,7 @@
       ],
       "job": null,
       "name": "have broken",
-      "outcome": "{\"kind\":\"interrupted\",\"uploadId\":null}",
+      "outcome": "{\"kind\":\"interrupted\",\"uploadId\":null,\"why\":\"finish=200\"}",
       "size": 10,
       "uploadIds": [
         "up-1"
@@ -658,7 +658,7 @@
       ],
       "job": null,
       "name": "state without numbers",
-      "outcome": "{\"kind\":\"interrupted\",\"uploadId\":null}",
+      "outcome": "{\"kind\":\"interrupted\",\"uploadId\":null,\"why\":\"open_unreadable\"}",
       "size": 10,
       "uploadIds": []
     },
@@ -758,7 +758,7 @@
       ],
       "job": null,
       "name": "piece gone",
-      "outcome": "{\"kind\":\"interrupted\",\"uploadId\":null}",
+      "outcome": "{\"kind\":\"interrupted\",\"uploadId\":null,\"why\":\"piece=409\"}",
       "size": 10,
       "uploadIds": [
         "up-1"
@@ -787,7 +787,7 @@
       ],
       "job": null,
       "name": "piece error",
-      "outcome": "{\"kind\":\"interrupted\",\"uploadId\":\"up-1\"}",
+      "outcome": "{\"kind\":\"interrupted\",\"uploadId\":\"up-1\",\"why\":\"piece=500\"}",
       "size": 10,
       "uploadIds": [
         "up-1"
@@ -949,7 +949,7 @@
       ],
       "job": null,
       "name": "finish 409 other",
-      "outcome": "{\"kind\":\"interrupted\",\"uploadId\":\"up-1\"}",
+      "outcome": "{\"kind\":\"interrupted\",\"uploadId\":\"up-1\",\"why\":\"finish=409\"}",
       "size": 4,
       "uploadIds": [
         "up-1"
