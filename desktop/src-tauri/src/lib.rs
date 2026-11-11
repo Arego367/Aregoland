@@ -724,7 +724,14 @@ fn store_collect_keys(base: &Path, dir: &Path, out: &mut Vec<String>) -> Result<
     Ok(())
 }
 
-#[tauri::command]
+// 4518: the store's commands run on Tauri's async runtime, not inside the call.
+// On Android wry hands the page's `postMessage` straight to the handler (on the
+// WebView's bridge thread, under its IPC lock), and a blocking command runs right
+// there — the page waited for every file write: kind's page held 100–215 ms per
+// call, an 84-byte call 0.8 s. With `async` the call returns at once and the
+// answer comes back through the callback. Order per file stays the page's
+// (`app-storage.ts` awaits each call and chains them per key).
+#[tauri::command(async)]
 fn app_storage_write(
     app: tauri::AppHandle,
     storage_key: String,
@@ -737,7 +744,7 @@ fn app_storage_write(
     store_write(&target, &bytes, append)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn app_storage_read(
     app: tauri::AppHandle,
     storage_key: String,
@@ -750,7 +757,7 @@ fn app_storage_read(
 }
 
 /// Datei-Größe in Bytes, `None` wenn es den Schlüssel (als Datei) nicht gibt.
-#[tauri::command]
+#[tauri::command(async)]
 fn app_storage_stat(app: tauri::AppHandle, storage_key: String) -> Result<Option<u64>, String> {
     let target = resolve_app_store_key(&app, &storage_key)?;
     match fs::metadata(&target) {
@@ -761,7 +768,7 @@ fn app_storage_stat(app: tauri::AppHandle, storage_key: String) -> Result<Option
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn app_storage_delete(app: tauri::AppHandle, storage_key: String) -> Result<(), String> {
     let target = resolve_app_store_key(&app, &storage_key)?;
     match fs::remove_file(&target) {
@@ -771,7 +778,7 @@ fn app_storage_delete(app: tauri::AppHandle, storage_key: String) -> Result<(), 
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn app_storage_rename(
     app: tauri::AppHandle,
     from_key: String,
@@ -783,7 +790,7 @@ fn app_storage_rename(
 }
 
 /// Schlüssel unter einem Ordner-Präfix (leer = ganze Ablage), sortiert.
-#[tauri::command]
+#[tauri::command(async)]
 fn app_storage_list(app: tauri::AppHandle, prefix: String) -> Result<Vec<String>, String> {
     let root = app_store_root(&app)?;
     let dir = if prefix.is_empty() {
