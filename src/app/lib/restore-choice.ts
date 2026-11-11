@@ -290,6 +290,8 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       // chooses: they come over the house sync anyway.
       "own_identities",
       "own_house",
+      // 4350f: a parked leave request of a house, so any own device may post it.
+      "space_leave_pending",
       "house_site",
     ],
     prefixes: ["setting_"],

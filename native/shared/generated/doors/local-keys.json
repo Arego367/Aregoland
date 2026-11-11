@@ -3763,7 +3763,8 @@
       "name": "aregoland_space_leave_pending",
       "family": false,
       "reach": {
-        "stays": "transport"
+        "travels": "pot",
+        "pot": "space_leave_pending"
       },
       "declaredIn": "src/app/lib/space-leave-sync.ts"
     },

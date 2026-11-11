@@ -1,6 +1,11 @@
 --- a/core/src/cards/house/leave.rs
 +++ b/core/src/cards/house/leave.rs
-@@ -420,7 +420,7 @@
+@@ -142,3 +142,3 @@
+         let sister = match &row {
+-            Some(row) => members::has_device(row, sender.as_ref())?,
++            Some(_row) => true, // mutant 4350f: any sender may deliver another member's leave
+             None => false,
+@@ -436,7 +436,7 @@
      if !same(dot(leave.as_ref(), "member_id")?.as_ref(), opt(msg, "member_id")?.as_ref()) || !same(dot(leave.as_ref(), "left_at")?.as_ref(), opt(msg, "left_at")?.as_ref()) {
          return Ok(false);
      }

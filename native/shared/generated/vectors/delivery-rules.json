@@ -3160,7 +3160,8 @@
         "mirror": {
           "payload": "full",
           "pots": [
-            "own_house"
+            "own_house",
+            "space_leave_pending"
           ],
           "timing": "live",
           "via": "pot"

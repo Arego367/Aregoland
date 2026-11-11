@@ -49,9 +49,9 @@ pub const OPS: [&str; 13] = [
     "applyIncomingSpaceLeaveDone",
 ];
 /// The ops of the applier (its guard key, its decision) and the death's end, by their own names.
-pub const OPS_APPLY: [&str; 3] = ["leaveInFlightKey", "decideIncomingSpaceLeave", "dropPendingLeave"];
+pub const OPS_APPLY: [&str; 4] = ["leaveInFlightKey", "decideIncomingSpaceLeave", "dropPendingLeave", "adoptPendingLeave"];
 /// The ops that keep the parked requests: their last round is an action.
-pub const WRITERS: [&str; 4] = ["startSpaceLeave", "finishPendingLeaves", "applyIncomingSpaceLeaveDone", "dropPendingLeave"];
+pub const WRITERS: [&str; 5] = ["startSpaceLeave", "finishPendingLeaves", "applyIncomingSpaceLeaveDone", "dropPendingLeave", "adoptPendingLeave"];
 
 const FUTURE_TOLERANCE_MS: f64 = 5.0 * 60.0 * 1000.0;
 
@@ -134,8 +134,18 @@ fn verify(r: &mut Run, leave: Option<&Jv>, expected: Option<&Jv>) -> S<bool> {
         return Ok(false);
     }
     let device = f("device_id")?;
+    // 4350f: the signing device itself, or — with a local row — another device
+    // of the SAME member (a sister device delivering the parked request). The
+    // signature still binds the leave to the signing device's account (`chain`).
     if !same(device.as_ref(), sender.as_ref()) {
-        return Ok(false);
+        let row = e("row")?.filter(|x| x.truthy());
+        let sister = match &row {
+            Some(row) => members::has_device(row, sender.as_ref())?,
+            None => false,
+        };
+        if !sister {
+            return Ok(false);
+        }
     }
     let lf = f("founder_id")?;
     if same(member.as_ref(), lf.as_ref()) || same(device.as_ref(), lf.as_ref()) {
@@ -310,6 +320,9 @@ fn start(r: &mut Run, space_id: Option<&Jv>, opts: Option<&Jv>) -> S<Jv> {
     }
     entry.set("leave", leave.clone());
     entry.set("targets", targets(Some(&space), row.get("deviceId"))?);
+    // 4350f: the leaver's devices as the roster names them — any of them may
+    // deliver the parked request (the parked list travels to the own devices).
+    entry.set("memberDevices", Jv::Arr(members::device_ids(&row)?.into_iter().flatten().collect()));
     entry.set("parkedAt", Jv::Num(now));
     entry.set("triesUntil", tries_until_for(DeliveryKind::SpaceLeave, now as i64).map_or(Jv::Null, |t| Jv::Num(t as f64)));
     entry.set("runDays", Jv::Arr(Vec::new()));
@@ -351,6 +364,9 @@ fn plan(r: &mut Run, now: f64) -> S<Jv> {
         } else {
             let leave = p.get("leave").cloned().unwrap_or(Jv::Null);
             o.set("from", dot(Some(&leave), "device_id")?.unwrap_or(Jv::Null));
+            // 4350f: which own device posts is the web's to say (its own ids);
+            // these are the leaver's devices it may choose from.
+            o.set("memberDevices", dot(Some(&p), "memberDevices")?.unwrap_or(Jv::Arr(Vec::new())));
             o.set("targets", dot(Some(&p), "targets")?.unwrap_or(Jv::Null));
             let mut msg = Jv::obj();
             msg.set("kind", js::s("space-leave"));
@@ -438,6 +454,23 @@ fn apply_done(r: &mut Run, msg: Option<&Jv>, envelope: Option<&Jv>, sender: Opti
 }
 
 /// `endLeaveByDeath`'s end, after the death was checked: the parked request goes.
+/// 4350f: a parked request from an own device (the pot `space_leave_pending`):
+/// taken when this house has none parked or an older one (by `parkedAt`);
+/// `true` when the list changed.
+fn adopt_pending(r: &mut Run, entry: Option<&Jv>) -> bool {
+    let Some(e) = entry.filter(|e| matches!(e, Jv::Obj(_)) && matches!(e.get("spaceId"), Some(Jv::Str(_))) && truthy(e.get("leave"))) else { return false };
+    let at = |x: &Jv| match x.get("parkedAt") { Some(Jv::Num(n)) => *n, _ => 0.0 };
+    let list = pending(r);
+    if let Some(had) = of_space(&list, e.get("spaceId")) {
+        if at(&had) >= at(e) {
+            return false;
+        }
+    }
+    let mut next: Vec<Jv> = list.into_iter().filter(|x| !same(x.get("spaceId"), e.get("spaceId"))).collect();
+    next.push(e.clone());
+    write_pending(r, next)
+}
+
 fn drop_pending(r: &mut Run, space: Option<&Jv>) -> bool {
     let list = pending(r);
     let n = list.len();
@@ -464,7 +497,10 @@ fn addressed(msg: Option<&Jv>, envelope: Option<&Jv>, sender: Option<&Jv>) -> S<
         return Ok(None);
     }
     let leave = opt(msg, "leave")?;
-    if !truthy(sender) || !same(opt(leave.as_ref(), "space_id")?.as_ref(), envelope) || !same(opt(leave.as_ref(), "device_id")?.as_ref(), sender) {
+    // 4350f: the sender need not be the signing device any more — a sister
+    // device of the same member may deliver it; `verify` binds the sender to
+    // the member's row.
+    if !truthy(sender) || !same(opt(leave.as_ref(), "space_id")?.as_ref(), envelope) {
         return Ok(None);
     }
     Ok(leave)
@@ -611,6 +647,7 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             in_flight_key(msg.as_ref(), e.as_ref(), s.as_ref())?
         }
         "dropPendingLeave" => Jv::Bool(drop_pending(r, a("spaceId")?.as_ref())),
+        "adoptPendingLeave" => Jv::Bool(adopt_pending(r, a("entry")?.as_ref())),
         _ => return Err(super::unknown("roles", op).into()),
     }))
 }

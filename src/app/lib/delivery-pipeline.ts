@@ -1716,7 +1716,12 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // 3505: the signed leave itself goes to the member's other devices (pot
     // `own_house`, the small entry waits in the outbox for a device that is off);
     // each clears the house without waiting for the founder's removal notice.
-    mirror: { via: "pot", pots: ["own_house"], timing: "live", payload: "full" },
+    // 4350f: and the parked request travels too (pot `space_leave_pending`): any
+    // device of the leaving member posts it — as itself, the signature stays the
+    // signing device's — and the applier takes it from any device its roster
+    // names for that member (`leave.rs` verify). The first answer ends it on
+    // every own device. A request signed as a further identity stays on its device.
+    mirror: { via: "pot", pots: ["own_house", "space_leave_pending"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
     ask: {
       asks: "never",

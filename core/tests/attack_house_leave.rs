@@ -169,6 +169,33 @@ fn a_replayed_or_foreign_request_is_ignored() {
     assert_eq!(w.decide(m, &space, &sender), "confirmed-again");
 }
 
+/// 4350f: a sister device of the leaving member — named in the member's row —
+/// may deliver the request it did not sign; the signature stays the signing
+/// device's, and a device the row does not name is still ignored.
+#[test]
+fn a_sister_device_of_the_member_may_deliver_it() {
+    let d = doc();
+    let (c, msg, space, _sender) = applying(&d);
+    let member = d["people"]["M"]["id"].as_str().unwrap().to_string();
+    let mut c = c.clone();
+    let spaces_key = c["seed"].as_object().unwrap().keys().find(|k| k.as_str() == "aregoland_spaces").cloned().expect("the founder's houses are seeded");
+    let mut spaces: Value = serde_json::from_str(c["seed"][&spaces_key].as_str().unwrap()).unwrap();
+    for h in spaces.as_array_mut().unwrap() {
+        for m in h["members"].as_array_mut().unwrap() {
+            if m["deviceId"] == json!(member) {
+                let own = m["deviceId"].clone();
+                m["memberDevices"] = json!({ "devices": [{ "deviceId": own }, { "deviceId": "a1a1a1a1a1a1a1a1a1a1a1a1" }] });
+            }
+        }
+    }
+    c["seed"][&spaces_key] = json!(spaces.to_string());
+    let mut w = W::from(&c);
+    assert_eq!(w.decide(msg.clone(), &space, "a1a1a1a1a1a1a1a1a1a1a1a1"), "apply", "the member's sister device delivers");
+    let stranger = d["people"]["X"]["id"].as_str().unwrap();
+    let mut w = W::from(&c);
+    assert_eq!(w.decide(msg, &space, stranger), "ignored", "a device the row does not name");
+}
+
 #[test]
 fn a_member_without_the_right_never_applies() {
     let d = doc();

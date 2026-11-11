@@ -328,6 +328,21 @@ await sync.sendPendingLeaves(NOW + 60_000);
 ok(!sync.pendingLeaveOf("space-T1") && !posts.some((p) => p.payload.space_id === "space-T1") && sync.listPendingLeaves().length === 10,
   "9: a request of a house closed here is not sent and is dropped");
 
+// ── 10) 4350f: a sister device of the leaver posts the parked request ──────
+// The parked list travels to the own devices (pot `space_leave_pending`); a
+// device that did not sign the request posts it as itself when the roster
+// named it as one of the leaver's devices — and as nobody otherwise.
+{
+  await becomeDevice(G, "Gerd");
+  const me = JSON.parse(ls.get("aregoland_identity")).deviceId;
+  ok(sync.leavePoster({ from: me, memberDevices: [me] }) === me, "10: the signing device posts its own request");
+  ok(sync.leavePoster({ from: "b2b2b2b2b2b2b2b2b2b2b2b2", memberDevices: ["b2b2b2b2b2b2b2b2b2b2b2b2", me] }) === me,
+    "10: a sister device named among the leaver's devices posts the request it did not sign");
+  ok(sync.leavePoster({ from: "b2b2b2b2b2b2b2b2b2b2b2b2", memberDevices: ["b2b2b2b2b2b2b2b2b2b2b2b2"] }) === null,
+    "10: a device the request does not name posts nothing");
+  ok(sync.leavePoster({ from: "b2b2b2b2b2b2b2b2b2b2b2b2" }) === null, "10: a request parked before 4350f (no device list) stays with its signer");
+}
+
 sync.stopSpaceLeaveResends();
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log("\nall green");

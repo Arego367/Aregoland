@@ -38,6 +38,7 @@ import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
 import { getIdentitySessionToken, onIdentityTokenArrived } from '@/app/lib/identities/inbox-identities';
 import { localKey, readLocal } from '@/app/lib/local-store';
+import { definePot, registerSyncPot, syncRemove, syncUpsert } from '@/app/lib/sync-engine';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { sendSpaceSyncTo } from '@/app/lib/space-sync-send';
@@ -90,13 +91,17 @@ export function isSpaceLeaveDoneMessage(p: unknown): p is SpaceLeaveDoneMessage 
 
 // ── The parked requests (member side) ───────────────────────────────────────
 
-const PENDING_KEY = localKey('aregoland_space_leave_pending', {
-  stays: 'transport',
-  why: 'Leave requests waiting until the founder or an admin of that Haus answered; this device signed them and sends them again.',
-});
+// 4350f: the parked requests travel to the own devices (pot
+// `space_leave_pending`), so any device of the leaving member may post one —
+// not only the one that signed it. A request signed as a further identity (a
+// Haus profile) stays on its device (its keys and line live there only).
+const PENDING_KEY = localKey('aregoland_space_leave_pending', { travels: 'pot', pot: 'space_leave_pending' });
+const POT_LEAVE = definePot<PendingLeave>('space_leave_pending');
 
 export interface PendingLeave {
   spaceId: string;
+  /** 4350f: the leaver's devices at the moment of leaving — any of them may post the request. */
+  memberDevices?: string[];
   /** The Haus's name, for the profile card and the log. */
   spaceName?: string;
   leave: SpaceLeave;
@@ -121,6 +126,55 @@ function readPending(): PendingLeave[] {
   if (parsed?.raw !== raw) parsed = { raw, list: houseRoles<PendingLeave[]>('listPendingLeaves', {}) };
   // A copy of the list: a caller filtering or adding changes nothing held here.
   return [...parsed.list];
+}
+
+/** 4350f: may this parked request travel to the own devices? Not one of a further identity. */
+function leaveTravels(p: PendingLeave): boolean {
+  return !furtherIdentityOfDevice(p.leave?.device_id ?? '');
+}
+
+/** 4350f: what this device last told its own devices, per house (the entry as JSON text). */
+const mirrored = new Map<string, string>();
+
+/**
+ * 4350f: after every write of the parked list — the new or changed requests
+ * to the own devices, the ended ones away from them (so a sister device stops
+ * as soon as one device got the answer).
+ */
+function mirrorPendingLeaves(): void {
+  if (!potWired) return;
+  const now = new Map(readPending().filter(leaveTravels).map((p) => [p.spaceId, p]));
+  for (const [id, p] of now) {
+    const text = JSON.stringify(p);
+    if (mirrored.get(id) !== text) { syncUpsert(POT_LEAVE, p); mirrored.set(id, text); }
+  }
+  for (const id of [...mirrored.keys()]) {
+    if (!now.has(id)) { syncRemove(POT_LEAVE, id); mirrored.delete(id); }
+  }
+}
+
+let potWired = false;
+
+/** 4350f: the parked requests' pot at the device sync. Idempotent; called once at app start. */
+export function initSpaceLeaveSync(): void {
+  if (potWired) return;
+  potWired = true;
+  for (const p of readPending().filter(leaveTravels)) mirrored.set(p.spaceId, JSON.stringify(p));
+  registerSyncPot<PendingLeave>({
+    pot: POT_LEAVE,
+    idOf: (p) => p.spaceId,
+    updatedAtOf: (p) => (Number.isFinite(p.parkedAt) ? new Date(p.parkedAt).toISOString() : ''),
+    readState: () => readPending().filter(leaveTravels),
+    applyUpsert: (p) => {
+      const taken = houseRolesAct<boolean>('adoptPendingLeave', { entry: T(p) });
+      if (taken) { mirrored.set(p.spaceId, JSON.stringify(pendingLeaveOf(p.spaceId) ?? p)); void sendPendingLeaves().catch(() => 0); }
+      return taken;
+    },
+    applyRemove: (id) => {
+      mirrored.delete(id);
+      return houseRolesAct<boolean>('dropPendingLeave', { spaceId: T(id) });
+    },
+  });
 }
 
 /** Every leave request this device still waits on. */
@@ -236,7 +290,23 @@ function postBounded(from: string, target: string, message: SpaceLeaveMessage): 
 /** One parked request in the send run's plan (`planPendingLeaves`). */
 type LeavePlan =
   | { spaceId: string; drop: 'ended' | 'dead' }
-  | { spaceId: string; drop?: undefined; from: string; targets: string[]; message: SpaceLeaveMessage; newDay: boolean };
+  | { spaceId: string; drop?: undefined; from: string; memberDevices?: string[]; targets: string[]; message: SpaceLeaveMessage; newDay: boolean };
+
+/**
+ * 4350f: which of this device's own ids posts a parked request — the signing
+ * device when it is this one, else an own id the roster named as one of the
+ * leaver's devices (a sister device delivers what the other one signed; the
+ * applier binds it to the member's row). `null`: nobody of this device may.
+ */
+export function leavePoster(p: { from: string; memberDevices?: string[] }): string | null {
+  if (sessionTokenOf(p.from) !== null || isOwnDeviceId(p.from)) return p.from;
+  for (const d of p.memberDevices ?? []) if (isOwnDeviceId(d)) return d;
+  return null;
+}
+
+function isOwnDeviceId(id: string): boolean {
+  return !!id && (loadIdentity()?.deviceId === id || !!furtherIdentityOfDevice(id));
+}
 
 export function sendPendingLeaves(now: number = Date.now()): Promise<number> {
   if (sending) return sending;
@@ -254,8 +324,10 @@ export function sendPendingLeaves(now: number = Date.now()): Promise<number> {
         continue;
       }
       let any = false;
+      const from = leavePoster(p);
+      if (!from) { leaveDiag('house leave not sent', p.spaceId, '-', 'no-own-device'); continue; }
       for (const target of p.targets) {
-        if (await postBounded(p.from, target, p.message)) { any = true; leaveDiag('house leave sent', p.spaceId, target); }
+        if (await postBounded(from, target, p.message)) { any = true; leaveDiag('house leave sent', p.spaceId, target); }
       }
       if (!any) continue;
       posted++;
@@ -265,7 +337,7 @@ export function sendPendingLeaves(now: number = Date.now()): Promise<number> {
     }
     // The core reads the list again (an answer or a new leave may have come
     // during the posts) and writes it only when this changed it.
-    if (drop.length || postedToday.length) houseRolesAct('finishPendingLeaves', { now: T(now), drop: T(drop), postedToday: T(postedToday) });
+    if (drop.length || postedToday.length) { houseRolesAct('finishPendingLeaves', { now: T(now), drop: T(drop), postedToday: T(postedToday) }); mirrorPendingLeaves(); }
     return posted;
   })().finally(() => {
     sending = null;
@@ -298,7 +370,9 @@ export async function endLeaveByDeath(msg: SpaceDeathMessage, envelopeSpaceId: s
   const p = pendingLeaveOf(envelopeSpaceId);
   if (!p || msg?.space_id !== envelopeSpaceId) return false;
   if (!(await verifySpaceDeath(msg.death, { spaceId: envelopeSpaceId, founderId: p.leave.founder_id }))) return false;
-  return houseRolesAct<boolean>('dropPendingLeave', { spaceId: T(envelopeSpaceId) });
+  const dropped = houseRolesAct<boolean>('dropPendingLeave', { spaceId: T(envelopeSpaceId) });
+  mirrorPendingLeaves();
+  return dropped;
 }
 
 export type StartLeaveResult =
@@ -322,6 +396,7 @@ export async function startSpaceLeave(spaceId: string, opts?: { allowTouch?: boo
     'startSpaceLeave', { spaceId: T(spaceId), opts: T(opts) }, roleRules, true,
   );
   if (result !== 'parked' || !leave) return result;
+  mirrorPendingLeaves(); // 4350f: the parked request to the own devices
   // 3505: the own devices clear the house too, over the device sync and the
   // Nest — not only once the founder applied it and sent the removal notice.
   noteOwnHouseLeft(spaceId, leave, now);
@@ -380,6 +455,7 @@ export function stopSpaceLeaveResends(): void {
 export function applyIncomingSpaceLeaveDone(msg: SpaceLeaveDoneMessage, envelopeSpaceId: string, senderDeviceId: string): boolean {
   const taken = houseRolesAct<boolean>('applyIncomingSpaceLeaveDone', { msg: T(msg), envelopeSpaceId: T(envelopeSpaceId), senderDeviceId: T(senderDeviceId) });
   leaveDiag('house leave answer', envelopeSpaceId, senderDeviceId, taken ? 'taken' : 'not-taken');
+  if (taken) mirrorPendingLeaves(); // 4350f: the answered request off the own devices too
   return taken;
 }
 
