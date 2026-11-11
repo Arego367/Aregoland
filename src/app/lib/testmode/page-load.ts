@@ -133,7 +133,7 @@ export interface PageLoadWindow {
    * 4518: the native store's calls in the window — how long they held the
    * page in all, and the mirror's writes per page key (most held first).
    */
-  store?: { total: StoreCallCount; keys: [string, StoreCallCount][] };
+  store?: { total: StoreCallCount; keys: [string, StoreCallCount][]; areas?: [string, StoreCallCount][] };
 }
 
 function add(map: Map<string, Count>, key: string, chars: number): void {
@@ -275,6 +275,7 @@ export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
     + (w.slowTicks.n > 0 ? `eigener Takt langsam ${w.slowTicks.n}×/${(w.slowTicks.chars / 1000).toFixed(1)}s; ` : '')
     + (w.heap ? `Heap ${Math.round(w.heap.usedBytes / 1048576)}/${Math.round(w.heap.limitBytes / 1048576)} MB; ` : '')
     + (w.store && w.store.total.n > 0 ? `Ablage ${w.store.total.n}×/${short(w.store.total.bytes)}B hielt ${(w.store.total.heldMs / 1000).toFixed(1)} s`
+      + (w.store.areas && w.store.areas.length > 0 ? ` [${w.store.areas.slice(0, Math.min(k, 3)).map(([area, c]) => `${area} ${c.n}×/${(c.heldMs / 1000).toFixed(1)}s`).join(', ')}]` : '')
       + (w.store.keys.length > 0 ? ` (Spiegel ${w.store.keys.slice(0, Math.min(k, 2)).map(([key, c]) => `${key.replace(/^aregoland_/, '')}×${c.n}/${short(c.bytes)}B/${(c.heldMs / 1000).toFixed(1)}s`).join(', ')})` : '') + '; ' : '')
     + `Speicher ${short(w.storeChars)} Zeichen; gelesen: ${top(w.gets, k) || '—'}; geschrieben: ${top(w.sets, k) || '—'}`
     + (w.setFrom.size > 0 ? `; große Schreiber: ${top(w.setFrom, Math.min(k, 2))}` : '') + '; '

@@ -259,7 +259,7 @@ async function flush(): Promise<void> {
         }
         // Writes run one after another, so the held time since `held` is this key's
         // (another caller of the store inside the wait would be booked here too).
-        noteMirrorWrite(pageNames.get(key) ?? key.slice(0, 24), size, storeHeldMs() - held);
+        noteMirrorWrite(pageNames.get(key) ?? '(ohne Namen)', size, storeHeldMs() - held);
       } catch {
         // Einzel-Fehler (IPC-Ruckler): Schlüssel zurücklegen, nächster Anlass
         // versucht es erneut. Kein Lärm — der localStorage-Stand ist ja da.

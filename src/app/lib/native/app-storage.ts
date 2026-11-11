@@ -25,7 +25,7 @@
  */
 
 import { isTauri } from '@/app/lib/tauri-bridge';
-import { noteStoreCall } from './store-call-stats';
+import { noteStoreCall, storeAreaOf } from './store-call-stats';
 
 /** Stück-Größe über die IPC-Grenze (Roh-Bytes; base64 bläht ~4/3 auf). */
 const CHUNK_BYTES = 256 * 1024;
@@ -54,7 +54,8 @@ async function invoke<T>(cmd: string, args: Record<string, unknown>): Promise<T>
   const t0 = performance.now();
   const answer = core.invoke<T>(cmd, args);
   const data = args.dataB64;
-  noteStoreCall(performance.now() - t0, typeof data === 'string' ? Math.floor((data.length * 3) / 4) : 0);
+  const file = args.storageKey ?? args.fromKey ?? args.prefix;
+  noteStoreCall(performance.now() - t0, typeof data === 'string' ? Math.floor((data.length * 3) / 4) : 0, storeAreaOf(String(file ?? '')));
   return answer;
 }
 
