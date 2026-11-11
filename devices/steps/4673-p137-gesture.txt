@@ -27,7 +27,7 @@ tap-reached 30
 leave-testlauf
 wait~ Kontakt-Details|contact details 60
 shot gesture-chat
-edge-back
+edge-back 12
 sleep 2
 wait Zurück|Back 10
 gone Kontakt-Details öffnen|Open contact details 10
@@ -35,7 +35,7 @@ sleep 5
 screen
 gone Kontakt-Details öffnen|Open contact details 3
 shot gesture-back1
-edge-back
+edge-back 12
 sleep 2
 gone Zurück|Back 10
 gone Kontakt-Details öffnen|Open contact details 3

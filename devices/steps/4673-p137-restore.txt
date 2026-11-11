@@ -1,0 +1,99 @@
+# 4673, card 0 P137 (Support #218) without a notice: the chat is the FIRST
+# screen after a start - the case the loop came from (trail [chat], ui-restore
+# brings the remembered chat back) - then two backs, with a screen read after
+# each:
+#   after the 1st back: Menschen - a header „Zurück" stands, the chat's head
+#     („Kontakt-Details öffnen") is gone and STAYS gone 5 s later;
+#   after the 2nd back: the start page - no header „Zurück" (only the start
+#     page has none, 3576bl), no chat head, still so 5 s later.
+# Round 1 with the back button, round 2 with the back gesture (edge-back; it
+# stops the run on a device without gesture navigation). No sender needed:
+# A opens B's chat itself, the app is swiped away and started again.
+#   adb-steps devices/steps/4673-p137-restore.txt a=emulator-5554 apkg=eu.aregoland.app.test toB=<B's name at A>
+# A = the device whose test app holds kind; toB = a contact in its Menschen
+# list (the server sender: `server-sender.mjs status` prints it, AL-T-…).
+# The test loop is paused for the walk and runs again at its end. The waits are
+# long: on the 2 GB emulator a chat took more than 30 s to open (4673y).
+pkg {apkg}
+on {a}
+unlock
+launch
+sleep 8
+# pause the loop - step by step: on the 2 GB emulator the optional taps of
+# the P98 prelude gave up before the Testlauf screen had opened (4673y)
+leave-testlauf
+reach Menschen|People
+tap Testlauf ansehen
+wait Testlauf 30
+sleep 3
+tap? Anhalten
+wait Angehalten 30
+leave-testlauf
+#
+# ── round 1: chat restored after a restart, back button ──────────────────
+reach Menschen|People
+tap Menschen|People
+# the row itself („Chat mit <name> öffnen"); the name alone is the avatar, which opens the contact details
+tap~ Chat mit {toB}
+wait~ Kontakt-Details|contact details 120
+close
+sleep 3
+launch
+sleep 10
+# a start may lay the Testlauf screen over the chat
+leave-testlauf
+wait~ Kontakt-Details|contact details 120
+shot r1-chat
+back
+sleep 2
+wait Zurück|Back 30
+gone Kontakt-Details öffnen|Open contact details 30
+sleep 5
+screen
+gone Kontakt-Details öffnen|Open contact details 3
+shot r1-back1
+back
+sleep 2
+gone Zurück|Back 30
+gone Kontakt-Details öffnen|Open contact details 3
+sleep 5
+screen
+gone Zurück|Back 3
+gone Kontakt-Details öffnen|Open contact details 3
+shot r1-back2
+#
+# ── round 2: the same, back gesture ──────────────────────────────────────
+reach Menschen|People
+tap Menschen|People
+# the row itself („Chat mit <name> öffnen"); the name alone is the avatar, which opens the contact details
+tap~ Chat mit {toB}
+wait~ Kontakt-Details|contact details 120
+close
+sleep 3
+launch
+sleep 10
+leave-testlauf
+wait~ Kontakt-Details|contact details 120
+shot r2-chat
+edge-back 12
+sleep 2
+wait Zurück|Back 30
+gone Kontakt-Details öffnen|Open contact details 30
+sleep 5
+screen
+gone Kontakt-Details öffnen|Open contact details 3
+shot r2-back1
+edge-back 12
+sleep 2
+gone Zurück|Back 30
+gone Kontakt-Details öffnen|Open contact details 3
+sleep 5
+screen
+gone Zurück|Back 3
+gone Kontakt-Details öffnen|Open contact details 3
+shot r2-back2
+# the loop runs again
+reach Menschen|People
+tap Testlauf ansehen
+tap Weiter
+leave-testlauf

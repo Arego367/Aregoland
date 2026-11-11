@@ -59,8 +59,9 @@
 #                          (`wait~` / `gone~`: any text containing it, e.g. a message bubble)
 #   type <text>            adb input text (ASCII; spaces allowed)
 #   back | home | key <code> | sleep <s>
-#   edge-back              the back gesture: a swipe in from the left edge (4673);
-#                          stops on a device without gesture navigation
+#   edge-back [percent]    the back gesture: a swipe in from the left edge at that
+#                          height (default 50, 4673); stops on a device without
+#                          gesture navigation
 #   keyboard-away          BACK only if the keyboard shows (never closes the sheet)
 #   safe-top <percent>     the top of the safe band for the taps that follow (default 35):
 #                          a node above it is scrolled down before the tap - for a
@@ -1316,8 +1317,14 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Need-Dev
 			$mode = ((Adb shell settings get secure navigation_mode) | Out-String).Trim()
 			if ($mode -ne '2') { Fail "edge-back: $($script:dev) has no gesture navigation (navigation_mode=$mode) - the edge swipe is no back there; switch it in the device's settings or leave the step out" }
+			# `edge-back <percent>`: the height of the swipe (default 50). On a list
+			# the system missed one swipe in two on the 2 GB emulator and the page
+			# took it as a tap on the row under it - another chat opened (4673y);
+			# a height with nothing to tap at the left edge keeps such a miss harmless.
 			$size = Screen-Size
-			$y = [int]($size[1] / 2)
+			$share = 50
+			if ($rest -match '^(\d{1,2})$') { $share = [int]$Matches[1] } elseif ($rest) { Fail 'edge-back wants: edge-back [percent of the height]' }
+			$y = [int]($size[1] * $share / 100)
 			Adb shell input swipe 2 $y ([int]($size[0] * 0.45)) $y 250 | Out-Null
 			Say "  swiped in from the left edge at y=$y (gesture back)"
 			Start-Sleep -Seconds 1
