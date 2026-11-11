@@ -244,6 +244,11 @@ export async function purgeSpaceData(
   // travelling pot (until 4350b the room tasks lay in a per-line key the plan
   // above cleared entry by entry).
   dropHouseOrdersOfSpace(spaceId);
+  // 4617: the copy of a house-chat history this device could no longer parse
+  // (`aregoland_space_chats_unreadable`, card 6.24). It cannot be split by
+  // channel, so it may hold this house's messages: leaving a house takes it
+  // along — the history of every other house is the readable blob above.
+  dropLocal("aregoland_space_chats_unreadable");
 
   // 6. Der MLS-Zustand liegt in der IndexedDB, nicht im localStorage — ohne ihn
   //    bliebe der Gruppen-Schlüssel des Hauses auf dem Gerät.

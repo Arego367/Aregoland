@@ -53,6 +53,7 @@
  */
 
 import { localStoreCost } from "./vault/local-vault";
+import { isSealedBytes, openText, sealText } from "./media-at-rest";
 
 // ── Ein Schlüssel trägt seine Reichweite (1685) ─────────────────────────────
 
@@ -815,28 +816,50 @@ function openShelfDb(): Promise<IDBDatabase> {
  */
 let shelfWrites: Promise<unknown> = Promise.resolve();
 
-function queueShelfWrite(fn: (store: IDBObjectStore) => void): void {
+/**
+ * 4617: the shelf on disk is SEALED. What lands here is a value the key store
+ * refused — it can be the whole house-chat history or a 1:1 chat, i.e. message
+ * text. The key store seals every value (the device vault, 0.88); IndexedDB
+ * does not, so a plain copy here lay open next to it. Each value is sealed with
+ * the device's at-rest key (`media-at-rest.ts`, the same key as the chat
+ * media), bound to its key name; a value that cannot be sealed is NOT written
+ * plain — it stays on the shelf in memory only, as before 1445t.
+ */
+function shelfAad(key: string): string {
+  return `local-shelf:${key}`;
+}
+
+function queueShelfWrite(prepare: () => Promise<((store: IDBObjectStore) => void) | null>): void {
   if (typeof indexedDB === "undefined") return;
   shelfWrites = shelfWrites
-    .then(() => openShelfDb())
-    .then((db) => new Promise<void>((resolve) => {
-      const tx = db.transaction(SHELF_STORE, "readwrite");
-      fn(tx.objectStore(SHELF_STORE));
-      tx.oncomplete = () => resolve();
-      // Auch im Fehlerfall weiterlaufen: das Brett im Arbeitsspeicher gilt
-      // ohnehin, die Platte ist nur die Absicherung über den Neustart.
-      tx.onerror = () => resolve();
-      tx.onabort = () => resolve();
-    }))
+    .then(async () => {
+      // Sealing is async and must finish BEFORE the transaction opens (a
+      // transaction commits by itself once its task ends).
+      const fn = await prepare().catch(() => null);
+      if (!fn) return;
+      const db = await openShelfDb();
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(SHELF_STORE, "readwrite");
+        fn(tx.objectStore(SHELF_STORE));
+        tx.oncomplete = () => resolve();
+        // Auch im Fehlerfall weiterlaufen: das Brett im Arbeitsspeicher gilt
+        // ohnehin, die Platte ist nur die Absicherung über den Neustart.
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
+      });
+    })
     .catch(() => { /* kein IndexedDB (SSR/privates Fenster) — dann eben nur im Speicher */ });
 }
 
 function persistShelf(key: string, value: string): void {
-  queueShelfWrite((store) => { store.put(value, key); });
+  queueShelfWrite(async () => {
+    const sealed = await sealText(value, shelfAad(key));
+    return (store) => { store.put(sealed, key); };
+  });
 }
 
 function forgetShelf(key: string): void {
-  queueShelfWrite((store) => { store.delete(key); });
+  queueShelfWrite(async () => (store) => { store.delete(key); });
 }
 
 /**
@@ -855,21 +878,34 @@ export async function restoreShelf(): Promise<void> {
   if (typeof indexedDB === "undefined") return;
   try {
     const db = await openShelfDb();
-    const loaded = await new Promise<{ key: string; value: string }[]>((resolve) => {
-      const out: { key: string; value: string }[] = [];
+    const stored = await new Promise<{ key: string; value: unknown }[]>((resolve) => {
+      const out: { key: string; value: unknown }[] = [];
       const tx = db.transaction(SHELF_STORE, "readonly");
       const req = tx.objectStore(SHELF_STORE).openCursor();
       req.onsuccess = () => {
         const cursor = req.result;
         if (!cursor) { resolve(out); return; }
-        if (typeof cursor.key === "string" && typeof cursor.value === "string") {
-          out.push({ key: cursor.key, value: cursor.value });
-        }
+        if (typeof cursor.key === "string") out.push({ key: cursor.key, value: cursor.value });
         cursor.continue();
       };
       req.onerror = () => resolve(out);
       tx.onabort = () => resolve(out);
     });
+    // 4617: open the sealed entries. One that does not open (another key, moved
+    // under another name) is gone for good and leaves the disk; a plain one
+    // from before 4617 is taken once and written back sealed.
+    const loaded: { key: string; value: string }[] = [];
+    for (const { key, value } of stored) {
+      if (isSealedBytes(value)) {
+        try { loaded.push({ key, value: await openText(value, shelfAad(key)) }); }
+        catch { forgetShelf(key); }
+      } else if (typeof value === "string") {
+        loaded.push({ key, value });
+        persistShelf(key, value);
+      } else {
+        forgetShelf(key);
+      }
+    }
     if (!loaded.length) return;
     // Nur auflegen, was noch in den Deckel passt — und nichts überschreiben, was
     // in diesem Lauf schon abgelehnt wurde (das ist der neuere Stand).
@@ -944,6 +980,6 @@ export function resetLocalWriteState(): void {
   failing.clear();
   shelf.clear();
   // Auch die Platte, sonst schleppt der nächste Prüflauf das Brett des letzten mit.
-  queueShelfWrite((store) => { store.clear(); });
+  queueShelfWrite(async () => (store) => { store.clear(); });
   if (had) emit();
 }

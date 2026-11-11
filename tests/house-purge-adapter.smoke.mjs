@@ -58,12 +58,15 @@ put(`aregoland_space_tiles_${S}`, [1]);
 put(`aregoland_space_tiles_${K}`, [2]);
 put("aregoland_mls_welcome_pending_r1", 1);
 put("aregoland_space_index_files", [{ space_id: S }, { spaceId: S }, { space_id: K }]);
+store.set("aregoland_space_chats_unreadable", "{kaputt");
 
 await purgeSpaceData(S);
 const chats = JSON.parse(store.get("aregoland_space_chats") ?? "{}");
 ok(!store.has(`aregoland_space_tiles_${S}`) && !store.has("aregoland_mls_welcome_pending_r1") && !chats[`ch-global-${S}`] && !chats["ch-x"]
   && !(S in JSON.parse(store.get("aregoland_space_appearance"))) && JSON.parse(store.get("aregoland_space_index_files")).length === 1,
   "2: the house's stores are cleared", JSON.stringify([...store.keys()]));
+// 4617: the unreadable history copy cannot be split by channel — leaving takes it.
+ok(!store.has("aregoland_space_chats_unreadable"), "2b: the unreadable history copy goes with the house", JSON.stringify([...store.keys()]));
 ok(store.has(`aregoland_space_tiles_${K}`) && chats["ch-k"] && JSON.parse(store.get("aregoland_space_appearance"))[K] === 2
   && JSON.parse(store.get("aregoland_spaces")).some((s) => s.id === K), "3: the other house stays");
 

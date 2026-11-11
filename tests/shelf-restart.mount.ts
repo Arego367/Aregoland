@@ -152,3 +152,30 @@ export async function abraeumen(): Promise<void> {
   } catch { /* egal */ }
   await new Promise((r) => setTimeout(r, 250));
 }
+
+/**
+ * 4617: what lies on the DISK for the key — read straight from IndexedDB, past
+ * the app. The shelf can hold message text (a refused house-chat history), so
+ * it is sealed like the key store: no plain string, no readable value.
+ */
+export async function plattenWert(): Promise<{ da: boolean; klartext: boolean }> {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open('aregoland-local-shelf', 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains('shelf')) req.result.createObjectStore('shelf');
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  const value = await new Promise<unknown>((resolve) => {
+    const req = db.transaction('shelf', 'readonly').objectStore('shelf').get(KEY);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => resolve(undefined);
+  });
+  db.close();
+  if (value === undefined) return { da: false, klartext: false };
+  const bytes = value && typeof value === 'object' && (value as { data?: unknown }).data instanceof ArrayBuffer
+    ? new TextDecoder().decode((value as { data: ArrayBuffer }).data)
+    : '';
+  return { da: true, klartext: typeof value === 'string' || bytes.includes('widerruf-1') };
+}

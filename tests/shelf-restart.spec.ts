@@ -53,6 +53,7 @@ interface MountModule {
   nachNeustart: () => Promise<Nachher>;
   nachNeustartWiederauferstanden: () => Promise<boolean>;
   abraeumen: () => Promise<void>;
+  plattenWert: () => Promise<{ da: boolean; klartext: boolean }>;
 }
 
 test.describe('Nachhol-Brett über den Neustart', () => {
@@ -80,6 +81,14 @@ test.describe('Nachhol-Brett über den Neustart', () => {
 
     // Der Neustart.
     await page.reload();
+
+    // 4617: auf der Platte liegt der Stand versiegelt, nicht im Klartext.
+    const platte = await page.evaluate(async (modul) => {
+      const m = (await import(modul)) as MountModule;
+      return m.plattenWert();
+    }, MODUL);
+    expect(platte.da, 'das Brett liegt auf der Platte').toBe(true);
+    expect(platte.klartext, 'und dort versiegelt, nicht lesbar').toBe(false);
 
     const nachher = await page.evaluate(async (modul) => {
       const m = (await import(modul)) as MountModule;
