@@ -3814,7 +3814,7 @@
     "securityLockHelpLink": "Mehr zu den Schaltern gegen Geräteverlust",
     "childAuditKindContact": "Kontakt-Freigabe",
     "childAuditKindContactRemoved": "Kontakt beim Kind entfernt",
-    "childAuditKindContactNotRemoved": "Kontakt nicht entfernt – dein Kind entscheidet selbst",
+    "childAuditKindContactNotRemoved": "Kontakt nicht entfernt – ab 12 entscheidet dein Kind selbst",
     "childAuditKindCalendarSub": "Raum-Kalender freigegeben",
     "childAuditKindCalendarSubRevoked": "Raum-Kalender-Freigabe zurückgenommen",
     "childAuditKindSpaceJoin": "Haus-Beitritt freigegeben",
