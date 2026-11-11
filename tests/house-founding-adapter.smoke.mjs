@@ -56,6 +56,19 @@ ok(`1 the founder alone, FSK 18, private, the global channel (${house.members.le
   && house.name === 'Haus' && house.description === 'Text' && house.channels.length === 1 && house.channels[0].id === `ch-global-${house.id}` && house.channels[0].isGlobal === true
   && house.founderGoneAction === 'transfer' && house.payStatus !== undefined);
 ok(`2 its id carries the founder (${house.id})`, await spaceIdBindsTo(house.id, ME));
+// 4680b: a template whose line names roles creates them; others none.
+ok(`5 an unknown/role-less template starts without custom roles (${JSON.stringify(house.customRoles)})`, Array.isArray(house.customRoles) && house.customRoles.length === 0);
+const club = await actions.newHouseRecord({ founderId: ME, name: 'Verein', description: '', template: 'club', color: '#123', tags: [], features: { chat: true } });
+const names = (club.customRoles ?? []).map(r => r.name);
+const coach = (club.customRoles ?? [])[0];
+ok(`6 Verein starts with Trainer and Mitglied, own ids, rights set (${names.join(',')})`,
+  // (the names are the i18n text of spaces.templateRole_coach/_member; this
+  // smoke has no locale loaded, so only that there are two distinct ones)
+  names.length === 2 && names.every(n => typeof n === 'string' && n.length > 0) && names[0] !== names[1]
+  ? new Set(club.customRoles.map(r => r.id)).size === 2 && club.customRoles.every(r => /^role-/.test(r.id))
+    && coach.permissions.postNews === true && coach.permissions.createEvents === true && coach.permissions.manageRoles === false
+    && club.customRoles[1].permissions.postNews === false && club.customRoles[1].permissions.reactNews === true
+  : false);
 
 const theirs = { ...house, founderId: 'someone-else', members: [{ deviceId: 'someone-else', role: 'founder' }, { deviceId: ME, role: 'guest' }] };
 store.set('aregoland_spaces', JSON.stringify([theirs]));

@@ -11415,7 +11415,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <div className="bg-surface rounded-xl border border-line p-4 mb-2">
                     {selectedSpace.description && <p className="text-sm text-fg-muted mb-2">{selectedSpace.description}</p>}
                     <div className="flex items-center gap-3 text-xs text-fg-muted">
-                      <span className="flex items-center gap-1"><Users size={12}  aria-hidden="true" /> {selectedSpace.members.length} {t('spaces.members')}</span>
+                      <span className="flex items-center gap-1"><Users size={12}  aria-hidden="true" /> {t('spaces.organigram.memberCount', { count: selectedSpace.members.length })}</span>
                       <span className="flex items-center gap-1"><MessageCircle size={12}  aria-hidden="true" /> {t('spaces.tileChatsDesc', { count: visibleChannels.length })}</span>
                       {(selectedSpace.tags ?? []).length > 0 && <span className="flex items-center gap-1"><Tag size={12}  aria-hidden="true" /> {selectedSpace.tags!.slice(0, 2).join(", ")}</span>}
                     </div>
@@ -12602,7 +12602,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </button>
                       <Layers size={16} className="text-icon-violet" aria-hidden="true" />
                       <h3 className="text-sm font-bold">{openRoom.name}</h3>
-                      <span className="text-xs text-fg-muted ms-auto">{getRoomEffectiveMembers(allRooms, openRoom.id, selectedSpace.members).length} {t('spaces.members')}</span>
+                      <span className="text-xs text-fg-muted ms-auto">{t('spaces.organigram.memberCount', { count: getRoomEffectiveMembers(allRooms, openRoom.id, selectedSpace.members).length })}</span>
                     </div>
                     {/* 1222d: Sub-Tab-Umschalter „Chats" / „Dateien" — die
                        Haus-Wolke lebt parallel zu den Kanälen, beides im
@@ -12763,7 +12763,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </div>
                             <div className="flex-1 min-w-0">
                               <span className="text-sm font-medium truncate block">{sr.name}</span>
-                              <span className="text-xs text-fg-muted">{getRoomEffectiveMembers(allRooms, sr.id, selectedSpace.members).length} {t('spaces.members')}</span>
+                              <span className="text-xs text-fg-muted">{t('spaces.organigram.memberCount', { count: getRoomEffectiveMembers(allRooms, sr.id, selectedSpace.members).length })}</span>
                             </div>
                             <ChevronRight size={16} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
                           </button>
@@ -12942,7 +12942,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </div>
                             <div className="flex-1 min-w-0">
                               <span className="text-sm font-medium truncate block">{sr.name}</span>
-                              <span className="text-xs text-fg-muted">{getRoomEffectiveMembers(allRooms, sr.id, selectedSpace.members).length} {t('spaces.members')}</span>
+                              <span className="text-xs text-fg-muted">{t('spaces.organigram.memberCount', { count: getRoomEffectiveMembers(allRooms, sr.id, selectedSpace.members).length })}</span>
                             </div>
                             <ChevronRight size={16} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
                           </button>
@@ -15130,7 +15130,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <span className="text-sm font-medium text-fg-muted">{t('spaces.role_guest')}</span>
                           <span className="text-[9px] px-1.5 py-0.5 rounded bg-surface-2 text-fg-muted ms-auto">{t('spaces.guestReadOnly')}</span>
                         </div>
-                        <p className="text-[10px] text-fg-muted leading-relaxed">{t('spaces.guestRoleHint')}</p>
+                        <p className="text-[10px] text-fg-muted leading-relaxed">{t('spaces.guestRoleHintAnteroom')}</p>
                       </div>
                   </SettingsSection>
                   </div>

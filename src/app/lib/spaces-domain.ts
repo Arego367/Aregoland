@@ -2817,6 +2817,42 @@ export const TEMPLATES: {
   },
 ];
 
+// 4680b: a template that names roles in its line under the picker creates
+// them, so a new member can be given one right away — the founder does not
+// have to build them first. Templates whose line names no role (Amt /
+// Gemeinde, Community, Benutzerdefiniert) start with the built-in roles only.
+// The names are the founder's language at founding time; after that they are
+// the house's own role names like any the founder types (renamable, 181c).
+type TemplateRoleRight = Exclude<keyof CustomRole["permissions"], "visibleSettingsSections">;
+const TEMPLATE_ROLES: Partial<Record<SpaceTemplate, { nameKey: string; color: string; rights: TemplateRoleRight[] }[]>> = {
+  school: [
+    { nameKey: "templateRole_teacher", color: "blue", rights: ["postNews", "createEvents", "reactNews", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "manageBookingSlots", "moderateCalls"] },
+    { nameKey: "templateRole_parent", color: "green", rights: ["reactNews", "reportAbsence"] },
+    { nameKey: "templateRole_pupil", color: "amber", rights: ["reactNews"] },
+  ],
+  club: [
+    { nameKey: "templateRole_coach", color: "blue", rights: ["postNews", "createEvents", "reactNews", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "moderateCalls"] },
+    { nameKey: "templateRole_member", color: "green", rights: ["reactNews", "reportAbsence"] },
+  ],
+  work: [
+    { nameKey: "templateRole_lead", color: "indigo", rights: ["inviteMembers", "postNews", "createEvents", "reactNews", "manageSchedule", "reportAbsence", "viewAbsenceDetails", "moderateCalls"] },
+    { nameKey: "templateRole_staff", color: "teal", rights: ["reactNews", "reportAbsence"] },
+  ],
+};
+
+/** 4680b: the roles a new house of this template starts with (none for most). */
+export function templateCustomRoles(template: SpaceTemplate, newId: () => string): CustomRole[] {
+  return (TEMPLATE_ROLES[template] ?? []).map(spec => {
+    const permissions: CustomRole["permissions"] = {
+      inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false, reactNews: false,
+      viewSettings: false, visibleSettingsSections: [], manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false,
+      manageBookingSlots: false, moderateCalls: false, manageRoles: false, moderateBlocks: false, moderateWishes: false,
+    };
+    for (const r of spec.rights) permissions[r] = true;
+    return { id: newId(), name: i18n.t(`spaces.${spec.nameKey}`), color: spec.color, permissions };
+  });
+}
+
 // 3306: houses are for organisations — family and friends belong in the
 // circle. „family" stays in TEMPLATES only so houses made from it before keep
 // their look and defaults; the picker offers this list.

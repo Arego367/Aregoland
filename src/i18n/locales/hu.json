@@ -3522,7 +3522,6 @@
     "roomSubListSuspended": "A tér zárolva",
     "networkHelperProfileHint": "Hálózati segítőként segítesz más tagoknak közvetlen kapcsolatban maradni. Az üzeneteidet és fájljaidat senki sem látja — minden titkosítva marad.",
     "guestHint": "Vendég = Alapértelmezett mindenki számára hozzárendelt szerepkör nélkül",
-    "guestRoleHint": "A Vendég csak olvashat — nincsenek kezelési jogai.",
     "writeRequiresRead": "Az írás olvasást feltételez",
     "tab_world": "Világ",
     "worldTitle": "World hamarosan érkezik",

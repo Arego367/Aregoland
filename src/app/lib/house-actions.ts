@@ -22,7 +22,7 @@ import { decryptStringWithCode, encryptStringWithCode } from "@/app/lib/short-co
 import type { SpaceBanNotice } from "@/app/lib/space-bans";
 import { createSpaceDeath, isSpaceDead, recordSpaceDeath, rememberClosedSpace, setPurgePending, type SpaceDeath } from "@/app/lib/space-death";
 import { broadcastSpaceDeath, flushSpacePurges } from "@/app/lib/space-death-sync";
-import { createSpaceId } from "@/app/lib/space-id";
+import { createSpaceId, createSpaceItemId } from "@/app/lib/space-id";
 import { purgeSpaceData } from "@/app/lib/space-purge";
 import { wakeSpaceMembers } from "@/app/lib/space-wake";
 import {
@@ -31,7 +31,7 @@ import {
 import { houseServer, houseServerSync, houseText } from "@/app/lib/core/house-core";
 import { apiUrl } from "@/app/lib/server-base";
 import {
-  loadSpaces,
+  loadSpaces, templateCustomRoles,
   type JoinIdentityRequirement, type Space, type SpaceRole, type SpaceTemplate,
 } from "@/app/lib/spaces-domain";
 
@@ -68,7 +68,9 @@ export async function newHouseRecord(o: {
   // FSK 18 (1258d), the global channel (1171a), the founder's own shared name
   // (3301), a fresh heartbeat stamp, the house that stays when its founder is
   // gone (`DEFAULT_FOUNDER_GONE_ACTION`).
-  return houseServer<Space>("newHouseRecord", { at: houseText(Date.now()), o: houseText(o) }, {
+  // 4680b: the roles its template promises (`templateCustomRoles`).
+  const withRoles = { ...o, customRoles: templateCustomRoles(o.template, () => createSpaceItemId("role")) };
+  return houseServer<Space>("newHouseRecord", { at: houseText(Date.now()), o: houseText(withRoles) }, {
     createSpaceId: (founderId: string) => createSpaceId(founderId),
     makeInitialSpacePayState: () => makeInitialSpacePayState(),
     ownShareableNameAs: (founderId: string) => ownShareableNameAs(founderId),

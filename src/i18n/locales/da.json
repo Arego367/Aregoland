@@ -3517,7 +3517,6 @@
     "roomSubListSuspended": "Hus spærret",
     "networkHelperProfileHint": "Som netværkshjælper hjælper du andre medlemmer med at forblive direkte forbundet. Dine beskeder og filer kan ingen se — alt forbliver krypteret.",
     "guestHint": "Gæst = standard for alle uden tildelt rolle",
-    "guestRoleHint": "Gæst er standardrollen for alle, der er tiltrådt dette Space uden at have fået tildelt en rolle.",
     "writeRequiresRead": "Skrivning kræver læseadgang",
     "tab_world": "Verden",
     "worldTitle": "World kommer snart",

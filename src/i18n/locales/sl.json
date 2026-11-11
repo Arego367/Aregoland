@@ -3517,7 +3517,6 @@
     "roomSubListSuspended": "Hiša zaklenjena",
     "networkHelperProfileHint": "Kot omrežni pomočnik pomagaš drugim članom ostati neposredno povezanim. Tvojih sporočil in datotek pri tem nihče ne vidi — vse ostane šifrirano.",
     "guestHint": "Gost = privzeto za vse brez dodeljene vloge",
-    "guestRoleHint": "Gost je privzeta vloga za vse, ki so se pridružili prostoru brez dodeljene vloge.",
     "writeRequiresRead": "Pisanje zahteva branje",
     "tab_world": "Svet",
     "worldTitle": "World prihaja kmalu",

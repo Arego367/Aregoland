@@ -105,7 +105,7 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
                 {t('spaces.statusBoardModeratorTitle')}
               </div>
               <div className="text-xs text-fg-muted">
-                {t('spaces.absenceAbsentCount', { count: absentPeople })} / {totalMembers} {t('spaces.members')}
+                {t('spaces.absenceAbsentCount', { count: absentPeople })} / {t('spaces.organigram.memberCount', { count: totalMembers })}
               </div>
             </div>
           </div>

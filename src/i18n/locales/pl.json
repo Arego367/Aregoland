@@ -3517,7 +3517,6 @@
     "roomSubListSuspended": "Dom zablokowany",
     "networkHelperProfileHint": "Jako asystent sieci pomagasz innym członkom pozostać bezpośrednio połączonym. Nikt nie widzi Twoich wiadomości i plików — wszystko pozostaje zaszyfrowane.",
     "guestHint": "Gość = domyślnie dla wszystkich bez przypisanej roli",
-    "guestRoleHint": "Gość to domyślna rola dla wszystkich, którzy dołączyli do przestrzeni bez przypisanej roli.",
     "writeRequiresRead": "Zapis wymaga odczytu",
     "tab_world": "Świat",
     "worldTitle": "World już wkrótce",

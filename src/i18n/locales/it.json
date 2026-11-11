@@ -3522,7 +3522,6 @@
     "roomSubListSuspended": "Spazio sospeso",
     "networkHelperProfileHint": "Come assistente di rete aiuti altri membri a restare direttamente connessi. Nessuno vede i tuoi messaggi e file — tutto resta crittografato.",
     "guestHint": "Ospite = predefinito per tutti senza ruolo assegnato",
-    "guestRoleHint": "Ospite è il ruolo predefinito per tutti coloro che si sono uniti allo spazio senza ricevere un ruolo assegnato.",
     "writeRequiresRead": "Scrivere richiede leggere",
     "tab_world": "Mondo",
     "worldTitle": "World in arrivo",

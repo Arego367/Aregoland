@@ -3517,7 +3517,6 @@
     "roomSubListSuspended": "Hus sperret",
     "networkHelperProfileHint": "Som nettverkshjelper hjelper du andre medlemmer med å holde direkte tilkobling. Meldingene og filene dine ser ingen — alt forblir kryptert.",
     "guestHint": "Gjest = Standard for alle uten tildelt rolle",
-    "guestRoleHint": "Gjest er standardrollen for alle som har blitt med i Space uten å ha fått tildelt en rolle.",
     "writeRequiresRead": "Skriving forutsetter lesing",
     "tab_world": "Verden",
     "worldTitle": "World kommer snart",

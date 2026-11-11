@@ -3520,7 +3520,6 @@
     "roomSubListSuspended": "Māja bloķēta",
     "networkHelperProfileHint": "Kā tīkla palīgs tu palīdzi citiem dalībniekiem būt tieši savienotiem. Tavas ziņas un failus neviens neredz — viss paliek šifrēts.",
     "guestHint": "Viesis = noklusējums visiem bez piešķirtas lomas",
-    "guestRoleHint": "Viesis ir noklusējuma loma visiem, kas pievienojušies mājai bez piešķirtas lomas.",
     "writeRequiresRead": "Rakstīšana prasa lasīšanu",
     "tab_world": "Pasaule",
     "worldTitle": "World drīzumā",

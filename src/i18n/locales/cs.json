@@ -3517,7 +3517,6 @@
     "roomSubListSuspended": "Dům zablokován",
     "networkHelperProfileHint": "Jako síťový pomocník pomáháš ostatním členům zůstat přímo připojeni. Tvé zprávy a soubory přitom nikdo nevidí — vše zůstává šifrované.",
     "guestHint": "Host = výchozí pro všechny bez přiřazené role",
-    "guestRoleHint": "Host je výchozí role pro všechny, kteří se připojili ke Space bez přiřazené role.",
     "writeRequiresRead": "Zápis vyžaduje čtení",
     "tab_world": "Svět",
     "worldTitle": "World bude brzy k dispozici",

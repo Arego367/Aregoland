@@ -3522,7 +3522,6 @@
     "roomSubListSuspended": "Espacio bloqueado",
     "networkHelperProfileHint": "Como asistente de red ayudas a otros miembros a mantenerse directamente conectados. Nadie puede ver tus mensajes y archivos — todo permanece cifrado.",
     "guestHint": "Invitado = predeterminado para todos sin rol asignado",
-    "guestRoleHint": "Invitado es el rol predeterminado para todos los que se unieron al espacio sin recibir un rol asignado.",
     "writeRequiresRead": "Escribir requiere leer",
     "tab_world": "World",
     "worldTitle": "World llega pronto",

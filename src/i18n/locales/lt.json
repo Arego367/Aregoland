@@ -3520,7 +3520,6 @@
     "roomSubListSuspended": "Erdvė užblokuota",
     "networkHelperProfileHint": "Kaip tinklo pagalbininkas padedate kitiems nariams likti tiesiogiai prisijungusiems. Jūsų žinučių ir failų niekas nemato — viskas lieka užšifruota.",
     "guestHint": "Svečias = standartinis visiems be priskirtos rolės",
-    "guestRoleHint": "Svečias yra standartinė rolė visiems, kurie prisijungė prie erdvės negavę priskirtos rolės.",
     "writeRequiresRead": "Rašymas reikalauja skaitymo",
     "tab_world": "Pasaulis",
     "worldTitle": "World netrukus",

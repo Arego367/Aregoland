@@ -3522,7 +3522,6 @@
     "roomSubListSuspended": "Espaço bloqueado",
     "networkHelperProfileHint": "Como assistente de rede ajuda outros membros a permanecerem diretamente ligados. Ninguém vê as suas mensagens e ficheiros — tudo permanece encriptado.",
     "guestHint": "Convidado = predefinido para todos sem papel atribuído",
-    "guestRoleHint": "Convidado é o papel predefinido para todos os que aderiram ao espaço sem receber um papel atribuído.",
     "writeRequiresRead": "Escrever requer leitura",
     "tab_world": "Mundo",
     "worldTitle": "World chega em breve",

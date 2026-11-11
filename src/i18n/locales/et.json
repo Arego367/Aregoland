@@ -3521,7 +3521,6 @@
     "roomSubListSuspended": "Maja lukustatud",
     "networkHelperProfileHint": "Võrguabilisena aitad teistel liikmetel otse ühenduses püsida. Sinu sõnumeid ja faile ei näe keegi — kõik jääb krüpteerituks.",
     "guestHint": "Külaline = vaikimisi kõigile, kellele pole rolli määratud",
-    "guestRoleHint": "Külaline on vaikeroll kõigile, kes on majaga liitunud ilma rolli määramiseta.",
     "writeRequiresRead": "Kirjutamine eeldab lugemist",
     "tab_world": "Maailm",
     "worldTitle": "World tuleb peagi",

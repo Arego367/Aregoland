@@ -3522,7 +3522,6 @@
     "roomSubListSuspended": "Espace bloqué",
     "networkHelperProfileHint": "En tant qu'assistant réseau, vous aidez les autres membres à rester directement connectés. Personne ne voit vos messages et fichiers — tout reste chiffré.",
     "guestHint": "Invité = par défaut pour tous sans rôle attribué",
-    "guestRoleHint": "Invité est le rôle par défaut pour tous ceux qui ont rejoint l'espace sans se voir attribuer un rôle.",
     "writeRequiresRead": "L'écriture nécessite la lecture",
     "tab_world": "Monde",
     "worldTitle": "World arrive bientôt",

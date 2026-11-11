@@ -107,7 +107,12 @@ fn found(r: &mut Run, m: &mut Members) -> R<Value> {
     h.set("posts", Jv::Arr(vec![]));
     h.set("channels", Jv::Arr(vec![Jv::Obj(channel)]));
     h.set("rooms", Jv::Arr(vec![]));
-    h.set("customRoles", Jv::Arr(vec![]));
+    // 4680b: the roles the template promises, built by the web (`templateCustomRoles`,
+    // names in the founder's language); none when it sends none.
+    h.set("customRoles", match field("customRoles") {
+        Some(Jv::Arr(a)) => Jv::Arr(a),
+        _ => Jv::Arr(vec![]),
+    });
     if let Some(v) = field("tags") {
         h.set("tags", v);
     }

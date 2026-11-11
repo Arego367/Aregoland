@@ -3648,7 +3648,6 @@
     "roomSubListSuspended": "Space suspended",
     "networkHelperProfileHint": "As a network helper you help other members stay directly connected. Nobody can see your messages and files — everything stays encrypted.",
     "guestHint": "Guest = default for everyone without an assigned role",
-    "guestRoleHint": "Guests can only read — no management rights.",
     "writeRequiresRead": "Writing requires reading",
     "tab_world": "World",
     "worldTitle": "World coming soon",

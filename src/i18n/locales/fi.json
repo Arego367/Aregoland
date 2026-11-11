@@ -3522,7 +3522,6 @@
     "roomSubListSuspended": "Tila lukittu",
     "networkHelperProfileHint": "Verkkoauttajana autat muita jäseniä pysymään suoraan yhteydessä. Kukaan ei näe viestejäsi tai tiedostojasi — kaikki pysyy salattuna.",
     "guestHint": "Vieras = Oletusarvo kaikille, joille ei ole määritetty roolia",
-    "guestRoleHint": "Vieras voi vain lukea — ei hallintaoikeuksia.",
     "writeRequiresRead": "Kirjoittaminen edellyttää lukuoikeutta",
     "tab_world": "Maailma",
     "worldTitle": "World tulossa pian",
