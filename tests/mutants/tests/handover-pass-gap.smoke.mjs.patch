@@ -1,0 +1,11 @@
+--- a/src/app/lib/native/handover.ts
++++ b/src/app/lib/native/handover.ts
+@@ -79,7 +79,7 @@
+  * marked goes at once when the page is hidden or closes, so a minute of
+  * changes is what a pass in between can miss, never the last state.
+  */
+-export const HANDOVER_MIN_GAP_MS = 60_000;
++export const HANDOVER_MIN_GAP_MS = 0;
+ const BOOT_FULL_PASS_DELAY_MS = 30_000;
+ 
+ export function handoverSegmentFile(id: string): string {

@@ -69,6 +69,17 @@ const BATCH = 50;
 /** 3892ab: values read per transaction, in characters/bytes — at least one record. */
 const BATCH_CHARS = 8 * 1024 * 1024;
 const FLUSH_DEBOUNCE_MS = 3_000;
+/**
+ * 4518: a pass on its own timer starts at most this often. Each pass writes
+ * its changed segment and the index through the store — two calls a file,
+ * each holding an Android page until the shell took it — and kind changes
+ * something about every second (the diagnostics log): after 4675's segment
+ * reuse its page still held 21–48 s per 300 s in 250–420 handover calls. The
+ * handover is read once, by the native app that replaces this one; what is
+ * marked goes at once when the page is hidden or closes, so a minute of
+ * changes is what a pass in between can miss, never the last state.
+ */
+export const HANDOVER_MIN_GAP_MS = 60_000;
 const BOOT_FULL_PASS_DELAY_MS = 30_000;
 
 export function handoverSegmentFile(id: string): string {
@@ -528,6 +539,12 @@ let silenced = false;
 /** db name → store names to rewrite (`'*'` = all of it, or the db is gone). */
 const dirty = new Map<string, Set<string>>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+/** When the armed timer fires (epoch ms). */
+let flushDue = 0;
+/** When the last pass began (epoch ms) — the timer keeps {@link HANDOVER_MIN_GAP_MS} from it. */
+let lastPassAt = 0;
+/** When the first change still waiting was marked (epoch ms), 0 when none waits. */
+let pendingSince = 0;
 let flushRunning: Promise<void> | null = null;
 /** Lines of opened records by their stored fingerprint, for this session. */
 const openedLines = new Map<string, { line: string; refs: string[]; keys: number }>();
@@ -540,11 +557,27 @@ function markDirty(db: string, store: string): void {
   let set = dirty.get(db);
   if (!set) dirty.set(db, (set = new Set()));
   set.add(store);
+  const now = Date.now();
+  if (!pendingSince) pendingSince = now;
+  // 4518: the quiet 3 s, but no sooner than a minute after the last pass and
+  // no later than a minute after the first change waiting — a change every
+  // second pushed the debounce on forever, so a busy page never wrote.
+  const due = Math.max(Math.min(now + FLUSH_DEBOUNCE_MS, pendingSince + HANDOVER_MIN_GAP_MS), lastPassAt + HANDOVER_MIN_GAP_MS);
+  if (flushTimer && flushDue === due) return;
   if (flushTimer) clearTimeout(flushTimer);
+  flushDue = due;
   flushTimer = setTimeout(() => {
     flushTimer = null;
     void flushHandover();
-  }, FLUSH_DEBOUNCE_MS);
+  }, due - now);
+}
+
+/** 4518: the page leaves the screen or closes — what is marked goes now. */
+function flushLeaving(ev?: Event): void {
+  if (ev?.type !== 'pagehide' && typeof document !== 'undefined' && document.visibilityState === 'visible') return;
+  if (silenced || dirty.size === 0) return;
+  if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+  void flushHandover();
 }
 
 function emptyIndex(): HandoverIndex {
@@ -954,6 +987,8 @@ export async function flushHandover(): Promise<void> {
   if (silenced || dirty.size === 0) return;
   const work = new Map(dirty);
   dirty.clear();
+  lastPassAt = Date.now();
+  pendingSince = 0;
   const run = (async () => {
     const index = await loadIndex();
     const parts = new PartWriter(index);
@@ -1098,6 +1133,8 @@ export function initHandover(fullPassDelayMs = BOOT_FULL_PASS_DELAY_MS): void {
   } catch {
     // A prototype that does not take the hook: the full pass after each start still runs.
   }
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', flushLeaving);
+  window.addEventListener('pagehide', flushLeaving);
   setTimeout(() => {
     markDirty('*', '*');
   }, fullPassDelayMs);
