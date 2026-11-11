@@ -69,10 +69,11 @@
  * die Geräte-Identität — keine Fremd-Abhängigkeit. Nichts davon liegt am Server.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
-import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { signWithAccountKey } from "@/app/lib/account-key";
 import type { UserIdentity } from "@/app/auth/identity";
-const SEAL_KEY_STORAGE = localKey("aregoland_device_seal_key", {
+localKey("aregoland_device_seal_key", {
   stays: "secret",
   why: "Privater Siegel-Schlüssel dieses Geräts und seine Beglaubigung; der private Teil bleibt hier, der öffentliche reist im Koppel-Code und in der Siegel-Beglaubigung (Geräteliste).",
 });
@@ -95,8 +96,8 @@ export interface SealCert {
   /** Ausstellungs-Zeitpunkt (ms) — der neuere gewinnt beim Empfänger. */
   at: number;
   /**
-   * Signatur des Identitäts-Schlüssels über {@link sealCertPayload} — or, in the
-   * account form, the account key's signature over {@link accountSealCertPayload}.
+   * Signatur des Identitäts-Schlüssels über die Siegel-Nutzlast — or, in the
+   * account form, the account key's signature over the account-domain payload.
    */
   sig: string;
   /** Account form only: the account key signed, not the identity key. */
@@ -114,41 +115,35 @@ export interface SealCert {
   lineage?: unknown[];
 }
 
-/** Domänen-Trenner — mit keiner anderen Identitäts-Signatur verwechselbar. */
-const SEAL_CERT_DOMAIN = "aregoland-seal-key:v1|";
-/** Separate domain for the account form; never the identity-form payload. */
-const SEAL_CERT_ACCOUNT_DOMAIN = "aregoland-seal-key:v1:account|";
+/*
+ * 4455c: the rules — the canonical key form, the payloads and their two
+ * domains, the record and the own cert's validity, the cert built and attached
+ * only to the key it names, and the whole check of a received cert — run in
+ * the core's account card (part `sealKeys`, start module,
+ * `core/src/cards/account/seal_keys.rs`). Here: generating the ECDH pair and
+ * signing (keystore, account key) — the platform.
+ */
+function sealAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { sealKeys: question });
+}
+function sealAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { sealKeys: action });
+}
+/** Values cross as JSON text (member order kept). */
+function wire(v: unknown): string | undefined {
+  return v === undefined ? undefined : JSON.stringify(v);
+}
+function parsed<T>(text: string | null): T | null {
+  return text === null ? null : JSON.parse(text) as T;
+}
 
 /** Kanonische Form eines öffentlichen P-256-Schlüssels (feste Felder, feste Reihenfolge). */
 export function canonicalSealJwk(jwk: JsonWebKey | null | undefined): string {
-  if (!jwk) return "";
-  return JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
-}
-
-function sealCertPayload(deviceId: string, jwk: JsonWebKey, at: number): string {
-  return `${SEAL_CERT_DOMAIN}${deviceId}|${canonicalSealJwk(jwk)}|${at}`;
-}
-
-function accountSealCertPayload(deviceId: string, jwk: JsonWebKey, at: number): string {
-  return `${SEAL_CERT_ACCOUNT_DOMAIN}${deviceId}|${canonicalSealJwk(jwk)}|${at}`;
-}
-
-function isP256PublicJwk(jwk: unknown): jwk is JsonWebKey {
-  if (!jwk || typeof jwk !== "object") return false;
-  const k = jwk as JsonWebKey;
-  return k.kty === "EC" && k.crv === "P-256" && typeof k.x === "string" && typeof k.y === "string";
+  return sealAsk<string>({ q: "canon", jwk: wire(jwk ?? null) });
 }
 
 function loadSealKey(): DeviceSealKeyRecord | null {
-  try {
-    const raw = localStorage.getItem(SEAL_KEY_STORAGE);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed?.publicKeyJwk || !parsed?.privateKeyJwk) return null;
-    return parsed as DeviceSealKeyRecord;
-  } catch {
-    return null;
-  }
+  return parsed<DeviceSealKeyRecord>(sealAsk<string | null>({ q: "record" }));
 }
 
 /**
@@ -164,13 +159,7 @@ export async function ensureDeviceSealKey(): Promise<DeviceSealKeyRecord> {
   );
   const publicKeyJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
   const privateKeyJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const record: DeviceSealKeyRecord = {
-    publicKeyJwk,
-    privateKeyJwk,
-    createdAt: new Date().toISOString(),
-  };
-  writeLocal(SEAL_KEY_STORAGE, JSON.stringify(record));
-  return record;
+  return JSON.parse(sealAct<string>({ op: "lay", public: wire(publicKeyJwk), private: wire(privateKeyJwk) })) as DeviceSealKeyRecord;
 }
 
 /**
@@ -204,15 +193,7 @@ export async function getOwnSealingKey(
  * a rotation it is treated as missing and reissued ({@link ensureSealCert}).
  */
 export function getOwnSealCert(): SealCert | null {
-  const record = loadSealKey();
-  if (!record?.cert) return null;
-  if (canonicalSealJwk(record.cert.jwk) !== canonicalSealJwk(record.publicKeyJwk)) return null;
-  if (record.cert.by === "account") {
-    const current = getAccountPublicKeyJwk();
-    if (!current || !record.cert.accountKeyJwk
-      || canonicalSealJwk(record.cert.accountKeyJwk) !== canonicalSealJwk(current)) return null;
-  }
-  return record.cert;
+  return parsed<SealCert>(sealAsk<string | null>({ q: "own" }));
 }
 
 let sealCertInFlight: Promise<SealCert | null> | null = null;
@@ -235,25 +216,27 @@ export function ensureSealCert(): Promise<SealCert | null> {
   return sealCertInFlight;
 }
 
+type IssuePlan = { skip: true } | { existing: string } | { form: "identity" } | { form: "account"; accountKeyJwk: string };
+
 async function issueSealCert(): Promise<SealCert | null> {
   const { loadIdentity, getSigningKey } = await import("@/app/auth/identity");
   const identity = loadIdentity();
-  if (!identity?.deviceId || identity.privateKeyJwk) return null;
-  const existing = getOwnSealCert();
-  if (existing) return existing;
+  const plan = sealAsk<IssuePlan>({
+    q: "issue", device: identity?.deviceId || undefined, hasPrivate: !!identity?.privateKeyJwk, keyType: identity?.keyType ?? undefined,
+  });
+  if ("skip" in plan || !identity) return null;
+  if ("existing" in plan) return JSON.parse(plan.existing) as SealCert;
   try {
-    let record: DeviceSealKeyRecord;
-    let cert: SealCert;
     const at = Date.now();
-    if (identity.keyType === "webauthn") {
-      // Account form: no prompt. Without a certified account key there is nothing to sign with.
+    let record: DeviceSealKeyRecord;
+    let attach: Record<string, unknown>;
+    if (plan.form === "account") {
+      // Account form: no prompt. After the account key converged, the stored
+      // certificate still names the predecessor and a passkey cannot certify
+      // the winner without a touch; the merge record carries it over
+      // (`getActorAccountKeyCertSig`), with the own chain's last links.
       const { getAccountKeyCertSig, getActorAccountKeyCertSig } = await import("@/app/lib/account-key-cert");
-      const accountKeyJwk = getAccountPublicKeyJwk();
-      if (!accountKeyJwk) return null;
-      // After the account key converged, the stored certificate still names the
-      // predecessor and a passkey cannot certify the winner without a touch. The
-      // merge record signed by the winner carries it over — the same way a group
-      // actor proof does (`getActorAccountKeyCertSig`).
+      const accountKeyJwk = JSON.parse(plan.accountKeyJwk) as JsonWebKey;
       let accountKeyCert = getAccountKeyCertSig();
       let lineage: unknown[] | undefined;
       if (!accountKeyCert) {
@@ -265,30 +248,18 @@ async function issueSealCert(): Promise<SealCert | null> {
       }
       if (!accountKeyCert) return null;
       record = await ensureDeviceSealKey();
-      const sig = await signWithAccountKey(accountSealCertPayload(identity.deviceId, record.publicKeyJwk, at));
+      const sig = await signWithAccountKey(sealAsk<string>({ q: "payload", device: identity.deviceId, jwk: wire(record.publicKeyJwk), at, account: true }));
       if (!sig) return null;
-      cert = {
-        jwk: JSON.parse(canonicalSealJwk(record.publicKeyJwk)) as JsonWebKey,
-        at,
-        sig,
-        by: "account",
-        accountKeyJwk: JSON.parse(canonicalSealJwk(accountKeyJwk)) as JsonWebKey,
-        accountKeyCert,
-        ...(lineage ? { lineage } : {}),
-      };
-      // Store only what a receiver accepts (the account key may have changed while signing).
-      if (!(await verifySealCert(identity.deviceId, identity.publicKeyJwk, cert))) return null;
+      attach = { accountKeyJwk: wire(accountKeyJwk), accountKeyCert, lineage: wire(lineage), sig };
     } else {
       record = await ensureDeviceSealKey();
       const { signData } = await import("@/app/auth/crypto");
-      const sig = await signData(getSigningKey(identity), sealCertPayload(identity.deviceId, record.publicKeyJwk, at));
-      cert = { jwk: JSON.parse(canonicalSealJwk(record.publicKeyJwk)) as JsonWebKey, at, sig };
+      attach = { sig: await signData(getSigningKey(identity), sealAsk<string>({ q: "payload", device: identity.deviceId, jwk: wire(record.publicKeyJwk), at, account: false })) };
     }
-    // Never attach the cert to a different seal key than the one it names.
-    const current = loadSealKey();
-    if (!current || canonicalSealJwk(current.publicKeyJwk) !== canonicalSealJwk(record.publicKeyJwk)) return null;
-    writeLocal(SEAL_KEY_STORAGE, JSON.stringify({ ...current, cert }));
-    return cert;
+    const out = sealAct<{ cert: string | null }>({
+      op: "attach", device: identity.deviceId, identity: wire(identity.publicKeyJwk), seal: wire(record.publicKeyJwk), at, ...attach,
+    });
+    return parsed<SealCert>(out.cert);
   } catch {
     return null;
   }
@@ -301,51 +272,22 @@ async function issueSealCert(): Promise<SealCert | null> {
  * (kanonisch) oder null.
  *
  * Account form (`by: "account"`): instead of the identity signature the full
- * chain must hold — the identity key certified exactly `accountKeyJwk`
- * (`verifyAccountKeyCertificate`, which also refuses a retired account key), and
- * that account key signed this seal key for this device id under the account
- * domain. Any other `by` value, or any broken link, gives null.
+ * chain must hold — the identity key certified exactly `accountKeyJwk` (as
+ * `verifyActorAccountKeyCertificate`, which also refuses a retired account key),
+ * and that account key signed this seal key for this device id under the
+ * account domain. Any other `by` value, or any broken link, gives null.
  */
 export async function verifySealCert(
   deviceId: string,
   identityJwk: JsonWebKey | null | undefined,
   cert: unknown,
 ): Promise<{ jwk: JsonWebKey; at: number } | null> {
-  if (!deviceId || !identityJwk || !cert || typeof cert !== "object") return null;
-  const c = cert as Partial<SealCert>;
-  if (!c.jwk || typeof c.jwk !== "object" || typeof c.sig !== "string" || typeof c.at !== "number" || !Number.isFinite(c.at)) return null;
-  const jwk = c.jwk as JsonWebKey;
-  if (!isP256PublicJwk(jwk)) return null;
-  try {
-    const { isKeySelfCertifying } = await import("@/app/lib/learned-identity-keys");
-    if (!(await isKeySelfCertifying(deviceId, identityJwk))) return null;
-    if (c.by === undefined) {
-      const { verifyAnyIdentitySignature } = await import("@/app/auth/crypto");
-      if (!(await verifyAnyIdentitySignature(identityJwk, c.sig, sealCertPayload(deviceId, jwk, c.at)))) return null;
-    } else {
-      if (c.by !== "account" || !isP256PublicJwk(c.accountKeyJwk) || typeof c.accountKeyCert !== "string") return null;
-      const accountKeyJwk = JSON.parse(canonicalSealJwk(c.accountKeyJwk)) as JsonWebKey;
-      const { MAX_CARRIED_SUCCESSIONS } = await import("@/app/lib/account-key-lineage");
-      if (c.lineage !== undefined && (!Array.isArray(c.lineage) || c.lineage.length > MAX_CARRIED_SUCCESSIONS)) return null;
-      // Strict when no lineage travels; with one, a certificate over a
-      // predecessor the current key converged from also holds — never over a
-      // key replaced at a device removal (retired keys stay refused there).
-      const { verifyActorAccountKeyCertificate } = await import("@/app/lib/account-key-cert");
-      if (!(await verifyActorAccountKeyCertificate({
-        deviceId, identityPublicKeyJwk: identityJwk, accountKeyJwk, accountKeyCert: c.accountKeyCert,
-        lineage: c.lineage ?? null,
-      }))) return null;
-      // verifyData refuses a WebAuthn envelope: the account key is a plain software key.
-      const { verifyData } = await import("@/app/auth/crypto");
-      if (!(await verifyData(accountKeyJwk, c.sig, accountSealCertPayload(deviceId, jwk, c.at)))) return null;
-    }
-    return { jwk: JSON.parse(canonicalSealJwk(jwk)) as JsonWebKey, at: c.at };
-  } catch {
-    return null;
-  }
+  if (typeof deviceId !== "string") return null;
+  const out = sealAsk<{ jwk: string; at: number } | null>({ q: "verify", device: deviceId, identity: wire(identityJwk ?? null), cert: wire(cert ?? null) });
+  return out === null ? null : { jwk: JSON.parse(out.jwk) as JsonWebKey, at: out.at };
 }
 
 /** Privater Siegel-Schlüssel dieses Geräts, oder null wenn keiner angelegt ist. */
 export function getDeviceSealPrivateKey(): JsonWebKey | null {
-  return loadSealKey()?.privateKeyJwk ?? null;
+  return parsed<JsonWebKey>(sealAsk<string | null>({ q: "privateKey" }));
 }
