@@ -78,6 +78,7 @@
  */
 
 import type { ScenarioResult } from '@/app/lib/testmode/runner';
+import { storeCallDiff, storeCallSnapshot, type StoreCallCount } from '@/app/lib/native/store-call-stats';
 
 /** When a window is reported, from the page's start; the last one repeats. */
 export const PAGE_LOAD_REPORT_AT_MS = [60_000, 120_000, 300_000] as const;
@@ -128,6 +129,11 @@ export interface PageLoadWindow {
   slowTicks: Count;
   /** The JS heap's largest size seen and its limit in bytes, where the browser says it (4402). */
   heap: { usedBytes: number; limitBytes: number } | null;
+  /**
+   * 4518: the native store's calls in the window — how long they held the
+   * page in all, and the mirror's writes per page key (most held first).
+   */
+  store?: { total: StoreCallCount; keys: [string, StoreCallCount][] };
 }
 
 function add(map: Map<string, Count>, key: string, chars: number): void {
@@ -268,6 +274,8 @@ export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
     + (w.heldMs > 0 ? `vom System gehalten ${Math.round(w.heldMs / 1000)} s; ` : '')
     + (w.slowTicks.n > 0 ? `eigener Takt langsam ${w.slowTicks.n}×/${(w.slowTicks.chars / 1000).toFixed(1)}s; ` : '')
     + (w.heap ? `Heap ${Math.round(w.heap.usedBytes / 1048576)}/${Math.round(w.heap.limitBytes / 1048576)} MB; ` : '')
+    + (w.store && w.store.total.n > 0 ? `Ablage ${w.store.total.n}×/${short(w.store.total.bytes)}B hielt ${(w.store.total.heldMs / 1000).toFixed(1)} s`
+      + (w.store.keys.length > 0 ? ` (Spiegel ${w.store.keys.slice(0, Math.min(k, 2)).map(([key, c]) => `${key.replace(/^aregoland_/, '')}×${c.n}/${short(c.bytes)}B/${(c.heldMs / 1000).toFixed(1)}s`).join(', ')})` : '') + '; ' : '')
     + `Speicher ${short(w.storeChars)} Zeichen; gelesen: ${top(w.gets, k) || '—'}; geschrieben: ${top(w.sets, k) || '—'}`
     + (w.setFrom.size > 0 ? `; große Schreiber: ${top(w.setFrom, Math.min(k, 2))}` : '') + '; '
     + `große JSON.parse: ${w.parses.n}×/${short(w.parses.chars)}`
@@ -475,6 +483,8 @@ export function startPageLoad(
   running = true;
   const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, longestBlockFirst: null, gets: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), scriptFrom: new Map(), storeChars: 0, slowTicks: { n: 0, chars: 0 }, heap: null });
   let w = fresh();
+  // 4518: the native store's calls since the window began.
+  let storeAt = storeCallSnapshot();
   let measuring = false; // the store sum below reads every key — not counted
   // Store reads, writes and large parses so far — what a block had inside it (3794).
   let calls = 0;
@@ -627,6 +637,9 @@ export function startPageLoad(
     w.ms = t - windowStart;
     measuring = true;
     w.storeChars = storeChars();
+    const storeNow = storeCallSnapshot();
+    w.store = storeCallDiff(storeAt, storeNow);
+    storeAt = storeNow;
     measuring = false;
     void send(windowResult(w, windowStart));
     recent.length = 0;

@@ -25,6 +25,7 @@
  */
 
 import { isTauri } from '@/app/lib/tauri-bridge';
+import { noteStoreCall } from './store-call-stats';
 
 /** Stück-Größe über die IPC-Grenze (Roh-Bytes; base64 bläht ~4/3 auf). */
 const CHUNK_BYTES = 256 * 1024;
@@ -48,7 +49,13 @@ async function invoke<T>(cmd: string, args: Record<string, unknown>): Promise<T>
   // Dynamischer Import — Vite legt das Tauri-Core-Modul in einen eigenen Chunk,
   // der im Browser nie geladen wird (isTauri()-Schranke greift vorher).
   const core = await import('@tauri-apps/api/core');
-  return core.invoke<T>(cmd, args);
+  // 4518: on Android the call holds the page until the shell took it — that
+  // part is what the page-load measure names (`store-call-stats.ts`).
+  const t0 = performance.now();
+  const answer = core.invoke<T>(cmd, args);
+  const data = args.dataB64;
+  noteStoreCall(performance.now() - t0, typeof data === 'string' ? Math.floor((data.length * 3) / 4) : 0);
+  return answer;
 }
 
 // ── Byte ↔ Base64 (über die JS↔Native-Grenze; Muster native/http.ts) ─────────

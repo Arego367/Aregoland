@@ -70,6 +70,7 @@ import {
 } from '../vault/local-vault';
 import { denseToBytes } from '../vault/dense';
 import { localKeyReach } from '../local-store';
+import { noteMirrorWrite, storeHeldMs } from './store-call-stats';
 
 export const MIRROR_PREFIX = 'kv';
 const FLUSH_DEBOUNCE_MS = 1_500;
@@ -100,6 +101,8 @@ const diagKeys = new Set<string>();
 /** Stored names whose last mirrored value was big ({@link BIG_MIRROR_CHARS}). */
 const bigKeys = new Set<string>();
 const isSlow = (key: string): boolean => diagKeys.has(key) || bigKeys.has(key);
+/** 4518: the page name of a stored name, as the vault last told it — the page-load measure names the key by it. */
+const pageNames = new Map<string, string>();
 /** When each slow key was last written into the native store. */
 const slowWrittenAt = new Map<string, number>();
 /** Slow keys that changed inside their gap and wait for their turn. */
@@ -194,6 +197,7 @@ export function storedValueToFile(rawKey: string, value: string): Uint8Array | n
 function markDirty(key: string, name?: string): void {
   if (silenced) return;
   if (name !== undefined) {
+    pageNames.set(key, name);
     if (isDiagnosticsName(name)) diagKeys.add(key);
     else diagKeys.delete(key);
   }
@@ -244,12 +248,18 @@ async function flush(): Promise<void> {
           slowWrittenAt.set(key, Date.now());
           slowWaiting.delete(key);
         }
+        const held = storeHeldMs();
+        let size = 0;
         if (value === null) {
           await appStorageDelete(keyToFile(key));
         } else {
           const bytes = storedValueToFile(key, value);
           if (bytes) await appStoragePut(keyToFile(key), bytes);
+          size = bytes?.length ?? 0;
         }
+        // Writes run one after another, so the held time since `held` is this key's
+        // (another caller of the store inside the wait would be booked here too).
+        noteMirrorWrite(pageNames.get(key) ?? key.slice(0, 24), size, storeHeldMs() - held);
       } catch {
         // Einzel-Fehler (IPC-Ruckler): Schlüssel zurücklegen, nächster Anlass
         // versucht es erneut. Kein Lärm — der localStorage-Stand ist ja da.
