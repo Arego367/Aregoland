@@ -285,6 +285,27 @@ fn actor_certificate(lineage: &Lineage, cx: &Context, device_id: Option<&Jv>, id
     lineage.converged(cx, account, carried).iter().any(|prev| certificate_holds(device_id, identity, Some(prev), cert))
 }
 
+/// The account key's public half now (`getAccountPublicKeyJwk()`), for card
+/// 2's seal keys (4455c).
+pub(super) fn current_account_key(cx: &Context) -> Option<Jv> {
+    current_key(&Io::new(cx))
+}
+
+/// TS `verifyActorAccountKeyCertificate` for card 2's seal keys (4455c).
+pub(super) fn actor_certificate_holds(lineage: &Lineage, cx: &Context, device_id: &Jv, identity: &Jv, account: &Jv, cert: &Jv, carried: &Jv) -> bool {
+    actor_certificate(lineage, cx, Some(device_id), Some(identity), Some(account), Some(cert), Some(carried))
+}
+
+/// TS `verifyData(jwk, signature, data)`: a plain software-key signature —
+/// a WebAuthn envelope is refused.
+pub(super) fn plain_signature_holds(jwk: &Jv, signature: &str, data: &str) -> bool {
+    if signature.starts_with(WA1_PREFIX) {
+        return false;
+    }
+    let Some(key) = verify_key(jwk) else { return false };
+    atob(signature).is_some_and(|raw| key.verify(data.as_bytes(), &raw))
+}
+
 /// TS `getActorAccountKeyCertSig(lineage)`.
 fn actor_sig(lineage: &Lineage, cx: &Context, io: &Io, carried: Option<&Jv>) -> Option<Jv> {
     // `if (current) return current`: an empty signature reads as none.

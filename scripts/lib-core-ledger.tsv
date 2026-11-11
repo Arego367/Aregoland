@@ -160,7 +160,6 @@ src/app/lib/keyboard-inset.ts	GLUE	0	platform: DOM keyboard inset
 src/app/lib/kreis-area-news-context.ts	VIEW	0	screens: React context
 src/app/lib/language-late-choice.ts	GLUE	0	platform: late language apply
 src/app/lib/language-start-notice.ts	VIEW	0	screens: notice
-src/app/lib/learned-identity-keys.ts	MIXED	120	to move: learned key store, self-certifying id check, seal cert learning
 src/app/lib/legacy-storage-migration.ts	LOGIC	100	to move: one-time storage key/property rename migration
 src/app/lib/licences.ts	VIEW	0	screens: licence page data
 src/app/lib/list-format.ts	VIEW	0	screens: Intl.ListFormat

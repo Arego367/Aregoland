@@ -33,7 +33,8 @@
 //! of its guardians and reports back to them (`guardianState`, 3900am), and
 //! what an account's devices note about each other — removed and suspended
 //! devices, this device unlisted, the device directory, the cert hint
-//! (`deviceNotes`, 4455b).
+//! (`deviceNotes`, 4455b), and the device's seal key with its certificate and
+//! the learned identity keys of others (`sealKeys`, 4455c).
 //!
 //! **Two modules (card 0.134.5).** The identity is read at boot and by the
 //! first screen, so `identity` is in the START module; the pairing guards and
@@ -116,6 +117,8 @@ pub mod audit_notes;
 pub mod guardian_state;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod device_notes;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+pub mod seal_keys;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
 pub mod child_link_pending;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
@@ -226,6 +229,8 @@ pub enum AccountAction {
     ChildAccount(child_account::Action),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     DeviceNotes(device_notes::Action),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    SealKeys(seal_keys::Action),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Action),
 }
@@ -298,6 +303,8 @@ pub enum AccountQuery {
     ChildAccount(child_account::Query),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     DeviceNotes(device_notes::Query),
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    SealKeys(seal_keys::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Pairing(pairing::Query),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -378,6 +385,8 @@ impl<'de> Deserialize<'de> for AccountAction {
             "childAccount" => child_account::Action::from_value(inner).map(AccountAction::ChildAccount),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "deviceNotes" => device_notes::Action::from_value(inner).map(AccountAction::DeviceNotes),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "sealKeys" => seal_keys::Action::from_value(inner).map(AccountAction::SealKeys),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Action::from_value(inner).map(AccountAction::Pairing),
             other => Err(format!("account action: unknown part `{other}`")),
@@ -456,6 +465,8 @@ impl<'de> Deserialize<'de> for AccountQuery {
             "childAccount" => child_account::Query::from_value(inner).map(AccountQuery::ChildAccount),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             "deviceNotes" => device_notes::Query::from_value(inner).map(AccountQuery::DeviceNotes),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            "sealKeys" => seal_keys::Query::from_value(inner).map(AccountQuery::SealKeys),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pairing" => pairing::Query::from_value(inner).map(AccountQuery::Pairing),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -549,6 +560,8 @@ impl ViewModel for Account {
             AccountQuery::ChildAccount(q) => child_account::query(&self.child_account, cx, q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountQuery::DeviceNotes(q) => device_notes::query(cx, || cert::query(&self.lineage, cx, cert::Query::Sig), q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountQuery::SealKeys(q) => seal_keys::query(&self.lineage, cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountQuery::Pairing(q) => self.pairing.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -620,6 +633,8 @@ impl ViewModel for Account {
             AccountAction::ChildAccount(a) => child_account::act(&mut self.child_account, cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::DeviceNotes(a) => device_notes::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+            AccountAction::SealKeys(a) => seal_keys::act(&self.lineage, cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AccountAction::Pairing(a) => (self.pairing.act(cx, a)?, true),
         };

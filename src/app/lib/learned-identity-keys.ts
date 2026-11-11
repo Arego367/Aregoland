@@ -21,43 +21,30 @@
  * Schlüssel untergeschoben werden.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
-const STORAGE_KEY = localKey("aregoland_learned_identity_keys", {
+import { localKey } from "@/app/lib/local-store";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+localKey("aregoland_learned_identity_keys", {
   stays: "cache",
   why: "Gelernte öffentliche Schlüssel anderer; bei jedem Treffen neu lernbar.",
 });
 
-interface LearnedEntry {
-  /** Öffentlicher P-256-ECDSA-Schlüssel der Gegenseite (id-Handshake). */
-  jwk: JsonWebKey;
-  /** Zuletzt gesehener Anzeigename — nur als Komfort-Cache, nicht autoritativ. */
-  name?: string;
-  /** Zeitpunkt des letzten Lernens (ms). */
-  ts: number;
-  /**
-   * 2952: geprüfter Siegel-Schlüssel eines Hardware-Geräts (`device-seal-key.ts`)
-   * — nur abgelegt, nachdem `verifySealCert` gegen `jwk` aufging.
-   */
-  sealJwk?: JsonWebKey;
-  /** 2952: Ausstellungs-Zeitpunkt der Beglaubigung — der neuere gewinnt. */
-  sealAt?: number;
+/*
+ * 4455c: the store `{<id>: {jwk, name?, ts, sealJwk?, sealAt?}}` and its rules
+ * — the name kept or withheld, a checked seal key kept while the identity key
+ * stays, a seal cert learned only when it holds and is newer, the key an
+ * envelope is sealed to, and the id arithmetic — run in the core's account
+ * card (part `sealKeys`, start module, `core/src/cards/account/seal_keys.rs`).
+ * Here: the reseal of what a guardian holds when a seal key changed.
+ */
+function keysAsk<T>(question: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.Account, { sealKeys: question });
 }
-
-type LearnedMap = Record<string, LearnedEntry>;
-
-function loadMap(): LearnedMap {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as LearnedMap) : {};
-  } catch {
-    return {};
-  }
+function keysAct<T>(action: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.Account, { sealKeys: action });
 }
-
-function saveMap(map: LearnedMap): void {
-  writeLocal(STORAGE_KEY, JSON.stringify(map));
+/** Values cross as JSON text (member order kept). */
+function wire(v: unknown): string | undefined {
+  return v === undefined ? undefined : JSON.stringify(v);
 }
 
 /**
@@ -65,7 +52,9 @@ function saveMap(map: LearnedMap): void {
  * einen vorhandenen Eintrag (frischer Anzeigename/Zeitstempel); der Schlüssel
  * selbst bleibt für eine Geräte-ID stabil (self-zertifizierend). Der Aufrufer
  * MUSS vorher geprüft haben, dass `deviceId` die erwartete Pair-Room-Gegenseite
- * ist — `publicKeyJwk` self-zertifiziert ohnehin an die ID.
+ * ist — `publicKeyJwk` self-zertifiziert ohnehin an die ID. Ohne Namen bleibt
+ * der bekannte (374); 2943 (K MED 2): `dropName` — die Gegenseite hält ihren
+ * Namen zurück — nimmt auch den gemerkten mit.
  */
 export function storeLearnedIdentityKey(
   deviceId: string,
@@ -74,60 +63,27 @@ export function storeLearnedIdentityKey(
   opts?: { dropName?: boolean },
 ): void {
   if (!deviceId || !jwk) return;
-  const map = loadMap();
-  // Vorhandenen Namens-Cache nicht verlieren, wenn beim Lernen kein Name mitkommt
-  // (z.B. der reine Schlüssel aus dem Anwesenheits-Signal, 374).
-  // 2943 (K MED 2): unless the peer said it withholds its name from us
-  // (`nameWithheld` in the id handshake) — then the cached one goes too.
-  const keepName = opts?.dropName ? undefined : (name ?? map[deviceId]?.name);
-  // 2952: ein geprüfter Siegel-Schlüssel bleibt, solange der Identitäts-Schlüssel derselbe ist.
-  const prev = map[deviceId];
-  const keepSeal = prev?.sealJwk && sameKey(prev.jwk, jwk)
-    ? { sealJwk: prev.sealJwk, ...(prev.sealAt ? { sealAt: prev.sealAt } : {}) }
-    : {};
-  map[deviceId] = { jwk, ...(keepName ? { name: keepName } : {}), ts: Date.now(), ...keepSeal };
-  saveMap(map);
+  keysAct({ op: "store", device: deviceId, jwk: wire(jwk), name, dropName: opts?.dropName ? true : undefined });
 }
 
-function sameKey(a: JsonWebKey | null | undefined, b: JsonWebKey | null | undefined): boolean {
-  return !!a && !!b && a.kty === b.kty && a.crv === b.crv && a.x === b.x && a.y === b.y;
+/** 3356c: a NEW seal key means what this guardian holds for that device must be resealed. */
+function resealFor(deviceId: string): void {
+  void import('@/app/lib/guardian-delivery-outbox')
+    .then(({ resealHeldDeliveries }) => resealHeldDeliveries(deviceId))
+    .catch(() => { /* nothing held, or not my child */ });
 }
 
 /**
  * 2952: Eine Siegel-Beglaubigung lernen (Geräte-Liste, Anwesenheit, …). Abgelegt
- * wird nur, was `verifySealCert` gegen den selbst-zertifizierenden
+ * wird nur, was die Prüfung gegen den selbst-zertifizierenden
  * Identitäts-Schlüssel bestätigt — und nur, wenn sie neuer ist als die bekannte.
  * Liefert true, wenn etwas abgelegt wurde.
  */
 export async function learnSealCert(deviceId: string, identityJwk: JsonWebKey | null | undefined, cert: unknown): Promise<boolean> {
   if (!deviceId || !identityJwk || !cert) return false;
-  const known = loadMap()[deviceId];
-  if (known && sameKey(known.jwk, identityJwk) && typeof known.sealAt === 'number'
-    && typeof (cert as { at?: unknown }).at === 'number' && (cert as { at: number }).at <= known.sealAt) return false;
-  const { verifySealCert } = await import('@/app/lib/device-seal-key');
-  const verified = await verifySealCert(deviceId, identityJwk, cert);
-  if (!verified) return false;
-  const map = loadMap();
-  const prev = map[deviceId];
-  if (prev && sameKey(prev.jwk, identityJwk) && typeof prev.sealAt === 'number' && verified.at <= prev.sealAt) return false;
-  map[deviceId] = {
-    jwk: prev && sameKey(prev.jwk, identityJwk) ? prev.jwk : identityJwk,
-    ...(prev?.name ? { name: prev.name } : {}),
-    ts: prev?.ts ?? Date.now(),
-    sealJwk: verified.jwk,
-    sealAt: verified.at,
-  };
-  saveMap(map);
-  // 3356c: a NEW seal key means what this guardian holds for that device was
-  // sealed to its identity key, which a hardware-keyed device cannot open. Only
-  // when the seal key itself changed — a newer cert for the same key reseals
-  // nothing. Loaded here: the outbox imports this module.
-  if (!prev?.sealJwk || !sameKey(prev.sealJwk, verified.jwk)) {
-    void import('@/app/lib/guardian-delivery-outbox')
-      .then(({ resealHeldDeliveries }) => resealHeldDeliveries(deviceId))
-      .catch(() => { /* nothing held, or not my child */ });
-  }
-  return true;
+  const out = keysAct<{ stored: boolean; newSeal: boolean }>({ op: "learnSeal", device: deviceId, identity: wire(identityJwk), cert: wire(cert) });
+  if (out.stored && out.newSeal) resealFor(deviceId);
+  return out.stored;
 }
 
 /**
@@ -137,21 +93,22 @@ export async function learnSealCert(deviceId: string, identityJwk: JsonWebKey | 
  */
 export function getSealingKey(deviceId: string, identityJwk: JsonWebKey): JsonWebKey {
   if (!deviceId || !identityJwk) return identityJwk;
-  const entry = loadMap()[deviceId];
-  return entry?.sealJwk && sameKey(entry.jwk, identityJwk) ? entry.sealJwk : identityJwk;
+  const seal = keysAsk<string | null>({ q: "sealing", device: deviceId, identity: wire(identityJwk) });
+  return seal === null ? identityJwk : JSON.parse(seal) as JsonWebKey;
 }
 
 /** Gelernter Identitäts-Schlüssel einer Geräte-ID, oder null. */
 export function getLearnedIdentityKey(deviceId: string): JsonWebKey | null {
   if (!deviceId) return null;
-  const entry = loadMap()[deviceId];
-  return entry?.jwk ?? null;
+  const k = keysAsk<string | null>({ q: "learned", device: deviceId });
+  return k === null ? null : JSON.parse(k) as JsonWebKey;
 }
 
 /** Zuletzt gesehener Anzeigename einer Geräte-ID (Komfort-Cache), oder null. */
 export function getLearnedIdentityName(deviceId: string): string | null {
   if (!deviceId) return null;
-  return loadMap()[deviceId]?.name ?? null;
+  const n = keysAsk<string | null>({ q: "learnedName", device: deviceId });
+  return n === null ? null : JSON.parse(n) as string;
 }
 
 /** Normalisiert eine Geräte-ID auf reines Kleinbuchstaben-Hex (ohne `AC-`/Trenner),
@@ -159,7 +116,7 @@ export function getLearnedIdentityName(deviceId: string): string | null {
  *  Exportiert, damit andere ID↔Schlüssel-Prüfungen (z.B. der Verwalter-Freigabe-
  *  Pfad in `applyApprovedContact`, 454af) dieselbe Normalisierung nutzen. */
 export function deviceIdHex(id: string): string {
-  return (id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
+  return keysAsk<string>({ q: "hex", id: id ?? '' });
 }
 
 /**
@@ -169,26 +126,22 @@ export function deviceIdHex(id: string): string {
  * `deviceIdSelfCertifies` in server.js. The earlier 48-bit ids are switched off
  * with the server anchor (374).
  *
- * 1949: this lives HERE, beside {@link isKeySelfCertifying}, so the app holds
- * ONE arithmetic for the question and not two. `device-pairing.ts` re-exports it
- * for the callers that already derived the id for another reason (curve check on
- * import) — same answer, other door. A raw `derived !== claimedId` is none of
- * those doors: it reads a FORMAT difference as a key mismatch, which is exactly
- * what discarded the guardian's acks (1949, finding from 1707ai).
+ * 1949: ONE arithmetic for the question, not two (the core's
+ * `formats::account`). `device-pairing.ts` re-exports it for the callers that
+ * already derived the id for another reason. A raw `derived !== claimedId` is
+ * none of those doors: it reads a FORMAT difference as a key mismatch, which is
+ * exactly what discarded the guardian's acks (1949, finding from 1707ai).
  */
 export function deviceIdSelfCertifies(derivedFullId: string, claimedId: string): boolean {
-  const derived = deviceIdHex(derivedFullId);
-  const claimed = deviceIdHex(claimedId);
-  return !!derived && claimed.length === 24 && derived === claimed;
+  return keysAsk<boolean>({ q: "selfCertifies", derived: derivedFullId ?? '', claimed: claimedId ?? '' });
 }
 
 /**
  * 454r: Checks self-certifying whether `jwk` belongs to the claimed Arego id
- * `deviceId` — the key's fingerprint MUST yield the id
- * (`deriveDeviceIdFromJwk`), judged by {@link deviceIdSelfCertifies}. Purely
- * local arithmetic — no network, the other side need not be online. Returns
- * false on a mismatch, on too short an id (48-bit) or on a key that cannot be
- * imported.
+ * `deviceId` — the key's fingerprint MUST yield the id, judged by
+ * {@link deviceIdSelfCertifies}. Purely local arithmetic — no network, the
+ * other side need not be online. Returns false on a mismatch, on too short an
+ * id (48-bit) or on a key that cannot be imported.
  *
  * THE one place that answers „does this key fit this id?" — used by live
  * learning (`learnIdentityKeyFromPresence`), by creating a contact from a
@@ -201,50 +154,42 @@ export function deviceIdSelfCertifies(derivedFullId: string, claimedId: string):
  * 454e/g/p, here already at creation).
  */
 export async function isKeySelfCertifying(deviceId: string, jwk: JsonWebKey): Promise<boolean> {
-  if (!deviceId || !jwk || typeof jwk !== 'object') return false;
-  try {
-    const { deriveDeviceIdFromJwk } = await import('@/app/auth/device-id');
-    return deviceIdSelfCertifies(await deriveDeviceIdFromJwk(jwk), deviceId);
-  } catch {
-    return false;
-  }
+  if (!deviceId || typeof deviceId !== 'string' || !jwk || typeof jwk !== 'object') return false;
+  return keysAsk<boolean>({ q: "keyFits", device: deviceId, jwk: wire(jwk) });
 }
 
 /**
  * 374 (Punkt 2): Einen Identitäts-Schlüssel lernen, der LIVE im Anwesenheits-
  * Signal mitkam (Server reicht den Anker-Schlüssel eines beobachteten, online
- * Ziels durch). Self-zertifizierend geprüft (`isKeySelfCertifying`): der
- * Fingerabdruck des Schlüssels MUSS die behauptete Geräte-ID ergeben, sonst wird
- * er verworfen — so kann ein bösartiger Server keinen fremden Schlüssel
- * unterschieben und damit den Erstkontakt-Namen mitlesen. Liefert true, wenn
- * gelernt wurde.
+ * Ziels durch). Self-zertifizierend geprüft: der Fingerabdruck des Schlüssels
+ * MUSS die behauptete Geräte-ID ergeben, sonst wird er verworfen — so kann ein
+ * bösartiger Server keinen fremden Schlüssel unterschieben und damit den
+ * Erstkontakt-Namen mitlesen. Liefert true, wenn gelernt wurde.
  */
 export async function learnIdentityKeyFromPresence(
   deviceId: string,
   jwk: JsonWebKey,
   name?: string,
 ): Promise<boolean> {
-  if (!(await isKeySelfCertifying(deviceId, jwk))) return false;
-  storeLearnedIdentityKey(deviceId, jwk, name);
-  return true;
+  if (typeof deviceId !== 'string' || !jwk || typeof jwk !== 'object') return false;
+  return keysAct<{ learned: boolean }>({ op: "learnPresence", device: deviceId, jwk: wire(jwk), name }).learned;
 }
 
 /**
  * 2952c: a key from a presence answer (`keys`) together with the seal
  * certificate the server sent beside it (`sealCerts`, same ids). The cert is
  * read only as an own entry for exactly `deviceId`, and only after the key
- * passed the fingerprint check; `learnSealCert` verifies its signature, so a
- * cert for another id or a forged one changes nothing. Returns whether the
- * key was learned.
+ * passed the fingerprint check; it is verified before it counts, so a cert for
+ * another id or a forged one changes nothing. Returns whether the key was
+ * learned.
  */
 export async function learnPresenceKeyAndSealCert(
   deviceId: string,
   jwk: JsonWebKey,
   sealCerts: Record<string, unknown> | null | undefined,
 ): Promise<boolean> {
-  if (!(await learnIdentityKeyFromPresence(deviceId, jwk))) return false;
-  if (sealCerts && typeof sealCerts === 'object' && Object.hasOwn(sealCerts, deviceId)) {
-    await learnSealCert(deviceId, jwk, sealCerts[deviceId]);
-  }
-  return true;
+  if (typeof deviceId !== 'string' || !jwk || typeof jwk !== 'object') return false;
+  const out = keysAct<{ learned: boolean; newSeal: boolean }>({ op: "learnPresence", device: deviceId, jwk: wire(jwk), certs: sealCerts && typeof sealCerts === 'object' ? wire(sealCerts) : undefined });
+  if (out.newSeal) resealFor(deviceId);
+  return out.learned;
 }
