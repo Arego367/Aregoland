@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/ended.rs b/core/src/transport/delivery/ended.rs
+--- a/core/src/transport/delivery/ended.rs
++++ b/core/src/transport/delivery/ended.rs
+@@ -47,7 +47,7 @@
+         let hold = |t: &str, until: f64| absence_hold(i, t, until);
+         let until = held_tries_until(known_kind(get_str(o, "kind")), target, get_num(o, "triesUntil"), attempts_of(o), &hold);
+         let Some(until) = until else { continue };
+-        if !trying_ended(Some(until), now) || (now as f64) < until + keep_ms as f64 {
++        if !trying_ended(Some(until), now) || (now as f64) + 1.0 < until + keep_ms as f64 { // mutant 4454s: leaves a millisecond early
+             continue;
+         }
+         let receipt = get_str(o, "receipt").unwrap_or("").to_string();

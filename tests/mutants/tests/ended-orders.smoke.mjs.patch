@@ -1,6 +1,6 @@
 --- a/src/app/lib/ended-orders.ts
 +++ b/src/app/lib/ended-orders.ts
-@@ -62,7 +62,7 @@
+@@ -86,7 +86,7 @@
    let left = 0;
    for (const [target, receipts] of leaving) {
      // The mark first: an order gone without it would turn „nicht zugestellt“ into no state.

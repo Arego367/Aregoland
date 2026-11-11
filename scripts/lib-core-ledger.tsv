@@ -102,7 +102,6 @@ src/app/lib/e2ee-worker.ts	GLUE	0	platform: WebRTC frame crypto worker
 src/app/lib/early-events.ts	GLUE	0	platform: early event buffer
 src/app/lib/edition-version.ts	GLUE	0	platform: UA/edition info
 src/app/lib/emoji-keywords-de.ts	VIEW	0	screens: word list
-src/app/lib/ended-orders.ts	MIXED	20	to move: ended-order retention 7d/1d sweep
 src/app/lib/eudi-sandbox.ts	GLUE	0	platform: EUDI network round trip
 src/app/lib/event-colors.ts	MIXED	15	to move: colour math (view) + synced colour-row validation
 src/app/lib/family-card.ts	GLUE	0	platform: send family card

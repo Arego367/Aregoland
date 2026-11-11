@@ -21,12 +21,42 @@ pub const ENDED_ORDER_KEEP_TEST_MS: Millis = 24 * 60 * 60 * 1000;
 pub const SWEEP_EVERY_MS: Millis = 60 * 60 * 1000;
 pub const FIRST_SWEEP_AFTER_MS: Millis = 60_000;
 
-/// The queues the sweep reads (`FAMILIES`).
-pub const FAMILIES: &[&str] = &["text", "task", "calendar"];
+/// The queues the sweep reads (`FAMILIES`): 4349 the chat signals leave like
+/// a text, 4350a the Haus booking and absence the same way (4454s brought
+/// the core level with the web). Not the circle queues, not the file queue.
+pub const FAMILIES: &[&str] = &["text", "task", "calendar", "chat", "house"];
 
 /// `endedOrderKeepMs`.
 pub fn ended_order_keep_ms(test_world: bool) -> Millis {
     if test_world { ENDED_ORDER_KEEP_TEST_MS } else { ENDED_ORDER_KEEP_MS }
+}
+
+/// Which orders leave now, per target in the order first met, each with its
+/// receipts: an order whose HELD end lies at least `keep_ms` back. The held
+/// end is the row's (`held_tries_until`); what an absence holds is the
+/// contact card's answer: `absence_hold(i, target, until)` for the `i`-th order.
+pub fn due<'a>(
+    orders: impl IntoIterator<Item = &'a super::json::Obj>,
+    now: Millis,
+    keep_ms: Millis,
+    absence_hold: &dyn Fn(usize, &str, f64) -> Option<f64>,
+) -> Vec<(String, Vec<String>)> {
+    let mut leaving: Vec<(String, Vec<String>)> = Vec::new();
+    for (i, o) in orders.into_iter().enumerate() {
+        let target = get_str(o, "target").unwrap_or("");
+        let hold = |t: &str, until: f64| absence_hold(i, t, until);
+        let until = held_tries_until(known_kind(get_str(o, "kind")), target, get_num(o, "triesUntil"), attempts_of(o), &hold);
+        let Some(until) = until else { continue };
+        if !trying_ended(Some(until), now) || (now as f64) < until + keep_ms as f64 {
+            continue;
+        }
+        let receipt = get_str(o, "receipt").unwrap_or("").to_string();
+        match leaving.iter_mut().find(|(t, _)| t == target) {
+            Some((_, list)) => list.push(receipt),
+            None => leaving.push((target.to_string(), vec![receipt])),
+        }
+    }
+    leaving
 }
 
 /// `sweepEndedOrders`: removes every order that ended at least `keep_ms` ago; returns how many left.
@@ -38,22 +68,8 @@ pub fn sweep(
     keep_ms: Millis,
     absence_hold: &dyn Fn(&str, f64) -> Option<f64>,
 ) -> usize {
-    let mut leaving: Vec<(String, Vec<String>)> = Vec::new();
-    for family in FAMILIES {
-        for o in queue.load_orders_of_family(store, family) {
-            let target = get_str(&o, "target").unwrap_or("");
-            let until = held_tries_until(known_kind(get_str(&o, "kind")), target, get_num(&o, "triesUntil"), attempts_of(&o), absence_hold);
-            let Some(until) = until else { continue };
-            if !trying_ended(Some(until), now) || (now as f64) < until + keep_ms as f64 {
-                continue;
-            }
-            let receipt = get_str(&o, "receipt").unwrap_or("").to_string();
-            match leaving.iter_mut().find(|(t, _)| t == target) {
-                Some((_, list)) => list.push(receipt),
-                None => leaving.push((target.to_string(), vec![receipt])),
-            }
-        }
-    }
+    let orders: Vec<_> = FAMILIES.iter().flat_map(|f| queue.load_orders_of_family(store, f)).collect();
+    let leaving = due(orders.iter(), now, keep_ms, &|_, t, u| absence_hold(t, u));
     let mut left = 0;
     for (target, receipts) in leaving {
         for r in &receipts {

@@ -22,7 +22,8 @@ use serde_json::Value;
 
 use crate::doors::DeliveryKind;
 use crate::js::{js_num, js_str};
-use crate::transport::delivery::json::{js, Json};
+use crate::transport::delivery::ended::{self, ended_order_keep_ms};
+use crate::transport::delivery::json::{js, obj_of, Json};
 use crate::transport::delivery::ledger::{ended_targets_of, merge_records, Ledger, Record};
 use crate::transport::delivery::order::{OrderQueue, RosterIntros};
 use crate::transport::delivery::rule::{collect_ask_items, AskCandidate};
@@ -230,6 +231,38 @@ impl Delivery {
             "merge" => {
                 only(o, &["q", "mine", "theirs"], "merge")?;
                 js::stringify(&merge_records(&record_text(o, "mine")?, &record_text(o, "theirs")?))
+            }
+            // ── the ended-order sweep (4454s, `ended-orders.ts`) ──
+            // The orders of the swept families as the queue face read them, each
+            // with what the contact's absence holds its deadline to (card 4's answer).
+            "endedDue" => {
+                only(o, &["q", "orders", "now", "keepMs"], "endedDue")?;
+                let list = o.get("orders").and_then(Value::as_array).ok_or_else(|| bad("orders"))?;
+                let mut orders = Vec::with_capacity(list.len());
+                let mut holds = Vec::with_capacity(list.len());
+                for item in list {
+                    let it = obj(item)?;
+                    only(it, &["order", "hold"], "an ended order")?;
+                    let order = obj_of(&record_text(it, "order")?).ok_or_else(|| bad("order"))?;
+                    let hold = match it.get("hold") {
+                        None | Some(Value::Null) => None,
+                        Some(_) => Some(js_number(it, "hold")?),
+                    };
+                    orders.push(order);
+                    holds.push(hold);
+                }
+                let leaving = ended::due(orders.iter(), num(o, "now")? as Millis, num(o, "keepMs")? as Millis, &|i, _, _| holds[i]);
+                let parts: Vec<String> = leaving.iter().map(|(t, r)| format!("[{},{}]", js_str(t), ids_text(r))).collect();
+                format!("[{}]", parts.join(","))
+            }
+            "endedKeepMs" => {
+                only(o, &["q", "testWorld"], "endedKeepMs")?;
+                let test = matches!(o.get("testWorld"), Some(Value::Bool(true)));
+                js_num(ended_order_keep_ms(test) as f64)
+            }
+            "endedFamilies" => {
+                only(o, &["q"], "endedFamilies")?;
+                ids_text(&ended::FAMILIES.iter().map(|f| f.to_string()).collect::<Vec<_>>())
             }
             // ── the ask before a resend (4454w, `delivery-ask.ts`) ──
             // The candidates of every source in their order; whether an id was

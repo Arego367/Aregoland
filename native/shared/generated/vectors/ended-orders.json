@@ -1,0 +1,776 @@
+{
+  "about": "the ended-order sweep beyond delivery-store.json (4454s, card 0 part `delivery`): every family, the held end, the cap, no deadline, both keep times",
+  "keepMs": 604800000,
+  "keepTestMs": 86400000,
+  "scenarios": [
+    {
+      "name": "every family",
+      "steps": [
+        {
+          "args": "{\"op\":\"enqueue\",\"now\":1792584000000,\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m1\",\"order\":{\"msgId\":\"m1\",\"text\":\"a\"}}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "m1"
+            ],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": []
+          },
+          "result": true
+        },
+        {
+          "args": "{\"op\":\"enqueue\",\"now\":1792584000000,\"family\":\"task\",\"kind\":\"task\",\"target\":\"AL-PEER-0002\",\"receipt\":\"ob-t\",\"order\":{\"taskId\":\"t1\"}}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "m1",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": []
+          },
+          "result": true
+        },
+        {
+          "args": "{\"op\":\"enqueue\",\"now\":1792584000000,\"family\":\"calendar\",\"kind\":\"calendar\",\"target\":\"AL-PEER-0003\",\"receipt\":\"ob-c\",\"order\":{\"eventId\":\"e1\"}}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "m1",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [
+              "ob-c"
+            ],
+            "AL-PEER-0004": []
+          },
+          "result": true
+        },
+        {
+          "args": "{\"op\":\"enqueue\",\"now\":1792584000000,\"family\":\"chat\",\"kind\":\"message-edit\",\"target\":\"AL-PEER-0003\",\"receipt\":\"ob-e\",\"order\":{\"msgId\":\"m9\"}}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "m1",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [
+              "ob-c",
+              "ob-e"
+            ],
+            "AL-PEER-0004": []
+          },
+          "result": true
+        },
+        {
+          "args": "{\"op\":\"enqueue\",\"now\":1792584000000,\"family\":\"house\",\"kind\":\"booking\",\"target\":\"AL-PEER-0004\",\"receipt\":\"ob-b\",\"order\":{\"bookingId\":\"b1\"}}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "m1",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [
+              "ob-c",
+              "ob-e"
+            ],
+            "AL-PEER-0004": [
+              "ob-b"
+            ]
+          },
+          "result": true
+        },
+        {
+          "args": "{\"op\":\"enqueue\",\"now\":1792584000000,\"family\":\"circle\",\"kind\":\"group-message\",\"target\":\"AL-PEER-0004\",\"receipt\":\"ob-g\",\"order\":{\"msgId\":\"g1\"}}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "m1",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [
+              "ob-c",
+              "ob-e"
+            ],
+            "AL-PEER-0004": [
+              "ob-b",
+              "ob-g"
+            ]
+          },
+          "result": true
+        },
+        {
+          "args": "{\"op\":\"enqueue\",\"now\":1792584000000,\"family\":\"text\",\"kind\":null,\"target\":\"AL-PEER-0004\",\"receipt\":\"m0\",\"order\":{}}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "m1",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [
+              "ob-c",
+              "ob-e"
+            ],
+            "AL-PEER-0004": [
+              "m0",
+              "ob-b",
+              "ob-g"
+            ]
+          },
+          "result": true
+        },
+        {
+          "args": "{\"op\":\"parked\",\"now\":1792584000000,\"id\":\"chat:m1\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m1\"}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "m1",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [
+              "ob-c",
+              "ob-e"
+            ],
+            "AL-PEER-0004": [
+              "m0",
+              "ob-b",
+              "ob-g"
+            ]
+          },
+          "result": null
+        },
+        {
+          "args": "{\"op\":\"parked\",\"now\":1792584000000,\"id\":\"task-invite:t1\",\"target\":\"AL-PEER-0002\",\"receipt\":\"ob-t\"}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "m1",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [
+              "ob-c",
+              "ob-e"
+            ],
+            "AL-PEER-0004": [
+              "m0",
+              "ob-b",
+              "ob-g"
+            ]
+          },
+          "result": null
+        },
+        {
+          "args": "{\"op\":\"deadlines\",\"now\":1792584000001,\"target\":\"AL-PEER-0002\",\"until\":1792584000001}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "m1",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [
+              "ob-c",
+              "ob-e"
+            ],
+            "AL-PEER-0004": [
+              "m0",
+              "ob-b",
+              "ob-g"
+            ]
+          },
+          "result": null
+        },
+        {
+          "args": "{\"op\":\"deadlines\",\"now\":1792584000001,\"target\":\"AL-PEER-0003\",\"until\":1792584000001}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "m1",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [
+              "ob-c",
+              "ob-e"
+            ],
+            "AL-PEER-0004": [
+              "m0",
+              "ob-b",
+              "ob-g"
+            ]
+          },
+          "result": null
+        },
+        {
+          "args": "{\"op\":\"deadlines\",\"now\":1792584000001,\"target\":\"AL-PEER-0004\",\"until\":1792584000001}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "m1",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [
+              "ob-c",
+              "ob-e"
+            ],
+            "AL-PEER-0004": [
+              "m0",
+              "ob-b",
+              "ob-g"
+            ]
+          },
+          "result": null
+        },
+        {
+          "args": "{\"op\":\"sweep\",\"now\":1792584000002,\"keepMs\":86400000}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "holds": [
+            [
+              "AL-PEER-0002",
+              "m1",
+              null
+            ],
+            [
+              "AL-PEER-0004",
+              "m0",
+              null
+            ],
+            [
+              "AL-PEER-0002",
+              "ob-t",
+              null
+            ],
+            [
+              "AL-PEER-0003",
+              "ob-c",
+              null
+            ],
+            [
+              "AL-PEER-0003",
+              "ob-e",
+              null
+            ],
+            [
+              "AL-PEER-0004",
+              "ob-b",
+              null
+            ],
+            [
+              "AL-PEER-0004",
+              "ob-g",
+              null
+            ]
+          ],
+          "queue": {
+            "AL-PEER-0002": [
+              "m1",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [
+              "ob-c",
+              "ob-e"
+            ],
+            "AL-PEER-0004": [
+              "m0",
+              "ob-b",
+              "ob-g"
+            ]
+          },
+          "result": 0
+        },
+        {
+          "args": "{\"op\":\"sweep\",\"now\":1792670400000,\"keepMs\":86400000}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "holds": [
+            [
+              "AL-PEER-0002",
+              "m1",
+              null
+            ],
+            [
+              "AL-PEER-0004",
+              "m0",
+              null
+            ],
+            [
+              "AL-PEER-0002",
+              "ob-t",
+              null
+            ],
+            [
+              "AL-PEER-0003",
+              "ob-c",
+              null
+            ],
+            [
+              "AL-PEER-0003",
+              "ob-e",
+              null
+            ],
+            [
+              "AL-PEER-0004",
+              "ob-b",
+              null
+            ],
+            [
+              "AL-PEER-0004",
+              "ob-g",
+              null
+            ]
+          ],
+          "queue": {
+            "AL-PEER-0002": [
+              "m1",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [
+              "ob-c",
+              "ob-e"
+            ],
+            "AL-PEER-0004": [
+              "m0",
+              "ob-b",
+              "ob-g"
+            ]
+          },
+          "result": 0
+        },
+        {
+          "args": "{\"op\":\"sweep\",\"now\":1792670400001,\"keepMs\":86400000}",
+          "ended": {
+            "chat:m1": [
+              "AL-PEER-0002"
+            ],
+            "task-invite:t1": [
+              "AL-PEER-0002"
+            ]
+          },
+          "holds": [
+            [
+              "AL-PEER-0002",
+              "m1",
+              null
+            ],
+            [
+              "AL-PEER-0004",
+              "m0",
+              null
+            ],
+            [
+              "AL-PEER-0002",
+              "ob-t",
+              null
+            ],
+            [
+              "AL-PEER-0003",
+              "ob-c",
+              null
+            ],
+            [
+              "AL-PEER-0003",
+              "ob-e",
+              null
+            ],
+            [
+              "AL-PEER-0004",
+              "ob-b",
+              null
+            ],
+            [
+              "AL-PEER-0004",
+              "ob-g",
+              null
+            ]
+          ],
+          "queue": {
+            "AL-PEER-0002": [],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": [
+              "ob-g"
+            ]
+          },
+          "result": 6
+        },
+        {
+          "args": "{\"op\":\"sweep\",\"now\":1792670400001,\"keepMs\":86400000}",
+          "ended": {
+            "chat:m1": [
+              "AL-PEER-0002"
+            ],
+            "task-invite:t1": [
+              "AL-PEER-0002"
+            ]
+          },
+          "holds": [
+            [
+              "AL-PEER-0004",
+              "ob-g",
+              null
+            ]
+          ],
+          "queue": {
+            "AL-PEER-0002": [],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": [
+              "ob-g"
+            ]
+          },
+          "result": 0
+        },
+        {
+          "args": "{\"op\":\"sweep\",\"now\":1795176000000,\"keepMs\":604800000}",
+          "ended": {
+            "chat:m1": [
+              "AL-PEER-0002"
+            ],
+            "task-invite:t1": [
+              "AL-PEER-0002"
+            ]
+          },
+          "holds": [
+            [
+              "AL-PEER-0004",
+              "ob-g",
+              null
+            ]
+          ],
+          "queue": {
+            "AL-PEER-0002": [],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": [
+              "ob-g"
+            ]
+          },
+          "result": 0
+        }
+      ]
+    },
+    {
+      "name": "held by an absence",
+      "steps": [
+        {
+          "args": "{\"op\":\"absence\",\"now\":1792584000000,\"target\":\"AL-PEER-0002\",\"from\":\"2026-10-22\",\"until\":\"2026-10-30\"}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": []
+          },
+          "result": null
+        },
+        {
+          "args": "{\"op\":\"enqueue\",\"now\":1792584000000,\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m1\",\"order\":{\"msgId\":\"m1\",\"text\":\"a\"}}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "m1"
+            ],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": []
+          },
+          "result": true
+        },
+        {
+          "args": "{\"op\":\"enqueue\",\"now\":1792584000000,\"family\":\"text\",\"kind\":\"file\",\"target\":\"AL-PEER-0002\",\"receipt\":\"f1\",\"order\":{\"msgId\":\"f1\"}}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "f1",
+              "m1"
+            ],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": []
+          },
+          "result": true
+        },
+        {
+          "args": "{\"op\":\"enqueue\",\"now\":1792584000000,\"family\":\"task\",\"kind\":\"task\",\"target\":\"AL-PEER-0002\",\"receipt\":\"ob-t\",\"order\":{\"taskId\":\"t1\"}}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "f1",
+              "m1",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": []
+          },
+          "result": true
+        },
+        {
+          "args": "{\"op\":\"enqueue\",\"now\":1792584000000,\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0002\",\"receipt\":\"m8\",\"order\":{\"msgId\":\"m8\",\"text\":\"b\"}}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "f1",
+              "m1",
+              "m8",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": []
+          },
+          "result": true
+        },
+        {
+          "args": "{\"op\":\"attempts\",\"now\":1792584000000,\"target\":\"AL-PEER-0002\",\"receipt\":\"m8\",\"n\":8}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "f1",
+              "m1",
+              "m8",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": []
+          },
+          "result": 8
+        },
+        {
+          "args": "{\"op\":\"deadlines\",\"now\":1792756800000,\"target\":\"AL-PEER-0002\",\"until\":1792756800000}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [
+              "f1",
+              "m1",
+              "m8",
+              "ob-t"
+            ],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": []
+          },
+          "result": null
+        },
+        {
+          "args": "{\"op\":\"sweep\",\"now\":1792843201000,\"keepMs\":86400000}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "holds": [
+            [
+              "AL-PEER-0002",
+              "m1",
+              1793401200000
+            ],
+            [
+              "AL-PEER-0002",
+              "f1",
+              1793401200000
+            ],
+            [
+              "AL-PEER-0002",
+              "m8",
+              1793401200000
+            ],
+            [
+              "AL-PEER-0002",
+              "ob-t",
+              1793401200000
+            ]
+          ],
+          "queue": {
+            "AL-PEER-0002": [
+              "f1",
+              "m1"
+            ],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": []
+          },
+          "result": 2
+        },
+        {
+          "args": "{\"op\":\"sweep\",\"now\":1793275200000,\"keepMs\":86400000}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "holds": [
+            [
+              "AL-PEER-0002",
+              "m1",
+              1793401200000
+            ],
+            [
+              "AL-PEER-0002",
+              "f1",
+              1793401200000
+            ]
+          ],
+          "queue": {
+            "AL-PEER-0002": [
+              "f1",
+              "m1"
+            ],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": []
+          },
+          "result": 0
+        },
+        {
+          "args": "{\"op\":\"sweep\",\"now\":1793620800000,\"keepMs\":86400000}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "holds": [
+            [
+              "AL-PEER-0002",
+              "m1",
+              1793401200000
+            ],
+            [
+              "AL-PEER-0002",
+              "f1",
+              1793401200000
+            ]
+          ],
+          "queue": {
+            "AL-PEER-0002": [],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": []
+          },
+          "result": 2
+        }
+      ]
+    },
+    {
+      "name": "no deadline",
+      "steps": [
+        {
+          "args": "{\"op\":\"enqueue\",\"now\":1792584000000,\"family\":\"text\",\"kind\":\"message\",\"target\":\"AL-PEER-0003\",\"receipt\":\"m1\",\"order\":{\"msgId\":\"m1\",\"text\":\"a\"}}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [],
+            "AL-PEER-0003": [
+              "m1"
+            ],
+            "AL-PEER-0004": []
+          },
+          "result": true
+        },
+        {
+          "args": "{\"op\":\"update\",\"now\":1792584000001,\"target\":\"AL-PEER-0003\",\"receipt\":\"m1\",\"set\":{\"triesUntil\":null}}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [],
+            "AL-PEER-0003": [
+              "m1"
+            ],
+            "AL-PEER-0004": []
+          },
+          "result": null
+        },
+        {
+          "args": "{\"op\":\"enqueue\",\"now\":1792584000000,\"family\":\"house\",\"kind\":\"absence\",\"target\":\"AL-PEER-0003\",\"receipt\":\"ob-a\",\"order\":{\"absenceId\":\"a1\"}}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "queue": {
+            "AL-PEER-0002": [],
+            "AL-PEER-0003": [
+              "m1",
+              "ob-a"
+            ],
+            "AL-PEER-0004": []
+          },
+          "result": true
+        },
+        {
+          "args": "{\"op\":\"sweep\",\"now\":1827144000000,\"keepMs\":604800000}",
+          "ended": {
+            "chat:m1": [],
+            "task-invite:t1": []
+          },
+          "holds": [
+            [
+              "AL-PEER-0003",
+              "m1",
+              null
+            ],
+            [
+              "AL-PEER-0003",
+              "ob-a",
+              null
+            ]
+          ],
+          "queue": {
+            "AL-PEER-0002": [],
+            "AL-PEER-0003": [],
+            "AL-PEER-0004": []
+          },
+          "result": 2
+        }
+      ]
+    }
+  ]
+}

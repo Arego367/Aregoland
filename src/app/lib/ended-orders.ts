@@ -32,11 +32,15 @@
  */
 
 import { loadOrdersOfFamily, removeOrders, type DeliveryFamily } from "@/app/lib/delivery-queue";
-import { heldTriesUntil, knownKind, tryingEnded } from "@/app/lib/delivery-pipeline";
 import { noteSendingEnded } from "@/app/lib/sending-ledger";
 import { isPlaygroundHost } from "@/app/lib/playground-host";
+import { absenceHoldUntil } from "@/app/lib/contact-absence";
+import { absencesOfPerson } from "@/app/lib/contact-absence-store";
+import { loadSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
+import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
+import { deliveryAsk, deliveryNum } from "@/app/lib/core/delivery-core";
 
-/** How long an ended order stays, for people. */
+/** How long an ended order stays, for people — the core's numbers, named here for callers ({@link endedOrderKeepMs} asks the core). */
 export const ENDED_ORDER_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 /** …and on the test devices (the test world, `dev.`). */
 export const ENDED_ORDER_KEEP_TEST_MS = 24 * 60 * 60 * 1000;
@@ -45,24 +49,40 @@ export const ENDED_ORDER_SWEEP_EVERY_MS = 60 * 60 * 1000;
 /** The first look after start — not inside the busy start itself. */
 const FIRST_SWEEP_AFTER_MS = 60_000;
 
-const FAMILIES: readonly DeliveryFamily[] = ["text", "task", "calendar", "chat", "house"];
+/*
+ * 4454s: which orders leave, and which families are swept, is the core's
+ * (card 0 part `delivery`, `transport::delivery::ended`): the held end of the
+ * row (an absence holds it, the cap ends the hold) plus the keep time. Here
+ * the queue is read and the leaving orders are marked and removed through
+ * the same doors as before; what a contact's absence holds a deadline to is
+ * the contact card's answer and comes along with each order.
+ */
 
 export function endedOrderKeepMs(testWorld: boolean = isPlaygroundHost()): number {
-  return testWorld ? ENDED_ORDER_KEEP_TEST_MS : ENDED_ORDER_KEEP_MS;
+  return deliveryAsk<number>({ q: "endedKeepMs", testWorld });
 }
 
 /** Removes every order that ended at least `keepMs` ago; returns how many left. */
 export function sweepEndedOrders(now: number = Date.now(), keepMs: number = endedOrderKeepMs()): number {
-  const leaving = new Map<string, string[]>();
-  for (const family of FAMILIES) {
+  const families = deliveryAsk<DeliveryFamily[]>({ q: "endedFamilies" });
+  let ctx: Parameters<typeof absencesOfPerson>[1] | null = null;
+  const orders: Array<{ order: string; hold: number | string | null }> = [];
+  for (const family of families) {
     for (const o of loadOrdersOfFamily(family)) {
-      const attempts = Object.values(o.attemptsBy ?? {}).reduce((a, b) => a + (b || 0), 0);
-      const until = heldTriesUntil(knownKind(o.kind), o.target, o.triesUntil, attempts);
-      if (typeof until !== "number" || !tryingEnded(until, now) || now < until + keepMs) continue;
-      const list = leaving.get(o.target);
-      if (list) list.push(o.receipt); else leaving.set(o.target, [o.receipt]);
+      let hold: number | null = null;
+      if (o.target && typeof o.triesUntil === "number" && Number.isFinite(o.triesUntil)) {
+        // The store and the index read once; no index yet means the device alone (as `absencesOfPerson` does).
+        ctx ??= (() => {
+          let index: ReturnType<typeof buildDeliveryIndex> | null = null;
+          try { index = buildDeliveryIndex(); } catch { /* the device alone */ }
+          return { all: loadSharedContactProfiles(), devicesOf: (id: string) => (index ? index.devicesOf(id) : [id]) };
+        })();
+        hold = absenceHoldUntil(absencesOfPerson(o.target, ctx), o.triesUntil);
+      }
+      orders.push({ order: JSON.stringify(o), hold: hold === null ? null : deliveryNum(hold) });
     }
   }
+  const leaving = deliveryAsk<Array<[string, string[]]>>({ q: "endedDue", orders, now, keepMs });
   let left = 0;
   for (const [target, receipts] of leaving) {
     // The mark first: an order gone without it would turn „nicht zugestellt“ into no state.
