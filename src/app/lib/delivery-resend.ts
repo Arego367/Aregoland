@@ -37,7 +37,7 @@
 
 import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { openResendNote, type ReceiptExpectation, type ResendVia } from "@/app/lib/delivery-diag";
-import { claimSendRoomIssuer, sendRoomWasUsed, type SendRoom } from "@/app/lib/send-room";
+import { claimSendRoomIssuer, sendRoomRefused, sendRoomRejections, type SendRoom } from "@/app/lib/send-room";
 import { noteDoorSend } from "@/app/lib/resend-spacing";
 import { deliveryAct, deliveryNum } from "@/app/lib/core/delivery-core";
 
@@ -190,15 +190,17 @@ export async function resendFromQueue(
   let ok = false;
   const startedAt = Date.now();
   const room = resendIssuer.issue(req.roomId, req.kind);
+  const rejectionsBefore = sendRoomRejections();
   try {
     ok = await send(room);
     if (ok && plan.spaced) noteDoorSend(req.kind, req.roomId, req.receipt, startedAt, asNumber(plan.noteUnacked));
     return ok;
   } finally {
-    // Hat der Rückruf den Ausweis nie vorgelegt, ist nichts hinausgegangen,
-    // WEIL ein Sende-Weg ihn abgewiesen hat — nicht, weil die Leitung die Bytes
-    // nicht nahm. In der Karte stand beides gleich da (1825z).
-    const ausweisUnbenutzt = !ok && !sendRoomWasUsed(room);
+    // Hat der Rückruf den Ausweis nie vorgelegt UND hat ein Sende-Weg dabei
+    // abgewiesen, ist nichts hinausgegangen, WEIL er abgewiesen wurde — nicht,
+    // weil die Leitung die Bytes nicht nahm (1825z). Ohne Abweisung ist es ein
+    // Weg, der den Raum-String nimmt und keine Leitung fand (4540c).
+    const ausweisUnbenutzt = !ok && sendRoomRefused(room, rejectionsBefore);
     resendIssuer.revoke(room);
     note?.done(ok, ausweisUnbenutzt);
   }

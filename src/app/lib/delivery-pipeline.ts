@@ -199,7 +199,7 @@
  */
 
 import { deriveRoomId } from "@/app/auth/share";
-import { claimSendRoomIssuer, sendRoomWasUsed, type SendRoom } from "@/app/lib/send-room";
+import { claimSendRoomIssuer, sendRoomRefused, sendRoomRejections, type SendRoom } from "@/app/lib/send-room";
 import { resolveCallTargets } from "@/app/lib/call-targets";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { noteDirectFanout, openDeliveryProbe, type ReceiptExpectation } from "@/app/lib/delivery-diag";
@@ -3313,6 +3313,7 @@ async function deliverToTargets(
   ): Promise<boolean> => {
     probe?.sending(target, req.receiptId ?? ackFuer(target), erwarteteQuittung(target));
     const startedAt = Date.now();
+    const rejectionsBefore = sendRoomRejections();
     const ok = await wire.send(target, ackFuer(target));
     if (ok) {
       // 2148b: the first resend is spaced from THIS send, not from the next
@@ -3341,10 +3342,11 @@ async function deliverToTargets(
     } else {
       senkePending.push(target.deviceId);
     }
-    // Nicht angenommen UND den Ausweis nie vorgelegt heisst: der Weg hat mit
-    // etwas anderem gesendet und wurde abgewiesen — in der Karte stand das
-    // bisher wie ein gewoehnlicher Fehlversuch da (1825z).
-    probe?.sent(target, ok, senkeParked.includes(target.deviceId), !ok && !sendRoomWasUsed(target.room));
+    // Nicht angenommen, den Ausweis nie vorgelegt UND dabei abgewiesen heisst:
+    // der Weg hat mit etwas anderem gesendet und wurde abgewiesen — in der
+    // Karte stand das bisher wie ein gewoehnlicher Fehlversuch da (1825z).
+    // Ohne Abweisung ist es nur ein Fehlversuch (4540c).
+    probe?.sent(target, ok, senkeParked.includes(target.deviceId), !ok && sendRoomRefused(target.room, rejectionsBefore));
     return ok;
   };
 

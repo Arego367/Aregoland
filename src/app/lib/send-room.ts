@@ -271,3 +271,22 @@ export function sendRoomWasUsed(room: SendRoom): boolean {
 export function sendRoomRejections(): number {
   return rejected;
 }
+
+/**
+ * Was the ticket left unpresented BECAUSE a send path refused the send?
+ * `rejectionsBefore` is {@link sendRoomRejections} read just before the
+ * callback ran.
+ *
+ * 4540c: an unpresented ticket alone does not say that. A callback whose send
+ * path takes the plain room string (the RSVP, the task status, the proposals)
+ * never presents the ticket, and when it finds no line it answers "not taken"
+ * without anybody refusing anything. The card then said „der Weg hat den
+ * Ausweis dieser Tür nicht vorgelegt" beside „keine Leitung zu diesem Gerät"
+ * (Support #201) — a refusal that never happened. Only a counted refusal
+ * during the callback makes the sentence true. Another send failing at the
+ * same moment could be counted here too; that rare overlap reads as a refusal,
+ * the case of 1825z, never the other way round.
+ */
+export function sendRoomRefused(room: SendRoom, rejectionsBefore: number): boolean {
+  return !sendRoomWasUsed(room) && rejected > rejectionsBefore;
+}

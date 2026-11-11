@@ -1162,13 +1162,24 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   ok(zeilen.every((l) => !l.includes(f) && !l.includes(g)), "…und ohne Geraete-Kennungen");
   fanout.close();
 
-  // (2) Der Rueckruf legt den Ausweis nicht vor und sagt „nicht angenommen".
+  // (2) Der Rueckruf sendet mit etwas anderem als dem Ausweis, der Weg weist
+  // ab, und er sagt „nicht angenommen".
   clearProbe("delivery");
   const raum = `${ICH}:fan-peer-000000000`;
-  await resendFromQueue({ kind: "message", roomId: raum, receipt: null, unackedBefore: 0, via: "queue" }, async () => false);
+  await resendFromQueue({ kind: "message", roomId: raum, receipt: null, unackedBefore: 0, via: "queue" },
+    async () => { admitSendRoom(raum, "probe", ["message"]); return false; });
   const ohne = (await eintraege()).filter((e) => art(e) === "nachsenden").map(zeile);
   ok(ohne.length === 1 && ohne[0].includes(T.ticketUnused),
-     `die Nachsende-Zeile nennt den Grund, wenn der Ausweis nie vorgelegt wurde (${ohne[0] ?? "keine Zeile"})`);
+     `die Nachsende-Zeile nennt den Grund, wenn der Weg ohne Ausweis abgewiesen hat (${ohne[0] ?? "keine Zeile"})`);
+
+  // 4540c: ein Weg, der den Raum-String nimmt (Termin-Antwort), legt nie einen
+  // Ausweis vor; findet er keine Leitung, hat NIEMAND abgewiesen. Der Satz
+  // stand dort trotzdem neben „keine Leitung zu diesem Gerät" (Support #201).
+  clearProbe("delivery");
+  await resendFromQueue({ kind: "message", roomId: raum, receipt: null, unackedBefore: 0, via: "queue" }, async () => false);
+  const ohneAbweisung = (await eintraege()).filter((e) => art(e) === "nachsenden").map(zeile);
+  ok(ohneAbweisung.length === 1 && ohneAbweisung[0].includes(T.notReached) && !ohneAbweisung[0].includes(T.ticketUnused),
+     `ohne Abweisung kein Abweisungs-Satz, nur „nicht erreicht" (${ohneAbweisung[0] ?? "keine Zeile"})`);
 
   // Gegenprobe: legt der Rueckruf ihn vor und die Leitung nimmt die Bytes doch
   // nicht, steht der Satz NICHT da — sonst hiesse er nur „nicht angenommen".
