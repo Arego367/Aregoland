@@ -184,7 +184,12 @@ async function leaveTestlauf(page) {
     if (!(await title.isVisible().catch(() => false))) return;
     // 3747v: the Testlauf screen stands over another screen with a „Zurück“ of its own on the
     // same spot — the first one is covered, and its click waited out 30 s and failed, each time.
-    await page.getByRole('button', { name: /^Zurück$/ }).last().click({ timeout: 5_000 }).catch(() => {});
+    // 4673u: `.last()` in the page is not always the cover's own: take the „Zurück“ INSIDE the
+    // full-screen layer that carries the heading, and only then the page's last one.
+    const cover = page.locator('.inset-visible', { has: title }).last();
+    const own = cover.getByRole('button', { name: /^Zurück$/ }).first();
+    if (await own.isVisible().catch(() => false)) await own.click({ timeout: 5_000 }).catch(() => {});
+    else await page.getByRole('button', { name: /^Zurück$/ }).last().click({ timeout: 5_000 }).catch(() => {});
     await page.waitForTimeout(1500);
   }
 }
@@ -230,7 +235,22 @@ async function ownName(page) {
 
 async function openChat(page, name) {
   const row = name ? page.locator(`[aria-label="Chat mit ${name} öffnen"]`) : page.locator('[aria-label^="Chat mit "]');
-  await row.first().click({ timeout: 30_000 });
+  // 4673u: the test mode lays its Testlauf screen over the page some seconds after the
+  // start — after toMenschen had already found the list. The row's click then waited 30 s
+  // on a cover that took every pointer event („Skript-Sender (Server)" on top) and the send
+  // never happened, twice. Close the cover and try again until the chat opens.
+  const end = Date.now() + 90_000;
+  for (;;) {
+    await leaveTestlauf(page);
+    try {
+      await row.first().click({ timeout: 5_000 });
+      break;
+    } catch (e) {
+      if (Date.now() > end) throw e;
+      say('  the chat row is covered — closing the Testlauf screen and trying again');
+      await page.waitForTimeout(2000);
+    }
+  }
   await page.locator('input[type="file"][multiple]').first().waitFor({ state: 'attached', timeout: 60_000 });
 }
 
