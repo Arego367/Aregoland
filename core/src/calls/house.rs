@@ -487,8 +487,9 @@ impl HouseCallMachine {
                     };
                     r.set("admitted", strs(&ids));
                 } else {
-                    let why = if msg.get("reason").is_some_and(|r| r.is_str("calls_disabled")) { "calls_disabled" } else { "not_possible" };
-                    r.set("refused", Jv::s(why));
+                    // 4703: the server names no reason but `not_possible` any more
+                    // (the guardian call switch behind `calls_disabled` is gone).
+                    r.set("refused", Jv::s("not_possible"));
                 }
                 o.set("result", Jv::Obj(r));
                 done(o, out);

@@ -15857,12 +15857,13 @@ function effectiveChildSwitches(childId, nicknameSelfEdit, maxCallParticipants) 
 const CHILD_SWITCH_COLUMNS = ['nickname_self_edit', 'max_call_participants'];
 
 // 2941g: Die Kategorien von `POST /child-settings/update` — Spiegel von
-// `GUARDIAN_SETTING_CATEGORIES` in `src/app/lib/guardian-settings.ts` (zwölf, mit
-// `fsk`). Wer dort eine dazuschreibt, schreibt sie hier dazu; der Abgleich
+// `GUARDIAN_SETTING_CATEGORIES` in `src/app/lib/guardian-settings.ts` (mit
+// `fsk`; `calls` ist seit 4703 weg — der Schalter „Anrufe" ist ausgebaut, ein
+// älterer Verwalter-Client bekommt dafür `400 unknown_category`). Wer dort eine dazuschreibt, schreibt sie hier dazu; der Abgleich
 // steht in `signaling-server/guardian-setting-categories.smoke.mjs`.
 const GUARDIAN_SETTING_KATEGORIEN = new Set([
   'language', 'start_screen', 'notifications', 'quiet_hours', 'visible_spaces',
-  'fsk', 'room_likes', 'world', 'calls', 'allow_links', 'space_search',
+  'fsk', 'room_likes', 'world', 'allow_links', 'space_search',
   // 556: upvoting questions in a house call (child under 12, default on).
   'call_votes',
   // 3404i: „Nachrichten von Unbekannten" fürs Kind unter 12.

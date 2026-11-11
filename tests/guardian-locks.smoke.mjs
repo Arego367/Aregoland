@@ -92,7 +92,6 @@ console.log("\n── Nie gesetzte Kategorien ──");
   ok(!isGuardianLocked("start_screen"), "Start-Bildschirm nie gesetzt → nicht gesperrt");
   ok(!isGuardianLocked("notifications"), "Benachrichtigungen nie gesetzt → nicht gesperrt");
   ok(!isGuardianLocked("world"), "Welt nie gesetzt → nicht gesperrt");
-  ok(!isGuardianLocked("calls"), "Anrufe nie gesetzt → nicht gesperrt");
   ok(!isGuardianLocked("visible_spaces"), "Sichtbare Kalender nie gesetzt → nicht gesperrt");
   ok(isGuardianLocked("allow_links"), "Links: Struktur-Sperre gilt auch ohne Zustellung");
   ok(isGuardianLocked("room_likes"), "Gefällt-mir: Struktur-Sperre gilt auch ohne Zustellung");
@@ -111,8 +110,10 @@ console.log("\n── Merker bei echter Übernahme ──");
   ok(isGuardianLocked("language"), "Sprache jetzt gesperrt");
   eq(guardianLockSetterId("language", [G1, G2]), G2, "je Kategorie ein eigener Setzer");
 
-  applyGuardianSetting("calls", "false", G1);
-  ok(isGuardianLocked("calls"), "Anrufe gesperrt");
+  // 4703: „calls" (der Schalter „Anrufe") ist ausgebaut — ein Auftrag eines
+  // älteren Verwalter-Geräts wird quittiert und verworfen, er sperrt nichts.
+  fields(applyGuardianSetting("calls", "false", G1), { applied: true, changed: false, ignored: true }, "Anruf-Auftrag quittiert, nicht angewendet");
+  ok(!isGuardianLocked("calls"), "Anrufe: keine Sperre mehr");
   applyGuardianSetting("notifications", JSON.stringify({ push: false, messages: true, calls: true, sounds: false }), G1);
   ok(isGuardianLocked("notifications"), "Benachrichtigungen gesperrt");
   applyGuardianSetting("start_screen", "calendar", G1);
@@ -179,12 +180,12 @@ console.log("\n── Selbstbestimmt ab FSK 12 ──");
 {
   asChild(6);
   applyGuardianSetting("world", "off", G1);
-  applyGuardianSetting("calls", "false", G1);
-  ok(isGuardianLocked("world") && isGuardianLocked("calls"), "unter 12: gesperrt");
+  applyGuardianSetting("start_screen", "calendar", G1);
+  ok(isGuardianLocked("world") && isGuardianLocked("start_screen"), "unter 12: gesperrt");
   // Kind weist sich per EUDI auf 12 aus — Merker und Werte bleiben liegen.
   saveFsk({ level: 12, verified: true, verifiedAt: "2026-08-01T00:00:00.000Z", method: "eudi" });
   ok(!isGuardianLocked("world"), "ab 12: Welt nicht mehr gesperrt");
-  ok(!isGuardianLocked("calls"), "ab 12: Anrufe nicht mehr gesperrt");
+  ok(!isGuardianLocked("start_screen"), "ab 12: Start-Bildschirm nicht mehr gesperrt");
   ok(!isGuardianLocked("allow_links"), "ab 12: auch die Struktur-Sperren fallen");
   ok(!isGuardianLocked("room_likes"), "ab 12: Gefällt-mir frei");
 }
@@ -197,7 +198,7 @@ console.log("\n── Alt-Gerät ohne Merker ──");
   localStorage.setItem("aregoland_child_world_mode", "off");
   localStorage.setItem("aregoland_child_settings", JSON.stringify({ calls_enabled: false, visibleSpaceIds: ["haus-1"] }));
   ok(isGuardianLocked("world"), "gespeicherter Welt-Wert zählt als gesetzt");
-  ok(isGuardianLocked("calls"), "gespeicherter Anruf-Wert zählt als gesetzt");
+  ok(!isGuardianLocked("calls"), "ein altes calls_enabled zählt nicht mehr (4703)");
   localStorage.setItem("aregoland_spaces", JSON.stringify([{ id: "haus-2", name: "Familie", members: [{ deviceId: "kind-1" }, { deviceId: G1 }] }]));
   ok(isGuardianLocked("visible_spaces"), "gespeicherte Kalender-Auswahl, die ein gemeinsames Haus ausblendet, zählt als gesetzt");
   eq(guardianLockSetterId("world", [G1]), G1, "genau ein Verwalter → er war es");

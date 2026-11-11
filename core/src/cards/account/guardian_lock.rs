@@ -33,15 +33,15 @@ use crate::viewmodel::{Context, CoreError};
 pub const UNREADABLE_KEEP_MS: f64 = 30.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 
 /// The categories a guardian can set on the child (`GuardianLockCategory`).
-pub const CATEGORIES: [&str; 14] = [
+pub const CATEGORIES: [&str; 13] = [
     "language", "start_screen", "notifications", "quiet_hours", "visible_spaces", "fsk", "room_likes", "call_votes",
-    "world", "calls", "allow_links", "space_search", "strangers", "rewards",
+    "world", "allow_links", "space_search", "strangers", "rewards",
 ];
 
 /// The categories with a hint box at their screen (`GUARDIAN_LOCK_NOTICE_CATEGORIES`).
-pub const NOTICE_CATEGORIES: [&str; 12] = [
+pub const NOTICE_CATEGORIES: [&str; 11] = [
     "language", "start_screen", "notifications", "quiet_hours", "visible_spaces", "fsk", "room_likes", "call_votes",
-    "world", "calls", "allow_links", "rewards",
+    "world", "allow_links", "rewards",
 ];
 
 /// Always the guardian's for a locked child, delivered or not (`STRUCTURAL`).
@@ -94,13 +94,11 @@ pub enum Gate {
     WorldMode,
     Strangers,
     SpaceSearch,
-    CallsBlocked,
 }
 
 #[derive(Debug, Clone)]
 pub enum Query {
     Gate { gate: Gate, child: bool, self_determined: bool },
-    CallsEnabled,
     MaxCall,
     Approved,
     IsApproved { id: String },
@@ -112,7 +110,6 @@ pub enum Query {
 
 #[derive(Debug, Clone)]
 pub enum Action {
-    SaveCalls { enabled: bool },
     Approve { id: String },
     Unapprove { id: String },
     Record { kategorie: String, guardian_id: Option<String> },
@@ -143,12 +140,10 @@ impl Query {
                     "worldMode" => Gate::WorldMode,
                     "strangers" => Gate::Strangers,
                     "spaceSearch" => Gate::SpaceSearch,
-                    "callsBlocked" => Gate::CallsBlocked,
                     other => return Err(format!("guardian lock: unknown gate `{other}`")),
                 };
                 Query::Gate { gate, child: m.bool("child")?, self_determined: m.bool("self")? }
             }
-            "callsEnabled" => Query::CallsEnabled,
             "maxCall" => Query::MaxCall,
             "approved" => Query::Approved,
             "isApproved" => Query::IsApproved { id: m.string("id")? },
@@ -171,7 +166,6 @@ impl Action {
     pub fn from_value(v: Value) -> Result<Action, String> {
         let (op, mut m) = Members::tagged(v, "op", "guardian lock action")?;
         let out = match op.as_str() {
-            "saveCalls" => Action::SaveCalls { enabled: m.bool("enabled")? },
             "approve" => Action::Approve { id: m.string("id")? },
             "unapprove" => Action::Unapprove { id: m.string("id")? },
             "record" => Action::Record { kategorie: m.string("kategorie")?, guardian_id: m.opt_string("guardianId")? },
@@ -261,14 +255,6 @@ fn stored_is(io: &Io, key: &LocalKey, value: &str) -> bool {
 
 // ── child-lock.ts ───────────────────────────────────────────────────────────
 
-/// TS `loadChildCallsEnabled`: a boolean `calls_enabled`, else `undefined`.
-pub(super) fn calls_enabled(io: &Io) -> Option<bool> {
-    match parsed_or_empty_object(io.get(&keys::AREGOLAND_CHILD_SETTINGS))?.get("calls_enabled") {
-        Some(Jv::Bool(b)) => Some(*b),
-        _ => None,
-    }
-}
-
 fn gate(io: &Io, gate: Gate, child: bool, self_determined: bool) -> Value {
     if gate == Gate::WorldMode {
         // TS `loadChildWorldMode`: "on" for any other account and from 12 on.
@@ -290,7 +276,6 @@ fn gate(io: &Io, gate: Gate, child: bool, self_determined: bool) -> Value {
         Gate::CallVotes => stored_is(io, &keys::AREGOLAND_CHILD_CALL_VOTES, "false"),
         Gate::Strangers => stored_is(io, &keys::AREGOLAND_CHILD_STRANGERS, "false"),
         Gate::SpaceSearch => stored_is(io, &keys::AREGOLAND_CHILD_SPACE_SEARCH, "false"),
-        Gate::CallsBlocked => calls_enabled(io) == Some(false),
         Gate::WorldMode => unreachable!(),
     })
 }
@@ -306,28 +291,6 @@ fn max_call(io: &Io, child_loose: bool) -> Value {
         Ok(Some(v)) if *v != Jv::Null => v.to_value(),
         _ => Value::Null,
     }
-}
-
-/// TS `saveChildCallsEnabled`: read-modify-write beside the calendar's field;
-/// `false` when nothing was written (a stored text that is no JSON).
-pub(super) fn save_calls(io: &Io, enabled: bool) -> bool {
-    let Some(raw) = parsed_or_empty_object(io.get(&keys::AREGOLAND_CHILD_SETTINGS)) else { return false };
-    let text = match raw {
-        // An array takes the member, and JSON.stringify leaves it out.
-        Jv::Arr(a) => Jv::Arr(a).text(),
-        Jv::Obj(mut o) => {
-            o.set("calls_enabled", Jv::Bool(enabled));
-            Jv::Obj(o).text()
-        }
-        _ => {
-            let mut o = Jv::obj();
-            o.set("calls_enabled", Jv::Bool(enabled));
-            Jv::Obj(o).text()
-        }
-    };
-    io.put(&keys::AREGOLAND_CHILD_SETTINGS, &text);
-    io.notice();
-    true
 }
 
 /// TS `loadVerwalterApproved`: the texts of a stored list.
@@ -365,7 +328,6 @@ fn has_value(io: &Io, kategorie: &str, f: &Facts) -> bool {
         "visible_spaces" => f.hidden,
         "fsk" => f.fsk_parent,
         "world" => io.get(&keys::AREGOLAND_CHILD_WORLD_MODE).is_some(),
-        "calls" => calls_enabled(io).is_some(),
         "space_search" => stored_is(io, &keys::AREGOLAND_CHILD_SPACE_SEARCH, "false"),
         "strangers" => stored_is(io, &keys::AREGOLAND_CHILD_STRANGERS, "false"),
         "call_votes" => stored_is(io, &keys::AREGOLAND_CHILD_CALL_VOTES, "false"),
@@ -545,7 +507,6 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
     let io = Io::new(cx);
     Ok(match q {
         Query::Gate { gate: g, child, self_determined } => gate(&io, g, child, self_determined),
-        Query::CallsEnabled => calls_enabled(&io).map_or(Value::Null, Value::Bool),
         Query::MaxCall => max_call(&io, super::identity::child_flag_of(cx, true)),
         Query::Approved => Value::Array(approved(&io).iter().map(|s| Value::String(lossy(s))).collect()),
         Query::IsApproved { id } => {
@@ -566,9 +527,6 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
     let now = cx.clock.now();
     let mut answer = Value::Null;
     match a {
-        Action::SaveCalls { enabled } => {
-            save_calls(&io, enabled);
-        }
         Action::Approve { id } => {
             if !id.is_empty() {
                 let id: U16 = id.encode_utf16().collect();

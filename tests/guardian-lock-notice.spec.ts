@@ -183,16 +183,16 @@ test.describe('Verwalter-Sperre — Startseite', () => {
 });
 
 /**
- * Die drei Kategorien, für die es beim Kind bisher GAR KEINEN sichtbaren
- * Schalter gab: Welt, Gefällt-mir im Haus, Anrufen. Der Verwalter-Hebel wirkte
- * unsichtbar (der Knopf war einfach weg) — genau der Fall aus 959g. Die Karte
- * erscheint nur, wenn er die Kategorie wirklich gesetzt hat.
+ * Die Kategorien, für die es beim Kind bisher GAR KEINEN sichtbaren Schalter
+ * gab: Welt, Gefällt-mir im Haus. Der Verwalter-Hebel wirkte unsichtbar (der
+ * Knopf war einfach weg) — genau der Fall aus 959g. Die Karte erscheint nur,
+ * wenn er die Kategorie wirklich gesetzt hat. (Anrufen stand hier auch; den
+ * Schalter gibt es seit 4703 nicht mehr — Test darunter.)
  */
 test.describe('Verwalter-Sperre — Flächen ohne bisherigen Schalter', () => {
   const cases = [
     { screen: 'world' as const, card: 'Welt', hint: 'Dein Verwalter entscheidet, was du in der Welt sehen darfst.' },
     { screen: 'haus' as const, card: '„Gefällt mir“ im Haus', hint: 'Dein Verwalter entscheidet, ob du im Haus „Gefällt mir“ siehst.' },
-    { screen: 'menschen' as const, card: 'Anrufen', hint: 'Dein Verwalter entscheidet, ob du anrufen und angerufen werden darfst.' },
   ];
 
   for (const c of cases) {
@@ -218,10 +218,19 @@ test.describe('Verwalter-Sperre — Flächen ohne bisherigen Schalter', () => {
       expect(text).not.toContain('Eingestellt von');
       // Ausnahme Haus: „Gefällt mir" ist ab Werk zu, bis der Verwalter freigibt
       // (552h) — die Karte steht dort auch ohne Zustellung, mit dem allgemeinen
-      // Hinweis. Für Welt und Anrufen darf ohne Vorgabe nichts erscheinen.
+      // Hinweis. Für die Welt darf ohne Vorgabe nichts erscheinen.
       if (c.screen !== 'haus') expect(text).not.toContain(c.hint);
     });
   }
+
+  // 4703 (Aras 4703d): der Verwalter-Schalter „Anrufe" ist ausgebaut — auch mit
+  // allen Merkern gesetzt steht in Einstellungen → Menschen keine Karte dazu.
+  test('menschen: keine Anruf-Karte mehr, auch mit gesetzten Merkern', async ({ page }) => {
+    await mount(page, { screen: 'menschen', child: true, locked: true });
+    const text = await shownText(page);
+    expect(text).not.toContain('Anrufen');
+    expect(text).not.toContain('ob du anrufen und angerufen werden darfst');
+  });
 });
 
 test.describe('Barrierefreiheit an den gesperrten Flächen (R5)', () => {

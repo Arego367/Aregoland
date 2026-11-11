@@ -113,18 +113,13 @@ fn the_guardian_lock_records_step_by_step() {
                 Value::Null
             }
             "server" | "resetServer" | "clock" => Value::Null,
-            g @ ("roomLikes" | "callVotes" | "worldMode" | "strangers" | "spaceSearch" | "callsBlocked") => {
+            g @ ("roomLikes" | "callVotes" | "worldMode" | "strangers" | "spaceSearch") => {
                 r.ask(json!({ "q": "gate", "gate": g, "child": f["child"], "self": f["self"] }))
             }
-            "callsEnabled" => r.ask(json!({ "q": "callsEnabled" })),
             "maxCall" => match r.ask(json!({ "q": "maxCall" })) {
                 Value::Null => json!("Infinity"),
                 n => n,
             },
-            "saveCalls" => {
-                notices = r.act(json!({ "op": "saveCalls", "enabled": step["enabled"] })).1;
-                Value::Null
-            }
             "approved" => r.ask(json!({ "q": "approved" })),
             "isApproved" => r.ask(json!({ "q": "isApproved", "id": step["id"] })),
             op @ ("approve" | "unapprove") => {

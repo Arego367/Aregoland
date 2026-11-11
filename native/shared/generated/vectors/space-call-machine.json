@@ -12140,7 +12140,7 @@
               "c": "admission",
               "requestId": "r2",
               "result": {
-                "refused": "calls_disabled"
+                "refused": "not_possible"
               }
             }
           ],

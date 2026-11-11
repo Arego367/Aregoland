@@ -21,7 +21,7 @@
 
 use serde_json::{json, Value};
 
-use super::guardian_lock::{calls_enabled, category_self_determined, save_calls, Io};
+use super::guardian_lock::{category_self_determined, Io};
 use crate::cards::app::fsk::{is_guardian_fsk_locked, is_stale_guardian_fsk};
 use crate::crypto::P256Secret;
 use crate::doors::keys;
@@ -441,17 +441,10 @@ fn apply(io: &Io, kategorie: &str, payload: &str, f: &Facts) -> Outcome {
             io.put(&keys::AREGOLAND_CHILD_WORLD_MODE, &mode);
             applied(changed).event("aregoland-world-mode-changed")
         }
-        "calls" => {
-            let raw = trimmed(payload);
-            if raw != "true" && raw != "false" {
-                return not_understood();
-            }
-            let enabled = raw == "true";
-            // Never delivered counted as allowed (server default 1).
-            let changed = calls_enabled(io).unwrap_or(true) != enabled;
-            let out = applied(changed);
-            if save_calls(io, enabled) { out.event("aregoland-child-settings-changed") } else { out }
-        }
+        // 4703: the guardian switch „Anrufe" is gone (Aras 4703d). A package an
+        // older guardian app still sends is acknowledged and dropped — it changes
+        // nothing, and it must not stand as an unreadable setting with a banner.
+        "calls" => acked_only(),
         "strangers" => {
             // 3404i: no notice to the child — `changed` stays false.
             let raw = trimmed(payload);

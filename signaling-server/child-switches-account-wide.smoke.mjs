@@ -137,6 +137,10 @@ try {
   const bogus = await post('/child-settings/update', await signGuardianSettingUpdate(G, C1.id, 'bogus_kategorie'));
   assertEq(bogus.status, 400, '6 unbekannte Kategorie → 400');
   assertEq(bogus.json?.error, 'unknown_category', '6 → unknown_category');
+  // 4703: the former category „calls" (guardian switch „Anrufe") is gone.
+  const calls = await post('/child-settings/update', await signGuardianSettingUpdate(G, C1.id, 'calls'));
+  assertEq(calls.status, 400, '6 Kategorie calls → 400 (Schalter ausgebaut)');
+  assertEq(calls.json?.error, 'unknown_category', '6 calls → unknown_category');
   const andereAktion = await post('/child-settings/update', { ...(await signGuardianSettingUpdate(G, C1.id, 'world')), aktion: 'delete' });
   assertEq(andereAktion.status, 400, '6 andere Aktion als update → 400');
   const echt = await post('/child-settings/update', await signGuardianSettingUpdate(G, C1.id, 'world', { payload_encrypted: 'UFdDdjEAAAECHTwelt' }));

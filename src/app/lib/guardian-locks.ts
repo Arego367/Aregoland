@@ -91,7 +91,6 @@ export type GuardianLockCategory =
   | "room_likes"
   | "call_votes"
   | "world"
-  | "calls"
   | "allow_links"
   | "space_search"
   | "strangers"
@@ -125,7 +124,6 @@ export const GUARDIAN_LOCK_NOTICE_CATEGORIES: readonly GuardianLockCategory[] = 
   // 556: Einstellungen → Haus mounts the box once the guardian turned it off.
   "call_votes",
   "world",
-  "calls",
   "allow_links",
   // 2944z: the reward section in Einstellungen → Alltag mounts the box.
   "rewards",

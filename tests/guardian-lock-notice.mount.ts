@@ -95,12 +95,10 @@ function seed(opts: MountOptions): void {
       quiet_hours: stamp,
       start_screen: stamp,
       world: stamp,
-      calls: stamp,
       room_likes: stamp,
     }));
     // Die Werte, die der Verwalter damit gesetzt hat.
     localStorage.setItem('aregoland_child_world_mode', 'limited');
-    localStorage.setItem('aregoland_child_settings', JSON.stringify({ calls_enabled: false }));
     localStorage.setItem('aregoland_notifications', JSON.stringify({
       push: false, messages: true, calls: true, sounds: false,
     }));

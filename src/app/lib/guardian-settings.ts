@@ -81,7 +81,8 @@ export const GUARDIAN_SETTING_CATEGORIES = [
   // 556: upvoting questions in a house call, child under 12 (default ON).
   "call_votes",
   "world",
-  "calls",
+  // 4703 (Aras 4703d): „calls" — the guardian switch „Anrufe" — is gone; a
+  // package an older guardian app still sends is acknowledged and dropped.
   "allow_links",
   // 1129b: Verwalter-Schalter „Häuser finden" fürs FSK-0/6-Kind (Default AN).
   "space_search",
@@ -191,9 +192,7 @@ export function applyGuardianSetting(
  * guardian can have meant (**P18**, last section) — so each category with a
  * stricter end gets that end, in the payload form `applyGuardianSetting` takes.
  * Missing on purpose: `language`, `start_screen`, `notifications` and
- * `quiet_hours` have no stricter end; `calls` has its truth on the server
- * (`calls_enabled`, re-read at every start) and reaches the device on that
- * path whatever the format.
+ * `quiet_hours` have no stricter end.
  *
  * 3900f: the table is the core's (`guardianApply`, `SAFE_STATE`).
  */
@@ -349,8 +348,6 @@ export function childSettingToastText(kategorie: string, who: string): string {
       return i18n.t("guardianNotice.setting.callVotes", { who });
     case "world":
       return i18n.t("guardianNotice.setting.world", { who });
-    case "calls":
-      return i18n.t("guardianNotice.setting.calls", { who });
     case "allow_links":
       return i18n.t("guardianNotice.setting.allowLinks", { who });
     case "space_search":

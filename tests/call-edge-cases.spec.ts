@@ -22,11 +22,9 @@ import { seedFreshDevice } from './seed-device';
  * sie dem Namen nach behaupteten (Typ-Struktur), klagt seit 775 der Typcheck in
  * Phase 0 des Gates wirklich ein — dafuer braucht es keinen Browser-Test.
  *
- * ACHTUNG, echte Luecke dahinter: mit ihnen faellt die letzte Nennung von
- * calls_enabled / max_call_participants aus tests/. Die Kinderschutz-Regeln zum
- * Anruf (App.tsx: `settings.calls_enabled === false` blockt; SpacesScreen:
- * max_call_participants) haben damit KEINEN Test — sie hatten vorher auch keinen,
- * nur einen, der so aussah. Eigener Schritt am Deckblatt 784.
+ * 4703: `calls_enabled` (der Verwalter-Schalter „Anrufe") ist ausgebaut. Den
+ * Teilnehmer-Deckel `max_call_participants` misst der Server-Smoke
+ * `signaling-server/child-switches-account-wide.smoke.mjs`.
  */
 
 async function setupApp(page: any) {

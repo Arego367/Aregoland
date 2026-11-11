@@ -97,13 +97,12 @@ fn a_planted_memo_names_no_setter_for_an_adult_or_from_twelve() {
 fn from_twelve_nothing_is_locked_and_nothing_kept_but_rewards() {
     let mut r = rig();
     r.put(&keys::AREGOLAND_CHILD_WORLD_MODE, "off");
-    r.put(&keys::AREGOLAND_CHILD_SETTINGS, r#"{"calls_enabled":false}"#);
-    for k in ["world", "calls", "fsk", "quiet_hours", "visible_spaces", "allow_links", "room_likes", "language"] {
+    for k in ["world", "fsk", "quiet_hours", "visible_spaces", "allow_links", "room_likes", "language"] {
         r.act(json!({ "op": "record", "kategorie": k, "guardianId": G1 }));
         assert!(!r.ask(json!({ "q": "locked", "kategorie": k, "facts": twelve() })).as_bool().unwrap(), "{k}");
     }
     assert!(r.ask(json!({ "q": "locked", "kategorie": "rewards", "facts": twelve() })).as_bool().unwrap());
-    for g in ["roomLikes", "callVotes", "strangers", "spaceSearch", "callsBlocked"] {
+    for g in ["roomLikes", "callVotes", "strangers", "spaceSearch"] {
         assert_eq!(r.ask(json!({ "q": "gate", "gate": g, "child": true, "self": true })), json!(false), "{g}");
     }
     assert_eq!(r.ask(json!({ "q": "gate", "gate": "worldMode", "child": true, "self": true })), json!("on"));
@@ -177,9 +176,9 @@ fn a_stored_call_limit_binds_only_a_child() {
     r.put(&keys::AREGOLAND_CHILD_SETTINGS, r#"{"max_call_participants":2,"calls_enabled":false}"#);
     r.put(&keys::AREGOLAND_IDENTITY, r#"{"deviceId":"0123456789abcdef01234567"}"#);
     assert_eq!(r.ask(json!({ "q": "maxCall" })), Value::Null);
-    for g in ["callsBlocked", "roomLikes"] {
-        assert_eq!(r.ask(json!({ "q": "gate", "gate": g, "child": false, "self": false })), json!(false));
-    }
+    assert_eq!(r.ask(json!({ "q": "gate", "gate": "roomLikes", "child": false, "self": false })), json!(false));
+    // 4703: the calls gate is gone — asking for it is refused at the border.
+    assert!(!r.try_ask(json!({ "q": "gate", "gate": "callsBlocked", "child": true, "self": false })));
     r.put(&keys::AREGOLAND_IDENTITY, r#"{"deviceId":"0123456789abcdef01234567","is_child":true}"#);
     assert_eq!(r.ask(json!({ "q": "maxCall" })), json!(2));
 }
