@@ -6628,6 +6628,15 @@ const nearViewProbe = scenarioOf({
     document.body.appendChild(host);
     const root = createRoot(host);
     const frames = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120))));
+    // 4708: on a busy phone the observer's answer and the re-render it wakes
+    // can come later than two frames — wait for what is asked, up to 4 s,
+    // then one more settle so late neighbours are counted too.
+    const until = async (ok: () => boolean) => {
+      const end = Date.now() + 4_000;
+      await frames();
+      while (!ok() && Date.now() < end) await frames();
+      await frames();
+    };
     try {
       const read = new Set<number>();
       const Tile = ({ i }: { i: number }) => {
@@ -6638,7 +6647,7 @@ const nearViewProbe = scenarioOf({
       const Tiles = () => createElement('div', null, Array.from({ length: 300 }, (_, i) => createElement(Tile, { key: i, i })));
       await ctx.step('near', async () => {
         flushSync(() => root.render(createElement(Tiles)));
-        await frames();
+        await until(() => read.has(0));
         const got = [...read].sort((a, b) => a - b);
         if (!got.includes(0)) throw new Error('die erste Kachel im Blick liest nicht');
         // 400 px in view and 400 px ahead: tiles 0–8; only the 4–5 in view would mean the margin is lost.
@@ -6647,7 +6656,7 @@ const nearViewProbe = scenarioOf({
       });
       await ctx.step('sticky', async () => {
         host.scrollTop = 150 * 100;
-        await frames();
+        await until(() => read.has(150));
         if (!read.has(150)) throw new Error('die Kachel im Blick liest nach dem Scrollen nicht');
         if (!read.has(0)) throw new Error('eine gelesene Kachel liest nicht mehr');
         if (read.has(250)) throw new Error('das ferne Ende liest schon');
