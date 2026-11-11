@@ -386,6 +386,8 @@ function makeIdb() {
     open(name: string, version = 1) {
       const r: Record<string, unknown> = { result: undefined, error: null, onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null, transaction: null };
       queueMicrotask(() => {
+        // 4617: the catch-up shelf's disk copy is refused, as in `env.ts`.
+        if (name === 'aregoland-local-shelf') { r.error = new Error('blocked'); (r.onerror as (() => void) | null)?.(); return; }
         let entry = dbs.get(name);
         const upgrade = !entry || entry.version < version;
         if (!entry) { entry = { version, stores: new Map() }; dbs.set(name, entry); }

@@ -833,11 +833,12 @@ function queueShelfWrite(prepare: () => Promise<((store: IDBObjectStore) => void
   if (typeof indexedDB === "undefined") return;
   shelfWrites = shelfWrites
     .then(async () => {
-      // Sealing is async and must finish BEFORE the transaction opens (a
-      // transaction commits by itself once its task ends).
+      // The database first: where there is none, nothing is sealed either.
+      // Then the seal, which is async and must finish BEFORE the transaction
+      // opens (a transaction commits by itself once its task ends).
+      const db = await openShelfDb();
       const fn = await prepare().catch(() => null);
       if (!fn) return;
-      const db = await openShelfDb();
       await new Promise<void>((resolve) => {
         const tx = db.transaction(SHELF_STORE, "readwrite");
         fn(tx.objectStore(SHELF_STORE));

@@ -265,6 +265,14 @@ function makeIndexedDB() {
     open(name: string, version = 1) {
       const req: Record<string, unknown> = { result: undefined, error: null, onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null };
       queueMicrotask(() => {
+        // 4617: the catch-up shelf's disk copy is refused, as in
+        // `tests/harness/fake-indexeddb.mjs`: it seals with fresh IVs, which
+        // would land in the stream the core replays, and no vector reads it.
+        if (name === 'aregoland-local-shelf') {
+          req.error = new Error('blocked');
+          (req.onerror as ((e: unknown) => void) | null)?.({ target: req });
+          return;
+        }
         let entry = dbs.get(name);
         const upgrade = !entry || entry.version < version;
         if (!entry) { entry = { version, stores: new Map() }; dbs.set(name, entry); }

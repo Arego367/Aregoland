@@ -28,6 +28,9 @@
 // der Zweig prüfen, den ein Nutzer mit einem zweiten Tab auf altem Stand trifft:
 // dann bleiben die Bytes am Eintrag, statt dass ein Verweis ins Leere zeigt.
 
+/** The catch-up shelf's database — refused, see `open` (4617). */
+export const LOCAL_SHELF_DB = "aregoland-local-shelf";
+
 /**
  * @param {{ fail?: () => boolean }} [opts]
  * @returns {{ indexedDB: object, stores: Map<string, Map<string, unknown>>, reset: () => void }}
@@ -165,10 +168,16 @@ export function makeIndexedDB(opts = {}) {
     rows: rowsOf,
     reset: () => stores.clear(),
     indexedDB: {
-      open: () => {
+      open: (name) => {
         const req = {};
         queueMicrotask(() => {
-          if (failing()) { req.error = new Error("blocked"); req.onerror?.(); return; }
+          // 4617: the catch-up shelf's disk copy (`local-store.ts`) is not
+          // stood in for. It seals each value with a fresh IV, and those draws
+          // would land in the random stream the core's vectors replay; no
+          // smoke and no vector reads that copy (the browser run
+          // `tests/shelf-restart.spec.ts` holds it). Refused, the shelf stays
+          // in memory — the path a device without IndexedDB takes.
+          if (failing() || name === LOCAL_SHELF_DB) { req.error = new Error("blocked"); req.onerror?.(); return; }
           req.result = db;
           req.transaction = { objectStore: (n) => storeFor(n) };
           req.onupgradeneeded?.();
