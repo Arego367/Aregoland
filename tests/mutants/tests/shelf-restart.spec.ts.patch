@@ -1,12 +1,12 @@
 --- a/src/app/lib/local-store.ts
 +++ b/src/app/lib/local-store.ts
-@@ -853,8 +853,8 @@
+@@ -862,8 +862,8 @@
  
  function persistShelf(key: string, value: string): void {
    queueShelfWrite(async () => {
--    const sealed = await sealText(value, shelfAad(key));
+-    const sealed = await (await atRest()).sealText(value, shelfAad(key));
 -    return (store) => { store.put(sealed, key); };
-+    void sealText;
++    void atRest;
 +    return (store) => { store.put(value, key); };
    });
  }

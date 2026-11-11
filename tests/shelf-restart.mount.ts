@@ -20,6 +20,7 @@ import {
   readLocal,
   resetLocalWriteState,
   restoreShelf,
+  shelfWritesSettled,
   writeLocal,
 } from '@/app/lib/local-store';
 
@@ -86,8 +87,9 @@ export async function einreihenAmVollenSpeicher(): Promise<{
   // Und er liegt WIRKLICH nicht im Schlüssel-Speicher — sonst misst der Lauf
   // hinterher gar nicht das Brett, sondern einen ganz normalen Schreibvorgang.
   const echtAbgelegt = localStorage.getItem(KEY) !== null;
-  // Dem Brett Zeit geben, in IndexedDB anzukommen (die Ablage läuft asynchron).
-  await new Promise((r) => setTimeout(r, 400));
+  // Warten, bis das Brett in IndexedDB angekommen ist (die Ablage läuft
+  // asynchron und versiegelt erst, 4617) — nicht auf eine geschätzte Zeit.
+  await shelfWritesSettled();
   return { bloecke, abgelehnt, ueberBrettLesbar, echtAbgelegt };
 }
 
@@ -95,7 +97,7 @@ export async function einreihenAmVollenSpeicher(): Promise<{
 export async function einreihenUndAbraeumen(): Promise<void> {
   await einreihenAmVollenSpeicher();
   dropLocal(KEY); // zugestellt — vom Brett UND von der Platte
-  await new Promise((r) => setTimeout(r, 400));
+  await shelfWritesSettled();
 }
 
 /**

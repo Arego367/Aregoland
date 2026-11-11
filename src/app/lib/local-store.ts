@@ -53,7 +53,6 @@
  */
 
 import { localStoreCost } from "./vault/local-vault";
-import { isSealedBytes, openText, sealText } from "./media-at-rest";
 
 // ── Ein Schlüssel trägt seine Reichweite (1685) ─────────────────────────────
 
@@ -829,6 +828,15 @@ function shelfAad(key: string): string {
   return `local-shelf:${key}`;
 }
 
+/**
+ * The sealing comes in on first use, not at load: this file is in the public
+ * page's bundle (`public.html`), which never shelves anything and must not
+ * carry the at-rest crypto (`aregoland-public-bundle-guard`).
+ */
+function atRest(): Promise<typeof import("./media-at-rest")> {
+  return import("./media-at-rest");
+}
+
 function queueShelfWrite(prepare: () => Promise<((store: IDBObjectStore) => void) | null>): void {
   if (typeof indexedDB === "undefined") return;
   shelfWrites = shelfWrites
@@ -852,9 +860,17 @@ function queueShelfWrite(prepare: () => Promise<((store: IDBObjectStore) => void
     .catch(() => { /* kein IndexedDB (SSR/privates Fenster) — dann eben nur im Speicher */ });
 }
 
+/**
+ * Settles once every shelf write queued so far is on disk (or given up) —
+ * for check runs that restart the page right after (`tests/shelf-restart`).
+ */
+export function shelfWritesSettled(): Promise<void> {
+  return shelfWrites.then(() => undefined, () => undefined);
+}
+
 function persistShelf(key: string, value: string): void {
   queueShelfWrite(async () => {
-    const sealed = await sealText(value, shelfAad(key));
+    const sealed = await (await atRest()).sealText(value, shelfAad(key));
     return (store) => { store.put(sealed, key); };
   });
 }
@@ -896,6 +912,8 @@ export async function restoreShelf(): Promise<void> {
     // under another name) is gone for good and leaves the disk; a plain one
     // from before 4617 is taken once and written back sealed.
     const loaded: { key: string; value: string }[] = [];
+    if (!stored.length) return;
+    const { isSealedBytes, openText } = await atRest();
     for (const { key, value } of stored) {
       if (isSealedBytes(value)) {
         try { loaded.push({ key, value: await openText(value, shelfAad(key)) }); }
