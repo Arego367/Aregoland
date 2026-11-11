@@ -35,10 +35,11 @@
  * comes back unchanged; the probe measures beside it.
  */
 
-import { waitsForReceipt, type DeliveryKind } from "@/app/lib/delivery-pipeline";
+import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { openResendNote, type ReceiptExpectation, type ResendVia } from "@/app/lib/delivery-diag";
 import { claimSendRoomIssuer, sendRoomWasUsed, type SendRoom } from "@/app/lib/send-room";
-import { noteDoorSend, resendNotDue } from "@/app/lib/resend-spacing";
+import { noteDoorSend } from "@/app/lib/resend-spacing";
+import { deliveryAct, deliveryNum } from "@/app/lib/core/delivery-core";
 
 /** Der Aussteller der Nachsende-Tür — geholt beim Laden, nur hier. */
 const resendIssuer = claimSendRoomIssuer("resend");
@@ -126,14 +127,17 @@ export interface ResendRequest {
 }
 
 /**
- * Kommt für dieses Nachsenden eine Quittung zurück? Aus der ZEILE — dieselbe
- * Frage, nach der die Tür vormerkt und ihre Kennung mintet — und daraus, ob
- * der Weg überhaupt eine Kennung trägt.
+ * 4454w: the door's plan for one resend is the core's (card 0 part
+ * `delivery`, `transport::delivery::resend::resend_open`): whether it is held
+ * as not due, whether a receipt comes back — from the ROW, the same question
+ * the door parks by — the attempt number and the count its send record
+ * carries. Infinity and NaN travel as their names.
  */
-function expectationFor(req: ResendRequest): ReceiptExpectation | "none" {
-  if (!waitsForReceipt(req.kind)) return "sort-no";
-  return req.receipt ? "yes" : "none";
-}
+type ResendOpen =
+  | { notDue: true }
+  | { notDue: false; spaced: boolean; expectation: ReceiptExpectation | "none"; attempt: number | string | null; noteUnacked: number | string };
+
+const asNumber = (n: number | string): number => (typeof n === "string" ? Number(n) : n);
 
 /**
  * Send an entry out of a queue once more, and report it to the diagnostics.
@@ -165,21 +169,22 @@ export async function resendFromQueue(
   req: ResendRequest,
   send: (room: SendRoom) => Promise<boolean>,
 ): Promise<boolean | "not-due"> {
-  const spaced = waitsForReceipt(req.kind);
-  if (
-    spaced &&
-    req.via === "queue" &&
-    req.unackedBefore !== null &&
-    resendNotDue(req.kind, req.roomId, req.receipt, req.unackedBefore)
-  ) {
-    return "not-due";
-  }
+  const plan = deliveryAct<ResendOpen>({
+    op: "resendOpen",
+    kind: req.kind,
+    room: req.roomId,
+    receipt: req.receipt,
+    unacked: req.unackedBefore === null ? null : deliveryNum(req.unackedBefore),
+    via: req.via,
+    now: Date.now(),
+  });
+  if (plan.notDue) return "not-due";
   const note = openResendNote({
     kind: req.kind,
     roomId: req.roomId,
     receipt: req.receipt,
-    expectation: expectationFor(req),
-    attempt: req.via === "queue" && req.unackedBefore !== null ? req.unackedBefore + 2 : null,
+    expectation: plan.expectation,
+    attempt: plan.attempt === null ? null : asNumber(plan.attempt),
     via: req.via,
   });
   let ok = false;
@@ -187,7 +192,7 @@ export async function resendFromQueue(
   const room = resendIssuer.issue(req.roomId, req.kind);
   try {
     ok = await send(room);
-    if (ok && spaced) noteDoorSend(req.kind, req.roomId, req.receipt, startedAt, req.via === "queue" ? req.unackedBefore ?? 0 : 0);
+    if (ok && plan.spaced) noteDoorSend(req.kind, req.roomId, req.receipt, startedAt, asNumber(plan.noteUnacked));
     return ok;
   } finally {
     // Hat der Rückruf den Ausweis nie vorgelegt, ist nichts hinausgegangen,

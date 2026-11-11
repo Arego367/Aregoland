@@ -25,8 +25,9 @@ use crate::js::{js_num, js_str};
 use crate::transport::delivery::json::{js, Json};
 use crate::transport::delivery::ledger::{ended_targets_of, merge_records, Ledger, Record};
 use crate::transport::delivery::order::{OrderQueue, RosterIntros};
+use crate::transport::delivery::rule::{collect_ask_items, AskCandidate};
 use crate::transport::delivery::SyncOut;
-use crate::transport::delivery::resend::{resend_spacing_ms, ResendSpacing, RESEND_SPACING_MAX_MS, RESEND_THROTTLE_MS};
+use crate::transport::delivery::resend::{resend_open, resend_spacing_ms, ResendSpacing, RESEND_SPACING_MAX_MS, RESEND_THROTTLE_MS};
 use crate::transport::delivery::state::{fold, FoldInput, SendingOrder};
 use crate::transport::Millis;
 use crate::viewmodel::{Context, CoreError};
@@ -80,6 +81,17 @@ type Obj = serde_json::Map<String, Value>;
 
 fn bad(why: &str) -> CoreError {
     CoreError::Format(format!("delivery: {why}"))
+}
+
+/// A JavaScript number for the answer: Infinity and NaN travel as their names (as `deliveryNum` sends them).
+fn num_or_name(n: f64) -> String {
+    if n.is_nan() {
+        "\"NaN\"".to_string()
+    } else if n.is_infinite() {
+        if n > 0.0 { "\"Infinity\"".to_string() } else { "\"-Infinity\"".to_string() }
+    } else {
+        js_num(n)
+    }
 }
 
 fn only(o: &Obj, members: &[&str], what: &str) -> Result<(), CoreError> {
@@ -219,6 +231,28 @@ impl Delivery {
                 only(o, &["q", "mine", "theirs"], "merge")?;
                 js::stringify(&merge_records(&record_text(o, "mine")?, &record_text(o, "theirs")?))
             }
+            // ── the ask before a resend (4454w, `delivery-ask.ts`) ──
+            // The candidates of every source in their order; whether an id was
+            // asked about recently is the platform's ask memory and comes along.
+            "askItems" => {
+                only(o, &["q", "candidates"], "askItems")?;
+                let list = o.get("candidates").and_then(Value::as_array).ok_or_else(|| bad("candidates"))?;
+                let mut cands = Vec::with_capacity(list.len());
+                let mut recent = std::collections::HashSet::new();
+                for c in list {
+                    let c = obj(c)?;
+                    only(c, &["kind", "id", "recent"], "a candidate")?;
+                    // A candidate without a text id is not asked about (the web's `typeof c.id`).
+                    let Some(id) = c.get("id").and_then(Value::as_str) else { continue };
+                    if matches!(c.get("recent"), Some(Value::Bool(true))) {
+                        recent.insert(id.to_string());
+                    }
+                    cands.push(AskCandidate { kind: c.get("kind").and_then(Value::as_str).map(str::to_string), id: id.to_string() });
+                }
+                let items = collect_ask_items(&cands, &|id| recent.contains(id));
+                let parts: Vec<String> = items.iter().map(|(k, id)| format!("{{\"k\":{},\"id\":{}}}", js_str(k.as_str()), js_str(id))).collect();
+                format!("[{}]", parts.join(","))
+            }
             "names" => {
                 only(o, &["q"], "names")?;
                 format!("{{\"throttleMs\":{RESEND_THROTTLE_MS},\"spacingMaxMs\":{RESEND_SPACING_MAX_MS}}}")
@@ -252,6 +286,30 @@ impl Delivery {
                 only(o, &["op", "kind", "room", "receipt", "unacked", "now"], "notDue")?;
                 let nd = self.spacing.not_due_js(kind(o)?, &text(o, "room")?, opt_text(o, "receipt")?.as_deref(), js_number(o, "unacked")?, num(o, "now")? as Millis);
                 nd.to_string()
+            }
+            // 4454w: `resendFromQueue` before it sends — held as not due, or its plan.
+            "resendOpen" => {
+                only(o, &["op", "kind", "room", "receipt", "unacked", "via", "now"], "resendOpen")?;
+                let via_queue = match text(o, "via")?.as_str() {
+                    "queue" => true,
+                    "delta" => false,
+                    _ => return Err(bad("via")),
+                };
+                let unacked = match o.get("unacked") {
+                    None | Some(Value::Null) => None,
+                    Some(_) => Some(js_number(o, "unacked")?),
+                };
+                let receipt = opt_text(o, "receipt")?;
+                match resend_open(&mut self.spacing, kind(o)?, &text(o, "room")?, receipt.as_deref(), unacked, via_queue, num(o, "now")? as Millis) {
+                    None => "{\"notDue\":true}".to_string(),
+                    Some(p) => format!(
+                        "{{\"notDue\":false,\"spaced\":{},\"expectation\":{},\"attempt\":{},\"noteUnacked\":{}}}",
+                        p.spaced,
+                        js_str(p.expectation),
+                        p.attempt.map_or_else(|| "null".to_string(), num_or_name),
+                        num_or_name(p.note_unacked)
+                    ),
+                }
             }
             "forgetFresh" => {
                 only(o, &["op", "room", "now"], "forgetFresh")?;

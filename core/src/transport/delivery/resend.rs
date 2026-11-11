@@ -121,6 +121,47 @@ impl ResendSpacing {
     }
 }
 
+/// `resendFromQueue`'s plan for one resend (4454w): what the door reports to
+/// the probe and which send record it leaves once the line took the bytes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResendOpen {
+    /// The row waits for a receipt: only then is the resend spaced and recorded.
+    pub spaced: bool,
+    /// `yes` · `none` (no receipt id on this way) · `sort-no` (the row never acknowledges).
+    pub expectation: &'static str,
+    /// The door was attempt 1, the first resend attempt 2; `None` on the delta way.
+    pub attempt: Option<f64>,
+    /// The count the send record carries (0 on the delta way).
+    pub note_unacked: f64,
+}
+
+/// `resendFromQueue` before it sends: `None` while a queue resend of an entry
+/// that waits for a receipt is not due yet (the spacing, 2148b) — the caller
+/// skips it; else the plan. Only a queue resend with a count can be held.
+pub fn resend_open(spacing: &mut ResendSpacing, kind: DeliveryKind, room: &str, receipt: Option<&str>, unacked: Option<f64>, via_queue: bool, now: Millis) -> Option<ResendOpen> {
+    let spaced = waits_for_receipt(kind);
+    if spaced && via_queue {
+        if let Some(n) = unacked {
+            if spacing.not_due_js(kind, room, receipt, n, now) {
+                return None;
+            }
+        }
+    }
+    let expectation = if !spaced {
+        "sort-no"
+    } else if receipt.is_some_and(|r| !r.is_empty()) {
+        "yes"
+    } else {
+        "none"
+    };
+    Some(ResendOpen {
+        spaced,
+        expectation,
+        attempt: if via_queue { unacked.map(|n| n + 2.0) } else { None },
+        note_unacked: if via_queue { unacked.unwrap_or(0.0) } else { 0.0 },
+    })
+}
+
 /// What the gate says about one waiting order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Gate {

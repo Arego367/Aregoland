@@ -49,7 +49,8 @@
  * Zurückkommen (`connect-stagger.ts`, 1826).
  */
 
-import { DELIVERY_RULES, type DeliveryKind } from "@/app/lib/delivery-pipeline";
+import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
+import { deliveryAsk } from "@/app/lib/core/delivery-core";
 import {
   ASK_MAX_ITEMS,
   ASK_TIMEOUT_MS,
@@ -59,7 +60,6 @@ import {
   wasAskedRecently,
   type AskOutcome,
   type HaveItem,
-  type HaveKey,
 } from "@/app/lib/contact-delivery";
 import { loadPendingFiles, loadPendingMessages } from "@/app/lib/chats";
 import { loadIdentity } from "@/app/auth/identity";
@@ -103,21 +103,6 @@ export function registerAskSource(name: string, fn: AskSource): void {
   askSources().set(name, fn);
 }
 
-/**
- * Unter welcher Kennung eine Sorte fragt — aus ihrer Zeile. `null` heißt: die
- * Zeile sagt `asks: "never"`, der Eintrag geht ohne Frage raus.
- */
-function haveKeyFor(kind: DeliveryKind): HaveKey | null {
-  const ask = DELIVERY_RULES[kind].ask;
-  if (ask.asks !== "before-resend") return null;
-  switch (ask.by) {
-    case "message-ack":
-      return "msg";
-    case "door-ack":
-      return "pkt";
-  }
-}
-
 /** Eine Quelle, die nicht binnen der Frist antwortet, fehlt — sie hält die Frage nicht auf. */
 function withDeadline<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -138,7 +123,7 @@ function withDeadline<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
  * Jede Quelle hat dafür dieselbe Frist wie die Frage selbst: eine Warteschlange,
  * die nicht aufgeht (IndexedDB), hielte sonst jeden Nachsende-Weg des Raums an.
  *
- * Die Zuordnung prüft allein die SORTE (`haveKeyFor(c.kind)`) — nie, ob die
+ * Die Zuordnung prüft allein die SORTE (die `ask`-Spalte ihrer Zeile) — nie, ob die
  * Kennung zu dieser Sorte gehört. Meldet eine Quelle eine fremde Kennung unter
  * geliehener Sorte (etwa die Quittungs-Kennung der Geräte-Liste unter
  * `message`), geht sie glatt durch: der Empfänger quittiert sie, und was
@@ -146,26 +131,27 @@ function withDeadline<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
  * meldet darum nur Kennungen ihrer eigenen Sorte (1583bj).
  */
 export async function collectAskItems(roomId: string): Promise<HaveItem[]> { // test seam (2943l)
-  const out: HaveItem[] = [];
-  const seen = new Set<string>();
+  // 4454w: which of them are asked about is the core's (card 0 part
+  // `delivery`, `transport::delivery::rule::collect_ask_items`: the row's
+  // `ask` column, each id once, at most ASK_MAX_ITEMS). Here only the sources
+  // are read, and whether an id was asked about recently comes along — that
+  // memory is the line's (`contact-delivery.ts`).
+  const candidates: Array<{ kind: string | null; id: string; recent: boolean }> = [];
   for (const source of askSources().values()) {
-    let candidates: AskCandidate[];
+    let list: AskCandidate[];
     try {
-      candidates = await withDeadline(Promise.resolve().then(() => source(roomId)), ASK_TIMEOUT_MS, []);
+      list = await withDeadline(Promise.resolve().then(() => source(roomId)), ASK_TIMEOUT_MS, []);
     } catch {
       continue;
     }
-    for (const c of candidates) {
+    for (const c of list) {
       if (!c?.kind || typeof c.id !== "string" || c.id.length === 0) continue;
-      const k = haveKeyFor(c.kind);
-      if (!k) continue;
-      if (seen.has(c.id) || wasAskedRecently(roomId, c.id)) continue;
-      seen.add(c.id);
-      out.push({ k, id: c.id });
-      if (out.length >= ASK_MAX_ITEMS) return out;
+      candidates.push({ kind: c.kind, id: c.id, recent: wasAskedRecently(roomId, c.id) });
     }
+    // Enough asking entries already: the later sources are not opened (as before).
+    if (candidates.length >= ASK_MAX_ITEMS && deliveryAsk<HaveItem[]>({ q: "askItems", candidates }).length >= ASK_MAX_ITEMS) break;
   }
-  return out;
+  return deliveryAsk<HaveItem[]>({ q: "askItems", candidates });
 }
 
 /** Was eine Leitung können muss, damit hier gefragt werden kann. `P2PManager` erfüllt es. */
