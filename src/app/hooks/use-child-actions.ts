@@ -30,6 +30,7 @@ import { SIGNED_NOTICE_KINDS, checkChildNotice } from "@/app/lib/child-notice-si
 import { addChildCloudNotice } from "@/app/lib/child-cloud-log";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification } from "@/app/lib/app-notification";
+import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { isMyChild, isLinkedChildSelfDetermined, getChildDisplayName, getChildPublicKey, removeLinkedChildFromCache, loadLinkedChildren, getChildProfile } from "@/app/lib/guardian-children";
 import i18n from "@/i18n/i18n";
 import { purgePersonLocally } from "@/app/lib/person-purge";
@@ -1894,21 +1895,30 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianIn('?', 'arrived', `${Array.isArray(msg.sealed) ? msg.sealed.length : 0} Umschläge`);
       const inner = await openGuardianRelay(msg.sealed);
       if (!inner) { logGuardianIn('?', 'not_for_me'); return; }
-      if (inner.child_id !== outerChildId) { logGuardianIn(relayKind(inner), 'dropped_child_mismatch'); return; }
       // 2943 C2: the outer child_id is the server's (attested frame, set from the
-      // proven child session); the inner one must match it, and it must be MY
-      // child before any sub-handler sees the payload — not just before the ack.
+      // proven child session); it must be MY child before any sub-handler sees
+      // the payload — not just before the ack.
       if (!isMyChild(outerChildId)) { logGuardianIn(relayKind(inner), 'dropped_not_my_child'); return; }
+      // The inner one must match it — or, since 4351a, be another device of the
+      // SAME child: a report that waits travels to the child's own devices, and a
+      // sealed one (the stranger request, 1885) goes out verbatim from a sibling,
+      // naming the device the stranger reached. It is filed under that device,
+      // as if it had sent it itself; the receipt goes to the device that sent.
+      const innerChildId = typeof inner.child_id === 'string' ? inner.child_id : '';
+      if (innerChildId !== outerChildId && !(innerChildId && childAliasSet(outerChildId).has(innerChildId))) {
+        logGuardianIn(relayKind(inner), 'dropped_child_mismatch');
+        return;
+      }
       logGuardianIn(relayKind(inner), 'unsealed');
       // 2944c #18: a notice that carries a signature must verify against this
       // child's key; unsigned is still taken (old live client, touch-key
       // children — reasons in child-notice-signing.ts). Not acknowledged.
       if (SIGNED_NOTICE_KINDS.has(String(inner.t ?? ''))
-          && await checkChildNotice(outerChildId, inner, getChildPublicKey(outerChildId)) === 'bad') {
+          && await checkChildNotice(innerChildId, inner, getChildPublicKey(innerChildId)) === 'bad') {
         logGuardianIn(relayKind(inner), 'dropped_bad_signature');
         return;
       }
-      const payload = { ...inner, child_id: outerChildId };
+      const payload = { ...inner, child_id: innerChildId };
       const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
       // 1824i — WAS HIER HERAUSKOMMT, IST DIE BEDINGUNG DER QUITTUNG: hat dieser
       // Zweig die Meldung wirklich abgelegt? Jeder Zweig antwortet selbst; eine

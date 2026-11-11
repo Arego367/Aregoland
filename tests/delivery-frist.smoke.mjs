@@ -198,15 +198,23 @@ const TAG = 24 * 60 * 60 * 1000;
   // Bis 1975 hiess derselbe Halt „acht Zeilen tragen keinen Deckel, und es sind
   // genau die acht auf `own-send-ok`" — der Umbau hat die eine Seite geleert,
   // nicht die Frage.
+  // 4351a: ONE named exception that waits without the cap — the Haus file to a
+  // member (`space-file-copy`, 4350g): its entry lies in the core's own outbox
+  // (`cross_owner_outbox.rs`, at most 50 copies, 30 days) and is posted over
+  // `/space-sync`, which answers ok whether a target is online or not, so no
+  // post is a counted run. Named here, so a second one does not slip in.
+  const OHNE_DECKEL_MIT_FRIST = ["space-file-copy"];
   const ohneDeckel = zeilen
     .filter(([, r]) => r.expiry.quietAfter === null || r.expiry.quietAfter === undefined)
-    .map(([k]) => k).sort();
+    .map(([k]) => k).filter((k) => !OHNE_DECKEL_MIT_FRIST.includes(k)).sort();
+  ok(OHNE_DECKEL_MIT_FRIST.every((k) => pipeline.DELIVERY_RULES[k]?.expiry.ends === "deadline"),
+     "die eine benannte Ausnahme wartet wirklich mit Frist");
   ok(ohneDeckel.join(",") === wartetNicht.slice().sort().join(","),
      `ohne Deckel steht genau, wer gar nicht wartet (${ohneDeckel.join(", ") || "keine"})`);
   // Und die Gegenprobe, dass dieser Vergleich Unterschiede ueberhaupt sieht:
   // die Zeilen MIT Frist tragen alle einen Deckel, und es sind mehr als null.
   const mitDeckel = zeilen.filter(([, r]) => r.expiry.ends === "deadline" && r.expiry.quietAfter === 8).map(([k]) => k);
-  ok(mitDeckel.length === zeilen.length - ohneDeckel.length && mitDeckel.length > 0,
+  ok(mitDeckel.length === zeilen.length - ohneDeckel.length - OHNE_DECKEL_MIT_FRIST.length && mitDeckel.length > 0,
      `jede Zeile mit Frist traegt den Deckel 8 (${mitDeckel.length} von ${zeilen.length})`);
   // 1975: KEINE Zeile raeumt mehr auf den eigenen Sende-Erfolg hin — weder ganz
   // (`own-send-ok`) noch gegenueber einer quittierenden Gegenseite. Was uebrig

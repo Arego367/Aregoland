@@ -156,6 +156,12 @@ pub enum Action {
     Unsealed { relay_id: String, failed: Vec<String> },
     /// A receipt was booked and placed: its device waits no more.
     AckDone { relay_id: String, device: String },
+    /// 4351a: an entry a sister device of the child holds (pot `guardian_relay_pending`).
+    /// The same state (relay id) merges its receipts and wakes; another state of the same
+    /// thing (key) is taken only when it is newer. Answers `{taken, stored?, text?}`.
+    Adopt { entry: Jv, shelf_max: f64 },
+    /// 4351a: a sister device ended this state (done, withdrawn, guardianship over).
+    Forget { relay_id: String },
     /// TS `resetGuardianRelayOnlineState`.
     Reset,
     /// The test seams.
@@ -259,6 +265,11 @@ impl Action {
             "markWoken" => Action::MarkWoken { relay_ids: m.strings("relayIds")?, device: m.string("device")? },
             "unsealed" => Action::Unsealed { relay_id: m.string("relayId")?, failed: m.strings("failed")? },
             "ackDone" => Action::AckDone { relay_id: m.string("relayId")?, device: m.string("device")? },
+            "adopt" => Action::Adopt {
+                entry: Jv::parse(&m.string("entry")?).ok_or("guardian relay: `entry` is no JSON text")?,
+                shelf_max: m.number("shelfMax")?,
+            },
+            "forget" => Action::Forget { relay_id: m.string("relayId")? },
             "reset" => Action::Reset,
             "setBackGap" => Action::SetBackGap { ms: m.number("ms")? },
             "setAckWait" => Action::SetAckWait { ms: m.number("ms")? },
@@ -744,6 +755,19 @@ pub fn act(mem: &mut Relay, cx: &Context, a: Action) -> Result<(Value, bool), Co
             }
             Value::Null
         }
+        Action::Adopt { entry, shelf_max } => adopt(cx, &entry, shelf_max)?,
+        Action::Forget { relay_id } => {
+            let items = load(cx)?;
+            let rest: Vec<Jv> = items.iter().filter(|i| !i.get("relayId").is_some_and(|r| r.is_str(&relay_id))).cloned().collect();
+            if rest.len() == items.len() {
+                json!({ "taken": false })
+            } else {
+                mem.drop_waiting(&relay_id);
+                let mut out = save(cx, &rest);
+                out["taken"] = json!(true);
+                out
+            }
+        }
         Action::Reset => {
             mem.online.clear();
             mem.awaiting.clear();
@@ -761,6 +785,117 @@ pub fn act(mem: &mut Relay, cx: &Context, a: Action) -> Result<(Value, bool), Co
         }
     };
     Ok((answer, false))
+}
+
+// ── The sister devices' copy (4351a) ────────────────────────────────────────
+
+/// The members of an entry that travel. `unsealedFor` stays: it names what THIS device's
+/// last sealing could not reach, and a sister seals with its own keys.
+const TRAVELLING: [&str; 8] = ["key", "payload", "createdAt", "relayId", "deliveredTo", "sealed", "sealedFor", "wokenFor"];
+
+/// The texts of a list member (`deliveredTo`, `wokenFor`); anything else counts as none.
+fn text_list(v: Option<&Jv>) -> Vec<Jv> {
+    match v {
+        Some(Jv::Arr(a)) => a.iter().filter(|x| x.as_str().is_some_and(|s| !s.is_empty())).cloned().collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn created_at(v: &Jv) -> f64 {
+    match v.get("createdAt") {
+        Some(Jv::Num(n)) if n.is_finite() => *n,
+        _ => 0.0,
+    }
+}
+
+/// Union of two text lists, the first one's order kept.
+fn union(a: Vec<Jv>, b: Vec<Jv>) -> (Vec<Jv>, bool) {
+    let mut out = a;
+    let mut grew = false;
+    for x in b {
+        if !out.iter().any(|y| y.strict_eq(&x)) {
+            out.push(x);
+            grew = true;
+        }
+    }
+    (out, grew)
+}
+
+/// 4351a: take a sister device's entry. The key is recomputed from the payload — an entry
+/// whose key does not match its payload is refused, so a sister cannot replace another thing.
+fn adopt(cx: &Context, entry: &Jv, shelf_max: f64) -> Result<Value, CoreError> {
+    let not_taken = || Ok(json!({ "taken": false }));
+    let Some(payload) = entry.get("payload").filter(|p| p.is_obj()) else { return not_taken() };
+    let key = relay_key(payload);
+    let relay_id = text_of(entry.get("relayId"));
+    if key.is_empty() || relay_id.is_empty() || !entry.get("key").is_some_and(|k| k.is_str(&key)) {
+        return not_taken();
+    }
+    let sealed = text_list(entry.get("sealed"));
+    let sealed_for = text_list(entry.get("sealedFor"));
+    if sealed.len() != sealed_for.len() {
+        return not_taken();
+    }
+    let mut items = load(cx)?;
+    match items.iter().position(|i| i.get("key").is_some_and(|k| k.is_str(&key))) {
+        Some(n) if items[n].get("relayId").is_some_and(|r| r.is_str(&relay_id)) => {
+            // The same state: what the sister learned is added, nothing is taken away.
+            let (delivered, d) = union(text_list(items[n].get("deliveredTo")), text_list(entry.get("deliveredTo")));
+            let (woken, w) = union(text_list(items[n].get("wokenFor")), text_list(entry.get("wokenFor")));
+            let take_sealed = !sealed.is_empty() && !items[n].get("sealed").is_some_and(Jv::truthy);
+            if !d && !w && !take_sealed {
+                return not_taken();
+            }
+            if let Jv::Obj(o) = &mut items[n] {
+                o.set("deliveredTo", Jv::Arr(delivered));
+                if !woken.is_empty() {
+                    o.set("wokenFor", Jv::Arr(woken));
+                }
+                if take_sealed {
+                    o.set("sealed", Jv::Arr(sealed));
+                    o.set("sealedFor", Jv::Arr(sealed_for));
+                }
+            }
+        }
+        Some(n) => {
+            // Another state of the same thing: the newer one stands, as `queue` replaces.
+            if created_at(entry) <= created_at(&items[n]) {
+                return not_taken();
+            }
+            items[n] = travelling_copy(entry);
+        }
+        None => items.push(travelling_copy(entry)),
+    }
+    // The reserve holds for a stranger's request from a sister as for one queued here.
+    let from_outside = text_of(payload.get("t")) == "stranger_request";
+    let size = "aregoland_pending_guardian_relays".encode_utf16().count() + Jv::Arr(items.clone()).text().encode_utf16().count();
+    if from_outside && size as f64 > shelf_max - RESERVE_CHARS {
+        return Ok(json!({ "taken": false, "refused": "reserve" }));
+    }
+    let mut out = save(cx, &items);
+    out["taken"] = json!(true);
+    Ok(out)
+}
+
+/// The entry as it lies here: only the travelling members, the lists as texts.
+fn travelling_copy(entry: &Jv) -> Jv {
+    let mut e = Jv::obj();
+    for k in TRAVELLING {
+        let Some(v) = entry.get(k) else { continue };
+        match k {
+            "deliveredTo" | "wokenFor" | "sealed" | "sealedFor" => {
+                let l = text_list(Some(v));
+                if k == "deliveredTo" || !l.is_empty() {
+                    e.set(k, Jv::Arr(l));
+                }
+            }
+            _ => e.set(k, v.clone()),
+        }
+    }
+    if e.get("deliveredTo").is_none() {
+        e.set("deliveredTo", Jv::Arr(Vec::new()));
+    }
+    Jv::Obj(e)
 }
 
 // ── The receipt (1824, 1989) ────────────────────────────────────────────────

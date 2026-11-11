@@ -383,11 +383,14 @@ pub fn no_absence(_: &str, _: f64) -> Option<f64> {
     None
 }
 
-/// `longestDeadlineMs`: the longest deadline of the whole table.
+/// `longestDeadlineMs`: the longest deadline of the rows over a pair line —
+/// 4351a: a `server-relay` row never stands in a pair room's send history.
 pub fn longest_deadline_ms() -> Millis {
     DeliveryKind::ALL
         .iter()
-        .filter_map(|k| match Row::of(*k).expiry {
+        .map(|k| Row::of(*k))
+        .filter(|r| r.targets != TargetHow::ServerRelay)
+        .filter_map(|r| match r.expiry {
             Expiry::Deadline { after_ms, .. } => Some(after_ms),
             _ => None,
         })

@@ -52,6 +52,10 @@
 //      selbst; die Zahl kommt aus der eigenen Liste UND der Server-Antwort über
 //      den eigenen Cluster (die eigene Liste allein ist direkt nach dem Koppeln
 //      selbst veraltet); ein Speicher-Gerät zählt nicht mit.
+//  15) 4351a: the queue travels to the child's own devices — a SISTER device
+//      takes the entry in, sends it as itself, books the guardian's receipt;
+//      the merge adds receipts and never takes them away, an older state of
+//      the same thing does not replace a newer one, a forged key is refused.
 //  14) 1989s: was ein schon geschriebenes Phantom beim KIND anrichtet und ob es
 //      von selbst weggeht — Umschlag auch für das Phantom, Meldung bleibt
 //      liegen, die kürzere Liste ersetzt die längere, danach wartet sie auf das
@@ -139,6 +143,9 @@ const {
   setGuardianBackGapForTests,
   buildGuardianRelayAck,
   handleGuardianRelayAck,
+  guardianRelayTravellingState,
+  adoptSiblingGuardianRelay,
+  forgetSiblingGuardianRelay,
 } = await import("../src/app/lib/guardian-relay-outbox.ts");
 const { openGuardianRelay } = await import("../src/app/lib/guardian-relay-crypto.ts");
 // 2912x: sign-on runs are folded per gap; the cases below test each sign-on on
@@ -1190,6 +1197,71 @@ ok(afterDecision.some((i) => i.payload.t === "contact_scan_request"),
   await handleGuardianRelayAck(qB);
   ok(loadGuardianRelays().length === 0,
      "14: … und mit den Quittungen der beiden ECHTEN Geräte ist sie erledigt — das Phantom hinterlässt keine Spur");
+}
+
+// ── 15) 4351a: a sister device of the child delivers what another one wrote ──
+{
+  const sister = await makeDevice();
+  // Device A (the child's phone) writes the report while the guardian is off.
+  beDevice(child, [guardianPhone.deviceId]);
+  knowGuardianPhone();
+  knowRoster([guardianPhone]);
+  clearQueue();
+  resetGuardianRelayOnlineState();
+  attachWs();
+  noteGuardianPresence([]);
+  enqueueGuardianRelay(PAYLOAD);
+  await flushGuardianRelayOutbox();
+  const travelled = guardianRelayTravellingState();
+  ok(travelled.length === 1 && sent.length === 0, "15: A holds the report, nothing went out");
+
+  // A goes off. The sister B has the same guardians, gets the entry over the device sync.
+  clearQueue();
+  beDevice(sister, [guardianPhone.deviceId]);
+  resetGuardianRelayOnlineState();
+  attachWs();
+  ok(adoptSiblingGuardianRelay(travelled[0]) === true, "15: B takes the travelled entry in");
+  ok(loadGuardianRelays().length === 1 && loadGuardianRelays()[0].relayId === travelled[0].relayId,
+     "15: B now holds the same state (same relay id)");
+  ok(adoptSiblingGuardianRelay(travelled[0]) === false, "15: the same state again changes nothing");
+  ok(adoptSiblingGuardianRelay({ ...travelled[0], relayId: "r-old", createdAt: travelled[0].createdAt - 1 }) === false
+     && loadGuardianRelays()[0].relayId === travelled[0].relayId,
+     "15: an OLDER state of the same thing does not replace the newer one");
+  ok(adoptSiblingGuardianRelay({ ...travelled[0], key: "forged:key", relayId: "r-forged" }) === false
+     && loadGuardianRelays().length === 1,
+     "15: an entry whose key does not match its payload is refused");
+
+  // The guardian comes online while only B is there: B sends, as itself.
+  noteGuardianPresence([guardianPhone.deviceId]);
+  await flushGuardianRelayOutbox();
+  ok(sent.length === 1 && sent[0]?.type === "guardian_relay", "15: B sends the waiting report");
+  beDevice(guardianPhone);
+  const opened15 = await openGuardianRelay(sent[0].sealed);
+  ok(opened15?.child_id === sister.deviceId && opened15?.relay_id === travelled[0].relayId
+     && opened15?.from_display_name === PAYLOAD.from_display_name,
+     "15: sealed by B with its OWN child id, the same relay id, the full report");
+  const ack15 = await ackFrom(guardianPhone, opened15);
+  beDevice(sister, [guardianPhone.deviceId]);
+  ok(await handleGuardianRelayAck(ack15), "15: B takes the guardian device's receipt");
+  ok(loadGuardianRelays().length === 0, "15: and the report is done on B");
+
+  // Merge: what a sister learned is added, never taken away.
+  beDevice(child, [guardianPhone.deviceId]);
+  clearQueue();
+  ok(adoptSiblingGuardianRelay({ ...travelled[0], deliveredTo: [], wokenFor: [] }) === true, "15: A takes its own state back (fresh store)");
+  ok(adoptSiblingGuardianRelay({ ...travelled[0], deliveredTo: ["dev-x"], wokenFor: ["dev-y"] }) === true
+     && loadGuardianRelays()[0].deliveredTo.includes("dev-x") && loadGuardianRelays()[0].wokenFor?.includes("dev-y"),
+     "15: a sister's receipts and wakes are added to the same state");
+  ok(adoptSiblingGuardianRelay({ ...travelled[0], deliveredTo: [] }) === false
+     && loadGuardianRelays()[0].deliveredTo.includes("dev-x"),
+     "15: a copy that knows fewer receipts takes none away");
+  ok(adoptSiblingGuardianRelay({ ...travelled[0], relayId: "r-newer", createdAt: travelled[0].createdAt + 1 }) === true
+     && loadGuardianRelays().length === 1 && loadGuardianRelays()[0].relayId === "r-newer"
+     && loadGuardianRelays()[0].deliveredTo.length === 0,
+     "15: a NEWER state of the same thing replaces it, with its own (empty) receipts");
+  ok(guardianRelayTravellingState().every((i) => !("unsealedFor" in i)), "15: what this device could not seal does not travel");
+  ok(forgetSiblingGuardianRelay("r-newer") === true && loadGuardianRelays().length === 0, "15: a sister's end removes it here");
+  ok(forgetSiblingGuardianRelay("r-newer") === false, "15: an end of something not here changes nothing");
 }
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);

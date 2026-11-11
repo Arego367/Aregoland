@@ -6206,6 +6206,470 @@
           "target": "AL-PEER-0002"
         },
         {
+          "call": "ensure",
+          "target": "AL-PEER-0003"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0003"
+        }
+      ],
+      "kind": "device-roster",
+      "outcome": {
+        "delivered": true,
+        "heldDeviceIds": [],
+        "mirrored": true,
+        "parkedDeviceIds": [],
+        "pendingDeviceIds": [],
+        "targets": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0002"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0003"
+          }
+        ],
+        "wokenDeviceIds": []
+      },
+      "request": {
+        "anchors": [
+          "AL-PEER-0002",
+          "AL-PEER-0003",
+          "AL-ME-0001"
+        ],
+        "fromDeviceId": "AL-ME-0001",
+        "revoke": false
+      },
+      "wire": {
+        "acknowledges": [
+          "AL-PEER-0002",
+          "AL-PEER-0003"
+        ],
+        "has": [
+          "ensure",
+          "park",
+          "unpark",
+          "awaitSpread",
+          "note",
+          "wake",
+          "mirror",
+          "acknowledges"
+        ],
+        "mirrorThrows": false,
+        "name": "all-taken",
+        "parkFalse": [],
+        "revoke": false,
+        "sendOk": [
+          "AL-PEER-0002",
+          "AL-PEER-0003"
+        ],
+        "unparkThrows": false,
+        "wakeThrows": []
+      }
+    },
+    {
+      "calls": [
+        {
+          "call": "mirror"
+        },
+        {
+          "call": "ensure",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "call": "ensure",
+          "target": "AL-PEER-0003"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0003"
+        }
+      ],
+      "kind": "device-roster",
+      "outcome": {
+        "delivered": false,
+        "heldDeviceIds": [],
+        "mirrored": true,
+        "parkedDeviceIds": [],
+        "pendingDeviceIds": [
+          "AL-PEER-0002",
+          "AL-PEER-0003"
+        ],
+        "targets": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0002"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0003"
+          }
+        ],
+        "wokenDeviceIds": []
+      },
+      "request": {
+        "anchors": [
+          "AL-PEER-0002",
+          "AL-PEER-0003",
+          "AL-ME-0001"
+        ],
+        "fromDeviceId": "AL-ME-0001",
+        "revoke": false
+      },
+      "wire": {
+        "acknowledges": [
+          "AL-PEER-0002",
+          "AL-PEER-0003"
+        ],
+        "has": [
+          "ensure",
+          "park",
+          "unpark",
+          "awaitSpread",
+          "note",
+          "wake",
+          "mirror",
+          "acknowledges"
+        ],
+        "mirrorThrows": false,
+        "name": "none-taken",
+        "parkFalse": [],
+        "revoke": false,
+        "sendOk": [],
+        "unparkThrows": false,
+        "wakeThrows": []
+      }
+    },
+    {
+      "calls": [
+        {
+          "call": "mirror"
+        },
+        {
+          "call": "ensure",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "call": "ensure",
+          "target": "AL-PEER-0003"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0003"
+        }
+      ],
+      "kind": "device-roster",
+      "outcome": {
+        "delivered": true,
+        "heldDeviceIds": [],
+        "mirrored": false,
+        "parkedDeviceIds": [],
+        "pendingDeviceIds": [
+          "AL-PEER-0003"
+        ],
+        "targets": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0002"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0003"
+          }
+        ],
+        "wokenDeviceIds": []
+      },
+      "request": {
+        "anchors": [
+          "AL-PEER-0002",
+          "AL-PEER-0003",
+          "AL-ME-0001"
+        ],
+        "fromDeviceId": "AL-ME-0001",
+        "revoke": false
+      },
+      "wire": {
+        "acknowledges": [
+          "AL-PEER-0003"
+        ],
+        "has": [
+          "ensure",
+          "park",
+          "unpark",
+          "awaitSpread",
+          "note",
+          "wake",
+          "mirror",
+          "acknowledges"
+        ],
+        "mirrorThrows": true,
+        "name": "mixed-no-ack",
+        "parkFalse": [
+          "AL-PEER-0003"
+        ],
+        "revoke": false,
+        "sendOk": [
+          "AL-PEER-0002"
+        ],
+        "unparkThrows": false,
+        "wakeThrows": [
+          "AL-PEER-0003"
+        ]
+      }
+    },
+    {
+      "calls": [
+        {
+          "call": "mirror"
+        },
+        {
+          "call": "ensure",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "call": "ensure",
+          "target": "AL-PEER-0003"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0003"
+        }
+      ],
+      "kind": "device-roster",
+      "outcome": {
+        "delivered": true,
+        "heldDeviceIds": [],
+        "mirrored": true,
+        "parkedDeviceIds": [],
+        "pendingDeviceIds": [],
+        "targets": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0002"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0003"
+          }
+        ],
+        "wokenDeviceIds": []
+      },
+      "request": {
+        "anchors": [
+          "AL-PEER-0002",
+          "AL-PEER-0003",
+          "AL-ME-0001"
+        ],
+        "fromDeviceId": "AL-ME-0001",
+        "receiptId": "rcpt-1",
+        "revoke": true
+      },
+      "wire": {
+        "acknowledges": [],
+        "has": [
+          "ensure",
+          "park",
+          "unpark",
+          "awaitSpread",
+          "note",
+          "wake",
+          "mirror",
+          "acknowledges"
+        ],
+        "mirrorThrows": false,
+        "name": "unpark-throws",
+        "parkFalse": [],
+        "receiptId": "rcpt-1",
+        "revoke": true,
+        "sendOk": [
+          "AL-PEER-0002",
+          "AL-PEER-0003"
+        ],
+        "unparkThrows": true,
+        "wakeThrows": []
+      }
+    },
+    {
+      "calls": [
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0003"
+        }
+      ],
+      "kind": "device-roster",
+      "outcome": {
+        "delivered": true,
+        "heldDeviceIds": [],
+        "mirrored": false,
+        "parkedDeviceIds": [],
+        "pendingDeviceIds": [
+          "AL-PEER-0002"
+        ],
+        "targets": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0002"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0003"
+          }
+        ],
+        "wokenDeviceIds": []
+      },
+      "request": {
+        "anchors": [
+          "AL-PEER-0002",
+          "AL-PEER-0003",
+          "AL-ME-0001"
+        ],
+        "fromDeviceId": "AL-ME-0001",
+        "revoke": false
+      },
+      "wire": {
+        "acknowledges": [],
+        "has": [],
+        "mirrorThrows": false,
+        "name": "bare-wire",
+        "parkFalse": [],
+        "revoke": false,
+        "sendOk": [
+          "AL-PEER-0003"
+        ],
+        "unparkThrows": false,
+        "wakeThrows": []
+      }
+    },
+    {
+      "calls": [
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0003"
+        }
+      ],
+      "kind": "device-roster",
+      "outcome": {
+        "delivered": true,
+        "heldDeviceIds": [],
+        "mirrored": false,
+        "parkedDeviceIds": [],
+        "pendingDeviceIds": [
+          "AL-PEER-0003"
+        ],
+        "targets": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0002"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0003"
+          }
+        ],
+        "wokenDeviceIds": []
+      },
+      "request": {
+        "anchors": [
+          "AL-PEER-0002",
+          "AL-PEER-0003",
+          "AL-ME-0001"
+        ],
+        "fromDeviceId": "AL-ME-0001",
+        "revoke": true
+      },
+      "wire": {
+        "acknowledges": [
+          "AL-PEER-0003"
+        ],
+        "has": [
+          "park",
+          "note",
+          "wake",
+          "acknowledges"
+        ],
+        "mirrorThrows": false,
+        "name": "no-unpark",
+        "parkFalse": [],
+        "revoke": true,
+        "sendOk": [
+          "AL-PEER-0002"
+        ],
+        "unparkThrows": false,
+        "wakeThrows": []
+      }
+    },
+    {
+      "calls": [
+        {
+          "call": "mirror"
+        },
+        {
+          "call": "ensure",
+          "target": "AL-PEER-0002"
+        },
+        {
           "ack": "ob-mvi28ao0-p9xtzl",
           "call": "park",
           "target": "AL-PEER-0002"
@@ -15847,6 +16311,470 @@
         "parkedDeviceIds": [
           "AL-PEER-0003"
         ],
+        "pendingDeviceIds": [
+          "AL-PEER-0003"
+        ],
+        "targets": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0002"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0003"
+          }
+        ],
+        "wokenDeviceIds": []
+      },
+      "request": {
+        "anchors": [
+          "AL-PEER-0002",
+          "AL-PEER-0003",
+          "AL-ME-0001"
+        ],
+        "fromDeviceId": "AL-ME-0001",
+        "revoke": true
+      },
+      "wire": {
+        "acknowledges": [
+          "AL-PEER-0003"
+        ],
+        "has": [
+          "park",
+          "note",
+          "wake",
+          "acknowledges"
+        ],
+        "mirrorThrows": false,
+        "name": "no-unpark",
+        "parkFalse": [],
+        "revoke": true,
+        "sendOk": [
+          "AL-PEER-0002"
+        ],
+        "unparkThrows": false,
+        "wakeThrows": []
+      }
+    },
+    {
+      "calls": [
+        {
+          "call": "mirror"
+        },
+        {
+          "call": "ensure",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "call": "ensure",
+          "target": "AL-PEER-0003"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0003"
+        }
+      ],
+      "kind": "profile-share",
+      "outcome": {
+        "delivered": true,
+        "heldDeviceIds": [],
+        "mirrored": true,
+        "parkedDeviceIds": [],
+        "pendingDeviceIds": [],
+        "targets": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0002"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0003"
+          }
+        ],
+        "wokenDeviceIds": []
+      },
+      "request": {
+        "anchors": [
+          "AL-PEER-0002",
+          "AL-PEER-0003",
+          "AL-ME-0001"
+        ],
+        "fromDeviceId": "AL-ME-0001",
+        "revoke": false
+      },
+      "wire": {
+        "acknowledges": [
+          "AL-PEER-0002",
+          "AL-PEER-0003"
+        ],
+        "has": [
+          "ensure",
+          "park",
+          "unpark",
+          "awaitSpread",
+          "note",
+          "wake",
+          "mirror",
+          "acknowledges"
+        ],
+        "mirrorThrows": false,
+        "name": "all-taken",
+        "parkFalse": [],
+        "revoke": false,
+        "sendOk": [
+          "AL-PEER-0002",
+          "AL-PEER-0003"
+        ],
+        "unparkThrows": false,
+        "wakeThrows": []
+      }
+    },
+    {
+      "calls": [
+        {
+          "call": "mirror"
+        },
+        {
+          "call": "ensure",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "call": "ensure",
+          "target": "AL-PEER-0003"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0003"
+        }
+      ],
+      "kind": "profile-share",
+      "outcome": {
+        "delivered": false,
+        "heldDeviceIds": [],
+        "mirrored": true,
+        "parkedDeviceIds": [],
+        "pendingDeviceIds": [
+          "AL-PEER-0002",
+          "AL-PEER-0003"
+        ],
+        "targets": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0002"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0003"
+          }
+        ],
+        "wokenDeviceIds": []
+      },
+      "request": {
+        "anchors": [
+          "AL-PEER-0002",
+          "AL-PEER-0003",
+          "AL-ME-0001"
+        ],
+        "fromDeviceId": "AL-ME-0001",
+        "revoke": false
+      },
+      "wire": {
+        "acknowledges": [
+          "AL-PEER-0002",
+          "AL-PEER-0003"
+        ],
+        "has": [
+          "ensure",
+          "park",
+          "unpark",
+          "awaitSpread",
+          "note",
+          "wake",
+          "mirror",
+          "acknowledges"
+        ],
+        "mirrorThrows": false,
+        "name": "none-taken",
+        "parkFalse": [],
+        "revoke": false,
+        "sendOk": [],
+        "unparkThrows": false,
+        "wakeThrows": []
+      }
+    },
+    {
+      "calls": [
+        {
+          "call": "mirror"
+        },
+        {
+          "call": "ensure",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "call": "ensure",
+          "target": "AL-PEER-0003"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0003"
+        }
+      ],
+      "kind": "profile-share",
+      "outcome": {
+        "delivered": true,
+        "heldDeviceIds": [],
+        "mirrored": false,
+        "parkedDeviceIds": [],
+        "pendingDeviceIds": [
+          "AL-PEER-0003"
+        ],
+        "targets": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0002"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0003"
+          }
+        ],
+        "wokenDeviceIds": []
+      },
+      "request": {
+        "anchors": [
+          "AL-PEER-0002",
+          "AL-PEER-0003",
+          "AL-ME-0001"
+        ],
+        "fromDeviceId": "AL-ME-0001",
+        "revoke": false
+      },
+      "wire": {
+        "acknowledges": [
+          "AL-PEER-0003"
+        ],
+        "has": [
+          "ensure",
+          "park",
+          "unpark",
+          "awaitSpread",
+          "note",
+          "wake",
+          "mirror",
+          "acknowledges"
+        ],
+        "mirrorThrows": true,
+        "name": "mixed-no-ack",
+        "parkFalse": [
+          "AL-PEER-0003"
+        ],
+        "revoke": false,
+        "sendOk": [
+          "AL-PEER-0002"
+        ],
+        "unparkThrows": false,
+        "wakeThrows": [
+          "AL-PEER-0003"
+        ]
+      }
+    },
+    {
+      "calls": [
+        {
+          "call": "mirror"
+        },
+        {
+          "call": "ensure",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "call": "ensure",
+          "target": "AL-PEER-0003"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0003"
+        }
+      ],
+      "kind": "profile-share",
+      "outcome": {
+        "delivered": true,
+        "heldDeviceIds": [],
+        "mirrored": true,
+        "parkedDeviceIds": [],
+        "pendingDeviceIds": [],
+        "targets": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0002"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0003"
+          }
+        ],
+        "wokenDeviceIds": []
+      },
+      "request": {
+        "anchors": [
+          "AL-PEER-0002",
+          "AL-PEER-0003",
+          "AL-ME-0001"
+        ],
+        "fromDeviceId": "AL-ME-0001",
+        "receiptId": "rcpt-1",
+        "revoke": true
+      },
+      "wire": {
+        "acknowledges": [],
+        "has": [
+          "ensure",
+          "park",
+          "unpark",
+          "awaitSpread",
+          "note",
+          "wake",
+          "mirror",
+          "acknowledges"
+        ],
+        "mirrorThrows": false,
+        "name": "unpark-throws",
+        "parkFalse": [],
+        "receiptId": "rcpt-1",
+        "revoke": true,
+        "sendOk": [
+          "AL-PEER-0002",
+          "AL-PEER-0003"
+        ],
+        "unparkThrows": true,
+        "wakeThrows": []
+      }
+    },
+    {
+      "calls": [
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0003"
+        }
+      ],
+      "kind": "profile-share",
+      "outcome": {
+        "delivered": true,
+        "heldDeviceIds": [],
+        "mirrored": false,
+        "parkedDeviceIds": [],
+        "pendingDeviceIds": [
+          "AL-PEER-0002"
+        ],
+        "targets": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0002"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-ME-0001:AL-PEER-0003"
+          }
+        ],
+        "wokenDeviceIds": []
+      },
+      "request": {
+        "anchors": [
+          "AL-PEER-0002",
+          "AL-PEER-0003",
+          "AL-ME-0001"
+        ],
+        "fromDeviceId": "AL-ME-0001",
+        "revoke": false
+      },
+      "wire": {
+        "acknowledges": [],
+        "has": [],
+        "mirrorThrows": false,
+        "name": "bare-wire",
+        "parkFalse": [],
+        "revoke": false,
+        "sendOk": [
+          "AL-PEER-0003"
+        ],
+        "unparkThrows": false,
+        "wakeThrows": []
+      }
+    },
+    {
+      "calls": [
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0002"
+        },
+        {
+          "ack": null,
+          "call": "send",
+          "target": "AL-PEER-0003"
+        }
+      ],
+      "kind": "profile-share",
+      "outcome": {
+        "delivered": true,
+        "heldDeviceIds": [],
+        "mirrored": false,
+        "parkedDeviceIds": [],
         "pendingDeviceIds": [
           "AL-PEER-0003"
         ],

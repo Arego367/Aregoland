@@ -447,7 +447,7 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
     const beantwortet = (l, code) => !!l && (!gemessen || l.includes(`(${code})`));
     let z = await eintraege();
     for (const frist = Date.now() + 3_000; Date.now() < frist;) {
-      if (finde(z, "schluss") && beantwortet(text(finde(z, "weck", 2, 2)), 403)
+      if (finde(z, "schluss") && (rule.wake.via === "none" || beantwortet(text(finde(z, "weck", 2, 2)), 403))
           && (!alleWecken || beantwortet(text(finde(z, "weck", 1, 2)), 200))) break;
       z = await eintraege();
     }
@@ -477,6 +477,13 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
     const weckA = text(finde(z, "weck", 1, 2));
     const weckB = text(finde(z, "weck", 2, 2));
     const alle = rule.wake.via !== "none" && rule.wake.audience === "all";
+    // 4351a: a row that wakes nobody (`wake: none` — the own profile and device
+    // list, re-sent on every connect) has no wake line at either target.
+    if (rule.wake.via === "none") {
+      ok(!weckA && !weckB, `${kind}: kein Weckruf an A oder B (wake none)`);
+      geprueft++;
+      continue;
+    }
     ok(!!weckB, `${kind}: Ziel B (nicht erreicht) hat eine Weckruf-Zeile`);
     ok(alle ? !!weckA : !weckA, `${kind}: Ziel A wird ${alle ? "auch" : "nicht"} geweckt (audience ${rule.wake.audience ?? "—"})`);
     if (rule.wake.via === "call-push") {

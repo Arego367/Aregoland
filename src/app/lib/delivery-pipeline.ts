@@ -319,7 +319,12 @@ export type DeliveryKind =
   // 4350e: a child's family round (11.15) — its guardians, to its guardians' devices.
   | "family-round"
   // 4350g: a Haus file's copy into a member's own cloud (10.7, cross-owner).
-  | "space-file-copy";
+  | "space-file-copy"
+  // 4351a: the own profile (name, picture, status) and the own device list to
+  // each contact — rows that say why nothing waits: every device sends them
+  // again on every connect.
+  | "profile-share"
+  | "device-roster";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -1738,6 +1743,52 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   },
 
   /**
+   * 4351a: the own profile to a contact (`profile_share`, name, picture,
+   * status, a deletion notice). It goes through no queue, and that is the
+   * answer of this row, not a gap (Aras 4220cr asks the send box for every kind
+   * but calls): what it carries is a STATE, not an event. Every device of mine
+   * sends the current state again on every connect to a contact device
+   * (`flushProfileShare`, use-p2p-handlers.ts) and to every connected contact
+   * when it changes (`useProfileBroadcast`). A contact device that was off gets
+   * it from whichever of my devices meets it first; a waiting copy could only
+   * deliver an older state than the one that is sent anyway.
+   */
+  "profile-share": {
+    targets: {
+      how: "anchor-only",
+      why: "The contact device at the other end of the line that just connected (or every connected contact device when the profile changed) — one pair room each, built by the sender (`sendProfileShare`). No sibling is resolved here: each of the contact's devices meets one of mine on its own line and gets it there.",
+    },
+    wake: { via: "none", why: "Nothing waits, so nothing is to be fetched: the contact's device gets the state the next time it meets any of my devices. A wake call for a picture or a status would wake a phone for no message." },
+    durability: { parkAt: "none", why: "A state, not an event: the current profile is built and sent again on every connect by every device of mine. A copy kept at the sender would be older than the one the next connect sends." },
+    mirror: { via: "pot", pots: ["own_profile"], timing: "live", payload: "full" },
+    offline: { then: "drop", why: "A contact device that is not on the line gets nothing now and the current state at its next connect with any of my devices — the line's own catch-up, no queue." },
+    ask: { asks: "never", why: "No queue resends it, so there is nothing to ask before a resend: each connect simply sends the current state." },
+    expiry: { ends: "nothing-waits", why: "Nothing waits at the sender (`parkAt: \"none\"`): there is no trying that could end, and nothing that would lie as „not delivered\"." },
+    spread: { stops: "never", why: "One pair room per contact device; nothing fans out that a first proof could stop." },
+  },
+
+  /**
+   * 4351a: the own device list to a contact (`device_roster`, signed, with the
+   * Nest card). The same answer as the profile above: a state that every
+   * device of mine sends again on every connect (`flushDeviceRoster`,
+   * use-p2p-handlers.ts) and to every connected contact when it changes
+   * (`useDeviceRosterBroadcast`) — no queue.
+   */
+  "device-roster": {
+    targets: {
+      how: "anchor-only",
+      why: "The contact device at the other end of the line that just connected (or every connected contact device when my list changed) — one pair room each, built by the sender (`sendDeviceRoster`). Each of the contact's devices meets one of mine on its own line and gets it there.",
+    },
+    wake: { via: "none", why: "Nothing waits: the contact's device gets the current list the next time it meets any of my devices." },
+    durability: { parkAt: "none", why: "A state, not an event: the current signed list is built and sent again on every connect by every device of mine (the signature is cached per version, no touch). A copy kept at the sender would be older than the one the next connect sends." },
+    mirror: { via: "pot", pots: ["account_device"], timing: "live", payload: "full" },
+    offline: { then: "drop", why: "A contact device that is not on the line gets nothing now and the current list at its next connect with any of my devices — no queue." },
+    ask: { asks: "never", why: "No queue resends it, so there is nothing to ask before a resend: each connect simply sends the current list." },
+    expiry: { ends: "nothing-waits", why: "Nothing waits at the sender (`parkAt: \"none\"`): there is no trying that could end, and nothing that would lie as „not delivered\"." },
+    spread: { stops: "never", why: "One pair room per contact device; nothing fans out that a first proof could stop." },
+  },
+
+  /**
    * 3386: a member's leave request (`space-leave-sync.ts`). Its own row, not
    * the house's: it differs in durability — the house parks nothing, the
    * leave waits at the member until the founder or an admin answered.
@@ -2562,10 +2613,17 @@ export function tryingEnded(triesUntil: number | null | undefined, now: number =
  * seine Frist noch hat.
  *
  * Gerechnet statt hingeschrieben — wer eine Zeile ändert, ändert diese Zahl mit.
+ *
+ * 4351a: only over the rows that travel over a pair line. A `server-relay`
+ * row never stands in a pair room's send history, so its deadline is not
+ * this history's — the Haus file to a member (`space-file-copy`, 30 days, its
+ * core outbox's own end) had raised the 1:1 catch-up window from seven days
+ * to thirty since 4350g.
  */
 export function longestDeadlineMs(): number {
   let max = 0;
   for (const rule of Object.values(DELIVERY_RULES)) {
+    if (rule.targets.how === "server-relay") continue;
     if (rule.expiry.ends === "deadline" && rule.expiry.afterMs > max) max = rule.expiry.afterMs;
   }
   return max;

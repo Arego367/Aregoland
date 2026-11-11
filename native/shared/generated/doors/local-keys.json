@@ -2986,7 +2986,8 @@
       "name": "aregoland_pending_guardian_relays",
       "family": false,
       "reach": {
-        "stays": "transport"
+        "travels": "pot",
+        "pot": "guardian_relay_pending"
       },
       "declaredIn": "src/app/lib/guardian-relay-outbox.ts"
     },

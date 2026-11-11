@@ -1,0 +1,11 @@
+--- a/src/app/lib/guardian-relay-outbox.ts
++++ b/src/app/lib/guardian-relay-outbox.ts
+@@ -449,7 +449,7 @@
+ export function adoptSiblingGuardianRelay(item: GuardianRelayItem): boolean {
+   adopting = true;
+   try {
+-    return relayAct<{ taken?: boolean }>({ op: "adopt", entry: JSON.stringify(item ?? {}), shelfMax: LOCAL_SHELF_MAX_CHARS }).taken === true;
++    return relayAct<{ taken?: boolean }>({ op: "adopt", entry: JSON.stringify(item ?? {}), shelfMax: LOCAL_SHELF_MAX_CHARS }).taken !== undefined;
+   } catch {
+     return false;
+   } finally {

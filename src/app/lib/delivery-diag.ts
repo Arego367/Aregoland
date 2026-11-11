@@ -188,6 +188,8 @@ const KIND_LABEL: Record<DeliveryKind, string> = {
   "pocket-money": "Taschengeld",
   "family-round": "Familien-Runde",
   "space-file-copy": "Haus-Datei an ein Mitglied",
+  "profile-share": "Profil an einen Kontakt",
+  "device-roster": "Geräte-Liste an einen Kontakt",
   // 1874: die zwölf Sorten, die seither eine Zeile tragen. Ihr Transport läuft
   // weiter beim Feature, aber der Name gehört hierher — sonst übersetzt dieses
   // Modul nicht, und genau das soll der `Record` erzwingen.

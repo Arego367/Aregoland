@@ -128,14 +128,14 @@ function alsMia({ zweitgeraet = false } = {}) {
 }
 
 /** A guardian device — `geraet` is the one holding the screen. */
-function alsVerwalter(geraet) {
+let alsVerwalter = function (geraet) {
   store.clear();
   store.set("aregoland_identity", JSON.stringify({ ...geraet }));
   store.set("aregoland_linked_children", JSON.stringify([
     { childId: MIA.deviceId, displayName: "Mia", fskLevel: 6 },
   ]));
   saveFsk({ level: 18, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "eudi" });
-}
+};
 
 function einladung({ von, mitglieder, name = "Familie" }) {
   return {
@@ -301,6 +301,40 @@ ok(rahmen5.length === 1 && rahmen5[0].sealed.length === 2,
 {
   const { inbox } = await beiVerwalter(PAPA, rahmen5[0], { von: EVA.deviceId });
   ok(inbox.length === 0, "6a a request whose outer child is not mine creates nothing (isMyChild)");
+}
+
+// ── 6b) 4351a: a sister device of the child sends what another device sealed ──
+// The child's queue travels to its own devices; a sealed entry goes out
+// verbatim, so its inner `child_id` names the device it was sealed on. The
+// guardian takes it when the sending device is ANOTHER device of the same
+// child (same group in the linked-children list), files it under the inner
+// device — and still drops it when the sender is a different child of his.
+// Counter-probes (4351a, measured by hand, each reverted): the old strict
+// `inner !== outer` check back → 6b red; the check dropped entirely → 6c red.
+{
+  const MIA_TABLET = await echtesGeraet("Mia Tablet");
+  const LEO = await echtesGeraet("Leo");
+  const alsVerwalterVorher = alsVerwalter;
+  const mitGeschwistern = (geraet) => {
+    alsVerwalterVorher(geraet);
+    store.set("aregoland_linked_children", JSON.stringify([
+      { childId: MIA.deviceId, displayName: "Mia", fskLevel: 6, groupId: "grp-mia" },
+      { childId: MIA_TABLET.deviceId, displayName: "Mia", fskLevel: 6, groupId: "grp-mia" },
+      { childId: LEO.deviceId, displayName: "Leo", fskLevel: 6, groupId: "grp-leo" },
+    ]));
+  };
+  // `beiVerwalter` sets the guardian up itself; wrap it so the list above stands.
+  alsVerwalter = mitGeschwistern;
+  try {
+    const { inbox } = await beiVerwalter(PAPA, rahmen5[0], { von: MIA_TABLET.deviceId });
+    ok(inbox.length === 1 && inbox[0].childId === MIA.deviceId,
+      "6b a sister device of the child delivers the sealed request — filed under the device it was sealed on");
+    const leo = await beiVerwalter(PAPA, rahmen5[0], { von: LEO.deviceId });
+    ok(leo.inbox.length === 0 && /dropped_child_mismatch/.test(getProbeText("guardian", "smoke")),
+      "6c the same envelope from ANOTHER child of mine is still dropped (not a sibling)");
+  } finally {
+    alsVerwalter = alsVerwalterVorher;
+  }
 }
 
 // ── 7) `guardianAsked` IS THE FACT, NOT THE INTENTION ──────────────────────

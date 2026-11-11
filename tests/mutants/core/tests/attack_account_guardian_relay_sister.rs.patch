@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/guardian_relay.rs b/core/src/cards/account/guardian_relay.rs
+--- a/core/src/cards/account/guardian_relay.rs
++++ b/core/src/cards/account/guardian_relay.rs
+@@ -828,7 +828,7 @@
+     let Some(payload) = entry.get("payload").filter(|p| p.is_obj()) else { return not_taken() };
+     let key = relay_key(payload);
+     let relay_id = text_of(entry.get("relayId"));
+-    if key.is_empty() || relay_id.is_empty() || !entry.get("key").is_some_and(|k| k.is_str(&key)) {
++    if key.is_empty() || relay_id.is_empty() { // mutant 4351a: a sister's copy is taken under any key
+         return not_taken();
+     }
+     let sealed = text_list(entry.get("sealed"));

@@ -154,8 +154,8 @@ export const OUTBOUND_P2P: Record<OutboundKey, OutboundRule> = {
   call: { waits: "never", why: "Offer, answer, ICE, ringing and hangup of a running call. A signal older than its call is useless; the call's own delivery is the ring, and a ringing older than 45 s is thrown away." },
   group_call_key: { waits: "never", why: "The key of a running group call, handed out by its encryption layer. Useless once the call is over; a device that joins later gets the current key." },
   id: { waits: "never", why: "The introduction of a line, sent on every connection setup. Offline, there is no line to introduce; the next connection sends it again." },
-  profile_share: { waits: "never", why: "Nothing is stored: the current profile (and avatar) is built and sent again on every connect to this contact." },
-  device_roster: { waits: "never", why: "Nothing is stored: the current device list is built and sent again on every connect to a roster peer." },
+  profile_share: { waits: "never", why: "Nothing is stored: the current profile (and avatar) is built and sent again on every connect to this contact, by every device of mine — its row `profile-share` in DELIVERY_RULES says so in every column (4351a)." },
+  device_roster: { waits: "never", why: "Nothing is stored: the current device list is built and sent again on every connect to a roster peer, by every device of mine — its row `device-roster` in DELIVERY_RULES (4351a)." },
 
   // ── A queue of its own ──────────────────────────────────────────────────
   group_areas: { waits: "own-queue", queue: "group-areas.ts", ends: { ends: "not-found", openAt: "2150", why: NO_END_FOUND_WHY }, why: "The area config is parked when the send did not go out." },

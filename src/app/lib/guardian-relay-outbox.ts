@@ -167,6 +167,7 @@ import { loadSpaceJoinWishes } from "@/app/lib/space-join-guardian";
 import { noteGuardianBitteReached, withdrawnGuardianBitte } from "@/app/lib/guardian-bitten";
 import { loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { groupAdmission, heldGroupCreation, isGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
+import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 
 /**
  * 1874 G — DIESE WARTESCHLANGE TRÄGT KEINE UHR. Entschieden, mit Grund, in
@@ -187,10 +188,11 @@ export const GUARDIAN_RELAY_EXPIRY: ExpiryRule = {
   why: "Eine Uhr wäre hier lautloser Verlust: Diese Meldungen entstehen genau einmal, niemand sieht die Warteschlange, und ein „erneut senden“ gibt es nicht — verfiele eine, erführe der Verwalter nie davon. Die sieben Tage der Tabelle stehen auf „keiner bleibt so lange offline“, und ein Kind-Gerät ist genau das. Was diese Einträge wirklich veralten lässt, ist kein Datum, sondern ihr Gegenstand: eine zurückgezogene Bitte, eine erfüllte Stufe.",
 };
 
-const STORE_KEY = localKey("aregoland_pending_guardian_relays", {
-  stays: "transport",
-  why: "Warteschlange Kind an Verwalter, bis Schlüssel und Verbindung da sind.",
-});
+// 4351a: the queue travels to the child's own devices (pot
+// `guardian_relay_pending`, {@link initGuardianRelaySync}), so any device of the
+// child may deliver a waiting report — not only the one that wrote it (Aras
+// 4220cr: the send box for every kind but calls).
+const STORE_KEY = localKey("aregoland_pending_guardian_relays", { travels: "pot", pot: "guardian_relay_pending" });
 
 /**
  * 2158 — exported for ONE reader: the storage card on the child's side of the
@@ -361,7 +363,125 @@ function relayAsk<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.Account, { guardianRelay: question });
 }
 function relayAct<T>(action: Record<string, unknown>): T {
-  return actCard<T>(CoreCard.Account, { guardianRelay: action });
+  const out = actCard<T>(CoreCard.Account, { guardianRelay: action });
+  if (MIRRORED_OPS.has(String(action.op ?? ""))) mirrorRelays();
+  return out;
+}
+
+// ── 4351a: the queue on the child's own devices ────────────────────────────
+//
+// WHY IT TRAVELS. Until 4351a a report waited on the one device that wrote it:
+// switched off, the guardian heard nothing until that very device came back.
+// Now each entry is one entry of the pot `guardian_relay_pending` (its id is
+// the state's `relayId`), and every device of the child sends what waits.
+//
+// WHAT A SISTER DEVICE SENDS. An OPEN entry (every own report) it seals itself,
+// with its own id as `child_id` and its own signature — to the guardian it is a
+// report from that device, as it always was from any device of the child. A
+// SEALED entry (the stranger request, 1885) goes out verbatim: its envelopes
+// name the device the stranger reached, and the guardian device takes it from
+// a sibling of that device too (`handleGuardianRelay`, use-child-actions.ts).
+// The receipt comes back to the device that sent; it books it here and the
+// booking travels on, so a device that has it stops for every sibling.
+//
+// WHAT MERGES (`adopt`, core `guardian_relay.rs`): the same state adds the
+// receipts and wakes a sibling learned, nothing is taken away; another state of
+// the same thing (its key) is taken only when it is newer. `unsealedFor` does
+// not travel — it names what THIS device's last sealing could not reach.
+
+/** The core's writes after which the travelling copy is compared again. */
+const MIRRORED_OPS: ReadonlySet<string> = new Set(["migrate", "queue", "drop", "ack", "settle", "pruneGone", "pruneEnded", "markWoken", "adopt", "forget"]);
+
+const POT_RELAY = definePot<GuardianRelayItem>("guardian_relay_pending");
+
+/** What this device last told its own devices, per relay id (the travelling copy as JSON text). */
+const mirrored = new Map<string, string>();
+let potWired = false;
+/** While a sibling's entry is taken in: noted, not sent back (the sender already has it). */
+let adopting = false;
+
+/** The members of an entry that travel — the core's `TRAVELLING` list. */
+function travellingCopy(item: GuardianRelayItem): GuardianRelayItem {
+  const { unsealedFor: _local, ...rest } = item;
+  return rest;
+}
+
+function travellingItems(): GuardianRelayItem[] {
+  try {
+    if (relayAsk<number>({ q: "missing" }) > 0) return [];
+    return (JSON.parse(relayAsk<string>({ q: "items" })) as GuardianRelayItem[])
+      .filter((i) => !!i && typeof i.relayId === "string" && !!i.relayId)
+      .map(travellingCopy);
+  } catch {
+    return [];
+  }
+}
+
+/** After every write: the new or changed states to the own devices, the ended ones away from them. */
+function mirrorRelays(): void {
+  if (!potWired) return;
+  const now = new Map(travellingItems().map((i) => [i.relayId, i]));
+  for (const [id, item] of now) {
+    const text = JSON.stringify(item);
+    if (mirrored.get(id) === text) continue;
+    mirrored.set(id, text);
+    if (!adopting) syncUpsert(POT_RELAY, item);
+  }
+  for (const id of [...mirrored.keys()]) {
+    if (now.has(id)) continue;
+    mirrored.delete(id);
+    if (!adopting) syncRemove(POT_RELAY, id);
+  }
+}
+
+/** 4351a: the travelling copies of what waits here — what the own devices get. */
+export function guardianRelayTravellingState(): GuardianRelayItem[] {
+  return travellingItems();
+}
+
+/**
+ * 4351a: take an entry a sister device of the child holds. `true` = it changed
+ * this device's queue. Not sent from here at once: the device that wrote it is
+ * online right now (it just told us) and sends it itself; this device sends on
+ * its own next occasion (its sign-on, a guardian's sign-on), as the head of
+ * this file names them — no second envelope for the same moment.
+ */
+export function adoptSiblingGuardianRelay(item: GuardianRelayItem): boolean {
+  adopting = true;
+  try {
+    return relayAct<{ taken?: boolean }>({ op: "adopt", entry: JSON.stringify(item ?? {}), shelfMax: LOCAL_SHELF_MAX_CHARS }).taken === true;
+  } catch {
+    return false;
+  } finally {
+    adopting = false;
+  }
+}
+
+/** 4351a: a sister device ended this state (done, withdrawn, guardianship over). */
+export function forgetSiblingGuardianRelay(relayId: string): boolean {
+  adopting = true;
+  try {
+    return relayAct<{ taken?: boolean }>({ op: "forget", relayId: String(relayId ?? "") }).taken === true;
+  } catch {
+    return false;
+  } finally {
+    adopting = false;
+  }
+}
+
+/** 4351a: the queue's pot at the device sync. Idempotent; called once at app start. */
+export function initGuardianRelaySync(): void {
+  if (potWired) return;
+  potWired = true;
+  for (const i of travellingItems()) mirrored.set(i.relayId, JSON.stringify(i));
+  registerSyncPot<GuardianRelayItem>({
+    pot: POT_RELAY,
+    idOf: (i) => (typeof i?.relayId === "string" ? i.relayId : ""),
+    updatedAtOf: (i) => (Number.isFinite(i?.createdAt) ? new Date(i.createdAt).toISOString() : ""),
+    readState: () => travellingItems(),
+    applyUpsert: (i) => adoptSiblingGuardianRelay(i),
+    applyRemove: (id) => forgetSiblingGuardianRelay(id),
+  });
 }
 /** Where a write landed: the core says stored or not, the shelf here says if it holds the text. */
 function placed(r: { stored?: boolean; text?: string | null }): LocalPlacement {

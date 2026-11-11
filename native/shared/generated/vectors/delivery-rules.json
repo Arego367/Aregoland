@@ -1086,6 +1086,101 @@
     },
     {
       "clearedBy": {
+        "acknowledges": null,
+        "notAcknowledges": null
+      },
+      "kind": "device-roster",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": null
+      },
+      "quietAfter": null,
+      "receiptIdToward": {
+        "acknowledges": null,
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "never"
+        },
+        "durability": {
+          "parkAt": "none"
+        },
+        "expiry": {
+          "ends": "nothing-waits"
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "account_device"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "drop"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "via": "none"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": null,
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": null
+      },
+      "waitsForReceipt": false,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "revoke": null,
+        "send": null
+      }
+    },
+    {
+      "clearedBy": {
         "acknowledges": "ack",
         "notAcknowledges": "own-send-ok"
       },
@@ -2716,6 +2811,101 @@
     },
     {
       "clearedBy": {
+        "acknowledges": null,
+        "notAcknowledges": null
+      },
+      "kind": "profile-share",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": null
+      },
+      "quietAfter": null,
+      "receiptIdToward": {
+        "acknowledges": null,
+        "noAckId": null,
+        "notAcknowledges": null
+      },
+      "rule": {
+        "ask": {
+          "asks": "never"
+        },
+        "durability": {
+          "parkAt": "none"
+        },
+        "expiry": {
+          "ends": "nothing-waits"
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "own_profile"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "drop"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "anchor-only"
+        },
+        "wake": {
+          "via": "none"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": [
+          {
+            "deviceId": "AL-PEER-0002",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0002:AL-SENDER-0001"
+          },
+          {
+            "deviceId": "AL-PEER-0003",
+            "isAnchor": true,
+            "isMain": false,
+            "roomId": "AL-PEER-0003:AL-SENDER-0001"
+          }
+        ]
+      },
+      "travellingKind": {
+        "acknowledges": null,
+        "notAcknowledges": null
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": null
+      },
+      "waitsForReceipt": false,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "revoke": null,
+        "send": null
+      }
+    },
+    {
+      "clearedBy": {
         "acknowledges": "ack",
         "notAcknowledges": "own-send-ok"
       },
@@ -4252,7 +4442,7 @@
       "result": null
     }
   ],
-  "longestDeadlineMs": 2592000000,
+  "longestDeadlineMs": 604800000,
   "sources": [
     "src/app/lib/delivery-pipeline.ts"
   ],
