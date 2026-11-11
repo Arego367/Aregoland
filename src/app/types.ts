@@ -16,6 +16,12 @@ export interface MemberAbsenceStatus {
   reportedBy: string;       // deviceId (Eltern melden für Kind)
   childId?: string;         // wenn Elternteil für Kind meldet
   displayName?: ShareableName; // Anzeigename des Betroffenen (Kind ist oft kein Space-Member)
+  /**
+   * 4650: „Krank" is a health datum (Art. 9 GDPR) — it goes out only with the
+   * reporter's explicit consent for this one report, and this stamp (ISO
+   * datetime) is that consent. A `sick` record without it shows no reason.
+   */
+  sickConsentAt?: string;
 }
 
 // ── Absence-Sync Wire-Format (Aufgabe 189f, Modul 6.11) ──

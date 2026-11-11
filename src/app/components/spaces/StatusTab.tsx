@@ -13,7 +13,7 @@ import type { UserIdentity } from "@/app/auth/identity";
 import type { AbsenceStatusType } from "@/app/types";
 import Button from "@/app/components/Button";
 import SelectField from "@/app/components/SelectField";
-import { getAbsencesBySpace, subscribeAbsenceChanged } from "@/app/lib/member-absence";
+import { absenceTypeLabelKey, getAbsencesBySpace, shownAbsenceType, subscribeAbsenceChanged, type ShownAbsenceType } from "@/app/lib/member-absence";
 import { resolveMemberName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { isDeviceId } from "@/app/auth/crypto";
 
@@ -57,7 +57,7 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
     return true;
   });
 
-  const filtered = statusFilter === "all" ? activeAbsences : activeAbsences.filter(a => a.type === statusFilter);
+  const filtered = statusFilter === "all" ? activeAbsences : activeAbsences.filter(a => shownAbsenceType(a) === statusFilter);
   const sorted = [...filtered].sort((a, b) => {
     if (statusSort === "name") {
       const nameA = selectedSpace.members.find(m => memberHasDevice(m, a.memberId))?.displayName ?? "";
@@ -67,20 +67,24 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
     return new Date(b.reportedAt).getTime() - new Date(a.reportedAt).getTime();
   });
 
-  const typeIcon = (type: AbsenceStatusType) => {
+  // 4650: the board shows a report's SHOWN type — „Krank" only with its
+  // consent; a `sick` record without it stands as „Abwesend", no reason.
+  const typeIcon = (type: ShownAbsenceType) => {
     switch (type) {
       case "sick": return "🤒";
       case "vacation": return "🏖️";
       case "homeoffice": return "🏠";
       case "other": return "📋";
+      case "unstated": return "📋";
     }
   };
-  const typeColor = (type: AbsenceStatusType) => {
+  const typeColor = (type: ShownAbsenceType) => {
     switch (type) {
       case "sick": return "text-danger bg-danger-soft border-danger/30";
       case "vacation": return "text-accent bg-accent-soft border-accent/30";
       case "homeoffice": return "text-accent bg-accent-soft border-accent/30";
       case "other": return "text-fg-muted bg-surface-2 border-line";
+      case "unstated": return "text-fg-muted bg-surface-2 border-line";
     }
   };
 
@@ -137,7 +141,7 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
             { value: "all", label: t('spaces.filterAll') },
             ...(["sick", "vacation", "homeoffice", "other"] as const).map(f => ({
               value: f,
-              label: t(`spaces.absenceType${f.charAt(0).toUpperCase() + f.slice(1)}`),
+              label: t(absenceTypeLabelKey(f)),
               icon: <span className="text-sm leading-none">{typeIcon(f)}</span>,
             })),
           ]}
@@ -177,9 +181,9 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
               ? `${formatIsoDateIn(absence.startDate, i18n.language)} – ${formatIsoDateIn(absence.endDate, i18n.language)}`
               : t('spaces.absenceSince', { date: formatIsoDateIn(absence.startDate, i18n.language) });
             return (
-              <div key={absence.id} className={`rounded-xl border p-3 ${typeColor(absence.type)}`}>
+              <div key={absence.id} className={`rounded-xl border p-3 ${typeColor(shownAbsenceType(absence))}`}>
                 <div className="flex items-start gap-3">
-                  <div className="text-lg mt-0.5">{typeIcon(absence.type)}</div>
+                  <div className="text-lg mt-0.5">{typeIcon(shownAbsenceType(absence))}</div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       {/* 961: Jede Stufe muss auf eine Geräte-Kennung prüfen, nicht
@@ -193,7 +197,7 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
                           ?? resolveMemberName(absence.memberId, identity?.deviceId ?? "")}
                       </span>
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface text-fg-muted shrink-0">
-                        {t(`spaces.absenceType${absence.type.charAt(0).toUpperCase() + absence.type.slice(1)}`)}
+                        {t(absenceTypeLabelKey(shownAbsenceType(absence)))}
                       </span>
                     </div>
                     <div className="text-xs text-fg-muted mt-0.5">{dateLabel}</div>

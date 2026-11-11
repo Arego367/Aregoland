@@ -14,7 +14,7 @@
  * throws `CoreNotReady`; the Spaces screen waits for it (`whenCards()`).
  */
 
-import type { MemberAbsenceStatus } from "@/app/types";
+import type { AbsenceStatusType, MemberAbsenceStatus } from "@/app/types";
 import { localKey } from "@/app/lib/local-store";
 import { actDay, askDay } from "@/app/lib/day-core";
 
@@ -124,4 +124,24 @@ export function getAbsencesBySpace(spaceId: string): MemberAbsenceStatus[] {
 /** Begun by `date` and not ended before it. */
 export function getActiveAbsences(spaceId: string, date: string): MemberAbsenceStatus[] {
   return askDay("absence", "active", { spaceId, date });
+}
+
+// ── What a report shows (4650) ──
+
+/** The type a screen shows: „Krank" only with its consent, else no reason. */
+export type ShownAbsenceType = AbsenceStatusType | "unstated";
+
+/**
+ * 4650 (Aras, Q706): „Krank" is a health datum and stands on the board only
+ * when the reporter consented to it for this report (`sickConsentAt`). A
+ * `sick` record without that stamp — from a version before the consent —
+ * shows as plain „Abwesend".
+ */
+export function shownAbsenceType(a: Pick<MemberAbsenceStatus, "type" | "sickConsentAt">): ShownAbsenceType {
+  return a.type === "sick" && !a.sickConsentAt ? "unstated" : a.type;
+}
+
+/** The i18n key of a shown type (`spaces.absenceTypeSick` …). */
+export function absenceTypeLabelKey(type: ShownAbsenceType): string {
+  return `spaces.absenceType${type.charAt(0).toUpperCase() + type.slice(1)}`;
 }

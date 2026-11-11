@@ -155,6 +155,8 @@ export async function requestAbsenceSyncFrom(
 export async function reportAbsence(
   record: Omit<MemberAbsenceStatus, "id" | "reportedAt">,
 ): Promise<MemberAbsenceStatus> {
+  // 4650: „Krank" never leaves without its consent for this report.
+  if (record.type === "sick" && !record.sickConsentAt) throw new Error("absence_sick_unconsented");
   const full: MemberAbsenceStatus = {
     ...record,
     id: crypto.randomUUID(),

@@ -158,6 +158,8 @@ import { dropLocal, lastLocalWriteRejection, localKey, measureLocalStore, readLo
 import { rawStoreSize } from '@/app/lib/vault/local-vault';
 import { ACCENT_L, FREE_ACCENT_L, accentPaint, accentPatch, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
 import { appCoreStarted, cardsReady, CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
+import { reportAbsence } from '@/app/lib/absence-sync';
+import { findAbsenceStatus, getAbsencesBySpace, removeAbsenceStatus, shownAbsenceType } from '@/app/lib/member-absence';
 import { devicesAwaitingResend } from '@/app/lib/child-settings-resend';
 import { calendarInviteDigest, heldCalendarInvite, holdCalendarInviteForGuardian, withdrawHeldCalendarInvite } from '@/app/lib/calendar-guardian-hold';
 import { calendarInviteWhen } from '@/app/lib/calendar-invite-when';
@@ -4229,6 +4231,50 @@ const timetableChain = scenarioOf({
   },
 });
 
+/**
+ * 4650 (card 6 6.11, Aras Q706): „Krank" is a health datum — a report with it
+ * goes out only with the explicit consent for this one report, and the board
+ * names it only when the record carries that consent; one without it (an
+ * older version's) shows „Abwesend". Test ids only: the report lies in a test
+ * house no device knows, so nothing leaves the device, and it is removed at
+ * the end.
+ */
+const absenceSickConsent = scenarioOf({
+  id: 'house.absence-sick-consent',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    await whenCards();
+    const spaceId = 'testlauf-abwesenheit-4650';
+    const base = { memberId: 'testlauf-a', spaceId, type: 'sick' as const, startDate: '2026-11-11', reportedBy: 'testlauf-a' };
+    let id = '';
+    try {
+      await ctx.step('refused', async () => {
+        let refused = false;
+        try { await reportAbsence(base); } catch { refused = true; }
+        if (!refused) throw new Error('„Krank" went out without its consent');
+        if (getAbsencesBySpace(spaceId).length !== 0) throw new Error('a report without consent was stored');
+      });
+      await ctx.step('consented', async () => {
+        const made = await reportAbsence({ ...base, sickConsentAt: new Date().toISOString() });
+        id = made.id;
+        const kept = findAbsenceStatus(id);
+        if (!kept?.sickConsentAt) throw new Error('the consent was not kept with the report');
+        if (shownAbsenceType(kept) !== 'sick') throw new Error(`a consented report shows ${shownAbsenceType(kept)}`);
+      });
+      await ctx.step('unstated', async () => {
+        const old = { ...base, sickConsentAt: undefined };
+        if (shownAbsenceType(old) !== 'unstated') throw new Error('a report without consent still names „Krank"');
+        if (shownAbsenceType({ type: 'vacation' }) !== 'vacation') throw new Error('another type lost its reason');
+      });
+    } finally {
+      if (id) removeAbsenceStatus(id);
+    }
+    await ctx.step('gone', async () => {
+      if (getAbsencesBySpace(spaceId).length !== 0) throw new Error('the test report is still stored');
+    });
+  },
+});
+
 const circleCore = scenarioOf({
   id: 'connection.circle-core',
   timeoutMs: 20_000,
@@ -6901,6 +6947,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   cooking,
   timetableSubjects,
   timetableChain,
+  absenceSickConsent,
   circleCore,
   houseSyncCore,
   cloudCore,

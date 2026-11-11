@@ -26361,6 +26361,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.absence-sick-consent",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -26921,6 +26925,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.absence-sick-consent",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -27514,6 +27522,10 @@
           },
           {
             "id": "calendar.birthdays",
+            "st": "reihe"
+          },
+          {
+            "id": "house.absence-sick-consent",
             "st": "reihe"
           },
           {
@@ -28074,6 +28086,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.absence-sick-consent",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -28620,6 +28636,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.absence-sick-consent",
+            "st": "reihe"
+          },
+          {
             "id": "house.family",
             "st": "reihe"
           },
@@ -28779,6 +28799,7 @@
           "calendar.day-sync",
           "calendar.widget",
           "calendar.birthdays",
+          "house.absence-sick-consent",
           "house.page-text",
           "house.mls-remove",
           "house.line",
@@ -28887,6 +28908,7 @@
           "calendar.day-sync",
           "calendar.widget",
           "calendar.birthdays",
+          "house.absence-sick-consent",
           "house.call",
           "house.page-text",
           "house.mls-remove",
@@ -29003,6 +29025,7 @@
           "calendar.day-sync",
           "calendar.widget",
           "calendar.birthdays",
+          "house.absence-sick-consent",
           "house.family",
           "house.page-text",
           "house.mls-remove",
@@ -29122,6 +29145,7 @@
           "calendar.day-sync",
           "calendar.widget",
           "calendar.birthdays",
+          "house.absence-sick-consent",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -29252,6 +29276,7 @@
           "calendar.day-sync",
           "calendar.widget",
           "calendar.birthdays",
+          "house.absence-sick-consent",
           "house.family",
           "house.call",
           "house.call-questions",
@@ -31215,6 +31240,20 @@
         "free",
         "sick",
         "links",
+        "gone"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.absence-sick-consent",
+      "needs": [],
+      "sections": [
+        "6.11"
+      ],
+      "steps": [
+        "refused",
+        "consented",
+        "unstated",
         "gone"
       ]
     },

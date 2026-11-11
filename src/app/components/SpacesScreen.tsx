@@ -38,7 +38,7 @@ import { loadFsk, normalizeFskLevels, fskLevelsFloor, fskLevelAllowed, FSK_LEVEL
 import { LANGUAGES } from "@/app/lib/languages";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
-import { getActiveAbsences } from "@/app/lib/member-absence";
+import { absenceTypeLabelKey, getActiveAbsences, shownAbsenceType } from "@/app/lib/member-absence";
 import { areChildRoomLikesBlocked, areChildCallVotesBlocked, isChildSpaceSearchOff, loadFskLevel, childMaxCallParticipants } from "@/app/lib/child-lock";
 import { EMPTY_CALL_QUESTIONS, type CallQuestionsView } from "@/app/lib/call-questions";
 import { TEST_APP, offerTestHouseCall } from "@/app/lib/test-app";
@@ -139,6 +139,7 @@ import SpaceAnchorFailureNotice from "./SpaceAnchorFailureNotice";
 import SpaceFounderGoneNotice from "./SpaceFounderGoneNotice";
 import { markFounderGone, clearFounderGone, allFounderGone, SPACE_FOUNDER_GONE_EVENT, type SpaceFounderGone } from "@/app/lib/space-founder-gone-status";
 import InlineError from "./InlineError";
+import SettingRow from "./SettingRow";
 import LiveRegion from "./LiveRegion";
 import { loadChatStorageState, CHAT_STORAGE_STATE_EVENT, type ChatStorageTrouble } from "@/app/lib/chat-storage-state";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
@@ -1880,6 +1881,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [absenceType, setAbsenceType] = useState<AbsenceStatusType>("sick");
   const [absenceLabel, setAbsenceLabel] = useState("");
   const [absenceNote, setAbsenceNote] = useState("");
+  // 4650: the explicit consent to „Krank" — per report, so it starts off at
+  // every opening and every change of type.
+  const [absenceSickConsent, setAbsenceSickConsent] = useState(false);
   const [absenceStartDate, setAbsenceStartDate] = useState(() => todayLocal());
   const [absenceEndDate, setAbsenceEndDate] = useState("");
   const [absenceRangeMode, setAbsenceRangeMode] = useState<"today" | "range">("today");
@@ -2235,6 +2239,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setAbsenceStep(0);
     setAbsenceSelectedChild(null);
     setAbsenceType("sick");
+    setAbsenceSickConsent(false);
     setAbsenceLabel("");
     setAbsenceNote("");
     setAbsenceStartDate(todayLocal());
@@ -2264,6 +2269,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // („Ende liegt vor dem Beginn") — dort, wo der Wert geändert wird.
       return;
     }
+    // 4650 (Q706): „Krank" is a health datum — without the explicit consent
+    // for this report it does not go out; the switch above says why.
+    if (absenceType === "sick" && !absenceSickConsent) {
+      setAbsenceError(t("spaces.absenceSickConsentMissing"));
+      return;
+    }
     const childForReport = absenceIsParent && absenceSelectedChild ? absenceSelectedChild : undefined;
     // Bug 4: Kind ist oft kein Space-Member — Anzeigename mitspeichern, sonst
     // zeigt das Board die rohe ID.
@@ -2291,6 +2302,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       reportedBy: identity.deviceId,
       childId: childForReport,
       displayName,
+      sickConsentAt: absenceType === "sick" ? new Date().toISOString() : undefined,
     };
     // Aufgabe 189f: lokal speichern UND gründer-autoritativ synchronisieren,
     // damit die Meldung auf allen Geräten/beim Moderator ankommt. Der Erfolgs-
@@ -2309,7 +2321,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }).catch(() => {
       setAbsenceError(t("spaces.absenceSaveError"));
     });
-  }, [selectedSpace, identity, absenceIsParent, absenceSelectedChild, absenceLinkedChildren, absenceType, absenceLabel, absenceStartDate, absenceEndDate, absenceRangeMode, absenceNote, t]);
+  }, [selectedSpace, identity, absenceIsParent, absenceSelectedChild, absenceLinkedChildren, absenceType, absenceLabel, absenceStartDate, absenceEndDate, absenceRangeMode, absenceNote, absenceSickConsent, t]);
 
   // Bug 2: eine versehentliche Meldung zurücknehmen können. Aufgabe 189f: die
   // Rücknahme propagiert über den Gründer-Sync an alle Geräte/den Moderator.
@@ -17488,7 +17500,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         {/* Eigene Meldungen gelten mir oder meinem Kind — beide kennt die
                             Kaskade; nie die rohe Kennung als Name (0.1.60). */}
                         {resolveMemberName(r.memberId, identity?.deviceId ?? "") + " · "}
-                        {t(`spaces.absenceType${r.type.charAt(0).toUpperCase() + r.type.slice(1)}`)}
+                        {t(absenceTypeLabelKey(shownAbsenceType(r)))}
                         {" · "}
                         {r.endDate ? `${formatIsoDateIn(r.startDate, i18n.language)} – ${formatIsoDateIn(r.endDate, i18n.language)}` : t("spaces.absenceSince", { date: formatIsoDateIn(r.startDate, i18n.language) })}
                       </span>
@@ -17562,7 +17574,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       { value: "other" as const, label: t("spaces.absenceTypeOther"), icon: <Info size={18} /> },
                     ]}
                     value={absenceType === "other" ? "other" : "sick"}
-                    onChange={(type) => { setAbsenceType(type); setAbsenceStep(2); }}
+                    onChange={(type) => { setAbsenceType(type); setAbsenceSickConsent(false); setAbsenceError(null); setAbsenceStep(2); }}
                     ariaLabel={t("spaces.absenceSelectType")}
                   />
                 </div>
@@ -17578,6 +17590,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       ariaLabel={t('spaces.absenceLabelPlaceholder')}
                       placeholder={t("spaces.absenceLabelPlaceholder")}
                       size="sm"
+                    />
+                  )}
+                  {/* 4650 (Q706): „Krank" goes out only with the explicit consent
+                      for THIS report — the canonical switch row (0.1.17). */}
+                  {absenceType === "sick" && (
+                    <SettingRow
+                      title={t("spaces.absenceSickConsentTitle")}
+                      hint={t("spaces.absenceSickConsentHint")}
+                      checked={absenceSickConsent}
+                      onChange={(on) => { setAbsenceSickConsent(on); if (on) setAbsenceError(null); }}
                     />
                   )}
                   <TextField
@@ -17620,7 +17642,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       { value: "other" as const, label: t("spaces.absenceTypeOther"), icon: <Info size={18} /> },
                     ]}
                     value={absenceType}
-                    onChange={(type) => { setAbsenceType(type); setAbsenceStep(1); }}
+                    onChange={(type) => { setAbsenceType(type); setAbsenceSickConsent(false); setAbsenceError(null); setAbsenceStep(1); }}
                     ariaLabel={t("spaces.absenceSelectType")}
                   />
                 </div>
@@ -17687,6 +17709,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       ariaLabel={t('spaces.absenceLabelPlaceholder')}
                       placeholder={t("spaces.absenceLabelPlaceholder")}
                       size="sm"
+                    />
+                  )}
+                  {/* 4650 (Q706): „Krank" goes out only with the explicit consent
+                      for THIS report — the canonical switch row (0.1.17). */}
+                  {absenceType === "sick" && (
+                    <SettingRow
+                      title={t("spaces.absenceSickConsentTitle")}
+                      hint={t("spaces.absenceSickConsentHint")}
+                      checked={absenceSickConsent}
+                      onChange={(on) => { setAbsenceSickConsent(on); if (on) setAbsenceError(null); }}
                     />
                   )}
                   <TextField
