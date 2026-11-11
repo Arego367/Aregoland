@@ -1938,11 +1938,16 @@ export default function App() {
   goBackRef.current = goBack;
 
   /** 3523: back out of the chat — to where it was opened from (chat-back.ts). */
-  const leaveChat = () => {
-    if (!activeChatData) { setCurrentScreen("menschen"); return; }
+  /** Where back out of the open chat goes now — `leaveChat` and its preload ask the same. */
+  const chatBackStopNow = () => {
+    if (!activeChatData) return null;
     let origin: AppScreen = chatBackTarget(activeChatData.isGroup, chatOrigin);
     if (origin === "groupProfile" && !groupProfileData) origin = chatBackTarget(activeChatData.isGroup, null);
     if (!isTileReachable(origin)) origin = chatBackTarget(activeChatData.isGroup, null);
+    return chatBackStop(trailRef.current, "chatConversation" as AppScreen, activeChatData.isGroup, origin, backReachable);
+  };
+  const leaveChat = () => {
+    if (!activeChatData) { setCurrentScreen("menschen"); return; }
     // 4220v (Aras: on Mia's phone back went round in a circle): the chat went
     // back to where it was OPENED from, the group profile back along the
     // trail — and the trail's stop below the profile was the chat. Kreis →
@@ -1951,7 +1956,7 @@ export default function App() {
     // walks the same trail as every other screen (4114, no loops by
     // construction); the remembered origin is only the way back when the
     // trail knows nothing (a notification tap, a restart).
-    const stop = chatBackStop(trailRef.current, "chatConversation" as AppScreen, activeChatData.isGroup, origin, backReachable);
+    const stop = chatBackStopNow()!;
     const target: AppScreen = stop.screen;
     // A group chat returns to its own card in the circle, not a folded list.
     if (target === "kreis" && activeChatData.isGroup) setKreisInitialOpenGroupId(currentGroupId(activeChatData.id));
@@ -1965,6 +1970,15 @@ export default function App() {
     trailRef.current = trailAfterBack(trailRef.current, "chatConversation" as AppScreen);
     setCurrentScreen(target);
   };
+
+  // 3202bm: the screen back leads to is fetched while the chat is read, not at
+  // the back press. A chat opened by a notice (or restored) is often the first
+  // screen of the session; its back target's piece was not loaded yet, and the
+  // one Suspense around the screen block showed an empty area until it came —
+  // on a loaded phone longer than a person waits, and a chat opened by the next
+  // notice stood behind the same wait.
+  const chatBackPreload = currentScreen === "chatConversation" && activeChatData ? chatBackStopNow()?.screen ?? null : null;
+  useEffect(() => { if (chatBackPreload) preloadScreen(chatBackPreload); }, [chatBackPreload]);
 
   const handleStartChat = (contact: import("@/app/types").Contact) => {
     const currentIdentity = identity ?? loadIdentity();
