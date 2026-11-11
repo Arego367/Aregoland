@@ -83,8 +83,9 @@ fn every_resend_as_the_web_door_did_it() {
             assert_eq!(s["noted"], json!(true), "{at}: noted");
             assert_eq!(s["attempt"], attempt_shown(&plan, via), "{at}: attempt");
             assert_eq!(s["expectation"], plan["expectation"], "{at}: expectation");
-            // The probe names an Ausweis no way presented (the platform's check, beside the core).
-            assert_eq!(s["ticketUnused"], json!(way == "throw" || way == "unused"), "{at}: Ausweis");
+            // The probe names an Ausweis no way presented — only when a way refused
+            // the send without it (4540c; the platform's check, beside the core).
+            assert_eq!(s["ticketUnused"], json!(way == "stranger"), "{at}: Ausweis");
             if ok && plan["spaced"] == json!(true) {
                 m.act(Card::App, json!({ "delivery": { "op": "noteSend", "kind": a["kind"], "room": room, "receipt": a["receipt"],
                     "startedAt": now, "unacked": plan["noteUnacked"], "now": now } }))

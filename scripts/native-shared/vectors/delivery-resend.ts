@@ -5,10 +5,10 @@
  *
  *   * `resendFromQueue` over every kind of row, both ways (queue, delta), the
  *     queue's counter (none, 0, 1, 3), with and without a receipt id, a line
- *     that takes, refuses or throws, and a callback that never presents the
- *     Ausweis: whether it is held as not due, whether the callback runs, the
+ *     that takes, refuses or throws, a callback that never presents the
+ *     Ausweis and one whose way is refused for sending without it: whether it is held as not due, whether the callback runs, the
  *     attempt and the receipt expectation it reports to the probe, whether
- *     the probe names the unused Ausweis, and how long the entry waits after
+ *     the probe names the unused Ausweis (only on a refusal, 4540c), and how long the entry waits after
  *     it (the send record it left, read through `resendDueInMs`);
  *   * `collectAskItems` over registered sources: which waiting entries are
  *     asked about (the row's `ask` column, each id once, not asked recently,
@@ -23,7 +23,7 @@ import { FIXED_NOW, installEnv } from './env';
 const ME = 'AL-ME-0001';
 const T0 = FIXED_NOW;
 
-type Way = 'take' | 'refuse' | 'throw' | 'unused';
+type Way = 'take' | 'refuse' | 'throw' | 'unused' | 'stranger';
 type Resend = { kind: string; peer: string; receipt: string | null; unacked: number | null; via: 'queue' | 'delta'; way: Way; at: number };
 
 /** The kinds the grid walks — every row of the table. */
@@ -50,6 +50,9 @@ function resendSteps(kinds: string[]): Resend[] {
     steps.push({ kind, peer: 'AL-PEER-0003', receipt: r, unacked: null, via: 'delta', way: 'take', at: (t += 1) });
     steps.push({ kind, peer: 'AL-PEER-0004', receipt: `x${n++}`, unacked: 0, via: 'queue', way: 'throw', at: (t += 1) });
     steps.push({ kind, peer: 'AL-PEER-0004', receipt: `u${n++}`, unacked: 0, via: 'queue', way: 'unused', at: (t += 1) });
+    // 4540c: a way that sends with the plain room string is refused — only
+    // that names the unused Ausweis; `unused` alone (no line) does not.
+    steps.push({ kind, peer: 'AL-PEER-0004', receipt: `s${n++}`, unacked: 0, via: 'queue', way: 'stranger', at: (t += 1) });
   }
   return steps;
 }
@@ -127,7 +130,8 @@ export async function build() {
           async (room) => {
             calls++;
             if (s.way === 'throw') throw new Error('broken line');
-            if (s.way !== 'unused') admitSendRoom(room, roomId, s.kind as never);
+            if (s.way === 'stranger') admitSendRoom(roomId, roomId, s.kind as never);
+            else if (s.way !== 'unused') admitSendRoom(room, roomId, s.kind as never);
             return s.way === 'take';
           },
         );
