@@ -56,7 +56,7 @@ function ok(cond, msg) {
 const HASH = "c0ffee".padEnd(64, "0");
 const existing = {
   deviceId: "", alId: null, fskLevel: 18, profile: { displayName: "Lena" },
-  isChild: false, guardianIds: [], callsEnabled: true, maxCallParticipants: 2,
+  isChild: false, guardianIds: [], maxCallParticipants: 2,
 };
 const rosterIds = () => getAccountRoster().map((d) => d.deviceId);
 const nestIds = () => Object.keys(getNestPlacements());

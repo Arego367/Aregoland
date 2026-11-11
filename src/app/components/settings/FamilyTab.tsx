@@ -423,8 +423,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [childContactEntries, setChildContactEntries] = useState<{ type: string; label: string; value: string }[]>([]);
   const [childAvatarBase64, setChildAvatarBase64] = useState<string | null>(null);
   const [childNickSelfEdit, setChildNickSelfEdit] = useState(false);
-  // 1764: `null` = the server answer carried no switch — unknown, not „allowed".
-  const [childCallsEnabled, setChildCallsEnabled] = useState<boolean | null>(null);
   // 464: „Kontakte freigeben" im Kind-Detail — der Verwalter setzt einen seiner
   // eigenen Kontakte direkt beim Kind ein (selber signierter Pfad wie „Beim Kind
   // einfügen" im Kontakt-Profil). releaseBusyId = gerade laufende Freigabe,
@@ -486,7 +484,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // Schalter springt bei einem Fehlschlag zurück — warum, steht seit dem Umbau
   // darunter und bleibt dort (0.1.56).
   const [nickSwitchError, setNickSwitchError] = useState<string | null>(null);
-  const [callsSwitchError, setCallsSwitchError] = useState<string | null>(null);
   // Absagen der beiden Lösch-Dialoge (ganze Verknüpfung / einzelnes Gerät). Sie
   // halten ihren Dialog offen und stehen unter dessen Knopf (0.1.56) — vorher
   // schloss er sich, und ein Toast trug den Grund davon, während das Kind
@@ -1176,7 +1173,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     setChildContactEntries(cp.contactEntries ?? []);
     setChildAvatarBase64(cp.avatarBase64 ?? null);
     setChildNickSelfEdit(child.nickname_self_edit ?? false);
-    setChildCallsEnabled(typeof child.calls_enabled === 'boolean' ? child.calls_enabled : null);
     // visibleSpaceIds — parent-side per-child Whitelist (Aufgabe 1083)
     try {
       const map = JSON.parse(readLocal('aregoland_child_visible_spaces') ?? '{}');
@@ -1835,7 +1831,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // this device? Then the card explains once why (0.1.65).
     const settingsAnyUnknown = !notifKnown || !quietHoursKnown
       || !childGuardianSettings.language || !childGuardianSettings.start_screen
-      || childCallsEnabled === null || childRoomLikes === null || childCallVotes === null
+      || childRoomLikes === null || childCallVotes === null
       || childAllowLinks === null || childSpaceSearch === null || childStrangers === null;
     // 1764: One on/off setting as a choice (ChoicePills, 0.1.15). The state
     // sentence under the row says what holds — or that this device does not know.
@@ -2032,35 +2028,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       const at = new Date().toISOString();
       writeVisibleSpacesMirror(activeChild.child_id, gesamt, at);
       void handleVerwalterSettingUpdate('visible_spaces', 'update', JSON.stringify(gesamt), at);
-    };
-
-    const handleSetCallsEnabled = async (newVal: boolean) => {
-      if (!identity || newVal === childCallsEnabled) return;
-      try {
-        // 986: signiert — sonst hätte jeder, der die Kind-ID und die ID eines
-        // Verwalters kennt, dem Kind das Anrufen abschalten können.
-        const resp = await postChildSwitches(identity, activeChild.child_id, { calls_enabled: newVal });
-        if (resp.ok) {
-          setChildCallsEnabled(newVal);
-          setLinkedChildren(prev => prev.map(c =>
-            c.child_id === activeChild.child_id ? { ...c, calls_enabled: newVal } : c
-          ));
-          // Der Server-Schalter oben ist die Wahrheitsquelle und setzt Anrufe dort
-          // durch, wo der Server vermittelt (Weck-Ruf, Haus-Beitritt). Zusätzlich
-          // ans Kind-Gerät zustellen: nur das gated den 1:1-Anruf, der direkt über
-          // den Daten-Kanal läuft — da ist der Server nicht im Weg. Bewusst NACH
-          // dem Server-POST und best-effort: fehlt der Kind-Schlüssel, bricht nur
-          // diese Zustellung ab, der Server-Schalter bleibt gesetzt und das
-          // Kind-Gerät zieht den Stand beim nächsten Start (/whoami).
-          void handleVerwalterSettingUpdate('calls', 'update', String(newVal));
-          setCallsSwitchError(null);
-        } else {
-          setCallsSwitchError(await switchRefusalText(t, resp)); // 2943 D14
-        }
-      } catch (err) {
-        console.error('child-settings calls_enabled Fehler:', err);
-        setCallsSwitchError(t('settings.childSwitchNetworkError'));
-      }
     };
 
     // ── 1586: Den PLATZ DES ANDEREN räumen ─────────────────────────────────
@@ -2670,7 +2637,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         Dieselbe Form wie darüber: der Zustand an jeder Zeile,
                         die Erklärung einmal. */}
                     {wartenIn('notifications', 'quiet_hours', 'language', 'start_screen',
-                      'calls', 'strangers', 'room_likes', 'call_votes', 'allow_links', 'space_search')
+                      'strangers', 'room_likes', 'call_votes', 'allow_links', 'space_search')
                       && <> {t('settings.childSettingsHeldHint')}</>}
                   </p>
                   {/* 1979e (0.1.88): Die zwei Warn-Kästen, die hier standen, sind
@@ -2744,19 +2711,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   {/* 1764: An/Aus as a choice, not a switch. A switch only knows the
                       opposite of what it shows — from an unknown value that is a
                       guess, and „Aus" was not sendable at all. With no pill lit,
-                      both directions are one tap away (0.1.65). */}
-                  {renderOnOffChoice({
-                    title: t('settings.childCallsRowTitle'),
-                    kategorie: 'calls',
-                    desc: t('settings.childCallsChoiceDesc'),
-                    value: childCallsEnabled,
-                    stateOn: t('settings.childCallsOn'),
-                    stateOff: t('settings.childCallsOff'),
-                    onChange: (v) => void handleSetCallsEnabled(v),
-                  })}
-                  {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
-                  <InlineError>{callsSwitchError}</InlineError>
-                  {/* 3404i: Nachrichten von Unbekannten — direkt unter „Anrufe". */}
+                      both directions are one tap away (0.1.65). 4703f: the row
+                      „Anrufe" that stood first here is gone (Aras 4703d) — only
+                      contacts can call a child anyway. */}
+                  {/* 3404i: Nachrichten von Unbekannten. */}
                   {renderOnOffChoice({
                     title: t('settings.childStrangersRowTitle'),
                     kategorie: 'strangers',

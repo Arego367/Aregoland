@@ -105,8 +105,8 @@ ok("no scenario of its own while held", /if \(houseCallHeld\(\)\) return \[\];/.
 const house = read("src/app/lib/testmode/house-partner.ts");
 ok("the join takes the house screen's gate (3329au)", /const gate = inv\.needsGuardian \? spaceJoinGateAboveLevel\(\) : spaceJoinGate\(\);/.test(house)
   && /joinGoesStraightToGuardian\(gate, peer, inv\.inviteCode\)/.test(house));
-ok("what keeps P152 from kind is named: child, below 12, linked, confirmed, calls allowed",
-  ["isChildAccount()", "isChildSelfDetermined()", "isMyGuardianDevice(founderId)", "hasConfirmedVerwalter()", "areChildCallsBlocked()"].every((c) => house.includes(c)));
+ok("what keeps P152 from kind is named: child, below 12, linked, confirmed (no calls switch since 4703f)",
+  ["isChildAccount()", "isChildSelfDetermined()", "isMyGuardianDevice(founderId)", "hasConfirmedVerwalter()"].every((c) => house.includes(c)));
 ok("kind joins on the house screen, not on an engine of its own", /houseCall\.open\(sp\.id\)/.test(house) && !/new SpaceCallManager/.test(house));
 const spaces = read("src/app/components/SpacesScreen.tsx");
 ok("the house screen joins a link's call with the button's join", /void handleJoinSpaceCall\(want\.mediaType\);/.test(spaces));

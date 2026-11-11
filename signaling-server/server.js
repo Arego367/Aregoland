@@ -54,8 +54,8 @@
  *  (379e: /prekeys* und /mls/keypackages* entfernt — kein Server-Schlüssel-Vorrat
  *   mehr; Erstkontakt-Schlüssel werden direkt P2P beim Verbinden ausgetauscht.)
  *
- *  POST /child-settings                 → Verwalter setzt die drei Kind-Schalter (ECDSA-signiert):
- *                                        calls_enabled, max_call_participants, nickname_self_edit
+ *  POST /child-settings                 → Verwalter setzt die zwei Kind-Schalter (ECDSA-signiert):
+ *                                        max_call_participants, nickname_self_edit
  *  POST /child-settings/update          → Verwalter ändert Kind-Einstellung (ECDSA-signiert)
  *  POST /child-settings/account-anchor  → Verwalter holt den Konto-Anker seines Kindes (< FSK 12, ECDSA-signiert)
  *  POST /child-settings/approve-contact → Verwalter genehmigt fremden Kontakt für Kind (ECDSA-signiert)
@@ -2186,8 +2186,11 @@ async function initDb() {
   // guardian_settings_allowed) kann bei ganz alten Datenbanken fehlgeschlagen sein.
   try { db.run(`ALTER TABLE user_auth DROP COLUMN guardian_settings_allowed`); } catch {}
   try { db.run(`ALTER TABLE user_auth DROP COLUMN verwalter_einstellungen_erlaubt`); } catch {}
-  // Migration: Kinderschutz Phase 1 — Anruf-Einstellungen
-  try { db.run(`ALTER TABLE user_auth ADD COLUMN calls_enabled INTEGER NOT NULL DEFAULT 1`); } catch {}
+  // 4703f (Aras 4703d): the guardian switch „Anrufe" is gone — only contacts
+  // can call a child anyway, and the switch silently cut a father off from his
+  // daughter for ten days. Its column goes with it (skipped where it never
+  // existed); nothing reads or writes `calls_enabled` any more.
+  try { db.run(`ALTER TABLE user_auth DROP COLUMN calls_enabled`); } catch {}
   // Aufgabe 24d hat hier DEFAULT 2 gesetzt — passt nur für stark eingeschränkte
   // Kinder, aber jeder frisch erzeugte user_auth-Eintrag (auch Erwachsene)
   // bekam dadurch denselben 2er-Cap. Aufgabe 25 setzt den globalen Mesh-Cap
@@ -6937,7 +6940,7 @@ function endCallWithoutMembers(spaceId, call, sourceWs, firstToInfra = []) {
 
 /**
  * Why a device cannot take a guest seat in this house's call, or null. The
- * same gates the join checks again (ban, age, the guardian's call switch) —
+ * same gates the join checks again (ban, timed block, age) —
  * asked here once more so the inviter's sheet can say it at once instead of
  * the guest ringing into a refusal. The age answer stays unspecific: the
  * inviter never learns a child's level, only „not possible".
@@ -6946,17 +6949,6 @@ function callGuestRefusal(spaceId, deviceId) {
   if (findActiveSpaceBan(spaceId, deviceId)) return 'not_possible';
   if (findActiveSoftBlock(deviceId, 'space-call', spaceId)) return 'not_possible';
   if (spaceFskDenial(deviceId, spaceId)) return 'not_possible';
-  try {
-    const rows = db.exec(
-      `SELECT calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`,
-      [deviceId]
-    );
-    if (rows.length && rows[0].values.length) {
-      const { calls_enabled: callsEnabled } =
-        effectiveChildSwitches(deviceId, undefined, rows[0].values[0][0], rows[0].values[0][1]);
-      if (!callsEnabled) return 'calls_disabled';
-    }
-  } catch { return 'not_possible'; }
   return null;
 }
 
@@ -15818,33 +15810,31 @@ function withoutGuardianHiddenProfiles(rows) {
 }
 
 /**
- * 987b: Effektive Kind-Schalter — DIE Lese-Stelle für `nickname_self_edit`,
- * `calls_enabled` und `max_call_participants`.
+ * 987b: Effektive Kind-Schalter — DIE Lese-Stelle für `nickname_self_edit`
+ * und `max_call_participants` (`calls_enabled` ist seit 4703f weg).
  *
  * Der Grund, warum es diesen Umweg gibt: die drei Werte stehen als Spalten in
  * `user_auth` und bleiben dort stehen, wenn ein Kind auf 12 hochstuft. Nimmt man
  * dem Verwalter ab 12 den Hebel, ohne hier die Voreinstellung zu drehen, friert
- * sein letzter Stand ein — ein Kind, dem mit 11 das Anrufen abgeschaltet wurde,
- * käme mit 12 nie wieder heran, weil niemand den Schalter mehr umlegen darf.
+ * sein letzter Stand ein — ein Kind, dem mit 11 der Anruf-Deckel gesetzt wurde,
+ * käme mit 12 nie wieder davon los, weil niemand den Schalter mehr umlegen darf.
  * Ab FSK 12 gilt deshalb die Voreinstellung des eigenständigen Kontos: Spitzname
- * frei, Anrufe an, kein Teilnehmer-Deckel (der Wert der Mesh-Grenze wirkt im
+ * frei, kein Teilnehmer-Deckel (der Wert der Mesh-Grenze wirkt im
  * Haus-Beitritt wie „keine Begrenzung", siehe dort).
  *
  * Die Spalten bleiben unangetastet — greift die Verwalter-Aufsicht je wieder
  * (Konto fällt unter 12), gilt der alte Wert erneut. Gleiches Muster wie
  * `loadChildWorldMode` auf dem Gerät.
  */
-function effectiveChildSwitches(childId, nicknameSelfEdit, callsEnabled, maxCallParticipants) {
+function effectiveChildSwitches(childId, nicknameSelfEdit, maxCallParticipants) {
   if (isChildSelfDetermined(childId)) {
     return {
       nickname_self_edit: true,
-      calls_enabled: true,
       max_call_participants: MAX_SPACE_CALL_PARTICIPANTS,
     };
   }
   return {
     nickname_self_edit: !!nicknameSelfEdit,
-    calls_enabled: !!callsEnabled,
     max_call_participants: maxCallParticipants ?? 2,
   };
 }
@@ -15864,7 +15854,7 @@ function effectiveChildSwitches(childId, nicknameSelfEdit, callsEnabled, maxCall
  *    Geschwister (/identity/link, neben `propagateGuardianToNewDevice`), und der
  *    Bestand wird beim Start einmal geebnet.
  */
-const CHILD_SWITCH_COLUMNS = ['nickname_self_edit', 'calls_enabled', 'max_call_participants'];
+const CHILD_SWITCH_COLUMNS = ['nickname_self_edit', 'max_call_participants'];
 
 // 2941g: Die Kategorien von `POST /child-settings/update` — Spiegel von
 // `GUARDIAN_SETTING_CATEGORIES` in `src/app/lib/guardian-settings.ts` (zwölf, mit
@@ -23998,7 +23988,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // Kind-Klarnamen/Spitznamen) gibt der Endpoint NUR gegen einen Eigentümer-
   // Nachweis heraus. 1245: `al_id` gehört seit jetzt dazu — die Verknüpfung
   // „Geräte-ID → AL-ID" ist die Auskunft, die Card 1101a dem Server verbietet.
-  // 1276: ebenso die Kind-Schalter (`calls_enabled`, `max_call_participants`,
+  // 1276: ebenso die Kind-Schalter (`max_call_participants`,
   // `nickname_self_edit`) und `eudi_verified` — sie sind Aussagen über das Konto
   // hinter einer Kennung, und Kennungen sind öffentlich. Und `fsk_stufe`: eine
   // Stufe unter 18 sagt, dass hinter der Kennung ein Kind steht (**R4**, am
@@ -24041,14 +24031,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'account_deleted' }));
         return;
       }
-      const rows = db.exec(`SELECT fsk_stufe, nickname_self_edit, calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`, [deviceId]);
+      const rows = db.exec(`SELECT fsk_stufe, nickname_self_edit, max_call_participants FROM user_auth WHERE device_id = ?`, [deviceId]);
       if (!rows.length || !rows[0].values.length) {
         // Konto nie existent (z.B. WS-Auth-Insert wurde verpasst) — 404 für normalen Fall.
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      const [ownFsk, nickname_self_edit, calls_enabled, max_call_participants] = rows[0].values[0];
+      const [ownFsk, nickname_self_edit, max_call_participants] = rows[0].values[0];
       // Aufgabe 36: FSK ist kontoweit — höchsten Wert über alle verknüpften Geräte melden.
       const fsk_stufe = Math.max(typeof ownFsk === 'number' ? ownFsk : 0, getAccountFsk(deviceId));
       // Aufgabe 280: Eigentümer-Nachweis prüfen. ts MUSS frisch sein (±5 min, gegen
@@ -24114,10 +24104,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // fragen nach dem eigenen Konto und signieren ohnehin.
         payload.fsk_stufe = fsk_stufe;
         // 987b: effektive Schalter — ab FSK 12 gilt die Voreinstellung des
-        // eigenständigen Kontos. /whoami ist der Boot-Weg, über den das Kind-Gerät
-        // `calls_enabled` in seinen lokalen Speicher zieht (child-lock); käme hier
-        // der eingefrorene Verwalter-Stand, schriebe der Boot die aufgehobene Sperre
-        // gleich wieder hin. `guardian_settings_allowed` entfällt (Schalter weg).
+        // eigenständigen Kontos, nicht der eingefrorene Verwalter-Stand.
+        // `guardian_settings_allowed` und `calls_enabled` (4703f) entfallen.
         //
         // 1276: im Eigentümer-Zweig. Die Schalter sind die Kind-Einstellungen
         // eines Kontos — einem Fremden sagten sie, dass hier ein Kind steht und
@@ -24125,7 +24113,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // das Kind-Gerät fragt mit Nachweis (buildWhoamiUrl, App.tsx), über
         // seinen selbst-zertifizierenden Schlüssel (1186d). Der Verwalter liest
         // die Schalter seiner Kinder aus `linked_children` unten.
-        Object.assign(payload, effectiveChildSwitches(deviceId, nickname_self_edit, calls_enabled, max_call_participants));
+        Object.assign(payload, effectiveChildSwitches(deviceId, nickname_self_edit, max_call_participants));
         // Aufgabe 593a: Geräte-Vertrauensmodell — ist DIESES Gerät EUDI-bestätigt?
         // Der Client spiegelt das lokal und gated kritische Aktionen entsprechend.
         // 1276: im Eigentümer-Zweig — es ist der eigene Vertrauensstatus, und nur
@@ -24196,7 +24184,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // internen Geräte-ID, solange (noch) kein Kind-Name vorliegt.
         const childRows = withoutGuardianHiddenProfiles(db.exec(
           `SELECT ua.device_id, ua.fsk_stufe, ua.nickname_self_edit,
-                  ua.calls_enabled, ua.max_call_participants, reg.al_id
+                  ua.max_call_participants, reg.al_id
            FROM user_auth ua
            LEFT JOIN al_id_registry reg ON reg.device_id = ua.device_id AND reg.kind = 'person'
            WHERE ua.guardian_1 IN (${guardianPlaceholders}) OR ua.guardian_2 IN (${guardianPlaceholders})`,
@@ -24228,10 +24216,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           return {
             child_id: cid, fsk_stufe: r[1],
             // 987b: effektive Schalter — so zeigt die Verwalter-Liste bei einem
-            // 12+-Kind nicht mehr den eingefrorenen alten Stand („Anrufe aus"),
-            // sondern was wirklich gilt. Die Karte ist dort ohnehin nur noch Anzeige.
-            ...effectiveChildSwitches(cid, r[2], r[3], r[4]),
-            al_id: r[5] ?? null,
+            // 12+-Kind nicht mehr den eingefrorenen alten Stand, sondern was
+            // wirklich gilt. Die Karte ist dort ohnehin nur noch Anzeige.
+            ...effectiveChildSwitches(cid, r[2], r[3]),
+            al_id: r[4] ?? null,
             // 1586: Wer sitzt sonst noch auf diesem Konto? Bis hierher stand das
             // NIRGENDS in der Oberfläche — der einzige Weg zu einem zweiten
             // Verwalter war die heruntergeladene Datei aus „Datenexport"
@@ -26386,13 +26374,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const rows = db.exec(`SELECT fsk_stufe, nickname_self_edit, calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`, [childId]);
+      const rows = db.exec(`SELECT fsk_stufe, nickname_self_edit, max_call_participants FROM user_auth WHERE device_id = ?`, [childId]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      const [fsk_stufe, nickname_self_edit, calls_enabled, max_call_participants] = rows[0].values[0];
+      const [fsk_stufe, nickname_self_edit, max_call_participants] = rows[0].values[0];
       // 1046: Verwalter kontoweit lesen (siehe getAccountGuardians).
       const { v1, v2 } = getAccountGuardians(childId);
       // Zugriffsprüfung: Inhaber selbst, Verwalter des Ziels, ODER ein Kind,
@@ -26438,7 +26426,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // 987b: effektive Werte — ab FSK 12 die Voreinstellung des eigenständigen
         // Kontos, nicht der eingefrorene Verwalter-Stand. `guardian_settings_allowed`
         // entfällt (der Schalter „Verwalter-Einstellungen erlauben" ist weg).
-        ...effectiveChildSwitches(childId, nickname_self_edit, calls_enabled, max_call_participants),
+        ...effectiveChildSwitches(childId, nickname_self_edit, max_call_participants),
         guardian_1: v1, guardian_2: v2,
         // Namensfelder bleiben leer (Server-blind, 368j/2952jl). Der Client
         // nimmt den Namen aus Device-Sync/PWCv1 bzw. dem P2P-Profil.
@@ -26457,8 +26445,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // Body BEHAUPTETE `parent_id`) — kein Nachweis, dass der Absender dieser
   // Verwalter auch IST. Geräte-IDs sind keine Geheimnisse (sie reisen bei jeder
   // Kontakt-Anfrage mit), also konnte jeder, der eine Kind-ID und die ID eines
-  // ihrer Verwalter kannte, dem Kind das Anrufen abschalten (`calls_enabled`
-  // gated Weck-Ruf und Haus-Beitritt).
+  // ihrer Verwalter kannte, die Kind-Schalter umlegen.
+  //
+  // 4703f: `calls_enabled` gibt es nicht mehr. Das Feld bleibt im signierten
+  // String (`calls_enabled=-` bei jedem heutigen Absender, gebaut auch im Kern),
+  // damit die Signatur-Form gleich bleibt; ein gesendeter Wert wird nicht
+  // geschrieben.
   //
   // Geprüft wird jetzt dasselbe wie bei /child-settings/update: frischer
   // Zeitstempel, Verwalter-Signatur gegen den live (WS-Login) bewiesenen
@@ -26513,12 +26505,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_guardian' }));
         return;
       }
-      // 987: Ab FSK 12 sind auch diese drei Schalter Sache des Kindes — Anrufen,
+      // 987: Ab FSK 12 sind auch diese Schalter Sache des Kindes —
       // Teilnehmer-Obergrenze und „Spitzname selbst ändern". Der frühere Riegel
       // stand erst bei 16 und nur für den Spitznamen; „Anrufen ganz abschalten"
       // (der Hebel, der am spürbarsten ins Leben eingreift) lief bis 15 durch.
-      // Die Durchsetzungs-Stellen (Weck-Ruf, Haus-Beitritt) ignorieren ab 12
-      // zusätzlich einen ALT gesetzten Wert, damit keine Sperre stehen bleibt.
+      // Der Haus-Beitritt ignoriert ab 12 zusätzlich einen ALT gesetzten Deckel,
+      // damit keine Sperre stehen bleibt.
       if (isChildSelfDetermined(child_id)) {
         denyChildSelfDetermined(res, 'Ab FSK 12 bestimmt das Kind diese Schalter selbst — kein Verwalter-Eingriff.');
         return;
@@ -26527,7 +26519,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // der genannten `child_id` (siehe `setAccountChildSwitches`).
       const switchValues = {};
       if (nickname_self_edit !== undefined) switchValues.nickname_self_edit = nickname_self_edit ? 1 : 0;
-      if (calls_enabled !== undefined) switchValues.calls_enabled = calls_enabled ? 1 : 0;
       if (max_call_participants !== undefined) {
         // Verwalter-Cap kann zwischen 2 und dem globalen Mesh-Cap (Aufgabe 25)
         // liegen — größer wäre wirkungslos, weil der Server beim Join ohnehin
@@ -27039,16 +27030,16 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
 
       const rows = db.exec(
-        `SELECT fsk_stufe, calls_enabled, max_call_participants
+        `SELECT fsk_stufe, max_call_participants
          FROM user_auth WHERE device_id = ?`,
         [deviceId]
       );
-      const [fskStufe, callsEnabled, maxCallParticipants] =
-        rows.length && rows[0].values.length ? rows[0].values[0] : [6, 1, 2];
+      const [fskStufe, maxCallParticipants] =
+        rows.length && rows[0].values.length ? rows[0].values[0] : [6, 2];
       // 1046: Verwalter kontoweit lesen — ein wiederhergestelltes Kind-Zweitgerät
       // meldete sonst `is_child: false` und startete ohne Kinderschutz.
       const { v1, v2 } = getAccountGuardians(deviceId);
-      const recoverSwitches = effectiveChildSwitches(deviceId, undefined, callsEnabled, maxCallParticipants);
+      const recoverSwitches = effectiveChildSwitches(deviceId, undefined, maxCallParticipants);
 
       // 2952jl: No profile from the server. It held names only in the public
       // directory, which is gone; the recovering device starts without a name
@@ -27090,7 +27081,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         guardian_2: v2,
         // 987b: effektive Werte — ein wiederhergestelltes 12+-Konto startet mit
         // seinen eigenständigen Voreinstellungen, nicht mit dem alten Verwalter-Stand.
-        calls_enabled: recoverSwitches.calls_enabled,
         max_call_participants: recoverSwitches.max_call_participants,
         // 1171h: KEINE `linked_identities` mehr. Sie begründeten allein die Wahl
         // „bestehendes Gerät ablösen", die es in der Oberfläche nie gab
@@ -30850,10 +30840,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // gegen den aus `computeCallContactsPayload` gespiegelten Satz). Der Satz oben
   // trägt damit wieder — dieser Absatz bleibt stehen, weil er sagt, WARUM der
   // Server nicht gatet, und was passiert, wenn die andere Seite es auch nicht tut.
-  // Der Server respektiert hier nur den Verwalter-Hauptschalter `calls_enabled` — und
-  // zwar für BEIDE Seiten (786): fürs angerufene Kind (wird nicht geweckt) wie fürs
-  // anrufende (kann nicht wecken). Das ist je ein Bit über das Kind selbst, KEINE
-  // Kontaktliste.
+  // 4703f: Auch den früheren Verwalter-Hauptschalter `calls_enabled` prüft er
+  // nicht mehr — der Schalter ist weg; wer ein Kind anrufen darf, entscheidet
+  // allein dessen Gerät über seine Kontakte.
   if (req.method === 'POST' && req.url === '/push/call') {
     try {
       const body = await readBody(req);
@@ -30899,31 +30888,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // 786: Auch den ANRUFER prüfen. „Anrufe aus" heißt ausnahmslos aus — das
-      // Kind wird nicht angeklingelt UND kann selbst nicht rausrufen. Vorher galt
-      // der Schalter nur für den Angerufenen, ein Kind konnte also trotz „aus"
-      // selbst anrufen. `device_id` ist hier signatur-geprüft (verifyIdentityOwnership
-      // oben), diese Sperre ist damit nicht vom Gerät aus umgehbar — anders als die
-      // Geräte-Prüfung, die nur auf Vertrauen beruht.
-      // Kein neues Server-Wissen: dasselbe Bit über dasselbe Kind, das der Server
-      // für den Angerufenen ohnehin schon liest. Er lernt nichts über „wer mit wem".
-      const callerRows = db.exec(
-        `SELECT calls_enabled FROM user_auth WHERE device_id = ?`,
-        [device_id]
-      );
-      const crow = callerRows.length && callerRows[0].values.length ? callerRows[0].values[0] : null;
-      // 1046: „ist der Anrufer ein Kind?" ebenfalls kontoweit.
-      const callerGuardians = getAccountGuardians(device_id);
-      const isChildCaller = !!(callerGuardians.v1 || callerGuardians.v2);
-      // 987b: wie beim Angerufenen — ab FSK 12 gilt der effektive Wert.
-      const callerCallsEnabled = crow
-        ? (effectiveChildSwitches(device_id, undefined, crow[0], undefined).calls_enabled ? 1 : 0)
-        : 1;
-      if (isChildCaller && callerCallsEnabled === 0) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'calls_disabled' }));
-        return;
-      }
       // Push-Tokens ALLER Geräte des Angerufenen laden (Multi-Device via EUDI-Link).
       //
       // 1197: Wie beim Weckruf — hat der Angerufene den Anrufer gesperrt, gibt es
@@ -30957,43 +30921,12 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       // 2912v: from here on ONE answer for every caller, before any question
-      // about the target (the 1763 pattern of /push/wakeup): no `calls_disabled`,
-      // no `no_tokens`, no `pushed` count — those told a stranger whether the
-      // target is a child with calls switched off and whether it registered a
-      // device. The client never read them (sendCallPush ignores the body);
+      // about the target (the 1763 pattern of /push/wakeup): no `no_tokens`,
+      // no `pushed` count — those told a stranger whether the target
+      // registered a device. The client never read them (sendCallPush ignores the body);
       // the counts stay in the data-sparse log line.
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
-      // ── KINDERSCHUTZ — vor dem Push prüfen ──────────────────────────────────
-      // 550a: Der Server gatet NICHT mehr nach Kontakt (er weiß nichts über „wer mit
-      // wem"). Das Anruf-Gate liegt jetzt allein auf dem Empfänger-Gerät
-      // (Kontaktliste: FSK 0/6 nur Verwalter-Kontakte, ab FSK 12 entscheidet das
-      // Kind). Hier bleibt nur der grobe Verwalter-Hauptschalter `calls_enabled`:
-      // hat der Verwalter Anrufe für dieses Kind ganz abgeschaltet, weckt der Server
-      // es gar nicht erst. Das ist ein Bit über das Kind selbst, KEINE Kontaktliste.
-      const authRows = db.exec(
-        `SELECT calls_enabled FROM user_auth WHERE device_id = ?`,
-        [target_device_id]
-      );
-      const arow = authRows.length && authRows[0].values.length ? authRows[0].values[0] : null;
-      // 1046: „ist das Ziel ein Kind?" kontoweit — sonst umging ein Kind-Zweitgerät
-      // ohne eigenen Verwalter-Eintrag den Anruf-Hauptschalter.
-      const { v1, v2 } = getAccountGuardians(target_device_id);
-      // 987b: Ab FSK 12 zählt der eingefrorene Verwalter-Wert nicht mehr — sonst
-      // bliebe ein mit 11 abgeschaltetes Anrufen für immer aus, weil der Verwalter
-      // den Schalter ab 12 nicht mehr umlegen darf. Effektiver Wert statt Spalte.
-      const callsEnabled = arow
-        ? (effectiveChildSwitches(target_device_id, undefined, arow[0], undefined).calls_enabled ? 1 : 0)
-        : 1;
-      const isChildTarget = !!(v1 || v2);
-      if (isChildTarget && callsEnabled === 0) {
-        // Anrufe für dieses Kind vom Verwalter ganz abgeschaltet → kein Push.
-        // 2912v: silently — the caller's answer went out above, the same for
-        // everyone; a distinct 403 told a stranger "this is a child whose
-        // guardian switched calls off" (R4/S13, the 1763 pattern).
-        console.log(`[push/call] pushed=0 reason=calls_disabled`);
-        return;
-      }
       // 2912v: ring pot per target (see CALL_RINGS_PER_TARGET). A caller the
       // target has blocked takes no slot (he must not use the pot to silence
       // the target's real callers); his push goes nowhere below anyway.
@@ -32385,7 +32318,7 @@ wss.on('connection', (ws, req) => {
             if (!allowed.includes(session.device_id)) allowed.push(session.device_id);
             // 2912v: the call object is created further down, right before the
             // seat is taken — created here, a joiner refused afterwards
-            // (`calls_disabled`, cap) left an empty call for ever, with his
+            // (age, cap) left an empty call for ever, with his
             // allowlist and himself as moderator.
             newGroupAllowed = new Set(allowed); // nur RAM, stirbt mit dem Call
           }
@@ -32457,25 +32390,21 @@ wss.on('connection', (ws, req) => {
         // (höherer Cap). Ohne SFU-Knoten bleibt es beim 8er-Mesh.
         const spaceSfu = isGroupCall ? null : getSpaceSfu(spaceId);
 
-        // Kinderschutz: calls_enabled prüfen + per-User-Teilnehmer-Cap.
+        // Kinderschutz: per-User-Teilnehmer-Cap.
         // Beide Caps gelten zusammen: Server gated immer mit dem kleineren Wert
         // aus dem Basis-Limit (8er-Mesh / höher mit SFU-Knoten, Aufgabe 25/529)
         // und dem Kinderschutz-Setting (24d).
         let effectiveCap = spaceSfu ? MAX_SPACE_CALL_PARTICIPANTS_SFU : MAX_SPACE_CALL_PARTICIPANTS;
         const authRows = db.exec(
-          `SELECT calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`,
+          `SELECT max_call_participants FROM user_auth WHERE device_id = ?`,
           [session.device_id]
         );
         if (authRows.length && authRows[0].values.length) {
           // 987b: effektive Werte — ab FSK 12 hebt das eigenständige Konto den
-          // Verwalter-Deckel auf (Anrufe an, kein Teilnehmer-Limit). Sonst bliebe
-          // eine mit 11 gesetzte Sperre für immer stehen.
-          const { calls_enabled: callsEnabled, max_call_participants: maxParticipants } =
-            effectiveChildSwitches(session.device_id, undefined, authRows[0].values[0][0], authRows[0].values[0][1]);
-          if (!callsEnabled) {
-            ws.send(JSON.stringify({ type: 'space_call_error', error: 'calls_disabled' }));
-            return;
-          }
+          // Verwalter-Deckel auf (kein Teilnehmer-Limit). Sonst bliebe eine mit
+          // 11 gesetzte Sperre für immer stehen.
+          const { max_call_participants: maxParticipants } =
+            effectiveChildSwitches(session.device_id, undefined, authRows[0].values[0][0]);
           // 529: Der per-User-Cap (max_call_participants) ist ein Kinderschutz-
           // Limit (24d) und steht standardmäßig auf 8 (= Mesh-Max, KEINE echte
           // Einschränkung). Würde der Default-8 hart per min() greifen, bliebe der
@@ -34687,8 +34616,8 @@ wss.on('connection', (ws, req) => {
     //
     // The answer goes to the asker only: `space_call_guest_admitted` with the
     // devices that got a seat, or `space_call_guest_refused` with a reason the
-    // sheet can say (`calls_disabled`, or the unspecific `not_possible` for
-    // ban, timed block and age — the inviter never learns a child's level).
+    // sheet can say (the unspecific `not_possible` for ban, timed block and
+    // age — the inviter never learns a child's level).
     if (msg.type === 'space_call_admit_guest') {
       const session = wsSessions.get(ws);
       if (!session || !session.auth_owner) return;
@@ -34722,7 +34651,7 @@ wss.on('connection', (ws, req) => {
         if (isInsider) { reason = reason ?? 'not_possible'; continue; }
         const refusal = callGuestRefusal(spaceId, deviceId);
         if (refusal) {
-          if (refusal === 'calls_disabled' || !reason) reason = refusal;
+          reason = reason ?? refusal;
           continue;
         }
         if (call.guestSeats.size >= MAX_CALL_GUEST_SEATS && !call.guestSeats.has(deviceId)) {

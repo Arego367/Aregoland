@@ -39,7 +39,7 @@ import { LANGUAGES } from "@/app/lib/languages";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { getActiveAbsences } from "@/app/lib/member-absence";
-import { areChildRoomLikesBlocked, areChildCallVotesBlocked, areChildCallsBlocked, isChildSpaceSearchOff, loadFskLevel, childMaxCallParticipants } from "@/app/lib/child-lock";
+import { areChildRoomLikesBlocked, areChildCallVotesBlocked, isChildSpaceSearchOff, loadFskLevel, childMaxCallParticipants } from "@/app/lib/child-lock";
 import { EMPTY_CALL_QUESTIONS, type CallQuestionsView } from "@/app/lib/call-questions";
 import { TEST_APP, offerTestHouseCall } from "@/app/lib/test-app";
 // 1129a/b: Die Zwölfer-Grenze beim Beitreten. Der Riegel steht am Server
@@ -2894,20 +2894,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   /** The house whose call runs here (the selection may move on meanwhile). */
   const spaceCallSpaceIdRef = useRef<string | null>(null);
 
-  // Kinderschutz: Verwalter-Schalter „Anrufe" — versteckt die Haus-Anruf-Knöpfe
-  // und sperrt den Beitritt. 786: live halten. Vorher ein useMemo mit leerer
-  // Abhängigkeitsliste — der Schalter hätte erst nach einem Neustart gegriffen.
-  const [callsAllowed, setCallsAllowed] = useState(() => !areChildCallsBlocked());
-  useEffect(() => {
-    const refresh = () => setCallsAllowed(!areChildCallsBlocked());
-    window.addEventListener("storage", refresh);
-    window.addEventListener("aregoland-child-settings-changed", refresh);
-    return () => {
-      window.removeEventListener("storage", refresh);
-      window.removeEventListener("aregoland-child-settings-changed", refresh);
-    };
-  }, []);
-
   // 1129a/b: Wie kommt dieses Konto in ein Haus, und darf es überhaupt suchen?
   // Beides live halten — beide hängen an Werten, die der Verwalter jederzeit
   // zustellen kann (FSK-Stufe, Schalter „Häuser finden"), und ein Schalter, der
@@ -3241,7 +3227,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }, [identity]);
 
   const handleJoinSpaceCall = useCallback(async (mediaType: CallMediaType) => {
-    if (!selectedSpace || !identity || !callsAllowed) return;
+    if (!selectedSpace || !identity) return;
     // 1097: In einem toten Haus wird nicht mehr telefoniert.
     if (isSpaceDead(selectedSpace.id)) return;
     // 1966z: Empfang bekannt ausgefallen — sofort mit dem Grund des Hinweises
@@ -3281,7 +3267,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     spaceCallSpaceIdRef.current = selectedSpace.id;
     mgr.join(selectedSpace.id, identity.deviceId, mediaType, buildCallE2EE(selectedSpace.id), buildCallAuthProvider());
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedSpace, identity, callsAllowed, t, buildCallE2EE, buildCallAuthProvider]);
+  }, [selectedSpace, identity, t, buildCallE2EE, buildCallAuthProvider]);
 
   // 1966ad/1966aj: Stellt sich der Empfang als ausgefallen heraus, während der
   // Beitritt noch aufgebaut wird, endet er in diesem Augenblick mit dem Grund
@@ -10822,7 +10808,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                    nicht, steht als stehender Hinweis im Haus (P14: der Grund
                    steht dort, wo es nicht ging, nicht erst nach einem
                    gescheiterten Versuch). */
-                callActions={callsAllowed && !spaceDead && !myCallBlock && spaceCallState === "idle"
+                callActions={!spaceDead && !myCallBlock && spaceCallState === "idle"
                   ? {
                       onAudio: () => handleJoinSpaceCall("audio"),
                       onVideo: () => handleJoinSpaceCall("video"),

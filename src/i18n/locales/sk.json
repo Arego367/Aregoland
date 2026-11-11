@@ -4341,7 +4341,6 @@
   },
   "groupCall": {
     "tooMany": "Hovory podporujú najviac {{max}} účastníkov vrátane teba — táto skupina je väčšia.",
-    "callsDisabled": "Hovory máš vypnuté.",
     "fallbackName": "Skupina"
   },
   "appLock": {

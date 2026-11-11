@@ -4,7 +4,7 @@
  * runs them — written by the web app's own code before it ran on the core:
  *
  *   * `child-lock.ts`: the guardian's switches as the gates read them (room
- *     likes, call votes, world mode, strangers, house search, calls), the
+ *     likes, call votes, world mode, strangers, house search), the
  *     call switch and call limit in `aregoland_child_settings` (read-modify-
  *     write beside the calendar's field), the approved contacts
  *     `aregoland_guardian_approved`;
@@ -100,8 +100,10 @@ const ACCOUNTS: Step[] = [
 ];
 
 const GATES: Step[] = [
-  { op: 'roomLikes' }, { op: 'callVotes' }, { op: 'worldMode' }, { op: 'strangers' }, { op: 'spaceSearch' }, { op: 'callsBlocked' },
-  { op: 'callsEnabled' }, { op: 'maxCall' },
+  // 4703f: the calls gate (`callsBlocked`/`callsEnabled`/`saveCalls`) has no
+  // caller on the web any more; its core side leaves with step 4703h.
+  { op: 'roomLikes' }, { op: 'callVotes' }, { op: 'worldMode' }, { op: 'strangers' }, { op: 'spaceSearch' },
+  { op: 'maxCall' },
 ];
 
 const STEPS: Step[] = [
@@ -120,11 +122,6 @@ const STEPS: Step[] = [
   { op: 'account', isChild: false, level: 18, method: 'eudi' }, { op: 'server', isChild: true, level: 6 },
   { op: 'raw', key: 'aregoland_child_world_mode', value: 'off' }, { op: 'raw', key: 'aregoland_child_settings', value: '{"calls_enabled":false}' },
   ...GATES, { op: 'resetServer' }, ...GATES,
-  // The call switch, read-modify-write.
-  ...SETTINGS_SHAPES.flatMap((value) => [
-    { op: 'raw', key: 'aregoland_child_settings', value }, { op: 'saveCalls', enabled: false }, { op: 'callsEnabled' },
-    { op: 'saveCalls', enabled: true }, { op: 'callsEnabled' },
-  ]),
   // The approved contacts.
   ...APPROVED_SHAPES.flatMap((value) => [
     { op: 'raw', key: 'aregoland_guardian_approved', value }, { op: 'approved' }, { op: 'isApproved', id: G1 }, { op: 'isApproved', id: '5' },
@@ -267,10 +264,7 @@ export async function build() {
           case 'worldMode': ret = CL.loadChildWorldMode(); break;
           case 'strangers': ret = CL.isChildStrangersOff(); break;
           case 'spaceSearch': ret = CL.isChildSpaceSearchOff(); break;
-          case 'callsBlocked': ret = CL.areChildCallsBlocked(); break;
-          case 'callsEnabled': ret = CL.loadChildCallsEnabled() ?? null; break;
           case 'maxCall': { const n = CL.childMaxCallParticipants(); ret = n === Infinity ? 'Infinity' : n; break; }
-          case 'saveCalls': CL.saveChildCallsEnabled(step.enabled as boolean); break;
           case 'approved': ret = CL.loadVerwalterApproved(); break;
           case 'isApproved': ret = CL.isContactVerwalterApproved(step.id as string); break;
           case 'approve': CL.markVerwalterApproved(step.id as string); break;

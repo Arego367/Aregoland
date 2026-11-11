@@ -78,7 +78,7 @@ const HASH = "c0ffee".padEnd(64, "0");
 const OTHER_HASH = "beef".padEnd(64, "1");
 const existing = {
   deviceId: "", alId: null, fskLevel: 18, profile: { displayName: "Lena" },
-  isChild: false, guardianIds: [], callsEnabled: true, maxCallParticipants: 2,
+  isChild: false, guardianIds: [], maxCallParticipants: 2,
 };
 const PREVIOUS = JSON.stringify({ deviceId: "11".repeat(12), displayName: "", publicKeyJwk: { kty: "EC" }, keyType: "jwk" });
 

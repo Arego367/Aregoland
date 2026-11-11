@@ -159,9 +159,9 @@ try {
   // ── 1) Gegenprobe: mit FSK 6 darf der Verwalter alles ────────────────────
   assertEq((await post('/child-settings/update', await signGuardianSettingUpdate(guardian, childId, 'world'))).status,
     200, '1a FSK 6: Welt-Hebel geht');
-  assertEq((await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: false }))).status,
-    200, '1b FSK 6: Anrufen abschalten geht');
-  assertEq((await whoami(childIdent))?.calls_enabled, false, '1c FSK 6: Anrufen ist aus');
+  assertEq((await post('/child-settings', await signChildSettings(guardian, childId, { nickname_self_edit: false }))).status,
+    200, '1b FSK 6: Spitzname sperren geht');
+  assertEq((await whoami(childIdent))?.nickname_self_edit, false, '1c FSK 6: Spitzname gesperrt');
   assertEq((await post('/child-settings/approve-contact', await signApproveContact(guardian, childId, someone.id))).status,
     200, '1d FSK 6: Kontakt-Freigabe geht');
   // 1e entfallen (3791q): die Kalender-Freigabe gibt es nicht mehr.
@@ -221,8 +221,8 @@ try {
     assertEq(gross.json?.error, 'payload_invalid', '3b rewards übergroß → payload_invalid');
   }
 
-  // ── 4) Die drei Schalter aus POST /child-settings ────────────────────────
-  const switches = await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: false, nickname_self_edit: false }));
+  // ── 4) Die Schalter aus POST /child-settings ─────────────────────────────
+  const switches = await post('/child-settings', await signChildSettings(guardian, childId, { nickname_self_edit: false, max_call_participants: 2 }));
   assertEq(switches.status, 403, '4 Kind-Schalter → 403');
   assertEq(switches.json?.error, 'child_self_verified', '4 Kind-Schalter → child_self_verified');
 
@@ -255,12 +255,12 @@ try {
     '8c die Verwalter-Verknüpfungen stehen weiterhin drin');
 
   // ── 9) Keine stehengebliebene Sperre ─────────────────────────────────────
-  // Das Anrufen wurde in Schritt 1b mit FSK 6 abgeschaltet. Nähme man dem
+  // Der Spitzname wurde in Schritt 1b mit FSK 6 gesperrt. Nähme man dem
   // Verwalter ab 12 den Hebel, ohne die Voreinstellung zu drehen, käme das Kind
   // nie wieder heran — niemand dürfte den Schalter mehr umlegen.
   const me = await whoami(childIdent);
-  assertEq(me?.calls_enabled, true, '9a Anrufen ist ab 12 wieder an (keine eingefrorene Sperre)');
-  assertEq(me?.nickname_self_edit, true, '9b Spitzname ab 12 immer selbst änderbar');
+  assertEq(me?.calls_enabled, undefined, '9a 4703f: kein Anruf-Schalter mehr');
+  assertEq(me?.nickname_self_edit, true, '9b Spitzname ab 12 wieder selbst änderbar (keine eingefrorene Sperre)');
   assertEq(me?.guardian_settings_allowed, undefined, '9c Schalter „Verwalter-Einstellungen erlauben" ist weg');
 
   // ── 10) Verknüpfung lösen bleibt beidseitig frei (Aras 987k) ─────────────

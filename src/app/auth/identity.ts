@@ -317,7 +317,6 @@ export interface LinkedChild {
   child_id: string;
   fsk_stufe: number;
   nickname_self_edit?: boolean;
-  calls_enabled?: boolean;
   max_call_participants?: number;
   /**
    * Öffentliche AL-ID des Kindes (Format „AL-…", Aufgabe 359/417). Liegt als
@@ -1438,7 +1437,6 @@ export interface RecoverFoundResult {
   profile: { displayName?: string; firstName?: string; lastName?: string; nickname?: string; publicKeyJwk?: JsonWebKey } | null;
   isChild: boolean;
   guardianIds: string[];
-  callsEnabled: boolean;
   maxCallParticipants: number;
 }
 
@@ -1528,7 +1526,6 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
         profile: data.profile ?? null,
         isChild: !!data.is_child,
         guardianIds: [data.guardian_1, data.guardian_2].filter(Boolean),
-        callsEnabled: !!data.calls_enabled,
         maxCallParticipants: data.max_call_participants ?? 2,
       },
     };
@@ -1549,7 +1546,6 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
           profile: { displayName: identity.displayName },
           isChild: false,
           guardianIds: [],
-          callsEnabled: true,
           maxCallParticipants: 2,
         },
       };

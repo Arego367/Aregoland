@@ -117,9 +117,10 @@ export const CHILD_ALLOW_LINKS_KEY = localKey("aregoland_child_allow_links", {
 /**
  * Sammel-Schlüssel der vom Verwalter zugestellten Kind-Einstellungen.
  * ACHTUNG: geteiltes Objekt — `calendar-proposals.ts` legt hier `visibleSpaceIds`
- * ab, hier kommt `calls_enabled` dazu. Beide Seiten MÜSSEN lesen-ändern-schreiben
- * (siehe {@link saveChildCallsEnabled}); ein `setItem` mit dem ganzen Objekt
- * löschte die Felder der jeweils anderen Seite.
+ * ab. Ein früher hier stehendes `calls_enabled` (Anruf-Schalter, seit 4703f weg)
+ * bleibt bei Bestandsgeräten liegen und wird nirgends mehr gelesen. Jeder
+ * Schreiber MUSS lesen-ändern-schreiben; ein `setItem` mit dem ganzen Objekt
+ * löschte die Felder der anderen.
  */
 export const CHILD_SETTINGS_KEY = localKey("aregoland_child_settings", {
   travels: "guardian",
@@ -399,8 +400,8 @@ export function areChildRoomLikesBlocked(): boolean {
  * Default ON: only an explicit stored "false" blocks. Unreadable storage does
  * NOT block — a child whose guardian never touched the switch would otherwise
  * lose votes on a storage fault. That is the opposite of
- * {@link areChildRoomLikesBlocked} (default OFF, fails closed) and the same as
- * {@link areChildCallsBlocked}: the stored value, not the failure, decides.
+ * {@link areChildRoomLikesBlocked} (default OFF, fails closed): the stored
+ * value, not the failure, decides.
  *
  * Adults are never blocked. From FSK 12 ({@link isChildSelfDetermined}) never
  * blocked either (987); the stored guardian value stays untouched and applies
@@ -463,64 +464,6 @@ export function isChildStrangersOff(): boolean {
  */
 export function isChildSpaceSearchOff(): boolean {
   return gate<boolean>("spaceSearch");
-}
-
-/**
- * Roher Verwalter-Wert des Anruf-Schalters. `undefined` = nie zugestellt.
- * Getrennt von {@link areChildCallsBlocked}, damit der Zustell-Pfad
- * (guardian-settings 'calls') den Vorher-Wert für seinen `changed`-Vergleich
- * unabhängig vom Konto-Typ lesen kann.
- */
-export function loadChildCallsEnabled(): boolean | undefined {
-  return lockAsk<boolean | null>({ q: "callsEnabled" }) ?? undefined;
-}
-
-/**
- * Verwalter-Hauptschalter „Anrufe" — aus heißt AUSNAHMSLOS aus: das Kind wird
- * nicht angeklingelt UND kann selbst nicht anrufen, 1:1 wie Haus-Runde, auch
- * nicht den Verwalter (der hat den Schalter ja selbst in der Hand).
- *
- * Nicht zu verwechseln mit `notifications.calls` (guardian-settings) — das ist
- * nur der Klingelton. Hier geht es um die Erlaubnis selbst.
- *
- * Wahrheitsquelle ist der Server (`user_auth.calls_enabled`), der den Schalter
- * dort durchsetzt, wo er ohnehin vermittelt: Weck-Ruf (`/push/call`, Anrufer wie
- * Angerufener) und Haus-Beitritt. Diese Geräte-Prüfung deckt den Rest ab — den
- * 1:1-Anruf, der direkt über den Daten-Kanal läuft, wo der Server gar nicht
- * gefragt wird und darum nichts blocken KANN.
- *
- * Default ist ERLAUBT (Server-Spalte steht auf 1): nur ein ausdrückliches
- * `false` sperrt. Ein unlesbarer Speicher sperrt daher bewusst NICHT — sonst
- * verlöre ein Kind, dessen Verwalter den Schalter nie angefasst hat, bei einem
- * Speicher-Fehler jeden Anruf (auch den zum Verwalter). Das ist der Unterschied
- * zu {@link areChildRoomLikesBlocked}, dessen Default AUS ist und das darum
- * umgekehrt fail-closed geht. Dass das Gerät hier fail-open ist, ist tragbar,
- * weil die harte Sperre server-seitig sitzt und ohne localStorage auskommt.
- *
- * 987: Ab FSK 12 ({@link isChildSelfDetermined}) NIE mehr gesperrt — „Anrufen
- * ganz abschalten" ist der Hebel, der am spürbarsten ins Leben eingreift, und ab
- * 12 gehört er dem Kind. Ein vom Verwalter vor der Hochstufung gesetztes `false`
- * darf nicht als Sperre stehen bleiben; der gespeicherte Wert wird nur ignoriert,
- * nicht gelöscht. Der Server macht dasselbe an seinen beiden Durchsetzungs-
- * Stellen (Weck-Ruf, Haus-Beitritt).
- */
-export function areChildCallsBlocked(): boolean {
-  return gate<boolean>("callsBlocked");
-}
-
-/**
- * Anruf-Schalter aufs Kind-Gerät schreiben. Zwei Schreiber, beide gewollt:
- * der Boot-`/whoami` (App.tsx) holt den Grundstand aus der Server-Wahrheit —
- * auch nach Neuinstallation/Gerätewechsel, wo eine einmal quittierte Zustellung
- * nie wieder käme —, und die E2E-Zustellung (guardian-settings 'calls') hält ihn
- * live, damit die Sperre sofort greift statt erst beim nächsten Start.
- * Lesen-ändern-schreiben, siehe {@link CHILD_SETTINGS_KEY}.
- */
-export function saveChildCallsEnabled(enabled: boolean): void {
-  const notices = lockAct({ op: "saveCalls", enabled });
-  if (notices && typeof window !== "undefined") {
-    window.dispatchEvent(new Event("aregoland-child-settings-changed"));
-  }
 }
 
 /** Liste der vom Verwalter genehmigten Kontakt-IDs. */

@@ -4344,7 +4344,6 @@
   },
   "groupCall": {
     "tooMany": "Skambučiai palaiko iki {{max}} dalyvių, įskaitant tave — ši grupė yra didesnė.",
-    "callsDisabled": "Jūsų skambučiai yra išjungti.",
     "fallbackName": "Grupė"
   },
   "appLock": {

@@ -243,7 +243,7 @@ export interface SpaceCallCallbacks {
 /** 2956: The answer to a guest admission (`admitGuest`). */
 export type GuestAdmission =
   | { admitted: string[] }
-  | { refused: 'calls_disabled' | 'not_possible' | 'no_answer' };
+  | { refused: 'not_possible' | 'no_answer' };
 
 /** How long the inviter waits for the server's answer to an admission. */
 const GUEST_ADMISSION_TIMEOUT_MS = 8000;
@@ -714,7 +714,7 @@ export class SpaceCallManager {
    * eine authentifizierte WS-Session (sonst Close 4001). `join` wird ERST nach
    * `auth_ok` gesendet: die Eigentums-Prüfung des signierten auth (202g) läuft
    * server-seitig asynchron, ein sofort hinterhergeschicktes `join` könnte die
-   * Session-Erstellung überholen und am Gate scheitern. FSK/calls_enabled liest
+   * Session-Erstellung überholen und am Gate scheitern. FSK und Teilnehmer-Deckel liest
    * der Server aus der bestehenden Kontodatenbank. Was ein Abbruch, ein Zeitlimit
    * oder ein Schließen bedeutet, entscheidet die Maschine (3687, 3799).
    */

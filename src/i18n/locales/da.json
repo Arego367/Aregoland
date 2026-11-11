@@ -4341,7 +4341,6 @@
   },
   "groupCall": {
     "tooMany": "Opkald understøtter op til {{max}} deltagere, dig selv inklusive — denne runde er større.",
-    "callsDisabled": "Opkald er slået fra hos dig.",
     "fallbackName": "Gruppe"
   },
   "appLock": {

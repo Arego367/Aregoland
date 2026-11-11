@@ -140,7 +140,7 @@ import { decodeThemeShare, type ThemeConfig } from "@/app/lib/theme";
 import {
   getContactRequest, removeContactRequest, markContactRequestDeclined, contactRequestEntryId, type IncomingContactRequest,
 } from "@/app/lib/contact-requests";
-import { isChildAccount, areChildCallsBlocked, saveChildCallsEnabled, loadChildCallsEnabled } from "@/app/lib/child-lock";
+import { isChildAccount } from "@/app/lib/child-lock";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import { ensureEudiHashRegistered, requiresTouchToSign } from "@/app/auth/identity";
 import {
@@ -324,7 +324,6 @@ const NATIVE_ACCEPT_RETRY_MS = 10_000;
  * des Hinweises (A22).
  */
 function groupCallRefusal(): string | null {
-  if (areChildCallsBlocked()) return i18n.t("groupCall.callsDisabled");
   // 1902r: auch wenn ein anderes Fenster dieses Geräts die Leitung hält —
   // Klingeln und Anruf-Schlüssel reisen über sie (A22: Text des Hinweises).
   const latch = lineDownReasonKeys();
@@ -1533,19 +1532,6 @@ export default function App() {
             // 3304i: das von der EU-Wallet bestätigte Alter (0 = keins) — steht
             // nur in dieser nachgewiesenen Antwort; so kennt es auch ein Zweitgerät.
             mirrorProvenAge(data.age_proven);
-            // 786: Verwalter-Hauptschalter „Anrufe" aus der Server-Wahrheit
-            // spiegeln. Der Server setzt ihn dort durch, wo er vermittelt
-            // (Weck-Ruf, Haus-Beitritt); den 1:1-Anruf über den Daten-Kanal sieht
-            // er nicht — dafür gated das Gerät selbst und braucht den Wert lokal.
-            // Die E2E-Zustellung ('calls') hält ihn live; dieser Anker holt ihn
-            // nach Neuinstallation/Gerätewechsel zurück, wo eine einmal
-            // quittierte Zustellung nie wieder käme (sonst still fail-open).
-            // Nur bei echter Abweichung schreiben — sonst feuerte jeder Start für
-            // JEDEN Nutzer ein 'aregoland-child-settings-changed' (Kalender und
-            // Haus hängen daran), obwohl sich nichts geändert hat.
-            if (typeof data.calls_enabled === 'boolean' && loadChildCallsEnabled() !== data.calls_enabled) {
-              saveChildCallsEnabled(data.calls_enabled);
-            }
             // 1276: Die Stufe kommt nur mit Eigentümer-Nachweis. Fehlt sie (das
             // Signieren schlug fehl), ist das KEINE Stufe 0 — sonst stufte ein
             // abgebrochener Touch das Konto lokal herab. Dann bleibt der Stand.
@@ -3058,10 +3044,9 @@ export default function App() {
     const me = args.self ?? identity ?? loadIdentity();
     const mgr = groupCallManagerRef.current;
     if (!me || !mgr || mgr.getState() !== "idle") return i18n.t("groupCall.busy");
-    // 786: Kind-Gate am gemeinsamen Beitritt — deckt BEIDE Wege ab. Das ANNEHMEN
-    // eines Gruppen-Anrufs (acceptIncomingCall) landet direkt hier und liefe
-    // sonst am Schalter vorbei, obwohl Annehmen echten Mikro-/Kamera-Fluss
-    // startet. 1966ae: ebenso der bekannt ausgefallene Empfang.
+    // 1966ae: Gate am gemeinsamen Beitritt — deckt BEIDE Wege ab (Starten und
+    // ANNEHMEN, acceptIncomingCall landet direkt hier): der bekannt ausgefallene
+    // Empfang.
     const refusal = groupCallRefusal();
     if (refusal) return refusal;
     groupCallSpaceIdRef.current = args.callSpaceId;
@@ -3123,7 +3108,7 @@ export default function App() {
       return i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS });
     }
     // Früh raus, bevor Ziele aufgelöst und ein Call-Raum erzeugt wird. Die harte
-    // Sperre sitzt in beginGroupCall (deckt auch das Annehmen ab) — dieselbe
+    // Prüfung sitzt in beginGroupCall (deckt auch das Annehmen ab) — dieselbe
     // Frage, `groupCallRefusal`.
     const refusal = groupCallRefusal();
     if (refusal) return refusal;
@@ -3292,7 +3277,6 @@ export default function App() {
     const answer = await invite.admit(fanout.targets.map((t) => t.deviceId));
     if ("refused" in answer) {
       fanout.close();
-      if (answer.refused === "calls_disabled") return i18n.t("call.guestCallsOff");
       if (answer.refused === "not_possible") return i18n.t("spaceCall.error_fsk_zu_niedrig");
       return i18n.t("spaceCall.errorGeneric");
     }

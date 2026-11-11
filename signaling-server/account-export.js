@@ -118,10 +118,10 @@ export const EXPORT_TABELLEN = {
   // ── Konto und Geräte ────────────────────────────────────────────────────
   user_auth: {
     gruppe: 'konto',
-    beschreibung: 'Dein Konto je Gerät: Altersstufe, das von der EU-Wallet bestätigte Alter, letzter Kontakt, Konto-Schalter (Anrufe, Spitzname, unbekannte Anfragen), Ort deiner Sicherung.',
+    beschreibung: 'Dein Konto je Gerät: Altersstufe, das von der EU-Wallet bestätigte Alter, letzter Kontakt, Konto-Schalter (Spitzname, unbekannte Anfragen), Ort deiner Sicherung.',
     wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['device_id', 'fsk_stufe', 'nickname_self_edit', 'letzter_heartbeat',
-      'calls_enabled', 'max_call_participants', 'backup_s3_key', 'backup_updated_at',
+      'max_call_participants', 'backup_s3_key', 'backup_updated_at',
       'accept_unknown_requests',
       // 2943bv: whether the request switch was set by the person himself (1 = yes).
       'accept_unknown_chosen',

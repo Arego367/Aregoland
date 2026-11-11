@@ -81,7 +81,8 @@ fn the_guardian_lock_records_step_by_step() {
     let v = vectors("account-guardian-locks.json");
     let me = v["me"].as_str().unwrap();
     let steps = v["steps"].as_array().unwrap();
-    assert!(steps.len() > 2000);
+    // 4703f: 1,826 steps since the web's calls-gate steps left (2,070 before).
+    assert!(steps.len() > 1800);
     let mut r = rig(steps[0]["now"].as_i64().unwrap());
     for (i, step) in steps.iter().enumerate() {
         let at = format!("guardian lock step {i} {}", step["op"]);

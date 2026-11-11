@@ -222,7 +222,7 @@ try {
   assertEq(fremdSicht.status, 200, '2 unsigniertes /whoami → 200 (kein Fehler, nur weniger)');
   assertEq(fremdSicht.json?.al_id, undefined, '2 KEINE al_id ohne Eigentümer-Nachweis');
   // 1276: die Kind-Schalter und der Vertrauensstatus eines fremden Kontos nicht.
-  for (const feld of ['fsk_stufe', 'calls_enabled', 'max_call_participants', 'nickname_self_edit', 'eudi_verified']) {
+  for (const feld of ['fsk_stufe', 'max_call_participants', 'nickname_self_edit', 'eudi_verified']) {
     assertEq(fremdSicht.json?.[feld], undefined, `2 KEIN ${feld} ohne Eigentümer-Nachweis (1276)`);
     assertEq(mitFremdemNachweisVorab.json?.[feld], undefined, `3 KEIN ${feld} mit fremdem Nachweis (1276)`);
     assertTrue(eigen.json?.[feld] !== undefined, `1 ${feld} kommt an den Eigentümer (1276)`);

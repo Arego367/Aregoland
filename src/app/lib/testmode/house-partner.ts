@@ -36,7 +36,7 @@ import { ownShareableNameAs } from '@/app/lib/app-helpers';
 import { spaceJoinGate, spaceJoinGateAboveLevel } from '@/app/lib/space-join-guardian';
 import { joinGoesStraightToGuardian } from '@/app/lib/space-join-own-guardian';
 import { isMyGuardianDevice } from '@/app/lib/share-consent';
-import { areChildCallsBlocked, isChildAccount, isChildSelfDetermined, loadFskLevel } from '@/app/lib/child-lock';
+import { isChildAccount, isChildSelfDetermined, loadFskLevel } from '@/app/lib/child-lock';
 import { hasConfirmedVerwalter } from '@/app/auth/identity';
 import { holdForHouseCall, houseCallHeld, isRoundBusy } from '@/app/lib/testmode/partner-half';
 
@@ -158,7 +158,6 @@ export function childCallBlocker(founderId: string): string | null {
   if (isChildSelfDetermined()) return `dieses Kind steht auf Stufe ${loadFskLevel()} — die Verwalter-Schalter wirken erst unter 12; sein Verwalter stellt die Stufe darunter`;
   if (!isMyGuardianDevice(founderId)) return 'der Gründer ist nicht als Verwalter dieses Kindes verknüpft';
   if (!hasConfirmedVerwalter()) return 'der Verwalter dieses Kindes ist nicht bestätigt';
-  if (areChildCallsBlocked()) return 'der Verwalter hat diesem Kind Anrufe gesperrt';
   return null;
 }
 

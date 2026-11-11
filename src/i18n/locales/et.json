@@ -4346,7 +4346,6 @@
   },
   "groupCall": {
     "tooMany": "Kõned toetavad kuni {{max}} osalejat, sina kaasa arvatud — see grupp on suurem.",
-    "callsDisabled": "Sinu kõned on välja lülitatud.",
     "fallbackName": "Grupp"
   },
   "appLock": {

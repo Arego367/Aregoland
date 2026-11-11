@@ -231,7 +231,7 @@ ok(isAccountEnded() === false, "5: clearAccountEnded takes it away");
 
   stage("anchor-1"); globalThis.fetch = answers("offline");
   let threw = "";
-  try { await identity.addThisDeviceToEudi("anchor-2", { deviceId: "p", alId: null, fskLevel: 0, profile: null, isChild: false, guardianIds: [], callsEnabled: true, maxCallParticipants: 2 }); }
+  try { await identity.addThisDeviceToEudi("anchor-2", { deviceId: "p", alId: null, fskLevel: 0, profile: null, isChild: false, guardianIds: [], maxCallParticipants: 2 }); }
   catch (e) { threw = e?.message ?? String(e); }
   ok(threw === "identity_link_pending" && store.has(STAGED_KEY), "7: another account, no answer → refused, staged copy for the first kept");
 

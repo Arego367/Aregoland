@@ -13,8 +13,8 @@
 // Darum hier: `postChildSwitches` aus dem App-Code (die Funktion, die der
 // Verwalter-Schalter im FamilyTab aufruft) redet mit einem echten
 // signaling-server. Geprüft wird
-//   1. Anrufen aus  → 200, und der Server-Schalter steht danach wirklich aus,
-//   2. Anrufen an   → 200, Server-Schalter wieder an,
+//   1./2. (4703f: der Anruf-Schalter ist weg) — die Antwort trägt keinen mehr,
+//   2b. jeder Schalter einzeln und beide zusammen → 200, Server-Stand geändert,
 //   3. Gegenprobe: derselbe signierte Aufruf mit nachträglich verdrehtem Wert
 //      → 403 (belegt, dass hier nicht irgendeine Signatur durchgewunken wird).
 //
@@ -89,12 +89,13 @@ async function waitForReady(timeoutMs = 8000) {
   }
   throw new Error("server not ready");
 }
-// Server-Wahrheit (`user_auth.calls_enabled`) aus /whoami — seit 1276 nur mit
-// Eigentümer-Nachweis: das Kind fragt nach seinem eigenen Konto.
-async function callsEnabled(child) {
-  return (await switches(child))?.calls_enabled;
+// Server-Wahrheit (`user_auth.nickname_self_edit`) aus /whoami — seit 1276 nur
+// mit Eigentümer-Nachweis: das Kind fragt nach seinem eigenen Konto. 4703f: der
+// frühere Anruf-Schalter ist weg; der Spitznamen-Schalter trägt die Probe.
+async function nicknameFree(child) {
+  return (await switches(child))?.nickname_self_edit;
 }
-// 2373c: all three switches as the server holds them (the same /whoami answer).
+// 2373c: the switches as the server holds them (the same /whoami answer).
 async function switches(child) {
   const r = await realFetch(`${BASE}/whoami/${encodeURIComponent(child.id)}`, await whoamiOwnerRequest(child));
   return await r.json().catch(() => null);
@@ -135,23 +136,14 @@ try {
     body: JSON.stringify(await signChildLink(childKeys, guardianKeys)),
   });
   assert.equal(link.status, 200, "child-link");
-  assert.equal(await callsEnabled(childKeys), true, "Ausgangslage: Anrufen ist an");
+  assert.equal(await nicknameFree(childKeys), false, "Ausgangslage: Spitzname gesperrt");
+  assert.equal((await switches(childKeys))?.calls_enabled, undefined, "4703f: kein Anruf-Schalter in der Antwort");
 
-  // 1) Der echte Verwalter-Klick „Anrufe aus".
-  const off = await postChildSwitches(guardian, childKeys.id, { calls_enabled: false });
-  assert.equal(off.status, 200, `Client-Aufruf 'Anrufe aus' akzeptiert (${await off.clone().text()})`);
-  assert.equal(await callsEnabled(childKeys), false, "Server-Schalter steht auf aus");
-
-  // 2) …und wieder an.
-  const on = await postChildSwitches(guardian, childKeys.id, { calls_enabled: true });
-  assert.equal(on.status, 200, "Client-Aufruf 'Anrufe an' akzeptiert");
-  assert.equal(await callsEnabled(childKeys), true, "Server-Schalter steht wieder auf an");
-
-  // 2b) 2373c: the OTHER two switches. Until 2373c only `calls_enabled` was
-  //     ever sent, so the signed encoding of `nickname_self_edit` and
+  // 2b) 2373c: both switches. Until 2373c only `calls_enabled` (gone since
+  //     4703f) was ever sent, so the signed encoding of `nickname_self_edit` and
   //     `max_call_participants` never met the server's: a client `num` that
   //     signed `3.0` where the server signs `3` stayed green (measured 1352h).
-  //     Every field is sent SET here, each alone and all three together, and
+  //     Every field is sent SET here, each alone and both together, and
   //     the server state must really change (a value the default does not
   //     have, so "unchanged" is not mistaken for "applied").
   const before = await switches(childKeys);
@@ -163,14 +155,11 @@ try {
   const nick = await postChildSwitches(guardian, childKeys.id, { nickname_self_edit: true });
   assert.equal(nick.status, 200, `client call 'nickname self edit on' accepted (${await nick.clone().text()})`);
   assert.equal((await switches(childKeys))?.nickname_self_edit, true, "server nickname switch is on");
-  const all = await postChildSwitches(guardian, childKeys.id, { nickname_self_edit: false, calls_enabled: false, max_call_participants: 5 });
-  assert.equal(all.status, 200, `client call with all three switches set accepted (${await all.clone().text()})`);
+  const all = await postChildSwitches(guardian, childKeys.id, { nickname_self_edit: false, max_call_participants: 5 });
+  assert.equal(all.status, 200, `client call with both switches set accepted (${await all.clone().text()})`);
   const after = await switches(childKeys);
-  assert.deepEqual([after?.nickname_self_edit, after?.calls_enabled, after?.max_call_participants], [false, false, 5],
-    "server holds all three values of the combined call");
-  const back = await postChildSwitches(guardian, childKeys.id, { calls_enabled: true });
-  assert.equal(back.status, 200, "client call 'calls on' accepted again");
-  assert.equal(await callsEnabled(childKeys), true, "calls are on again for the counter-probe below");
+  assert.deepEqual([after?.nickname_self_edit, after?.max_call_participants], [false, 5],
+    "server holds both values of the combined call");
 
   // 3) Gegenprobe: die vom Client gebaute Anfrage abfangen und den Wert drehen.
   //    Ohne mitsignierte Werte käme das durch.
@@ -179,17 +168,17 @@ try {
     capturedBody = JSON.parse(init.body);
     return { ok: true, status: 200, json: async () => ({ ok: true }) };
   };
-  await postChildSwitches(guardian, childKeys.id, { calls_enabled: true });
+  await postChildSwitches(guardian, childKeys.id, { nickname_self_edit: false });
   globalThis.fetch = realFetch;
   assert.ok(capturedBody?.signature, "Client schickt eine Signatur mit");
   assert.ok(capturedBody?.timestamp, "Client schickt einen Zeitstempel mit");
   const tampered = await realFetch(`${BASE}/child-settings`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...capturedBody, calls_enabled: false }),
+    body: JSON.stringify({ ...capturedBody, nickname_self_edit: true }),
   });
   assert.equal(tampered.status, 403, "verdrehter Wert wird abgewiesen");
   assert.equal((await tampered.json()).error, "invalid_signature", "verdrehter Wert → invalid_signature");
-  assert.equal(await callsEnabled(childKeys), true, "Anrufen ist unverändert an");
+  assert.equal(await nicknameFree(childKeys), false, "Spitzname unverändert gesperrt");
 
   // 3b) 2373c: the same counter-probe on the number: the cap is signed too.
   globalThis.fetch = async (input, init) => {

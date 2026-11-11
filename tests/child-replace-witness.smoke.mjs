@@ -164,7 +164,7 @@ async function ersetzen(serverMeldet) {
   for (const gid of decoded.guardianIds) addGuardianAnchor(gid);
   await addThisDeviceToEudi(HASH, {
     deviceId: "", alId: null, fskLevel: 6, profile: { displayName: "Kind" },
-    isChild: true, guardianIds: serverMeldet, callsEnabled: true, maxCallParticipants: 2,
+    isChild: true, guardianIds: serverMeldet, maxCallParticipants: 2,
   }, "Ersatz-Handy");
   return { split, decoded };
 }

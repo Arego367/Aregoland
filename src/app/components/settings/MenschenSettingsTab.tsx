@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2, List, ArrowDownAZ, Lock, Pencil, AlertTriangle } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
-import { areChildCallsBlocked, isChildAccount as readIsChildAccount } from "@/app/lib/child-lock";
+import { isChildAccount as readIsChildAccount } from "@/app/lib/child-lock";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import ChildSafeDefaultsSection from "./ChildSafeDefaultsSection";
 import InlineError from "../InlineError";
@@ -25,12 +25,9 @@ import Button from "../Button";
 import TextField from "../TextField";
 import SectionTile from "../SectionTile";
 import { TransferPrioritySection } from "./TransferSettingsTab";
-import GuardianLockNotice from "../GuardianLockNotice";
-import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import RadioCardGroup from "../RadioCardGroup";
 import ChoicePills from "../ChoicePills";
 import ActionRow from "../ActionRow";
-import SettingRow from "../SettingRow";
 import {
   loadRejectTemplates,
   addRejectTemplate,
@@ -89,7 +86,7 @@ function loadCategoryChoices(
 // 470: „contactRequest" als eigene Sektion entfernt — der Schalter sitzt in der
 // „contactRequests"-Box (bis zum Wegfall des öffentlichen Verzeichnisses zusammen
 // mit „In der Suche auffindbar").
-type SectionKey = "transferPriority" | "menschenTabs" | "menschenSort" | "childSafeReset" | "contactRequests" | "unknownPolicy" | "profileVisibility" | "blockedUsers" | "rejectTemplates" | "guardianCalls";
+type SectionKey = "transferPriority" | "menschenTabs" | "menschenSort" | "childSafeReset" | "contactRequests" | "unknownPolicy" | "profileVisibility" | "blockedUsers" | "rejectTemplates";
 
 // 367a: Hierher (Einstellungen → Menschen) kamen Kontakt-Anfragen von Unbekannten
 // und Profil-Sichtbarkeit — beide aus dem PrivacyTab, weil sie thematisch zu
@@ -122,19 +119,6 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   // Sektion klappt sie wieder zu; Klick auf eine andere schließt die vorige.
   const [openSection, setOpenSection] = useState<SectionKey | null>(null);
   const toggleSection = (key: SectionKey) => setOpenSection((cur) => (cur === key ? null : key));
-
-  // 989: Verwalter-Hauptschalter „Anrufe" sichtbar machen (gesperrt + Hinweis).
-  const callsLock = useGuardianLock("calls");
-  const [callsBlocked, setCallsBlocked] = useState(() => areChildCallsBlocked());
-  useEffect(() => {
-    const sync = () => setCallsBlocked(areChildCallsBlocked());
-    window.addEventListener("aregoland-child-settings-update", sync);
-    window.addEventListener("aregoland-fsk-updated", sync);
-    return () => {
-      window.removeEventListener("aregoland-child-settings-update", sync);
-      window.removeEventListener("aregoland-fsk-updated", sync);
-    };
-  }, []);
 
   // 448t: „Ablehnen mit Nachricht"-Vorlagen (Default + selbst angelegte).
   const [rejectTemplates, setRejectTemplates] = useState<RejectTemplate[]>(() => loadRejectTemplates());
@@ -307,35 +291,6 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
-
-          {/* 989: Der Verwalter-Hauptschalter „Anrufe" (aus = weder anrufen noch
-                angerufen werden) wirkte bisher unsichtbar — der Anruf-Knopf war
-                einfach weg. Jetzt steht er sichtbar hier, gesperrt, mit Hinweis
-                wer ihn gesetzt hat. Nur wenn der Verwalter ihn wirklich gesetzt
-                hat; sonst sieht die Seite aus wie bisher. */}
-          {callsLock.locked && (
-            <CollapsibleSection
-              variant="card"
-              title={t('settings.guardianLock.callsRow')}
-              leading={<SectionTile icon={Phone} tone="amber" />}
-              isOpen={openSection === "guardianCalls"}
-              onToggle={() => toggleSection("guardianCalls")}
-            >
-              <div className="p-3 space-y-3">
-                <SettingRow
-                  title={t('settings.guardianLock.callsRow')}
-                  description={t('settings.guardianLock.callsRowDesc')}
-                  checked={!callsBlocked}
-                  onChange={() => {}}
-                  disabled
-                />
-                {/* Kein Ansage-Rahmen nötig (1745u): dieser Abschnitt erscheint nur mit
-                    der Sperre und ist zugeklappt — der Hinweis wird beim Aufklappen
-                    gelesen, nicht mitten in der Sitzung eingeblendet. */}
-                <GuardianLockNotice kategorie="calls" />
-              </div>
-            </CollapsibleSection>
-          )}
 
           {/* 471: „Reiter" + „Sortieren" sind aus dem Drei-Punkte-Menü der
                 Menschen-Liste hierher gewandert. Oben platziert, weil sie die

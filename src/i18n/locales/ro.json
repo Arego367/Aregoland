@@ -1602,8 +1602,6 @@
       "world": "Tutorele tău decide ce ai voie să vezi în Lume. Nu poți schimba asta chiar tu.",
       "calls": "Tutorele tău decide dacă ai voie să suni și să fii sunat. Nu poți schimba asta chiar tu.",
       "allow_links": "Tutorele tău decide dacă ai voie să deschizi linkuri. Nu poți schimba asta chiar tu.",
-      "callsRow": "Apeluri",
-      "callsRowDesc": "Activ: poți suna și poți fi sunat. Dezactivat: apelurile nu trec — nici măcar către tutorele tău.",
       "roomLikesRow": "«Îmi place» în Spațiu",
       "roomLikesRowDesc": "Activ: vezi butoanele «Îmi place» și cifrele de lângă ele. Dezactivat: sunt ascunse.",
       "worldTitle": "Lume",
@@ -2159,9 +2157,6 @@
     "childLanguageChangeAria": "Schimbă limba aplicației pentru {{name}}",
     "childStartScreenRowTitle": "Ecran de start",
     "childStartScreenChangeAria": "Schimbă ecranul de start pentru {{name}}",
-    "childCallsRowTitle": "Apeluri",
-    "childCallsOn": "Apeluri permise",
-    "childCallsOff": "Apeluri dezactivate",
     "childRoomLikesRowTitle": "Aprecieri în spațiu",
     "childRoomLikesDescOn": "Copilul tău vede și folosește butoanele de apreciere",
     "childRoomLikesDescOff": "Dezactivat — fără contor de aprecieri în spațiu",
@@ -4962,7 +4957,6 @@
   },
   "groupCall": {
     "tooMany": "Apelurile merg până la {{max}} participanți, inclusiv tu — acest grup este mai mare.",
-    "callsDisabled": "Apelurile sunt dezactivate la tine.",
     "fallbackName": "Grup"
   },
   "appLock": {

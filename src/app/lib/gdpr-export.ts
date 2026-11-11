@@ -161,7 +161,7 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
     category: "einstellungen",
     // 1726: `aregoland_fsk` und `aregoland_child_settings` gehören in die
     // AUSKUNFT — die Stufe und die vom Verwalter zugestellten Kind-Einstellungen
-    // (`visibleSpaceIds`, `calls_enabled`) sind Angaben über diesen Menschen,
+    // (`visibleSpaceIds`; bei Bestandsgeräten noch ein totes `calls_enabled`, 4703f) sind Angaben über diesen Menschen,
     // und zwar die folgenreichsten, die die App über ihn führt. Was sie
     // BEWIRKEN, lässt sich aus der Datei nicht wieder scharf machen: beide
     // stehen mit Grund in GDPR_IMPORT_EXCLUDED.

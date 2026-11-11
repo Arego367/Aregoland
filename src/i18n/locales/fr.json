@@ -4347,7 +4347,6 @@
   },
   "groupCall": {
     "tooMany": "Les appels vont jusqu'à {{max}} participants, toi compris — cette réunion est plus grande.",
-    "callsDisabled": "Les appels sont désactivés chez toi.",
     "fallbackName": "Groupe"
   },
   "appLock": {

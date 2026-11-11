@@ -56,9 +56,9 @@ export const CHILD_VISIBLE_SPACES_KEY = localKey("aregoland_child_visible_spaces
 export const GUARDIAN_MIRROR_UPDATED_EVENT = "aregoland-guardian-mirror-updated";
 
 /**
- * Die Kategorien, die im Einstellungs-Spiegel stehen. `calls` fehlt mit Absicht:
- * der Schalter liegt beim Server (`linked_children.calls_enabled`), jeder
- * Verwalter liest ihn dort. `visible_spaces` hat seine eigene Ablage.
+ * Die Kategorien, die im Einstellungs-Spiegel stehen. `visible_spaces` hat
+ * seine eigene Ablage. (Der frühere Schalter „Anrufe" stand nie hier und ist
+ * seit 4703f ganz weg.)
  */
 export const MIRROR_SETTING_KEYS = [
   "language",

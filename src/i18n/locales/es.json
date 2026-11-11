@@ -4347,7 +4347,6 @@
   },
   "groupCall": {
     "tooMany": "Las llamadas admiten hasta {{max}} participantes, incluido tú — esta ronda es mayor.",
-    "callsDisabled": "Tienes las llamadas desactivadas.",
     "fallbackName": "Grupo"
   },
   "appLock": {

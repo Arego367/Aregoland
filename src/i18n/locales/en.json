@@ -1908,10 +1908,7 @@
       "speedUnlimited": "Unlimited",
       "speedValue": "{{speed}} MB per second"
     },
-    "guardianLock": {
-      "callsRow": "Calls",
-      "callsRowDesc": "On: you can call and be called. Off: calls do not go through — not even to your guardian."
-    },
+    "guardianLock": {},
     "lineElsewhereAction": "Use here",
     "lineElsewhereDesc": "Messages and calls are running there right now, not here. If you want to continue here, bring the connection into this window — the other one then rests.",
     "deleteDataDesc": "Three different things: only your profile details, your whole account, or only the local data of this device. A new account on this device only comes through “Delete account” — the rest leaves your account standing, your AL-ID too.",
@@ -4487,7 +4484,6 @@
   },
   "groupCall": {
     "tooMany": "Calls work with up to {{max}} participants, including you — this circle is bigger.",
-    "callsDisabled": "Calls are turned off for you.",
     "fallbackName": "Group"
   },
   "appLock": {

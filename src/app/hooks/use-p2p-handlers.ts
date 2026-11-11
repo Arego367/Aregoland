@@ -45,7 +45,6 @@ import { createRoomChainGuard } from '@/app/lib/room-chain-guard';
 import { createResendRecheck } from "@/app/lib/resend-recheck";
 import { askBeforeResend } from "@/app/lib/delivery-ask";
 import { externalizeMedia, getChatMediaBlob, fillMissingChatMedia } from "@/app/lib/chat-media";
-import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
   groupWireMeta, upsertGroupMirror, healGroupMirror, isGroupId, isMemberOfAnyGroup, groupArrival,
@@ -2453,23 +2452,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onCallSignal((roomId, signal) => {
       console.log('[App] Call-Signal empfangen:', signal.action, 'roomId:', roomId, 'chatOffen:', activeChatDataRef.current?.roomId === roomId, 'imAnruf:', activeCallRoomsRef.current.has(roomId), 'handler:', !!activeChatCallRef.current);
 
-      // 786: Kind-Gate für den EINGEHENDEN 1:1-Anruf. Ist der Angerufene online,
-      // kommt das Offer direkt über den Daten-Kanal — der Server ist nicht im Weg
-      // und sein /push/call-Gate greift gar nicht. Nur hier lässt sich das noch
-      // stoppen. Muss VOR der Weiterleitung an den aktiven Chat-Handler stehen:
-      // ist der Chat offen, liefe das Offer sonst dort hinein.
-      // NUR ein Offer gaten, das einen NEUEN Anruf aufmacht. Zwei Fallen:
-      // (a) answer/ice/hangup eines laufenden Anrufs müssen durch, sonst bliebe er
-      //     beim Umlegen hängen statt sauber aufzulegen;
-      // (b) ein ICE-Neustart (Netzwechsel, call-manager `attemptIceRestart`) ist
-      //     ebenfalls `action: 'offer'` — auf einen laufenden Anruf angewendet
-      //     würde dieses Gate ihn an der Erholung hindern und still sterben lassen.
-      // `activeCallRoomsRef` hält die Räume eines laufenden Anrufs: ist der Raum
-      // drin, ist es eine Neuverhandlung, kein neues Klingeln.
-      // Still verwerfen wie beim Gruppen-Ring — kein Ablehn-Signal zurück, das dem
-      // Anrufer die Einstellung des Kindes verriete. Er läuft in seinen Timeout.
-      if (signal.action === 'offer' && !activeCallRoomsRef.current.has(roomId) && areChildCallsBlocked()) return;
-
       // 506 Multi-Device: an den aktiven Anruf-Handler liefern, wenn die Room die
       // offene Chat-Room IST oder zum laufenden Anruf-Fan-out gehört (Zusatz-Geräte).
       if (
@@ -3301,8 +3283,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const houseGuest = msg.houseGuest === true;
       const coMemberRefusal = houseGuest ? 'haus-gast' : groupRingRefusal(msg.groupId, peerId, me.deviceId);
       if (coMemberRefusal && shouldDropIncomingFrom(peerId, me.deviceId)) return verworfen(`kein-kontakt/${coMemberRefusal}`);
-      // Kind-Gate: Anrufe abgeschaltet → gar nicht erst klingeln.
-      if (areChildCallsBlocked()) return verworfen('anrufe-aus');
       // Reconnect-Nachzügler verwerfen — ein Klingeln ist nur frisch etwas wert.
       const age = Date.now() - Date.parse(msg.ts);
       if (!Number.isFinite(age) || Math.abs(age) > 45_000) return verworfen(`zu-alt/${Number.isFinite(age) ? Math.round(age / 1000) : '?'}s`);

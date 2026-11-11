@@ -4347,7 +4347,6 @@
   },
   "groupCall": {
     "tooMany": "A hívások legfeljebb {{max}} résztvevőig (veled együtt) működnek — ez a társaság ennél nagyobb.",
-    "callsDisabled": "Nálad ki vannak kapcsolva a hívások.",
     "fallbackName": "Csoport"
   },
   "appLock": {

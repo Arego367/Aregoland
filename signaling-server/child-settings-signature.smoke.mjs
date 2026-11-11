@@ -1,13 +1,12 @@
 // Smoke-Test Aufgabe 986 — POST /child-settings verlangt die Verwalter-Unterschrift.
 //
-// Der Befund: `POST /child-settings` (die drei Kind-Schalter Anrufen an/aus,
-// Obergrenze Anruf-Teilnehmer, „Spitzname selbst ändern") war der EINZIGE
+// Der Befund: `POST /child-settings` (die Kind-Schalter — damals Anrufen an/aus,
+// Obergrenze Anruf-Teilnehmer, „Spitzname selbst ändern"; Anrufen ist seit 4703f weg) war der EINZIGE
 // Verwalter-Endpunkt am Kind-Konto ohne Unterschrift. Er prüfte nur, ob die im
 // Body BEHAUPTETE `parent_id` in einem der beiden Verwalter-Plätze des Kindes
 // steht — ein reiner ID-Vergleich. Geräte-IDs sind keine Geheimnisse (sie reisen
 // bei jeder Kontakt-Anfrage mit), also konnte jeder, der eine Kind-ID und die ID
-// eines ihrer Verwalter kannte, dem Kind ohne jeden Nachweis das Anrufen
-// abschalten (`user_auth.calls_enabled` gated Weck-Ruf und Haus-Beitritt).
+// eines ihrer Verwalter kannte, dem Kind ohne jeden Nachweis die Schalter umlegen.
 //
 // Dieser Test klagt ein, dass das Loch zu ist — und zwar so, dass er wieder rot
 // wird, wenn jemand die Prüfung herausnimmt oder aufweicht:
@@ -71,12 +70,13 @@ async function post(path, body) {
   });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
-// Server-Wahrheit lesen (`user_auth.calls_enabled`). Seit 1276 gibt /whoami das
-// Feld nur mit Eigentümer-Nachweis heraus — das Kind fragt nach sich selbst.
-async function callsEnabled(child) {
+// Server-Wahrheit lesen (`user_auth.nickname_self_edit`; 4703f: der frühere
+// Anruf-Schalter ist weg, geprüft wird am Spitznamen-Schalter). Seit 1276 gibt
+// /whoami das Feld nur mit Eigentümer-Nachweis heraus — das Kind fragt nach sich selbst.
+async function nicknameFree(child) {
   const r = await fetch(`${BASE}/whoami/${encodeURIComponent(child.id)}`, await whoamiOwnerRequest(child));
   const j = await r.json().catch(() => null);
-  return j?.calls_enabled;
+  return j?.nickname_self_edit;
 }
 
 let failed = false;
@@ -98,63 +98,63 @@ try {
     await online(TEST_PORT, childIdent, { fsk: 6 }),
   ];
   assertEq((await post('/child-link', await signChildLink(childIdent, guardian))).status, 200, 'child-link');
-  assertEq(await callsEnabled(childIdent), true, 'Ausgangslage: Anrufen ist an');
+  assertEq(await nicknameFree(childIdent), false, 'Ausgangslage: Spitzname gesperrt');
 
   // 1) Der Angriff von damals: Angreifer kennt Kind-ID + Verwalter-ID und
   //    schaltet dem Kind das Anrufen ab — ohne jeden Nachweis.
-  const naked = await post('/child-settings', { child_id: childId, parent_id: guardian.id, calls_enabled: false });
+  const naked = await post('/child-settings', { child_id: childId, parent_id: guardian.id, nickname_self_edit: true });
   assertEq(naked.status, 400, '1 unsigniert → 400');
-  assertEq(await callsEnabled(childIdent), true, '1 Anrufen ist immer noch an (nichts gesetzt)');
+  assertEq(await nicknameFree(childIdent), false, '1 Schalter unverändert (nichts gesetzt)');
 
   // 2) Fremde Unterschrift unter den echten IDs: der Angreifer signiert mit
   //    SEINEM Schlüssel, behauptet aber die Verwalter-ID.
-  const foreignSig = await signChildSettings(attacker, childId, { calls_enabled: false });
+  const foreignSig = await signChildSettings(attacker, childId, { nickname_self_edit: true });
   foreignSig.parent_id = guardian.id;
   const forged = await post('/child-settings', foreignSig);
   assertEq(forged.status, 403, '2 fremde Unterschrift → 403');
   assertEq(forged.json?.error, 'invalid_signature', '2 fremde Unterschrift → invalid_signature');
-  assertEq(await callsEnabled(childIdent), true, '2 Anrufen ist immer noch an');
+  assertEq(await nicknameFree(childIdent), false, '2 Schalter unverändert');
 
   // 3) Werte-Tausch: gültige Verwalter-Unterschrift, aber über ANDERE Werte als
   //    die gesendeten. Ohne mitsignierte Werte ließe sich ein abgefangener
-  //    Aufruf im 5-Minuten-Fenster auf „Anrufe aus" ummünzen.
+  //    Aufruf im 5-Minuten-Fenster umdrehen.
   const swapped = await signChildSettings(
-    guardian, childId, { calls_enabled: false }, { signedValues: { calls_enabled: true } },
+    guardian, childId, { nickname_self_edit: true }, { signedValues: { nickname_self_edit: false } },
   );
   const swappedResp = await post('/child-settings', swapped);
   assertEq(swappedResp.status, 403, '3 Werte-Tausch → 403');
   assertEq(swappedResp.json?.error, 'invalid_signature', '3 Werte-Tausch → invalid_signature');
-  assertEq(await callsEnabled(childIdent), true, '3 Anrufen ist immer noch an');
+  assertEq(await nicknameFree(childIdent), false, '3 Schalter unverändert');
 
   // 4) Alte Unterschrift: echt, aber außerhalb des Replay-Fensters.
-  const stale = await signChildSettings(guardian, childId, { calls_enabled: false });
+  const stale = await signChildSettings(guardian, childId, { nickname_self_edit: true });
   stale.timestamp = new Date(Date.now() - 10 * 60 * 1000).toISOString();
   const staleResp = await post('/child-settings', stale);
   assertEq(staleResp.status, 400, '4 alter Zeitstempel → 400');
   assertEq(staleResp.json?.error, 'timestamp_expired', '4 alter Zeitstempel → timestamp_expired');
 
   // 5) Der echte Verwalter, korrekt signiert — der Schalter geht.
-  const good = await signChildSettings(guardian, childId, { calls_enabled: false });
+  const good = await signChildSettings(guardian, childId, { nickname_self_edit: true });
   assertEq((await post('/child-settings', good)).status, 200, '5 echter Verwalter → 200');
-  assertEq(await callsEnabled(childIdent), false, '5 Anrufen ist jetzt aus');
+  assertEq(await nicknameFree(childIdent), true, '5 Spitzname jetzt frei');
 
   // 6) Replay desselben Aufrufs: er setzt denselben Wert noch einmal, kippt den
   //    Schalter also nicht um (die Werte hängen in der Unterschrift — ein Replay
   //    kann nur wiederholen, was ohnehin schon gilt).
   assertEq((await post('/child-settings', good)).status, 200, '6 Replay → 200 (setzt denselben Wert)');
-  assertEq(await callsEnabled(childIdent), false, '6 Anrufen bleibt aus (kein Umschalter)');
+  assertEq(await nicknameFree(childIdent), true, '6 Schalter bleibt (kein Umschalter)');
 
-  // Aufräumen für 7: wieder anschalten.
-  assertEq((await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: true }))).status,
-    200, '6b wieder an → 200');
-  assertEq(await callsEnabled(childIdent), true, '6b Anrufen ist wieder an');
+  // Aufräumen für 7: wieder sperren.
+  assertEq((await post('/child-settings', await signChildSettings(guardian, childId, { nickname_self_edit: false }))).status,
+    200, '6b wieder zu → 200');
+  assertEq(await nicknameFree(childIdent), false, '6b Schalter wieder zu');
 
   // 7) Fremder mit gültiger EIGENER Unterschrift: die Signatur trägt, aber er ist
   //    kein Verwalter dieses Kindes.
-  const stranger = await post('/child-settings', await signChildSettings(attacker, childId, { calls_enabled: false }));
+  const stranger = await post('/child-settings', await signChildSettings(attacker, childId, { nickname_self_edit: true }));
   assertEq(stranger.status, 403, '7 Fremder (gültig signiert) → 403');
   assertEq(stranger.json?.error, 'not_guardian', '7 Fremder → not_guardian');
-  assertEq(await callsEnabled(childIdent), true, '7 Anrufen ist immer noch an');
+  assertEq(await nicknameFree(childIdent), false, '7 Schalter unverändert');
 
   console.log('\nALL PASS');
 } catch (e) {

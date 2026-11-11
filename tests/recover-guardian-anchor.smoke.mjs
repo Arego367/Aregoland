@@ -131,7 +131,6 @@ function recoverAntwort(guardianIds) {
     profile: { displayName: "Kind" },
     isChild: true,
     guardianIds,
-    callsEnabled: true,
     maxCallParticipants: 2,
   };
 }

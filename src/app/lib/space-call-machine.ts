@@ -48,7 +48,7 @@ export interface SpaceCallError {
 /** 2956: the answer to a guest admission. */
 export type AdmissionResult =
   | { admitted: string[] }
-  | { refused: 'calls_disabled' | 'not_possible' };
+  | { refused: 'not_possible' };
 
 export type SpaceCallEvent =
   /** The person joins a house call. */

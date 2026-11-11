@@ -1,9 +1,9 @@
 // Smoke-Test 2941g — Kind-Schalter kontoweit, Verknüpfungs-Ränder, Kategorien.
 //
-// Der Befund (Audit 2941g): `POST /child-settings` schrieb `calls_enabled`,
-// `max_call_participants` und `nickname_self_edit` nur auf die Zeile der
-// genannten `child_id`. Gelesen werden die Schalter aber pro Zeile (Anruf-Push,
-// Haus-Anruf, /whoami) — das zweite Gerät des Kindes behielt „Anrufe an", und
+// Der Befund (Audit 2941g): `POST /child-settings` schrieb die Kind-Schalter
+// (heute `max_call_participants` und `nickname_self_edit`; `calls_enabled` ist
+// seit 4703f weg) nur auf die Zeile der genannten `child_id`. Gelesen werden
+// die Schalter aber pro Zeile (Haus-Anruf, /whoami) — das zweite Gerät des Kindes behielt den alten Stand, und
 // ein neu gekoppeltes Gerät bekam sie gar nicht erst (`propagateGuardianToNewDevice`
 // zog nur Verwalter + FSK nach).
 //
@@ -111,25 +111,26 @@ try {
 
   // ── 1) Neues Gerät erbt ────────────────────────────────────────────────────
   console.log('--- 1) Schalter setzen, dann zweites Gerät koppeln ---');
-  assertEq((await post('/child-settings', await signChildSettings(G, C1.id, { calls_enabled: false, max_call_participants: 3 }))).status,
-    200, '1 Verwalter: Anrufe aus, Deckel 3 (an C1)');
+  assertEq((await post('/child-settings', await signChildSettings(G, C1.id, { nickname_self_edit: true, max_call_participants: 3 }))).status,
+    200, '1 Verwalter: Spitzname frei, Deckel 3 (an C1)');
   assertEq((await post('/identity/link', await signIdentityLink(C2, EUDI_CHILD, { device_name: 'Kind 2' }))).status, 200, 'link C2');
   await sleep(150);
   let w2 = await whoami(C2);
   assertEq(w2?.is_child, true, '1 C2 ist Kind-Konto');
-  assertEq(w2?.calls_enabled, false, '1 C2 erbt „Anrufe aus"');
+  assertEq(w2?.nickname_self_edit, true, '1 C2 erbt „Spitzname frei"');
+  assertEq(w2?.calls_enabled, undefined, '1 4703f: kein Anruf-Schalter mehr');
   assertEq(w2?.max_call_participants, 3, '1 C2 erbt den Teilnehmer-Deckel');
 
   // ── 2) Ein Schalter gilt auf allen Geräten ─────────────────────────────────
   console.log('--- 2) An einem Gerät gesetzt, auf allen wirksam ---');
-  assertEq((await post('/child-settings', await signChildSettings(G, C2.id, { calls_enabled: true }))).status,
-    200, '2 Verwalter: Anrufe an (an C2)');
-  assertEq((await whoami(C1))?.calls_enabled, true, '2 C1 hat „Anrufe an"');
-  assertEq((await post('/child-settings', await signChildSettings(G, C1.id, { calls_enabled: false, nickname_self_edit: true }))).status,
-    200, '2 Verwalter: Anrufe aus + Spitzname frei (an C1)');
+  assertEq((await post('/child-settings', await signChildSettings(G, C2.id, { nickname_self_edit: false }))).status,
+    200, '2 Verwalter: Spitzname gesperrt (an C2)');
+  assertEq((await whoami(C1))?.nickname_self_edit, false, '2 C1 hat „Spitzname gesperrt"');
+  assertEq((await post('/child-settings', await signChildSettings(G, C1.id, { nickname_self_edit: true, max_call_participants: 4 }))).status,
+    200, '2 Verwalter: Spitzname frei + Deckel 4 (an C1)');
   w2 = await whoami(C2);
-  assertEq(w2?.calls_enabled, false, '2 C2 hat „Anrufe aus" (vorher blieb es an)');
-  assertEq(w2?.nickname_self_edit, true, '2 C2 hat „Spitzname frei"');
+  assertEq(w2?.nickname_self_edit, true, '2 C2 hat „Spitzname frei" (vorher blieb der alte Stand)');
+  assertEq(w2?.max_call_participants, 4, '2 C2 hat Deckel 4');
 
   // ── 6) Kategorien ──────────────────────────────────────────────────────────
   console.log('--- 6) /child-settings/update nimmt nur bekannte Kategorien ---');
@@ -161,11 +162,11 @@ try {
   sockets = [];
   await stopServer();
   {
-    // So sah eine Zeile vor 2941g aus: der Verwalter hat an C1 „aus" gesetzt,
+    // So sah eine Zeile vor 2941g aus: der Verwalter hat an C1 gesperrt,
     // C2/C3 stehen noch auf der Vorgabe.
     const sdb = new Database(TEST_DB);
-    sdb.prepare(`UPDATE user_auth SET calls_enabled = 0, max_call_participants = 2 WHERE device_id = ?`).run(C1.id);
-    sdb.prepare(`UPDATE user_auth SET calls_enabled = 1, max_call_participants = 8 WHERE device_id IN (?, ?)`).run(C2.id, C3.id);
+    sdb.prepare(`UPDATE user_auth SET nickname_self_edit = 0, max_call_participants = 2 WHERE device_id = ?`).run(C1.id);
+    sdb.prepare(`UPDATE user_auth SET nickname_self_edit = 1, max_call_participants = 8 WHERE device_id IN (?, ?)`).run(C2.id, C3.id);
     // 5) So sah ein Bestands-Verzeichnis aus: Klartext-Name eines Menschen.
     sdb.prepare(`CREATE TABLE IF NOT EXISTS user_directory (device_id TEXT PRIMARY KEY, display_name TEXT DEFAULT '',
                  first_name TEXT DEFAULT '', last_name TEXT DEFAULT '', nickname TEXT DEFAULT '', updated_at TEXT NOT NULL)`).run();
@@ -176,9 +177,9 @@ try {
   startServer();
   await waitForReady();
   const w3 = await whoami(C3);
-  assertEq(w3?.calls_enabled, false, '3 C3 nach dem Start: „Anrufe aus" (kleinster Wert)');
+  assertEq(w3?.nickname_self_edit, false, '3 C3 nach dem Start: „Spitzname gesperrt" (kleinster Wert)');
   assertEq(w3?.max_call_participants, 2, '3 C3 nach dem Start: Deckel 2');
-  assertEq((await whoami(C2))?.calls_enabled, false, '3 C2 nach dem Start: „Anrufe aus"');
+  assertEq((await whoami(C2))?.nickname_self_edit, false, '3 C2 nach dem Start: „Spitzname gesperrt"');
   {
     const sdb = new Database(TEST_DB, { readonly: true });
     const left = sdb.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'user_directory'`).get();

@@ -1,34 +1,21 @@
-// Smoke-Test 84a/550a — Anruf-Push /push/call + Kinderschutz (Verwalter-Hauptschalter).
+// Smoke-Test 84a/550a/4703f — Anruf-Push /push/call und Kinderschutz.
 //
-// 550a: Der frühere Anruf-„Erlaubnis-Schein" (permit) ist ENTFERNT. Der Server
-// gatet NICHT mehr nach Kontakt (er weiß nichts über „wer mit wem"); das Anruf-Gate
-// liegt allein auf dem Empfänger-Gerät (Kontaktliste). Serverseitig bleibt nur der
-// grobe Verwalter-Hauptschalter `calls_enabled`: hat der Verwalter Anrufe fürs Kind
-// GANZ abgeschaltet, weckt der Server es gar nicht erst.
+// 550a: Der Server gatet NICHT nach Kontakt (er weiß nichts über „wer mit wem");
+// das Anruf-Gate liegt allein auf dem Empfänger-Gerät (Kontaktliste). 4703f: Der
+// frühere Verwalter-Hauptschalter `calls_enabled` ist weg (Aras 4703d) — auch
+// dieses Gate gibt es nicht mehr.
 //
-// Prüft die serverseitige Logik VOR dem Push (FCM ist im Test aus → pushed=0;
-// getestet wird das Gating per Status/Fehlercode):
+// Prüft die serverseitige Logik VOR dem Push (FCM ist im Test aus → pushed=0):
 //   1. Erwachsenes Ziel (kein Verwalter)                    → 200 ok.
-//   2. Kind-Ziel, Fremder ruft an (Anrufe an)               → 200 ok (Server-Gate weg).
+//   2. Kind-Ziel, Fremder ruft an                           → 200 ok (Server-Gate weg).
 //   3. Kind-Ziel, Verwalter ruft an                         → 200 ok.
 //   4. Verfälschte Anrufer-Signatur                         → 403 invalid_signature.
-//   5. Verwalter schaltet Anrufe fürs Kind ab (calls_enabled=0) → kein Push; seit
-//      2912v STILL: dieselbe Antwort 200 {ok:true} wie jeder Anruf (ein eigenes
-//      403 sagte einem Fremden „Kind mit abgeschalteten Anrufen"), der Grund
-//      steht nur in der datensparsamen Log-Zeile.
-//   6. Verwalter schaltet Anrufe wieder an                  → 200 ok.
-//   7. Kind mit „Anrufe aus" ruft SELBST an (Ziel erwachsen) → 403 calls_disabled.
-//   8. Wieder an → Kind darf selbst anrufen                 → 200 ok.
-//   9. Erwachsener Anrufer bleibt unberührt                 → 200 ok.
+//   5. Alter Verwalter-Client sendet calls_enabled=false    → 200, Kind klingelt weiter.
+//   6. Dasselbe Kind ruft selbst an                         → 200 ok.
+//   7. Erwachsener ruft Erwachsenen an                      → 200 ok.
 //
-// 786: 7–9 sind neu. Der Schalter heißt „Anrufe" und gilt für BEIDE Richtungen —
-// vorher prüfte der Server nur den Angerufenen, ein Kind konnte also trotz „aus"
-// selbst rausrufen.
-//
-// 986: Das Umlegen des Schalters (`POST /child-settings`) ist ECDSA-signiert
-// (`signChildSettings`) — der Server nimmt den nackten ID-Vergleich nicht mehr
-// als Nachweis. Der Verwalter ist hier ohnehin per WS online, sein Schlüssel
-// liegt also live vor. Dass ein UNsignierter Aufruf hart abgewiesen wird, klagt
+// `POST /child-settings` ist ECDSA-signiert (`signChildSettings`, 986); dass ein
+// UNsignierter Aufruf hart abgewiesen wird, klagt
 // `signaling-server/child-settings-signature.smoke.mjs` ein.
 //
 // Lauf: node signaling-server/call-push-childsafety.smoke.mjs
@@ -158,60 +145,33 @@ try {
   assertEq(r4.status, 403, '4 tampered sig status');
   assertEq(r4.json?.error, 'invalid_signature', '4 tampered sig error');
 
-  // 5) Verwalter-Hauptschalter: Anrufe fürs Kind ganz abschalten (calls_enabled=0)
-  //    → der Server weckt das Kind gar nicht erst (403 calls_disabled). Das ist ein
-  //    Bit ÜBER das Kind, KEINE Kontaktliste.
+  // 5) 4703f: the guardian switch „Anrufe" is gone. An old guardian app that
+  //    still sends `calls_enabled=false` is answered 200 (the signed form is
+  //    unchanged), but nothing is stored — the child is woken as before.
   assertEq(
     (await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: false }))).status,
-    200, '5a child-settings calls_enabled=false',
+    200, '5a old client sends calls_enabled=false',
   );
   const logBefore5 = childOutput.length;
   const r5 = await callPush(guardian, childId, `${guardian.id}:${childId}`);
-  assertEq(r5.status, 200, '5 calls disabled status (2912v: uniform answer)');
-  assertEq(r5.json?.ok, true, '5 calls disabled ok');
-  assertEq(r5.json?.error, undefined, '5 no calls_disabled in the answer');
+  assertEq(r5.status, 200, '5 child still rings status');
+  assertEq(r5.json?.ok, true, '5 child still rings ok');
   await new Promise((r) => setTimeout(r, 200));
   assertEq(
-    childOutput.slice(logBefore5).some(([, l]) => l.includes('[push/call] pushed=0 reason=calls_disabled')),
-    true, '5 server held the push back (log line)',
+    childOutput.slice(logBefore5).some(([, l]) => l.includes('reason=calls_disabled')),
+    false, '5 no push held back for a switch',
   );
 
-  // 6) Wieder einschalten → 200 ok (Schalter wirkt in beide Richtungen).
-  assertEq(
-    (await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: true }))).status,
-    200, '6a child-settings calls_enabled=true',
-  );
-  const r6 = await callPush(guardian, childId, `${guardian.id}:${childId}`);
-  assertEq(r6.status, 200, '6 calls re-enabled status');
-  assertEq(r6.json?.ok, true, '6 calls re-enabled ok');
+  // 6) The same child calls out itself — no caller gate any more.
+  const r6 = await callPush(childIdent, adult.id, `${childId}:${adult.id}`);
+  assertEq(r6.status, 200, '6 child as caller status');
+  assertEq(r6.json?.ok, true, '6 child as caller ok');
+  assertEq(r6.json?.error, undefined, '6 no calls_disabled');
 
-  // 7) 786 — der Schalter gilt für BEIDE Richtungen. Vorher prüfte der Server nur
-  //    den ANGERUFENEN: ein Kind mit „Anrufe aus" konnte selbst weiter rausrufen.
-  //    Jetzt ist auch der Anrufer gegated. `device_id` ist signatur-geprüft, das
-  //    Kind-Gerät kann die Sperre also nicht umgehen.
-  //    Ziel ist ein Erwachsener — es scheitert nachweislich am ANRUFER, nicht am Ziel.
-  assertEq(
-    (await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: false }))).status,
-    200, '7a child-settings calls_enabled=false',
-  );
-  const r7 = await callPush(childIdent, adult.id, `${childId}:${adult.id}`);
-  assertEq(r7.status, 403, '7 child as CALLER blocked status');
-  assertEq(r7.json?.error, 'calls_disabled', '7 child as CALLER blocked error');
-
-  // 8) Wieder an → das Kind darf selbst anrufen (der Schalter sperrt nicht dauerhaft).
-  assertEq(
-    (await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: true }))).status,
-    200, '8a child-settings calls_enabled=true',
-  );
-  const r8 = await callPush(childIdent, adult.id, `${childId}:${adult.id}`);
-  assertEq(r8.status, 200, '8 child as caller re-enabled status');
-  assertEq(r8.json?.ok, true, '8 child as caller re-enabled ok');
-
-  // 9) Gegenprobe: ein ERWACHSENER Anrufer bleibt vom Schalter unberührt — der
-  //    Anrufer-Check darf nur für Kind-Konten greifen (isChildCaller).
-  const r9 = await callPush(stranger, adult.id, `${stranger.id}:${adult.id}`);
-  assertEq(r9.status, 200, '9 adult caller unaffected status');
-  assertEq(r9.json?.ok, true, '9 adult caller unaffected ok');
+  // 7) Gegenprobe: ein ERWACHSENER Anrufer ruft einen Erwachsenen an.
+  const r7 = await callPush(stranger, adult.id, `${stranger.id}:${adult.id}`);
+  assertEq(r7.status, 200, '7 adult caller unaffected status');
+  assertEq(r7.json?.ok, true, '7 adult caller unaffected ok');
 
   console.log('\nALL PASS');
 } catch (e) {

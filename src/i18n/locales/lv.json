@@ -4343,7 +4343,6 @@
   },
   "groupCall": {
     "tooMany": "Zvani ir iespējami līdz {{max}} dalībniekiem, ieskaitot tevi — šī grupa ir lielāka.",
-    "callsDisabled": "Zvani tev ir izslēgti.",
     "fallbackName": "Grupa"
   },
   "appLock": {

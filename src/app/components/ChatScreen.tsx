@@ -25,7 +25,6 @@ import { useContactAbsence } from "@/app/hooks/use-contact-absence";
 import { hideAbsenceLineToday, isAbsenceLineHiddenToday, isAbsentToday } from "@/app/lib/contact-absence-store";
 import { formatAbsenceDay, type ShownAbsence } from "@/app/lib/contact-absence";
 import { openCallbacks, unansweredLastCallId } from "@/app/lib/callback-request";
-import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import { deleteChatMedia, externalizeMedia, hasMedia } from "@/app/lib/chat-media";
 import { PHOTO_MAX_EDGE } from "@/app/lib/moments";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
@@ -1400,14 +1399,6 @@ export default function ChatScreen({
       setCallError(t('chat.call.errLocked'));
       return;
     }
-    // 786: Zweites Gate wie bei chatLockReason. Nicht nur Wiederholung von
-    // initiateCall: ein vorgemerkter Anruf (Empfänger war noch nicht verbunden)
-    // läuft später über tryFlushPendingCall hier herein — legt der Verwalter den
-    // Schalter in diesem Fenster um, ginge er sonst trotzdem raus.
-    if (areChildCallsBlocked()) {
-      setCallError(t('groupCall.callsDisabled'));
-      return;
-    }
     // 635 (Schicht 3): Start sobald IRGENDEIN Ziel-Gerät der Person eine geprüfte
     // Linie hat — nicht nur das eine bekannte Haupt-Gerät. pickReadyTargetRoom
     // deckt den FAST-PATH (Haupt-Gerät online) wie den Geschwister-Fall ab.
@@ -1442,17 +1433,6 @@ export default function ChatScreen({
   }, [p2pStatus, p2pError, lockLine, cm, pickReadyTargetRoom, t, onStartGroupCall]);
 
   const acceptCall = useCallback(async () => {
-    // 786: Annehmen ist der letzte Schritt, an dem der Schalter noch greifen kann.
-    // Normalerweise unerreichbar (das Offer-Gate in use-p2p-handlers lässt es gar
-    // nicht erst klingeln), aber es gibt ein Rennen: Offer kommt an, WÄHREND das
-    // Gerät noch darf, dann legt der Verwalter um — das Banner steht schon. Ohne
-    // dieses Gate liefe der Anruf trotzdem los. Gegenstück zu beginGroupCall
-    // (App.tsx), wo das Annehmen eines Gruppen-Anrufs genauso gated ist; beide
-    // Anruf-Arten müssen sich gleich verhalten.
-    if (areChildCallsBlocked()) {
-      setCallError(t('groupCall.callsDisabled'));
-      return;
-    }
     // 506: Nimmt dieses Gerät einen eingehenden Anruf an, den anderen eigenen
     // Geräten Bescheid geben → ihr paralleler Ring (Fan-out) endet sofort.
     if (cm.getState() === 'incoming') {
@@ -1856,15 +1836,6 @@ export default function ChatScreen({
     if (lockLine) {
       held('Leitung gesperrt');
       setCallError(t('chat.call.errLocked'));
-      return;
-    }
-    // 786: Verwalter-Schalter „Anrufe" — aus heißt auch AUSGEHEND aus, ausnahmslos
-    // (auch nicht zum Verwalter; der hat den Schalter selbst in der Hand). Deckt
-    // zugleich den entkoppelten Einstieg über das 'aregoland-start-call'-Ereignis
-    // (Menschen-Liste, Kontakt-Detail) mit ab, der hier zusammenläuft.
-    if (areChildCallsBlocked()) {
-      held('Anrufe vom Verwalter aus');
-      setCallError(t('groupCall.callsDisabled'));
       return;
     }
     // 3547: a call is a notification use — without the permission the next
