@@ -115,17 +115,22 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
   const because = (why: string) => { lastWhy.set(origin, why); };
 
   let info: { deviceId?: unknown; publicKeyJwk?: unknown; rotatedAt?: unknown; mat?: unknown } | null;
+  // 4465c: #198 showed `unreachable` twenty times while the Nest answered the
+  // same device's other calls — five different stops gave the same word. Each
+  // now says which call stopped and how (`get=`/`post=` with the status, `net`
+  // when nothing came back, the Nest's error word on a refused POST).
   try {
     const res = await fetch(`${origin}/nest/rotate`, { signal: AbortSignal.timeout(HANDOVER_TIMEOUT_MS) });
     if (res.status === 404) return "unsupported";
-    if (!res.ok) return "unreachable";
+    if (!res.ok) { because(`get=${res.status}`); return "unreachable"; }
     info = await res.json().catch(() => null);
   } catch {
+    because("get=net");
     return "unreachable";
   }
   const nestId = typeof info?.deviceId === "string" ? info.deviceId : "";
   const nestKey = info?.publicKeyJwk as JsonWebKey | undefined;
-  if (!nestId || !nestKey) { because("no_nest_key"); return "not_own"; }
+  if (!nestId || !nestKey) { because(info ? "no_nest_key" : "no_nest_key unreadable"); return "not_own"; }
   // 3005q: a Nest from before 3005q keeps a hand-over's stamp as sent, and a
   // device about to be removed could post its own secret stamped up to 10 min
   // ahead — then this device's real rotation looked older and was skipped (or
@@ -182,9 +187,12 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
     });
     if (res.ok) return "handed";
     if (res.status === 409) return "current";
-    if (res.status === 403) return "refused";
+    const error = await res.json().then((b: { error?: unknown } | null) => (typeof b?.error === "string" && /^[a-z_]{1,40}$/.test(b.error) ? b.error : ""), () => "");
+    if (res.status === 403) { because(`post=403${error ? " " + error : ""}`); return "refused"; }
+    because(`post=${res.status}${error ? " " + error : ""}`);
     return "unreachable";
   } catch {
+    because("post=net");
     return "unreachable";
   }
 }
@@ -225,7 +233,7 @@ export async function handOverAfterUnauthorized(origin: string): Promise<boolean
   // one word on why the quiet hand-over did not heal them. `nothing`/`current`
   // = this device holds the older secret (the newer one is on another device);
   // `refused`/`not_own` = the Nest does not take this device at all.
-  // 4343c: and why — #173 showed the `GET /nest/rotate` every 10 min, never a POST.
+  // 4343c: and why (4465c: also for `unreachable` and `refused`) — #173 showed the `GET /nest/rotate` every 10 min, never a POST.
   const why = lastWhy.get(origin);
   logDiag("sync", "nest handover after 401", `result=${r}${why ? " " + why : ""}`);
   // 3712: the signature failed (a Keystore key on a locked phone): the next 401

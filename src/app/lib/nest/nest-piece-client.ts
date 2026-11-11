@@ -125,10 +125,12 @@ export type NestUploadOutcome =
   | { kind: "rejected" }
   /**
    * Abgebrochen (Netz weg, Nest aus, Mobilfunk-Bremse) — der Stand bleibt auf dem Nest.
+   * `why` (4465c): which step stopped, for the diagnostics line only — #198
+   * showed `result=interrupted` every 10–20 min overnight and not why.
    * `outdated` (4307h): the Nest keeps no content sealed at rest yet — it gets
    * nothing until it is updated.
    */
-  | { kind: "interrupted"; uploadId: string | null; outdated?: boolean };
+  | { kind: "interrupted"; uploadId: string | null; outdated?: boolean; why?: string };
 
 export interface NestUploadJob {
   hash: string;
@@ -231,10 +233,10 @@ export async function uploadToNest(
     // 0. Only a Nest that keeps content sealed at rest gets it (4307h).
     const rest = await nestTakesRest(url, mat.authToken);
     if (rest === "no") return { kind: "interrupted", uploadId: null, outdated: true };
-    if (rest === "unknown") return { kind: "interrupted", uploadId };
+    if (rest === "unknown") return { kind: "interrupted", uploadId, why: "rest_unknown" };
     // 4307p: without this Nest's rest secret nothing is sealed — it waits.
     const keys = mat.rest;
-    if (!keys) return { kind: "interrupted", uploadId };
+    if (!keys) return { kind: "interrupted", uploadId, why: "no_rest_key" };
     const addr = await nestRestAddress(keys, job.hash);
     const objKey = await nestRestObjectKey(keys, job.hash);
     const sealedSize = await nestRestSealedLen(job.blob.size);
@@ -270,7 +272,7 @@ export async function uploadToNest(
       if (res.status === 404 || res.status === 426) return { kind: "interrupted", uploadId: null, outdated: true };
       const body = await readJson(res);
       if (res.status === 507) return { kind: "full", info: fullInfo(body) };
-      if (!res.ok) return { kind: "interrupted", uploadId: null };
+      if (!res.ok) return { kind: "interrupted", uploadId: null, why: `open=${res.status}` };
       if (body?.state === "done") {
         // Already there (dedupe by address). Its ctHash counts only from a
         // meta an account device sealed for exactly this content; else this
@@ -300,7 +302,7 @@ export async function uploadToNest(
         return { kind: "ok", uploadId: null, ctHash };
       }
       st = parseState(body);
-      if (!st) return { kind: "interrupted", uploadId: null };
+      if (!st) return { kind: "interrupted", uploadId: null, why: "open_unreadable" };
     }
     const state = st;
     const id = state.id;
@@ -329,7 +331,7 @@ export async function uploadToNest(
         const piece = take(Math.min(state.pieceBytes, bufLen));
         const idx = n++;
         if (state.have[idx >> 3] & (1 << (idx & 7))) continue;
-        if (hooks.mayContinue && !hooks.mayContinue()) { stop = { kind: "interrupted", uploadId: id }; return false; }
+        if (hooks.mayContinue && !hooks.mayContinue()) { stop = { kind: "interrupted", uploadId: id, why: "paused" }; return false; }
         const body = await seal(mat.key, piece);
         await hooks.beforePiece?.(body.length);
         const res = await send(`${base(url)}/nest/upload/${id}/${idx}`, {
@@ -339,7 +341,7 @@ export async function uploadToNest(
           signal: AbortSignal.timeout(PIECE_TIMEOUT_MS),
         });
         if (res.status === 507) { stop = { kind: "full", info: fullInfo(await readJson(res)) }; return false; }
-        if (!res.ok) { stop = { kind: "interrupted", uploadId: res.status === 404 || res.status === 409 ? null : id }; return false; }
+        if (!res.ok) { stop = { kind: "interrupted", uploadId: res.status === 404 || res.status === 409 ? null : id, why: `piece=${res.status}` }; return false; }
       }
       return true;
     };
@@ -349,7 +351,7 @@ export async function uploadToNest(
       return flush(last);
     });
     if (stop) return stop;
-    if (!ctHash || n !== state.pieces) return { kind: "interrupted", uploadId: null };
+    if (!ctHash || n !== state.pieces) return { kind: "interrupted", uploadId: null, why: ctHash ? "piece_count" : "seal_stopped" };
 
     // 3. Abschließen — das Nest prüft den Fingerabdruck der versiegelten Bytes.
     const meta: NestObjectMeta = { v: 1, area: job.area, name: job.name, mime: job.mime, size: job.blob.size, hash: job.hash, ctHash };
@@ -367,25 +369,26 @@ export async function uploadToNest(
     // answers 200 with `state: "verifying"` until it is done (3835z) — so the
     // poll runs on the state, not on the status.
     if (res.status === 202) for (;;) {
-      if (hooks.mayContinue && !hooks.mayContinue()) return { kind: "interrupted", uploadId };
+      if (hooks.mayContinue && !hooks.mayContinue()) return { kind: "interrupted", uploadId, why: "paused" };
       await new Promise((r) => setTimeout(r, VERIFY_POLL_MS));
       res = await send(`${base(url)}/nest/upload/${uploadId}`, { signal: AbortSignal.timeout(META_TIMEOUT_MS) });
       body = await readJson(res);
-      if (!res.ok) return { kind: "interrupted", uploadId: null };
+      if (!res.ok) return { kind: "interrupted", uploadId: null, why: `verify=${res.status}` };
       if (body?.state === "verifying") continue;
       if (body?.state === "done") return { kind: "ok", uploadId, ctHash };
       // Gescheitert: dieselben Gründe wie bei finish selbst.
       if (body?.error === "hash_mismatch") return { kind: "rejected" };
       if (body?.error === "quota_exceeded" || body?.error === "disk_full") return { kind: "full", info: fullInfo(body) };
-      if (body?.state === "open") return { kind: "interrupted", uploadId };
-      return { kind: "interrupted", uploadId: null };
+      if (body?.state === "open") return { kind: "interrupted", uploadId, why: "verify_open" };
+      return { kind: "interrupted", uploadId: null, why: "verify_failed" };
     }
     if (res.ok && body?.addr === addr && body?.ctHash === ctHash) return { kind: "ok", uploadId, ctHash };
     if (res.status === 409 && body?.error === "hash_mismatch") return { kind: "rejected" };
     if (res.status === 507) return { kind: "full", info: fullInfo(body) };
-    return { kind: "interrupted", uploadId: res.status === 409 ? uploadId : null };
-  } catch {
-    return { kind: "interrupted", uploadId };
+    return { kind: "interrupted", uploadId: res.status === 409 ? uploadId : null, why: `finish=${res.status}` };
+  } catch (err) {
+    // 4465c: a Nest in its backoff (NestUnreachableError) or a request that never came back.
+    return { kind: "interrupted", uploadId, why: (err as Error)?.name === "NestUnreachableError" ? "nest_unreachable" : "net" };
   }
 }
 

@@ -76,13 +76,13 @@ console.log('  ok  2. verifying, verifying, hash_mismatch → rejected');
 
 standIn(json(404, { ok: false }));
 out = await uploadToNest(NEST, mat, job);
-assert.deepStrictEqual(out, { kind: 'interrupted', uploadId: null }, `then gone → interrupted without id (${JSON.stringify(out)})`);
+assert.deepStrictEqual(out, { kind: 'interrupted', uploadId: null, why: 'verify=404' }, `then gone → interrupted without id (${JSON.stringify(out)})`);
 console.log('  ok  3. verifying, verifying, gone → interrupted, id dropped');
 
 polls = standIn(json(200, { ok: true, id: 'up-z', state: 'done' }));
 let asked = 0;
 out = await uploadToNest(NEST, mat, job, { mayContinue: () => ++asked < 3 });
-assert.deepStrictEqual(out, { kind: 'interrupted', uploadId: 'up-z' }, `stopped while verifying → interrupted with id (${JSON.stringify(out)})`);
+assert.deepStrictEqual(out, { kind: 'interrupted', uploadId: 'up-z', why: 'paused' }, `stopped while verifying → interrupted with id (${JSON.stringify(out)})`);
 console.log('  ok  4. the app stops while the Nest verifies → interrupted, id kept');
 
 console.log('nest-verify-poll: ALL PASS');

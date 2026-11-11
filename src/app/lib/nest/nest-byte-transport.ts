@@ -924,7 +924,7 @@ class NestByteTransport {
       pass.done();
     }
     if (outcome.kind === "ok" && outcome.ctHash) await this.noteCtHash(mat, item.hash, outcome.ctHash);
-    if (outcome.kind !== "ok") logDiag("sync", "nest device upload", `result=${outcome.kind}${outcome.kind === "interrupted" && outcome.outdated ? " outdated" : ""}`); // 564b
+    if (outcome.kind !== "ok") logDiag("sync", "nest device upload", `result=${outcome.kind}${outcome.kind === "interrupted" && outcome.outdated ? " outdated" : ""}${outcome.kind === "interrupted" && outcome.why ? " " + outcome.why : ""}`); // 564b, 4465c
     // The target's state machine is the core's (3835c): ok = done there,
     // „voll" only while the Nest says it (2916d), rejected = from the start.
     noteNestUploadOutcome(item.hash, url, outcome);

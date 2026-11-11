@@ -1,0 +1,10 @@
+--- a/src/app/lib/nest/nest-secret-handover.ts
++++ b/src/app/lib/nest/nest-secret-handover.ts
+@@ -189,7 +189,6 @@
+     if (res.status === 409) return "current";
+     const error = await res.json().then((b: { error?: unknown } | null) => (typeof b?.error === "string" && /^[a-z_]{1,40}$/.test(b.error) ? b.error : ""), () => "");
+     if (res.status === 403) { because(`post=403${error ? " " + error : ""}`); return "refused"; }
+-    because(`post=${res.status}${error ? " " + error : ""}`);
+     return "unreachable";
+   } catch {
+     because("post=net");
