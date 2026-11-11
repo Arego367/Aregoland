@@ -3126,6 +3126,103 @@
         "acknowledges": "ack",
         "notAcknowledges": "ack"
       },
+      "kind": "space-file-copy",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1795176000000
+      },
+      "quietAfter": null,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": "ack-0001"
+      },
+      "rule": {
+        "ask": {
+          "asks": "never"
+        },
+        "durability": {
+          "clearedBy": "ack",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 2592000000,
+          "ends": "deadline",
+          "quietAfter": null
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "cross_owner_outbox"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "server-relay"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": null,
+          "kind": "space",
+          "onRevoke": null,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": []
+      },
+      "travellingKind": {
+        "acknowledges": "space-file-copy",
+        "notAcknowledges": "space-file-copy"
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1795176000000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "space"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "space",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "ack"
+      },
       "kind": "space-leave",
       "missingTriesUntil": {
         "given": null,
@@ -4155,7 +4252,7 @@
       "result": null
     }
   ],
-  "longestDeadlineMs": 604800000,
+  "longestDeadlineMs": 2592000000,
   "sources": [
     "src/app/lib/delivery-pipeline.ts"
   ],

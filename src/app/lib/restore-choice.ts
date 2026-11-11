@@ -292,6 +292,8 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       "own_house",
       // 4350f: a parked leave request of a house, so any own device may post it.
       "space_leave_pending",
+      // 4350g: a parked copy of a house file to a member, so any own device may deliver it.
+      "cross_owner_outbox",
       "house_site",
     ],
     prefixes: ["setting_"],

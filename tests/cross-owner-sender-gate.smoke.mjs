@@ -320,5 +320,29 @@ async function waitOutbox(n = 1, ms = 4000) {
     listCrossOwnerOutbox().map((i) => i.deliveryId), ['stuck-1']);
 }
 
+// ── 4350g: the parked copy travels to the own devices without its bytes ─────
+// A sister device rebuilds the sealed copy from the house file the entry names;
+// where it cannot (file not readable here, an entry from before 4350g), the
+// entry stays for its author — removing it would end it on every own device.
+{
+  const m = await import('../src/app/lib/cross-owner-delivery.ts');
+  const parked = {
+    deliveryId: 't-4350g', recipientDeviceId: 'devPatient', recipientName: 'Patient', spaceId: SPACE,
+    sourceSpaceFileId: 'hausdatei-9', sourceFolderId: 'ordner-9', encName: 'x', encSourceSpaceName: '',
+    mimeType: 'application/pdf', plaintextSize: 6, blobB64: 'AAAA', totalBytes: 3, queuedAt: Date.now(), status: 'pending',
+  };
+  const t = m.travellingCopy(parked);
+  expect('4350g: the travelling copy carries no bytes', ('blobB64' in t) || ('blobInIdb' in t), false);
+  expect('… but the house file it is rebuilt from', [t.sourceSpaceFileId, t.sourceFolderId].join(), 'hausdatei-9,ordner-9');
+  store.set('aregoland_cross_owner_outbox', JSON.stringify([t]));
+  await flushCrossOwnerOutbox('devPatient');
+  expect('4350g: a travelled copy this device cannot rebuild stays for its author', listCrossOwnerOutbox().map((i) => i.deliveryId), ['t-4350g']);
+  expect('4350g: an entry from before 4350g (no folder) is not rebuilt here', await m.rebuildCopyBytes({ ...t, sourceFolderId: undefined }), null);
+  const a = await encryptForRecipient('devPatient', recipient.publicKeyJwk, new TextEncoder().encode('BEFUND'));
+  const b = await encryptForRecipient('devPatient', recipient.publicKeyJwk, new TextEncoder().encode('BEFUND'));
+  expect('4350g: a copy sealed again from the same plaintext has the announced size', a.size, b.size);
+  store.set('aregoland_cross_owner_outbox', '[]');
+}
+
 console.log(failed ? '\nFAILED' : '\nAll checks passed.');
 process.exit(failed ? 1 : 0);

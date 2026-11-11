@@ -48,7 +48,8 @@ import { evaluateRoomCloudAccess, RoomCloudAccessDeniedError } from '@/app/lib/s
 // 524ca: Mitglied→Brücke-Relay — ein normales Mitglied (kein Geheimnis) schiebt
 // seine Bytes P2P über eine online Brücke zum externen Speicher, statt über den
 // Server-Proxy. NoBridgeOnline = keine Brücke erreichbar (bis A6b Server-Fallback).
-import { relayUploadViaBridge } from '@/app/lib/space-cloud-relay';
+import { relayUploadViaBridge, relayDownloadViaBridge, NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
+import { decryptSpaceFileBlob } from '@/app/lib/space-cloud-crypto';
 import { getUploadRateLimitBytesPerSec, getDownloadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
 import {
   isTauri,
@@ -1174,6 +1175,45 @@ export async function uploadBlobToSpaceChain(
   throw lastErr instanceof Error
     ? lastErr
     : new Error('space upload failed across all chain candidates');
+}
+
+/**
+ * 1228a / 4350g: the plaintext of a house-cloud file — the one way to load it,
+ * for the screen (download, thumbnail) and for a sister device that rebuilds a
+ * cross-owner copy its author left in the send box. A bridge device loads
+ * straight from the storage (524bv); a member relays the bytes over an ONLINE
+ * bridge (524ca/856, errors as honest messages: „sehen" refused →
+ * `RoomCloudAccessDeniedError`, no bridge → `NoBridgeOnlineError`); there is no
+ * server download any more (A6b). Which decryption applies decides
+ * `space-cloud-crypto.ts` from the file row's markers (418g).
+ */
+export async function loadSpaceFilePlain(spaceId: string, file: SpaceCloudFile): Promise<Blob> {
+  let raw = await fetchSpaceCloudBlobDirect(
+    spaceId, file.folder_id, file.storage_provider, file.storage_key,
+    'application/octet-stream', { size: file.size_bytes },
+  );
+  if (!raw && isClientSideProvider(file.storage_provider)) {
+    raw = await relayDownloadViaBridge({
+      spaceId, folderId: file.folder_id, provider: file.storage_provider,
+      storageKey: file.storage_key, mimeType: 'application/octet-stream', size: file.size_bytes,
+    });
+  }
+  if (!raw) throw new NoBridgeOnlineError();
+  return decryptSpaceFileBlob({
+    spaceId,
+    folderId: file.folder_id,
+    fileId: file.id,
+    folderKeyId: file.folder_key_id ?? null,
+    mlsEpoch: file.mls_epoch ?? null,
+    contentHash: file.content_hash ?? null,
+    mimeType: file.mime_type,
+    raw,
+  });
+}
+
+/** 4350g: one file of a folder from the house-cloud index (outside the trash), or `null`. */
+export function spaceFileIn(spaceId: string, folderId: string, fileId: string): SpaceCloudFile | null {
+  return filesIn(spaceId, folderId).find((f) => f.id === fileId) ?? null;
 }
 
 /**

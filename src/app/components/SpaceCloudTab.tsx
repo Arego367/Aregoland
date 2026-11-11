@@ -63,7 +63,7 @@ import {
   listSpaceFolders, listSpaceFiles, createSpaceFolder, renameSpaceFolder,
   moveSpaceFolder, deleteSpaceFolder, getSpaceUploadUrl, commitSpaceFile,
   uploadBlobToSpaceChain,
-  deleteSpaceFile, fetchSpaceCloudBlobDirect,
+  deleteSpaceFile, loadSpaceFilePlain,
   getSpaceFolderProviderChain, setSpaceFolderProviderChain, SpaceProviderSecretStoreError,
   MAX_SPACE_CLOUD_FOLDER_DEPTH,
   setSpaceFileDeletableAfter,
@@ -76,9 +76,7 @@ import {
   type SpaceCloudFileDeleteRequest,
   type SpaceFileVersionsResponse, type SpaceRetentionMode,
 } from '@/app/lib/space-cloud-api';
-// 524ca: Mitglied→Brücke-Relay für Haus-Wolke-Downloads ohne eigenes Geheimnis.
-import { relayDownloadViaBridge, NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
-import { isClientSideProvider } from '@/app/lib/cloud-storage-adapter';
+import { NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
 import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { testCloudProviderConnection, lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
@@ -86,7 +84,6 @@ import { roleLabel as roleLabelOf } from '@/app/lib/space-access-notify';
 import {
   plaintextSizeFromEncrypted,
   resolveUploadEncryption as resolveUploadEncryptionForSpace,
-  decryptSpaceFileBlob,
   spaceContentHash,
   type UploadEncryption,
 } from '@/app/lib/space-cloud-crypto';
@@ -771,6 +768,8 @@ export default function SpaceCloudTab({
           spaceId,
           spaceName,
           sourceSpaceFileId: upload.file_id,
+          // 4350g: a sister device of mine finds the file in this folder to rebuild the copy.
+          sourceFolderId: currentParentId ?? undefined,
           fileName: file.name,
           mimeType,
           plaintext,
@@ -1027,43 +1026,10 @@ export default function SpaceCloudTab({
     // deren Storage-Provider `aregoland-desktop` ist (Verwalter-PC).
     // 266j: Download-URL verlangt jetzt eine Gründer-Signatur.
     if (!signingKey) throw new Error('signing_key_required');
-    // 524bv: Auf einem Brücken-Gerät erst direkt vom Speicher laden (kein Proxy);
-    // null = keine Brücke / kein Direkt-Adapter / Direktweg scheiterte → weiter.
-    let raw = await fetchSpaceCloudBlobDirect(
-      spaceId, file.folder_id, file.storage_provider, file.storage_key,
-      'application/octet-stream', { size: file.size_bytes },
-    );
-    // 524ca/856: Mitglied-Pfad — kein eigenes Geheimnis. Bytes über eine ONLINE
-    // Brücke relayen. Fehler propagieren als EHRLICHE Meldung (relayErrorMessage):
-    // „sehen" verweigert → RoomCloudAccessDeniedError; keine Brücke →
-    // NoBridgeOnlineError. Nur für Anbieter mit Eigenbau-Adapter (sonst bringt das
-    // Relay nichts) — maßgeblich ist, ob die BRÜCKE sie bedienen kann, nicht dieses
-    // Gerät: ein Haus-Ordner auf dem Verwalter-PC ist vom Handy aus genau so
-    // erreichbar. Den Server-Download-Weg gibt es seit A6b nicht mehr.
-    if (!raw && isClientSideProvider(file.storage_provider)) {
-      raw = await relayDownloadViaBridge({
-        spaceId, folderId: file.folder_id, provider: file.storage_provider,
-        storageKey: file.storage_key, mimeType: 'application/octet-stream', size: file.size_bytes,
-      });
-    }
-    if (!raw) {
-      // Kein Direkt-Adapter, keine Brücke, kein Server (A6b): ehrliche Meldung
-      // statt eines ins Leere laufenden 404.
-      throw new NoBridgeOnlineError();
-    }
-    // 418g: Welcher Entschlüsselungs-Pfad gilt, entscheidet `space-cloud-crypto.ts`
-    // an den Markern der Datei-Zeile (1257ae: die Entscheidung war hier für
-    // keinen Test erreichbar). Hier bleibt nur der TRANSPORT darüber.
-    const plain = await decryptSpaceFileBlob({
-      spaceId,
-      folderId: file.folder_id,
-      fileId: file.id,
-      folderKeyId: file.folder_key_id ?? null,
-      mlsEpoch: file.mls_epoch ?? null,
-      contentHash: file.content_hash ?? null,
-      mimeType: file.mime_type,
-      raw,
-    });
+    // 4350g: the transport and the decryption are one lib function now
+    // (`loadSpaceFilePlain`), shared with a sister device that rebuilds a
+    // cross-owner copy from this file.
+    const plain = await loadSpaceFilePlain(spaceId, file);
     // 3642af: a body from before the content hash is bound to its record on
     // this first read — by a device that may write here, so the other members
     // take the signed record.

@@ -52,6 +52,9 @@ import { setHouseMemberWatch, houseMemberWatchChanged } from '@/app/lib/house-me
 import { getOpeningKey, getOwnSealingKey } from '@/app/lib/device-seal-key';
 import { hausIdentity, hausDeviceId } from '@/app/lib/identities/haus-identity';
 import { actCard, cardsReady, queryCard, queryCardOr, whenCards, CoreCard } from '@/app/lib/core/app-core';
+import { definePot, registerSyncPot, syncRemove, syncUpsert } from '@/app/lib/sync-engine';
+import { loadSpaceFilePlain, spaceFileIn } from '@/app/lib/space-cloud-api';
+import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 //
@@ -184,6 +187,8 @@ function myDeviceIdIn(spaceId: string): string { return hausDeviceId(spaceId) ??
 // Auftrag nirgends, wirft `sendCrossOwnerCopy`, statt „queued" zu melden.
 
 export interface CrossOwnerOutboxItem {
+  /** 4350g: the folder of the house file (`sourceSpaceFileId`) — a sister device finds the file by it (the house index lists per folder). */
+  sourceFolderId?: string;
   deliveryId: string;
   recipientDeviceId: string;
   recipientName: string;      // nur für die Absender-Anzeige
@@ -310,6 +315,8 @@ function upsertOutbox(item: CrossOwnerOutboxItem): boolean {
 function removeOutbox(deliveryId: string): void {
   const it = crossOwnerRules.remove(deliveryId);
   if (it?.blobInIdb) void deleteOutboxBlob(deliveryId);
+  // 4350g: a copy taken (or ended) here is off the own devices too.
+  if (it && copyTravels(it)) syncRemove(POT_OUTBOX, deliveryId);
 }
 function setOutboxStatus(deliveryId: string, status: CrossOwnerOutboxItem['status']): void {
   crossOwnerRules.setStatus(deliveryId, status);
@@ -320,6 +327,82 @@ async function loadOutboxBytes(item: CrossOwnerOutboxItem): Promise<Uint8Array |
     try { return decodeBase64(item.blobB64); } catch { return null; }
   }
   return null;
+}
+
+// ── 4350g: the outbox entry travels to the own devices ──────────────────────
+//
+// The send box rule (Aras 4220cr): any own device may deliver what one of them
+// parked. The entry goes to the own devices WITHOUT its bytes (the sealed copy
+// can be up to 100 MiB; pot `cross_owner_outbox`); a sister device that holds
+// no bytes rebuilds the copy from the house-cloud file the entry names
+// (`sourceSpaceFileId` in `sourceFolderId`) and seals it for the member itself
+// — the same plaintext, the same delivery id, so the member's idempotent
+// receive (`aregoland_cross_owner_received`) takes it once. Two devices offering
+// at once are kept apart by the member: a running transfer belongs to the one
+// who began it. A house this device is in under a further identity (a profile)
+// keeps its copies on this device (its keys live here only).
+
+const POT_OUTBOX = definePot<CrossOwnerOutboxItem>('cross_owner_outbox');
+
+/** May this parked copy travel to the own devices? Not one of a house joined as a further identity. */
+function copyTravels(item: CrossOwnerOutboxItem): boolean {
+  return !!item.spaceId && myDeviceIdIn(item.spaceId) === myDeviceId();
+}
+
+/** The travelling form: the entry without its bytes (a sister rebuilds them). */
+export function travellingCopy(item: CrossOwnerOutboxItem): CrossOwnerOutboxItem {
+  const { blobB64: _b, blobInIdb: _i, ...rest } = item;
+  void _b; void _i;
+  return rest as CrossOwnerOutboxItem;
+}
+
+let potWired = false;
+
+/** 4350g: the outbox's pot at the device sync. Idempotent; called once at app start. */
+export function initCrossOwnerOutboxSync(): void {
+  if (potWired) return;
+  potWired = true;
+  registerSyncPot<CrossOwnerOutboxItem>({
+    pot: POT_OUTBOX,
+    idOf: (i) => i.deliveryId,
+    updatedAtOf: (i) => (Number.isFinite(i.queuedAt) ? new Date(i.queuedAt).toISOString() : ''),
+    readState: () => loadOutbox().filter(copyTravels).map(travellingCopy),
+    applyUpsert: (i) => {
+      if (!i?.deliveryId || loadOutbox().some((x) => x.deliveryId === i.deliveryId)) return false;
+      const done = enqueueOutbox(travellingCopy(i), removedRecipients());
+      dropExpiredBlobs(done.expired);
+      if (done.ok) { houseMemberWatchChanged(); void flushCrossOwnerOutbox(i.recipientDeviceId).catch(() => {}); }
+      return done.ok;
+    },
+    applyRemove: (id) => {
+      const it = crossOwnerRules.remove(id);
+      if (it?.blobInIdb) void deleteOutboxBlob(id);
+      return !!it;
+    },
+  });
+}
+
+/**
+ * 4350g: the sealed copy rebuilt on a device that holds no bytes for it (a
+ * sister device): the house-cloud file the entry names, sealed again for the
+ * member. `null` when it cannot be rebuilt here (no folder named — an entry from
+ * before 4350g —, the file gone or not readable on this device, the member's
+ * key not learned): the entry stays for its author.
+ */
+export async function rebuildCopyBytes(item: CrossOwnerOutboxItem): Promise<Uint8Array | null> {
+  if (!item.sourceFolderId || !item.sourceSpaceFileId || !item.spaceId) return null;
+  try {
+    const file = spaceFileIn(item.spaceId, item.sourceFolderId, item.sourceSpaceFileId);
+    if (!file) return null;
+    const plain = await (await loadSpaceFilePlain(item.spaceId, file)).arrayBuffer();
+    if (plain.byteLength !== item.plaintextSize) return null;
+    const recipient = await lookupRecipientPublicKey(item.recipientDeviceId);
+    const blob = await encryptForRecipient(item.recipientDeviceId, recipient.public_key_jwk, plain);
+    return new Uint8Array(await blob.arrayBuffer());
+  } catch (err) {
+    console.warn(`[Cross-Owner-4350g] Kopie ${item.deliveryId} lässt sich hier nicht neu bauen`, err);
+    return null;
+  }
 }
 
 /** Offene Cross-Owner-Sendungen (für die Absender-Anzeige „noch nicht zustellbar");
@@ -378,6 +461,8 @@ export async function sendCrossOwnerCopy(args: {
   /** Id der Haus-Datei, von der die Kopie stammt — die Lösch-Anfrage des
    *  Empfängers (548f) nennt genau diese Datei beim Haus. */
   sourceSpaceFileId: string;
+  /** 4350g: the folder of that house file (a sister device rebuilds the copy from it). */
+  sourceFolderId?: string;
   fileName: string;        // Klartext
   mimeType: string;
   plaintext: ArrayBuffer;
@@ -400,6 +485,7 @@ export async function sendCrossOwnerCopy(args: {
     recipientName: args.recipientName,
     spaceId: args.spaceId,
     sourceSpaceFileId: args.sourceSpaceFileId,
+    ...(args.sourceFolderId ? { sourceFolderId: args.sourceFolderId } : {}),
     encName,
     encSourceSpaceName,
     mimeType: args.mimeType,
@@ -413,6 +499,8 @@ export async function sendCrossOwnerCopy(args: {
     if (inIdb) await deleteOutboxBlob(deliveryId);
     throw new Error('cross_owner_outbox_full');
   }
+  // 4350g: the parked copy (without its bytes) to the own devices.
+  if (copyTravels(item)) syncUpsert(POT_OUTBOX, travellingCopy(item));
   return attemptDelivery(item, blobBytes);
 }
 
@@ -426,7 +514,21 @@ async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Arr
   inFlight.add(item.deliveryId);
   try {
     // Die Bytes VOR dem Angebot holen — nichts anbieten, was nicht mehr da ist.
-    const bytes = knownBytes ?? await loadOutboxBytes(item);
+    const own = knownBytes ?? await loadOutboxBytes(item);
+    // 4350g: an entry that came from an own device holds no bytes here — rebuild
+    // them from the house file; when that is not possible here, it stays for its
+    // author (never removed for it: that would end it on every own device).
+    const travelled = !item.blobInIdb && !item.blobB64;
+    let bytes = own;
+    if (!bytes && travelled) {
+      const rebuilt = await rebuildCopyBytes(item);
+      if (!rebuilt) return 'queued_offline';
+      if (rebuilt.length !== item.totalBytes) {
+        console.warn(`[Cross-Owner-4350g] neu gebaute Kopie ${item.deliveryId} hat ${rebuilt.length} statt ${item.totalBytes} Bytes — bleibt für ihr Ursprungsgerät.`);
+        return 'queued_offline';
+      }
+      bytes = rebuilt;
+    }
     if (!bytes) {
       console.warn(`[Cross-Owner-548l] Auftrag ${item.deliveryId} an ${target}: Datei-Inhalt nicht mehr lesbar — aus der Outbox entfernt.`);
       removeOutbox(item.deliveryId);

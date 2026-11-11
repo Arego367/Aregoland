@@ -317,7 +317,9 @@ export type DeliveryKind =
   // between the child's devices and its guardians.
   | "pocket-money"
   // 4350e: a child's family round (11.15) — its guardians, to its guardians' devices.
-  | "family-round";
+  | "family-round"
+  // 4350g: a Haus file's copy into a member's own cloud (10.7, cross-owner).
+  | "space-file-copy";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -1698,6 +1700,41 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       stops: "never",
       why: `${NO_MIRROR_SPREAD_WHY} Und diese Sorte fächert beim Absender gar nicht auf (\`server-relay\`) — es gibt kein zweites Ziel, das ein Halt auslassen könnte.`,
     },
+  },
+
+  /**
+   * 4350g: a Haus file's copy into a member's own cloud (10.7 „An ein
+   * Mitglied senden", `cross-owner-delivery.ts`). It was the one house kind
+   * without a row. The copy travels over `/space-sync` like every house packet
+   * (offer, accept, the chunks, the member's `ack`), parked at the sender in the
+   * core's outbox (`aregoland_cross_owner_outbox`, at most 50 copies, 30 days).
+   * Since 4350g the parked entry travels to the sender's own devices without its
+   * bytes (pot `cross_owner_outbox`); a sister device rebuilds the copy from the
+   * house-cloud file it names (`sourceSpaceFileId`) and seals it for the member
+   * itself, so any device of the sender may deliver it.
+   */
+  "space-file-copy": {
+    targets: {
+      how: "server-relay",
+      why: "One device: the member the copy is for (`recipientDeviceId`), over `/space-sync` (one sealed envelope, `noFanout`). The door's pair rooms do not carry house traffic (1646), so `deliver(\"space-file-copy\")` throws; the sending stays in `cross-owner-delivery.ts`.",
+    },
+    // The server wakes a target that took no frame (`wakeupTargetDevices` at `/space-sync`).
+    wake: { via: "wakeup", kind: "space", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: false, resend: "flush" },
+    mirror: { via: "pot", pots: ["cross_owner_outbox"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+    ask: {
+      asks: "never",
+      why: "The member keeps the copies it took (`aregoland_cross_owner_received`): an offer of one it holds is answered `ack` at once, which is the receipt — there is nothing to ask before.",
+    },
+    expiry: {
+      ends: "deadline",
+      afterMs: 30 * 24 * 60 * 60 * 1000,
+      quietAfter: null,
+      absence: { holds: "never", why: ABSENCE_NOT_HELD_WHY },
+      why: "The core's outbox keeps a copy at most 30 days (`cross_owner_outbox.rs`); a copy the member never took leaves then, and so does one whose member the house removed.",
+    },
+    spread: { stops: "never", why: "One member device per copy, over the server relay — the sender fans nothing out, so there is no second target a stop could leave out." },
   },
 
   /**

@@ -17566,6 +17566,10 @@
       "serverRelayThrows": true
     },
     {
+      "kind": "space-file-copy",
+      "serverRelayThrows": true
+    },
+    {
       "kind": "space-leave",
       "serverRelayThrows": true
     },
