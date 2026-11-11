@@ -206,8 +206,13 @@ export function removeCallGrantsForContact(contactId: string): CallGrant[] {
  */
 export function dropCallGrantsForChildren(match: (childId: string) => boolean): number {
   // Which children the predicate names is the web's; the drop is the core's.
-  const children = [...new Set(loadCallGrants().map((g) => g.childId))].filter((c): c is string => typeof c === "string" && match(c));
-  return grantsActJs<{ count: number }>({ op: "dropForChildren", children }).count;
+  // 4616b: a revoke held for such a child goes with it (nobody left to reach).
+  const named = [...loadCallGrants().map((g) => g.childId), ...loadPendingContactRevokes().map((p) => p.childId)];
+  const children = [...new Set(named)].filter((c): c is string => typeof c === "string" && match(c));
+  if (!children.length) return 0;
+  const out = grantsActJs<{ count: number; revokes?: number }>({ op: "dropForChildren", children });
+  if ((out.revokes ?? 0) > 0) heldRevokesChanged();
+  return out.count;
 }
 
 // ── Widerruf client-gehalten: Hold-und-Pull (454cx, ersetzt 454ar/454z-Best-Effort) ──
@@ -245,10 +250,33 @@ export interface PendingContactRevoke {
   contactId: string;
   /** Zeitpunkt des Widerrufs (Unix-ms) — nur fürs Protokoll/Backoff-Start. */
   createdAt: number;
+  /**
+   * 4616c: das Kind hat gemeldet, dass das Entfernen bei ihm nicht gelungen
+   * ist. Der Widerruf bleibt gehalten und geht weiter raus; der Verwalter
+   * sieht es an der Zeile.
+   */
+  failed?: boolean;
 }
 
 function loadPendingContactRevokes(forChildId?: string): PendingContactRevoke[] {
   return JSON.parse(grantsAsk<string>({ q: "pending", ...(forChildId ? { child: forChildId } : {}) })) as PendingContactRevoke[];
+}
+
+/** 4616c: a held revoke came, went or changed its state — the family page redraws. */
+export const HELD_REVOKES_CHANGED_EVENT = "aregoland-held-revokes-changed";
+
+function heldRevokesChanged(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(HELD_REVOKES_CHANGED_EVENT));
+}
+
+/**
+ * 4616c: the revokes this guardian device still holds for the given child
+ * devices — not yet answered by the child, or answered „did not work". The
+ * family page shows them, so a revoke is never silently on its way.
+ */
+export function loadHeldContactRevokes(childIds: Iterable<string>): PendingContactRevoke[] {
+  const mine = new Set(childIds);
+  return loadPendingContactRevokes().filter((p) => mine.has(p.childId));
 }
 
 export function hasPendingContactRevokes(): boolean {
@@ -256,11 +284,43 @@ export function hasPendingContactRevokes(): boolean {
 }
 
 function enqueuePendingContactRevoke(childId: string, contactId: string): boolean {
-  return grantsActJs<{ stored: boolean }>({ op: "enqueue", child: String(childId ?? ""), contact: String(contactId ?? ""), now: Date.now() }).stored;
+  const stored = grantsActJs<{ stored: boolean }>({ op: "enqueue", child: String(childId ?? ""), contact: String(contactId ?? ""), now: Date.now() }).stored;
+  heldRevokesChanged();
+  return stored;
 }
 
 function removePendingContactRevoke(childId: string, contactId: string): void {
   grantsActJs({ op: "dequeue", child: String(childId ?? ""), contact: String(contactId ?? "") });
+  heldRevokesChanged();
+}
+
+/**
+ * 4616c: the child's answer goes into this guardian's own record of the
+ * child (the family page's „Aktivität", own devices through its pot; not to
+ * the child — it did the removing). Only the outcome and the contact's name
+ * as this device knows it; nothing of the child's contacts beyond that one.
+ */
+async function noteRevokeOutcome(childId: string, contactId: string, outcome: "removed" | "self"): Promise<void> {
+  const me = loadIdentity();
+  if (!me?.deviceId) return;
+  let detail = "";
+  try {
+    const { loadContacts } = await import("@/app/auth/contacts");
+    const c = loadContacts().find((x) => x.deviceId === contactId);
+    const name = typeof c?.displayName === "string" ? c.displayName : "";
+    detail = name && name !== contactId ? name : "";
+  } catch { /* without a name the kind and the date still stand */ }
+  const at = new Date().toISOString();
+  const { recordGuardianAudit } = await import("@/app/lib/guardian-audit-local");
+  recordGuardianAudit({
+    id: `revoke:${childId}:${contactId}:${Date.parse(at)}`,
+    childId,
+    guardianId: me.deviceId,
+    kategorie: "contact_approval",
+    aktion: outcome === "self" ? "revoke_self" : "revoke_removed",
+    detail,
+    zeitstempel: at,
+  });
 }
 
 interface Need { key: string; fn: string; args: (string | null)[] }
@@ -272,8 +332,9 @@ export async function handleContactRevokedAck(msg: {
   signature?: unknown;
   timestamp?: unknown;
   delivery_at?: unknown;
+  outcome?: unknown;
 }): Promise<void> {
-  const plan = grantsAsk<{ unsigned?: true; child: string; contact: string; jwk: JsonWebKey; signature: string; timestamp: string; deliveryAt: string; data: string } | null>({ q: "ack", msg: msg ?? null });
+  const plan = grantsAsk<{ unsigned?: true; child: string; contact: string; jwk: JsonWebKey; signature: string; timestamp: string; deliveryAt: string; outcome: string; data: string } | null>({ q: "ack", msg: msg ?? null });
   if (!plan) return;
   if (plan.unsigned) {
     console.warn("[454dc] child_contact_revoked_ack ohne Signatur verworfen");
@@ -294,13 +355,25 @@ export async function handleContactRevokedAck(msg: {
   // one (an older child) clears unless its stamp is older (the core's).
   const answers: Record<string, unknown> = {};
   for (;;) {
-    const out = grantsAct<{ cleared: boolean; why?: string } | { need: Need[] }>({ op: "ackClear", child: plan.child, contact: plan.contact, deliveryAt: plan.deliveryAt, timestamp: plan.timestamp, answers });
+    const out = grantsAct<{ cleared: boolean; why?: string; outcome?: "removed" | "self"; failed?: true; changed?: boolean } | { need: Need[] }>({ op: "ackClear", child: plan.child, contact: plan.contact, deliveryAt: plan.deliveryAt, timestamp: plan.timestamp, outcome: plan.outcome, answers });
     if ("need" in out) {
       for (const n of out.need) {
         const ms = Date.parse(JSON.parse(n.args[0] ?? "null") as string);
         answers[n.key] = Number.isNaN(ms) ? null : ms;
       }
       continue;
+    }
+    // 4616c: the outcome reaches the guardian — removed or „decides itself"
+    // into the record, „did not work" onto the held row (it stays and goes out
+    // again). Never silent (Aras 4690h).
+    if (out.cleared && out.outcome) {
+      logGuardianAnswerOut("child_contact_revoked", `${out.outcome} · ${plan.contact.slice(0, 6)}`);
+      heldRevokesChanged();
+      void noteRevokeOutcome(plan.child, plan.contact, out.outcome);
+    }
+    if (out.failed) {
+      logGuardianAnswerOut("child_contact_revoked", `failed · ${plan.contact.slice(0, 6)}`);
+      if (out.changed) heldRevokesChanged();
     }
     if (out.why === "other") console.warn("[454dc] child_contact_revoked_ack: Quittung für einen anderen Widerruf — verworfen");
     if (out.why === "older") console.warn("[454dc] child_contact_revoked_ack: Zeitstempel vor aktuellem Widerruf — Replay verworfen");
@@ -314,8 +387,8 @@ export async function handleContactRevokedAck(msg: {
  * (`delivery_at` = the guardian's createdAt of the held revoke) it is bound in;
  * without it (older guardian) the string is the old one.
  */
-export function contactRevokeAckSignedData(childId: string, contactId: string, timestamp: string, deliveryAt: string): string {
-  return grantsAsk<string>({ q: "signed", kind: "ack", child: String(childId), contact: String(contactId), ts: String(timestamp), deliveryAt: String(deliveryAt ?? "") });
+export function contactRevokeAckSignedData(childId: string, contactId: string, timestamp: string, deliveryAt: string, outcome: "" | "self" | "failed" = ""): string {
+  return grantsAsk<string>({ q: "signed", kind: "ack", child: String(childId), contact: String(contactId), ts: String(timestamp), deliveryAt: String(deliveryAt ?? ""), ...(outcome ? { outcome } : {}) });
 }
 
 export function revokeDeliveryAt(raw: unknown): string {

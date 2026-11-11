@@ -32,6 +32,7 @@ import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { childDeviceAliases } from "@/app/lib/child-device-aliases";
 import { isMyChild, loadLinkedChildren } from "@/app/lib/guardian-children";
 import { initCallGrantSync, dropCallGrantsForChildren, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
+import { forgetCoGuardianConsents } from "@/app/lib/co-guardian-consents";
 import { initChildRequestAnswerSync } from "@/app/lib/parent-inbox";
 import { FSK_LEVELS } from "@/app/auth/fsk";
 import { parseGuardianRewardSetting } from "@/app/lib/task-rewards";
@@ -292,6 +293,9 @@ export function dropMirrorsOfUnlinkedChildren(serverChildCount: number): void {
   if (dropCallGrantsForChildren((childId) => !keep.has(childId)) > 0 && typeof window !== "undefined") {
     window.dispatchEvent(new Event(CALL_GRANTS_UPDATED_EVENT));
   }
+  // 4616a: the yeses this device gave to a co-guardian of a child that left
+  // witness nothing any more — they go with the child.
+  forgetCoGuardianConsents({ keep });
 }
 
 // ── Anmeldung am Geräte-Abgleich ─────────────────────────────────────────────

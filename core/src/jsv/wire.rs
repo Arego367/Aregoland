@@ -102,6 +102,17 @@ impl Members {
         }
     }
 
+    /// A list of strings, `None` when absent or `null` (4616a).
+    pub fn opt_strings(&mut self, k: &str) -> Result<Option<Vec<String>>, String> {
+        match self.m.get(k) {
+            None | Some(Value::Null) => {
+                self.m.remove(k);
+                Ok(None)
+            }
+            Some(_) => self.strings(k).map(Some),
+        }
+    }
+
     /// Any value (absent is an error; 3642t).
     pub fn required(&mut self, k: &str) -> Result<Value, String> {
         self.m.remove(k).ok_or_else(|| format!("{}: missing field `{k}`", self.what))

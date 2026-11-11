@@ -37,7 +37,8 @@ pub enum Query {
     /// TS `revokeDeliveryAt(raw)`.
     DeliveryAt { raw: Value },
     /// TS `contactRevokeAckSignedData` (`kind: "ack"`) or the revoke's own (`"revoke"`).
-    Signed { kind: String, child: String, contact: String, ts: String, delivery_at: String },
+    /// 4616c: `outcome` (`self` / `failed`) is signed into an ack that reports one.
+    Signed { kind: String, child: String, contact: String, ts: String, delivery_at: String, outcome: String },
     /// TS `notifyContactRevoked`'s pairs: the positions, each child and contact once, both set.
     RevokePairs { grants: Value },
     /// TS `handleContactRevokedAck` up to the key checks: what to verify, or null.
@@ -60,14 +61,16 @@ pub enum Action {
     PotRemove { id: String },
     /// TS `removeCallGrantsForContact`: the removed grants as JSON text, `{removed, stored}`.
     RemoveForContact { contact: String },
-    /// TS `dropCallGrantsForChildren` with the children the web's match named: `{count}`.
+    /// TS `dropCallGrantsForChildren` with the children the web's match named:
+    /// `{count}` (the grants). 4616b: the held revokes of these children go too.
     DropForChildren { children: Vec<String> },
     /// TS `enqueuePendingContactRevoke`: `{stored}`.
     Enqueue { child: String, contact: String, now: f64 },
     /// TS `removePendingContactRevoke`.
     Dequeue { child: String, contact: String },
     /// TS `handleContactRevokedAck` after the key checks: `{cleared}`.
-    AckClear { child: String, contact: String, delivery_at: String, timestamp: String, answers: Option<Value> },
+    /// 4616c: `outcome` as the ack reported it (`""` = removed).
+    AckClear { child: String, contact: String, delivery_at: String, timestamp: String, outcome: String, answers: Option<Value> },
 }
 
 impl Query {
@@ -78,7 +81,7 @@ impl Query {
             "grantId" => Query::GrantId { child: m.string("child")?, contact: m.string("contact")? },
             "pending" => Query::Pending { child: m.opt_string("child")? },
             "deliveryAt" => Query::DeliveryAt { raw: m.opt_value("raw")?.unwrap_or(Value::Null) },
-            "signed" => Query::Signed { kind: m.string("kind")?, child: m.string("child")?, contact: m.string("contact")?, ts: m.string("ts")?, delivery_at: m.string("deliveryAt")? },
+            "signed" => Query::Signed { kind: m.string("kind")?, child: m.string("child")?, contact: m.string("contact")?, ts: m.string("ts")?, delivery_at: m.string("deliveryAt")?, outcome: outcome(m.opt_string("outcome")?) },
             "revokePairs" => Query::RevokePairs { grants: m.required("grants")? },
             "ack" => Query::Ack { msg: m.opt_value("msg")?.unwrap_or(Value::Null) },
             "rateLimit" => Query::RateLimit { body: m.opt_value("body")?.unwrap_or(Value::Null), header: m.opt_string("header")? },
@@ -107,6 +110,7 @@ impl Action {
                 contact: m.string("contact")?,
                 delivery_at: m.string("deliveryAt")?,
                 timestamp: m.string("timestamp")?,
+                outcome: outcome(m.opt_string("outcome")?),
                 answers: m.opt_value("answers")?,
             },
             other => return Err(format!("contact grants action: unknown variant `{other}`")),
@@ -270,6 +274,18 @@ fn adopt(cx: &Context, r: &Jv, resurrected: bool) -> Result<Value, CoreError> {
     Ok(json!({ "did": true, "removedId": id, "removedAt": crate::jsv::jv::num_value(at) }))
 }
 
+/// 4616c: what a child reports back on a revoke it could not carry out the
+/// usual way — `self` (from 12 the child decides its contacts itself, 987:
+/// nothing was removed) or `failed` (the removal did not land; the guardian
+/// keeps the revoke and delivers it again). Anything else is the plain ack:
+/// the contact is gone.
+fn outcome(raw: Option<String>) -> String {
+    match raw.as_deref() {
+        Some(o @ ("self" | "failed")) => o.to_string(),
+        _ => String::new(),
+    }
+}
+
 /// TS `REVOKE_DELIVERY_AT_RE`: 1 to 16 digits.
 fn delivery_at(v: &Value) -> String {
     match v.as_str() {
@@ -300,12 +316,17 @@ fn ack(cx: &Context, msg: &Value) -> Result<Value, CoreError> {
         return Ok(Value::Null);
     }
     let at = delivery_at(msg.get("delivery_at").unwrap_or(&Value::Null));
-    let data = signed("ack", &child, &contact, &timestamp, &at)?;
-    Ok(json!({ "child": child, "contact": contact, "jwk": jwk, "signature": signature, "timestamp": timestamp, "deliveryAt": at, "data": data }))
+    let out = outcome(msg.get("outcome").and_then(Value::as_str).map(String::from));
+    let data = signed("ack", &child, &contact, &timestamp, &at, &out)?;
+    Ok(json!({ "child": child, "contact": contact, "jwk": jwk, "signature": signature, "timestamp": timestamp, "deliveryAt": at, "outcome": out, "data": data }))
 }
 
-fn signed(kind: &str, child: &str, contact: &str, ts: &str, at: &str) -> Result<String, CoreError> {
+/// The signed strings. An ack that reports an outcome (4616c) signs it in, so
+/// the relay cannot turn „removed" into „not removed" or back; the plain ack
+/// keeps its old string, so an older guardian still clears it.
+fn signed(kind: &str, child: &str, contact: &str, ts: &str, at: &str, outcome: &str) -> Result<String, CoreError> {
     Ok(match kind {
+        "ack" if !outcome.is_empty() => format!("{child}revoke_contact_child_ack{contact}{ts}|{at}|{outcome}"),
         "ack" if at.is_empty() => format!("{child}revoke_contact_child_ack{contact}{ts}"),
         "ack" => format!("{child}revoke_contact_child_ack{contact}{ts}|{at}"),
         "revoke" => format!("{child}revoke_contact_child{contact}{ts}"),
@@ -315,7 +336,13 @@ fn signed(kind: &str, child: &str, contact: &str, ts: &str, at: &str) -> Result<
 
 /// After the key checks: a stamped ack names the held revoke by its
 /// `createdAt`; an unstamped one clears unless its stamp is older (2943 D11).
-fn ack_clear(cx: &Context, ask: &mut Ask, child: &str, contact: &str, at: &str, ts: &str) -> Run<Value> {
+///
+/// 4616c: the outcome decides what happens to the held revoke. Removed (the
+/// plain ack) and `self` end it — the child has answered, there is nothing
+/// left to deliver; `failed` keeps it, marked `failed: true`, so the
+/// guardian sees it did not land, and the next delivery tries again. The
+/// answer names the outcome for the web's record.
+fn ack_clear(cx: &Context, ask: &mut Ask, child: &str, contact: &str, at: &str, ts: &str, outcome: &str) -> Run<Value> {
     let (c, k) = (Jv::s(child), Jv::s(contact));
     let all = pending(cx);
     let mut held = None;
@@ -338,6 +365,23 @@ fn ack_clear(cx: &Context, ask: &mut Ask, child: &str, contact: &str, at: &str, 
             return Ok(json!({ "cleared": false, "why": "older" }));
         }
     }
+    if outcome == "failed" {
+        if matches!(held.get("failed"), Some(Jv::Bool(true))) {
+            return Ok(json!({ "cleared": false, "failed": true, "changed": false }));
+        }
+        let mut next = Vec::new();
+        for p in all {
+            if is_pair(&p, Some(&c), Some(&k))? {
+                let mut o = p.spread();
+                o.set("failed", Jv::Bool(true));
+                next.push(Jv::Obj(o));
+            } else {
+                next.push(p);
+            }
+        }
+        save(cx, &keys::AREGOLAND_PENDING_CONTACT_REVOKES, &next);
+        return Ok(json!({ "cleared": false, "failed": true, "changed": true }));
+    }
     let mut rest = Vec::new();
     for p in all {
         if !is_pair(&p, Some(&c), Some(&k))? {
@@ -345,7 +389,7 @@ fn ack_clear(cx: &Context, ask: &mut Ask, child: &str, contact: &str, at: &str, 
         }
     }
     save(cx, &keys::AREGOLAND_PENDING_CONTACT_REVOKES, &rest);
-    Ok(json!({ "cleared": true }))
+    Ok(json!({ "cleared": true, "outcome": if outcome.is_empty() { "removed" } else { outcome } }))
 }
 
 pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
@@ -367,7 +411,7 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             json!(Jv::Arr(out).text())
         }
         Query::DeliveryAt { raw } => json!(delivery_at(&raw)),
-        Query::Signed { kind, child, contact, ts, delivery_at } => json!(signed(&kind, &child, &contact, &ts, &delivery_at)?),
+        Query::Signed { kind, child, contact, ts, delivery_at, outcome } => json!(signed(&kind, &child, &contact, &ts, &delivery_at, &outcome)?),
         Query::RevokePairs { grants } => {
             // The positions of the pairs to revoke: both truthy, each pair once.
             let mut seen = std::collections::HashSet::new();
@@ -481,7 +525,20 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             } else {
                 0
             };
-            json!({ "count": count })
+            // 4616b: a revoke held for a child that left this guardian has no
+            // one to reach any more — it goes with the child.
+            let held = pending(cx);
+            let mut kept = Vec::new();
+            for p in &held {
+                let c = p.prop("childId")?;
+                if !c.is_some_and(|c| children.iter().any(|x| c.is_str(x))) {
+                    kept.push(p.clone());
+                }
+            }
+            if kept.len() != held.len() {
+                save(cx, &keys::AREGOLAND_PENDING_CONTACT_REVOKES, &kept);
+            }
+            json!({ "count": count, "revokes": held.len() - kept.len() })
         }
         Action::Enqueue { child, contact, now } => {
             if child.is_empty() || contact.is_empty() {
@@ -515,9 +572,9 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             }
             Value::Null
         }
-        Action::AckClear { child, contact, delivery_at, timestamp, answers } => {
+        Action::AckClear { child, contact, delivery_at, timestamp, outcome, answers } => {
             let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
-            let run = ack_clear(cx, &mut ask, &child, &contact, &delivery_at, &timestamp);
+            let run = ack_clear(cx, &mut ask, &child, &contact, &delivery_at, &timestamp, &outcome);
             ask.finish(run)?
         }
     };

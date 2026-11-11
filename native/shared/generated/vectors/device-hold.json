@@ -1168,27 +1168,25 @@
     },
     {
       "error": null,
-      "events": [],
+      "events": [
+        "aregoland-local-store-changed"
+      ],
       "label": "shape [null,5,{\"ta",
       "now": 1794304801000,
       "op": "sent",
       "requests": [],
       "ret": [
-        "D1",
         "D2"
       ],
       "stores": {
-        "sent": "[null,5,{\"target\":null},{\"target\":{\"deviceId\":7}},{\"target\":{\"deviceId\":\"D1\",\"extra\":[1]},\"requestedAt\":3},{\"target\":{\"deviceId\":\"D2\"}}]",
+        "sent": "[{\"target\":{\"deviceId\":\"D2\"}}]",
         "waiting": null
       },
       "timers": []
     },
     {
       "error": null,
-      "events": [
-        "aregoland-device-hold-changed",
-        "aregoland-local-store-changed"
-      ],
+      "events": [],
       "id": "D1",
       "label": "forget on the bent list",
       "now": 1794304801000,
@@ -1386,7 +1384,9 @@
     },
     {
       "error": null,
-      "events": [],
+      "events": [
+        "aregoland-local-store-changed"
+      ],
       "label": "shape [5]",
       "now": 1794304802000,
       "op": "waiting",
@@ -1394,7 +1394,7 @@
       "ret": null,
       "stores": {
         "sent": null,
-        "waiting": "[5]"
+        "waiting": null
       },
       "timers": []
     },
@@ -1415,7 +1415,9 @@
     },
     {
       "error": null,
-      "events": [],
+      "events": [
+        "aregoland-local-store-changed"
+      ],
       "label": "shape [{\"deviceId\":\"",
       "now": 1794304802000,
       "op": "waiting",
@@ -1423,7 +1425,7 @@
       "ret": null,
       "stores": {
         "sent": null,
-        "waiting": "[{\"deviceId\":\"ANDERE\",\"guardianNames\":[\"x\"],\"since\":1,\"approved\":true}]"
+        "waiting": null
       },
       "timers": []
     },
@@ -1480,20 +1482,17 @@
     },
     {
       "error": null,
-      "events": [],
+      "events": [
+        "aregoland-local-store-changed"
+      ],
       "label": "shape [{\"deviceId\":\"",
       "now": 1794304802000,
       "op": "waiting",
       "requests": [],
-      "ret": {
-        "approved": true,
-        "deviceId": "22d6e9c5eaa6db418fb5b332",
-        "guardianNames": [],
-        "since": 7
-      },
+      "ret": null,
       "stores": {
         "sent": null,
-        "waiting": "[{\"deviceId\":\"22d6e9c5eaa6db418fb5b332\",\"guardianNames\":\"Tom\",\"since\":7,\"approved\":true,\"extra\":1}]"
+        "waiting": null
       },
       "timers": []
     },

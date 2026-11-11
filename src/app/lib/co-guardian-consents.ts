@@ -54,3 +54,21 @@ export function rememberCoGuardianConsent(childId: string, guardianId: string): 
 export function consentedCoGuardianIds(childId: string): string[] {
   return queryCard<string[]>(CoreCard.Account, { childConsent: { q: "coGuardians", child: String(childId ?? "") } });
 }
+
+/**
+ * 4616a: the yeses of children that left this guardian go (R6) — a yes only
+ * ever witnesses for this guardian's own child. `drop`: these children are
+ * gone (a purge); `keep`: only these children stay (the linked list a proven
+ * server answer gave). Device-only like the store itself; Konto zurücksetzen
+ * and the account's end clear it with the whole storage.
+ */
+export function forgetCoGuardianConsents(opts: { drop?: Iterable<string>; keep?: Iterable<string> }): boolean {
+  const out = actCard<{ changed: boolean }>(CoreCard.Account, {
+    childConsent: {
+      op: "forgetCoGuardianChildren",
+      drop: [...(opts.drop ?? [])],
+      ...(opts.keep ? { keep: [...opts.keep] } : {}),
+    },
+  });
+  return out.changed;
+}

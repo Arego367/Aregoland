@@ -107,3 +107,40 @@ fn bent_questions_are_refused() {
         assert!(m.act(Card::Account, json!({ "deviceHold": a.clone() })).is_err(), "{a}");
     }
 }
+
+/// 4616b: neither note outlives the hold it speaks of — a sent target and the
+/// waiting note go on reading 14 days after their request, a waiting note of
+/// another identity goes at once; a fresh one and a stamp that is no number stay.
+#[test]
+fn old_notes_and_another_ids_note_are_swept_on_reading() {
+    let (m, store) = rig();
+    let now: i64 = 1_794_304_800_000;
+    let day: i64 = 24 * 60 * 60 * 1000;
+    let sent = json!([
+        { "target": { "deviceId": "OLD" }, "requestedAt": now - 15 * day },
+        { "target": { "deviceId": "EDGE" }, "requestedAt": now - 13 * day },
+        { "target": { "deviceId": "BENT" }, "requestedAt": "gestern" },
+    ]);
+    store.put(&keys::AREGOLAND_DEVICE_HOLDS_SENT, sent.to_string().as_bytes()).unwrap();
+    let read: Value = serde_json::from_str(ask(&m, json!({ "q": "sent" })).as_str().unwrap()).unwrap();
+    let ids: Vec<&str> = read.as_array().unwrap().iter().map(|h| h["target"]["deviceId"].as_str().unwrap()).collect();
+    assert_eq!(ids, vec!["EDGE", "BENT"]);
+    let left: Value = serde_json::from_slice(&store.get(&keys::AREGOLAND_DEVICE_HOLDS_SENT).unwrap().unwrap()).unwrap();
+    assert_eq!(left.as_array().unwrap().len(), 2, "the sweep is written back");
+
+    // Another identity's waiting note is gone after one read.
+    store.put(&keys::AREGOLAND_DEVICE_HOLD_WAITING, br#"[{"deviceId":"OTHER","guardianNames":["A"],"since":1794304700000,"approved":false}]"#).unwrap();
+    assert_eq!(ask(&m, json!({ "q": "waiting", "me": "ME", "now": now })), Value::Null);
+    assert!(store.get(&keys::AREGOLAND_DEVICE_HOLD_WAITING).unwrap().is_none());
+    // Without an identity nothing is judged, nothing goes.
+    store.put(&keys::AREGOLAND_DEVICE_HOLD_WAITING, br#"[{"deviceId":"OTHER","guardianNames":["A"],"since":1794304700000,"approved":false}]"#).unwrap();
+    assert_eq!(ask(&m, json!({ "q": "waiting", "me": null, "now": now })), Value::Null);
+    assert!(store.get(&keys::AREGOLAND_DEVICE_HOLD_WAITING).unwrap().is_some());
+    // The own note stays 14 days, then goes.
+    let own = |since: i64| format!(r#"[{{"deviceId":"ME","guardianNames":["A"],"since":{since},"approved":false}}]"#);
+    store.put(&keys::AREGOLAND_DEVICE_HOLD_WAITING, own(now - 13 * day).as_bytes()).unwrap();
+    assert!(ask(&m, json!({ "q": "waiting", "me": "ME", "now": now })).is_string());
+    store.put(&keys::AREGOLAND_DEVICE_HOLD_WAITING, own(now - 15 * day).as_bytes()).unwrap();
+    assert_eq!(ask(&m, json!({ "q": "waiting", "me": "ME", "now": now })), Value::Null);
+    assert!(store.get(&keys::AREGOLAND_DEVICE_HOLD_WAITING).unwrap().is_none());
+}

@@ -1,6 +1,6 @@
 --- a/core/src/cards/account/device_hold.rs
 +++ b/core/src/cards/account/device_hold.rs
-@@ -247,7 +247,7 @@
+@@ -279,7 +279,7 @@
      Ok(match q {
          Query::Signed { kind, args } => json!(signed(&kind, &args)?),
          Query::Status { answer } => match answer.as_str() {
@@ -8,4 +8,4 @@
 +            Some(s) => json!(s), // mutant 4456d: any text reads as a status
              _ => Value::Null,
          },
-         Query::Sent => json!(Jv::Arr(sent(cx)).text()),
+         Query::Sent => json!(Jv::Arr(read_sent(cx)).text()),

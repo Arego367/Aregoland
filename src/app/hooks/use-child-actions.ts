@@ -657,11 +657,21 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // 2943 D14: from 12 the child decides its contacts itself (987) — a
       // guardian revoke removes nothing any more. It is still ACKED below, or
       // the guardian's device would keep re-sending it until the link ends.
-      if (!isChildSelfDetermined()) {
+      // 4616c (Aras 4690h): the guardian learns what became of the revoke —
+      // removed (the plain ack), `self` (from 12 nothing is removed) or
+      // `failed` (it did not land here: the guardian keeps it and sends it
+      // again). Never a silent drop of a revoke from a proven guardian.
+      let outcome: '' | 'self' | 'failed' = '';
+      if (isChildSelfDetermined()) {
+        outcome = 'self';
+      } else {
+      const rejectionsAtStart = localWriteRejections();
       if (!admitGuardianGrant(contactGrantSubject(contactId), timestamp)) {
+        // A newer guardian state already stands here; the next delivery
+        // carries a fresh stamp and tries again — the guardian sees it waits.
         console.warn('[835] child_contact_revoked älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
-        return;
-      }
+        outcome = 'failed';
+      } else {
       // Echt: Kontakt + Genehmigung + Chat lokal entfernen. removeContact räumt
       // Verifikation/Notizen mit weg und meldet die Entfernung per device-sync an
       // die eigenen Geräte des Kindes.
@@ -673,6 +683,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // 1707: Die Rücknahme gilt für jeden Verwalter — auch der, der die
       // Freigabe erteilt hat, soll sehen, dass sie weg ist.
       recordGuardianContact(contactId, false, timestamp);
+      // 1445 / P16: only a removal that landed in the store is reported as done.
+      if (localWriteRejections() !== rejectionsAtStart) outcome = 'failed';
+      }
       }
       // 454cx (Hold-und-Pull): dem Verwalter quittieren, dass der Widerruf angekommen
       // ist — danach hört sein Gerät auf, ihn erneut zuzustellen. Auch bei einer
@@ -686,7 +699,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       const revokeAt = revokeDeliveryAt(msg?.delivery_at); // 2943 D11: bind the ack to the package
       let ackSig: string;
       try {
-        ackSig = await signData(getSigningKey(identity), contactRevokeAckSignedData(identity.deviceId, contactId, ackTs, revokeAt));
+        ackSig = await signData(getSigningKey(identity), contactRevokeAckSignedData(identity.deviceId, contactId, ackTs, revokeAt, outcome));
       } catch {
         return; // ohne Signatur nicht quittieren — der Verwalter würde sie ohnehin verwerfen
       }
@@ -698,6 +711,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         signature: ackSig,
         timestamp: ackTs,
         ...(revokeAt ? { delivery_at: revokeAt } : {}),
+        ...(outcome ? { outcome } : {}),
       });
     })();
   };

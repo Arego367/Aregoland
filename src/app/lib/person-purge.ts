@@ -46,6 +46,7 @@ import { foldWire, gatherPersonInputs, type PersonGathered } from "@/app/lib/per
 import { deriveRoomId } from "@/app/auth/share";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 import { dropCallGrantsForChildren } from "@/app/lib/contact-grants";
+import { forgetCoGuardianConsents } from "@/app/lib/co-guardian-consents";
 import { forgetPeerDeviceNames } from "@/app/lib/peer-device-names";
 import { forgetDeviceLastSeen } from "@/app/lib/device-last-seen";
 
@@ -146,6 +147,8 @@ function forgetPersonData(targets: ReadonlySet<string>, meDeviceId: string | nul
   forgetDeviceLastSeen(targets);
   // 1707: die Kontakt-Freigaben je Kind — sie liegen als Liste, nicht als Map.
   dropCallGrantsForChildren((childId) => targets.has(childId));
+  // 4616a: a co-guardian yes for a removed child witnesses nothing any more.
+  forgetCoGuardianConsents({ drop: targets });
 }
 
 /**

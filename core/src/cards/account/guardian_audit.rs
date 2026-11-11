@@ -400,7 +400,12 @@ fn rebind_entries(cx: &Context, me: &str, p: &Jv) -> Result<Result<Vec<(String, 
 /// TS `auditEntryLabelKey`.
 fn label_key(kategorie: &str, aktion: &str) -> Option<&'static str> {
     Some(match kategorie {
-        "contact_approval" => "settings.childAuditKindContact",
+        // 4616c: what the child reported back on a revoke.
+        "contact_approval" => match aktion {
+            "revoke_removed" => "settings.childAuditKindContactRemoved",
+            "revoke_self" => "settings.childAuditKindContactNotRemoved",
+            _ => "settings.childAuditKindContact",
+        },
         "calendar_sub_approval" => {
             if aktion == "revoke_calendar_sub" {
                 "settings.childAuditKindCalendarSubRevoked"

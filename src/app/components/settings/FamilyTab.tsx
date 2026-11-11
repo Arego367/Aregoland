@@ -37,7 +37,7 @@ import {
   type IncomingChildLinkRequest,
 } from "@/app/lib/child-link-requests";
 import { loadLinkedChildren, removeLinkedChildFromCache, saveLinkedChildrenFromServer, childOwnName } from "@/app/lib/guardian-children";
-import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked, CALL_GRANTS_UPDATED_EVENT, ApprovalRateLimited } from "@/app/lib/contact-grants";
+import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked, CALL_GRANTS_UPDATED_EVENT, HELD_REVOKES_CHANGED_EVENT, loadHeldContactRevokes, ApprovalRateLimited } from "@/app/lib/contact-grants";
 import {
   loadPendingChildRequests,
   acceptPendingChildRequest,
@@ -1286,7 +1286,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     window.addEventListener('aregoland-linked-children-updated', onProfile);
     window.addEventListener(GUARDIAN_MIRROR_UPDATED_EVENT, onMirror);
     window.addEventListener(CALL_GRANTS_UPDATED_EVENT, onGrants);
+    window.addEventListener(HELD_REVOKES_CHANGED_EVENT, onGrants);
     return () => {
+      window.removeEventListener(HELD_REVOKES_CHANGED_EVENT, onGrants);
       window.removeEventListener('aregoland-child-profile-updated', onProfile);
       window.removeEventListener('aregoland-linked-children-updated', onProfile);
       window.removeEventListener(GUARDIAN_MIRROR_UPDATED_EVENT, onMirror);
@@ -1474,6 +1476,13 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const kindGeraete = new Set(groupDevices.map(d => d.child_id));
     const childGrants = loadCallGrants().filter(g => kindGeraete.has(g.childId));
     const releasedContactIds = new Set(childGrants.map(g => g.contactId));
+    // 4616c (Aras 4690h): a revoke the child has not carried out yet stands
+    // here — one row per contact (a child's devices answer each for itself;
+    // one that failed wins), until the child reports it removed.
+    const heldRevokes = [...loadHeldContactRevokes(kindGeraete).reduce((m, r) => {
+      m.set(r.contactId, (m.get(r.contactId) ?? false) || r.failed === true);
+      return m;
+    }, new Map<string, boolean>())].map(([contactId, failed]) => ({ contactId, failed, name: resolveSenderDisplayName(contactId) }));
     // Eigene echte P2P-Kontakte (mit Schlüssel), die freigegeben werden können —
     // ausser das Kind selbst. 464: nur sinnvoll für gelockte Kinder (FSK < 12);
     // ab FSK 12 teilt der Verwalter normal und das Kind nimmt selbst an.
@@ -2817,6 +2826,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           {t('settings.childReleaseDone', { contact: releaseDone, name: childDisplayName })}
                         </NoticeBox>
                       )}
+                      {heldRevokes.map(({ contactId, failed, name: nm }) => (
+                        <NoticeBox key={`held-${contactId}`} tone={failed ? 'warning' : 'info'} icon={failed ? <AlertTriangle size={16} aria-hidden="true" /> : <Hourglass size={16} aria-hidden="true" />}>
+                          {t(failed ? 'settings.childRevokeHeldFailed' : 'settings.childRevokeHeld', { contact: nm, name: childDisplayName })}
+                        </NoticeBox>
+                      ))}
                     </LiveRegion>
                     <LiveRegion tone="assertive">
                       {releaseFailed && (

@@ -106,3 +106,58 @@ fn bent_questions_are_refused() {
         assert!(m.act(Card::Account, json!({ "contactGrants": a.clone() })).is_err(), "{a}");
     }
 }
+
+/// 4616c (Aras 4690h): the child's outcome decides the held revoke — „did not
+/// work" keeps it and marks it, „decides itself" and removed end it; the
+/// outcome is signed in, so a relayed ack cannot swap it; a revoke held for a
+/// child that left goes with the child (4616b).
+#[test]
+fn the_childs_outcome_decides_the_held_revoke() {
+    let (mut m, store) = rig();
+    let held = |store: &Arc<MemoryStore>| -> Value {
+        store.get(&keys::AREGOLAND_PENDING_CONTACT_REVOKES).unwrap().map_or(json!([]), |b| serde_json::from_slice(&b).unwrap())
+    };
+    act(&mut m, json!({ "op": "enqueue", "child": "K", "contact": "C", "now": 1000 }));
+    act(&mut m, json!({ "op": "enqueue", "child": "K", "contact": "D", "now": 1000 }));
+    act(&mut m, json!({ "op": "enqueue", "child": "L", "contact": "C", "now": 1000 }));
+    let ts = "2026-11-10T12:00:00.000Z";
+    // Failed: kept, marked once.
+    let out = act(&mut m, json!({ "op": "ackClear", "child": "K", "contact": "C", "deliveryAt": "1000", "timestamp": ts, "outcome": "failed" }));
+    assert_eq!((out["cleared"].clone(), out["failed"].clone(), out["changed"].clone()), (json!(false), json!(true), json!(true)));
+    assert_eq!(held(&store)[0]["failed"], json!(true));
+    assert_eq!(held(&store).as_array().unwrap().len(), 3);
+    let out = act(&mut m, json!({ "op": "ackClear", "child": "K", "contact": "C", "deliveryAt": "1000", "timestamp": ts, "outcome": "failed" }));
+    assert_eq!(out["changed"], json!(false));
+    // A failed ack for another revoke's stamp marks nothing.
+    let out = act(&mut m, json!({ "op": "ackClear", "child": "K", "contact": "D", "deliveryAt": "999", "timestamp": ts, "outcome": "failed" }));
+    assert_eq!(out["why"], json!("other"));
+    // Removed after a failure ends it and names the outcome.
+    let out = act(&mut m, json!({ "op": "ackClear", "child": "K", "contact": "C", "deliveryAt": "1000", "timestamp": ts }));
+    assert_eq!((out["cleared"].clone(), out["outcome"].clone()), (json!(true), json!("removed")));
+    // „Decides itself" ends it too.
+    let out = act(&mut m, json!({ "op": "ackClear", "child": "K", "contact": "D", "deliveryAt": "1000", "timestamp": ts, "outcome": "self" }));
+    assert_eq!((out["cleared"].clone(), out["outcome"].clone()), (json!(true), json!("self")));
+    // An unknown outcome is the plain ack, never a third state.
+    act(&mut m, json!({ "op": "enqueue", "child": "K", "contact": "E", "now": 1000 }));
+    let out = act(&mut m, json!({ "op": "ackClear", "child": "K", "contact": "E", "deliveryAt": "1000", "timestamp": ts, "outcome": "maybe" }));
+    assert_eq!(out["outcome"], json!("removed"));
+
+    // The outcome is in the signed string; the plain ack keeps the old one.
+    let q = |o: Option<&str>| {
+        let mut v = json!({ "q": "signed", "kind": "ack", "child": "K", "contact": "C", "ts": "t", "deliveryAt": "1000" });
+        if let Some(o) = o { v["outcome"] = json!(o); }
+        m.query(Card::Account, json!({ "contactGrants": v })).unwrap()
+    };
+    assert_eq!(q(None), json!("Krevoke_contact_child_ackCt|1000"));
+    assert_eq!(q(Some("self")), json!("Krevoke_contact_child_ackCt|1000|self"));
+    assert_ne!(q(Some("self")), q(Some("failed")));
+    // The ack question signs over what the message says.
+    let msg = json!({ "child_id": "L", "contact_device_id": "C", "child_public_key_jwk": {}, "signature": "s", "timestamp": "t", "delivery_at": "1000", "outcome": "failed" });
+    let plan = m.query(Card::Account, json!({ "contactGrants": { "q": "ack", "msg": msg } })).unwrap();
+    assert_eq!((plan["outcome"].clone(), plan["data"].clone()), (json!("failed"), json!("Lrevoke_contact_child_ackCt|1000|failed")));
+
+    // The child L left: its held revoke goes with it.
+    let out = act(&mut m, json!({ "op": "dropForChildren", "children": ["L"] }));
+    assert_eq!(out["revokes"], json!(1));
+    assert!(held(&store).as_array().unwrap().iter().all(|p| p["childId"] != json!("L")));
+}

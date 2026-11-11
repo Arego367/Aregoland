@@ -122,3 +122,30 @@ fn bent_questions_are_refused() {
     assert!(m.act(Card::Account, json!({ "childConsent": { "op": "rememberCoGuardian", "child": "K", "guardian": "G" } })).is_err());
     assert!(m.query(Card::Account, json!({ "childConsent": { "q": "coGuardians", "child": 5 } })).is_err());
 }
+
+/// 4616a: a yes for a child that left this guardian goes — a purge names the
+/// children, a proven list names the only ones that stay; nothing else moves.
+#[test]
+fn a_yes_goes_with_the_child_that_left() {
+    let (mut m, store) = rig();
+    remember(&mut m, "K1", "G1");
+    remember(&mut m, "K1", "G2");
+    remember(&mut m, "K2", "G1");
+    remember(&mut m, "K3", "G1");
+    let forget = |m: &mut AppModel, a: Value| m.act(Card::Account, json!({ "childConsent": a })).unwrap();
+    // A purge of K2 takes K2's yes and only that.
+    assert_eq!(forget(&mut m, json!({ "op": "forgetCoGuardianChildren", "drop": ["K2"] }))["changed"], json!(true));
+    assert_eq!(consented(&m, "K2"), json!([]));
+    assert_eq!(consented(&m, "K1"), json!(["G1", "G2"]));
+    // The same again changes nothing and writes nothing.
+    assert_eq!(forget(&mut m, json!({ "op": "forgetCoGuardianChildren", "drop": ["K2"] }))["changed"], json!(false));
+    // A proven list with K1 only: K3 goes.
+    assert_eq!(forget(&mut m, json!({ "op": "forgetCoGuardianChildren", "keep": ["K1"] }))["changed"], json!(true));
+    assert_eq!(consented(&m, "K3"), json!([]));
+    assert_eq!(consented(&m, "K1"), json!(["G1", "G2"]));
+    // No children left: the store is gone, not an empty list.
+    assert_eq!(forget(&mut m, json!({ "op": "forgetCoGuardianChildren", "keep": [] }))["changed"], json!(true));
+    assert!(store.get(&keys::AREGOLAND_CO_GUARDIAN_CONSENTS).unwrap().is_none());
+    // A bent list is refused.
+    assert!(m.act(Card::Account, json!({ "childConsent": { "op": "forgetCoGuardianChildren", "drop": [5] } })).is_err());
+}

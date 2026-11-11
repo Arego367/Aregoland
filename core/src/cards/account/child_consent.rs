@@ -70,6 +70,10 @@ pub enum Action {
     /// TS `rememberCoGuardianConsent` with the time the web read (4456b):
     /// `{saved, stored}` — `saved` false = nothing was written.
     RememberCoGuardian { child: String, guardian: String, at: String },
+    /// 4616a: the yeses of children that left this guardian go — `drop` names
+    /// the children to forget, `keep` (when given) the only children that stay:
+    /// `{changed}`.
+    ForgetCoGuardianChildren { drop: Vec<String>, keep: Option<Vec<String>> },
 }
 
 impl Query {
@@ -102,6 +106,7 @@ impl Action {
             "issue" => Action::Issue { ticket: m.string("ticket")?, ttl: m.number("ttl")? },
             "claim" => Action::Claim { ticket: m.string("ticket")?, child: m.string("child")?, valid: m.bool("valid")?, ttl: m.number("ttl")? },
             "rememberCoGuardian" => Action::RememberCoGuardian { child: m.string("child")?, guardian: m.string("guardian")?, at: m.string("at")? },
+            "forgetCoGuardianChildren" => Action::ForgetCoGuardianChildren { drop: m.opt_strings("drop")?.unwrap_or_default(), keep: m.opt_strings("keep")? },
             other => return Err(format!("child consent action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -242,6 +247,33 @@ fn remember_co_guardian(cx: &Context, child: &str, guardian: &str, at: &str) -> 
     let keep = rest.split_off(rest.len().saturating_sub(MAX_CO_GUARDIAN_CONSENTS));
     let stored = cx.store.put(&keys::AREGOLAND_CO_GUARDIAN_CONSENTS, Jv::Arr(keep).text().as_bytes()).is_ok();
     json!({ "saved": true, "stored": stored })
+}
+
+/// 4616a: a yes is a witness for THIS guardian's child; once the child left
+/// this guardian (unlinked, removed), it witnesses nothing any more (R6). The
+/// entries of the named children go; with `keep`, every child outside it goes.
+/// Nothing written when nothing changes.
+fn forget_co_guardian_children(cx: &Context, drop: &[String], keep: Option<&[String]>) -> Value {
+    let all = co_guardian_consents(cx);
+    let total = all.len();
+    let rest: Vec<Jv> = all
+        .into_iter()
+        .filter(|e| {
+            let c = e.get("childId");
+            let dropped = c.is_some_and(|c| drop.iter().any(|d| c.is_str(d)));
+            let outside = keep.is_some_and(|k| !c.is_some_and(|c| k.iter().any(|x| c.is_str(x))));
+            !dropped && !outside
+        })
+        .collect();
+    if rest.len() == total {
+        return json!({ "changed": false });
+    }
+    let stored = if rest.is_empty() {
+        cx.store.remove(&keys::AREGOLAND_CO_GUARDIAN_CONSENTS).is_ok()
+    } else {
+        cx.store.put(&keys::AREGOLAND_CO_GUARDIAN_CONSENTS, Jv::Arr(rest).text().as_bytes()).is_ok()
+    };
+    json!({ "changed": stored })
 }
 
 // ── The requests a guardian device holds ────────────────────────────────────
@@ -422,6 +454,7 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
         }
         Action::Claim { ticket, child, valid, ttl } => claim(cx, &ticket, &child, valid, ttl)?,
         Action::RememberCoGuardian { child, guardian, at } => remember_co_guardian(cx, &child, &guardian, &at),
+        Action::ForgetCoGuardianChildren { drop, keep } => forget_co_guardian_children(cx, &drop, keep.as_deref()),
     };
     Ok((answer, false))
 }

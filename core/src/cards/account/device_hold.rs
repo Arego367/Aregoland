@@ -30,6 +30,11 @@ const NUDGE_MIN_GAP_MS: f64 = 3_000.0;
 const MAX_NAME: usize = 80;
 const MAX_NAMES: usize = 2;
 const STATUSES: [&str; 5] = ["free", "pending", "approved", "linked", "none"];
+/// 4616b: how long a sent target and the waiting note are kept — 14 days from
+/// the request. The server keeps a hold 7 days from its request and, once
+/// approved, 7 days from the yes (`CHILD_DEVICE_HOLD_TTL_MS`), so after 14 days
+/// no hold either note speaks of can stand; swept on reading (R6).
+const KEEP_MS: f64 = 14.0 * 24.0 * 60.0 * 60_000.0;
 
 #[derive(Debug, Clone)]
 pub enum Query {
@@ -164,6 +169,33 @@ fn sent(cx: &Context) -> Vec<Jv> {
         .collect()
 }
 
+/// 4616b: `loadSentDeviceHolds` sweeps what is older than [`KEEP_MS`]
+/// (a `requestedAt` that is no number counts as fresh: nothing guessed away).
+fn read_sent(cx: &Context) -> Vec<Jv> {
+    let all = sent(cx);
+    let cutoff = cx.clock.now() as f64 - KEEP_MS;
+    let kept: Vec<Jv> = all.iter().filter(|h| !matches!(h.get("requestedAt"), Some(Jv::Num(at)) if *at < cutoff)).cloned().collect();
+    if kept.len() != all.len() {
+        save(cx, &keys::AREGOLAND_DEVICE_HOLDS_SENT, &kept);
+    }
+    kept
+}
+
+/// 4616b: the waiting note goes on reading when it is another identity's
+/// (this device paired or started anew — it waits for nothing of that id) or
+/// older than [`KEEP_MS`] (the hold it speaks of is gone on the server).
+fn sweep_waiting(cx: &Context, me: Option<&str>, now: f64) {
+    let Some(entry) = list(cx, &keys::AREGOLAND_DEVICE_HOLD_WAITING).into_iter().next() else { return };
+    let other = match me {
+        Some(me) => !entry.truthy() || !entry.get("deviceId").is_some_and(|d| d.is_str(me)),
+        None => false,
+    };
+    let old = matches!(entry.get("since"), Some(Jv::Num(at)) if *at < now - KEEP_MS);
+    if other || old {
+        save(cx, &keys::AREGOLAND_DEVICE_HOLD_WAITING, &[]);
+    }
+}
+
 fn not_target(h: &Jv, id: &Jv) -> bool {
     !target_id(h).is_some_and(|d| d.strict_eq(id))
 }
@@ -250,8 +282,11 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             Some(s) if STATUSES.contains(&s) => json!(s),
             _ => Value::Null,
         },
-        Query::Sent => json!(Jv::Arr(sent(cx)).text()),
-        Query::Waiting { me, now } => waiting(cx, me.as_deref(), now).map_or(Value::Null, |w| json!(w.text())),
+        Query::Sent => json!(Jv::Arr(read_sent(cx)).text()),
+        Query::Waiting { me, now } => {
+            sweep_waiting(cx, me.as_deref(), now);
+            waiting(cx, me.as_deref(), now).map_or(Value::Null, |w| json!(w.text()))
+        }
         Query::NoticeNames { plain } => notice_names(&plain),
         Query::Nudge { now, last } => {
             if now - last < NUDGE_MIN_GAP_MS { json!({ "wait": crate::jsv::jv::num_value(NUDGE_MIN_GAP_MS - (now - last)) }) } else { json!({ "go": true }) }
