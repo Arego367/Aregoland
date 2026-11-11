@@ -724,8 +724,41 @@ class PartWriter {
   }
 }
 
-/** Lines → sealed segments. */
-async function writeSegments(lines: string[]): Promise<{ digest: string; segments: HandoverSegment[] }> {
+/**
+ * 4675: a segment ends after a line whose key picks it (about one line in
+ * {@link SEGMENT_CUT_EVERY}), or before one that would carry it past
+ * {@link SEGMENT_BYTES}. The cut hangs on the lines, not on the pass, so a
+ * pass that changed one record cuts the others into the segments it cut
+ * before — and those are not sealed and written again ({@link writeSegments}).
+ * On the kind Galaxy every write of the diagnostics log (~25 KB, about once a
+ * second) wrote the whole localStorage dump anew (1.8 million characters,
+ * ~37 MB through the store in 5 min) and held the page there.
+ */
+const SEGMENT_CUT_EVERY = 16;
+
+/** The key part of a line (`{"k":…,"v":…}`) — what the cut is decided by. */
+function lineCutsAfter(line: string): boolean {
+  const at = line.indexOf(',"v":');
+  const head = at > 0 ? line.slice(0, at) : line.slice(0, 256);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < head.length; i++) {
+    h ^= head.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h % SEGMENT_CUT_EVERY === 0;
+}
+
+/**
+ * Lines → sealed segments. A segment of the same bytes the last pass wrote
+ * (`before`, same digest, size and count) is taken over as it stands — its
+ * file is still there (the sweep keeps every segment the new index names).
+ */
+async function writeSegments(
+  lines: string[],
+  before: readonly HandoverSegment[] = [],
+): Promise<{ digest: string; segments: HandoverSegment[] }> {
+  const known = new Map<string, HandoverSegment>();
+  for (const seg of before) known.set(`${seg.digest}|${seg.bytes}|${seg.count}`, seg);
   const segments: HandoverSegment[] = [];
   let current: Uint8Array[] = [];
   let currentBytes = 0;
@@ -735,9 +768,16 @@ async function writeSegments(lines: string[]): Promise<{ digest: string; segment
     const plain = new Uint8Array(currentBytes);
     let off = 0;
     for (const c of current) { plain.set(c, off); off += c.length; }
-    const id = randomId();
-    await putSealed(handoverSegmentFile(id), plain);
-    segments.push({ id, count: currentCount, bytes: plain.length, digest: await sha256Hex(plain) });
+    const digest = await sha256Hex(plain);
+    const same = known.get(`${digest}|${plain.length}|${currentCount}`);
+    if (same) {
+      known.delete(`${digest}|${plain.length}|${currentCount}`);
+      segments.push(same);
+    } else {
+      const id = randomId();
+      await putSealed(handoverSegmentFile(id), plain);
+      segments.push({ id, count: currentCount, bytes: plain.length, digest });
+    }
     current = [];
     currentBytes = 0;
     currentCount = 0;
@@ -748,6 +788,7 @@ async function writeSegments(lines: string[]): Promise<{ digest: string; segment
     current.push(b);
     currentBytes += b.length;
     currentCount++;
+    if (lineCutsAfter(line)) await close();
   }
   await close();
   return { digest: await digestOfLines(lines), segments };
@@ -825,7 +866,7 @@ async function dumpStore(
   for (const rk of [...rewrittenKeys]) if (rk.startsWith(`${dbName}\u0000${store}\u0000`)) rewrittenKeys.delete(rk);
   const digest = await digestOfLines(lines);
   if (old && sameMeta(old) && old.digest === digest) return { ...old, sourceDigest, unopened, keysWithoutMaterial };
-  const written = await writeSegments(lines);
+  const written = await writeSegments(lines, old?.segments);
   return {
     name: store, ...meta, form, count: lines.length, unopened, keysWithoutMaterial,
     digest: written.digest, sourceDigest: opener ? sourceDigest : written.digest,
@@ -877,7 +918,7 @@ async function dumpLocalStore(index: HandoverIndex): Promise<void> {
   }
   const digest = await digestOfLines(lines);
   if (index.localStore?.digest === digest) return;
-  const written = await writeSegments(lines);
+  const written = await writeSegments(lines, index.localStore?.segments);
   index.localStore = { count: lines.length, digest: written.digest, segments: written.segments };
 }
 

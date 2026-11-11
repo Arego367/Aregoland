@@ -408,3 +408,28 @@ export async function batchBound(): Promise<{ batches: number[][]; seen: string[
   await new Promise<void>((resolve) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = r.onerror = r.onblocked = () => resolve(); });
   return { batches, seen, overBound, bound: HANDOVER_BATCH_CHARS };
 }
+
+/**
+ * 4675: one changed key writes only the segment it lies in — the others are
+ * taken over unchanged. 300 keys of ~6 KB (about 1.8 MB, as on the kind
+ * Galaxy); one of them changes; a second pass. Returns the segment files of
+ * the localStorage dump before and after, and whether the dump still opens.
+ */
+export async function segmentReuse(): Promise<{ before: string[]; after: string[]; problems: string[]; changedBack: boolean }> {
+  for (let i = 0; i < 300; i++) localStorage.setItem(`handover-reuse-${String(i).padStart(3, '0')}`, `${i}:${'x'.repeat(6000)}`);
+  await runHandover();
+  const segs = async () => {
+    const r = await readHandover();
+    return r?.index.localStore?.segments.map((s) => s.id) ?? [];
+  };
+  const before = await segs();
+  localStorage.setItem('handover-reuse-150', `changed:${'y'.repeat(6100)}`);
+  await new Promise((r) => setTimeout(r, 10));
+  await flushHandover();
+  const after = await segs();
+  const check = await checkHandover();
+  const back = await readHandover();
+  const changedBack = back?.localStore.find((e) => e.k === 'handover-reuse-150')?.v.startsWith('changed:') ?? false;
+  for (let i = 0; i < 300; i++) localStorage.removeItem(`handover-reuse-${String(i).padStart(3, '0')}`);
+  return { before, after, problems: check.problems, changedBack };
+}

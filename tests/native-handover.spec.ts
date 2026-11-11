@@ -117,3 +117,21 @@ test('3892ab: a store of large values is read in batches bounded by size', async
   expect(Math.max(...bigPerBatch), 'one large value per batch (9 M each, over the 8 M bound, as a video is)').toBe(1);
   expect(r.batches.length, 'the 30 small ones still come in few batches').toBeLessThanOrEqual(6);
 });
+
+// 4675: on the kind Galaxy every write of the diagnostics log rewrote the
+// whole localStorage dump (1.8 million characters) — ~37 MB through the store
+// in 5 min, the page held there. Counter-check by hand (11.11.2026): with
+// `writeSegments(lines)` (no segments of the last pass) every segment id of
+// the dump changed → this test red at „only the changed segment is new".
+test('4675: one changed key writes only its own segment of the dump', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/');
+  await call(page, 'setUp');
+  const r = await call<{ before: string[]; after: string[]; problems: string[]; changedBack: boolean }>(page, 'segmentReuse');
+  expect(r.problems).toEqual([]);
+  expect(r.changedBack, 'the changed value is in the dump').toBe(true);
+  expect(r.before.length, 'the dump lies in several segments').toBeGreaterThanOrEqual(8);
+  const fresh = r.after.filter((id) => !r.before.includes(id));
+  expect(fresh.length, 'only the changed segment is new').toBe(1);
+  expect(r.after.length).toBe(r.before.length);
+});
