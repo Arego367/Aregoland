@@ -11,12 +11,12 @@
  *     channel — and the relay envelope (`encryptForRelay`, what a call signal
  *     and the introduction take over the server) is `{t:'olm'}` and opens on
  *     the other side. No legacy Signal envelope is counted.
- *  2. A peer that cannot load the core (no WebAssembly — an older device in
- *     effect: its bundle has no Olm part): the line stays on the Signal port,
- *     chat goes both ways, and the Signal sends are counted for 3534g.
- *  3. The same peer, updated (reloaded with WebAssembly): its new bundle
- *     carries Olm keys, and the other side's line moves from Signal to Olm —
- *     an older learned bundle does not pin it on Signal.
+ *  2. (4703g) A peer that holds only an older bundle of ours without Olm keys
+ *     and a Signal session from that time — the Signal port for it — is
+ *     brought back to Olm by itself, both ways; the Signal envelopes of that
+ *     way are counted for 3534g. (Until 4703m a device without WebAssembly
+ *     stood here: since the identity runs on the core, such a device cannot
+ *     exist — it could not even make its identity.)
  *
  * Laeuft als:  npx playwright test tests/olm-line-2ctx.spec.ts
  */
@@ -62,18 +62,11 @@ test.afterAll(async () => {
   }
 });
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Geraet = { ctx: BrowserContext; page: Page; deviceId: string };
 
-/** `ohneKern`: the context has no WebAssembly while localStorage says so (an older device in effect). */
-async function createGeraet(browser: Browser, name: string, ohneKern = false): Promise<Geraet> {
+async function createGeraet(browser: Browser, name: string): Promise<Geraet> {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
   await ctx.addInitScript(() => localStorage.setItem('aregoland_language', 'de'));
-  // Set once — an update (below) turns it off for the next load.
-  if (ohneKern) await ctx.addInitScript(() => { if (localStorage.getItem('test_ohne_kern') === null) localStorage.setItem('test_ohne_kern', '1'); });
-  await ctx.addInitScript(() => {
-    if (localStorage.getItem('test_ohne_kern') === '1') delete (window as any).WebAssembly;
-  });
   await ctx.addInitScript((wsBase) => {
     const Orig = window.WebSocket;
     window.WebSocket = class extends Orig {
@@ -172,9 +165,9 @@ const legacy = (page: Page) => page.evaluate(async () => {
   return flushLegacySignalSummary();
 });
 
-async function paar(browser: Browser, bOhneKern: boolean) {
+async function paar(browser: Browser) {
   const a = await createGeraet(browser, 'Anna');
-  const b = await createGeraet(browser, 'Ben', bOhneKern);
+  const b = await createGeraet(browser, 'Ben');
   const room = await a.page.evaluate(async ({ x, y }) => {
     const { deriveRoomId } = await import('/src/app/auth/share.ts');
     return deriveRoomId(x, y);
@@ -186,7 +179,7 @@ async function paar(browser: Browser, bOhneKern: boolean) {
 
 test('3534e: both on the core — the line runs on Olm, chat and relay envelope, no Signal frame', async ({ browser }) => {
   test.setTimeout(120_000);
-  const { a, b } = await paar(browser, false);
+  const { a, b } = await paar(browser);
   expect(await a.page.evaluate(() => (window as any).__bundleHasOlm), 'Anna publishes Olm keys').toBe(true);
   await expect.poll(() => linie(a.page), { timeout: 30_000 }).toEqual({ sec: 'signal', olm: true });
   await expect.poll(() => linie(b.page), { timeout: 30_000 }).toEqual({ sec: 'signal', olm: true });
@@ -222,36 +215,6 @@ test('3534e: both on the core — the line runs on Olm, chat and relay envelope,
   await a.ctx.close(); await b.ctx.close();
 });
 
-test('3534e: a peer without the core stays on the Signal port, both ways, counted — and moves to Olm once updated', async ({ browser }) => {
-  test.setTimeout(180_000);
-  const { a, b, room } = await paar(browser, true);
-  expect(await b.page.evaluate(() => (window as any).__bundleHasOlm), 'Ben (no WebAssembly) publishes no Olm part').toBe(false);
-  await expect.poll(() => linie(a.page), { timeout: 30_000 }).toEqual({ sec: 'signal', olm: false });
-  await expect.poll(() => linie(b.page), { timeout: 30_000 }).toEqual({ sec: 'signal', olm: false });
-
-  expect(await sende(a.page, 'eins', 'm-1')).toBe(true);
-  await expect.poll(() => b.page.evaluate(() => (window as any).__nachrichten), { timeout: 15_000 }).toContain('m-1');
-  expect(await sende(b.page, 'zwei', 'm-2')).toBe(true);
-  await expect.poll(() => a.page.evaluate(() => (window as any).__nachrichten), { timeout: 15_000 }).toContain('m-2');
-  const counted = await legacy(a.page);
-  expect(counted ?? '', 'Anna counts her Signal sends and reads').toMatch(/p2p sent=[1-9]\d* received=[1-9]/);
-
-  // Ben updates: the same device, now with the core.
-  await b.page.evaluate(() => localStorage.setItem('test_ohne_kern', '0'));
-  await b.page.reload();
-  await verdrahte(b, a.deviceId, room);
-  expect(await b.page.evaluate(() => (window as any).__bundleHasOlm), 'updated Ben publishes Olm keys').toBe(true);
-  await expect.poll(() => linie(a.page), { message: 'Anna moves to Olm on Ben\'s new bundle', timeout: 40_000 })
-    .toEqual({ sec: 'signal', olm: true });
-  await a.page.evaluate(() => { (window as any).__rahmen.length = 0; });
-  expect(await sende(a.page, 'drei', 'm-3')).toBe(true);
-  await expect.poll(() => b.page.evaluate(() => (window as any).__nachrichten), { timeout: 15_000 }).toContain('m-3');
-  const after = await a.page.evaluate(() => (window as any).__rahmen as Array<number | string>);
-  expect(after.filter((f) => f === 1 || f === 3 || f === 'sig'), 'Anna sends no Signal frame any more').toEqual([]);
-  await sleep(10);
-  await a.ctx.close(); await b.ctx.close();
-});
-
 /**
  * 4703g — the wedge between Aras' phone and Emma's (11./12.11.2026): one side
  * sends Olm on a session the other no longer has, and the other has no Olm
@@ -266,7 +229,7 @@ test('3534e: a peer without the core stays on the Signal port, both ways, counte
  */
 test('4703g: a peer that lost its Olm session and our keys is brought back to Olm, both ways', async ({ browser }) => {
   test.setTimeout(240_000);
-  const { a, b, room } = await paar(browser, false);
+  const { a, b, room } = await paar(browser);
   await expect.poll(() => linie(a.page), { timeout: 30_000 }).toEqual({ sec: 'signal', olm: true });
   await expect.poll(() => linie(b.page), { timeout: 30_000 }).toEqual({ sec: 'signal', olm: true });
   expect(await sende(a.page, 'olm eins', 'm-1')).toBe(true);
@@ -307,5 +270,7 @@ test('4703g: a peer that lost its Olm session and our keys is brought back to Ol
     return getProbeText('connection', 'Verbindung');
   });
   expect(trail, 'Anna names the re-introduction in her trail').toContain('peer still on Signal');
+  // 3534g counts what still went over the Signal port: Ben's frames to Anna and her re-introduction.
+  expect(await legacy(a.page) ?? '', 'Anna counts the Signal way').toMatch(/p2p sent=[1-9]\d* received=[1-9]/);
   await a.ctx.close(); await b.ctx.close();
 });
