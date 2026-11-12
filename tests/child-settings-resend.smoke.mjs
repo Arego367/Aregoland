@@ -226,5 +226,21 @@ ok(posted.length === 0, "und löst keinen Versand aus");
   ok(!hasChildSettingsResend(), "4306c the mark clears — no burst on the next wake");
 }
 
+// 4351c: the marks travel to the guardian's own devices. A sister takes a
+// mark in, runs the re-delivery itself and its removal ends the mark; the
+// same mark again changes nothing; a sister's end removes exactly that mark.
+{
+  const resend = await import("../src/app/lib/child-settings-resend.ts");
+  localStorage.removeItem("aregoland_child_resend_pending");
+  ok(resend.adoptSiblingResendMark({ entry: "dev:abc", at: new Date().toISOString() }) === true, "4351c a sister's mark is taken in");
+  ok(hasChildSettingsResend(), "4351c and the re-delivery has work now");
+  ok(resend.adoptSiblingResendMark({ entry: "dev:abc", at: new Date().toISOString() }) === false, "4351c the same mark again changes nothing");
+  ok(resend.adoptSiblingResendMark({ entry: "" }) === false, "4351c an empty mark is refused");
+  markChildForSettingsResend("group-x");
+  ok(resend.forgetSiblingResendMark("dev:abc") === true && hasChildSettingsResend(), "4351c a sister's end removes that mark only");
+  ok(resend.forgetSiblingResendMark("dev:abc") === false, "4351c the end of a mark not here changes nothing");
+  ok(resend.forgetSiblingResendMark("group-x") === true && !hasChildSettingsResend(), "4351c and the other one by its own end");
+}
+
 console.log(failed ? `\n${failed} FEHLER` : "\nALL PASS");
 process.exit(failed ? 1 : 0);

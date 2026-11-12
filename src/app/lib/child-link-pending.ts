@@ -44,7 +44,8 @@
  * {@link CHILD_LINK_REQUEST_TTL_MS} lang; danach unterschreibt das Kind auf
  * Knopfdruck neu — eine bewusste Handlung, bei der die Abfrage in Ordnung ist.
  *
- * Rein lokal, pro Gerät (localStorage). `localStorage.clear()` beim
+ * Seit 4351c reist die Bitte zu den eigenen Geräten (siehe unten); jedes von
+ * ihnen schickt sie unverändert. `localStorage.clear()` beim
  * Konto-Zurücksetzen räumt den Speicher mit.
  */
 
@@ -53,11 +54,12 @@ import { localKey } from "@/app/lib/local-store";
 import { revokeUnusedGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { getVerwalter } from "@/app/auth/identity";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 
-export const CHILD_LINK_PENDING_KEY = localKey("aregoland_child_link_pending", {
-  stays: "transport",
-  why: "Unterschriebene, noch unbestätigte Verwalter-Bitte, die dieses Kind-Gerät bis zur Antwort wiederholt.",
-});
+// 4351c: the signed requests travel to the own devices (pot
+// `child_link_pending`, {@link initChildLinkSync}) — any device of the account
+// sends a waiting request verbatim while the one that signed it is off.
+export const CHILD_LINK_PENDING_KEY = localKey("aregoland_child_link_pending", { travels: "pot", pot: "child_link_pending" });
 
 /**
  * Wie lange eine unterschriebene Bitte gilt — Spiegelbild von
@@ -221,7 +223,108 @@ function pendingAsk<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.Account, { childLinkPending: question });
 }
 function pendingAct<T>(action: Record<string, unknown>): T {
-  return actCard<T>(CoreCard.Account, { childLinkPending: action });
+  const out = actCard<T>(CoreCard.Account, { childLinkPending: action });
+  mirrorLinks();
+  return out;
+}
+
+// ── 4351c: the requests on the own devices ─────────────────────────────────
+//
+// A request is signed ONCE, at the scan, by the device that scanned (its id,
+// its key, the ticket inside the signed string). The guardian checks that
+// signature against the key the request carries (self-certifying), never the
+// transport — so a sister device sends it verbatim (`frames`, the same relay
+// frames) and the guardian sees exactly the request that was scanned. Its
+// answers (consent, decline) come to the signing device's inbox; that device
+// writes them into its entry and the change travels on. Each request is one
+// pot entry, its id the guardian and the signed moment — so the end of one
+// request never removes a newer one for the same guardian on a sister.
+
+const POT_LINK = definePot<PendingChildLink>("child_link_pending");
+const mirroredLinks = new Map<string, string>();
+let linkPotWired = false;
+let adoptingLink = false;
+
+/** The pot id of one request. */
+export function childLinkPotId(e: Pick<PendingChildLink, "parentId" | "timestamp">): string {
+  return `${e.parentId}/${e.timestamp}`;
+}
+
+/** The last real change of a request — its signing, a consent, a decline, the anchor's release. */
+function linkChangedAt(e: PendingChildLink): number {
+  const ms = (v: unknown) => (typeof v === "string" ? Date.parse(v) : typeof v === "number" ? v : NaN);
+  return Math.max(0, ...[ms(e?.timestamp), ms(e?.consent?.timestamp), ms(e?.declinedAt), ms(e?.anchorReleasedAt)].filter((n) => Number.isFinite(n)));
+}
+
+function travellingLinks(): PendingChildLink[] {
+  try {
+    return loadPendingChildLinks().filter((e) => !!e && typeof e.parentId === "string" && typeof e.timestamp === "string");
+  } catch {
+    return [];
+  }
+}
+
+function mirrorLinks(): void {
+  if (!linkPotWired) return;
+  const now = new Map(travellingLinks().map((e) => [childLinkPotId(e), e]));
+  for (const [id, e] of now) {
+    const text = JSON.stringify(e);
+    if (mirroredLinks.get(id) === text) continue;
+    mirroredLinks.set(id, text);
+    if (!adoptingLink) syncUpsert(POT_LINK, e);
+  }
+  for (const id of [...mirroredLinks.keys()]) {
+    if (now.has(id)) continue;
+    mirroredLinks.delete(id);
+    if (!adoptingLink) syncRemove(POT_LINK, id);
+  }
+}
+
+/** 4351c: a request a sister device holds. `true` = this device's copy changed. */
+export function adoptSiblingChildLink(entry: PendingChildLink): boolean {
+  if (!entry || typeof entry.parentId !== "string" || !entry.parentId || typeof entry.timestamp !== "string" || !entry.timestamp) return false;
+  const local = travellingLinks().find((e) => e.parentId === entry.parentId);
+  if (local) {
+    if (Date.parse(local.timestamp) > Date.parse(entry.timestamp)) return false; // a newer request stands
+    if (local.timestamp === entry.timestamp && linkChangedAt(local) >= linkChangedAt(entry)) return false; // knows as much or more
+  }
+  adoptingLink = true;
+  try {
+    return savePendingChildLink(entry);
+  } finally {
+    adoptingLink = false;
+  }
+}
+
+/** 4351c: a sister device ended this request (linked, cleared). */
+export function forgetSiblingChildLink(potId: string): boolean {
+  const local = travellingLinks().find((e) => childLinkPotId(e) === potId);
+  if (!local) return false;
+  adoptingLink = true;
+  try {
+    clearPendingChildLink(local.parentId);
+    return !travellingLinks().some((e) => childLinkPotId(e) === potId);
+  } finally {
+    adoptingLink = false;
+  }
+}
+
+/** 4351c: the requests' pot at the device sync. Idempotent; called once at app start. */
+export function initChildLinkSync(): void {
+  if (linkPotWired) return;
+  linkPotWired = true;
+  for (const e of travellingLinks()) mirroredLinks.set(childLinkPotId(e), JSON.stringify(e));
+  registerSyncPot<PendingChildLink>({
+    pot: POT_LINK,
+    idOf: (e) => (e && typeof e.parentId === "string" && typeof e.timestamp === "string" ? childLinkPotId(e) : ""),
+    updatedAtOf: (e) => {
+      const at = linkChangedAt(e);
+      return at > 0 ? new Date(at).toISOString() : "";
+    },
+    readState: () => travellingLinks(),
+    applyUpsert: (e) => adoptSiblingChildLink(e),
+    applyRemove: (id) => forgetSiblingChildLink(id),
+  });
 }
 /** After a write: the event, and whether it landed in the store (`writeLocalList`). */
 function written(r: SaveAnswer): boolean {

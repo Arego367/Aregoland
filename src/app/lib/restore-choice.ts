@@ -245,6 +245,10 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       "guardian_relay_pending",
       // 4351b: a guardian's held packages to his child, so any of his devices delivers them.
       "guardian_delivery_pending",
+      // 4351c: a guardian's marks to re-deliver a child's settings, and a signed
+      // link request waiting for its guardian's answer — any own device sends them.
+      "child_resend_pending",
+      "child_link_pending",
       "child_visible_spaces",
       "call_grant",
       // 2958ly: which child requests were already answered on a sister device.

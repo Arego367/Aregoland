@@ -43,6 +43,7 @@
 import { loadIdentity } from "@/app/auth/identity";
 import { localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { loadLinkedChildren, loadChildProfiles, getChildPublicKey } from "@/app/lib/guardian-children";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
@@ -56,10 +57,10 @@ import { parseGuardianRewardSetting, guardianRewardPayload } from "@/app/lib/tas
  *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const CHILD_RESEND_PENDING_KEY = localKey("aregoland_child_resend_pending", {
-  stays: "transport",
-  why: "Merker des Verwalters, welche Kind-Geräte die Einstellungen noch nachgeliefert bekommen.",
-});
+// 4351c: the marks travel to the guardian's own devices (pot
+// `child_resend_pending`, {@link initChildResendSync}) — any of his devices
+// that knows the child device's key re-delivers, not only the one that set it.
+export const CHILD_RESEND_PENDING_KEY = localKey("aregoland_child_resend_pending", { travels: "pot", pot: "child_resend_pending" });
 // Die zwei Spiegel-Ablagen sind seit 1707 in `guardian-mirror.ts` deklariert —
 // dort, wo sie reisen. Hier nur weitergereicht, damit die Leser nicht wandern.
 export { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY };
@@ -79,7 +80,86 @@ function deliveryAct(action: Record<string, unknown>): boolean {
   if (done.notices && typeof window !== "undefined") {
     try { window.dispatchEvent(new Event(GUARDIAN_DELIVERIES_CHANGED_EVENT)); } catch { /* noop */ }
   }
+  if (done.notices) mirrorMarks();
   return done.answer;
+}
+
+// ── 4351c: the marks on the guardian's own devices ─────────────────────────
+//
+// A mark says „this child (or this one device of it) still has to get what I
+// hold". Until 4351c it lay on the device that set it — mostly one that did
+// not know the child device's key yet (Support #126); a sister device that
+// did know it could not help. Now each mark is one pot entry (its id the mark
+// itself) and every device of the guardian runs the re-delivery: it builds the
+// payloads from its own mirror (`guardian-mirror.ts`, which travels too),
+// seals them for the child device and signs them with its OWN key — the child
+// takes a setting from any proven device of its guardian (`isMyGuardianDevice`,
+// 3329h). The first device that delivered removes the mark, and the removal
+// travels.
+
+/** One mark as it travels; `at` = when this device first saw it, so a mark set again after a removal passes the removal note. */
+export interface ResendMarkItem { entry: string; at: string }
+const POT_RESEND = definePot<ResendMarkItem>("child_resend_pending");
+const mirroredMarks = new Map<string, string>();
+let resendPotWired = false;
+let adoptingMark = false;
+
+function mirrorMarks(): void {
+  if (!resendPotWired) return;
+  const now = new Set(readList());
+  for (const entry of now) {
+    if (mirroredMarks.has(entry)) continue;
+    const at = new Date().toISOString();
+    mirroredMarks.set(entry, at);
+    if (!adoptingMark) syncUpsert(POT_RESEND, { entry, at });
+  }
+  for (const entry of [...mirroredMarks.keys()]) {
+    if (now.has(entry)) continue;
+    mirroredMarks.delete(entry);
+    if (!adoptingMark) syncRemove(POT_RESEND, entry);
+  }
+}
+
+/** 4351c: a mark a sister device holds. `true` = it is new here. */
+export function adoptSiblingResendMark(item: ResendMarkItem): boolean {
+  const entry = typeof item?.entry === "string" ? item.entry : "";
+  if (!entry || readList().includes(entry)) return false;
+  adoptingMark = true;
+  try {
+    const ok = markEntry(entry);
+    if (ok) mirroredMarks.set(entry, typeof item.at === "string" && item.at ? item.at : new Date().toISOString());
+    return ok;
+  } finally {
+    adoptingMark = false;
+  }
+}
+
+/** 4351c: a sister device delivered what this mark stood for. */
+export function forgetSiblingResendMark(entry: string): boolean {
+  if (!entry || !readList().includes(entry)) return false;
+  adoptingMark = true;
+  try {
+    deliveryAct({ op: "settle", pending: [String(entry)], remaining: [] });
+    return !readList().includes(entry);
+  } finally {
+    adoptingMark = false;
+  }
+}
+
+/** 4351c: the marks' pot at the device sync. Idempotent; called once at app start. */
+export function initChildResendSync(): void {
+  if (resendPotWired) return;
+  resendPotWired = true;
+  const at = new Date().toISOString();
+  for (const entry of readList()) mirroredMarks.set(entry, at);
+  registerSyncPot<ResendMarkItem>({
+    pot: POT_RESEND,
+    idOf: (i) => (typeof i?.entry === "string" ? i.entry : ""),
+    updatedAtOf: (i) => (typeof i?.at === "string" ? i.at : ""),
+    readState: () => readList().map((entry) => ({ entry, at: mirroredMarks.get(entry) ?? at })),
+    applyUpsert: (i) => adoptSiblingResendMark(i),
+    applyRemove: (id) => forgetSiblingResendMark(id),
+  });
 }
 
 function readList(): string[] {

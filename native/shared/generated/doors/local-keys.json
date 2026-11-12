@@ -985,7 +985,8 @@
       "name": "aregoland_child_link_pending",
       "family": false,
       "reach": {
-        "stays": "transport"
+        "travels": "pot",
+        "pot": "child_link_pending"
       },
       "declaredIn": "src/app/lib/child-link-pending.ts"
     },
@@ -1018,7 +1019,8 @@
       "name": "aregoland_child_resend_pending",
       "family": false,
       "reach": {
-        "stays": "transport"
+        "travels": "pot",
+        "pot": "child_resend_pending"
       },
       "declaredIn": "src/app/lib/child-settings-resend.ts"
     },

@@ -1,0 +1,11 @@
+--- a/src/app/lib/child-settings-resend.ts
++++ b/src/app/lib/child-settings-resend.ts
+@@ -139,7 +139,7 @@
+   if (!entry || !readList().includes(entry)) return false;
+   adoptingMark = true;
+   try {
+-    deliveryAct({ op: "settle", pending: [String(entry)], remaining: [] });
++    deliveryAct({ op: "settle", pending: readList(), remaining: [] }); // mutant 4351c: a sister's end clears every mark
+     return !readList().includes(entry);
+   } finally {
+     adoptingMark = false;
