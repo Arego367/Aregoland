@@ -6289,6 +6289,10 @@ export class P2PManager {
   private armBuildHangWatch(c: Conn, gen: number): void {
     setTimeout(() => {
       if (c.destroyed || c.webrtcGen !== gen || c.renegotiateTimer) return;
+      // 4691c: a build torn down meanwhile (peer left, join refused) is no hung
+      // build — its hand-over is the other side's next join. The watch fired
+      // hours late after a frozen app and logged „pc none, channel none" (#220).
+      if (!c.pc) return;
       const hung = buildHangNote({ channelState: c.channel?.readyState, pcState: c.pc?.connectionState, step: c.buildStep });
       if (!hung) return;
       logDiag('connection', 'build hung', `room=${diagShortId(c.roomId)} ${hung}`);

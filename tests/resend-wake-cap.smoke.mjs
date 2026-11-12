@@ -19,6 +19,9 @@
 //   5  3536c (#100): an app start does NOT start the count over either — the
 //      count is kept (spentStore); a line still ends it, and a kept count past
 //      RESEND_COUNT_KEEP_MS is dropped.
+//   6  4691c (#215): a knock that never reached the server (`Netzfehler`)
+//      does not spend one of the count — every second knock failed in ~30 ms
+//      and the count still climbed; the real knocks still stop at the cap.
 //
 // Runs as:  npx tsx tests/resend-wake-cap.smoke.mjs
 
@@ -38,7 +41,11 @@ function world({ live = true, store, state: carried, start = 1_000_000 } = {}) {
     hasLiveItem: async () => live,
     // The curve at its cap: a five-minute pause after every knock.
     nextWakeDueAt: (_t, at) => (state.lastKnock ? Math.max(at, state.lastKnock + 5 * 60_000) : at),
-    knock: async () => { state.knocks += 1; state.lastKnock = now; return "200"; },
+    knock: async () => {
+      state.tries = (state.tries ?? 0) + 1;
+      if (state.failEvery && state.tries % state.failEvery === 0) return "Netzfehler";
+      state.knocks += 1; state.lastKnock = now; return "200";
+    },
     minGapMs: 20_000,
     firstLookMs: 5_000,
     listWaitingRooms: async () => ["room:child"],
@@ -144,4 +151,15 @@ function world({ live = true, store, state: carried, start = 1_000_000 } = {}) {
   assert.equal(w.state.knocks, 3 * RESEND_KNOCKS_PER_ABSENCE, "an old kept count is dropped");
   console.log("ok 5 — an app start keeps the count; the line or its age ends it");
   w.waker.stop();
+}
+
+// 6 — a knock that never left is not counted.
+{
+  const { waker, state, run } = world({ state: { presence: "absent", connected: false, knocks: 0, failEvery: 2 } });
+  waker.start();
+  await run(24 * 3600_000);
+  assert.equal(state.knocks, RESEND_KNOCKS_PER_ABSENCE, `with every second knock not sent: ${state.knocks} real knocks`);
+  assert.ok(state.tries >= 2 * RESEND_KNOCKS_PER_ABSENCE - 1, `the unsent ones were tried again (${state.tries} tries)`);
+  console.log("ok 6 — a knock that never reached the server spends nothing");
+  waker.stop();
 }

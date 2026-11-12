@@ -75,6 +75,8 @@ import { localKey, readLocal, writeLocalBackground } from "@/app/lib/local-store
 
 /** Resend knocks per minute from this device, all targets together (see head). */
 export const RESEND_WAKE_PER_MINUTE = 1;
+/** 4691c: the knock's answer when it never reached the server (`sendWakeup`). */
+const NOT_SENT = "Netzfehler";
 /** Bound 6: resend knocks at one target while it stays off the line. */
 export const RESEND_KNOCKS_PER_ABSENCE = 12;
 /**
@@ -114,7 +116,8 @@ export interface ResendWakeDeps {
   /** The curve's next slot for this target (`nextWakeDueAt`). */
   nextWakeDueAt(target: string, now: number): number;
   /**
-   * Knock once — `sendWakeup(…, 'revoke')`. The result is not read (bound 4).
+   * Knock once — `sendWakeup(…, 'revoke')`. The result decides no timing
+   * (bound 4); only a knock that never left (`Netzfehler`) is not counted (4691c).
    * `nth` is this knock's place in the target's count (bound 6), for the log:
    * „wakeup gesendet typ=revoke" alone did not say a series ends (3737b).
    */
@@ -207,7 +210,17 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
     const nth = (before?.count ?? 0) + 1;
     spent.set(target, { roomId, count: nth, since: before?.since ?? now });
     persist();
-    try { await deps.knock(target, nth); } catch { /* bound 4: the next slot is the answer */ }
+    let answer = "";
+    try { answer = await deps.knock(target, nth); } catch { /* bound 4: the next slot is the answer */ }
+    // 4691c: a knock that never reached the server (`Netzfehler` — a hidden
+    // Android WebView whose fetch fails at once, #215: every second knock in
+    // ~30 ms) woke nobody, so it does not spend one of the absence's knocks.
+    // Its next try still waits for the curve's slot and the minute's budget.
+    if (answer === NOT_SENT && spent.get(target)?.count === nth) {
+      if (before) spent.set(target, before);
+      else spent.delete(target);
+      persist();
+    }
     const after = deps.now();
     schedule(target, roomId, Math.max(deps.minGapMs, deps.nextWakeDueAt(target, after) - after));
   };

@@ -14,6 +14,7 @@
 //   H3  the watch looks only once the build is no longer fresh
 //   H4  every finished build arms the watch, and the watch starts the ladder
 //   H5  the freshness rule reads the same constant
+//   H6  4691c (#220): a build torn down meanwhile (no pc) is no hang
 //
 // Runs as:  npx tsx tests/build-hang-watch.smoke.mjs
 
@@ -41,6 +42,7 @@ const body = start >= 0 && end > start ? mgr.slice(start, end) : "";
 ok(/this\.armBuildHangWatch\(c, gen\);\s*\}\s*(\/\*\*[\s\S]*?\*\/\s*)?$/.test(body), "H4 startWebRTC arms the watch at its end");
 const watch = mgr.slice(end, mgr.indexOf("\n  }\n", end));
 ok(/buildHangNote\(/.test(watch) && /this\.scheduleRenegotiate\(c\)/.test(watch) && /RENEGOTIATE_BUILD_HANG_MS/.test(watch), "H4 the watch starts the ladder after the hang time");
+ok(/if \(!c\.pc\) return;[\s\S]*buildHangNote\(/.test(watch), "H6 a torn-down build (no pc) is not called hung");
 ok(/performance\.now\(\) - c\.handshakeAt < RENEGOTIATE_BUILD_FRESH_MS/.test(mgr), "H5 freshness reads RENEGOTIATE_BUILD_FRESH_MS");
 
 console.log(`\n${passed} passed, ${failed} failed`);
