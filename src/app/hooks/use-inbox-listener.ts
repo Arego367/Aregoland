@@ -125,6 +125,7 @@ import { localGuardiansOfChild, isOwnChildData } from "@/app/lib/space-child-gua
 import type { ChildScheduleConfig } from "@/app/types";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
+import { postsDeletedBySender } from "@/app/lib/space-posts-deleted";
 import { mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberRoleList, mergeIncomingReports, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, loadSpaces, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
@@ -3612,6 +3613,12 @@ export function useInboxListener(args: InboxListenerArgs) {
             });
             const removedChannels2957 = new Set(removed2957.channelIds);
             const removedRooms2957 = new Set(removed2957.roomIds);
+            // 4713e: posts (Termine among them) the sender deleted and may
+            // delete — before, a deletion never left the deleting device
+            // (`space-posts-deleted.ts`).
+            const removedPosts4713 = new Set(postsDeletedBySender(
+              local2945?.posts, (msg as any).listDeletedIds, auth2945, sender2945, mergedMembers,
+            ));
             const reportMerge2961 = mergeIncomingReports(existing[idx]?.reports, msg.reports, identity?.deviceId, mergedMembers);
             const mergedSpace = {
               ...(idx >= 0 ? existing[idx] : {}),
@@ -3635,7 +3642,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               // Nur filtern, wenn die eigene Rolle bekannt ist — sonst Bestand
               // unangetastet lassen statt ihn zu leeren.
               posts: (() => {
-                const merged = mergeSpacePosts(existing[idx]?.posts, (msg as any).posts);
+                // 4713e: what this device deleted never comes back, and what the sender deleted goes.
+                const merged = mergeSpacePosts(existing[idx]?.posts, withoutDeleted((msg as any).posts ?? [], deleted2957cx))
+                  .filter((p) => !removedPosts4713.has(p.id));
                 const myMemberForPosts = identity?.deviceId ? mergedMembers.find(m => memberHasDevice(m, identity.deviceId)) : undefined;
                 return myMemberForPosts ? merged.filter(p => canSeeContent(memberRoleList(myMemberForPosts), p)) : merged;
               })(),
@@ -3835,6 +3844,11 @@ export function useInboxListener(args: InboxListenerArgs) {
             // 2957cx: what the authoritative sync deleted here stays deleted.
             if (removedChannels2957.size || removedRooms2957.size) {
               const deletedNext = noteListDeleted(local2945?.listDeletedIds, [...removedRooms2957, ...removedChannels2957]);
+              if (deletedNext) (mergedSpace as any).listDeletedIds = deletedNext;
+            }
+            // 4713e: and the posts it deleted — no stale copy brings them back.
+            if (removedPosts4713.size) {
+              const deletedNext = noteListDeleted((mergedSpace as any).listDeletedIds ?? local2945?.listDeletedIds, [...removedPosts4713]);
               if (deletedNext) (mergedSpace as any).listDeletedIds = deletedNext;
             }
             // 814: Refs auf die verschlüsselten Haus-Bilder übernehmen (Bild-Icon

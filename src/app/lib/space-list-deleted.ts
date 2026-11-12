@@ -23,7 +23,9 @@
  * longer hangs on the deleting device's earlier showing having arrived — the
  * receiver drops what a list-right sender names (`deletedBySender`). Bounded to the newest
  * {@link MAX_LIST_DELETED} ids; ids are random, so an old id dropping out of
- * the record can only matter for a copy that old still circulating.
+ * the record can only matter for a copy that old still circulating. 4713e:
+ * the ids of deleted posts (Termine among them) stand in the same record
+ * (`space-posts-deleted.ts`).
  *
  * 3901b: the rules run in the core (`core/src/cards/house/lists.rs`, start
  * module); these functions are adapters — values cross as JSON text, sets as

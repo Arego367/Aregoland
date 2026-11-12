@@ -6047,7 +6047,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const handleDeletePost = (postId: string) => {
     if (!selectedSpace) return;
     const removed = selectedSpace.posts.find(p => p.id === postId);
-    const updated = { ...selectedSpace, posts: selectedSpace.posts.filter(p => p.id !== postId) };
+    // 4713e: the id goes into the deleted record that travels with the house
+    // sync — the posts merge as a union, so without it the post stayed on
+    // every other device (`space-posts-deleted.ts`).
+    const updated = {
+      ...selectedSpace,
+      posts: selectedSpace.posts.filter(p => p.id !== postId),
+      ...(removed ? { listDeletedIds: noteListDeleted(selectedSpace.listDeletedIds, [postId]) } : {}),
+    };
     updateSpace(updated);
     // Aufgabe 1082: Event-Post aus öffentlichem Raum entfernt → Subscriber-Snapshot aktualisieren.
     if (removed?.badge === "event" && updated.visibility === "public") {

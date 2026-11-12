@@ -77,6 +77,7 @@ import type { HistoryVerdict } from '@/app/lib/chats';
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from '@/app/lib/signaling-mux';
 import { isUnknownSender, shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
 import { isVouchedGroupCoMember, isGroupTraffic } from '@/app/lib/menschen-group-members';
+import { isHouseCoMember } from '@/app/lib/house-co-member';
 import { absorbGroupActorProof, groupPacketJson, isProvenKinship } from '@/app/lib/group-actor-proof';
 import { loadIdentity } from '@/app/auth/identity';
 import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
@@ -667,18 +668,34 @@ const GROUP_AREA_FRAMES: ReadonlySet<unknown> = new Set([
   'poll_post', 'cost_item', 'budget_item', 'timetable_plan', 'food_offer_post',
 ]);
 
+/**
+ * 4713e: a Haus's own 1:1 packets between its members — the absence and
+ * booking sync (6.11, 6.12: member ↔ founder or moderator) and the room
+ * tasks (4350b). Members of one Haus are mostly no contacts of each other;
+ * before, the filter dropped these from a fellow member — the member's
+ * „Abwesenheit melden" never reached the founder's status board (dev
+ * 12.11.2026). Passing decides nothing: each handler binds the sender to the
+ * line (`absenceRelayFromPeer`, `bookingRelayFromPeer`, `roomTaskSender`)
+ * and checks its membership and right in the named Haus.
+ */
+const HOUSE_MEMBER_FRAMES: ReadonlySet<unknown> = new Set([
+  'absence_relay', 'booking_relay', 'room_task_upsert', 'room_task_remove', 'room_task_comment',
+]);
+
 /** 4136: the group-area envelope types, for the test mode's `group.areas-noncontact`. */
 export const GROUP_AREA_FRAME_TYPES: readonly string[] = [...GROUP_AREA_FRAMES] as string[];
 
 /**
  * What the frame filter lets through from a co-member who is no contact
  * (`dropUnknownNonGroup`): group traffic, its receipts, since 4113j the
- * Termin frames between members, and since 4136 the group areas' packets.
+ * Termin frames between members, since 4136 the group areas' packets, and
+ * since 4713e the Haus packets between members of one Haus.
  * One function, so the test mode asks exactly the filter's rule.
  */
 export function coMemberFramePasses(envelopeType: unknown, text: string): boolean {
   return isGroupTraffic(text) || GROUP_RECEIPT_FRAMES.has(envelopeType)
-    || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType) || GROUP_AREA_FRAMES.has(envelopeType);
+    || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType) || GROUP_AREA_FRAMES.has(envelopeType)
+    || HOUSE_MEMBER_FRAMES.has(envelopeType);
 }
 
 /**
@@ -7105,6 +7122,9 @@ export class P2PManager {
                 isMine: (id) => isProvenKinship(id, me.deviceId),
                 isKnown: (id) => !isUnknownSender(id, me.deviceId),
               })) dropUnknownNonGroup = true;
+              // 4713e: a fellow member of a Haus this identity is in — only
+              // the co-member frames pass, the Haus packets among them.
+              else if (isHouseCoMember(peerId, me.deviceId)) dropUnknownNonGroup = true;
               else dropStranger = true;
             }
           }

@@ -1,0 +1,23 @@
+--- a/src/app/hooks/use-inbox-listener.ts
++++ b/src/app/hooks/use-inbox-listener.ts
+@@ -3644,7 +3644,7 @@
+               posts: (() => {
+                 // 4713e: what this device deleted never comes back, and what the sender deleted goes.
+                 const merged = mergeSpacePosts(existing[idx]?.posts, withoutDeleted((msg as any).posts ?? [], deleted2957cx))
+-                  .filter((p) => !removedPosts4713.has(p.id));
++                  ;
+                 const myMemberForPosts = identity?.deviceId ? mergedMembers.find(m => memberHasDevice(m, identity.deviceId)) : undefined;
+                 return myMemberForPosts ? merged.filter(p => canSeeContent(memberRoleList(myMemberForPosts), p)) : merged;
+               })(),
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -689,8 +689,7 @@
+  */
+ export function coMemberFramePasses(envelopeType: unknown, text: string): boolean {
+   return isGroupTraffic(text) || GROUP_RECEIPT_FRAMES.has(envelopeType)
+-    || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType) || GROUP_AREA_FRAMES.has(envelopeType)
+-    || HOUSE_MEMBER_FRAMES.has(envelopeType);
++    || GROUP_MEMBER_CALENDAR_FRAMES.has(envelopeType) || GROUP_AREA_FRAMES.has(envelopeType);
+ }
+ 
+ /**

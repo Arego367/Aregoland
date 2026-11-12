@@ -855,8 +855,9 @@ export interface Space {
   // too (by one step), and a device that came back online and heard a member
   // first then took the founder's sync with the deletion for "not newer".
   listAuthorityVersion?: ListAuthorityVersion;
-  // 2957cx: STRICTLY LOCAL. Channel / room ids this device removed, so that no
-  // sync brings them back (`space-list-deleted.ts`).
+  // 2957cx: Channel / room ids this device removed, so that no sync brings
+  // them back (`space-list-deleted.ts`); to members since 4012ax, the ids of
+  // deleted posts too since 4713e.
   listDeletedIds?: string[];
   // 863f: Vom Gründer signierte Rollen-Vollmachten („darf Rollen vergeben").
   // Reisen im Sync mit und werden beim Empfang verifiziert gemergt
@@ -1523,8 +1524,9 @@ export function markReportSeen(reportId: string) {
  *    `comments` (Union per id, nach `createdAt` sortiert), `rsvp` (Map-Merge,
  *    eingehender Wert gewinnt pro Schlüssel). So gehen lokal hinzugefügte
  *    Stimmen/Kommentare/Zusagen nicht verloren.
- * Tombstones (gelöschte Posts) propagieren NICHT — gleiche Einschränkung wie
- * beim `rooms`-Merge; ein anderswo gelöschter Post kann re-erscheinen.
+ * Eine Löschung steckt nicht im Merge: seit 4713e legt das löschende Gerät
+ * die Post-id in `listDeletedIds`, der Empfänger nimmt den Post heraus, wenn
+ * der Absender ihn löschen darf (`space-posts-deleted.ts`).
  * Ergebnis ist nach `createdAt` absteigend sortiert (neueste zuerst, wie die UI
  * sie beim Erstellen voranstellt) — deterministische Reihenfolge über Geräte.
  */

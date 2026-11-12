@@ -1132,7 +1132,9 @@ export interface SpaceSyncPayload {
   /**
    * 4012ax: the channel and room ids the sender deleted (its `listDeletedIds`,
    * newest 256) — only to members, only when there are any. A receiver drops a
-   * held entry named here when the sender may change that list.
+   * held entry named here when the sender may change that list. 4713e: the
+   * ids of deleted posts too — dropped when the sender may delete that post
+   * (`space-posts-deleted.ts`).
    */
   listDeletedIds?: string[];
   channels: unknown[];
