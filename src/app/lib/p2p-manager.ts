@@ -564,8 +564,8 @@ const DELIVERY_ACK_TIMEOUT_MS = 6_000;
 // (`rebuildForLostIntroduction`), damit sich die Gegenseite neu vorstellt.
 const SIGNAL_STORE_WAIT_MS = 30_000;
 /**
- * 4703g: how often a line on Olm introduces itself once more over the old
- * Signal port when the peer still writes Signal to it (`reintroduceOverSignal`).
+ * 4703g/4703p: how often a line on Olm introduces itself once more over the
+ * layer a peer stuck outside Olm reads (`reintroduceOverOlmWedge`).
  */
 const OLM_REINTRO_EVERY_MS = 60_000;
 
@@ -732,8 +732,8 @@ interface Conn {
    *  Ablauf der Wartezeit verloren. Beim Eintreffen des Stores wird die Leitung
    *  darum einmal neu aufgebaut (`loadSessionsForOpenConns`). */
   signalFrameLostBeforeStore?: boolean;
-  /** 4703g: when this line last introduced itself over Signal because the
-   *  peer still wrote Signal while this side sends Olm (`reintroduceOverSignal`). */
+  /** 4703g/4703p: when this line last introduced itself over Signal or ECDH
+   *  because the peer wrote that while this side sends Olm (`reintroduceOverOlmWedge`). */
   olmReintroAt?: number;
   /** 3207: Die eigene Vorstellung ging über die ECDH-Schicht und darum ohne
    *  Namen hinaus. Bei der Konvergenz auf Signal geht sie einmal neu — mit dem
@@ -5657,7 +5657,7 @@ export class P2PManager {
   /**
    * 4703g: seals like `encryptForRelay`'s Signal branch, on the Signal cipher
    * of a line that sends Olm by now (`legacySignalCipher`) — for the one
-   * frame the peer can only read there (`reintroduceOverSignal`).
+   * frame the peer can only read there (`reintroduceOverOlmWedge`).
    */
   private async encryptOverLegacySignal(c: Conn, plaintext: string, tag: OutboundKey): Promise<string> {
     const cipher = await this.legacySignalCipher(c);
@@ -5730,7 +5730,7 @@ export class P2PManager {
       const opened = openedPacked(await signalDecryptBytes(cipher, { type: frame.frameType, body: frame.body }));
       noteLegacySignal('received', 'p2p', this.peerForRoom(c.roomId));
       c.signalProven = true; // 2943 (G MED 8)
-      this.reintroduceOverSignal(c);
+      this.reintroduceOverOlmWedge(c, 'signal');
       return opened;
     }
     if (frame.kind === 'signal-text') {
@@ -5741,41 +5741,49 @@ export class P2PManager {
         const decrypted = await signalDecrypt(cipher, { type: frame.outer.type, body: frame.outer.body });
         noteLegacySignal('received', 'p2p', this.peerForRoom(c.roomId));
         c.signalProven = true; // 2943 (G MED 8)
-        this.reintroduceOverSignal(c);
+        this.reintroduceOverOlmWedge(c, 'signal');
         return openedSignalText(decrypted, frame.outer);
       }
     }
     // Without a cipher a `sig` frame is read as ECDH — and refused there.
+    // 4703p: a peer that writes ECDH to a line this side sends Olm on has no
+    // checked line with us at all — the wedge of `reintroduceOverOlmWedge`.
+    this.reintroduceOverOlmWedge(c, 'ecdh');
     const ct = ecdhCiphertext({ signalProven: !!c.signalProven, sessionKey: !!c.sessionKey, signalSession: !!c.signalSession }, frame.outer);
     const text = await decryptMessage(c.sessionKey!, ct);
     return { text, innerMsg: frame.outer };
   }
 
   /**
-   * 4703g — the peer writes Signal to a line this side already sends Olm on.
-   * Then it never moved to Olm itself: it has no Olm keys of ours, because the
-   * introduction that carries them (our bundle) went out Olm-sealed — on a
-   * session it does not have. Every Olm frame of ours is lost there
-   * (`OlmNoSessionError` on its side) while its frames reach us; measured
-   * 11./12.11.2026 between Aras' phone and Emma's (calls never connected, his
-   * messages never arrived, hers did). Nothing ended that: neither side ever
-   * sent the other anything it could act on.
+   * 4703g/4703p — the peer writes Signal or ECDH to a line this side already
+   * sends Olm on. Then it never moved to Olm itself: it has no Olm keys of
+   * ours, because the introduction that carries them (our bundle) went out
+   * Olm-sealed — on a session it does not have. Every Olm frame of ours is
+   * lost there (`OlmNoSessionError` on its side), while it has to fall back
+   * on what it can: Signal if a session from before Olm stands (its frames
+   * reach us), else ECDH (refused here after a checked frame, `AFTER_SIGNAL`).
+   * Measured 11./12.11.2026 between Aras' phone and Emma's: calls never
+   * connected, his messages never arrived — first with her on Signal, after
+   * the Signal half was healed (4703g) with her on ECDH. Nothing ended that:
+   * neither side ever sent the other anything it could act on.
    *
-   * So the introduction goes once more over the port the peer DOES read — the
-   * Signal session its frame just came on. It learns our bundle, moves to Olm
-   * (`processIdFrame` → `chooseOlm`) and opens its session to us with a
-   * pre-key message, which we read on our own fallback key; our next frames go
-   * on that newest session. At most once per {@link OLM_REINTRO_EVERY_MS} per
-   * line: a peer that truly cannot speak Olm keeps getting one introduction a
-   * minute, not one per frame.
+   * So the introduction goes once more over the layer the peer DOES read —
+   * the Signal session its frame just came on, or the ECDH layer of this line
+   * (as any first contact: the account-signed bundle, no name, 3207). It
+   * learns our bundle, moves to Olm (`processIdFrame` → `chooseOlm`) and opens
+   * its session to us with a pre-key message, which we read on our own
+   * fallback key; our next frames go on that newest session. At most once per
+   * {@link OLM_REINTRO_EVERY_MS} per line: a peer that truly cannot speak Olm
+   * keeps getting one introduction a minute, not one per frame.
    */
-  private reintroduceOverSignal(c: Conn): void {
+  private reintroduceOverOlmWedge(c: Conn, via: 'signal' | 'ecdh'): void {
     if (!isOlmLine(c.signalSession)) return;
+    if (via === 'ecdh' && !c.sessionKey) return;
     const now = Date.now();
     if (c.olmReintroAt && now - c.olmReintroAt < OLM_REINTRO_EVERY_MS) return;
     c.olmReintroAt = now;
-    logDiag('connection', 'peer still on Signal — introduction sent over Signal', `room=${diagShortId(c.roomId)}`);
-    void this.sendIdHandshake(c, { overLegacySignal: true });
+    logDiag('connection', `peer still on ${via === 'signal' ? 'Signal' : 'ECDH'} — introduction sent over ${via === 'signal' ? 'Signal' : 'ECDH'}`, `room=${diagShortId(c.roomId)}`);
+    void this.sendIdHandshake(c, { via });
   }
 
   /** Prüft ob Conn verschlüsselungsbereit ist (Signal oder ECDH) */
@@ -6389,7 +6397,7 @@ export class P2PManager {
     }
   }
 
-  private async sendIdHandshake(c: Conn, opts: { overLegacySignal?: boolean } = {}): Promise<void> {
+  private async sendIdHandshake(c: Conn, opts: { via?: 'signal' | 'ecdh' } = {}): Promise<void> {
     // 538/550y — der id-Handshake reist über GENAU EINEN Transport: den
     // DataChannel, wenn er offen ist, sonst den server-vermittelten Pair-Room-WS-
     // Notweg (`id_relay`, exakt analog zum `call_relay` 448bs). Vorher war er an
@@ -6412,8 +6420,11 @@ export class P2PManager {
     // this introduction already carries it. A session that appears between here
     // and the encryption only sends a nameless frame over Signal — the merker
     // stays set and the resend follows.
-    const overSignal = !!c.signalSession;
-    c.idNameOwed = !overSignal;
+    // 4703p: the introduction over ECDH to a peer stuck outside Olm
+    // (`reintroduceOverOlmWedge`) is a first contact: no name, and it leaves
+    // the merker of the line's own introduction alone.
+    const overSignal = !!c.signalSession && opts.via !== 'ecdh';
+    if (!opts.via) c.idNameOwed = !overSignal;
     try {
       // The introduction (N2 P2P step: built by the core, `p2p-signal.ts`):
       // signalCapable + the capabilities, the own signed live bundle (379e),
@@ -6452,11 +6463,13 @@ export class P2PManager {
       });
       // Text-Format (Card 0.70): die Vorstellung kann über den Server-Notweg gehen,
       // und erst sie sagt der Gegenseite, dass wir den schlanken Umschlag lesen.
-      // 4703g: to a peer that still writes Signal to our Olm line, the
-      // introduction goes over that Signal session (`reintroduceOverSignal`).
-      const encrypted = opts.overLegacySignal
+      // 4703g/4703p: to a peer stuck outside Olm the introduction goes over
+      // the layer it reads (`reintroduceOverOlmWedge`).
+      const encrypted = opts.via === 'signal'
         ? await this.encryptOverLegacySignal(c, payloadStr, 'id')
-        : await this.encryptForRelay(c, payloadStr, 'id');
+        : opts.via === 'ecdh'
+          ? await sealEcdhFrame(c.sessionKey!, payloadStr, wireAppType('id'))
+          : await this.encryptForRelay(c, payloadStr, 'id');
       // DataChannel bevorzugt (direkt, kein Server im Pfad); sonst Notweg-Relay.
       if (channelOpen) {
         ch!.send(encrypted);

@@ -17,6 +17,9 @@
  *     way are counted for 3534g. (Until 4703m a device without WebAssembly
  *     stood here: since the identity runs on the core, such a device cannot
  *     exist — it could not even make its identity.)
+ *  3. (4703p) The same, but the peer has no Signal session with us either —
+ *     it is on the bare ECDH layer, whose frames this side refuses after a
+ *     checked one: brought back to Olm by itself as well.
  *
  * Laeuft als:  npx playwright test tests/olm-line-2ctx.spec.ts
  */
@@ -272,5 +275,45 @@ test('4703g: a peer that lost its Olm session and our keys is brought back to Ol
   expect(trail, 'Anna names the re-introduction in her trail').toContain('peer still on Signal');
   // 3534g counts what still went over the Signal port: Ben's frames to Anna and her re-introduction.
   expect(await legacy(a.page) ?? '', 'Anna counts the Signal way').toMatch(/p2p sent=[1-9]\d* received=[1-9]/);
+  await a.ctx.close(); await b.ctx.close();
+});
+
+/**
+ * 4703p — the second half of the same wedge, measured once 4703g was live:
+ * Emma's phone had no Signal session with Aras' phone either, so it wrote ECDH
+ * — refused on his checked line — and still never learned his Olm keys. Ben
+ * here has only Anna's bundle from before Olm and no session at all.
+ */
+test('4703p: a peer on bare ECDH that lacks our Olm keys is brought back to Olm, both ways', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { a, b, room } = await paar(browser);
+  await expect.poll(() => linie(a.page), { timeout: 30_000 }).toEqual({ sec: 'signal', olm: true });
+  await expect.poll(() => linie(b.page), { timeout: 30_000 }).toEqual({ sec: 'signal', olm: true });
+  expect(await sende(a.page, 'olm eins', 'm-1')).toBe(true);
+  await expect.poll(() => b.page.evaluate(() => (window as any).__nachrichten), { timeout: 15_000 }).toContain('m-1');
+
+  await b.page.evaluate(async (annaId) => {
+    const bundles = await import('/src/app/lib/signal/peer-bundle-store.ts');
+    const learned = await bundles.getLearnedBundle(annaId);
+    if (!learned?.olm) throw new Error('no Olm bundle of Anna learned');
+    const { olm: _olm, ...beforeOlm } = learned;
+    await bundles.storeLearnedBundle(annaId, beforeOlm as any);
+    const { dropOlmPeer } = await import('/src/app/lib/olm/sessions.ts');
+    await dropOlmPeer(annaId);
+  }, a.deviceId);
+  await b.page.reload();
+  await verdrahte(b, a.deviceId, room);
+
+  await expect.poll(() => linie(b.page), { message: 'Ben moves to Olm from ECDH', timeout: 60_000 })
+    .toEqual({ sec: 'signal', olm: true });
+  expect(await sende(a.page, 'olm zwei', 'm-2')).toBe(true);
+  await expect.poll(() => b.page.evaluate(() => (window as any).__nachrichten), { timeout: 20_000 }).toContain('m-2');
+  expect(await sende(b.page, 'olm drei', 'm-3')).toBe(true);
+  await expect.poll(() => a.page.evaluate(() => (window as any).__nachrichten), { timeout: 20_000 }).toContain('m-3');
+  const trail = await a.page.evaluate(async () => {
+    const { getProbeText } = await import('/src/app/lib/diagnostics.ts');
+    return getProbeText('connection', 'Verbindung');
+  });
+  expect(trail, 'Anna names the re-introduction in her trail').toContain('peer still on ECDH');
   await a.ctx.close(); await b.ctx.close();
 });

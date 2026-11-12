@@ -46,6 +46,10 @@ function load() {
     // Third part: the receive rules (decryptForConn) are the core's.
     readLineFrame, ecdhCiphertext, openedPacked, openedOlmText, openedSignalText,
     readLocal: (k: string) => (k === 'aregoland_mls_handshake_pool' ? JSON.stringify(POOL) : null),
+    // 4703p: decryptForConn asks whether the peer is stuck outside Olm; these
+    // lines are never Olm lines, so the cut method returns at its first check.
+    isOlmLine: (s: unknown) => !!s && (s as { olm?: unknown }).olm === true,
+    OLM_REINTRO_EVERY_MS: 60_000, logDiag: () => {}, diagShortId: (id: string) => id,
   };
   const method = (name: string): Fn => {
     const c = cut(MANAGER, name);
@@ -53,7 +57,7 @@ function load() {
     return drive(c.text, scope, { strict: true, name: MANAGER }).value as Fn;
   };
   const methods: Record<string, Fn> = {};
-  for (const m of ['sendIdHandshake', 'encryptForRelay', 'decryptForConn', 'storeOf', 'bundleOf']) methods[m] = method(m);
+  for (const m of ['sendIdHandshake', 'encryptForRelay', 'decryptForConn', 'storeOf', 'bundleOf', 'reintroduceOverOlmWedge']) methods[m] = method(m);
   const self: Record<string, unknown> = {
     ...methods,
     // A Signal store is there (signalCapable), no bundle yet, no session: the first introduction.
