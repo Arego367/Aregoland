@@ -1,0 +1,11 @@
+--- a/src/app/components/DayView.tsx
++++ b/src/app/components/DayView.tsx
+@@ -4290,7 +4290,7 @@
+       className={`rounded-2xl border border-line bg-surface overflow-hidden ${master.color ? `border-s-4 ${isFreeColor(master.color) ? "" : PALETTE_BORDER_CLASS[toPaletteTone(master.color)]}` : ""}`}
+       style={master.color && isFreeColor(master.color) ? { borderInlineStartColor: toEventColor(master.color) } : undefined}
+     >
+-      {photos.length > 0 && <TaskPhotoStrip photos={photos} />}
++      {null}
+       <div className="px-3 py-2">
+       <div className="flex items-start gap-1">
+         {canEdit ? (

@@ -142,6 +142,7 @@ import { resolveMemberName, resolveKnownMemberName, resolvePeerName, resolvePeer
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { TaskPersonLine, TaskPhotoStrip } from "./TaskCardParts";
 import FixedTaskList from "./FixedTaskList";
+import { storeAndSendTaskPhotos, taskPhotoRefs } from "./task-photos";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
@@ -1149,6 +1150,7 @@ export default function DayView({
       dueDate: patch.dueDate,
       listId: patch.listId,
       description: patch.description,
+      photos: patch.photos ? taskPhotoRefs(patch.photos) : existing?.photos,
       color: patch.color,
       reminder: patch.reminder,
       recurrence: patch.recurrence,
@@ -1177,6 +1179,8 @@ export default function DayView({
     if (updated && reachedIds.length > 0) {
       dispatchTaskInvites(updated, reachedIds);
     }
+    // 4698: the photos after the task (new ones stored here first).
+    if (updated) storeAndSendTaskPhotos(updated, patch.photos, reachedIds.filter((id) => !isMineId(id, myDeviceId, ownIds)), itemSpeakerOf(updated, myDeviceId));
 
     // 817g: Aus einer geteilten Aufgabe entfernte Mitglieder (vorher drin, jetzt
     // nicht mehr) bekommen ein `task_invite_revoke` mit origin 'removed' — bei

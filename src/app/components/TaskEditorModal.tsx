@@ -17,6 +17,10 @@
  * verworfen.
  */
 
+import { type EditorTaskPhoto } from "./task-photos";
+import { compressPhotoToDataUrl } from "@/app/lib/moments";
+import { newAttachmentId } from "@/app/lib/group-attachments";
+import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 import { appLocale } from "@/app/lib/clock-format";
 import { useState, useMemo } from "react";
 import { createPortal } from "react-dom";
@@ -37,6 +41,7 @@ import {
   Users,
   Plus,
   SlidersHorizontal,
+  Camera,
 } from "lucide-react";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import type {
@@ -86,6 +91,8 @@ import GroupVisibilityPart, { pickedViewerRows, useViewerCandidates } from "./Gr
 import { taskViewOnly } from "@/app/lib/task-invitations";
 
 export interface TaskEditorPatch {
+  /** 4698 (0.1.119): every photo the task keeps — new ones with their picture. */
+  photos?: EditorTaskPhoto[];
   title: string;
   dueDate?: string;
   listId?: string;
@@ -370,6 +377,10 @@ export default function TaskEditorModal({
   // Anlege-Maske für eine neue Liste (Support #103) — liegt als gestapeltes
   // Blatt über diesem Dialog, damit die halb ausgefüllte Aufgabe stehen bleibt.
   const [creatingList, setCreatingList] = useState(false);
+  // 4698 (0.1.119): „Fotos (optional)" — kept ones by reference, new ones with their picture.
+  const [photos, setPhotos] = useState<EditorTaskPhoto[]>(() =>
+    (initial?.photos ?? []).map((ph) => ({ attachmentId: ph.attachmentId, mime: ph.mime })),
+  );
   const [description, setDescription, clearDescriptionDraft] = useDraft(
     draftKey ? `${draftKey}-description` : null,
     initial?.description ?? "",
@@ -608,6 +619,7 @@ export default function TaskEditorModal({
     clearTitleDraft();
     clearDescriptionDraft();
     onSave({
+      photos,
       title: trimmed,
       dueDate: dueDate || undefined,
       listId: listId || undefined,
@@ -945,6 +957,11 @@ export default function TaskEditorModal({
               disabled={readOnly}
             />
           </FormPart>
+          {(!readOnly || photos.length > 0) && (
+            <FormPart>
+              <TaskPhotosField photos={photos} onChange={setPhotos} readOnly={!!readOnly} />
+            </FormPart>
+          )}
         </FormGroup>
 
         {/* ── Weitere Angaben: what is rarely touched, in ONE card (Aras 4390a) ── */}
@@ -1485,4 +1502,64 @@ export default function TaskEditorModal({
     </div>,
     document.body,
   );
+}
+
+/** „Fotos (optional)" (4698): the photos side by side, each with „Entfernen", then the way to add one. */
+function TaskPhotosField({ photos, onChange, readOnly }: {
+  photos: EditorTaskPhoto[];
+  onChange: (next: EditorTaskPhoto[]) => void;
+  readOnly: boolean;
+}) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="w-full">
+      <p className="block mb-1.5 text-sm font-medium text-fg">{t("day.taskPhotosLabel")}</p>
+      {photos.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {photos.map((ph) => (
+            <div key={ph.attachmentId} className="flex flex-col items-center gap-1">
+              <EditorPhotoThumb photo={ph} />
+              {!readOnly && (
+                <Button variant="secondary" size="sm" onClick={() => onChange(photos.filter((x) => x.attachmentId !== ph.attachmentId))}>
+                  {t("day.taskPhotoRemove")}
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {!readOnly && (
+        <label className="mt-2 inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-surface border border-line border-dashed text-sm text-fg-muted cursor-pointer hover:text-fg focus-within:ring-2 focus-within:ring-accent">
+          <Camera size={16} aria-hidden="true" />
+          {busy ? t("day.approvalPhotoCompressing") : photos.length > 0 ? t("day.taskPhotoAnother") : t("day.taskPhotoAdd")}
+          <input
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            disabled={busy}
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              setBusy(true);
+              try {
+                const dataUrl = await compressPhotoToDataUrl(file);
+                onChange([...photos, { attachmentId: newAttachmentId(), mime: "image/jpeg", dataUrl }]);
+              } catch { /* an unreadable picture adds nothing */ }
+              setBusy(false);
+            }}
+          />
+        </label>
+      )}
+    </div>
+  );
+}
+
+function EditorPhotoThumb({ photo }: { photo: EditorTaskPhoto }) {
+  const stored = useAttachmentDataUrl(photo.dataUrl ? undefined : photo.attachmentId);
+  const url = photo.dataUrl ?? stored.url;
+  return url
+    ? <img src={url} alt="" className="w-20 h-20 rounded-lg object-cover shrink-0" />
+    : <span className="w-20 h-20 rounded-lg bg-surface-2 shrink-0" aria-hidden="true" />;
 }

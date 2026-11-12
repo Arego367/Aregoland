@@ -145,6 +145,7 @@ import { resolvePeerName, resolvePeerLabel, ownShareableName, ownShareableNameAs
 import { loadIdentity, getVerwalter } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { loadPersistedChats } from "@/app/lib/chats";
+import { storeAndSendTaskPhotos, taskPhotoRefs } from "./task-photos";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { isChildAccount, isChildSelfDetermined } from "@/app/lib/child-lock";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
@@ -2204,6 +2205,7 @@ export default function CalendarScreen({
       dueDate: patch.dueDate,
       listId: patch.listId,
       description: patch.description,
+      photos: taskPhotoRefs(patch.photos),
       color: patch.color,
       reminder: patch.reminder,
       recurrence: patch.recurrence,
@@ -2243,6 +2245,8 @@ export default function CalendarScreen({
           }),
         );
       }
+      // 4698: the photos after the task — the people's devices know it then.
+      storeAndSendTaskPhotos(created, patch.photos, recipients, itemSpeakerOf(created, myDeviceId));
     }
   };
 

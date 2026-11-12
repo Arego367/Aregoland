@@ -9059,7 +9059,11 @@
     "ownTasksHeading": "Eigene Aufgaben",
     "taskPeopleMore": "{{name}} +{{count}}",
     "peopleFromGroup": "Nur Mitglieder von {{name}} · voreingestellt: alle",
-    "peopleFromContacts": "Aus deinen Kontakten"
+    "peopleFromContacts": "Aus deinen Kontakten",
+    "taskPhotosLabel": "Fotos (optional)",
+    "taskPhotoAdd": "Foto hinzufügen",
+    "taskPhotoAnother": "Noch ein Foto",
+    "taskPhotoRemove": "Entfernen"
   },
   "version": {
     "updateApplying": "Wird aktualisiert …",
