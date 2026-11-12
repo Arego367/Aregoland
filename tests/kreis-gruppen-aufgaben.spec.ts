@@ -119,3 +119,15 @@ test('a task opened by its creator in the group and saved goes back to the group
   await expect(page.getByRole('heading', { name: GRUPPE })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Chat öffnen' })).toBeVisible();
 });
+
+test('„+ Aufgabe" opens „Neue Aufgabe" at once: only the group\'s members, all chosen', async ({ page }) => {
+  await seed(page, ['Nur wir zwei']);
+  await page.getByRole('button', { name: `Aufgabe in ${GRUPPE} anlegen` }).first().click();
+  // 4698 (0.1.119): no „Aufgabe zuweisen" sheet before it any more.
+  await expect(page.getByRole('heading', { name: 'Neue Aufgabe' })).toBeVisible();
+  await expect(page.getByText(`Nur Mitglieder von ${GRUPPE} · voreingestellt: alle`)).toBeVisible();
+  const picker = page.getByRole('group', { name: 'Einladen' });
+  await expect(picker.getByRole('checkbox')).toHaveCount(2);
+  await expect(picker.getByRole('checkbox', { name: 'Mia' })).toHaveAttribute('aria-checked', 'true');
+  await expect(picker.getByRole('checkbox', { name: 'Kai' })).toHaveAttribute('aria-checked', 'true');
+});

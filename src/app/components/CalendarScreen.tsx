@@ -144,6 +144,7 @@ import { contactPersonRows, onePerPerson, togglePerson } from "@/app/lib/person-
 import { resolvePeerName, resolvePeerLabel, ownShareableName, ownShareableNameAs } from "@/app/lib/app-helpers";
 import { loadIdentity, getVerwalter } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
+import { loadPersistedChats } from "@/app/lib/chats";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { isChildAccount, isChildSelfDetermined } from "@/app/lib/child-lock";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
@@ -3614,18 +3615,41 @@ export default function CalendarScreen({
         // Menschen, so wie der Termin seit 1645k. `samePerson` reist mit, weil
         // eine ältere Auswahl noch eine Geschwister-Kennung tragen kann.
         const people = contactPersonRows();
-        const contacts: ContactPickerEntry[] = people.rows.map((c) => ({
+        // 4698 (0.1.119): one window for every kind — only its people differ.
+        // Made in a group: only that group's members (one row per person);
+        // otherwise the contacts.
+        const groupMembers = formDefaultGroupId
+          ? (() => {
+              const own = new Set(getAccountRoster().map((d) => d.deviceId));
+              if (myDeviceId) own.add(myDeviceId);
+              const members = loadGroupMembers(formDefaultGroupId).filter((m) => !!m.deviceId && !own.has(m.deviceId));
+              const ids = onePerPerson(members.map((m) => m.deviceId), people.samePerson);
+              return ids.map((id) => members.find((m) => m.deviceId === id)!);
+            })()
+          : null;
+        const contacts: ContactPickerEntry[] = groupMembers
+          ? groupMembers.map((m) => ({
+              deviceId: m.deviceId,
+              displayName: pickerName(m.deviceId, m.displayName),
+              label: pickerLabel(m.deviceId, m.displayName),
+            }))
+          : people.rows.map((c) => ({
           deviceId: c.deviceId,
           // `displayName` wird als Mitglieds-Name gespeichert/verschickt (ohne
           // Spitznamen), `label` ist die reine Anzeige (mit Spitzname, 732).
           displayName: pickerName(c.deviceId, c.displayName),
           label: pickerLabel(c.deviceId, c.displayName),
         }));
+        const groupName = formDefaultGroupId ? loadPersistedChats().find((c) => c.id === formDefaultGroupId)?.name : undefined;
+        const peopleHint = formDefaultGroupId
+          ? t("day.peopleFromGroup", { name: groupName ?? t("kreis.areaGroupTasks") })
+          : t("day.peopleFromContacts");
         const today = toDateStr(new Date());
         const defaultDue = dayViewDate && dayViewDate !== today ? dayViewDate : undefined;
         return (
           <TaskEditorModal
             initial={null}
+            peopleHint={peopleHint}
             defaultDueDate={defaultDue}
             defaultInvitedMemberIds={taskDefaultMembers}
             defaultIncludeSelf={formDefaultIncludeSelf}

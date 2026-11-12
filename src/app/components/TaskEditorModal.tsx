@@ -149,6 +149,11 @@ interface Props {
   defaultIncludeSelf?: boolean;
   /** 4115t: the Kreis group a NEW task is made in (an existing one carries `groupId`). */
   defaultGroupId?: string;
+  /**
+   * 4698 (0.1.119): the line above the people of „Wer & was" — where they come
+   * from („Aus deinen Kontakten", „Nur Mitglieder von …").
+   */
+  peopleHint?: string;
   lists: TaskList[];
   /** Zeitblöcke für die Zuordnungs-Auswahl (5.58). Alle Blöcke wählbar — auch
    *  nicht-unterbrechbare wie Arbeit oder Schlaf. Ohne Prop kein Picker. */
@@ -326,6 +331,7 @@ export default function TaskEditorModal({
   defaultInvitedMemberIds,
   defaultIncludeSelf,
   defaultGroupId,
+  peopleHint,
   lists,
   timeBlocks,
   myDeviceId,
@@ -834,6 +840,7 @@ export default function TaskEditorModal({
         <FormGroup title={t("day.taskGroupWhoWhat")}>
           {inviteAvailable && (
             <>
+              {peopleHint && !readOnly && <p className="text-xs text-fg-muted">{peopleHint}</p>}
               {/* 2755 (0.1.68): the line above the picker — only the owner sees
                   it. It reads what was SENT, so the saved members. */}
               {initial && myDeviceId && !readOnly && (

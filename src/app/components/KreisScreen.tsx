@@ -1493,6 +1493,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     showAppToast({ type: "success", text: t("cooking.share.sentDone", { name: recipe.name, group: group.name }) });
   };
   const closeAssign = () => { assignFood.current = null; setAssignTarget(null); };
+  // 4698 (0.1.119): „+ Aufgabe" opens „Neue Aufgabe" right away — the group's
+  // members all preselected; no „Aufgabe zuweisen" step before it.
+  const startGroupTask = (chat: PersistedChat) => {
+    const ids = (groupMemberPersonsById[chat.id] ?? []).map((p) => p.id);
+    const devices = Array.from(new Set(ids.flatMap((id) => recipientDevicesOf(id))));
+    onCreateCircleTask(devices, true, chat.id);
+  };
   const confirmAssign = (memberIds: string[], includeSelf: boolean) => {
     if (!assignTarget) return;
     const devices = Array.from(new Set(memberIds.flatMap((id) => recipientDevicesOf(id))));
@@ -2150,7 +2157,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           <GroupTasksCard key="tasks" entries={groupTaskEntries(chat.id)}
             atOnce={place.atOnce ?? TASKS_AT_ONCE_DEFAULT} showDone={place.showDone ?? false}
             groupName={chat.name} renderCard={renderGroupTaskCard(chat.id)} renderDone={renderGroupDoneCard}
-            onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "task" })}
+            onAdd={ended ? undefined : () => startGroupTask(chat)}
             onSettings={() => setAreaPage({ groupId: chat.id, area: "tasks" })}
             newsMark={<AreaNewsMark />} />,
         );
@@ -2328,7 +2335,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         groupName={chat.name}
         renderCard={renderGroupTaskCard(chat.id)}
         renderDone={renderGroupDoneCard}
-        onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "task" })}
+        onAdd={ended ? undefined : () => startGroupTask(chat)}
         onAtOnce={(n) => setGroupTaskPlace(chat.id, { atOnce: n })}
         onShowDone={(on) => setGroupTaskPlace(chat.id, { showDone: on })}
         onStage={(stage) => setGroupTaskPlace(chat.id, { stage })}

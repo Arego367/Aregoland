@@ -9057,7 +9057,9 @@
     "taskUntitled": "Aufgabe",
     "recurEndUntilBeforeDue": "Das Enddatum liegt vor dem Fälligkeitsdatum.",
     "ownTasksHeading": "Eigene Aufgaben",
-    "taskPeopleMore": "{{name}} +{{count}}"
+    "taskPeopleMore": "{{name}} +{{count}}",
+    "peopleFromGroup": "Nur Mitglieder von {{name}} · voreingestellt: alle",
+    "peopleFromContacts": "Aus deinen Kontakten"
   },
   "version": {
     "updateApplying": "Wird aktualisiert …",
