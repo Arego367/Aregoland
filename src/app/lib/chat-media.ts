@@ -894,6 +894,32 @@ export async function storeRetrievedChatMedia(args: {
 }
 
 /**
+ * 4352c: the same as {@link storeRetrievedChatMedia} for bytes handed over as a
+ * Blob — the way for a medium of any size (a sister device fetching the bytes
+ * of a waiting file). Big ones are filed as the Blob itself, never read whole.
+ */
+export async function storeRetrievedChatMediaBlob(args: {
+  id: string;
+  type?: string;
+  mime: string;
+  origin: ChatMediaOrigin;
+  blob: Blob;
+}): Promise<void> {
+  const mime = args.mime || args.blob.type || "application/octet-stream";
+  const kind = chatMediaKindOf(args.type, mime);
+  if (args.blob.size >= BLOB_MEDIA_MIN_BYTES) {
+    await putChatMediaBlob({ id: args.id, kind, origin: args.origin, blob: args.blob, mime });
+  } else {
+    await putChatMedia({
+      id: args.id, kind, origin: args.origin,
+      dataUrl: await blobToDataUrl(args.blob, mime),
+      storedAt: new Date().toISOString(),
+    });
+  }
+  announceArrived(args.id);
+}
+
+/**
  * Füllt einen Verlaufs-Eintrag, der ohne Bytes dasteht, aus einer zweiten
  * Zustellung derselben Nachricht (1830c). Der Empfang entdoppelt an der msgId —
  * ohne diesen Weg ginge ein Nachsenden des Absenders vollständig über die Leitung

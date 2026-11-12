@@ -106,6 +106,7 @@ src/app/lib/eudi-sandbox.ts	GLUE	0	platform: EUDI network round trip
 src/app/lib/event-colors.ts	MIXED	15	to move: colour math (view) + synced colour-row validation
 src/app/lib/family-card.ts	GLUE	0	platform: send family card
 src/app/lib/file-chunk-store.ts	MIXED	40	to move: incoming file plausibility/size caps; IDB chunks
+src/app/lib/file-order-fetch.ts	GLUE	0	platform: byte-mesh fetch rounds (event/timer wiring); who may deliver is the core's mayIDeliver, the bytes are checked against the order's size+hash
 src/app/lib/file-start-tap.ts	MIXED	12	to move: tap redemption screen rules, mime category
 src/app/lib/founder-record-resign.ts	GLUE	0	platform: re-sign orchestration (class unsure)
 src/app/lib/fsk-actions.ts	MIXED	30	to move: activation anchors, guardian link request

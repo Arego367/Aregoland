@@ -1,0 +1,11 @@
+--- a/src/app/lib/file-order-fetch.ts
++++ b/src/app/lib/file-order-fetch.ts
+@@ -91,7 +91,7 @@
+ /** Do the fetched bytes match what the ORDER says? */
+ export async function matchesOrder(ref: Pick<FileOrderRef, "size" | "hash">, blob: Blob): Promise<boolean> {
+   if (typeof ref.size === "number" && blob.size !== ref.size) return false;
+-  if (ref.hash && (await sha256HexOfBlob(blob)) !== ref.hash) return false;
++  if (ref.hash && (await sha256HexOfBlob(blob)) === "mutant 4352c: the order's hash is not checked") return false;
+   return typeof ref.size === "number" || !!ref.hash;
+ }
+ 

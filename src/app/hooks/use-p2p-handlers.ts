@@ -246,7 +246,8 @@ import {
 } from "@/app/lib/circle-receipt-queues";
 import type { SendRoom } from "@/app/lib/send-room";
 
-import { loadOrders, mayIDeliver, takeBrakeTurn, mintRosterIntro, noteIntroduced, readRosterAckId, targetOfRoom } from "@/app/lib/delivery-queue";
+import { loadOrders, mayIDeliver, takeBrakeTurn, mintRosterIntro, noteIntroduced, readRosterAckId, targetOfRoom, roomOfTarget } from "@/app/lib/delivery-queue";
+import { FILE_ORDER_BYTES_ARRIVED_EVENT } from "@/app/lib/file-order-fetch";
 import { getAttestedContactDevices, getContactDevices } from "@/app/lib/contact-device-rosters";
 import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { clearedByFor, knownKind, quietAfterFor, tryingEndedFor } from "@/app/lib/delivery-pipeline";
@@ -6131,6 +6132,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
     };
     listenEarly(window, SENDING_RESEND_EVENT, onSendingResend, 'use-p2p-handlers');
+    // 4352c: the bytes of a waiting file another own device parked arrived
+    // here (`file-order-fetch.ts`) — the ordinary resend run takes it: a
+    // standing line now, else a fresh knock whose 'connected' flushes it.
+    const onFileBytesArrived = (e: Event) => {
+      const target = (e as CustomEvent<{ target?: string }>).detail?.target;
+      const roomId = target ? roomOfTarget(target) : null;
+      if (!roomId) return;
+      if (manager.isConnected(roomId)) resendRecheck.later(roomId, 0);
+      else manager.ensureFreshConnection(roomId);
+    };
+    window.addEventListener(FILE_ORDER_BYTES_ARRIVED_EVENT, onFileBytesArrived);
 
     // 448w: Wieder-Online → wartende Nachrichten nachreichen. 'online' feuert,
     // wenn das Gerät wieder Netz hat; 'visibilitychange' fängt das Android-Muster
@@ -6227,6 +6239,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       offCellularRelease();
       window.removeEventListener(MOMENT_VIDEO_CELLULAR_CHANGED_EVENT, releaseCellularHolds);
       window.removeEventListener(SENDING_RESEND_EVENT, onSendingResend);
+      window.removeEventListener(FILE_ORDER_BYTES_ARRIVED_EVENT, onFileBytesArrived);
       window.removeEventListener('online', onBackOnline);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);

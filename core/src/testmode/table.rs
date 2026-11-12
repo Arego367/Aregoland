@@ -181,6 +181,10 @@ pub const SCENARIOS: &[Row] = &[
     // 4317 (card 10 10.15a/10.15b): „An wen senden?" offers and hands over; in
     // the Android app the phone gallery and the share inbox answer — read only.
     row("media.phone-gallery", "media", &[], &["10.15a", "10.15b"], &["targets", "handoff", "gallery", "inbox"], None),
+    // 4352c (card 0 0.79): a sister device fetches the bytes of a waiting file —
+    // the check against the order on made-up bytes; in the app, a question for
+    // a made-up medium over the own byte mesh that nobody holds. Nothing filed.
+    row("media.file-orders", "media", &[], &["0.79"], &["match", "ask"], None),
     // 4071 (card 11 11.31, 11.59): the timetables per group on the core —
     // plan and lesson, the merge per row, the creator's removal right, the
     // ticks; local only.

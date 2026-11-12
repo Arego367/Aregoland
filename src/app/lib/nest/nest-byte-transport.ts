@@ -161,6 +161,8 @@ export const NEST_ENDPOINTS_CHANGED_EVENT = "aregoland-nest-endpoints-changed";
  * stood after a put-up until the page was opened anew.
  */
 export const NEST_OBJECTS_CHANGED_EVENT = "aregoland-nest-objects-changed";
+/** 4352c: an own device became reachable on the byte mesh (`file-order-fetch.ts` listens). */
+export const BYTE_MESH_PEER_UP_EVENT = "aregoland-byte-mesh-peer-up";
 /** Fired after a list from another own device was taken (the UI re-reads). */
 export const NEST_ENDPOINTS_SYNCED_EVENT = "aregoland-nest-endpoints-synced";
 const CONFIRMED_KEY = localKey("aregoland_nest_byte_confirmed", {
@@ -457,9 +459,28 @@ interface IncomingTransfer {
 }
 
 /** Eine laufende Medien-Anfrage (1830). */
+/** 4352c: what a media fetch hands back — the checked bytes as a Blob (on the disk for a big one). */
+export interface HeldMediaBlob {
+  blob: Blob;
+  mime: string;
+  /**
+   * Set when the Blob stands on windows on the disk: call it once the medium
+   * is filed elsewhere — it drops the windows (the stale-window sweep takes
+   * them otherwise). The Blob must not be read after it.
+   */
+  done?: () => Promise<void>;
+}
+
+/**
+ * 4352c: from this size on a fetched medium is received in windows on the disk
+ * (`nest-partial-store`, as the Nest objects since 2916g) — never whole in the
+ * working memory, and a broken transfer goes on where the disk stood.
+ */
+export const MEDIA_WINDOWED_MIN_BYTES = 8 * 1024 * 1024;
+
 interface WantedMedia {
-  resolve: (got: { bytes: Uint8Array; mime: string } | null) => void;
-  promise: Promise<{ bytes: Uint8Array; mime: string } | null>;
+  resolve: (got: HeldMediaBlob | null) => void;
+  promise: Promise<HeldMediaBlob | null>;
   timer: ReturnType<typeof setTimeout>;
   /** Gefragte Geräte — nur deren Angebot/Absage zählt. */
   asked: Set<string>;
@@ -561,7 +582,11 @@ class NestByteTransport {
       onFrame: (raw, fromPeer) => { void this.onFrame(raw, fromPeer); },
       // Ein eigenes Gerät ist (wieder) erreichbar → was es noch bekommen soll,
       // jetzt anbieten (2916g, dieselbe Warteschlange wie für die Nester).
-      onPeerReachable: () => { this.kickQueue(); },
+      onPeerReachable: () => {
+        this.kickQueue();
+        // 4352c: an own device came up — a sister fetches the bytes of waiting files now.
+        try { window.dispatchEvent(new Event(BYTE_MESH_PEER_UP_EVENT)); } catch { /* SSR/tests */ }
+      },
     }, ROOM_PREFIX);
     this.mesh.start(material.channelId, this.ownDeviceId);
     await this.seedPeers();
@@ -1126,8 +1151,10 @@ class NestByteTransport {
         await this.sendControl(fromPeer, { k: "mnone", id: msg.id, mediaId: msg.mediaId });
         return;
       }
-      void this.sendToPeer(fromPeer, await sha256Hex(held.bytes), areaForMime(held.mime), {
-        name: msg.mediaId, mime: held.mime, blob: new Blob([held.bytes as BlobPart], { type: held.mime }),
+      // 4352c: hashed and sent from the Blob piecewise — a big medium never
+      // lies whole in the working memory on the answering side either.
+      void this.sendToPeer(fromPeer, await sha256HexOfBlob(held.blob), areaForMime(held.mime), {
+        name: msg.mediaId, mime: held.mime, blob: held.blob,
       }, { mediaId: msg.mediaId, gate: held.gate });
       return;
     }
@@ -1159,6 +1186,21 @@ class NestByteTransport {
       w.from = fromPeer;
       this.touchWantedMedia(msg.mediaId);
       this.evictStaleIncoming();
+      // 4352c: a big medium in windows on the disk (resumable, keyed by the
+      // offered hash), assembled and checked in `finishWindowed`.
+      if (msg.size >= MEDIA_WINDOWED_MIN_BYTES && typeof msg.hash === "string" && /^[0-9a-f]{64}$/.test(msg.hash)) {
+        const count = Math.ceil(msg.chunks / NEST_WINDOW_CHUNKS);
+        const stored = new Set((await getNestWindows(msg.hash)).keys());
+        this.incoming.set(msg.id, {
+          offer: msg, area: msg.area, parts: [], got: 0, fromPeer, touched: Date.now(), persist: false,
+          windows: { stored, open: new Map(), count, chain: Promise.resolve(), finished: false },
+        });
+        await this.sendControl(fromPeer, {
+          k: "need", id: msg.id, have: windowBitmap(stored, count), win: NEST_WINDOW_CHUNKS,
+        });
+        if (stored.size >= count) await this.finishWindowed(msg.id, fromPeer);
+        return;
+      }
       this.incoming.set(msg.id, {
         offer: msg, area: msg.area, parts: new Array(msg.chunks), got: 0, fromPeer,
         touched: Date.now(),
@@ -1261,21 +1303,24 @@ class NestByteTransport {
         }
       }
       // Rückhol-Wunsch (843) mit den geprüften Bytes erfüllen — ob abgelegt oder nicht.
-      if (ok && xfer.offer.mediaId) this.resolveWantedMedia(xfer.offer.mediaId, { bytes: full, mime: xfer.offer.mime }, "ok");
+      if (ok && xfer.offer.mediaId) this.resolveWantedMedia(xfer.offer.mediaId, { blob: new Blob([full as BlobPart], { type: xfer.offer.mime }), mime: xfer.offer.mime }, "ok");
       else if (ok) this.resolveWanted(hash, full);
     }
     // Ein gescheiterter Medien-Empfang (falscher Fingerabdruck) hält die Bitte
     // nicht mehr an diesem Gerät fest: es zählt als Absage, ein anderer Halter
     // darf liefern — statt 30 s stumm zu warten (2916f).
-    if (!ok && xfer.offer.mediaId) {
-      const w = this.wantedMedia.get(xfer.offer.mediaId);
-      if (w && w.from === fromPeer) {
-        w.from = null;
-        w.refused.add(fromPeer);
-        if (w.refused.size >= w.asked.size) this.resolveWantedMedia(xfer.offer.mediaId, null, "refused");
-      }
-    }
+    if (!ok && xfer.offer.mediaId) this.mediaDeliveryFailed(xfer.offer.mediaId, fromPeer);
     await this.sendControl(fromPeer, { k: "ack", id: payload.id, hash: xfer.offer.hash, ok });
+  }
+
+  /** A media transfer from this holder failed (wrong hash, disk full): it counts as its refusal. */
+  private mediaDeliveryFailed(mediaId: string, fromPeer: string): void {
+    const w = this.wantedMedia.get(mediaId);
+    if (w && w.from === fromPeer) {
+      w.from = null;
+      w.refused.add(fromPeer);
+      if (w.refused.size >= w.asked.size) this.resolveWantedMedia(mediaId, null, "refused");
+    }
   }
 
   /**
@@ -1295,6 +1340,8 @@ class NestByteTransport {
       (this.prevMaterial ? await decryptBytes(this.prevMaterial.key, payload.iv, payload.ct) : null);
     if (!bytes) return;
     xfer.touched = Date.now();
+    // 4352c: a fetched medium in windows — every piece is a sign of life.
+    if (xfer.offer.mediaId) this.touchWantedMedia(xfer.offer.mediaId);
     w.chain = w.chain.then(async () => {
       if (w.finished || w.stored.has(win)) return;
       const first = win * NEST_WINDOW_CHUNKS;
@@ -1315,6 +1362,7 @@ class NestByteTransport {
       // alles, der nächste Anlauf macht weiter, wo die Platte stand.
       w.finished = true;
       this.incoming.delete(payload.id);
+      if (xfer.offer.mediaId) this.mediaDeliveryFailed(xfer.offer.mediaId, fromPeer);
       void this.sendControl(fromPeer, { k: "ack", id: payload.id, hash: xfer.offer.hash, ok: false });
     });
     await w.chain;
@@ -1336,7 +1384,12 @@ class NestByteTransport {
     const blob = new Blob(parts, { type: mime });
     let ok = parts.length === xfer.windows.count && blob.size === size &&
       (await sha256HexOfBlob(blob)) === hash;
-    if (ok) {
+    if (ok && xfer.offer.mediaId) {
+      // 4352c: a fetched medium goes to the caller (it files it in its own
+      // store) — never into the Nest objects. The Blob stands on the windows,
+      // so they stay until the caller has filed it (`done`).
+      this.resolveWantedMedia(xfer.offer.mediaId, { blob, mime, done: () => dropNestWindows(hash) }, "ok");
+    } else if (ok) {
       try {
         await putNestByteObject({
           hash, area: xfer.area, name, mime, sizeBytes: blob.size, blob, storedAt: new Date().toISOString(),
@@ -1350,7 +1403,8 @@ class NestByteTransport {
     // Fertig oder verdorben: der Zwischenstand geht in jedem Fall. Bei falschem
     // Fingerabdruck fängt der nächste Anlauf sauber von vorn an, statt die
     // falschen Fenster zu behalten.
-    await dropNestWindows(hash).catch(() => { /* Aufräumen ist best effort */ });
+    if (!ok && xfer.offer.mediaId) this.mediaDeliveryFailed(xfer.offer.mediaId, fromPeer);
+    if (!(ok && xfer.offer.mediaId)) await dropNestWindows(hash).catch(() => { /* Aufräumen ist best effort */ });
     await this.sendControl(fromPeer, { k: "ack", id, hash, ok });
   }
 
@@ -2314,6 +2368,24 @@ class NestByteTransport {
     mediaId: string,
     opts: { onProgress?: (got: number, total: number) => void } = {},
   ): Promise<{ bytes: Uint8Array; mime: string } | null> {
+    return this.fetchHeldMediaBlob(mediaId, opts).then(async (got) => {
+      if (!got) return null;
+      const bytes = new Uint8Array(await got.blob.arrayBuffer());
+      await got.done?.().catch(() => { /* the sweep takes the windows */ });
+      return { bytes, mime: got.mime };
+    });
+  }
+
+  /**
+   * 4352c: the same fetch, handed back as a Blob — the way for a medium of any
+   * size (a sister device fetching the bytes of a waiting file): from
+   * {@link MEDIA_WINDOWED_MIN_BYTES} on it is received in windows on the disk
+   * and assembled there, the hash checked over the whole.
+   */
+  fetchHeldMediaBlob(
+    mediaId: string,
+    opts: { onProgress?: (got: number, total: number) => void } = {},
+  ): Promise<HeldMediaBlob | null> {
     if (this.stopped || !this.mesh || !this.material || !isHeldMediaId(mediaId)) {
       return Promise.resolve(null);
     }
@@ -2325,7 +2397,7 @@ class NestByteTransport {
     const peers = this.mesh.reachablePeerIds().filter((id) => id !== this.ownDeviceId);
     if (!peers.length) return Promise.resolve(null);
     let resolve!: WantedMedia["resolve"];
-    const promise = new Promise<{ bytes: Uint8Array; mime: string } | null>((r) => { resolve = r; });
+    const promise = new Promise<HeldMediaBlob | null>((r) => { resolve = r; });
     const w: WantedMedia = {
       resolve, promise, asked: new Set(peers), refused: new Set(), from: null, onProgress: opts.onProgress,
       timer: setTimeout(() => this.resolveWantedMedia(mediaId, null, "idle"), MEDIA_IDLE_TIMEOUT_MS),
@@ -2347,7 +2419,7 @@ class NestByteTransport {
 
   private resolveWantedMedia(
     mediaId: string,
-    got: { bytes: Uint8Array; mime: string } | null,
+    got: HeldMediaBlob | null,
     why: "ok" | "refused" | "idle" | "stopped" = "stopped",
   ): void {
     const w = this.wantedMedia.get(mediaId);
@@ -2358,7 +2430,7 @@ class NestByteTransport {
     // des Mediums, mit gekürzter Geräte-Kennung des Lieferanten.
     logDiag("sync", "held media fetch",
       `result=${why} asked=${w.asked.size} refused=${w.refused.size}` +
-      (w.from ? ` from=${diagShortId(w.from)}` : "") + (got ? ` bytes=${got.bytes.length}` : ""));
+      (w.from ? ` from=${diagShortId(w.from)}` : "") + (got ? ` bytes=${got.blob.size}` : ""));
     w.resolve(got);
   }
 
@@ -2394,22 +2466,27 @@ class NestByteTransport {
  * Freigabe-Aufgabe, die auf dem fragenden Gerät schon liegt, muss hier nicht
  * liegen, und der Beweis ist die Kennung selbst (1759g).
  */
-async function readHeldMedia(mediaId: string): Promise<{ bytes: Uint8Array; mime: string; gate: TransferKind } | null> {
+async function readHeldMedia(mediaId: string): Promise<{ blob: Blob; mime: string; gate: TransferKind } | null> {
   try {
-    if (MOMENT_HELD_ID_RE.test(mediaId)) return await readHeldMomentOriginal(mediaId.slice(MOMENT_HELD_PREFIX.length));
+    if (MOMENT_HELD_ID_RE.test(mediaId)) {
+      const m = await readHeldMomentOriginal(mediaId.slice(MOMENT_HELD_PREFIX.length));
+      return m ? { blob: new Blob([m.bytes as BlobPart], { type: m.mime }), mime: m.mime, gate: m.gate } : null;
+    }
     if (ATTACHMENT_ID_RE.test(mediaId)) {
       const att = await getAttachment(mediaId);
       const comma = att?.dataUrl.indexOf(";base64,") ?? -1;
       if (!att || comma < 0) return null;
       const bytes = base64ToBytes(att.dataUrl.slice(comma + ";base64,".length));
+      const mime = att.mime || "application/octet-stream";
       // Derselbe Weg wie beim Fächern an die Mitglieder (`sendAttachment`).
-      return { bytes, mime: att.mime || "application/octet-stream", gate: "kreis" };
+      return { blob: new Blob([bytes as BlobPart], { type: mime }), mime, gate: "kreis" };
     }
     const media = await getChatMedia(mediaId);
     const blob = media ? await getChatMediaBlob(mediaId) : null;
     if (!media || !blob) return null;
+    // 4352c: the Blob itself — a big medium is read piecewise by the sender.
     return {
-      bytes: new Uint8Array(await blob.arrayBuffer()),
+      blob,
       mime: media.mime || blob.type || "application/octet-stream",
       gate: media.origin === "space" ? "community" : "menschen",
     };
@@ -2478,7 +2555,15 @@ export function getNestByteTransport(): NestByteTransport {
 
 /** Beim App-Start (nach startDeviceSync) aufrufen — nur in der nativen App aktiv. */
 export async function startNestByteTransport(): Promise<void> {
-  await getNestByteTransport().start();
+  const t = getNestByteTransport();
+  await t.start();
+  // 4352c: with the mesh running, a sister device fetches the bytes of waiting
+  // files. Loaded late: it reads the delivery queue (the big lib cycle, 3421).
+  if (t.isRunning()) {
+    void import("@/app/lib/file-order-fetch")
+      .then((m) => m.startFileOrderFetch(t, BYTE_MESH_PEER_UP_EVENT))
+      .catch(() => { /* the resend run still delivers what lies here */ });
+  }
 }
 
 /**
