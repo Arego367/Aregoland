@@ -54,46 +54,36 @@ export const IDENTITY_REPROVE_EVENT = "aregoland-identity-reprove";
  */
 export type ProofMissingCause = "touch" | "other";
 
-/**
- * Wie lange ein Anlauf höchstens als „läuft" gilt. Ein Antippen darf 60 s
- * dauern (`timeout` im WebAuthn-Aufruf), dazu Verbindungsaufbau. Kommt bis dahin
- * kein `auth_ok` (offline), wird der Knopf wieder frei, statt ewig zu warten.
+/*
+ * 4455d: the state and its rules — a run counts as running at most 75 s, a
+ * refusal stays visible at least 1.5 s, which answer notifies — run in the
+ * core's account card (part `proofState`, start module, this run's memory,
+ * `core/src/cards/account/proof_state.rs`). Here: the one timer and the events.
  */
-const REPROOF_MAX_MS = 75_000;
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
-/**
- * So lange steht „Wird geprüft …" mindestens (2998j). Eine Ablehnung kommt in
- * ~150 ms zurück; so kurz gesehen wirkt der Knopf wieder tot. Gelingt der
- * Nachweis, verschwindet der Hinweis sofort — warten lässt nur das Nein.
- */
-const REPROOF_MIN_VISIBLE_MS = 1_500;
-
-let proofMissing = false;
-let cause: ProofMissingCause = "touch";
-let reproofRunning = false;
-let reproofTimer: ReturnType<typeof setTimeout> | null = null;
-let reproofStartedAt = 0;
-/** Der letzte Anlauf endete ohne Nachweis — der Hinweis sagt es dazu (2998j). */
-let reproofFailed = false;
-
-function endReproof(): boolean {
-  if (reproofTimer) { clearTimeout(reproofTimer); reproofTimer = null; }
-  if (!reproofRunning) return false;
-  reproofRunning = false;
-  return true;
+interface ProofAnswer {
+  notify: number;
+  timer: "keep" | "clear" | { set: number; then: "finish" | "fail" };
 }
 
-/** Den laufenden Anlauf als gescheitert beenden, frühestens nach der Mindestzeit. */
-function failReproofVisibly(): void {
-  if (reproofTimer) { clearTimeout(reproofTimer); reproofTimer = null; }
-  const wait = reproofStartedAt + REPROOF_MIN_VISIBLE_MS - Date.now();
-  const finish = () => {
-    if (!endReproof()) return;
-    reproofFailed = proofMissing;
-    notifyChanged();
-  };
-  if (wait > 0) reproofTimer = setTimeout(finish, wait);
-  else finish();
+let reproofTimer: ReturnType<typeof setTimeout> | null = null;
+
+function proofAct(action: Record<string, unknown>): ProofAnswer & Record<string, unknown> {
+  const out = actCard<ProofAnswer & Record<string, unknown>>(CoreCard.Account, { proofState: action });
+  if (out.timer !== "keep") {
+    if (reproofTimer) { clearTimeout(reproofTimer); reproofTimer = null; }
+    if (typeof out.timer === "object") {
+      const then = out.timer.then;
+      reproofTimer = setTimeout(() => { reproofTimer = null; proofAct({ op: "timer", then, now: Date.now() }); }, out.timer.set);
+    }
+  }
+  for (let i = 0; i < out.notify; i++) notifyChanged();
+  return out;
+}
+
+function proofState(): { missing: boolean; cause: ProofMissingCause; running: boolean; failed: boolean } {
+  return queryCard(CoreCard.Account, { proofState: { q: "state" } });
 }
 
 function notifyChanged(): void {
@@ -109,41 +99,27 @@ function notifyChanged(): void {
  * Anruf-Verbindung (`space-call-manager.ts`), die ihren eigenen Nachweis-Weg hat.
  */
 export function noteAuthProven(proven: boolean, missingCause: ProofMissingCause = "touch"): void {
-  const next = !proven;
-  if (next && reproofRunning) {
-    // Still refused: state now, the running label stays its minimum time.
-    proofMissing = true;
-    cause = missingCause;
-    failReproofVisibly();
-    notifyChanged();
-    return;
-  }
-  const ended = endReproof();
-  if (!next) reproofFailed = false;
-  if (next === proofMissing && (!next || missingCause === cause) && !ended) return;
-  proofMissing = next;
-  cause = missingCause;
-  notifyChanged();
+  proofAct({ op: "note", proven, cause: missingCause, now: Date.now() });
 }
 
 /** Endete der letzte Anlauf aus „Jetzt ausweisen" ohne Nachweis? */
 export function didIdentityReproofFail(): boolean {
-  return reproofFailed;
+  return proofState().failed;
 }
 
 /** Warum der Nachweis fehlt — nur sinnvoll, solange `isIdentityProofMissing()`. */
 export function identityProofMissingCause(): ProofMissingCause {
-  return cause;
+  return proofState().cause;
 }
 
 /** Läuft gerade ein Anlauf aus „Jetzt ausweisen", der noch keine Antwort hat? */
 export function isIdentityReproofRunning(): boolean {
-  return reproofRunning;
+  return proofState().running;
 }
 
 /** Läuft die Inbox-Verbindung gerade ohne Nachweis — kommt also nichts an? */
 export function isIdentityProofMissing(): boolean {
-  return proofMissing;
+  return proofState().missing;
 }
 
 /**
@@ -151,13 +127,7 @@ export function isIdentityProofMissing(): boolean {
  * alten Kontos stehen, bis das neue seinen ersten Handshake gemacht hat.
  */
 export function resetIdentityProofState(): void {
-  const ended = endReproof();
-  const failed = reproofFailed;
-  reproofFailed = false;
-  if (!proofMissing && !ended && !failed) return;
-  proofMissing = false;
-  cause = "touch";
-  notifyChanged();
+  proofAct({ op: "reset" });
 }
 
 /**
@@ -172,7 +142,7 @@ export function resetIdentityProofState(): void {
  * refuses the proof meets no loop.
  */
 export function proofRetryDueOnForeground(): boolean {
-  return proofMissing && !reproofRunning;
+  return queryCard<boolean>(CoreCard.Account, { proofState: { q: "retryDue" } });
 }
 
 /**
@@ -192,8 +162,9 @@ export const UNPROVEN_RELOGIN_DELAYS_MS = [5_000, 15_000, 60_000, 5 * 60_000] as
  * repeated on a timer, so a refusing server meets no loop.
  */
 export function unprovenReloginDelay(a: { proven: boolean; sentProof: boolean; needsTouch: boolean; attempt: number }): number | null {
-  if (a.proven || a.sentProof || a.needsTouch) return null;
-  return UNPROVEN_RELOGIN_DELAYS_MS[Math.min(Math.max(0, a.attempt), UNPROVEN_RELOGIN_DELAYS_MS.length - 1)];
+  return queryCard<number | null>(CoreCard.Account, {
+    proofState: { q: "reloginDelay", proven: !!a.proven, sentProof: !!a.sentProof, needsTouch: !!a.needsTouch, attempt: a.attempt },
+  });
 }
 
 /**
@@ -202,11 +173,7 @@ export function unprovenReloginDelay(a: { proven: boolean; sentProof: boolean; n
  * statt nach dem Tippen unverändert dazustehen (2998).
  */
 export function requestIdentityReproof(): void {
-  if (reproofRunning) return;
-  reproofRunning = true;
-  reproofFailed = false;
-  reproofStartedAt = Date.now();
-  reproofTimer = setTimeout(failReproofVisibly, REPROOF_MAX_MS);
-  notifyChanged();
+  const out = proofAct({ op: "request", now: Date.now() });
+  if (!out.started) return;
   try { window.dispatchEvent(new Event(IDENTITY_REPROVE_EVENT)); } catch { /* SSR/Tests */ }
 }

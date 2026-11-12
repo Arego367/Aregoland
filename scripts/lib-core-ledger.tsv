@@ -145,7 +145,6 @@ src/app/lib/identities/push-identities.ts	GLUE	0	platform: push proofs
 src/app/lib/identities/registry.ts	MIXED	120	to move: identity record/binding validation, bind/leave/unbind rules
 src/app/lib/identities/resolver.ts	LOGIC	20	to move: which identity for a place
 src/app/lib/identities/unused-profile.ts	LOGIC	30	to move: ask after 6 months unused; last-use rule
-src/app/lib/identity-proof-state.ts	MIXED	35	to move: reproof state machine, relogin backoff
 src/app/lib/inbox-relay.ts	GLUE	0	platform: relay send
 src/app/lib/inbox-sender-proof.ts	LOGIC	250	to move: per-type sender-proof policy table, admission
 src/app/lib/incoming-transfers.ts	MIXED	25	to move: transfer stall rule, kind, progress
@@ -256,7 +255,6 @@ src/app/lib/passwords/totp.ts	GLUE	0	platform: OTP crypto
 src/app/lib/passwords/vault-material.ts	MIXED	30	to move: frame parse/validation, snapshot filters
 src/app/lib/passwords/webauthn.ts	GLUE	0	platform: CBOR/WebAuthn crypto
 src/app/lib/paste-notation.ts	VIEW	0	screens: html to notation
-src/app/lib/pay-status.ts	LOGIC	45	to move: pay state machine trial/grace/suspend/delete
 src/app/lib/pending-file-store.ts	GLUE	0	platform: IDB
 src/app/lib/persistent-socket.ts	GLUE	0	platform: hangs the line beat (reconnect-plan.ts, card 0 part `line` on the core, 4454b) onto a WebSocket — timers, the close event, the guard against a replaced socket
 src/app/lib/person-picker.ts	LOGIC	20	to move: fold devices into persons
