@@ -167,7 +167,7 @@ import { rawStoreSize } from '@/app/lib/vault/local-vault';
 import { ACCENT_L, FREE_ACCENT_L, accentPaint, accentPatch, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
 import { appCoreStarted, cardsReady, CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
 import { reportAbsence } from '@/app/lib/absence-sync';
-import { findAbsenceStatus, getAbsencesBySpace, removeAbsenceStatus, shownAbsenceType } from '@/app/lib/member-absence';
+import { findAbsenceStatus, getAbsencesBySpace, placeAbsencesForSpace, shownAbsenceType } from '@/app/lib/member-absence';
 import { devicesAwaitingResend } from '@/app/lib/child-settings-resend';
 import { calendarInviteDigest, heldCalendarInvite, holdCalendarInviteForGuardian, withdrawHeldCalendarInvite } from '@/app/lib/calendar-guardian-hold';
 import { calendarInviteWhen } from '@/app/lib/calendar-invite-when';
@@ -4295,6 +4295,12 @@ const timetableChain = scenarioOf({
  * older version's) shows „Abwesend". Test ids only: the report lies in a test
  * house no device knows, so nothing leaves the device, and it is removed at
  * the end.
+ *
+ * 4850: a store that refuses the report keeps it on the shelf (readable, and
+ * kept across a restart) while `reportAbsence` throws before its id is known —
+ * so the test house is emptied as a whole, at the start (a leftover of an
+ * earlier run) and at the end, never by the one id. A refusal names what fills
+ * the store ({@link storeNotSaved}), as 3606 did for the house list.
  */
 const absenceSickConsent = scenarioOf({
   id: 'house.absence-sick-consent',
@@ -4303,7 +4309,9 @@ const absenceSickConsent = scenarioOf({
     await whenCards();
     const spaceId = 'testlauf-abwesenheit-4650';
     const base = { memberId: 'testlauf-a', spaceId, type: 'sick' as const, startDate: '2026-11-11', reportedBy: 'testlauf-a' };
-    let id = '';
+    // 4850: what an earlier run left on the shelf would read as stored here.
+    // A refused write lies on the shelf, so the emptied house reads empty either way.
+    if (getAbsencesBySpace(spaceId).length) placeAbsencesForSpace(spaceId, []);
     try {
       await ctx.step('refused', async () => {
         let refused = false;
@@ -4312,9 +4320,11 @@ const absenceSickConsent = scenarioOf({
         if (getAbsencesBySpace(spaceId).length !== 0) throw new Error('a report without consent was stored');
       });
       await ctx.step('consented', async () => {
-        const made = await reportAbsence({ ...base, sickConsentAt: new Date().toISOString() });
-        id = made.id;
-        const kept = findAbsenceStatus(id);
+        const made = await reportAbsence({ ...base, sickConsentAt: new Date().toISOString() }).catch((e: unknown) => {
+          if (e instanceof Error && e.message === 'absence_storage_full') throw storeNotSaved('die Abwesenheits-Meldung', 'aregoland_absence_statuses');
+          throw e;
+        });
+        const kept = findAbsenceStatus(made.id);
         if (!kept?.sickConsentAt) throw new Error('the consent was not kept with the report');
         if (shownAbsenceType(kept) !== 'sick') throw new Error(`a consented report shows ${shownAbsenceType(kept)}`);
       });
@@ -4324,7 +4334,7 @@ const absenceSickConsent = scenarioOf({
         if (shownAbsenceType({ type: 'vacation' }) !== 'vacation') throw new Error('another type lost its reason');
       });
     } finally {
-      if (id) removeAbsenceStatus(id);
+      if (getAbsencesBySpace(spaceId).length) placeAbsencesForSpace(spaceId, []);
     }
     await ctx.step('gone', async () => {
       if (getAbsencesBySpace(spaceId).length !== 0) throw new Error('the test report is still stored');
@@ -5604,12 +5614,17 @@ async function approveWhenAsked(identity: UserIdentity, spaceId: string, userId:
  * vault, the house list and the three biggest keys — measured, not guessed.
  */
 function houseNotSaved(): Error {
+  return storeNotSaved('das neue Haus', 'aregoland_spaces');
+}
+
+/** 3606/4850: `what` was refused by the key store — named with what fills it, `own` the key it went to. */
+function storeNotSaved(what: string, own: string): Error {
   const { chars, entries } = measureLocalStore();
   const raw = rawStoreSize();
-  const list = entries.find((e) => e.key === 'aregoland_spaces')?.chars ?? 0;
+  const mine = entries.find((e) => e.key === own)?.chars ?? 0;
   const top = entries.slice(0, 3).map((e) => `${e.key} ${e.chars}`).join(', ');
-  return new Error(`das neue Haus ließ sich nicht speichern (${lastLocalWriteRejection() ?? 'kein Ablehnungsgrund'}: `
-    + `${entries.length} Schlüssel mit ${chars} Zeichen${raw ? `, roh ${raw.keys} mit ${raw.chars}` : ''}, Häuser-Liste ${list}; `
+  return new Error(`${what} ließ sich nicht speichern (${lastLocalWriteRejection() ?? 'kein Ablehnungsgrund'}: `
+    + `${entries.length} Schlüssel mit ${chars} Zeichen${raw ? `, roh ${raw.keys} mit ${raw.chars}` : ''}, ${own} ${mine}; `
     + `am größten: ${top})`);
 }
 
