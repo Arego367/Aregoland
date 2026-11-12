@@ -1086,6 +1086,194 @@
     },
     {
       "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "ack"
+      },
+      "kind": "contact-request",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": null,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": "ack-0001"
+      },
+      "rule": {
+        "ask": {
+          "asks": "never"
+        },
+        "durability": {
+          "clearedBy": "ack",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": null
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "contact_outbox"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "server-relay"
+        },
+        "wake": {
+          "audience": "unreached",
+          "capPerSend": 1,
+          "kind": "contact",
+          "onRevoke": null,
+          "oncePerOrderMs": 86400000,
+          "via": "wakeup"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": []
+      },
+      "travellingKind": {
+        "acknowledges": "contact-request",
+        "notAcknowledges": "contact-request"
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": "contact"
+        },
+        "revoke": null,
+        "send": {
+          "kind": "contact",
+          "via": "wakeup"
+        }
+      }
+    },
+    {
+      "clearedBy": {
+        "acknowledges": "ack",
+        "notAcknowledges": "ack"
+      },
+      "kind": "contact-share",
+      "missingTriesUntil": {
+        "given": null,
+        "givenSet": null,
+        "now": 1792584000000,
+        "result": 1793188800000
+      },
+      "quietAfter": null,
+      "receiptIdToward": {
+        "acknowledges": "ack-0001",
+        "noAckId": null,
+        "notAcknowledges": "ack-0001"
+      },
+      "rule": {
+        "ask": {
+          "asks": "never"
+        },
+        "durability": {
+          "clearedBy": "ack",
+          "parkAt": "before-send",
+          "resend": "flush",
+          "sendHistory": false
+        },
+        "expiry": {
+          "absence": {
+            "holds": "never"
+          },
+          "afterMs": 604800000,
+          "ends": "deadline",
+          "quietAfter": null
+        },
+        "mirror": {
+          "payload": "full",
+          "pots": [
+            "contact_outbox"
+          ],
+          "timing": "live",
+          "via": "pot"
+        },
+        "offline": {
+          "then": "queue-and-wake"
+        },
+        "spread": {
+          "stops": "never"
+        },
+        "targets": {
+          "how": "server-relay"
+        },
+        "wake": {
+          "via": "none"
+        }
+      },
+      "targets": {
+        "request": {
+          "anchors": [
+            "AL-PEER-0002",
+            "AL-PEER-0003",
+            "AL-SENDER-0001"
+          ],
+          "fromDeviceId": "AL-SENDER-0001"
+        },
+        "result": []
+      },
+      "travellingKind": {
+        "acknowledges": "contact-share",
+        "notAcknowledges": "contact-share"
+      },
+      "triesUntil": {
+        "from": 1792584000000,
+        "until": 1793188800000
+      },
+      "waitsForReceipt": true,
+      "wake": {
+        "channelsRevoke": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "channelsSend": {
+          "callPush": false,
+          "wakeup": null
+        },
+        "revoke": null,
+        "send": null
+      }
+    },
+    {
+      "clearedBy": {
         "acknowledges": null,
         "notAcknowledges": null
       },

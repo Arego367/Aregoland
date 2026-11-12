@@ -84,7 +84,7 @@ pub enum Audience {
 /// Column 2 — what wakes a target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wake {
-    Wakeup { kind: &'static str, on_revoke: Option<&'static str>, audience: Audience, cap_per_send: Option<u32> },
+    Wakeup { kind: &'static str, on_revoke: Option<&'static str>, audience: Audience, cap_per_send: Option<u32>, once_per_order_ms: Option<i64> },
     CallPush { audience: Audience },
     CallPushWakeup { kind: &'static str, audience: Audience },
     None,
@@ -238,6 +238,7 @@ impl Row {
                 on_revoke: r.wake_on_revoke,
                 audience: audience(r.wake_audience),
                 cap_per_send: count(r.wake_cap_per_send),
+                once_per_order_ms: r.wake_once_per_order_ms,
             },
             Some("call-push") => Wake::CallPush { audience: audience(r.wake_audience) },
             Some("call-push+wakeup") => Wake::CallPushWakeup { kind: r.wake_kind.unwrap_or(""), audience: audience(r.wake_audience) },

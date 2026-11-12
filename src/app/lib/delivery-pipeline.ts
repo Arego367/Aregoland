@@ -324,7 +324,11 @@ export type DeliveryKind =
   // each contact — rows that say why nothing waits: every device sends them
   // again on every connect.
   | "profile-share"
-  | "device-roster";
+  | "device-roster"
+  // 4351k: the contact request and the recommendation (4.36) — rows since the
+  // send box holds for them too (card 0.57 „The contact request has a row").
+  | "contact-request"
+  | "contact-share";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -397,6 +401,13 @@ export type WakeRule =
       onRevoke: WakeupKind | null;
       audience: WakeAudience;
       capPerSend: number | null;
+      /**
+       * 4351k: at most one wake call per ORDER within this many ms, however
+       * often the order is sent again — the contact request (1377f, one a day:
+       * a target that does not answer is not rung at every own connect). Absent
+       * = no gap per order; `capPerSend` still bounds one send.
+       */
+      oncePerOrderMs?: number;
     }
   /** Der native Anruf-Push (`/push/call`) statt des Weckrufs. */
   | { via: "call-push"; audience: WakeAudience; why: string }
@@ -1786,6 +1797,77 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     ask: { asks: "never", why: "No queue resends it, so there is nothing to ask before a resend: each connect simply sends the current list." },
     expiry: { ends: "nothing-waits", why: "Nothing waits at the sender (`parkAt: \"none\"`): there is no trying that could end, and nothing that would lie as „not delivered\"." },
     spread: { stops: "never", why: "One pair room per contact device; nothing fans out that a first proof could stop." },
+  },
+
+  /**
+   * 4351k: a contact request (`sendContactRequest`, contact-pairing.ts; 4.36).
+   * Until 4351k it stood outside the table (card 0.57 named four columns that
+   * did not fit). Measured against the code after 4351d, three of them fit the
+   * table's words and the fourth needed one more column value:
+   *  - `parkAt`: it was mixed (before the attempt only while the target's key
+   *    was unknown, else after an answer without information). Since 4351k the
+   *    job is written before every attempt (`parkBeforeSend`) — the send box
+   *    rule — and travels to my devices (pot `contact_outbox`, 4351d).
+   *  - `clearedBy: "ack"`: the job ends when the target answers (`sym_pairing`,
+   *    signed by the target, `onPairingAnswered`), when it turns up in our pair
+   *    room (`onPairPeerPresent`), or when the server reports it handed the
+   *    request to the target's open line (`delivered: true`). A bare 202 never
+   *    ends it. A final refusal (4xx) ends the trying, as everywhere.
+   *  - `resend: "flush"`: the drain on every own connect (`flushContactOutbox`)
+   *    and the timed resend; each attempt signs anew with the sending device's
+   *    key (the owner signature is valid five minutes) and hands the request to
+   *    the server again — the queue is still „the local queue worked off".
+   *  - the wake: one per order a day (`oncePerOrderMs`, new with this row).
+   */
+  "contact-request": {
+    targets: {
+      how: "server-relay",
+      why: "Before the first contact there is no pair room: the request is posted to the server (`/contact-request/<target>`), which hands it live to the target's open line and keeps nothing (**S2**). One target, the device the person asked; the target's other devices learn the new contact over its own device sync once it answered.",
+    },
+    wake: { via: "wakeup", kind: "contact", onRevoke: null, audience: "unreached", capPerSend: 1, oncePerOrderMs: 24 * 60 * 60 * 1000 },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: false, resend: "flush" },
+    mirror: { via: "pot", pots: ["contact_outbox"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+    ask: {
+      asks: "never",
+      why: "The target keeps no receipt memory to ask: a request that arrives again is passed over silently when it already waits or was declined (`showContactRequest`), so a repeat costs nothing but the post.",
+    },
+    expiry: {
+      ends: "deadline",
+      afterMs: SEVEN_DAYS_MS,
+      quietAfter: null,
+      absence: { holds: "never", why: ABSENCE_NOT_HELD_WHY },
+      why: `${SEVEN_DAYS_WHY} Stamped once when the job is first queued (\`triesUntil\`); an explicit send again starts a new round. No cap of unacknowledged runs: a software-key account re-posts at every own connect, a touch account once a day, and the server's answer is the only count there is.`,
+    },
+    spread: { stops: "never", why: "One target device per request, over the server — nothing fans out that a first proof could stop." },
+  },
+
+  /**
+   * 4351k: a recommendation (`sendContactShare`, 4.36 „Teilen"): the same
+   * queue and the same columns as the contact request, but it wakes nobody —
+   * a recommendation is no message the recipient waits for.
+   */
+  "contact-share": {
+    targets: {
+      how: "server-relay",
+      why: "Posted to the server (`/contact-share/<target>`), which hands it live to the target's open line and keeps nothing (**S2**). One target, a contact of mine.",
+    },
+    wake: { via: "none", why: "A recommendation is no message anybody waits for; it arrives at the target's next own connect while the job is tried (`flushContactOutbox`)." },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: false, resend: "flush" },
+    mirror: { via: "pot", pots: ["contact_outbox"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+    ask: {
+      asks: "never",
+      why: "The target keeps no receipt memory to ask; a repeated recommendation of the same person replaces the one it holds.",
+    },
+    expiry: {
+      ends: "deadline",
+      afterMs: SEVEN_DAYS_MS,
+      quietAfter: null,
+      absence: { holds: "never", why: ABSENCE_NOT_HELD_WHY },
+      why: `${SEVEN_DAYS_WHY} The same outbox as the contact request (\`aregoland_contact_outbox\`, 50 jobs): stamped when first queued, a new round with every explicit send, no run cap.`,
+    },
+    spread: { stops: "never", why: "One target device per recommendation, over the server." },
   },
 
   /**

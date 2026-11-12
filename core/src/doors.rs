@@ -172,6 +172,8 @@ pub struct DeliveryRule {
     pub wake_on_revoke: Option<&'static str>,
     pub wake_audience: Option<&'static str>,
     pub wake_cap_per_send: Option<i64>,
+    /// 4351k: `wake.oncePerOrderMs` — at most one wake per order within this many ms.
+    pub wake_once_per_order_ms: Option<i64>,
     pub mirror_timing: Option<&'static str>,
     pub mirror_payload: Option<&'static str>,
 }

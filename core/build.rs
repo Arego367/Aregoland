@@ -189,7 +189,7 @@ fn write_kinds(out: &mut String, doc: &Value) {
         let pots: Vec<String> = r["mirror"]["pots"].as_array().map(|a| a.iter().map(|p| format!("{:?}", p.as_str().unwrap())).collect()).unwrap_or_default();
         writeln!(
             out,
-            "            DeliveryKind::{v} => DeliveryRule {{ targets: {:?}, park_at: {}, cleared_by: {}, resend: {}, wake_via: {}, wake_kind: {}, mirror_via: {:?}, mirror_pots: &[{}], offline: {:?}, spread_stops: {}, send_history: {}, asks: {:?}, ask_by: {}, expiry_ends: {:?}, expiry_after_ms: {}, quiet_after: {}, absence_holds: {}, expiry_by: {}, wake_on_revoke: {}, wake_audience: {}, wake_cap_per_send: {}, mirror_timing: {}, mirror_payload: {} }},",
+            "            DeliveryKind::{v} => DeliveryRule {{ targets: {:?}, park_at: {}, cleared_by: {}, resend: {}, wake_via: {}, wake_kind: {}, mirror_via: {:?}, mirror_pots: &[{}], offline: {:?}, spread_stops: {}, send_history: {}, asks: {:?}, ask_by: {}, expiry_ends: {:?}, expiry_after_ms: {}, quiet_after: {}, absence_holds: {}, expiry_by: {}, wake_on_revoke: {}, wake_audience: {}, wake_cap_per_send: {}, wake_once_per_order_ms: {}, mirror_timing: {}, mirror_payload: {} }},",
             r["targets"]["how"].as_str().expect("targets.how"),
             opt_str(&r["durability"]["parkAt"]),
             opt_str(&r["durability"]["clearedBy"]),
@@ -211,6 +211,7 @@ fn write_kinds(out: &mut String, doc: &Value) {
             opt_str(&r["wake"]["onRevoke"]),
             opt_str(&r["wake"]["audience"]),
             opt_num(&r["wake"]["capPerSend"]),
+            opt_num(&r["wake"]["oncePerOrderMs"]),
             opt_str(&r["mirror"]["timing"]),
             opt_str(&r["mirror"]["payload"]),
         )

@@ -6197,6 +6197,14 @@
       }
     },
     {
+      "kind": "contact-request",
+      "serverRelayThrows": true
+    },
+    {
+      "kind": "contact-share",
+      "serverRelayThrows": true
+    },
+    {
       "calls": [
         {
           "call": "mirror"

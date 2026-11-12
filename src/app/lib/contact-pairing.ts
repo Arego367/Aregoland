@@ -350,6 +350,45 @@ function isFinalRejection(status: number): boolean {
   return peopleAsk<boolean>("outbox", { q: "final", status });
 }
 
+/**
+ * 4351k: what the core's `reconcile` does with an attempt's result (the same
+ * rule as `people/outbox.rs`): `end` — a final refusal or a live hand-off;
+ * `keep` — queued (rate full, the target away, no information, no network);
+ * `none` — neither (a server error the job was never kept for).
+ */
+export function reconcileOutcome(result: Pick<PostResult, "ok" | "status" | "delivered">): "end" | "keep" | "none" {
+  if (result.status === 429) return "keep";
+  if (isFinalRejection(result.status) || result.delivered === true) return "end";
+  if (result.delivered === false || (result.ok && (result.delivered === null || result.delivered === undefined))
+    || (!result.ok && (result.status === 0 || result.status === 408))) return "keep";
+  return "none";
+}
+
+/**
+ * 4351k — PARKED BEFORE EVERY ATTEMPT (the send box rule, Aras 4220cr). Until
+ * 4351k a contact request whose target's key was known was written to the
+ * outbox only AFTER the server answered (`reconcile`): a device that went off
+ * between the POST and the answer left nothing behind, and no sister device
+ * had anything to deliver. Now the job is written first, and travels (pot
+ * `contact_outbox`) before anything goes out. `true` = written by this call.
+ */
+function parkBeforeSend(item: ContactOutboxItem): boolean {
+  if (getContactOutboxForTarget(item.targetDeviceId, item.fromIdentityId).some((i) => i.kind === item.kind)) return false;
+  addContactOutbox(item);
+  return true;
+}
+
+/**
+ * 4351k: the answer after a parked attempt. Where the old order kept nothing
+ * (`none` — a server error that is not a refusal), the job parked a moment ago
+ * goes again: the person was told „failed", and a job that went on trying
+ * behind that answer would be the opposite of what the screen says (**P16**).
+ */
+function settleAfterSend(result: PostResult, item: ContactOutboxItem, parkedNow: boolean): void {
+  reconcileOutbox(result, item);
+  if (parkedNow && reconcileOutcome(result) === "none") removeContactOutbox(item.kind, item.targetDeviceId, item.fromIdentityId);
+}
+
 function reconcileOutbox(result: PostResult, item: ContactOutboxItem): void {
   // 3882b: the rule runs in the core (`people/outbox.rs`): 429 queues once,
   // a final 4xx and `delivered: true` end the job, `false` and `null` queue it
@@ -562,10 +601,9 @@ export async function sendContactRequest(
     // ist und sein Schlüssel gelernt wurde) — für den Nutzer „Anfrage gesendet".
     return { ok: true };
   }
-  const r = await deliverShare("contact-request", identity, targetDeviceId, recipientPublicKeyJwk, true, spaceId);
   // 371c: KEIN Pubkey in der Outbox speichern — beim Wiederholen wird der live
   // gelernte Schlüssel frisch gelesen (er kann inzwischen da sein).
-  reconcileOutbox(r, {
+  const job: ContactOutboxItem = {
     kind: "contact-request",
     targetDeviceId,
     targetDisplayName: resolveTargetName(targetDeviceId, from),
@@ -574,7 +612,11 @@ export async function sendContactRequest(
     // 3301 (H4d): a profile's job keeps the key it was handed — its line has no
     // presence reason for the target, so nothing would teach it the key later.
     ...(from ? { fromIdentityId: from, ...(handedKey ? { recipientPublicKeyJwk: handedKey } : {}) } : {}),
-  });
+  };
+  // 4351k: the job stands before the request goes out (see `parkBeforeSend`).
+  const parkedNow = parkBeforeSend(job);
+  const r = await deliverShare("contact-request", identity, targetDeviceId, recipientPublicKeyJwk, true, spaceId);
+  settleAfterSend(r, job, parkedNow);
   // 746 (B2): Wurde die Anfrage angenommen, aber der Empfänger war nicht live
   // erreichbar (`delivered:false` — App geschlossen), einen INHALTSFREIEN
   // Weckruf `kind:'contact'` schicken, damit seine Hülle „Neue Kontakt-Anfrage"
@@ -671,6 +713,8 @@ export async function sendContactShare(
   };
 
   // Empfänger-Pubkey aus dem lokalen Kontaktspeicher (Ziel ist ein eigener Kontakt).
+  // 4351k: the job stands before anything goes out (see `parkBeforeSend`).
+  const parkedNow = parkBeforeSend(outboxItem);
   const target = loadContacts().find((c) => c.deviceId === targetDeviceId);
   if (target?.publicKeyJwk) {
     try {
@@ -700,7 +744,7 @@ export async function sendContactShare(
         timestamp,
       });
       const result = await postCounted("contact-share", url, body);
-      reconcileOutbox(result, outboxItem);
+      settleAfterSend(result, outboxItem, parkedNow);
       return result.ok;
     } catch {
       /* Verschlüsselung fehlgeschlagen → unten: Auftrag bleibt offen. */

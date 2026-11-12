@@ -43,8 +43,8 @@ fn row_json(kind: DeliveryKind) -> Value {
     };
     let wake = match r.wake {
         Wake::None => json!({ "via": "none" }),
-        Wake::Wakeup { kind, on_revoke, audience: a, cap_per_send } => {
-            json!({ "via": "wakeup", "kind": kind, "onRevoke": on_revoke, "audience": audience(a), "capPerSend": cap_per_send })
+        Wake::Wakeup { kind, on_revoke, audience: a, cap_per_send, once_per_order_ms } => {
+            json!({ "via": "wakeup", "kind": kind, "onRevoke": on_revoke, "audience": audience(a), "capPerSend": cap_per_send, "oncePerOrderMs": once_per_order_ms })
         }
         Wake::CallPush { audience: a } => json!({ "via": "call-push", "audience": audience(a) }),
         Wake::CallPushWakeup { kind, audience: a } => json!({ "via": "call-push+wakeup", "kind": kind, "audience": audience(a) }),
