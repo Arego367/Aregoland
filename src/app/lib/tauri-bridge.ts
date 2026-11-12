@@ -73,9 +73,17 @@ export function parseBridgeUrl(url: string): string | null {
   return url.slice(TAURI_BRIDGE_URL_PREFIX.length);
 }
 
-/** Wurzel-Ordner abrufen (null = noch nicht gewählt). */
+/**
+ * Wurzel-Ordner abrufen (null = noch nicht gewählt, oder keine Desktop-Hülle).
+ *
+ * Die Telefon-Hülle läuft auch auf Tauri, kennt den Desktop-Befehl aber nicht
+ * (4725: „desktop_get_root_folder not allowed" auf Android) — dort gibt es
+ * keinen PC-Ordner, also null statt eines Aufrufs.
+ */
 export async function getRootFolder(): Promise<string | null> {
   if (!isTauri()) return null;
+  const { isDesktopShell } = await import('./desktop-updater');
+  if (!isDesktopShell()) return null;
   const core = await getCore();
   const path = await core.invoke<string | null>('desktop_get_root_folder');
   return path && path.length > 0 ? path : null;
