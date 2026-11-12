@@ -864,7 +864,7 @@ export function openDeliveryProbe(
         logDiag(
           PROBE,
           prefix(target),
-          [head, who, T.attempt, parkText(ok, parked), noLine(route) && exp === "peer-no" ? T.receiptPeerUnknown : receiptText(exp),
+          [head, who, T.attempt, parkText(ok, parked), (noLine(route) || !ok) && exp === "peer-no" ? T.receiptPeerUnknown : receiptText(exp),
             ok ? routeText(route) : routeTextNotSent(route),
             ...(ticketUnused ? [T.ticketUnused] : [])].join(" · "),
         );
@@ -1082,7 +1082,9 @@ export function openResendNote(req: ResendNoteRequest): ResendNote | null {
           attemptText,
         ];
         if (gehoertZu) parts.push(`${T.belongsTo} ${gehoertZu}`);
-        const peerUnknown = noLine(route) && (req.expectation === "peer-no" || req.expectation === "none");
+        // 4720c: a line that took nothing has not heard the peer either — „peer-no"
+        // is then the default before its handshake, not „ältere Fassung" (#227).
+        const peerUnknown = (noLine(route) || !ok) && (req.expectation === "peer-no" || req.expectation === "none");
         parts.push(peerUnknown ? T.receiptPeerUnknown : receiptText, ok ? routeText(route) : routeTextNotSent(route));
         // Die Netzart einmal, nicht zweimal: steht „Leitung über …" schon da und
         // schweigt der Browser, sagt der Satz über das Gerät nichts Neues (1825k).

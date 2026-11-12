@@ -653,6 +653,16 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
   const zo2 = (await eintraege()).map(zeile).find((l) => l.includes("device=") && l.includes(T.notReached)) ?? "";
   ok(zo2.includes(T.receiptPeerUnknown) && !zo2.includes(T.receiptPeerNo),
      `ohne Leitung: Quittung unbekannt, keine „aeltere Fassung" (${zo2})`);
+  // 4720c: a line stands (ICE new) but took nothing — no handshake heard yet,
+  // so „peer-no" is still the default (#227 aa49aa409b61).
+  const f2 = "qu-f2-0000000000000000";
+  const [zf2] = deliveryTargetsFor("file", { fromDeviceId: ICH, anchors: [f2] });
+  leitungen.set(zf2.roomId, leitung({ gewaehlt: "direkt" }));
+  clearProbe("delivery");
+  await deliver("file", { fromDeviceId: ICH, anchors: [f2], receiptId: "m-f2" }, { ...draht({ erreicht: new Set() }), acknowledges: () => false });
+  const zf2l = (await eintraege()).map(zeile).find((l) => l.includes("device=") && l.includes(T.notReached)) ?? "";
+  ok(zf2l.includes(T.receiptPeerUnknown) && !zf2l.includes(T.receiptPeerNo),
+     `stehende Leitung, nichts angenommen: Quittung unbekannt (${zf2l})`);
 }
 
 // ── Abschnitt 6: „noch keine Quittung" — nur fuer live Angenommenes ─────────

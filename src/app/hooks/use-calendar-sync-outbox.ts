@@ -1598,14 +1598,16 @@ export function useCalendarSyncOutbox(opts: {
     // Flush-Funktionen wie der Reconnect-Flush (use-p2p-handlers). Die laufen
     // je Leitung nur einmal gleichzeitig; zwei eigene Ketten hier und dort
     // schickten dieselben Pakete doppelt.
+    // 4720c: only where the line stands, as for calendar and tasks above (3886b);
+    // 'connected' flushes the rest (use-p2p-handlers).
     for (const roomId of listRoomTaskPendingRooms()) {
-      void flushRoomTaskPendingQueue(manager, roomId).catch((err) => console.warn('[room-tasks] mount flush failed', err));
+      if (manager.isConnected(roomId)) void flushRoomTaskPendingQueue(manager, roomId).catch((err) => console.warn('[room-tasks] mount flush failed', err));
     }
     for (const roomId of listBookingPendingRooms()) {
-      void flushBookingPendingQueue(manager, roomId).catch((err) => console.warn('[booking] mount flush failed', err));
+      if (manager.isConnected(roomId)) void flushBookingPendingQueue(manager, roomId).catch((err) => console.warn('[booking] mount flush failed', err));
     }
     for (const roomId of listAbsencePendingRooms()) {
-      void flushAbsencePendingQueue(manager, roomId).catch((err) => console.warn('[absence] mount flush failed', err));
+      if (manager.isConnected(roomId)) void flushAbsencePendingQueue(manager, roomId).catch((err) => console.warn('[absence] mount flush failed', err));
     }
 
     return () => {

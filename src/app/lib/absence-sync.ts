@@ -69,6 +69,9 @@ function relayAbsence(
   message: AbsenceRelayMessage,
 ): void {
   if (typeof window === "undefined") return;
+  // 4720c: „aregoland" is the house's placeholder member, no device (3886b) —
+  // a relay to it waited „keine Leitung" on every start (#224/#226).
+  if (targetUserId === "aregoland") return;
   window.dispatchEvent(new CustomEvent("aregoland-send-absence-relay", {
     detail: { targetUserId, message },
   }));
