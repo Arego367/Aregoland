@@ -26021,6 +26021,12 @@
             "t": 900
           },
           {
+            "id": "connection.seal-cert",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.silent-keystore",
             "s": "4.*",
             "st": "vorn",
@@ -26110,6 +26116,18 @@
           },
           {
             "id": "connection.update-ready",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.notif-texts",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.listen-latch",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.pc-folder",
             "st": "reihe"
           },
           {
@@ -26585,6 +26603,12 @@
             "t": 900
           },
           {
+            "id": "connection.seal-cert",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.silent-keystore",
             "s": "4.*",
             "st": "vorn",
@@ -26674,6 +26698,18 @@
           },
           {
             "id": "connection.update-ready",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.notif-texts",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.listen-latch",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.pc-folder",
             "st": "reihe"
           },
           {
@@ -27141,6 +27177,12 @@
             "t": 900
           },
           {
+            "id": "connection.seal-cert",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.silent-keystore",
             "s": "4.*",
             "st": "vorn",
@@ -27266,6 +27308,18 @@
           },
           {
             "id": "connection.update-ready",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.notif-texts",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.listen-latch",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.pc-folder",
             "st": "reihe"
           },
           {
@@ -27684,6 +27738,12 @@
             "t": 900
           },
           {
+            "id": "connection.seal-cert",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.silent-keystore",
             "s": "4.*",
             "st": "vorn",
@@ -27827,6 +27887,18 @@
           },
           {
             "id": "connection.update-ready",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.notif-texts",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.listen-latch",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.pc-folder",
             "st": "reihe"
           },
           {
@@ -28234,6 +28306,12 @@
             "t": 900
           },
           {
+            "id": "connection.seal-cert",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.silent-keystore",
             "s": "4.*",
             "st": "vorn",
@@ -28377,6 +28455,18 @@
           },
           {
             "id": "connection.update-ready",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.notif-texts",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.listen-latch",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.pc-folder",
             "st": "reihe"
           },
           {
@@ -28731,6 +28821,10 @@
           "connection.button-names",
           "connection.select-touch",
           "connection.update-ready",
+          "connection.notif-texts",
+          "connection.seal-cert",
+          "connection.listen-latch",
+          "connection.pc-folder",
           "connection.app-core",
           "connection.p2p-frames",
           "connection.mesh-pieces",
@@ -28840,6 +28934,10 @@
           "connection.button-names",
           "connection.select-touch",
           "connection.update-ready",
+          "connection.notif-texts",
+          "connection.seal-cert",
+          "connection.listen-latch",
+          "connection.pc-folder",
           "connection.app-core",
           "connection.p2p-frames",
           "connection.mesh-pieces",
@@ -28949,6 +29047,10 @@
           "connection.button-names",
           "connection.select-touch",
           "connection.update-ready",
+          "connection.notif-texts",
+          "connection.seal-cert",
+          "connection.listen-latch",
+          "connection.pc-folder",
           "connection.app-core",
           "connection.p2p-frames",
           "connection.mesh-pieces",
@@ -29069,6 +29171,10 @@
           "connection.button-names",
           "connection.select-touch",
           "connection.update-ready",
+          "connection.notif-texts",
+          "connection.seal-cert",
+          "connection.listen-latch",
+          "connection.pc-folder",
           "connection.app-core",
           "connection.p2p-frames",
           "connection.mesh-pieces",
@@ -29200,6 +29306,10 @@
           "connection.button-names",
           "connection.select-touch",
           "connection.update-ready",
+          "connection.notif-texts",
+          "connection.seal-cert",
+          "connection.listen-latch",
+          "connection.pc-folder",
           "connection.app-core",
           "connection.p2p-frames",
           "connection.mesh-pieces",
@@ -30939,6 +31049,55 @@
         "restart",
         "dismiss",
         "reopen"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.notif-texts",
+      "needs": [],
+      "sections": [
+        "2.4.53"
+      ],
+      "steps": [
+        "table",
+        "current",
+        "merge"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.seal-cert",
+      "needs": [],
+      "sections": [
+        "4.17"
+      ],
+      "steps": [
+        "cert",
+        "seal"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.listen-latch",
+      "needs": [],
+      "sections": [
+        "0.35"
+      ],
+      "steps": [
+        "open",
+        "held"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.pc-folder",
+      "needs": [],
+      "sections": [
+        "10.4"
+      ],
+      "steps": [
+        "offer",
+        "root"
       ]
     },
     {
