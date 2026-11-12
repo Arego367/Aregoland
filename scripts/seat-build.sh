@@ -45,7 +45,9 @@
 #                      the TEST APP of that shell (3653d, card 0.130): the same
 #                      source built with AREGOLAND_TEST_APP=1 under its own
 #                      identifier (tauri.android-test.conf.json / tauri.test.conf.json),
-#                      page = dev; files named aregoland-test-*. `shell` builds
+#                      page = dev; files named aregoland-test-*; android-test
+#                      also builds an x86_64 APK (aregoland-test-tauri-debug-
+#                      x86_64-*) for the laptop's emulators (4518). `shell` builds
 #                      the Kotlin shell's test app beside its store one anyway.
 #           Every store artifact is checked to carry nothing of the test app,
 #           every test artifact the other way round (scripts/check-store-shell.mjs).
@@ -198,6 +200,22 @@ kind_android_test() {
 	[ -n "$apk" ] || { log "no APK under gen/android/app/build/outputs/apk"; return 1; }
 	node "$REPO_ROOT/scripts/check-store-shell.mjs" "$apk" --test || return 1
 	ablegen android-test "$apk" "aregoland-test-tauri-debug-$SHORT.apk"
+	# 4518: the laptop's emulators are x86_64. With only the aarch64 build they
+	# ran the whole shell through the ARM translation (libndk_translation) —
+	# kind's page waited 50 ms and more for every native call. A second APK for
+	# x86_64, its own file, so the Galaxy's stays as small as before;
+	# devices/install-apk.ps1 gives each device the one of its ABI.
+	# A failing x86_64 build (a toolchain without that target) costs only the
+	# emulators' APK: the aarch64 one is laid already, the kind stays green.
+	rm -f "$apk"
+	if ! cargo tauri android build --apk --debug --target x86_64 --config tauri.android-test.conf.json; then
+		log "android-test: the x86_64 APK did not build — only the aarch64 one is laid"
+		return 0
+	fi
+	apk=$(find gen/android/app/build/outputs/apk -name '*.apk' 2>/dev/null | head -n 1)
+	[ -n "$apk" ] || { log "android-test: no x86_64 APK under gen/android/app/build/outputs/apk — only the aarch64 one is laid"; return 0; }
+	node "$REPO_ROOT/scripts/check-store-shell.mjs" "$apk" --test || return 1
+	ablegen android-test "$apk" "aregoland-test-tauri-debug-x86_64-$SHORT.apk"
 }
 
 kind_android_native() {

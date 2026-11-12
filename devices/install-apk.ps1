@@ -9,6 +9,9 @@
 #            without it, the APKs in the sent folder's artifacts\ are taken
 #   serial   one device (default: RZGL618P50X, the Galaxy A17); `all` = every
 #            device adb lists, the emulators included
+#   An APK named *-x86_64-* (seat-build android-test, 4518) goes only onto a
+#   device whose ABI is x86_64 (the laptop's emulators), and there in place of
+#   its arm64 twin (the same name without -x86_64); an arm64 device never gets it.
 #   replace  if the phone holds the same app signed with another key (the
 #            Play build), uninstall it first — ITS DATA ON THE PHONE IS LOST.
 #            Without it such an install stays red and says so.
@@ -51,7 +54,16 @@ foreach ($g in $geraete) {
 	# started again after the install.
 	$liefen = @(& $adb -s $g shell pm list packages aregoland | ForEach-Object { ($_ -replace '^package:', '').Trim() } |
 		Where-Object { $_ -like '*.test' } | Where-Object { ((& $adb -s $g shell pidof $_) | Out-String).Trim() })
-	foreach ($apk in $apks) {
+	# 4518: each device gets the APKs of its own ABI — the emulators are x86_64,
+	# and an arm64 build ran there only through the ARM translation.
+	$abi = ((& $adb -s $g shell getprop ro.product.cpu.abi) | Out-String).Trim()
+	$x86Namen = @($apks | Where-Object { $_.Name -like '*-x86_64-*' } | ForEach-Object { $_.Name -replace '-x86_64-', '-' })
+	$passend = @($apks | Where-Object {
+		$istX86 = $_.Name -like '*-x86_64-*'
+		if ($abi -eq 'x86_64') { $istX86 -or ($x86Namen -notcontains $_.Name) } else { -not $istX86 }
+	})
+	foreach ($apk in $apks) { if ($passend -notcontains $apk) { "${g}: skipping $($apk.Name) (device ABI $abi)" } }
+	foreach ($apk in $passend) {
 		"${g}: installing $($apk.Name)"
 		$aus = (& $adb -s $g install -r -d $apk.FullName 2>&1 | Out-String).Trim()
 		$aus
