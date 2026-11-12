@@ -1,0 +1,470 @@
+//! The guardian's inbox of contact requests for a child (card 2 2.5; 1021k,
+//! 302, 2943 D13, 2958lw/ly; cover 4456, piece 4456i), moved into the core
+//! from `src/app/lib/parent-inbox.ts`: the inbox `aregoland_parent_inbox`
+//! (one card per child and sender, the newest wins; texts capped at 200; at
+//! most 50 cards per child and 300 in all, the oldest go; a relay id answered
+//! here adds nothing; an answered card whose yes still waits in the delivery
+//! queue answers a repeat), accepting (the card stays, answered) and rejecting
+//! (the card goes), the relay ids answered here
+//! `aregoland_parent_inbox_answered` (at most 300, the oldest go), and the
+//! answers that travel to the account's other guardian devices
+//! `aregoland_parent_inbox_answers` (a newer one for the same pair, or one with
+//! another relay id, replaces the older; the shape a received one must have;
+//! the open cards an answer from another device clears).
+//!
+//! **Start module** (card 0.134.5), beside the other guardian parts: the
+//! inbox listener and the sync pot ask from the start on.
+//!
+//! What stays on the web: the id a new card draws (asked, `rid`), whether a
+//! child is mine (handed in), marking the contact approved (card 2's
+//! `guardianLock`), the pot, the event, the other inboxes (pieces 4456aa–ae).
+
+use serde_json::{json, Value};
+
+use super::guardian_outbox;
+use crate::cards::circle::ask::{Ask, Run};
+use crate::cards::cooking::jsx::{prop, to_js_string, type_err};
+use crate::doors::{keys, LocalKey};
+use crate::jsv::jv::{lossy, Jv};
+use crate::jsv::wire::Members;
+use crate::viewmodel::{Context, CoreError};
+
+/// `MAX_ID_LEN`: a relay id's bound.
+const MAX_ID: usize = 64;
+/// `RELAYED_TEXT_MAX`, `INBOX_PER_CHILD_MAX`, `INBOX_TOTAL_MAX` (2943 D13).
+const TEXT_MAX: usize = 200;
+const PER_CHILD: usize = 50;
+const TOTAL: usize = 300;
+/// `ANSWERED_RELAY_MAX`, `REQUEST_ANSWERS_MAX`.
+const ANSWERED_MAX: usize = 300;
+
+#[derive(Debug, Clone)]
+pub enum Query {
+    /// TS `loadPendingChildRequests`, as JSON text.
+    Requests,
+    /// TS `isChildRequestAnswered(relayId)`.
+    Answered { relay_id: Value },
+    /// The answers pot's state (TS `readRequestAnswers`), as JSON text.
+    Answers,
+    /// The answers pot's `accept` up to whether the child is mine.
+    AnswerFits { raw: String },
+}
+
+#[derive(Debug, Clone)]
+pub enum Action {
+    /// TS `addPendingChildRequest(req)`: `{entry, saved}` (the id drawn via `rid`).
+    Add { req: String, answers: Option<Value> },
+    /// TS `acceptPendingChildRequest` / `rejectPendingChildRequest`: `{entry, answer, saved}`.
+    Answer { id: String, now: f64, accept: bool, answers: Option<Value> },
+    /// TS `dropRequestsAnsweredElsewhere(a)`: `{dropped}`.
+    Elsewhere { answer: String, answers: Option<Value> },
+    /// The answers pot's `applyUpsert`: `{stored, dropped}`.
+    AnswerIn { raw: String, answers: Option<Value> },
+}
+
+impl Query {
+    pub fn from_value(v: Value) -> Result<Query, String> {
+        let (q, mut m) = Members::tagged(v, "q", "parent inbox question")?;
+        // The web's asking loop sends `answers` with every question.
+        m.opt_value("answers")?;
+        let out = match q.as_str() {
+            "requests" => Query::Requests,
+            "answered" => Query::Answered { relay_id: m.opt_value("relayId")?.unwrap_or(Value::Null) },
+            "answers" => Query::Answers,
+            "answerFits" => Query::AnswerFits { raw: m.string("raw")? },
+            other => return Err(format!("parent inbox question: unknown variant `{other}`")),
+        };
+        m.done()?;
+        Ok(out)
+    }
+}
+
+impl Action {
+    pub fn from_value(v: Value) -> Result<Action, String> {
+        let (op, mut m) = Members::tagged(v, "op", "parent inbox action")?;
+        let out = match op.as_str() {
+            "add" => Action::Add { req: m.string("req")?, answers: m.opt_value("answers")? },
+            "answer" => Action::Answer { id: m.string("id")?, now: m.number("now")?, accept: m.bool("accept")?, answers: m.opt_value("answers")? },
+            "elsewhere" => Action::Elsewhere { answer: m.string("answer")?, answers: m.opt_value("answers")? },
+            "answerIn" => Action::AnswerIn { raw: m.string("raw")?, answers: m.opt_value("answers")? },
+            other => return Err(format!("parent inbox action: unknown variant `{other}`")),
+        };
+        m.done()?;
+        Ok(out)
+    }
+}
+
+fn parse(t: &str) -> Result<Jv, CoreError> {
+    Jv::parse(t).ok_or_else(|| CoreError::Format("parent inbox: not JSON".into()))
+}
+
+/// `readLocalList`: a list, else `[]`.
+fn list(cx: &Context, key: &LocalKey) -> Vec<Jv> {
+    match cx.store.get(key).ok().flatten().and_then(|b| String::from_utf8(b).ok()).filter(|t| !t.is_empty()).and_then(|t| Jv::parse(&t)) {
+        Some(Jv::Arr(a)) => a,
+        _ => Vec::new(),
+    }
+}
+
+/// `writeLocalList`: `true` only when stored (an empty list is dropped).
+fn write_list(cx: &Context, key: &LocalKey, items: &[Jv]) -> bool {
+    if items.is_empty() {
+        let _ = cx.store.remove(key);
+        return true;
+    }
+    cx.store.put(key, Jv::Arr(items.to_vec()).text().as_bytes()).is_ok()
+}
+
+/// `saveInbox`: `writeLocal`, its answer not read.
+fn save_inbox(cx: &Context, items: &[Jv]) {
+    let _ = cx.store.put(&keys::AREGOLAND_PARENT_INBOX, Jv::Arr(items.to_vec()).text().as_bytes());
+}
+
+/// `a === b` of two read members (`None` = `undefined`).
+fn same(a: Option<&Jv>, b: Option<&Jv>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => x.strict_eq(y),
+        _ => false,
+    }
+}
+
+fn is_text(v: Option<&Jv>) -> bool {
+    matches!(v, Some(Jv::Str(_)))
+}
+
+/// `s.slice(0, n)` of a text.
+fn cut(s: &[u16], n: usize) -> Jv {
+    Jv::Str(s[..s.len().min(n)].to_vec())
+}
+
+/// `answeredRelayIds`: the texts of the list.
+fn answered_ids(cx: &Context) -> Vec<Jv> {
+    list(cx, &keys::AREGOLAND_PARENT_INBOX_ANSWERED).into_iter().filter(|x| matches!(x, Jv::Str(_))).collect()
+}
+
+/// `readRequestAnswers`: entries with a text id, child and sender.
+fn request_answers(cx: &Context) -> Vec<Jv> {
+    list(cx, &keys::AREGOLAND_PARENT_INBOX_ANSWERS)
+        .into_iter()
+        .filter(|a| a.truthy() && is_text(a.get("id")) && is_text(a.get("childId")) && is_text(a.get("fromDeviceId")))
+        .collect()
+}
+
+/// TS `isChildRequestAnswered`.
+fn is_answered(cx: &Context, relay: &Jv) -> bool {
+    let Jv::Str(s) = relay else { return false };
+    !s.is_empty() && (answered_ids(cx).iter().any(|x| x.strict_eq(relay)) || request_answers(cx).iter().any(|a| a.get("relayId").is_some_and(|r| r.strict_eq(relay))))
+}
+
+/// `Date.parse(String(v))`; `NaN` when it does not read.
+fn date_ms(ask: &mut Ask, v: Option<&Jv>) -> f64 {
+    ask.date_parse(&to_js_string(v)).unwrap_or(f64::NAN)
+}
+
+/// TS `storeRequestAnswer`: `true` when stored.
+fn store_answer(cx: &Context, ask: &mut Ask, a: &Jv) -> Run<bool> {
+    let list = request_answers(cx);
+    let old = list.iter().find(|x| same(x.get("id"), a.get("id")));
+    if let Some(old) = old {
+        let (o, n) = (date_ms(ask, old.get("answeredAt")), date_ms(ask, a.get("answeredAt")));
+        ask.check()?;
+        if o >= n && same(old.get("relayId"), a.get("relayId")) {
+            return Ok(false);
+        }
+    }
+    let mut rest: Vec<Jv> = list.iter().filter(|x| !same(x.get("id"), a.get("id"))).cloned().collect();
+    rest.push(a.clone());
+    let from = rest.len().saturating_sub(ANSWERED_MAX);
+    Ok(write_list(cx, &keys::AREGOLAND_PARENT_INBOX_ANSWERS, &rest[from..]))
+}
+
+/// TS `dropRequestsAnsweredElsewhere`: `true` when a card went.
+fn drop_elsewhere(cx: &Context, ask: &mut Ask, a: &Jv) -> Run<bool> {
+    let at = date_ms(ask, a.get("answeredAt"));
+    ask.check()?;
+    let cards = list(cx, &keys::AREGOLAND_PARENT_INBOX);
+    let mut rest = Vec::new();
+    for r in &cards {
+        let keep = if prop(Some(r), "answeredAt")?.is_some_and(Jv::truthy) || !same(r.get("childId"), a.get("childId")) || !same(r.get("fromDeviceId"), a.get("fromDeviceId")) {
+            true
+        } else if r.get("relayId").is_some_and(Jv::truthy) && a.get("relayId").is_some_and(Jv::truthy) {
+            !same(r.get("relayId"), a.get("relayId"))
+        } else {
+            !(at.is_finite() && at_or_before(r.get("receivedAt"), at))
+        };
+        if keep {
+            rest.push(r.clone());
+        }
+    }
+    if rest.len() == cards.len() {
+        return Ok(false);
+    }
+    save_inbox(cx, &rest);
+    Ok(true)
+}
+
+/// `v <= at` for a finite `at` (the values a card carries).
+fn at_or_before(v: Option<&Jv>, at: f64) -> bool {
+    let n = match v {
+        Some(Jv::Num(n)) => *n,
+        Some(Jv::Null) => 0.0,
+        Some(Jv::Bool(b)) => f64::from(u8::from(*b)),
+        Some(Jv::Str(s)) => {
+            let t = lossy(s);
+            let t = t.trim();
+            if t.is_empty() { 0.0 } else { t.parse::<f64>().unwrap_or(f64::NAN) }
+        }
+        _ => f64::NAN,
+    };
+    n <= at
+}
+
+/// TS `capInbox`: at most [`PER_CHILD`] per child and [`TOTAL`] in all, the newest kept.
+fn cap_inbox(items: Vec<Jv>) -> Vec<Jv> {
+    let mut seen: Vec<(Option<Jv>, usize)> = Vec::new();
+    let mut kept = Vec::new();
+    for (i, it) in items.iter().enumerate().rev() {
+        // SameValueZero on the child id; two objects are never the same key.
+        let key = match it.get("childId") {
+            Some(Jv::Obj(_) | Jv::Arr(_)) => Some(Jv::s(&format!("\u{0}{i}"))),
+            other => other.cloned(),
+        };
+        let slot = seen.iter().position(|(k, _)| same(k.as_ref(), key.as_ref()));
+        let n = slot.map_or(0, |s| seen[s].1);
+        if n >= PER_CHILD || kept.len() >= TOTAL {
+            continue;
+        }
+        match slot {
+            Some(s) => seen[s].1 += 1,
+            None => seen.push((key, 1)),
+        }
+        kept.push(it.clone());
+    }
+    kept.reverse();
+    kept
+}
+
+/// `typeof v === "string" ? v.slice(0, 200) : undefined`.
+fn cap_text(v: Option<&Jv>) -> Option<Jv> {
+    match v {
+        Some(Jv::Str(s)) => Some(cut(s, TEXT_MAX)),
+        _ => None,
+    }
+}
+
+fn add(cx: &Context, ask: &mut Ask, req: &Jv) -> Run<Value> {
+    let relay = match req.get("relayId") {
+        Some(Jv::Str(s)) if !s.is_empty() => Some(cut(s, MAX_ID)),
+        _ => None,
+    };
+    if relay.as_ref().is_some_and(|r| is_answered(cx, r)) {
+        return Ok(json!({ "entry": null, "saved": false }));
+    }
+    let cards = list(cx, &keys::AREGOLAND_PARENT_INBOX);
+    let (child, from) = (req.get("childId"), req.get("fromDeviceId"));
+    for r in &cards {
+        if same(prop(Some(r), "childId")?, child) && same(r.get("fromDeviceId"), from) && held(cx, r)? {
+            return Ok(json!({ "entry": r.text(), "saved": false }));
+        }
+    }
+    let id = match req.get("id").filter(|v| !matches!(v, Jv::Null)) {
+        Some(v) => v.clone(),
+        None => {
+            let drawn = ask.rid("req");
+            ask.check()?;
+            Jv::Str(drawn.ok_or_else(|| CoreError::Format("parent inbox: the drawn id is no text".into()))?)
+        }
+    };
+    let received = match req.get("receivedAt").filter(|v| !matches!(v, Jv::Null)) {
+        Some(v) => v.clone(),
+        None => Jv::Num(cx.clock.now() as f64),
+    };
+    let mut rest = Vec::new();
+    for r in &cards {
+        if !(same(prop(Some(r), "childId")?, child) && same(r.get("fromDeviceId"), from)) {
+            rest.push(r.clone());
+        }
+    }
+    let mut o = Jv::obj();
+    o.set("id", id);
+    o.set("receivedAt", received);
+    for (k, v) in [
+        ("childId", child.cloned()),
+        ("fromDeviceId", from.cloned()),
+        ("fromDisplayName", Some(cap_text(req.get("fromDisplayName")).unwrap_or(Jv::s("")))),
+        ("fromPublicKeyJwk", req.get("fromPublicKeyJwk").cloned()),
+        ("kind", req.get("kind").cloned()),
+        ("preview", cap_text(req.get("preview"))),
+        ("initiatedByChild", req.get("initiatedByChild").is_some_and(Jv::truthy).then_some(Jv::Bool(true))),
+        ("relayId", relay),
+    ] {
+        if let Some(v) = v {
+            o.set(k, v);
+        }
+    }
+    let entry = Jv::Obj(o);
+    rest.push(entry.clone());
+    save_inbox(cx, &cap_inbox(rest));
+    Ok(json!({ "entry": entry.text(), "saved": true }))
+}
+
+/// TS `answerStillHeld(r, contactDeliveryKey(r.fromDeviceId))`.
+fn held(cx: &Context, r: &Jv) -> Result<bool, CoreError> {
+    if !r.get("answeredAt").is_some_and(Jv::truthy) {
+        return Ok(false);
+    }
+    let child = lossy(&to_js_string(r.get("childId")));
+    let key = format!("contact:{}", lossy(&to_js_string(r.get("fromDeviceId"))));
+    let keys = guardian_outbox::query(cx, guardian_outbox::Query::Held { devices: vec![child], prefix: String::new() })?;
+    Ok(keys.as_array().is_some_and(|a| a.iter().any(|k| k.as_str() == Some(key.as_str()))))
+}
+
+fn answer(cx: &Context, ask: &mut Ask, id: &str, now: f64, accept: bool) -> Run<Value> {
+    let cards = list(cx, &keys::AREGOLAND_PARENT_INBOX);
+    let mut entry = None;
+    for r in &cards {
+        if prop(Some(r), "id")?.is_some_and(|v| v.is_str(id)) {
+            entry = Some(r.clone());
+            break;
+        }
+    }
+    let Some(entry) = entry else { return Ok(json!({ "entry": null, "answer": null, "saved": false })) };
+    // `noteRequestAnswered`: the answer that travels.
+    let pair = [to_js_string(entry.get("childId")), "|".encode_utf16().collect(), to_js_string(entry.get("fromDeviceId"))].concat();
+    let mut a = Jv::obj();
+    a.set("id", Jv::Str(pair));
+    for k in ["childId", "fromDeviceId"] {
+        if let Some(v) = entry.get(k) {
+            a.set(k, v.clone());
+        }
+    }
+    if let Some(r) = entry.get("relayId").filter(|r| r.truthy()) {
+        a.set("relayId", r.clone());
+    }
+    // `new Date(at).toISOString()` (an invalid time throws there).
+    if !now.is_finite() || now.abs() > 8.64e15 {
+        return Err(type_err().into());
+    }
+    a.set("answeredAt", Jv::s(&crate::transport::sync::json::iso(now.trunc() as i64)));
+    let a = Jv::Obj(a);
+    // The comparison's `Date.parse` is asked before anything is written.
+    let old = request_answers(cx).into_iter().find(|x| same(x.get("id"), a.get("id")));
+    if let Some(o) = &old {
+        date_ms(ask, o.get("answeredAt"));
+        date_ms(ask, a.get("answeredAt"));
+    }
+    ask.check()?;
+    // `rememberAnswered`.
+    if let Some(r) = entry.get("relayId").filter(|r| r.truthy()) {
+        let mut ids: Vec<Jv> = answered_ids(cx).into_iter().filter(|x| !x.strict_eq(r)).collect();
+        ids.push(r.clone());
+        let from = ids.len().saturating_sub(ANSWERED_MAX);
+        write_list(cx, &keys::AREGOLAND_PARENT_INBOX_ANSWERED, &ids[from..]);
+    }
+    let stored = store_answer(cx, ask, &a)?;
+    let saved = if accept {
+        if entry.get("answeredAt").is_some_and(Jv::truthy) {
+            false
+        } else {
+            let mut next = Vec::new();
+            for r in &cards {
+                if prop(Some(r), "id")?.is_some_and(|v| v.is_str(id)) {
+                    let mut o = r.spread();
+                    o.set("answeredAt", Jv::Num(now));
+                    next.push(Jv::Obj(o));
+                } else {
+                    next.push(r.clone());
+                }
+            }
+            save_inbox(cx, &next);
+            true
+        }
+    } else {
+        let mut rest = Vec::new();
+        for r in list(cx, &keys::AREGOLAND_PARENT_INBOX) {
+            if !prop(Some(&r), "id")?.is_some_and(|v| v.is_str(id)) {
+                rest.push(r);
+            }
+        }
+        save_inbox(cx, &rest);
+        true
+    };
+    Ok(json!({ "entry": entry.text(), "answer": if stored { json!(a.text()) } else { Value::Null }, "saved": saved }))
+}
+
+/// The pot's `accept` without the web's `isMyChild`.
+fn answer_fits(a: &Jv) -> bool {
+    if !a.truthy() || !is_text(a.get("fromDeviceId")) || !is_text(a.get("childId")) {
+        return false;
+    }
+    let pair = [to_js_string(a.get("childId")), "|".encode_utf16().collect(), to_js_string(a.get("fromDeviceId"))].concat();
+    a.get("id").is_some_and(|id| id.strict_eq(&Jv::Str(pair)))
+}
+
+/// The pot's `applyUpsert`: the answer cleaned, stored, and the cards it clears.
+fn answer_in(cx: &Context, ask: &mut Ask, a: &Jv) -> Run<Value> {
+    let mut c = Jv::obj();
+    for k in ["id", "childId", "fromDeviceId"] {
+        if let Some(v) = a.get(k) {
+            c.set(k, v.clone());
+        }
+    }
+    if let Some(Jv::Str(s)) = a.get("relayId").filter(|r| r.truthy()) {
+        c.set("relayId", cut(s, MAX_ID));
+    }
+    let stamp = match a.get("answeredAt") {
+        None | Some(Jv::Null) => Jv::s(""),
+        v => Jv::Str(to_js_string(v)),
+    };
+    c.set("answeredAt", stamp);
+    let c = Jv::Obj(c);
+    // Both `Date.parse` sets are asked before either write.
+    let old = request_answers(cx).into_iter().find(|x| same(x.get("id"), c.get("id")));
+    if let Some(o) = &old {
+        date_ms(ask, o.get("answeredAt"));
+    }
+    date_ms(ask, c.get("answeredAt"));
+    ask.check()?;
+    let stored = store_answer(cx, ask, &c)?;
+    let dropped = drop_elsewhere(cx, ask, &c)?;
+    Ok(json!({ "stored": stored, "dropped": dropped }))
+}
+
+pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
+    Ok(match q {
+        Query::Requests => json!(Jv::Arr(list(cx, &keys::AREGOLAND_PARENT_INBOX)).text()),
+        Query::Answered { relay_id } => json!(is_answered(cx, &Jv::from_value(&relay_id))),
+        Query::Answers => json!(Jv::Arr(request_answers(cx)).text()),
+        Query::AnswerFits { raw } => json!(answer_fits(&parse(&raw)?)),
+    })
+}
+
+pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
+    let out = match a {
+        Action::Add { req, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let req = parse(&req)?;
+            let run = add(cx, &mut ask, &req);
+            ask.finish(run)?
+        }
+        Action::Answer { id, now, accept, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let run = answer(cx, &mut ask, &id, now, accept);
+            ask.finish(run)?
+        }
+        Action::Elsewhere { answer, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let a = parse(&answer)?;
+            let run = drop_elsewhere(cx, &mut ask, &a).map(|d| json!({ "dropped": d }));
+            ask.finish(run)?
+        }
+        Action::AnswerIn { raw, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let a = parse(&raw)?;
+            let run = answer_in(cx, &mut ask, &a);
+            ask.finish(run)?
+        }
+    };
+    Ok((out, false))
+}

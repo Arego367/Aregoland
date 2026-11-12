@@ -33,7 +33,7 @@
  */
 
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
-import { markVerwalterApproved, isChildAccount, loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
+import { isChildAccount, loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 
 import { guardianRelayPayloadFits } from "@/app/lib/guardian-relay-crypto";
 import {
@@ -45,7 +45,7 @@ import {
 } from "@/app/lib/guardian-relay-outbox";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { logGuardianOut } from "@/app/lib/guardian-bridge-diag";
-import { writeLocal, localKey, localWriteFailure, readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { writeLocal, localKey, localWriteFailure, readLocalList } from "@/app/lib/local-store";
 import {
   heldDeliveryKeys,
   spaceJoinDeliveryKey,
@@ -54,7 +54,6 @@ import {
   contactDeliveryKey,
   calendarInviteDeliveryKey,
 } from "@/app/lib/guardian-delivery-outbox";
-import { definePot, registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 
 const INBOX_KEY = localKey("aregoland_parent_inbox", {
   travels: "sender",
@@ -244,29 +243,12 @@ export interface PendingChildRequest {
  * or rejected). The child re-sends a request until an ack arrives, and a copy
  * of the frame may come again; without this set an answered request would come
  * back into the inbox. Bounded (FIFO), so it never grows past a few KB.
+ * Declared at the door; the core reads and writes it (4456i).
  */
-const ANSWERED_RELAY_KEY = localKey("aregoland_parent_inbox_answered", {
+export const ANSWERED_RELAY_KEY = localKey("aregoland_parent_inbox_answered", {
   stays: "transport",
   why: "Dedupe of relay_ids this guardian device already answered; every device keeps its own.",
 });
-const ANSWERED_RELAY_MAX = 300;
-
-function answeredRelayIds(): string[] {
-  return readLocalList<string>(ANSWERED_RELAY_KEY).filter((x) => typeof x === "string");
-}
-
-function rememberAnswered(entry: PendingChildRequest): void {
-  if (!entry.relayId) return;
-  const list = answeredRelayIds().filter((x) => x !== entry.relayId);
-  list.push(entry.relayId);
-  writeLocalList(ANSWERED_RELAY_KEY, list.slice(-ANSWERED_RELAY_MAX));
-}
-
-/** 2943 D13: was the request with this relay_id already answered here? */
-export function isChildRequestAnswered(relayId: unknown): boolean {
-  return typeof relayId === "string" && !!relayId
-    && (answeredRelayIds().includes(relayId) || readRequestAnswers().some((a) => a.relayId === relayId));
-}
 
 // ── 2958ly: an answer on one guardian device clears the card on the others ──
 
@@ -288,94 +270,24 @@ export interface ChildRequestAnswer {
   answeredAt: string;
 }
 
-export const POT_CHILD_REQUEST_ANSWER = definePot<ChildRequestAnswer>("child_request_answer");
-
-const REQUEST_ANSWERS_KEY = localKey("aregoland_parent_inbox_answers", {
+/** Declared at the door; the core reads and writes it (4456i). */
+export const REQUEST_ANSWERS_KEY = localKey("aregoland_parent_inbox_answers", {
   travels: "pot",
   pot: "child_request_answer",
 });
-const REQUEST_ANSWERS_MAX = 300;
 
-function readRequestAnswers(): ChildRequestAnswer[] {
-  return readLocalList<ChildRequestAnswer>(REQUEST_ANSWERS_KEY)
-    .filter((a) => !!a && typeof a.id === "string" && typeof a.childId === "string" && typeof a.fromDeviceId === "string");
-}
+// 4456i: the contact inbox, the answered relay ids and the answers are the
+// core's (card 2's part `parentInbox`) — asked in `parent-inbox-requests.ts`.
+import {
+  POT_CHILD_REQUEST_ANSWER, isChildRequestAnswered, loadPendingChildRequests, addPendingChildRequest,
+  acceptPendingChildRequest, rejectPendingChildRequest, dropRequestsAnsweredElsewhere, initChildRequestAnswerSync,
+} from "@/app/lib/parent-inbox-requests";
+export {
+  POT_CHILD_REQUEST_ANSWER, isChildRequestAnswered, loadPendingChildRequests, addPendingChildRequest,
+  acceptPendingChildRequest, rejectPendingChildRequest, dropRequestsAnsweredElsewhere, initChildRequestAnswerSync,
+};
 
-/** Store without sending; a newer answer for the same pair replaces the older. */
-function storeRequestAnswer(a: ChildRequestAnswer): boolean {
-  const list = readRequestAnswers();
-  const old = list.find((x) => x.id === a.id);
-  if (old && Date.parse(old.answeredAt) >= Date.parse(a.answeredAt) && old.relayId === a.relayId) return false;
-  const rest = list.filter((x) => x.id !== a.id);
-  rest.push(a);
-  return writeLocalList(REQUEST_ANSWERS_KEY, rest.slice(-REQUEST_ANSWERS_MAX));
-}
-
-function noteRequestAnswered(entry: PendingChildRequest, at: number): void {
-  const a: ChildRequestAnswer = {
-    id: `${entry.childId}|${entry.fromDeviceId}`,
-    childId: entry.childId,
-    fromDeviceId: entry.fromDeviceId,
-    ...(entry.relayId ? { relayId: entry.relayId } : {}),
-    answeredAt: new Date(at).toISOString(),
-  };
-  if (storeRequestAnswer(a)) syncUpsert(POT_CHILD_REQUEST_ANSWER, a);
-}
-
-/**
- * An answer from a sister device: the open card for the same request goes.
- * Same request = same relay_id; without one, every open card of that sender
- * for that child that had arrived by the time of the answer. A card this
- * device answered itself is left alone (it carries its own delivery mark).
- */
-export function dropRequestsAnsweredElsewhere(a: ChildRequestAnswer): boolean {
-  const at = Date.parse(a.answeredAt);
-  const list = loadPendingChildRequests();
-  const rest = list.filter((r) => {
-    if (r.answeredAt || r.childId !== a.childId || r.fromDeviceId !== a.fromDeviceId) return true;
-    if (r.relayId && a.relayId) return r.relayId !== a.relayId;
-    return !(Number.isFinite(at) && r.receivedAt <= at);
-  });
-  if (rest.length === list.length) return false;
-  saveInbox(rest);
-  return true;
-}
-
-let requestAnswerSyncWired = false;
-
-/** Wired in `initGuardianMirrorSync`; only answers about this account's own children are taken. */
-export function initChildRequestAnswerSync(isMyChild: (childId: string) => boolean): void {
-  if (requestAnswerSyncWired) return;
-  requestAnswerSyncWired = true;
-  registerSyncPot<ChildRequestAnswer>({
-    pot: POT_CHILD_REQUEST_ANSWER,
-    idOf: (a) => (a && typeof a.id === "string" ? a.id : ""),
-    updatedAtOf: (a) => String(a?.answeredAt ?? ""),
-    accept: (a) => !!a && typeof a.fromDeviceId === "string" && typeof a.childId === "string"
-      && a.id === `${a.childId}|${a.fromDeviceId}` && isMyChild(a.childId),
-    applyUpsert: (a) => {
-      const clean: ChildRequestAnswer = {
-        id: a.id, childId: a.childId, fromDeviceId: a.fromDeviceId,
-        ...(typeof a.relayId === "string" && a.relayId ? { relayId: a.relayId.slice(0, MAX_ID_LEN) } : {}),
-        answeredAt: String(a.answeredAt ?? ""),
-      };
-      const stored = storeRequestAnswer(clean);
-      const dropped = dropRequestsAnsweredElsewhere(clean);
-      return stored || dropped;
-    },
-    applyRemove: () => false,
-    readState: readRequestAnswers,
-  });
-}
-
-export function loadPendingChildRequests(): PendingChildRequest[] {
-  // 2912x: read through the door — the writes go through `writeLocal`, and a
-  // value the store refused waits on the shelf that only `readLocal` sees.
-  // A raw read returned the old list, and the next add/remove overwrote the
-  // shelved request (a guardian request vanished, P16).
-  return readLocalList(INBOX_KEY);
-}
-
+/** The sweep's write of the contact inbox (`dropAnsweredChildRequests`, piece 4456ad moves it). */
 function saveInbox(list: PendingChildRequest[]): void {
   writeLocal(INBOX_KEY, JSON.stringify(list));
   window.dispatchEvent(new CustomEvent("aregoland-parent-inbox-updated"));
@@ -416,79 +328,6 @@ function capInbox<T extends { childId: string }>(list: T[]): T[] {
     kept.push(list[i]);
   }
   return kept.reverse();
-}
-
-/**
- * Fügt eine neue Anfrage zur Inbox hinzu. Doppel-Anfragen vom selben Sender für dasselbe Kind werden zusammengefasst (jüngste gewinnt).
- * 2943 D13: `null` = this relay_id was already answered here; nothing is added
- * (the caller still acks, so the child stops re-sending).
- */
-export function addPendingChildRequest(
-  req: Omit<PendingChildRequest, "id" | "receivedAt"> & { id?: string; receivedAt?: number },
-): PendingChildRequest | null {
-  const relayId = typeof req.relayId === "string" && req.relayId ? req.relayId.slice(0, MAX_ID_LEN) : undefined;
-  if (relayId && isChildRequestAnswered(relayId)) return null;
-  const list = loadPendingChildRequests();
-  // 2958lw: an answered card whose yes still waits here answers a repeat too —
-  // the two buttons must not come back for it (as at the house-join inbox).
-  const answered = list.find(
-    (r) => r.childId === req.childId && r.fromDeviceId === req.fromDeviceId
-      && answerStillHeld(r, contactDeliveryKey(r.fromDeviceId)),
-  );
-  if (answered) return answered;
-  const id = req.id ?? `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  const receivedAt = req.receivedAt ?? Date.now();
-  const filtered = list.filter(
-    (r) => !(r.childId === req.childId && r.fromDeviceId === req.fromDeviceId),
-  );
-  const entry: PendingChildRequest = {
-    id,
-    receivedAt,
-    childId: req.childId,
-    fromDeviceId: req.fromDeviceId,
-    fromDisplayName: (capText(req.fromDisplayName) ?? "") as typeof req.fromDisplayName,
-    fromPublicKeyJwk: req.fromPublicKeyJwk,
-    kind: req.kind,
-    preview: capText(req.preview),
-    ...(req.initiatedByChild ? { initiatedByChild: true } : {}),
-    ...(relayId ? { relayId } : {}),
-  };
-  filtered.push(entry);
-  saveInbox(capInbox(filtered)); // 2943 D13
-  return entry;
-}
-
-function removePendingChildRequest(id: string): void {
-  const list = loadPendingChildRequests().filter((r) => r.id !== id);
-  saveInbox(list);
-}
-
-/**
- * Verwalter nimmt die Anfrage an: Kontakt wird als guardian-genehmigt markiert und
- * Anfrage aus Inbox entfernt. Server-Push an das Kind-Gerät übernimmt Sub 1021m
- * (hier nur lokale Buchhaltung).
- */
-export function acceptPendingChildRequest(id: string, now: number = Date.now()): PendingChildRequest | null {
-  const list = loadPendingChildRequests();
-  const entry = list.find((r) => r.id === id);
-  if (!entry) return null;
-  markVerwalterApproved(entry.fromDeviceId);
-  rememberAnswered(entry); // 2943 D13
-  noteRequestAnswered(entry, now); // 2958ly
-  // 2958lw (0.1.88): the card stays, answered, until the child's receipt.
-  if (!entry.answeredAt) saveInbox(list.map((r) => (r.id === id ? { ...r, answeredAt: now } : r)));
-  return entry;
-}
-
-/** Verwalter lehnt die Anfrage ab: Anfrage verworfen, sonst keine Aktion. */
-export function rejectPendingChildRequest(id: string, now: number = Date.now()): PendingChildRequest | null {
-  const list = loadPendingChildRequests();
-  const entry = list.find((r) => r.id === id);
-  if (!entry) return null;
-  rememberAnswered(entry); // 2943 D13
-  noteRequestAnswered(entry, now); // 2958ly
-  removePendingChildRequest(id);
-  return entry;
 }
 
 /** A forwarded contact request per stranger, in memory: when it last went to
