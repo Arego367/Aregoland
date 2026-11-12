@@ -4050,6 +4050,15 @@
       "declaredIn": "src/app/lib/tasks-sync.ts"
     },
     {
+      "name": "aregoland_task_places",
+      "family": false,
+      "reach": {
+        "travels": "pot",
+        "pot": "setting_task_places"
+      },
+      "declaredIn": "src/app/lib/task-places.ts"
+    },
+    {
       "name": "aregoland_tasks",
       "family": false,
       "reach": {
