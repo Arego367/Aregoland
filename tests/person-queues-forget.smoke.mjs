@@ -302,6 +302,13 @@ await dateiGeraeumt(ANNA);
     "aregoland_calendar_resync_grant_", "aregoland_pend_clear_",
   ];
   const r = raum(ICH, LEER);
+  // 4352b: a parked file gets its hash written into its order a moment later
+  // (hashing reads the bytes) — wait for those writes of the parts above, so
+  // the window below measures only what forgetting the empty contact does.
+  const ohneHash = () => JSON.parse(store.get("aregoland_delivery_queue") ?? "[]")
+    .some((o) => o.family === "file" && typeof o.order?.mediaId === "string" && !o.order.hash);
+  for (let i = 0; i < 200 && ohneHash(); i++) await new Promise((res) => setTimeout(res, 10));
+  ok(!ohneHash(), "6: Vorbedingung: jede wartende Datei hat ihre Pruefsumme schon");
   const vorherIdb = [...(idb.get("files")?.keys() ?? [])].sort().join();
   const vorherOutbox = store.get("aregoland_contact_outbox");
   const vorherTopf = store.get("aregoland_delivery_queue");
