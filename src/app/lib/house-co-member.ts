@@ -17,14 +17,14 @@
  * roster held here (a removed member is no longer in it).
  */
 
-import { isSpaceMemberDevice, loadSpaces } from "@/app/lib/spaces-domain";
+import { houseAsk, houseText } from "@/app/lib/core/house-core";
 
+/** The rule runs in the core (`coMember` in `core/src/cards/house/store.rs`). */
 export function isHouseCoMember(peerId: string | null | undefined, myId: string | null | undefined): boolean {
-  if (!peerId || !myId || peerId === myId) return false;
   try {
-    return loadSpaces().some((s) => isSpaceMemberDevice(s.members, peerId) && isSpaceMemberDevice(s.members, myId));
+    return houseAsk<boolean>("store", { q: "coMember", peer: houseText(peerId ?? null), me: houseText(myId ?? null) });
   } catch {
-    // No house store readable (core not up yet): no exception — the filter stays as it was.
+    // The core not up yet: no exception — the filter stays as it was.
     return false;
   }
 }

@@ -19,25 +19,14 @@
  * stale copy nor a member's later sync brings it back.
  */
 
-import type { SpacePost, SpaceMember } from "@/app/lib/spaces-domain";
-import type { SpaceSyncSenderAuthority } from "@/app/lib/spaces-domain";
-import { isSameSpacePerson } from "@/app/lib/spaces-domain";
-
-/** May the sender with this authority delete this post? */
-export function senderMayDeletePost(
-  post: Pick<SpacePost, "authorId" | "badge">,
-  auth: Pick<SpaceSyncSenderAuthority, "founder" | "admin" | "self" | "perms">,
-  senderDeviceId: string | undefined,
-  members: readonly SpaceMember[] | undefined,
-): boolean {
-  if (auth.founder || auth.admin || auth.self) return true;
-  if (senderDeviceId && isSameSpacePerson(members, post.authorId, senderDeviceId)) return true;
-  return post.badge === "event" && auth.perms.has("createEvents");
-}
+import type { SpacePost, SpaceMember, SpaceSyncSenderAuthority } from "@/app/lib/spaces-domain";
+import { houseAsk, houseText, houseValue } from "@/app/lib/core/house-core";
 
 /**
  * The ids of held posts this sync deletes: named in the sender's deleted
  * record (`incoming`, its `listDeletedIds`) and deletable by that sender.
+ * The rule runs in the core (`postsDeletedBySender` in
+ * `core/src/cards/house/lists.rs`).
  */
 export function postsDeletedBySender(
   localPosts: readonly SpacePost[] | undefined,
@@ -46,9 +35,12 @@ export function postsDeletedBySender(
   senderDeviceId: string | undefined,
   members: readonly SpaceMember[] | undefined,
 ): string[] {
-  if (!Array.isArray(incoming) || !incoming.length || !localPosts?.length) return [];
-  const named = new Set(incoming.filter((id): id is string => typeof id === "string" && !!id));
-  return localPosts
-    .filter((p) => !!p && typeof p.id === "string" && named.has(p.id) && senderMayDeletePost(p, auth, senderDeviceId, members))
-    .map((p) => p.id);
+  return houseValue(houseAsk("lists", {
+    q: "postsDeletedBySender",
+    localPosts: houseText(localPosts),
+    incoming: houseText(incoming),
+    auth: JSON.stringify({ founder: auth.founder, admin: auth.admin, self: auth.self, perms: [...auth.perms] }),
+    sender: houseText(senderDeviceId ?? null),
+    members: houseText(members),
+  }));
 }

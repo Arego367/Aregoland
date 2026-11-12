@@ -315,6 +315,52 @@ fn deleted_by_sender(removed: Option<&Jv>, incoming: Option<&Jv>, may_channels: 
     Jv::Obj(o)
 }
 
+/// 4713e: may the sender of a sync delete this held post? The rule of the
+/// screen (`canManageSpaceEvent`, a post's trash button): the founder, an
+/// admin, a device of my own account (`auth.founder/admin/self`), the post's
+/// author (the same person in the roster, a sibling device counts), and for
+/// a Termin (`badge: "event"`) a role with `createEvents`.
+fn may_delete_post(post: &Jv, auth: Option<&Jv>, sender: Option<&Jv>, members: Option<&Jv>) -> R<bool> {
+    let flag = |k: &str| matches!(js::opt(auth, k), Some(Jv::Bool(true)));
+    if flag("founder") || flag("admin") || flag("self") {
+        return Ok(true);
+    }
+    let author = js::opt(Some(post), "authorId");
+    if let (Some(a @ Jv::Str(_)), Some(b @ Jv::Str(_))) = (author.as_ref(), sender) {
+        if a.as_str() == b.as_str() && a.truthy() {
+            return Ok(true);
+        }
+        if let Some(member) = super::sync::members::find(members, Some(a))? {
+            if super::sync::members::has_device(&member, Some(b))? {
+                return Ok(true);
+            }
+        }
+    }
+    let event = js::opt(Some(post), "badge").is_some_and(|b| b.is_str("event"));
+    let perms = js::opt(auth, "perms");
+    let may_events = arr(perms.as_ref()).is_some_and(|p| p.iter().any(|x| x.is_str("createEvents")));
+    Ok(event && may_events)
+}
+
+/// 4713e: the ids of held posts a sync deletes — named in the sender's
+/// `listDeletedIds` (as it travels, [`deleted_ids`]) and deletable by that
+/// sender ([`may_delete_post`]). Posts merge as a union, so without this a
+/// deletion never left the deleting device.
+fn posts_deleted_by_sender(local: Option<&Jv>, incoming: Option<&Jv>, auth: Option<&Jv>, sender: Option<&Jv>, members: Option<&Jv>) -> R<Jv> {
+    let named = deleted_ids(incoming);
+    let mut out = Vec::new();
+    if named.is_empty() {
+        return Ok(Jv::Arr(out));
+    }
+    for p in arr(local).into_iter().flatten() {
+        let Some(id) = id_of(Some(p)) else { continue };
+        if named.contains(&id) && !out.iter().any(|x: &Jv| x.as_str() == Some(&id[..])) && may_delete_post(p, auth, sender, members)? {
+            out.push(Jv::Str(id));
+        }
+    }
+    Ok(Jv::Arr(out))
+}
+
 fn strs(v: Vec<U16>) -> Jv {
     Jv::Arr(v.into_iter().map(Jv::Str).collect())
 }
@@ -332,6 +378,11 @@ pub fn query(op: &str, m: &mut Members) -> R<Value> {
             let (may_ch, may_rooms) = (js::boolean(m, "mayChannels")?, js::boolean(m, "mayRooms")?);
             let (lc, lr) = (js::arg(m, "localChannels")?, js::arg(m, "localRooms")?);
             json!(deleted_by_sender(removed.as_ref(), incoming.as_ref(), may_ch, may_rooms, lc.as_ref(), lr.as_ref()).text())
+        }
+        "postsDeletedBySender" => {
+            let (local, incoming, auth) = (js::arg(m, "localPosts")?, js::arg(m, "incoming")?, js::arg(m, "auth")?);
+            let (sender, members) = (js::arg(m, "sender")?, js::arg(m, "members")?);
+            json!(posts_deleted_by_sender(local.as_ref(), incoming.as_ref(), auth.as_ref(), sender.as_ref(), members.as_ref())?.text())
         }
         "without" => {
             let list = js::arg(m, "list")?;

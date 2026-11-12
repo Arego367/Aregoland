@@ -397,6 +397,27 @@ pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
             let after = event_web_flag(posts, visibility.as_ref())?.text();
             if after == before { Value::Null } else { json!(after) }
         }
+        // 4713e: is `peer` a fellow member of a house `me` is in (both in
+        // the same stored roster, a proven sibling device counts)? The P2P
+        // frame filter lets a co-member's house frames through.
+        "coMember" => {
+            let (peer, me) = (js::arg(m, "peer")?, js::arg(m, "me")?);
+            let text = |v: &Option<Jv>| matches!(v, Some(Jv::Str(x)) if !x.is_empty());
+            if !text(&peer) || !text(&me) || peer.as_ref().and_then(Jv::as_str) == me.as_ref().and_then(Jv::as_str) {
+                return Ok(json!(false));
+            }
+            let mut found = false;
+            for space in load(cx) {
+                let members = js::opt(Some(&space), "members");
+                if super::sync::members::is_member_device(members.as_ref(), peer.as_ref())?
+                    && super::sync::members::is_member_device(members.as_ref(), me.as_ref())?
+                {
+                    found = true;
+                    break;
+                }
+            }
+            json!(found)
+        }
         "seenAll" => json!(seen(cx).text()),
         "seen" => {
             let id = js::string(m, "id")?;
