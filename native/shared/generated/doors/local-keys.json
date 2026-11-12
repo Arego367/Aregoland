@@ -2494,7 +2494,8 @@
       "name": "aregoland_mls_welcome_pending_",
       "family": true,
       "reach": {
-        "stays": "transport"
+        "travels": "pot",
+        "pot": "mls_welcome_pending"
       },
       "declaredIn": "src/app/lib/mls/welcome-pending.ts"
     },

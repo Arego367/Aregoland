@@ -56,6 +56,8 @@ export const EARLY_EVENTS: Readonly<Record<EarlyTarget, readonly string[]>> = {
     "aregolandnative:push-wakeup",
     "aregolandnative:user-unlocked",
     "aregoland-send-mls-welcome",
+    // 4351e: a sister's waiting welcome was taken in — its room is joined.
+    "aregoland-mls-welcome-adopted",
     "aregoland-history-restore-flush",
     // 1490af: „Video laden" on a waiting moment medium — the ask must not get lost before the piece listens.
     "aregoland-moment-media-ask",

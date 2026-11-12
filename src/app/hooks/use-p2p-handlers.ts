@@ -173,7 +173,7 @@ import {
 } from "@/app/lib/chat-signals";
 import { applyIncomingChatClear, applyIncomingDelete, applyIncomingEdit, restoreAskerRoom } from "@/app/lib/chat-signals-receive";
 import { handleIncomingWelcome, type MlsWelcomeInner } from "@/app/lib/mls/welcome";
-import { loadWelcomePending, addWelcomePending, removeWelcomePending } from "@/app/lib/mls/welcome-pending";
+import { loadWelcomePending, addWelcomePending, removeWelcomePending, WELCOME_ADOPTED_EVENT } from "@/app/lib/mls/welcome-pending";
 import { groupEventForSend, loadGroupEventPending, removeGroupEventPending } from "@/app/lib/group-event-pending";
 import { deriveRoomId } from "@/app/auth/share";
 import { legacyRosterAnchors } from "@/app/lib/contact-device-rosters";
@@ -5989,6 +5989,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     };
     listenEarly(window, 'aregoland-send-mls-welcome', onSendMlsWelcome, 'use-p2p-handlers');
 
+    // 4351e: a welcome a sister founder device made was taken in here — join
+    // the pair room with its target; the flush on `connected` sends it.
+    const onWelcomeAdopted = (e: Event) => {
+      const roomId = (e as CustomEvent<{ roomId?: string }>).detail?.roomId;
+      if (typeof roomId === 'string' && roomId.includes(':')) manager.connect(roomId);
+    };
+    listenEarly(window, WELCOME_ADOPTED_EVENT, onWelcomeAdopted, 'use-p2p-handlers');
+
     // ── 901: Rückholung anstoßen ────────────────────────────────────────────
     // Der ChatScreen schreibt nur den lokalen Auftrag (Frage bzw. erteiltes Ja)
     // und feuert dies. Hier steht der P2P-Manager: Room aufbauen, sofort
@@ -6186,6 +6194,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.removeEventListener('aregolandnative:call-incoming', onNativeCallIncoming);
       window.removeEventListener('aregolandnative:push-wakeup', onNativePushWakeup);
       window.removeEventListener('aregoland-send-mls-welcome', onSendMlsWelcome);
+      window.removeEventListener(WELCOME_ADOPTED_EVENT, onWelcomeAdopted);
       window.removeEventListener(RESTORE_FLUSH_EVENT, onRestoreFlush);
       window.removeEventListener(MOMENT_MEDIA_ASK_EVENT, onMomentMediaAsk);
       clearInterval(momentMediaStallRound);

@@ -253,6 +253,8 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       // held contact revokes — any own device sends them.
       "contact_outbox",
       "contact_revoke_pending",
+      // 4351e: a founder's waiting MLS welcomes for a house's new devices.
+      "mls_welcome_pending",
       "child_visible_spaces",
       "call_grant",
       // 2958ly: which child requests were already answered on a sister device.
