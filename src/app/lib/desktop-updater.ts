@@ -51,6 +51,7 @@
 
 import { isTauri } from './tauri-bridge';
 import { isNativeShell } from './native/bridge';
+import { isAppleDesktopShell } from './native/apple-desktop';
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
 const AUTO_CHECK_KEY = localKey("aregoland_desktop_auto_check", {
@@ -72,7 +73,7 @@ export interface ShellUpdate {
 }
 
 /**
- * True NUR in der Aregoland-Desktop-Hülle (Windows/Mac/Linux).
+ * True NUR in der Tauri-Desktop-Hülle (Windows/Linux; nicht die Apple-App auf dem Mac, 4726).
  *
  * Die Android-Hülle läuft ebenfalls auf Tauri, hat aber keinen Updater — sie
  * muss hier ausdrücklich raus (siehe Datei-Kopf). `isNativeShell()` ist genau
@@ -81,7 +82,15 @@ export interface ShellUpdate {
  * Telefon-Shell".
  */
 export function isDesktopShell(): boolean {
-  return isTauri() && !isNativeShell();
+  if (!isTauri()) return false;
+  const phoneShell = isNativeShell();
+  // 4726: the Apple app on the Mac answers `shell_info` with null like the PC
+  // shell, but it is not the Tauri PC shell — it knows none of its `desktop_*`
+  // commands („command desktop_get_root_folder not found" on the grandparents'
+  // Mac), no updater and no window behaviour. Its folder sync asks
+  // `isDesktopFolderShell()` (nest/folder-shell-desktop.ts), not this.
+  if (isAppleDesktopShell(typeof window === 'undefined' ? null : window, phoneShell)) return false;
+  return !phoneShell;
 }
 
 // Das zuletzt gefundene Update — von der Start-Prüfung gesetzt, vom Banner

@@ -1,0 +1,11 @@
+--- a/src/app/lib/desktop-updater.ts
++++ b/src/app/lib/desktop-updater.ts
+@@ -89,7 +89,7 @@
+   // commands („command desktop_get_root_folder not found" on the grandparents'
+   // Mac), no updater and no window behaviour. Its folder sync asks
+   // `isDesktopFolderShell()` (nest/folder-shell-desktop.ts), not this.
+-  if (isAppleDesktopShell(typeof window === 'undefined' ? null : window, phoneShell)) return false;
++  void isAppleDesktopShell; // mutant 4726: the Mac app counted as the PC shell
+   return !phoneShell;
+ }
+ 
