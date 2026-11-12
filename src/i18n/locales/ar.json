@@ -285,6 +285,7 @@
     "pinboardPhotoAdd": "صورة",
     "pinboardPhotoRemove": "إزالة الصورة",
     "pinboardPhotoAlt": "صورة لوحة الإعلانات",
+    "areaHideAria": "إخفاء «{{area}}» في: {{name}}",
     "areaManage": "إدارة الأقسام",
     "areaManageAria": "إدارة أقسام: {{name}}",
     "areaManageTitle": "إدارة المجموعة",

@@ -284,6 +284,7 @@
     "pinboardPhotoAdd": "Fotografija",
     "pinboardPhotoRemove": "Ukloni fotografiju",
     "pinboardPhotoAlt": "Fotografija s oglasne ploče",
+    "areaHideAria": "Sakrij {{area}} u {{name}}",
     "areaManage": "Upravljaj područjima",
     "areaManageAria": "Upravljaj područjima grupe {{name}}",
     "areaManageTitle": "Upravljanje grupom",

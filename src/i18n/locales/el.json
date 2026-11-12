@@ -285,6 +285,7 @@
     "pinboardPhotoAdd": "Φωτογραφία",
     "pinboardPhotoRemove": "Αφαίρεση φωτογραφίας",
     "pinboardPhotoAlt": "Φωτογραφία πίνακα ανακοινώσεων",
+    "areaHideAria": "Απόκρυψη «{{area}}» στην ομάδα «{{name}}»",
     "areaManage": "Διαχείριση ενοτήτων",
     "areaManageAria": "Διαχείριση ενοτήτων της ομάδας «{{name}}»",
     "areaManageTitle": "Διαχείριση ομάδας",

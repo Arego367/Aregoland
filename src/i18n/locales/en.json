@@ -293,6 +293,7 @@
     "pinboardPhotoAdd": "Photo",
     "pinboardPhotoRemove": "Remove photo",
     "pinboardPhotoAlt": "Pinboard photo",
+    "areaHideAria": "Hide {{area}} in {{name}}",
     "areaManage": "Manage sections",
     "areaManageAria": "Manage sections of {{name}}",
     "areaManageTitle": "Manage group",

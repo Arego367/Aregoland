@@ -284,6 +284,7 @@
     "pinboardPhotoAdd": "Снимка",
     "pinboardPhotoRemove": "Премахване на снимката",
     "pinboardPhotoAlt": "Снимка от дъската за обяви",
+    "areaHideAria": "Скриване на {{area}} в {{name}}",
     "areaManage": "Управление на раздели",
     "areaManageAria": "Управление на разделите на {{name}}",
     "areaManageTitle": "Управление на групата",

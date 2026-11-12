@@ -285,6 +285,7 @@
     "pinboardPhotoAdd": "Foto",
     "pinboardPhotoRemove": "Remover foto",
     "pinboardPhotoAlt": "Foto do mural",
+    "areaHideAria": "Ocultar {{area}} em {{name}}",
     "areaManage": "Gerir áreas",
     "areaManageAria": "Gerir as áreas de {{name}}",
     "areaManageTitle": "Gerir grupo",

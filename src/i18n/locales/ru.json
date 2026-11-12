@@ -284,6 +284,7 @@
     "pinboardPhotoAdd": "Фото",
     "pinboardPhotoRemove": "Удалить фото",
     "pinboardPhotoAlt": "Фото на доске",
+    "areaHideAria": "Скрыть {{area}} в {{name}}",
     "areaManage": "Управлять разделами",
     "areaManageAria": "Управлять разделами {{name}}",
     "areaManageTitle": "Управление группой",

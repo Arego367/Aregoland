@@ -284,6 +284,7 @@
     "pinboardPhotoAdd": "Zdjęcie",
     "pinboardPhotoRemove": "Usuń zdjęcie",
     "pinboardPhotoAlt": "Zdjęcie na tablicy",
+    "areaHideAria": "Ukryj {{area}} w {{name}}",
     "areaManage": "Zarządzaj obszarami",
     "areaManageAria": "Zarządzaj obszarami {{name}}",
     "areaManageTitle": "Zarządzaj grupą",

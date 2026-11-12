@@ -285,6 +285,7 @@
     "pinboardPhotoAdd": "Photo",
     "pinboardPhotoRemove": "Enlever la photo",
     "pinboardPhotoAlt": "Photo du tableau d'affichage",
+    "areaHideAria": "Masquer {{area}} dans {{name}}",
     "areaManage": "Gérer les domaines",
     "areaManageAria": "Gérer les domaines de {{name}}",
     "areaManageTitle": "Gérer le groupe",

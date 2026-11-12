@@ -284,6 +284,7 @@
     "pinboardPhotoAdd": "Bilde",
     "pinboardPhotoRemove": "Fjern bilde",
     "pinboardPhotoAlt": "Oppslagstavle-bilde",
+    "areaHideAria": "Skjul {{area}} i {{name}}",
     "areaManage": "Administrer områder",
     "areaManageAria": "Administrer områdene til {{name}}",
     "areaManageTitle": "Administrer gruppe",
