@@ -22,6 +22,14 @@
 //   6) the ack for exactly this package clears it
 //   7) legacy unstamped ack: older than the held package → replay, kept;
 //      newer → cleared (the old comparison stays for old children)
+//   8) 4351b: the outbox travels to the guardian's own devices — a SISTER
+//      takes the package in, sends it verbatim with `via` = itself, the child
+//      acks the signer AND `via` (only when `via` is one of its guardians),
+//      the sister's ack clears it there; an older package never replaces a
+//      newer one, a sister's end removes exactly that package
+//      Counter-probes (measured by hand, each reverted — this run's mutant
+//      slot holds another bolt): no `via` on a sister's package → 20, 22 red;
+//      the ack to `via` without the guardian check → 21 red.
 //
 // Run:  npx tsx tests/guardian-delivery-stamp-binding.smoke.mjs
 
@@ -54,7 +62,10 @@ class FakeWebSocket {
   }
   send(text) {
     const m = JSON.parse(text);
-    if (m.type !== "join") frames.push(m);
+    if (m.type === "join") { this.room = m.roomId; return; }
+    // 4351b: which inbox the frame went to (non-enumerable, so the frame stays as sent).
+    Object.defineProperty(m, "_to", { value: this.room, enumerable: false });
+    frames.push(m);
   }
   close() { this.readyState = 3; this.onclose?.(); }
 }
@@ -161,6 +172,59 @@ await handleGuardianDeliveryAck(await ackFrame({ timestamp: new Date(pkgC.create
 ok("unstamped ack older than the package → replay, kept", held()?.createdAt === pkgC.createdAt);
 await handleGuardianDeliveryAck(await ackFrame({ timestamp: new Date(pkgC.createdAt + 1000).toISOString() }));
 ok("unstamped ack newer than the package → cleared", held() === undefined);
+
+console.log("── 8) 4351b: a sister device of the guardian delivers ──");
+{
+  const sister = await makeIdentity("Parent PC");
+  const KEY2 = settingDeliveryKey("lang/x");
+  const signed = { type: "child_setting_update", kategorie: "lang", value: "de", parent_id: guardian.deviceId };
+  store.set("aregoland_identity", JSON.stringify(guardian));
+  sendGuardianDelivery(child.deviceId, KEY2, signed);
+  await sleep(20);
+  const copy = loadGuardianDeliveries().find((i) => i.key === KEY2);
+  ok("the guardian's phone holds the package", !!copy);
+  // The phone goes off; the sister gets the entry over the device sync.
+  store.delete("aregoland_pending_guardian_deliveries");
+  store.set("aregoland_identity", JSON.stringify(sister));
+  ok("the sister takes the travelled package in", outbox.adoptSiblingGuardianDelivery(copy) === true);
+  ok("the same package again changes nothing", outbox.adoptSiblingGuardianDelivery(copy) === false);
+  ok("an older package of the same thing does not replace it",
+    outbox.adoptSiblingGuardianDelivery({ ...copy, createdAt: copy.createdAt - 1, message: { ...signed, value: "old" } }) === false
+    && loadGuardianDeliveries().find((i) => i.key === KEY2)?.message.value === "de");
+  frames.length = 0;
+  await outbox.flushGuardianDeliveries(child.deviceId);
+  await sleep(20);
+  const out = frames.find((f) => f.type === "child_setting_update" && f.kategorie === "lang");
+  ok("the sister sends the package to the child's inbox", out?._to === `inbox:${child.deviceId}`);
+  ok("verbatim, stamped with the package's own createdAt, with via = the sister",
+    out?.parent_id === guardian.deviceId && out?.delivery_at === String(copy.createdAt) && out?.via === sister.deviceId);
+
+  // The child acks. `via` unknown to it → only the signer gets the ack.
+  store.set("aregoland_identity", JSON.stringify({ ...child, guardians: [guardian.deviceId] }));
+  frames.length = 0;
+  await sendGuardianDeliveryAck(child, guardian.deviceId, KEY2, out.delivery_at, out.via);
+  await sleep(20);
+  ok("via that is no guardian device of the child gets no ack",
+    frames.filter((f) => f.type === "guardian_delivery_ack").map((f) => f._to).join(",") === `inbox:${guardian.deviceId}`);
+  store.set("aregoland_identity", JSON.stringify({ ...child, guardians: [guardian.deviceId, sister.deviceId] }));
+  frames.length = 0;
+  await sendGuardianDeliveryAck(child, guardian.deviceId, KEY2, out.delivery_at, out.via);
+  await sleep(20);
+  const acks = frames.filter((f) => f.type === "guardian_delivery_ack");
+  ok("via that is a guardian device gets the same ack too",
+    acks.map((f) => f._to).sort().join(",") === [`inbox:${guardian.deviceId}`, `inbox:${sister.deviceId}`].sort().join(","));
+  store.set("aregoland_identity", JSON.stringify(sister));
+  await handleGuardianDeliveryAck(acks[0]);
+  ok("the sister's ack clears the package there", !loadGuardianDeliveries().some((i) => i.key === KEY2));
+
+  // A sister's end removes exactly that package, also with a slash in its key.
+  ok("the sister takes it back (fresh)", outbox.adoptSiblingGuardianDelivery(copy) === true);
+  ok("the end of an older package removes nothing",
+    outbox.forgetSiblingGuardianDelivery(`${child.deviceId}/${KEY2}/${copy.createdAt - 1}`) === false && loadGuardianDeliveries().some((i) => i.key === KEY2));
+  ok("the pot id names child, key and createdAt", outbox.guardianDeliveryPotId(copy) === `${child.deviceId}/${KEY2}/${copy.createdAt}`);
+  ok("the end of this package removes it", outbox.forgetSiblingGuardianDelivery(outbox.guardianDeliveryPotId(copy)) === true
+    && !loadGuardianDeliveries().some((i) => i.key === KEY2));
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/account/guardian_outbox.rs b/core/src/cards/account/guardian_outbox.rs
+--- a/core/src/cards/account/guardian_outbox.rs
++++ b/core/src/cards/account/guardian_outbox.rs
+@@ -542,7 +542,7 @@
+             list[n] = Jv::Obj(copy);
+         }
+         Some(n) => {
+-            if at <= created(&list[n]) {
++            if false && at <= created(&list[n]) { // mutant 4351b: an older package replaces the newer one
+                 return not_taken();
+             }
+             list[n] = Jv::Obj(copy);

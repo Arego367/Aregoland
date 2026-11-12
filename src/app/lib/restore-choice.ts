@@ -243,6 +243,8 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       "child_guardian_setting",
       // 4351a: a child's waiting reports to its guardians, so any of its devices sends them.
       "guardian_relay_pending",
+      // 4351b: a guardian's held packages to his child, so any of his devices delivers them.
+      "guardian_delivery_pending",
       "child_visible_spaces",
       "call_grant",
       // 2958ly: which child requests were already answered on a sister device.

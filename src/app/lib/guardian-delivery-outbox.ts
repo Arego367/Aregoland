@@ -41,6 +41,7 @@ import {
 import { loadIdentity, getSigningKey, isVerwalterConfirmedByServer, type UserIdentity } from "@/app/auth/identity";
 import { readLocal, localKey, type LocalPlacement } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { deliveryKind, logGuardianAnswerOut } from "@/app/lib/guardian-bridge-diag";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
@@ -68,7 +69,109 @@ function outboxAct<T>(action: Record<string, unknown>): T {
   if (done.notices && typeof window !== "undefined") {
     try { window.dispatchEvent(new Event(GUARDIAN_DELIVERIES_CHANGED_EVENT)); } catch { /* noop */ }
   }
+  // 4351b: every write (the core counts them as notices) is compared with what
+  // the own devices were last told.
+  if (done.notices) mirrorDeliveries();
   return done.answer;
+}
+
+// ── 4351b: the outbox on the guardian's own devices ────────────────────────
+//
+// Until 4351b a held package waited on the one device that built it; switched
+// off, the child got nothing from its guardian until that very device came
+// back. Now each package is one entry of the pot `guardian_delivery_pending`,
+// its id the child, the key and the package's own `createdAt` — so the end of
+// one package never removes a newer one of the same thing on a sister.
+//
+// WHAT A SISTER SENDS: the package as it was built and signed — the child
+// checks the SIGNER's signature (`parent_id`/`guardian_id`, self-certifying),
+// never the transport, so a verbatim copy is the guardian's word from any of
+// his devices. It adds `via` (its own id, outside every signature): the child
+// sends its signed ack to the signer AND to `via` when that is a proven device
+// of its guardian ({@link sendGuardianDeliveryAck}), so the device that
+// actually delivered can end the package and the end travels on. The profile
+// goes over the sister's own proven line, where the server names it as `from`.
+// The stale self-check ({@link isDeliveryStale}) already reads a foreign
+// package by its signer's self-certifying key (1855c) and keeps what it cannot
+// check — it does not drop a sister's package.
+
+const POT_DELIVERY = definePot<GuardianDeliveryItem>("guardian_delivery_pending");
+const mirroredDeliveries = new Map<string, string>();
+let deliveryPotWired = false;
+let adoptingDelivery = false;
+
+/** The pot id of one held package. */
+export function guardianDeliveryPotId(item: Pick<GuardianDeliveryItem, "childId" | "key" | "createdAt">): string {
+  return `${item.childId}/${item.key}/${item.createdAt}`;
+}
+
+function travellingDeliveries(): GuardianDeliveryItem[] {
+  try {
+    return loadGuardianDeliveries().filter((i) => !!i && typeof i.childId === "string" && typeof i.key === "string" && Number.isFinite(i.createdAt));
+  } catch {
+    return [];
+  }
+}
+
+function mirrorDeliveries(): void {
+  if (!deliveryPotWired) return;
+  const now = new Map(travellingDeliveries().map((i) => [guardianDeliveryPotId(i), i]));
+  for (const [id, item] of now) {
+    const text = JSON.stringify(item);
+    if (mirroredDeliveries.get(id) === text) continue;
+    mirroredDeliveries.set(id, text);
+    if (!adoptingDelivery) syncUpsert(POT_DELIVERY, item);
+  }
+  for (const id of [...mirroredDeliveries.keys()]) {
+    if (now.has(id)) continue;
+    mirroredDeliveries.delete(id);
+    if (!adoptingDelivery) syncRemove(POT_DELIVERY, id);
+  }
+}
+
+/** 4351b: take a package a sister device of the guardian holds. `true` = this device's outbox changed. */
+export function adoptSiblingGuardianDelivery(item: GuardianDeliveryItem): boolean {
+  adoptingDelivery = true;
+  try {
+    return outboxAct<{ taken?: boolean }>({ op: "adopt", entry: JSON.stringify(item ?? {}) }).taken === true;
+  } catch {
+    return false;
+  } finally {
+    adoptingDelivery = false;
+  }
+}
+
+/** 4351b: a sister device ended this package (pot id `child/key/createdAt`). */
+export function forgetSiblingGuardianDelivery(potId: string): boolean {
+  const m = /^([^/]*)\/(.*)\/(\d+)$/.exec(String(potId ?? ""));
+  if (!m) return false;
+  const [, child, key, at] = m;
+  adoptingDelivery = true;
+  try {
+    return outboxAct<{ taken?: boolean }>({ op: "forget", child, key, createdAt: Number(at) }).taken === true;
+  } catch {
+    return false;
+  } finally {
+    adoptingDelivery = false;
+  }
+}
+
+/** 4351b: the outbox's pot at the device sync. Idempotent; called once at app start. */
+export function initGuardianDeliverySync(): void {
+  if (deliveryPotWired) return;
+  deliveryPotWired = true;
+  for (const i of travellingDeliveries()) mirroredDeliveries.set(guardianDeliveryPotId(i), JSON.stringify(i));
+  registerSyncPot<GuardianDeliveryItem>({
+    pot: POT_DELIVERY,
+    idOf: (i) => (i && typeof i.childId === "string" && typeof i.key === "string" && Number.isFinite(i.createdAt) ? guardianDeliveryPotId(i) : ""),
+    updatedAtOf: (i) => {
+      const at = Math.max(Number(i?.createdAt) || 0, Number(i?.refusedAt) || 0);
+      return at > 0 ? new Date(at).toISOString() : "";
+    },
+    readState: () => travellingDeliveries(),
+    applyUpsert: (i) => adoptSiblingGuardianDelivery(i),
+    applyRemove: (id) => forgetSiblingGuardianDelivery(id),
+  });
 }
 /** Where a write landed: the core says stored or not, the shelf here says if it holds the text. */
 function placement(r: { stored?: boolean; text?: string | null } | null): LocalPlacement {
@@ -103,10 +206,10 @@ export const GUARDIAN_DELIVERY_EXPIRY: ExpiryRule = {
  *  genau über ihn ab (`0 App Module.md` 0.48). Hier hängt der teuerste Verlust —
  *  was der Verwalter einstellt oder freigibt, wartet unter diesem Schlüssel,
  *  bis das Kind quittiert. */
-export const GUARDIAN_DELIVERY_KEY = localKey("aregoland_pending_guardian_deliveries", {
-  stays: "transport",
-  why: "Outbox Verwalter an Kind: jede Zustellung wartet, bis das Kind signiert quittiert.",
-});
+// 4351b: the outbox travels to the guardian's own devices (pot
+// `guardian_delivery_pending`, {@link initGuardianDeliverySync}) — any device of
+// the guardian delivers a held package while the one that signed it is off.
+export const GUARDIAN_DELIVERY_KEY = localKey("aregoland_pending_guardian_deliveries", { travels: "pot", pot: "guardian_delivery_pending" });
 /** Signatur-Domäne der Empfangs-Quittung (muss Sender- und Empfängerseite teilen). */
 
 /**
@@ -328,7 +431,21 @@ export function clearGuardianDeliveriesForChild(childId: string): void {
 
 /** Stellt eine gehaltene Zustellung ans Kind (best-effort). */
 function relayDelivery(item: GuardianDeliveryItem): void {
-  deliverToChild(item.childId, stampDelivery(item));
+  deliverToChild(item.childId, withVia(stampDelivery(item)));
+}
+
+/**
+ * 4351b: a package another device of mine signed goes out with `via` — my own
+ * id, outside every signature — so the child's ack reaches the device that
+ * delivered it too ({@link sendGuardianDeliveryAck}). A package I signed myself
+ * goes out as before.
+ */
+function withVia(message: Record<string, unknown>): Record<string, unknown> {
+  const me = loadIdentity()?.deviceId ?? "";
+  const str = (k: string): string => (typeof message[k] === "string" ? (message[k] as string) : "");
+  const signer = str("parent_id") || str("guardian_id") || str("from");
+  if (!me || !signer || signer === me) return message;
+  return { ...message, via: me };
 }
 
 /**
@@ -697,6 +814,12 @@ export async function sendGuardianDeliveryAck(
   key: string,
   /** 2943 D11: the package's `delivery_at` as it arrived; signed into the ack. */
   deliveryAt?: unknown,
+  /**
+   * 4351b: the package's `via` — the guardian's device that delivered a
+   * package another of his devices signed. It gets the same ack, but only
+   * when it is a proven device of my guardians ({@link isMyGuardianDevice}).
+   */
+  via?: unknown,
 ): Promise<void> {
   if (!identity?.deviceId || !guardianId || !key) return;
   let signingKey: SigningKey;
@@ -713,7 +836,7 @@ export async function sendGuardianDeliveryAck(
   } catch {
     return;
   }
-  relayToInbox(guardianId, {
+  const ack = {
     type: "guardian_delivery_ack",
     child_id: identity.deviceId,
     key,
@@ -721,7 +844,10 @@ export async function sendGuardianDeliveryAck(
     signature,
     timestamp,
     ...(forPackage ? { delivery_at: forPackage } : {}),
-  });
+  };
+  relayToInbox(guardianId, ack);
+  const sister = typeof via === "string" ? via : "";
+  if (sister && sister !== guardianId && isMyGuardianDevice(sister)) relayToInbox(sister, ack);
 }
 
 

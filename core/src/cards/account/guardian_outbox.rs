@@ -89,6 +89,13 @@ pub enum Action {
     Refusal { message: Value },
     MayRefuse { guardian_id: Option<Value>, key: String, delivery_at: Option<Value>, reason: String, my_guardian: bool, claimed: bool, confirmed: bool, proof: Option<Value> },
     RefusalSent { once: String },
+    /// 4351b: a package a sister device of the guardian holds (pot
+    /// `guardian_delivery_pending`). The same package (child, key, createdAt)
+    /// takes the sister's refusal mark; a newer one of the same child and key
+    /// replaces it; an older one is not taken. Answers `{taken, stored?, text?}`.
+    Adopt { entry: Jv },
+    /// 4351b: a sister device ended exactly this package (acked, dropped, cleared).
+    Forget { child: String, key: String, created_at: f64 },
 }
 
 impl Query {
@@ -148,6 +155,8 @@ impl Action {
                 proof: m.opt_value("proof")?,
             },
             "refusalSent" => Action::RefusalSent { once: m.string("once")? },
+            "adopt" => Action::Adopt { entry: jv(&mut m, "entry")? },
+            "forget" => Action::Forget { child: m.string("child")?, key: m.string("key")?, created_at: m.number("createdAt")? },
             other => return Err(format!("guardian outbox action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -486,8 +495,67 @@ pub fn act(ob: &mut Outbox, cx: &Context, a: Action) -> Result<(Value, bool), Co
             ob.refusals.insert(once, now);
             Value::Null
         }
+        Action::Adopt { entry } => adopt(ob, cx, &entry, &mut notices),
+        Action::Forget { child, key, created_at } => {
+            let list = load(cx);
+            let n = list.len();
+            let next: Vec<Jv> = list.into_iter().filter(|i| !(mine(i, &child, &key) && matches!(i.get("createdAt"), Some(Jv::Num(x)) if *x == created_at))).collect();
+            if next.len() == n {
+                json!({ "taken": false })
+            } else {
+                let mut placed = save(cx, &next, &mut notices);
+                placed["taken"] = json!(true);
+                placed
+            }
+        }
     };
     Ok((json!({ "answer": answer, "notices": notices }), notices > 0))
+}
+
+/// 4351b: take a sister device's package. Only the members a held package has
+/// travel (`childId`, `key`, `message`, `createdAt`, `refusedAt`).
+fn adopt(ob: &mut Outbox, cx: &Context, entry: &Jv, notices: &mut u32) -> Value {
+    let not_taken = || json!({ "taken": false });
+    let (Some(child), Some(key)) = (text(entry, "childId").filter(|c| !c.is_empty()), text(entry, "key").filter(|k| !k.is_empty())) else { return not_taken() };
+    let Some(message) = entry.get("message").filter(|m| m.is_obj()) else { return not_taken() };
+    let Some(Jv::Num(at)) = entry.get("createdAt").filter(|a| matches!(a, Jv::Num(n) if n.is_finite() && *n > 0.0)) else { return not_taken() };
+    let at = *at;
+    let refused = match entry.get("refusedAt") {
+        Some(Jv::Num(r)) if r.is_finite() && *r > 0.0 => Some(*r),
+        _ => None,
+    };
+    let mut copy = Jv::obj();
+    copy.set("childId", Jv::s(&child));
+    copy.set("key", Jv::s(&key));
+    copy.set("message", message.clone());
+    copy.set("createdAt", Jv::Num(at));
+    if let Some(r) = refused {
+        copy.set("refusedAt", Jv::Num(r));
+    }
+    let mut list = load(cx);
+    match list.iter().position(|i| mine(i, &child, &key)) {
+        Some(n) if created(&list[n]) == at => {
+            // The same package: only a refusal the sister learned is added.
+            if refused.is_none() || !trying(&list[n]) {
+                return not_taken();
+            }
+            list[n] = Jv::Obj(copy);
+        }
+        Some(n) => {
+            if at <= created(&list[n]) {
+                return not_taken();
+            }
+            list[n] = Jv::Obj(copy);
+            ob.rounds.remove(&child);
+        }
+        None => {
+            list.push(Jv::Obj(copy));
+            ob.rounds.remove(&child);
+        }
+    }
+    let mut placed = save(cx, &list, notices);
+    placed["taken"] = json!(true);
+    placed
 }
 
 fn mark_refused(cx: &Context, child: &str, key: &str, created_at: f64, now: i64, notices: &mut u32) -> bool {

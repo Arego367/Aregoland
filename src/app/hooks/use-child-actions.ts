@@ -204,6 +204,8 @@ export interface ChildActionHandlers {
     timestamp?: unknown;
     /** 2943 D11: the guardian's package stamp, echoed signed in the ack. */
     delivery_at?: unknown;
+    /** 4351b: the guardian's device that delivered a package another of his devices signed. */
+    via?: unknown;
   }) => Promise<boolean>;
   /** 2955cf: `serverConfirmedChild` — the guardian's own account (owner-proven /whoami) lists the child, though the local cache does not yet. */
   handleChildLinked: (msg: any, opts?: { serverConfirmedChild?: boolean }) => void;
@@ -310,9 +312,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // 2943 D13: from 12 a guardian package is not taken — but it must still be
   // ACKED, or the guardian's outbox re-sends and wakes the child until the link
   // ends. Only to one of my own guardians; the ack says "arrived", not "applied".
-  const ackSelfDetermined = (parentId: unknown, key: string, deliveryAt: unknown): void => {
+  const ackSelfDetermined = (parentId: unknown, key: string, deliveryAt: unknown, via?: unknown): void => {
     if (!identity || typeof parentId !== 'string' || !key || !isMyGuardianDevice(parentId)) return;
-    void sendGuardianDeliveryAck(identity, parentId, key, deliveryAt);
+    void sendGuardianDeliveryAck(identity, parentId, key, deliveryAt, via);
   };
 
   // 3356c: a genuine yes, checked to the end, that is OLDER than what this
@@ -321,10 +323,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // the newer state stands. Acknowledged, so that device stops sending it — on
   // #20 (17.10.) such replays came back on every start. Only after the
   // signature and the guardian gate held (the callers stand behind both).
-  const ackSuperseded = (kind: string, parentId: string, key: string, deliveryAt: unknown): void => {
+  const ackSuperseded = (kind: string, parentId: string, key: string, deliveryAt: unknown, via?: unknown): void => {
     if (!identity) return;
     logGuardianAnswerIn(kind, 'acked', 'superseded');
-    void sendGuardianDeliveryAck(identity, parentId, key, deliveryAt);
+    void sendGuardianDeliveryAck(identity, parentId, key, deliveryAt, via);
   };
 
   // 3356c: the final „not my guardian" (3356b) only for a signer no roster of
@@ -362,7 +364,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (isChildSelfDetermined()) {
       console.warn('[987] child_contact_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Kontakte');
       logGuardianAnswerIn(SORTE, 'self_determined');
-      if (typeof payload.contact_device_id === 'string') ackSelfDetermined(payload.parent_id, contactDeliveryKey(payload.contact_device_id), payload.delivery_at);
+      if (typeof payload.contact_device_id === 'string') ackSelfDetermined(payload.parent_id, contactDeliveryKey(payload.contact_device_id), payload.delivery_at, payload.via);
       return false;
     }
     const contactId = typeof payload.contact_device_id === 'string' ? payload.contact_device_id : null;
@@ -445,7 +447,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!admitGuardianGrant(contactGrantSubject(contactId), timestamp)) {
       console.warn('[835] child_contact_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
       logGuardianAnswerIn(SORTE, 'replay');
-      ackSuperseded(SORTE, parentId, contactDeliveryKey(contactId), payload.delivery_at);
+      ackSuperseded(SORTE, parentId, contactDeliveryKey(contactId), payload.delivery_at, payload.via);
       return false;
     }
     // 1375h: Ab hier ist die Freigabe echt — die Unterschrift des Verwalters ist
@@ -596,7 +598,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     logGuardianAnswerIn(SORTE, 'applied', displayName ? undefined : 'ohne Namen');
     if (localWriteRejections() === rejectionsAtStart) {
       logGuardianAnswerIn(SORTE, 'acked');
-      void sendGuardianDeliveryAck(identity, parentId, contactDeliveryKey(contactId), payload.delivery_at);
+      void sendGuardianDeliveryAck(identity, parentId, contactDeliveryKey(contactId), payload.delivery_at, payload.via);
     } else {
       // The store refused a write in between: the yes is taken but not proven
       // to lie anywhere, so it is NOT acknowledged and the guardian's outbox
@@ -1040,7 +1042,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Status, Adressen) — ein Verwalter-Sync fürs EIGENE Konto wird verworfen.
     if (isMe && isChildSelfDetermined()) {
       console.warn('[987] child_profile_sync verworfen — ab FSK 12 ändert nur das Kind selbst sein Profil');
-      ackSelfDetermined(msg.from, childProfileDeliveryKey(msg.child_id), msg.delivery_at); // 2943 D13
+      ackSelfDetermined(msg.from, childProfileDeliveryKey(msg.child_id), msg.delivery_at, msg.via); // 2943 D13
       return;
     }
     // 1707: Der Setz-Zeitpunkt des Verwalters reist im Profil mit. Ohne ihn
@@ -1060,7 +1062,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // ändert sich nichts.
       const held = holdsGuardianProfile() || recordGuardianProfile(profile, profileAt);
       if (held && fromGuardianId && localWriteRejections() === rejectionsAtStart) {
-        void sendGuardianDeliveryAck(identity, fromGuardianId, childProfileReportDeliveryKey(msg.child_id), msg.delivery_at); // 2943 D11
+        void sendGuardianDeliveryAck(identity, fromGuardianId, childProfileReportDeliveryKey(msg.child_id), msg.delivery_at, msg.via); // 2943 D11
       }
       return;
     }
@@ -1130,7 +1132,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const fromGuardian = typeof msg.from === 'string' ? msg.from : '';
     logGuardianAnswerIn('child_profile_sync', stored ? (superseded ? 'applied · superseded' : 'applied') : 'apply_null');
     if (stored && fromGuardian && localWriteRejections() === rejectionsAtStart) {
-      void sendGuardianDeliveryAck(identity, fromGuardian, childProfileDeliveryKey(msg.child_id), msg.delivery_at); // 2943 D11
+      void sendGuardianDeliveryAck(identity, fromGuardian, childProfileDeliveryKey(msg.child_id), msg.delivery_at, msg.via); // 2943 D11
       logGuardianAnswerIn('child_profile_sync', 'acked');
     }
     if (stored && !superseded) {
@@ -1392,7 +1394,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           logGuardianAnswerIn(SORTE, 'ignored', 'self-determined');
           if (identity && guardianId) {
             logGuardianAnswerIn(SORTE, 'acked');
-            void sendGuardianDeliveryAck(identity, guardianId, settingDeliveryKey(kategorie), msg.delivery_at);
+            void sendGuardianDeliveryAck(identity, guardianId, settingDeliveryKey(kategorie), msg.delivery_at, msg.via);
           }
           return;
         }
@@ -1416,7 +1418,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           void refuseGuardianDelivery(identity, { guardianId, key: settingDeliveryKey(kategorie), deliveryAt: msg.delivery_at, reason: 'unsigned' });
         } else if (urteil.reason === 'replay') {
           // 3356c: an older setting of this category than the one that stands.
-          ackSuperseded(SORTE, guardianId, settingDeliveryKey(kategorie), msg.delivery_at);
+          ackSuperseded(SORTE, guardianId, settingDeliveryKey(kategorie), msg.delivery_at, msg.via);
         } else if (urteil.reason === 'not-a-guardian') {
           refuseUnknownSigner(SORTE, {
             guardianId, key: settingDeliveryKey(kategorie), deliveryAt: msg.delivery_at,
@@ -1483,7 +1485,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           }
           if (result.applied && identity && guardianId) {
             logGuardianAnswerIn('child_settings_update', 'acked');
-            void sendGuardianDeliveryAck(identity, guardianId, settingDeliveryKey(kategorie), msg.delivery_at);
+            void sendGuardianDeliveryAck(identity, guardianId, settingDeliveryKey(kategorie), msg.delivery_at, msg.via);
           }
           // 1707: Was wirklich übernommen wurde, bekommt jeder Verwalter zu
           // sehen. Ein ignorierter Auftrag (ab 12 entscheidet das Kind) nicht —
@@ -1549,7 +1551,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const ts = typeof msg?.timestamp === 'string' ? msg.timestamp : '';
     if (guardianId && aktion && ts) {
       logGuardianAnswerIn('guardian_audit_note', 'acked');
-      void sendGuardianDeliveryAck(identity, guardianId, auditNoteDeliveryKey(aktion, ts), msg.delivery_at);
+      void sendGuardianDeliveryAck(identity, guardianId, auditNoteDeliveryKey(aktion, ts), msg.delivery_at, msg.via);
     }
   };
 
@@ -1565,7 +1567,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!ok || localWriteRejections() !== rejectionsAtStart) return;
     const guardianId = typeof msg?.guardian_id === 'string' ? msg.guardian_id : '';
     if (guardianId) {
-      void sendGuardianDeliveryAck(identity, guardianId, `audit-rebind:${identity.deviceId}`, msg.delivery_at);
+      void sendGuardianDeliveryAck(identity, guardianId, `audit-rebind:${identity.deviceId}`, msg.delivery_at, msg.via);
     }
   };
 
@@ -2013,7 +2015,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const kind = msg?.type === 'child_calendar_sub_revoked' ? 'child_calendar_sub_revoked' : 'child_calendar_sub_approved';
     const spaceId = typeof msg?.space_id === 'string' ? msg.space_id : '';
     logGuardianAnswerIn(kind, 'retired');
-    if (spaceId) ackSelfDetermined(msg.parent_id, `calendar:${spaceId}`, msg.delivery_at);
+    if (spaceId) ackSelfDetermined(msg.parent_id, `calendar:${spaceId}`, msg.delivery_at, msg.via);
   };
 
   // Kind: Verwalter hat dem Haus-Beitritt zugestimmt (1129a). Hier landet der
@@ -2036,7 +2038,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (isChildSelfDetermined() && !hasAboveLevelSpaceJoinWish(typeof msg.space_id === 'string' ? msg.space_id : '')) {
       console.warn('[987] child_space_join_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Häuser');
       logGuardianAnswerIn(SORTE, 'self_determined');
-      if (typeof msg.space_id === 'string') ackSelfDetermined(msg.parent_id, spaceJoinDeliveryKey(msg.space_id), msg.delivery_at); // 2943 D13
+      if (typeof msg.space_id === 'string') ackSelfDetermined(msg.parent_id, spaceJoinDeliveryKey(msg.space_id), msg.delivery_at, msg.via); // 2943 D13
       return;
     }
     const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
@@ -2096,7 +2098,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!admitGuardianGrant(spaceJoinGrantSubject(spaceId), timestamp)) {
       console.warn('[835] child_space_join_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
       logGuardianAnswerIn(SORTE, 'replay');
-      ackSuperseded(SORTE, parentId, spaceJoinDeliveryKey(spaceId), msg.delivery_at);
+      ackSuperseded(SORTE, parentId, spaceJoinDeliveryKey(spaceId), msg.delivery_at, msg.via);
       return;
     }
     // 1375h: hinter der geprüften Unterschrift — siehe Kontakt-Freigabe.
@@ -2128,7 +2130,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     logGuardianAnswerIn(SORTE, 'applied');
     if (localWriteRejections() === rejectionsAtStart) {
       logGuardianAnswerIn(SORTE, 'acked');
-      void sendGuardianDeliveryAck(identity, parentId, spaceJoinDeliveryKey(spaceId), msg.delivery_at);
+      void sendGuardianDeliveryAck(identity, parentId, spaceJoinDeliveryKey(spaceId), msg.delivery_at, msg.via);
     } else {
       logGuardianAnswerIn(SORTE, 'not_acked');
     }
@@ -2160,7 +2162,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (isChildSelfDetermined()) {
       console.warn('[987] child_group_join_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Gruppen');
       logGuardianAnswerIn(SORTE, 'self_determined');
-      if (typeof msg.group_id === 'string') ackSelfDetermined(msg.parent_id, groupJoinDeliveryKey(msg.group_id), msg.delivery_at); // 2943 D13
+      if (typeof msg.group_id === 'string') ackSelfDetermined(msg.parent_id, groupJoinDeliveryKey(msg.group_id), msg.delivery_at, msg.via); // 2943 D13
       return;
     }
     const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
@@ -2231,7 +2233,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!admitGuardianGrant(groupJoinGrantSubject(groupId), timestamp)) {
       console.warn('[835] child_group_join_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
       logGuardianAnswerIn(SORTE, 'replay');
-      ackSuperseded(SORTE, parentId, groupJoinDeliveryKey(groupId), msg.delivery_at);
+      ackSuperseded(SORTE, parentId, groupJoinDeliveryKey(groupId), msg.delivery_at, msg.via);
       return;
     }
     // 2950e: the held invitation must be the roster he said yes to. Another
@@ -2284,7 +2286,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // not there yet.
     if (localWriteRejections() === rejectionsAtStart) {
       logGuardianAnswerIn(SORTE, 'acked');
-      void sendGuardianDeliveryAck(identity, parentId, groupJoinDeliveryKey(groupId), msg.delivery_at);
+      void sendGuardianDeliveryAck(identity, parentId, groupJoinDeliveryKey(groupId), msg.delivery_at, msg.via);
     } else {
       logGuardianAnswerIn(SORTE, 'not_acked');
     }
@@ -2307,7 +2309,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const key = calendarInviteDeliveryKey(eventId);
     if (isChildSelfDetermined()) {
       logGuardianAnswerIn(SORTE, 'self_determined');
-      ackSelfDetermined(msg.parent_id, key, msg.delivery_at);
+      ackSelfDetermined(msg.parent_id, key, msg.delivery_at, msg.via);
       return;
     }
     const rejectionsAtStart = localWriteRejections();
@@ -2342,7 +2344,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
     if (!admitGuardianGrant(calendarInviteGrantSubject(eventId), timestamp)) {
       logGuardianAnswerIn(SORTE, 'replay');
-      ackSuperseded(SORTE, parentId, key, msg.delivery_at);
+      ackSuperseded(SORTE, parentId, key, msg.delivery_at, msg.via);
       return;
     }
     const held = heldCalendarInvite(eventId);
@@ -2371,7 +2373,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
     if (localWriteRejections() === rejectionsAtStart) {
       logGuardianAnswerIn(SORTE, 'acked');
-      void sendGuardianDeliveryAck(identity, parentId, key, msg.delivery_at);
+      void sendGuardianDeliveryAck(identity, parentId, key, msg.delivery_at, msg.via);
     } else {
       logGuardianAnswerIn(SORTE, 'not_acked');
     }
@@ -2392,7 +2394,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (isChildSelfDetermined()) {
       console.warn('[987] child_group_create_approved verworfen — ab FSK 12 legt das Kind seine Gruppen selbst an');
       logGuardianAnswerIn(SORTE, 'self_determined');
-      if (typeof msg.request_id === 'string') ackSelfDetermined(msg.parent_id, groupCreateDeliveryKey(msg.request_id), msg.delivery_at); // 2943 D13
+      if (typeof msg.request_id === 'string') ackSelfDetermined(msg.parent_id, groupCreateDeliveryKey(msg.request_id), msg.delivery_at, msg.via); // 2943 D13
       return;
     }
     const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
@@ -2437,7 +2439,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!admitGuardianGrant(groupCreateGrantSubject(requestId), timestamp)) {
       console.warn('[835] child_group_create_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
       logGuardianAnswerIn(SORTE, 'replay');
-      ackSuperseded(SORTE, parentId, groupCreateDeliveryKey(requestId), msg.delivery_at);
+      ackSuperseded(SORTE, parentId, groupCreateDeliveryKey(requestId), msg.delivery_at, msg.via);
       return;
     }
     const held = heldGroupCreation(requestId);
@@ -2489,7 +2491,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // guardian's outbox stops.
     if (localWriteRejections() === rejectionsAtStart) {
       logGuardianAnswerIn(SORTE, 'acked');
-      void sendGuardianDeliveryAck(identity, parentId, groupCreateDeliveryKey(requestId), msg.delivery_at);
+      void sendGuardianDeliveryAck(identity, parentId, groupCreateDeliveryKey(requestId), msg.delivery_at, msg.via);
     } else {
       logGuardianAnswerIn(SORTE, 'not_acked');
     }

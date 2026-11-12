@@ -2978,7 +2978,8 @@
       "name": "aregoland_pending_guardian_deliveries",
       "family": false,
       "reach": {
-        "stays": "transport"
+        "travels": "pot",
+        "pot": "guardian_delivery_pending"
       },
       "declaredIn": "src/app/lib/guardian-delivery-outbox.ts"
     },

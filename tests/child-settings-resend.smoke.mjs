@@ -63,6 +63,9 @@ globalThis.fetch = async (url, opts) => {
 const { deriveDeviceId, exportKeyPairAsJWK, generateIdentityKeyPair } = await import("../src/app/auth/crypto.ts");
 const { markChildForSettingsResend, hasChildSettingsResend, flushChildSettingsResend } =
   await import("../src/app/lib/child-settings-resend.ts");
+// The reward setting is read by card 5 (task-rewards.ts on the core since
+// 4456g), which lives in the cards module — wait for it, as the app does.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
 
 let failed = 0;
 function ok(cond, msg) {
