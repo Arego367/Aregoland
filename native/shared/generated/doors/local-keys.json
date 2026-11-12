@@ -1319,7 +1319,8 @@
       "name": "aregoland_contact_outbox",
       "family": false,
       "reach": {
-        "stays": "transport"
+        "travels": "pot",
+        "pot": "contact_outbox"
       },
       "declaredIn": "src/app/lib/contact-outbox.ts"
     },
@@ -2972,7 +2973,8 @@
       "name": "aregoland_pending_contact_revokes",
       "family": false,
       "reach": {
-        "stays": "transport"
+        "travels": "pot",
+        "pot": "contact_revoke_pending"
       },
       "declaredIn": "src/app/lib/contact-grants.ts"
     },

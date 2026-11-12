@@ -76,8 +76,13 @@ function grantsAsk<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.Account, { contactGrants: question });
 }
 function grantsAct<T>(action: Record<string, unknown>): T {
-  return actCard<T>(CoreCard.Account, { contactGrants: action });
+  const out = actCard<T>(CoreCard.Account, { contactGrants: action });
+  if (REVOKE_OPS.has(String(action.op ?? ""))) mirrorRevokes();
+  return out;
 }
+
+/** 4351d: the core's writes that touch the held revokes. */
+const REVOKE_OPS: ReadonlySet<string> = new Set(["enqueue", "dequeue", "dropForChildren", "removeForContact", "ackClear"]);
 /** A stored list that is none throws a `TypeError`, as reading it did. */
 function grantsActJs<T>(action: Record<string, unknown>): T {
   try {
@@ -237,10 +242,10 @@ export function dropCallGrantsForChildren(match: (childId: string) => boolean): 
  *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const PENDING_CONTACT_REVOKES_KEY = localKey("aregoland_pending_contact_revokes", {
-  stays: "transport",
-  why: "Noch unquittierte Kontakt-Widerrufe, die dieses Verwalter-Gerät ans Kind zustellt.",
-});
+// 4351d: the held revokes travel to the guardian's own devices (pot
+// `contact_revoke_pending`, {@link initContactRevokeSync}) — any of his devices
+// signs and delivers a waiting revoke, not only the one that made it.
+export const PENDING_CONTACT_REVOKES_KEY = localKey("aregoland_pending_contact_revokes", { travels: "pot", pot: "contact_revoke_pending" });
 
 /** Ein vom Verwalter gehaltener, noch nicht quittierter Kontakt-Widerruf. Die
  *  Signatur wird bei jeder Zustellung frisch erzeugt (das Kind prüft keine
@@ -281,6 +286,105 @@ export function loadHeldContactRevokes(childIds: Iterable<string>): PendingConta
 
 export function hasPendingContactRevokes(): boolean {
   return loadPendingContactRevokes().length > 0;
+}
+
+// ── 4351d: the held revokes on the guardian's own devices ──────────────────
+//
+// A held revoke carries no signature (it is signed fresh at every delivery,
+// see {@link PendingContactRevoke}), so a sister device that takes it in
+// signs and relays it as itself — the child takes a revoke from any proven
+// device of its guardian and acks the device that signed it; that device
+// drops the revoke, and the drop travels on. Each revoke is one pot entry,
+// its id the child and the contact. The child's „did not work" (`failed`) is
+// this device's reading of its own delivery and does not travel.
+
+/** One held revoke as it travels. */
+export type TravellingRevoke = Pick<PendingContactRevoke, "childId" | "contactId" | "createdAt">;
+const POT_REVOKE = definePot<TravellingRevoke>("contact_revoke_pending");
+const mirroredRevokes = new Map<string, string>();
+let revokePotWired = false;
+let adoptingRevoke = false;
+
+/** The pot id of a held revoke. */
+export function revokePotId(r: Pick<PendingContactRevoke, "childId" | "contactId">): string {
+  return `${r.childId}|${r.contactId}`;
+}
+
+function travellingRevokes(): TravellingRevoke[] {
+  try {
+    return loadPendingContactRevokes()
+      .filter((r) => !!r && typeof r.childId === "string" && typeof r.contactId === "string")
+      .map((r) => ({ childId: r.childId, contactId: r.contactId, createdAt: r.createdAt }));
+  } catch {
+    return [];
+  }
+}
+
+function mirrorRevokes(): void {
+  if (!revokePotWired) return;
+  const now = new Map(travellingRevokes().map((r) => [revokePotId(r), r]));
+  for (const [id, r] of now) {
+    const text = JSON.stringify(r);
+    if (mirroredRevokes.get(id) === text) continue;
+    mirroredRevokes.set(id, text);
+    if (!adoptingRevoke) syncUpsert(POT_REVOKE, r);
+  }
+  for (const id of [...mirroredRevokes.keys()]) {
+    if (now.has(id)) continue;
+    mirroredRevokes.delete(id);
+    if (!adoptingRevoke) syncRemove(POT_REVOKE, id);
+  }
+}
+
+/** 4351d: a revoke a sister device holds. `true` = it is held here now. */
+export function adoptSiblingContactRevoke(r: TravellingRevoke): boolean {
+  if (!r || typeof r.childId !== "string" || !r.childId || typeof r.contactId !== "string" || !r.contactId) return false;
+  if (loadPendingContactRevokes(r.childId).some((p) => p.contactId === r.contactId)) return false;
+  adoptingRevoke = true;
+  try {
+    grantsActJs({ op: "enqueue", child: r.childId, contact: r.contactId, now: Number.isFinite(r.createdAt) ? r.createdAt : Date.now() });
+    heldRevokesChanged();
+    return loadPendingContactRevokes(r.childId).some((p) => p.contactId === r.contactId);
+  } finally {
+    adoptingRevoke = false;
+  }
+}
+
+/** 4351d: a sister device's revoke was acked (or dropped) there. */
+export function forgetSiblingContactRevoke(potId: string): boolean {
+  const cut = String(potId ?? "").indexOf("|");
+  if (cut <= 0) return false;
+  const child = potId.slice(0, cut);
+  const contact = potId.slice(cut + 1);
+  if (!loadPendingContactRevokes(child).some((p) => p.contactId === contact)) return false;
+  adoptingRevoke = true;
+  try {
+    removePendingContactRevoke(child, contact);
+    return !loadPendingContactRevokes(child).some((p) => p.contactId === contact);
+  } finally {
+    adoptingRevoke = false;
+  }
+}
+
+/**
+ * 4351d: the held revokes' pot at the device sync. `isMyChild` as a parameter,
+ * as for {@link initCallGrantSync} (the import back would close a cycle).
+ * Idempotent; called once at app start.
+ */
+export function initContactRevokeSync(isMyChild: (childId: string) => boolean): void {
+  if (revokePotWired) return;
+  revokePotWired = true;
+  for (const r of travellingRevokes()) mirroredRevokes.set(revokePotId(r), JSON.stringify(r));
+  registerSyncPot<TravellingRevoke>({
+    pot: POT_REVOKE,
+    idOf: (r) => (r && typeof r.childId === "string" && typeof r.contactId === "string" ? revokePotId(r) : ""),
+    updatedAtOf: (r) => (Number.isFinite(r?.createdAt) ? new Date(r.createdAt).toISOString() : ""),
+    // Only for own children — a removed child does not come back over a sister (**R6**).
+    accept: (r) => !!r && typeof r.childId === "string" && isMyChild(r.childId),
+    readState: () => travellingRevokes(),
+    applyUpsert: (r) => adoptSiblingContactRevoke(r),
+    applyRemove: (id) => forgetSiblingContactRevoke(id),
+  });
 }
 
 function enqueuePendingContactRevoke(childId: string, contactId: string): boolean {

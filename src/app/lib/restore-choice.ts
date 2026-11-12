@@ -249,6 +249,10 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       // link request waiting for its guardian's answer — any own device sends them.
       "child_resend_pending",
       "child_link_pending",
+      // 4351d: waiting contact requests and recommendations, and a guardian's
+      // held contact revokes — any own device sends them.
+      "contact_outbox",
+      "contact_revoke_pending",
       "child_visible_spaces",
       "call_grant",
       // 2958ly: which child requests were already answered on a sister device.

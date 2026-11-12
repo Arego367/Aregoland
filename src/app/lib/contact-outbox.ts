@@ -76,6 +76,7 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 import { localKey } from "@/app/lib/local-store";
 import { SEVEN_DAYS_MS } from "@/app/lib/delivery-pipeline";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
+import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 export type ContactOutboxKind = 'sym-pairing' | 'contact-request' | 'contact-share';
 
 export interface ContactOutboxItem {
@@ -150,10 +151,10 @@ export const CONTACT_OUTBOX_DROPPED = 'aregoland-contact-outbox-dropped';
 /** Obergrenze der Warteschlange. */
 export const CONTACT_OUTBOX_MAX = 50;
 
-const KEY = localKey("aregoland_contact_outbox", {
-  stays: "transport",
-  why: "Sende-Aufträge für Ziele, die gerade offline sind; werden neu signiert und wiederholt.",
-});
+// 4351d: the jobs travel to the own devices (pot `contact_outbox`,
+// {@link initContactOutboxSync}) — any device of mine re-signs and sends a
+// waiting contact request or recommendation, not only the one that queued it.
+const KEY = localKey("aregoland_contact_outbox", { travels: "pot", pot: "contact_outbox" });
 export const CONTACT_OUTBOX_CHANGED = 'aregoland-contact-outbox-changed';
 
 // Declared here for the door list (card 0.78); the core names the key itself.
@@ -175,6 +176,7 @@ export interface OutboxWritten {
 
 /** The events a write causes, in the web's order: pushed out first, then changed. */
 export function outboxEvents(w: OutboxWritten): void {
+  mirrorOutbox();
   if (w.dropped) {
     try {
       window.dispatchEvent(new CustomEvent(CONTACT_OUTBOX_DROPPED, { detail: JSON.parse(w.dropped) }));
@@ -276,4 +278,128 @@ export function getContactOutboxForTarget(targetDeviceId: string, fromIdentityId
  *  laufende Aufträge der Seite (1874, 3301 H4d). */
 export function contactOutboxTargets(): string[] {
   return peopleAsk<string[]>("outbox", { q: "targets", now: Date.now() });
+}
+
+// ── 4351d: the jobs on the own devices ─────────────────────────────────────
+//
+// A job holds no signature: every attempt signs anew with the sending
+// device's key (`redeliverOutboxItem`, contact-pairing.ts). So a job that
+// travels is simply sent by whichever device of mine runs its drain — as
+// itself, a request from that device of the same person; the target's answer
+// (`sym_pairing`) comes to that device, which ends the job, and the end
+// travels on. Two kinds of job stay on their device, each for a reason:
+//  - `sym-pairing` — the reverse leg of a short code redeemed ON this device;
+//    it belongs to the pair room between this device and the code's owner.
+//  - a job sent as a further identity (`fromIdentityId`, 3301) — that
+//    identity's keys and line live on this device only.
+// Only what a job IS travels (kind, target, the recommended card, the house,
+// the first queueing and its deadline); the wake and answer stamps are this
+// device's own bookkeeping.
+
+/** One job as it travels. */
+export type TravellingContactJob = Pick<ContactOutboxItem, "kind" | "targetDeviceId" | "targetDisplayName" | "recommended" | "spaceId" | "queuedAt" | "triesUntil">;
+
+const POT_OUTBOX = definePot<TravellingContactJob>("contact_outbox");
+const mirroredJobs = new Map<string, string>();
+let outboxPotWired = false;
+let adoptingJob = false;
+
+/** May this job travel to my other devices? */
+export function contactJobTravels(i: Pick<ContactOutboxItem, "kind" | "fromIdentityId">): boolean {
+  return (i.kind === "contact-request" || i.kind === "contact-share") && !i.fromIdentityId;
+}
+
+/** The pot id of a travelling job. */
+export function contactJobPotId(i: Pick<ContactOutboxItem, "kind" | "targetDeviceId">): string {
+  return `${i.kind}|${i.targetDeviceId}`;
+}
+
+function travellingCopy(i: ContactOutboxItem): TravellingContactJob {
+  const out: TravellingContactJob = { kind: i.kind, targetDeviceId: i.targetDeviceId, queuedAt: i.queuedAt };
+  if (i.targetDisplayName !== undefined) out.targetDisplayName = i.targetDisplayName;
+  if (i.recommended !== undefined) out.recommended = i.recommended;
+  if (i.spaceId !== undefined) out.spaceId = i.spaceId;
+  if (i.triesUntil !== undefined) out.triesUntil = i.triesUntil;
+  return out;
+}
+
+/** The jobs that travel, as they travel. */
+export function travellingContactJobs(): TravellingContactJob[] {
+  try {
+    return loadContactOutbox().filter((i) => !!i && typeof i.targetDeviceId === "string" && contactJobTravels(i)).map(travellingCopy);
+  } catch {
+    return [];
+  }
+}
+
+function mirrorOutbox(): void {
+  if (!outboxPotWired) return;
+  const now = new Map(travellingContactJobs().map((i) => [contactJobPotId(i), i]));
+  for (const [id, i] of now) {
+    const text = JSON.stringify(i);
+    if (mirroredJobs.get(id) === text) continue;
+    mirroredJobs.set(id, text);
+    if (!adoptingJob) syncUpsert(POT_OUTBOX, i);
+  }
+  for (const id of [...mirroredJobs.keys()]) {
+    if (now.has(id)) continue;
+    mirroredJobs.delete(id);
+    if (!adoptingJob) syncRemove(POT_OUTBOX, id);
+  }
+}
+
+/**
+ * 4351d: a job a sister device holds. A job already here stays as it is,
+ * unless the sister's carries a later deadline (it was sent again there — a
+ * new round of trying, 1874): then the trying restarts here too. `true` =
+ * this device's outbox changed.
+ */
+export function adoptSiblingContactJob(i: TravellingContactJob): boolean {
+  if (!i || !contactJobTravels(i as ContactOutboxItem) || typeof i.targetDeviceId !== "string" || !i.targetDeviceId || !Number.isFinite(i.queuedAt)) return false;
+  const here = getContactOutboxForTarget(i.targetDeviceId).find((x) => x.kind === i.kind);
+  adoptingJob = true;
+  try {
+    if (!here) {
+      addContactOutbox({ ...i } as ContactOutboxItem);
+      return getContactOutboxForTarget(i.targetDeviceId).some((x) => x.kind === i.kind);
+    }
+    if (Number.isFinite(i.triesUntil) && (!Number.isFinite(here.triesUntil) || (i.triesUntil as number) > (here.triesUntil as number))) {
+      restartContactOutboxTries(i.kind, i.targetDeviceId, (i.triesUntil as number) - CONTACT_OUTBOX_MAX_AGE_MS);
+      return true;
+    }
+    return false;
+  } finally {
+    adoptingJob = false;
+  }
+}
+
+/** 4351d: a sister device ended this job (answered, cleared). */
+export function forgetSiblingContactJob(potId: string): boolean {
+  const cut = String(potId ?? "").indexOf("|");
+  if (cut <= 0) return false;
+  const kind = potId.slice(0, cut) as ContactOutboxKind;
+  const target = potId.slice(cut + 1);
+  if (!getContactOutboxForTarget(target).some((x) => x.kind === kind)) return false;
+  adoptingJob = true;
+  try {
+    removeContactOutbox(kind, target);
+    return !getContactOutboxForTarget(target).some((x) => x.kind === kind);
+  } finally {
+    adoptingJob = false;
+  }
+}
+
+/** 4351d: the jobs' pot at the device sync. Idempotent; called once at app start. */
+export function initContactOutboxSync(): void {
+  if (outboxPotWired) return;
+  outboxPotWired = true;
+  for (const i of travellingContactJobs()) mirroredJobs.set(contactJobPotId(i), JSON.stringify(i));
+  registerSyncPot<TravellingContactJob>({
+    pot: POT_OUTBOX,
+    idOf: (i) => (i && typeof i.targetDeviceId === "string" && contactJobTravels(i as ContactOutboxItem) ? contactJobPotId(i) : ""),
+    updatedAtOf: (i) => (Number.isFinite(i?.queuedAt) ? new Date(i.queuedAt).toISOString() : ""),
+    readState: () => travellingContactJobs(),
+    applyUpsert: (i) => adoptSiblingContactJob(i),
+    applyRemove: (id) => forgetSiblingContactJob(id),
+  });
 }

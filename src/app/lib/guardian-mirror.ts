@@ -31,7 +31,7 @@ import { localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { childDeviceAliases } from "@/app/lib/child-device-aliases";
 import { isMyChild, loadLinkedChildren } from "@/app/lib/guardian-children";
-import { initCallGrantSync, dropCallGrantsForChildren, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
+import { initCallGrantSync, initContactRevokeSync, dropCallGrantsForChildren, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
 import { forgetCoGuardianConsents } from "@/app/lib/co-guardian-consents";
 import { initChildRequestAnswerSync } from "@/app/lib/parent-inbox";
 import { FSK_LEVELS } from "@/app/auth/fsk";
@@ -308,6 +308,8 @@ export function initGuardianMirrorSync(): void {
   // Die dritte Spiegel-Ablage — die erteilten Kontakt-Freigaben — wohnt bei
   // ihrem Speicher in `contact-grants.ts` und wird hier mit angemeldet.
   initCallGrantSync(isMyChild);
+  // 4351d: and the held contact revokes, so any guardian device delivers them.
+  initContactRevokeSync(isMyChild);
   // 2958ly: and the marks „this request was answered", so a sister device
   // drops the card instead of offering the buttons again.
   initChildRequestAnswerSync(isMyChild);

@@ -1,0 +1,11 @@
+--- a/src/app/lib/contact-outbox.ts
++++ b/src/app/lib/contact-outbox.ts
+@@ -306,7 +306,7 @@
+ 
+ /** May this job travel to my other devices? */
+ export function contactJobTravels(i: Pick<ContactOutboxItem, "kind" | "fromIdentityId">): boolean {
+-  return (i.kind === "contact-request" || i.kind === "contact-share") && !i.fromIdentityId;
++  return (i.kind === "contact-request" || i.kind === "contact-share"); // mutant 4351d: a further identity's job travels
+ }
+ 
+ /** The pot id of a travelling job. */
