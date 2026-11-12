@@ -752,6 +752,11 @@ interface Conn {
   /** 4703g/4703p: when this line last introduced itself over Signal or ECDH
    *  because the peer wrote that while this side sends Olm (`reintroduceOverOlmWedge`). */
   olmReintroAt?: number;
+  /** 4703s: when this line last said its id on Olm because the peer sent on a
+   *  session we lack (the receiving half of `reintroduceOverOlmWedge`). */
+  olmRestartAt?: number;
+  /** 4703s: Olm frames of the peer no session of ours opened (diagnostics count). */
+  olmUnreadable?: number;
   /** 3207: Die eigene Vorstellung ging über die ECDH-Schicht und darum ohne
    *  Namen hinaus. Bei der Konvergenz auf Signal geht sie einmal neu — mit dem
    *  Namen, soweit `idNameVisibleTo` ihn erlaubt (`flushAfterSignalConverged`). */
@@ -3110,19 +3115,61 @@ export class P2PManager {
     const olm = await import('@/app/lib/olm/sessions');
     if (type === 0) olm.allowOlmFirstUseFor(peer, identityId);
     let plain: Uint8Array;
+    const info: { restarted?: boolean } = {};
     try {
-      plain = await olm.olmDecrypt(peer, { type, body }, identityId);
+      plain = await olm.olmDecrypt(peer, { type, body }, identityId, null, info);
     } catch (err) {
       if (err instanceof olm.OlmStaleKeyError) {
         logDiag('connection', 'olm stale fallback key — introduction sent again', `room=${diagShortId(c.roomId)}`);
         void this.sendIdHandshake(c);
+      }
+      // 4703s: a frame of the peer that no session of ours opens, named with
+      // what this side holds — the trail of 12.11.2026 said only „no session"
+      // and could not tell a lost session from a peer on another line. The
+      // first three per line in full, then every twentieth.
+      // 4703s: the receiving half. A normal message on a session we do not
+      // have means the peer sends on one we lost (or on one we never got the
+      // first message of — measured: our pre-key introduction went down with
+      // a closing channel). If we hold the peer's Olm keys, we say our id
+      // again on Olm: it opens (or carries on) our session to it as a pre-key
+      // message, and the peer's next frames go on that newest session. At
+      // most once per OLM_REINTRO_EVERY_MS per line.
+      if (err instanceof olm.OlmNoSessionError && type === 1) {
+        const now = Date.now();
+        if (!c.olmRestartAt || now - c.olmRestartAt >= OLM_REINTRO_EVERY_MS) {
+          c.olmRestartAt = now;
+          void (async () => {
+            // Without the peer's Olm keys we cannot open a session to it: say
+            // our id on the layer we have instead — the peer, on Olm, answers
+            // a frame of that layer with its keys (`reintroduceOverOlmWedge`).
+            const onOlm = await this.chooseOlm(c, peer);
+            logDiag('connection', onOlm
+              ? 'peer sends on an Olm session we lack — introduction sent on ours'
+              : 'peer sends Olm, we lack its keys — introduction sent again', `room=${diagShortId(c.roomId)}`);
+            await this.sendIdHandshake(c);
+          })().catch(() => {});
+        }
+      }
+      if (err instanceof olm.OlmNoSessionError || err instanceof olm.OlmUntrustedError) {
+        const n = (c.olmUnreadable = (c.olmUnreadable ?? 0) + 1);
+        if (n <= 3 || n % 20 === 0) {
+          const line = isOlmLine(c.signalSession) ? 'olm' : c.signalSession ? 'signal' : c.sessionKey ? 'ecdh' : 'none';
+          void olm.olmPeerState(peer, identityId).then((st) => logDiag('connection', 'olm frame unreadable',
+            `room=${diagShortId(c.roomId)} why=${err instanceof olm.OlmNoSessionError ? 'no-session' : 'untrusted'} type=${type} line=${line} sessions=${st.sessions} bundle=${st.bundle ? 'olm' : 'none'} bound=${st.bound ? 'yes' : 'no'} ×${n}`)).catch(() => {});
+        }
       }
       throw err;
     }
     c.signalProven = true; // 2943 (G MED 8): a checked frame came on this channel
     const converged = !c.signalSession;
     if (!isOlmLine(c.signalSession)) c.signalSession = { olm: true, peer, identityId };
-    if (converged) this.flushAfterSignalConverged(c.roomId); // 454br
+    // 4703s: the peer opened a new session beside ours — it lost the old one,
+    // and what we sent on it since is lost there. Resend the unacknowledged at
+    // once (the 'connected' flush), now on the newest session.
+    if (converged || info.restarted) {
+      if (info.restarted) logDiag('connection', 'peer started a new Olm session — unacknowledged resent', `room=${diagShortId(c.roomId)}`);
+      this.flushAfterSignalConverged(c.roomId); // 454br
+    }
     return plain;
   }
 
@@ -3362,7 +3409,10 @@ export class P2PManager {
             return;
           }
           const { hasSignalSession, getSessionCipher } = await import('@/app/lib/signal/session-manager');
-          if (!c.signalSession && !c.destroyed && (await hasSignalSession(store, peer))) {
+          // 4703s: asked again after the await — an introduction that came in
+          // meanwhile may have moved the line to Olm (`processIdFrame` →
+          // `chooseOlm`); the old Signal session must not overwrite it.
+          if (!c.signalSession && !c.destroyed && (await hasSignalSession(store, peer)) && !c.signalSession) {
             c.signalSession = getSessionCipher(store, peer);
             console.debug(`[P2P] Signal-Session früh aus Store geladen (${c.roomId})`);
           }
@@ -7050,6 +7100,11 @@ export class P2PManager {
 
     ch.onopen = () => {
       logDiag('connection', 'data channel open', `room=${diagShortId(c.roomId)}`); // 564b
+      // 4703s: a new channel is a new chance — the once-a-minute limit of the
+      // two Olm wedge repairs starts afresh, so a transient frame of the old
+      // channel cannot use up the repair the new one needs.
+      c.olmReintroAt = undefined;
+      c.olmRestartAt = undefined;
       if (!c.destroyed) { this.cancelRenegotiate(c, true); this.setStatus(c, 'connected'); }
       // Identitäts-Handshake → gegenseitiger Kontakt-Austausch
       void this.sendIdHandshake(c);

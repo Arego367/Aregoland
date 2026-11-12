@@ -234,6 +234,21 @@ export async function olmUsableFor(peer: string, identityId: string | null = ide
   }
 }
 
+/**
+ * 4703s: what this side holds for the peer — for the diagnostics line of a
+ * frame that did not open (`olm frame unreadable`). Counts and yes/no only:
+ * how many sessions, whether its learned bundle carries Olm keys, whether an
+ * identity key is bound. No key, no content.
+ */
+export async function olmPeerState(peer: string, identityId: string | null = identityFor()): Promise<{ sessions: number; bundle: boolean; bound: boolean }> {
+  const id = await initializeOlm(identityId);
+  return serial(`${id.dbName}\u0000${peer}`, async () => ({
+    sessions: (await loadSessions(id, peer)).length,
+    bundle: !!(await bundleOlmKey(peer)),
+    bound: !!(await olmGet<string>(id.dbName, OLM_STORES.trusted, peer)),
+  }));
+}
+
 /** Whether a session with the peer exists (one can be used without a bundle). */
 export async function hasOlmSession(peer: string, identityId: string | null = identityFor()): Promise<boolean> {
   const id = await initializeOlm(identityId);
@@ -296,6 +311,13 @@ export async function olmDecrypt(
    * decides a first message like a bundle does.
    */
   trustedKey: string | null = null,
+  /**
+   * 4703s: set to `true` when this message opened a new session beside
+   * sessions that stood before — the peer started over (it lost ours). The
+   * live line resends what is still unacknowledged at once: it went on a
+   * session the peer no longer has.
+   */
+  info?: { restarted?: boolean },
 ): Promise<Uint8Array> {
   const id = await initializeOlm(identityId);
   const olm = await loadOlm();
@@ -343,6 +365,7 @@ export async function olmDecrypt(
     if (!session) throw new Error('olm_inbound_without_session');
     await bind(id, peer, senderKey);
     const current = await loadSessions(id, peer);
+    if (info && current.length > 0) info.restarted = true;
     current.unshift(session);
     await saveSessions(id, peer, current);
     await saveAccount(id);
