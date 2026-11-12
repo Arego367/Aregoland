@@ -21,7 +21,7 @@
  * Haus-Sync — der Transport ist ein anderer, das LWW-/Tombstone-Muster identisch.
  *
  * Namen liegen im Index im KLARTEXT (die lokale Wahrheit des Mitglieds); auf der
- * Wire schützt sie der libsignal-Envelope der Haus-Sync. Der Server sieht nur
+ * Wire schützt sie der Olm-Envelope der Haus-Sync. Der Server sieht nur
  * `space_id` (Routing) + Ciphertext, nie den Index-Inhalt.
  *
  * Töpfe (alle in localStorage, ein Topf je Record-Art; alle Häuser gemischt,
@@ -44,7 +44,7 @@
  * gewirkt — die Id genügte. Darum gilt am Empfang durchgehend:
  *  - Das Haus kommt aus dem UMSCHLAG (`SpaceCloudIndexEnvelope`), nie aus dem
  *    Datensatz; die Nachricht darf es nur wiederholen.
- *  - Der libsignal-authentifizierte Absender muss in diesem Haus MITGLIED sein.
+ *  - Der Olm-authentifizierte Absender muss in diesem Haus MITGLIED sein.
  *  - Jeder Datensatz muss auf dasselbe Haus lauten (`recordFitsSpace`).
  *  - Kein Schreiben überschreibt und keine Löschung entfernt einen lokal
  *    liegenden Eintrag eines ANDEREN Hauses.
@@ -1115,7 +1115,7 @@ async function drainDeferredWrites(now: number): Promise<void> {
 export interface SpaceCloudIndexEnvelope {
   /** Haus der Nachricht (Klartext-Routing des `space_sync_enc`-Envelopes). */
   spaceId: string;
-  /** libsignal-authentifizierte Absender-Geräte-Id (`enc.sender_device_id`). */
+  /** Olm-authentifizierte Absender-Geräte-Id (`enc.sender_device_id`). */
   senderDeviceId: string;
 }
 

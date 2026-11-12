@@ -124,7 +124,7 @@ export {
 // and so its own registrationId; a switch must never reuse another's.
 const cachedRegistrationIds = new Map<string, number>();
 
-/** Liefert die Aregoland-Geräte-Kennung (libsignal-`registrationId`) der
+/** Liefert die Aregoland-Geräte-Kennung (die `registrationId` der Identität, `signal/signal-store.ts`) der
  *  Identität, unter der dieses Gerät im Haus steht. Erstaufruf lädt das
  *  Signal-Modul, weitere Aufrufe sind synchron.
  *

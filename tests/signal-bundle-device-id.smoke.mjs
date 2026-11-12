@@ -7,7 +7,7 @@
 // The cached bundle was kept as long as the Signal identity key and the
 // registration id matched — both survive the identity change — so the device
 // kept handing out a bundle for its old id, signed by its old key. Every peer's
-// `verifyPeerBundle` drops it (`bundle.deviceId !== expected`), no X3DH session
+// `verifyPeerBundle` drops it (`bundle.deviceId !== expected`), no checked (Olm) session
 // comes up on the pair line, and `chatFailClosed` holds everything back in
 // both directions: the second device's own chat messages stay „in Zustellung"
 // and a granted history restore (`history_restore_chunk`) never goes out
@@ -17,63 +17,17 @@
 // WHAT IS MEASURED:
 //   1. Same id twice: the cached bundle is reused unchanged (no needless
 //      rotation on every start).
-//   2. New id over the same Signal store: the bundle carries the NEW id, is
+//   2. New id over the same identity store: the bundle carries the NEW id, is
 //      signed by the new key, and passes `verifyPeerBundle` for the new id.
 //   3. Counter-check: the stale bundle from step 1 does NOT pass for the new id
 //      (the wall the peer stood in front of).
 //
+// 3534g: the bundle needs the Olm module (v2: the Olm keys are its content),
+// so the run uses the Olm test environment (tests/olm-test-env.mjs).
+//
 // Runs as:  npx tsx tests/signal-bundle-device-id.smoke.mjs
 
-const ls = new Map();
-globalThis.localStorage = {
-  getItem: (k) => (ls.has(k) ? ls.get(k) : null),
-  setItem: (k, v) => ls.set(k, String(v)),
-  removeItem: (k) => ls.delete(k),
-  clear: () => ls.clear(),
-  key: (i) => Array.from(ls.keys())[i] ?? null,
-  get length() { return ls.size; },
-};
-globalThis.window = globalThis;
-globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
-globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
-try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* already set */ }
-globalThis.addEventListener = () => {};
-globalThis.removeEventListener = () => {};
-
-// IndexedDB stand-in keyed by database + object store + key (the Signal store
-// and the key-manager meta live in different databases).
-const idbRows = new Map();
-const SEP = String.fromCharCode(0);
-const idbKey = (db, store, key) => `${db}${SEP}${store}${SEP}${String(key)}`;
-globalThis.indexedDB = {
-  open: (dbName) => {
-    const req = {};
-    queueMicrotask(() => {
-      const makeStore = (storeName) => ({
-        put: (value, key) => { idbRows.set(idbKey(dbName, storeName, key), value); return {}; },
-        get: (key) => {
-          const r = {};
-          queueMicrotask(() => { r.result = idbRows.get(idbKey(dbName, storeName, key)); r.onsuccess?.(); });
-          return r;
-        },
-        delete: (key) => { idbRows.delete(idbKey(dbName, storeName, key)); return {}; },
-      });
-      req.result = {
-        objectStoreNames: { contains: () => false },
-        createObjectStore: (storeName) => makeStore(storeName),
-        transaction: (storeName) => {
-          const tx = { objectStore: () => makeStore(storeName) };
-          queueMicrotask(() => tx.oncomplete?.());
-          return tx;
-        },
-      };
-      req.onupgradeneeded?.();
-      req.onsuccess?.();
-    });
-    return req;
-  },
-};
-
+await import("./olm-test-env.mjs");
 const { initializeKeyManager } = await import("../src/app/lib/signal/key-manager.ts");
 const { verifyPeerBundle } = await import("../src/app/lib/signal/peer-bundle-store.ts");
 const { deriveDeviceIdFromJwk, exportKeyPairAsJWK } = await import("../src/app/auth/crypto.ts");
@@ -98,13 +52,13 @@ ok(onboarding.deviceId !== linked.deviceId, "setup: onboarding id and linked id 
 const first = await initializeKeyManager(onboarding.deviceId, onboarding.signingKey);
 ok(first.isNewIdentity && first.bundle?.deviceId === onboarding.deviceId, "1: first boot signs a bundle for the onboarding id");
 const again = await initializeKeyManager(onboarding.deviceId, onboarding.signingKey);
-ok(!again.isNewIdentity, "1: restart loads the same Signal store");
-ok(again.bundle?.accountSig === first.bundle?.accountSig && again.bundle?.signedPreKeyId === first.bundle?.signedPreKeyId,
+ok(!again.isNewIdentity, "1: restart loads the same identity store");
+ok(again.bundle?.accountSig === first.bundle?.accountSig && again.bundle?.olm?.fallbackKey === first.bundle?.olm?.fallbackKey,
   "1: same id — the cached bundle is reused, no rotation");
 
 // 2. Linking gave the device a new identity; the reload boots the key manager with it.
 const after = await initializeKeyManager(linked.deviceId, linked.signingKey);
-ok(!after.isNewIdentity, "2: the Signal store survives the identity change (same libsignal identity)");
+ok(!after.isNewIdentity, "2: the identity store survives the identity change (same registration id)");
 ok(after.bundle?.deviceId === linked.deviceId, `2: the bundle carries the new device id (got ${after.bundle?.deviceId})`);
 ok(await verifyPeerBundle(linked.deviceId, linked.publicKeyJwk, after.bundle), "2: a peer accepts the bundle for the new id");
 const restart = await initializeKeyManager(linked.deviceId, linked.signingKey);

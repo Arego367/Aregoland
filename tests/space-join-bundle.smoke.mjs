@@ -17,12 +17,10 @@
 //      back after it, and forwarded in the next payload.
 //   3. `buildSyncPayload` puts THIS device's live bundle on its own entry and
 //      the verified one on everybody else's.
-//   4. A CONSUMED PRE-KEY — the question the death path in the successor cover
-//      sheet hangs on. A bundle learned at join time lies in IndexedDB for good;
-//      does the first session off it still open months later, after the signed
-//      pre-key has rotated? Measured end to end: encrypt with the OLD bundle,
-//      decrypt on the other side, and the counter-probe of the same thing with
-//      the old signed pre-key pruned away.
+//   4. (3534g) The question of a CONSUMED PRE-KEY — does a session off an old
+//      learned bundle still open after a rotation? — was the Signal port's; on
+//      Olm it is the stale fallback key, held by tests/olm-attack-stale-key
+//      (vodozemac keeps the previous key; an older one asks for a fresh bundle).
 //   5. The wiring: request, answer and both delivery paths really carry it.
 //      Read with comments blanked; the joiner's own-mark check is driven
 //      (section 8b, 2373c).
@@ -86,13 +84,8 @@ const { ownBundleOffer, learnPeerBundleOffer } = await import("../src/app/lib/sp
 const { computeBestMemberBundles, applyMemberBundles, rememberMemberBundle } =
   await import("../src/app/lib/space-member-bundles.ts");
 const { canonicalBundleString } = await import("../src/app/lib/signal/key-manager.ts");
-const { getLearnedBundle, verifyAndStoreLearnedBundle } = await import("../src/app/lib/signal/peer-bundle-store.ts");
-const {
-  establishSession, establishSessionFromBundle, getSessionCipher, signalEncrypt, signalDecrypt,
-} = await import("../src/app/lib/signal/session-manager.ts");
-const { SignalStore } = await import("../src/app/lib/signal/signal-store.ts");
+const { getLearnedBundle } = await import("../src/app/lib/signal/peer-bundle-store.ts");
 const { deriveDeviceIdFromJwk, signData, exportKeyPairAsJWK } = await import("../src/app/auth/crypto.ts");
-const { KeyHelper } = await import("@privacyresearch/libsignal-protocol-typescript");
 const { warnPoint } = await import("./gate-warn-point.mjs");
 // 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
@@ -102,41 +95,33 @@ function ok(cond, msg) {
   else { failed++; console.error(`✗ ${msg}`); }
 }
 
-const b64 = (buf) => Buffer.from(new Uint8Array(buf)).toString("base64");
+/** An Olm public key's form (32 bytes, unpadded base64) — no session is built here. */
+const olmKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64").replace(/=+$/, "");
 
-/** A whole person: account key, real libsignal material, and their own store. */
-async function makePerson(signedPreKeyId = 1) {
+/** A whole person: account key and a v2 bundle (3534g) with its Olm keys. */
+async function makePerson(rotation = 1) {
   const pair = await crypto.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"],
   );
   const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
   const deviceId = await deriveDeviceIdFromJwk(publicKeyJwk);
-  const identityKeyPair = await KeyHelper.generateIdentityKeyPair();
-  const registrationId = KeyHelper.generateRegistrationId();
+  const identityKey = olmKey();
+  const registrationId = 1 + (crypto.getRandomValues(new Uint16Array(1))[0] % 16380);
 
   const person = {
     deviceId,
     identity: { deviceId, publicKeyJwk },
-    identityKeyPair,
     registrationId,
     sign: (data) => signData({ privateKeyJwk }, data),
   };
-  /** Builds (and stores the private half of) a signed pre-key — the rotation. */
-  person.rotate = async (id, store) => {
-    const spk = await KeyHelper.generateSignedPreKey(identityKeyPair, id);
-    if (store) await store.storeSignedPreKey(id, spk.keyPair);
-    const unsigned = {
-      v: 1, deviceId,
-      signalIdentityKey: b64(identityKeyPair.pubKey),
-      registrationId,
-      signedPreKeyId: id,
-      signedPreKey: b64(spk.keyPair.pubKey),
-      signedPreKeySignature: b64(spk.signature),
-    };
+  /** A fresh fallback key under the same Olm identity — the weekly rotation. */
+  person.rotate = async () => {
+    const unsigned = { v: 2, deviceId, registrationId, olm: { identityKey, fallbackKey: olmKey() } };
     const accountSig = await person.sign(canonicalBundleString(unsigned));
     return { ...unsigned, accountSig };
   };
-  person.bundle = await person.rotate(signedPreKeyId);
+  void rotation;
+  person.bundle = await person.rotate();
   person.offer = () => ownBundleOffer(person.identity, person.bundle);
   return person;
 }
@@ -174,13 +159,14 @@ const SPACE = "space-1291f";
 }
 
 // ── 2. The founder can now seal to the joiner — the point of the whole thing ─
+// 3534g: what an Olm session opens on is the learned bundle's Olm keys
+// (`olmUsableFor` → `bundleOlmKey`); the session itself is held by tests/olm-*.
 {
-  const founderStore = new SignalStore();
-  await founderStore.init(founder.identityKeyPair, founder.registrationId);
-  const session = await establishSession(founderStore, joiner.deviceId, 1);
-  ok(!!session?.isSignalSession, "the founder builds a real X3DH session from what the join request carried");
-  ok((await establishSession(founderStore, other.deviceId, 1)) === null,
-     "and for a device whose bundle never arrived there is still none (the wall stays where it belongs)");
+  const learned = await getLearnedBundle(joiner.deviceId);
+  ok(learned?.olm?.identityKey === joiner.bundle.olm.identityKey && learned.olm.fallbackKey === joiner.bundle.olm.fallbackKey,
+     "the founder holds the joiner's Olm keys from what the join request carried");
+  ok((await getLearnedBundle(other.deviceId)) === null,
+     "and for a device whose bundle never arrived there are none (the wall stays where it belongs)");
 }
 
 // ── 3. The roster carries it on ─────────────────────────────────────────────
@@ -268,11 +254,11 @@ const SPACE = "space-1291f";
      "every other entry carries what this device verified");
 
   // The mirror is the source for the own entry: rotate it and the payload follows.
-  const rotated = await founder.rotate(2);
+  const rotated = await founder.rotate();
   saveLocalSignalBundle(rotated);
   const after = buildSyncPayload(space, joiner.deviceId)?.members
     ?.find((m) => m.deviceId === founder.deviceId);
-  ok(after?.signalBundle?.bundle?.signedPreKeyId === 2,
+  ok(after?.signalBundle?.bundle?.olm?.fallbackKey === rotated.olm.fallbackKey,
      "after a rotation the fresh bundle goes out, not the one in the stored roster");
 }
 
@@ -292,76 +278,6 @@ const SPACE = "space-1291f";
      "for somebody who is not in this house nothing is written");
   ok(rememberMemberBundle("space-unknown", joiner.deviceId, joiner.offer()) === false,
      "and for a house this device does not have, nothing either");
-}
-
-// ── 7. A CONSUMED PRE-KEY — does an old bundle still open a session? ────────
-//
-// The question the CEO asked instead of assuming. A bundle learned at join time
-// lies in the store for good, while the signed pre-key it names rotates every 7
-// days. Measured end to end, not argued: the recipient rotates, the sender still
-// holds the OLD bundle, and the message has to arrive.
-{
-  const alt = await makePerson(1);
-  const altStore = new SignalStore();
-  await altStore.init(alt.identityKeyPair, alt.registrationId);
-  // The recipient's own signed pre-keys: #1 (the one in the old bundle) and,
-  // months later, #2. `initializeKeyManager` only ever ADDS — `removeSignedPreKey`
-  // has no caller in the app, and that is exactly what this measures.
-  const oldBundle = await alt.rotate(1, altStore);
-  await alt.rotate(2, altStore);
-
-  const senderStore = new SignalStore();
-  const sender = await makePerson();
-  await senderStore.init(sender.identityKeyPair, sender.registrationId);
-  // 2943: the signal store no longer trusts a key on first sight — it must
-  // match the account-signed bundle learned for that id. That is how both
-  // sides hold it in production: the sender learned the old bundle at join
-  // time, the recipient learned the sender's bundle off the roster.
-  ok(!!(await verifyAndStoreLearnedBundle(alt.deviceId, alt.identity.publicKeyJwk, oldBundle))
-     && !!(await verifyAndStoreLearnedBundle(sender.deviceId, sender.identity.publicKeyJwk, sender.bundle)),
-     "both sides hold the other's verified bundle (learned at join / off the roster)");
-  const out = await establishSessionFromBundle(senderStore, alt.deviceId, oldBundle);
-  ok(!!out, "a session can still be built from the OLD bundle after the rotation");
-  const wire = await signalEncrypt(out, "roster change");
-  ok(wire.type === 3, "the first message is a PreKeyWhisperMessage (it names the signed pre-key)");
-
-  const back = await signalDecrypt(getSessionCipher(altStore, sender.deviceId, 1), wire);
-  ok(back === "roster change",
-     "and the recipient opens it — an old learned bundle keeps working (no consumed pre-key)");
-
-  // The counter-probe that gives the sentence above its weight: prune the old
-  // signed pre-key, as no code does today, and the same message stops opening.
-  const alt2 = await makePerson(1);
-  const alt2Store = new SignalStore();
-  await alt2Store.init(alt2.identityKeyPair, alt2.registrationId);
-  const oldBundle2 = await alt2.rotate(1, alt2Store);
-  await alt2.rotate(2, alt2Store);
-  const sender2 = await makePerson();
-  const sender2Store = new SignalStore();
-  await sender2Store.init(sender2.identityKeyPair, sender2.registrationId);
-  await verifyAndStoreLearnedBundle(alt2.deviceId, alt2.identity.publicKeyJwk, oldBundle2);
-  await verifyAndStoreLearnedBundle(sender2.deviceId, sender2.identity.publicKeyJwk, sender2.bundle);
-  const out2 = await establishSessionFromBundle(sender2Store, alt2.deviceId, oldBundle2);
-  const wire2 = await signalEncrypt(out2, "roster change");
-  await alt2Store.removeSignedPreKey(1);
-  let pruneFailed = false;
-  try {
-    await signalDecrypt(getSessionCipher(alt2Store, sender2.deviceId, 1), wire2);
-  } catch { pruneFailed = true; }
-  ok(pruneFailed,
-     "counter-probe: with the old signed pre-key pruned the very same message no longer opens");
-
-  // 2943: and no blind trust on first use — a bundle nobody learned (no
-  // verified bundle, no first-use grant) does not open a session.
-  const stranger = await makePerson();
-  const sender3 = await makePerson();
-  const sender3Store = new SignalStore();
-  await sender3Store.init(sender3.identityKeyPair, sender3.registrationId);
-  let unboundRefused = false;
-  try {
-    await establishSessionFromBundle(sender3Store, stranger.deviceId, stranger.bundle);
-  } catch { unboundRefused = true; }
-  ok(unboundRefused, "a key without a learned bundle or first-use grant is not trusted");
 }
 
 // ── 8. And the join path really carries it ─────────────────────────────────

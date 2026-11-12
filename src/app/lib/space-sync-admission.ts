@@ -6,7 +6,7 @@
  * DER BEFUND (gemessen, Schritt C). Ein ankommender `space_sync` wurde
  * angewendet, ohne dass irgendwo gefragt wurde, ob der Absender überhaupt zu
  * diesem Haus gehört. Der Umschlag beglaubigt zwar, WER sendet (`encSender` aus
- * der libsignal-Sitzung, nicht fälschbar) — aber diese Kennung wurde eine Zeile
+ * der Olm-Sitzung, nicht fälschbar) — aber diese Kennung wurde eine Zeile
  * vor dem Merge fallen gelassen, und geglaubt wurde dem Rumpf (**S17**). Ein
  * Fremder mit einer EINSEITIGEN Leitung zum Ziel schrieb sich damit als `guest`
  * in dessen Roster; ab da beantwortete `isSpaceMemberDevice` — die Frage, an der
@@ -57,7 +57,7 @@
  * mitschickt) hat gar keine Absender-Kennung — nicht einmal eine behauptete.
  * Ein Riegel, der nur `encSender` prüft, ließe diese Tür sperrangelweit offen.
  * Unsere eigene App sendet NIE im Klartext (`sendSpaceSync` bricht ohne
- * libsignal-Sitzung mit `no_session` ab, Grundsatz 366) — der Pfad bedient also
+ * Olm-Sitzung mit `no_session` ab, Grundsatz 366) — der Pfad bedient also
  * niemanden, und fail-closed kostet nichts.
  *
  * STILL ABWEISEN (**S10**). Der Rückgabewert sagt nur diesem Gerät, was es tun

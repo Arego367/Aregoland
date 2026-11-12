@@ -1,8 +1,8 @@
 // 1291 — the net under the bundle exchange on the house meta line.
 //
 // THE FINDING THIS RUN HOLDS DOWN. Two people who are only fellow house members
-// — never contacts, never connected 1:1 — had NO libsignal session and no way
-// to get one. `establishSession` reads the other side's pre-key bundle out of
+// — never contacts, never connected 1:1 — had NO 1:1 session and no way
+// to get one. The 1:1 session (Olm since 3534g) reads the other side's bundle out of
 // the `peer-bundle-store`, and a bundle was learned at exactly two places: the
 // P2P id handshake and contact pairing. Without one, `encryptSpaceSync` returns
 // `null` and `sendSpaceSync` answers `no_session` BEFORE any `fetch` — not a
@@ -12,12 +12,12 @@
 // sender and could never be posted.
 //
 // WHAT IS MEASURED HERE, step by step:
-//   1. The wall is there BEFORE: `establishSession` gives `null` for an unknown
+//   1. The wall is there BEFORE: no learned bundle (no Olm keys) for an unknown
 //      peer. Without that line the run could not tell whether anything after it
 //      changed a thing.
 //   2. The announcement is accepted, the bundle is in the store afterwards, and
-//      `establishSession` builds a REAL X3DH session out of it (libsignal
-//      `processPreKey` on real key material, not on dummies).
+//      the learned bundle carries the Olm keys a session opens on (3534g; formerly
+//      libsignal `processPreKey` on real key material).
 //   3. The counter-probes: wrong sender name, foreign signature, foreign house,
 //      own echo — none of the four may learn anything. A green accept path is
 //      worth only as much as the red ones beside it.
@@ -90,10 +90,7 @@ const { acceptSpaceBundleFrame, buildSpaceBundleFrame, isSpaceBundleFrame } =
   await import("../src/app/lib/space-bundle-exchange.ts");
 const { canonicalBundleString } = await import("../src/app/lib/signal/key-manager.ts");
 const { getLearnedBundle } = await import("../src/app/lib/signal/peer-bundle-store.ts");
-const { establishSession } = await import("../src/app/lib/signal/session-manager.ts");
-const { SignalStore } = await import("../src/app/lib/signal/signal-store.ts");
 const { deriveDeviceIdFromJwk, signData, exportKeyPairAsJWK } = await import("../src/app/auth/crypto.ts");
-const { KeyHelper } = await import("@privacyresearch/libsignal-protocol-typescript");
 const { warnPoint } = await import("./gate-warn-point.mjs");
 // 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
@@ -105,31 +102,19 @@ function ok(cond, msg) {
 
 const SPACE = "space-1291";
 
-function b64(buf) {
-  return Buffer.from(new Uint8Array(buf)).toString("base64");
-}
+/** An Olm public key's form (32 bytes, unpadded base64) — no session is built here. */
+const olmKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64").replace(/=+$/, "");
 
-/** A whole member: account key plus real libsignal material. */
-async function makeMember(signedPreKeyId = 1) {
+/** A whole member: account key plus a v2 bundle (3534g) with Olm keys. */
+async function makeMember() {
   const pair = await crypto.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"],
   );
   const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
   const deviceId = await deriveDeviceIdFromJwk(publicKeyJwk);
 
-  const identityKeyPair = await KeyHelper.generateIdentityKeyPair();
-  const registrationId = KeyHelper.generateRegistrationId();
-  const signedPreKey = await KeyHelper.generateSignedPreKey(identityKeyPair, signedPreKeyId);
-
-  const unsigned = {
-    v: 1,
-    deviceId,
-    signalIdentityKey: b64(identityKeyPair.pubKey),
-    registrationId,
-    signedPreKeyId,
-    signedPreKey: b64(signedPreKey.keyPair.pubKey),
-    signedPreKeySignature: b64(signedPreKey.signature),
-  };
+  const registrationId = 1 + (crypto.getRandomValues(new Uint16Array(1))[0] % 16380);
+  const unsigned = { v: 2, deviceId, registrationId, olm: { identityKey: olmKey(), fallbackKey: olmKey() } };
   const accountSig = await signData({ privateKeyJwk }, canonicalBundleString(unsigned));
   return {
     deviceId,
@@ -142,15 +127,9 @@ async function makeMember(signedPreKeyId = 1) {
 const founder = await makeMember();
 const member = await makeMember();
 
-// ONE device for before and after — two freshly set up stores would be two
-// different devices, and a comparison between them would say nothing.
-const myStore = new SignalStore();
-await myStore.init(await KeyHelper.generateIdentityKeyPair(), KeyHelper.generateRegistrationId());
-
 // ── 1. The wall BEFORE — without it the rest measures nothing ───────────────
 {
-  const session = await establishSession(myStore, member.deviceId, 1);
-  ok(session === null, "before: with no learned bundle establishSession gives null (the measured wall)");
+  ok((await getLearnedBundle(member.deviceId)) === null, "before: no learned bundle, so no Olm keys to open a session on (the measured wall)");
 }
 
 // 2945: the gate only learns from devices of the house's own roster.
@@ -190,9 +169,9 @@ ok(isSpaceBundleFrame(announce), "the announcement is recognised as a bundle fra
 
 // ── 3. And now the way really carries: a real X3DH session ──────────────────
 {
-  const session = await establishSession(myStore, member.deviceId, 1);
-  ok(!!session && session.isSignalSession === true,
-     "after: establishSession builds a real X3DH session out of the learned bundle");
+  const learned = await getLearnedBundle(member.deviceId);
+  ok(learned?.olm?.identityKey === member.bundle.olm.identityKey && learned.olm.fallbackKey === member.bundle.olm.fallbackKey,
+     "after: the learned bundle carries the member's Olm keys — an Olm session opens on them");
 }
 
 // ── 4. The counter-probes — four ways on which nothing may be learned ───────
@@ -241,8 +220,7 @@ ok(isSpaceBundleFrame(announce), "the announcement is recognised as a bundle fra
 }
 {
   // A genuinely new bundle of the same person (rotation every 7 days) counts again.
-  const rotated = await makeMember(2);
-  const fresh = { ...rotated.bundle, deviceId: member.deviceId };
+  const fresh = { ...member.bundle, olm: { ...member.bundle.olm, fallbackKey: olmKey() } };
   fresh.accountSig = await member.signOwn(canonicalBundleString(fresh));
   const res = await acceptSpaceBundleFrame(
     buildSpaceBundleFrame(SPACE, member.identity, fresh, false), SPACE, founder.deviceId,

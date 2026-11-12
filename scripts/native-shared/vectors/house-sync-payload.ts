@@ -38,7 +38,7 @@ const X = 'c9c9c9c9c9c9c9c9c9c9c9c9';
 const H = 'h-4007';
 
 const FN = { '\u0000f': 1 };
-const bundle = (id: string, n = 1) => ({ v: 1, deviceId: id, identityKey: `ik-${id}-${n}`, signedPreKey: { id: n } });
+const bundle = (id: string, n = 1) => ({ v: 2, deviceId: id, registrationId: 4000 + n, olm: { identityKey: `ik-${id}-${n}`, fallbackKey: `fk-${n}` }, accountSig: `sig-${n}` });
 const offer = (id: string, n = 1) => ({ publicKeyJwk: PUB, bundle: bundle(id, n) });
 const devices = (...ids: unknown[]) => ({ accountId: 'acc', devices: ids.map((deviceId) => ({ deviceId })), sig: 'sig' });
 const LONG = 'x'.repeat(5000);

@@ -1,22 +1,27 @@
 /**
- * Peer-Bundle-Store (379e) — client-seitiger Speicher für die Signal-Pre-Key-
- * Bundles der Gegenseiten, die direkt P2P beim Verbinden gelernt wurden.
+ * Peer-Bundle-Store (379e) — client-seitiger Speicher für die Bundles der
+ * Gegenseiten, die direkt P2P beim Verbinden gelernt wurden.
  *
  * Der Server hält keinen Schlüssel-Vorrat mehr. Stattdessen schickt jede Seite
  * ihr signiertes `LocalSignalBundle` im id-Handshake; der Empfänger prüft es
- * (self-zertifizierend gegen die Geräte-ID) und legt es hier ab. `establishSession`
- * (X3DH-Erstkontakt) liest das Bundle aus diesem Store statt vom Server. Ist für
- * eine Geräte-ID noch kein Bundle gelernt (nie live verbunden), gibt es keinen
- * Erstkontakt-Schlüssel — die Zustellung wartet, bis beide gleichzeitig
- * erreichbar sind (Aras' Modell).
+ * (self-zertifizierend gegen die Geräte-ID) und legt es hier ab. Die Olm-Sitzungen
+ * (`src/app/lib/olm/sessions.ts`) lesen die Olm-Schlüssel der Gegenseite aus
+ * diesem Store statt vom Server. Ist für eine Geräte-ID noch kein Bundle
+ * gelernt (nie live verbunden), gibt es keinen Erstkontakt-Schlüssel — die
+ * Zustellung wartet, bis beide gleichzeitig erreichbar sind (Aras' Modell).
  *
  * Dass der CLIENT die direkt gelernten Schlüssel der Kontakte cacht, ist kein
- * Server-Vorrat — es ist die normale Trust-on-First-Use-Mechanik (wie der
- * libsignal-Identity-Trust-Store). Der Server sieht und hält nichts davon.
+ * Server-Vorrat — es ist die normale Trust-on-First-Use-Mechanik. Der Server
+ * sieht und hält nichts davon.
+ *
+ * 3534g: ein gelerntes Bundle von vor dem Umbau (v1, Signal-Hälfte mit Olm-Teil
+ * daneben) bleibt liegen und wird gelesen wie bisher — seine Olm-Schlüssel
+ * waren schon geprüft —, bis die Gegenseite ein v2-Bundle schickt. Neu
+ * angenommen wird nur noch v2 (`verifyPeerBundle`).
  */
 
 import type { LocalSignalBundle } from './key-manager';
-import { canonicalBundleString, canonicalOlmBundleString } from './key-manager';
+import { canonicalBundleString } from './key-manager';
 import { verifyAnyIdentitySignature } from '@/app/auth/crypto';
 import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
 
@@ -24,8 +29,8 @@ const DB_NAME = 'aregoland-signal-peer-bundles';
 const DB_VERSION = 1;
 const STORE = 'bundles';
 
-// 3425bh: one connection, not one per access — the trust check reads a
-// bundle twice on every Signal message (see signal-store.ts). Closes on
+// 3425bh: one connection, not one per access — the Olm sessions read a
+// bundle for every message that opens or re-anchors a session. Closes on
 // `versionchange`. What was read or stored is kept in memory, write-through
 // (only this module writes the store, one app per profile — `app-instance.ts`);
 // a read hands out a copy, so no caller can change the cached bundle.
@@ -101,11 +106,13 @@ export async function getLearnedBundle(peerDeviceId: string): Promise<LocalSigna
 }
 
 /**
- * Prüft ein im id-Handshake empfangenes Bundle:
+ * Prüft ein im id-Handshake (oder Kontakt-Code, Haus-Mitgliederliste)
+ * empfangenes Bundle:
  *  1. Fingerabdruck(publicKeyJwk) === erwartete Geräte-ID === bundle.deviceId
  *     (self-zertifizierende Arego-ID, Aufgabe 283/325).
- *  2. `accountSig` ist eine gültige Konto-Signatur über das Bundle.
- * Erst wenn beides stimmt, ist das Bundle so stark authentifiziert wie früher
+ *  2. Es ist ein v2-Bundle (3534g) mit Registrierungs-ID und Olm-Schlüsseln.
+ *  3. `accountSig` ist eine gültige Konto-Signatur über alle übrigen Felder.
+ * Erst wenn alles stimmt, ist das Bundle so stark authentifiziert wie früher
  * der server-geprüfte Upload — ohne Server, also auch ohne Server-MITM-Fläche.
  */
 export async function verifyPeerBundle(
@@ -113,27 +120,20 @@ export async function verifyPeerBundle(
   publicKeyJwk: JsonWebKey,
   bundle: LocalSignalBundle,
 ): Promise<boolean> {
-  if (!bundle || bundle.v !== 1) return false;
+  if (!bundle || typeof bundle !== 'object' || bundle.v !== 2) return false;
   if (bundle.deviceId !== expectedDeviceId) return false;
   if (!publicKeyJwk) return false;
+  const { olm, accountSig, registrationId } = bundle;
+  if (typeof accountSig !== 'string' || !Number.isInteger(registrationId)) return false;
+  if (!olm || typeof olm !== 'object' || typeof olm.identityKey !== 'string' || typeof olm.fallbackKey !== 'string') return false;
   // 1949: the canonical answer to „does this key belong to this id" — a raw
   // comparison of the derived string reads a format difference as a foreign key.
   if (!(await isKeySelfCertifying(expectedDeviceId, publicKeyJwk))) return false;
-  const { accountSig, olm, ...unsigned } = bundle;
-  if (typeof accountSig !== 'string') return false;
   try {
-    if (!(await verifyAnyIdentitySignature(publicKeyJwk, accountSig, canonicalBundleString(unsigned)))) return false;
-    // 3534d: an Olm part must carry its own valid account signature; a forged
-    // or broken one refuses the whole bundle (it is not a harmless extra).
-    if (olm === undefined) return true;
-    if (
-      !olm || typeof olm !== 'object' ||
-      typeof olm.identityKey !== 'string' || typeof olm.fallbackKey !== 'string' || typeof olm.sig !== 'string'
-    ) return false;
     return await verifyAnyIdentitySignature(
       publicKeyJwk,
-      olm.sig,
-      canonicalOlmBundleString(unsigned, { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey }),
+      accountSig,
+      canonicalBundleString({ v: 2, deviceId: bundle.deviceId, registrationId, olm: { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey } }),
     );
   } catch {
     return false;

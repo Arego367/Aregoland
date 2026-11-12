@@ -98,7 +98,7 @@ export type RosterAlIdEntry = Pick<SpaceMember, "deviceId"> & { alId?: unknown }
  * angelegt, und über Nicht-Kontakte wird nichts gemerkt. Ein Haus ist kein
  * Verzeichnis.
  *
- * 2943 (E LOW 13): only an entry that comes from the libsignal-authenticated
+ * 2943 (E LOW 13): only an entry that comes from the Olm-authenticated
  * sender ABOUT HIMSELF fills a gap (`opts.authenticatedSender`); calls without
  * it (heartbeat roster, stored houses) fill nothing.
  *

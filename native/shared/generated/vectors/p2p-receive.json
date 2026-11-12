@@ -108,7 +108,7 @@
         "got": {
           "threw": "ECDH frame after Signal on this channel"
         },
-        "label": "introduction after a Signal frame on the channel",
+        "label": "introduction after an Olm frame on the channel",
         "line": {
           "sessionKey": true,
           "signalProven": true,
@@ -197,11 +197,7 @@
       },
       {
         "got": {
-          "innerMsg": {
-            "ct": "YeL7DF8HheU/OAOJ3jpDqcpzb0XvI56PvsDM5+8qY9COq+hX8xgtOnEsisOU5Ic7QMvb5RtlKXwWbXmJZDvUz915Yg==",
-            "t": "sig"
-          },
-          "text": "{\"deviceId\":\"AL-B\",\"displayName\":\"Bea\"}"
+          "threw": "Signal frame refused (the Signal port is gone)"
         },
         "label": "forged: a Signal envelope around the ct",
         "line": {
@@ -1772,7 +1768,7 @@
       }
     }
   ],
-  "note": "raw: {text} or {hex} as it came over the data channel or a relay. read.got: {kind:\"olm\",olmType,bodyHex,packed} | {kind:\"signal\",frameType,bodyHex} | {kind:\"signal-text\"|\"ecdh\",outer:<JSON text>} | {threw}. gate: the ECDH ciphertext as String() gives it, or the refusal, for every line state. opened: {text, innerMsg} ({noText:true} where _sp is missing). ecdh: whole frames through read, gate and the line key derived from ownD and peerPublic; a failed opening is the platform's refusal. threw: the message of one of ruleRefusals, or true for the platform's refusal.",
+  "note": "raw: {text} or {hex} as it came over the data channel or a relay. read.got: {kind:\"olm\",olmType,bodyHex,packed} | {kind:\"ecdh\",outer:<JSON text>} | {threw}. gate: the ECDH ciphertext as String() gives it, or the refusal, for every line state. opened: {text, innerMsg} ({noText:true} where _sp is missing). ecdh: whole frames through read, gate and the line key derived from ownD and peerPublic; a failed opening is the platform's refusal. threw: the message of one of ruleRefusals, or true for the platform's refusal.",
   "opened": {
     "olmText": [
       {
@@ -2088,294 +2084,7 @@
         "hex": "",
         "label": "empty"
       }
-    ],
-    "signalText": {
-      "cases": [
-        {
-          "got": {
-            "innerMsg": {
-              "body": "MwgB",
-              "t": "sig",
-              "type": 1,
-              "z": [
-                true
-              ]
-            },
-            "text": "hallo 😀"
-          },
-          "label": "plain text",
-          "text": "hallo 😀"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "t": "call"
-            },
-            "text": "{\"_t\":\"call\",\"action\":\"offer\"}"
-          },
-          "label": "an embedded app type",
-          "text": "{\"_st\":\"call\",\"_sp\":\"{\\\"_t\\\":\\\"call\\\",\\\"action\\\":\\\"offer\\\"}\"}"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "t": "id"
-            },
-            "text": "x"
-          },
-          "label": "app type with members in another order",
-          "text": "{\"_sp\":\"x\",\"z\":1,\"_st\":\"id\"}"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "t": "id"
-            },
-            "noText": true
-          },
-          "label": "_sp missing",
-          "text": "{\"_st\":\"id\"}"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "t": "id"
-            },
-            "text": 5
-          },
-          "label": "_sp a number",
-          "text": "{\"_st\":\"id\",\"_sp\":5}"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "t": "id"
-            },
-            "text": {
-              "a": [
-                2
-              ],
-              "b": 1
-            }
-          },
-          "label": "_sp an object",
-          "text": "{\"_st\":\"id\",\"_sp\":{\"b\":1,\"a\":[2]}}"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "t": "id"
-            },
-            "text": null
-          },
-          "label": "_sp null",
-          "text": "{\"_st\":\"id\",\"_sp\":null}"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "body": "MwgB",
-              "t": "sig",
-              "type": 1,
-              "z": [
-                true
-              ]
-            },
-            "text": "{\"_st\":\"\",\"_sp\":\"x\"}"
-          },
-          "label": "_st empty",
-          "text": "{\"_st\":\"\",\"_sp\":\"x\"}"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "body": "MwgB",
-              "t": "sig",
-              "type": 1,
-              "z": [
-                true
-              ]
-            },
-            "text": "{\"_st\":0,\"_sp\":\"x\"}"
-          },
-          "label": "_st 0",
-          "text": "{\"_st\":0,\"_sp\":\"x\"}"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "t": 1
-            },
-            "text": "x"
-          },
-          "label": "_st 1",
-          "text": "{\"_st\":1,\"_sp\":\"x\"}"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "t": true
-            },
-            "text": "x"
-          },
-          "label": "_st true",
-          "text": "{\"_st\":true,\"_sp\":\"x\"}"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "body": "MwgB",
-              "t": "sig",
-              "type": 1,
-              "z": [
-                true
-              ]
-            },
-            "text": "{\"_st\":false,\"_sp\":\"x\"}"
-          },
-          "label": "_st false",
-          "text": "{\"_st\":false,\"_sp\":\"x\"}"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "t": {
-                "a": 1
-              }
-            },
-            "text": "x"
-          },
-          "label": "_st an object",
-          "text": "{\"_st\":{\"a\":1},\"_sp\":\"x\"}"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "t": []
-            },
-            "text": "x"
-          },
-          "label": "_st a list",
-          "text": "{\"_st\":[],\"_sp\":\"x\"}"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "body": "MwgB",
-              "t": "sig",
-              "type": 1,
-              "z": [
-                true
-              ]
-            },
-            "text": "{\"_st\":null,\"_sp\":\"x\"}"
-          },
-          "label": "_st null",
-          "text": "{\"_st\":null,\"_sp\":\"x\"}"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "body": "MwgB",
-              "t": "sig",
-              "type": 1,
-              "z": [
-                true
-              ]
-            },
-            "text": "{\"text\":\"hallo\"}"
-          },
-          "label": "JSON without _st",
-          "text": "{\"text\":\"hallo\"}"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "body": "MwgB",
-              "t": "sig",
-              "type": 1,
-              "z": [
-                true
-              ]
-            },
-            "text": "null"
-          },
-          "label": "null",
-          "text": "null"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "body": "MwgB",
-              "t": "sig",
-              "type": 1,
-              "z": [
-                true
-              ]
-            },
-            "text": "5"
-          },
-          "label": "a number",
-          "text": "5"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "body": "MwgB",
-              "t": "sig",
-              "type": 1,
-              "z": [
-                true
-              ]
-            },
-            "text": "\"_st\""
-          },
-          "label": "a string",
-          "text": "\"_st\""
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "body": "MwgB",
-              "t": "sig",
-              "type": 1,
-              "z": [
-                true
-              ]
-            },
-            "text": "[{\"_st\":\"id\"}]"
-          },
-          "label": "a list",
-          "text": "[{\"_st\":\"id\"}]"
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "body": "MwgB",
-              "t": "sig",
-              "type": 1,
-              "z": [
-                true
-              ]
-            },
-            "text": ""
-          },
-          "label": "empty",
-          "text": ""
-        },
-        {
-          "got": {
-            "innerMsg": {
-              "t": "msg"
-            },
-            "text": "a\ud800b"
-          },
-          "label": "an escaped lone surrogate in _sp",
-          "text": "{\"_st\":\"msg\",\"_sp\":\"a\\ud800b\"}"
-        }
-      ],
-      "outer": "{\"t\":\"sig\",\"type\":1,\"body\":\"MwgB\",\"z\":[true]}"
-    }
+    ]
   },
   "read": [
     {
@@ -2404,9 +2113,7 @@
     },
     {
       "got": {
-        "bodyHex": "8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e",
-        "frameType": 1,
-        "kind": "signal"
+        "threw": "Signal frame refused (the Signal port is gone)"
       },
       "label": "binary Signal normal",
       "raw": {
@@ -2415,9 +2122,7 @@
     },
     {
       "got": {
-        "bodyHex": "8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e",
-        "frameType": 3,
-        "kind": "signal"
+        "threw": "Signal frame refused (the Signal port is gone)"
       },
       "label": "binary Signal pre-key",
       "raw": {
@@ -2426,11 +2131,9 @@
     },
     {
       "got": {
-        "bodyHex": "8cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e",
-        "frameType": 18,
-        "kind": "signal"
+        "threw": "Signal frame refused (the Signal port is gone)"
       },
-      "label": "binary, an unknown type is Signal",
+      "label": "binary, an unknown type is refused",
       "raw": {
         "hex": "01128cabcae90d2c4b6a89a8c7e60a29486786a5c4e30726456483a2c1e004234261809fbedd01203f5e"
       }
@@ -2596,8 +2299,7 @@
     },
     {
       "got": {
-        "kind": "signal-text",
-        "outer": "{\"t\":\"sig\",\"type\":3,\"body\":\"MwgB\"}"
+        "threw": "Signal frame refused (the Signal port is gone)"
       },
       "label": "signal envelope",
       "raw": {
@@ -2606,8 +2308,7 @@
     },
     {
       "got": {
-        "kind": "signal-text",
-        "outer": "{\"t\":\"sig\"}"
+        "threw": "Signal frame refused (the Signal port is gone)"
       },
       "label": "signal envelope without members",
       "raw": {
@@ -2756,7 +2457,8 @@
     "malformed olm envelope",
     "ECDH frame after Signal on this channel",
     "No session key",
-    "ECDH frame on a Signal line dropped (fail-closed)"
+    "ECDH frame on a Signal line dropped (fail-closed)",
+    "Signal frame refused (the Signal port is gone)"
   ],
   "sources": [
     "src/app/lib/p2p-receive.ts (lifted out of p2p-manager.ts: decryptForConn)"

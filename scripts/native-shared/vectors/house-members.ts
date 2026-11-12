@@ -77,7 +77,6 @@ export async function build() {
     const { founderSiblingPersona } = await import('../../../src/app/lib/founder-signing');
     const { canonicalBundleString } = await import('../../../src/app/lib/signal/key-manager');
     const peerStore = await import('../../../src/app/lib/signal/peer-bundle-store');
-    const { KeyHelper } = await import('@privacyresearch/libsignal-protocol-typescript');
     const ls = globalThis.localStorage;
 
     interface Person { deviceId: string; idPub: JsonWebKey; idPriv: JsonWebKey; acctPub: JsonWebKey; acctPriv: JsonWebKey }
@@ -134,32 +133,29 @@ export async function build() {
       { deviceId: 'anna', displayName: 'Anna', publicKeyJwk: {}, addedAt: '2026-01-01T00:00:00.000Z', alId: 'AL-ANNA-0001' },
     ]);
 
-    // ── the bundles (real libsignal material, signed by the account key) ──
-    const b64 = (buf: ArrayBuffer) => Buffer.from(new Uint8Array(buf)).toString('base64');
+    // ── the bundles (v2, 3534g: Olm keys, signed by the account key) ──
+    const olmKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64').replace(/=+$/, '');
     interface Bundled { deviceId: string; offer: { publicKeyJwk: JsonWebKey; bundle: Record<string, unknown> }; sign: (data: string) => Promise<string> }
-    const bundled = async (spk = 1): Promise<Bundled> => {
+    const bundled = async (n = 1): Promise<Bundled> => {
       const keys = await exportKeyPairAsJWK(await generateIdentityKeyPair());
       const deviceId = await deriveDeviceIdFromJwk(keys.publicKeyJwk);
-      const idk = await KeyHelper.generateIdentityKeyPair();
-      const pre = await KeyHelper.generateSignedPreKey(idk, spk);
-      const unsigned = { v: 1, deviceId, signalIdentityKey: b64(idk.pubKey), registrationId: 4010 + spk, signedPreKeyId: spk, signedPreKey: b64(pre.keyPair.pubKey), signedPreKeySignature: b64(pre.signature) };
+      const unsigned = { v: 2, deviceId, registrationId: 4010 + n, olm: { identityKey: olmKey(), fallbackKey: olmKey() } };
       const accountSig = await signData({ privateKeyJwk: keys.privateKeyJwk! } as never, canonicalBundleString(unsigned as never));
       return { deviceId, offer: { publicKeyJwk: keys.publicKeyJwk, bundle: { ...unsigned, accountSig } }, sign: (d) => signData({ privateKeyJwk: keys.privateKeyJwk! } as never, d) };
     };
     const B1 = await bundled(1);
     const B1b = { ...B1, offer: { ...B1.offer, bundle: { ...(await bundled(2)).offer.bundle, deviceId: B1.deviceId } } };
-    // B1's own second bundle (another signed pre-key), genuinely signed.
+    // B1's own second bundle (another fallback key), genuinely signed.
     const B1two = await (async () => {
-      const idk = await KeyHelper.generateIdentityKeyPair();
-      const pre = await KeyHelper.generateSignedPreKey(idk, 7);
-      const unsigned = { v: 1, deviceId: B1.deviceId, signalIdentityKey: b64(idk.pubKey), registrationId: 4017, signedPreKeyId: 7, signedPreKey: b64(pre.keyPair.pubKey), signedPreKeySignature: b64(pre.signature) };
+      const unsigned = { v: 2, deviceId: B1.deviceId, registrationId: 4017, olm: { identityKey: (B1.offer.bundle.olm as { identityKey: string }).identityKey, fallbackKey: olmKey() } };
       return { publicKeyJwk: B1.offer.publicKeyJwk, bundle: { ...unsigned, accountSig: await B1.sign(canonicalBundleString(unsigned as never)) } };
     })();
     const B2 = await bundled(3);
     const B3 = await bundled(4);
-    const forgedSig = { ...B1.offer, bundle: { ...B1.offer.bundle, signedPreKeyId: 99 } };
+    const forgedSig = { ...B1.offer, bundle: { ...B1.offer.bundle, registrationId: 99 } };
     const foreignKey = { publicKeyJwk: B2.offer.publicKeyJwk, bundle: B1.offer.bundle };
-    const oldVersion = { ...B1.offer, bundle: { ...B1.offer.bundle, v: 2 } };
+    // 3534g: the Signal port's bundle form is the old one now.
+    const oldVersion = { ...B1.offer, bundle: { ...B1.offer.bundle, v: 1 } };
     void B1b;
     const offers: unknown[] = [B1.offer, B1two, B2.offer, B3.offer, forgedSig, foreignKey, oldVersion, { publicKeyJwk: {}, bundle: {} }];
     const bundleIds = [B1.deviceId, B2.deviceId, B3.deviceId, 'stranger'];

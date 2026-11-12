@@ -9,8 +9,9 @@
 // src/app/lib/signal/peer-bundle-store.ts):
 //   1. the device id is self-certifying: the first 12 bytes of SHA-256 over the
 //      raw P-256 key, hex (`deriveDeviceId` / `deviceIdSelfCertifies`);
-//   2. `accountSig` signs `canonicalBundleString`, `olm.sig` signs
-//      `canonicalOlmBundleString` — both with the device key, raw ECDSA
+//   2. the bundle is v2 (3534g: the Signal port and its half of the bundle are
+//      gone) and `accountSig` signs `canonicalBundleString` — the device id,
+//      the registration id and the Olm keys — with the device key, raw ECDSA
 //      (base64 r‖s) or a WebAuthn assertion (`WA1:`), as
 //      `verifyAnyIdentitySignature` in src/app/auth/crypto.ts.
 // This is a copy in plain JS (the node runs without the app's build); the test
@@ -30,14 +31,9 @@ const WEBAUTHN_ALLOWED_ORIGINS = new Set([
   'aregoland://app.localhost',
 ]);
 
+/** Mirror of `canonicalBundleString` in src/app/lib/signal/key-manager.ts (v2). */
 export function canonicalBundleString(b) {
-  return [b.deviceId, 'signal-bundle:v1', b.signalIdentityKey, String(b.registrationId),
-    String(b.signedPreKeyId), b.signedPreKey, b.signedPreKeySignature].join(':');
-}
-
-export function canonicalOlmBundleString(b, olm) {
-  return [b.deviceId, 'olm-bundle:v1', b.signalIdentityKey, String(b.registrationId),
-    olm.identityKey, olm.fallbackKey].join(':');
+  return [b.deviceId, 'olm-bundle:v2', String(b.registrationId), b.olm.identityKey, b.olm.fallbackKey].join(':');
 }
 
 function deviceIdHex(id) {
@@ -161,13 +157,12 @@ export async function memberOlmIdentityKey(deviceId, publicKeyJwk, bundle) {
  * check out.
  */
 export async function memberOlmKeys(deviceId, publicKeyJwk, bundle) {
-  if (!bundle || bundle.v !== 1 || bundle.deviceId !== deviceId) return null;
+  if (!bundle || bundle.v !== 2 || bundle.deviceId !== deviceId) return null;
+  const { accountSig, olm, registrationId } = bundle;
+  if (typeof accountSig !== 'string' || !Number.isInteger(registrationId)) return null;
+  if (!olm || typeof olm !== 'object' || typeof olm.identityKey !== 'string' || typeof olm.fallbackKey !== 'string') return null;
   if (!(await isKeySelfCertifying(deviceId, publicKeyJwk))) return null;
-  const { accountSig, olm, ...unsigned } = bundle;
-  if (!(await verifyAnyIdentitySignature(publicKeyJwk, accountSig, canonicalBundleString(unsigned)))) return null;
-  if (!olm || typeof olm !== 'object' || typeof olm.identityKey !== 'string'
-    || typeof olm.fallbackKey !== 'string' || typeof olm.sig !== 'string') return null;
-  const ok = await verifyAnyIdentitySignature(publicKeyJwk, olm.sig,
-    canonicalOlmBundleString(unsigned, { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey }));
-  return ok ? { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey } : null;
+  const canonical = canonicalBundleString({ deviceId, registrationId, olm });
+  if (!(await verifyAnyIdentitySignature(publicKeyJwk, accountSig, canonical))) return null;
+  return { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey };
 }

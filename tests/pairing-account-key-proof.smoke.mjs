@@ -358,8 +358,8 @@ addContactRequest({
   asAccountKey(annaAcct.publicKeyJwk, annaAcct.privateKeyJwk);
   store.set("aregoland_al_id", "AL-1234-5678-90");
   store.set("aregoland_local_signal_bundle", JSON.stringify({
-    v: 1, deviceId: anna1.deviceId, signalIdentityKey: b64(33), registrationId: 12345,
-    signedPreKeyId: 7, signedPreKey: b64(33), signedPreKeySignature: b64(64), accountSig: b64(64),
+    v: 2, deviceId: anna1.deviceId, registrationId: 12345,
+    olm: { identityKey: b64(32), fallbackKey: b64(32) }, accountSig: b64(64),
   }));
   await ensureAccountKeyCert({ allowTouch: false });
   await ensureAccountDeviceBinding();

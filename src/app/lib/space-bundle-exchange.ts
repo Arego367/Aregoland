@@ -1,9 +1,9 @@
 /**
- * 1291 — HOW TWO HOUSE MEMBERS GET A LIBSIGNAL SESSION IN THE FIRST PLACE.
+ * 1291 — HOW TWO HOUSE MEMBERS GET A 1:1 SESSION IN THE FIRST PLACE.
  *
  * THE FINDING. Everything a house sends from one device to another travels
- * through `sendSpaceSync` → `encryptSpaceSync` → `establishSession`, and that
- * chain needs a pre-key bundle of the other side. A bundle was learned at
+ * through `sendSpaceSync` → `encryptSpaceSync` → the 1:1 session (since 3534g
+ * Olm, `olm/one-to-one.ts`), and that chain needs a bundle of the other side. A bundle was learned at
  * exactly two places: the P2P id handshake over an open DataChannel
  * (`p2p-manager`) and contact pairing (`contact-pairing`). Joining a house
  * taught none. Two people who are only fellow house members — never contacts,
@@ -59,7 +59,7 @@ import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/hous
  * THE ONE SHAPE A BUNDLE TRAVELS IN, wherever it travels (1291, step F).
  *
  * The two halves belong together and are useless apart: the bundle carries the
- * libsignal material, `publicKeyJwk` is the account key it is signed with — and
+ * Olm keys, `publicKeyJwk` is the account key it is signed with — and
  * since the device id is the fingerprint of exactly that key, the pair anchors
  * itself. That is why both ride together on the meta line, in the join request
  * and in the join answer, and why {@link learnPeerBundleOffer} is the single
@@ -82,7 +82,7 @@ export function isPeerBundleOffer(value: unknown): value is PeerBundleOffer {
  * gesture (`initializeKeyManager` returns `bundle: null` there) — then the
  * caller stays silent and the next app start has one.
  *
- * Synchronous and libsignal-free by design: the caller reads the local mirror
+ * Synchronous and crypto-free by design: the caller reads the local mirror
  * (454k), so neither opening a house nor asking to join pulls a crypto chunk.
  */
 export function ownBundleOffer(
@@ -119,7 +119,7 @@ const NOT_LEARNED: PeerBundleLearned = { ok: false, learned: false };
  * against exactly that key, so whoever carries the offer can substitute nothing
  * — the server included.
  *
- * Loads the signal module lazily, like `space-sync-crypto`: the check needs
+ * Loads the bundle module lazily, like `space-sync-crypto`: the check needs
  * `canonicalBundleString`, and pulling that chunk for every house that is opened
  * would pay for a case that mostly does not occur (**P10**).
  */
@@ -138,13 +138,12 @@ export async function learnPeerBundleOffer(
     if (!verified) return NOT_LEARNED;
     // Compared over the SIGNED form, not over the whole record: it is exactly
     // the part the account signature covers, so two offers that compare equal
-    // here cannot build different sessions.
+    // here cannot build different sessions. 3534g: a known bundle from before
+    // (v1) is always news against a v2 one.
     const isNew = !known
+      || known.v !== 2
       || canonicalBundleString(known) !== canonicalBundleString(verified)
-      || known.accountSig !== verified.accountSig
-      // 3534e: a bundle that gained (or changed) its Olm part is news too —
-      // it moves the line to Olm, it must not read as „nothing new".
-      || known.olm?.sig !== verified.olm?.sig;
+      || known.accountSig !== verified.accountSig;
     return { ok: true, learned: isNew };
   } catch (err) {
     console.warn("[space-bundle] incoming bundle not usable", err);
@@ -156,7 +155,7 @@ export async function learnPeerBundleOffer(
 export const SPACE_BUNDLE_FRAME = "space-bundle";
 
 /**
- * „Here is my pre-key bundle."
+ * „Here is my bundle."
  *
  * `responderId` carries the sender's own name — the field name is not free
  * choice: the server's 1273 check looks at `requesterId`/`responderId` and
@@ -189,7 +188,7 @@ export function isSpaceBundleFrame(data: unknown): data is SpaceBundleFrame {
  * signature needs a user gesture (`initializeKeyManager` returns `bundle: null`
  * there) — then this line stays silent and the next app start tries again.
  *
- * Deliberately synchronous and libsignal-free: it reads the local mirror
+ * Deliberately synchronous and crypto-free: it reads the local mirror
  * (454k), so opening a house pulls no crypto chunk.
  */
 export function buildSpaceBundleFrame(
@@ -219,7 +218,7 @@ export interface SpaceBundleAccepted {
  * Verifies an incoming announcement and stores it. Everything that decides
  * belongs to the frame itself, never to the line it came in on.
  *
- * Loads the signal module lazily, like `space-sync-crypto` — the check needs
+ * Loads the bundle module lazily, like `space-sync-crypto` — the check needs
  * `canonicalBundleString`, and pulling that chunk on every house that is opened
  * would pay for a case that mostly does not occur (**P10**).
  */

@@ -52,7 +52,7 @@ const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.t
 const { createNodeGrant } = await import("../src/app/lib/node-grant.ts");
 const { verifyNodeOlmBundle } = await import("../src/app/lib/node-olm-bundle.ts");
 const { verifyPeerBundle } = await import("../src/app/lib/signal/peer-bundle-store.ts");
-const { canonicalBundleString, canonicalOlmBundleString } = await import("../src/app/lib/signal/key-manager.ts");
+const { canonicalBundleString } = await import("../src/app/lib/signal/key-manager.ts");
 const { loadOlmCore, OLM_PRE_KEY, OLM_NORMAL } = await import("../daemon/olm-core.js");
 const { createNodeOlm, FALLBACK_ROTATE_MS, OlmUntrustedError } = await import("../daemon/node-olm.js");
 const { memberOlmIdentityKey } = await import("../daemon/member-bundle.js");
@@ -115,14 +115,11 @@ async function memberDevice() {
   const deviceId = await deriveDeviceIdFromJwk(publicKeyJwk);
   const account = new core.OlmAccount();
   account.generateFallbackKey();
-  const unsigned = { v: 1, deviceId, signalIdentityKey: "sigid", registrationId: 4711, signedPreKeyId: 1, signedPreKey: "spk", signedPreKeySignature: "spks" };
   const olmPart = { identityKey: account.curve25519Key(), fallbackKey: account.fallbackKey() };
+  // 3534g: the v2 bundle — one account signature over device id, registration id and Olm keys.
+  const unsigned = { v: 2, deviceId, registrationId: 4711, olm: olmPart };
   const key = { keyType: "jwk", privateKeyJwk };
-  const b = {
-    ...unsigned,
-    accountSig: await signData(key, canonicalBundleString(unsigned)),
-    olm: { ...olmPart, sig: await signData(key, canonicalOlmBundleString(unsigned, olmPart)) },
-  };
+  const b = { ...unsigned, accountSig: await signData(key, canonicalBundleString(unsigned)) };
   return { deviceId, publicKeyJwk, privateKeyJwk, pair, account, bundle: b, unsigned, olmPart };
 }
 const A = await memberDevice();
@@ -147,11 +144,7 @@ async function waSign(pair, data, origin = "https://aregoland.eu") {
   return "WA1:" + u(new TextEncoder().encode(JSON.stringify({ s: u(rawToDer(raw)), a: u(authData), c: u(clientDataJSON) })));
 }
 async function passkeyBundle(dev, origin) {
-  return {
-    ...dev.unsigned,
-    accountSig: await waSign(dev.pair, canonicalBundleString(dev.unsigned), origin),
-    olm: { ...dev.olmPart, sig: await waSign(dev.pair, canonicalOlmBundleString(dev.unsigned, dev.olmPart), origin) },
-  };
+  return { ...dev.unsigned, accountSig: await waSign(dev.pair, canonicalBundleString(dev.unsigned), origin) };
 }
 
 console.log("2. the node checks a member's bundle as the app does");
@@ -162,6 +155,8 @@ const cases = [
   ["Olm part tampered", A.deviceId, A.publicKeyJwk, { ...A.bundle, olm: { ...A.bundle.olm, identityKey: B.olmPart.identityKey } }, false],
   ["another device's key for this id", A.deviceId, B.publicKeyJwk, A.bundle, false],
   ["bundle of another device", A.deviceId, A.publicKeyJwk, B.bundle, false],
+  ["registration id changed", A.deviceId, A.publicKeyJwk, { ...A.bundle, registrationId: 4712 }, false],
+  ["a v1 bundle (the Signal port's form)", A.deviceId, A.publicKeyJwk, { ...A.bundle, v: 1 }, false],
 ];
 for (const [label, id, jwk, b, want] of cases) {
   const app = await verifyPeerBundle(id, jwk, b);

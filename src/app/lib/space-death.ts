@@ -369,7 +369,7 @@ export function getDeathPending(spaceId: string | undefined | null): string[] {
 /**
  * Streicht Empfänger aus der Outbox — aufgerufen ausschließlich mit einer
  * eingegangenen Empfangs-Quittung (`space-death-ack`), deren Absender der
- * libsignal-Umschlag beglaubigt hat. Nie mit einer selbst behaupteten ID (S17).
+ * Olm-Umschlag beglaubigt hat. Nie mit einer selbst behaupteten ID (S17).
  */
 export function clearDeathPending(spaceId: string, recipients: readonly string[]): void {
   bookAct("clearDeathPending", { spaceId: T(spaceId), recipients: T(recipients) });

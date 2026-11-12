@@ -240,7 +240,7 @@ function leaveDiag(ev: string, spaceId: string, other: string, why?: string): vo
 }
 
 /**
- * The two wire calls of this module. Tests replace them (no libsignal in a
+ * The two wire calls of this module. Tests replace them (no Olm in a
  * smoke); the app never does.
  */
 export const leaveTransport = {

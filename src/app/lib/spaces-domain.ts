@@ -872,7 +872,7 @@ export interface Space {
   // bleibt stehen (`resolveIncomingRoleMatrix` in space-role-matrix-signature.ts).
   roleMatrix?: RoleMatrixGrant;
   // Aufgabe 1215 (Foundation): Verschluesselungs-Protokoll des Raums.
-  //   'sender-keys' — libsignal + Sender Keys (heute live, Default fuer
+  //   'sender-keys' — Olm + Sender Keys (heute live, Default fuer
   //     Bestand und Neuanlage unter der MLS-Schwelle).
   //   'mls'         — MLS (RFC 9420) per ts-mls, ab konfigurierter Schwelle
   //     (Default 1000 Mitglieder, siehe lib/mls/threshold.ts). Lock-Feld:

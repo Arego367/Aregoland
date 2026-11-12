@@ -32,7 +32,7 @@
  *
  * The envelope (`space-sync-crypto.ts`) and the `auth` frame carry
  * randomized crypto; they are held by `core/tests/attack_house_line.rs` and
- * the real-seal smokes (`space-sync-sender-binding`, `olm-one-to-one`).
+ * the real-seal smoke (`olm-one-to-one`).
  */
 import { type Scenario, type Step, T0, MIN, DAY, j, play, problemsOf, text, throws, withRig } from './people';
 import { readFileSync } from 'node:fs';

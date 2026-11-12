@@ -5,7 +5,7 @@ import { judgeChannelSender, channelSenderIsOutsider } from "@/app/lib/space-mem
 //
 // Jedes Raum-Mitglied trägt pro Channel einen eigenen Sender-Key (AES-GCM-256,
 // 32 zufällige Bytes Base64). Der Key wird vom Hauptgerät erzeugt, über die
-// 1:1-libsignal-Session an alle anderen Raum-Mitglieder verteilt und lokal
+// 1:1-Olm-Sitzung an alle anderen Raum-Mitglieder verteilt und lokal
 // gespeichert. Beim Senden in den Channel verschlüsselt das Hauptgerät die
 // Nachricht mit dem eigenen Sender-Key; alle Empfänger entschlüsseln mit dem
 // zuvor erhaltenen Sender-Key des Absenders.

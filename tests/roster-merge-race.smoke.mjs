@@ -78,7 +78,6 @@ globalThis.indexedDB = {
 
 const { canonicalBundleString } = await import("../src/app/lib/signal/key-manager.ts");
 const { deriveDeviceIdFromJwk, signData, exportKeyPairAsJWK } = await import("../src/app/auth/crypto.ts");
-const { KeyHelper } = await import("@privacyresearch/libsignal-protocol-typescript");
 const { initAccountDevices, getAccountRoster, recordPairedAccountDevice, OWN_DEVICE_BUNDLE_LEARNED_EVENT, ROSTER_KEY } =
   await import("../src/app/lib/account-devices.ts");
 const { applySyncState } = await import("../src/app/lib/sync-engine.ts");
@@ -89,22 +88,17 @@ function ok(cond, msg) {
   else { failed++; console.error(`✗ ${msg}`); }
 }
 
-const b64 = (buf) => Buffer.from(new Uint8Array(buf)).toString("base64");
+const olmKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64").replace(/=+$/, "");
 
-/** An own device: account key plus real libsignal bundle material. */
+/** An own device: account key plus a v2 bundle (3534g). */
 async function makeDevice() {
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
   const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
   const deviceId = await deriveDeviceIdFromJwk(publicKeyJwk);
-  const identityKeyPair = await KeyHelper.generateIdentityKeyPair();
-  const signedPreKey = await KeyHelper.generateSignedPreKey(identityKeyPair, 1);
   const unsigned = {
-    v: 1, deviceId,
-    signalIdentityKey: b64(identityKeyPair.pubKey),
-    registrationId: KeyHelper.generateRegistrationId(),
-    signedPreKeyId: 1,
-    signedPreKey: b64(signedPreKey.keyPair.pubKey),
-    signedPreKeySignature: b64(signedPreKey.signature),
+    v: 2, deviceId,
+    registrationId: 1 + (crypto.getRandomValues(new Uint16Array(1))[0] % 16380),
+    olm: { identityKey: olmKey(), fallbackKey: olmKey() },
   };
   const accountSig = await signData({ privateKeyJwk }, canonicalBundleString(unsigned));
   return { deviceId, publicKeyJwk, privateKeyJwk, bundle: { ...unsigned, accountSig } };

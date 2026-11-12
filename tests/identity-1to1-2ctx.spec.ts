@@ -193,9 +193,9 @@ test.describe('1:1 unter einer Haus-Identität (zwei Kontexte)', () => {
       expect(learned?.deviceId, 'X learnt the profile\'s own bundle').toBe(P.id);
       const pBundleKey = await a.page.evaluate(async (pid) => {
         const { loadLocalSignalBundle } = await import('/src/app/lib/signal/local-bundle-mirror.ts');
-        return loadLocalSignalBundle(pid)?.signalIdentityKey ?? null;
+        return loadLocalSignalBundle(pid)?.olm?.identityKey ?? null;
       }, P.id);
-      expect(learned?.signalIdentityKey, 'the line runs on the profile\'s Signal store').toBe(pBundleKey);
+      expect(learned?.olm?.identityKey, 'the line runs on the profile\'s own Olm identity').toBe(pBundleKey);
 
       // 2.
       // The app's own send path (as `App.sendP2PMessage` calls it for a profile's

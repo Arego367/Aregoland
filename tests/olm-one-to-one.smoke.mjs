@@ -1,22 +1,24 @@
-// 3534e — the inbox 1:1 envelopes (house sync, sender-key share) choose Olm
-// where the target can, through ONE chooser (`src/app/lib/olm/one-to-one.ts`).
+// 3534e/3534g — the inbox 1:1 envelopes (house sync, sender-key share) go on
+// Olm through ONE sealer (`src/app/lib/olm/one-to-one.ts`); the Signal port is
+// gone.
 //
 // Two identities in one page, as on a phone with a separated profile (each its
 // own store scope, `signalStoreScope`): Bob is the page, Alice the profile.
-// Carol (another profile) publishes no Olm part — an older device in effect.
+// Carol (another profile) is known only by a v1 bundle without Olm part — an
+// older device in effect.
 //
 // What it holds down:
 //   1. House sync Bob → Alice and back: the envelope carries `olm_message`
 //      and no `signal_message`; it opens to the same payload.
-//   2. Towards Carol (no Olm part): `signal_message` exactly as before, it
-//      opens, and the Signal send and read are counted for 3534g.
+//   2. Towards Carol (no Olm keys): nothing is sealed (no envelope), and an
+//      envelope of the old Signal port (`signal_message`) is not read.
 //   3. A forged Olm first message under Alice's id (Mallory, holding Bob's
 //      bundle) does not open — `decryptSpaceSync` gives null.
 //   4. The sender-key share: Bob's share to Alice goes as `olm_message`;
 //      Alice's device stores the key from it.
 //
 // Runs as:  npx tsx tests/olm-one-to-one.smoke.mjs
-// Mutant:   tests/mutants/tests/olm-one-to-one.smoke.mjs.patch (the chooser never takes Olm)
+// Mutant:   tests/mutants/tests/olm-one-to-one.smoke.mjs.patch (the sealer never takes Olm)
 
 const env = await import("./olm-test-env.mjs");
 const { ok, finish } = env;
@@ -34,7 +36,6 @@ const { initializeKeyManager } = await import("../src/app/lib/signal/key-manager
 const { storeLearnedBundle } = await import("../src/app/lib/signal/peer-bundle-store.ts");
 const { encryptSpaceSync, decryptSpaceSync } = await import("../src/app/lib/space-sync-crypto.ts");
 const { distributeOwnSenderKey, handleIncomingSenderKeyShare } = await import("../src/app/lib/sender-key-distribution.ts");
-const { flushLegacySignalSummary } = await import("../src/app/lib/olm/legacy-signal-count.ts");
 const { loadOlm } = await import("../src/app/lib/olm/index.ts");
 
 // Bob: the page identity.
@@ -61,9 +62,8 @@ ok(!!bobKm.bundle.olm && !!alice.km.bundle.olm, "setup: Bob and Alice publish Ol
 await storeLearnedBundle(bob.deviceId, bobKm.bundle);
 await storeLearnedBundle(alice.deviceId, alice.km.bundle);
 const carolOld = structuredClone(carol.km.bundle);
-delete carolOld.olm; // what an older device publishes
+delete carolOld.olm; carolOld.v = 1; // what an older device published
 await storeLearnedBundle(carol.deviceId, carolOld);
-flushLegacySignalSummary();
 
 // ── 1 ──
 const payload = { space_id: "haus-1", n: 1 };
@@ -74,14 +74,12 @@ ok(atAlice?.space_id === "haus-1" && atAlice.n === 1, "1: Alice opens it");
 const toBob = await encryptSpaceSync(alice.deviceId, bob.deviceId, { space_id: "haus-1", n: 2 });
 ok(!!toBob?.olm_message, "1: Alice → Bob on Olm too");
 ok((await decryptSpaceSync(toBob, bob.deviceId))?.n === 2, "1: Bob opens it");
-ok(flushLegacySignalSummary() === null, "1: no legacy Signal envelope counted");
 
 // ── 2 ──
 const toCarol = await encryptSpaceSync(bob.deviceId, carol.deviceId, { space_id: "haus-1", n: 3 });
-ok(!!toCarol?.signal_message && toCarol.olm_message === undefined, "2: towards an older device: signal_message as before");
-ok((await decryptSpaceSync(toCarol, carol.deviceId))?.n === 3, "2: it opens");
-const counted = flushLegacySignalSummary() ?? "";
-ok(/space-sync sent=1 received=1/.test(counted), `2: the Signal send and read are counted (${counted})`);
+ok(toCarol === null, "2: towards a device without Olm keys nothing is sealed");
+ok((await decryptSpaceSync({ v: 1, sender_device_id: bob.deviceId, signal_message: { type: 3, body: "MwgB" } }, carol.deviceId)) === null,
+  "2: an envelope of the old Signal port is not read"); 
 
 // ── 3 ──
 const olm = await loadOlm();

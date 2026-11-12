@@ -1290,7 +1290,7 @@ export interface SpaceSyncResult {
   // Warum es NICHT ok war — damit Aufrufer eine Server-ABLEHNUNG (rejected:
   // der Server hat aktiv Nein gesagt, z.B. 413 body_too_large) von einem
   // Netz-/Offline-Fehler (network: erneut versuchen lohnt) und einer fehlenden
-  // libsignal-Session (no_session: Meta-WS-Probe holt nach) unterscheiden
+  // Olm-Sitzung (no_session: Meta-WS-Probe holt nach) unterscheiden
   // können. Ein abgewiesener Sync war vorher von „gerade offline" nicht zu
   // unterscheiden — deshalb fiel der stumm verworfene Voll-Sync nie auf.
   reason?: 'rejected' | 'network' | 'no_session';
@@ -1336,7 +1336,7 @@ export async function sendSpaceSync<T extends { space_id: string }>(
      * einen Gewinner — mehrere Antworten zerlegen genau das). Gesetzt von
      * `space-cloud-relay.ts` und `cross-owner-delivery.ts`; beide adressieren
      * ein bestimmtes Gerät und halten dafür eine eigene, pro-Ziel serialisierte
-     * libsignal-Kette.
+     * Olm-Kette.
      */
     noFanout?: boolean;
     /**

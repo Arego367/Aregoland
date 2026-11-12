@@ -31,11 +31,12 @@
  * nothing to compare by date — and a date in the packet would be the sender's
  * word anyway. The rule is therefore: **the local one stays unless the incoming
  * one is genuine and different.** Both are equally valid, both build a working
- * session, and a replayed older one costs nothing: the signed pre-key it names
- * is never deleted (`SignalStore.removeSignedPreKey` has no caller), so a
- * session off an old bundle still opens. The rule that matters is the one in
- * `establishSession`: an OPEN session is reused and no bundle is consulted at
- * all — a replay cannot tear down a running ratchet.
+ * session, and a replayed older one costs little: vodozemac keeps the
+ * previous fallback key, so a session off last week's bundle still opens (an
+ * older one gets `OlmStaleKeyError` and a fresh bundle). The rule that matters
+ * is the one in `olmEncrypt`: an OPEN session is reused, and only a bundle
+ * with another Olm identity key re-anchors — a replay of the same identity
+ * cannot tear down a running ratchet.
  *
  * WHAT DOES NOT TRAVEL: this device's own entry. Its bundle is put in at send
  * time from the live mirror (`buildSyncPayload`), not carried in the stored

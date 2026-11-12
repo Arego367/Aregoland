@@ -25,7 +25,6 @@ sha2 = "0.10"
 hmac = "0.12"
 hkdf = "0.12"
 aes-gcm = "0.10"
-curve25519-dalek = { version = "4", features = ["digest", "rand_core"] }
 rand = "0.8"
 base64 = "0.22"
 serde = { version = "1", features = ["derive"] }

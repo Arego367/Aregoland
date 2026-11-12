@@ -1066,7 +1066,7 @@ function startPayloadGuardPlugin(): Plugin {
             `[hintergrund] Das Hintergrund-Stück zerfällt in ${nachPaintJs.length} Dateien:\n` +
             nachPaintJs.map((f) => `    ${f}`).join('\n') +
             `\n\n  Erlaubt ist EINES neben dem Start (Deckblatt 1966, Punkt 3). Meist hängt es statisch an ` +
-            `einer Bibliothek mit eigenem Stück (etwa \`signal\`) — dann dort nachladen. Muss es wirklich ` +
+            `einer Bibliothek mit eigenem Stück (etwa \`aregoland-cards\`) — dann dort nachladen. Muss es wirklich ` +
             `geteilt werden, ist das eine Frage an den CEO, keine Änderung hier.`,
           );
         }
@@ -1628,9 +1628,8 @@ export default defineConfig(({ command }) => ({
       },
       output: {
         manualChunks(id: string, { getModuleInfo }: { getModuleInfo: GetModuleInfo }) {
-          if (id.includes('@privacyresearch/libsignal-protocol-typescript')) return 'signal';
-          // 3534c: the core's glue and its .wasm load on first use, like
-          // `signal`; since the N2 frame (3642j) one chunk for the core's
+          // 3534c: the core's glue and its .wasm load on first use; since the
+          // N2 frame (3642j) one chunk for the core's
           // loader and every part that runs on it.
           // 3642by: the cards module's loader and glue are their own chunk,
           // loaded after the first paint (card 0.134.5).

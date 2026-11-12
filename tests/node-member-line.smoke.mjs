@@ -95,9 +95,10 @@ console.log("1. the member's Olm keys at the node");
 const broken = houseStateForNode(space);
 const entry = broken.state.members.find((m) => m.deviceId === F.deviceId);
 ok(!!entry?.signalBundle?.bundle?.olm, "setup: the house state carries the member's own bundle");
-entry.signalBundle = { ...entry.signalBundle, bundle: { ...entry.signalBundle.bundle, olm: { ...entry.signalBundle.bundle.olm, sig: entry.signalBundle.bundle.accountSig } } };
+// 3534g: the v2 bundle has one account signature over all of it — a swapped fallback key breaks it.
+entry.signalBundle = { ...entry.signalBundle, bundle: { ...entry.signalBundle.bundle, olm: { ...entry.signalBundle.bundle.olm, fallbackKey: entry.signalBundle.bundle.olm.identityKey } } };
 await house.receive({ sender: F.deviceId, message: broken });
-ok((await house.current())?.olmKeys?.[F.deviceId] === undefined, "a bundle whose Olm signature does not hold gives no keys");
+ok((await house.current())?.olmKeys?.[F.deviceId] === undefined, "a bundle whose signature does not hold gives no keys");
 await house.receive({ sender: F.deviceId, message: houseStateForNode(space) });
 ok((await house.current())?.olmKeys?.[F.deviceId]?.identityKey === fKm.bundle.olm.identityKey, "the checked bundle's Olm keys are kept");
 

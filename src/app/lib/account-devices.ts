@@ -81,7 +81,7 @@ export interface AccountDevice extends DeviceProfile {
   sealCert?: SealCert;
   /**
    * 3305: this device's signed Signal pre-key bundle. Everything a house sends
-   * to a device is sealed over a 1:1 libsignal session, and a session needs
+   * to a device is sealed over a 1:1 Olm session, and a session needs
    * the other side's bundle. Own devices learned each other's nowhere: the
    * device sync runs its own line, and the house ways (meta line, join, roster)
    * all need the house already. So the founder's phone could never seal a

@@ -220,7 +220,7 @@ export interface SpaceWakePrefMessage {
   /** Klartext-Routing-Hilfe für den Server (wie bei allen Haus-Sync-Nachrichten). */
   space_id: string;
   /**
-   * Wessen Wunsch. Wird NUR angenommen, wenn das die libsignal-authentifizierte
+   * Wessen Wunsch. Wird NUR angenommen, wenn das die Olm-authentifizierte
    * Absender-ID des Envelopes ist — sonst könnte jedes Mitglied jedes andere
    * stummstellen.
    */
@@ -302,7 +302,7 @@ export function reassertSpaceWakePref(spaceId: string, localPref: SpaceWakePref)
 /**
  * Eingehenden Weck-Wunsch übernehmen.
  *
- * `senderDeviceId` ist die libsignal-AUTHENTIFIZIERTE Absender-ID des Envelopes
+ * `senderDeviceId` ist die Olm-AUTHENTIFIZIERTE Absender-ID des Envelopes
  * (entschlüsselt nur mit passender 1:1-Session → nicht fälschbar): ein Mitglied
  * darf nur seinen EIGENEN Wunsch setzen. Der Stempel wird gegen die Zukunft
  * gekappt, damit ein Ewigkeits-Stempel keine spätere Änderung dauerhaft

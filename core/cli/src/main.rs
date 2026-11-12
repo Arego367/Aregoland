@@ -37,7 +37,6 @@ mod crypto;
 mod house;
 mod own;
 mod p2p;
-mod signal;
 mod state;
 mod ws;
 

@@ -213,7 +213,7 @@ export interface CalendarEvent {
   //   undefined   → Lite-Verhalten: nichts an andere verteilen (Bestand).
   //   []          → blocked-only an alle invitees: jeder sieht „Geblockt"-Marker, keiner Title/Ort.
   //   [id, ...]   → vollständiger Invite (Title/Ort) an Whitelist; blocked-only an alle anderen invitees.
-  // Pro-Empfänger-Vertraulichkeit folgt aus der bestehenden 1:1-libsignal-Session
+  // Pro-Empfänger-Vertraulichkeit folgt aus der bestehenden 1:1-Olm-Sitzung
   // (calendar_invite über P2P-Manager) — keine eigene Crypto-Schicht.
   shieldedRecipients?: string[];
   /**

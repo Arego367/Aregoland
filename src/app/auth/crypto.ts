@@ -286,7 +286,7 @@ function derInteger(b: Uint8Array, at: number): { value: Uint8Array; next: numbe
 //
 // Symmetrischer Group-Encryption-Layer. Jedes Raum-Mitglied erzeugt einen
 // 256-Bit-Sender-Key pro Channel (auf dem Hauptgerät), verteilt ihn über die
-// bestehende 1:1-libsignal-Session an alle anderen Mitglieder, und verschlüsselt
+// bestehende 1:1-Olm-Sitzung an alle anderen Mitglieder, und verschlüsselt
 // damit jede neue Channel-Nachricht mit AES-GCM-256. Empfänger entschlüsseln
 // mit dem zuvor erhaltenen Sender-Key des Absenders.
 //

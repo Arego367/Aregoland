@@ -89,15 +89,15 @@ function senderOf(item: ContactOutboxItem, page: UserIdentity): UserIdentity | n
 type PairingKind = "sym-pairing" | "contact-request" | "contact-share";
 
 /**
- * 454k — Die geprüfte Signal-Linie schon beim Kontakt-Herstellen aufbauen.
+ * 454k — Die geprüfte Linie schon beim Kontakt-Herstellen aufbauen.
  *
- * Prüft das im Pairing-Payload mitgereiste signierte Signal-Bundle der Gegenseite
+ * Prüft das im Pairing-Payload mitgereiste signierte Bundle der Gegenseite
  * (QR / Kurzcode / Sym-Pairing / angenommene Kontakt-Anfrage / Familien-Verknüpfung)
  * gegen ihre Arego-ID — `verifyPeerBundle` rechnet Fingerabdruck(publicKeyJwk) ===
  * deviceId UND prüft die Konto-Signatur über das Bundle — und legt es im
- * `peer-bundle-store` ab. Danach baut der WebRTC-Initiator die X3DH-Session aus
- * genau diesem gelernten Bundle (`startWebRTC` → `establishSession`), sodass der
- * erste Chat UND Anruf ab Sekunde 1 über die geprüfte, ID-gebundene Signal-Linie
+ * `peer-bundle-store` ab. Danach öffnen beide Seiten ihre Olm-Sitzung aus genau
+ * diesem gelernten Bundle (`startWebRTC` → `chooseOlm`, 3534g), sodass der
+ * erste Chat UND Anruf ab Sekunde 1 über die geprüfte, ID-gebundene Linie
  * laufen; der schwache ECDH-Pfad wird nie gebraucht.
  *
  * Rein lokale Rechnung: das Bundle ist self-zertifizierend, der Server reicht es
@@ -107,8 +107,8 @@ type PairingKind = "sym-pairing" | "contact-request" | "contact-share";
  * (454g zeigt den Verschlüsselungs-Status beim Chat/Anruf, Kind-Konten fail-closed)
  * — kein stiller Rückfall auf eine ungeprüfte Linie.
  *
- * Liefert true nur, wenn ein Bundle geprüft UND gespeichert wurde. Der schwere
- * libsignal-Chunk wird bewusst erst hier (dynamischer Import) gezogen, damit die
+ * Liefert true nur, wenn ein Bundle geprüft UND gespeichert wurde. Der
+ * Bundle-Code wird bewusst erst hier (dynamischer Import) gezogen, damit die
  * leichten Aufruf-Pfade (Inbox-Listener, AddContact) ihn nicht ins Haupt-Bundle
  * holen.
  */

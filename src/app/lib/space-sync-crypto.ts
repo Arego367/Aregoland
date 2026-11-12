@@ -11,9 +11,9 @@
 //
 // Verfahren wie die 1:1-Sender-Key-Verteilung (sender-key-distribution.ts):
 // `sendSpaceSync` richtet sich immer an EINEN `target_user_id`; pro Empfänger wird
-// die komplette `SpaceSyncPayload` über die 1:1-libsignal-Session zum Ziel
+// die komplette `SpaceSyncPayload` über die 1:1-Olm-Sitzung zum Ziel
 // verschlüsselt; der Server relayt/puffert nur den opaken `SpaceSyncEnvelope`
-// (`{ v, sender_device_id, signal_message }`) und sieht den Inhalt nie. `space_id`
+// (`{ v, sender_device_id, olm_message }`) und sieht den Inhalt nie. `space_id`
 // + `target_user_id` bleiben Klartext — sie sind die unvermeidbare Schublade-1-
 // Metadaten-Grenze: Raum-Sperre, Bann und Soft-Block hängen server-seitig an der
 // Space-/Absender-ID (Payment-/Moderations-Enforcement), Routing an der Ziel-ID.
@@ -22,7 +22,7 @@
 // der EMPFÄNGER über den signierten `/is-child/lookup` (ID-Liste statt Klartext-
 // Payload, `enrichSpaceIsChild` in spaces-api.ts).
 //
-// Gibt es keine libsignal-Session zum Ziel (kein Pre-Key-Bundle), liefert
+// Gibt es keine Olm-Sitzung zum Ziel (kein Bundle mit Olm-Schlüsseln), liefert
 // `encryptSpaceSync` `null` und der Aufrufer überspringt den Sync (fire-and-forget;
 // die Meta-WS-Version-Probe beim nächsten Haus-Öffnen stößt einen neuen
 // Sync-Versuch an). KEIN Klartext-
@@ -45,14 +45,12 @@ export interface SpaceSyncEnvelope {
   v: 1;
   /** Klartext-Routing-Hilfe: wer hat verschlüsselt — der Empfänger wählt damit die Session. */
   sender_device_id: string;
-  /** libsignal-Ciphertext über `JSON.stringify(SpaceSyncPayload)` — der Signal-Port (ältere Geräte). */
-  signal_message?: { type: number; body: string };
-  /** 3534e: derselbe Klartext über Olm (vodozemac), wo das Ziel Olm kann — `olm/one-to-one.ts`. */
-  olm_message?: { type: number; body: string };
+  /** 3534e: Olm-Ciphertext (vodozemac) über `JSON.stringify(SpaceSyncPayload)` — `olm/one-to-one.ts`. */
+  olm_message: { type: number; body: string };
 }
 
 /**
- * 3301 (H2): the Signal store of the own identity `myDeviceId` names — a Haus
+ * 3301 (H2): the identity store of the own identity `myDeviceId` names — a Haus
  * that knows the person under a further identity talks on that identity's
  * store. An id that is not mine falls back to the page's store, as before.
  */
@@ -63,9 +61,9 @@ async function storeScopeOf(myDeviceId: string): Promise<string | null> {
 
 /**
  * Sender-Pfad: verschlüsselt `payload` für `targetUserId` über die 1:1-Sitzung —
- * 3534e: Olm, wo das Ziel es kann, sonst der Signal-Port (`sealOneToOne`). Gibt
- * `null` zurück, wenn keine Sitzung aufgebaut werden kann (kein Bundle des Ziels
- * gelernt) oder das Modul nicht lädt — der Aufrufer überspringt den Sync
+ * Olm (`sealOneToOne`, 3534e/3534g). Gibt `null` zurück, wenn keine Sitzung
+ * aufgebaut werden kann (kein Bundle mit Olm-Schlüsseln des Ziels gelernt) oder
+ * das Modul nicht lädt — der Aufrufer überspringt den Sync
  * (fire-and-forget; die Meta-WS-Version-Probe beim nächsten Haus-Öffnen stößt
  * einen neuen Versuch an).
  */
@@ -79,7 +77,10 @@ export async function encryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayloa
   if (!houseLine<boolean>("maySealSpaceSync", { myDeviceId: houseText(myDeviceId), targetUserId: houseText(targetUserId) })) return null;
   try {
     const { sealOneToOne } = await import("@/app/lib/olm/one-to-one");
-    const sealed = await sealOneToOne(await storeScopeOf(myDeviceId), targetUserId, JSON.stringify(payload), "space-sync");
+    const sealed = await sealOneToOne(await storeScopeOf(myDeviceId), targetUserId, JSON.stringify(payload));
+    // 3534g: no Olm session to be had — said like every other failed seal (the
+    // build drops console lines; the smokes listen for it).
+    if (!sealed) console.warn("[space-sync] Verschlüsselung fehlgeschlagen für", targetUserId, "keine Olm-Sitzung");
     const envelope = houseValue<SpaceSyncEnvelope | undefined>(houseLine<string | null>("spaceSyncEnvelope", { myDeviceId: houseText(myDeviceId), sealed: houseText(sealed) }));
     return envelope ?? null;
   } catch (err) {
@@ -93,12 +94,12 @@ export async function encryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayloa
  * Voll-Sync-Envelope zurück in die `SpaceSyncPayload`. Gibt `null` zurück, wenn
  * der Envelope fehlt, vom eigenen Konto stammt oder beschädigt ist — und wenn
  * ein Erstkontakt einen Identitäts-Schlüssel trägt, der nicht zum gelernten,
- * selbst-zertifizierenden Bundle der genannten Absender-ID passt (2945 für den
- * Signal-Port, `bindSignalPreKey`; für Olm bindet `olmDecrypt` selbst). Erst
- * damit ist `sender_device_id` an den Absender gebunden.
+ * selbst-zertifizierenden Bundle der genannten Absender-ID passt (`olmDecrypt`
+ * bindet ihn, 2945). Erst damit ist `sender_device_id` an den Absender
+ * gebunden. 3534g: ein Umschlag des alten Signal-Ports wird nicht gelesen.
  */
 export async function decryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayload>(
-  raw: { sender_device_id?: unknown; signal_message?: unknown; olm_message?: unknown } | null | undefined,
+  raw: { sender_device_id?: unknown; olm_message?: unknown } | null | undefined,
   myDeviceId: string,
 ): Promise<T | null> {
   // Only the sender crosses into the core, not the ciphertext beside it.
@@ -106,7 +107,7 @@ export async function decryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayloa
   if (senderId === undefined) return null;
   try {
     const { openOneToOne } = await import("@/app/lib/olm/one-to-one");
-    const json = await openOneToOne(raw, senderId, await storeScopeOf(myDeviceId), "space-sync", { bindSignalPreKey: true });
+    const json = await openOneToOne(raw, senderId, await storeScopeOf(myDeviceId));
     if (json === null) return null;
     const parsed = JSON.parse(json) as T;
     if (!houseLine<boolean>("spaceSyncOpened", { spaceId: houseText((parsed as { space_id?: unknown } | null)?.space_id) })) return null;

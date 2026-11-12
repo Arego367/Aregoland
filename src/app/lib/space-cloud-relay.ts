@@ -8,7 +8,7 @@
 // Bytes P2P über ein ONLINE Brücken-Gerät: Mitglied ↔ Brücke ↔ Speicher.
 //
 // EISERNE REGEL: Das Speicher-Geheimnis verlässt NIE das Brücken-Gerät. Der
-// Signaling-Server vermittelt nur die 1:1-libsignal-Nachrichten (gleicher opake
+// Signaling-Server vermittelt nur die 1:1-Olm-Nachrichten (gleicher opake
 // `space_sync_enc`-Envelope wie der Haus-Voll-Sync / Ordner-Schlüssel / Index),
 // speichert KEINE Bytes und sieht nur Ciphertext + `space_id`/Ziel-ID (Routing).
 //
@@ -203,7 +203,7 @@ function decodeBase64(data: string): Uint8Array {
   return arr;
 }
 
-// libsignal ist zustandsbehaftet: der Ratchet schreitet PRO Verschlüsselung fort,
+// Olm ist zustandsbehaftet: der Ratchet schreitet PRO Verschlüsselung fort,
 // zwei gleichzeitige `encryptSpaceSync` auf DERSELBEN Session zerstören die
 // Reihenfolge. Deshalb läuft JEDE Nachricht an ein Ziel durch eine pro-Ziel
 // serialisierte Warteschlange — Steuer-Frames (`send`, fire-and-forget) UND
@@ -810,7 +810,7 @@ async function bridgeDoDownload(spaceId: string, folderId: string, requester: st
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** The envelope a relay message arrived in: its house and the
- *  libsignal-authenticated sender (both not claimable by the sender). */
+ *  Olm-authenticated sender (both not claimable by the sender). */
 export interface SpaceCloudRelayEnvelope {
   spaceId: string;
   senderDeviceId: string;
@@ -818,12 +818,12 @@ export interface SpaceCloudRelayEnvelope {
 
 /**
  * Eingehende Relay-Nachricht verarbeiten. `envelope.senderDeviceId` ist die
- * libsignal-AUTHENTIFIZIERTE Absender-ID des Envelopes (nicht fälschbar) — die
+ * Olm-AUTHENTIFIZIERTE Absender-ID des Envelopes (nicht fälschbar) — die
  * Brücke nutzt sie als das anfragende Mitglied für die Rechte-Prüfung. Das Haus
  * ist das des Umschlags; die Nachricht darf es nur wiederholen (sonst liefen
  * die Sperren für tote Häuser und Hinausgeworfene im Listener ins Leere, weil
  * sie die Umschlag-Id prüfen). Auf der Brücken-Seite muss der Absender zudem
- * aktuelles Mitglied des Hauses sein — vorher reichte eine libsignal-Leitung
+ * aktuelles Mitglied des Hauses sein — vorher reichte eine Olm-Leitung
  * und eine bekannte Ordner-Id.
  */
 export async function applyIncomingSpaceCloudRelay(

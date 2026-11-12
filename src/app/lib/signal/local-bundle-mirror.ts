@@ -1,17 +1,17 @@
 /**
- * 454k — Synchroner localStorage-Spiegel des EIGENEN signierten Signal-Bundles.
+ * 454k — Synchroner localStorage-Spiegel des EIGENEN signierten Bundles.
  *
  * Das kanonische Bundle lebt im Signal-Key-Manager (IndexedDB, asynchron) und
  * wird beim App-Start über `manager.setSignalBundle(...)` gesetzt. Damit
  * `createSharePayload` (synchron, u.a. im QR-Render) das eigene Bundle dem
- * Pairing-Payload beilegen kann — ohne den schweren libsignal-Chunk in den
+ * Pairing-Payload beilegen kann — ohne den Schlüssel-Code in den
  * Haupt-Bundle zu ziehen —, spiegeln wir es hier synchron lesbar.
  *
  * Es ist rein ÖFFENTLICHES Schlüssel-Material plus die Konto-Signatur (kein
  * privater Schlüssel); localStorage ist dafür der richtige Ort. Dies ist nur der
  * Spiegel — Quelle der Wahrheit bleibt der Key-Manager. Bewusst KEIN Runtime-
  * Import aus `key-manager` (nur der Typ, der beim Build erlischt), damit dieser
- * Spiegel libsignal-frei bleibt und aus `share.ts` heraus geladen werden darf.
+ * Spiegel leicht bleibt und aus `share.ts` heraus geladen werden darf.
  */
 
 import type { LocalSignalBundle } from "./key-manager";
@@ -60,7 +60,9 @@ export function loadLocalSignalBundle(deviceId?: string | null): LocalSignalBund
     const raw = further ? readLocal(IDENTITY_SIGNAL_BUNDLE_PREFIX + further) : localStorage.getItem(KEY);
     if (!raw) return null;
     const b = JSON.parse(raw) as LocalSignalBundle;
-    if (!b || b.v !== 1) return null;
+    // 3534g: a mirrored v1 bundle (the Signal port's) is no bundle any more;
+    // the key manager writes the v2 one at the next start.
+    if (!b || b.v !== 2) return null;
     return deviceId && b.deviceId !== deviceId ? null : b;
   } catch {
     return null;

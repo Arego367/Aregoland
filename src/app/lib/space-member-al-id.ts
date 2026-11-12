@@ -32,7 +32,7 @@
  * `lastSeen` und `wake`. Die AL-ID ist eine ANZEIGE, kein Recht — nichts wird
  * über sie autorisiert, jede Entscheidung im Haus hängt weiter an der
  * Geräte-ID. Drei Riegel begrenzen die Fälschung: der Empfang nimmt nur die
- * Kennung des libsignal-authentifizierten Absenders an (ein Mitglied kann also
+ * Kennung des Olm-authentifizierten Absenders an (ein Mitglied kann also
  * nur seine eigene setzen), der Stempel wird gegen die Zukunft gekappt, und das
  * eigene Gerät liest seine Kennung nie aus dem Roster, sondern aus
  * `loadAlId()` — ein abweichender Eintrag wird beim nächsten Öffnen des Hauses
@@ -64,7 +64,7 @@ export interface SpaceMemberAlIdMessage {
   space_id: string;
   /**
    * Wessen Kennung. Der Empfänger nimmt sie NUR an, wenn das die
-   * libsignal-authentifizierte Absender-ID des Envelopes ist — sonst könnte
+   * Olm-authentifizierte Absender-ID des Envelopes ist — sonst könnte
    * jedes Mitglied jedem anderen eine fremde Kennung anhängen.
    */
   device_id: string;
@@ -153,7 +153,7 @@ export function publishSpaceAlId(spaceId: string): PublishAlIdResult {
 /**
  * Eingehende Kennung übernehmen.
  *
- * `senderDeviceId` ist die libsignal-AUTHENTIFIZIERTE Absender-ID des
+ * `senderDeviceId` ist die Olm-AUTHENTIFIZIERTE Absender-ID des
  * Envelopes (entschlüsselt nur mit passender 1:1-Session → nicht fälschbar) —
  * ein Mitglied darf nur seine EIGENE Kennung setzen. Ohne diese Prüfung könnte
  * jeder jedem eine fremde AL-ID anhängen und sich so in der Mitgliederliste

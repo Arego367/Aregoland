@@ -1,5 +1,5 @@
 // 3301 (H2) — a Haus that knows this device under a profile runs its crypto as
-// that profile: its own Signal store, registration id, bundle, MLS key packages,
+// that profile: its own identity store, registration id, bundle, MLS key packages,
 // session token and signatures — never the main identity's.
 //
 //   1. The store scope: a bound Haus → the profile's store; an unbound Haus and
@@ -145,7 +145,7 @@ await prepareIdentitySignal("profile-Q");
 const pBundle = loadLocalSignalBundle(P.deviceId);
 ok(pBundle?.deviceId === P.deviceId, "3: P's bundle names P's device id");
 ok(pBundle && await verifyPeerBundle(P.deviceId, P.publicKeyJwk, pBundle), "3: P's bundle verifies against P's key");
-ok(pBundle && pBundle.signalIdentityKey !== main.bundle.signalIdentityKey, "3: P's bundle does not carry the main Signal key");
+ok(pBundle && pBundle.olm.identityKey !== main.bundle.olm.identityKey && pBundle.registrationId !== main.bundle.registrationId, "3: P's bundle carries neither the main Olm key nor the main registration id");
 ok(loadLocalSignalBundle(K.deviceId)?.deviceId === K.deviceId && loadLocalSignalBundle()?.deviceId === K.deviceId,
   "3: the page's bundle stays the main one");
 ok(loadLocalSignalBundle("AC-NOT-MINE") === null, "3: no bundle for an id that is not mine");

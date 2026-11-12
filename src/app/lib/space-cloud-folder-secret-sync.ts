@@ -16,7 +16,7 @@
  *    über die Brücke (Wiring-Schritt), bekommen das Geheimnis aber NIE.
  *
  * Transport deshalb NICHT device-sync, sondern die bestehende HAUS-Sync
- * (`sendSpaceSync` / `space_sync_enc`, libsignal 1:1) — derselbe Kanal wie die
+ * (`sendSpaceSync` / `space_sync_enc`, Olm 1:1) — derselbe Kanal wie die
  * Ordner-Schlüssel- und Delegations-Verteilung (`space-cloud-folder-key-sync.ts`,
  * `space-cloud-delegation-sync.ts`). Jede Zustellung wird zusätzlich per ECIES für
  * genau den Brücken-Empfänger verpackt (`encryptForRecipient`), damit selbst
@@ -662,7 +662,7 @@ async function respondToSecretRequest(
 // ── Empfänger-Pfad (Live, über den Inbox-Listener) ────────────────────────────
 
 /** The envelope a secret message arrived in: its house and the
- *  libsignal-authenticated sender (the only fields the sender cannot claim). */
+ *  Olm-authenticated sender (the only fields the sender cannot claim). */
 export interface SpaceFolderProviderSecretEnvelope {
   spaceId: string;
   senderDeviceId: string;

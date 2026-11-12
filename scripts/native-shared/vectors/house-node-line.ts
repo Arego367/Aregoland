@@ -151,7 +151,7 @@ export async function build() {
     for (const [label, a] of [['a message', [S, M.deviceId, A, NOW]], ['bars in the house', ['a|b', M.deviceId, A, NOW]]] as Array<[string, [string, string, string, number]]>) {
       await add(`proof: ${label}`, 'nodeOlmProofString', { spaceId: a[0], myDeviceId: a[1], nodeId: a[2], timestamp: a[3] }, () => sk.nodeOlmProofString(...a));
     }
-    const bundle = { v: 1, deviceId: M.deviceId, olm: { identityKey: 'aWs', fallbackKey: 'Zms', sig: 'c2ln' } };
+    const bundle = { v: 2, deviceId: M.deviceId, registrationId: 4011, olm: { identityKey: 'aWs', fallbackKey: 'Zms' }, accountSig: 'c2ln' };
     const proof = { signature: 'c2ln', timestamp: NOW, sender_public_key_jwk: M.idPub };
     for (const [label, a] of [
       ['with bundle and proof', { spaceId: S, nodeId: A, myDeviceId: M.deviceId, sealed: { type: 0, body: 'b' }, senderBundle: bundle, proof, senderPublicKeyJwk: M.idPub }],

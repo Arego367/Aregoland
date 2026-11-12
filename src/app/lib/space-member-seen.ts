@@ -68,7 +68,7 @@ export interface SpaceMemberSeenMessage {
   space_id: string;
   /**
    * Wessen Lebenszeichen. Der Empfänger nimmt es NUR an, wenn das die
-   * libsignal-authentifizierte Absender-ID des Envelopes ist — sonst könnte
+   * Olm-authentifizierte Absender-ID des Envelopes ist — sonst könnte
    * jedes Mitglied jedes andere „am Leben halten".
    */
   device_id: string;
@@ -160,7 +160,7 @@ export function markSpaceVisited(spaceId: string): MarkVisitedResult {
 /**
  * Eingehendes Lebenszeichen übernehmen.
  *
- * `senderDeviceId` ist die libsignal-AUTHENTIFIZIERTE Absender-ID des
+ * `senderDeviceId` ist die Olm-AUTHENTIFIZIERTE Absender-ID des
  * Envelopes (entschlüsselt nur mit passender 1:1-Session → nicht fälschbar) —
  * ein Mitglied darf nur sein EIGENES Lebenszeichen setzen, von jedem seiner
  * Geräte (1221: Maßstab ist der Geräte-Beweis im LOKALEN Roster, S17). Ohne

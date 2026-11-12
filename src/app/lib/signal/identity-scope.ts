@@ -1,16 +1,16 @@
 /**
- * 3277: whose Signal store is in use.
+ * 3277: whose identity store is in use.
  *
- * Every identity on a device has its OWN Signal store (identity key pair,
- * registration id, pre-keys, sessions, trust store) and its own key-manager
- * meta. Until 3277 there was one `aregoland-signal` per device: a profile switch
- * only swapped localStorage, so every separated profile published the same
- * `signalIdentityKey` and registration id in its bundle — anyone talking to two
- * profiles could link them.
+ * Every identity on a device has its OWN identity store (since 3534g only the
+ * registration id; until then the Signal port's keys and sessions too), its
+ * own Olm store and its own key-manager meta. Until 3277 there was one
+ * `aregoland-signal` per device: a profile switch only swapped localStorage,
+ * so every separated profile published the same keys and registration id in
+ * its bundle — anyone talking to two profiles could link them.
  *
  * The scope is an identity id, not a „profile": the main identity is `null` and
- * keeps the database names it always had (existing devices keep their key and
- * sessions); every other identity gets `<base>.<identityId>`. Today the only
+ * keeps the database names it always had (existing devices keep their
+ * registration id and sessions); every other identity gets `<base>.<identityId>`. Today the only
  * other identities are separated profiles, whose id is the profile id (stable
  * across a device link, unlike the device id — see 2958in).
  *
@@ -24,9 +24,15 @@
 
 import { readLocal } from '@/app/lib/local-store';
 
-/** Database of the Signal store (identity, pre-keys, sessions, trust store). */
+/** Database of the identity store (the registration id; `signal-store.ts`). */
 export const SIGNAL_STORE_DB = 'aregoland-signal';
-/** Database of the key-manager meta (signed pre-key rotation, cached bundle). */
+/**
+ * 3534g: its version — 2 is the store without the Signal port's stores. Here
+ * and not in `signal-store.ts`, so the mirror list (`idb-mirror.ts`) reads it
+ * at load without an import cycle.
+ */
+export const SIGNAL_STORE_VERSION = 2;
+/** Database of the key-manager meta (the cached signed bundle). */
 export const SIGNAL_META_DB = 'aregoland-signal-meta';
 /** 3534d: database of the Olm state (account, sessions, bound keys) — same scope rule. */
 export const OLM_STORE_DB = 'aregoland-olm';

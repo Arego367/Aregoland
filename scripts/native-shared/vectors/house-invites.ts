@@ -133,7 +133,7 @@ export async function build() {
       for (const [k, v] of Object.entries(o.seed ?? {})) ls.setItem(k, v);
       if (o.dead) ls.setItem('aregoland_space_deaths', JSON.stringify(Object.fromEntries(o.dead.map((d) => [d, { at: '2026-10-01T00:00:00.000Z' }]))));
       const owner = o.as === 'founder' ? FOUNDER : ME;
-      if (o.bundle) ls.setItem('aregoland_local_signal_bundle', JSON.stringify({ v: 1, deviceId: owner, registrationId: 4009, identityKey: 'aWs=', signedPreKey: { keyId: 1, publicKey: 'c3A=', signature: 'c2lnCg==' }, preKeys: [{ keyId: 7, publicKey: 'cGs=' }] }));
+      if (o.bundle) ls.setItem('aregoland_local_signal_bundle', JSON.stringify({ v: 2, deviceId: owner, registrationId: 4009, olm: { identityKey: 'aWs', fallbackKey: 'Zms' }, accountSig: 'c2lnCg==' }));
       setSessionToken(o.token === undefined ? TOKEN : o.token);
       clock = o.at ?? FIXED_NOW;
       const requests: Captured[] = [];

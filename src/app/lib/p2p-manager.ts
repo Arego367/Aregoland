@@ -37,10 +37,8 @@ import {
   sdpFrame,
   type SdpSignal,
 } from '@/app/lib/p2p-signal';
-import { ecdhCiphertext, openedOlmText, openedPacked, openedSignalText, readLineFrame, type OpenedLineFrame } from '@/app/lib/p2p-receive';
+import { ecdhCiphertext, openedOlmText, openedPacked, readLineFrame, type OpenedLineFrame } from '@/app/lib/p2p-receive';
 import type { SignalStore } from '@/app/lib/signal/signal-store';
-import type { SignalSession } from '@/app/lib/signal/session-manager';
-import { noteLegacySignal } from '@/app/lib/olm/legacy-signal-count';
 import type { LocalSignalBundle } from '@/app/lib/signal/key-manager';
 import type {
   Task,
@@ -234,7 +232,8 @@ export type P2PStatus =
 /**
  * Transport-Schicht, auf der die Signale einer Pair-Room tatsächlich laufen —
  * Rückgabe von `getCallChannelSecurity`:
- *  - 'signal' = geprüfte, ID-gebundene Signal-Sitzung (der Normalweg)
+ *  - 'signal' = geprüfte, ID-gebundene Olm-Sitzung (der Normalweg; der Name
+ *    blieb vom alten Signal-Port, 3534g)
  *  - 'ecdh'   = nur server-vermittelter Schlüssel, ungeprüft
  *  - null     = noch keine Sitzung ausgehandelt
  */
@@ -559,14 +558,14 @@ export { buildIceServers, initTurnPrefetch } from '@/app/lib/turn-credentials';
 // Gerät zügig erkannt wird.
 const DELIVERY_ACK_TIMEOUT_MS = 6_000;
 
-// 1852: So lange wartet ein Signal-Rahmen, der vor dem Signal-Store ankommt, auf
+// 1852: So lange wartet ein Olm-Rahmen, der vor dem Identitäts-Store ankommt, auf
 // den Store. Kommt der Store in dieser Zeit nicht, ist der Rahmen nicht zu lesen
 // und geht verloren — kommt der Store später doch, baut er die Leitung neu auf
 // (`rebuildForLostIntroduction`), damit sich die Gegenseite neu vorstellt.
 const SIGNAL_STORE_WAIT_MS = 30_000;
 /**
  * 4703g/4703p: how often a line on Olm introduces itself once more over the
- * layer a peer stuck outside Olm reads (`reintroduceOverOlmWedge`).
+ * ECDH layer to a peer that has no Olm keys of ours (`reintroduceOverOlmWedge`).
  */
 const OLM_REINTRO_EVERY_MS = 60_000;
 
@@ -717,18 +716,19 @@ interface Conn {
   rxChain?: Promise<void>;
   /** 2943 (G MED 1): frame steps released by RX_STEP_MAX_MS that still run. */
   rxOverrun?: Set<Promise<void>>;
-  /** 2943 (G MED 8): this channel already delivered a Signal frame — no ECDH after it. */
+  /** 2943 (G MED 8): this channel already delivered a checked (Olm) frame — no ECDH after it. */
   signalProven?: boolean;
   pc: RTCPeerConnection | null;
   channel: RTCDataChannel | null;
   /** The ECDH line key, held by the core (`p2p-crypto.ts`, N2 P2P step). */
   sessionKey: P2pSessionKey | null;
   /**
-   * The checked 1:1 session of the line (null → ECDH fallback): the Signal
-   * port's cipher, or since 3534e an Olm line — every reader that only asks
-   * „is there one" treats both alike („signal" in `getCallChannelSecurity`).
+   * The checked 1:1 line (null → ECDH fallback): since 3534g always an Olm
+   * line — the Signal port is gone. The name stayed („signal" in
+   * `getCallChannelSecurity` too): it means „the checked line", not the
+   * protocol, and every reader only asks whether there is one.
    */
-  signalSession: SignalSession | OlmLine | null;
+  signalSession: OlmLine | null;
   status: P2PStatus;
   error: string | null;
   identityPayload?: string;
@@ -745,12 +745,12 @@ interface Conn {
   /** 3630c: when the planned try is due (performance.now) — a late fire slept with the app. */
   renegotiateDueAt?: number;
   renegotiateAttempts: number;
-  /** 1852: Ein Signal-Rahmen der Gegenseite kam vor dem Signal-Store und ging nach
+  /** 1852: Ein Olm-Rahmen der Gegenseite kam vor dem Identitäts-Store und ging nach
    *  Ablauf der Wartezeit verloren. Beim Eintreffen des Stores wird die Leitung
    *  darum einmal neu aufgebaut (`loadSessionsForOpenConns`). */
   signalFrameLostBeforeStore?: boolean;
-  /** 4703g/4703p: when this line last introduced itself over Signal or ECDH
-   *  because the peer wrote that while this side sends Olm (`reintroduceOverOlmWedge`). */
+  /** 4703g/4703p: when this line last introduced itself over ECDH because the
+   *  peer wrote that while this side sends Olm (`reintroduceOverOlmWedge`). */
   olmReintroAt?: number;
   /** 4703s: when this line last said its id on Olm because the peer sent on a
    *  session we lack (the receiving half of `reintroduceOverOlmWedge`). */
@@ -833,10 +833,9 @@ interface Conn {
    *  responder's bundle and, without a DataChannel, no line ever converged.
    *  Replayed by flushPendingIdRelay once the key is set; bounded. */
   pendingIdRelay?: string[];
-  /** WebRTC-Rolle dieses Handshakes — der Initiator baut die X3DH-Session aus
-   *  dem live empfangenen Peer-Bundle auf (379e). */
+  /** WebRTC-Rolle dieses Handshakes (wer den Offer schickt). */
   isInitiator?: boolean;
-  /** Anruf-Schnellstart: laufendes Frühladen der persistierten Signal-Session
+  /** Anruf-Schnellstart: laufendes Frühwählen der Olm-Leitung
    *  (ensureSignalSessionLoaded) — In-flight-Dedup, damit parallele Aufrufer
    *  (boot, call_relay, sendCallSignal) nur EINE Store-Abfrage auslösen. */
   sessionLoad?: Promise<void>;
@@ -997,7 +996,7 @@ interface OlmLine {
   identityId: string | null | undefined;
 }
 
-function isOlmLine(s: SignalSession | OlmLine | null | undefined): s is OlmLine {
+function isOlmLine(s: OlmLine | null | undefined): s is OlmLine {
   return !!s && (s as OlmLine).olm === true;
 }
 
@@ -1933,14 +1932,14 @@ export interface MomentRevokeMessage {
 // 379c: Buchungs-Sync (Modul 6.12) läuft seit dem Server-Teardown rein P2P über
 // den DataChannel — kein Server-Relay (`/booking-relay`) mehr. Der Inhalt ist
 // der bestehende moderator-autoritative `BookingRelayMessage`; der DataChannel
-// verschlüsselt ihn E2E (libsignal), eine zusätzliche Envelope-Schicht entfällt.
+// verschlüsselt ihn E2E (Olm), eine zusätzliche Envelope-Schicht entfällt.
 // 4350a: `_ob` — the order's receipt id; the receiver echoes it once the Haus handler took the message in.
 export type BookingRelayP2PMessage = BookingRelayMessage & { _t: 'booking_relay'; _ob?: string };
 
 // 379d: Abwesenheits-Sync (Modul 6.11) läuft seit dem Server-Teardown rein P2P
 // über den DataChannel — kein Server-Relay (`/absence-relay`) mehr. Der Inhalt
 // ist der bestehende gründer-autoritative `AbsenceRelayMessage`; der DataChannel
-// verschlüsselt ihn E2E (libsignal), eine zusätzliche Envelope-Schicht entfällt.
+// verschlüsselt ihn E2E (Olm), eine zusätzliche Envelope-Schicht entfällt.
 export type AbsenceRelayP2PMessage = AbsenceRelayMessage & { _t: 'absence_relay'; _ob?: string };
 
 // ── Room Task Messages (Räume-Aufgaben-Layer Foundation, 1158a) ─────────────
@@ -2527,11 +2526,12 @@ export class P2PManager {
   private messageDeleteCb: ((roomId: string, msgId: string) => ReceiptResult) | null = null;
   private chatClearCb: ((roomId: string) => ReceiptResult) | null = null;
   private globalIdentityPayload: string | undefined;
-  /** Signal Store für X3DH Sessions (lazy-loaded) */
+  /** Der Identitäts-Store der Seite (Registrierungs-ID + Identitätskennung,
+   *  `signal-store.ts`; lazy-loaded). Erst mit ihm stehen Olm-Konto und Bündel. */
   private signalStore: SignalStore | null = null;
-  /** 1852: Signal-Rahmen, die vor dem Store ankamen und auf ihn warten — in Ankunfts-Reihenfolge. */
+  /** 1852: Olm-Rahmen, die vor dem Store ankamen und auf ihn warten — in Ankunfts-Reihenfolge. */
   private signalStoreWaiters: Array<() => void> = [];
-  /** 1852: Wartezeit eines Signal-Rahmens auf den Store — ein Feld statt nur der
+  /** 1852: Wartezeit eines Olm-Rahmens auf den Store — ein Feld statt nur der
    *  Konstante, damit der Leitungs-Test den Ablauf erreicht, ohne 30 s zu warten. */
   private signalStoreWaitMs = SIGNAL_STORE_WAIT_MS;
   /** Eigenes signiertes Live-Bundle (379e) — geht im id-Handshake direkt P2P
@@ -3060,10 +3060,10 @@ export class P2PManager {
   }
 
   /**
-   * 3534e — the chooser of the live line: Olm whenever the peer can
-   * (`olmUsableFor`: its learned bundle carries Olm keys, or a session stands).
-   * A Signal line in place is replaced: what is sent goes on Olm from now on,
-   * what still comes on Signal is read as before (`decryptForConn`).
+   * 3534e — the checked live line: Olm whenever the peer can (`olmUsableFor`:
+   * its learned bundle carries Olm keys, or a session stands). 3534g: there is
+   * no other checked line any more — a peer without Olm keys stays on ECDH,
+   * and content to it is held back (`chatFailClosed`).
    */
   private async chooseOlm(c: Conn, peer: string): Promise<boolean> {
     if (isOlmLine(c.signalSession)) return true;
@@ -3079,19 +3079,8 @@ export class P2PManager {
     return true;
   }
 
-  /** 3534e: a Signal cipher for a Signal frame, also on a line that sends Olm by now. */
-  private async legacySignalCipher(c: Conn): Promise<SignalSession | null> {
-    if (c.signalSession && !isOlmLine(c.signalSession)) return c.signalSession;
-    const store = this.storeOf(c);
-    const peer = this.peerForRoom(c.roomId);
-    if (!store || !peer) return null;
-    const { getSessionCipher } = await import('@/app/lib/signal/session-manager');
-    return getSessionCipher(store, peer);
-  }
-
   /**
-   * 3534e: one Olm message of the pair-room peer. Like the Signal responder
-   * (`deriveResponderSession`), the live channel may take a first, unbound key
+   * 3534e: one Olm message of the pair-room peer. The live channel may take a first, unbound key
    * of a peer whose bundle is unknown (single-use grant) — the inbox paths
    * never do. A message on a fallback key we rotated away cannot be read: the
    * peer gets our fresh bundle in a new introduction instead of silence.
@@ -3100,7 +3089,7 @@ export class P2PManager {
     const peer = this.peerForRoom(c.roomId);
     if (!peer) throw new Error('olm frame outside a pair room');
     if (c.own && !c.own.store) await c.own.ready;
-    // 1852, as for a Signal frame: no checked line before the key manager ran
+    // 1852: no checked line before the key manager ran
     // (it sets the store once the identity, its Olm account and its bundle
     // stand). A frame that came first waits; past the wait the line is rebuilt
     // when the store arrives (`rebuildForLostIntroduction`).
@@ -3153,7 +3142,7 @@ export class P2PManager {
       if (err instanceof olm.OlmNoSessionError || err instanceof olm.OlmUntrustedError) {
         const n = (c.olmUnreadable = (c.olmUnreadable ?? 0) + 1);
         if (n <= 3 || n % 20 === 0) {
-          const line = isOlmLine(c.signalSession) ? 'olm' : c.signalSession ? 'signal' : c.sessionKey ? 'ecdh' : 'none';
+          const line = c.signalSession ? 'olm' : c.sessionKey ? 'ecdh' : 'none';
           void olm.olmPeerState(peer, identityId).then((st) => logDiag('connection', 'olm frame unreadable',
             `room=${diagShortId(c.roomId)} why=${err instanceof olm.OlmNoSessionError ? 'no-session' : 'untrusted'} type=${type} line=${line} sessions=${st.sessions} bundle=${st.bundle ? 'olm' : 'none'} bound=${st.bound ? 'yes' : 'no'} ×${n}`)).catch(() => {});
         }
@@ -3162,7 +3151,7 @@ export class P2PManager {
     }
     c.signalProven = true; // 2943 (G MED 8): a checked frame came on this channel
     const converged = !c.signalSession;
-    if (!isOlmLine(c.signalSession)) c.signalSession = { olm: true, peer, identityId };
+    if (!c.signalSession) c.signalSession = { olm: true, peer, identityId };
     // 4703s: the peer opened a new session beside ours — it lost the old one,
     // and what we sent on it since is lost there. Resend the unacknowledged at
     // once (the 'connected' flush), now on the newest session.
@@ -3203,11 +3192,11 @@ export class P2PManager {
     };
   }
 
-  /** Setzt den Signal Store für X3DH-fähige Verbindungen */
+  /** Setzt den Identitäts-Store der Seite (danach stehen Olm-Konto und Bündel). */
   setSignalStore(store: SignalStore) {
     this.signalStore = store;
-    // 1852: Wartende Signal-Rahmen in Ankunfts-Reihenfolge weiterlassen, und
-    // Leitungen, die schon vor dem Store standen, ihre gespeicherte Sitzung laden.
+    // 1852: Wartende Olm-Rahmen in Ankunfts-Reihenfolge weiterlassen, und
+    // Leitungen, die schon vor dem Store standen, ihre Olm-Leitung wählen lassen.
     const waiters = this.signalStoreWaiters.splice(0);
     for (const w of waiters) w();
     this.loadSessionsForOpenConns();
@@ -3220,21 +3209,21 @@ export class P2PManager {
     // ASYNCHRON (await initializeKeyManager), startet die Verbindungen für
     // persistierte Chats aber SYNCHRON davor. Conns, deren DataChannel schon offen
     // ist, haben ihren id-Handshake dann ohne Bundle (über ECDH) verschickt — die
-    // Gegenseite konnte keine Signal-Session bauen, beide blieben fail-closed auf
+    // Gegenseite konnte keine geprüfte Sitzung bauen, beide blieben fail-closed auf
     // ECDH hängen. Anruf UND Chat werden dann still verworfen (sendCallSignal /
-    // dispatchCallSignal / chatFailClosed verlangen die geprüfte Signal-Linie). Das
+    // dispatchCallSignal / chatFailClosed verlangen die geprüfte Linie). Das
     // ist Aras' „mal geht, mal nicht". Sobald Store + Bundle stehen, den id-
     // Handshake auf allen offenen Conns erneut senden — diesmal MIT Bundle. Beide
-    // Seiten tun das symmetrisch, sodass jede die Bundle der anderen lernt und der
-    // jeweilige Initiator die X3DH-Session aufbaut → beide konvergieren auf Signal.
+    // Seiten tun das symmetrisch, sodass jede das Bundle der anderen lernt und
+    // die Olm-Leitung wählt (3534g: Olm kennt keinen Initiator).
     if (this.signalStore && bundle) this.rehandshakeOpenConns();
   }
 
   /**
    * 502a — id-Handshake auf allen Conns mit offenem DataChannel erneut senden.
    * Nur sinnvoll, wenn Store + Bundle stehen (siehe setSignalBundle). Trägt das
-   * jetzt verfügbare Live-Bundle nach, damit eine vor dem Signal-Setup geöffnete
-   * Verbindung von der reinen ECDH-Leitung auf die geprüfte Signal-Linie konvergiert.
+   * jetzt verfügbare Live-Bundle nach, damit eine vor dem Store geöffnete
+   * Verbindung von der reinen ECDH-Leitung auf die geprüfte Olm-Linie konvergiert.
    */
   private rehandshakeOpenConns(): void {
     for (const c of this.conns.values()) {
@@ -3243,14 +3232,14 @@ export class P2PManager {
   }
 
   /**
-   * 1852 — Eine Leitung, die VOR dem Signal-Store aufgebaut wurde (ein Senden
-   * oder Anstoß im ersten Moment nach dem Start, bevor `initializeKeyManager`
-   * fertig ist), hat in `startWebRTC` keine gespeicherte Sitzung laden können
-   * und steht nur auf ECDH. Die Gegenseite hält ihre Sitzung aber im Speicher
+   * 1852 — Eine Leitung, die VOR dem Identitäts-Store aufgebaut wurde (ein
+   * Senden oder Anstoß im ersten Moment nach dem Start, bevor
+   * `initializeKeyManager` fertig ist), hat in `startWebRTC` keine Olm-Leitung
+   * wählen können und steht nur auf ECDH. Die Gegenseite hält ihre Sitzung aber
    * und baut nichts neu — ohne diesen Schritt bliebe der Chat fail-closed, bis
    * die Gegenseite zufällig etwas schickt. Sobald der Store da ist, darum die
-   * bestehende, schon ID-geprüfte Sitzung nachladen (dieselbe wie in
-   * `startWebRTC`, kein neues X3DH) und den Nachsende-Pfad anstoßen.
+   * Olm-Leitung wählen (dieselbe Wahl wie in `startWebRTC`) und den
+   * Nachsende-Pfad anstoßen.
    */
   private loadSessionsForOpenConns(): void {
     for (const c of this.conns.values()) {
@@ -3275,37 +3264,11 @@ export class P2PManager {
    * Nachfrage, Kreis-Quittungen) — die Leitung liefe still schlechter. Darum die
    * WebRTC-Schicht abbauen und über die Wiederbelebungs-Treppe neu aufbauen: das
    * Schließen des Kanals weckt auch die Gegenseite, beim Öffnen stellen sich
-   * beide neu vor, und `startWebRTC` lädt die gespeicherte Sitzung jetzt mit
-   * Store. Kein neues X3DH außer auf dem Weg, den jeder Aufbau ohnehin nimmt;
+   * beide neu vor, und `startWebRTC` wählt die Olm-Leitung jetzt mit Store;
    * bis der Kanal steht, wartet Liegendes wie bei jedem Abbruch.
    */
-  /**
-   * 2943 (G MED 8): drops the Signal state of a peer whose identity changed
-   * (account-verified re-key, see `processIdFrame`). The live session and the
-   * stored record go together; a channel that already carried a Signal frame
-   * (`signalProven`) is torn down and renegotiated, so both sides start a fresh
-   * channel and the initiator builds X3DH from the new bundle — no ECDH frame on
-   * a proven channel, from either side. An unproven channel stays: the
-   * initiator rebuilds the session right away, the responder derives it from
-   * the next PreKey message.
-   */
-  private async reanchorSignal(c: Conn, peer: string): Promise<'rebuilt' | 'kept'> {
-    c.signalSession = null;
-    c.sessionLoadMissAt = undefined;
-    try { await this.storeOf(c)?.removeSession(peer); } catch { /* the trust rule still refuses the old key */ }
-    // A load that was in flight before the drop may have revived the old record.
-    c.signalSession = null;
-    if (c.signalProven !== true) return 'kept';
-    logDiag('connection', 'rebuild — Signal identity re-anchored', `room=${diagShortId(c.roomId)}`);
-    this.teardownPeer(c);
-    this.setStatus(c, 'waiting');
-    this.cancelRenegotiate(c, true);
-    this.scheduleRenegotiate(c);
-    return 'rebuilt';
-  }
-
   private rebuildForLostIntroduction(c: Conn): void {
-    logDiag('connection', 'rebuild — Signal frame lost before the store', `room=${diagShortId(c.roomId)}`);
+    logDiag('connection', 'rebuild — Olm frame lost before the store', `room=${diagShortId(c.roomId)}`);
     this.teardownPeer(c);
     this.setStatus(c, 'waiting');
     this.cancelRenegotiate(c, true);
@@ -3313,8 +3276,8 @@ export class P2PManager {
   }
 
   /**
-   * 1852 — Wartet, bis der Signal-Store gesetzt ist (höchstens
-   * SIGNAL_STORE_WAIT_MS). Ein Signal-Rahmen, der vorher ankam, ging bisher
+   * 1852 — Wartet, bis der Identitäts-Store gesetzt ist (höchstens
+   * SIGNAL_STORE_WAIT_MS). Ein Olm-Rahmen, der vorher ankam, ging bisher
    * verloren: ohne Store keine Sitzung, der ECDH-Rückfall kann ihn nicht lesen.
    * Traf es die Vorstellung der Gegenseite, blieb die Leitung auf ECDH oder ohne
    * deren Fähigkeiten stehen — und die Gegenseite schickt sie nicht noch einmal.
@@ -3335,7 +3298,7 @@ export class P2PManager {
 
   /**
    * Liefert die Peer-Arego-ID für einen Raum, abgeleitet aus der
-   * 1:1-Pair-Room-ID `sort([meId, peerId]).join(':')`. So greift X3DH/Signal
+   * 1:1-Pair-Room-ID `sort([meId, peerId]).join(':')`. So greift Olm
    * auch wenn der Aufrufer nur `connect(roomId)` genutzt hat. Gibt `null` für
    * Nicht-Pair-Rooms (Gruppen-Räume `room-id.ts`, Token-Räume) → ECDH.
    * 2943: `connectWithPeer`/`roomPeerMap` (card 4.18: removed) had no caller
@@ -3362,8 +3325,8 @@ export class P2PManager {
 
   /**
    * 454g — Transport-Sicherheit des Anruf-Kanals einer Pair-Room:
-   *  - 'signal' = geprüfte, ID-gebundene Signal-Sitzung (Server kann nicht
-   *    mithören) — der Normalweg.
+   *  - 'signal' = geprüfte, ID-gebundene Olm-Sitzung (Server kann nicht
+   *    mithören) — der Normalweg (3534g: der Name blieb vom alten Signal-Port).
    *  - 'ecdh'   = nur server-vermittelter ECDH-Schlüssel (ungeprüft, das schwache
    *    Erstkontakt-Fenster, MITM-fähig).
    *  - null     = noch keine Session ausgehandelt.
@@ -3380,14 +3343,13 @@ export class P2PManager {
   }
 
   /**
-   * Anruf-Schnellstart: Die bereits ID-geprüfte, persistierte Signal-Session
-   * SOFORT aus dem Store in die Conn laden — nicht erst in startWebRTC (550y),
-   * das erst nach peer_joined läuft. Damit sind Anruf-Signale über den
-   * call_relay-Notweg zustellbar, sobald nur der Pair-Room-WS steht: Der ganze
-   * WebRTC-DataChannel-Aufbau (SDP/ICE/TURN + id-Handshake-Konvergenz) fällt
-   * aus dem kritischen Anruf-Pfad. Lädt NUR eine BESTEHENDE Session — eine
-   * neue X3DH baut weiterhin allein der Initiator in startWebRTC bzw. der
-   * id-Handshake (Sicherheit unverändert, 454cn bleibt fail-closed).
+   * Anruf-Schnellstart: die geprüfte Olm-Leitung SOFORT in die Conn setzen —
+   * nicht erst in startWebRTC (550y), das erst nach peer_joined läuft. Damit
+   * sind Anruf-Signale über den call_relay-Notweg zustellbar, sobald nur der
+   * Pair-Room-WS steht: Der ganze WebRTC-DataChannel-Aufbau (SDP/ICE/TURN +
+   * id-Handshake-Konvergenz) fällt aus dem kritischen Anruf-Pfad. Olm nur, wenn
+   * das gelernte, kontosignierte Bündel der Gegenseite Olm-Schlüssel trägt oder
+   * schon eine Olm-Sitzung steht (`chooseOlm`; 454cn bleibt fail-closed).
    * Idempotent; parallele Aufrufer teilen sich über c.sessionLoad eine Abfrage.
    */
   private ensureSignalSessionLoaded(c: Conn): Promise<void> {
@@ -3403,22 +3365,15 @@ export class P2PManager {
       if (!peer) return Promise.resolve();
       c.sessionLoad = (async () => {
         try {
-          // 3534e: Olm first — a peer that runs the core never gets the old port.
+          // 3534e/3534g: the checked line is Olm — a peer without Olm keys and
+          // without an Olm session stays on ECDH.
           if (!c.signalSession && !c.destroyed && (await this.chooseOlm(c, peer))) {
             console.debug(`[P2P] Olm-Leitung früh gewählt (${c.roomId})`);
             return;
           }
-          const { hasSignalSession, getSessionCipher } = await import('@/app/lib/signal/session-manager');
-          // 4703s: asked again after the await — an introduction that came in
-          // meanwhile may have moved the line to Olm (`processIdFrame` →
-          // `chooseOlm`); the old Signal session must not overwrite it.
-          if (!c.signalSession && !c.destroyed && (await hasSignalSession(store, peer)) && !c.signalSession) {
-            c.signalSession = getSessionCipher(store, peer);
-            console.debug(`[P2P] Signal-Session früh aus Store geladen (${c.roomId})`);
-          }
           if (!c.signalSession) c.sessionLoadMissAt = Date.now();
         } catch {
-          // Kein Store-Treffer/Fehler → id-Handshake/X3DH übernimmt wie bisher.
+          // Kein Treffer/Fehler → der id-Handshake bringt das Bündel nach.
           c.sessionLoadMissAt = Date.now();
         } finally {
           c.sessionLoad = undefined;
@@ -5341,7 +5296,7 @@ export class P2PManager {
   /**
    * Sendet eine Text-Nachricht an alle Mitglieder einer Gruppe. Fanout pro
    * Mitglied über die jeweilige 1:1-Pair-Room — jede Verbindung läuft mit
-   * eigenem libsignal-/ECDH-Schlüssel, also volles E2E pro Empfänger. Liefert
+   * eigener Olm-Sitzung (sonst ECDH), also volles E2E pro Empfänger. Liefert
    * pro Mitglied einen Status-Eintrag zurück (geliefert / pending).
    */
   async sendGroupText(args: {
@@ -5651,14 +5606,14 @@ export class P2PManager {
     } catch { return false; }
   }
 
-  // ── Signal/ECDH Verschlüsselungs-Adapter ───────────────────────────────────
+  // ── Olm/ECDH Verschlüsselungs-Adapter ──────────────────────────────────────
 
   /**
    * Verschlüsselt einen Rahmen, der NUR über den Datenkanal hinausgeht — mit
-   * Signal-Session oder Fallback auf ECDH AES-GCM.
+   * der Olm-Leitung oder Fallback auf ECDH AES-GCM.
    *
    * Card 0.70: Hat die Gegenseite den schlanken Umschlag angesagt, kommt ein
-   * Binär-Rahmen heraus (`wire-frame.ts`) statt Text — dieselbe Signal-Session,
+   * Binär-Rahmen heraus (`wire-frame.ts`) statt Text — dieselbe Olm-Sitzung,
    * derselbe Ratchet-Schritt, nur ohne die Text-Umschreibung, die ein Foto fast
    * dreimal so groß machte. Sonst das alte Text-Format, unverändert.
    *
@@ -5678,16 +5633,10 @@ export class P2PManager {
       const packed = packPlaintextChecked(plaintext, appType);
       if (packed) {
         const line = c.signalSession;
-        if (isOlmLine(line)) {
-          // 3534e: the same frame, Olm's types 0x10/0x11 (wire-frame.ts).
-          const { olmEncrypt } = await import('@/app/lib/olm/sessions');
-          const msg = await olmEncrypt(line.peer, packed, line.identityId);
-          return encodeFrame(olmFrameType(msg.type), msg.body);
-        }
-        const { signalEncryptBytes } = await import('@/app/lib/signal/session-manager');
-        const msg = await signalEncryptBytes(line, packed);
-        noteLegacySignal('sent', 'p2p', this.peerForRoom(c.roomId));
-        return encodeFrame(msg.type, msg.body);
+        // 3534e: Olm's frame types 0x10/0x11 (wire-frame.ts).
+        const { olmEncrypt } = await import('@/app/lib/olm/sessions');
+        const msg = await olmEncrypt(line.peer, packed, line.identityId);
+        return encodeFrame(olmFrameType(msg.type), msg.body);
       }
       console.warn('[P2P] compact wire: roundtrip check rejected the plaintext, sending legacy format');
     }
@@ -5701,20 +5650,13 @@ export class P2PManager {
   private async encryptForRelay(c: Conn, plaintext: string, tag: OutboundKey): Promise<string> {
     const appType = wireAppType(tag);
     if (c.signalSession) {
-      // Bei Signal: App-Typ in den Plaintext einbetten
+      // App-Typ in den Plaintext einbetten; 3534e: `{t:'olm', type, body}`.
       const wrappedPayload = appType
         ? JSON.stringify({ _st: appType, _sp: plaintext })
         : plaintext;
       const line = c.signalSession;
-      if (isOlmLine(line)) {
-        // 3534e: `{t:'olm', type, body}` — the same App-Typ wrapper inside.
-        const { olmEncryptText } = await import('@/app/lib/olm/sessions');
-        return JSON.stringify(await olmEncryptText(line.peer, wrappedPayload, line.identityId));
-      }
-      const { signalEncrypt, serializeSignalMessage } = await import('@/app/lib/signal/session-manager');
-      const msg = await signalEncrypt(line, wrappedPayload);
-      noteLegacySignal('sent', 'p2p', this.peerForRoom(c.roomId));
-      return serializeSignalMessage(msg);
+      const { olmEncryptText } = await import('@/app/lib/olm/sessions');
+      return JSON.stringify(await olmEncryptText(line.peer, wrappedPayload, line.identityId));
     }
     if (!c.sessionKey) throw new Error('No session key');
     // `{t, ct}` / `{ct}` untagged — sealed by the core (N2 P2P step).
@@ -5722,57 +5664,9 @@ export class P2PManager {
   }
 
   /**
-   * 4703g: seals like `encryptForRelay`'s Signal branch, on the Signal cipher
-   * of a line that sends Olm by now (`legacySignalCipher`) — for the one
-   * frame the peer can only read there (`reintroduceOverOlmWedge`).
-   */
-  private async encryptOverLegacySignal(c: Conn, plaintext: string, tag: OutboundKey): Promise<string> {
-    const cipher = await this.legacySignalCipher(c);
-    if (!cipher) throw new Error('no Signal session for this line');
-    const appType = wireAppType(tag);
-    const wrappedPayload = appType ? JSON.stringify({ _st: appType, _sp: plaintext }) : plaintext;
-    const { signalEncrypt, serializeSignalMessage } = await import('@/app/lib/signal/session-manager');
-    const msg = await signalEncrypt(cipher, wrappedPayload);
-    noteLegacySignal('sent', 'p2p', this.peerForRoom(c.roomId));
-    return serializeSignalMessage(msg);
-  }
-
-  /**
-   * Race-Absicherung: Initiator hat Signal gewählt, unsere Session war beim
-   * Handshake aber noch nicht bereit (Signal-Store wird asynchron geladen).
-   * Cipher hier nachträglich aufbauen — libsignal leitet die Session aus der
-   * ankommenden PreKeyWhisperMessage (type 3) ab. Gilt für beide Umschläge.
-   */
-  private async deriveResponderSession(c: Conn): Promise<void> {
-    if (c.signalSession) return;
-    // 3301 (H4b): a further identity's store comes with the connection.
-    if (c.own && !c.own.store) await c.own.ready;
-    // 1852: kam der Rahmen vor dem Store, auf ihn warten statt ihn zu verlieren.
-    if (!c.own && !this.signalStore) {
-      await this.waitForSignalStore();
-      // Abgelaufen: der Rahmen ist nicht zu lesen. Merken, damit der Store bei
-      // seiner Ankunft die Leitung neu aufbaut (`rebuildForLostIntroduction`).
-      if (!this.signalStore) { c.signalFrameLostBeforeStore = true; return; }
-    }
-    const store = this.storeOf(c);
-    if (!store) return;
-    if (c.signalSession) return;
-    const peer = this.peerForRoom(c.roomId);
-    if (!peer) return;
-    const { getSessionCipher } = await import('@/app/lib/signal/session-manager');
-    // 2943: this Signal frame came over the live channel of the pair-room
-    // peer. If that peer never could sign a bundle, its first key may be taken
-    // here (and only here) — the inbox paths stay bound to a verified bundle.
-    store.allowFirstUseFor(peer);
-    c.signalSession = getSessionCipher(store, peer);
-    // 449d: Beleg, dass der Responder aus der eingehenden Signal-Nachricht
-    // konvergiert (statt auf ECDH zu bleiben).
-    console.debug(`[P2P] Signal-Session als Responder aus eingehender Signal-Nachricht abgeleitet (${c.roomId})`);
-    this.flushAfterSignalConverged(c.roomId);  // 454br
-  }
-
-  /**
-   * Entschlüsselt Signal-Nachricht oder ECDH AES-GCM.
+   * Entschlüsselt eine Olm-Nachricht oder ECDH AES-GCM. 3534g: ein Rahmen des
+   * alten Signal-Ports wird nicht mehr gelesen — der Kern lehnt ihn ab
+   * (`readLineFrame` wirft).
    *
    * Card 0.70: Ein Binär-Rahmen ist der schlanke Umschlag (`wire-frame.ts`); eine
    * Zeichenkette das alte Text-Format. Beide kommen hier gleich heraus — dieselbe
@@ -5789,71 +5683,45 @@ export class P2PManager {
       const plain = await this.decryptOlm(c, frame.olmType, frame.body);
       return frame.packed ? openedPacked(plain) : openedOlmText(plain);
     }
-    if (frame.kind === 'signal') {
-      await this.deriveResponderSession(c);
-      const cipher = await this.legacySignalCipher(c);
-      if (!c.signalSession || !cipher) throw new Error('compact frame without signal session');
-      const { signalDecryptBytes } = await import('@/app/lib/signal/session-manager');
-      const opened = openedPacked(await signalDecryptBytes(cipher, { type: frame.frameType, body: frame.body }));
-      noteLegacySignal('received', 'p2p', this.peerForRoom(c.roomId));
-      c.signalProven = true; // 2943 (G MED 8)
-      this.reintroduceOverOlmWedge(c, 'signal');
-      return opened;
-    }
-    if (frame.kind === 'signal-text') {
-      await this.deriveResponderSession(c);
-      const cipher = c.signalSession ? await this.legacySignalCipher(c) : null;
-      if (cipher) {
-        const { signalDecrypt } = await import('@/app/lib/signal/session-manager');
-        const decrypted = await signalDecrypt(cipher, { type: frame.outer.type, body: frame.outer.body });
-        noteLegacySignal('received', 'p2p', this.peerForRoom(c.roomId));
-        c.signalProven = true; // 2943 (G MED 8)
-        this.reintroduceOverOlmWedge(c, 'signal');
-        return openedSignalText(decrypted, frame.outer);
-      }
-    }
-    // Without a cipher a `sig` frame is read as ECDH — and refused there.
     // 4703p: a peer that writes ECDH to a line this side sends Olm on has no
     // checked line with us at all — the wedge of `reintroduceOverOlmWedge`.
-    this.reintroduceOverOlmWedge(c, 'ecdh');
+    this.reintroduceOverOlmWedge(c);
     const ct = ecdhCiphertext({ signalProven: !!c.signalProven, sessionKey: !!c.sessionKey, signalSession: !!c.signalSession }, frame.outer);
     const text = await decryptMessage(c.sessionKey!, ct);
     return { text, innerMsg: frame.outer };
   }
 
   /**
-   * 4703g/4703p — the peer writes Signal or ECDH to a line this side already
-   * sends Olm on. Then it never moved to Olm itself: it has no Olm keys of
-   * ours, because the introduction that carries them (our bundle) went out
+   * 4703g/4703p — the peer writes ECDH to a line this side already sends Olm
+   * on. Then it never moved to Olm itself: it has no Olm keys of ours,
+   * because the introduction that carries them (our bundle) went out
    * Olm-sealed — on a session it does not have. Every Olm frame of ours is
-   * lost there (`OlmNoSessionError` on its side), while it has to fall back
-   * on what it can: Signal if a session from before Olm stands (its frames
-   * reach us), else ECDH (refused here after a checked frame, `AFTER_SIGNAL`).
-   * Measured 11./12.11.2026 between Aras' phone and Emma's: calls never
-   * connected, his messages never arrived — first with her on Signal, after
-   * the Signal half was healed (4703g) with her on ECDH. Nothing ended that:
-   * neither side ever sent the other anything it could act on.
+   * lost there (`OlmNoSessionError` on its side), while it falls back on ECDH
+   * (refused here after a checked frame, `AFTER_SIGNAL`). Measured
+   * 11./12.11.2026 between Aras' phone and Emma's: calls never connected, his
+   * messages never arrived. Nothing ended that: neither side ever sent the
+   * other anything it could act on. (Until 3534g the peer could also still
+   * be on the old Signal port; that one is gone.)
    *
    * So the introduction goes once more over the layer the peer DOES read —
-   * the Signal session its frame just came on, or the ECDH layer of this line
-   * (as any first contact: the account-signed bundle, no name, 3207). It
+   * the ECDH layer of this line (as any first contact: the account-signed
+   * bundle, no name, 3207). It
    * learns our bundle, moves to Olm (`processIdFrame` → `chooseOlm`) and opens
    * its session to us with a pre-key message, which we read on our own
    * fallback key; our next frames go on that newest session. At most once per
    * {@link OLM_REINTRO_EVERY_MS} per line: a peer that truly cannot speak Olm
    * keeps getting one introduction a minute, not one per frame.
    */
-  private reintroduceOverOlmWedge(c: Conn, via: 'signal' | 'ecdh'): void {
-    if (!isOlmLine(c.signalSession)) return;
-    if (via === 'ecdh' && !c.sessionKey) return;
+  private reintroduceOverOlmWedge(c: Conn): void {
+    if (!isOlmLine(c.signalSession) || !c.sessionKey) return;
     const now = Date.now();
     if (c.olmReintroAt && now - c.olmReintroAt < OLM_REINTRO_EVERY_MS) return;
     c.olmReintroAt = now;
-    logDiag('connection', `peer still on ${via === 'signal' ? 'Signal' : 'ECDH'} — introduction sent over ${via === 'signal' ? 'Signal' : 'ECDH'}`, `room=${diagShortId(c.roomId)}`);
-    void this.sendIdHandshake(c, { via });
+    logDiag('connection', 'peer still on ECDH — introduction sent over ECDH', `room=${diagShortId(c.roomId)}`);
+    void this.sendIdHandshake(c, { via: 'ecdh' });
   }
 
-  /** Prüft ob Conn verschlüsselungsbereit ist (Signal oder ECDH) */
+  /** Prüft ob Conn verschlüsselungsbereit ist (Olm oder ECDH) */
   private isEncryptionReady(c: Conn | undefined): c is Conn & { channel: RTCDataChannel } {
     return !!c?.channel && c.channel.readyState === 'open' && (!!c.sessionKey || !!c.signalSession);
   }
@@ -6190,7 +6058,7 @@ export class P2PManager {
   /**
    * WebRTC-Handshake starten (Initiator oder Responder).
    * Generiert pro Handshake neue ephemere ECDH-Keys → Forward Secrecy.
-   * Versucht X3DH wenn Signal Store + Peer-ID verfügbar.
+   * Wählt die Olm-Leitung, wenn Store + Peer-ID + Olm-Bündel da sind.
    */
   /**
    * 538: Eingehenden ICE-Kandidaten der Gegenseite verarbeiten. Solange die lokale
@@ -6252,49 +6120,21 @@ export class P2PManager {
     const step = (name: string) => { if (c.webrtcGen === gen) c.buildStep = name; };
     step(isInitiator ? 'Sitzung (Anbieter)' : 'Sitzung (Antwortender)');
 
-    // 379e: X3DH-Session-Aufbau. Peer-Arego-ID wird aus der Pair-Room-ID
-    // abgeleitet (peerForRoom).
-    // - Etablierte Double-Ratchet-Session weiterverwenden (Reconnect), ODER
-    // - X3DH aus dem bereits GELERNTEN Peer-Bundle (peer-bundle-store) aufbauen.
-    // Ist für den Peer noch kein Bundle gelernt (allererster Kontakt), bleibt die
-    // Session null und wird gebaut, sobald das Bundle im id-Handshake eintrifft.
+    // 379e/3534g: die geprüfte Leitung ist Olm. Peer-Arego-ID wird aus der
+    // Pair-Room-ID abgeleitet (peerForRoom). Trägt das gelernte, kontosignierte
+    // Bündel der Gegenseite Olm-Schlüssel (oder steht schon eine Olm-Sitzung),
+    // wählt `ensureSignalSessionLoaded` die Olm-Leitung — BEIDE Rollen, denn Olm
+    // kennt keinen Initiator: jede Seite öffnet ihre Sitzung aus dem Bündel der
+    // anderen, und Olm hält mehrere je Gegenseite. Ist noch kein Bündel gelernt
+    // (allererster Kontakt), bleibt die Leitung leer, bis es im id-Handshake kommt.
     //
-    // 550y — Eine SCHON etablierte, ID-geprüfte Session holen jetzt BEIDE Rollen
-    // aus dem persistenten Store in den Speicher zurück (vorher nur der Initiator).
-    // Hintergrund von Aras' „klingelt weiter, Annehmen tut nichts" (550v) am
-    // gesperrten/kalten/Cross-Netz-Gerät: Der Responder setzte `c.signalSession`
-    // ausschließlich lazy aus einem eingehenden {t:'id'}/{t:'sig'} ÜBER DEN
-    // DataChannel (sendIdHandshake hat KEINEN Notweg-Relay). Öffnet der DataChannel
-    // nach dem Aufwachen oder bei strengem NAT/CGNAT nicht, blieb der Responder ohne
-    // In-Memory-Session — der eingehende Offer wird dann fail-closed verworfen
-    // (dispatchCallSignal) und die eigene Answer blockiert (sendCallSignal): beide
-    // Seiten klingeln endlos. Wird die bestehende Session hier sofort
-    // wiederhergestellt, trägt der Notweg-Relay Offer/Answer auch ganz ohne
-    // DataChannel — genau der „blinde Live-Bote" der Eisernen Regel. Sicherheit
-    // unverändert: nur das WIEDERVERWENDEN einer bereits ID-verifizierten Session
-    // (kein neues, ungeprüftes X3DH). Eine NEUE Session baut weiterhin NUR der
-    // Initiator aus dem gelernten Bundle (X3DH-Regel: der Responder leitet eine neue
-    // Session einzig aus der eingehenden PreKeyWhisperMessage ab).
+    // 550y — die Leitung steht damit schon vor dem DataChannel: der Notweg-Relay
+    // trägt Offer/Answer auch ganz ohne Kanal (der „blinde Live-Bote" der
+    // Eisernen Regel), statt dass ein Anruf am gesperrten/kalten Gerät endlos
+    // klingelt, weil der Responder fail-closed verwirft.
     c.isInitiator = isInitiator;
-    const peerDeviceId = this.peerForRoom(c.roomId);
-    // Bestehende Session wiederverwenden — gemeinsamer Pfad mit dem Anruf-
-    // Schnellstart-Frühladen (boot/call_relay), i.d.R. hier schon ein No-Op.
     if (!c.signalSession) await this.ensureSignalSessionLoaded(c);
     if (superseded()) return;
-    const ownStore = this.storeOf(c);
-    if (ownStore && peerDeviceId && !c.signalSession && isInitiator) {
-      step('X3DH');
-      try {
-        const { establishSession } = await import('@/app/lib/signal/session-manager');
-        const session = await establishSession(ownStore, peerDeviceId);
-        if (session) {
-          c.signalSession = session;
-          console.debug(`[P2P] Signal-Session als Initiator aus gelerntem Bundle aufgebaut (${c.roomId})`);
-        }
-      } catch {
-        // X3DH fehlgeschlagen → Fallback auf ECDH (bzw. später via Handshake-Bundle)
-      }
-    }
 
     step('Schlüssel');
     const ephKP = await generateEphemeralKeyPair();
@@ -6372,18 +6212,17 @@ export class P2PManager {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       if (abandon()) return;
-      // 379e: signalCapable = „ich kann Signal" (Store da), nicht „Session steht".
-      // Die Session baut der Initiator aus dem im id-Handshake empfangenen Bundle.
+      // 379e: signalCapable = „ich kann die geprüfte Leitung" (Store da), nicht
+      // „Session steht". 3534g: die Leitung ist Olm; beide Seiten öffnen ihre
+      // Sitzung aus dem im id-Handshake empfangenen Bundle.
       this.mux.sendToRoom(c.roomId, sdpFrame('offer', offer.sdp ?? '', myPubJwk, !!this.storeOf(c)));
       step('Offer gesendet, Answer offen');
     } else if (offerMsg) {
       step('Answer bauen');
-      // 379e: Responder baut die Session NICHT vorab — sonst würde encryptForConn
-      // den id-Handshake über eine leere Signal-Session zu verschlüsseln versuchen
-      // (und scheitern), bevor das Bundle des Initiators da ist. Der Responder
-      // leitet seine Session lazy aus der eingehenden PreKeyWhisperMessage ab
-      // (decryptForConn-Race-Handler); sein id-Handshake (mit eigenem Bundle) geht
-      // über die ECDH-Schicht raus.
+      // 379e: Kennt der Responder das Bundle des Initiators noch nicht, geht sein
+      // id-Handshake (mit eigenem Bundle) über die ECDH-Schicht raus; seine
+      // Olm-Leitung kommt mit dem Bundle des Initiators oder mit dessen erster
+      // Olm-Nachricht (`decryptOlm`).
       const key = await deriveSessionKey(ephKP.privateKey, offerMsg.ek);
       if (abandon()) return;
       c.sessionKey = key;
@@ -6399,7 +6238,7 @@ export class P2PManager {
       // 538/550y: Der ECDH-`sessionKey` steht jetzt (Responder). Den id-Handshake
       // (mit eigenem Bundle) sofort anstoßen — öffnet der DataChannel cross-Netz
       // nie, trägt sendIdHandshake ihn über den `id_relay`-Notweg. So lernt der
-      // Initiator das Responder-Bundle und baut die X3DH-Session auch ohne Kanal.
+      // Initiator das Responder-Bundle und wählt die Olm-Leitung auch ohne Kanal.
       void this.sendIdHandshake(c);
       await this.flushPendingIdRelay(c);
     }
@@ -6430,20 +6269,14 @@ export class P2PManager {
 
   /**
    * Sendet den Identitäts-Handshake (`{t:'id'}`) über den aktuellen Kanal —
-   * verschlüsselt mit der besten verfügbaren Schicht (Signal-Session, sonst
-   * ECDH). Wird beim Kanal-Öffnen gerufen UND vom Initiator erneut, sobald er
-   * seine Signal-Session aus dem im Handshake gelernten Peer-Bundle aufgebaut
-   * hat (449d).
+   * verschlüsselt mit der besten verfügbaren Schicht (Olm-Leitung, sonst
+   * ECDH). Wird beim Kanal-Öffnen gerufen UND erneut, sobald eine Seite die
+   * Olm-Leitung aus dem im Handshake gelernten Peer-Bundle gewählt hat (449d).
    *
-   * Warum das zweite Senden: Beim Erstkontakt kennt der Initiator das Bundle der
-   * Gegenseite beim `onopen` noch nicht → das erste id geht über ECDH, und danach
-   * sendet der Initiator von sich aus nichts mehr. Der Responder baut SEINE
-   * Signal-Session aber nur lazy aus einer eingehenden `{t:'sig'}`-Nachricht auf
-   * (er darf, X3DH-bedingt, keine eigene aufbauen). Ohne ein zweites, jetzt über
-   * Signal verschlüsseltes id bliebe der Responder also auf ECDH hängen, bis
-   * zufällig eine App-Nachricht des Initiators kommt — bei reinen Anrufen oft nie.
-   * Das zweite id ist eine `PreKeyWhisperMessage` (`type 3`); damit leitet der
-   * Responder seine Session ab und beide reden durchgängig Signal.
+   * Warum das zweite Senden: Beim Erstkontakt kennt keine Seite das Bundle der
+   * anderen beim `onopen` → das erste id geht über ECDH, ohne Namen (3207).
+   * Das zweite geht über Olm — die Vor-Schlüssel-Nachricht, die die Sitzung
+   * öffnet — und trägt den Namen.
    */
   /**
    * 2943 (K MED 2): may the peer of this room see my name in the id handshake?
@@ -6464,7 +6297,7 @@ export class P2PManager {
     }
   }
 
-  private async sendIdHandshake(c: Conn, opts: { via?: 'signal' | 'ecdh' } = {}): Promise<void> {
+  private async sendIdHandshake(c: Conn, opts: { via?: 'ecdh' } = {}): Promise<void> {
     // 538/550y — der id-Handshake reist über GENAU EINEN Transport: den
     // DataChannel, wenn er offen ist, sonst den server-vermittelten Pair-Room-WS-
     // Notweg (`id_relay`, exakt analog zum `call_relay` 448bs). Vorher war er an
@@ -6475,18 +6308,18 @@ export class P2PManager {
     // die eigene Answer blockiert (454cn): beide Seiten klingelten endlos (Aras
     // 538i/550v). Der Server reicht den verschlüsselten Block nur blind weiter
     // (Eiserne Regel, blinder Live-Bote) — kein Klartext, kein Speicher.
-    // NUR EIN Transport pro Versand: dieselbe `{t:'sig'}`-PreKey/Whisper über beide
-    // Wege würde den Signal-Ratchet beim doppelten Entschlüsseln stören.
+    // NUR EIN Transport pro Versand: dieselbe Olm-Nachricht über beide Wege
+    // würde der Empfänger zweimal zu entschlüsseln versuchen.
     const ch = c.channel;
     const channelOpen = !!ch && ch.readyState === 'open';
     const wsOpen = this.mux.isRoomJoined(c.roomId);
     if (!channelOpen && !wsOpen) return;
     if ((!c.sessionKey && !c.signalSession) || !c.identityPayload) return;
-    // 3207: the name travels only Signal-sealed. Decided here, before the first
-    // await, so the converge resend (`flushAfterSignalConverged`) sees whether
-    // this introduction already carries it. A session that appears between here
-    // and the encryption only sends a nameless frame over Signal — the merker
-    // stays set and the resend follows.
+    // 3207: the name travels only sealed on the checked (Olm) line. Decided
+    // here, before the first await, so the converge resend
+    // (`flushAfterSignalConverged`) sees whether this introduction already
+    // carries it. A session that appears between here and the encryption only
+    // sends a nameless frame over Olm — the merker stays set and the resend follows.
     // 4703p: the introduction over ECDH to a peer stuck outside Olm
     // (`reintroduceOverOlmWedge`) is a first contact: no name, and it leaves
     // the merker of the line's own introduction alone.
@@ -6496,7 +6329,7 @@ export class P2PManager {
       // The introduction (N2 P2P step: built by the core, `p2p-signal.ts`):
       // signalCapable + the capabilities, the own signed live bundle (379e),
       // the MLS key package pool (379e/381). It goes out sealed by the ECDH
-      // layer (or a standing Signal session); the peer checks the bundle
+      // layer (or the standing Olm line); the peer checks the bundle
       // self-certifying against the device id.
       //
       // 2943 (K MED 2 / Aras 2943t): the name travels per recipient, by the same
@@ -6530,13 +6363,11 @@ export class P2PManager {
       });
       // Text-Format (Card 0.70): die Vorstellung kann über den Server-Notweg gehen,
       // und erst sie sagt der Gegenseite, dass wir den schlanken Umschlag lesen.
-      // 4703g/4703p: to a peer stuck outside Olm the introduction goes over
-      // the layer it reads (`reintroduceOverOlmWedge`).
-      const encrypted = opts.via === 'signal'
-        ? await this.encryptOverLegacySignal(c, payloadStr, 'id')
-        : opts.via === 'ecdh'
-          ? await sealEcdhFrame(c.sessionKey!, payloadStr, wireAppType('id'))
-          : await this.encryptForRelay(c, payloadStr, 'id');
+      // 4703p: to a peer stuck outside Olm the introduction goes over the
+      // layer it reads (`reintroduceOverOlmWedge`).
+      const encrypted = opts.via === 'ecdh'
+        ? await sealEcdhFrame(c.sessionKey!, payloadStr, wireAppType('id'))
+        : await this.encryptForRelay(c, payloadStr, 'id');
       // DataChannel bevorzugt (direkt, kein Server im Pfad); sonst Notweg-Relay.
       if (channelOpen) {
         ch!.send(encrypted);
@@ -6653,65 +6484,23 @@ export class P2PManager {
         const peerId = this.peerForRoom(c.roomId) || info.deviceId;
         if (peerId === info.deviceId) {
           try {
-            const { verifyAndStoreLearnedBundle, getLearnedBundle } = await import('@/app/lib/signal/peer-bundle-store');
-            const before = await getLearnedBundle(info.deviceId).catch(() => null);
+            const { verifyAndStoreLearnedBundle } = await import('@/app/lib/signal/peer-bundle-store');
             const verified = await verifyAndStoreLearnedBundle(
               info.deviceId, info.publicKeyJwk, info.signalBundle,
             );
-            // 2943 (G MED 5): the peer re-keyed (wiped its Signal store, kept the
-            // account key) and the new bundle passed the account check. The
-            // trust store now follows the bundle (signal-store `trusts`); the
-            // old session belongs to the dead identity and is dropped, so the
-            // initiator builds a fresh one right below and the responder
-            // derives it from the next PreKey message — instead of staying on
-            // ECDH forever.
+            // 2943 (G MED 5) / 3534g: a peer that re-keyed (wiped its stores,
+            // kept the account key) is re-anchored by Olm itself — a bundle
+            // with another Olm identity key drops the old sessions at the next
+            // encrypt, and its pre-key message is judged by the new bundle
+            // (`olm/sessions.ts` `bind`).
             //
-            // 2943 (G MED 8 / MED 5): the re-anchor is all-or-nothing. The dead
-            // session record is dropped from the store too (otherwise the next
-            // `ensureSignalSessionLoaded` revives it), and a channel that already
-            // carried Signal is rebuilt instead of falling back to ECDH: with
-            // `signalProven` set, an ECDH frame from us is a downgrade the peer
-            // refuses ("ECDH frame after Signal"), and theirs to us likewise.
-            if (verified && before && before.signalIdentityKey !== verified.signalIdentityKey) {
-              console.warn(`[P2P] Signal identity of ${diagShortId(c.roomId)} changed — account-verified, session re-anchored`);
-              if ((await this.reanchorSignal(c, info.deviceId)) === 'rebuilt') return;
-            }
-            // 3534e: a bundle with Olm keys moves the line to Olm — also a line
-            // that stood on Signal until now (an older bundle had pinned it).
-            // Both sides may open an Olm session; Olm keeps several per peer.
+            // 3534e: a bundle with Olm keys moves the line to Olm. Both sides
+            // may open an Olm session; Olm keeps several per peer.
             if (verified?.olm && !isOlmLine(c.signalSession)) {
-              const wasOpen = !!c.signalSession;
               if (await this.chooseOlm(c, info.deviceId)) {
                 console.debug(`[P2P] Olm-Leitung aus Live-Bundle gewählt (${c.roomId})`);
-                if (!wasOpen) {
-                  void this.sendIdHandshake(c);
-                  this.flushAfterSignalConverged(c.roomId); // 454br
-                } else {
-                  // 4703g: a line that stood on Signal says its id once on Olm
-                  // right away — the pre-key message that opens our session, so
-                  // the peer's next frame is readable without waiting for one
-                  // of ours that might not come for hours.
-                  void this.sendIdHandshake(c);
-                }
-              }
-            }
-            // Nur der WebRTC-Initiator baut die X3DH-Session aus dem Bundle
-            // (processPreKey → PreKeyWhisperMessage). Der Responder leitet
-            // seine Session lazy aus genau dieser Nachricht ab.
-            if (verified && c.isInitiator && !c.signalSession) {
-              const { establishSessionFromBundle } = await import('@/app/lib/signal/session-manager');
-              const session = await establishSessionFromBundle(this.storeOf(c)!, info.deviceId, verified);
-              if (session) {
-                c.signalSession = session;
-                console.debug(`[P2P] Signal-Session als Initiator aus Live-Bundle aufgebaut (${c.roomId}) — id erneut über Signal senden, damit der Responder konvergiert`);
-                // 449d: id JETZT erneut senden — diesmal über die frische
-                // Signal-Session. Das erste id (beim onopen) ging über ECDH,
-                // weil das Bundle erst mit DIESER Nachricht kam. Dieses zweite
-                // id ist eine PreKeyWhisperMessage; der Responder leitet daraus
-                // SEINE Session ab → beide durchgängig Signal statt der
-                // Responder bleibt auf ECDH (Punkt 1 aus 449).
                 void this.sendIdHandshake(c);
-                this.flushAfterSignalConverged(c.roomId);  // 454br
+                this.flushAfterSignalConverged(c.roomId); // 454br
               }
             }
           } catch { /* ignorieren → ECDH-Fallback */ }

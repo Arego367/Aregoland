@@ -8213,9 +8213,9 @@ echo "Phase 1c green (${DAEMON_RUN} daemon smokes run)."
   #        Neuaufbau nach der Wartezeit rot (Faehigkeiten fehlen), mit der fruehen
   #        `connected`-Meldung rot (die wartende Nachricht kommt nie an).
   # ^ tests/signal-store-late-wire.spec.ts
-  # CHAT — Signal-Protokoll, Signal-QA (X3DH/Double-Ratchet/Forward-Secrecy/
-  #        TOFU/Identitaets-Stabilitaet), Avatar-Transport,
-  #        Kontakt-Teilen-Payload (Unicode-Roundtrip)
+  # CHAT — der Identitaets-Store (3534g: der Signal-Port ist weg): eine
+  #        Registrierungs-ID, nebenlaeufig EINE, und das einmalige Aufraeumen
+  #        der Signal-Stores (Version 1 → 2)
   # ^ tests/signal-protocol.spec.ts
   # CHAT — der Gruppen-Verlauf ueberlebt den Neustart (am ECHT gemounteten
   # ChatScreen, Mount-Helfer group-chat-persist.mount.ts): normale Gruppe UND

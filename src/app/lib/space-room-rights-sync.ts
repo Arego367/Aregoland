@@ -2,7 +2,7 @@
  * Raum-Wolke-Rechte-Sync (Aufgabe 524bx) — die raum-gebundenen Datei-Rechte eines
  * Hauses (pro Raum, pro Mitglied: sehen / hochladen / löschen) leben lokal auf den
  * Geräten der Mitglieder und gleichen sich P2P über die bestehende HAUS-Sync
- * (`sendSpaceSync` / der opake `space_sync_enc`-Envelope, libsignal 1:1) zwischen
+ * (`sendSpaceSync` / der opake `space_sync_enc`-Envelope, Olm 1:1) zwischen
  * den Mitgliedern ab — derselbe Kanal wie der Wolke-Index (`space-cloud-index-sync`),
  * die Ordner-Schlüssel und die Delegations-Nachweise.
  *
@@ -392,7 +392,7 @@ export function requestRoomRights(spaceId: string): void {
  * Der Umschlag, in dem eine Raum-Rechte-Nachricht ankommt (`space_sync_enc`).
  *
  * Beide Felder stammen VOM UMSCHLAG, nicht aus dem Rumpf: `spaceId` ist die
- * Klartext-Routing-Hilfe, `senderDeviceId` die libsignal-authentifizierte
+ * Klartext-Routing-Hilfe, `senderDeviceId` die Olm-authentifizierte
  * Absender-Id (sie entschlüsselt nur mit der passenden 1:1-Session, ist also
  * das Einzige, was der Absender nicht behaupten kann — **S17**).
  */

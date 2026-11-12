@@ -232,7 +232,6 @@ src/app/lib/notification-start.ts	MIXED	50	to move: start screen/chat choice fro
 src/app/lib/notification-target.ts	MIXED	120	to move: target per wakeup kind, decode/validate, tap-claim rules
 src/app/lib/nudge-copy.ts	VIEW	0	screens: nudge texts
 src/app/lib/number-field-format.ts	VIEW	0	screens: number format
-src/app/lib/olm/legacy-signal-count.ts	TEST	0	test mode: diag counter
 src/app/lib/olm/one-to-one.ts	LOGIC	50	to move: choose Olm vs Signal per target
 src/app/lib/olm/sessions.ts	MIXED	100	to move: Olm trust decision, first-use, re-anchor, sessions kept
 src/app/lib/olm/store.ts	GLUE	0	platform: IndexedDB
@@ -320,13 +319,11 @@ src/app/lib/signal/guardian-targets.ts	MIXED	40	to move: guardian target overrid
 src/app/lib/signal/identity-scope.ts	GLUE	0	platform: db naming
 src/app/lib/signal/identity-sweep.ts	GLUE	0	platform: db cleanup
 src/app/lib/signal/index.ts	GLUE	0	platform: lazy re-exports
-src/app/lib/signal/key-manager.ts	MIXED	100	to move: signed prekey rotation, bundle canonical form
+src/app/lib/signal/key-manager.ts	MIXED	40	to move: bundle canonical form, cached-bundle reuse and fallback-key rotation rule
 src/app/lib/signal/local-bundle-mirror.ts	GLUE	0	platform: localStorage mirror
 src/app/lib/signal/peer-bundle-store.ts	MIXED	50	to move: peer bundle verification vs device id
 src/app/lib/signal/push-wakeup.ts	MIXED	450	to move: wake series backoff, throttles, house wake budget
-src/app/lib/signal/session-manager.ts	GLUE	0	platform: libsignal wrapper
-src/app/lib/signal/signal-store.ts	MIXED	30	to move: identity trust decision (bundle/stored/first-use); IndexedDB store
-src/app/lib/signal/test-helpers.ts	TEST	0	test mode: test store
+src/app/lib/signal/signal-store.ts	GLUE	0	platform: identity store IndexedDB (registration id), 3534g sweep
 src/app/lib/signal/wake-chat-tag.ts	MIXED	20	to move: merge wake chats (cap 4), coverage rule
 src/app/lib/signaling-line-state.ts	GLUE	0	platform: tab line state
 src/app/lib/socket-census.ts	TEST	0	test mode: diagnostics

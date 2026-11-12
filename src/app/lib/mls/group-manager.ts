@@ -13,7 +13,7 @@
 // ────────────
 // * Eine MLS-Group pro Raum (Aufgabe 1215 Freigabe: „Raum-Granularität").
 // * Eine Group-Leaf pro Mitglieder-Gerät — also pro `(deviceId, registrationId)`.
-//   `registrationId` ist die libsignal-`registrationId` (Number, eindeutig pro
+//   `registrationId` ist die `registrationId` der Identität (`signal/signal-store.ts`) (Number, eindeutig pro
 //   Gerät, dasselbe ID-Schema wie in der 1:1-Session-Adressierung).
 // * Group-ID = UTF-8-Bytes von `aregoland-space:<spaceId>` (in the core).
 // * Default-Ciphersuite (Foundation 1215): X25519+AES-128-GCM+SHA-256+Ed25519.

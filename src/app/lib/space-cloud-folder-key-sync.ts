@@ -11,7 +11,7 @@
  * `space_cloud_folder_keys` ist ausgebaut):
  *
  *  1. LIVE über die bestehende Haus-Sync — der Verteiler schickt jedem Empfänger
- *     einzeln einen `CloudFolderKeyMessage` über `sendSpaceSync` (1:1-libsignal-
+ *     einzeln einen `CloudFolderKeyMessage` über `sendSpaceSync` (1:1-Olm-
  *     Session, gleicher opaker `SpaceSyncEnvelope` wie der Voll-Sync). Der
  *     Server routet nur Ciphertext, sieht weder Schlüssel noch wer-darf-was.
  *  2. CATCH-UP per P2P-Anfrage (Muster wie die Anbieter-Geheimnisse,
@@ -123,7 +123,7 @@ export interface DistributeFolderKeyResult {
 }
 
 /** The envelope a folder-key message arrived in (`space_sync_enc`): the house
- *  of the envelope and the libsignal-authenticated sender — the only two things
+ *  of the envelope and the Olm-authenticated sender — the only two things
  *  the sender cannot claim himself. */
 export interface CloudFolderKeyEnvelope {
   spaceId: string;

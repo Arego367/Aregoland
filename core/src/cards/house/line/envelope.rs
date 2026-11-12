@@ -1,6 +1,6 @@
 //! The envelope of a sealed house sync (366c, `space-sync-crypto.ts`): the
-//! server relays and buffers only `{v: 1, sender_device_id, signal_message |
-//! olm_message}` and never sees the house. The seal itself is the 1:1
+//! server relays and buffers only `{v: 1, sender_device_id, olm_message}`
+//! and never sees the house. The seal itself is the 1:1
 //! session (`olm/one-to-one.ts`, the core's Olm) and stays outside this part;
 //! what is decided around it is here.
 //!

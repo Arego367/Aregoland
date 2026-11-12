@@ -1,8 +1,7 @@
 /**
  * 2943 (C4) first-use grants — who may be trusted on a first, unbound
- * identity key. Moved out of `signal-store.ts` (3534d) so the Olm sessions
- * (`src/app/lib/olm/sessions.ts`) apply the same rule without loading the
- * libsignal chunk. Pure; `signal-store.ts` re-exports it unchanged.
+ * identity key. Moved out of `signal-store.ts` (3534d); since 3534g only the
+ * Olm sessions (`src/app/lib/olm/sessions.ts`) apply it. Pure.
  */
 
 /** 2943 (C4): name → expiry (ms) of a first-use grant. */

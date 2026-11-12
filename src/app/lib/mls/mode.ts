@@ -1,5 +1,5 @@
 // 1215: Mode-Decision für die Raum-Verschlüsselung. Räume haben zwei mögliche
-// Protokoll-Pfade: Sender Keys (libsignal + AES-GCM-Channel-Key, heute live)
+// Protokoll-Pfade: Sender Keys (Olm + AES-GCM-Channel-Key, heute live)
 // oder MLS (RFC 9420, ts-mls — Foundation 1215, Voll-Impl in Folgeaufgabe).
 //
 // Drei Zustände pro Raum:

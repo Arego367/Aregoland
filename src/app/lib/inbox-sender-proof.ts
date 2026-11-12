@@ -114,7 +114,7 @@ export const INBOX_SENDER_PROOF = {
   },
   space_sync_enc: {
     kind: 'branch-verifies',
-    why: 'Der libsignal-Umschlag lässt sich nur mit passender 1:1-Sitzung öffnen; seine Absender-Kennung ist damit nicht fälschbar und reist als `auth` in die inneren Zweige weiter.',
+    why: 'Der Olm-Umschlag lässt sich nur mit passender 1:1-Sitzung öffnen; seine Absender-Kennung ist damit nicht fälschbar und reist als `auth` in die inneren Zweige weiter.',
     where: 'decryptSpaceSync + encSender (use-inbox-listener.ts, 524ca/1213)',
   },
   join_response: {
@@ -316,7 +316,7 @@ export const INBOX_SENDER_PROOF = {
   },
   space_sender_key_share: {
     kind: 'branch-verifies',
-    why: 'Der Gruppen-Sendeschluessel reist als libsignal-Nachricht — der Umschlag beglaubigt seinen Absender, er laesst sich nur mit passender 1:1-Sitzung oeffnen.',
+    why: 'Der Gruppen-Sendeschluessel reist als Olm-Nachricht — der Umschlag beglaubigt seinen Absender, er laesst sich nur mit passender 1:1-Sitzung oeffnen.',
     where: 'handleIncomingSenderKeyShare (sender-key-distribution.ts)',
   },
   space_sync_request: {

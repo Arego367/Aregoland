@@ -14,7 +14,7 @@
  * ebenso über einen Server-Download-Descriptor (jetzt tot).
  *
  * JETZT (548l): Reines P2P über denselben opaken `space_sync_enc`-Envelope wie
- * die Haus-Wolke-Synchronisation (libsignal 1:1, der Server sieht nur `space_id`
+ * die Haus-Wolke-Synchronisation (Olm 1:1, der Server sieht nur `space_id`
  * + Ciphertext). Der Sender und der Empfänger sind beide Haus-Mitglieder, teilen
  * also den Haus-Sync-Kanal.
  *
@@ -151,7 +151,7 @@ function decodeBase64(data: string): Uint8Array {
 
 // ── Pro-Ziel serialisierter Versand ──────────────────────────────────────────
 //
-// libsignal ist zustandsbehaftet: zwei gleichzeitige `encryptSpaceSync` auf
+// Olm ist zustandsbehaftet: zwei gleichzeitige `encryptSpaceSync` auf
 // DERSELBEN Session zerstören die Reihenfolge. Jede Nachricht an ein Ziel läuft
 // daher durch eine pro-Ziel serialisierte Kette (wie space-cloud-relay.ts).
 
@@ -624,7 +624,7 @@ function clearReceiver(deliveryId: string): void {
 //
 // Bis hierher nahm der Empfänger jedes Angebot jedes Absenders an, ohne Grenze,
 // und schrieb das vom Absender gewählte Herkunfts-Haus samt Namen als Marker an
-// die Datei. Ein Fremder mit einer libsignal-Leitung konnte so die eigene Wolke
+// die Datei. Ein Fremder mit einer Olm-Leitung konnte so die eigene Wolke
 // eines (auch minderjährigen) Mitglieds füllen und sich als beliebiges Haus
 // ausgeben.
 //
@@ -687,7 +687,7 @@ function activeTransfersFrom(sender: string): number {
 
 /**
  * Eingehende Cross-Owner-Nachricht verarbeiten. `senderDeviceId` ist die
- * libsignal-AUTHENTIFIZIERTE Absender-ID des Envelopes (nicht fälschbar).
+ * Olm-AUTHENTIFIZIERTE Absender-ID des Envelopes (nicht fälschbar).
  * `envelope.spaceId` ist das Haus aus dem Umschlag; ist es angegeben, muss der
  * Rumpf es wiederholen. Ohne Absender wird alles verworfen.
  */

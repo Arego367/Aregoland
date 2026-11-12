@@ -3,16 +3,15 @@
  * `decryptForConn` does with a frame before and after a session opens it,
  * written from the web app's own code (`src/app/lib/p2p-receive.ts`).
  *
- *  1. read: which way a frame opens — binary (Olm types 0x10/0x11 or Signal,
- *     both packed), the Olm text envelope (checked, its body read with
- *     `atob`), the Signal text envelope, everything else as ECDH — or how it
- *     is refused.
+ *  1. read: which way a frame opens — binary (Olm types 0x10/0x11, packed),
+ *     the Olm text envelope (checked, its body read with `atob`), everything
+ *     else as ECDH — or how it is refused (3534g: a frame of the old Signal
+ *     port, binary or `{t:'sig'}`, among them).
  *  2. gate: whether an ECDH frame may be opened on a line in each state
- *     (2943 G MED 8: none after a Signal/Olm frame; 2912w: on a line with a
+ *     (2943 G MED 8: none after an Olm frame; 2912w: on a line with a
  *     session only the introduction), and the ciphertext as `String()` gives it.
  *  3. opened: what an opened frame says — a packed plaintext (app type, else
- *     the chat envelope `sig`), an Olm text (TextDecoder, then `_st`/`_sp`), a
- *     Signal text (`_st`/`_sp`, else the envelope itself).
+ *     the chat envelope `sig`), an Olm text (TextDecoder, then `_st`/`_sp`).
  *  4. ecdh: whole frames on a line key from two fixed P-256 scalars — as
  *     sealed, under another line's key, forged, replayed, and on lines whose
  *     state refuses them.
@@ -33,6 +32,7 @@ export const RULE_REFUSALS = [
   'ECDH frame after Signal on this channel',
   'No session key',
   'ECDH frame on a Signal line dropped (fail-closed)',
+  'Signal frame refused (the Signal port is gone)',
 ];
 
 /** A refusal: the rule's own by its message, the platform's (JSON, `atob`, a failed opening) as `true`. */
@@ -50,7 +50,6 @@ const rawOf = (r: Raw): string | Uint8Array => ('text' in r ? r.text : new Uint8
 function frameJson(f: R.LineFrame) {
   switch (f.kind) {
     case 'olm': return { kind: f.kind, olmType: f.olmType, bodyHex: hex(f.body), packed: f.packed };
-    case 'signal': return { kind: f.kind, frameType: f.frameType, bodyHex: hex(f.body) };
     default: return { kind: f.kind, outer: JSON.stringify(f.outer) };
   }
 }
@@ -71,7 +70,7 @@ function read() {
     ['binary Olm normal', b(encodeFrame(0x11, body))],
     ['binary Signal normal', b(encodeFrame(1, body))],
     ['binary Signal pre-key', b(encodeFrame(3, body))],
-    ['binary, an unknown type is Signal', b(encodeFrame(0x12, body))],
+    ['binary, an unknown type is refused', b(encodeFrame(0x12, body))],
     ['binary, empty body', b(encodeFrame(0x11, new Uint8Array(0)))],
     ['binary, empty', b(new Uint8Array(0))],
     ['binary, one byte', b(Uint8Array.of(1))],
@@ -183,7 +182,6 @@ function opened() {
     ['empty', new Uint8Array(0)],
   ];
   const at = (f: () => R.OpenedLineFrame) => { try { return openedJson(f()); } catch (e) { return threw(e); } };
-  const outer = { t: 'sig', type: 1, body: 'MwgB', z: [true] };
   const olmBytes: Array<[string, Uint8Array]> = [
     ...TEXTS.map(([l, s]): [string, Uint8Array] => [l, utf8(s)]),
     ['bad UTF-8', Uint8Array.of(0x7b, 0xff, 0xc0, 0x80, 0x7d)],
@@ -193,10 +191,6 @@ function opened() {
   return {
     packed: packed.map(([label, bytes]) => ({ label, hex: hex(bytes), got: at(() => R.openedPacked(bytes)) })),
     olmText: olmBytes.map(([label, bytes]) => ({ label, hex: hex(bytes), got: at(() => R.openedOlmText(bytes)) })),
-    signalText: {
-      outer: JSON.stringify(outer),
-      cases: TEXTS.map(([label, text]) => ({ label, text, got: at(() => R.openedSignalText(text, outer)) })),
-    },
   };
 }
 
@@ -208,7 +202,7 @@ const ECDH = { name: 'ECDH', namedCurve: 'P-256' } as const;
 async function receive(key: P2P.P2pSessionKey | null, line: R.LineState, raw: string) {
   try {
     const frame = R.readLineFrame(raw);
-    if (frame.kind !== 'ecdh' && frame.kind !== 'signal-text') return { way: frame.kind };
+    if (frame.kind !== 'ecdh') return { way: frame.kind };
     const ct = R.ecdhCiphertext(line, frame.outer);
     return openedJson({ text: await P2P.decryptMessage(key!, ct), innerMsg: frame.outer });
   } catch (e) {
@@ -243,7 +237,7 @@ async function ecdh() {
     ['introduction on a line with a session (the peer may not have converged)', onSession, intro],
     ['untagged on a line with a session (fail-closed)', onSession, untagged],
     ['call on a line with a session (fail-closed)', onSession, call],
-    ['introduction after a Signal frame on the channel', proven, intro],
+    ['introduction after an Olm frame on the channel', proven, intro],
     ['introduction without a line key', { signalProven: false, sessionKey: false, signalSession: false }, intro, true],
     ['wrong session: sealed on another line', open, fromThird],
     ['forged: one ciphertext byte flipped', open, JSON.stringify({ t: 'id', ct: flipped.toString('base64') })],
@@ -264,7 +258,7 @@ export async function build() {
     return {
       format: 'p2p-receive',
       sources: ['src/app/lib/p2p-receive.ts (lifted out of p2p-manager.ts: decryptForConn)'],
-      note: 'raw: {text} or {hex} as it came over the data channel or a relay. read.got: {kind:"olm",olmType,bodyHex,packed} | {kind:"signal",frameType,bodyHex} | {kind:"signal-text"|"ecdh",outer:<JSON text>} | {threw}. gate: the ECDH ciphertext as String() gives it, or the refusal, for every line state. opened: {text, innerMsg} ({noText:true} where _sp is missing). ecdh: whole frames through read, gate and the line key derived from ownD and peerPublic; a failed opening is the platform\'s refusal. threw: the message of one of ruleRefusals, or true for the platform\'s refusal.',
+      note: 'raw: {text} or {hex} as it came over the data channel or a relay. read.got: {kind:"olm",olmType,bodyHex,packed} | {kind:"ecdh",outer:<JSON text>} | {threw}. gate: the ECDH ciphertext as String() gives it, or the refusal, for every line state. opened: {text, innerMsg} ({noText:true} where _sp is missing). ecdh: whole frames through read, gate and the line key derived from ownD and peerPublic; a failed opening is the platform\'s refusal. threw: the message of one of ruleRefusals, or true for the platform\'s refusal.',
       ruleRefusals: RULE_REFUSALS,
       read: read(),
       gate: gate(),

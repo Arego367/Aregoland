@@ -1,6 +1,6 @@
 // 3534d — the Olm sessions (`src/app/lib/olm/sessions.ts`) on the real
 // WebAssembly core, with real account-signed bundles from the key manager.
-// The Olm side of signal-identity-trust and signal-prekey-forgery.
+// The Olm trust rule — what signal-identity-trust and signal-prekey-forgery held for the Signal port (gone, 3534g).
 //
 // What it holds down:
 //   1. The trust rule (`decideOlmTrust`, 2943's rule): a bundle decides when

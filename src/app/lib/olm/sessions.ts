@@ -1,10 +1,10 @@
 /**
- * 3534d: the 1:1 sessions on Olm (vodozemac, `core/`), beside the Signal port
- * (`src/app/lib/signal`). Nothing sends through here yet — the callers move
- * over in 3534e (one chooser for p2p-manager, space sync and the sender-key
- * share). What this module gives them:
+ * 3534d: the 1:1 sessions on Olm (vodozemac, `core/`) — since 3534g the only
+ * ones (the Signal port is gone). Its callers: p2p-manager (the live line),
+ * the space sync and the sender-key share (`one-to-one.ts`). What this module
+ * gives them:
  *
- *  - one Olm account per identity (the same scope as the Signal store,
+ *  - one Olm account per identity (the same scope as the identity store,
  *    `identity-scope.ts`), made on first use with its first fallback key and
  *    kept in `aregoland-olm[.<id>]` (`store.ts`);
  *  - `olmEncrypt` / `olmDecrypt` per peer id, bytes in, `(type, body)` out —
@@ -13,8 +13,8 @@
  *    paths; the data channel's binary frame has its own type bytes
  *    (`wire-frame.ts`, `OLM_FRAME_TYPE_PRE_KEY`/`_NORMAL`).
  *
- * WHO OPENED A SESSION is decided before anything is stored, by the same rule
- * as the Signal store (2943, `decideIdentityTrust`): the Curve25519 identity
+ * WHO OPENED A SESSION is decided before anything is stored, by the rule
+ * the Signal store had (2943, {@link decideOlmTrust}): the Curve25519 identity
  * key in a pre-key message must be the one the peer's account-signed bundle
  * carries (`bundle.olm.identityKey`, checked by `verifyPeerBundle`); without a
  * bundle only a key bound before counts, or a live first-use grant
@@ -27,7 +27,7 @@
  * a fresh bundle instead of dropping the message silently (3534e).
  *
  * Every state change is on disk before its ciphertext is handed out (the
- * 3425bh rule of the Signal store): `olmEncrypt` resolves only after the
+ * 3425bh rule the Signal store had): `olmEncrypt` resolves only after the
  * session pickle was written.
  */
 
@@ -174,7 +174,7 @@ const firstUse = new Map<string, FirstUseGrants>();
 
 /**
  * The live P2P path may admit ONE peer whose bundle is unknown for a first,
- * unbound identity key — single use, `FIRST_USE_TTL_MS` (as `allowFirstUseFor`).
+ * unbound identity key — single use, `FIRST_USE_TTL_MS` (2943 C4, `first-use.ts`).
  */
 export function allowOlmFirstUseFor(peer: string, identityId: string | null = identityFor()): void {
   const name = addressNameOf(peer);
@@ -186,8 +186,8 @@ export function allowOlmFirstUseFor(peer: string, identityId: string | null = id
 }
 
 /**
- * The trust rule, pure for the smoke test — `decideIdentityTrust` of the
- * Signal store with keys as base64: a bundle decides when there is one, else
+ * The trust rule, pure for the smoke test — the Signal store's
+ * `decideIdentityTrust` (2943) with keys as base64: a bundle decides when there is one, else
  * a key bound before, else only a first-use grant.
  */
 export function decideOlmTrust(key: string, bundleKey: string | null, bound: string | null, firstUseAllowed = false): boolean {

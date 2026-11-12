@@ -149,8 +149,8 @@ ok(registry.bindIdentity(OLD, "haus", "space-1") && identityFor({ kind: "haus", 
   && registry.listBindings().filter((x) => x.ref === "space-1").length === 1, "3: one place has one identity — a new binding replaces");
 ok(registry.unbindIdentity("haus", "space-1") && identityFor({ kind: "haus", ref: "space-1" }) === null, "3: unbinding gives the place back to main");
 const a2 = await initializeKeyManager(main.deviceId, { privateKeyJwk });
-ok(a2.bundle.signalIdentityKey === a.bundle.signalIdentityKey && await getMlsRegistrationId("space-3301") === a.registrationId,
-  "3: Signal / MLS start without argument use the resolver's default (main)");
+ok(a2.registrationId === a.registrationId && !a2.isNewIdentity && await getMlsRegistrationId("space-3301") === a.registrationId,
+  "3: the identity store / MLS start without argument use the resolver's default (main)");
 
 // 4. A switch leaves registry and bindings alone.
 registry.bindIdentity(b.id, "haus", "space-1");

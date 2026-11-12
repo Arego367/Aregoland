@@ -37,7 +37,7 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEv
 const ME = "AC-AAAA-1111-2222-3333-4444-5555";
 const P = "AC-BBBB-1111-2222-3333-4444-6666";
 const PEER = "AC-CCCC-1111-2222-3333-4444-7777";
-const bundle = (deviceId) => ({ v: 1, deviceId, signalIdentityKey: `ik-${deviceId}`, registrationId: 1, signedPreKeyId: 1, signedPreKey: "spk", signedPreKeySignature: "sig", accountSig: "as" });
+const bundle = (deviceId) => ({ v: 2, deviceId, registrationId: 1, olm: { identityKey: `ik-${deviceId}`, fallbackKey: "fk" }, accountSig: "as" });
 
 store.set("aregoland_identity", JSON.stringify({ deviceId: ME, displayName: "Aras", publicKeyJwk: { kty: "EC", x: "main" } }));
 store.set("aregoland_local_signal_bundle", JSON.stringify(bundle(ME)));

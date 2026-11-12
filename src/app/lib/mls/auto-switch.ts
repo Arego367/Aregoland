@@ -116,7 +116,6 @@ export function shouldRunSwitch(args: {
 export async function runMlsBootstrap(args: {
   myDeviceId: string;
   registrationId: number;
-  identityKey: string;
   signingKey: SigningKey;
   spaceId: string;
   /** Der Roster des Hauses — je Mitglied seine ID und (falls schon angekommen)
@@ -419,7 +418,7 @@ export type { GeneratedKeyPackage };
 
 /**
  * SpacesScreen-Helper: prüft die Switch-Bedingung und führt den MLS-Bootstrap
- * aus, ohne den Aufrufer mit registrationId/identityKey/signingKey-Beschaffung zu
+ * aus, ohne den Aufrufer mit registrationId/signingKey-Beschaffung zu
  * belasten. Liefert das `MlsSwitchResult` zurück (für Toast/Debug).
  */
 export async function runMlsBootstrapForSpace(args: {
@@ -435,17 +434,10 @@ export async function runMlsBootstrapForSpace(args: {
   const signal = await import('@/app/lib/signal');
   // 3301 (H2): the store of the identity this device is in that Haus.
   const { hausSignalScope } = await import('@/app/lib/identities/haus-identity');
-  const { store, registrationId } = await signal.initializeSignal(hausSignalScope(args.space.id));
-  const identityKeyPair = await store.getIdentityKeyPair();
-  if (!identityKeyPair) return { triggered: false, reason: 'no_identity_key' };
-  const identityKeyBytes = new Uint8Array(identityKeyPair.pubKey as ArrayBuffer);
-  let bin = '';
-  for (let i = 0; i < identityKeyBytes.length; i++) bin += String.fromCharCode(identityKeyBytes[i]);
-  const identityKeyBase64 = btoa(bin);
+  const { registrationId } = await signal.initializeSignal(hausSignalScope(args.space.id));
   return runMlsBootstrap({
     myDeviceId: args.identity.deviceId,
     registrationId: registrationId,
-    identityKey: identityKeyBase64,
     signingKey: getSigningKey(args.identity),
     spaceId: args.space.id,
     members: args.space.members,
@@ -460,7 +452,7 @@ export async function runMlsBootstrapForSpace(args: {
  * ab und zieht spät hinzugekommene Geräte nach. Läuft nur auf dem
  * Gründer-Hauptgerät (Single-Writer wie der Switch selbst) und nur, wenn der
  * Raum schon auf MLS gewechselt ist. Anders als der Bootstrap braucht der
- * Abgleich keinen identityKey/signingKey — er committet nur Adds auf dem schon
+ * Abgleich keinen signingKey — er committet nur Adds auf dem schon
  * vorhandenen lokalen Group-State, er publiziert keine eigenen KeyPackages.
  */
 const reconcileInFlight = new Set<string>();

@@ -122,7 +122,6 @@ export class P2pLineFrame {
     free(): void;
     [Symbol.dispose](): void;
     body: Uint8Array;
-    frameType: number;
     kind: string;
     olmType: number;
     outer: string;
@@ -245,11 +244,6 @@ export function p2pOpenedOlmText(plain: Uint8Array): string;
 export function p2pOpenedPacked(plain: Uint8Array): string;
 
 /**
- * `openedSignalText(decrypted, outer)` as `{"text"?,"innerMsg"}`, the envelope as JSON text.
- */
-export function p2pOpenedSignalText(decrypted: string, outer: string): string;
-
-/**
  * `readCallSignal(text)`: the signal as JSON text, `undefined` when it is none.
  */
 export function p2pReadCallSignal(text: string): string | undefined;
@@ -341,7 +335,6 @@ export interface InitOutput {
     readonly __wbg_get_olmencrypted_messageType: (a: number) => number;
     readonly __wbg_get_olminbound_plaintext: (a: number, b: number) => void;
     readonly __wbg_get_p2plineframe_body: (a: number, b: number) => void;
-    readonly __wbg_get_p2plineframe_frameType: (a: number) => number;
     readonly __wbg_get_p2plineframe_kind: (a: number, b: number) => void;
     readonly __wbg_get_p2plineframe_olmType: (a: number) => number;
     readonly __wbg_get_p2plineframe_outer: (a: number, b: number) => void;
@@ -363,7 +356,6 @@ export interface InitOutput {
     readonly __wbg_set_olmencrypted_messageType: (a: number, b: number) => void;
     readonly __wbg_set_olminbound_plaintext: (a: number, b: number, c: number) => void;
     readonly __wbg_set_p2plineframe_body: (a: number, b: number, c: number) => void;
-    readonly __wbg_set_p2plineframe_frameType: (a: number, b: number) => void;
     readonly __wbg_set_p2plineframe_kind: (a: number, b: number, c: number) => void;
     readonly __wbg_set_p2plineframe_olmType: (a: number, b: number) => void;
     readonly __wbg_set_p2plineframe_outer: (a: number, b: number, c: number) => void;
@@ -410,7 +402,6 @@ export interface InitOutput {
     readonly p2pIdPayload: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
     readonly p2pOpenedOlmText: (a: number, b: number, c: number) => void;
     readonly p2pOpenedPacked: (a: number, b: number, c: number) => void;
-    readonly p2pOpenedSignalText: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly p2pReadCallSignal: (a: number, b: number, c: number) => void;
     readonly p2pReadIdCaps: (a: number, b: number, c: number) => void;
     readonly p2pReadLineBinary: (a: number, b: number, c: number) => void;

@@ -21,7 +21,7 @@ fn line() -> SessionKey {
 /// `decryptForConn`'s ECDH way: read, gate, open.
 fn receive(key: &SessionKey, line: LineState, raw: &str) -> Result<String, String> {
     let outer = match rx::read_text(raw)? {
-        LineFrame::Ecdh { outer } | LineFrame::SignalText { outer } => outer,
+        LineFrame::Ecdh { outer } => outer,
         f => return Err(format!("way {}", f.kind())),
     };
     let ct = rx::ecdh_ciphertext(line, &outer)?;
@@ -188,6 +188,6 @@ fn hostile_frames_end_as_refusals_not_panics() {
     }
     for text in ["{", "[", "\"", "{\"t\":", "{\"t\":\"olm\",\"type\":1e999,\"body\":\"\"}", &"[".repeat(10_000), &format!("{{\"_st\":\"x\",\"_sp\":{}}}", "[".repeat(10_000))] {
         let _ = rx::read_text(text);
-        let _ = rx::opened_signal_text(text, aregoland_core::jsv::jv::Jv::Null);
+        let _ = rx::opened_olm_text(text.as_bytes());
     }
 }

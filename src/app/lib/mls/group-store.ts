@@ -6,7 +6,7 @@
 // Primärschlüssel `(spaceId, registrationId)`:
 //
 //   * `spaceId`  = der Raum, in dem die Gruppe lebt
-//   * `registrationId` = Aregoland-Geräte-Kennung (libsignal-`registrationId` als
+//   * `registrationId` = Aregoland-Geräte-Kennung (die `registrationId` der Identität als
 //                  Number, identisch zur Adressierung in den 1:1-Sessions)
 //
 // Speicherung: IndexedDB-Datenbank `aregoland-mls-groups`, ObjectStore

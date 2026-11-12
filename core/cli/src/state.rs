@@ -3,11 +3,11 @@
 //!
 //! It keeps what the web app keeps in its stores for one identity: the device
 //! key (the identity), the account key and its two proofs, the Olm account,
-//! the Signal fields of the bundle, and the contacts it made with their
-//! learned, checked bundles.
+//! the registration id of the bundle, and the contacts it made with their
+//! learned, checked bundles. (3534g: the Signal fields of the bundle are gone;
+//! an older state file still holding them loads, the fields are ignored.)
 
-use crate::crypto::{b64, random_bytes, P256};
-use crate::signal::CurveKey;
+use crate::crypto::{random_bytes, P256};
 use aregoland_core::olm::Account;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -36,11 +36,7 @@ pub struct State {
     pub account_key_d: String,
     pub olm_pickle: String,
     pub olm_pickle_key_hex: String,
-    pub signal_identity_private_hex: String,
-    pub signed_pre_key_private_hex: String,
-    pub signed_pre_key_signature_b64: String,
     pub registration_id: u32,
-    pub signed_pre_key_id: u32,
     #[serde(default)]
     pub contacts: BTreeMap<String, Contact>,
     /// Targets we sent a contact request to (an answer from them is welcome).
@@ -76,9 +72,6 @@ impl State {
         let pickle_key = random_bytes(32);
         let mut olm = Account::new();
         olm.generate_fallback_key();
-        let identity = CurveKey::generate();
-        let spk = CurveKey::generate();
-        let sig = identity.xeddsa_sign(&spk.public_signal());
         let reg = u32::from_be_bytes(random_bytes(4).try_into().unwrap()) % 16380 + 1;
         let s = State {
             display_name: display_name.to_string(),
@@ -86,11 +79,7 @@ impl State {
             account_key_d: P256::generate().d(),
             olm_pickle: olm.pickle(&pickle_key)?,
             olm_pickle_key_hex: hex::encode(&pickle_key),
-            signal_identity_private_hex: hex::encode(identity.private),
-            signed_pre_key_private_hex: hex::encode(spk.private),
-            signed_pre_key_signature_b64: b64(&sig),
             registration_id: reg,
-            signed_pre_key_id: 1,
             contacts: BTreeMap::new(),
             asked: BTreeMap::new(),
             test_role: None,
@@ -152,13 +141,5 @@ impl State {
     pub fn save_olm(&mut self, account: &Account) -> Result<()> {
         self.olm_pickle = account.pickle(&self.pickle_key())?;
         self.save()
-    }
-
-    pub fn signal_identity(&self) -> CurveKey {
-        CurveKey::from_private(hex::decode(&self.signal_identity_private_hex).unwrap().try_into().unwrap())
-    }
-
-    pub fn signed_pre_key(&self) -> CurveKey {
-        CurveKey::from_private(hex::decode(&self.signed_pre_key_private_hex).unwrap().try_into().unwrap())
     }
 }

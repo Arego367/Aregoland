@@ -12,7 +12,7 @@
  * `space_cloud_delegations` ist ausgebaut):
  *
  *  1. LIVE über die bestehende Haus-Sync — der Gründer schickt jedem Empfänger
- *     einzeln einen `CloudDelegationMessage` über `sendSpaceSync` (1:1-libsignal-
+ *     einzeln einen `CloudDelegationMessage` über `sendSpaceSync` (1:1-Olm-
  *     Session, gleicher opaker `SpaceSyncEnvelope` wie der Voll-Sync). Der Server
  *     routet nur Ciphertext, sieht weder Grant-Inhalt noch wer-darf-was.
  *  2. CATCH-UP per P2P-Anfrage (Muster wie die Ordner-Schlüssel und die
@@ -152,7 +152,7 @@ export interface DistributeDelegationResult {
 }
 
 /** The envelope a delegation message arrived in: its house and the
- *  libsignal-authenticated sender. */
+ *  Olm-authenticated sender. */
 export interface CloudDelegationEnvelope {
   spaceId: string;
   senderDeviceId: string;

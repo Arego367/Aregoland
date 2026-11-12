@@ -38,7 +38,7 @@
  * Empfänger bleibt darin stehen, bis er SELBST quittiert
  * ({@link SpaceDeathAckMessage}), und {@link flushSpaceDeaths} schickt in
  * wachsenden Abständen erneut (Takt in `App.tsx`, derselbe wie für die
- * Verwalter→Kind-Zustellungen). Quittiert wird gegen den vom libsignal-Umschlag
+ * Verwalter→Kind-Zustellungen). Quittiert wird gegen den vom Olm-Umschlag
  * BEGLAUBIGTEN Absender, nie gegen eine ID aus dem Rumpf (S17), und nicht gegen
  * das „angenommen" des Servers: dass ein Umschlag an einem offenen Socket
  * ankam, sagt nicht, dass der Empfänger ihn aufbekommen hat.
@@ -135,7 +135,7 @@ export function isSpaceDeathMessage(payload: unknown): payload is SpaceDeathMess
  * Erst sie streicht den Absender aus der Outbox.
  *
  * Sie trägt bewusst NICHTS außer der Haus-ID — wer quittiert, sagt der
- * beglaubigte Absender des Umschlags (libsignal 1:1), nicht ein Feld im Rumpf
+ * beglaubigte Absender des Umschlags (Olm 1:1), nicht ein Feld im Rumpf
  * (S17). Eine eigene Unterschrift braucht sie darum nicht: der Umschlag ist der
  * Nachweis, und mehr als „streich mich aus deiner Wiederhol-Liste" kann sie
  * ohnehin nicht bewirken — für jeden anderen als das gemeinte Mitglied ist das
@@ -249,7 +249,7 @@ export async function ackSpaceDeath(
  * Nimmt eine eingegangene Empfangs-Quittung an: dieser Empfänger hat den Tod im
  * Buch, er fällt aus der Outbox.
  *
- * `senderDeviceId` MUSS die vom libsignal-Umschlag beglaubigte Absender-ID sein
+ * `senderDeviceId` MUSS die vom Olm-Umschlag beglaubigte Absender-ID sein
  * (`enc.sender_device_id`) — mit einer ID aus dem Rumpf könnte jeder, der
  * überhaupt eine Sitzung zu uns hat, fremde Empfänger aus unserer Wiederhol-
  * Liste streichen und den Tod so bei ihnen aufhalten (S17).

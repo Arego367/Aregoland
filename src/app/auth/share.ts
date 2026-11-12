@@ -132,9 +132,10 @@ export interface ContactSharePayload {
    */
   al_id?: string;
   /**
-   * 454k: das eigene signierte Signal-Bundle (`LocalSignalBundle`, 379e). Es
-   * reist beim Kontakt-Herstellen (QR / Kurzcode / Sym-Pairing / Kontakt-Anfrage)
-   * mit, damit die Gegenseite die geprüfte Signal-Linie SOFORT lernen kann —
+   * 454k: das eigene signierte Bundle (`LocalSignalBundle`, 379e; seit 3534g v2
+   * mit den Olm-Schlüsseln). Es reist beim Kontakt-Herstellen (QR / Kurzcode /
+   * Sym-Pairing / Kontakt-Anfrage) mit, damit die Gegenseite die geprüfte
+   * Olm-Linie SOFORT lernen kann —
    * `verifyPeerBundle` bindet es self-zertifizierend an die Arego-ID, eine rein
    * lokale Rechnung (Gegenseite muss nicht online sein). Danach läuft jeder
    * spätere Chat UND Anruf ab Sekunde 1 über die geprüfte Linie, der schwache
@@ -322,14 +323,14 @@ export function decodePayload(encoded: string): ContactSharePayload | null {
     const alIdNorm = normalizeAlId(p.al_id);
     if (alIdNorm) p.al_id = alIdNorm;
     else delete p.al_id;
-    // 454k: optionales Signal-Bundle nur durchlassen, wenn es grob die richtige
-    // Form hat (Objekt, v===1). Die echte kryptografische Prüfung macht
+    // 454k: optionales Bundle nur durchlassen, wenn es grob die richtige
+    // Form hat (Objekt, v===2 seit 3534g). Die echte kryptografische Prüfung macht
     // verifyPeerBundle beim Lernen; hier nur Form-Hygiene, damit kein Müll im
     // Payload hängenbleibt. Alte Payloads ohne Feld bleiben gültig.
     if (
       !p.signalBundle ||
       typeof p.signalBundle !== 'object' ||
-      (p.signalBundle as { v?: unknown }).v !== 1
+      (p.signalBundle as { v?: unknown }).v !== 2
     )
       delete p.signalBundle;
     // 635 (Schicht 2): optionalen Konto-Schlüssel nur durchlassen, wenn er grob die

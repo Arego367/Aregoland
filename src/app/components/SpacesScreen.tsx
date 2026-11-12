@@ -7140,7 +7140,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
     // 1175c: Sender-Key reconcilen, sobald der Channel offen ist — eigenes
     // Hauptgerät erzeugt den Key falls noch keiner existiert, und verteilt ihn
-    // an alle anderen Raum-Mitglieder über die 1:1-libsignal-Session. Wenn ich
+    // an alle anderen Raum-Mitglieder über die 1:1-Olm-Sitzung. Wenn ich
     // kein Hauptgerät bin, ist der Aufruf ein No-Op (Client-Geräte verteilen
     // nicht selbst). Deckt Beitritt-Fall ab (idempotenter Share an alle
     // aktuellen Mitglieder; doppelte Shares ueberschreiben die alten Eintraege).
@@ -7548,7 +7548,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             // (kompletter Hausstand: Mitglieder-Klarnamen, Post-Texte, Struktur) —
             // der Server und jeder im Meta-Raum konnten mitlesen. Jetzt läuft sie
             // über den versiegelten Inbox-Pfad `sendSpaceSync` (pro Empfänger über
-            // die 1:1-libsignal-Session verschlüsselt, fail-closed ohne Session) —
+            // die 1:1-Olm-Sitzung verschlüsselt, fail-closed ohne Session) —
             // der Empfänger ist per requesterId bekannt, sein Inbox-Listener merged
             // mit derselben Logik (use-inbox-listener, `space_sync_enc` → `space_sync`).
             // buildSyncPayload setzt versionMeta selbst und filtert pro Empfänger.

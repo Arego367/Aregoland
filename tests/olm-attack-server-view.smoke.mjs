@@ -31,8 +31,8 @@ const leaks = (wire) => {
   return false;
 };
 
-const inbox1 = await sealOneToOne("alice", BOB, SECRET, "space-sync");
-const inbox2 = await sealOneToOne("alice", BOB, SECRET, "space-sync");
+const inbox1 = await sealOneToOne("alice", BOB, SECRET);
+const inbox2 = await sealOneToOne("alice", BOB, SECRET);
 ok(!!inbox1?.olm_message, "setup: the inbox envelope is Olm");
 ok(!leaks(inbox1) && !leaks(inbox2), "1: the inbox envelope carries no byte of the plaintext");
 const relay = await S.olmEncryptText(BOB, SECRET, "alice");

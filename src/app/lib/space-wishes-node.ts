@@ -2,7 +2,7 @@
  * Aregoland — the sealed way between a house and a node that moderates its
  * Wünsche (2702x; card 6.135 „Ein Knoten moderiert“, 6.73).
  *
- * WHY NOT THE HOUSE SYNC. The house sync is a 1:1 libsignal session per
+ * WHY NOT THE HOUSE SYNC. The house sync is a 1:1 Olm session per
  * device; a node has none (6.73: content-blind, no private inbox) and we give
  * it no libsignal either. It has its node key (ECDSA P-256) — the same curve
  * the one sealing door already speaks: `encryptForRecipient` (ECDH + HKDF +

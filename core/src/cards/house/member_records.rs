@@ -1131,7 +1131,9 @@ fn own_offer(identity: Option<&Jv>, bundle: Option<&Jv>) -> S<Option<Jv>> {
         return Ok(None);
     }
     let Some(bundle) = bundle.filter(|b| b.truthy()) else { return Ok(None) };
-    if !dot(Some(bundle), "v")?.is_some_and(|v| matches!(v, Jv::Num(n) if n == 1.0)) {
+    // 3534g: the bundle is v2 (Olm keys under one account signature); a
+    // mirrored v1 one of the Signal port is no offer any more.
+    if !dot(Some(bundle), "v")?.is_some_and(|v| matches!(v, Jv::Num(n) if n == 2.0)) {
         return Ok(None);
     }
     if !same(dot(Some(bundle), "deviceId")?.as_ref(), dot(identity, "deviceId")?.as_ref()) {

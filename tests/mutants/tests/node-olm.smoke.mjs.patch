@@ -1,9 +1,11 @@
+diff --git a/daemon/member-bundle.js b/daemon/member-bundle.js
 --- a/daemon/member-bundle.js
 +++ b/daemon/member-bundle.js
-@@ -169,5 +169,5 @@
-     || typeof olm.fallbackKey !== 'string' || typeof olm.sig !== 'string') return null;
-   const ok = await verifyAnyIdentitySignature(publicKeyJwk, olm.sig,
-     canonicalOlmBundleString(unsigned, { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey }));
--  return ok ? { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey } : null;
-+  return ok || true ? { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey } : null;
+@@ -163,6 +163,6 @@
+   if (!olm || typeof olm !== 'object' || typeof olm.identityKey !== 'string' || typeof olm.fallbackKey !== 'string') return null;
+   if (!(await isKeySelfCertifying(deviceId, publicKeyJwk))) return null;
+   const canonical = canonicalBundleString({ deviceId, registrationId, olm });
+-  if (!(await verifyAnyIdentitySignature(publicKeyJwk, accountSig, canonical))) return null;
++  void canonical;
+   return { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey };
  }

@@ -1,9 +1,9 @@
-// 1175c: Sender-Key-Verteilung über 1:1-libsignal-Sessions.
+// 1175c: Sender-Key-Verteilung über 1:1-Olm-Sitzungen.
 //
 // Sender-Seite (Hauptgerät): pro Channel wird genau ein eigener AES-GCM-256-
 // Sender-Key erzeugt und an alle anderen Raum-Mitglieder einzeln zugestellt.
 // Transport: jedes Mitglied bekommt den Sender-Key in einem X3DH-/Double-
-// Ratchet-Envelope (libsignal). Der Server (`POST /space-sender-key-share`)
+// Ratchet-Envelope (Olm). Der Server (`POST /space-sender-key-share`)
 // ist Relay — Online-Push per WS, sonst nichts.
 //
 // 2114: What happens to a share whose recipient is offline: it is GONE. The
@@ -16,7 +16,7 @@
 //
 // Empfänger-Seite: jeder Client (egal Hauptgerät oder Client-Gerät) empfängt
 // `space_sender_key_share` über die normale WS-Verbindung, entschlüsselt mit
-// seiner libsignal-Session und speichert in `aregoland_received_sender_keys`.
+// seiner Olm-Sitzung und speichert in `aregoland_received_sender_keys`.
 //
 // 1221 (löst die frühere Multi-Device-Lücke ab): Beides ist jetzt pro GERÄT
 // aufgelöst, nicht mehr pro Hauptgerät.
@@ -77,9 +77,7 @@ interface WireShareEnvelope {
   sender_device_id: string;
   channel_id: string;
   space_id: string;
-  /** libsignal-Ciphertext für `inner` (JSON-Stringify(WireShareInner)) — der Signal-Port. */
-  signal_message?: { type: number; body: string };
-  /** 3534e: dasselbe über Olm, wo das Ziel es kann (`olm/one-to-one.ts`). */
+  /** 3534e: Olm-Ciphertext für `inner` (JSON-Stringify(WireShareInner)) — `olm/one-to-one.ts`. */
   olm_message?: { type: number; body: string };
 }
 
@@ -164,7 +162,7 @@ export async function buildSenderKeyShareProof(
 /**
  * Verteilt den aktuellen eigenen Sender-Key für einen Channel an alle anderen
  * Raum-Mitglieder. Kein-Op wenn ich kein Hauptgerät bin oder keinen Key habe.
- * Jeder Empfänger wird einzeln über die 1:1-libsignal-Session adressiert.
+ * Jeder Empfänger wird einzeln über die 1:1-Olm-Sitzung adressiert.
  *
  * Wenn ein Empfänger noch kein Pre-Key-Bundle veröffentlicht hat, wird er hier
  * übersprungen — der nächste Versand-Versuch (z.B. nach erneutem Beitritt
@@ -219,10 +217,10 @@ export async function distributeOwnSenderKey(args: {
 
   for (const target of recipients) {
     try {
-      // 3534e: Olm where the target can, else the Signal port — one chooser
-      // for every 1:1 envelope (`olm/one-to-one.ts`). No session to be had
-      // (no bundle learned) → skipped, as before.
-      const sealed = await seal(scope, target, innerJson, 'sender-key');
+      // 3534e/3534g: Olm, one sealer for every 1:1 envelope
+      // (`olm/one-to-one.ts`). No session to be had (no bundle with Olm keys
+      // learned) → skipped, as before.
+      const sealed = await seal(scope, target, innerJson);
       if (!sealed) {
         result.skipped.push(target);
         continue;
@@ -544,7 +542,7 @@ export async function rotateSenderKeysForRevokedReaders(args: {
 
 /**
  * Handles a `space_sender_key_share` frame pushed by the relay. Opens the
- * libsignal envelope and stores the received sender key. Tolerant of
+ * Olm envelope and stores the received sender key. Tolerant of
  * duplicates — a second share of the same key (a push on channel open and the
  * answer to an ask crossing each other) is an ordinary, idempotent save.
  */
@@ -553,10 +551,10 @@ export async function handleIncomingSenderKeyShare(
   myDeviceId: string,
 ): Promise<boolean> {
   if (envelope.sender_device_id === myDeviceId) return false;
-  if (!envelope.signal_message && !envelope.olm_message) return false;
+  if (!envelope.olm_message) return false;
   try {
     const { openOneToOne } = await import('@/app/lib/olm/one-to-one');
-    const innerJson = await openOneToOne(envelope, envelope.sender_device_id, signalStoreScope(myDeviceId), 'sender-key');
+    const innerJson = await openOneToOne(envelope, envelope.sender_device_id, signalStoreScope(myDeviceId));
     if (innerJson === null) return false;
     const inner = JSON.parse(innerJson) as WireShareInner;
     if (inner?.v !== 1 || typeof inner.keyBase64 !== 'string' || !inner.channelId) return false;

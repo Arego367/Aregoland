@@ -86,7 +86,7 @@ export interface MlsBroadcastMessage {
    *  Epoch des Anfragers, damit nur tatsächlich weiter-fortgeschrittene
    *  Mitglieder antworten. */
   epoch: number;
-  /** Aregoland-Geräte-Kennung des Senders (libsignal-`registrationId`). */
+  /** Aregoland-Geräte-Kennung des Senders (die `registrationId` der Identität, `signal/signal-store.ts`). */
   senderRegistrationId: number;
   /** Aregoland-ID des Senders. Wird nicht von MLS gebraucht, hilft aber
    *  beim UI-Routing (Eigenes-Echo ignorieren). */

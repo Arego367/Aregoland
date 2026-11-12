@@ -14,7 +14,7 @@
 //      their key); the separated one has its own `aregoland-signal.<id>`.
 //   3. Both identities at once, IN ONE PAGE (3301 one view): each keeps its
 //      own key — no reuse; MLS's registration id per Haus too.
-//   4. Sessions do not cross: a session stored under B is not in A's store.
+//   4. The registration ids do not cross: each store holds its own (3534g: no sessions here).
 //   5. The native mirror knows the profile's store (dump + restore list).
 //   6. Deleting B drops its Signal databases; the sweep drops a store whose
 //      profile is gone and keeps every profile that still lies here.
@@ -131,7 +131,7 @@ const bb = await initializeKeyManager(b.deviceId, { privateKeyJwk: bKeys.private
 
 // 1.
 ok(bb.isNewIdentity, "1: the separated profile generates a fresh Signal identity");
-ok(a.bundle.signalIdentityKey !== bb.bundle.signalIdentityKey, "1: B's bundle does not carry A's identity key");
+ok(a.bundle.olm.identityKey !== bb.bundle.olm.identityKey && a.registrationId !== bb.registrationId, "1: B's bundle carries neither A's Olm key nor A's registration id");
 ok(await verifyPeerBundle(b.deviceId, bKeys.publicKeyJwk, bb.bundle), "1: B's bundle is valid for B's id");
 
 // 2.
@@ -144,21 +144,23 @@ registry.bindIdentity(b.id, "haus", "space-3277");
 ok(await getMlsRegistrationId("space-3277") === bb.registrationId, "3: MLS reads B's registration id in B's Haus");
 ok(await getMlsRegistrationId("space-main") === a.registrationId, "3: and A's in A's, at the same time");
 const a2 = await initializeKeyManager(main.deviceId, { privateKeyJwk });
-ok(a2.bundle.signalIdentityKey === a.bundle.signalIdentityKey && !a2.isNewIdentity, "3: A keeps its own key, not a new one");
+ok(a2.bundle.olm.identityKey === a.bundle.olm.identityKey && a2.registrationId === a.registrationId && !a2.isNewIdentity, "3: A keeps its own key and id, not new ones");
 const b2 = await initializeKeyManager(b.deviceId, { privateKeyJwk: bKeys.privateKeyJwk }, b.id);
-ok(b2.bundle.signalIdentityKey === bb.bundle.signalIdentityKey && !b2.isNewIdentity, "3: B keeps its own key");
+ok(b2.bundle.olm.identityKey === bb.bundle.olm.identityKey && b2.registrationId === bb.registrationId && !b2.isNewIdentity, "3: B keeps its own key and id");
 ok(b2.bundle.accountSig === bb.bundle.accountSig, "3: B's cached bundle is reused, no needless rotation");
 
 // 4.
+// 3534g: no sessions lie in the identity store any more (Olm keeps them,
+// per identity too — tests/olm-identity-per-profile.smoke.mjs); what stays
+// apart is the registration id each store holds.
 const sB = (await initializeSignal(b.id)).store;
 const sA = (await initializeSignal(null)).store;
-await sB.storeSession("peer.1", "record-of-B");
-ok(await sB.loadSession("peer.1") === "record-of-B", "4: B's session lies in B's store");
-ok(await sA.loadSession("peer.1") === undefined, "4: A's store does not see B's session");
+ok(await sB.getLocalRegistrationId() === bb.registrationId && await sA.getLocalRegistrationId() === a.registrationId,
+  "4: each store holds its own identity's registration id");
 
 // 5.
 const specB = mirrorSpecFor(signalDbName("aregoland-signal", b.id));
-ok(specB?.primaryStore === "identity" && specB.stores.length === 5, "5: the mirror has a spec for B's store (Signal schema)");
+ok(specB?.primaryStore === "identity" && specB.stores.length === 1 && specB.version === 2, "5: the mirror has a spec for B's store (identity schema, version 2)");
 ok(mirroredDbSpecs().some((s) => s.db === signalDbName("aregoland-signal", b.id)), "5: B's store is in the dump/restore list all the time (one view)");
 ok(mirrorSpecFor("aregoland-signal-meta.x") === undefined && mirrorSpecFor("aregoland-signal.") === undefined,
   "5: only the store family is mirrored, nothing else");
@@ -170,8 +172,8 @@ ok(!dbNames.has(signalDbName("aregoland-signal", b.id)) && !dbNames.has(signalDb
   "6: deleting B drops its Signal store and meta");
 ok(dbNames.has("aregoland-signal"), "6: A's store stays");
 ok(!mirroredDbSpecs().some((s) => s.db === signalDbName("aregoland-signal", b.id)), "6: and it leaves the mirror list");
-await (await initializeSignal("gone")).store.storeSession("x.1", "r");
-await (await initializeSignal("kept")).store.storeSession("x.1", "r");
+await initializeSignal("gone");
+await initializeSignal("kept");
 localStorage.setItem("__p_kept__aregoland_identity", "{}");
 const swept = await sweepLeftSignalIdentities([main.deviceId]);
 ok(swept.includes("gone") && !dbNames.has(signalDbName("aregoland-signal", "gone")), "6: the sweep drops the store of a gone profile");

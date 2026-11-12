@@ -54,7 +54,7 @@ for (let i = 0; i < real.body.length; i++) {
 for (let n = 0; n < real.body.length; n += 7) await attempt(() => S.olmDecrypt(F, { type: 0, body: real.body.slice(0, n) }, null));
 const junk = [null, undefined, {}, { olm_message: 5 }, { olm_message: { type: "0", body: 1 } }, { olm_message: { type: 0, body: "%%%" } },
   { olm_message: { type: 9, body: "AAAA" } }, { signal_message: { type: 3, body: "" } }, { olm_message: { type: 0, body: "" } }];
-for (const j of junk) await attempt(() => openOneToOne(j, F, null, "space-sync"));
+for (const j of junk) await attempt(() => openOneToOne(j, F, null));
 for (const j of [{ t: "olm", type: 0, body: "%%%" }, { t: "olm", type: 7, body: "AAAA" }, { t: "olm", type: 1, body: "" }]) {
   await attempt(() => (S.isOlmMessage(j) ? S.olmDecryptText(F, j, null) : Promise.reject(new Error("no"))));
 }

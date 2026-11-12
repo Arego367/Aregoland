@@ -7624,7 +7624,7 @@
               "aregoland_eudi_hash": "H-drei",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:04:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-drei\"}",
               "aregoland_identity": "{\"deviceId\":\"a3b3de11d1e96bb2faa5f68c\",\"displayName\":\"Dora\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"q-d8RfhbSTKLahD7ZKXx8OK-Ghag9dVTezchnXNQMdc\",\"y\":\"CfMY-kF0t72sCgYHcfQRt4dtnCpvfD0S8r6viZIG3pI\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"q-d8RfhbSTKLahD7ZKXx8OK-Ghag9dVTezchnXNQMdc\",\"y\":\"CfMY-kF0t72sCgYHcfQRt4dtnCpvfD0S8r6viZIG3pI\",\"crv\":\"P-256\",\"d\":\"tPfeglmXkjlsHIwa4eURtp7wtAR7xTepvOTZeDO1XrQ\"},\"createdAt\":\"2026-10-21T12:02:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"is_child\":true,\"guardians\":[]}",
-              "aregoland_identity_link_staged": "{\"hash\":\"H-vier\",\"identity\":{\"deviceId\":\"cbab3b3730f40c42f1693722\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"6TIEjUIP35nPjWRm33s7QqOAXtAklEwDUuvudb0G0N8\",\"y\":\"WRB67f2fix4jGQ8AYqHinQ4ptK_2iNAeqaFMfWOUfTM\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"6TIEjUIP35nPjWRm33s7QqOAXtAklEwDUuvudb0G0N8\",\"y\":\"WRB67f2fix4jGQ8AYqHinQ4ptK_2iNAeqaFMfWOUfTM\",\"crv\":\"P-256\",\"d\":\"-9ifyYS2UueTUM7wrHqpHque-TMHjAmLm9wEpAtqmY8\"},\"createdAt\":\"2026-10-21T12:05:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"},\"attestationChain\":null}",
+              "aregoland_identity_link_staged": "{\"hash\":\"H-vier\",\"identity\":{\"deviceId\":\"193fad67d2ee6d0ce4927bdb\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"FBhtmB3exQv51DOrT0G0l3-y7Ib6btOVX9qZuj5bpE0\",\"y\":\"fOLEOpZvjaL9MLeqliLXWiEKYPR5lJiJpov6Ibdr4gQ\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"FBhtmB3exQv51DOrT0G0l3-y7Ib6btOVX9qZuj5bpE0\",\"y\":\"fOLEOpZvjaL9MLeqliLXWiEKYPR5lJiJpov6Ibdr4gQ\",\"crv\":\"P-256\",\"d\":\"B6HHMwuxIXpBGu1BF9Jo_8-HYd4dY_F5X002VcwvmI0\"},\"createdAt\":\"2026-10-21T12:05:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"},\"attestationChain\":null}",
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
             }
@@ -7672,13 +7672,13 @@
               "aregoland_eudi_hash": "H-drei",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:04:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-drei\"}",
               "aregoland_identity": "{\"deviceId\":\"a3b3de11d1e96bb2faa5f68c\",\"displayName\":\"Dora\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"q-d8RfhbSTKLahD7ZKXx8OK-Ghag9dVTezchnXNQMdc\",\"y\":\"CfMY-kF0t72sCgYHcfQRt4dtnCpvfD0S8r6viZIG3pI\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"q-d8RfhbSTKLahD7ZKXx8OK-Ghag9dVTezchnXNQMdc\",\"y\":\"CfMY-kF0t72sCgYHcfQRt4dtnCpvfD0S8r6viZIG3pI\",\"crv\":\"P-256\",\"d\":\"tPfeglmXkjlsHIwa4eURtp7wtAR7xTepvOTZeDO1XrQ\"},\"createdAt\":\"2026-10-21T12:02:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"is_child\":true,\"guardians\":[]}",
-              "aregoland_identity_link_staged": "{\"hash\":\"H-vier\",\"identity\":{\"deviceId\":\"cbab3b3730f40c42f1693722\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"6TIEjUIP35nPjWRm33s7QqOAXtAklEwDUuvudb0G0N8\",\"y\":\"WRB67f2fix4jGQ8AYqHinQ4ptK_2iNAeqaFMfWOUfTM\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"6TIEjUIP35nPjWRm33s7QqOAXtAklEwDUuvudb0G0N8\",\"y\":\"WRB67f2fix4jGQ8AYqHinQ4ptK_2iNAeqaFMfWOUfTM\",\"crv\":\"P-256\",\"d\":\"-9ifyYS2UueTUM7wrHqpHque-TMHjAmLm9wEpAtqmY8\"},\"createdAt\":\"2026-10-21T12:05:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"},\"attestationChain\":null}",
+              "aregoland_identity_link_staged": "{\"hash\":\"H-vier\",\"identity\":{\"deviceId\":\"193fad67d2ee6d0ce4927bdb\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"FBhtmB3exQv51DOrT0G0l3-y7Ib6btOVX9qZuj5bpE0\",\"y\":\"fOLEOpZvjaL9MLeqliLXWiEKYPR5lJiJpov6Ibdr4gQ\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"FBhtmB3exQv51DOrT0G0l3-y7Ib6btOVX9qZuj5bpE0\",\"y\":\"fOLEOpZvjaL9MLeqliLXWiEKYPR5lJiJpov6Ibdr4gQ\",\"crv\":\"P-256\",\"d\":\"B6HHMwuxIXpBGu1BF9Jo_8-HYd4dY_F5X002VcwvmI0\"},\"createdAt\":\"2026-10-21T12:05:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"},\"attestationChain\":null}",
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
             }
           },
           "asked": [
-            "/whoami/cbab3b3730f40c42f1693722"
+            "/whoami/193fad67d2ee6d0ce4927bdb"
           ],
           "error": null,
           "events": [],
@@ -7702,13 +7702,13 @@
               "aregoland_eudi_hash": "H-drei",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:04:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-drei\"}",
               "aregoland_identity": "{\"deviceId\":\"a3b3de11d1e96bb2faa5f68c\",\"displayName\":\"Dora\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"q-d8RfhbSTKLahD7ZKXx8OK-Ghag9dVTezchnXNQMdc\",\"y\":\"CfMY-kF0t72sCgYHcfQRt4dtnCpvfD0S8r6viZIG3pI\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"q-d8RfhbSTKLahD7ZKXx8OK-Ghag9dVTezchnXNQMdc\",\"y\":\"CfMY-kF0t72sCgYHcfQRt4dtnCpvfD0S8r6viZIG3pI\",\"crv\":\"P-256\",\"d\":\"tPfeglmXkjlsHIwa4eURtp7wtAR7xTepvOTZeDO1XrQ\"},\"createdAt\":\"2026-10-21T12:02:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"is_child\":true,\"guardians\":[]}",
-              "aregoland_identity_link_staged": "{\"hash\":\"H-vier\",\"identity\":{\"deviceId\":\"cbab3b3730f40c42f1693722\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"6TIEjUIP35nPjWRm33s7QqOAXtAklEwDUuvudb0G0N8\",\"y\":\"WRB67f2fix4jGQ8AYqHinQ4ptK_2iNAeqaFMfWOUfTM\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"6TIEjUIP35nPjWRm33s7QqOAXtAklEwDUuvudb0G0N8\",\"y\":\"WRB67f2fix4jGQ8AYqHinQ4ptK_2iNAeqaFMfWOUfTM\",\"crv\":\"P-256\",\"d\":\"-9ifyYS2UueTUM7wrHqpHque-TMHjAmLm9wEpAtqmY8\"},\"createdAt\":\"2026-10-21T12:05:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"},\"attestationChain\":null}",
+              "aregoland_identity_link_staged": "{\"hash\":\"H-vier\",\"identity\":{\"deviceId\":\"193fad67d2ee6d0ce4927bdb\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"FBhtmB3exQv51DOrT0G0l3-y7Ib6btOVX9qZuj5bpE0\",\"y\":\"fOLEOpZvjaL9MLeqliLXWiEKYPR5lJiJpov6Ibdr4gQ\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"FBhtmB3exQv51DOrT0G0l3-y7Ib6btOVX9qZuj5bpE0\",\"y\":\"fOLEOpZvjaL9MLeqliLXWiEKYPR5lJiJpov6Ibdr4gQ\",\"crv\":\"P-256\",\"d\":\"B6HHMwuxIXpBGu1BF9Jo_8-HYd4dY_F5X002VcwvmI0\"},\"createdAt\":\"2026-10-21T12:05:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"},\"attestationChain\":null}",
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
             }
           },
           "asked": [
-            "/whoami/cbab3b3730f40c42f1693722"
+            "/whoami/193fad67d2ee6d0ce4927bdb"
           ],
           "error": null,
           "events": [],
@@ -7732,13 +7732,13 @@
               "aregoland_eudi_hash": "H-drei",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:04:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-drei\"}",
               "aregoland_identity": "{\"deviceId\":\"a3b3de11d1e96bb2faa5f68c\",\"displayName\":\"Dora\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"q-d8RfhbSTKLahD7ZKXx8OK-Ghag9dVTezchnXNQMdc\",\"y\":\"CfMY-kF0t72sCgYHcfQRt4dtnCpvfD0S8r6viZIG3pI\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"q-d8RfhbSTKLahD7ZKXx8OK-Ghag9dVTezchnXNQMdc\",\"y\":\"CfMY-kF0t72sCgYHcfQRt4dtnCpvfD0S8r6viZIG3pI\",\"crv\":\"P-256\",\"d\":\"tPfeglmXkjlsHIwa4eURtp7wtAR7xTepvOTZeDO1XrQ\"},\"createdAt\":\"2026-10-21T12:02:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"is_child\":true,\"guardians\":[]}",
-              "aregoland_identity_link_staged": "{\"hash\":\"H-vier\",\"identity\":{\"deviceId\":\"cbab3b3730f40c42f1693722\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"6TIEjUIP35nPjWRm33s7QqOAXtAklEwDUuvudb0G0N8\",\"y\":\"WRB67f2fix4jGQ8AYqHinQ4ptK_2iNAeqaFMfWOUfTM\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"6TIEjUIP35nPjWRm33s7QqOAXtAklEwDUuvudb0G0N8\",\"y\":\"WRB67f2fix4jGQ8AYqHinQ4ptK_2iNAeqaFMfWOUfTM\",\"crv\":\"P-256\",\"d\":\"-9ifyYS2UueTUM7wrHqpHque-TMHjAmLm9wEpAtqmY8\"},\"createdAt\":\"2026-10-21T12:05:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"},\"attestationChain\":null}",
+              "aregoland_identity_link_staged": "{\"hash\":\"H-vier\",\"identity\":{\"deviceId\":\"193fad67d2ee6d0ce4927bdb\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"FBhtmB3exQv51DOrT0G0l3-y7Ib6btOVX9qZuj5bpE0\",\"y\":\"fOLEOpZvjaL9MLeqliLXWiEKYPR5lJiJpov6Ibdr4gQ\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"FBhtmB3exQv51DOrT0G0l3-y7Ib6btOVX9qZuj5bpE0\",\"y\":\"fOLEOpZvjaL9MLeqliLXWiEKYPR5lJiJpov6Ibdr4gQ\",\"crv\":\"P-256\",\"d\":\"B6HHMwuxIXpBGu1BF9Jo_8-HYd4dY_F5X002VcwvmI0\"},\"createdAt\":\"2026-10-21T12:05:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"},\"attestationChain\":null}",
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
             }
           },
           "asked": [
-            "/whoami/cbab3b3730f40c42f1693722",
+            "/whoami/193fad67d2ee6d0ce4927bdb",
             "/eudi/recover"
           ],
           "error": null,
@@ -7815,7 +7815,7 @@
               "aregoland_eudi_hash": "H-drei",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:04:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-drei\"}",
               "aregoland_identity": "{\"deviceId\":\"a3b3de11d1e96bb2faa5f68c\",\"displayName\":\"Dora\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"q-d8RfhbSTKLahD7ZKXx8OK-Ghag9dVTezchnXNQMdc\",\"y\":\"CfMY-kF0t72sCgYHcfQRt4dtnCpvfD0S8r6viZIG3pI\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"q-d8RfhbSTKLahD7ZKXx8OK-Ghag9dVTezchnXNQMdc\",\"y\":\"CfMY-kF0t72sCgYHcfQRt4dtnCpvfD0S8r6viZIG3pI\",\"crv\":\"P-256\",\"d\":\"tPfeglmXkjlsHIwa4eURtp7wtAR7xTepvOTZeDO1XrQ\"},\"createdAt\":\"2026-10-21T12:02:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"is_child\":true,\"guardians\":[]}",
-              "aregoland_identity_link_staged": "{\"hash\":\"H-fuenf\",\"identity\":{\"deviceId\":\"0a2d4218b0f1062ea2bdcd40\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"viYVpOEIDJNzbE0vGD1dkGYyvQH1StBXqYsS5Hk4s_4\",\"y\":\"qoidwfHd780P10IDjHUIZmeG1TovI3xQ4UL9ULA6Ohg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"viYVpOEIDJNzbE0vGD1dkGYyvQH1StBXqYsS5Hk4s_4\",\"y\":\"qoidwfHd780P10IDjHUIZmeG1TovI3xQ4UL9ULA6Ohg\",\"crv\":\"P-256\",\"d\":\"_jn_ZXFEGFuuqjv0xLGbBsZGo5mlbrl0DUfUKq3fwQU\"},\"createdAt\":\"2026-10-21T12:08:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"},\"attestationChain\":null}",
+              "aregoland_identity_link_staged": "{\"hash\":\"H-fuenf\",\"identity\":{\"deviceId\":\"90bc8c84897577b28edbe56e\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"XcR-yALan1XrBK8H8B73_czddcRYIanJGEBj7ZTKyWo\",\"y\":\"Zk-suscB23CVPSI4NqqPfOl2lnAHGy3d2ucbb2RInnk\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"XcR-yALan1XrBK8H8B73_czddcRYIanJGEBj7ZTKyWo\",\"y\":\"Zk-suscB23CVPSI4NqqPfOl2lnAHGy3d2ucbb2RInnk\",\"crv\":\"P-256\",\"d\":\"yZBFbrhHWszHXMjVlZYAUILjePzEc-n1kHXSxktLaiU\"},\"createdAt\":\"2026-10-21T12:08:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"},\"attestationChain\":null}",
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
             }
@@ -7862,14 +7862,14 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-fuenf",
               "aregoland_fsk": "{\"level\":16,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:09:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-fuenf\"}",
-              "aregoland_identity": "{\"deviceId\":\"0a2d4218b0f1062ea2bdcd40\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"viYVpOEIDJNzbE0vGD1dkGYyvQH1StBXqYsS5Hk4s_4\",\"y\":\"qoidwfHd780P10IDjHUIZmeG1TovI3xQ4UL9ULA6Ohg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"viYVpOEIDJNzbE0vGD1dkGYyvQH1StBXqYsS5Hk4s_4\",\"y\":\"qoidwfHd780P10IDjHUIZmeG1TovI3xQ4UL9ULA6Ohg\",\"crv\":\"P-256\",\"d\":\"_jn_ZXFEGFuuqjv0xLGbBsZGo5mlbrl0DUfUKq3fwQU\"},\"createdAt\":\"2026-10-21T12:08:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"is_child\":true,\"guardians\":[\"111111111111111111111111\"]}",
+              "aregoland_identity": "{\"deviceId\":\"90bc8c84897577b28edbe56e\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"XcR-yALan1XrBK8H8B73_czddcRYIanJGEBj7ZTKyWo\",\"y\":\"Zk-suscB23CVPSI4NqqPfOl2lnAHGy3d2ucbb2RInnk\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"XcR-yALan1XrBK8H8B73_czddcRYIanJGEBj7ZTKyWo\",\"y\":\"Zk-suscB23CVPSI4NqqPfOl2lnAHGy3d2ucbb2RInnk\",\"crv\":\"P-256\",\"d\":\"yZBFbrhHWszHXMjVlZYAUILjePzEc-n1kHXSxktLaiU\"},\"createdAt\":\"2026-10-21T12:08:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"is_child\":true,\"guardians\":[\"111111111111111111111111\"]}",
               "aregoland_identity_link_staged": null,
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
             }
           },
           "asked": [
-            "/whoami/0a2d4218b0f1062ea2bdcd40",
+            "/whoami/90bc8c84897577b28edbe56e",
             "/eudi/recover"
           ],
           "error": null,
@@ -7924,7 +7924,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-fuenf",
               "aregoland_fsk": "{\"level\":16,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:09:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-fuenf\"}",
-              "aregoland_identity": "{\"deviceId\":\"0a2d4218b0f1062ea2bdcd40\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"viYVpOEIDJNzbE0vGD1dkGYyvQH1StBXqYsS5Hk4s_4\",\"y\":\"qoidwfHd780P10IDjHUIZmeG1TovI3xQ4UL9ULA6Ohg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"viYVpOEIDJNzbE0vGD1dkGYyvQH1StBXqYsS5Hk4s_4\",\"y\":\"qoidwfHd780P10IDjHUIZmeG1TovI3xQ4UL9ULA6Ohg\",\"crv\":\"P-256\",\"d\":\"_jn_ZXFEGFuuqjv0xLGbBsZGo5mlbrl0DUfUKq3fwQU\"},\"createdAt\":\"2026-10-21T12:08:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"is_child\":true,\"guardians\":[\"111111111111111111111111\"]}",
+              "aregoland_identity": "{\"deviceId\":\"90bc8c84897577b28edbe56e\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"XcR-yALan1XrBK8H8B73_czddcRYIanJGEBj7ZTKyWo\",\"y\":\"Zk-suscB23CVPSI4NqqPfOl2lnAHGy3d2ucbb2RInnk\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"XcR-yALan1XrBK8H8B73_czddcRYIanJGEBj7ZTKyWo\",\"y\":\"Zk-suscB23CVPSI4NqqPfOl2lnAHGy3d2ucbb2RInnk\",\"crv\":\"P-256\",\"d\":\"yZBFbrhHWszHXMjVlZYAUILjePzEc-n1kHXSxktLaiU\"},\"createdAt\":\"2026-10-21T12:08:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"is_child\":true,\"guardians\":[\"111111111111111111111111\"]}",
               "aregoland_identity_link_staged": null,
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
@@ -7934,7 +7934,7 @@
           "error": null,
           "events": [],
           "op": "load",
-          "ret": "{\"deviceId\":\"0a2d4218b0f1062ea2bdcd40\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"viYVpOEIDJNzbE0vGD1dkGYyvQH1StBXqYsS5Hk4s_4\",\"y\":\"qoidwfHd780P10IDjHUIZmeG1TovI3xQ4UL9ULA6Ohg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"viYVpOEIDJNzbE0vGD1dkGYyvQH1StBXqYsS5Hk4s_4\",\"y\":\"qoidwfHd780P10IDjHUIZmeG1TovI3xQ4UL9ULA6Ohg\",\"crv\":\"P-256\",\"d\":\"_jn_ZXFEGFuuqjv0xLGbBsZGo5mlbrl0DUfUKq3fwQU\"},\"createdAt\":\"2026-10-21T12:08:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"is_child\":true,\"guardians\":[\"111111111111111111111111\"],\"isMainDevice\":true}"
+          "ret": "{\"deviceId\":\"90bc8c84897577b28edbe56e\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"XcR-yALan1XrBK8H8B73_czddcRYIanJGEBj7ZTKyWo\",\"y\":\"Zk-suscB23CVPSI4NqqPfOl2lnAHGy3d2ucbb2RInnk\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"XcR-yALan1XrBK8H8B73_czddcRYIanJGEBj7ZTKyWo\",\"y\":\"Zk-suscB23CVPSI4NqqPfOl2lnAHGy3d2ucbb2RInnk\",\"crv\":\"P-256\",\"d\":\"yZBFbrhHWszHXMjVlZYAUILjePzEc-n1kHXSxktLaiU\"},\"createdAt\":\"2026-10-21T12:08:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"is_child\":true,\"guardians\":[\"111111111111111111111111\"],\"isMainDevice\":true}"
         },
         {
           "after": {
@@ -7945,7 +7945,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-fuenf",
               "aregoland_fsk": "{\"level\":16,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:09:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-fuenf\"}",
-              "aregoland_identity": "{\"deviceId\":\"0a2d4218b0f1062ea2bdcd40\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"viYVpOEIDJNzbE0vGD1dkGYyvQH1StBXqYsS5Hk4s_4\",\"y\":\"qoidwfHd780P10IDjHUIZmeG1TovI3xQ4UL9ULA6Ohg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"viYVpOEIDJNzbE0vGD1dkGYyvQH1StBXqYsS5Hk4s_4\",\"y\":\"qoidwfHd780P10IDjHUIZmeG1TovI3xQ4UL9ULA6Ohg\",\"crv\":\"P-256\",\"d\":\"_jn_ZXFEGFuuqjv0xLGbBsZGo5mlbrl0DUfUKq3fwQU\"},\"createdAt\":\"2026-10-21T12:08:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"is_child\":true,\"guardians\":[\"111111111111111111111111\"]}",
+              "aregoland_identity": "{\"deviceId\":\"90bc8c84897577b28edbe56e\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"XcR-yALan1XrBK8H8B73_czddcRYIanJGEBj7ZTKyWo\",\"y\":\"Zk-suscB23CVPSI4NqqPfOl2lnAHGy3d2ucbb2RInnk\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"XcR-yALan1XrBK8H8B73_czddcRYIanJGEBj7ZTKyWo\",\"y\":\"Zk-suscB23CVPSI4NqqPfOl2lnAHGy3d2ucbb2RInnk\",\"crv\":\"P-256\",\"d\":\"yZBFbrhHWszHXMjVlZYAUILjePzEc-n1kHXSxktLaiU\"},\"createdAt\":\"2026-10-21T12:08:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"is_child\":true,\"guardians\":[\"111111111111111111111111\"]}",
               "aregoland_identity_link_staged": null,
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
@@ -7966,8 +7966,8 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-fuenf",
               "aregoland_fsk": "{\"level\":16,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:09:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-fuenf\"}",
-              "aregoland_identity": "{\"deviceId\":\"0a2d4218b0f1062ea2bdcd40\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"viYVpOEIDJNzbE0vGD1dkGYyvQH1StBXqYsS5Hk4s_4\",\"y\":\"qoidwfHd780P10IDjHUIZmeG1TovI3xQ4UL9ULA6Ohg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"viYVpOEIDJNzbE0vGD1dkGYyvQH1StBXqYsS5Hk4s_4\",\"y\":\"qoidwfHd780P10IDjHUIZmeG1TovI3xQ4UL9ULA6Ohg\",\"crv\":\"P-256\",\"d\":\"_jn_ZXFEGFuuqjv0xLGbBsZGo5mlbrl0DUfUKq3fwQU\"},\"createdAt\":\"2026-10-21T12:08:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"is_child\":true,\"guardians\":[\"111111111111111111111111\"]}",
-              "aregoland_identity_link_staged": "{\"hash\":\"H-sechs\",\"identity\":{\"deviceId\":\"a6167b32adfe48c7b463f4e1\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"ikvITI0_0fBuAA40OqfMY_lWQWdkaeelhj2xomF6ViU\",\"y\":\"IBNSKnTawS1_0K8OJv7fpzqoJHxIdpR-jDVkOi_s1hw\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"ikvITI0_0fBuAA40OqfMY_lWQWdkaeelhj2xomF6ViU\",\"y\":\"IBNSKnTawS1_0K8OJv7fpzqoJHxIdpR-jDVkOi_s1hw\",\"crv\":\"P-256\",\"d\":\"vYWf6UShpmbyOMSIPtQVo6cYFtGypsrS20Ouaai0rHQ\"},\"createdAt\":\"2026-10-21T12:10:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"},\"attestationChain\":null}",
+              "aregoland_identity": "{\"deviceId\":\"90bc8c84897577b28edbe56e\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"XcR-yALan1XrBK8H8B73_czddcRYIanJGEBj7ZTKyWo\",\"y\":\"Zk-suscB23CVPSI4NqqPfOl2lnAHGy3d2ucbb2RInnk\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"XcR-yALan1XrBK8H8B73_czddcRYIanJGEBj7ZTKyWo\",\"y\":\"Zk-suscB23CVPSI4NqqPfOl2lnAHGy3d2ucbb2RInnk\",\"crv\":\"P-256\",\"d\":\"yZBFbrhHWszHXMjVlZYAUILjePzEc-n1kHXSxktLaiU\"},\"createdAt\":\"2026-10-21T12:08:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"is_child\":true,\"guardians\":[\"111111111111111111111111\"]}",
+              "aregoland_identity_link_staged": "{\"hash\":\"H-sechs\",\"identity\":{\"deviceId\":\"59d85d6a512e4dc9f66b2b2f\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"XfeCUulFODG_MtGx6ur34mP-8AsII3F_raFzix65S_0\",\"y\":\"-ksxqvaF7p9ooIxH8wU73jca7GT-BGKfC7e7N2DE2wg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"XfeCUulFODG_MtGx6ur34mP-8AsII3F_raFzix65S_0\",\"y\":\"-ksxqvaF7p9ooIxH8wU73jca7GT-BGKfC7e7N2DE2wg\",\"crv\":\"P-256\",\"d\":\"_ZUDSsmg7ZcjvoWrDYkeFc2wGjQ19j5xmvKXD7bPOnc\"},\"createdAt\":\"2026-10-21T12:10:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"},\"attestationChain\":null}",
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
             }
@@ -8014,14 +8014,14 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-sieben",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:11:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-sieben\"}",
-              "aregoland_identity": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+              "aregoland_identity": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
               "aregoland_identity_link_staged": null,
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
             }
           },
           "asked": [
-            "/whoami/a6167b32adfe48c7b463f4e1",
+            "/whoami/59d85d6a512e4dc9f66b2b2f",
             "/eudi/recover",
             "/identity/id-taken",
             "/identity/link"
@@ -8073,7 +8073,7 @@
           "hash": "H-sieben",
           "now": 1792584660000,
           "op": "link",
-          "ret": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+          "ret": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
           "server": {
             "/eudi/recover": [
               200,
@@ -8103,7 +8103,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-sieben",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:11:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-sieben\"}",
-              "aregoland_identity": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+              "aregoland_identity": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
               "aregoland_identity_link_staged": null,
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
@@ -8113,7 +8113,7 @@
           "error": null,
           "events": [],
           "op": "load",
-          "ret": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"isMainDevice\":true}"
+          "ret": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\",\"isMainDevice\":true}"
         },
         {
           "after": {
@@ -8124,7 +8124,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-sieben",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:11:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-sieben\"}",
-              "aregoland_identity": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+              "aregoland_identity": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
               "aregoland_identity_link_staged": "kaputt",
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
@@ -8147,7 +8147,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-sieben",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:11:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-sieben\"}",
-              "aregoland_identity": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+              "aregoland_identity": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
               "aregoland_identity_link_staged": null,
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
@@ -8174,7 +8174,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-sieben",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:11:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-sieben\"}",
-              "aregoland_identity": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+              "aregoland_identity": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
               "aregoland_identity_link_staged": "null",
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
@@ -8197,7 +8197,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-sieben",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:11:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-sieben\"}",
-              "aregoland_identity": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+              "aregoland_identity": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
               "aregoland_identity_link_staged": null,
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
@@ -8224,7 +8224,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-sieben",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:11:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-sieben\"}",
-              "aregoland_identity": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+              "aregoland_identity": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
               "aregoland_identity_link_staged": "{\"hash\":\"H\",\"identity\":{\"deviceId\":5,\"publicKeyJwk\":{}}}",
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
@@ -8247,7 +8247,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-sieben",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:11:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-sieben\"}",
-              "aregoland_identity": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+              "aregoland_identity": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
               "aregoland_identity_link_staged": null,
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
@@ -8274,7 +8274,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-sieben",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:11:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-sieben\"}",
-              "aregoland_identity": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+              "aregoland_identity": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
               "aregoland_identity_link_staged": "{\"hash\":5,\"identity\":{\"deviceId\":\"x\",\"publicKeyJwk\":{}}}",
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
@@ -8297,7 +8297,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-sieben",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:11:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-sieben\"}",
-              "aregoland_identity": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+              "aregoland_identity": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
               "aregoland_identity_link_staged": null,
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
@@ -8324,7 +8324,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-sieben",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:11:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-sieben\"}",
-              "aregoland_identity": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+              "aregoland_identity": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
               "aregoland_identity_link_staged": "{\"hash\":\"H\",\"identity\":{\"deviceId\":\"x\",\"publicKeyJwk\":0}}",
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
@@ -8347,7 +8347,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-sieben",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:11:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-sieben\"}",
-              "aregoland_identity": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+              "aregoland_identity": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
               "aregoland_identity_link_staged": null,
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
@@ -8374,7 +8374,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-sieben",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:11:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-sieben\"}",
-              "aregoland_identity": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+              "aregoland_identity": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
               "aregoland_identity_link_staged": "{\"hash\":\"H\",\"identity\":\"x\"}",
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
@@ -8397,7 +8397,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-sieben",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:11:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-sieben\"}",
-              "aregoland_identity": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+              "aregoland_identity": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
               "aregoland_identity_link_staged": null,
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null
@@ -8424,7 +8424,7 @@
               "aregoland_elected_main_device": null,
               "aregoland_eudi_hash": "H-sieben",
               "aregoland_fsk": "{\"level\":12,\"verified\":true,\"verifiedAt\":\"2026-10-21T12:11:00.000Z\",\"method\":\"account\",\"eudiHash\":\"H-sieben\"}",
-              "aregoland_identity": "{\"deviceId\":\"251193787fe9fdc725a866b3\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"Es-ldN3VchthOOVgXgeQKWPcDTqMnwOs2s6y7D7wtoI\",\"y\":\"owqizebxc1tEvdFHaAnk3nFau5iqzXPsKQJongswQPg\",\"crv\":\"P-256\",\"d\":\"cBkakvF-MP04PZoGDUqMCwIBOKuF1EzfimyOg6x0BGs\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
+              "aregoland_identity": "{\"deviceId\":\"c50c0dd05bec67cb1e4a52df\",\"displayName\":\"Cleo\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"pTJmK3KhatvCBBq2ebX2_WMFuax7IGDt1hT822IQPLI\",\"y\":\"gXVBXS74O5Y4jx8Oc9ytSh0IhrWY6H9qpl8tLW4YLB8\",\"crv\":\"P-256\",\"d\":\"9IG0w2dLGtL5WcZv7v73dfCVXAiD9CadSMz7Oep9TU4\"},\"createdAt\":\"2026-10-21T12:11:00.000Z\",\"keyMaterial\":\"software\",\"keyType\":\"jwk\"}",
               "aregoland_identity_link_staged": "{\"identity\":{\"deviceId\":\"aaaabbbbccccddddeeeeffff\",\"publicKeyJwk\":{\"kty\":\"EC\"},\"keyType\":\"android-keystore\",\"keystoreAlias\":\"alias-1\"},\"attestationChain\":\"nein\",\"hash\":\"H-acht\",\"z\":1}",
               "aregoland_own_device_name": "Unknown",
               "aregoland_own_device_order": null

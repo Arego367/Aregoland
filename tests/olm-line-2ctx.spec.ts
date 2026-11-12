@@ -10,16 +10,11 @@
  *     both ways on Olm frames (0x10/0x11) — not one Signal frame on the
  *     channel — and the relay envelope (`encryptForRelay`, what a call signal
  *     and the introduction take over the server) is `{t:'olm'}` and opens on
- *     the other side. No legacy Signal envelope is counted.
- *  2. (4703g) A peer that holds only an older bundle of ours without Olm keys
- *     and a Signal session from that time — the Signal port for it — is
- *     brought back to Olm by itself, both ways; the Signal envelopes of that
- *     way are counted for 3534g. (Until 4703m a device without WebAssembly
- *     stood here: since the identity runs on the core, such a device cannot
- *     exist — it could not even make its identity.)
- *  3. (4703p) The same, but the peer has no Signal session with us either —
- *     it is on the bare ECDH layer, whose frames this side refuses after a
- *     checked one: brought back to Olm by itself as well.
+ *     the other side.
+ *  2. (4703p) A peer that holds only an older bundle of ours without Olm keys
+ *     and no session with us — it is on the bare ECDH layer, whose frames this
+ *     side refuses after a checked one — is brought back to Olm by itself,
+ *     both ways. (3534g: its Signal twin, 4703g, went with the Signal port.)
  *
  * Laeuft als:  npx playwright test tests/olm-line-2ctx.spec.ts
  */
@@ -163,11 +158,6 @@ const linie = (page: Page) => page.evaluate(() => {
   };
 });
 
-const legacy = (page: Page) => page.evaluate(async () => {
-  const { flushLegacySignalSummary } = await import('/src/app/lib/olm/legacy-signal-count.ts');
-  return flushLegacySignalSummary();
-});
-
 /** 4703s: Anna's connection trail — the repairs name themselves there. */
 const annaTrail = (page: Page) => page.evaluate(async () => {
   const { getProbeText } = await import('/src/app/lib/diagnostics.ts');
@@ -228,82 +218,15 @@ test('3534e: both on the core — the line runs on Olm, chat and relay envelope,
     expect(frames.length, 'frames were watched').toBeGreaterThan(0);
     expect(frames.filter((f) => f === 1 || f === 3 || f === 'sig'), 'no Signal frame on the channel').toEqual([]);
     expect(frames.some((f) => f === 0x10 || f === 0x11 || f === 'olm'), 'Olm frames on the channel').toBe(true);
-    expect(await legacy(g.page), 'no legacy Signal envelope counted').toBeNull();
   }
   await a.ctx.close(); await b.ctx.close();
 });
 
 /**
- * 4703g — the wedge between Aras' phone and Emma's (11./12.11.2026): one side
- * sends Olm on a session the other no longer has, and the other has no Olm
- * keys of it, so it stays on the Signal port. Every Olm frame (call answer,
- * message, the introduction carrying the keys) was lost on the second side,
- * its own frames went through. Rebuilt here: Anna and Ben move from Signal to
- * Olm, then Ben loses his Olm sessions with Anna and her learned bundle and
- * starts again. The line must heal by itself: Anna, still on Olm, gets a
- * Signal frame from Ben and introduces herself once more over Signal (it is
- * named in the trail); Ben learns her keys, moves to Olm, and messages go both
- * ways again.
- */
-test('4703g: a peer that lost its Olm session and our keys is brought back to Olm, both ways', async ({ browser }) => {
-  test.setTimeout(240_000);
-  const { a, b, room } = await paar(browser);
-  await expect.poll(() => linie(a.page), { timeout: 30_000 }).toEqual({ sec: 'signal', olm: true });
-  await expect.poll(() => linie(b.page), { timeout: 30_000 }).toEqual({ sec: 'signal', olm: true });
-  expect(await sende(a.page, 'olm eins', 'm-1')).toBe(true);
-  await expect.poll(() => b.page.evaluate(() => (window as any).__nachrichten), { timeout: 15_000 }).toContain('m-1');
-
-  // Ben's state as Emma's phone had it: Anna's bundle from before Olm (no Olm
-  // part) and a Signal session to her from that time, but no Olm session with
-  // her any more. Anna keeps hers and stays on Olm.
-  await b.page.evaluate(async (annaId) => {
-    const bundles = await import('/src/app/lib/signal/peer-bundle-store.ts');
-    const learned = await bundles.getLearnedBundle(annaId);
-    if (!learned?.olm) throw new Error('no Olm bundle of Anna learned');
-    const { olm: _olm, ...beforeOlm } = learned;
-    await bundles.storeLearnedBundle(annaId, beforeOlm as any);
-    const identity = JSON.parse(localStorage.getItem('aregoland_identity')!);
-    const { getSigningKey } = await import('/src/app/auth/identity.ts');
-    const { initializeKeyManager } = await import('/src/app/lib/signal/key-manager.ts');
-    const { store } = await initializeKeyManager(identity.deviceId, getSigningKey(identity));
-    const { establishSessionFromBundle } = await import('/src/app/lib/signal/session-manager.ts');
-    const signal = await establishSessionFromBundle(store, annaId, beforeOlm as any);
-    if (!signal) throw new Error('no Signal session built');
-    await store.flushSessions();
-    const { dropOlmPeer } = await import('/src/app/lib/olm/sessions.ts');
-    await dropOlmPeer(annaId);
-  }, a.deviceId);
-  const takenBefore = await takenSessions(a.page);
-  await b.page.reload();
-  await verdrahte(b, a.deviceId, room);
-
-  // It heals by itself: Ben ends on Olm again, and messages go both ways.
-  await expect.poll(() => linie(b.page), { message: 'Ben moves back to Olm', timeout: 60_000 })
-    .toEqual({ sec: 'signal', olm: true });
-  // Anna takes Ben's new session (his pre-key introduction) and resends what
-  // went unacknowledged on the old one; a frame sent before that moment is the
-  // app's resend queue's (this harness sends past it), so the next one waits.
-  await expect.poll(() => takenSessions(a.page), { message: 'Anna takes Ben\'s new session', timeout: 30_000 })
-    .toBeGreaterThan(takenBefore);
-  await sendeBisAngenommen(a.page, 'olm zwei', 'm-2');
-  await expect.poll(() => b.page.evaluate(() => (window as any).__nachrichten), { timeout: 20_000 }).toContain('m-2');
-  await sendeBisAngenommen(b.page, 'olm drei', 'm-3');
-  await expect.poll(() => a.page.evaluate(() => (window as any).__nachrichten), { timeout: 20_000 }).toContain('m-3');
-  const trail = await a.page.evaluate(async () => {
-    const { getProbeText } = await import('/src/app/lib/diagnostics.ts');
-    return getProbeText('connection', 'Verbindung');
-  });
-  expect(trail, 'Anna names the re-introduction in her trail').toContain('peer still on Signal');
-  // 3534g counts what still went over the Signal port: Ben's frames to Anna and her re-introduction.
-  expect(await legacy(a.page) ?? '', 'Anna counts the Signal way').toMatch(/p2p sent=[1-9]\d* received=[1-9]/);
-  await a.ctx.close(); await b.ctx.close();
-});
-
-/**
- * 4703p — the second half of the same wedge, measured once 4703g was live:
- * Emma's phone had no Signal session with Aras' phone either, so it wrote ECDH
- * — refused on his checked line — and still never learned his Olm keys. Ben
- * here has only Anna's bundle from before Olm and no session at all.
+ * 4703p — the wedge between Aras' phone and Emma's (11./12.11.2026): Emma's
+ * phone had no Olm keys of his and no session with him, so it wrote ECDH —
+ * refused on his checked line — and never learned his Olm keys. Ben here has
+ * only Anna's bundle without Olm part and no session at all.
  */
 test('4703p: a peer on bare ECDH that lacks our Olm keys is brought back to Olm, both ways', async ({ browser }) => {
   test.setTimeout(240_000);

@@ -309,19 +309,16 @@ pub struct P2pLineFrame {
     pub kind: String,
     #[wasm_bindgen(js_name = olmType)]
     pub olm_type: u32,
-    #[wasm_bindgen(js_name = frameType)]
-    pub frame_type: u8,
     pub packed: bool,
     pub body: Vec<u8>,
     pub outer: String,
 }
 
 fn line_frame(f: LineFrame) -> P2pLineFrame {
-    let mut out = P2pLineFrame { kind: f.kind().into(), olm_type: 0, frame_type: 0, packed: false, body: Vec::new(), outer: String::new() };
+    let mut out = P2pLineFrame { kind: f.kind().into(), olm_type: 0, packed: false, body: Vec::new(), outer: String::new() };
     match f {
         LineFrame::Olm { olm_type, body, packed } => (out.olm_type, out.body, out.packed) = (olm_type, body, packed),
-        LineFrame::Signal { frame_type, body } => (out.frame_type, out.body) = (frame_type, body),
-        LineFrame::SignalText { outer } | LineFrame::Ecdh { outer } => out.outer = outer.text(),
+        LineFrame::Ecdh { outer } => out.outer = outer.text(),
     }
     out
 }
@@ -355,13 +352,6 @@ pub fn p2p_opened_packed(plain: &[u8]) -> Result<String, JsError> {
 #[wasm_bindgen(js_name = p2pOpenedOlmText)]
 pub fn p2p_opened_olm_text(plain: &[u8]) -> String {
     rx::opened_olm_text(plain).json()
-}
-
-/// `openedSignalText(decrypted, outer)` as `{"text"?,"innerMsg"}`, the envelope as JSON text.
-#[wasm_bindgen(js_name = p2pOpenedSignalText)]
-pub fn p2p_opened_signal_text(decrypted: &str, outer: &str) -> Result<String, JsError> {
-    let outer = Jv::parse(outer).ok_or_else(|| JsError::new("envelope is no JSON"))?;
-    Ok(rx::opened_signal_text(decrypted, outer).json())
 }
 
 // ── The 1:1 call's state machine (call-machine.ts) ──────────────────────────

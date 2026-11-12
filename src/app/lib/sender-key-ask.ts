@@ -16,7 +16,7 @@
 //
 //   * **Asker** — the channel line finds a waiting message whose author key is
 //     missing and sends the AUTHOR's device a content-free ask over the sealed
-//     house sync (`sendSpaceSync`, libsignal 1:1 envelope). Fire-and-forget: an
+//     house sync (`sendSpaceSync`, Olm 1:1 envelope). Fire-and-forget: an
 //     offline author means no answer, and the channel line asks again later
 //     (`SenderKeyAskPacer`) — the catch-up is the next moment both are online,
 //     never a server buffer.
@@ -29,7 +29,7 @@
 // a different trust statement and deliberately not built here.
 //
 // What the answer side holds:
-//   * **S17** — who asks is the libsignal-authenticated sender of the envelope
+//   * **S17** — who asks is the Olm-authenticated sender of the envelope
 //     (`encSender`), never a field of the ask. Whether that device may have the
 //     key is read from the local roster and the channel's read rule — the same
 //     rule the push uses (`memberCanReadChannel`). Naming a channel makes

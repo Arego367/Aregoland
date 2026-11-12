@@ -5,10 +5,12 @@
  * Gespiegelt werden GENAU die drei Krypto-Bestände, die bei einer Räumung des
  * Browser-Speichers unersetzlich wären und nirgends sonst gesichert sind:
  *
- *   * `aregoland-signal` — Signal-Identität/PreKeys/Sessions. Verlust: alle
- *     Double-Ratchet-Sessions weg, Peers sehen einen Key-Wechsel, und die neue
- *     registrationId macht ALLE MLS-Records unauffindbar (deren Schlüssel ist
- *     `${spaceId}::${registrationId}`) — Signal-Verlust reißt MLS mit um.
+ *   * `aregoland-signal` — die registrationId der Identität (seit 3534g nur
+ *     sie; bis dahin auch die Schlüssel und Sitzungen des Signal-Ports).
+ *     Verlust: die neue registrationId macht ALLE MLS-Records unauffindbar
+ *     (deren Schlüssel ist `${spaceId}::${registrationId}`).
+ *   * `aregoland-olm` — Olm-Konto und -Sitzungen. Verlust: alle Sitzungen weg,
+ *     Peers sehen einen Schlüsselwechsel.
  *   * `aregoland-mls-groups` — MLS-Gruppen-Zustand (Haus-Chat/-Wolke). Ohne
  *     lokalen State gibt es KEINE Selbstheilung (resyncFromGroupInfo liefert
  *     dann null, der Commit-Empfänger steigt aus).
@@ -39,7 +41,7 @@
  */
 
 import { appStorageDelete, appStorageList, appStoragePut, isAppStorageAvailable } from './app-storage';
-import { OLM_STORE_DB, SIGNAL_STORE_DB, signalDbIdentity, signalDbName } from '@/app/lib/signal/identity-scope';
+import { OLM_STORE_DB, SIGNAL_STORE_DB, SIGNAL_STORE_VERSION, signalDbIdentity, signalDbName } from '@/app/lib/signal/identity-scope';
 import { identityFor } from '@/app/lib/identities/resolver';
 import { listIdentityKeyIds } from '@/app/lib/identities/keys';
 
@@ -61,20 +63,18 @@ export interface MirroredDbSpec {
 /** Die gespiegelten DBs — Rückhol-Seite (storage-mirror-boot.ts) nutzt
  *  DIESELBE Liste (Import), damit Schema nie auseinanderläuft. */
 export const IDB_MIRROR_DBS: MirroredDbSpec[] = [
+  // 3534g: version 2 — only the registration id (`signal-store.ts`); the
+  // Signal port's stores are gone. A mirror file from before still restores:
+  // its rows of the dropped stores are skipped, its old key pair is dropped
+  // at the next load.
   {
-    db: 'aregoland-signal',
-    version: 1,
-    stores: [
-      { name: 'identity' },
-      { name: 'prekeys' },
-      { name: 'signedprekeys' },
-      { name: 'sessions' },
-      { name: 'identitykeys' },
-    ],
+    db: SIGNAL_STORE_DB,
+    version: SIGNAL_STORE_VERSION,
+    stores: [{ name: 'identity' }],
     primaryStore: 'identity',
   },
-  // 3534d: the Olm state (`src/app/lib/olm/store.ts`) — like the Signal store,
-  // a lost account is a new identity for every contact. Its pickle key lies in
+  // 3534d: the Olm state (`src/app/lib/olm/store.ts`) — a lost account is a
+  // new identity for every contact. Its pickle key lies in
   // the `account` record, so a restored database opens on its own.
   {
     db: OLM_STORE_DB,
