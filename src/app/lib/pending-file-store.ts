@@ -2,6 +2,12 @@
  * Pending-Datei-Store (454by) — IndexedDB statt localStorage für die
  * Sender-seitige Datei-Wiederhol-Queue (454br).
  *
+ * 4352b: NO LONGER THE QUEUE. The waiting files are orders of the travelling
+ * pot (`delivery-queue.ts`, family `file`; `chats.ts`), so any own device can
+ * deliver them. This store is only read once at start to move what still lies
+ * here (`migrateLegacyFileQueue`), and the hand-over (`native/handover.ts`)
+ * still carries a store that was not moved yet. Nothing else writes it.
+ *
  * Grund (454by-Befund): Eine wartende Datei wird als Base64 abgelegt, was sie um
  * rund ein Drittel aufbläht — 5 MB Datei ergeben ~6,7 MB Text. Das sprengt das
  * localStorage-Kontingent (~5 MB, geteilt mit dem ganzen Verlauf): das Vormerken

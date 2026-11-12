@@ -1109,6 +1109,21 @@ function collectReferencedMediaIds(): ReferenceScan {
     take(JSON.parse(readLocal(key) ?? "[]"));
   }
 
+  // 4352b: a waiting file names its medium in its order in the travelling pot
+  // (`chats.ts`, family `file`) — a file parked with bare bytes has no history
+  // entry pointing at its medium, only the order. Read raw here (no import of
+  // the queue: this file stays free of the device sync); broken JSON throws
+  // like the histories above.
+  const queue = readLocal("aregoland_delivery_queue");
+  if (queue) {
+    const orders = JSON.parse(queue) as unknown;
+    if (Array.isArray(orders)) {
+      for (const o of orders as Array<{ family?: unknown; order?: { mediaId?: unknown } }>) {
+        if (o?.family === "file" && typeof o.order?.mediaId === "string" && o.order.mediaId) ids.add(o.order.mediaId);
+      }
+    }
+  }
+
   for (const key of ["aregoland_space_chats", "aregoland_space_chat_pending_decrypt"]) {
     const raw = readLocal(key);
     if (!raw) continue;

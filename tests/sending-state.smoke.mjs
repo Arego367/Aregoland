@@ -387,8 +387,9 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
   frisch();
   rows.clear();
   const r = raum(ICH, ANNA);
-  await chats.savePendingFile(r, { msgId: "f-weg", fileName: "a.jpg", fileMime: "image/jpeg" });
-  await chats.savePendingFile(r, { msgId: "f-da", fileName: "b.jpg", fileMime: "image/jpeg", fileData: "data:image/jpeg;base64,AAAA" });
+  // 4352b: a waiting file names its medium; „bytes gone" = the medium is not in the store.
+  await chats.savePendingFile(r, { msgId: "f-weg", mediaId: "cm-00000000000000ee", fileName: "a.jpg", fileMime: "image/jpeg" });
+  await chats.savePendingFile(r, { msgId: "f-da", fileName: "b.jpg", fileMime: "image/jpeg", fileData: "AAAA" });
   chats.savePendingMessage(r, "t-x", "Text");
   await chats.endPendingFileTrying(r, "f-weg", jetzt);
   await chats.endPendingFileTrying(r, "f-da", jetzt);

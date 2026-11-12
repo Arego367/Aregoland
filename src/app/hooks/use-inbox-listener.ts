@@ -26,7 +26,7 @@ import { sweepSendingLedgerAtStart } from "@/app/lib/sending-sweep";
 import { whenCards } from "@/app/lib/core/app-core";
 import { sweepCirclePendingAtStart } from "@/app/lib/circle-pending-sweep";
 import { isRosterPeer } from "@/app/lib/device-roster-share";
-import { holdStatusWrites, migrateLegacyTextQueue } from "@/app/lib/chats";
+import { holdStatusWrites, migrateLegacyTextQueue, migrateLegacyFileQueue } from "@/app/lib/chats";
 import { migrateLegacyTaskQueue } from "@/app/lib/task-invitations";
 import { migrateLegacyCalendarQueue } from "@/app/lib/calendar-invitations";
 import { migrateLegacyCircleQueues } from "@/app/lib/circle-receipt-queues";
@@ -387,6 +387,10 @@ export function useInboxListener(args: InboxListenerArgs) {
     if (vergessen > 0) console.info(`[1817] ${vergessen} Vorstell-Notiz(en) ohne Verbindung weggeräumt`);
     const gehoben = migrateLegacyTextQueue() + migrateLegacyTaskQueue() + migrateLegacyCalendarQueue();
     if (gehoben > 0) console.info(`[1817] ${gehoben} wartende Nachricht(en) in den reisenden Topf gehoben`);
+    // 4352b: the waiting files too — the old IndexedDB queue moves once.
+    void migrateLegacyFileQueue().then((n) => {
+      if (n > 0) console.info(`[4352b] ${n} wartende Datei(en) in den reisenden Topf gehoben`);
+    }).catch(() => { /* IndexedDB unavailable — the old entries stay for the next start */ });
     // 4348: the circle queues (areas, shared meals) travel too — their old
     // device-local lists move once.
     const kreis = migrateLegacyCircleQueues();

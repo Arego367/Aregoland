@@ -304,11 +304,21 @@ import { logCallDiag } from "@/app/lib/call-diagnostics";
  * und fasst die Datei nie am Stück an.
  *
  * `null` heißt: die Bytes sind endgültig weg (Verlauf gelöscht, Medium
- * aufgeräumt) — der Eintrag ist nicht mehr zustellbar.
+ * aufgeräumt) — der Eintrag ist nicht mehr zustellbar. 4352b: so only on the
+ * device that parked it ({@link fileBytesNotHereYet}).
  */
 async function pendingFileSource(f: { fileData?: string; mediaId?: string }): Promise<Blob | string | null> {
   if (f.mediaId) return getChatMediaBlob(f.mediaId);
   return f.fileData ?? null;
+}
+
+/**
+ * 4352b: a file order another own device parked, whose bytes are not on THIS
+ * device (yet). That is no „bytes gone": the order stays lying and untouched
+ * — no deadline ends, the device that has the bytes delivers.
+ */
+function fileBytesNotHereYet(f: { parkedHere?: boolean }, source: Blob | string | null): boolean {
+  return !source && f.parkedHere === false;
 }
 
 // Zustimmung beim Teilen (Aufgabe 864): jedes teilbare Feature meldet EINMAL, wie
@@ -2066,6 +2076,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const fileMe = ownIdentityForRoom(roomId);
           const filePeerId = getPeerIdFromRoomId(roomId, fileMe?.deviceId);
           const fileDeliveredGroup: Array<{ msgId: string; groupId: string }> = [];
+          // 4352b: the pot's orders beside the view (who parked, the brake).
+          const fileOrders = new Map(
+            (targetOfRoom(roomId) ? loadOrders(targetOfRoom(roomId)!) : []).filter((o) => o.family === 'file').map((o) => [o.receipt, o] as const),
+          );
           const fileRemoveNow: string[] = [];    // 802: 1:1 an Alt-Peer (quittiert Dateien nie) → gesendet = raus
           for (const f of pendingFiles) {
             // 1831: Versuchen vorbei → nicht mehr senden, aber liegen lassen —
@@ -2086,7 +2100,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 forgetContactSend(roomId, 'file', f.msgId);
                 continue;
               }
+              // 4352b: the same two rules as the text above — recognition
+              // before delivery and the brake; the circle file lies in the pot too.
+              const gfOrder = fileOrders.get(f.msgId);
+              if (gfOrder && !mayIDeliver(gfOrder, manager.peerSupportsGroupAck(roomId))) continue;
               const source = await pendingFileSource(f);
+              if (fileBytesNotHereYet(f, source)) continue;
+              if (gfOrder && !takeBrakeTurn(gfOrder)) continue;
               // 1831n: Die eigenen Bytes sind weg — auch das ist ein sicheres
               // Nein, nur liegt sein Grund auf dem EIGENEN Gerät (**P14**, nicht
               // P9). Der Eintrag bleibt trotzdem liegen: ohne ihn stünde beim
@@ -2149,8 +2169,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // parallele Delta-Nachlieferung dieselbe Datei ein zweites Mal komplett
             // übertragen (der flushingRooms-Guard deckt nur Flush-vs-Flush). Die Outbox
             // trägt die Datei bis zur Quittung, ein false-'sent' im Delta ist folgenlos.
-            markPacketSent(fkey, f.attempts ?? 0);
+            // 4352b: recognition before delivery and the brake, as for the text.
+            const fOrder = fileOrders.get(f.msgId);
+            if (fOrder && !mayIDeliver(fOrder, manager.peerMayAcknowledgeFile(roomId))) continue;
             const source = await pendingFileSource(f);
+            if (fileBytesNotHereYet(f, source)) continue;
+            if (fOrder && !takeBrakeTurn(fOrder)) continue;
+            markPacketSent(fkey, f.attempts ?? 0);
             // Bytes weg (Verlauf gelöscht, Medium aufgeräumt): der Eintrag kann
             // nie mehr zugestellt werden.
             //
@@ -5571,6 +5596,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Sind sie endgültig weg, ist der Eintrag nicht mehr zustellbar — das ist
       // 'gone', kein Fehlschlag, sonst würde ewig weiter versucht.
       const source = await pendingFileSource(f);
+      if (fileBytesNotHereYet(f, source)) { unmarkPacketSent(pkey); return 'failed'; } // 4352b
       if (!source) return 'gone';
       const ok = await resendFromQueue(
         { kind: 'file', roomId, receipt: f.msgId, unackedBefore: null, via: 'delta' },

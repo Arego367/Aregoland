@@ -65,39 +65,87 @@ globalThis.dispatchEvent = () => true;
 globalThis.Event = class { constructor(type) { this.type = type; } };
 globalThis.CustomEvent = class extends globalThis.Event { constructor(type, init) { super(type); this.detail = init?.detail; } };
 
-// IndexedDB — nur, was die Datei-Warteschlange nutzt: ein Speicher mit
-// Schluessel ausserhalb des Werts, get/put/delete/getAllKeys, oncomplete.
-const idb = new Map();
+// 4352b: the waiting files name a medium — the stand-in holds the media
+// store and its at-rest key too (the same as `chat-media-at-rest.smoke.mjs`).
+// IndexedDB: several databases, stores with keyPath or out-of-line keys,
+// values stored by structured clone (as the real thing does — that is what
+// keeps a CryptoKey non-extractable), and a transaction that completes only
+// after all of its requests (also ones issued from inside `onsuccess`).
+const dbs = new Map(); // name -> Map(storeName -> { keyPath, rows: Map })
+function makeStore(def) {
+  return (tx) => {
+    const req = (fn) => {
+      const r = {};
+      tx._pending++;
+      queueMicrotask(() => {
+        try { r.result = fn(); r.onsuccess?.(); } catch (e) { r.error = e; r.onerror?.(); }
+        tx._pending--;
+      });
+      return r;
+    };
+    const keyOf = (v, k) => (k !== undefined ? k : v[def.keyPath]);
+    const rangeHits = (range) => [...def.rows.values()]
+      .filter((v) => v.origin !== undefined && v.origin === range.lower[0]);
+    const cursor = (hits, mk) => {
+      const r = {};
+      let i = 0;
+      tx._pending++;
+      const step = () => queueMicrotask(() => {
+        if (i >= hits.length) { r.result = null; r.onsuccess?.(); tx._pending--; return; }
+        r.result = { ...mk(hits[i++]), continue: step };
+        r.onsuccess?.();
+      });
+      step();
+      return r;
+    };
+    return {
+      put: (v, k) => req(() => { def.rows.set(keyOf(v, k), structuredClone(v)); return keyOf(v, k); }),
+      get: (k) => req(() => (def.rows.has(k) ? structuredClone(def.rows.get(k)) : undefined)),
+      getKey: (k) => req(() => (def.rows.has(k) ? k : undefined)),
+      getAllKeys: () => req(() => [...def.rows.keys()]),
+      delete: (k) => req(() => { def.rows.delete(k); }),
+      indexNames: { contains: () => def.indexed },
+      createIndex: () => { def.indexed = true; },
+      index: () => ({
+        openKeyCursor: (range) => cursor(rangeHits(range), (v) => ({ key: [v.origin, v.kind, v.storedAt], primaryKey: v.id })),
+        openCursor: (range) => cursor(rangeHits(range), (v) => ({ value: structuredClone(v) })),
+      }),
+    };
+  };
+}
 globalThis.indexedDB = {
-  open: () => {
+  open(name) {
     const req = {};
     queueMicrotask(() => {
-      const tables = new Set(idb.keys());
+      const fresh = !dbs.has(name);
+      if (fresh) dbs.set(name, new Map());
+      const stores = dbs.get(name);
       const db = {
-        objectStoreNames: { contains: (n) => tables.has(n) },
-        createObjectStore: (n) => { if (!idb.has(n)) idb.set(n, new Map()); tables.add(n); },
-        transaction: (name) => {
-          if (!idb.has(name)) idb.set(name, new Map());
-          const rows = idb.get(name);
-          const tx = {};
-          const later = (fn) => { const r = {}; queueMicrotask(() => { r.result = fn(); r.onsuccess?.(); }); return r; };
-          tx.objectStore = () => ({
-            get: (k) => later(() => (rows.has(k) ? structuredClone(rows.get(k)) : undefined)),
-            getAllKeys: () => later(() => [...rows.keys()]),
-            put: (v, k) => { rows.set(k, structuredClone(v)); },
-            delete: (k) => { rows.delete(k); },
-          });
-          queueMicrotask(() => queueMicrotask(() => queueMicrotask(() => tx.oncomplete?.())));
+        objectStoreNames: { contains: (s) => stores.has(s) },
+        createObjectStore: (s, opts) => {
+          stores.set(s, { keyPath: opts?.keyPath, rows: new Map(), indexed: false });
+          return makeStore(stores.get(s))({ _pending: 0 });
+        },
+        transaction: (names) => {
+          const tx = { _pending: 0 };
+          tx.objectStore = (s) => makeStore(stores.get(s))(tx);
+          const check = () => (tx._pending === 0 ? tx.oncomplete?.() : setTimeout(check, 0));
+          setTimeout(check, 0);
           return tx;
         },
+        close() {},
       };
       req.result = db;
-      req.onupgradeneeded?.();
+      req.transaction = { objectStore: (s) => makeStore(stores.get(s))({ _pending: 0 }) };
+      if (fresh) req.onupgradeneeded?.();
       req.onsuccess?.();
     });
     return req;
   },
 };
+globalThis.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
+/** The old file queue's store (only read at start since 4352b) — part 6 asks that nothing lands there. */
+const idb = { get: (name) => dbs.get("aregoland-pending-files")?.get(name)?.rows };
 
 let failed = 0;
 const ok = (c, m) => { if (c) console.log(`  ok  ${m}`); else { failed++; console.error(`  FEHLER  ${m}`); } };

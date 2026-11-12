@@ -25,13 +25,14 @@ import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState }
 import { claimStoredYesIssuer, notYetFiled, type NotFiledVerdict } from '@/app/lib/receipt-verdict';
 import { localKey, localKeyFamily, listLocalKeys, readLocal } from "@/app/lib/local-store";
 import {
-  enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, setOrderDeadlines,
+  enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, setOrderDeadlines, resendOrder,
   targetsWithOrders, updateOrder, isCircleOrder, type DeliveryOrder,
   targetOfRoom as queueTargetOfRoom, roomOfTarget, attemptsOf, loadOrders,
 } from "@/app/lib/delivery-queue";
-import { knownKind, missingTriesUntil, triesUntilFor, tryingEndedFor } from "@/app/lib/delivery-pipeline";
+import { knownKind, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import { chatSending, noteSendingParked } from "@/app/lib/sending-ledger";
-import { getChatMediaBlob } from '@/app/lib/chat-media';
+import { getChatMediaBlob, putChatMedia, newChatMediaId, chatMediaKindOf } from '@/app/lib/chat-media';
+import { sha256HexOfBlob } from '@/app/lib/sha256-stream';
 import { loadIdentity } from "@/app/auth/identity";
 import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
@@ -1182,7 +1183,13 @@ export function removePendingMessages(roomId: string, deliveredIds: string[]): P
   // 1817: das Entfernen geht als Lösch-Notiz über den Abgleich hinaus und räumt
   // den Eintrag damit auf ALLEN eigenen Geräten — genau das, was die Quittung
   // tun soll, ohne dass es dafür einen neuen Weg braucht.
-  return removeOrders(target, deliveredIds)
+  // 4352b: every order of these receipts EXCEPT the file orders — the same
+  // receipt call reaches the file queue, which now lies in the same pot and
+  // clears its own (its removed entries tell the circle tick what went).
+  const ids = new Set(deliveredIds);
+  const mine = loadOrders(target).filter((o) => ids.has(o.receipt) && o.family !== 'file').map((o) => o.receipt);
+  if (mine.length === 0) return [];
+  return removeOrders(target, mine)
     .filter((o) => o.kind === 'message' || o.kind === 'group-message')
     .map(asPendingMessage);
 }
@@ -1216,15 +1223,11 @@ export function isGroupMessageQueued(groupId: string, msgId: string): boolean {
   );
 }
 
-/** 1758: dasselbe für die Kreis-DATEI — ihre Warteschlange liegt in IndexedDB. */
+/** 1758: dasselbe für die Kreis-DATEI — seit 4352b ebenfalls im reisenden Topf. */
 export async function isGroupFileQueued(groupId: string, msgId: string): Promise<boolean> {
-  try {
-    for (const roomId of await idbAllRoomIdsWithFiles()) {
-      const files = await idbGetFiles(roomId);
-      if (files.some((f) => f.msgId === msgId && f.groupId === groupId)) return true;
-    }
-  } catch { /* IndexedDB nicht erreichbar — dann ist nichts nachweisbar wartend */ }
-  return false;
+  return targetsWithOrders().some((target) =>
+    fileOrders(target).some((o) => o.receipt === msgId && (o.order as { groupId?: string }).groupId === groupId),
+  );
 }
 
 /**
@@ -1366,42 +1369,29 @@ export async function removeGroupPendingLocal(groupId: string): Promise<void> {
     const weg = textOrders(target).filter((o) => (o.order as { groupId?: unknown }).groupId === groupId);
     if (weg.length > 0) removeOrders(target, weg.map((o) => o.receipt));
   }
-  try {
-    for (const roomId of await idbAllRoomIdsWithFiles()) {
-      await withFileQueueLock(roomId, async () => {
-        const all = await idbGetFiles(roomId);
-        const rest = all.filter((f) => f?.groupId !== groupId);
-        if (rest.length !== all.length) await idbPutFiles(roomId, rest);
-      });
-    }
-  } catch { /* IndexedDB unavailable — then nothing can be delivered from it either */ }
+  // 4352b: the circle files lie in the pot too.
+  for (const target of targetsWithOrders()) {
+    const weg = fileOrders(target).filter((o) => (o.order as { groupId?: unknown }).groupId === groupId);
+    if (weg.length > 0) removeOrders(target, weg.map((o) => o.receipt));
+  }
 }
 
 /**
  * Umzug einer Gruppe (1414), Datei-Hälfte: die wartenden ANHÄNGE tragen die
- * Gruppe ebenfalls als Feld, liegen aber in IndexedDB. Eigene Funktion, weil sie
- * asynchron ist — der Rest des Umzugs darf nicht daran hängen, ob IndexedDB
- * gerade antwortet.
+ * Gruppe ebenfalls als Feld. 4352b: they lie in the travelling pot like the
+ * text — rewritten through the pot, so the move reaches my other devices.
+ * Async only by its old signature.
  */
 export async function moveGroupPendingFilesLocal(from: string, to: string): Promise<number> {
   if (!from || !to || from === to) return 0;
   let moved = 0;
-  try {
-    for (const roomId of await idbAllRoomIdsWithFiles()) {
-      // Über dieselbe Serialisierung wie jede andere Mutation der Datei-Queue —
-      // ein gleichzeitig laufender Nachreiche-Lauf läse sonst denselben Stand
-      // und schriebe den umgezogenen wieder weg (die 454br-Fehlerklasse).
-      // NICHT über `savePendingFile`: das ist idempotent je `msgId` und ließe
-      // den vorhandenen Eintrag mit der ALTEN Gruppe unverändert stehen.
-      moved += await withFileQueueLock(roomId, async () => {
-        const all = await idbGetFiles(roomId);
-        let hits = 0;
-        const next = all.map((f) => (f?.groupId === from ? (hits++, { ...f, groupId: to }) : f));
-        if (hits > 0) await idbPutFiles(roomId, next);
-        return hits;
-      });
+  for (const target of targetsWithOrders()) {
+    for (const o of fileOrders(target)) {
+      if ((o.order as { groupId?: string }).groupId !== from) continue;
+      updateOrder(target, o.receipt, (ord) => ({ ...ord, groupId: to }));
+      moved++;
     }
-  } catch { /* IndexedDB nicht erreichbar — dann bleiben die Dateien, wo sie sind */ }
+  }
   return moved;
 }
 
@@ -1467,24 +1457,7 @@ export async function getRoomsWithPending(opts: { live?: boolean } = {}): Promis
     if (!raw || raw === '[]' || raw === '{}') continue;
     rooms.add(key.slice(prefix.length));
   }
-  // Datei-Queue (IndexedDB, 454by) — getAllKeys liefert nur nicht-leere Rooms.
-  // 454cb: Ein IndexedDB-Ausfall (Storage hart deaktiviert / bestimmte
-  // Privatmodi, indexedDB.open lehnt ab) darf NICHT die bereits gesammelten
-  // Text-Rooms mit verschlucken — sonst überspränge der globale Online-/
-  // Sichtbar-Flush auch wartenden Text. Bei IDB-Fehler auf 'nur Text-Rooms'
-  // degradieren (der per-Room 'connected'-Pfad flusht Text ohnehin direkt).
-  try {
-    for (const roomId of await idbAllRoomIdsWithFiles()) {
-      if (opts.live && !rooms.has(roomId)) {
-        const target = queueTargetOfRoom(roomId);
-        const files = await idbGetFiles(roomId);
-        if (files.every((f) => tryingEndedFor(f?.groupId ? 'group-file' : 'file', target, f?.triesUntil, f?.attempts ?? 0, now))) continue;
-      }
-      rooms.add(roomId);
-    }
-  } catch {
-    // IndexedDB nicht verfügbar — Text-Rooms bleiben erhalten.
-  }
+  // 4352b: the file queue lies in the pot — its targets came with the loop above.
   // 3886b: the house placeholder member „aregoland" is no device and never
   // comes on a line — #143 named it among the absent rooms of every wave.
   if (opts.live) for (const r of rooms) if (r.split(':').includes(HOUSE_PLACEHOLDER_MEMBER)) rooms.delete(r);
@@ -1500,230 +1473,242 @@ const HOUSE_PLACEHOLDER_MEMBER = 'aregoland';
 // (Datei über die ungeprüfte ECDH-Leitung blockiert). Ohne diese Queue ginge eine
 // vom Kind-Schutz blockierte Datei still verloren (kein Nachsenden, keine Anzeige).
 //
-// 454by: Speicher ist jetzt IndexedDB statt localStorage — eine Base64-Datei
-// sprengt sonst das localStorage-Kontingent (~5 MB, geteilt mit dem ganzen
-// Verlauf) und ging still verloren. Seit 524ci gibt es keine feste Anhang-Grenze
-// mehr, IndexedDB fasst auch große Dateien. Die Funktionen sind dadurch async;
-// die Queue-Semantik bleibt gleich.
+// 4352b: THE FILE QUEUE TRAVELS. Until now it lay in IndexedDB on the device
+// that sent (`pending-file-store.ts`, 454by) — a phone in the cupboard held
+// every waiting file. Now each waiting file is an order of the travelling pot
+// (`delivery-queue.ts`, family `file`), exactly as the text beside it: the
+// TARGET DEVICE is the address, the `msgId` is the receipt and is never
+// re-minted, counter and deadline are the pot's.
+//
+// WHAT TRAVELS IS THE REFERENCE, NEVER THE BYTES: `{ mediaId, fileName,
+// fileMime, size, hash, groupId?, sentAt }`. The bytes lie in the media store
+// (`chat-media.ts`) under the `mediaId` — the same id on every own device
+// (the chat mirror carries it with the message). An entry that still came
+// with bare bytes (`fileData`, a caller without a medium) is filed into the
+// media store first, so the pot stays small whatever the file's size. A sister
+// device that lacks the bytes leaves the order lying — missing bytes THERE are
+// no „bytes gone" (cover 4352 slice 2 lets it fetch them).
+//
+// The old IndexedDB queue is read once at start and moved
+// ({@link migrateLegacyFileQueue}); afterwards nothing writes it.
 
 export interface PendingFile {
   msgId: string;
   /**
-   * Base64-Daten ohne data:-Präfix — der Weg für kleine Anhänge und für
-   * Bestands-Einträge aus der Zeit vor {@link PendingFile.mediaId}.
-   */
-  fileData?: string;
-  /**
-   * 879: Verweis in den Medien-Speicher statt der Bytes selbst — der Weg für
-   * große Dateien.
-   *
-   * WARUM: Die Bytes hier NOCH EINMAL abzulegen (und zwar je Ziel-Gerät ein
-   * weiteres Mal) hieß, eine 1-TB-Datei drei- bis viermal auf der Platte zu
-   * haben — und sie beim Nachsenden als eine Zeichenkette in den Arbeitsspeicher
-   * zu holen. Die eigene Nachricht trägt die Datei ohnehin schon im
-   * Medien-Speicher; hier steht nur noch, WELCHE es ist. Der Nachsende-Lauf
-   * liest sie von dort stückweise.
+   * 879 / 4352b: where the bytes lie in the media store — the only way a
+   * waiting file names its bytes. The order never carries them.
    */
   mediaId?: string;
+  /**
+   * Bare base64 bytes (no `data:` prefix) — ONLY on the way in
+   * ({@link savePendingFile} files them into the media store) and in entries
+   * of the old IndexedDB queue. Never stored in the pot.
+   */
+  fileData?: string;
   fileName: string;
   fileMime: string;
   /** 664: gesetzt bei einer Gruppen-Datei — Flush über `sendGroupFile`. */
   groupId?: string;
-  /** 802 (4.77): erfolgreiche Sende-Durchläufe ohne Datei-Quittung (siehe {@link PendingMessage.attempts}). */
+  /** 4352b: the file's size in bytes, as parked (a sister checks fetched bytes against it). */
+  size?: number;
+  /** 4352b: SHA-256 (hex) of the bytes, written a moment after parking (hashing a big file takes time). */
+  hash?: string;
+  /** 802 (4.77): erfolgreiche Sende-Durchläufe ohne Datei-Quittung — kontoweit (1817). */
   attempts?: number;
   /**
    * 1831: Bis wann diese Datei versucht wird (siehe {@link PendingMessage.triesUntil}).
-   *
-   * BEI DER DATEI TRÄGT DAS FELD MEHR ALS BEI DER NACHRICHT: Diese
-   * Warteschlange IST der Byte-Speicher des Nachsendens — bis 1831 flog der
-   * Eintrag am Deckel heraus und die Bytes waren weg (gemessen 1801t §6).
-   * Jetzt endet nur das Versuchen; die Bytes bleiben liegen, weil „erneut
-   * senden" sie braucht.
+   * Danach endet nur das Versuchen; der Auftrag und die Bytes im
+   * Medien-Speicher bleiben liegen, weil „erneut senden" sie braucht.
    */
   triesUntil?: number;
   /**
    * When the file was first sent (ms epoch) — every resend puts this on the
    * file head (`at` on `file_start`/`group_file_start`), so the receiver shows
-   * when it was sent. Missing on entries parked before the field existed: they
-   * go out without it and show their arrival.
+   * when it was sent.
    */
   sentAt?: number;
+  /**
+   * 4352b: `true` when THIS device parked the order. Only there does a
+   * missing medium mean „the bytes are gone" — on a sister device it means
+   * „not fetched yet".
+   */
+  parkedHere?: boolean;
 }
 
-// Per-Room-Serialisierung der Datei-Queue-Mutationen (454cb): savePendingFile und
-// removePendingFiles machen read-modify-write mit einem await zwischen Lesen und
-// Schreiben. Liefen zwei davon gleichzeitig auf DENSELBEN Room, läsen beide
-// denselben Stand und der zweite Put überschriebe den ersten (Lost Update — genau
-// die 454br/454by-Fehlerklasse). Eine kleine Promise-Kette pro Room serialisiert
-// die Mutationen; Lese-Zugriffe (loadPendingFiles) bleiben ungebremst (eine
-// IDB-Transaktion liefert ohnehin einen konsistenten Schnappschuss).
-const fileQueueLocks = new Map<string, Promise<unknown>>();
-
-function withFileQueueLock<T>(roomId: string, op: () => Promise<T>): Promise<T> {
-  const prev = fileQueueLocks.get(roomId) ?? Promise.resolve();
-  // op() läuft erst, wenn der Vorgänger fertig ist — auch nach dessen Fehler.
-  const run = prev.then(op, op);
-  const tail = run.catch(() => {});
-  fileQueueLocks.set(roomId, tail);
-  // Lock-Eintrag aufräumen, sobald niemand mehr dahinter angehängt hat.
-  void tail.then(() => {
-    if (fileQueueLocks.get(roomId) === tail) fileQueueLocks.delete(roomId);
-  });
-  return run;
+/** Nur die Datei-Sorten — im Topf liegen auch die anderen Warteschlangen. */
+function fileOrders(target: string): DeliveryOrder[] {
+  return loadOrdersOf(target, 'file');
 }
 
-/** Lädt die Datei-Wiederhol-Queue für einen Room */
-export function loadPendingFiles(roomId: string): Promise<PendingFile[]> {
-  return idbGetFiles(roomId);
+/** Topf-Eintrag → das, was die Aufrufer der Datei-Queue seit jeher lesen. */
+function asPendingFile(o: DeliveryOrder): PendingFile {
+  const ord = o.order as Partial<PendingFile>;
+  const out: PendingFile = {
+    msgId: o.receipt,
+    fileName: String(ord.fileName ?? ''),
+    fileMime: String(ord.fileMime || 'application/octet-stream'),
+  };
+  if (typeof ord.mediaId === 'string' && ord.mediaId) out.mediaId = ord.mediaId;
+  if (typeof ord.groupId === 'string' && ord.groupId) out.groupId = ord.groupId;
+  if (typeof ord.size === 'number' && Number.isFinite(ord.size) && ord.size >= 0) out.size = ord.size;
+  if (typeof ord.hash === 'string' && /^[0-9a-f]{64}$/.test(ord.hash)) out.hash = ord.hash;
+  const n = attemptsOf(o);
+  if (n > 0) out.attempts = n;
+  if (typeof o.triesUntil === 'number') out.triesUntil = o.triesUntil;
+  const sentAt = typeof ord.sentAt === 'number' ? ord.sentAt : Date.parse(o.queuedAt);
+  if (Number.isFinite(sentAt) && sentAt > 0) out.sentAt = sentAt;
+  out.parkedHere = !!o.createdBy && o.createdBy === (loadIdentity()?.deviceId ?? '');
+  return out;
 }
 
 /**
- * Legt eine Datei in die Wiederhol-Queue (454br/454by). Gibt true zurück, wenn das
- * Vormerken geklappt hat. Mit IndexedDB (454by) fasst der Speicher auch große
- * Dateien (keine feste Grenze mehr seit 524ci) — ein false tritt nur noch bei
- * echter Speicher-Erschöpfung auf; dann bleibt es beim alten Verhalten
- * (Datei-Bubble auf 'pending').
+ * The bytes of an entry that came with bare `fileData` — filed into the media
+ * store so the order can name them. `null`: the store refused, nothing parked.
  */
-export function savePendingFile(roomId: string, file: PendingFile): Promise<boolean> {
-  // 1834 (Card 0.89): noted before the IndexedDB write, not after it. The
-  // target is a recipient of this sending whether or not its entry could be
-  // stored; leaving it out would let a check through for the others.
+async function fileBytesAsMedium(file: PendingFile): Promise<string | null> {
+  if (file.mediaId) return file.mediaId;
+  if (typeof file.fileData !== 'string' || !file.fileData) return null;
+  const mediaId = newChatMediaId();
+  const mime = file.fileMime || 'application/octet-stream';
+  try {
+    await putChatMedia({
+      id: mediaId,
+      kind: chatMediaKindOf('file', mime),
+      origin: 'direct',
+      dataUrl: `data:${mime};base64,${file.fileData}`,
+      storedAt: new Date().toISOString(),
+    });
+    return mediaId;
+  } catch {
+    return null;
+  }
+}
+
+/** The order's payload — the reference, never the bytes. */
+function fileOrderPayload(file: PendingFile, mediaId: string, size: number | null): Record<string, unknown> {
+  const entry: Record<string, unknown> = { mediaId, fileName: file.fileName, fileMime: file.fileMime };
+  if (file.groupId) entry.groupId = file.groupId;
+  if (typeof file.sentAt === 'number') entry.sentAt = file.sentAt;
+  if (size !== null) entry.size = size;
+  if (file.hash) entry.hash = file.hash;
+  return entry;
+}
+
+/**
+ * 4352b: the hash of a parked file, written into its order a moment later —
+ * hashing a big file reads all of it (piecewise, `sha256-stream.ts`), and the
+ * parking must not wait for that. Every own device gets it with the order.
+ */
+function noteFileHashLater(target: string, msgId: string, mediaId: string): void {
+  void (async () => {
+    const blob = await getChatMediaBlob(mediaId);
+    if (!blob) return;
+    const hash = await sha256HexOfBlob(blob);
+    if (!fileOrders(target).some((o) => o.receipt === msgId)) return;
+    updateOrder(target, msgId, (o) => (o.hash === hash ? o : { ...o, hash, size: blob.size }));
+  })().catch(() => { /* no hash: a sister device then checks the size only */ });
+}
+
+/** Lädt die Datei-Wiederhol-Queue für einen Room — aus dem reisenden Topf (4352b). */
+export async function loadPendingFiles(roomId: string): Promise<PendingFile[]> {
   const target = targetOfRoom(roomId);
-  if (target && file.msgId) noteSendingParked(chatSending(file.msgId), target, file.msgId);
-  return withFileQueueLock(roomId, async () => {
-    try {
-      const all = await idbGetFiles(roomId);
-      // 802 (4.77): idempotent pro msgId — die Outbox-first-Ablage (vor dem Senden)
-      // legt kein Doppel an, falls die Datei schon wartet.
-      if (all.some((p) => p.msgId === file.msgId)) return true;
-      // 1831: Die Frist wird HIER gestempelt, im einen Moment, in dem der
-      // Eintrag entsteht — nicht beim ersten Sende-Versuch. Wer die Gegenseite
-      // gar nicht erreicht, finge sonst nie eine Uhr an.
-      const until = triesUntilFor(file.groupId ? 'group-file' : 'file');
-      all.push(until === null ? file : { ...file, triesUntil: until });
-      await idbPutFiles(roomId, all);
-      return true;
-    } catch {
-      return false;
-    }
-  });
+  if (!target) return [];
+  return fileOrders(target).map(asPendingFile);
+}
+
+/**
+ * Legt eine Datei in die Wiederhol-Queue (454br). Gibt true zurück, wenn das
+ * Vormerken geklappt hat. 802 (4.77): idempotent pro msgId — die
+ * Outbox-first-Ablage (vor dem Senden) legt kein Doppel an. 4352b: in den
+ * reisenden Topf, als Verweis auf den Medien-Speicher; bloße Bytes werden
+ * vorher dort abgelegt.
+ */
+export async function savePendingFile(roomId: string, file: PendingFile): Promise<boolean> {
+  // 1834 (Card 0.89): noted before the write, not after it. The target is a
+  // recipient of this sending whether or not its entry could be stored.
+  const target = targetOfRoom(roomId);
+  if (!target) {
+    console.error(`[4352b] savePendingFile: "${roomId}" ist kein Paar-Raum dieses Kontos — nichts vorgemerkt`);
+    return false;
+  }
+  if (file.msgId) noteSendingParked(chatSending(file.msgId), target, file.msgId);
+  if (fileOrders(target).some((o) => o.receipt === file.msgId)) return true;
+  const mediaId = await fileBytesAsMedium(file);
+  if (!mediaId) return false;
+  let size: number | null = typeof file.size === 'number' ? file.size : null;
+  if (size === null) {
+    try { size = (await getChatMediaBlob(mediaId))?.size ?? null; } catch { size = null; }
+  }
+  // 1831: the deadline is stamped by the pot when the order arises.
+  const ok = enqueueOrder('file', file.groupId ? 'group-file' : 'file', target, file.msgId, fileOrderPayload(file, mediaId, size), file.attempts ?? 0);
+  if (ok && typeof file.triesUntil === 'number') setOrderDeadlines(target, file.triesUntil, file.msgId);
+  if (ok && !file.hash) noteFileHashLater(target, file.msgId, mediaId);
+  return ok;
 }
 
 /**
  * 802 (4.77): zählt einen erfolgreichen Sende-Durchlauf ohne Datei-Quittung und gibt
- * den neuen Stand zurück (0, wenn nicht gefunden). Gegenstück zu
- * {@link bumpPendingMessageAttempts} für die IndexedDB-Datei-Queue.
+ * den neuen kontoweiten Stand zurück (0, wenn nicht gefunden).
  */
-export function bumpPendingFileAttempts(roomId: string, msgId: string): Promise<number> {
-  return withFileQueueLock(roomId, async () => {
-    const all = await idbGetFiles(roomId);
-    let next = 0;
-    const updated = all.map((p) => {
-      if (p.msgId !== msgId) return p;
-      next = (p.attempts ?? 0) + 1;
-      return { ...p, attempts: next };
-    });
-    if (next > 0) await idbPutFiles(roomId, updated);
-    return next;
-  });
+export async function bumpPendingFileAttempts(roomId: string, msgId: string): Promise<number> {
+  const target = targetOfRoom(roomId);
+  if (!target || !fileOrders(target).some((o) => o.receipt === msgId)) return 0;
+  return noteAttempt(target, msgId);
 }
 
 /**
- * 1831: Setzt die Frist der wartenden Dateien eines Raums.
- *
- * Gegenstück zu {@link setPendingOrderDeadlines}, gleiche zwei Aufrufe: ohne
- * `until` bekommen nur Bestands-Einträge ihre Frist (**S15**), mit `until`
- * werden alle darauf heruntergezogen und nie darüber hinaus (`Math.min`) — das
- * ist der Weg, den eine Sperre nimmt (**S2**).
+ * 1831: Setzt die Frist der wartenden Dateien eines Raums — ohne `until` nur
+ * für Einträge ohne Frist (**S15**), mit `until` alle darauf herunter (**S2**).
+ * Through the pot, so the change reaches my other devices with the order.
  */
-export function setPendingFileDeadlines(roomId: string, until?: number): Promise<void> {
-  return writeFileDeadlines(roomId, until, () => true);
+export async function setPendingFileDeadlines(roomId: string, until?: number): Promise<void> {
+  const target = targetOfRoom(roomId);
+  if (!target) return;
+  for (const o of fileOrders(target)) setOrderDeadlines(target, until, o.receipt);
 }
 
-/**
- * 1831: Beendet das Versuchen für GENAU EINE wartende Datei — der Weg des
- * Deckels, der je Eintrag gilt und nicht je Raum.
- */
-export function endPendingFileTrying(roomId: string, msgId: string, until: number = Date.now()): Promise<void> {
-  return writeFileDeadlines(roomId, until, (f) => f.msgId === msgId);
-}
-
-function writeFileDeadlines(
-  roomId: string,
-  until: number | undefined,
-  matches: (file: PendingFile) => boolean,
-): Promise<void> {
-  return withFileQueueLock(roomId, async () => {
-    const now = Date.now();
-    const all = await idbGetFiles(roomId);
-    let changed = false;
-    const next = all.map((f) => {
-      if (!matches(f)) return f;
-      const kind = f.groupId ? 'group-file' : 'file';
-      const wanted = until === undefined
-        ? missingTriesUntil(kind, f.triesUntil, now)
-        : Math.min(f.triesUntil ?? Number.POSITIVE_INFINITY, until);
-      if (wanted === null || wanted === f.triesUntil) return f;
-      changed = true;
-      return { ...f, triesUntil: wanted };
-    });
-    if (changed) await idbPutFiles(roomId, next);
-  });
+/** 1831: Beendet das Versuchen für GENAU EINE wartende Datei. */
+export async function endPendingFileTrying(roomId: string, msgId: string, until: number = Date.now()): Promise<void> {
+  const target = targetOfRoom(roomId);
+  if (!target || !fileOrders(target).some((o) => o.receipt === msgId)) return;
+  setOrderDeadlines(target, until, msgId);
 }
 
 /**
  * Entfernt zugestellte Dateien aus der Wiederhol-Queue und gibt die WIRKLICH
- * entfernten Einträge zurück (1758 — wie {@link removePendingMessages}: die
- * Quittung trägt nur die `msgId`, die Gruppen-Zugehörigkeit bringt der Eintrag mit).
+ * entfernten Einträge zurück (1758). Only the file orders: the same receipt
+ * call also reaches the text queue, and each clears its own.
  */
-export function removePendingFiles(roomId: string, deliveredIds: string[]): Promise<PendingFile[]> {
-  return withFileQueueLock(roomId, async () => {
-    const idSet = new Set(deliveredIds);
-    const all = await idbGetFiles(roomId);
-    const removed = all.filter((p) => idSet.has(p.msgId));
-    // 802 (4.77): kein IDB-Write, wenn nichts entfernt wurde — die Text-Quittung
-    // (onDeliveryAck) ruft dies für JEDEN msg_ack, meist ohne passende Datei.
-    if (removed.length === 0) return [];
-    await idbPutFiles(roomId, all.filter((p) => !idSet.has(p.msgId)));
-    return removed;
-  });
+export async function removePendingFiles(roomId: string, deliveredIds: string[]): Promise<PendingFile[]> {
+  const target = targetOfRoom(roomId);
+  if (!target || deliveredIds.length === 0) return [];
+  const ids = new Set(deliveredIds);
+  const mine = fileOrders(target).filter((o) => ids.has(o.receipt)).map((o) => o.receipt);
+  if (mine.length === 0) return [];
+  return removeOrders(target, mine).filter((o) => o.family === 'file').map(asPendingFile);
 }
 
 /**
  * 1834 (Card 0.89): send a waiting file again — a new deadline and a fresh
- * attempt counter for the entry of this `msgId`, and only if its trying has
- * ENDED. The entry stays where it is (its bytes are the resend's source); the
- * file queue does not travel, so there is no round to carry. `false`: nothing
- * to send again.
+ * counter, only if its trying has ENDED. Since 4352b through the pot's round,
+ * so „send again" reaches my other devices as well.
  */
-export function resendPendingFile(roomId: string, msgId: string, now: number = Date.now()): Promise<boolean> {
-  return withFileQueueLock(roomId, async () => {
-    const all = await idbGetFiles(roomId);
-    let changed = false;
-    const next = all.map((f) => {
-      if (f.msgId !== msgId || typeof f.triesUntil !== 'number' || now < f.triesUntil) return f;
-      const until = triesUntilFor(f.groupId ? 'group-file' : 'file', now);
-      if (until === null) return f;
-      changed = true;
-      const { attempts: _alt, ...rest } = f;
-      return { ...rest, triesUntil: until };
-    });
-    if (changed) await idbPutFiles(roomId, next);
-    return changed;
-  });
+export async function resendPendingFile(roomId: string, msgId: string, now: number = Date.now()): Promise<boolean> {
+  const target = targetOfRoom(roomId);
+  if (!target) return false;
+  const o = fileOrders(target).find((x) => x.receipt === msgId);
+  if (!o || typeof o.triesUntil !== 'number' || now < o.triesUntil) return false;
+  return resendOrder(target, msgId, now);
 }
 
-/**
- * 1834 (Card 0.89): every waiting file, over all rooms — what the state of a
- * chat sending reads. The file queue lives in IndexedDB, one list per room.
- */
+/** 1834 (Card 0.89): every waiting file, over all targets — each under MY room to it. */
 export async function loadAllPendingFiles(): Promise<Array<{ roomId: string; file: PendingFile }>> {
   const out: Array<{ roomId: string; file: PendingFile }> = [];
-  try {
-    for (const roomId of await idbAllRoomIdsWithFiles()) {
-      for (const file of await idbGetFiles(roomId)) if (file?.msgId) out.push({ roomId, file });
-    }
-  } catch { /* IndexedDB nicht erreichbar — dann ist hier nichts nachweisbar wartend */ }
+  for (const target of targetsWithOrders()) {
+    const room = roomOfTarget(target);
+    if (!room) continue;
+    for (const o of fileOrders(target)) out.push({ roomId: room, file: asPendingFile(o) });
+  }
   return out;
 }
 
@@ -1732,34 +1717,65 @@ export async function loadAllPendingFiles(): Promise<Array<{ roomId: string; fil
  *
  * The same question the resend branch asks before it gives up on an entry
  * (`pendingFileSource` in `use-p2p-handlers.ts`), and the same answer: a
- * `mediaId` whose blob does not resolve counts as gone, even if a trimmed
- * mirror entry of it is still there. Recognised at the entry itself — never at
- * a stored reason (**P9**). An unreadable media store answers „still there": a
- * reason shown in doubt would be a false one.
+ * `mediaId` whose blob does not resolve counts as gone. An unreadable media
+ * store answers „still there": a reason shown in doubt would be a false one.
+ * 4352b: on a sister device (`parkedHere` false) missing bytes are „not here
+ * yet", never „gone" — the answer is `true` there.
  */
-export async function pendingFileHasBytes(f: Pick<PendingFile, 'fileData' | 'mediaId'>): Promise<boolean> {
+export async function pendingFileHasBytes(f: Pick<PendingFile, 'fileData' | 'mediaId' | 'parkedHere'>): Promise<boolean> {
   if (f.mediaId) {
-    try { return (await getChatMediaBlob(f.mediaId)) !== null; } catch { return true; }
+    try { return (await getChatMediaBlob(f.mediaId)) !== null || f.parkedHere === false; } catch { return true; }
   }
   return !!f.fileData;
 }
 
 /**
  * Only the DIRECT files of a pair room — the circle files to the same device
- * stay (1875): a removed contact can still share a circle, and the circle keeps
- * delivering to its members; clearing a pair room's history is no act on a
- * circle either. Writes only when there was a direct file to take away.
- *
- * There is deliberately no „clear all files of a room" beside it any more —
- * its one caller was {@link clearChatLocal}, and it took the circle files along.
+ * stay (1875). Writes only when there was a direct file to take away.
  */
-export function clearDirectPendingFiles(roomId: string): Promise<void> {
-  return withFileQueueLock(roomId, async () => {
-    const all = await idbGetFiles(roomId);
-    const circle = all.filter((f) => !!f?.groupId);
-    if (circle.length === all.length) return;
-    await idbPutFiles(roomId, circle);
-  });
+export async function clearDirectPendingFiles(roomId: string): Promise<void> {
+  const target = targetOfRoom(roomId);
+  if (!target) return;
+  const direct = fileOrders(target).filter((o) => !(o.order as { groupId?: unknown }).groupId).map((o) => o.receipt);
+  if (direct.length > 0) removeOrders(target, direct);
+}
+
+/**
+ * 4352b: the old device-local file queue (`pending-file-store.ts`, IndexedDB)
+ * moved into the pot — once, at start. Counter and deadline go along (1817p,
+ * 1831t: a move is no new sending). An entry with bare bytes gets its medium
+ * first; one whose bytes are gone moves without (it then shows as „nicht
+ * zugestellt", as before). Only a room whose every entry moved is emptied —
+ * whatever could not move stays the only copy.
+ */
+export async function migrateLegacyFileQueue(): Promise<number> {
+  let moved = 0;
+  let rooms: string[];
+  try { rooms = await idbAllRoomIdsWithFiles(); } catch { return 0; }
+  for (const roomId of rooms) {
+    try {
+      const target = targetOfRoom(roomId);
+      if (!target) continue;
+      const left: PendingFile[] = [];
+      for (const f of await idbGetFiles(roomId)) {
+        if (!f?.msgId) continue;
+        if (fileOrders(target).some((o) => o.receipt === f.msgId)) continue;
+        const mediaId = await fileBytesAsMedium(f);
+        if (!mediaId && typeof f.fileData === 'string' && f.fileData) { left.push(f); continue; }
+        const payload = mediaId
+          ? fileOrderPayload(f, mediaId, null)
+          : { fileName: f.fileName, fileMime: f.fileMime, ...(f.groupId ? { groupId: f.groupId } : {}), ...(typeof f.sentAt === 'number' ? { sentAt: f.sentAt } : {}) };
+        if (!enqueueOrder('file', f.groupId ? 'group-file' : 'file', target, f.msgId, payload, f.attempts ?? 0)) { left.push(f); continue; }
+        if (typeof f.triesUntil === 'number') setOrderDeadlines(target, f.triesUntil, f.msgId);
+        if (mediaId) noteFileHashLater(target, f.msgId, mediaId);
+        moved++;
+      }
+      await idbPutFiles(roomId, left);
+    } catch (e) {
+      console.warn('[4352b] legacy file queue skipped', roomId, e);
+    }
+  }
+  return moved;
 }
 
 // ── Pending-Chat-Clear (Outbox für 'Für beide löschen' wenn Peer offline) ────

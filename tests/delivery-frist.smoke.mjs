@@ -357,7 +357,9 @@ const TAG = 24 * 60 * 60 * 1000;
   ok(kontakt.laufendeContactOutbox().length === 0,
      "…die Kontakt-Anfrage wird nicht mehr versucht, obwohl sie liegt");
   const datei = (await chats.loadPendingFiles(RAUM))[0];
-  ok(datei?.fileData === "QUJD",
+  // 4352b: the order names its medium; the bytes lie in the media store.
+  const dateiBytes = datei?.mediaId ? await (await import("../src/app/lib/chat-media.ts")).getChatMediaBlob(datei.mediaId) : null;
+  ok(!!dateiBytes && (await dateiBytes.text()) === "ABC",
      "…DIE DATEI-BYTES EINGESCHLOSSEN — bis 1831 waren sie am Deckel weg (1801t §6)");
 
   // 7) Kein Grund im Zustand. Nach dem Nein steht in keinem Eintrag, WELCHER
@@ -487,7 +489,7 @@ const TAG = 24 * 60 * 60 * 1000;
      "ein GELOESCHTES Konto beendet das Versuchen — und zwar fuer ALLES, was an diesen Kontakt wartet");
   ok(chats.loadPendingMessages(raumVon(WEG)).length === 1
      && kalender.loadCalendarPending(raumVon(WEG)).length === 1
-     && (await chats.loadPendingFiles(raumVon(WEG)))[0]?.fileData === "QUJD",
+     && !!(await chats.loadPendingFiles(raumVon(WEG)))[0]?.mediaId,
      "…und nimmt nichts weg, die Datei-Bytes eingeschlossen");
   delete globalThis.fetch;
 }

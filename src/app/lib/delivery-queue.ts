@@ -118,9 +118,10 @@ export const BRAKE_MS = 90_000;
  * in `order.queue`. 4349: `chat` — the chat signals (correction, deletion of a
  * message, deletion of a chat for both, `chat-signals.ts`), laid the same way.
  * 4350a: `house` — a Haus's booking and absence sync (`booking-pending.ts`,
- * `absence-pending.ts`), laid the same way.
+ * `absence-pending.ts`), laid the same way. 4352b: `file` — the waiting
+ * files and circle files (`chats.ts`); the order names the medium, never the bytes.
  */
-export type DeliveryFamily = "text" | "task" | "calendar" | "circle" | "chat" | "house";
+export type DeliveryFamily = "text" | "task" | "calendar" | "circle" | "chat" | "house" | "file";
 
 /** A delivery that is waiting — the order, not the envelope. */
 export interface DeliveryOrder {

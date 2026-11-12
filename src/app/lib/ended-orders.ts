@@ -23,8 +23,8 @@
  * ({@link endedOrderKeepMs}) — the same code path, only the time differs: its
  * devices send all day to partners that come and go.
  *
- * NOT HERE: the file queue (IndexedDB, not the key store; its bytes are the
- * message's own media) and the circle queues — neither was the cost. 4349:
+ * NOT HERE: the file queue (family `file`, in the pot since 4352b; it stays
+ * as before — its bytes are the message's own media) and the circle queues — neither was the cost. 4349:
  * the chat signals (family `chat`) leave like a text — a correction or a
  * deletion that ended for a week is no Sendung anyone still waits on. 4350a:
  * the Haus booking and absence (family `house`) leave the same way — the next
