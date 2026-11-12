@@ -207,6 +207,7 @@ import type { WakeupKind } from "@/app/lib/signal/push-wakeup";
 import { noteDoorSend } from "@/app/lib/resend-spacing";
 import { absenceHoldUntil } from "@/app/lib/contact-absence";
 import { absencesOfPerson } from "@/app/lib/contact-absence-store";
+import { deliveryAsk, deliveryNum } from "@/app/lib/core/delivery-core";
 
 /**
  * DER AUSSTELLER DER TÜR ({@link claimSendRoomIssuer}). Geholt beim Laden und
@@ -555,10 +556,8 @@ export type DurabilityRule =
  * `ack-if-acknowledged`. `null`: the kind does not wait at all.
  */
 export function clearedByFor(kind: DeliveryKind, acknowledges: boolean): ClearRule | null {
-  const d = DELIVERY_RULES[kind].durability;
-  if (d.parkAt === "none") return null;
-  if (d.clearedBy === "ack-if-acknowledged") return acknowledges ? "ack" : "own-send-ok";
-  return d.clearedBy;
+  // 4454e: the decisions taken from the rows are the core's as well.
+  return deliveryAsk<ClearRule | null>({ q: "clearedBy", kind, acknowledges });
 }
 
 /**
@@ -579,8 +578,7 @@ export function clearedByFor(kind: DeliveryKind, acknowledges: boolean): ClearRu
  * receipt could name.
  */
 export function receiptIdToward(kind: DeliveryKind, ackId: string | null | undefined, acknowledges: boolean): AckId {
-  if (typeof ackId !== "string" || !ackId) return null;
-  return clearedByFor(kind, acknowledges) === "ack" ? ackId : null;
+  return deliveryAsk<AckId>({ q: "receiptIdToward", kind, ackId: typeof ackId === "string" ? ackId : null, acknowledges });
 }
 
 /**
@@ -589,7 +587,7 @@ export function receiptIdToward(kind: DeliveryKind, ackId: string | null | undef
  * the kind ask before resending, does it carry the cap of unacknowledged runs.
  */
 export function waitsForReceipt(kind: DeliveryKind): boolean {
-  return clearedByFor(kind, true) === "ack";
+  return deliveryAsk<boolean>({ q: "waitsForReceipt", kind });
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -848,23 +846,19 @@ const ABSENCE_NOT_HELD_WHY =
 const SEVEN_DAYS_WHY =
   "Die Frist einer Sendung zwischen Menschen — sieben Tage, gegriffen von Aras (1801w). Sie ist für alle Empfänger gleich: dass die Gegenseite abwesend ist, sieht der Absender nicht, auch nicht am Verfall (**P9**). Wer länger weg ist, sagt es mit einer Abwesenheits-Antwort; solange sie gilt, wartet die Sendung. Was hier NICHT unter die Frist fällt, ist die Sperre: bei ihr weiß das Gerät, dass nichts ankommt, und hört sofort auf (**S2**).";
 
-/** Die Frist-Zeile jeder Sorte, die auf eine Quittung wartet. */
-const DEADLINE_WITH_CAP = {
-  ends: "deadline",
-  afterMs: SEVEN_DAYS_MS,
-  quietAfter: UNACKED_SEND_CAP,
-  absence: { holds: "never", why: ABSENCE_NOT_HELD_WHY },
+/**
+ * Die Frist-Zeile jeder Sorte, die auf eine Quittung wartet — ihre Gründe (die
+ * Zeile selbst, sieben Tage und der Deckel, ist die des Kerns, 4454e).
+ */
+const DEADLINE_WITH_CAP_WHY = {
+  absence: { why: ABSENCE_NOT_HELD_WHY },
   why: SEVEN_DAYS_WHY,
-} as const satisfies ExpiryRule;
+};
 
-/** The same deadline, held while the recipient's absence lasts (1827) — 1:1 text and file. */
-const DEADLINE_HELD_BY_ABSENCE = {
-  ends: "deadline",
-  afterMs: SEVEN_DAYS_MS,
-  quietAfter: UNACKED_SEND_CAP,
-  absence: { holds: "while-absent" },
+/** The same deadline, held while the recipient's absence lasts (1827) — 1:1 text and file: its reason. */
+const DEADLINE_HELD_BY_ABSENCE_WHY = {
   why: SEVEN_DAYS_WHY,
-} as const satisfies ExpiryRule;
+};
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Spalte 8 — hört der Absender auf, sobald EIN Gerät belegt hat?
@@ -1126,26 +1120,19 @@ const UNSERVED_MIRROR_WHY =
  * ihr Datentyp einen Satz: nicht als Formalie, sondern weil genau diese Sätze
  * die Stellen sind, an denen bisher niemand hingesehen hat.
  */
-export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
+const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
   /**
    * 1:1-Text. Der aufgeschriebene Weg — die einzige Sorte, bei der alle fünf
    * Spalten so aussehen, wie man es sich denken würde.
    */
   message: {
-    targets: { how: "anchor-fanout" },
-    wake: { via: "wakeup", kind: "message", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "on-send", resend: "flush+delta" },
-    mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "message-ack" },
-    expiry: DEADLINE_HELD_BY_ABSENCE,
+    expiry: DEADLINE_HELD_BY_ABSENCE_WHY,
     // 1818: die EINZIGE Zeile, die heute halten darf — und sie erfüllt beide
     // Bedingungen aus `SpreadRule`: `anchor-fanout` löst EINEN Menschen in seine
     // Geräte auf, und der Spiegel trägt den Text GANZ (`payload: "full"`, über
     // die Warteschlange, seit der Speicher-Tür 1685f auch dauerhaft).
-    spread: { stops: "at-first-filed" },
+    // (`spread`: the core's row, `transport::delivery::rule`)
   },
-
   /**
    * 1:1-Datei. Wie die Nachricht, mit einer Ausnahme in der Haltbarkeit — und
    * die Ausnahme steht in der SPALTE statt daneben: gegen eine Gegenseite, die
@@ -1156,26 +1143,19 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * die das Deckblatt einsammelt (**A20**).
    */
   file: {
-    targets: { how: "anchor-fanout" },
-    wake: { via: "wakeup", kind: "file", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: "upfront",
-      resend: "flush+delta",
       why: "An old client never acknowledges a file (no `msg_ack` on the chunkId). Its entry is therefore cleared by the door once the channel took the bytes — cleared by a receipt it would stay until the cap and the whole file would go out again on every reconnect. Parked upfront it is all the same, so a send killed mid-way leaves it in the queue. The caller says through `acknowledges` which of the two a target is.",
     },
-    mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "live-bytes-only" },
-    offline: { then: "queue-and-wake" },
     // Die Sorte, an der die Frage am meisten spart: ein Nachsenden überträgt die
     // ganze Datei noch einmal (gemessen 2,77 Byte auf der Leitung je Byte Datei,
     // Prüfer, 1801s §3; seit dem schlanken Umschlag, Card 0.70, rund 1,01) — und
     // das, obwohl die Gegenseite sie hat, wenn nur ihre Quittung verlorenging.
-    ask: { asks: "before-resend", by: "message-ack" },
-    expiry: DEADLINE_HELD_BY_ABSENCE,
-    spread: { stops: "never", why: NO_BYTES_SPREAD_WHY },
+    // (`ask`: the core's row, `transport::delivery::rule`)
+    expiry: DEADLINE_HELD_BY_ABSENCE_WHY,
+    spread: {
+      why: NO_BYTES_SPREAD_WHY,
+    },
   },
-
   /**
    * Termin-Einladung. Die Zeile, an der die ganze Card hing — sie stand im Menü
    * neben der Aufgabe und war in drei von fünf Spalten anders. SEIT 1645a IST
@@ -1209,19 +1189,15 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * gemacht.
    */
   calendar: {
-    targets: { how: "person-devices" },
     // `onRevoke` bleibt gesetzt, obwohl die Absage seit 1645a eine eigene Zeile
     // hat — genau wie bei `task`/`task-list`. Es geloescht zu haben hiesse: ein
     // Aufrufer, der weiter `revoke: true` gaebe, stuende STILL ohne Weckruf da.
-    wake: { via: "wakeup", kind: "calendar", onRevoke: "revoke", audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
-    mirror: { via: "pot", pots: ["cal_event", "cal_invitation"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    // (`wake`: the core's row, `transport::delivery::rule`)
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /**
    * Termin-Absage (der Organizer hat den Termin gelöscht oder mich entfernt).
    *
@@ -1245,25 +1221,18 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * decided per person for the same reason (`uninvitedPersons`).
    */
   "calendar-revoke": {
-    targets: { how: "person-devices" },
-    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack",
       // Kein Eintrag in der Sende-Historie — anders als bei der Einladung. Die
       // Absage ist queue-gedeckt: sie hat keinen Delta-Rebuilder, dem eine
       // Vorab-Marke etwas ersparen müsste. Ein etwaiger Historie-Eintrag der
       // Einladung rebuildet sich als 'gone', weil der Termin lokal weg ist.
-      sendHistory: false,
-      resend: "flush",
+      // (`sendHistory`: the core's row, `transport::delivery::rule`)
     },
-    mirror: { via: "pot", pots: ["cal_event", "cal_invitation"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /**
    * Aufgabe. Vorgemerkt vor dem Senden, mit Quittungs-Kennung, in der
    * Sende-Historie, mit Nachlieferer auf beiden Wegen (Warteschlange und
@@ -1288,16 +1257,11 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * would have traded a loss for a double entry.
    */
   task: {
-    targets: { how: "person-devices" },
-    wake: { via: "wakeup", kind: "task", onRevoke: "revoke", audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
-    mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /**
    * Listen-Eintrag. Mechanisch die Aufgabe, aber mit eigener Weck-Sorte
    * (`list` → „Neuer Listen-Eintrag") und eigenem Topf. Steht darum als eigene
@@ -1307,16 +1271,12 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   "task-list": {
     // Wie die Aufgabe: `person-devices` (1967b). Der Listen-Picker
     // (`TaskListEditorModal`) faltet auf dieselbe Weise je Mensch.
-    targets: { how: "person-devices" },
-    wake: { via: "wakeup", kind: "list", onRevoke: "revoke", audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
-    mirror: { via: "pot", pots: ["task_list"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    // (`targets`: the core's row, `transport::delivery::rule`)
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /**
    * Rückzug einer geteilten Aufgabe (der Sender hat sie gelöscht).
    *
@@ -1338,24 +1298,18 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // Grund ist der der Termin-Absage, Wort für Wort: was die Einladung
     // erreicht hat, muss der Rückzug erreichen. Enger stünde beim
     // Geschwister-Gerät eine Aufgabe, die nicht mehr gilt.
-    targets: { how: "person-devices" },
-    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    // (`targets`: the core's row, `transport::delivery::rule`)
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack",
       // Kein Eintrag in der Sende-Historie — anders als bei der Einladung. Der
       // Rückzug ist queue-gedeckt: er hat keinen Delta-Rebuilder, dem eine
       // Vorab-Marke etwas ersparen müsste.
-      sendHistory: false,
-      resend: "flush",
+      // (`sendHistory`: the core's row, `transport::delivery::rule`)
     },
-    mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /**
    * Rückzug einer geteilten Liste (der Ersteller hat sie gelöscht oder ein
    * Mitglied entfernt).
@@ -1386,23 +1340,17 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // betroffen sind, entscheidet `dispatchListRevokeMessages` weiterhin (bei
     // `deleted` alle außer den eigenen Geräten, bei `removed` die
     // Rausgeworfenen) — diese Spalte löst nur deren Geschwister-Geräte auf.
-    targets: { how: "person-devices" },
-    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    // (`targets`: the core's row, `transport::delivery::rule`)
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack",
       // Kein Eintrag in der Sende-Historie — wie beim Aufgaben-Rückzug: er hat
       // keinen Delta-Rebuilder, dem eine Vorab-Marke etwas ersparen müsste.
-      sendHistory: false,
-      resend: "flush",
+      // (`sendHistory`: the core's row, `transport::delivery::rule`)
     },
-    mirror: { via: "pot", pots: ["task_list"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /* ──────────────────────────────────────────────────────────────────────────
    * 1874 — die zwölf, die im Topf lagen und keine Zeile hatten
    *
@@ -1425,28 +1373,24 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * trägt sie auch den Deckel, und nicht die Kreis-Zeile ohne ihn.
    */
   "task-status": {
-    targets: { how: "anchor-only", why: TASK_REPLY_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "task", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
-    mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    targets: {
+      why: TASK_REPLY_ANCHOR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /** Status eines Listen-Eintrags. Wie der Aufgaben-Status, eigene Weck-Sorte. */
   "task-list-item-status": {
-    targets: { how: "anchor-only", why: TASK_REPLY_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "list", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
-    mirror: { via: "pot", pots: ["task_list"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    targets: {
+      why: TASK_REPLY_ANCHOR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /**
    * Austritt aus einer geteilten Aufgabe. Quittiert wie die beiden darüber, aber
    * ohne Sende-Historie und ohne Delta-Nachlieferer — er ist queue-gedeckt, und
@@ -1454,76 +1398,60 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * jemand gerade austritt, wäre falsch.
    */
   "task-decline": {
-    targets: { how: "anchor-only", why: TASK_REPLY_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: false, resend: "flush" },
-    mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    targets: {
+      why: TASK_REPLY_ANCHOR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /** Erledigungs-Meldung einer Freigabe-Aufgabe (5.60) an Urheber + Mitglieder. */
   "task-approval-report": {
-    targets: { how: "anchor-only", why: TASK_REPLY_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "task", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: TASK_REPLY_ANCHOR_WHY,
+    },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: PLAN_ACK_WHY,
     },
-    mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /** Entscheidung des Urhebers über eine gemeldete Freigabe-Aufgabe (5.60). */
   "task-approval-decision": {
-    targets: { how: "anchor-only", why: TASK_REPLY_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "task", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: TASK_REPLY_ANCHOR_WHY,
+    },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: PLAN_ACK_WHY,
     },
-    mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /**
    * Familien-Punkt (11.24) an das Kind und die Mit-Verwalter. Der Punkt selbst
    * ist ein append-only Ledger-Eintrag und reist über seinen eigenen Topf; diese
    * Zeile beschreibt allein den Weg, auf dem er beim Empfänger ankommt.
    */
   "family-reward": {
-    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    targets: {
+      why: PAIR_ANCHOR_WHY,
+    },
     // 3313: the point is shown in the circle (Kreis), so it wakes as `moment`
     // („Neues im Kreis") — `family` is the child→guardian report alone.
-    wake: { via: "wakeup", kind: "moment", onRevoke: null, audience: "unreached", capPerSend: null },
+    // (`wake`: the core's row, `transport::delivery::rule`)
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: PLAN_ACK_WHY,
     },
-    mirror: { via: "pot", pots: ["family_reward"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /**
    * Die Antwort auf eine Termin-Einladung (zugesagt/abgesagt/vielleicht).
    *
@@ -1535,140 +1463,117 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * Antwortende sah „zugesagt", der Organisator „ausstehend" (**P16**).
    */
   "calendar-rsvp": {
-    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: false, resend: "flush" },
-    mirror: { via: "pot", pots: ["cal_invitation"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    targets: {
+      why: PAIR_ANCHOR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /** Der Termin-Wunsch eines Kindes an seinen Verwalter (1083). */
   "calendar-proposal": {
-    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: PAIR_ANCHOR_WHY,
+    },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: PLAN_ACK_WHY,
     },
-    mirror: { via: "none", why: UNSERVED_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
+    mirror: {
+      why: UNSERVED_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}`,
+    },
   },
-
   /** Die Antwort des Verwalters auf den Termin-Wunsch (1083). */
   "calendar-proposal-response": {
-    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: PAIR_ANCHOR_WHY,
+    },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: PLAN_ACK_WHY,
     },
-    mirror: { via: "none", why: UNSERVED_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
+    mirror: {
+      why: UNSERVED_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}`,
+    },
   },
-
   /**
    * Der Gegenvorschlag bei einem Termin-Konflikt (1080b) — auch die Absage,
    * beide reisen als dieselbe Sorte.
    */
   "calendar-counter": {
-    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: PAIR_ANCHOR_WHY,
+    },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: PLAN_ACK_WHY,
     },
     mirror: {
-      via: "none",
       why: "Der Absender legt von seinem Gegenvorschlag NICHTS lokal ab — der Konflikt wird weggeklickt, das Paket geht hinaus, und damit gibt es auf dem eigenen Gerät nichts, was ein Spiegel tragen könnte. Auf einem zweiten eigenen Gerät steht der Konflikt darum weiter offen.",
     },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}`,
+    },
   },
-
   /** 1:1-Anruf. Live oder gar nicht — und das ist die Entscheidung, nicht die Lücke. */
   call: {
-    targets: { how: "anchor-fanout" },
     wake: {
-      via: "call-push",
-      audience: "all",
       why: "Der native Anruf-Push (`/push/call`) weckt das gesperrte Gerät mit Klingelton — ein gewöhnlicher Weckruf könnte das nicht. Er geht an JEDES Ziel, nicht nur an nicht erreichte: es soll überall klingeln, bis einer abnimmt. Er ist bewusst nicht gedrosselt.",
     },
     durability: {
-      parkAt: "none",
       why: "Ein Anruf, der zehn Minuten später klingelt, ist schlimmer als keiner. Absicht, kein Mangel.",
     },
     mirror: {
-      via: "none",
       why: "Das Anruf-Ereignis ist rein lokal (`calls.ts`, Anruf-Log auf diesem Gerät). Die Anruf-ZEILE im Chat reist als `chat_message` mit — der Anruf selbst nie.",
     },
     offline: {
-      then: "drop",
       why: "20 s Vormerk-Fenster, dann „nicht erreichbar“ und die Klingel-Meldung wird per Anruf-Rücknahme weggeräumt. Nichts wird aufgehoben.",
     },
     ask: {
-      asks: "never",
       why: "Ein Anruf wird nie nachgesendet (`parkAt: none`) — es gibt kein Nachsenden, vor dem gefragt werden könnte. Was nicht jetzt klingelt, klingelt gar nicht.",
     },
     expiry: {
-      ends: "nothing-waits",
       why: "Ein Anruf wartet nicht (`parkAt: \"none\"`) — es gibt keinen Eintrag, dessen Versuchen enden könnte. Das Klingel-Fenster ist die Frist, und es steht in der Offline-Spalte: 20 s, dann „nicht erreichbar\". Eine Zahl hier wäre eine zweite Frist neben jener.",
     },
-    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+    spread: {
+      why: NO_MIRROR_SPREAD_WHY,
+    },
   },
-
   /**
    * Gruppen-/Kreis-Klingeln. In Card 0.56 steht es mit dem 1:1-Anruf in EINER
    * Zeile; gemessen unterscheiden sich beide in zwei von fünf Spalten (Ziele
    * und Weckruf), darum hier zwei Zeilen. Genau dafür ist die Tabelle da.
    */
   "group-call": {
-    targets: { how: "person-devices" },
     wake: {
-      via: "call-push+wakeup",
-      kind: "message",
-      audience: "all",
       why: "BEIDES nebeneinander: der native Anruf-Push für das gesperrte Gerät, und zusätzlich der gewöhnliche Weckruf für die Web-Seite. Der zweite unterliegt der 20-s-Drossel, der erste nicht — dieselbe Sendung hat damit zwei Fehlerbilder.",
     },
     durability: {
-      parkAt: "none",
       why: "Live-only, ausdrücklich ohne Warteschlange (`sendGroupCallRing`). Wiederholt wird nur innerhalb des Klingel-Fensters.",
     },
-    mirror: { via: "none", why: "Wie beim 1:1-Anruf: kein Topf am Geräte-Abgleich." },
+    mirror: {
+      why: "Wie beim 1:1-Anruf: kein Topf am Geräte-Abgleich.",
+    },
     offline: {
-      then: "drop",
       why: "Der Empfänger verwirft jeden Ring, der älter als 45 s ist (Reconnect-Nachzügler); der Anrufer räumt nach 35 s die Klingel-Meldungen der Nie-Beigetretenen weg.",
     },
     ask: {
-      asks: "never",
       why: "Wie beim 1:1-Anruf: nichts wartet, also wird nichts nachgesendet. Die Wiederholung innerhalb des Klingel-Fensters ist kein Nachsenden aus einer Warteschlange, sondern dasselbe Klingeln.",
     },
     expiry: {
-      ends: "nothing-waits",
       why: "Das Gruppen-Klingeln wartet nicht (`parkAt: \"none\"`) — wie beim 1:1-Anruf ist das Klingel-Fenster die Frist, und es steht in der Offline-Spalte. Ein Klingeln, das zehn Minuten später nachgeholt wird, ist schlimmer als keines.",
     },
-    spread: { stops: "never", why: `${NO_MIRROR_SPREAD_WHY} ${MANY_PEOPLE_SPREAD_WHY}` },
+    spread: {
+      why: `${NO_MIRROR_SPREAD_WHY} ${MANY_PEOPLE_SPREAD_WHY}`,
+    },
   },
-
   /**
    * Haus-Beitrag. STEHT HIER, WIRD ABER NICHT UMGEHÄNGT — Aras hat den
    * Haus-Transport grundsätzlich in Frage gestellt (1641v), das Thema liegt in
@@ -1686,12 +1591,9 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    */
   space: {
     targets: {
-      how: "server-relay",
       why: "Ein Haus-Beitrag geht EINMAL in den Relay-Raum, der Server fächert auf. Bei drei Eingeladenen wäre ein Geräte-Fan-out richtig, bei einer Million ist er am Telefon des Absenders unmöglich — zwei Transporte sind hier die Lösung, nicht der Mangel. Ob der Relay die Fan-out-Stelle bleiben darf, liegt bei Aras (1641v).",
     },
-    wake: { via: "wakeup", kind: "space", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
-      parkAt: "none",
       why: "Der Server puffert nicht (**S2**). Verpasstes holt der Knoten von den MITGLIEDERN, nicht vom Server. Und beim Absender wird nichts vorgemerkt: steht seine Kanal-Leitung nicht, nimmt der Sende-Weg die Nachricht gar nicht erst an — sie steht weder im Verlauf noch weckt sie jemanden, der Text bleibt im Eingabefeld und der Grund darunter (1686).",
     },
     // 3505: until then `via: "none"` — no house module stood at the device sync,
@@ -1699,25 +1601,20 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // Now every stored house goes as one entry of the pot `own_house`
     // (`own-house-mirror.ts`) live to my devices and through the Nest to the one
     // that was off. Full: the same state a sibling gets over `/space-sync`.
-    mirror: { via: "pot", pots: ["own_house"], timing: "live", payload: "full" },
+    // (`mirror`: the core's row, `transport::delivery::rule`)
     offline: {
-      then: "relay-drops",
       why: "Wer im Moment der Sendung nicht im Raum ist, hört sie nicht. Nachgeholt wird über die Hochwasser-Marke bei den Mitgliedern — gedeckelt und lückenblind (1646). 4350a, why the Haus post needs no order in the travelling pot (Aras 4220cr: the send box for every kind but calls): it already reaches every device of a member by design. Every device of the member is its own entry in the Haus roster and joins the relay room itself; a device that was off asks the members for what it missed past its own high-water mark when it comes back (catch-up, `computeBackfill`), and with no member online the Haus's own node answers it (6.73). The Nest is no member of a Haus (it joins a personal account, never a house — `daemon/nest/index.js`) and gets no Haus post: the house's members and its node hold them. A queued copy at the author would add nothing a member's device cannot fetch itself.",
     },
     ask: {
-      asks: "never",
       why: "Das Haus geht nicht durch diese Tür (`server-relay`, 1646) und hält beim Absender nichts vor (**S2**) — es gibt keine Warteschlange, die vor einem Nachsenden fragen könnte.",
     },
     expiry: {
-      ends: "nothing-waits",
       why: "Das Haus wartet beim Absender nicht (`parkAt: \"none\"`): Der Beitrag geht einmal in den Relay-Raum, der Server puffert nicht (**S2**), und was verpasst wurde, holen die Mitglieder über ihre Hochwasser-Marke. Es gibt nichts, dessen Versuchen enden könnte — und darum auch nichts, was als „nicht zugestellt\" liegen bliebe. Der Haus-Transport ist als Ganzes offen (1646); eine Frist hier zu erfinden hieße, etwas zuzusagen, was diese Zeile nicht ausführt.",
     },
     spread: {
-      stops: "never",
       why: `${NO_MIRROR_SPREAD_WHY} Und diese Sorte fächert beim Absender gar nicht auf (\`server-relay\`) — es gibt kein zweites Ziel, das ein Halt auslassen könnte.`,
     },
   },
-
   /**
    * 4350g: a Haus file's copy into a member's own cloud (10.7 „An ein
    * Mitglied senden", `cross-owner-delivery.ts`). It was the one house kind
@@ -1731,28 +1628,23 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    */
   "space-file-copy": {
     targets: {
-      how: "server-relay",
       why: "One device: the member the copy is for (`recipientDeviceId`), over `/space-sync` (one sealed envelope, `noFanout`). The door's pair rooms do not carry house traffic (1646), so `deliver(\"space-file-copy\")` throws; the sending stays in `cross-owner-delivery.ts`.",
     },
     // The server wakes a target that took no frame (`wakeupTargetDevices` at `/space-sync`).
-    wake: { via: "wakeup", kind: "space", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: false, resend: "flush" },
-    mirror: { via: "pot", pots: ["cross_owner_outbox"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
+    // (`wake`: the core's row, `transport::delivery::rule`)
     ask: {
-      asks: "never",
       why: "The member keeps the copies it took (`aregoland_cross_owner_received`): an offer of one it holds is answered `ack` at once, which is the receipt — there is nothing to ask before.",
     },
     expiry: {
-      ends: "deadline",
-      afterMs: 30 * 24 * 60 * 60 * 1000,
-      quietAfter: null,
-      absence: { holds: "never", why: ABSENCE_NOT_HELD_WHY },
+      absence: {
+        why: ABSENCE_NOT_HELD_WHY,
+      },
       why: "The core's outbox keeps a copy at most 30 days (`cross_owner_outbox.rs`); a copy the member never took leaves then, and so does one whose member the house removed.",
     },
-    spread: { stops: "never", why: "One member device per copy, over the server relay — the sender fans nothing out, so there is no second target a stop could leave out." },
+    spread: {
+      why: "One member device per copy, over the server relay — the sender fans nothing out, so there is no second target a stop could leave out.",
+    },
   },
-
   /**
    * 4351a: the own profile to a contact (`profile_share`, name, picture,
    * status, a deletion notice). It goes through no queue, and that is the
@@ -1766,18 +1658,27 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    */
   "profile-share": {
     targets: {
-      how: "anchor-only",
       why: "The contact device at the other end of the line that just connected (or every connected contact device when the profile changed) — one pair room each, built by the sender (`sendProfileShare`). No sibling is resolved here: each of the contact's devices meets one of mine on its own line and gets it there.",
     },
-    wake: { via: "none", why: "Nothing waits, so nothing is to be fetched: the contact's device gets the state the next time it meets any of my devices. A wake call for a picture or a status would wake a phone for no message." },
-    durability: { parkAt: "none", why: "A state, not an event: the current profile is built and sent again on every connect by every device of mine. A copy kept at the sender would be older than the one the next connect sends." },
-    mirror: { via: "pot", pots: ["own_profile"], timing: "live", payload: "full" },
-    offline: { then: "drop", why: "A contact device that is not on the line gets nothing now and the current state at its next connect with any of my devices — the line's own catch-up, no queue." },
-    ask: { asks: "never", why: "No queue resends it, so there is nothing to ask before a resend: each connect simply sends the current state." },
-    expiry: { ends: "nothing-waits", why: "Nothing waits at the sender (`parkAt: \"none\"`): there is no trying that could end, and nothing that would lie as „not delivered\"." },
-    spread: { stops: "never", why: "One pair room per contact device; nothing fans out that a first proof could stop." },
+    wake: {
+      why: "Nothing waits, so nothing is to be fetched: the contact's device gets the state the next time it meets any of my devices. A wake call for a picture or a status would wake a phone for no message.",
+    },
+    durability: {
+      why: "A state, not an event: the current profile is built and sent again on every connect by every device of mine. A copy kept at the sender would be older than the one the next connect sends.",
+    },
+    offline: {
+      why: "A contact device that is not on the line gets nothing now and the current state at its next connect with any of my devices — the line's own catch-up, no queue.",
+    },
+    ask: {
+      why: "No queue resends it, so there is nothing to ask before a resend: each connect simply sends the current state.",
+    },
+    expiry: {
+      why: "Nothing waits at the sender (`parkAt: \"none\"`): there is no trying that could end, and nothing that would lie as „not delivered\".",
+    },
+    spread: {
+      why: "One pair room per contact device; nothing fans out that a first proof could stop.",
+    },
   },
-
   /**
    * 4351a: the own device list to a contact (`device_roster`, signed, with the
    * Nest card). The same answer as the profile above: a state that every
@@ -1787,18 +1688,27 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    */
   "device-roster": {
     targets: {
-      how: "anchor-only",
       why: "The contact device at the other end of the line that just connected (or every connected contact device when my list changed) — one pair room each, built by the sender (`sendDeviceRoster`). Each of the contact's devices meets one of mine on its own line and gets it there.",
     },
-    wake: { via: "none", why: "Nothing waits: the contact's device gets the current list the next time it meets any of my devices." },
-    durability: { parkAt: "none", why: "A state, not an event: the current signed list is built and sent again on every connect by every device of mine (the signature is cached per version, no touch). A copy kept at the sender would be older than the one the next connect sends." },
-    mirror: { via: "pot", pots: ["account_device"], timing: "live", payload: "full" },
-    offline: { then: "drop", why: "A contact device that is not on the line gets nothing now and the current list at its next connect with any of my devices — no queue." },
-    ask: { asks: "never", why: "No queue resends it, so there is nothing to ask before a resend: each connect simply sends the current list." },
-    expiry: { ends: "nothing-waits", why: "Nothing waits at the sender (`parkAt: \"none\"`): there is no trying that could end, and nothing that would lie as „not delivered\"." },
-    spread: { stops: "never", why: "One pair room per contact device; nothing fans out that a first proof could stop." },
+    wake: {
+      why: "Nothing waits: the contact's device gets the current list the next time it meets any of my devices.",
+    },
+    durability: {
+      why: "A state, not an event: the current signed list is built and sent again on every connect by every device of mine (the signature is cached per version, no touch). A copy kept at the sender would be older than the one the next connect sends.",
+    },
+    offline: {
+      why: "A contact device that is not on the line gets nothing now and the current list at its next connect with any of my devices — no queue.",
+    },
+    ask: {
+      why: "No queue resends it, so there is nothing to ask before a resend: each connect simply sends the current list.",
+    },
+    expiry: {
+      why: "Nothing waits at the sender (`parkAt: \"none\"`): there is no trying that could end, and nothing that would lie as „not delivered\".",
+    },
+    spread: {
+      why: "One pair room per contact device; nothing fans out that a first proof could stop.",
+    },
   },
-
   /**
    * 4351k: a contact request (`sendContactRequest`, contact-pairing.ts; 4.36).
    * Until 4351k it stood outside the table (card 0.57 named four columns that
@@ -1821,27 +1731,21 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    */
   "contact-request": {
     targets: {
-      how: "server-relay",
       why: "Before the first contact there is no pair room: the request is posted to the server (`/contact-request/<target>`), which hands it live to the target's open line and keeps nothing (**S2**). One target, the device the person asked; the target's other devices learn the new contact over its own device sync once it answered.",
     },
-    wake: { via: "wakeup", kind: "contact", onRevoke: null, audience: "unreached", capPerSend: 1, oncePerOrderMs: 24 * 60 * 60 * 1000 },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: false, resend: "flush" },
-    mirror: { via: "pot", pots: ["contact_outbox"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
     ask: {
-      asks: "never",
       why: "The target keeps no receipt memory to ask: a request that arrives again is passed over silently when it already waits or was declined (`showContactRequest`), so a repeat costs nothing but the post.",
     },
     expiry: {
-      ends: "deadline",
-      afterMs: SEVEN_DAYS_MS,
-      quietAfter: null,
-      absence: { holds: "never", why: ABSENCE_NOT_HELD_WHY },
+      absence: {
+        why: ABSENCE_NOT_HELD_WHY,
+      },
       why: `${SEVEN_DAYS_WHY} Stamped once when the job is first queued (\`triesUntil\`); an explicit send again starts a new round. No cap of unacknowledged runs: a software-key account re-posts at every own connect, a touch account once a day, and the server's answer is the only count there is.`,
     },
-    spread: { stops: "never", why: "One target device per request, over the server — nothing fans out that a first proof could stop." },
+    spread: {
+      why: "One target device per request, over the server — nothing fans out that a first proof could stop.",
+    },
   },
-
   /**
    * 4351k: a recommendation (`sendContactShare`, 4.36 „Teilen"): the same
    * queue and the same columns as the contact request, but it wakes nobody —
@@ -1849,27 +1753,24 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    */
   "contact-share": {
     targets: {
-      how: "server-relay",
       why: "Posted to the server (`/contact-share/<target>`), which hands it live to the target's open line and keeps nothing (**S2**). One target, a contact of mine.",
     },
-    wake: { via: "none", why: "A recommendation is no message anybody waits for; it arrives at the target's next own connect while the job is tried (`flushContactOutbox`)." },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: false, resend: "flush" },
-    mirror: { via: "pot", pots: ["contact_outbox"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
+    wake: {
+      why: "A recommendation is no message anybody waits for; it arrives at the target's next own connect while the job is tried (`flushContactOutbox`).",
+    },
     ask: {
-      asks: "never",
       why: "The target keeps no receipt memory to ask; a repeated recommendation of the same person replaces the one it holds.",
     },
     expiry: {
-      ends: "deadline",
-      afterMs: SEVEN_DAYS_MS,
-      quietAfter: null,
-      absence: { holds: "never", why: ABSENCE_NOT_HELD_WHY },
+      absence: {
+        why: ABSENCE_NOT_HELD_WHY,
+      },
       why: `${SEVEN_DAYS_WHY} The same outbox as the contact request (\`aregoland_contact_outbox\`, 50 jobs): stamped when first queued, a new round with every explicit send, no run cap.`,
     },
-    spread: { stops: "never", why: "One target device per recommendation, over the server." },
+    spread: {
+      why: "One target device per recommendation, over the server.",
+    },
   },
-
   /**
    * 3386: a member's leave request (`space-leave-sync.ts`). Its own row, not
    * the house's: it differs in durability — the house parks nothing, the
@@ -1877,12 +1778,10 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    */
   "space-leave": {
     targets: {
-      how: "server-relay",
       why: "The leave travels like every house packet over `/space-sync` (one sealed envelope per named device: the founder and the admins of the member's own roster, each with its devices). The door's pair rooms do not carry house traffic (1646), so `deliver(\"space-leave\")` throws; the sending stays in `space-leave-sync.ts`. It carries the report mark (`report: true`, 4015ah): a member the house soft-blocked may no longer post, but may still leave — unmarked, the server refused the leave with 403 and the member stayed in every roster.",
     },
     // The server wakes a target that took no frame (`wakeupTargetDevices` at `/space-sync`).
-    wake: { via: "wakeup", kind: "space", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: false, resend: "flush" },
+    // (`wake`: the core's row, `transport::delivery::rule`)
     // 3505: the signed leave itself goes to the member's other devices (pot
     // `own_house`, the small entry waits in the outbox for a device that is off);
     // each clears the house without waiting for the founder's removal notice.
@@ -1891,22 +1790,20 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // signing device's — and the applier takes it from any device its roster
     // names for that member (`leave.rs` verify). The first answer ends it on
     // every own device. A request signed as a further identity stays on its device.
-    mirror: { via: "pot", pots: ["own_house", "space_leave_pending"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
+    // (`mirror`: the core's row, `transport::delivery::rule`)
     ask: {
-      asks: "never",
       why: "The applier keeps no receipt memory to ask; it answers every repeated request with the same `space-leave-done`, which is the receipt.",
     },
     expiry: {
-      ends: "deadline",
-      afterMs: SEVEN_DAYS_MS,
-      quietAfter: UNACKED_SEND_CAP,
-      absence: { holds: "never", why: ABSENCE_NOT_HELD_WHY },
+      absence: {
+        why: ABSENCE_NOT_HELD_WHY,
+      },
       why: `${SEVEN_DAYS_WHY} \`/space-sync\` answers ok whether a target is online or not, so one post is no sign of a run that was taken; a run is therefore one DAY with tries, and the cap counts days, not posts.`,
     },
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /**
    * Kreis-Nachricht. Der Kreis war der Beweis der Card an einem Bildschirm:
    * dieselbe Gruppe, dieselbe Sekunde, drei verschiedene Antworten auf „was
@@ -1918,10 +1815,8 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    */
   "group-message": {
     targets: {
-      how: "anchor-only",
       why: "Ein Paar-Raum je MITGLIED (`buildGroupContentRecipients`). Ein Mitglieds-Eintrag ist die kanonische Kennung einer PERSON, nicht eines Geräts — der Fanout adressiert Menschen, die übrigen Geräte eines Menschen versorgt dieser Mensch sich selbst über seinen eigenen Verteiler. Saubere Arbeitsteilung; sie steht und fällt damit, dass jede Sorte am Verteiler wirklich angemeldet ist. Mein eigener Eintrag fällt darum heraus, wenn er ein anderes meiner Geräte ist (3495): sonst weckte mein PC mein Handy mit „Neue Nachricht“ für meine eigene Nachricht.",
     },
-    wake: { via: "wakeup", kind: "message", onRevoke: null, audience: "unreached", capPerSend: null },
     // 1758: Feld für Feld die Haltbarkeit der 1:1-Nachricht. Bis dahin stand
     // hier `after-failed-send`/`own-send-ok` — dieselbe Form, die beim Termin
     // gefahren den Verlust erzeugt hat (1641h), und am Kreis eigens nachgefahren
@@ -1946,8 +1841,6 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // cleared by the door after `send()` returned `true` instead — parked
     // upfront like everyone else's, so a killed fan-out loses it nothing.
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
       why: "A member on an app version before 1758 does not acknowledge circle content (`groupAckCapable` absent from its handshake). For that member the door clears the entry once the channel took the bytes; for every member that acknowledges, only the receipt clears it.",
       // KEINE Sende-Historie, und das ist gemessen und nicht vergessen (1758a):
       // der Delta-Nachlieferer der Sorte `msg` baut aus ihr ein 1:1-Paket
@@ -1958,11 +1851,8 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       // Nachsende-Wege steht die Paket-Drossel (`wasRecentlySent`), gegen eine
       // nie quittierende Gegenseite der Deckel der Frist-Spalte
       // (`expiry.quietAfter`) — beides wie beim 1:1-Text.
-      sendHistory: false,
-      resend: "flush",
+      // (`sendHistory`: the core's row, `transport::delivery::rule`)
     },
-    mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
     // 1758: fragt, seit sie eine Quittung hat. Die Spalte hängt nicht frei
     // daneben, sondern an `clearedBy: "ack"` — die Antwort auf „was hast du
     // schon?" IST die Quittung, die das Nachsenden ausgelöst hätte, und sie
@@ -1970,16 +1860,17 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // Verlauf. Ein Mitglied erfährt damit nichts über ein anderes (**P9**): die
     // Frage läuft je Paar-Raum und antwortet nur über das, was DIESE Gegenseite
     // MIR selbst quittiert hat.
-    ask: { asks: "before-resend", by: "message-ack" },
-    expiry: DEADLINE_WITH_CAP,
+    // (`ask`: the core's row, `transport::delivery::rule`)
+    expiry: DEADLINE_WITH_CAP_WHY,
     // 1818: Der Halt hätte hier keine Bedeutung, und das ist gemessen (Bedingung 4
     // des Deckblatts): `buildGroupRecipients` bildet je MITGLIED genau einen
     // Paar-Raum aus der kanonischen Kennung der Person — in der Ziel-Liste steht
     // kein einziges Geschwister-Gerät. Es gibt nichts zu halten; ein Halt, der
     // trotzdem griffe, liesse Mitglieder aus.
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /**
    * Kreis-Datei. WAR die einzige Sorte, die auf dem eigenen Zweitgerät
    * ÜBERHAUPT KEINEN Weg hatte: der Live-Spiegel war für Gruppen abgeriegelt,
@@ -1988,8 +1879,9 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * derselben wie die 1:1-Datei: die Bytes reisen live oder gar nicht.
    */
   "group-file": {
-    targets: { how: "anchor-only", why: "Wie die Kreis-Nachricht: ein Paar-Raum je Mitglied, ohne meine eigenen Geräte (3495)." },
-    wake: { via: "wakeup", kind: "file", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: "Wie die Kreis-Nachricht: ein Paar-Raum je Mitglied, ohne meine eigenen Geräte (3495).",
+    },
     // 1758: wie die 1:1-Datei, und aus demselben Grund `ack-if-acknowledged`
     // statt `ack` — eine Gegenseite, die Dateien nie quittiert, hielte den
     // Eintrag sonst bis zum Deckel und übertrüge das Foto acht Mal komplett.
@@ -2000,36 +1892,27 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // 1846d, 16 members, 1-MB photo, kill after 6 s: queue 0, lost 12 and 11.
     // Now every member is parked upfront, and only what clears differs.
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
       // Wie bei der Kreis-Nachricht: der `file`-Nachlieferer schickt ein
       // 1:1-Paket, für den Kreis der falsche Umschlag.
-      sendHistory: false,
-      resend: "flush",
+      // (`sendHistory`: the core's row, `transport::delivery::rule`)
       why: "A circle photo goes to every member separately. A member without file receipts (`msg_ack` on the chunkId) would never clear a receipt-cleared entry — the whole photo would go out again on every reconnect until the cap. For that member the door clears the entry once the channel took the bytes; parked upfront it is either way, so a fan-out killed mid-way loses nobody (1846).",
     },
-    mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "live-bytes-only" },
-    offline: { then: "queue-and-wake" },
     // 1758: wie die Kreis-Nachricht — und hier wiegt die Frage am schwersten,
     // weil ein unnötiges Nachsenden das ganze Foto noch einmal überträgt.
-    ask: { asks: "before-resend", by: "message-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_BYTES_SPREAD_WHY}` },
+    // (`ask`: the core's row, `transport::delivery::rule`)
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_BYTES_SPREAD_WHY}`,
+    },
   },
-
   /**
    * Kreis-Lebenslauf (Meta, Mitglieder, Karten-Eintrag). Der einzige der vier
    * Kreis-Wege, der auf den eigenen Geräten vollständig ankommt — der
    * aufgeschriebene Weg.
    */
   "group-timeline": {
-    targets: { how: "anchor-only", why: "Wie die Kreis-Nachricht: ein Paar-Raum je Mitglied." },
-    wake: {
-      via: "wakeup",
-      kind: "message",
-      onRevoke: null,
-      audience: "unreached",
-      capPerSend: null,
+    targets: {
+      why: "Wie die Kreis-Nachricht: ein Paar-Raum je Mitglied.",
     },
     // 1758/1846: vorgemerkt, BEVOR das erste Mitglied etwas bekommt.
     //
@@ -2039,20 +1922,15 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // `pkt_ack`) once its handler filed the event. A member whose app does not
     // announce `groupTimelineAckCapable` is cleared by the door after sending.
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: "A member on an app version before 1758m does not acknowledge circle timeline events (`groupTimelineAckCapable` absent from its handshake). Towards that member the door clears the entry once the channel took the bytes; towards every member that acknowledges, only the receipt clears it — a `left` that never arrived stays queued instead of vanishing.",
     },
-    mirror: { via: "pot", pots: ["group"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
     // 1758m: fragt, seit die Zeile eine Quittung hat — unter der Kennung der Tür.
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    // (`ask`: the core's row, `transport::delivery::rule`)
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /**
    * Kreis-Bereich: Stundenplan, Kosten, Pinnwand, Abstimmung, Bringliste,
    * Budget. SECHS Bereiche, und keiner davon hat einen Weg zum eigenen
@@ -2061,17 +1939,10 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * repariert, eigenes Deckblatt (1655).
    */
   "group-area": {
-    targets: { how: "person-devices" },
     // 3313: `moment` („Neues im Kreis", tap → Kreis): the areas are shown in
     // the group window. As `family` they read „Neue Familien-Meldung" and the
     // tap opened „Familie & Kinder", where none of them stands.
-    wake: {
-      via: "wakeup",
-      kind: "moment",
-      onRevoke: null,
-      audience: "unreached",
-      capPerSend: null,
-    },
+    // (`wake`: the core's row, `transport::delivery::rule`)
     // 1758/1846: vorgemerkt, BEVOR das erste Mitglied etwas bekommt.
     //
     // 1758l: GERÄUMT VON DER EMPFANGS-QUITTUNG, je Ziel. The member echoes the
@@ -2080,23 +1951,18 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // A member on an app before 1758l does not announce `groupAreaAckCapable` —
     // towards it the door clears after sending, as before.
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: "A member on an app version before 1758l does not acknowledge circle areas and moments (`groupAreaAckCapable` absent from its handshake). Towards that member the door clears the entry once the channel took the bytes; towards every member that acknowledges, only the receipt clears it.",
     },
     mirror: {
-      via: "none",
       why: "Der SCHALTER reist (Topf `group_areas` — welche Bereiche die Gruppe eingeschaltet hat), der INHALT nicht: die sechs Bereichs-Module melden sich nirgends am Verteiler an. Auf dem zweiten Gerät steht der Bereich also da und ist leer — die unangenehmste Gestalt der Lücke, denn ein leerer Bereich sieht aus wie „da war halt noch nichts“. Defekt, 1655.",
     },
-    offline: { then: "queue-and-wake" },
     // 1758l: fragt, seit die Zeile eine Quittung hat — unter der Kennung der Tür.
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
+    // (`ask`: the core's row, `transport::delivery::rule`)
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}`,
+    },
   },
-
   /**
    * Kreis-Moment. Steht getrennt von den übrigen Bereichen, weil er sich in
    * zwei Spalten von ihnen unterscheidet: eigene Weck-Sorte (`moment`, mit
@@ -2105,14 +1971,6 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * geben muss — hier kann sie das nicht, und das ist der Gewinn.
    */
   "group-moment": {
-    targets: { how: "person-devices" },
-    wake: {
-      via: "wakeup",
-      kind: "moment",
-      onRevoke: "revoke",
-      audience: "unreached",
-      capPerSend: null,
-    },
     // 1758/1846: vorgemerkt, BEVOR das erste Mitglied etwas bekommt.
     //
     // 1758l: GERÄUMT VON DER EMPFANGS-QUITTUNG, je Ziel. The member echoes the
@@ -2121,20 +1979,15 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // A member on an app before 1758l does not announce `groupAreaAckCapable` —
     // towards it the door clears after sending, as before.
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: "A member on an app version before 1758l does not acknowledge circle areas and moments (`groupAreaAckCapable` absent from its handshake). Towards that member the door clears the entry once the channel took the bytes; towards every member that acknowledges, only the receipt clears it.",
     },
-    mirror: { via: "pot", pots: ["moment"], timing: "live", payload: "live-bytes-only" },
-    offline: { then: "queue-and-wake" },
     // 1758l: fragt, seit die Zeile eine Quittung hat — unter der Kennung der Tür.
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_BYTES_SPREAD_WHY}` },
+    // (`ask`: the core's row, `transport::delivery::rule`)
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_BYTES_SPREAD_WHY}`,
+    },
   },
-
   /**
    * 4348d: the area switch of a group (11.17, `group-areas.ts`) — which areas
    * the owner switched on, as one record per group (last writer wins over
@@ -2142,23 +1995,16 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * its queue now lies in the travelling pot like the areas' (`circle-pot.ts`).
    */
   "group-area-switch": {
-    targets: { how: "person-devices" },
     // The areas are shown in the group window — the same wake as an area.
-    wake: { via: "wakeup", kind: "moment", onRevoke: null, audience: "unreached", capPerSend: null },
+    // (`wake`: the core's row, `transport::delivery::rule`)
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: "An app version before 4348d does not acknowledge the area switch (`groupAreaSwitchAckCapable` absent from its handshake). Towards it the door clears the entry once the channel took the bytes; towards every member that acknowledges, only the receipt clears it — a switch that never arrived stays queued.",
     },
-    mirror: { via: "pot", pots: ["group_areas"], timing: "live", payload: "full" },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: MANY_PEOPLE_SPREAD_WHY,
+    },
   },
-
   /**
    * 4349: the corrected text of a 1:1 message (`msg_edit`, `chat-signals.ts`).
    * Until 4349 it waited on the device that wrote it, in a queue of its own
@@ -2169,22 +2015,17 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * it while the recipient's devices are off.
    */
   "message-edit": {
-    targets: { how: "anchor-fanout" },
-    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: CHAT_SIGNAL_ACK_WHY,
     },
-    mirror: { via: "none", why: CHAT_SIGNAL_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: CHAT_SIGNAL_SPREAD_WHY },
+    mirror: {
+      why: CHAT_SIGNAL_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: CHAT_SIGNAL_SPREAD_WHY,
+    },
   },
-
   /**
    * 4349: „delete" of one 1:1 message for both (`msg_delete`). Until 4349 it
    * had no queue at all — sent while the other side was off, it was gone and
@@ -2192,44 +2033,34 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * like the correction.
    */
   "message-delete": {
-    targets: { how: "anchor-fanout" },
-    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: CHAT_SIGNAL_ACK_WHY,
     },
-    mirror: { via: "none", why: CHAT_SIGNAL_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: CHAT_SIGNAL_SPREAD_WHY },
+    mirror: {
+      why: CHAT_SIGNAL_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: CHAT_SIGNAL_SPREAD_WHY,
+    },
   },
-
   /**
    * 4349: „delete for both" of a whole 1:1 chat (`chat_clear`). Until 4349 a
    * mark per pair room in the core's chat list (`aregoland_pend_clear_<room>`),
    * sent once on the next connect and gone with the send success.
    */
   "chat-clear": {
-    targets: { how: "anchor-fanout" },
-    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: CHAT_SIGNAL_ACK_WHY,
     },
-    mirror: { via: "none", why: CHAT_SIGNAL_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: CHAT_SIGNAL_SPREAD_WHY },
+    mirror: {
+      why: CHAT_SIGNAL_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: CHAT_SIGNAL_SPREAD_WHY,
+    },
   },
-
   /**
    * 4349b: „Verlauf zurückholen" — the ask of a device whose 1:1 chat is empty
    * (`history_restore_request`, `history-restore.ts`). Until 4349b it waited on
@@ -2239,22 +2070,20 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * answer goes there — and without a line it goes to the contact's Nest.
    */
   "history-restore-ask": {
-    targets: { how: "anchor-only", why: RESTORE_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: RESTORE_ANCHOR_WHY,
+    },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: RESTORE_ACK_WHY,
     },
-    mirror: { via: "none", why: RESTORE_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+    mirror: {
+      why: RESTORE_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: NO_MIRROR_SPREAD_WHY,
+    },
   },
-
   /**
    * 4349b: the contact's „Ja" to that ask — the shared history, in packets
    * (`history_restore_chunk`), to the ONE device that asked. The order carries
@@ -2265,22 +2094,20 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * state goes, what was deleted stays deleted.
    */
   "history-restore-grant": {
-    targets: { how: "anchor-only", why: RESTORE_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: RESTORE_ANCHOR_WHY,
+    },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: RESTORE_ACK_WHY,
     },
-    mirror: { via: "none", why: RESTORE_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+    mirror: {
+      why: RESTORE_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: NO_MIRROR_SPREAD_WHY,
+    },
   },
-
   /**
    * 4349c: the shared appointments back to a device that asked for its history
    * (`calendar_resync_offer`, `calendar-resync.ts`) — answered without a
@@ -2294,22 +2121,20 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * the same ones).
    */
   "calendar-resync": {
-    targets: { how: "anchor-only", why: RESTORE_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: RESTORE_ANCHOR_WHY,
+    },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: "An app version before 4349c does not acknowledge the shared appointments (`calendarResyncAckCapable` absent from its handshake). Towards it the door clears the entry once the channel took all packets, as before; towards a device that acknowledges, only its receipt does — it comes with the last packet, once the device took it in.",
     },
-    mirror: { via: "none", why: RESTORE_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+    mirror: {
+      why: RESTORE_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: NO_MIRROR_SPREAD_WHY,
+    },
   },
-
   /**
    * 4350a: a Haus booking (6.12, `booking_relay`, `booking-sync.ts`) — a
    * member's action towards the moderator and the moderator's view towards a
@@ -2322,22 +2147,20 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * to the recipient's Nest. The wake stays the Haus's (`space`, 873h/G5).
    */
   booking: {
-    targets: { how: "anchor-only", why: HOUSE_RELAY_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "space", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: HOUSE_RELAY_ANCHOR_WHY,
+    },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: HOUSE_RELAY_ACK_WHY,
     },
-    mirror: { via: "none", why: HOUSE_RELAY_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+    mirror: {
+      why: HOUSE_RELAY_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: NO_MIRROR_SPREAD_WHY,
+    },
   },
-
   /**
    * 4350e: a child's family round (11.15, `family_round`, `family-round.ts`) —
    * the list of its guardians. Until 4350e it waited on the device that wrote
@@ -2350,22 +2173,20 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * reconcile at app start) wakes nobody.
    */
   "family-round": {
-    targets: { how: "anchor-only", why: FAMILY_ROUND_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "family", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: FAMILY_ROUND_ANCHOR_WHY,
+    },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: FAMILY_ROUND_ACK_WHY,
     },
-    mirror: { via: "none", why: FAMILY_ROUND_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+    mirror: {
+      why: FAMILY_ROUND_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: NO_MIRROR_SPREAD_WHY,
+    },
   },
-
   /**
    * 4350d: a child's pocket money (11.14, `pocket_money_config` / `_entry` /
    * `_request`, `pocket-money.ts`). Until 4350d it waited on the device that
@@ -2379,22 +2200,20 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * (`moment`, 3313); a silent setting (the carried balance lifted) wakes nobody.
    */
   "pocket-money": {
-    targets: { how: "anchor-only", why: POCKET_MONEY_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "moment", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: POCKET_MONEY_ANCHOR_WHY,
+    },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: POCKET_MONEY_ACK_WHY,
     },
-    mirror: { via: "none", why: POCKET_MONEY_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+    mirror: {
+      why: POCKET_MONEY_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: NO_MIRROR_SPREAD_WHY,
+    },
   },
-
   /**
    * 4350c: the household's shopping list (5.62, `shopping_list_post`,
    * `shopping-list.ts`) — the whole list to every device of the household.
@@ -2408,22 +2227,20 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * midnight or start) wakes nobody, as before.
    */
   "shopping-list": {
-    targets: { how: "anchor-only", why: SHOPPING_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "list", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: SHOPPING_ANCHOR_WHY,
+    },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: SHOPPING_ACK_WHY,
     },
-    mirror: { via: "none", why: SHOPPING_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+    mirror: {
+      why: SHOPPING_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: NO_MIRROR_SPREAD_WHY,
+    },
   },
-
   /**
    * 4350b: a Haus room task (`room_task_upsert`, `room_task_comment`,
    * `room-task-pending.ts`) to the room's members. Until 4350b it waited on the
@@ -2435,22 +2252,20 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * sister device of the author stands where the author stood.
    */
   "room-task": {
-    targets: { how: "anchor-only", why: ROOM_TASK_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "task", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: ROOM_TASK_ANCHOR_WHY,
+    },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: ROOM_TASK_ACK_WHY,
     },
-    mirror: { via: "none", why: ROOM_TASK_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+    mirror: {
+      why: ROOM_TASK_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: NO_MIRROR_SPREAD_WHY,
+    },
   },
-
   /**
    * 4350b: the removal of a Haus room task (`room_task_remove`). The same way
    * as `room-task`, in the same queue (a parked removal takes the task's queued
@@ -2458,22 +2273,20 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * catches up on the removal, „Neue Aufgabe" would be the wrong notice.
    */
   "room-task-revoke": {
-    targets: { how: "anchor-only", why: ROOM_TASK_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: ROOM_TASK_ANCHOR_WHY,
+    },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: ROOM_TASK_ACK_WHY,
     },
-    mirror: { via: "none", why: ROOM_TASK_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+    mirror: {
+      why: ROOM_TASK_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: NO_MIRROR_SPREAD_WHY,
+    },
   },
-
   /**
    * 4350a: a Haus absence (6.11, `absence_relay`, `absence-sync.ts`) — a
    * member's report or withdrawal towards the founder's devices and the
@@ -2482,22 +2295,20 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * `house`, queue `absence`.
    */
   absence: {
-    targets: { how: "anchor-only", why: HOUSE_RELAY_ANCHOR_WHY },
-    wake: { via: "wakeup", kind: "space", onRevoke: null, audience: "unreached", capPerSend: null },
+    targets: {
+      why: HOUSE_RELAY_ANCHOR_WHY,
+    },
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: HOUSE_RELAY_ACK_WHY,
     },
-    mirror: { via: "none", why: HOUSE_RELAY_MIRROR_WHY },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
+    mirror: {
+      why: HOUSE_RELAY_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: NO_MIRROR_SPREAD_WHY,
+    },
   },
-
   /**
    * „Mahlzeiten teilen" (0.1.106, `meal-suggestions.ts`): my meals with their
    * times, to the devices of the contacts and group members I picked, as a
@@ -2506,23 +2317,56 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * where the peer announces `mealSuggestionCapable`.
    */
   "meal-suggestion": {
-    targets: { how: "person-devices" },
     // Tap → Alltag, where the card stands.
-    wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
+    // (`wake`: the core's row, `transport::delivery::rule`)
     durability: {
-      parkAt: "before-send",
-      clearedBy: "ack-if-acknowledged",
-      sendHistory: false,
-      resend: "flush",
       why: "An app version before 0.1.106's „Mahlzeiten teilen\" does not know the package and does not announce `mealSuggestionCapable`. Towards it the door clears the entry once the channel took the bytes — it would never acknowledge; it shows nothing either way.",
     },
-    mirror: { via: "none", why: "The sender keeps nothing of a suggestion but the outbox entry — there is no own state for my other devices to follow. The receiver's suggestions and decisions travel among the receiver's devices (pot `meal_suggestion`)." },
-    offline: { then: "queue-and-wake" },
-    ask: { asks: "before-resend", by: "door-ack" },
-    expiry: DEADLINE_WITH_CAP,
-    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
+    mirror: {
+      why: "The sender keeps nothing of a suggestion but the outbox entry — there is no own state for my other devices to follow. The receiver's suggestions and decisions travel among the receiver's devices (pot `meal_suggestion`).",
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}`,
+    },
   },
 };
+
+/**
+ * 4454e: THE ROWS ARE THE CORE'S (card 0 part `delivery`,
+ * `transport::delivery::rule`). What stands above are the `why` sentences of
+ * every row and the reasons in front of them — the documentation of each
+ * decision, which stays beside the table; the values themselves come from the
+ * core on first touch and are merged with their sentences here, row by row, in
+ * the order above. Nothing reads the core while this module loads (3421): the
+ * rows are filled the first time a row is read.
+ */
+type RuleWhy = { [column: string]: unknown };
+
+function withWhy(row: unknown, why: unknown): unknown {
+  if (!why || typeof why !== "object") return row;
+  const out: Record<string, unknown> = row && typeof row === "object" ? { ...(row as Record<string, unknown>) } : {};
+  for (const [k, v] of Object.entries(why as Record<string, unknown>)) out[k] = k === "why" ? v : withWhy(out[k], v);
+  return Object.freeze(out);
+}
+
+let coreRows: Record<DeliveryKind, DeliveryRule> | null = null;
+
+function rows(): Record<DeliveryKind, DeliveryRule> {
+  if (coreRows) return coreRows;
+  const fromCore = deliveryAsk<Record<string, unknown>>({ q: "rules" });
+  const out = {} as Record<DeliveryKind, DeliveryRule>;
+  for (const kind of Object.keys(RULE_WHY) as DeliveryKind[]) out[kind] = withWhy(fromCore[kind], RULE_WHY[kind]) as DeliveryRule;
+  return (coreRows = out);
+}
+
+export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = (() => {
+  const table = {} as Record<DeliveryKind, DeliveryRule>;
+  for (const kind of Object.keys(RULE_WHY) as DeliveryKind[]) {
+    Object.defineProperty(table, kind, { enumerable: true, get: () => rows()[kind] });
+  }
+  return Object.freeze(table);
+})();
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Die Frist lesen — die einzige Stelle, an der jemand fragt „wie lange noch?"
@@ -2559,9 +2403,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
  * jetzt die Zeile.
  */
 export function knownKind(kind: string | null | undefined): DeliveryKind | null {
-  return typeof kind === "string" && Object.prototype.hasOwnProperty.call(DELIVERY_RULES, kind)
-    ? (kind as DeliveryKind)
-    : null;
+  return deliveryAsk<DeliveryKind | null>({ q: "knownKind", name: typeof kind === "string" ? kind : null });
 }
 
 /**
@@ -2604,11 +2446,9 @@ export function travellingKind(
   kind: string | null | undefined,
   acknowledges: boolean = false,
 ): DeliveryKind | null {
-  const k = knownKind(kind);
-  if (k === null) return null;
   // `null` (the kind does not wait) and `own-send-ok` both stay: the first has
   // nothing that could travel, the second must not.
-  return clearedByFor(k, acknowledges) === "ack" ? k : null;
+  return deliveryAsk<DeliveryKind | null>({ q: "travellingKind", name: typeof kind === "string" ? kind : null, acknowledges });
 }
 
 /**
@@ -2622,8 +2462,7 @@ export function travellingKind(
  * neu vom Jetzt aus gerechnet würde, liefe nie ab.
  */
 export function triesUntilFor(kind: DeliveryKind, from: number = Date.now()): number | null {
-  const expiry = DELIVERY_RULES[kind].expiry;
-  return expiry.ends === "deadline" ? from + expiry.afterMs : null;
+  return asNumber(deliveryAsk<number | string | null>({ q: "triesUntilFor", kind, from: deliveryNum(from) }));
 }
 
 /**
@@ -2641,12 +2480,40 @@ export function heldTriesUntil(
   triesUntil: number | null | undefined,
   attempts: number = 0,
 ): number | null | undefined {
-  if (kind === null || !target || typeof triesUntil !== "number" || !Number.isFinite(triesUntil)) return triesUntil;
-  const expiry = DELIVERY_RULES[kind].expiry;
-  if (expiry.ends !== "deadline" || expiry.absence.holds !== "while-absent") return triesUntil;
-  if (expiry.quietAfter !== null && attempts >= expiry.quietAfter) return triesUntil;
-  return absenceHoldUntil(absencesOfPerson(target), triesUntil) ?? triesUntil;
+  return held("heldTriesUntil", kind, target, triesUntil, attempts) as number | null | undefined;
 }
+
+/**
+ * 4454e: the held end is the core's; what a contact's shared absence holds the
+ * deadline to is card 4's answer, read only when the core says the row asks
+ * for it (`needsHold`) — the absences cost a roster index.
+ */
+function held(
+  q: "heldTriesUntil" | "tryingEndedFor",
+  kind: DeliveryKind | null,
+  target: string | null | undefined,
+  triesUntil: number | null | undefined,
+  attempts: number,
+  now?: number,
+): number | null | undefined | boolean {
+  const ask: Record<string, unknown> = {
+    q, kind, target: typeof target === "string" ? target : null,
+    triesUntil: typeof triesUntil === "number" ? deliveryNum(triesUntil) : null,
+    attempts: deliveryNum(attempts),
+  };
+  if (q === "tryingEndedFor") ask.now = deliveryNum(now ?? Date.now());
+  let a = deliveryAsk<number | string | boolean | null | { needsHold: true }>(ask);
+  if (a !== null && typeof a === "object") {
+    const hold = absenceHoldUntil(absencesOfPerson(target as string), triesUntil as number);
+    a = deliveryAsk<number | string | boolean | null>({ ...ask, hold: hold === null ? null : deliveryNum(hold) });
+  }
+  if (typeof a === "boolean") return a;
+  // A deadline that is no number stays what it was (`undefined` included).
+  return a === null ? (triesUntil === null || triesUntil === undefined ? triesUntil : null) : asNumber(a as number | string);
+}
+
+const asNumber = <T extends number | string | null>(n: T): number | Exclude<T, string> =>
+  (typeof n === "string" ? Number(n) : n) as number | Exclude<T, string>;
 
 /** {@link tryingEnded} on the held deadline — the question every 1:1 queue asks before it sends. */
 export function tryingEndedFor(
@@ -2656,7 +2523,7 @@ export function tryingEndedFor(
   attempts: number = 0,
   now: number = Date.now(),
 ): boolean {
-  return tryingEnded(heldTriesUntil(kind, target, triesUntil, attempts), now);
+  return held("tryingEndedFor", kind, target, triesUntil, attempts, now) as boolean;
 }
 
 /**
@@ -2664,8 +2531,7 @@ export function tryingEndedFor(
  * Schluss? `null`: kein Deckel (die Zeile sagt in ihrem `why`, warum).
  */
 export function quietAfterFor(kind: DeliveryKind): number | null {
-  const expiry = DELIVERY_RULES[kind].expiry;
-  return expiry.ends === "deadline" ? expiry.quietAfter : null;
+  return asNumber(deliveryAsk<number | string | null>({ q: "quietAfterFor", kind }));
 }
 
 /**
@@ -2681,7 +2547,7 @@ export function quietAfterFor(kind: DeliveryKind): number | null {
  * Frist beim nächsten Durchgang seiner Warteschlange (**S15**).
  */
 export function tryingEnded(triesUntil: number | null | undefined, now: number = Date.now()): boolean {
-  return typeof triesUntil === "number" && Number.isFinite(triesUntil) && now >= triesUntil;
+  return deliveryAsk<boolean>({ q: "tryingEnded", triesUntil: typeof triesUntil === "number" ? deliveryNum(triesUntil) : null, now: deliveryNum(now) });
 }
 
 /**
@@ -2703,12 +2569,7 @@ export function tryingEnded(triesUntil: number | null | undefined, now: number =
  * to thirty since 4350g.
  */
 export function longestDeadlineMs(): number {
-  let max = 0;
-  for (const rule of Object.values(DELIVERY_RULES)) {
-    if (rule.targets.how === "server-relay") continue;
-    if (rule.expiry.ends === "deadline" && rule.expiry.afterMs > max) max = rule.expiry.afterMs;
-  }
-  return max;
+  return asNumber(deliveryAsk<number | string>({ q: "longestDeadlineMs" }));
 }
 
 /**
@@ -2724,8 +2585,9 @@ export function missingTriesUntil(
   triesUntil: number | null | undefined,
   now: number = Date.now(),
 ): number | null {
-  if (typeof triesUntil === "number" && Number.isFinite(triesUntil)) return null;
-  return triesUntilFor(kind, now);
+  return asNumber(deliveryAsk<number | string | null>({
+    q: "missingTriesUntil", kind, triesUntil: typeof triesUntil === "number" ? deliveryNum(triesUntil) : null, now: deliveryNum(now),
+  }));
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -3030,7 +2892,7 @@ export function deliveryWakeFor(
   kind: DeliveryKind,
   opts?: { revoke?: boolean },
 ): WakeInstruction | null {
-  return wakeInstructionFor(kind, opts?.revoke === true);
+  return deliveryAsk<WakeInstruction | null>({ q: "wakeFor", kind, revoke: opts?.revoke === true });
 }
 
 /**
@@ -3047,33 +2909,7 @@ export function deliveryWakeChannels(
   kind: DeliveryKind,
   opts?: { revoke?: boolean },
 ): { callPush: boolean; wakeup: WakeupKind | null } {
-  const how = deliveryWakeFor(kind, opts);
-  if (!how) return { callPush: false, wakeup: null };
-  switch (how.via) {
-    case "wakeup":
-      return { callPush: false, wakeup: how.kind };
-    case "call-push":
-      return { callPush: true, wakeup: null };
-    case "call-push+wakeup":
-      return { callPush: true, wakeup: how.kind };
-  }
-}
-
-/** Wie ein nicht erreichtes Ziel dieser Sorte geweckt wird — oder gar nicht. */
-function wakeInstructionFor(kind: DeliveryKind, revoke: boolean): WakeInstruction | null {
-  const wake = DELIVERY_RULES[kind].wake;
-  switch (wake.via) {
-    case "wakeup": {
-      const which = revoke ? wake.onRevoke : wake.kind;
-      return which ? { via: "wakeup", kind: which } : null;
-    }
-    case "call-push":
-      return { via: "call-push" };
-    case "call-push+wakeup":
-      return { via: "call-push+wakeup", kind: wake.kind };
-    case "none":
-      return null;
-  }
+  return deliveryAsk<{ callPush: boolean; wakeup: WakeupKind | null }>({ q: "wakeChannels", kind, revoke: opts?.revoke === true });
 }
 
 /**
@@ -3463,7 +3299,7 @@ async function deliverToTargets(
 
   // Weck-Anweisung und Deckel stehen VOR dem zweiten Durchgang: ein Halt, der
   // ohne Beleg endet, weckt mit derselben Anweisung und demselben Deckel nach.
-  const how = wakeInstructionFor(kind, req.revoke === true);
+  const how = deliveryWakeFor(kind, { revoke: req.revoke === true });
   const cap = rule.wake.via === "wakeup" ? rule.wake.capPerSend : null;
 
   // ZWEITER DURCHGANG: senden.

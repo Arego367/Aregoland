@@ -53,11 +53,13 @@ const handlers = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", im
 ok(/announceDayWake\('calendar', 'calendar'/.test(handlers), "2a: die Termin-Einladung meldet sich als calendar");
 ok(/announceDayWake\('task', isListItem \? 'listItem' : 'task'/.test(handlers), "2b: Aufgabe und Listen-Eintrag melden sich als task (dieselbe Zeile)");
 ok(/announceDayWake\('list', 'list'/.test(handlers), "2c: die geteilte Liste meldet sich als list");
-const pipeline = readFileSync(new URL("../src/app/lib/delivery-pipeline.ts", import.meta.url), "utf8");
+// 4454e: the rows are the core's (card 0 part `delivery`) — read from there, not from the source text.
+await (await import("../src/app/lib/core/app-core.ts")).whenCards();
+const { deliveryAsk } = await import("../src/app/lib/core/delivery-core.ts");
+const coreRows = deliveryAsk({ q: "rules" });
 const wakeOf = (row) => {
-  const at = pipeline.indexOf(`\n  ${row}: {`);
-  const m = at < 0 ? null : pipeline.slice(at, at + 4000).match(/wake: \{ via: "wakeup", kind: "([a-z]+)"/);
-  return m?.[1] ?? null;
+  const w = coreRows[row.replace(/"/g, "")]?.wake;
+  return w?.via === "wakeup" ? w.kind : null;
 };
 ok(wakeOf('calendar') === "calendar" && wakeOf('task') === "task" && wakeOf('"task-list"') === "list",
    `2d: die Weck-Sorten der Zeilen stimmen mit der Anreicherung (calendar=${wakeOf('calendar')}, task=${wakeOf('task')}, task-list=${wakeOf('"task-list"')})`);

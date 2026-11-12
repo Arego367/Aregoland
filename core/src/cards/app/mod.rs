@@ -30,6 +30,7 @@ pub mod line;
 pub mod delivery;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod delivery_queue;
+pub mod delivery_rules;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod line_mux;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]

@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/delivery_rules.rs b/core/src/cards/app/delivery_rules.rs
+--- a/core/src/cards/app/delivery_rules.rs
++++ b/core/src/cards/app/delivery_rules.rs
+@@ -157,7 +157,7 @@
+                 asked.set(true);
+                 hold
+             });
+-            if asked.get() && !given {
++            if asked.get() && !given && false { // mutant 4454e: never asks for the absence
+                 "{\"needsHold\":true}".to_string()
+             } else if ended {
+                 trying_ended(held, num(o, "now")? as Millis).to_string()

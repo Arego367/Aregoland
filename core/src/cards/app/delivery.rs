@@ -326,9 +326,12 @@ impl Delivery {
                 only(o, &["q"], "names")?;
                 format!("{{\"throttleMs\":{RESEND_THROTTLE_MS},\"spacingMaxMs\":{RESEND_SPACING_MAX_MS}}}")
             }
-            other => match super::delivery_queue::query(other, o)? {
+            other => match super::delivery_rules::query(other, o)? {
                 Some(t) => t,
-                None => return Err(bad("unknown question")),
+                None => match super::delivery_queue::query(other, o)? {
+                    Some(t) => t,
+                    None => return Err(bad("unknown question")),
+                },
             },
         }))
     }

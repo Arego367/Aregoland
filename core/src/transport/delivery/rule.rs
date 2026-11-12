@@ -573,3 +573,76 @@ pub fn stateless_targets_for(kind: DeliveryKind, req: &DeliveryRequest) -> Optio
         _ => None,
     }
 }
+
+// ── the rows in the web's shape (4454e) ─────────────────────────────────────
+
+fn audience_name(a: Audience) -> &'static str {
+    match a {
+        Audience::All => "all",
+        Audience::Unreached => "unreached",
+    }
+}
+
+/// The typed row in the web's shape, without the `why` sentences (4454e:
+/// the rows the web's `DELIVERY_RULES` are made of — `delivery_rules.rs`).
+pub fn row_json(kind: DeliveryKind) -> serde_json::Value {
+    let r = Row::of(kind);
+    let targets = serde_json::json!({ "how": match r.targets {
+        TargetHow::AnchorFanout => "anchor-fanout",
+        TargetHow::AnchorOnly => "anchor-only",
+        TargetHow::PersonDevices => "person-devices",
+        TargetHow::ServerRelay => "server-relay",
+    }});
+    let durability = match r.durability {
+        Durability::None => serde_json::json!({ "parkAt": "none" }),
+        Durability::BeforeSend { cleared_by, send_history, resend } => serde_json::json!({
+            "parkAt": "before-send",
+            "clearedBy": match cleared_by { ClearedBy::AckIfAcknowledged => "ack-if-acknowledged", ClearedBy::Fixed(c) => c.as_str() },
+            "sendHistory": match send_history { SendHistory::None => serde_json::json!(false), SendHistory::OnSend => serde_json::json!("on-send"), SendHistory::Upfront => serde_json::json!("upfront") },
+            "resend": match resend { Resend::Flush => "flush", Resend::FlushDelta => "flush+delta", Resend::None => "none" },
+        }),
+    };
+    let wake = match r.wake {
+        Wake::None => serde_json::json!({ "via": "none" }),
+        Wake::Wakeup { kind, on_revoke, audience: a, cap_per_send, once_per_order_ms } => {
+            let mut w = serde_json::json!({ "via": "wakeup", "kind": kind, "onRevoke": on_revoke, "audience": audience_name(a), "capPerSend": cap_per_send });
+            // The web's row names the once-per-order wake only where it has one.
+            if let Some(ms) = once_per_order_ms {
+                w["oncePerOrderMs"] = serde_json::json!(ms);
+            }
+            w
+        }
+        Wake::CallPush { audience: a } => serde_json::json!({ "via": "call-push", "audience": audience_name(a) }),
+        Wake::CallPushWakeup { kind, audience: a } => serde_json::json!({ "via": "call-push+wakeup", "kind": kind, "audience": audience_name(a) }),
+    };
+    let ask = match r.ask {
+        Ask::Never => serde_json::json!({ "asks": "never" }),
+        Ask::BeforeResend(HaveKey::Msg) => serde_json::json!({ "asks": "before-resend", "by": "message-ack" }),
+        Ask::BeforeResend(HaveKey::Pkt) => serde_json::json!({ "asks": "before-resend", "by": "door-ack" }),
+    };
+    let expiry = match r.expiry {
+        Expiry::Deadline { after_ms, quiet_after, absence } => serde_json::json!({
+            "ends": "deadline", "afterMs": after_ms, "quietAfter": quiet_after,
+            "absence": { "holds": if absence == AbsenceHold::WhileAbsent { "while-absent" } else { "never" } },
+        }),
+        Expiry::NothingWaits => serde_json::json!({ "ends": "nothing-waits" }),
+        Expiry::Event { by } => serde_json::json!({ "ends": "event", "by": by }),
+    };
+    let mirror = match r.mirror {
+        Mirror::None => serde_json::json!({ "via": "none" }),
+        Mirror::Pot { pots, timing, payload } => serde_json::json!({
+            "via": "pot", "pots": pots,
+            "timing": match timing { MirrorTiming::Live => "live", MirrorTiming::NextExchange => "next-exchange", MirrorTiming::FullStateOnly => "full-state-only" },
+            "payload": match payload { MirrorPayload::Full => "full", MirrorPayload::LiveBytesOnly => "live-bytes-only" },
+        }),
+    };
+    let offline = serde_json::json!({ "then": match r.offline {
+        Offline::QueueAndWake => "queue-and-wake",
+        Offline::WakeOnly => "wake-only",
+        Offline::Drop => "drop",
+        Offline::RelayDrops => "relay-drops",
+    }});
+    let spread = serde_json::json!({ "stops": if r.spread == Spread::AtFirstFiled { "at-first-filed" } else { "never" } });
+    serde_json::json!({ "targets": targets, "durability": durability, "wake": wake, "ask": ask, "expiry": expiry, "mirror": mirror, "offline": offline, "spread": spread })
+}
+
