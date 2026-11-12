@@ -1011,6 +1011,24 @@ pub fn run() {
                     (Some(window), Ok(url)) => test_app::log(&format!("navigate: {:?}", window.navigate(url))),
                     (window, url) => test_app::log(&format!("no navigate: window {}, url {:?}", window.is_some(), url.err())),
                 }
+                // 4848: the window that loads nothing any more is brought back
+                // to dev too — after an outage no page starts by itself, so
+                // `on_page_load` below never sees the wrong one again.
+                let handle = app.handle().clone();
+                std::thread::spawn(move || loop {
+                    std::thread::sleep(std::time::Duration::from_millis(test_app::WATCH_EVERY_MS));
+                    let Some(window) = handle.get_webview_window("main") else { continue };
+                    let Ok(url) = window.url() else { continue };
+                    if test_app::is_test_url(url.scheme(), url.host_str(), url.port()) { continue }
+                    test_app::log(&format!("watch: window on {}", test_app::loggable(url.as_str())));
+                    if let Some(target) = test_app::page_target(false) {
+                        if test_app::take_correction() {
+                            if let Ok(target) = target.parse::<tauri::Url>() {
+                                test_app::log(&format!("watch correction: {:?}", window.navigate(target)));
+                            }
+                        }
+                    }
+                });
             }
             #[cfg(desktop)]
             {

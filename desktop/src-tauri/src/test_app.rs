@@ -11,7 +11,7 @@
 //! (a capability added at start, `test-app/*.json`). `get_world` answers `test`,
 //! so the page knows it is the test mode.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::Ordering;
 
 pub const TEST_START_URL: &str = "https://dev.aregoland.eu/";
 
@@ -87,13 +87,47 @@ pub fn log_once_asked() {
     }
 }
 
-/// At most a few such corrections per start — a dev that does not load must
+/// At most a few such corrections in a while — a dev that does not load must
 /// not turn into a loop of navigations.
-static CORRECTIONS: AtomicU32 = AtomicU32::new(0);
+///
+/// 4848: a RATE, no longer a count per start. Six for the whole life of the
+/// process let a test app that runs for weeks (the Galaxy: 21 days) use them
+/// up on ordinary reloads; after Aras' power cut of 12.11 its window then stood
+/// off dev's page for good — on the embedded bundle, whose own storage and
+/// account talk to live — and showed „Dein Konto gibt es nicht mehr" while the
+/// kind account on dev was untouched (dev had no tombstone for it).
+pub const CORRECTIONS_PER_WINDOW: u32 = 6;
+pub const CORRECTION_WINDOW_MS: u64 = 10 * 60 * 1000;
+static CORRECTIONS: std::sync::Mutex<(u64, u32)> = std::sync::Mutex::new((0, 0));
 
 pub fn take_correction() -> bool {
-    CORRECTIONS.fetch_add(1, Ordering::SeqCst) < 6
+    take_correction_at(now_ms())
 }
+
+/// The rate behind [`take_correction`]: a window opens with the first
+/// correction and allows [`CORRECTIONS_PER_WINDOW`] until it is
+/// [`CORRECTION_WINDOW_MS`] old.
+pub fn take_correction_at(now: u64) -> bool {
+    let mut w = match CORRECTIONS.lock() { Ok(w) => w, Err(p) => p.into_inner() };
+    if w.1 == 0 || now.saturating_sub(w.0) >= CORRECTION_WINDOW_MS {
+        *w = (now, 0);
+    }
+    if w.1 >= CORRECTIONS_PER_WINDOW {
+        return false;
+    }
+    w.1 += 1;
+    true
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// 4848: how often the watch looks whether the window still shows dev's page.
+/// A page that starts to load is corrected at once (`on_page_load`); this
+/// catches the window that loads nothing any more — a dev that was not there
+/// when the last correction ran (an outage), so nothing starts again by itself.
+pub const WATCH_EVERY_MS: u64 = 60 * 1000;
 
 /// 3653aa: the test app's own figures for the page's minute row
 /// (`device_metrics`, card 0.130; the page's part is testmode/metrics.ts).
@@ -202,8 +236,19 @@ mod tests {
     fn every_other_page_goes_to_dev() {
         assert_eq!(page_target(false), Some(start_page()));
         assert_eq!(page_target(true), None);
-        assert!((0..6).all(|_| take_correction()));
-        assert!(!take_correction());
+    }
+
+    #[test]
+    fn corrections_are_a_rate_not_a_count_per_start() {
+        // one test holds the shared window, so the steps run in order here
+        let t0 = 5_000_000;
+        assert!((0..CORRECTIONS_PER_WINDOW).all(|i| take_correction_at(t0 + i as u64)));
+        assert!(!take_correction_at(t0 + 100), "a seventh in the same window");
+        assert!(!take_correction_at(t0 + CORRECTION_WINDOW_MS - 1), "still the same window");
+        // 4848: after the window the test app may correct again — a run of weeks never uses them up
+        assert!(take_correction_at(t0 + CORRECTION_WINDOW_MS));
+        assert!((1..CORRECTIONS_PER_WINDOW).all(|_| take_correction_at(t0 + CORRECTION_WINDOW_MS + 1)));
+        assert!(!take_correction_at(t0 + CORRECTION_WINDOW_MS + 2));
     }
 
     #[test]
