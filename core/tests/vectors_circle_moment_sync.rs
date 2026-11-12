@@ -572,8 +572,12 @@ fn every_step_as_the_web_did_it() {
                 assert!(keys.contains(key), "{at}: the web holds {key}");
             }
             assert_eq!(Value::Array(r.media_now()), after["media"], "{at}: media");
+            // The markers as values, not texts: `media-orphans` is a map the web builds
+            // in its own listing order (the `storedAt` index), which the rig does not keep.
             for f in FLAGS {
-                assert_eq!(json!(r.flags[f]), after["flags"][f], "{at}: marker {f}");
+                let web: Value = serde_json::from_str(after["flags"][f].as_str().expect("a marker text")).unwrap();
+                let ours: Value = serde_json::from_str(&r.flags[f]).unwrap();
+                assert_eq!(ours, web, "{at}: marker {f}");
             }
             assert_eq!(json!(r.archive), after["archive"], "{at}: archive");
         }
