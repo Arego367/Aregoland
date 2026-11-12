@@ -563,6 +563,11 @@ const DELIVERY_ACK_TIMEOUT_MS = 6_000;
 // und geht verloren — kommt der Store später doch, baut er die Leitung neu auf
 // (`rebuildForLostIntroduction`), damit sich die Gegenseite neu vorstellt.
 const SIGNAL_STORE_WAIT_MS = 30_000;
+/**
+ * 4703g: how often a line on Olm introduces itself once more over the old
+ * Signal port when the peer still writes Signal to it (`reintroduceOverSignal`).
+ */
+const OLM_REINTRO_EVERY_MS = 60_000;
 
 // 802 (4.77): Datei-Quittungen brauchen mehr Luft als Text — das Reassembly großer
 // Dateien beim Empfänger dauert, ein 6-s-Timeout mitten in erfolgreicher Übertragung
@@ -727,6 +732,9 @@ interface Conn {
    *  Ablauf der Wartezeit verloren. Beim Eintreffen des Stores wird die Leitung
    *  darum einmal neu aufgebaut (`loadSessionsForOpenConns`). */
   signalFrameLostBeforeStore?: boolean;
+  /** 4703g: when this line last introduced itself over Signal because the
+   *  peer still wrote Signal while this side sends Olm (`reintroduceOverSignal`). */
+  olmReintroAt?: number;
   /** 3207: Die eigene Vorstellung ging über die ECDH-Schicht und darum ohne
    *  Namen hinaus. Bei der Konvergenz auf Signal geht sie einmal neu — mit dem
    *  Namen, soweit `idNameVisibleTo` ihn erlaubt (`flushAfterSignalConverged`). */
@@ -5647,6 +5655,22 @@ export class P2PManager {
   }
 
   /**
+   * 4703g: seals like `encryptForRelay`'s Signal branch, on the Signal cipher
+   * of a line that sends Olm by now (`legacySignalCipher`) — for the one
+   * frame the peer can only read there (`reintroduceOverSignal`).
+   */
+  private async encryptOverLegacySignal(c: Conn, plaintext: string, tag: OutboundKey): Promise<string> {
+    const cipher = await this.legacySignalCipher(c);
+    if (!cipher) throw new Error('no Signal session for this line');
+    const appType = wireAppType(tag);
+    const wrappedPayload = appType ? JSON.stringify({ _st: appType, _sp: plaintext }) : plaintext;
+    const { signalEncrypt, serializeSignalMessage } = await import('@/app/lib/signal/session-manager');
+    const msg = await signalEncrypt(cipher, wrappedPayload);
+    noteLegacySignal('sent', 'p2p', this.peerForRoom(c.roomId));
+    return serializeSignalMessage(msg);
+  }
+
+  /**
    * Race-Absicherung: Initiator hat Signal gewählt, unsere Session war beim
    * Handshake aber noch nicht bereit (Signal-Store wird asynchron geladen).
    * Cipher hier nachträglich aufbauen — libsignal leitet die Session aus der
@@ -5706,6 +5730,7 @@ export class P2PManager {
       const opened = openedPacked(await signalDecryptBytes(cipher, { type: frame.frameType, body: frame.body }));
       noteLegacySignal('received', 'p2p', this.peerForRoom(c.roomId));
       c.signalProven = true; // 2943 (G MED 8)
+      this.reintroduceOverSignal(c);
       return opened;
     }
     if (frame.kind === 'signal-text') {
@@ -5716,6 +5741,7 @@ export class P2PManager {
         const decrypted = await signalDecrypt(cipher, { type: frame.outer.type, body: frame.outer.body });
         noteLegacySignal('received', 'p2p', this.peerForRoom(c.roomId));
         c.signalProven = true; // 2943 (G MED 8)
+        this.reintroduceOverSignal(c);
         return openedSignalText(decrypted, frame.outer);
       }
     }
@@ -5723,6 +5749,33 @@ export class P2PManager {
     const ct = ecdhCiphertext({ signalProven: !!c.signalProven, sessionKey: !!c.sessionKey, signalSession: !!c.signalSession }, frame.outer);
     const text = await decryptMessage(c.sessionKey!, ct);
     return { text, innerMsg: frame.outer };
+  }
+
+  /**
+   * 4703g — the peer writes Signal to a line this side already sends Olm on.
+   * Then it never moved to Olm itself: it has no Olm keys of ours, because the
+   * introduction that carries them (our bundle) went out Olm-sealed — on a
+   * session it does not have. Every Olm frame of ours is lost there
+   * (`OlmNoSessionError` on its side) while its frames reach us; measured
+   * 11./12.11.2026 between Aras' phone and Emma's (calls never connected, his
+   * messages never arrived, hers did). Nothing ended that: neither side ever
+   * sent the other anything it could act on.
+   *
+   * So the introduction goes once more over the port the peer DOES read — the
+   * Signal session its frame just came on. It learns our bundle, moves to Olm
+   * (`processIdFrame` → `chooseOlm`) and opens its session to us with a
+   * pre-key message, which we read on our own fallback key; our next frames go
+   * on that newest session. At most once per {@link OLM_REINTRO_EVERY_MS} per
+   * line: a peer that truly cannot speak Olm keeps getting one introduction a
+   * minute, not one per frame.
+   */
+  private reintroduceOverSignal(c: Conn): void {
+    if (!isOlmLine(c.signalSession)) return;
+    const now = Date.now();
+    if (c.olmReintroAt && now - c.olmReintroAt < OLM_REINTRO_EVERY_MS) return;
+    c.olmReintroAt = now;
+    logDiag('connection', 'peer still on Signal — introduction sent over Signal', `room=${diagShortId(c.roomId)}`);
+    void this.sendIdHandshake(c, { overLegacySignal: true });
   }
 
   /** Prüft ob Conn verschlüsselungsbereit ist (Signal oder ECDH) */
@@ -6336,7 +6389,7 @@ export class P2PManager {
     }
   }
 
-  private async sendIdHandshake(c: Conn): Promise<void> {
+  private async sendIdHandshake(c: Conn, opts: { overLegacySignal?: boolean } = {}): Promise<void> {
     // 538/550y — der id-Handshake reist über GENAU EINEN Transport: den
     // DataChannel, wenn er offen ist, sonst den server-vermittelten Pair-Room-WS-
     // Notweg (`id_relay`, exakt analog zum `call_relay` 448bs). Vorher war er an
@@ -6399,7 +6452,11 @@ export class P2PManager {
       });
       // Text-Format (Card 0.70): die Vorstellung kann über den Server-Notweg gehen,
       // und erst sie sagt der Gegenseite, dass wir den schlanken Umschlag lesen.
-      const encrypted = await this.encryptForRelay(c, payloadStr, 'id');
+      // 4703g: to a peer that still writes Signal to our Olm line, the
+      // introduction goes over that Signal session (`reintroduceOverSignal`).
+      const encrypted = opts.overLegacySignal
+        ? await this.encryptOverLegacySignal(c, payloadStr, 'id')
+        : await this.encryptForRelay(c, payloadStr, 'id');
       // DataChannel bevorzugt (direkt, kein Server im Pfad); sonst Notweg-Relay.
       if (channelOpen) {
         ch!.send(encrypted);
@@ -6549,6 +6606,12 @@ export class P2PManager {
                 if (!wasOpen) {
                   void this.sendIdHandshake(c);
                   this.flushAfterSignalConverged(c.roomId); // 454br
+                } else {
+                  // 4703g: a line that stood on Signal says its id once on Olm
+                  // right away — the pre-key message that opens our session, so
+                  // the peer's next frame is readable without waiting for one
+                  // of ours that might not come for hours.
+                  void this.sendIdHandshake(c);
                 }
               }
             }
