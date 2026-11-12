@@ -13,7 +13,9 @@
  * room with that device. The measure is the relation a queue serves, not the
  * device it goes to:
  *  - **In:** the file queue (direct files only) and the contact outbox
- *    (pairing, request, recommendation). Since 4349 the text corrections, the
+ *    (pairing, request, recommendation). Since 4352b the direct files lie in
+ *    the pot as well (family `file`): `forgetTarget` takes them, and they are
+ *    cleared here too. Since 4349 the text corrections, the
  *    deleted messages and a pending „delete for both" — since 4349b the history
  *    restore ask and yes (the ask's proof key stays on the device), since 4349c
  *    the calendar re-sync grant — lie in the pot (family `chat`, `chat-signals.ts`);
@@ -53,8 +55,9 @@ import { getContactOutboxForTarget, removeContactOutbox } from "@/app/lib/contac
 /**
  * Let go of everything on this device that still waits for `target`.
  *
- * The file queue lives in IndexedDB and is cleared asynchronously; the returned
- * promise settles once it is. Every other queue is gone when this returns.
+ * The file queue is cleared through its async call (since 4352b orders in the
+ * pot); the returned promise settles once it is. Every other queue is gone
+ * when this returns.
  */
 export function forgetPersonQueues(target: string): Promise<void> {
   if (!target) return Promise.resolve();

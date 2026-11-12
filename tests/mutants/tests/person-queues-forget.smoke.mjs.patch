@@ -1,11 +1,22 @@
+--- a/src/app/auth/contacts.ts
++++ b/src/app/auth/contacts.ts
+@@ -301,7 +301,7 @@
+   // 1:1-Beziehung, nicht einen gemeinsamen Kreis — der schickt weiter an seine
+   // Mitglieder (`buildGroupRecipients` liest die Mitglieder-Liste, nicht die
+   // Kontakte). Eine Warteschlange endet mit der Beziehung, der sie dient.
+-  forgetTarget(deviceId, isCircleOrder);
++  forgetTarget(deviceId, (o) => isCircleOrder(o) || o.family === 'file'); // mutant 4352i: the pot keeps the direct file
+   forgetPersonQueues(deviceId);
+   // 3534f: and the 1:1 sessions with that device (Olm) — what it still sends on
+   // its old session is not read any more. Lazy: no WebAssembly, no cycle.
 --- a/src/app/lib/person-queues.ts
 +++ b/src/app/lib/person-queues.ts
-@@ -63,7 +63,7 @@
+@@ -71,7 +71,7 @@
    clearRestoreGrant(room);
    clearCalendarResync(room);
    clearPendingChatClear(room);
 -  return clearDirectPendingFiles(room).catch(() => {
-+  return Promise.resolve(room).then(() => { /* mutant 2585: the 1:1 file queue stays */ }).catch(() => {
++  return Promise.resolve(room).then(() => { /* mutant 2585/4352i: the 1:1 file queue stays */ }).catch(() => {
      // IndexedDB unavailable — then nothing can be delivered from it either.
    });
  }
