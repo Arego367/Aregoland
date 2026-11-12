@@ -19,6 +19,7 @@
  *   POST /testgeraete/ergebnis        one scenario result from a role account (3461f)
  *   POST /testgeraete/reihe           the device's queue from now, as it orders it (3815) — only the newest per role stays
  *   GET  /admin/testgeraete/ergebnisse?nach=<id>   (dev admin token) the results after id and every role's queue, for CC
+ *   GET  /admin/testgeraete/grabsteine?n=<1..200>  (dev admin token) the newest tombstones: when, why, which role's device — no ids (4848)
  *   GET  /testgeraete/partner         the other roles' accounts (device id) — only for a role account (3461g)
  *   GET  /testgeraete/auftrag         the caller's role's order: a scenario the tester started (3964)
  *   POST /admin/testgeraete/auftrag   {role, scenario, action: start|ende} (dev admin token) starts or ends one
@@ -674,6 +675,23 @@ export async function sweepPlayground(db, deps) {
   return { kept: keepDevices.size, roles: kept.size, accounts, spaces };
 }
 
+/**
+ * 4848: the newest tombstones on dev, for CC (`cc-action dev-grabsteine`) —
+ * when, why (`deletion_reason`), and the test role whose device it was, if
+ * any. Never an id: a role names a test device, not a person. 12.11 the kind
+ * role's Galaxy showed „Dein Konto gibt es nicht mehr" while its role row still
+ * stood, and nothing without root could say which deletion path took it.
+ */
+export function listTombstones(db, limit = 30) {
+  const n = Math.min(Math.max(Number.isInteger(limit) ? limit : 30, 1), 200);
+  const roleOfDevice = new Map(rows(db, `SELECT device_id, role FROM testgeraete_rollen`).map(([d, r]) => [String(d), String(r)]));
+  let list = [];
+  try {
+    list = rows(db, `SELECT device_id, deleted_at, deletion_reason FROM deleted_device_ids ORDER BY deleted_at DESC LIMIT ?`, [n]);
+  } catch { return []; }
+  return list.map(([d, at, reason]) => ({ deletedAt: at ?? null, reason: reason ?? null, role: roleOfDevice.get(String(d)) ?? null }));
+}
+
 /** The routes; `handle` answers true when the request was one of them. */
 export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alIdOf, checkAdminAuth, sweepDeps, takeRateSlot, now = Date.now }) {
   const perRole = new Map();
@@ -789,6 +807,13 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         if (r.error) { reply(res, 400, { error: r.error }); return true; }
         storeQueue(db, holder.role, r.value, now());
         reply(res, 200, { ok: true });
+        return true;
+      }
+      if (path === '/admin/testgeraete/grabsteine' && req.method === 'GET') {
+        const auth = checkAdminAuth(req);
+        if (!auth.ok) { reply(res, auth.status, { error: auth.error }); return true; }
+        const n = Number(new URL(req.url, 'http://x').searchParams.get('n') ?? 30);
+        reply(res, 200, { tombstones: listTombstones(db, n) });
         return true;
       }
       if (path === '/admin/testgeraete/ergebnisse' && req.method === 'GET') {

@@ -13,6 +13,7 @@
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs ergebnisse <nach-id>
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs vorrang <ms> <abschnitt>…
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs auftrag <rolle> <szenario> [ende]
+ *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs grabsteine [n]
  *
  * `sweep` prints one line: `swept<TAB>accounts<TAB>houses<TAB>kept devices<TAB>roles`
  * and exits 0; anything else exits non-zero (nothing else is deleted then).
@@ -22,6 +23,8 @@
  * `auftrag` (3964): the tester starts a scenario that runs only on order on
  * the role's device, or ends it (`ende`); prints `auftrag<TAB>gestartet` or
  * `auftrag<TAB>beendet|war nicht offen`.
+ * `grabsteine` (4848): the newest tombstones, one per line:
+ * `<deleted_at><TAB><reason><TAB><role or ->` — never an id.
  */
 
 const PORT = process.env.PORT || 3001;
@@ -58,11 +61,14 @@ try {
     const action = rest[1] === 'ende' ? 'ende' : 'start';
     const r = await ruf('/admin/testgeraete/auftrag', { method: 'POST', body: JSON.stringify({ role: arg, scenario: rest[0], action }) });
     console.log(`auftrag\t${action === 'start' ? 'gestartet' : r.ended ? 'beendet' : 'war nicht offen'}`);
+  } else if (cmd === 'grabsteine' && (arg === undefined || /^\d+$/.test(arg))) {
+    const { tombstones } = await ruf(`/admin/testgeraete/grabsteine?n=${arg ?? 30}`, { method: 'GET' });
+    for (const t of tombstones) console.log(`${t.deletedAt ?? '-'}\t${t.reason ?? '-'}\t${t.role ?? '-'}`);
   } else if (cmd === 'freigeben' && arg) {
     const r = await ruf('/admin/testgeraete/freigeben', { method: 'POST', body: JSON.stringify({ role: arg }) });
     console.log(r.freed ? `${arg}: frei` : `${arg}: war nicht vergeben`);
   } else {
-    console.error('Aufruf: node testgeraete-reset.mjs liste | sweep | freigeben <rolle> | ergebnisse <nach-id> | vorrang <ms> <abschnitt>… | auftrag <rolle> <szenario> [ende]');
+    console.error('Aufruf: node testgeraete-reset.mjs liste | sweep | freigeben <rolle> | ergebnisse <nach-id> | vorrang <ms> <abschnitt>… | auftrag <rolle> <szenario> [ende] | grabsteine [n]');
     process.exit(2);
   }
 } catch (e) {

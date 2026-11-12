@@ -24,7 +24,7 @@ import { dirname, resolve } from 'path';
 import { makeIdentity, online, signAccountDelete } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, TEST_SCRIPT_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS, ensureTestgeraeteAuftragTable, setAuftrag, auftragOf, ensureTestgeraeteResultTable, storeResult, resultsAfter, RESULTS_KEPT_MS } from './testgeraete.js';
+import { sweepPlayground, ensureTestgeraeteTables, ensureTestgeraeteProfileTable, takeRole, freeRole, isTestRolePair, listRoles, partnersOf, saveProfile, listProfiles, getProfile, deleteProfile, TEST_ROLES, TEST_SCENARIO_ROLES, TEST_SCRIPT_ROLES, partnerRank, ensureTestgeraeteVorrangTable, setVorrang, listVorrang, VORRANG_KEPT_MS, ensureTestgeraeteAuftragTable, setAuftrag, auftragOf, ensureTestgeraeteResultTable, storeResult, resultsAfter, RESULTS_KEPT_MS, listTombstones } from './testgeraete.js';
 import { openDb } from './db.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -53,6 +53,15 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     eq(takeRole(db, { role: 'chef', deviceId: 'y1', alId: 'AL-Y', deviceLabel: 'Mac', now: 5 }).error, 'unknown_role', 'unknown');
     eq(takeRole(db, { role: 'grosseltern', deviceId: 'y1', alId: 'AL-Y', deviceLabel: '  ', now: 6 }).error, 'device_label_missing', 'label');
     truthy(TEST_ROLES.length >= 3, 'roles');
+  });
+  await check('4848: the tombstone list names time, reason and the role\'s device, newest first, never an id', async () => {
+    db.run(`CREATE TABLE IF NOT EXISTS deleted_device_ids (device_id TEXT PRIMARY KEY, deleted_at TEXT NOT NULL, deletion_reason TEXT DEFAULT NULL)`);
+    db.run(`INSERT INTO deleted_device_ids VALUES ('k1', '2026-11-12T13:28:00Z', 'manual'), ('z9', '2026-11-12T10:00:00Z', 'dev_reset'), ('z8', '2026-11-11T10:00:00Z', NULL)`);
+    const list = listTombstones(db, 2);
+    eq(list, [{ deletedAt: '2026-11-12T13:28:00Z', reason: 'manual', role: 'kind' }, { deletedAt: '2026-11-12T10:00:00Z', reason: 'dev_reset', role: null }], 'list');
+    truthy(!JSON.stringify(listTombstones(db, 500)).includes('k1'), 'no id');
+    eq(listTombstones(db, 500).length, 3, 'all three');
+    db.run(`DELETE FROM deleted_device_ids`);
   });
   await check('3550: the priority keeps each section\'s newest time, refuses junk, drops the old', async () => {
     ensureTestgeraeteVorrangTable(db);
@@ -464,6 +473,7 @@ try {
     eq((await fetch(`${live.base}/testgeraete/ergebnis`, { method: 'POST', body: '{}' })).status, 404, 'result');
     eq((await fetch(`${live.base}/testgeraete/reihe`, { method: 'POST', body: '{}' })).status, 404, 'queue');
     eq((await fetch(`${live.base}/admin/testgeraete/sweep`, { method: 'POST', headers: { Authorization: `Bearer ${ADMIN}` }, body: '{}' })).status, 404, 'sweep');
+    eq((await fetch(`${live.base}/admin/testgeraete/grabsteine`, { headers: { Authorization: `Bearer ${ADMIN}` } })).status, 404, 'tombstones');
   });
 } finally {
   stop(live);
