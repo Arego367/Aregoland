@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/start_sweep.rs b/core/src/transport/delivery/start_sweep.rs
+--- a/core/src/transport/delivery/start_sweep.rs
++++ b/core/src/transport/delivery/start_sweep.rs
+@@ -74,7 +74,7 @@
+     }
+     for (object, family, kind, key) in WITHDRAWAL_ORDERS {
+         for (f, o) in &s.orders {
+-            if f == family && get_str(o, "kind") == Some(kind) {
++            if { let _ = (f, family); true } && get_str(o, "kind") == Some(kind) { // mutant 4454ac: any queue keeps a withdrawal
+                 if let Some(id) = get(o, key).and_then(|v| v.str()) {
+                     shown.insert(withdrawal_sending(object, id));
+                 }

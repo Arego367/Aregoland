@@ -23,6 +23,7 @@ use serde_json::Value;
 use crate::doors::DeliveryKind;
 use crate::js::{js_num, js_str};
 use crate::transport::delivery::ended::{self, ended_order_keep_ms};
+use crate::transport::delivery::start_sweep::{shown_at_start, Stands};
 use crate::transport::delivery::json::{js, obj_of, Json};
 use crate::transport::delivery::ledger::{ended_targets_of, merge_records, Ledger, Record};
 use crate::transport::delivery::order::{OrderQueue, RosterIntros};
@@ -231,6 +232,41 @@ impl Delivery {
             "merge" => {
                 only(o, &["q", "mine", "theirs"], "merge")?;
                 js::stringify(&merge_records(&record_text(o, "mine")?, &record_text(o, "theirs")?))
+            }
+            // ── the sweep at start (4454ac, `sending-sweep.ts`): which records still count as shown ──
+            "shownSendings" => {
+                only(o, &["q", "stands"], "shownSendings")?;
+                let st = o.get("stands").and_then(Value::as_object).ok_or_else(|| bad("stands"))?;
+                only(st, &["mine", "events", "echoes", "orders", "tasks", "lists", "answers", "moments", "areas", "budget", "pending"], "stands")?;
+                let pairs_of = |k: &str| -> Result<Vec<(String, String)>, CoreError> { pairs(st, k) };
+                let orders = match st.get("orders") {
+                    None | Some(Value::Null) => vec![],
+                    Some(Value::Array(a)) => a
+                        .iter()
+                        .map(|x| {
+                            let it = obj(x)?;
+                            only(it, &["family", "order"], "an order")?;
+                            // A payload that is no object names nothing (the web's `q?.kind`).
+                            Ok((text(it, "family")?, obj_of(&record_text(it, "order")?).unwrap_or_default()))
+                        })
+                        .collect::<Result<Vec<_>, CoreError>>()?,
+                    _ => return Err(bad("orders")),
+                };
+                let stands = Stands {
+                    mine: texts(st, "mine")?,
+                    events: texts(st, "events")?,
+                    echoes: pairs_of("echoes")?,
+                    orders,
+                    tasks: texts(st, "tasks")?,
+                    lists: texts(st, "lists")?,
+                    answers: texts(st, "answers")?,
+                    moments: texts(st, "moments")?,
+                    areas: pairs_of("areas")?,
+                    budget: texts(st, "budget")?,
+                    pending: texts(st, "pending")?,
+                };
+                let (ids, prefixes) = shown_at_start(&stands);
+                format!("{{\"ids\":{},\"prefixes\":{}}}", ids_text(&ids.into_iter().collect::<Vec<_>>()), ids_text(&prefixes))
             }
             // ── the ended-order sweep (4454s, `ended-orders.ts`) ──
             // The orders of the swept families as the queue face read them, each

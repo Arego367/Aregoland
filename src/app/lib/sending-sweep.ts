@@ -18,13 +18,8 @@ import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { loadOrdersOfFamily } from "@/app/lib/delivery-queue";
-import {
-  firstInvitationSending, firstTaskInvitationSending, listItemStatusPrefix, taskInvitationSending, taskStatusSending,
-  withdrawalSending, type WithdrawalObject,
-} from "@/app/lib/sending-ledger";
 import { loadWithdrawalEchoes } from "@/app/lib/withdrawal-echo";
 import { loadTaskLists, loadTasks } from "@/app/lib/tasks";
-import { circleSending } from "@/app/lib/sending-ledger";
 import { readCirclePending } from "@/app/lib/circle-receipt-queues";
 import { loadMoments } from "@/app/lib/moments";
 import { loadPinboardEntries } from "@/app/lib/pinboard";
@@ -34,74 +29,56 @@ import { loadPolls } from "@/app/lib/poll";
 import { loadTimetablePlans } from "@/app/lib/group-timetable";
 import { loadExpenses } from "@/app/lib/cost-split";
 import { budgetSendingKey, listAllBudgetConfigs, loadBudgetLedger } from "@/app/lib/group-budget";
+import { deliveryAsk } from "@/app/lib/core/delivery-core";
 
+/*
+ * 4454ac: which records count as shown is the core's (card 0 part
+ * `delivery`, `transport::delivery::start_sweep`): the id forms and which
+ * source stands for which. What stands is read here from the other cards'
+ * stores and handed over as ids; the sweep itself and the fold to done are
+ * the ledger's and the fold's, on the core as well.
+ */
 export function sweepSendingLedgerAtStart(): { removed: number; folded: number } {
-  const shown = new Set<string>();
+  const mine: string[] = [];
   for (const roomId of listHistoryRoomIds()) {
-    for (const m of loadHistory(roomId)) if (m.sender === "me") shown.add(`chat:${m.id}`);
+    for (const m of loadHistory(roomId)) if (m.sender === "me") mine.push(m.id);
   }
-  for (const ev of loadCalendarEvents()) {
-    shown.add(`invite:${ev.id}`);
-    // 2076: the appointment line reads these two as well — the word
-    // („Einladung"/„Änderung") and the un-invitations it folds.
-    shown.add(firstInvitationSending(ev.id));
-    shown.add(withdrawalSending("event", ev.id));
-  }
-  // 2076: a withdrawal is shown as long as its Nachklang stands, as long as an
-  // order of it still waits (its state and „Erneut senden" read the record's
-  // targets), and — for a task or a list that still exists — as long as the
-  // object does (an un-invitation from it).
-  for (const e of loadWithdrawalEchoes()) shown.add(withdrawalSending(e.object, e.id));
-  const orderOf: Array<[WithdrawalObject, "calendar" | "task", string, string]> = [
-    ["event", "calendar", "invite_cancel", "eventId"],
-    ["task", "task", "task_invite_revoke", "taskId"],
-    ["task-list", "task", "task_list_invite_revoke", "listId"],
-  ];
-  for (const [object, family, kind, key] of orderOf) {
-    for (const o of loadOrdersOfFamily(family)) {
-      const q = o.order as Record<string, unknown>;
-      if (q?.kind === kind && typeof q[key] === "string") shown.add(withdrawalSending(object, q[key] as string));
-    }
-  }
-  // 2755: the line above a task's or a list's member picker reads its
-  // invitation, its first invitation, the states it sent on — for a list one
-  // record per entry, so they are kept by their common start.
-  const listPrefixes: string[] = [];
-  for (const t of loadTasks()) {
-    shown.add(withdrawalSending("task", t.id));
-    shown.add(taskInvitationSending("task", t.id));
-    shown.add(firstTaskInvitationSending("task", t.id));
-    shown.add(taskStatusSending(t.id));
-  }
-  for (const l of loadTaskLists()) {
-    shown.add(withdrawalSending("task-list", l.id));
-    shown.add(taskInvitationSending("task-list", l.id));
-    shown.add(firstTaskInvitationSending("task-list", l.id));
-    listPrefixes.push(listItemStatusPrefix(l.id));
-  }
-  for (const inv of loadInvitations()) shown.add(`answer:${inv.eventId}`);
-  // 2754: a circle object's record lives as long as the object stands here —
-  // a moment, an area object of a group I am in — or one of its entries still
-  // waits in a queue (its state reads the record's targets).
-  for (const m of loadMoments()) shown.add(circleSending("moment", m.id));
+  const areas: Array<[string, string]> = [];
   for (const g of loadPersistedChats().filter((c) => c.isGroup)) {
-    for (const e of loadPinboardEntries(g.id)) shown.add(circleSending("pinboard", e.id));
-    for (const l of loadBringLists(g.id)) shown.add(circleSending("bring", l.id));
-    for (const o of loadFoodOffers(g.id)) shown.add(circleSending("food", o.id));
-    for (const p of loadPolls(g.id)) shown.add(circleSending("poll", p.id));
-    for (const p of loadTimetablePlans(g.id)) shown.add(circleSending("timetable", p.id));
-    for (const e of loadExpenses(g.id)) shown.add(circleSending("cost", e.id));
+    for (const e of loadPinboardEntries(g.id)) areas.push(["pinboard", e.id]);
+    for (const l of loadBringLists(g.id)) areas.push(["bring", l.id]);
+    for (const o of loadFoodOffers(g.id)) areas.push(["food", o.id]);
+    for (const p of loadPolls(g.id)) areas.push(["poll", p.id]);
+    for (const p of loadTimetablePlans(g.id)) areas.push(["timetable", p.id]);
+    for (const e of loadExpenses(g.id)) areas.push(["cost", e.id]);
   }
+  const budget: string[] = [];
   for (const c of listAllBudgetConfigs()) {
-    shown.add(circleSending("budget", budgetSendingKey({ kind: "config", item: c })));
-    for (const e of loadBudgetLedger(c.groupId, c.memberDeviceId)) {
-      shown.add(circleSending("budget", budgetSendingKey({ kind: "entry", item: e })));
-    }
+    budget.push(budgetSendingKey({ kind: "config", item: c }));
+    for (const e of loadBudgetLedger(c.groupId, c.memberDeviceId)) budget.push(budgetSendingKey({ kind: "entry", item: e }));
   }
-  for (const e of readCirclePending()) shown.add(e.key);
+  const orders = (["calendar", "task"] as const).flatMap((family) =>
+    loadOrdersOfFamily(family).map((o) => ({ family, order: JSON.stringify(o.order ?? null) })));
+  const { ids, prefixes } = deliveryAsk<{ ids: string[]; prefixes: string[] }>({
+    q: "shownSendings",
+    stands: {
+      mine,
+      events: loadCalendarEvents().map((e) => e.id),
+      echoes: loadWithdrawalEchoes().map((e) => [e.object, e.id]),
+      orders,
+      tasks: loadTasks().map((t) => t.id),
+      lists: loadTaskLists().map((l) => l.id),
+      answers: loadInvitations().map((i) => i.eventId),
+      moments: loadMoments().map((m) => m.id),
+      areas,
+      budget,
+      pending: readCirclePending().map((e) => e.key),
+    },
+  });
+  const shown = new Set(ids);
   let index: ReturnType<typeof buildDeliveryIndex> | null = null;
   return sweepSendingLedger(
-    (id) => shown.has(id) || listPrefixes.some((p) => id.startsWith(p)),
+    (id) => shown.has(id) || prefixes.some((p) => id.startsWith(p)),
     // Every parked person reached, read without any order: a person without a
     // receipt comes out unknown and holds the fold back — so „delivered" here
     // means exactly „everyone acknowledged".
