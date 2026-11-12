@@ -48,7 +48,8 @@ shot button-back2
 # ── the chat restored after a restart ─────────────────────────────────────
 reach Menschen|People
 tap Menschen|People
-tap~ {toB}
+# the row itself („Chat mit <name> öffnen"); the name alone is the avatar, which opens the contact details
+tap~ Chat mit {toB}
 wait~ Kontakt-Details|contact details 30
 close
 sleep 3
