@@ -68,6 +68,13 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.select-touch", "connection", &[], &["0.1.32", "0.1.33"], &["scroll", "tap", "mouse"], None),
     // 4193p: „Neue Version bereit" in the banner row (0.1.79), a stand-in restart — nothing restarts.
     row("connection.update-ready", "connection", &[], &["0.1.79"], &["entry", "restart", "dismiss", "reopen"], None),
+    // 3202br: what cover 3202 changed, on every test device — the notification
+    // texts the page hands the closed-app paths (2.4.53), the seal key a short
+    // code carries (4.17), the receive latch (0.35), the PC cloud folder (10.4).
+    row("connection.notif-texts", "connection", &[], &["2.4.53"], &["table", "current", "merge"], None),
+    row("connection.seal-cert", "connection", &[], &["4.17"], &["cert", "seal"], None),
+    row("connection.listen-latch", "connection", &[], &["0.35"], &["open", "held"], None),
+    row("connection.pc-folder", "connection", &[], &["10.4"], &["offer", "root"], None),
     row("connection.app-core", "connection", &[], &["0.134", "2.8", "2.4.2"], &["core", "age", "look", "lock"], None),
     // 3767i: the P2P line's frames on this device's start module (0.134.6).
     row("connection.p2p-frames", "connection", &[], &["0.134", "0.134.6"], &["pack", "frame", "olm", "ecdh"], None),

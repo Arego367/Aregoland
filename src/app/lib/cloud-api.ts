@@ -906,7 +906,7 @@ const ACCEPTED_FOLDER_PROVIDERS = ['custom-s3', 'webdav', 'google-drive'];
  * Ketten-Eintrag reist danach zu den anderen eigenen Geräten (sie sehen den
  * Ordner, kommen aber über die Cross-Device-Brücke an die Bytes).
  */
-function acceptedFolderProviders(): string[] {
+export function acceptedFolderProviders(): string[] {
   return isDesktopShell() ? [...ACCEPTED_FOLDER_PROVIDERS, 'aregoland-desktop'] : [...ACCEPTED_FOLDER_PROVIDERS];
 }
 

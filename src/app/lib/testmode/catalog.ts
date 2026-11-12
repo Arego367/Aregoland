@@ -12,6 +12,13 @@
  */
 
 import { groupMemberShareAnswer } from '@/app/lib/share-consent';
+import { computeNotifTexts } from '@/app/lib/notif-texts';
+import { mergeNotifTexts, NOTIF_TEXT_DEFAULTS, NOTIF_TEXT_MAX, NOTIF_TEXT_TABLE, type NotifTextKey } from '@/app/lib/notif-text-table';
+import { decryptFromSender, encryptForRecipient } from '@/app/lib/cross-owner-crypto';
+import { holdListenLatchWatch, isListening, listenLatchFailure, listenLatchReasonKeys } from '@/app/lib/listen-latch';
+import { acceptedFolderProviders } from '@/app/lib/cloud-api';
+import { getRootFolder } from '@/app/lib/tauri-bridge';
+import { isDesktopShell } from '@/app/lib/desktop-updater';
 import { coMemberFramePasses, GROUP_AREA_FRAME_TYPES } from '@/app/lib/p2p-manager';
 import { loadGroupMembers } from '@/app/lib/menschen-group-members';
 import { safePinboardLink } from '@/app/lib/pinboard';
@@ -201,7 +208,7 @@ import { clearDeathPending, isSpaceDead } from '@/app/lib/space-death';
 import { getDeviceSync } from '@/app/lib/device-sync';
 import { dropFramePieces, framePieces, takeFramePiece } from '@/app/lib/device-sync-mesh';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
-import { ensureSealCert, getOpeningKey, getOwnSealCert } from '@/app/lib/device-seal-key';
+import { ensureSealCert, getOpeningKey, getOwnSealCert, getOwnSealingKey, verifySealCert } from '@/app/lib/device-seal-key';
 import { SEAL_PATHS, sealAndOpen, sealTarget } from '@/app/lib/testmode/seal-key-open';
 import { isScriptRole, SCRIPT_CHILD_ROLE } from '@/app/lib/testmode/script-roles';
 import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, pictureArrivalNote, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, receiptText, sendTestPicture, sendText, testFileName, testText, waitFor, waitForReceipt } from '@/app/lib/testmode/peer';
@@ -6910,6 +6917,135 @@ const loadTimes = scenarioOf({
   },
 });
 
+/**
+ * 3202br (2.4.53): the texts the page hands the closed-app paths (service
+ * worker, Android shell) — every row has its German, what the page would push
+ * now passes the receivers' own guard word for word, and that guard keeps its
+ * German for what it must not take. A text the guard refused would leave that
+ * notification German without a word anywhere.
+ */
+const notifTexts = scenarioOf({
+  id: 'connection.notif-texts',
+  async run(ctx) {
+    const keys = Object.keys(NOTIF_TEXT_TABLE) as NotifTextKey[];
+    await ctx.step('table', async () => {
+      if (keys.length === 0) throw new Error('Tabelle leer');
+      for (const k of keys) {
+        const de = NOTIF_TEXT_DEFAULTS[k];
+        if (!de?.trim()) throw new Error(`${k}: kein deutscher Text`);
+        if (de.length > NOTIF_TEXT_MAX) throw new Error(`${k}: deutscher Text länger als ${NOTIF_TEXT_MAX}`);
+      }
+    });
+    await ctx.step('current', async () => {
+      const pushed = computeNotifTexts();
+      const merged = mergeNotifTexts(pushed);
+      const refused = (Object.keys(pushed) as NotifTextKey[]).filter((k) => merged[k] !== pushed[k]);
+      if (refused.length) throw new Error(`Empfänger nähme nicht: ${refused.join(', ')} (Sprache ${i18n.language})`);
+      if (i18n.language === 'de') {
+        const missing = keys.filter((k) => !(k in pushed));
+        if (missing.length) throw new Error(`auf Deutsch ohne Text: ${missing.join(', ')}`);
+      }
+    });
+    await ctx.step('merge', async () => {
+      const withArg = keys.find((k) => NOTIF_TEXT_DEFAULTS[k].includes('%1$s'));
+      const plain = keys.find((k) => !NOTIF_TEXT_DEFAULTS[k].includes('%1$s'));
+      if (!withArg || !plain) throw new Error('Tabelle ohne Text mit und ohne Platzhalter');
+      const merged = mergeNotifTexts({
+        [plain]: 'x'.repeat(NOTIF_TEXT_MAX + 1),
+        [withArg]: 'ohne Platzhalter',
+        unknown_key: 'fremd',
+      });
+      if (merged[plain] !== NOTIF_TEXT_DEFAULTS[plain]) throw new Error('zu langer Text angenommen');
+      if (merged[withArg] !== NOTIF_TEXT_DEFAULTS[withArg]) throw new Error('Text ohne %1$s angenommen');
+      if ('unknown_key' in merged) throw new Error('unbekannter Schlüssel angenommen');
+      const taken = mergeNotifTexts({ [plain]: 'Probe', [withArg]: 'Probe %1$s' });
+      if (taken[plain] !== 'Probe' || taken[withArg] !== 'Probe %1$s') throw new Error('gültiger Text nicht angenommen');
+    });
+  },
+});
+
+/**
+ * 3202br (4.17): what a short code of this device carries so the redeemer can
+ * reach it (3202ab). A keystore device cannot open a blob sealed to its
+ * identity key; its code carries the seal-key certificate, and a blob sealed
+ * to that key opens here. A software device seals to its identity key.
+ */
+const sealCert = scenarioOf({
+  id: 'connection.seal-cert',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const identity = loadIdentity();
+    if (!identity) throw new Error('kein Konto');
+    const keystore = identity.keyType === 'android-keystore';
+    const target = await ctx.step('cert', async () => {
+      const cert = await ensureSealCert();
+      if (keystore) {
+        if (!cert) throw new Error('Keystore-Gerät ohne Siegel-Beglaubigung — ein Kurzcode könnte keinen tragen');
+        const verified = await verifySealCert(identity.deviceId, identity.publicKeyJwk, cert);
+        if (!verified) throw new Error('eigene Siegel-Beglaubigung hält der Prüfung nicht stand');
+        return verified.jwk;
+      }
+      if (cert && !(await verifySealCert(identity.deviceId, identity.publicKeyJwk, cert))) {
+        throw new Error('eigene Siegel-Beglaubigung hält der Prüfung nicht stand');
+      }
+      const key = await getOwnSealingKey(identity);
+      if (!key) throw new Error('kein Schlüssel, an den gesiegelt werden kann');
+      return key;
+    });
+    await ctx.step('seal', async () => {
+      const probe = new TextEncoder().encode(`3202br ${Date.now()}`);
+      const blob = await encryptForRecipient(identity.deviceId, target, probe.buffer as ArrayBuffer);
+      const opening = getOpeningKey(identity);
+      if (!opening) throw new Error('kein Schlüssel zum Öffnen');
+      const back = new Uint8Array(await decryptFromSender(opening, identity.deviceId, blob));
+      if (back.length !== probe.length || back.some((b, i) => b !== probe[i])) throw new Error('geöffneter Inhalt weicht ab');
+    });
+  },
+});
+
+/**
+ * 3202br (0.35): the shared line's latch on a running device — open, no
+ * failure, no notice; and the account watch (3202bb) holds nothing back once
+ * the latch is open.
+ */
+const listenLatch = scenarioOf({
+  id: 'connection.listen-latch',
+  async run(ctx) {
+    await ctx.step('open', async () => {
+      if (!isListening()) throw new Error('Riegel zu — die gemeinsame Leitung hört nicht');
+      const failure = listenLatchFailure();
+      if (failure !== null) throw new Error(`Empfang gilt als gestört: ${failure}`);
+      if (listenLatchReasonKeys() !== null) throw new Error('Hinweis „Nachrichten kommen gerade nicht an" stünde');
+    });
+    await ctx.step('held', async () => {
+      holdListenLatchWatch();
+      if (!isListening() || listenLatchFailure() !== null) throw new Error('Anhalten der Uhr hat den offenen Riegel verändert');
+    });
+  },
+});
+
+/**
+ * 3202br (10.4): „Eigener PC" is offered only in the desktop shell, and there
+ * the PC's cloud folder is read without any dialog (3202ax: the start opened
+ * „Wolke-Ordner wählen" by itself).
+ */
+const pcFolder = scenarioOf({
+  id: 'connection.pc-folder',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    const desktop = isDesktopShell();
+    await ctx.step('offer', async () => {
+      const offered = acceptedFolderProviders().includes('aregoland-desktop');
+      if (offered !== desktop) throw new Error(desktop ? '„Eigener PC" fehlt in der Desktop-App' : '„Eigener PC" angeboten, obwohl keine Desktop-App');
+    });
+    await ctx.step('root', async () => {
+      const root = await getRootFolder();
+      if (!desktop && root !== null) throw new Error('Wolke-Ordner außerhalb der Desktop-App');
+      if (root !== null && typeof root !== 'string') throw new Error('Wolke-Ordner ist kein Pfad');
+    });
+  },
+});
+
 export const SCENARIO_CATALOG: readonly Scenario[] = [
   serverVersion,
   licencesList,
@@ -6929,6 +7065,10 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   buttonNames,
   selectTouch,
   updateReady,
+  notifTexts,
+  sealCert,
+  listenLatch,
+  pcFolder,
   appCore,
   p2pFrames,
   meshPieces,

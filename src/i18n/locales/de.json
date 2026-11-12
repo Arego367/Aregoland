@@ -9792,6 +9792,35 @@
             "grey": "Langsames Lesen zeigt graue Zeilen, dann sofort die Liste",
             "late": "Nach 10 Sekunden steht der Hinweis mit „Neu laden“"
           }
+        },
+        "notif-texts": {
+          "title": "Benachrichtigungs-Texte bei geschlossener App",
+          "steps": {
+            "table": "Jeder Text hat sein Deutsch",
+            "current": "Texte der Sprache nimmt der Empfänger an",
+            "merge": "Falsche Texte bleiben Deutsch"
+          }
+        },
+        "seal-cert": {
+          "title": "Kurzcode: Siegel-Schlüssel",
+          "steps": {
+            "cert": "Siegel-Beglaubigung dieses Geräts",
+            "seal": "An den Schlüssel Gesiegeltes öffnet hier"
+          }
+        },
+        "listen-latch": {
+          "title": "Empfang eingerichtet",
+          "steps": {
+            "open": "Leitung hört, kein Hinweis",
+            "held": "Konto-Uhr lässt den offenen Empfang"
+          }
+        },
+        "pc-folder": {
+          "title": "Wolke-Ordner auf dem PC",
+          "steps": {
+            "offer": "„Eigener PC“ nur in der Desktop-App",
+            "root": "Ordner gelesen ohne Nachfrage"
+          }
         }
       },
       "chat": {
