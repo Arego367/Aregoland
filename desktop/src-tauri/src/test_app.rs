@@ -99,7 +99,8 @@ pub fn take_correction() -> bool {
 /// (`device_metrics`, card 0.130; the page's part is testmode/metrics.ts).
 /// Flat names, the same on every shell: `memFootprint` (bytes the process
 /// holds), `cpuMs` (process CPU time so far), `battery` (0–100) and `charging`
-/// where the system tells them. What a platform does not give stays out.
+/// where the system tells them, and on Linux `webRenewals` (4681). What a
+/// platform does not give stays out.
 pub fn device_metrics() -> serde_json::Map<String, serde_json::Value> {
     let mut m = serde_json::Map::new();
     #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -119,6 +120,10 @@ pub fn device_metrics() -> serde_json::Map<String, serde_json::Value> {
             m.insert("charging".into(), charging.into());
         }
     }
+    // 4681: the shell's renewals of its aged web process (linux_webrtc.rs) —
+    // the page that starts after one is not a restart.
+    #[cfg(target_os = "linux")]
+    m.insert("webRenewals".into(), crate::linux_webrtc::renewals().into());
     #[cfg(target_os = "windows")]
     windows_figures(&mut m);
     m

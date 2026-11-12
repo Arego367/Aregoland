@@ -38,6 +38,14 @@ markHidden('b2', 1, 5_000);
 ok(countStart('b2', 5_400) === 2, 'a start right after going hidden (a reload) counts');
 markHidden('b2', 2, 9_000); markHidden('b2', 2, null);
 ok(countStart('b2', 60_000) === 3, 'a page back in front that dies counts');
+// 4681: the Linux shell renews an aged web process itself (webRenewals) — that start is no restart.
+ok(countStart('b3', 0, 0) === 1, 'a new build starts at 1 (shell renewals 0)');
+ok(countStart('b3', 0, 1) === 1, 'a start after the shell renewed its web process is no restart (4681)');
+markHidden('b3', 1, 70_000);
+ok(countStart('b3', 70_400, 1) === 2, 'a reload with no new renewal still counts');
+ok(countStart('b3', 80_000, 2) === 2, 'the renewal count survives markHidden, and the next renewal is skipped too');
+ok(countStart('b3', 90_000, 0) === 3, 'a shell that started again (count back at 0) is a restart');
+ok(countStart('b3', 95_000, null) === 4, 'a shell without the figure counts every start');
 
 console.log('\n— the window —');
 const w = new Window(0, true);

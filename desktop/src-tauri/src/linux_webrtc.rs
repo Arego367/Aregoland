@@ -47,10 +47,17 @@
 //! microphone, it ends the web process and the page is loaded anew in a fresh
 //! one — the same way as a page whose process died (above), which a person
 //! knows from reopening the app.
+//!
+//! COUNTED (4681). Each renewal is counted (`renewals`, the test app's
+//! `webRenewals` figure), so the page that starts after it knows it was the
+//! shell's own renewal and not a restart (testmode/metrics.ts `countStart`).
+//! A web process that crashed or ran past its memory is not counted here: that
+//! start stays a restart.
 #![cfg(target_os = "linux")]
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use tauri::Manager;
 use webkit2gtk::glib;
@@ -59,6 +66,14 @@ use webkit2gtk::{
     DeviceInfoPermissionRequest, PermissionRequestExt, SettingsExt, UserMediaPermissionRequest,
     MediaCaptureState, WebProcessTerminationReason, WebViewExt,
 };
+
+/// The renewals of an aged web process since this shell started (4681).
+static RENEWALS: AtomicU32 = AtomicU32::new(0);
+
+/// How often this shell renewed its aged web process so far (4681).
+pub fn renewals() -> u32 {
+    RENEWALS.load(Ordering::SeqCst)
+}
 
 /// The shortest time between two reloads of a dead page.
 const RELOAD_SPACING: Duration = Duration::from_secs(60);
@@ -198,6 +213,7 @@ pub fn enable<R: tauri::Runtime>(app: &tauri::App<R>) {
                 if open > OPEN_FILES_BOUND {
                     eprintln!("[aregoland] web process holds {open} open files (bound {OPEN_FILES_BOUND}) - ending it");
                     renewed.set(Some(Instant::now()));
+                    RENEWALS.fetch_add(1, Ordering::SeqCst);
                     view.terminate_web_process();
                 }
             }

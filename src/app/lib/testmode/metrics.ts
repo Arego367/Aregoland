@@ -30,7 +30,7 @@ const DRIFT_TICK_MS = 1_000;
 
 const STARTS_KEY = localKey('aregoland_testmesswerte_starts', {
   stays: 'device',
-  why: 'Wie oft die Seite der Test-App mit diesem Stand neu gestartet ist (3653F), und wann sie zuletzt in den Hintergrund ging (3720) — eine Eigenschaft dieses Testgeräts, kein Datum eines Menschen; nur die Zahl reist mit den Messwerten zum Testserver.',
+  why: 'Wie oft die Seite der Test-App mit diesem Stand neu gestartet ist (3653F), und wann sie zuletzt in den Hintergrund ging (3720) und wie oft die Linux-Hülle ihren Web-Prozess bis dahin erneuert hatte (4681) — eine Eigenschaft dieses Testgeräts, kein Datum eines Menschen; nur die Zahl reist mit den Messwerten zum Testserver.',
 });
 
 /** What the shell's `device_metrics` may answer (part 2): flat numbers, booleans, short words. */
@@ -40,7 +40,7 @@ export interface Figures {
   v: 1;
   /** ms since this page started. */
   up: number;
-  /** Page starts with this build on this device (a restart counter, 3653F); a start after a close in the background does not count (3720). */
+  /** Page starts with this build on this device (a restart counter, 3653F); a start after a close in the background does not count (3720), nor the shell's renewal of its web process (4681). */
   starts: number;
   /** ms visible / hidden in the window. */
   vis: number;
@@ -76,21 +76,32 @@ export const CLOSED_HIDDEN_MS = 3_000;
 /**
  * Counts this start for `build` and answers the count (a new build starts at
  * 1). A start after the page was closed in the background (`markHidden`, at
- * least {@link CLOSED_HIDDEN_MS} before `startedAt`) does not count up.
+ * least {@link CLOSED_HIDDEN_MS} before `startedAt`) does not count up, nor a
+ * start the shell made itself by renewing its aged web process (4681: the
+ * Linux shell's `webRenewals` figure, `renewals`, grew since the page before).
  */
-export function countStart(build: string, startedAt: number = Date.now()): number {
-  let prev: { build?: unknown; n?: unknown; hiddenAt?: unknown } | null = null;
+export function countStart(build: string, startedAt: number = Date.now(), renewals: number | null = null): number {
+  let prev: { build?: unknown; n?: unknown; hiddenAt?: unknown; r?: unknown } | null = null;
   try { prev = JSON.parse(readLocal(STARTS_KEY) ?? 'null'); } catch { prev = null; }
   const same = prev && prev.build === build && typeof prev.n === 'number';
   const closed = same && typeof prev!.hiddenAt === 'number' && startedAt - (prev!.hiddenAt as number) >= CLOSED_HIDDEN_MS;
-  const n = same ? (prev!.n as number) + (closed ? 0 : 1) : 1;
-  writeLocal(STARTS_KEY, JSON.stringify({ build, n }));
+  const renewed = same && renewals !== null && typeof prev!.r === 'number' && renewals > (prev!.r as number);
+  const n = same ? (prev!.n as number) + (closed || renewed ? 0 : 1) : 1;
+  seenRenewals = renewals;
+  writeLocal(STARTS_KEY, JSON.stringify(record(build, n, null)));
   return n;
+}
+
+/** The shell's renewal count this page started with (4681), kept beside the count. */
+let seenRenewals: number | null = null;
+
+function record(build: string, n: number, hiddenAt: number | null): Record<string, unknown> {
+  return { build, n, ...(hiddenAt === null ? {} : { hiddenAt }), ...(seenRenewals === null ? {} : { r: seenRenewals }) };
 }
 
 /** Notes when this page went hidden (`at`), or that it stands in front again (`null`). */
 export function markHidden(build: string, n: number, at: number | null): void {
-  writeLocal(STARTS_KEY, JSON.stringify(at === null ? { build, n } : { build, n, hiddenAt: at }));
+  writeLocal(STARTS_KEY, JSON.stringify(record(build, n, at)));
 }
 
 /** Only flat, small values from the shell — anything else is left out. */
@@ -196,9 +207,10 @@ export function startMetrics(): void {
   let build = '';
   // The navigation's own start: a reload's comes right after the old page went hidden.
   const navStart = typeof performance !== 'undefined' && performance.timeOrigin ? Math.round(performance.timeOrigin) : pageStart;
-  void editionFields().then((e) => {
+  void Promise.all([editionFields(), askShell()]).then(([e, shell]) => {
     build = e.version || 'unknown';
-    starts = countStart(build, navStart);
+    const renewals = typeof shell?.webRenewals === 'number' ? shell.webRenewals : null;
+    starts = countStart(build, navStart, renewals);
     if (doc && doc.visibilityState !== 'visible') markHidden(build, starts, Date.now());
   });
   doc?.addEventListener('visibilitychange', () => {
