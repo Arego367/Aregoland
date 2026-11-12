@@ -2516,7 +2516,7 @@ function formatDueDate(iso: string, locale: string): string {
  * Bausteins bringt beides mit (langes Drücken auf dem Finger, Rechtsklick am
  * Rechner) und misst 44 px pro Zeile.
  */
-function snoozeActions(
+export function snoozeActions(
   baseDay: string,
   t: (key: string) => string,
   onPick: (until: string) => void,

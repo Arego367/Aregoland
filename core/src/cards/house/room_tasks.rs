@@ -28,7 +28,8 @@
 //! deleted task stays deleted; a new task only from the founder (any of the
 //! founder's devices) or an admin; an existing one from them in full, from
 //! its creator but for the reward, from an assignee only its status, proof,
-//! completion and a series' date moving forward (and a legacy series' anchor
+//! completion and the due date moving forward (a series' next occurrence or
+//! „Verschieben", 4698) (and a legacy series' anchor
 //! filled once), from nobody else; who made it and when never changes. Last
 //! writer wins; at the same moment the larger canonical text wins, so every
 //! device ends on the same version. A member who may not see a restricted
@@ -763,10 +764,12 @@ pub(super) fn apply(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>, sender
         if canonical_without(&incoming, &fields) != canonical_without(&local, &fields) {
             return Ok(false);
         }
-        // The due date only forward, and only on a series (an occurrence was completed).
+        // The due date only forward: an occurrence of a series was completed,
+        // or the assignee moved the task to later („Verschieben", 4698, card
+        // 0.1.119) — never back, never cleared; one without a date may get one.
         let (inc_due, loc_due) = (incoming.get("dueDate").cloned(), l("dueDate")?);
         if !same(inc_due.as_ref(), loc_due.as_ref())
-            && (!truthy(l("recurrence")?.as_ref()) || !truthy(inc_due.as_ref()) || !truthy(loc_due.as_ref()) || le(inc_due.as_ref(), loc_due.as_ref()))
+            && (!truthy(inc_due.as_ref()) || (truthy(loc_due.as_ref()) && le(inc_due.as_ref(), loc_due.as_ref())))
         {
             return Ok(false);
         }

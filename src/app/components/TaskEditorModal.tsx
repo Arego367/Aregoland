@@ -91,6 +91,8 @@ import GroupVisibilityPart, { pickedViewerRows, useViewerCandidates } from "./Gr
 import { taskViewOnly } from "@/app/lib/task-invitations";
 
 export interface TaskEditorPatch {
+  /** 4698: a house task's points (only with `house.rewardActive`). */
+  rewardPoints?: number;
   /** 4698 (0.1.119): every photo the task keeps — new ones with their picture. */
   photos?: EditorTaskPhoto[];
   title: string;
@@ -161,6 +163,12 @@ interface Props {
    * from („Aus deinen Kontakten", „Nur Mitglieder von …").
    */
   peopleHint?: string;
+  /**
+   * 4698 (0.1.119): the window for a house task — a house task holds title,
+   * due date, repetition, its people, description and, where the house has
+   * rewards, its points; what it cannot hold is not offered.
+   */
+  house?: { rewardActive: boolean; rewardPoints: number };
   lists: TaskList[];
   /** Zeitblöcke für die Zuordnungs-Auswahl (5.58). Alle Blöcke wählbar — auch
    *  nicht-unterbrechbare wie Arbeit oder Schlaf. Ohne Prop kein Picker. */
@@ -339,6 +347,7 @@ export default function TaskEditorModal({
   defaultIncludeSelf,
   defaultGroupId,
   peopleHint,
+  house,
   lists,
   timeBlocks,
   myDeviceId,
@@ -377,6 +386,8 @@ export default function TaskEditorModal({
   // Anlege-Maske für eine neue Liste (Support #103) — liegt als gestapeltes
   // Blatt über diesem Dialog, damit die halb ausgefüllte Aufgabe stehen bleibt.
   const [creatingList, setCreatingList] = useState(false);
+  // 4698: a house task's points.
+  const [rewardPoints, setRewardPoints] = useState<number>(() => house?.rewardPoints ?? 0);
   // 4698 (0.1.119): „Fotos (optional)" — kept ones by reference, new ones with their picture.
   const [photos, setPhotos] = useState<EditorTaskPhoto[]>(() =>
     (initial?.photos ?? []).map((ph) => ({ attachmentId: ph.attachmentId, mime: ph.mime })),
@@ -620,6 +631,7 @@ export default function TaskEditorModal({
     clearDescriptionDraft();
     onSave({
       photos,
+      ...(house ? { rewardPoints } : {}),
       title: trimmed,
       dueDate: dueDate || undefined,
       listId: listId || undefined,
@@ -829,7 +841,7 @@ export default function TaskEditorModal({
                 />
               </fieldset>
             )}
-            {isRecurring && (
+            {isRecurring && !house && (
               <>
                 <SettingRow
                   title={t("day.editorPriorityEscalation")}
@@ -925,7 +937,7 @@ export default function TaskEditorModal({
               )}
               {/* Freigabe (5.60) — beim Empfänger sichtbar, aber gesperrt: er
                   sieht, dass seine Erledigung bestätigt werden muss. */}
-              {(memberIds.length > 0 || initial?.requiresApproval) && (
+              {!house && (memberIds.length > 0 || initial?.requiresApproval) && (
                 <SettingRow
                   title={t("day.editorRequiresApproval")}
                   description={readOnly ? t("day.editorRequiresApprovalReadOnlyHint") : undefined}
@@ -957,15 +969,35 @@ export default function TaskEditorModal({
               disabled={readOnly}
             />
           </FormPart>
-          {(!readOnly || photos.length > 0) && (
+          {!house && (!readOnly || photos.length > 0) && (
             <FormPart>
               <TaskPhotosField photos={photos} onChange={setPhotos} readOnly={!!readOnly} />
             </FormPart>
           )}
         </FormGroup>
 
+        {/* 4698: a house task's points, where the house has rewards. */}
+        {house?.rewardActive && (
+          <div className="rounded-2xl bg-warning-soft border border-warning/30 p-3 space-y-2">
+            <div className="flex items-center gap-1.5 text-warning">
+              <span aria-hidden="true">⭐</span>
+              <span className="text-xs font-semibold">{t("spaces.roomTasks.fieldReward")}</span>
+            </div>
+            <NumberField
+              ariaLabel={t("spaces.roomTasks.fieldReward")}
+              min={0}
+              value={rewardPoints}
+              onChange={(n) => setRewardPoints(Math.max(0, Math.floor(n ?? 0)))}
+              unit={t("spaces.roomTasks.fieldRewardSuffix")}
+              className="w-40"
+              disabled={readOnly}
+            />
+            <p className="text-[11px] text-fg-muted leading-relaxed">{t("spaces.roomTasks.fieldRewardHint")}</p>
+          </div>
+        )}
+
         {/* ── Weitere Angaben: what is rarely touched, in ONE card (Aras 4390a) ── */}
-        <CollapsibleSection
+        {!house && <CollapsibleSection
           variant="card"
           title={t("calendar.form.more")}
           subtitle={moreSummary}
@@ -1314,7 +1346,7 @@ export default function TaskEditorModal({
               </>
             </FormPart>
           </div>
-        </CollapsibleSection>
+        </CollapsibleSection>}
 
         {/* Sub-Aufgaben (1155b) — nur für Top-Level-Aufgaben außerhalb von Listen */}
         {showSubtaskSection && (

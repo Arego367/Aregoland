@@ -152,6 +152,25 @@ fn an_assignee_cannot_escalate() {
     assert_eq!((t["title"].clone(), t["rewardPoints"].clone(), t["assignedTo"].clone()), (json!("Müll"), json!(5), json!([K])));
 }
 
+/// 4698 („Verschieben"): an assignee moves a one-off task to later — never
+/// back and never off the calendar; a task without a date may get one.
+#[test]
+fn an_assignee_moves_a_task_only_later() {
+    let mut r = setup();
+    assert!(apply(&mut r, task(json!({ "dueDate": "2026-11-10" })), F, T0));
+    let at = |due: Value, n: i64| {
+        let mut t = task(json!({ "dueDate": due }));
+        t["updatedAt"] = json!(iso(T0 + n * 60_000));
+        t
+    };
+    assert!(!apply(&mut r, at(json!("2026-11-09"), 1), K, T0 + 60_000), "back in time");
+    assert!(!apply(&mut r, at(json!(null), 2), K, T0 + 120_000), "cleared");
+    assert!(apply(&mut r, at(json!("2026-11-12"), 3), K, T0 + 180_000), "later");
+    assert_eq!(tasks(&mut r)[0]["dueDate"], json!("2026-11-12"));
+    // Somebody neither creator nor assignee moves nothing.
+    assert!(!apply(&mut r, at(json!("2026-11-20"), 4), L, T0 + 240_000), "a stranger");
+}
+
 /// The same packet again changes nothing; an older one never wins.
 #[test]
 fn a_replay_changes_nothing() {

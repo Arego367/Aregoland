@@ -169,7 +169,8 @@ export async function createNodeRoomTasks({ db, identity, nodeId, spaceId, house
       const fields = anchorFill ? [...ASSIGNEE_FIELDS, 'recurrenceStart'] : ASSIGNEE_FIELDS;
       if (canonicalWithout(incoming, fields) !== canonicalWithout(local, fields)) return false;
       if (incoming.dueDate !== local.dueDate) {
-        if (!local.recurrence || !incoming.dueDate || !local.dueDate || incoming.dueDate <= local.dueDate) return false;
+        // Only forward: a series' next occurrence or „Verschieben" (4698) — never back, never cleared.
+        if (!incoming.dueDate || (local.dueDate && incoming.dueDate <= local.dueDate)) return false;
       }
     } else {
       return false;

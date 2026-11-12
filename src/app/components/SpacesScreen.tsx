@@ -12990,6 +12990,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return (
                 <RoomTaskManagerSection
                   spaceId={selectedSpace.id}
+                  spaceName={selectedSpace.name}
                   myDeviceId={identity.deviceId}
                   members={taskMembers}
                   customRoleNames={customRoleNames}
