@@ -113,17 +113,18 @@ async function seedKindTermine(page: Page, tage: string[], attending: boolean[] 
  * Liste — beide nur dem Kind zugewiesen, wie die Termine oben.
  */
 async function seedAufgabeUndListe(page: Page): Promise<void> {
-  await page.evaluate(({ faellig, kind }) => {
+  await page.evaluate(({ faellig, kind, gid }) => {
+    // 4698 (0.1.119): a group task belongs to its group by its group id.
     localStorage.setItem('aregoland_tasks', JSON.stringify([{
       id: 'task-1329', title: 'Turnbeutel packen', status: 'open', dueDate: faellig,
-      createdAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(), groupId: gid,
       invitedMembers: [{ deviceId: kind, displayName: 'Emi' }],
     }]));
     localStorage.setItem('aregoland_task_lists', JSON.stringify([{
       id: 'list-1329', title: 'Schulsachen', createdAt: new Date().toISOString(),
       invitedMembers: [{ deviceId: kind, displayName: 'Emi' }],
     }]));
-  }, { faellig: tagIn(3), kind: KIND_ID });
+  }, { faellig: tagIn(3), kind: KIND_ID, gid: GROUP_ID });
 }
 
 /** Kreis öffnen und die Gruppen-Karte aufklappen. */
@@ -267,13 +268,14 @@ test('Eigene Antwort: die gewählte Pille leuchtet, nochmal tippen schickt nicht
   expect((await gespeichert()).myStatus).toBe('maybe');
 });
 
-test('Aufgaben-Zeile öffnet den Aufgaben-Editor', async ({ page }) => {
+test('Aufgaben-Karte öffnet dem Ersteller den Aufgaben-Editor', async ({ page }) => {
   await bootApp(page);
   await seedGroup(page);
   await seedAufgabeUndListe(page);
   await oeffneGruppenKarte(page);
 
-  await page.locator('button[aria-label="Aufgabe Turnbeutel packen öffnen"]').click();
+  // 4698: the one task card — its creator taps it to edit.
+  await page.getByRole('button', { name: '„Turnbeutel packen“ öffnen' }).click();
   // Seit 3694 eine eigene Seite unter dem App-Kopf, kein Dialog mehr.
   await expect(page.getByRole('heading', { name: 'Aufgabe bearbeiten' })).toBeVisible();
 });

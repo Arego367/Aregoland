@@ -22,7 +22,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence } from "@/app/components/ui/motion";
-import { Upload, Download, Layers, Trash2, LayoutGrid, Award, Timer, Plus, LayoutList, CalendarDays, Cake, CalendarRange, Utensils, Tag } from "lucide-react";
+import { Upload, Download, Layers, Trash2, LayoutGrid, Award, Timer, Plus, LayoutList, CalendarDays, Cake, CalendarRange, Utensils, Tag, ListTodo } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
@@ -63,6 +63,7 @@ import {
 import {
   BirthdaysSection,
   DayLayoutSection,
+  OwnTasksSection,
   WeekViewSection,
   WeekPlanSection,
   useBirthdaysSummary,
@@ -103,7 +104,7 @@ function loadLayersLocal(): CalendarLayer[] {
 /** The sections a gear (Alltag bar, „Neue Aufgabe") or a birthday can open directly. */
 export type CalendarSettingsSection = "dayView" | "weekView" | "birthdays" | "cooking";
 
-type SectionKey = "spaceLayers" | "ics" | "icsExport" | "widget" | "rewards" | "durationPresets" | "eventLabels" | "dayView" | "weekView" | "birthdays" | "weekPlan" | "cooking" | null;
+type SectionKey = "ownTasks" | "spaceLayers" | "ics" | "icsExport" | "widget" | "rewards" | "durationPresets" | "eventLabels" | "dayView" | "weekView" | "birthdays" | "weekPlan" | "cooking" | null;
 
 interface Props {
   onBack: () => void;
@@ -309,6 +310,18 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
 
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
+
+          {/* Eigene Aufgaben (4698, 0.1.119): how many tasks the card „Aufgaben"
+              shows at once — the list is that high, the rest scrolls inside. */}
+          <AccordionSection
+            id="calendar-settings-ownTasks"
+            icon={<SectionTile icon={ListTodo} tone="blue" />}
+            title={t('daySettings.ownTasksTitle')}
+            isOpen={openSection === 'ownTasks'}
+            onToggle={() => toggleSection('ownTasks')}
+          >
+            <OwnTasksSection />
+          </AccordionSection>
 
           {/* Belohnung (5.60): Punkte für erledigte Aufgaben + Wochen-Serie.
               Oben ein paar fertige Beispiele zum Antippen; „Eigene" klappt die

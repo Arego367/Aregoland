@@ -1,4 +1,7 @@
 import { appLocale } from "@/app/lib/clock-format";
+import { AreaSettingsButton, AreaPage, DoneTaskCard, GroupTasksCard, GroupTasksPage, type GroupTaskEntry } from "./GroupTasksArea";
+import { TaskCard, useTaskCardActions, useOwnIds, isFinishedForCard } from "./DayView";
+import { loadTaskPlaces, setGroupTaskPlace, TASK_PLACES_EVENT, TASKS_AT_ONCE_DEFAULT } from "@/app/lib/task-places";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { isValidElement, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
@@ -14,10 +17,8 @@ import {
   BarChart3,
   CalendarDays,
   Check,
-  CheckCircle2,
   ChevronRight,
   Download,
-  Circle,
   EyeOff,
   X,
   GripVertical,
@@ -27,7 +28,6 @@ import {
   Video,
   Link as LinkIcon,
   ListChecks,
-  ListTodo,
   Loader2,
   LogOut,
   MessageCircle,
@@ -185,7 +185,7 @@ import {
   type BudgetConfig, type BudgetEntry, type BudgetRhythm,
 } from "@/app/lib/group-budget";
 import { getFamilyRound, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
-import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import { isSenderAccountProven, taskViewOnly } from "@/app/lib/task-invitations";
 import { groupOwnership } from "@/app/lib/group-ownership";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { primeOwnFounderActor } from "@/app/lib/group-actor-proof";
@@ -283,15 +283,15 @@ import ChoicePills from "./ChoicePills";
 import Toggle from "./Toggle";
 import { getVerwalter, loadIdentity, type UserIdentity } from "@/app/auth/identity";
 import { loadLinkedChildPersons, type CachedLinkedChild } from "@/app/lib/guardian-children";
-import { resolveGroupSenderName, resolveSenderDisplayName, ownDisplayName, ownShareableNameAs, resolveKnownShareableName, resolveMemberName, resolveKnownMemberName, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { resolveGroupSenderName, resolveSenderDisplayName, ownDisplayName, ownShareableName, ownShareableNameAs, resolveKnownShareableName, resolveMemberName, resolveKnownMemberName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { kreisDeviceId, kreisIdentity, kreisIdentityId } from "@/app/lib/identities/kreis-identity";
 import { getIdentity } from "@/app/lib/identities/registry";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { eventDatesInRange } from "@/app/lib/event-span";
-import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
-import type { TaskList } from "@/app/types";
+import { loadTasks, loadTaskLists, expandTaskOccurrences, keepRevokedTask, deleteRevokedTask } from "@/app/lib/tasks";
+import type { Task, TaskList, TimeBlock } from "@/app/types";
 import {
   MOMENTS_EVENT,
   readArchivedMomentsOfActiveProfile,
@@ -507,6 +507,22 @@ interface KreisScreenProps {
  * hier nicht mehr — nichts erzeugt es, und von außen gesetzt hätte es eine
  * Gruppe aus dem Kreis verschwinden lassen.
  */
+/** 4698: an area's name, for its page title and its „ausblenden". */
+const AREA_LABEL_KEY: Record<GroupAreaKey, string> = {
+  events: "kreis.areaEvents",
+  tasks: "kreis.areaTasks",
+  lists: "kreis.areaLists",
+  moments: "kreis.areaMoments",
+  pinboard: "kreis.areaPinboard",
+  costs: "kreis.areaCosts",
+  budget: "kreis.areaBudget",
+  polls: "kreis.areaPolls",
+  bring: "kreis.areaBring",
+  food: "kreis.areaFood",
+  timetable: "kreis.areaTimetable",
+};
+const NO_TIME_BLOCKS = new Map<string, TimeBlock>();
+
 function loadKreisGroupChats(): PersistedChat[] {
   // 3301 (H5c): a hidden identity's groups stay out until it is shown again (CEO 3301t).
   return loadPersistedChats().filter((c) => c.isGroup && !isHiddenConversation(c));
@@ -950,8 +966,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       events.push({ key: `inv-${inv.eventId}`, eventId: `invite-${inv.eventId}`, title: inv.title, date: inv.date, startTime: inv.startTime, people: othersOf([inv.organizerDeviceId]) });
     }
     events.sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+    // 4698 (0.1.119): a group task belongs to its group by its group id
+    // only — the old reading by its people is gone for tasks.
     const tasks: CircleTaskItem[] = snapshot.tasks
-      .filter((task) => ofGroup(task))
+      .filter((task) => (groupId ? !!task.groupId && currentGroupId(task.groupId) === groupId : ofGroup(task)))
       .map((task) => ({
         key: `task-${task.id}`,
         taskId: task.id,
@@ -1566,6 +1584,79 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // 4234: the timetable's page („Plan bearbeiten" / „Stundenplan anlegen")
   // stands in place of the group window, under the same head.
   const [timetablePage, setTimetablePage] = useState<TimetablePageOpen | null>(null);
+  // 4698 (0.1.119): the page behind an area card's gear.
+  const [areaPage, setAreaPage] = useState<{ groupId: string; area: GroupAreaKey } | null>(null);
+  const [taskPlaces, setTaskPlaces] = useState(loadTaskPlaces);
+  useEffect(() => {
+    const reload = () => setTaskPlaces(loadTaskPlaces());
+    window.addEventListener(TASK_PLACES_EVENT, reload);
+    return () => window.removeEventListener(TASK_PLACES_EVENT, reload);
+  }, []);
+  // The one task card's buttons, the same as in Alltag (4698).
+  const taskMe = identity?.deviceId ?? "";
+  const taskOwnIds = useOwnIds(taskMe);
+  const taskActions = useTaskCardActions({
+    tasks: snapshot.tasks,
+    taskLists: snapshot.taskLists,
+    myDeviceId: taskMe,
+    myName: ownShareableName(),
+    ownIds: taskOwnIds,
+    todayIsoStr: familyRewardToday(),
+    refresh: () => setSnapshot(loadSnapshot()),
+    // A confirmation task's report sheet lives in Alltag.
+    onReport: (r) => onOpenCalendar({ kind: "task", taskId: r.task.id, date: r.occDate }),
+  });
+  /** The group's tasks as cards: a series by its next day, open ones first. */
+  const groupTaskEntries = (groupId: string): GroupTaskEntry[] => {
+    const today = familyRewardToday();
+    const horizon = new Date();
+    horizon.setDate(horizon.getDate() + 60);
+    const out: GroupTaskEntry[] = [];
+    for (const task of snapshot.tasks) {
+      if (!task.groupId || currentGroupId(task.groupId) !== groupId || task.listId || task.parentTaskId) continue;
+      const item = task.recurrence ? expandTaskOccurrences([task], today, toDateStr(horizon))[0] : task;
+      if (!item) continue;
+      const done = (!task.recurrence && circleTaskDone(task)) || isFinishedForCard(item, snapshot.tasks, taskMe, taskOwnIds);
+      out.push({ item, done });
+    }
+    return out.sort((a, b) => (a.done !== b.done ? (a.done ? 1 : -1) : (a.item.dueDate || "9999").localeCompare(b.item.dueDate || "9999")));
+  };
+  const renderGroupTaskCard = (groupId: string) => (item: Task): ReactNode => (
+    <TaskCard
+      key={item.id}
+      item={item}
+      allTasks={snapshot.tasks}
+      subs={[]}
+      timeBlockById={NO_TIME_BLOCKS}
+      blockTypeCatalog={[]}
+      myDeviceId={taskMe}
+      day={familyRewardToday()}
+      todayIso={familyRewardToday()}
+      calendarEvents={snapshot.events}
+      onDone={(id) => taskActions.handleToggleItem(id)}
+      onIncrement={taskActions.handleIncrementCounter}
+      onDecrement={taskActions.handleDecrementCounter}
+      onSnooze={taskActions.handleSnoozeItem}
+      onCancel={(id) => taskActions.handleCancelItem(id)}
+      onWithdrawReport={taskActions.handleToggleItem}
+      onOpenItem={(task) => onOpenCalendar({ kind: "task", taskId: task.id.split("@")[0], date: task.dueDate || undefined }, groupId)}
+      onKeepRevoked={(id) => { keepRevokedTask(id); setSnapshot(loadSnapshot()); }}
+      onDeleteRevoked={(id) => { deleteRevokedTask(id); setSnapshot(loadSnapshot()); }}
+      onSubDone={taskActions.handleToggleItem}
+    />
+  );
+  const renderGroupDoneCard = (item: Task): ReactNode => {
+    const master = snapshot.tasks.find((tk) => tk.id === item.id.split("@")[0]) ?? item;
+    return (
+      <DoneTaskCard
+        key={item.id}
+        task={item}
+        myDeviceId={taskMe}
+        ownIds={taskOwnIds}
+        onReopen={taskViewOnly(master) ? undefined : () => taskActions.handleReopenItem(item.id)}
+      />
+    );
+  };
   // 1490bg: the window opened at an album, a person or a tag (from the full view's „Nur bei dir").
   const [momentsOpenAt, setMomentsOpenAtState] = useState<MomentsOpenAt | null>(null);
   const setMomentsOpenAt = (at: { filter: MomentsFilter; key: string }) => {
@@ -2034,7 +2125,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const announceCostTo = (kind: "expense" | "settlement", item: Expense | import("@/app/lib/cost-split").Settlement | null) =>
       announceCostItem(kind, item, memberDevicesWithMe);
     const visible = visibleGroupAreas(chat.id, activity);
-    const hideArea = (area: GroupAreaKey) => setGroupAreaHidden(chat.id, area, true);
     // 0.1.78: what leaves the device is gone, what only concerns
     // this device stays. Gone, not greyed — the sentence above the
     // list explains their absence once.
@@ -2050,15 +2140,19 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             rows={content.events.items.map((item) => <CircleEventRow key={item.key} item={item} tag={audienceTag(item.people)} onOpen={() => onOpenCalendar({ kind: "event", eventId: item.eventId, date: item.date }, chat.id)} />)}
             moreCount={content.events.more} onOpenMore={() => onOpenCalendar(content.events.moreDate ? { kind: "day", date: content.events.moreDate } : undefined)}
             addLabel={t("kreis.childAddEventShort")} addAria={t("kreis.groupAddEventAria", { name: chat.name })}
-            onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "event" })} onHide={() => hideArea("events")} groupName={chat.name} />,
+            onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "event" })} onHide={() => setAreaPage({ groupId: chat.id, area: "events" })} groupName={chat.name} />,
         );
       } else if (area === "tasks") {
+        // 4698 (0.1.119): the group's own tasks (by their group id), the one
+        // task card, a list as high as „Aufgaben auf einmal".
+        const place = taskPlaces.groups[chat.id] ?? {};
         sections.push(
-          <GroupAreaExtras key="tasks" title={t("kreis.areaTasks")} icon={<ListTodo size={13} aria-hidden="true" />}
-            rows={content.tasks.items.map((item) => <CircleTaskRow key={item.key} item={item} tag={audienceTag(item.people)} onOpen={() => onOpenCalendar({ kind: "task", taskId: item.taskId, date: item.dueDate || undefined }, chat.id)} />)}
-            moreCount={content.tasks.more} onOpenMore={() => onOpenCalendar(content.tasks.moreDate ? { kind: "day", date: content.tasks.moreDate } : undefined)}
-            addLabel={t("kreis.childAddTaskShort")} addAria={t("kreis.groupAddTaskAria", { name: chat.name })}
-            onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "task" })} onHide={() => hideArea("tasks")} groupName={chat.name} />,
+          <GroupTasksCard key="tasks" entries={groupTaskEntries(chat.id)}
+            atOnce={place.atOnce ?? TASKS_AT_ONCE_DEFAULT} showDone={place.showDone ?? false}
+            groupName={chat.name} renderCard={renderGroupTaskCard(chat.id)} renderDone={renderGroupDoneCard}
+            onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "task" })}
+            onSettings={() => setAreaPage({ groupId: chat.id, area: "tasks" })}
+            newsMark={<AreaNewsMark />} />,
         );
       } else if (area === "lists") {
         sections.push(
@@ -2066,7 +2160,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             rows={content.lists.items.map((l) => <CircleListRow key={l.id} list={l} onOpen={() => onOpenCalendar({ kind: "list", listId: l.id }, chat.id)} />)}
             moreCount={content.lists.more} onOpenMore={() => onOpenCalendar()}
             addLabel={t("kreis.childAddListShort")} addAria={t("kreis.groupAddListAria", { name: chat.name })}
-            onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "list" })} onHide={() => hideArea("lists")} groupName={chat.name} />,
+            onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "list" })} onHide={() => setAreaPage({ groupId: chat.id, area: "lists" })} groupName={chat.name} />,
         );
       } else if (area === "moments") {
         sections.push(
@@ -2075,21 +2169,21 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             onOpenMoment={(m) => openMoment(m, false)}
             onOpenAll={() => setMomentsWindowOpen(true)}
             canShare={contribute} onShare={() => setAssignTarget({ chat, kind: "moment" })}
-            onHide={() => hideArea("moments")} groupName={chat.name} />,
+            onHide={() => setAreaPage({ groupId: chat.id, area: "moments" })} groupName={chat.name} />,
         );
       } else if (area === "pinboard") {
         sections.push(
           <GroupPinboardSection key="pinboard" entries={loadPinboardEntries(chat.id)} myDeviceId={gMyId}
             ownDeviceIds={gOwn}
             canAdd={contribute} onAdd={() => setAssignTarget({ chat, kind: "pinboard" })} onRemove={ended ? undefined : removePinboard}
-            onHide={() => hideArea("pinboard")} groupName={chat.name} />,
+            onHide={() => setAreaPage({ groupId: chat.id, area: "pinboard" })} groupName={chat.name} />,
         );
       } else if (area === "bring") {
         sections.push(
           <GroupBringSection key="bring" lists={loadBringLists(chat.id)}
             myDeviceId={gMyId} myName={gName} ownDeviceIds={gOwn}
             canAdd={contribute} readOnly={ended} onCreate={() => setAssignTarget({ chat, kind: "bring" })} onAnnounce={announceBring}
-            onHide={() => hideArea("bring")} groupName={chat.name} />,
+            onHide={() => setAreaPage({ groupId: chat.id, area: "bring" })} groupName={chat.name} />,
         );
       } else if (area === "food") {
         sections.push(
@@ -2097,14 +2191,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             me={{ myDeviceId: gMyId, ownDeviceIds: gOwn, myName: gName }}
             canAdd={contribute} readOnly={ended} onCreate={() => setAssignTarget({ chat, kind: "food" })}
             onEdit={(offer) => setComposeFood({ group: chat, offer })} onAnnounce={announceFood}
-            onHide={() => hideArea("food")} groupName={chat.name} />,
+            onHide={() => setAreaPage({ groupId: chat.id, area: "food" })} groupName={chat.name} />,
         );
       } else if (area === "polls") {
         sections.push(
           <GroupPollSection key="polls" polls={loadPolls(chat.id)}
             myDeviceId={gMyId} myName={gName} ownDeviceIds={gOwn}
             canAdd={contribute} readOnly={ended} onCreate={() => setAssignTarget({ chat, kind: "poll" })} onAnnounce={announcePollTo}
-            onHide={() => hideArea("polls")} groupName={chat.name} />,
+            onHide={() => setAreaPage({ groupId: chat.id, area: "polls" })} groupName={chat.name} />,
         );
       } else if (area === "timetable") {
         sections.push(
@@ -2112,7 +2206,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             memberDeviceIds={memberDevicesWithMe}
             plans={loadTimetablePlans(chat.id)}
             canEdit={contribute} onAnnounce={announceTimetableTo}
-            onHide={() => hideArea("timetable")} onOpenPage={setTimetablePage} />,
+            onHide={() => setAreaPage({ groupId: chat.id, area: "timetable" })} onOpenPage={setTimetablePage} />,
         );
       } else if (area === "budget") {
         sections.push(
@@ -2122,14 +2216,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             onSpend={() => setBudgetSpendTarget({ groupId: chat.id, groupName: chat.name })}
             onOpenLedger={() => setBudgetLedgerTarget({ groupId: chat.id, groupName: chat.name })}
             onRemove={(entry) => announceBudgetForGroup(entry.groupId, "entry", removeBudgetExpense(entry.id, gMyId))}
-            onHide={() => hideArea("budget")} groupName={chat.name} />,
+            onHide={() => setAreaPage({ groupId: chat.id, area: "budget" })} groupName={chat.name} />,
         );
       } else if (area === "costs") {
         sections.push(
           <GroupCostSection key="costs" groupId={chat.id}
             myDeviceId={gMyId} ownDeviceIds={gOwn}
             canAdd={contribute} readOnly={ended} onCreate={() => setComposeCost(chat)} onAnnounce={announceCostTo}
-            onHide={() => hideArea("costs")} groupName={chat.name} />,
+            onHide={() => setAreaPage({ groupId: chat.id, area: "costs" })} groupName={chat.name} />,
         );
       }
     }
@@ -2217,7 +2311,37 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Die drei Fenster des Kreises teilen Kopf-Menü und Rahmen; nur Titel,
   // Zurück und (bei einer Gruppe) Anruf/Video unterscheiden sich.
   const timetablePageOpen = openGroup && timetablePage && timetablePage.groupId === openGroup.id ? timetablePage : null;
-  const windowHeader = openGroup && timetablePageOpen
+  // 4698: the page behind an area card's gear, for the open group only.
+  const areaPageOpen = openGroup && areaPage && areaPage.groupId === openGroup.id ? areaPage : null;
+  const areaLabelOf = (area: GroupAreaKey): string => t(AREA_LABEL_KEY[area]);
+  const renderAreaPage = (chat: PersistedChat, area: GroupAreaKey): ReactNode => {
+    const hide = () => { setGroupAreaHidden(chat.id, area, true); setAreaPage(null); };
+    if (area !== "tasks") return <AreaPage area={areaLabelOf(area)} onHide={hide} />;
+    const place = taskPlaces.groups[chat.id] ?? {};
+    const ended = endedGroupIds.has(chat.id) || !(kreisDeviceId(chat.id) ?? "");
+    return (
+      <GroupTasksPage
+        entries={groupTaskEntries(chat.id)}
+        atOnce={place.atOnce ?? TASKS_AT_ONCE_DEFAULT}
+        showDone={place.showDone ?? false}
+        stage={place.stage ?? "none"}
+        groupName={chat.name}
+        renderCard={renderGroupTaskCard(chat.id)}
+        renderDone={renderGroupDoneCard}
+        onAdd={ended ? undefined : () => setAssignTarget({ chat, kind: "task" })}
+        onAtOnce={(n) => setGroupTaskPlace(chat.id, { atOnce: n })}
+        onShowDone={(on) => setGroupTaskPlace(chat.id, { showDone: on })}
+        onStage={(stage) => setGroupTaskPlace(chat.id, { stage })}
+        onHide={hide}
+      />
+    );
+  };
+  const windowHeader = openGroup && areaPageOpen
+    ? {
+        title: areaPageOpen.area === "tasks" ? t("kreis.areaGroupTasks") : t("kreis.areaPageTitle", { area: areaLabelOf(areaPageOpen.area), name: openGroup.name }),
+        onBack: () => setAreaPage(null),
+      }
+    : openGroup && timetablePageOpen
     ? { title: t(timetablePageOpen.planId ? "kreis.timetablePlanEditOpen" : "kreis.timetablePlanTitle"), onBack: () => setTimetablePage(null) }
     : openGroup && momentsWindowOpen
     ? { title: t("kreis.momentsWindowTitle"), onBack: () => setMomentsWindowOpen(false) }
@@ -2238,7 +2362,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onOpenHelp={onOpenHelp}
       />
 
-      {openGroup && timetablePageOpen ? (
+      {openGroup && areaPageOpen ? (
+      <div key={`area-${openGroup.id}-${areaPageOpen.area}`} className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
+        <div className="pb-8">{renderAreaPage(openGroup, areaPageOpen.area)}</div>
+      </div>
+      ) : openGroup && timetablePageOpen ? (
         renderTimetablePage(openGroup, timetablePageOpen)
       ) : openGroup && momentsWindowOpen ? (
       <MomentsWindow
@@ -3990,14 +4118,7 @@ function GroupAreaExtras({ title, icon, rows, moreCount, onOpenMore, addLabel, a
           </h4>
           <AreaNewsMark />
         </span>
-        <button
-          type="button"
-          onClick={onHide}
-          aria-label={t("kreis.areaHideAria", { area: title, name: groupName })}
-          className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <EyeOff size={14} aria-hidden="true" />
-        </button>
+        <AreaSettingsButton area={title} groupName={groupName} onOpen={onHide} />
       </div>
       {rows.length > 0 && <div className="space-y-1">{rows}</div>}
       {moreCount > 0 && (
@@ -4035,14 +4156,7 @@ function GroupMomentsSection({ moments, likesBlocked, olderOnly, onOpenMoment, o
           </h4>
           <AreaNewsMark />
         </span>
-        <button
-          type="button"
-          onClick={onHide}
-          aria-label={t("kreis.areaHideAria", { area: t("kreis.areaMoments"), name: groupName })}
-          className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <EyeOff size={14} aria-hidden="true" />
-        </button>
+        <AreaSettingsButton area={t("kreis.areaMoments")} groupName={groupName} onOpen={onHide} />
       </div>
       {moments.length > 0 ? (
         <div className="grid grid-cols-2 gap-2">
@@ -4107,14 +4221,7 @@ function GroupPinboardSection({ entries, myDeviceId, ownDeviceIds, canAdd, onAdd
           </h4>
           <AreaNewsMark />
         </span>
-        <button
-          type="button"
-          onClick={onHide}
-          aria-label={t("kreis.areaHideAria", { area: t("kreis.areaPinboard"), name: groupName })}
-          className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <EyeOff size={14} aria-hidden="true" />
-        </button>
+        <AreaSettingsButton area={t("kreis.areaPinboard")} groupName={groupName} onOpen={onHide} />
       </div>
       {entries.length === 0 ? (
         <p className="text-xs text-fg-muted">{t("kreis.pinboardEmpty")}</p>
@@ -4433,14 +4540,7 @@ function GroupBringSection({ lists, myDeviceId, ownDeviceIds, myName, canAdd, re
           </h4>
           <AreaNewsMark />
         </span>
-        <button
-          type="button"
-          onClick={onHide}
-          aria-label={t("kreis.areaHideAria", { area: t("kreis.areaBring"), name: groupName })}
-          className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <EyeOff size={14} aria-hidden="true" />
-        </button>
+        <AreaSettingsButton area={t("kreis.areaBring")} groupName={groupName} onOpen={onHide} />
       </div>
       {lists.length === 0 ? (
         <p className="text-xs text-fg-muted">{t("kreis.bringEmpty")}</p>
@@ -4655,14 +4755,7 @@ function GroupPollSection({ polls, myDeviceId, ownDeviceIds, myName, canAdd, rea
           </h4>
           <AreaNewsMark />
         </span>
-        <button
-          type="button"
-          onClick={onHide}
-          aria-label={t("kreis.areaHideAria", { area: t("kreis.areaPolls"), name: groupName })}
-          className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <EyeOff size={14} aria-hidden="true" />
-        </button>
+        <AreaSettingsButton area={t("kreis.areaPolls")} groupName={groupName} onOpen={onHide} />
       </div>
       {polls.length === 0 ? (
         <p className="text-xs text-fg-muted">{t("kreis.pollEmpty")}</p>
@@ -4847,14 +4940,7 @@ function GroupCostSection({ groupId, myDeviceId, ownDeviceIds, canAdd, readOnly,
           </h4>
           <AreaNewsMark />
         </span>
-        <button
-          type="button"
-          onClick={onHide}
-          aria-label={t("kreis.areaHideAria", { area: t("kreis.areaCosts"), name: groupName })}
-          className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <EyeOff size={14} aria-hidden="true" />
-        </button>
+        <AreaSettingsButton area={t("kreis.areaCosts")} groupName={groupName} onOpen={onHide} />
       </div>
 
       {expenses.length === 0 ? (
@@ -5066,14 +5152,7 @@ function GroupBudgetSection({ groupId, myDeviceId, readOnly, onConfigure, onSpen
           </h4>
           <AreaNewsMark />
         </span>
-        <button
-          type="button"
-          onClick={onHide}
-          aria-label={t("kreis.areaHideAria", { area: t("kreis.areaBudget"), name: groupName })}
-          className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <EyeOff size={14} aria-hidden="true" />
-        </button>
+        <AreaSettingsButton area={t("kreis.areaBudget")} groupName={groupName} onOpen={onHide} />
       </div>
 
       {!mine ? (
@@ -6082,29 +6161,6 @@ function CircleEventRow({ item, tag, onOpen }: { item: CircleEventItem; tag: Aud
       <span className="flex-1 min-w-0">
         <span className="block text-sm font-medium text-fg truncate">{item.title}</span>
         <span className="block text-xs text-fg-muted">{when}</span>
-      </span>
-      <AudienceChip tag={tag} />
-    </button>
-  );
-}
-
-/** Echte Kreis-Aufgabe: Status-Häkchen, Titel, rechts die Beteiligten. */
-function CircleTaskRow({ item, tag, onOpen }: { item: CircleTaskItem; tag: AudienceTag; onOpen: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      aria-label={t("kreis.openTaskAria", { title: item.title })}
-    >
-      {item.done ? (
-        <CheckCircle2 size={18} className="text-icon-green shrink-0" aria-hidden="true" />
-      ) : (
-        <Circle size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
-      )}
-      <span className={`flex-1 min-w-0 text-sm truncate ${item.done ? "text-fg-muted line-through" : "text-fg"}`}>
-        {item.title}
       </span>
       <AudienceChip tag={tag} />
     </button>

@@ -597,6 +597,12 @@ export interface TaskCancelMark {
   lifted?: true;
 }
 
+/** One photo of a task (4698): a reference into the attachment store. */
+export interface TaskPhoto {
+  attachmentId: string;
+  mime: string;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -710,6 +716,13 @@ export interface Task {
    * Eingeladenen + Sender.
    */
   invitedBy?: string;
+  /**
+   * 4698 (card 0.1.119): photos of the task, side by side as a strip on top of
+   * its card — added by whoever creates or edits it. Like the proof photo of a
+   * report (5.60) the bytes lie in the attachment store and travel as chunks to
+   * the task's members; on the task only the reference travels.
+   */
+  photos?: TaskPhoto[];
   /**
    * 4115t: the Kreis group the task was made in — it remembers it, so editing
    * offers the same group's members again (as `CalendarEvent.groupId`).

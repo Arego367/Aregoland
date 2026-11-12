@@ -12,6 +12,7 @@ import {
   Tag as TagIcon,
   Trash2,
   Users as UsersIcon,
+  CalendarDays,
 } from "lucide-react";
 import Button from "./Button";
 import LiveRegion from "./LiveRegion";
@@ -54,6 +55,8 @@ import {
 import { spaceHasAttachmentStorage } from "@/app/lib/space-attachment-transfer";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import RoomTaskTemplatesSection from "./RoomTaskTemplatesSection";
+import { PageCard, AlltagStagePills } from "./GroupTasksArea";
+import { houseTaskStage, setHouseTaskStage, TASK_PLACES_EVENT, type AlltagStage } from "@/app/lib/task-places";
 import type {
   RoomTask,
   RoomTaskAttachment,
@@ -567,7 +570,28 @@ export default function RoomTaskManagerSection({
         customRoleNames={customRoleNames}
         canManage={canCreate}
       />
+
+      {/* 4698 (0.1.119): house tasks stand only here in the house; whether
+          they also reach my Alltag is my stage, set at the bottom. */}
+      <HouseAlltagCard spaceId={spaceId} />
     </div>
+  );
+}
+
+function HouseAlltagCard({ spaceId }: { spaceId: string }) {
+  const { t } = useTranslation();
+  const [stage, setStage] = useState<AlltagStage>(() => houseTaskStage(spaceId));
+  useEffect(() => {
+    const reload = () => setStage(houseTaskStage(spaceId));
+    reload();
+    window.addEventListener(TASK_PLACES_EVENT, reload);
+    return () => window.removeEventListener(TASK_PLACES_EVENT, reload);
+  }, [spaceId]);
+  return (
+    <PageCard title={t("kreis.tasksInAlltag")} tone="teal" icon={CalendarDays}>
+      <p className="text-xs text-fg-muted mb-2">{t("spaces.roomTasks.inAlltagHint")}</p>
+      <AlltagStagePills value={stage} onChange={(next) => setHouseTaskStage(spaceId, next)} label={t("kreis.tasksInAlltag")} />
+    </PageCard>
   );
 }
 

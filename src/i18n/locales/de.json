@@ -764,7 +764,6 @@
     "pinboardPhotoAdd": "Foto",
     "pinboardPhotoRemove": "Foto entfernen",
     "pinboardPhotoAlt": "Pinnwand-Foto",
-    "areaHideAria": "{{area}} in {{name}} ausblenden",
     "areaManage": "Gruppe verwalten",
     "areaManageAria": "Gruppe {{name}} verwalten",
     "areaManageTitle": "Gruppe verwalten",
@@ -1251,7 +1250,27 @@
     "timetableCardHours": "Stunden",
     "timetableHoursHint": "Tippe auf eine Stunde und wähle das Fach.",
     "timetableCellSheetHint": "Ein Fach antippen – dann kommt gleich die nächste Stunde.",
-    "timetableCellSaveFailed": "Der Speicher dieses Geräts ist voll. Die Stunde wurde nicht eingetragen — schaffe Platz, dann geht es."
+    "timetableCellSaveFailed": "Der Speicher dieses Geräts ist voll. Die Stunde wurde nicht eingetragen — schaffe Platz, dann geht es.",
+    "areaGroupTasks": "Gruppen-Aufgaben",
+    "areaSettingsAria": "{{area}} in {{name}} einstellen",
+    "tasksCounter": "{{open}} offen · {{total}} insgesamt",
+    "areaPageTitle": "{{area}} · {{name}}",
+    "tasksPageOpen": "Offen",
+    "tasksPageDone": "Erledigt",
+    "tasksPageCount_one": "{{count}} Aufgabe",
+    "tasksPageCount_other": "{{count}} Aufgaben",
+    "tasksPageCardTitle": "Karte in der Gruppe",
+    "tasksPageCardHint": "So viele Aufgaben zeigt die Karte in der Gruppe ganz. Sind es mehr, scrollst du in der Karte. Gilt nur bei dir.",
+    "tasksAtOnce": "Aufgaben auf einmal",
+    "tasksShowDone": "Erledigte auf der Karte zeigen",
+    "tasksInAlltag": "In meinem Alltag",
+    "tasksInAlltagHint": "Diese Aufgaben stehen nur hier in der Gruppe. Willst du sie auch in deinem Alltag sehen, wähle hier aus.",
+    "stageNone": "Keine",
+    "stageMine": "Nur meine",
+    "stageAll": "Alle",
+    "areaHideCard": "Ausblenden",
+    "areaHideHint": "Nimmt die Karte aus dieser Gruppe, nur bei dir. Wieder einblenden: „Gruppe verwalten“.",
+    "areaHideButton": "{{area}} ausblenden"
   },
   "diary": {
     "title": "Tagebuch",
@@ -6533,7 +6552,8 @@
       "fieldRewardSuffix": "Punkte",
       "rewardShort": "{{points}}",
       "rewardLabel": "Belohnung: {{points}} Punkte",
-      "rewardValue": "{{points}} Punkte"
+      "rewardValue": "{{points}} Punkte",
+      "inAlltagHint": "Haus-Aufgaben stehen nur hier im Haus. Willst du sie auch in deinem Alltag sehen, wähle hier aus."
     },
     "rewards": {
       "title": "Meine Belohnungen",
@@ -9035,7 +9055,9 @@
     "descriptionOptional": "Beschreibung (optional)",
     "taskCreate": "Aufgabe erstellen",
     "taskUntitled": "Aufgabe",
-    "recurEndUntilBeforeDue": "Das Enddatum liegt vor dem Fälligkeitsdatum."
+    "recurEndUntilBeforeDue": "Das Enddatum liegt vor dem Fälligkeitsdatum.",
+    "ownTasksHeading": "Eigene Aufgaben",
+    "taskPeopleMore": "{{name}} +{{count}}"
   },
   "version": {
     "updateApplying": "Wird aktualisiert …",
@@ -10367,7 +10389,9 @@
     "cookingShopHint": "Sobald ein Rezept im Plan steht — außer was in Kochen › Vorräte „da“ ist. Liste: Einkaufsliste.",
     "cookingSignpost": "Rezepte und Wochenplan stehen in der Kachel Kochen",
     "fromCooking": "aus Kochen",
-    "fromCookingHint": "Blöcke „aus Kochen“ sind deine Mahlzeiten. Ändern: Kochen › Zahnrad › Mahlzeiten."
+    "fromCookingHint": "Blöcke „aus Kochen“ sind deine Mahlzeiten. Ändern: Kochen › Zahnrad › Mahlzeiten.",
+    "ownTasksTitle": "Eigene Aufgaben",
+    "ownTasksHint": "So viele Aufgaben zeigt die Karte „Aufgaben“ im Alltag ganz. Sind es mehr, scrollst du in der Karte."
   },
   "ownProfiles": {
     "title": "Deine Profile",

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * A task behind the cap of the „Aufgaben" card (5 Day Module.md 5.59, 3576).
+ * A task behind the cap of the „Aufgaben" card (5 Day Module.md 5.59, 3576; fixed height since 4698).
  *
  * **Why this run exists.** The card shows at most three open tasks; the rest
  * stood in a plain line „+N weitere Aufgaben" that nothing could open. A fourth
@@ -37,23 +37,25 @@ async function openAlltag(page: Page, seed: string[]): Promise<void> {
   await expect(page.getByRole('button', { name: 'Neue Aufgabe' })).toBeVisible();
 }
 
-test('„+N weitere Aufgaben" opens the tasks behind the cap', async ({ page }) => {
+// 4698 (card 0.1.119): the cap is a fixed height now — the card is as high as
+// „Aufgaben auf einmal" (default 3) cards without photos and the rest scrolls
+// inside it. Nothing hides behind a row any more; what was measured stays the
+// same: every task is reachable, and one just made is there at once.
+
+test('the list is as high as three cards; the fourth is reached by scrolling inside it', async ({ page }) => {
   await openAlltag(page, ['Prüf-A', 'Prüf-B', 'Prüf-C', 'Prüf-D']);
-  const more = page.getByRole('button', { name: /\+1 weitere Aufgabe/ });
-  await expect(more).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByText('Prüf-D', { exact: true })).toHaveCount(0);
-  await more.click();
-  await expect(more).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByText('Prüf-D', { exact: true })).toBeVisible();
-  await more.click();
-  await expect(page.getByText('Prüf-D', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /weitere Aufgabe/ })).toHaveCount(0);
+  const list = page.getByRole('region', { name: 'Aufgaben' });
+  await expect.poll(() => list.evaluate((el) => el.scrollHeight > el.clientHeight + 1)).toBe(true);
+  const d = list.getByText('Prüf-D', { exact: true });
+  await d.scrollIntoViewIfNeeded();
+  await expect(d).toBeInViewport();
 });
 
-test('a task just made behind the cap shows without opening anything', async ({ page }) => {
+test('a task just made shows without opening anything', async ({ page }) => {
   await openAlltag(page, ['Alt-A', 'Alt-B', 'Alt-C']);
   await page.getByRole('button', { name: 'Neue Aufgabe' }).click();
   await page.getByRole('textbox').first().fill('Ganz-Neu');
   await page.getByRole('button', { name: 'Aufgabe erstellen' }).last().click();
   await expect(page.getByText('Ganz-Neu', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: /\+1 weitere Aufgabe/ })).toHaveAttribute('aria-expanded', 'true');
 });

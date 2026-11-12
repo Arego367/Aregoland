@@ -46,7 +46,9 @@ test('S1 a card set off is stored; all off warns; no children card without a chi
   await layout.getByRole('radiogroup', { name: 'Termine' }).getByRole('radio', { name: 'Aus' }).click();
   await expect.poll(async () => (await stored(page)).cards.events).toBe('off');
   await expect(layout).not.toContainText('Alle Karten sind aus');
-  for (const name of ['Essen', 'Aus Häusern', 'Aufgaben', 'Listen']) {
+  // 4698: „Aus Häusern" is no card any more (house tasks stand in „Aufgaben").
+  await expect(layout.getByRole('radiogroup', { name: 'Aus Häusern', exact: true })).toHaveCount(0);
+  for (const name of ['Essen', 'Aufgaben', 'Listen']) {
     await layout.getByRole('radiogroup', { name, exact: true }).getByRole('radio', { name: 'Aus' }).click();
   }
   await expect(layout).toContainText('Alle Karten sind aus — Alltag zeigt dann nur einen Hinweis hierher.');

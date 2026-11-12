@@ -15,9 +15,10 @@
  * Eigene Datei statt im `KreisScreen`: der ist mit über 6000 Zeilen ohnehin die
  * grösste Datei der App, und dieser Bereich bringt mehrere Blätter mit.
  */
+import { AreaSettingsButton } from "./GroupTasksArea";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import type { TFunction } from "@/i18n/lookup";
-import { CalendarDays, Check, EyeOff, Image as ImageIcon, Link as LinkIcon, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { CalendarDays, Check, Image as ImageIcon, Link as LinkIcon, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import ChoicePills from "@/app/components/ChoicePills";
@@ -1132,14 +1133,7 @@ export default function GroupTimetableSection({ groupId, groupName, memberDevice
               <Pencil size={14} aria-hidden="true" />
             </button>
           )}
-          <button
-            type="button"
-            onClick={onHide}
-            aria-label={t("kreis.areaHideAria", { area: t("kreis.areaTimetable"), name: groupName })}
-            className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <EyeOff size={14} aria-hidden="true" />
-          </button>
+          <AreaSettingsButton area={t("kreis.areaTimetable")} groupName={groupName} onOpen={onHide} />
         </span>
       </div>
 

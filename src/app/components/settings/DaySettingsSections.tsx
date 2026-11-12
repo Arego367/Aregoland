@@ -80,6 +80,7 @@ import { parseBirthdayDE } from "@/app/lib/calendar-birthdays";
 import { isCookingMealBlock } from "@/app/lib/cooking-blocks";
 import { openCooking } from "@/app/lib/cooking-nav";
 import Badge from "../Badge";
+import { alltagTasksAtOnce, setAlltagTasksAtOnce, TASKS_AT_ONCE, TASK_PLACES_EVENT } from "@/app/lib/task-places";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { compactWeekdays } from "@/app/lib/weekday-summary";
 import { PALETTE_TEXT_CLASS, toPaletteTone } from "@/app/lib/palette-color";
@@ -166,7 +167,8 @@ export function useDayLayoutSummary(): string {
   const { t } = useTranslation();
   const layout = useDayLayout();
   const child = useHasChildren();
-  const keys = layout.order.filter((k) => k !== "children" || child.has);
+  // 4698: „Aus Häusern" is no card any more — house tasks stand in „Aufgaben".
+  const keys = layout.order.filter((k) => k !== "fromSpaces" && (k !== "children" || child.has));
   const on = keys.filter((k) => layout.cards[k] !== "off").length;
   return t("daySettings.layoutSummary", { on, total: keys.length });
 }
@@ -178,7 +180,8 @@ export function DayLayoutSection() {
   const cardName = useCardName();
   // The children's card exists only for whoever has a linked child; it keeps
   // its place in the stored order all the same.
-  const keys = layout.order.filter((k) => k !== "children" || child.has);
+  // 4698: „Aus Häusern" is no card any more — house tasks stand in „Aufgaben".
+  const keys = layout.order.filter((k) => k !== "fromSpaces" && (k !== "children" || child.has));
   const allOff = keys.every((k) => layout.cards[k] === "off");
 
   const handleReorder = (from: number, to: number) => {
@@ -243,6 +246,36 @@ function DayCardRow({ cardKey, name, state }: { cardKey: DayCardKey; name: strin
           { value: "closed", label: t("daySettings.cardClosed") },
           { value: "open", label: t("daySettings.cardOpen") },
         ]}
+      />
+    </div>
+  );
+}
+
+// ── Eigene Aufgaben (4698, card 0.1.119) ──────────────────────────────────────
+
+function useTasksAtOnce(): number {
+  const [n, setN] = useState(alltagTasksAtOnce);
+  useEffect(() => {
+    const reload = () => setN(alltagTasksAtOnce());
+    window.addEventListener(TASK_PLACES_EVENT, reload);
+    return () => window.removeEventListener(TASK_PLACES_EVENT, reload);
+  }, []);
+  return n;
+}
+
+/** How many tasks the Alltag card „Aufgaben" shows at once; the rest scrolls inside it. */
+export function OwnTasksSection() {
+  const { t } = useTranslation();
+  const n = useTasksAtOnce();
+  return (
+    <div className="p-3 space-y-2">
+      <p className="text-xs text-fg-muted">{t("daySettings.ownTasksHint")}</p>
+      <p className="text-sm font-medium text-fg">{t("kreis.tasksAtOnce")}</p>
+      <ChoicePills<string>
+        ariaLabel={t("kreis.tasksAtOnce")}
+        value={String(n)}
+        onChange={(v) => setAlltagTasksAtOnce(Number(v))}
+        options={TASKS_AT_ONCE.map((k) => ({ value: String(k), label: String(k) }))}
       />
     </div>
   );

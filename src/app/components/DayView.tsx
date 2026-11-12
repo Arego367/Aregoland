@@ -53,6 +53,9 @@ import {
   Undo2,
   AlertTriangle,
   CalendarRange,
+  Home,
+  Users,
+  User as UserIcon,
 } from "lucide-react";
 import type {
   CalendarEvent,
@@ -136,6 +139,9 @@ import MealSuggestionCards from "./MealSuggestionCard";
 import { loadIdentity } from "@/app/auth/identity";
 import { contactPersonRows } from "@/app/lib/person-picker";
 import { resolveMemberName, resolveKnownMemberName, resolvePeerName, resolvePeerLabel, ownShareableName, ownShareableNameAs } from "@/app/lib/app-helpers";
+import type { ShareableName } from "@/app/lib/shareable-name";
+import { TaskPersonLine, TaskPhotoStrip } from "./TaskCardParts";
+import FixedTaskList from "./FixedTaskList";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
@@ -189,7 +195,10 @@ import {
   announceAttachment,
   newAttachmentId,
 } from "@/app/lib/group-attachments";
-import { loadHistory, saveHistory, type StoredMessage } from "@/app/lib/chats";
+import { loadHistory, saveHistory, loadPersistedChats, type StoredMessage } from "@/app/lib/chats";
+import { currentGroupId } from "@/app/lib/group-move";
+import { loadSpaces } from "@/app/lib/spaces-domain";
+import { loadTaskPlaces, TASK_PLACES_EVENT, TASKS_AT_ONCE_DEFAULT } from "@/app/lib/task-places";
 import MiniChat from "./MiniChat";
 import { WithdrawnEventRow, WithdrawnListHead, WithdrawnTaskRow } from "./WithdrawnRows";
 import { TaskRowSendingState } from "./SendingLine";
@@ -214,6 +223,7 @@ import {
   aggregateRewardBalanceForChild,
   awardRoomTaskCompletion,
   getRoomTask,
+  loadRoomTasks,
 } from "@/app/lib/room-tasks";
 
 // The shared, shelf-aware event loader (2944b #8) — no own copy of it here.
@@ -728,52 +738,6 @@ export default function DayView({
     [myDeviceId, myName],
   );
 
-  /** Broadcastet eigenen Status-Wechsel an alle Eingeladenen + Sender (1108d). */
-  const dispatchTaskStatusUpdate = useCallback(
-    (
-      task: Task,
-      status: TaskStatus,
-      occDate?: string,
-      snoozedUntil?: string,
-      cancel?: { cancel: 'set' | 'lift'; cancelAt: string },
-    ) => {
-      if (!myDeviceId || !task.invitedMembers) return;
-      // Meine anderen Geräte bekommen den Stand über den Geräte-Abgleich, nicht
-      // als „Mitglied" (2944 e5).
-      const recipients = new Set<string>();
-      for (const m of task.invitedMembers) {
-        if (!isMineId(m.deviceId, myDeviceId, ownIds)) recipients.add(m.deviceId);
-      }
-      if (task.invitedBy && !isMineId(task.invitedBy, myDeviceId, ownIds)) recipients.add(task.invitedBy);
-      if (recipients.size === 0) return;
-      // Der Stempel des eigenen Eintrags (bzw. Vorkommens) — derselbe Wert, den
-      // `setLocalMemberStatus` lokal gesetzt hat, damit beide Seiten gleich ordnen.
-      const own = ownEntryOf(task, myDeviceId, ownIds);
-      const stamp = (occDate ? own?.occurrences?.[occDate]?.updatedAt : own?.updatedAt)
-        ?? new Date().toISOString();
-      const me = itemSpeakerOf(task, myDeviceId); // 3301 (H5c)
-      if (!me) return;
-      const msg: TaskStatusUpdateMessage = {
-        _t: 'task_status_update',
-        taskId: task.id,
-        deviceId: me,
-        name: me === myDeviceId ? myName : ownShareableNameAs(me),
-        status,
-        updatedAt: stamp,
-        // Wiederkehrend (2944 e6): der Stand gilt für DIESES Vorkommen. Ohne
-        // `date` (ältere Version) gilt er für die ganze Aufgabe.
-        ...(occDate && task.recurrence ? { date: occDate } : {}),
-        ...(status === 'snoozed' && snoozedUntil ? { snoozedUntil } : {}),
-        // 3300n: „Absagen"/„Rückgängig" on a shared task, for everyone.
-        ...(cancel ?? {}),
-      };
-      window.dispatchEvent(new CustomEvent('aregoland-send-task-status-update', {
-        detail: { msg, recipientDeviceIds: Array.from(recipients) },
-      }));
-    },
-    [myDeviceId, myName, ownIds],
-  );
-
   /** Empfänger einer Freigabe-Nachricht (5.60): alle Mitglieder + Urheber, ohne
    *  mein Konto (2944 e5 — meine anderen Geräte gleicht der Geräte-Abgleich ab). */
   const approvalRecipients = useCallback(
@@ -1083,6 +1047,61 @@ export default function DayView({
     return [...open, ...done];
   }, [tasks, day, isToday, todayIsoStr, myDeviceId, ownIds]);
 
+  // 4698 (0.1.119): three kinds of task. Own ones stand in Alltag; group and
+  // house tasks only by the stage the person set for that group / house
+  // („Keine" · „Nur meine" · „Alle", default „Keine"), each under its name.
+  const [taskPlaces, setTaskPlaces] = useState(loadTaskPlaces);
+  useEffect(() => {
+    const reload = () => setTaskPlaces(loadTaskPlaces());
+    window.addEventListener(TASK_PLACES_EVENT, reload);
+    return () => window.removeEventListener(TASK_PLACES_EVENT, reload);
+  }, []);
+  const alltagTasks = useMemo(() => {
+    const masterOf = (item: Task) => {
+      const id = parseTaskOccurrenceId(item.id)?.masterId ?? item.id;
+      return tasks.find((tk) => tk.id === id) ?? item;
+    };
+    const groupNames = new Map(loadPersistedChats().filter((c) => c.isGroup).map((c) => [c.id, c.name]));
+    const sectionOfId = new Map<string, string>();
+    const groupKeys: string[] = [];
+    const items: Task[] = [];
+    for (const item of dayTaskItems) {
+      const master = masterOf(item);
+      if (!master.groupId) {
+        sectionOfId.set(item.id, "own");
+        items.push(item);
+        continue;
+      }
+      const g = currentGroupId(master.groupId);
+      const stage = taskPlaces.groups[g]?.stage ?? "none";
+      if (stage === "none") continue;
+      const members = master.invitedMembers ?? [];
+      if (stage === "mine" && members.length > 0 && !ownEntryOf(master, myDeviceId, ownIds)) continue;
+      const key = `g:${g}`;
+      if (!groupKeys.includes(key)) groupKeys.push(key);
+      sectionOfId.set(item.id, key);
+      items.push(item);
+    }
+    const sections: TaskCardSection[] = [
+      { key: "own", title: t("day.ownTasksHeading"), icon: "user" },
+      ...groupKeys.map((key) => ({ key, title: groupNames.get(key.slice(2)) ?? t("kreis.areaGroupTasks"), icon: "users" as const })),
+    ];
+    // Houses: „Nur meine" = what is assigned to me (and still open), „Alle" = every open task of that house.
+    const spaces = loadSpaces();
+    const houses: { space: AggregatedRoomTask["space"]; items: AggregatedRoomTask[] }[] = [];
+    for (const space of spaces) {
+      const stage = taskPlaces.houses[space.id]?.stage ?? "none";
+      if (stage === "none") continue;
+      const lite = { id: space.id, name: space.name, color: space.color, template: space.template };
+      const list = stage === "mine"
+        ? fromSpacesTasks.filter((e) => e.space.id === space.id)
+        : loadRoomTasks(space.id).filter((task) => task.status !== "done").map((task) => ({ task, space: lite }));
+      if (list.length) houses.push({ space: lite, items: list });
+    }
+    return { items, sections, sectionOf: (item: Task) => sectionOfId.get(item.id) ?? "own", houses };
+  }, [dayTaskItems, tasks, taskPlaces, myDeviceId, ownIds, fromSpacesTasks, t]);
+  const houseTaskCount = alltagTasks.houses.reduce((n, h) => n + h.items.length, 0);
+
   const refreshTasksAndLists = () => {
     setTasks(loadTasks());
     setTaskLists(loadTaskLists());
@@ -1312,236 +1331,24 @@ export default function DayView({
     setEditingTask(task);
   };
 
-  /** Sendet Listen-Item-Status an Listen-Mitglieder (für reine Listen-Mitglieder,
-   *  die das Item selbst nicht direkt eingeladen sind — siehe 5.41). */
-  const broadcastListItemStatus = (target: Task, next: TaskStatus, occDate?: string, snoozedUntil?: string) => {
-    if (!target.listId || !myDeviceId) return;
-    const list = taskLists.find((l) => l.id === target.listId);
-    if (!list?.invitedMembers || list.invitedMembers.length === 0) return;
-    const recipients = list.invitedMembers
-      .map((m) => m.deviceId)
-      .filter((id) => !isMineId(id, myDeviceId, ownIds));
-    if (list.invitedBy && !isMineId(list.invitedBy, myDeviceId, ownIds)) {
-      recipients.push(list.invitedBy);
-    }
-    if (recipients.length === 0) return;
-    const own = ownEntryOf(target, myDeviceId, ownIds);
-    const me = itemSpeakerOf(list, myDeviceId); // 3301 (H5c)
-    if (!me) return;
-    const msg: TaskListItemStatusMessage = {
-      _t: 'task_list_item_status',
-      listId: target.listId,
-      taskId: target.id,
-      deviceId: me,
-      name: me === myDeviceId ? myName : ownShareableNameAs(me),
-      status: next,
-      updatedAt: (occDate ? own?.occurrences?.[occDate]?.updatedAt : own?.updatedAt) ?? new Date().toISOString(),
-      ...(occDate && target.recurrence ? { date: occDate } : {}),
-      ...(next === 'snoozed' && snoozedUntil ? { snoozedUntil } : {}),
-    };
-    window.dispatchEvent(new CustomEvent('aregoland-send-task-list-item-status', {
-      detail: { msg, recipientDeviceIds: Array.from(new Set(recipients)) },
-    }));
-  };
-
-  /** Gemeinsamer Toggle-Pfad für Bubble-Items — deckt freistehende Aufgaben,
-   *  Listen-Items, Sub-Aufgaben und Recurrence-Vorkommen ab. */
-  const handleToggleItem = (taskId: string) => {
-    const occ = parseTaskOccurrenceId(taskId);
-    const masterId = occ ? occ.masterId : taskId;
-    const master = tasks.find((t) => t.id === masterId);
-    if (!master) return;
-    // Selbst-Deselektion (5.66): der Urheber, der NICHT mitmacht, hat keinen
-    // eigenen Erledigungs-Status — ein Tap darf ihn nicht als Mitglied wieder
-    // einfügen (setLocalMemberStatus legt sonst eine Zeile an). Nichts tun.
-    if (ownerNotParticipating(master, myDeviceId, ownIds)) return;
-    // 4115t: a viewer only looks — no tick of its own.
-    if (taskViewOnly(master)) return;
-    const ownMember = ownEntryOf(master, myDeviceId, ownIds);
-    const currentStatus: TaskStatus =
-      isInvitedTask(master) ? (ownMember?.status ?? 'open') : (master.status ?? 'open');
-    const isRecOcc = !!occ && !!master.recurrence;
-    const occStatus = isRecOcc && master.completedDates && (master.completedDates[occ!.date] ?? 0) > 0
-      ? 'done'
-      : 'open';
-    const effective = isRecOcc ? occStatus : currentStatus;
-    const nextStatus: TaskStatus = effective === 'done' ? 'open' : 'done';
-    // Multi-Tap ist seit 1161d Opt-in (Default aus): nur aktiv, wenn der Nutzer
-    // `allowMultiTap` ausdrücklich eingeschaltet hat.
-    const multiTap = !!master.recurrence && master.allowMultiTap === true;
-
-    if (isInvitedTask(master) && myDeviceId) {
-      // Freigabe-Aufgabe (5.60): als Mitglied (nicht Urheber) läuft „erledigt"
-      // über den Melde-Weg — der Status bleibt offen, bis der Urheber bestätigt.
-      // Tap im Schwebe-Zustand zieht die Meldung zurück (Status-Update `open`
-      // räumt sie auf beiden Seiten). Der Urheber selbst hakt normal ab.
-      const ownEntry = ownMember;
-      // Konto-weit (2944 e5): am Zweitgerät des Urhebers ist es MEINE Aufgabe —
-      // dort hake ich normal ab statt zu melden.
-      const isApprovalMember =
-        master.requiresApproval &&
-        !!master.invitedBy && !isMineId(master.invitedBy, myDeviceId, ownIds);
-      // Wiederkehrende Freigabe-Aufgabe (11.24): pro Vorkommen melden. Bestätigt
-      // → nichts mehr zu tun; gemeldet → der Tap zieht die Meldung dieses
-      // Vorkommens zurück (wie beim Einzel-Slot, P8-3).
-      if (isApprovalMember && master.recurrence && occ) {
-        const d = occ.date;
-        if (ownEntry?.approvedDates?.[d]) return;
-        if (ownEntry?.pendingApprovals?.[d]) {
-          const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'open');
-          if (updated) {
-            dispatchTaskStatusUpdate(updated, 'open', d);
-            if (master.listId) broadcastListItemStatus(updated, 'open', d);
-          }
-          refreshTasksAndLists();
-          return;
-        }
-        setReportingTask({ task: master, occDate: d });
-        return;
-      }
-      if (isApprovalMember && !master.recurrence && ownEntry?.pendingApproval) {
-        const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'open');
-        if (updated) {
-          dispatchTaskStatusUpdate(updated, 'open');
-          if (master.listId) broadcastListItemStatus(updated, 'open');
-        }
-        refreshTasksAndLists();
-        return;
-      }
-      if (isApprovalMember && !master.recurrence && nextStatus === 'done') {
-        setReportingTask({ task: master });
-        return;
-      }
-      const updated = setLocalMemberStatus(taskId, myDeviceId, myName, nextStatus);
-      if (updated) {
-        // Wiederkehrend: der Stand gilt nur für dieses Vorkommen (2944 e6).
-        const occDate = isRecOcc ? occ!.date : undefined;
-        dispatchTaskStatusUpdate(updated, nextStatus, occDate);
-        if (master.listId) broadcastListItemStatus(updated, nextStatus, occDate);
-      }
-    } else if (multiTap) {
-      // Multi-Tap-Pfad (Variante B, 1161d): das Häkchen togglet. Ist das Vorkommen
-      // schon erledigt (Zähler ≥ 1), wählt ein Tap es komplett wieder ab (Zähler 0);
-      // sonst markiert er +1. Weiter hochzählen läuft über die Counter-Pille (+1),
-      // -1-Korrektur über deren Long-Press.
-      if (effective === 'done') {
-        clearTaskOccurrence(masterId, occ ? occ.date : todayIsoStr);
-      } else {
-        markTaskDone(taskId);
-      }
-    } else if (effective === 'done') {
-      updateTask(taskId, { status: 'open', snoozedUntil: undefined });
-    } else {
-      markTaskDone(taskId);
-    }
-    refreshTasksAndLists();
-  };
-
-  /** Multi-Tap-Counter-Pille +1 — explizit nur Increment (egal welcher Status). */
-  const handleIncrementCounter = (taskId: string) => {
-    const masterId = parseTaskOccurrenceId(taskId)?.masterId ?? taskId;
-    if (taskViewOnly(tasks.find((t) => t.id === masterId))) return; // 4115t
-    markTaskDone(taskId);
-    refreshTasksAndLists();
-  };
-
-  /** Counter-Korrektur -1 — Long-Press auf der Multi-Tap-Counter-Pille (1155c).
-   *  Eingeladene Aufgaben nicht betroffen (deren Status lebt im Member-Eintrag). */
-  const handleDecrementCounter = (taskId: string) => {
-    const occ = parseTaskOccurrenceId(taskId);
-    const masterId = occ ? occ.masterId : taskId;
-    const master = tasks.find((t) => t.id === masterId);
-    if (!master) return;
-    if (isInvitedTask(master) || taskViewOnly(master)) return;
-    unmarkTaskDone(taskId);
-    refreshTasksAndLists();
-  };
-
-  const handleSnoozeItem = (taskId: string, untilDay: string) => {
-    const occ = parseTaskOccurrenceId(taskId);
-    const masterId = occ ? occ.masterId : taskId;
-    const master = tasks.find((t) => t.id === masterId);
-    // Same as the tick (5.66): the owner who deselected themselves has no own
-    // status to snooze — setLocalMemberStatus would add them back (P8-2).
-    if (master && ownerNotParticipating(master, myDeviceId, ownIds)) return;
-    if (taskViewOnly(master)) return; // 4115t: a viewer snoozes nothing
-    if (master && isInvitedTask(master) && myDeviceId) {
-      const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'snoozed', untilDay);
-      if (updated) {
-        const occDate = occ && master.recurrence ? occ.date : undefined;
-        dispatchTaskStatusUpdate(updated, 'snoozed', occDate, untilDay);
-        if (master.listId) broadcastListItemStatus(updated, 'snoozed', occDate, untilDay);
-      }
-    } else {
-      snoozeTask(taskId, untilDay);
-    }
-    refreshTasksAndLists();
-  };
-
-  /** „Absagen" (3300c) — an own task only for me; a shared one for everyone (3300n). */
-  const handleCancelItem = (taskId: string) => {
-    const occ = parseTaskOccurrenceId(taskId);
-    const masterId = occ?.masterId ?? taskId;
-    const master = tasks.find((t) => t.id === masterId);
-    if (!master) return;
-    if (taskViewOnly(master)) return; // 4115t: a viewer calls nothing off
-    if (isInvitedTask(master)) {
-      // Geteilt (Aras 3300m): abgesagt ist sie für ALLE — die Marke hier, und
-      // dieselbe geht an jedes Mitglied und den Urheber.
-      sendSharedCancel(master, occ?.date, false);
-      return;
-    }
-    cancelTask(taskId);
-    refreshTasksAndLists();
-  };
-
-  /** Call a shared task (or one occurrence) off for everyone, or lift that (3300n). */
-  const sendSharedCancel = (master: Task, occDate: string | undefined, lift: boolean) => {
-    if (!myDeviceId) return;
-    const key = master.recurrence ? occDate : CANCEL_MARK_ONE_OFF;
-    if (!key) return;
-    const at = new Date().toISOString();
-    const updated = applyTaskCancelMark(master.id, key, {
-      by: myDeviceId,
-      name: myName,
-      at,
-      ...(lift ? { lifted: true as const } : {}),
-    });
-    if (updated) {
-      // Der eigene Stand bleibt, wie er ist — mitgeschickt wird er nur, weil das
-      // Paket ihn trägt (eine ältere Gegenseite ändert dann nichts).
-      const own = ownEntryOf(updated, myDeviceId, ownIds);
-      const ownStatus: TaskStatus = own ? memberStatusOn(own, master.recurrence ? occDate : undefined) : 'open';
-      dispatchTaskStatusUpdate(updated, ownStatus, master.recurrence ? occDate : undefined, undefined, {
-        cancel: lift ? 'lift' : 'set',
-        cancelAt: at,
-      });
-    }
-    refreshTasksAndLists();
-  };
-
-  /** „Wieder öffnen" / „Rückgängig" (3300c): back to open, whatever finished it. */
-  const handleReopenItem = (taskId: string) => {
-    const masterId = parseTaskOccurrenceId(taskId)?.masterId ?? taskId;
-    const master = tasks.find((t) => t.id === masterId);
-    if (!master) return;
-    if (taskViewOnly(master)) return; // 4115t
-    if (isInvitedTask(master)) {
-      const occ = parseTaskOccurrenceId(taskId);
-      const cancelled = occ ? !!master.cancelledDates?.[occ.date] : !!master.cancelledAt;
-      // Abgesagt: „Rückgängig"/„Wieder öffnen" holt sie für ALLE zurück (3300n).
-      if (cancelled) {
-        sendSharedCancel(master, occ?.date, true);
-        return;
-      }
-      // Erledigt: der eigene Mitglieds-Stand geht zurück auf offen — derselbe
-      // Weg wie das frühere Abwählen des Häkchens.
-      handleToggleItem(taskId);
-      return;
-    }
-    reopenTask(taskId);
-    refreshTasksAndLists();
-  };
+  // 4698: the task card's buttons — one source for Alltag and the group (card 0.1.119).
+  const {
+    handleToggleItem,
+    handleIncrementCounter,
+    handleDecrementCounter,
+    handleSnoozeItem,
+    handleCancelItem,
+    handleReopenItem,
+  } = useTaskCardActions({
+    tasks,
+    taskLists,
+    myDeviceId,
+    myName,
+    ownIds,
+    todayIsoStr,
+    refresh: refreshTasksAndLists,
+    onReport: setReportingTask,
+  });
 
   const handleAddListItem = (listId: string, title: string) => {
     const list = taskLists.find((l) => l.id === listId);
@@ -1719,15 +1526,9 @@ export default function DayView({
                   cooking={layout.cooking}
                 />
             ),
-            fromSpaces: (
-                <FromSpacesSection
-                  items={fromSpacesTasks}
-                  myDeviceId={myDeviceId}
-                  onOpenSpaceTasks={onOpenSpaceTasks}
-                  onStatusChange={handleRoomTaskStatusChange}
-                  defaultOpen={layout.cards.fromSpaces === "open"}
-                />
-            ),
+            // 4698 (0.1.119): house tasks are no card of their own any more —
+            // they stand in „Aufgaben" under the house's name, by its stage.
+            fromSpaces: null,
             children: childrenTaskBundles.length > 0 ? (
               <>
                 {childrenTaskBundles.map((bundle) => (
@@ -1745,12 +1546,29 @@ export default function DayView({
                   kind="freestanding"
                   title={t('day.freestandingTasksTitle')}
                   icon={<CheckSquare size={18} className="text-accent" />}
-                  items={dayTaskItems}
+                  items={alltagTasks.items}
                   withdrawnTasks={withdrawnFreeTasks}
-                  // 803: höchstens 3 offene Aufgaben zeigen — sortiert nach Priorität
-                  // (dayTaskItems), der Rest steht in der „+N weitere"-Zeile. Sind
-                  // weniger da, werden alle gezeigt.
-                  maxOpenItems={3}
+                  // 4698 (0.1.119): the list is as high as „Aufgaben auf einmal"
+                  // cards without photos (Einstellungen › Alltag › Eigene
+                  // Aufgaben); the rest scrolls inside the card.
+                  atOnce={taskPlaces.alltagAtOnce ?? TASKS_AT_ONCE_DEFAULT}
+                  sections={alltagTasks.sections}
+                  sectionOf={alltagTasks.sectionOf}
+                  extraOpen={houseTaskCount}
+                  extraTotal={houseTaskCount}
+                  afterCards={alltagTasks.houses.map((h) => (
+                    <Fragment key={`house-${h.space.id}`}>
+                      <TaskSectionHeading section={{ key: `h:${h.space.id}`, title: h.space.name, icon: "home" }} />
+                      <FromSpacesSection
+                        bare
+                        items={h.items}
+                        myDeviceId={myDeviceId}
+                        onOpenSpaceTasks={onOpenSpaceTasks}
+                        onStatusChange={handleRoomTaskStatusChange}
+                        defaultOpen
+                      />
+                    </Fragment>
+                  ))}
                   revealItemId={revealTaskId}
                   allTasks={tasks}
                   calendarEvents={events}
@@ -2350,9 +2168,12 @@ function FromSpacesSection({
   onOpenSpaceTasks,
   onStatusChange,
   defaultOpen,
+  bare = false,
 }: {
   /** Settings → Alltag → Tagesansicht (3300e). */
   defaultOpen: boolean;
+  /** 4698: only the cards, inside the card „Aufgaben" under the house's name. */
+  bare?: boolean;
   items: AggregatedRoomTask[];
   myDeviceId: string;
   onOpenSpaceTasks?: (spaceId: string) => void;
@@ -2374,16 +2195,8 @@ function FromSpacesSection({
   // 3240i: eine zuklappbare Karte wie die anderen; eine erledigte Haus-Aufgabe
   // steht blass und durchgestrichen da (Text in der leisen Rolle, keine
   // Deckkraft — 0.1.2).
-  return (
-    <CollapsibleSection
-      variant="card"
-      title={t("day.fromSpacesTitle")}
-      subtitle={t("day.bubbleCount", { open: openCount, total: items.length })}
-      leading={<Building2 size={18} className="text-icon-teal" aria-hidden="true" />}
-      isOpen={expanded}
-      onToggle={toggleExpanded}
-    >
-      <div className="px-2 py-2 space-y-2">
+  const cards = (
+      <div className={bare ? "space-y-2" : "px-2 py-2 space-y-2"}>
         {items.map((entry) => {
           const { task, space } = entry;
           const isAssignee = task.assignedTo.includes(myDeviceId);
@@ -2392,6 +2205,7 @@ function FromSpacesSection({
           return (
             <div
               key={`${space.id}:${task.id}`}
+              data-task-card=""
               className="bg-surface border border-line rounded-2xl overflow-hidden"
             >
               <button
@@ -2513,6 +2327,18 @@ function FromSpacesSection({
           );
         })}
       </div>
+  );
+  if (bare) return cards;
+  return (
+    <CollapsibleSection
+      variant="card"
+      title={t("day.fromSpacesTitle")}
+      subtitle={t("day.bubbleCount", { open: openCount, total: items.length })}
+      leading={<Building2 size={18} className="text-icon-teal" aria-hidden="true" />}
+      isOpen={expanded}
+      onToggle={toggleExpanded}
+    >
+      {cards}
     </CollapsibleSection>
   );
 }
@@ -2766,9 +2592,29 @@ function ContainerBubble({
   cardMode = false,
   onReopenItem,
   onCancelItem,
+  atOnce,
+  sections,
+  sectionOf,
+  afterCards,
+  extraOpen = 0,
+  extraTotal = 0,
 }: {
   /** Settings → Alltag → Tagesansicht: „Offen" or „Zu" (3300e). Nested lists follow their section. */
   defaultOpen?: boolean;
+  /**
+   * 4698 (0.1.119): the list is as high as this many cards without photos, the
+   * rest scrolls inside — no „+N weitere" row then.
+   */
+  atOnce?: number;
+  /** 4698: the sub-headings of the cards, in order („Eigene Aufgaben", a group). */
+  sections?: TaskCardSection[];
+  /** 4698: which section a card stands in (the key of one of `sections`). */
+  sectionOf?: (item: Task) => string;
+  /** 4698: more cards after the task cards inside the same list (a house's). */
+  afterCards?: React.ReactNode;
+  /** 4698: open / all of `afterCards`, counted in the header line. */
+  extraOpen?: number;
+  extraTotal?: number;
   /**
    * The task cards (3300c): every task a card with „Erledigt · Verschieben ·
    * Absagen" instead of a tick row; what is finished leaves the list (with
@@ -3007,10 +2853,13 @@ function ContainerBubble({
 
   /** The shown cards with the undo lines at the places their cards stood. */
   const cardsWithUndo = (): React.ReactNode[] => {
-    const out: React.ReactNode[] = displayItems.map(renderTaskCard);
+    // 4698: each node with the section it stands in — the sub-headings go in
+    // where the section changes.
+    const keyOf = (item: Task) => (sectionOf ? sectionOf(item) : "");
+    const out: { node: React.ReactNode; section: string }[] = displayItems.map((item) => ({ node: renderTaskCard(item), section: keyOf(item) }));
     const rows = [...undoRows].sort((a, b) => a.mark.at - b.mark.at);
     for (const { mark, item } of rows) {
-      out.splice(Math.min(mark.at, out.length), 0, (
+      out.splice(Math.min(mark.at, out.length), 0, { section: keyOf(item), node: (
         <FinishedUndoRow
           key={`undo-${item.id}`}
           item={item}
@@ -3020,9 +2869,28 @@ function ContainerBubble({
             setJustFinished((prev) => prev.filter((m) => m.id !== item.id));
           }}
         />
-      ));
+      ) });
     }
-    return out;
+    if (!sections?.length) return out.map((o) => o.node);
+    const order = new Map(sections.map((sec, i) => [sec.key, i]));
+    const sorted = out
+      .map((o, i) => ({ ...o, i }))
+      .sort((a, b) => (order.get(a.section) ?? 0) - (order.get(b.section) ?? 0) || a.i - b.i);
+    const nodes: React.ReactNode[] = [];
+    let last: string | null = null;
+    for (const o of sorted) {
+      if (o.section !== last) {
+        const sec = sections[order.get(o.section) ?? 0];
+        nodes.push(<TaskSectionHeading key={`sec-${o.section}`} section={sec} />);
+        last = o.section;
+      }
+      nodes.push(o.node);
+    }
+    // „Eigene Aufgaben" stands even when it has none of its own today.
+    if (sections[0] && !sorted.some((o) => o.section === sections[0].key)) {
+      nodes.unshift(<TaskSectionHeading key={`sec-${sections[0].key}`} section={sections[0]} />);
+    }
+    return nodes;
   };
 
   const renderTaskCard = (item: Task) => {
@@ -3124,7 +2992,12 @@ function ContainerBubble({
                   {cardMode && finishedItems.length > 0 ? t("day.allDoneToday") : (emptyLabel ?? t("day.bubbleEmpty"))}
                 </div>
               )}
-              {cardMode ? cardsWithUndo() : displayItems.map(renderItemRow)}
+              {cardMode && atOnce ? (
+                <FixedTaskList atOnce={atOnce} label={title}>
+                  {cardsWithUndo()}
+                  {afterCards}
+                </FixedTaskList>
+              ) : cardMode ? cardsWithUndo() : displayItems.map(renderItemRow)}
 
               {cappedOpenCount > 0 && (
                 <CollapsibleSection
@@ -3346,7 +3219,7 @@ function ContainerBubble({
       title={title}
       subtitle={
         subtitleOverride ??
-        t("day.bubbleCount", { open: openCount, total: totalCount })
+        t("day.bubbleCount", { open: openCount + extraOpen, total: totalCount + extraTotal })
       }
       isOpen={expanded}
       onToggle={handleAccordionToggle}
@@ -3369,6 +3242,320 @@ function ContainerBubble({
 }
 
 /**
+ * The buttons of a task card — Erledigt, Verschieben, Absagen, Wieder öffnen,
+ * the multi-tap counter — for every place that shows task cards (Alltag, a
+ * group's card and its tasks page; card 0.1.119, 4698). The member status of a
+ * shared task goes to its members and owner from here, as it always did from
+ * Alltag. `onReport` is asked when a confirmation task needs its report sheet.
+ */
+export function useTaskCardActions({
+  tasks,
+  taskLists,
+  myDeviceId,
+  myName,
+  ownIds,
+  todayIsoStr,
+  refresh: refreshTasksAndLists,
+  onReport: setReportingTask,
+}: {
+  tasks: Task[];
+  taskLists: TaskList[];
+  myDeviceId: string;
+  myName: ShareableName;
+  ownIds: Set<string>;
+  todayIsoStr: string;
+  refresh: () => void;
+  onReport: (r: { task: Task; occDate?: string }) => void;
+}) {
+  /** Broadcastet eigenen Status-Wechsel an alle Eingeladenen + Sender (1108d). */
+  const dispatchTaskStatusUpdate = useCallback(
+    (
+      task: Task,
+      status: TaskStatus,
+      occDate?: string,
+      snoozedUntil?: string,
+      cancel?: { cancel: 'set' | 'lift'; cancelAt: string },
+    ) => {
+      if (!myDeviceId || !task.invitedMembers) return;
+      // Meine anderen Geräte bekommen den Stand über den Geräte-Abgleich, nicht
+      // als „Mitglied" (2944 e5).
+      const recipients = new Set<string>();
+      for (const m of task.invitedMembers) {
+        if (!isMineId(m.deviceId, myDeviceId, ownIds)) recipients.add(m.deviceId);
+      }
+      if (task.invitedBy && !isMineId(task.invitedBy, myDeviceId, ownIds)) recipients.add(task.invitedBy);
+      if (recipients.size === 0) return;
+      // Der Stempel des eigenen Eintrags (bzw. Vorkommens) — derselbe Wert, den
+      // `setLocalMemberStatus` lokal gesetzt hat, damit beide Seiten gleich ordnen.
+      const own = ownEntryOf(task, myDeviceId, ownIds);
+      const stamp = (occDate ? own?.occurrences?.[occDate]?.updatedAt : own?.updatedAt)
+        ?? new Date().toISOString();
+      const me = itemSpeakerOf(task, myDeviceId); // 3301 (H5c)
+      if (!me) return;
+      const msg: TaskStatusUpdateMessage = {
+        _t: 'task_status_update',
+        taskId: task.id,
+        deviceId: me,
+        name: me === myDeviceId ? myName : ownShareableNameAs(me),
+        status,
+        updatedAt: stamp,
+        // Wiederkehrend (2944 e6): der Stand gilt für DIESES Vorkommen. Ohne
+        // `date` (ältere Version) gilt er für die ganze Aufgabe.
+        ...(occDate && task.recurrence ? { date: occDate } : {}),
+        ...(status === 'snoozed' && snoozedUntil ? { snoozedUntil } : {}),
+        // 3300n: „Absagen"/„Rückgängig" on a shared task, for everyone.
+        ...(cancel ?? {}),
+      };
+      window.dispatchEvent(new CustomEvent('aregoland-send-task-status-update', {
+        detail: { msg, recipientDeviceIds: Array.from(recipients) },
+      }));
+    },
+    [myDeviceId, myName, ownIds],
+  );
+
+  /** Sendet Listen-Item-Status an Listen-Mitglieder (für reine Listen-Mitglieder,
+   *  die das Item selbst nicht direkt eingeladen sind — siehe 5.41). */
+  const broadcastListItemStatus = (target: Task, next: TaskStatus, occDate?: string, snoozedUntil?: string) => {
+    if (!target.listId || !myDeviceId) return;
+    const list = taskLists.find((l) => l.id === target.listId);
+    if (!list?.invitedMembers || list.invitedMembers.length === 0) return;
+    const recipients = list.invitedMembers
+      .map((m) => m.deviceId)
+      .filter((id) => !isMineId(id, myDeviceId, ownIds));
+    if (list.invitedBy && !isMineId(list.invitedBy, myDeviceId, ownIds)) {
+      recipients.push(list.invitedBy);
+    }
+    if (recipients.length === 0) return;
+    const own = ownEntryOf(target, myDeviceId, ownIds);
+    const me = itemSpeakerOf(list, myDeviceId); // 3301 (H5c)
+    if (!me) return;
+    const msg: TaskListItemStatusMessage = {
+      _t: 'task_list_item_status',
+      listId: target.listId,
+      taskId: target.id,
+      deviceId: me,
+      name: me === myDeviceId ? myName : ownShareableNameAs(me),
+      status: next,
+      updatedAt: (occDate ? own?.occurrences?.[occDate]?.updatedAt : own?.updatedAt) ?? new Date().toISOString(),
+      ...(occDate && target.recurrence ? { date: occDate } : {}),
+      ...(next === 'snoozed' && snoozedUntil ? { snoozedUntil } : {}),
+    };
+    window.dispatchEvent(new CustomEvent('aregoland-send-task-list-item-status', {
+      detail: { msg, recipientDeviceIds: Array.from(new Set(recipients)) },
+    }));
+  };
+
+  /** Gemeinsamer Toggle-Pfad für Bubble-Items — deckt freistehende Aufgaben,
+   *  Listen-Items, Sub-Aufgaben und Recurrence-Vorkommen ab. */
+  const handleToggleItem = (taskId: string) => {
+    const occ = parseTaskOccurrenceId(taskId);
+    const masterId = occ ? occ.masterId : taskId;
+    const master = tasks.find((t) => t.id === masterId);
+    if (!master) return;
+    // Selbst-Deselektion (5.66): der Urheber, der NICHT mitmacht, hat keinen
+    // eigenen Erledigungs-Status — ein Tap darf ihn nicht als Mitglied wieder
+    // einfügen (setLocalMemberStatus legt sonst eine Zeile an). Nichts tun.
+    if (ownerNotParticipating(master, myDeviceId, ownIds)) return;
+    // 4115t: a viewer only looks — no tick of its own.
+    if (taskViewOnly(master)) return;
+    const ownMember = ownEntryOf(master, myDeviceId, ownIds);
+    const currentStatus: TaskStatus =
+      isInvitedTask(master) ? (ownMember?.status ?? 'open') : (master.status ?? 'open');
+    const isRecOcc = !!occ && !!master.recurrence;
+    const occStatus = isRecOcc && master.completedDates && (master.completedDates[occ!.date] ?? 0) > 0
+      ? 'done'
+      : 'open';
+    const effective = isRecOcc ? occStatus : currentStatus;
+    const nextStatus: TaskStatus = effective === 'done' ? 'open' : 'done';
+    // Multi-Tap ist seit 1161d Opt-in (Default aus): nur aktiv, wenn der Nutzer
+    // `allowMultiTap` ausdrücklich eingeschaltet hat.
+    const multiTap = !!master.recurrence && master.allowMultiTap === true;
+
+    if (isInvitedTask(master) && myDeviceId) {
+      // Freigabe-Aufgabe (5.60): als Mitglied (nicht Urheber) läuft „erledigt"
+      // über den Melde-Weg — der Status bleibt offen, bis der Urheber bestätigt.
+      // Tap im Schwebe-Zustand zieht die Meldung zurück (Status-Update `open`
+      // räumt sie auf beiden Seiten). Der Urheber selbst hakt normal ab.
+      const ownEntry = ownMember;
+      // Konto-weit (2944 e5): am Zweitgerät des Urhebers ist es MEINE Aufgabe —
+      // dort hake ich normal ab statt zu melden.
+      const isApprovalMember =
+        master.requiresApproval &&
+        !!master.invitedBy && !isMineId(master.invitedBy, myDeviceId, ownIds);
+      // Wiederkehrende Freigabe-Aufgabe (11.24): pro Vorkommen melden. Bestätigt
+      // → nichts mehr zu tun; gemeldet → der Tap zieht die Meldung dieses
+      // Vorkommens zurück (wie beim Einzel-Slot, P8-3).
+      if (isApprovalMember && master.recurrence && occ) {
+        const d = occ.date;
+        if (ownEntry?.approvedDates?.[d]) return;
+        if (ownEntry?.pendingApprovals?.[d]) {
+          const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'open');
+          if (updated) {
+            dispatchTaskStatusUpdate(updated, 'open', d);
+            if (master.listId) broadcastListItemStatus(updated, 'open', d);
+          }
+          refreshTasksAndLists();
+          return;
+        }
+        setReportingTask({ task: master, occDate: d });
+        return;
+      }
+      if (isApprovalMember && !master.recurrence && ownEntry?.pendingApproval) {
+        const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'open');
+        if (updated) {
+          dispatchTaskStatusUpdate(updated, 'open');
+          if (master.listId) broadcastListItemStatus(updated, 'open');
+        }
+        refreshTasksAndLists();
+        return;
+      }
+      if (isApprovalMember && !master.recurrence && nextStatus === 'done') {
+        setReportingTask({ task: master });
+        return;
+      }
+      const updated = setLocalMemberStatus(taskId, myDeviceId, myName, nextStatus);
+      if (updated) {
+        // Wiederkehrend: der Stand gilt nur für dieses Vorkommen (2944 e6).
+        const occDate = isRecOcc ? occ!.date : undefined;
+        dispatchTaskStatusUpdate(updated, nextStatus, occDate);
+        if (master.listId) broadcastListItemStatus(updated, nextStatus, occDate);
+      }
+    } else if (multiTap) {
+      // Multi-Tap-Pfad (Variante B, 1161d): das Häkchen togglet. Ist das Vorkommen
+      // schon erledigt (Zähler ≥ 1), wählt ein Tap es komplett wieder ab (Zähler 0);
+      // sonst markiert er +1. Weiter hochzählen läuft über die Counter-Pille (+1),
+      // -1-Korrektur über deren Long-Press.
+      if (effective === 'done') {
+        clearTaskOccurrence(masterId, occ ? occ.date : todayIsoStr);
+      } else {
+        markTaskDone(taskId);
+      }
+    } else if (effective === 'done') {
+      updateTask(taskId, { status: 'open', snoozedUntil: undefined });
+    } else {
+      markTaskDone(taskId);
+    }
+    refreshTasksAndLists();
+  };
+
+  /** Multi-Tap-Counter-Pille +1 — explizit nur Increment (egal welcher Status). */
+  const handleIncrementCounter = (taskId: string) => {
+    const masterId = parseTaskOccurrenceId(taskId)?.masterId ?? taskId;
+    if (taskViewOnly(tasks.find((t) => t.id === masterId))) return; // 4115t
+    markTaskDone(taskId);
+    refreshTasksAndLists();
+  };
+
+  /** Counter-Korrektur -1 — Long-Press auf der Multi-Tap-Counter-Pille (1155c).
+   *  Eingeladene Aufgaben nicht betroffen (deren Status lebt im Member-Eintrag). */
+  const handleDecrementCounter = (taskId: string) => {
+    const occ = parseTaskOccurrenceId(taskId);
+    const masterId = occ ? occ.masterId : taskId;
+    const master = tasks.find((t) => t.id === masterId);
+    if (!master) return;
+    if (isInvitedTask(master) || taskViewOnly(master)) return;
+    unmarkTaskDone(taskId);
+    refreshTasksAndLists();
+  };
+
+  const handleSnoozeItem = (taskId: string, untilDay: string) => {
+    const occ = parseTaskOccurrenceId(taskId);
+    const masterId = occ ? occ.masterId : taskId;
+    const master = tasks.find((t) => t.id === masterId);
+    // Same as the tick (5.66): the owner who deselected themselves has no own
+    // status to snooze — setLocalMemberStatus would add them back (P8-2).
+    if (master && ownerNotParticipating(master, myDeviceId, ownIds)) return;
+    if (taskViewOnly(master)) return; // 4115t: a viewer snoozes nothing
+    if (master && isInvitedTask(master) && myDeviceId) {
+      const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'snoozed', untilDay);
+      if (updated) {
+        const occDate = occ && master.recurrence ? occ.date : undefined;
+        dispatchTaskStatusUpdate(updated, 'snoozed', occDate, untilDay);
+        if (master.listId) broadcastListItemStatus(updated, 'snoozed', occDate, untilDay);
+      }
+    } else {
+      snoozeTask(taskId, untilDay);
+    }
+    refreshTasksAndLists();
+  };
+
+  /** „Absagen" (3300c) — an own task only for me; a shared one for everyone (3300n). */
+  const handleCancelItem = (taskId: string) => {
+    const occ = parseTaskOccurrenceId(taskId);
+    const masterId = occ?.masterId ?? taskId;
+    const master = tasks.find((t) => t.id === masterId);
+    if (!master) return;
+    if (taskViewOnly(master)) return; // 4115t: a viewer calls nothing off
+    if (isInvitedTask(master)) {
+      // Geteilt (Aras 3300m): abgesagt ist sie für ALLE — die Marke hier, und
+      // dieselbe geht an jedes Mitglied und den Urheber.
+      sendSharedCancel(master, occ?.date, false);
+      return;
+    }
+    cancelTask(taskId);
+    refreshTasksAndLists();
+  };
+
+  /** Call a shared task (or one occurrence) off for everyone, or lift that (3300n). */
+  const sendSharedCancel = (master: Task, occDate: string | undefined, lift: boolean) => {
+    if (!myDeviceId) return;
+    const key = master.recurrence ? occDate : CANCEL_MARK_ONE_OFF;
+    if (!key) return;
+    const at = new Date().toISOString();
+    const updated = applyTaskCancelMark(master.id, key, {
+      by: myDeviceId,
+      name: myName,
+      at,
+      ...(lift ? { lifted: true as const } : {}),
+    });
+    if (updated) {
+      // Der eigene Stand bleibt, wie er ist — mitgeschickt wird er nur, weil das
+      // Paket ihn trägt (eine ältere Gegenseite ändert dann nichts).
+      const own = ownEntryOf(updated, myDeviceId, ownIds);
+      const ownStatus: TaskStatus = own ? memberStatusOn(own, master.recurrence ? occDate : undefined) : 'open';
+      dispatchTaskStatusUpdate(updated, ownStatus, master.recurrence ? occDate : undefined, undefined, {
+        cancel: lift ? 'lift' : 'set',
+        cancelAt: at,
+      });
+    }
+    refreshTasksAndLists();
+  };
+
+  /** „Wieder öffnen" / „Rückgängig" (3300c): back to open, whatever finished it. */
+  const handleReopenItem = (taskId: string) => {
+    const masterId = parseTaskOccurrenceId(taskId)?.masterId ?? taskId;
+    const master = tasks.find((t) => t.id === masterId);
+    if (!master) return;
+    if (taskViewOnly(master)) return; // 4115t
+    if (isInvitedTask(master)) {
+      const occ = parseTaskOccurrenceId(taskId);
+      const cancelled = occ ? !!master.cancelledDates?.[occ.date] : !!master.cancelledAt;
+      // Abgesagt: „Rückgängig"/„Wieder öffnen" holt sie für ALLE zurück (3300n).
+      if (cancelled) {
+        sendSharedCancel(master, occ?.date, true);
+        return;
+      }
+      // Erledigt: der eigene Mitglieds-Stand geht zurück auf offen — derselbe
+      // Weg wie das frühere Abwählen des Häkchens.
+      handleToggleItem(taskId);
+      return;
+    }
+    reopenTask(taskId);
+    refreshTasksAndLists();
+  };
+
+  return {
+    dispatchTaskStatusUpdate,
+    handleToggleItem,
+    handleIncrementCounter,
+    handleDecrementCounter,
+    handleSnoozeItem,
+    handleCancelItem,
+    handleReopenItem,
+  };
+}
+
+/**
  * „Ich" konto-weit (2944 e5): dieses Gerät ODER eines meiner verknüpften Geräte.
  * Eine auf dem Erstgerät angelegte geteilte Aufgabe trägt dessen Kennung als
  * `invitedBy` — am Zweitgerät ist sie trotzdem MEINE (bearbeiten, prüfen,
@@ -3379,7 +3566,7 @@ function isMineId(id: string | undefined, myDeviceId: string, own: Set<string>):
 }
 
 /** Konto-weite eigene Geräte-Kennungen, einmal pro Gerät gelesen (2944 e5). */
-function useOwnIds(myDeviceId: string): Set<string> {
+export function useOwnIds(myDeviceId: string): Set<string> {
   return useMemo(() => {
     const own = ownDeviceIds();
     if (myDeviceId) own.add(myDeviceId);
@@ -3833,7 +4020,7 @@ function TaskRowExtras({
  * multi-tap habit: that one stays and counts on with its pill („2× | −1")
  * until it is called off.
  */
-function isFinishedForCard(item: Task, allTasks: Task[], myDeviceId: string, own: Set<string>): boolean {
+export function isFinishedForCard(item: Task, allTasks: Task[], myDeviceId: string, own: Set<string>): boolean {
   if (item.cancelledAt) return true;
   const masterId = parseTaskOccurrenceId(item.id)?.masterId ?? item.id;
   const master = allTasks.find((t) => t.id === masterId) ?? item;
@@ -3970,7 +4157,24 @@ const CARD_BUTTON = "px-2.5 text-xs";
  * A shared task has „Absagen" too, and it ends the task for everyone (Aras
  * 3300m): the others find it under „Erledigte Aufgaben" as „Abgesagt von …".
  */
-function TaskCard({
+/** A sub-heading in the card „Aufgaben" (4698): own tasks, a group, a house. */
+export interface TaskCardSection {
+  key: string;
+  title: string;
+  icon: "user" | "users" | "home";
+}
+
+export function TaskSectionHeading({ section }: { section: TaskCardSection }) {
+  const Icon = section.icon === "home" ? Home : section.icon === "users" ? Users : UserIcon;
+  return (
+    <p className="text-xs font-bold text-fg-muted flex items-center gap-1 pt-1">
+      <Icon size={12} aria-hidden="true" />
+      {section.title}
+    </p>
+  );
+}
+
+export function TaskCard({
   item,
   allTasks,
   subs,
@@ -4015,7 +4219,7 @@ function TaskCard({
   onDeleteRevoked?: (id: string) => void;
   onSubDone: (id: string) => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const cardRef = useRef<HTMLDivElement>(null);
   const occ = parseTaskOccurrenceId(item.id);
   const masterId = occ ? occ.masterId : item.id;
@@ -4026,7 +4230,6 @@ function TaskCard({
   const ownerAssignedOnly = ownerNotParticipating(master, myDeviceId, ownIds);
   // 4115t: a viewer only looks — no Erledigt/Später/Absagen, no sub ticks.
   const viewOnly = taskViewOnly(master);
-  const occDate = occ?.date;
   const allowMultiTap = !!master.recurrence && master.allowMultiTap === true && !isInvited;
   const completedCount = master.completedDates?.[day] ?? 0;
   const isApprovalTask = !!master.requiresApproval && isInvited;
@@ -4038,70 +4241,68 @@ function TaskCard({
   const assignedBlock = master.timeBlockId ? timeBlockById.get(master.timeBlockId) : undefined;
   const openSubs = subs.filter((sub) => sub.status !== "done");
   const doneSubs = subs.length - openSubs.length;
-  const dueLabel = !occ && master.dueDate
-    ? parseIsoDate(master.dueDate).toLocaleDateString(i18n.language, { day: "numeric", month: "short" })
-    : null;
+
+  // 4698 (0.1.119): the creator taps to „Aufgabe bearbeiten"; for everyone
+  // else nothing opens — the buttons below still work.
+  const canEdit = !isContentLockedFor(master, myDeviceId);
+  const photos = master.photos ?? [];
+  const head = (
+    <>
+      <span className="text-sm font-semibold text-fg flex items-center gap-1.5 flex-wrap">
+        <span className="truncate">{item.title}</span>
+        {occ && (
+          <span className="text-[10px] text-accent shrink-0" title={t("day.taskRecurring")}>↻</span>
+        )}
+        {!!master.reminder && (
+          <AlarmClock size={11} className="text-warning shrink-0" aria-label={t("day.taskHasReminder")} />
+        )}
+      </span>
+      <TaskPersonLine task={master} myDeviceId={myDeviceId} ownIds={ownIds} dueDate={occ ? undefined : master.dueDate} />
+      <span className="text-xs text-fg-muted flex items-center gap-1.5 flex-wrap empty:hidden">
+        {assignedBlock && <TimeBlockPill block={assignedBlock} catalog={blockTypeCatalog} />}
+        {ownPendingApproval && (
+          <span className="inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[10px] font-semibold bg-warning-soft border border-warning/30 text-warning shrink-0">
+            <Clock3 size={9} aria-hidden="true" />
+            {t("day.approvalPendingPill")}
+          </span>
+        )}
+        {isNew && (
+          <span className="inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[10px] font-semibold bg-icon-cyan-soft border border-icon-cyan/30 text-icon-cyan shrink-0">
+            <Sparkles size={9} aria-hidden="true" />
+            {t("day.newForYou")}
+          </span>
+        )}
+        {ownerAssignedOnly && <span>{t("day.taskAssignedByMe")}</span>}
+        {viewOnly && <span>{t("day.taskViewOnly")}</span>}
+      </span>
+    </>
+  );
 
   return (
     <div
       ref={cardRef}
-      className={`rounded-2xl border border-line bg-surface px-3 py-2 ${master.color ? `border-s-4 ${isFreeColor(master.color) ? "" : PALETTE_BORDER_CLASS[toPaletteTone(master.color)]}` : ""}`}
+      data-task-card=""
+      data-photos={photos.length > 0 ? "" : undefined}
+      className={`rounded-2xl border border-line bg-surface overflow-hidden ${master.color ? `border-s-4 ${isFreeColor(master.color) ? "" : PALETTE_BORDER_CLASS[toPaletteTone(master.color)]}` : ""}`}
       style={master.color && isFreeColor(master.color) ? { borderInlineStartColor: toEventColor(master.color) } : undefined}
     >
+      {photos.length > 0 && <TaskPhotoStrip photos={photos} />}
+      <div className="px-3 py-2">
       <div className="flex items-start gap-1">
-        <button
-          type="button"
-          onClick={() => onOpenItem(item)}
-          aria-label={t("day.taskOpenEditorNamed", { title: item.title })}
-          // No rounding: a rounded corner is no hit area, and the pill beside it
-          // must not lose those points to the row (multi-tap-counter.spec).
-          className="flex-1 min-w-0 min-h-[44px] flex flex-col justify-center text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <span className="text-sm font-semibold text-fg flex items-center gap-1.5 flex-wrap">
-            <span className="truncate">{item.title}</span>
-            {occ && (
-              <span className="text-[10px] text-accent shrink-0" title={t("day.taskRecurring")}>↻</span>
-            )}
-            {!!master.reminder && (
-              <AlarmClock size={11} className="text-warning shrink-0" aria-label={t("day.taskHasReminder")} />
-            )}
-          </span>
-          <span className="text-xs text-fg-muted flex items-center gap-1.5 flex-wrap mt-0.5">
-            {dueLabel && (
-              <span className="inline-flex items-center gap-1">
-                <Clock size={11} aria-hidden="true" />
-                {t("day.taskDueBy", { date: dueLabel })}
-              </span>
-            )}
-            {assignedBlock && <TimeBlockPill block={assignedBlock} catalog={blockTypeCatalog} />}
-            {isInvited && (
-              <InlineMemberStatus members={master.invitedMembers ?? []} myDeviceId={myDeviceId} ownIds={ownIds} date={occDate} />
-            )}
-            {ownPendingApproval && (
-              <span className="inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[10px] font-semibold bg-warning-soft border border-warning/30 text-warning shrink-0">
-                <Clock3 size={9} aria-hidden="true" />
-                {t("day.approvalPendingPill")}
-              </span>
-            )}
-            {isNew && (
-              <span className="inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[10px] font-semibold bg-icon-cyan-soft border border-icon-cyan/30 text-icon-cyan shrink-0">
-                <Sparkles size={9} aria-hidden="true" />
-                {t("day.newForYou")}
-              </span>
-            )}
-            {ownerAssignedOnly && <span>{t("day.taskAssignedByMe")}</span>}
-            {viewOnly && <span>{t("day.taskViewOnly")}</span>}
-          </span>
-          {isInvited && (
-            <MemberRow
-              members={master.invitedMembers ?? []}
-              myDeviceId={myDeviceId}
-              ownIds={ownIds}
-              invitedBy={master.invitedBy}
-              date={occDate}
-            />
-          )}
-        </button>
+        {canEdit ? (
+          <button
+            type="button"
+            onClick={() => onOpenItem(item)}
+            aria-label={t("day.taskOpenEditorNamed", { title: item.title })}
+            // No rounding: a rounded corner is no hit area, and the pill beside it
+            // must not lose those points to the row (multi-tap-counter.spec).
+            className="flex-1 min-w-0 min-h-[44px] flex flex-col justify-center text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {head}
+          </button>
+        ) : (
+          <div className="flex-1 min-w-0 min-h-[44px] flex flex-col justify-center text-start">{head}</div>
+        )}
         {allowMultiTap && completedCount > 0 && (
           <MultiTapCounter
             count={completedCount}
@@ -4171,6 +4372,7 @@ function TaskCard({
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }

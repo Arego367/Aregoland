@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { BookOpen, Check, ChefHat, Download, EyeOff, Utensils } from "lucide-react";
+import { AreaSettingsButton } from "./GroupTasksArea";
+import { BookOpen, Check, ChefHat, Download, Utensils } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, ConfirmDialog, DialogTitle } from "./ui/AppDialog";
 import Button from "./Button";
@@ -253,14 +254,7 @@ export function GroupFoodSection({ offers, me, canAdd, readOnly, onCreate, onEdi
           </h4>
           <AreaNewsMark />
         </span>
-        <button
-          type="button"
-          onClick={onHide}
-          aria-label={t("kreis.areaHideAria", { area: t("kreis.areaFood"), name: groupName })}
-          className="shrink-0 -my-2.5 w-11 h-11 flex items-center justify-center rounded-lg text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <EyeOff size={14} aria-hidden="true" />
-        </button>
+        <AreaSettingsButton area={t("kreis.areaFood")} groupName={groupName} onOpen={onHide} />
       </div>
       {offers.length === 0 ? (
         <p className="text-xs text-fg-muted">{t("kreis.foodEmpty")}</p>

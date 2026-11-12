@@ -162,6 +162,7 @@ import { chatReadTravels, readMarkOf } from '@/app/lib/chat-read-sync';
 import { housesNotMirrored, ownHouseTravels, scanOwnHouses } from '@/app/lib/own-house-mirror';
 import { deriveRoomId } from '@/app/auth/share';
 import { dropLocal, lastLocalWriteRejection, localKey, measureLocalStore, readLocal, writeLocal } from '@/app/lib/local-store';
+import { alltagTasksAtOnce, groupTaskPlace, houseTaskStage, setAlltagTasksAtOnce, setGroupTaskPlace, setHouseTaskStage, TASK_PLACES_EVENT, TASK_PLACES_KEY } from '@/app/lib/task-places';
 import { rawStoreSize } from '@/app/lib/vault/local-vault';
 import { ACCENT_L, FREE_ACCENT_L, accentPaint, accentPatch, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
 import { appCoreStarted, cardsReady, CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
@@ -1370,6 +1371,55 @@ const taskBehindCap = scenarioOf({
       if (includesTask(shown, 'neu')) throw new Error('the new task is counted as shown');
       if (!includesTask([{ id: 'serie@2026-10-22' }], 'serie')) throw new Error('a series is not found by its day');
     });
+  },
+});
+
+/**
+ * 4698 (card 0.1.119): where a person sees group and house tasks. A group or
+ * house task reaches Alltag only by the stage set for it („Keine" by default ·
+ * „Nur meine" · „Alle"); a group's card shows „Aufgaben auf einmal" (2–5,
+ * default 3) and done ones only when asked; the Alltag card has its own
+ * number. With a made-up group and house; the stored value is put back as it
+ * was at the end (its pot would carry a change to the own devices).
+ */
+const taskPlaces = scenarioOf({
+  id: 'calendar.task-places',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    const before = readLocal(TASK_PLACES_KEY);
+    const G = 'tm-places-gruppe';
+    const H = 'tm-places-haus';
+    try {
+      await ctx.step('defaults', async () => {
+        const g = groupTaskPlace(G);
+        if (g.stage !== 'none' || g.atOnce !== 3 || g.showDone) throw new Error(`a new group starts at ${JSON.stringify(g)}`);
+        if (houseTaskStage(H) !== 'none') throw new Error('a new house starts in Alltag');
+      });
+      await ctx.step('group', async () => {
+        setGroupTaskPlace(G, { stage: 'mine' });
+        setGroupTaskPlace(G, { atOnce: 5, showDone: true });
+        const g = groupTaskPlace(G);
+        if (g.stage !== 'mine' || g.atOnce !== 5 || !g.showDone) throw new Error(`stored ${JSON.stringify(g)}`);
+        setGroupTaskPlace(G, { atOnce: 9 });
+        if (groupTaskPlace(G).atOnce !== 3) throw new Error('a number outside 2–5 was kept');
+      });
+      await ctx.step('house', async () => {
+        setHouseTaskStage(H, 'all');
+        if (houseTaskStage(H) !== 'all') throw new Error('the house stage was not kept');
+        if (groupTaskPlace(G).stage !== 'mine') throw new Error('the house stage changed the group');
+      });
+      await ctx.step('alltag', async () => {
+        setAlltagTasksAtOnce(4);
+        if (alltagTasksAtOnce() !== 4) throw new Error('the Alltag number was not kept');
+        for (const key of ['kreis.areaGroupTasks', 'kreis.tasksInAlltag', 'kreis.stageMine', 'kreis.tasksAtOnce', 'day.ownTasksHeading']) {
+          if (i18n.t(key) === key) throw new Error(`text ${key} is missing`);
+        }
+      });
+    } finally {
+      if (before === null) dropLocal(TASK_PLACES_KEY);
+      else writeLocal(TASK_PLACES_KEY, before);
+      window.dispatchEvent(new Event(TASK_PLACES_EVENT));
+    }
   },
 });
 
@@ -7146,6 +7196,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   labelRemove,
   taskBehindCap,
   taskFormRepeat,
+  taskPlaces,
   freeColour,
   colourEverywhere,
   groupViewers,

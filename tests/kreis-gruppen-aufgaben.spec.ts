@@ -9,12 +9,13 @@ import { test, expect, type Page } from '@playwright/test';
  * tick left the row open on his side; and saving a task opened from the group
  * left him in the Alltag.
  *
- * Measured in the running app, as a person sees it:
- *   1. the chip names the real people („Mia“, „Alle“ only for everybody);
- *   2. a task made in the group stands there whoever it names (its `groupId`),
- *      and one RECEIVED from Mia (no group mark yet) stands there by its owner;
- *   3. a task done by its only invited person reads done;
- *   4. a row opened from the group and saved goes back to the group.
+ * Measured in the running app, as a person sees it (since 4698, card 0.1.119):
+ *   1. the card names the real people („Person · Fälligkeit");
+ *   2. a task made in the group stands there whoever it names (its `groupId`);
+ *      one without the mark is an own task and not in the group;
+ *   3. a task done by its only invited person is done — off the card, on the
+ *      page behind the gear under „Erledigt";
+ *   4. a card opened by its creator and saved goes back to the group.
  *
  * Runs as:  npx playwright test tests/kreis-gruppen-aufgaben.spec.ts
  */
@@ -75,31 +76,41 @@ async function seed(page: Page, which: string[]): Promise<void> {
   await expect(page.getByRole('heading', { name: GRUPPE })).toBeVisible();
 }
 
-const row = (page: Page, title: string) => page.getByRole('button', { name: `Aufgabe ${title} öffnen` });
+// 4698 (card 0.1.119): the group shows its tasks as the one task card —
+// title, „Person · Fälligkeit", Erledigt · Verschieben · Absagen. A task belongs
+// to the group by its group id only; one without it is an own task.
+const card = (page: Page, title: string) => page.locator('[data-task-card]').filter({ hasText: title });
 
-test('group tasks: the real people on the chip, the group mark, the done state', async ({ page }) => {
+test('group tasks: the people on the card, done ones off the card, the counter', async ({ page }) => {
   await seed(page, ['Küche aufräumen', 'Nur wir zwei']);
-
-  await expect(row(page, 'Küche aufräumen')).toBeVisible();
-  await expect(row(page, 'Küche aufräumen')).toContainText('Mia');
-  await expect(row(page, 'Küche aufräumen')).not.toContainText('Alle');
-  // Mia, its only invited person, has done it.
-  await expect(row(page, 'Küche aufräumen').getByText('Küche aufräumen')).toHaveClass(/line-through/);
-
-  await expect(row(page, 'Nur wir zwei')).toBeVisible();
-  await expect(row(page, 'Nur wir zwei')).toContainText('Mia');
+  // Mia, its only invited person, has done „Küche aufräumen" — it stands as
+  // done, and done ones are off the card unless „Erledigte auf der Karte zeigen".
+  await expect(page.getByText('1 offen · 2 insgesamt')).toBeVisible();
+  await expect(card(page, 'Küche aufräumen')).toHaveCount(0);
+  await expect(card(page, 'Nur wir zwei')).toContainText('Aras Prüf');
+  await expect(card(page, 'Nur wir zwei').getByRole('button', { name: 'Nur wir zwei: Erledigt' })).toBeVisible();
 });
 
-test('group tasks: a received one by its owner, „Alle“ only for everybody', async ({ page }) => {
+test('group tasks: one without the group mark is no group task, „Für alle" names its people', async ({ page }) => {
   await seed(page, ['Von Mia', 'Für alle']);
-  await expect(row(page, 'Von Mia')).toBeVisible();
-  await expect(row(page, 'Von Mia')).toContainText('Mia');
-  await expect(row(page, 'Für alle')).toContainText('Alle');
+  await expect(card(page, 'Von Mia')).toHaveCount(0);
+  await expect(card(page, 'Für alle')).toContainText('Mia +1');
 });
 
-test('a task opened in the group and saved goes back to the group', async ({ page }) => {
-  await seed(page, ['Küche aufräumen']);
-  await row(page, 'Küche aufräumen').click();
+test('the gear opens „Gruppen-Aufgaben": done ones there, the stage brings them into Alltag', async ({ page }) => {
+  await seed(page, ['Küche aufräumen', 'Nur wir zwei']);
+  await page.getByRole('button', { name: `Gruppen-Aufgaben in ${GRUPPE} einstellen` }).click();
+  await expect(page.getByRole('heading', { name: 'Gruppen-Aufgaben' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Erledigt' })).toContainText('Küche aufräumen');
+  await page.getByRole('radiogroup', { name: 'In meinem Alltag' }).getByRole('radio', { name: 'Alle' }).click();
+  await page.getByRole('switch', { name: 'Erledigte auf der Karte zeigen' }).click();
+  await page.getByRole('button', { name: 'Zurück' }).first().click();
+  await expect(card(page, 'Küche aufräumen')).toBeVisible();
+});
+
+test('a task opened by its creator in the group and saved goes back to the group', async ({ page }) => {
+  await seed(page, ['Nur wir zwei']);
+  await page.getByRole('button', { name: '„Nur wir zwei“ öffnen' }).click();
   const editor = page.getByRole('heading', { name: 'Aufgabe bearbeiten' });
   await expect(editor).toBeVisible();
   await page.getByRole('button', { name: 'Speichern', exact: true }).last().click();

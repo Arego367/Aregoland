@@ -201,6 +201,7 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.task-behind-cap", "calendar", &[], &["5.59"], &["split", "reveal"], None),
     // 4390: „Neue Aufgabe“ repeats like an appointment (0.1.113 second round) — the rule both ways, the end, the preset weekday, the texts.
     row("calendar.task-form-repeat", "calendar", &[], &["5.39"], &["off", "weekdays", "end", "follow", "names"], None),
+    row("calendar.task-places", "calendar", &[], &["0.1.119"], &["defaults", "group", "house", "alltag"], None),
     // 4115: the free colour of an appointment (0.1.42) — ready colours, names, lettering, paint.
     row("calendar.free-colour", "calendar", &[], &["5.4", "5.27"], &["ready", "names", "ink", "paint"], None),
     // 4319: the free colour everywhere (0.1.42 „Since 4319“) — House banner surface and its lettering (6.16), World tile, time-block tint (5.10), accent, House look.
