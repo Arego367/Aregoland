@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
  */
 
 const HOST = '#column-frame-host';
+const LIST_NEW = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8')).day.listNew as string;
 const CREATE = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8')).day.taskCreate as string;
 
 /** The Jonas demo at `width`, on the tile `tile` (its frame `module`). */
@@ -211,7 +212,38 @@ test('Alltag: the task page stands beside the day view (4873n)', async ({ page }
   await expect(frame.locator('[data-column="task"] [data-task-page]')).toContainText('Aufgabe bearbeiten');
   await expect(frame.locator('[data-column="day"] [aria-current="true"]')).toHaveCount(1);
   if (process.env.COLUMN_SHOT) await page.screenshot({ path: process.env.COLUMN_SHOT.replace('.png', '-alltag.png') });
-  await frame.locator('[data-column="task"] [data-device-back]').click();
+  // 4873ag — what the task page opens is level 3: „Neue Liste" stands as the third column.
+  await frame.locator('[data-column="task"] [data-task-page]').getByRole('button', { name: /^Weitere Angaben/ }).click();
+  await frame.locator('[data-column="task"] [data-task-page]').getByRole('button', { name: LIST_NEW }).click();
+  await expect(frame).toHaveAttribute('data-columns', '3');
+  await expect(frame.locator('[data-column="list"] [data-list-page]')).toBeVisible();
+  await expect(frame.locator('[data-column="task"] [inert]')).toHaveCount(0);
+  await expect(frame.locator('[data-app-menu="header"]')).toHaveCount(1);
+  await expect(frame.locator('[data-column="list"] [data-app-menu="header"]')).toHaveCount(1);
+  await frame.locator('[data-column="list"] [data-device-back]').click();
+  await expect(frame).toHaveAttribute('data-columns', '2');
+  // 4873ag — „Neuer Termin" from the day view replaces the task page as level 2.
+  await frame.getByRole('button', { name: 'Neuer Termin', exact: true }).click();
+  await expect(frame).toHaveAttribute('data-columns', '2');
+  await expect(frame.locator('[data-column="task"]')).toHaveCount(0);
+  const form = frame.locator('[data-column="eventform"] [data-event-form-page]');
+  await form.locator('input').first().fill('Spalten-Termin 4873');
+  await form.getByRole('button', { name: 'Termin erstellen' }).click();
+  await expect(frame).toHaveAttribute('data-columns', '1');
+  // Opening the appointment: its detail stands as level 2, its row marked, no dimming.
+  await frame.getByRole('button', { name: /^Spalten-Termin 4873/ }).first().click();
+  await expect(frame).toHaveAttribute('data-columns', '2');
+  await expect(frame.locator('[data-column="event"] [data-event-page]')).toContainText('Spalten-Termin 4873');
+  await expect(frame.locator('[data-column="day"] [aria-current="true"]')).toContainText('Spalten-Termin 4873');
+  await expect(page.locator('.inset-visible[data-device-back]')).toHaveCount(0);
+  await frame.locator('[data-column="event"]').getByRole('button', { name: 'Schließen' }).click();
+  await expect(frame).toHaveAttribute('data-columns', '1');
+  // A list's pencil opens the list page as level 2.
+  await frame.getByRole('button', { name: /^Listen/ }).click();
+  await frame.getByRole('button', { name: 'Bearbeiten', exact: true }).first().click();
+  await expect(frame).toHaveAttribute('data-columns', '2');
+  await expect(frame.locator('[data-column="list"] [data-list-page]')).toBeVisible();
+  await frame.locator('[data-column="list"] [data-device-back]').click();
   await expect(frame).toHaveAttribute('data-columns', '1');
   // Phone width: the task page covers the screen as before.
   await page.setViewportSize({ width: 400, height: 800 });

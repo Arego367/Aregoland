@@ -42,7 +42,8 @@ import {
 } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import ColumnFrame from "./ColumnFrame";
-import { ColumnPageContext } from "./column-slot";
+import { ColumnPageContext, ColumnPageOpenContext, ColumnSlotContext, useColumnPage, useColumnPageSlot } from "./column-slot";
+import { createPortal } from "react-dom";
 import Tabs from "./Tabs";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { DAY_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
@@ -2925,6 +2926,38 @@ export default function CalendarScreen({
   const [dayTaskPageOpen, setDayTaskPageOpen] = useState(false);
   // 4873n: the task page alone — it stands as Alltag's second column on a wide window (0.1.120).
   const [dayTaskEditorOpen, setDayTaskEditorOpen] = useState(false);
+  // 4873ag: what is open from the day view, one at a time (0.1.120). When one
+  // opens, the others close — the ones DayView holds through `dayPagesClose`.
+  const [dayPagesClose, setDayPagesClose] = useState<{ n: number; keep: "task" | "list" | null }>({ n: 0, keep: null });
+  const [listFromTask, setListFromTask] = useState(false);
+  const notePageOpen = useCallback((id: string, open: boolean) => { if (id === "list") setListFromTask(open); }, []);
+  const alltagOpen = {
+    newtask: showNewTask,
+    daytask: dayTaskEditorOpen,
+    newlist: showNewList,
+    daylist: dayTaskPageOpen && !dayTaskEditorOpen,
+    event: !!detailEvent,
+    eventform: showForm,
+  };
+  const alltagOpenKey = Object.entries(alltagOpen).filter(([, v]) => v).map(([k]) => k).join(",");
+  const alltagPrevOpen = useRef<string[]>([]);
+  const [alltagLevel2, setAlltagLevel2] = useState<"task" | "list" | "event" | "eventform" | null>(null);
+  useEffect(() => {
+    const opened = alltagOpenKey ? alltagOpenKey.split(",") : [];
+    const newly = opened.filter((k) => !alltagPrevOpen.current.includes(k));
+    alltagPrevOpen.current = opened;
+    const k = newly[newly.length - 1];
+    if (k) {
+      if (k !== "newtask") setShowNewTask(false);
+      if (k !== "newlist") setShowNewList(false);
+      if (k !== "event") { setDetailEvent(null); setDetailInstanceDate(null); }
+      if (k !== "eventform") setShowForm(false);
+      const keep = k === "daytask" ? "task" : k === "daylist" ? "list" : null;
+      if (opened.some((o) => (o === "daytask" || o === "daylist") && o !== k)) setDayPagesClose((c) => ({ n: c.n + 1, keep }));
+    }
+    const top = k ?? opened[opened.length - 1];
+    setAlltagLevel2(!top ? null : top.endsWith("task") ? "task" : top.endsWith("list") ? "list" : (top as "event" | "eventform"));
+  }, [alltagOpenKey]);
   // 4220r: the entry tapped in a group closed — back into the group (`circleEdit`).
   // Counted from its real opening, as `circleReturn` above.
   useEffect(() => {
@@ -3096,10 +3129,13 @@ export default function CalendarScreen({
   }
 
 
-  // 4873n (0.1.120): Alltag on the column frame — level 1 the day view, level 2
-  // the task page (`portal`: TaskEditorModal, opened deep inside, portals into
-  // the frame's column instead of over the screen).
-  const taskPageShown = showNewTask || dayTaskEditorOpen;
+  // 4873n/4873ag (0.1.120): Alltag on the column frame — „whatever you open
+  // goes into the next column". Level 1 the day view; level 2 what is opened
+  // from it — a task, a list, an appointment or its form, one at a time
+  // (opening another replaces it, `alltagPages` below); level 3 a list made
+  // from the task page. Each is a `portal` level: the page, opened deep inside,
+  // portals into its column (`useColumnPage`) instead of over the screen.
+  const level2 = alltagLevel2;
   const screen = (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
       {/* 3693: while the appointment page (0.1.113) or the task page (3694)
@@ -3108,7 +3144,7 @@ export default function CalendarScreen({
           stays mounted, so the view keeps its place. Same pattern as
           MenschenScreen (2955cb). 4873n: a task page standing as its own
           column beside it covers nothing. */}
-      <CoveredWhile over={pageOver} unlessColumn={taskPageShown && !showForm && !showNewList && !(dayTaskPageOpen && !dayTaskEditorOpen)}>
+      <CoveredWhile over={pageOver}>
       <AppHeader
         title={t('calendar.title')}
         onBack={onBack}
@@ -3504,6 +3540,8 @@ export default function CalendarScreen({
           onDialogOpenChange={handleDayDialogOpenChange}
           onTaskPageOpenChange={setDayTaskPageOpen}
           onTaskEditorOpenChange={setDayTaskEditorOpen}
+          closePages={dayPagesClose}
+          openEventId={detailEvent?.id ?? null}
           onOpenProfile={onOpenProfile}
           onOpenQRCode={onOpenQRCode}
           onOpenSettings={onOpenSettings}
@@ -3977,21 +4015,30 @@ export default function CalendarScreen({
     <ColumnFrame
       module="alltag"
       levels={[
-        { id: "day", title: t('calendar.title'), node: screen },
-        ...(taskPageShown ? [{ id: "task", title: t('calendar.title'), node: null, portal: true }] : []),
+        { id: "day", title: t('calendar.title'), node: <ColumnPageOpenContext.Provider value={notePageOpen}>{screen}</ColumnPageOpenContext.Provider> },
+        ...(level2 ? [{ id: level2, title: t(ALLTAG_PAGE_TITLE[level2]), node: null, portal: true }] : []),
+        ...(level2 === "task" && listFromTask ? [{ id: "list", title: t(ALLTAG_PAGE_TITLE.list), node: null, portal: true }] : []),
       ]}
     />
   );
 }
 
+/** The strip title of an Alltag page level (when it is hidden). */
+const ALLTAG_PAGE_TITLE: Record<"task" | "list" | "event" | "eventform", string> = {
+  task: "day.taskEdit",
+  list: "day.listEdit",
+  event: "calendar.title",
+  eventform: "calendar.editEvent",
+};
+
 /**
  * 3693/4873n: makes the screen inert while a page stands over it — but not
- * when the only page is the task page standing as its own column (the frame's
- * slot is there, `ColumnPageContext`).
+ * while the open pages stand as columns beside it (the frame's slots are
+ * there, `ColumnPageContext`).
  */
-function CoveredWhile({ over, unlessColumn, children }: { over: boolean; unlessColumn: boolean; children: ReactNode }) {
-  const columnPage = useContext(ColumnPageContext);
-  const covered = over && !(unlessColumn && columnPage);
+function CoveredWhile({ over, children }: { over: boolean; children: ReactNode }) {
+  const columnPages = useContext(ColumnPageContext);
+  const covered = over && !(columnPages && Object.keys(columnPages).length > 0);
   return (
     <div
       style={{ display: "contents" }}
@@ -4563,6 +4610,8 @@ export function EventFormModal({
   /** „Mehr zu Terminen" at the end of the page; without it the help link shows nothing. */
   onOpenHelp?: () => void;
 }) {
+  const columnPage = useColumnPage("eventform");
+  const pageSlot = useColumnPageSlot("eventform");
   const { t } = useTranslation();
   const defaults = useMemo(() => loadDefaults(), []);
 
@@ -5520,8 +5569,10 @@ export function EventFormModal({
   // A page of its own under the one app header (0.1.113, Aras 3693k), like
   // „Kontakt hinzufügen": `inset-visible` ends it at the keyboard, the screen
   // under it is inert (CalendarScreen). Back — also the device's — closes it.
-  return (
-    <div className="inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges">
+  // 4873ag (0.1.120): on a wide window it stands as Alltag's next column (slot
+  // „eventform"), not over the screen; its head is then the rightmost one.
+  const page = (
+    <div className={columnPage ? "h-full min-h-0 flex flex-col bg-background text-fg font-sans" : "inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"} data-event-form-page="">
       <AppHeader
         title={initial && !isDuplicate ? t('calendar.editEvent') : t('calendar.newEvent')}
         onBack={onClose}
@@ -5546,6 +5597,9 @@ export function EventFormModal({
       {scopeSheet}
     </div>
   );
+  return columnPage
+    ? createPortal(<ColumnSlotContext.Provider value={pageSlot}>{page}</ColumnSlotContext.Provider>, columnPage)
+    : page;
 }
 
 // ── Event Detail Modal ───────────────────────────────────────────────────────
@@ -5620,6 +5674,8 @@ export function EventDetailModal({
   onSkipDay?: (date: string) => void;
   onRestoreDay?: (date: string) => void;
 }) {
+  const columnPage = useColumnPage("event");
+  const pageSlot = useColumnPageSlot("event");
   const { t } = useTranslation();
   const MONTHS = t('calendar.months', { returnObjects: true }) as string[];
   // Bei Klick auf eine Serien-Instanz: Datum + Confirm-Scope beziehen sich auf das Klick-Datum, nicht das Master-Datum.
@@ -5672,22 +5728,10 @@ export function EventDetailModal({
   // gemeint — was bei MIR nie losging, kann nur mein eigener Termin sein.
   const neverSent = !event.id.startsWith("invite-") && shieldWithheldDelivery(event);
 
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className={`inset-visible z-50 ${OVERLAY_BG} flex items-center justify-center p-4`}
-      onClick={onClose}
-      data-device-back
-    >
-      <motion.div
-        initial={{ scale: 0.9, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.9, opacity: 0 }}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm bg-background rounded-3xl border border-line p-6 shadow-2xl"
-      >
+  // 4873ag (0.1.120): on a wide window the appointment stands as Alltag's next
+  // column (slot „event") — the same content, no dimming, its own close.
+  const body = (
+    <>
         {/* Color bar */}
         <div className={`w-full h-1.5 rounded-full ${eventColorSurface(event.color).className} mb-4`} style={eventColorSurface(event.color).style} />
 
@@ -5954,6 +5998,41 @@ export function EventDetailModal({
             />
           )}
         </ConfirmDialog>
+    </>
+  );
+  if (columnPage) {
+    return createPortal(
+      <ColumnSlotContext.Provider value={pageSlot}>
+        <div className="h-full min-h-0 overflow-y-auto bg-background text-fg p-6" data-event-page="">
+          {/* As a column there is no backdrop to tap — its own close (0.1.120). */}
+          <div className="flex justify-end -mt-3 -me-3">
+            <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')} data-device-back>
+              <X size={20} aria-hidden="true" />
+            </Button>
+          </div>
+          {body}
+        </div>
+      </ColumnSlotContext.Provider>,
+      columnPage,
+    );
+  }
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className={`inset-visible z-50 ${OVERLAY_BG} flex items-center justify-center p-4`}
+      onClick={onClose}
+      data-device-back
+    >
+      <motion.div
+        initial={{ scale: 0.9, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.9, opacity: 0 }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm bg-background rounded-3xl border border-line p-6 shadow-2xl"
+      >
+        {body}
       </motion.div>
     </motion.div>
   );

@@ -22,8 +22,8 @@ import { compressPhotoToDataUrl } from "@/app/lib/moments";
 import { newAttachmentId } from "@/app/lib/group-attachments";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 import { appLocale } from "@/app/lib/clock-format";
-import { useContext, useState, useMemo } from "react";
-import { ColumnPageContext, ColumnSlotContext } from "./column-slot";
+import { useContext, useEffect, useState, useMemo } from "react";
+import { ColumnPageOpenContext, ColumnSlotContext, useColumnPage, useColumnPageSlot } from "./column-slot";
 import { createPortal } from "react-dom";
 import SelectField from "./SelectField";
 import { useDraft } from "@/app/hooks/use-draft";
@@ -370,7 +370,10 @@ export default function TaskEditorModal({
   onDelete,
   onClose,
 }: Props) {
-  const columnPage = useContext(ColumnPageContext);
+  const columnPage = useColumnPage("task");
+  const pageSlot = useColumnPageSlot("task");
+  // 4873ag: a list made from here stands as the next column, not over this page.
+  const listColumn = useColumnPage("list");
   const { t } = useTranslation();
   // Support #91: Bei einer NEUEN Aufgabe überleben Titel und Beschreibung das
   // Schließen des Editors und einen Neuaufbau der Oberfläche. Beim Bearbeiten
@@ -388,6 +391,12 @@ export default function TaskEditorModal({
   // Anlege-Maske für eine neue Liste (Support #103) — liegt als gestapeltes
   // Blatt über diesem Dialog, damit die halb ausgefüllte Aufgabe stehen bleibt.
   const [creatingList, setCreatingList] = useState(false);
+  // 4873ag: the list made from here is Alltag's level 3 (0.1.120).
+  const notePageOpen = useContext(ColumnPageOpenContext);
+  useEffect(() => {
+    notePageOpen?.("list", creatingList);
+    return () => notePageOpen?.("list", false);
+  }, [creatingList, notePageOpen]);
   // 4698: a house task's points.
   const [rewardPoints, setRewardPoints] = useState<number>(() => house?.rewardPoints ?? 0);
   // 4698 (0.1.119): „Fotos (optional)" — kept ones by reference, new ones with their picture.
@@ -1501,15 +1510,15 @@ export default function TaskEditorModal({
   // column (the frame's slot), not over the screen; its head is then the
   // rightmost one and carries the profile picture.
   return createPortal(
-    <ColumnSlotContext.Provider value={null}>
+    <ColumnSlotContext.Provider value={pageSlot}>
     <div
       className={columnPage
         ? "h-full min-h-0 flex flex-col bg-background text-fg font-sans"
         : "inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"}
       data-task-page=""
       onKeyDown={handleKey}
-      aria-hidden={creatingList || undefined}
-      {...(creatingList ? ({ inert: "" } as unknown as { inert?: string }) : null)}
+      aria-hidden={(creatingList && !listColumn) || undefined}
+      {...(creatingList && !listColumn ? ({ inert: "" } as unknown as { inert?: string }) : null)}
     >
       <AppHeader
         title={initial ? t("day.taskEdit") : t("day.taskNew")}

@@ -10,6 +10,7 @@
  */
 
 import { useState, useMemo, type FC } from "react";
+import { ColumnSlotContext, useColumnPage, useColumnPageSlot } from "./column-slot";
 import { createPortal } from "react-dom";
 import { useTranslation } from "@/i18n/react";
 import { resolvePeerLabel } from "@/app/lib/app-helpers";
@@ -134,6 +135,8 @@ const TaskListEditorModal: FC<Props> = ({
   shoppingListExists = false,
 }) => {
   const { t } = useTranslation();
+  const columnPage = useColumnPage("list");
+  const pageSlot = useColumnPageSlot("list");
   const [title, setTitle] = useState(initial?.title ?? "");
   const [kind, setKind] = useState<"list" | "shop">("list");
   const asksKind = !initial && !!onCreateShoppingList;
@@ -249,9 +252,16 @@ const TaskListEditorModal: FC<Props> = ({
   // It hangs at the document, so it stands over whichever screen opened it —
   // from the task page one level higher; that screen makes itself inert
   // meanwhile. Back — also the device's — closes it.
+  // 4873ag (0.1.120): on a wide window the list page stands as its own column
+  // (the frame's slot „list") — beside the day view, or beside the task page it
+  // was made from — not over the screen; its head is then the rightmost one.
   return createPortal(
+    <ColumnSlotContext.Provider value={pageSlot}>
     <div
-      className={`inset-visible ${layer === "stacked" ? "z-50" : "z-40"} flex flex-col bg-background text-fg font-sans safe-edges`}
+      className={columnPage
+        ? "h-full min-h-0 flex flex-col bg-background text-fg font-sans"
+        : `inset-visible ${layer === "stacked" ? "z-50" : "z-40"} flex flex-col bg-background text-fg font-sans safe-edges`}
+      data-list-page=""
       onKeyDown={handleKey}
     >
       <AppHeader
@@ -434,8 +444,9 @@ const TaskListEditorModal: FC<Props> = ({
           )}
         </ConfirmDialog>
       )}
-    </div>,
-    document.body,
+    </div>
+    </ColumnSlotContext.Provider>,
+    columnPage ?? document.body,
   );
 };
 

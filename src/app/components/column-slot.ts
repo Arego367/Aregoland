@@ -28,8 +28,29 @@ export function useColumnSlot(): ColumnSlot | null {
 export const ColumnWindowContext = createContext(false);
 
 /**
- * 4873n (0.1.120): where a page an earlier level opened over itself stands as
- * its own column (Alltag's task page). Null outside a frame and at one column:
- * the page then hangs at the document as before.
+ * 4873n/4873ag (0.1.120): where the pages an earlier level opened over itself
+ * stand as their own columns (Alltag's task, list and appointment pages), by
+ * level id. Null outside a frame and at one column: a page then hangs at the
+ * document as before.
  */
-export const ColumnPageContext = createContext<HTMLElement | null>(null);
+export const ColumnPageContext = createContext<Record<string, { el: HTMLElement; slot: ColumnSlot | null }> | null>(null);
+
+/** The column slot of the page level `id`, or null (then: today's page over the screen). */
+export function useColumnPage(id: string): HTMLElement | null {
+  return useContext(ColumnPageContext)?.[id]?.el ?? null;
+}
+
+/**
+ * What the frame tells the head of the page standing in column `id` (profile
+ * picture only in the rightmost head, „Spalte ausblenden"). The page renders
+ * from inside an earlier level, so it must take this instead of that level's.
+ */
+export function useColumnPageSlot(id: string): ColumnSlot | null {
+  return useContext(ColumnPageContext)?.[id]?.slot ?? null;
+}
+
+/**
+ * 4873ag: a page tells its module that it opened a page of its own (Alltag:
+ * the task page's „new list" → level 3). Null outside Alltag.
+ */
+export const ColumnPageOpenContext = createContext<((id: string, open: boolean) => void) | null>(null);

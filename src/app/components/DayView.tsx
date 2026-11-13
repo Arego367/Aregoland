@@ -408,6 +408,10 @@ interface DayViewProps {
   onTaskPageOpenChange?: (open: boolean) => void;
   /** 4873n: the task page alone (not the list page) — it may stand as a column (0.1.120). */
   onTaskEditorOpenChange?: (open: boolean) => void;
+  /** 4873ag: opening another page in Alltag closes this view's task/list page (one at a time, 0.1.120). */
+  closePages?: { n: number; keep: "task" | "list" | null };
+  /** 4873ag: the appointment whose page stands open beside the day view — its row is marked. */
+  openEventId?: string | null;
   /** The one app header's account menu, for the task page (0.1.1). */
   onOpenProfile?: () => void;
   onOpenQRCode?: () => void;
@@ -447,6 +451,8 @@ export default function DayView({
   onDialogOpenChange,
   onTaskPageOpenChange,
   onTaskEditorOpenChange,
+  closePages,
+  openEventId = null,
   onOpenProfile,
   onOpenQRCode,
   onOpenSettings,
@@ -588,6 +594,13 @@ export default function DayView({
     onTaskEditorOpenChange?.(!!editingTask);
   }, [editingTask, onTaskEditorOpenChange]);
   useEffect(() => () => onTaskEditorOpenChange?.(false), [onTaskEditorOpenChange]);
+  const closeN = closePages?.n ?? 0;
+  useEffect(() => {
+    if (!closeN) return;
+    if (closePages?.keep !== "task") setEditingTask(null);
+    if (closePages?.keep !== "list") setEditingList(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closeN]);
 
   const [fromSpacesTasks, setFromSpacesTasks] = useState<AggregatedRoomTask[]>(() =>
     loadMyAssignedRoomTasks(loadIdentity()?.deviceId ?? ""),
@@ -1488,7 +1501,7 @@ export default function DayView({
   }, [tasks]);
 
   return (
-    <OpenTaskContext.Provider value={editingTask?.id ?? null}>
+    <OpenTaskContext.Provider value={editingTask?.id ?? editingList?.id ?? openEventId ?? null}>
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 pb-24">
         {/* Wochenplan-Hilfe (5.63): Impuls in der Kachel — einmal pro Woche, oben
@@ -1661,6 +1674,7 @@ export default function DayView({
                     onAddItem={list.revoked || taskViewOnly(list) ? undefined : (title) => handleAddListItem(list.id, title)}
                     withdrawnTasks={withdrawnTasks.filter((e) => e.listId === list.id)}
                     onOpenEditContainer={list.revoked ? undefined : () => setEditingList(list)}
+                    editOpen={editingList?.id === list.id}
                     onKeepRevoked={() => handleKeepRevokedList(list.id)}
                     onDeleteRevoked={() => handleDeleteRevokedList(list.id)}
                     onKeepRevokedTask={handleKeepRevokedTask}
@@ -1805,6 +1819,7 @@ function EventsSection({
   onOpenEvent: (displayEv: CalendarEvent) => void;
   onCreateEvent?: () => void;
 }) {
+  const openTaskId = useContext(OpenTaskContext);
   const { t } = useTranslation();
   const empty = events.length === 0 && birthdays.length === 0 && withdrawn.length === 0;
   const count = events.length + birthdays.length;
@@ -1841,7 +1856,8 @@ function EventsSection({
                 <button
                   key={inst.id}
                   onClick={() => onOpenEvent({ ...inst.source, date: inst.occurrenceDate })}
-                  className="w-full flex items-center gap-3 px-4 py-3 bg-surface hover:bg-surface-2 border border-line rounded-2xl text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  aria-current={openTaskId === inst.source.id ? "true" : undefined}
+                  className={`w-full flex items-center gap-3 px-4 py-3 hover:bg-surface-2 border rounded-2xl text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${openTaskId === inst.source.id ? "bg-surface-2 border-accent" : "bg-surface border-line"}`}
                 >
                   <div
                     className={`w-1 h-10 rounded-full shrink-0 ${eventColorSurface(inst.source.color).className}`}
@@ -2589,6 +2605,7 @@ function ContainerBubble({
   onOpenApproval,
   onAddItem,
   onOpenEditContainer,
+  editOpen = false,
   onKeepRevoked,
   onDeleteRevoked,
   onKeepRevokedTask,
@@ -2691,6 +2708,8 @@ function ContainerBubble({
   onOpenApproval?: (task: Task, member: TaskInvitedMember, occDate?: string) => void;
   onAddItem?: (title: string) => void;
   onOpenEditContainer?: () => void;
+  /** 4873ag: this list's page stands open beside the day view (0.1.120) — its pencil is marked. */
+  editOpen?: boolean;
   /** „Behalten" auf einer vom Ersteller zurückgezogenen Liste (817b) — Liste
    *  wird zur eigenen, entkoppelten Kopie. */
   onKeepRevoked?: () => void;
@@ -3157,7 +3176,8 @@ function ContainerBubble({
               type="button"
               onClick={onOpenEditContainer}
               aria-label={t("day.bubbleEdit")}
-              className="px-3 text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              aria-current={editOpen ? "true" : undefined}
+              className={`px-3 text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${editOpen ? "bg-surface-2" : ""}`}
             >
               <Pencil size={16} aria-hidden="true" />
             </button>
@@ -3245,7 +3265,8 @@ function ContainerBubble({
             type="button"
             onClick={onOpenEditContainer}
             aria-label={t("day.bubbleEdit")}
-            className="h-full min-h-[44px] min-w-[44px] px-3 border-s border-line text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            aria-current={editOpen ? "true" : undefined}
+            className={`h-full min-h-[44px] min-w-[44px] px-3 border-s border-line text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${editOpen ? "bg-surface-2" : ""}`}
           >
             <Pencil size={16} aria-hidden="true" />
           </button>

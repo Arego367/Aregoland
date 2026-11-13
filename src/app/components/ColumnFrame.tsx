@@ -91,17 +91,66 @@ export default function ColumnFrame({ module, levels }: ColumnFrameProps) {
   }, [module]);
 
   // A window over a page (contact details, „Filter bearbeiten" — a level marked
-  // `headerless`) is a column only when it gets one beside the page it came
-  // from; at one column the page stays and the window is today's dialog.
+  // `headerless`) and a page an earlier level opens over itself (`portal`, 4873n)
+  // are columns only when they get one beside what they came from; at one
+  // column the trailing ones drop out of the frame and are today's dialog/page.
   const last = levels[levels.length - 1];
-  const windowAlone = !!(last?.headerless || last?.portal) && levels.length > 1 && columnLayout(width, levels.map((l) => l.id), mem).cells.length < 2;
-  const pageLevel = !!last?.portal && !windowAlone ? last : null;
-  const [pageSlot, setPageSlot] = useState<HTMLDivElement | null>(null);
-  const framed = windowAlone ? levels.slice(0, -1) : levels;
+  const overlayish = (l: ColumnLevel) => !!(l.headerless || l.portal);
+  let keep = levels.length;
+  if (columnLayout(width, levels.map((l) => l.id), mem).cells.length < 2) {
+    while (keep > 1 && overlayish(levels[keep - 1])) keep--;
+  }
+  const framed = levels.slice(0, keep);
+  const windowAlone = !!last?.headerless && keep < levels.length;
   const layout = columnLayout(width, framed.map((l) => l.id), mem);
   const { cells } = layout;
   const many = cells.length > 1;
   const byId = new Map(framed.map((l) => [l.id, l]));
+  // 4873ag: each shown `portal` level gets its own slot, handed down by id.
+  const shownIds = new Set(cells.filter((c) => !c.hidden).map((c) => c.id));
+  const [pageSlots, setPageSlots] = useState<Record<string, HTMLElement>>({});
+  // One stable ref callback per id: a fresh one each render would be called
+  // with null and the element again on every render, and loop through state.
+  const slotRefs = useRef(new Map<string, (el: HTMLDivElement | null) => void>());
+  const slotRef = (id: string) => {
+    let fn = slotRefs.current.get(id);
+    if (!fn) {
+      fn = (el: HTMLDivElement | null) => setPageSlots((prev) => {
+        if (el ? prev[id] === el : !(id in prev)) return prev;
+        const next = { ...prev };
+        if (el) next[id] = el; else delete next[id];
+        return next;
+      });
+      slotRefs.current.set(id, fn);
+    }
+    return fn;
+  };
+  // The profile picture stands in the rightmost shown column that has a header.
+  let menuAt = -1;
+  for (let i = cells.length - 1; i >= 0; i--) {
+    if (!cells[i].hidden && !byId.get(cells[i].id)?.headerless) { menuAt = i; break; }
+  }
+  // What the head in column `i` is told (rightmost head carries the menu, all
+  // but the last may hide). Also handed to the pages standing in slots.
+  const slotOf = (i: number, level: ColumnLevel): ColumnSlot | null => many
+    ? {
+        accountMenu: i === menuAt,
+        onHide: i < cells.length - 1 && !level.headerless ? () => commit(withHidden(mem, level.id, true)) : undefined,
+      }
+    : null;
+  const pagesValue = framed.some((l) => l.portal && shownIds.has(l.id))
+    ? Object.fromEntries(Object.entries(pageSlots).filter(([id]) => shownIds.has(id)).map(([id, el]) => {
+        const i = cells.findIndex((c) => c.id === id);
+        return [id, { el, slot: slotOf(i, byId.get(id)!) }];
+      }))
+    : null;
+  // A level that hosts a shown page (it opened it) must stay mounted even when
+  // it dropped off on the left or was hidden — the page lives in its tree.
+  const lastPortalAt = framed.reduce((at, l, i) => (l.portal && shownIds.has(l.id) ? i : at), -1);
+  const isHost = (id: string) => {
+    const i = framed.findIndex((l) => l.id === id);
+    return i >= 0 && i < lastPortalAt && !overlayish(framed[i]);
+  };
   // 4873ab: the window is rendered at ONE place in the tree — a portal into a
   // container element of its own (`windowHome`) — and only that element moves:
   // into the window's column, or beside the grid where the window opens as its
@@ -119,11 +168,6 @@ export default function ColumnFrame({ module, levels }: ColumnFrameProps) {
     if (target && windowHome.parentNode !== target) target.appendChild(windowHome);
   });
   useEffect(() => () => { windowHome?.remove(); }, [windowHome]);
-  // The profile picture stands in the rightmost shown column that has a header.
-  let menuAt = -1;
-  for (let i = cells.length - 1; i >= 0; i--) {
-    if (!cells[i].hidden && !byId.get(cells[i].id)?.headerless) { menuAt = i; break; }
-  }
 
   const colRefs = useRef(new Map<string, HTMLDivElement>());
   const drag = useRef<{ a: string; b: string; x: number; pxA: number; pxB: number; frA: number; frB: number; rtl: boolean; latest: ColumnMemory } | null>(null);
@@ -174,73 +218,74 @@ export default function ColumnFrame({ module, levels }: ColumnFrameProps) {
       data-column-frame={module}
       data-columns={cells.length}
     >
-      <ColumnPageContext.Provider value={pageLevel ? pageSlot : null}>
-      {cells.map((cell, i) => {
-        const level = byId.get(cell.id)!;
-        const edge = i > 0 && "border-s border-line";
-        if (cell.hidden) {
-          return (
-            <button
-              key={cell.id}
-              type="button"
-              onClick={() => commit(withHidden(mem, cell.id, false))}
-              aria-label={t("columnFrame.show")}
-              title={level.title}
-              data-column={cell.id}
-              data-column-hidden=""
-              className={cn(
-                "h-full min-h-0 bg-surface flex items-start justify-center pt-4 text-sm font-medium text-fg-muted hover:text-fg",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:-outline-offset-2",
-                edge,
-              )}
-            >
-              <span className="[writing-mode:vertical-rl] truncate max-h-full">{level.title}</span>
-            </button>
-          );
-        }
-        const left = i > 0 ? cells[i - 1] : null;
-        const grip = left && !left.hidden ? (
+      <ColumnPageContext.Provider value={pagesValue}>
+      {framed.map((level) => {
+        const i = cells.findIndex((c) => c.id === level.id);
+        const cell = i >= 0 ? cells[i] : null;
+        // Neither shown nor hosting: not rendered (as before, a level that
+        // dropped off on the left comes back with „Zurück").
+        if (!cell && !isHost(level.id)) return null;
+        const shown = !!cell && !cell.hidden;
+        const edge = !!cell && i > 0 && "border-s border-line";
+        const left = cell && i > 0 ? cells[i - 1] : null;
+        const grip = shown && left && !left.hidden ? (
           <div
             role="separator"
             aria-orientation="vertical"
             aria-label={t("columnFrame.width")}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={pairShare(left.fr, cell.fr)}
+            aria-valuenow={pairShare(left.fr, cell!.fr)}
             tabIndex={0}
             data-column-grip=""
             className="absolute inset-y-0 -start-1 w-2 z-30 cursor-col-resize touch-none hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none"
-            onPointerDown={(e) => onGripDown(e, left.id, cell.id, left.fr, cell.fr)}
+            onPointerDown={(e) => onGripDown(e, left.id, cell!.id, left.fr, cell!.fr)}
             onPointerMove={onGripMove}
             onPointerUp={onGripUp}
             onPointerCancel={onGripUp}
             onDoubleClick={() => commit(withEqualWidths(mem))}
-            onKeyDown={(e) => onGripKey(e, left.id, cell.id, left.fr, cell.fr)}
+            onKeyDown={(e) => onGripKey(e, left.id, cell!.id, left.fr, cell!.fr)}
           />
         ) : null;
-        const slot: ColumnSlot | null = many
-          ? {
-              accountMenu: i === menuAt,
-              onHide: i < cells.length - 1 && !level.headerless ? () => commit(withHidden(mem, cell.id, true)) : undefined,
-            }
-          : null;
+        const strip = cell?.hidden ? (
+          <button
+            type="button"
+            onClick={() => commit(withHidden(mem, level.id, false))}
+            aria-label={t("columnFrame.show")}
+            title={level.title}
+            data-column-hidden=""
+            className={cn(
+              "h-full min-h-0 bg-surface flex items-start justify-center pt-4 text-sm font-medium text-fg-muted hover:text-fg",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:-outline-offset-2",
+            )}
+          >
+            <span className="[writing-mode:vertical-rl] truncate max-h-full">{level.title}</span>
+          </button>
+        ) : null;
+        const slot: ColumnSlot | null = shown ? slotOf(i, level) : null;
+        // The content keeps one place under the cell's key whatever the cell
+        // shows (column, strip, nothing) — so a host is never mounted anew.
+        const content = cell?.hidden && !isHost(level.id) ? null : isWindow && level === last ? (
+          <div ref={windowSlotRef} className="flex-1 min-h-0 flex flex-col" />
+        ) : level.portal ? (
+          <div ref={slotRef(level.id)} className="flex-1 min-h-0 flex flex-col" data-column-page={level.id} />
+        ) : (
+          <ColumnSlotContext.Provider value={slot}>
+            <div className="flex-1 min-h-0 flex flex-col">{level.node}</div>
+          </ColumnSlotContext.Provider>
+        );
         return (
           <div
-            key={cell.id}
-            ref={(el) => { if (el) colRefs.current.set(cell.id, el); else colRefs.current.delete(cell.id); }}
-            className={cn("relative flex flex-col min-h-0 min-w-0", edge)}
-            data-column={cell.id}
+            key={level.id}
+            ref={(el) => { if (el && shown) colRefs.current.set(level.id, el); else colRefs.current.delete(level.id); }}
+            className={cn("relative flex flex-col min-h-0 min-w-0", edge, !cell && "hidden")}
+            data-column={cell ? level.id : undefined}
+            data-column-hidden={cell?.hidden ? "" : undefined}
+            data-column-host={!cell ? level.id : undefined}
           >
             {grip}
-            {isWindow && level === last ? (
-              <div ref={windowSlotRef} className="flex-1 min-h-0 flex flex-col" />
-            ) : level === pageLevel ? (
-              <div ref={setPageSlot} className="flex-1 min-h-0 flex flex-col" data-column-page="" />
-            ) : (
-              <ColumnSlotContext.Provider value={slot}>
-                <div className="flex-1 min-h-0 flex flex-col">{level.node}</div>
-              </ColumnSlotContext.Provider>
-            )}
+            {strip}
+            <div className={cn("flex-1 min-h-0 flex flex-col", !shown && "hidden")}>{content}</div>
           </div>
         );
       })}
