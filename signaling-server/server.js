@@ -7628,6 +7628,20 @@ function isWakeupGuardianBond(senderId, targetId) {
 
 // Rate-Limiting für Anruf-Push: max 5/min pro Arego-ID (84a)
 const pushCallRateLimit = new Map(); // deviceId → [timestamp, ...]
+// 4868c: the caller pot counts TARGETS, not pushes. A 1:1 call sends one ring
+// push per device of the callee (Aras' phone and PC: two per call), so a caller
+// who redialled twice inside a minute — the callee did not pick up — had spent
+// his five on the third call and its second device got 429 (Emma, 12.11 17:02,
+// three calls in 32 s). A ring to a target this caller already rang in the
+// window takes no new caller slot; it still meets the ring pot per target below
+// (6 per caller network, 20 per child ↔ guardian pair), so ringing one locked
+// phone non-stop stays held as before, and five DIFFERENT targets per minute
+// stay the caller's bound.
+const pushCallRecentTargets = new Map(); // `${caller}|${target}` → last verified ring (ms)
+function isPushCallRedial(callerId, targetId, now = Date.now()) {
+  const at = pushCallRecentTargets.get(`${callerId}|${targetId}`);
+  return at !== undefined && at > now - 60_000;
+}
 // 2912v: ring pushes per TARGET, the /push/call twin of the 1763 pot. The caller
 // pot above does not hold a stranger (a device id is a free key pair), so one
 // person could ring a locked phone non-stop. Over the limit the ring push is
@@ -9680,6 +9694,9 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) pushCallRateLimit.delete(k);
     else                    pushCallRateLimit.set(k, fresh);
+  }
+  for (const [k, at] of pushCallRecentTargets) {
+    if (at <= minuteAgo) pushCallRecentTargets.delete(k);
   }
   for (const [k, stamps] of pushSyncWakeupRateLimit) {
     const fresh = stamps.filter(t => t > minuteAgo);
@@ -30875,7 +30892,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const minuteAgo = now - 60_000;
       // 2912v: read only — no map entry before the signature is verified.
       const timestamps = (pushCallRateLimit.get(device_id) || []).filter(t => t > minuteAgo);
-      if (timestamps.length >= 5) {
+      if (timestamps.length >= 5 && !isPushCallRedial(device_id, target_device_id, now)) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
@@ -30898,7 +30915,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Sperr-Liste nicht (kein localStorage). Antwort und Zeitverhalten bleiben
       // die von `no_tokens` — der Anrufer misst keinen Unterschied.
       // Slot taken after the last `await` (see takeRateSlot).
-      const callerSlot = takeRateSlot(pushCallRateLimit, device_id, 5, 60_000);
+      // 4868c: a redial to the same target takes no caller slot (see the pot).
+      const callerSlot = isPushCallRedial(device_id, target_device_id)
+        ? { release() {} }
+        : takeRateSlot(pushCallRateLimit, device_id, 5, 60_000);
       if (!callerSlot) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
@@ -30921,6 +30941,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
       }
+      pushCallRecentTargets.set(`${device_id}|${target_device_id}`, Date.now());
       // 2912v: from here on ONE answer for every caller, before any question
       // about the target (the 1763 pattern of /push/wakeup): no `no_tokens`,
       // no `pushed` count — those told a stranger whether the target

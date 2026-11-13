@@ -297,8 +297,14 @@ function ageText(ms: number): string {
 }
 
 /** The name of an error, never its message (a diag line carries no content). */
-function errorName(err: unknown): string {
-  return err instanceof Error ? err.name : typeof err;
+export function errorName(err: unknown): string {
+  if (err instanceof Error) return err.name;
+  // 4868c: the Android shell rejects a signature with a plain string — its
+  // one-word code (`device_locked`, the expected case of 4117) said only
+  // „string“ in the trail. A code word is shown; free text from the keystore
+  // is not (it is no code and can carry anything).
+  if (typeof err === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(err)) return err;
+  return typeof err;
 }
 
 const lineNonces = new WeakMap<WebSocket, Promise<string | null>>();

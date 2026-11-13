@@ -1,0 +1,11 @@
+diff --git a/src/app/auth/ownership-proof.ts b/src/app/auth/ownership-proof.ts
+--- a/src/app/auth/ownership-proof.ts
++++ b/src/app/auth/ownership-proof.ts
+@@ -303,7 +303,6 @@
+   // one-word code (`device_locked`, the expected case of 4117) said only
+   // „string“ in the trail. A code word is shown; free text from the keystore
+   // is not (it is no code and can carry anything).
+-  if (typeof err === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(err)) return err;
+   return typeof err;
+ }
+ 
