@@ -1099,7 +1099,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // direkt P2P nach; der Empfänger tritt der Gruppe bei (onMlsWelcome unten).
     async function flushPendingWelcome(roomId: string) {
       const items = loadWelcomePending(roomId);
+      const { welcomeGoneViaNest } = await import("@/app/lib/mls/welcome-pending");
       for (const item of items) {
+        // 4354m: my Nest already brought it — not twice.
+        const target = getPeerIdFromRoomId(roomId, ownIdentityForRoom(roomId)?.deviceId ?? "") ?? "";
+        if (welcomeGoneViaNest(target, item.inner)) { removeWelcomePending(roomId, item.key); continue; }
         const ok = await manager.sendMlsWelcome(roomId, item.inner);
         if (ok) removeWelcomePending(roomId, item.key);
         else break;
@@ -5133,8 +5137,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!me) return;
       const senderId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!senderId) return;
-      void handleIncomingWelcome(inner, me.deviceId, senderId).then((joined) => {
+      // 4354m: the answer goes back to the manager — from the Nest it is receipted only once taken.
+      return handleIncomingWelcome(inner, me.deviceId, senderId).then((joined) => {
         if (joined) console.info('[mls/380a] Gruppe beigetreten aus P2P-Welcome', inner.spaceId);
+        return joined;
       });
     });
 

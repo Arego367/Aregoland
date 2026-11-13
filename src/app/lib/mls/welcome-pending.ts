@@ -18,6 +18,8 @@ import { writeLocal, localKeyFamily, listLocalKeys } from "@/app/lib/local-store
 import { loadIdentity } from "@/app/auth/identity";
 import { deriveRoomId } from "@/app/auth/share";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
+import { enqueueOrder, loadOrders, removeOrders } from "@/app/lib/delivery-queue";
+import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
 /*
  * 4018a: the outbox's stored text — one Welcome per house, a fresher one replacing the older — is the core's
@@ -184,4 +186,56 @@ export function initWelcomePendingSync(): void {
     applyUpsert: (w) => adoptSiblingWelcome(w),
     applyRemove: (id) => forgetSiblingWelcome(id),
   });
+}
+
+// ── 4354m: the MLS welcome my Nest carries ──────────────────────────────────
+/**
+ * 4354m — the MLS welcome my Nest carries (card 10 „The Nest sends for its
+ * owner", card 6 6.27).
+ *
+ * A waiting welcome lives in its own outbox (`welcome-pending.ts`, pot
+ * `mls_welcome_pending`), sealed whole on the Nest — the Nest cannot read it.
+ * For the Nest to hand it on while all my devices are off, the welcome ALSO
+ * stands as one order in the travelling pot `delivery_order`, family `relay`,
+ * receipt `mls:<house>:<epoch>`: the order holds no welcome itself, only the
+ * carry (`P2PManager.carryWelcomeForOwnNest`) — the welcome sealed to the
+ * target device and signed by my device.
+ *
+ * The two stay in step:
+ *  - parked when the welcome found no line; a fresher welcome for the same
+ *    house replaces the order of the older epoch;
+ *  - a direct send takes the order away (`dropWelcomeOrder`);
+ *  - the Nest's receipt removes the order; the outbox then drops the welcome
+ *    before its next send (`welcomeGoneViaNest`), so it is not sent twice.
+ */
+const WELCOME_ORDER_POT = "delivery_order";
+const prefixOf = (spaceId: string) => `mls:${spaceId}:`;
+
+/** The receipt of the order that carries this welcome. */
+export function welcomeReceipt(inner: Pick<MlsWelcomeInner, "spaceId" | "epoch">): string {
+  return `${prefixOf(inner.spaceId)}${Number(inner.epoch) || 0}`;
+}
+
+/** Park the order for this welcome (older epochs of the house go). Its receipt, or null. */
+export function parkWelcomeOrder(target: string, inner: MlsWelcomeInner): string | null {
+  if (!target || !inner?.spaceId) return null;
+  const receipt = welcomeReceipt(inner);
+  const older = loadOrders(target).filter((o) => o.receipt.startsWith(prefixOf(inner.spaceId)) && o.receipt !== receipt).map((o) => o.receipt);
+  if (older.length) removeOrders(target, older);
+  return enqueueOrder("relay", null, target, receipt, { source: "mls-welcome", spaceId: inner.spaceId, epoch: inner.epoch }) ? receipt : null;
+}
+
+/** The welcome went directly: its order goes. */
+export function dropWelcomeOrder(target: string, inner: MlsWelcomeInner): void {
+  if (!target || !inner?.spaceId) return;
+  const receipt = welcomeReceipt(inner);
+  if (loadOrders(target).some((o) => o.receipt === receipt)) removeOrders(target, [receipt]);
+}
+
+/** Did my Nest deliver this welcome (its order left with a receipt)? */
+export function welcomeGoneViaNest(target: string, inner: MlsWelcomeInner): boolean {
+  if (!target || !inner?.spaceId) return false;
+  const receipt = welcomeReceipt(inner);
+  if (loadOrders(target).some((o) => o.receipt === receipt)) return false;
+  return tombstonedAt(WELCOME_ORDER_POT, `${target}|${receipt}`) > 0;
 }

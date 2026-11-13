@@ -1052,7 +1052,8 @@ type GroupEventCb = (roomId: string, evt: P2PGroupEvent) => ReceiptResult;
 type ProfileShareCb = (roomId: string, msg: ProfileShareMessage) => void;
 type DeviceRosterCb = (roomId: string, msg: DeviceRosterMessage) => void;
 /** 380a: direkt P2P empfangenes MLS-Welcome (RFC 9420 §12.4). */
-type MlsWelcomeCb = (roomId: string, inner: MlsWelcomeInner) => void;
+/** 4354m: may answer whether it was taken — a welcome from the Nest is receipted only then. */
+type MlsWelcomeCb = (roomId: string, inner: MlsWelcomeInner) => void | Promise<boolean>;
 
 // ── Calendar Invitation Messages ──────────────────────────────────────────────
 
@@ -2285,6 +2286,7 @@ const NEST_INGEST_TAGS: ReadonlySet<OutboundKey> = new Set<OutboundKey>([
   'shopping_list_post', // 4350c
   'pocket_money_config', 'pocket_money_entry', 'pocket_money_request', // 4350d
   'family_round', // 4350e
+  'mls_welcome', // 4354m
 ]);
 
 /**
@@ -4665,14 +4667,49 @@ export class P2PManager {
   async sendMlsWelcome(roomId: string, inner: MlsWelcomeInner): Promise<boolean> {
     // 2912w: group secrets never over the unverified ECDH line — the welcome
     // outbox (`addWelcomePending`) holds it until the Signal line stands.
-    if (await this.chatFailClosed(roomId)) return false;
     const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
+    if (!this.isEncryptionReady(c)) {
+      // 4354m: no line — MY Nest carries it, sealed end to end to that device's
+      // key and signed by this one (no line is involved, so 2912w holds).
+      await this.carryWelcomeForOwnNest(roomId, inner);
+      return false;
+    }
+    if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(inner), 'mls_welcome');
       c.channel.send(encrypted);
+      // 4354m: delivered directly — the Nest's copy of the order goes.
+      void import('@/app/lib/mls/welcome-pending').then((m) => m.dropWelcomeOrder(this.peerForRoom(roomId) ?? '', inner)).catch(() => {});
       return true;
     } catch { return false; }
+  }
+
+  /**
+   * 4354m: a waiting MLS welcome lives in its own outbox (`mls/welcome-pending.ts`),
+   * which my Nest cannot read. So it also stands as ONE order in the travelling
+   * pot (`mls/welcome-pending.ts` `parkWelcomeOrder`, family `relay`) whose carry is the welcome sealed
+   * to the target device and signed by this device — the 2912w rule holds: the
+   * group secrets go only end to end to that device's key, never over an
+   * unverified line. Its receipt (the house took it) removes the order; the
+   * outbox then drops the welcome (`welcomeGoneViaNest`).
+   */
+  private async carryWelcomeForOwnNest(roomId: string, inner: MlsWelcomeInner): Promise<void> {
+    try {
+      const target = this.peerForRoom(roomId);
+      if (!target) return;
+      const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
+      if (!getOwnNestCard()) return;
+      const m = await import('@/app/lib/mls/welcome-pending');
+      const receipt = m.parkWelcomeOrder(target, inner);
+      if (!receipt) return;
+      const { attachCarry } = await import('@/app/lib/delivery-queue');
+      const { nestForPeer } = await import('@/app/lib/nest/nest-mail-send');
+      const { buildCarry } = await import('@/app/lib/nest/nest-carry-send');
+      const carry = await buildCarry({ roomId, target, tag: 'mls_welcome', payload: JSON.stringify(inner), targetNest: nestForPeer(target) });
+      if (carry) attachCarry(target, [receipt], carry);
+    } catch (err) {
+      console.warn('[P2P] Welcome ohne Nest-Paket', err);
+    }
   }
 
   /** Sendet eine Aufgaben-Einladung verschlüsselt über den DataChannel (1108d) */
@@ -7772,7 +7809,9 @@ export class P2PManager {
           try {
             const inner = JSON.parse(text) as MlsWelcomeInner;
             if (inner?.v === 1 && typeof inner.welcome === 'string' && inner.spaceId) {
-              this.mlsWelcomeCb?.(c.roomId, inner);
+              const taken = this.mlsWelcomeCb?.(c.roomId, inner);
+              // 4354m: from the Nest it counts as filed only once the house took it.
+              this.nestIngestVerdicts?.push(Promise.resolve(taken).then((v) => v === true).catch(() => false));
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'profile_share') {

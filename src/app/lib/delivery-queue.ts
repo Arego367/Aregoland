@@ -121,7 +121,8 @@ export const BRAKE_MS = 90_000;
  * `absence-pending.ts`), laid the same way. 4352b: `file` — the waiting
  * files and circle files (`chats.ts`); the order names the medium, never the bytes.
  */
-export type DeliveryFamily = "text" | "task" | "calendar" | "circle" | "chat" | "house" | "file";
+/** 4354m: `relay` = an order that only stands so my Nest can carry what another outbox holds (the MLS welcome). */
+export type DeliveryFamily = "text" | "task" | "calendar" | "circle" | "chat" | "house" | "file" | "relay";
 
 /** A delivery that is waiting — the order, not the envelope. */
 export interface DeliveryOrder {
