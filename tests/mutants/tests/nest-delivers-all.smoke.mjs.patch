@@ -1,0 +1,11 @@
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -3962,7 +3962,7 @@
+         // 4353d: too large for one mail — over the line to their Nest, any size.
+         if (theirNest && bodyForm && nestForPeer(peerId)?.line) await this.offerNestBody(roomId, peerId, receipt, bodyForm);
+         // 4354f: and MY Nest carries it as one body packet.
+-        if (myNest && bodyForm) await this.bodyCarryForOwnNest(roomId, peerId, receipt, bodyForm);
++        void bodyForm; // mutant 4354h: the large order's body carry is not built
+         return false;
+       }
+       const payload = JSON.stringify(frames);
