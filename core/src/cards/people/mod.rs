@@ -460,6 +460,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("chats", "statuses") => PeopleQuery::Chats(chats::ChatsQuery::Statuses {}),
         ("chats", "status") => PeopleQuery::Chats(chats::ChatsQuery::Status { id: m.string("id")? }),
         ("chats", "hasClear") => PeopleQuery::Chats(chats::ChatsQuery::HasClear { room: m.string("room")? }),
+        ("chats", "foldPlan") => PeopleQuery::Chats(chats::ChatsQuery::FoldPlan { input: m.string("input")? }),
         ("history", "load") => PeopleQuery::History(history::HistoryQuery::Load { room: m.string("room")? }),
         ("history", "storable") => PeopleQuery::History(history::HistoryQuery::Storable { room: m.string("room")? }),
         ("history", "rooms") => PeopleQuery::History(history::HistoryQuery::Rooms {}),

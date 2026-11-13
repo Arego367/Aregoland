@@ -10,7 +10,9 @@
  * message opened a second chat. New messages land right since 4703w; the
  * second chat that had formed stays until it is folded here.
  *
- * What moves (the same rules as the circle move, `moveGroupChatLocal`):
+ * What moves — the rules are the core's (`chats` part, `foldPlan`,
+ * `core/src/cards/people/chats.rs`); this file reads the stores, asks, and
+ * writes what the plan says (the same rules as the circle move, `moveGroupChatLocal`):
  *  - the HISTORY, merged by message id (a fold that died half-way and runs
  *    again doubles nothing) and ordered by time — the two chats interleave;
  *    the old room is cleared only once every message stands under the new
@@ -32,17 +34,22 @@ import {
   removePersistedChat, saveHistory, savePersistedChat, updateChatLastMessage,
   type PersistedChat, type StoredMessage,
 } from "@/app/lib/chats";
+import { peopleAsk } from "@/app/lib/core/people-core";
 import { getPeerIdFromRoomId, resolveCanonicalRoomId } from "@/app/lib/app-helpers";
 import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { clearDraft, readDraft, writeDraft } from "@/app/lib/drafts";
 import { isChatMuted, setChatMuted } from "@/app/lib/chat-mute";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 
-const timeOf = (m: StoredMessage): number => {
-  if (typeof m.at === "number" && Number.isFinite(m.at)) return m.at;
-  const t = Date.parse(m.timestamp);
-  return Number.isFinite(t) ? t : 0;
-};
+/** The core's plan for one fold (`chats` part, `foldPlan`) — the rules live there. */
+interface FoldPlan {
+  order: string[];
+  unreadAdd: number;
+  preview: string | null;
+  draft: string | null;
+  muteTarget: boolean;
+}
+const stamp = (m: StoredMessage) => ({ id: m.id, at: m.at, timestamp: m.timestamp });
 
 /** The row id a pair chat of `room` has (the page's: the peer; a further identity's: its identity chat id). */
 function rowIdFor(room: string, me: string, identityId: string | undefined): string | null {
@@ -61,46 +68,47 @@ export function foldPairChatLocal(from: PersistedChat, toRoom: string, me: strin
   const targetId = rowIdFor(toRoom, me, from.identityId);
   if (!targetId) return false;
 
-  // (1) History — by id, ordered by time.
   const old = loadHistory(from.roomId);
-  let historyMoved = true;
+  const there = loadHistory(toRoom);
+  const target = loadPersistedChats().find((c) => c.id === targetId);
+  const oldDraftKey = `chat:${from.roomId}`;
+  const draftKey = `chat:${toRoom}`;
+  const plan = peopleAsk<FoldPlan>("chats", {
+    q: "foldPlan",
+    input: JSON.stringify({
+      old: old.map(stamp), there: there.map(stamp),
+      fromUnread: from.unreadCount ?? 0, fromSortKey: from.sortKey ?? 0, fromPreview: from.lastMessage ?? "",
+      targetSortKey: target ? (target.sortKey ?? 0) : null,
+      oldDraft: readDraft(oldDraftKey), theirDraft: readDraft(draftKey),
+      fromMuted: isChatMuted(from.id), targetMuted: isChatMuted(targetId),
+    }),
+  });
+
+  // (1) History — the core's order; the old room only goes once every message stands.
   if (old.length > 0) {
-    const there = loadHistory(toRoom);
-    const ids = new Set(there.map((m) => m.id));
-    const merged = [...there, ...old.filter((m) => !ids.has(m.id))].sort((a, b) => timeOf(a) - timeOf(b));
+    const byId = new Map<string, StoredMessage>();
+    for (const m of old) byId.set(m.id, m);
+    for (const m of there) byId.set(m.id, m);
+    const merged = plan.order.map((id) => byId.get(id)).filter((m): m is StoredMessage => !!m);
     const write = saveHistory(toRoom, merged, { mirror: false });
-    historyMoved = old.every((m) => write.holds(m.id));
-    if (historyMoved) clearHistory(from.roomId);
-  } else {
-    clearHistory(from.roomId);
+    if (!old.every((m) => write.holds(m.id))) return false;
   }
-  if (!historyMoved) return false;
+  clearHistory(from.roomId);
 
   // (2) Card.
-  const target = loadPersistedChats().find((c) => c.id === targetId);
-  let cardStored = true;
   if (target) {
-    for (let i = 0; i < (from.unreadCount ?? 0); i++) incrementChatUnread(targetId);
-    if ((from.sortKey ?? 0) > (target.sortKey ?? 0) && from.lastMessage) updateChatLastMessage(targetId, from.lastMessage, from.sortKey);
+    for (let i = 0; i < plan.unreadAdd; i++) incrementChatUnread(targetId);
+    if (plan.preview !== null) updateChatLastMessage(targetId, plan.preview, from.sortKey);
   } else {
     const peer = getPeerIdFromRoomId(toRoom, me) ?? undefined;
-    cardStored = savePersistedChat({ ...from, id: targetId, roomId: toRoom, ...(from.identityId ? { peerId: peer } : {}) });
+    if (!savePersistedChat({ ...from, id: targetId, roomId: toRoom, ...(from.identityId ? { peerId: peer } : {}) })) return false;
   }
-  if (!cardStored) return false;
 
-  // (3) Draft — appended, never dropped.
-  const oldDraft = readDraft(`chat:${from.roomId}`);
-  if (oldDraft.trim()) {
-    const theirs = readDraft(`chat:${toRoom}`);
-    writeDraft(`chat:${toRoom}`, theirs.trim() ? `${theirs}\n${oldDraft}` : oldDraft);
-  }
-  clearDraft(`chat:${from.roomId}`);
-
-  // (4) Mute.
-  if (isChatMuted(from.id)) {
-    if (!isChatMuted(targetId)) setChatMuted(targetId, true);
-    setChatMuted(from.id, false);
-  }
+  // (3) Draft and (4) mute — as the plan says.
+  if (plan.draft !== null) writeDraft(draftKey, plan.draft);
+  clearDraft(oldDraftKey);
+  if (plan.muteTarget) setChatMuted(targetId, true);
+  if (isChatMuted(from.id)) setChatMuted(from.id, false);
 
   removePersistedChat(from.id);
   logDiag("connection", "second chat of a person folded", `from=${shortId(from.roomId)} to=${shortId(toRoom)} messages=${old.length}`);

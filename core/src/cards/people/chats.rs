@@ -85,6 +85,9 @@ pub enum ChatsQuery {
     Status { id: String },
     /// `hasPendingChatClear(roomId)`.
     HasClear { room: String },
+    /// 4703z: the plan for folding a person's second chat into its one chat
+    /// (`person-chat-fold.ts`) — JSON text in, JSON out; see [`fold_plan`].
+    FoldPlan { input: String },
 }
 
 /// `JSON.parse(readLocal(key) ?? '[]')`, `[]` where it throws — whatever it parses to.
@@ -419,6 +422,7 @@ fn statuses(cx: &Context) -> Jv {
 pub fn query(cx: &Context, q: ChatsQuery) -> Result<Value, CoreError> {
     Ok(match q {
         ChatsQuery::List {} => json!(load(cx).text()),
+        ChatsQuery::FoldPlan { input } => fold_plan(&input).map_err(CoreError::Format)?,
         ChatsQuery::Total { hidden } => {
             // 1:1 rows only; a group's count is the Kreis tile's, a hidden
             // identity's row is not shown. `reduce` on anything else throws.
@@ -441,3 +445,74 @@ pub fn query(cx: &Context, q: ChatsQuery) -> Result<Value, CoreError> {
     })
 }
 
+
+/// 4703z — one person, one chat. What becomes of a second chat of a person
+/// when it folds into the person's chat; the web only reads and writes.
+///
+/// In: `{old:[{id,at?,timestamp?}], there:[…], fromUnread, fromSortKey,
+/// fromPreview, targetSortKey|null, oldDraft, theirDraft, fromMuted,
+/// targetMuted}`. Out: `{order:[ids], unreadAdd, preview|null, draft|null,
+/// muteTarget}`:
+/// * the HISTORY merged by message id (what the target already holds stays,
+///   a message of the old chat that stands there already is not doubled — a
+///   fold that died half-way runs again cleanly) and ordered by time: `at`,
+///   else the parsed `timestamp`, else 0; a tie keeps the target's order
+///   first, then the old chat's (stable);
+/// * the CARD: the old unread count is added; the old preview replaces the
+///   target's only when the old row is younger; no target row → `null` here
+///   and the web lays one from the old row;
+/// * the DRAFT is appended to the target's, never dropped (`null`: no change);
+/// * a muted second chat leaves the person's chat muted.
+pub fn fold_plan(input: &str) -> Result<Value, String> {
+    let v: Value = serde_json::from_str(input).map_err(|e| format!("fold plan: {e}"))?;
+    let time_of = |m: &Value| -> f64 {
+        if let Some(at) = m.get("at").and_then(Value::as_f64) {
+            if at.is_finite() {
+                return at;
+            }
+        }
+        m.get("timestamp").and_then(Value::as_str).and_then(crate::js::parse_iso).map(|ms| ms as f64).unwrap_or(0.0)
+    };
+    let list = |k: &str| -> Vec<Value> { v.get(k).and_then(Value::as_array).cloned().unwrap_or_default() };
+    let there = list("there");
+    let old = list("old");
+    let id_of = |m: &Value| m.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+    let held: std::collections::HashSet<String> = there.iter().map(id_of).collect();
+    let mut all: Vec<(f64, usize, String)> = Vec::new();
+    for (i, m) in there.iter().enumerate() {
+        all.push((time_of(m), i, id_of(m)));
+    }
+    for (i, m) in old.iter().enumerate() {
+        let id = id_of(m);
+        if id.is_empty() || held.contains(&id) {
+            continue;
+        }
+        all.push((time_of(m), there.len() + i, id));
+    }
+    all.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal).then(a.1.cmp(&b.1)));
+    let order: Vec<Value> = all.into_iter().map(|(_, _, id)| Value::String(id)).collect();
+
+    let num = |k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+    let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let preview = match v.get("targetSortKey").and_then(Value::as_f64) {
+        Some(t) if num("fromSortKey") > t && !text("fromPreview").is_empty() => Value::String(text("fromPreview")),
+        _ => Value::Null,
+    };
+    let old_draft = text("oldDraft");
+    let theirs = text("theirDraft");
+    let draft = if old_draft.trim().is_empty() {
+        Value::Null
+    } else if theirs.trim().is_empty() {
+        Value::String(old_draft)
+    } else {
+        Value::String(format!("{theirs}\n{old_draft}"))
+    };
+    let muted = |k: &str| v.get(k).and_then(Value::as_bool).unwrap_or(false);
+    Ok(json!({
+        "order": order,
+        "unreadAdd": num("fromUnread").max(0.0).floor(),
+        "preview": preview,
+        "draft": draft,
+        "muteTarget": muted("fromMuted") && !muted("targetMuted"),
+    }))
+}
