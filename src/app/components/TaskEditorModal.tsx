@@ -586,8 +586,9 @@ export default function TaskEditorModal({
   // Sub-Aufgaben (1155b): nur für Top-Level-Aufgaben außerhalb von Listen, und nur
   // im Bearbeiten-Modus (eine ID braucht's). Subs eines Subs sind per CRUD-Regel
   // unmöglich → für Sub-Aufgaben selbst auch versteckt.
+  // A house task holds no sub-tasks (4851e): the section and its hint stay away.
   const showSubtaskSection =
-    !!initial?.id && !initial.parentTaskId && !initial.listId;
+    !house && !!initial?.id && !initial.parentTaskId && !initial.listId;
   const subtasks = useMemo<Task[]>(() => {
     if (!showSubtaskSection || !allTasks) return [];
     return allTasks
@@ -1424,7 +1425,7 @@ export default function TaskEditorModal({
             )}
           </div>
         )}
-        {!showSubtaskSection && !initial && !listId && (
+        {!house && !showSubtaskSection && !initial && !listId && (
           <p className="text-xs text-fg-muted italic">
             {t("day.editorSubtasksNeedSave")}
           </p>
@@ -1474,7 +1475,13 @@ export default function TaskEditorModal({
             finalDescription={t(initial?.recurrence ? "day.taskDeleteFinalSeries" : "day.taskDeleteFinal")}
             onConfirm={onDelete}
           >
-            {sharedMemberCount > 0 && (
+            {/* 4851e: a house task is the house's — deleting it removes it for
+                every member (room_task_remove), nobody is asked. */}
+            {house ? (
+              <NoticeBox tone="warning" icon={<Users size={16} aria-hidden="true" />}>
+                {t("day.editorHouseTaskDeleteHint")}
+              </NoticeBox>
+            ) : sharedMemberCount > 0 && (
               <NoticeBox tone="warning" icon={<Users size={16} aria-hidden="true" />}>
                 {t("day.editorTaskDeleteSharedHint")}
               </NoticeBox>

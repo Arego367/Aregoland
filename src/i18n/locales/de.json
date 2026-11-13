@@ -8850,6 +8850,7 @@
     "listRevokedDelete": "Löschen",
     "listRevokedKeepAria": "Liste „{{list}}“ behalten",
     "listRevokedDeleteAria": "Liste „{{list}}“ löschen",
+    "editorHouseTaskDeleteHint": "Diese Aufgabe wird für alle Mitglieder des Hauses gelöscht.",
     "editorTaskDeleteSharedHint": "Diese Aufgabe wird nur bei dir gelöscht. Die anderen Mitglieder werden gefragt, ob sie sie behalten oder löschen.",
     "taskRevokedDeletedTitle": "Vom Ersteller gelöscht",
     "taskRevokedDeletedBody": "Wer die Aufgabe erstellt hat, hat sie gelöscht. Du kannst sie behalten — sie wird dann deine eigene — oder löschen.",
