@@ -459,6 +459,8 @@ export function createContactLine({
     });
     return d;
   })();
+  /** 4354g: lines to contacts' Nests, by their line key — dropped after PEER_IDLE_MS unused. */
+  const clients = new Map();
   const touch = (peerId) => { const p = peers.get(peerId); if (p) p.at = now(); };
   const syncPeers = () => mesh?.setPeers([...peers.keys()]);
   const sweep = setInterval(() => {
@@ -467,6 +469,9 @@ export function createContactLine({
       if (now() - p.at > peerIdleMs && !(engine?.incomingCount() > 0)) { peers.delete(id); changed = true; }
     }
     if (changed) syncPeers();
+    for (const [key, c] of clients) {
+      if (now() - c.at > peerIdleMs && !(c.engine?.incomingCount() > 0)) { c.mesh?.close(); clients.delete(key); }
+    }
   }, 60_000);
   sweep.unref?.();
   const addPeer = (peerId, jwk) => {
@@ -480,6 +485,7 @@ export function createContactLine({
     async lineUp() {
       await ready;
       mesh.lineUp();
+      for (const c of clients.values()) c.mesh?.lineUp();
       if (joinInbox) {
         const nonce = line.nonce?.();
         if (nonce) { try { line.send(await buildRoomJoin({ deviceId: nestId, identity, roomId: `inbox:${nestId}`, nonce })); } catch { /* next login */ } }
@@ -496,7 +502,9 @@ export function createContactLine({
         })().catch((err) => log(`[nest-line] Fehler: ${err.message}`));
         return true;
       }
-      return mesh ? mesh.handle(msg) : false;
+      if (mesh && mesh.handle(msg)) return true;
+      for (const c of clients.values()) if (c.mesh?.handle(msg)) return true;
+      return false;
     },
     /**
      * My Nest → a contact's device (part 6): knock in its inbox, then send the
@@ -534,8 +542,59 @@ export function createContactLine({
       const r = await this.deliver(target, null, { id: frame.id, head: JSON.stringify(frame), body });
       return r.ok ? { ok: true, ack: r.extra ?? null, receipt: r.receipt } : r;
     },
+    /**
+     * 4354g: my Nest → a CONTACT'S Nest, on that Nest's own line (its key from
+     * the carried order, `carry.nest.line`, which my device took from the
+     * contact's Nest card): knock with that key, join its room, send the
+     * transfer. That Nest's mailbox takes it as a carried mail (`nest-mail.js`
+     * `checkCarriedLineMail`); `{ ok: true, ack }` = its signed `nest_mail_ack`.
+     */
+    async deliverToNest(nest, head, body = null) {
+      if (!nest || typeof nest.id !== 'string' || !LINE_KEY_RE.test(String(nest.line ?? ''))) return { ok: false, why: 'form' };
+      let c = clients.get(nest.line);
+      if (!c) {
+        const d = await deriveLine(nest.line);
+        c = { d, waiting: [], at: now(), mesh: null, engine: null };
+        const client = c;
+        client.mesh = createNestMesh({
+          line, deviceId: nestId, identity, channelId: d.channelId, RTCPeerConnection, iceServers,
+          prefix: LINE_ROOM_PREFIX, relay: false, log,
+          onFrame: (raw, peerId) => { client.at = now(); void client.engine.take(raw, peerId); },
+          onPeerReachable: () => { for (const r of client.waiting.splice(0)) r(true); },
+        });
+        client.engine = createLineTransfers({
+          me: nestId, identity, sealKey: d.sealKey, log, now,
+          // Nothing comes back on someone else's line but answers to my own transfers.
+          onTransfer: async () => ({ ok: false, why: 'unknown' }), mayTake: () => false,
+          sendRaw: (peerId, raw) => { client.at = now(); return client.mesh.send(peerId, raw); },
+          peerJwk: () => null,
+          bodies: createFsBodies(join(dataDir, 'contact-line-out')),
+        });
+        clients.set(nest.line, c);
+        if (line.isOnline?.()) client.mesh.lineUp();
+      }
+      c.at = now();
+      c.mesh.setPeers([nest.id]);
+      if (!c.mesh.reachable().includes(nest.id)) {
+        const knock = await buildKnock({ from: nestId, to: nest.id, identity, knockKey: c.d.knockKey, now: now() });
+        const room = `inbox:${nest.id}`;
+        line.send({ type: 'join', roomId: room });
+        line.send({ ...knock, room });
+        line.send({ type: 'leave', roomId: room });
+        const up = await new Promise((resolve) => {
+          c.waiting.push(resolve);
+          setTimeout(() => resolve(false), openWaitMs).unref?.();
+        });
+        if (!up && !c.mesh.reachable().includes(nest.id)) return { ok: false, why: 'no-line' };
+      }
+      let id = '';
+      try { id = JSON.parse(head)?.id ?? ''; } catch { id = ''; }
+      if (!ID_RE.test(String(id))) return { ok: false, why: 'form' };
+      const r = await c.engine.send(nest.id, { id, head, body });
+      return r.ok ? { ok: true, ack: r.extra ?? null, receipt: r.receipt } : r;
+    },
     peers: () => [...peers.keys()],
     reachable: () => mesh?.reachable() ?? [],
-    close() { clearInterval(sweep); mesh?.close(); },
+    close() { clearInterval(sweep); mesh?.close(); for (const c of clients.values()) c.mesh?.close(); clients.clear(); },
   };
 }

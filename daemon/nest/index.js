@@ -273,7 +273,8 @@ async function main() {
   if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, log });
   let carrierTimer = null;
   if (line && syncStore) {
-    carrier = createNestCarrier({ line, nestId: account.deviceId, syncStore, log });
+    // 4354g: a body goes over the contact line (made below), read from the sealed objects.
+    carrier = createNestCarrier({ line, nestId: account.deviceId, syncStore, log, contactLine: () => contactLine, objects: nestStorage });
     carrierTimer = setInterval(() => { void carrier.tick().catch((err) => log(`[nest-carrier] ${err.message}`)); }, 30_000);
     carrierTimer.unref?.();
   }

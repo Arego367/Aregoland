@@ -171,6 +171,37 @@ export async function checkLineMail(head, { nestId, peerId, size, sha }) {
   };
 }
 
+/**
+ * 4354g: a mail another person's Nest CARRIES over my contact line — what a
+ * contact's device sealed to me (the inbox form, v1, sealed to this Nest and
+ * signed by its author) while that contact's devices are off. The line runs
+ * to the carrying Nest, not to the author: `ackTo` must name it, and the seal
+ * and signature are checked exactly as for an inbox mail (`checkMail`). The
+ * carrying Nest cannot read it. A body only for a `nest:body` inner that names
+ * exactly the body that came. `{ ok: true, item, body }` or `{ ok: false, why }`.
+ */
+export async function checkCarriedLineMail(head, { nestId, nestPrivateJwk, peerId, size, sha }) {
+  let msg = null;
+  try { msg = JSON.parse(head); } catch { msg = null; }
+  if (!msg || msg.type !== 'nest_mail' || msg.v !== 1) return { ok: false, why: 'form' };
+  if (typeof msg.ackTo !== 'string' || idHex(msg.ackTo) !== idHex(peerId)) return { ok: false, why: 'carrier' };
+  if (idHex(msg.from) === idHex(peerId)) return { ok: false, why: 'from' };
+  const r = await checkMail(msg, { nestId, nestPrivateJwk });
+  if (!r.ok) return r;
+  let named = null;
+  try {
+    const i = JSON.parse(r.item.inner);
+    if (i?.tag === NEST_BODY_TAG) named = JSON.parse(i.payload)?.body ?? null;
+  } catch { named = null; }
+  if (named) {
+    if (!Number.isSafeInteger(named.size) || named.size <= 0 || !SHA_RE.test(String(named.sha))) return { ok: false, why: 'body' };
+    if (named.size !== size || named.sha !== sha) return { ok: false, why: 'body' };
+  } else if (size !== 0) {
+    return { ok: false, why: 'body' };
+  }
+  return { ok: true, item: r.item, body: !!named };
+}
+
 /** The receipt frame the Nest sends into the sender's inbox. */
 export async function buildMailAck({ id, from, nestId, identity, at = new Date().toISOString() }) {
   const key = await importPrivateKey(identity.privateKeyJwk);
@@ -284,7 +315,12 @@ export function createNestMailbox({ line, nestId, identity, mailStore, log = () 
      * rides back on the line's receipt, which is the sender's „delivered".
      */
     async takeLine({ peerId, head, body, size, sha }) {
-      const r = await checkLineMail(head, { nestId, peerId, size, sha });
+      // 4354g: v1 = carried by the author's Nest (sealed to me); v2 = from the author's device.
+      let v = 0;
+      try { v = JSON.parse(head)?.v; } catch { v = 0; }
+      const r = v === 1
+        ? await checkCarriedLineMail(head, { nestId, nestPrivateJwk: identity.privateKeyJwk, peerId, size, sha })
+        : await checkLineMail(head, { nestId, peerId, size, sha });
       if (!r.ok) { log(`[nest-mail] Leitungspost verworfen: ${r.why}`); return { ok: false, why: r.why }; }
       const kept = mailStore.put(r.item, r.body ? { path: body.path, size, sha } : null);
       if (kept === null) return { ok: false, why: 'full' };

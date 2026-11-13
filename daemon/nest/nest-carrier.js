@@ -26,6 +26,13 @@
 //     with `nest`, `nest_mail` with `ackTo` = this Nest into `inbox:<their Nest>`;
 //   * count the try in its own slot of `attemptsBy` (written to the sync store,
 //     so the owner's devices see it and hold off as from a sister device).
+//   * 4354g: an order whose carry names a BODY (a file, moment or attachment
+//     of any size, 4354f) never goes into an inbox: the Nest streams the sealed
+//     object it holds (`objects`, checked against address, size and hash) over
+//     the contact line to the target device (`contactLine.deliverCarry`), and
+//     when that device does not take it, as a carried mail to the target's
+//     Nest on that Nest's own line (`deliverToNest`, its line key from the
+//     order). Without the object or the line it waits; no try is counted.
 // A signed receipt — `nest_carry_ack` from the target device, or the target
 // Nest's `nest_mail_ack` — removes the order through the sync store. Every own
 // device then sees it delivered: the normal state, no new sign (Aras B).
@@ -48,6 +55,7 @@ export const CARRY_SPACING_MAX_MS = 5 * 60_000;
 export const CARRY_BRAKE_MS = 90_000;
 const DEVICE_RE = /^[A-Za-z0-9-]{8,80}$/;
 const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
+const SHA_RE = /^[0-9a-f]{64}$/;
 
 const idHex = (id) => (typeof id === 'string' ? id.replace(/^AC-/i, '').replace(/-/g, '').toUpperCase() : '');
 const sameId = (a, b) => !!idHex(a) && idHex(a) === idHex(b);
@@ -78,7 +86,13 @@ function validCarry(c) {
  * line (`send`, `isOnline`). Returns `{ tick(), handle(msg) }` — `handle` is
  * `true` for its own frames.
  */
-export function createNestCarrier({ line, nestId, syncStore, log = () => {}, now = () => Date.now(), stampNow = () => Date.now() }) {
+export function createNestCarrier({
+  line, nestId, syncStore, log = () => {}, now = () => Date.now(), stampNow = () => Date.now(),
+  // 4354g: the contact line (`nest-contact-line.js`, made after the carrier — a
+  // getter) and the store of sealed objects (`nest-storage.js`), for an order
+  // that carries a body.
+  contactLine = () => null, objects = null,
+}) {
   /** Per order id: tries of this Nest, when next, others' attempts seen, held until. */
   const state = new Map();
   /**
@@ -104,6 +118,50 @@ export function createNestCarrier({ line, nestId, syncStore, log = () => {}, now
     line.send({ ...frame, room });
     line.send({ type: 'leave', roomId: room });
   };
+
+  /** The try counts in this Nest's own slot — the owner's devices hold off as from a sister. */
+  const countTry = (id, order, raw, rowAt, tries) => {
+    // A stamp after the order's own — the store keeps the newer write only.
+    const at = new Date(Math.max(stampNow(), (Date.parse(order.updatedAt ?? rowAt) || 0) + 1)).toISOString();
+    const counted = { ...order, attemptsBy: { ...(order.attemptsBy ?? {}), [nestId]: tries }, updatedAt: at };
+    syncStore.applyChanges([{
+      pot: CARRY_POT, id, op: 'upsert', updatedAt: at, origin: 'Nest',
+      // 4307j: a sealed order keeps its sealed entry; only its clear part counts on.
+      item: raw && raw.v === 2 ? { ...raw, carrier: counted } : counted,
+    }]);
+  };
+
+  /**
+   * 4354g: the sealed object a carried body names — only when this Nest holds
+   * exactly it (address, sealed size and hash as the order says). The line reads
+   * it in pieces; it is never whole in memory.
+   */
+  const bodyOf = (b) => {
+    if (!objects || !b || typeof b.addr !== 'string' || !Number.isSafeInteger(b.size) || b.size <= 0 || !SHA_RE.test(String(b.sha))) return null;
+    const row = objects.restObject(b.addr);
+    if (!row || row.sizeBytes !== b.size || row.ctHash !== b.sha) return null;
+    return { size: b.size, sha: b.sha, read: async (offset, len) => objects.readRangeByAddr(b.addr, offset, len) };
+  };
+
+  /** 4354g: to the target device over the line; else to the target's Nest on its own line. */
+  const inFlight = new Set();
+  async function deliverBody(cl, order, carryFrame, nestFrame, nest, body) {
+    if (inFlight.has(carryFrame.id)) return;
+    inFlight.add(carryFrame.id);
+    try {
+      const r = await cl.deliverCarry(order.target, carryFrame, body);
+      if (r.ok && r.ack) { await onAck(r.ack); return; }
+      if (nestFrame && nest?.line) {
+        const n = await cl.deliverToNest({ id: nest.id, line: nest.line }, JSON.stringify(nestFrame), body);
+        if (n.ok && n.ack) { await onAck(n.ack); return; }
+        log(`[nest-carrier] große Sendung nicht zugestellt (${r.why ?? 'ohne Quittung'} / ${n.why ?? 'ohne Quittung'}).`);
+        return;
+      }
+      log(`[nest-carrier] große Sendung nicht zugestellt (${r.why ?? 'ohne Quittung'}).`);
+    } finally {
+      inFlight.delete(carryFrame.id);
+    }
+  }
 
   const orders = () => syncStore.itemsOfPot(CARRY_POT)
     .map((r) => ({ id: r.id, updatedAt: r.updatedAt, raw: r.item, item: clearPart(r.item) }))
@@ -131,22 +189,28 @@ export function createNestCarrier({ line, nestId, syncStore, log = () => {}, now
       const c = order.carry;
       const { kty, crv, x, y } = c.jwk;
       const jwk = { kty: kty ?? 'EC', crv: crv ?? 'P-256', x, y };
-      sendInto(order.target, { type: 'nest_carry', v: 1, id: c.id, from: c.from, jwk, sealed: c.sealed, carrier: nestId });
-      if (c.nest && typeof c.nest.id === 'string' && DEVICE_RE.test(c.nest.id) && typeof c.nest.sealed === 'string' && c.nest.sealed) {
-        sendInto(c.nest.id, { type: 'nest_mail', v: 1, id: c.id, from: c.from, jwk, sealed: c.nest.sealed, ackTo: nestId });
+      const carryFrame = { type: 'nest_carry', v: 1, id: c.id, from: c.from, jwk, sealed: c.sealed, carrier: nestId };
+      const nestFrame = c.nest && typeof c.nest.id === 'string' && DEVICE_RE.test(c.nest.id) && typeof c.nest.sealed === 'string' && c.nest.sealed
+        ? { type: 'nest_mail', v: 1, id: c.id, from: c.from, jwk, sealed: c.nest.sealed, ackTo: nestId } : null;
+      if (c.body !== undefined) {
+        // 4354g: a body goes only over the contact line, streamed from the sealed
+        // object this Nest holds; without the object or the line it waits (no try counted).
+        const body = bodyOf(c.body);
+        const cl = contactLine();
+        if (!body || !cl) continue;
+        st.tries += 1;
+        st.nextAt = t + Math.min(CARRY_SPACING_MAX_MS, CARRY_SPACING_FIRST_MS * 2 ** (st.tries - 1));
+        countTry(id, order, raw, rowAt, st.tries);
+        sent++;
+        void deliverBody(cl, order, carryFrame, nestFrame, c.nest, body).catch((err) => log(`[nest-carrier] Fehler: ${err.message}`));
+        continue;
       }
+      sendInto(order.target, carryFrame);
+      if (nestFrame) sendInto(c.nest.id, nestFrame);
       st.tries += 1;
       st.nextAt = t + Math.min(CARRY_SPACING_MAX_MS, CARRY_SPACING_FIRST_MS * 2 ** (st.tries - 1));
       sent++;
-      // The try counts in this Nest's own slot — the owner's devices hold off as from a sister.
-      // A stamp after the order's own — the store keeps the newer write only.
-      const at = new Date(Math.max(stampNow(), (Date.parse(order.updatedAt ?? rowAt) || 0) + 1)).toISOString();
-      const counted = { ...order, attemptsBy: { ...(order.attemptsBy ?? {}), [nestId]: st.tries }, updatedAt: at };
-      syncStore.applyChanges([{
-        pot: CARRY_POT, id, op: 'upsert', updatedAt: at, origin: 'Nest',
-        // 4307j: a sealed order keeps its sealed entry; only its clear part counts on.
-        item: raw && raw.v === 2 ? { ...raw, carrier: counted } : counted,
-      }]);
+      countTry(id, order, raw, rowAt, st.tries);
     }
     for (const id of [...delivered.keys()]) if (!syncStore.itemsOfPot(CARRY_POT).some((r) => r.id === id)) delivered.delete(id);
     if (sent) log(`[nest-carrier] ${sent} wartende Sendung(en) zugestellt (versucht).`);

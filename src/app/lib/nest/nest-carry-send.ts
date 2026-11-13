@@ -67,7 +67,12 @@ export interface OrderCarry {
   from: string;
   jwk: { kty: string; crv: string; x: string; y: string };
   sealed: string;
-  nest?: { id: string; sealed: string };
+  /**
+   * `line` (4354g): the contact-line key of the target's Nest from its card —
+   * my Nest needs it to open that Nest's line for a body (any size); a small
+   * packet goes into its inbox without it.
+   */
+  nest?: { id: string; sealed: string; line?: string };
   /**
    * 4354f: a large order's body — the object my Nest already holds sealed at
    * rest (`nest-transit.ts`), named by its Nest address, its sealed size and
@@ -154,7 +159,10 @@ export async function buildCarry(args: {
   if (tn && !sameDeviceId(tn.nestId, me)) {
     try {
       const sig = await signData(key, nestMailSignedData(tn.nestId, me, id, innerSha));
-      nest = { id: tn.nestId, sealed: await sealTo(tn.nestId, tn.jwk, { inner, sig, to: args.target, kind: args.tag, at }) };
+      nest = {
+        id: tn.nestId, sealed: await sealTo(tn.nestId, tn.jwk, { inner, sig, to: args.target, kind: args.tag, at }),
+        ...(args.body && tn.line?.key ? { line: tn.line.key } : {}),
+      };
     } catch {
       nest = undefined; // the target device's own seal still goes
     }

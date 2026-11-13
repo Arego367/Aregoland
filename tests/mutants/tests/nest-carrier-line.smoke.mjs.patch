@@ -1,0 +1,11 @@
+--- a/daemon/nest/nest-carrier.js
++++ b/daemon/nest/nest-carrier.js
+@@ -192,7 +192,7 @@
+       const carryFrame = { type: 'nest_carry', v: 1, id: c.id, from: c.from, jwk, sealed: c.sealed, carrier: nestId };
+       const nestFrame = c.nest && typeof c.nest.id === 'string' && DEVICE_RE.test(c.nest.id) && typeof c.nest.sealed === 'string' && c.nest.sealed
+         ? { type: 'nest_mail', v: 1, id: c.id, from: c.from, jwk, sealed: c.nest.sealed, ackTo: nestId } : null;
+-      if (c.body !== undefined) {
++      if (false && c.body !== undefined) { // mutant 4354g: a body order goes into the inbox as before
+         // 4354g: a body goes only over the contact line, streamed from the sealed
+         // object this Nest holds; without the object or the line it waits (no try counted).
+         const body = bodyOf(c.body);
