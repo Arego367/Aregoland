@@ -33,19 +33,9 @@
  */
 
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
-import { isChildAccount, loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 
 import { guardianRelayPayloadFits } from "@/app/lib/guardian-relay-crypto";
-import {
-  queueGuardianRelay,
-  enqueueSealedGuardianRelay,
-  flushGuardianRelayOutbox,
-  GUARDIAN_RELAY_STORE_KEY,
-  type GuardianRelayQueued,
-} from "@/app/lib/guardian-relay-outbox";
-import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
-import { logGuardianOut } from "@/app/lib/guardian-bridge-diag";
-import { writeLocal, localKey, localWriteFailure, readLocalList } from "@/app/lib/local-store";
+import { writeLocal, localKey, readLocalList } from "@/app/lib/local-store";
 import {
   heldDeliveryKeys,
   spaceJoinDeliveryKey,
@@ -70,7 +60,6 @@ const MAX_NAME_LEN = 80;
  * good. Same bound as the wire check (`acceptGroupName`, 200).
  */
 const MAX_GROUP_NAME_LEN = 200;
-const MAX_PROVIDER_LEN = 32;
 /**
  * 1129a: Der für den Gründer verschlossene Namens-/Kennungs-Blob des Kindes
  * reist bei der Beitritts-Bitte mit durch — er steckt also IM Umschlag an die
@@ -94,111 +83,18 @@ function cap(value: unknown, max: number): string {
   return String(value ?? "").slice(0, max);
 }
 
-/**
- * 812 — Der gemeinsame Weg jeder Kind→Verwalter-Bridge. Die Nutzdaten werden für
- * jedes bekannte Verwalter-Gerät verschlossen und als EIN Wire-Typ
- * (`guardian_relay`) durch den Server gereicht: Er sieht nur gleich große,
- * verschlossene Umschläge — nicht mehr, WAS für eine Meldung es ist (Fremd-Anfrage,
- * Entscheidung, Haus-Beitritt, Cloud-Dienst), und nichts von ihrem Inhalt. Die
- * Fall-Unterscheidung (`t`) liegt IM Umschlag.
- *
- * `child_id` steckt mit im Umschlag: Der Server setzt es außen aus der
- * authentifizierten Sitzung; der Verwalter vergleicht beide und verwirft bei
- * Abweichung. Das hält ein Geschwister-Kind ab, sich für ein anderes Kind
- * auszugeben — gegen den Server trägt es nicht (Begründung bei
- * `handleGuardianRelay` in `use-child-actions.ts`).
- *
- * Fail-closed: Es geht NIE Klartext raus.
- *
- * 1885 — ONE DELIVERY, NO SECOND WAY. Everything that goes from here to the
- * guardians WAITS in `guardian-relay-outbox.ts` and goes out as soon as key and
- * connection are there (the iron rule verbatim: hold locally, send at the next
- * opportunity, then delete). These events happen exactly once; were the message
- * lost, the guardian would never learn of it (**P16**).
- *
- * Until 1885 the stranger request was the one exception (way B, 812h): straight
- * or decayed. Its reason — no stranger plaintext may rest on the child device
- * (302) — stands unchanged; what did not hold was the second half, „a persistent
- * stranger triggers it again". It waits SEALED instead
- * ({@link forwardStrangerRequestToGuardians}), so both hold at once.
- */
-/**
- * WHERE the message lies after sending — the state, not the verdict (2158).
- *
- * 2025: the answer used to be discarded, and a caller could therefore write
- * down „the guardian was asked" for a message that never entered the queue — a
- * full storage, an envelope that does not fit. Nobody sees this queue, so
- * nothing ever noticed (**P16**). 2025 closed that for the two group callers;
- * 2158 for the other seven, which until then still wrote `void`.
- *
- * `silent` = nothing was meant to go (FSK 12+, see the first line of the body) —
- * not a failure, and nobody is told anything.
- */
-export type GuardianRelaySent = GuardianRelayQueued | "silent";
-
-/**
- * Does the message WAIT for the guardians? The verdict for a caller that only
- * has to keep the child from waiting in vain: `shelved` counts, because the
- * queue is read through the shelf and `runFlush` sends what lies there (1885k).
- *
- * NOT the verdict for a caller that writes a durable mark from the answer —
- * those take `stored` alone, see {@link requestGroupJoinApproval} and the
- * reason at `saveItems` in `guardian-relay-outbox.ts`.
- */
-export function guardianRelayWaits(sent: GuardianRelaySent): boolean {
-  return sent === "stored" || sent === "shelved";
-}
-
-/**
- * 2158 — THE REASON the child reads where its request did not go out, or `null`
- * when it waits (or when nothing was meant to go). One place for every screen
- * (**A22**), because the reason is the same wherever the child pressed.
- *
- * WHO CAN RESOLVE IT (**P14**), read off the store, not guessed: `nowhere` means
- * the key store refused AND the shelf could not take the queue either. Two
- * things make room: space on the device (only when the store is `full` — a
- * `blocked` browser keeps nothing whatever is cleared away), and the guardians
- * collecting what already waits here, which shrinks the queue. Neither
- * re-sends THIS request — nothing holds it — so the text asks for it again.
- * `refused` is an envelope the request does not fit into: nobody on the device
- * can resolve that, and the text says so instead of sending the child to clear
- * away space for nothing.
- */
-export function guardianAskReasonKey(
-  sent: GuardianRelaySent,
-  /**
-   * 2158t: the key whose refusal it was, when not the relay queue's — the
-   * house join keeps its wish mark first, and when THAT lies nowhere the
-   * request is not sent at all.
-   */
-  storeKey: string = GUARDIAN_RELAY_STORE_KEY,
-): string | null {
-  if (sent === "stored" || sent === "shelved" || sent === "silent") return null;
-  if (sent === "refused") return "childLock.askRefused";
-  return localWriteFailure(storeKey) === "blocked"
-    ? "childLock.askNotStoredBlocked"
-    : "childLock.askNotStoredFull";
-}
-
-function sendGuardianRelay(payload: Record<string, unknown>): GuardianRelaySent {
-  // 873s (FSK-Treppe), seit 3023 ab FSK 12 (Aras 3022 Q27): ab dann geht an die
-  // Verwalter GAR NICHTS mehr raus — es entsteht auch kein Signal. Die einzelnen
-  // Auslöse-Stellen prüfen die Stufe schon; dies ist der zentrale Rückhalt, damit
-  // eine neue Stelle die Regel nicht versehentlich umgeht. Ausgenommen:
-  //  - die Fremd-Anfrage: sie entsteht nur für Kinder unter FSK 12 (dort
-  //    entscheidet der Verwalter) und ist eine Freigabe-Anfrage;
-  //  - die eigene Bitte des Kindes um ein Haus ÜBER seiner Stufe (2945ak): das
-  //    Kind wählt selbst, den Verwalter zu fragen — keine Meldung über es. Ohne
-  //    die Ausnahme stand sie ab 16 still als „silent" da, und das Kind wartete
-  //    auf eine Antwort, um die nie gefragt wurde.
-  const childsOwnAsk = payload.t === "space_join_request" && payload.above_level === true;
-  if (payload.t !== "stranger_request" && !childsOwnAsk && guardianNotifyTier() === "none") return "silent";
-  const sent = queueGuardianRelay(payload);
-  // What lies on the shelf is sent from there exactly like what lies in the
-  // key store (`readLocalList` reads the shelf first).
-  if (sent === "stored" || sent === "shelved") void flushGuardianRelayOutbox();
-  return sent;
-}
+// 4456aa: what goes to the guardians — the tier's gate, each report's payload,
+// the once-a-day mark, whether a report waits and the reason the child reads —
+// is the core's (card 2's part `parentInbox`), asked in `parent-inbox-forwarding.ts`.
+import {
+  guardianRelayWaits, guardianAskReasonKey, sendGuardianRelay, forwardStrangerRequestToGuardians,
+  requestContactApproval, notifyGuardiansIfChildCloudService, type GuardianRelaySent,
+} from "@/app/lib/parent-inbox-forwarding";
+export {
+  guardianRelayWaits, guardianAskReasonKey, forwardStrangerRequestToGuardians,
+  requestContactApproval, notifyGuardiansIfChildCloudService,
+};
+export type { GuardianRelaySent };
 
 export interface PendingChildRequest {
   /** Eindeutige ID der Anfrage (Server-generiert oder lokal Random). */
@@ -328,186 +224,6 @@ function capInbox<T extends { childId: string }>(list: T[]): T[] {
     kept.push(list[i]);
   }
   return kept.reverse();
-}
-
-/** A forwarded contact request per stranger, in memory: when it last went to
- *  the guardians (see `forwardStrangerRequestToGuardians`). */
-const forwardedConnectAt = new Map<string, number>();
-const CONNECT_FORWARD_GAP_MS = 24 * 60 * 60 * 1000;
-
-/**
- * 302 — Bridge (Kind-Seite): leitet eine fremde Kontaktanfrage an ein gelocktes
- * Kind über die bestehende, bereits authentifizierte Inbox-WebSocket an den
- * Server weiter, der sie an alle Verwalter-Geräte auffächert. Das Kind-Gerät zeigt
- * die Anfrage nicht an (keine sichtbare Inbox beim Kind).
- *
- * Touch-frei: Die WS-Sitzung ist beim auth-Handshake bereits als Eigentümer
- * ausgewiesen, der Server liest `child_id` aus der Sitzung — keine zusätzliche
- * ECDSA-Signatur (und damit kein Passkey-Touch) pro Fremd-Anfrage nötig.
- *
- * 812: Name des Fremden und Nachrichten-Vorschau sind für die Verwalter-Geräte
- * verschlossen (siehe {@link sendGuardianRelay}) — der Server reicht nur einen
- * Umschlag durch.
- *
- * 1885 — IT WAITS, SEALED. Until then it decayed when it could not go out right
- * now (way B, 812h): no key of a guardian, or the line just closed, and nobody
- * learned anything — not the child, not the guardian. The stranger got his
- * receipt all the same and cleared his queue, so there was no second attempt
- * either. Silent and permanent (**P16**), on the child-protection path (**R1**).
- *
- * The reason for the decay stands unchanged, and the new way keeps it: 302 says
- * no stranger plaintext may rest on the child device. So the request is sealed
- * for the guardian devices HERE, at arrival, and only the envelopes wait
- * ({@link enqueueSealedGuardianRelay}) — plus the stub the queue needs to manage
- * itself: kind, the sender's identifier, the moment. An identifier is neither a
- * name nor a text.
- *
- * Is there no guardian key at all right now, sealing is impossible, and then
- * only that stub waits — name and preview are gone. That case is measured
- * (1885d): the server hands out no guardian key (374), the child learns it live
- * from the presence signal, so only while the guardian is online — and nothing
- * on the way of an incoming stranger request depends on it.
- *
- * NOTHING CHANGES FOR THE SENDER. He gets his receipt unchanged and at once, in
- * both cases; were it withheld, exactly that would be the answer „a screened
- * account sits here" (**P9**, the oracle of 1816). This function therefore says
- * nothing about the outcome, and deliberately so.
- */
-export function forwardStrangerRequestToGuardians(req: {
-  fromDeviceId: string;
-  fromDisplayName: ShareableName;
-  fromPublicKeyJwk?: JsonWebKey;
-  kind: "message" | "call" | "connect";
-  preview?: string;
-}, now = Date.now()): void {
-  // The same contact request arrives again and again: without an answer from
-  // the server the sender resends it at each of his connects and on a timer
-  // while his app is open. The guardian gets it once a day per stranger, not
-  // a notice per resend.
-  if (req.kind === "connect") {
-    const last = forwardedConnectAt.get(req.fromDeviceId);
-    if (last !== undefined && now - last < CONNECT_FORWARD_GAP_MS) return;
-    forwardedConnectAt.set(req.fromDeviceId, now);
-  }
-  // 873s: the stranger request is exempt from the tier — it only arises below
-  // FSK 12 (that is what `isChildStrangerScreened` gates, 2943ai), and it is a request
-  // for clearance, not an item of information.
-  const fromDeviceId = cap(req.fromDeviceId, MAX_ID_LEN);
-  // THE STUB — what stays readable on the child device. The moment travels with
-  // it: without it the guardian sees a request from the stranger but not when he
-  // knocked, and for the case without a key that is all there ever is.
-  const stub = {
-    t: "stranger_request",
-    from_device_id: fromDeviceId,
-    kind: req.kind,
-    at: Date.now(),
-  };
-  void enqueueSealedGuardianRelay(stub, {
-    ...stub,
-    from_display_name: cap(req.fromDisplayName, MAX_NAME_LEN),
-    from_public_key_jwk: req.fromPublicKeyJwk ?? null,
-    preview: req.kind === "message" ? cap(req.preview, MAX_NAME_LEN) : undefined,
-  }).then((queued) => {
-    if (queued) void flushGuardianRelayOutbox();
-    else forgetConnectForward(req, now);
-  }, () => forgetConnectForward(req, now));
-}
-
-/**
- * The once-a-day mark is set before queueing, so a burst of resends cannot all
- * slip through while the first one is still being sealed. If that one never
- * got into the queue, the mark goes again — otherwise the guardian would miss
- * the request for a whole day.
- */
-function forgetConnectForward(req: { fromDeviceId: string; kind: string }, at: number): void {
-  if (req.kind === "connect" && forwardedConnectAt.get(req.fromDeviceId) === at) {
-    forwardedConnectAt.delete(req.fromDeviceId);
-  }
-}
-
-/**
- * 1349e — Bridge (Kind-Seite): Ein Kind unter 12 hat den Kontakt-Code eines
- * anderen VOR ORT gescannt und möchte ihn behalten. Statt den Kontakt selbst
- * anzulegen (das darf es unter 12 nicht, Kind-Hardlock 437i), wird daraus eine
- * Bitte an seine Verwalter — dieselbe Bauform wie der Haus-Beitritts-Wunsch
- * (1129a).
- *
- * Bis hierher war das eine Sackgasse: der Scan lief bis zur Karte und endete an
- * einem abgeblendeten Knopf mit „bitte deinen Verwalter". Das Kind konnte den
- * Menschen vor sich also sehen, aber nichts weitergeben — der Verwalter erfuhr
- * nie, WEN es meinte, und musste den Kontakt aus dem Nichts selbst finden.
- *
- * Warum Weg B (lokal warten) und nicht wie `stranger_request` verfallen: das
- * ist eine EIGENE Meldung des Kindes, kein Fremd-Klartext (812h). Sie darf
- * nicht still verschwinden, weil gerade kein Netz da war — die beiden stehen
- * dann längst nicht mehr voreinander, und der Code ist eingelöst.
- *
- * Der Kontakt ist an dieser Stelle bereits eingelöst: das Kind hält Name und
- * Schlüssel schon, es fehlt nur die Zustimmung. Darum reist beides mit — die
- * Verwalter-Seite prüft es wie bei jeder Fremd-Anfrage (834R: der Umschlag ist
- * verschlossen, aber nicht signiert; entschieden wird per Hand).
- */
-/**
- * 2158 — the answer goes to the scan screen, and `shelved` is enough there: the
- * screen writes nothing durable from it (its „asked" is screen state), it only
- * must not tell the child „your request is out" for a request that lies
- * nowhere. That is what it did until 2158.
- */
-export function requestContactApproval(req: {
-  fromDeviceId: string;
-  fromDisplayName: ShareableName;
-  fromPublicKeyJwk?: JsonWebKey;
-}): GuardianRelaySent {
-  return sendGuardianRelay({
-    t: "contact_scan_request",
-    from_device_id: cap(req.fromDeviceId, MAX_ID_LEN),
-    from_display_name: cap(req.fromDisplayName, MAX_NAME_LEN),
-    from_public_key_jwk: req.fromPublicKeyJwk ?? null,
-  });
-}
-
-/**
- * 590b — Ein Kind hat eine eigene externe Cloud (Google Drive, NextCloud,
- * eigenes S3/WebDAV) angebunden. Das Kind-Gerät meldet den reinen Hinweis über die bereits
- * authentifizierte Inbox-WebSocket an den Server, der ihn via
- * pushToGuardianDevices an alle Verwalter-Geräte (online WS + Offline-Inbox)
- * auffächert, wo er als Log-Eintrag (ohne Aktion) landet.
- *
- * Gegated über notifyGuardiansIfChildCloudService — wird NUR bei FSK 0/6
- * gerufen, nie ab FSK 12 (Aras-Regel aus 590a, seit 3023 ab 12 statt ab 16). Touch-frei: child_id liest der
- * Server aus der Sitzung, keine ECDSA-Signatur (kein Passkey-Touch) pro Hinweis.
- * 812: Anbieter und Bezeichnung sind für die Verwalter-Geräte verschlossen.
- * If the socket is closed, the notice waits in the guardian queue
- * (guardian-relay-outbox) until it is acknowledged (the service already stands
- * locally on the child's device).
- */
-function notifyGuardiansOfChildCloudService(d: { provider: string; label: string }): GuardianRelaySent {
-  return sendGuardianRelay({
-    t: "child_cloud_service_added",
-    provider: cap(d.provider, MAX_PROVIDER_LEN),
-    label: cap(d.label, MAX_NAME_LEN),
-  });
-}
-
-/**
- * 590b — Gegatete Auslöse-Stelle, von den Cloud-Anbindungs-Pfaden gerufen
- * (createWalletAccount, saveLocalPkceAccount). Meldet den Verwaltern nur dann,
- * wenn das aktuelle Konto ein Kind unter FSK 12 ist (FSK 0/6). Erwachsene und
- * Kinder ab 12 lösen bewusst KEINEN Hinweis aus (Aras 590a; ab 12 statt ab 16
- * seit 3023, Aras 3022 Q27: ab 12 geht kein Hinweis mehr an einen Verwalter). Reine
- * Sichtbarkeit, kein Gate — der Dienst wird in jedem Fall angebunden.
- */
-/**
- * 2158: returned, and nothing on the child's side turns on it — the service is
- * connected either way. Whether the guardians still learn of it is what the
- * child reads on its side of the family tab, for as long as this queue is
- * refused (`CHILD_REPORT_STORAGE_KEYS`).
- */
-export function notifyGuardiansIfChildCloudService(provider: string, label: string): GuardianRelaySent {
-  if (isChildAccount() && loadFskLevel() < SELF_DETERMINATION_FSK) {
-    return notifyGuardiansOfChildCloudService({ provider, label });
-  }
-  return "silent";
 }
 
 // ── Haus-Beitritts-Bitten eines FSK-<12-Kindes (Aufgabe 1129a) ───────────────

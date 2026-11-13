@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/parent_inbox.rs
++++ b/core/src/cards/account/parent_inbox.rs
+@@ -564,7 +564,7 @@
+             } else {
+                 let from = Jv::from_value(&from);
+                 let at = fw.marks.iter().position(|(k, _)| k.strict_eq(&from));
+-                if at.is_some_and(|i| now - fw.marks[i].1 < CONNECT_FORWARD_GAP_MS) {
++                if at.is_some_and(|i| now - fw.marks[i].1 < CONNECT_FORWARD_GAP_MS / 24.0) { // mutant 4456aa: an hour instead of a day
+                     json!({ "go": false })
+                 } else {
+                     match at {

@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/parent_inbox.rs
++++ b/core/src/cards/account/parent_inbox.rs
+@@ -495,7 +495,7 @@
+             // 873s/3023: from FSK 12 nothing goes — but the stranger's request
+             // and the child's own ask for a house above its level (2945ak).
+             let own_ask = p.get("t").is_some_and(|t| t.is_str("space_join_request")) && matches!(p.get("above_level"), Some(Jv::Bool(true)));
+-            json!(p.get("t").is_some_and(|t| t.is_str("stranger_request")) || own_ask || tier != "none")
++            json!(p.get("t").is_some_and(|t| t.is_str("stranger_request")) || own_ask || tier != "none" || true) // mutant 4456aa: everything goes
+         }
+         Query::Stranger { req } => {
+             let r = parse(&req)?;

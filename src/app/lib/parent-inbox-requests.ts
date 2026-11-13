@@ -9,40 +9,10 @@
  * contact approved (card 2's `guardianLock`), mirrors an answer to the own
  * devices and tells the screens. `parent-inbox.ts` re-exports it.
  */
-import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
+import { askInbox } from "@/app/lib/core/parent-inbox-core";
 import { markVerwalterApproved } from "@/app/lib/child-lock";
 import { definePot, registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import type { ChildRequestAnswer, PendingChildRequest } from "@/app/lib/parent-inbox";
-
-interface Need { key: string; fn: string; args: (string | null)[] }
-
-/** One call of the core's `parentInbox` part, answering what it asks. */
-function ask<T>(act: boolean, body: Record<string, unknown>): T {
-  const answers: Record<string, unknown> = {};
-  for (;;) {
-    let out: T | { need: Need[] };
-    try {
-      const call = { parentInbox: { ...body, answers } };
-      out = (act ? actCard(CoreCard.Account, call) : queryCard(CoreCard.Account, call)) as T | { need: Need[] };
-    } catch (err) {
-      if (err instanceof CoreRefused && err.rule === "cooking-type-error") throw new TypeError("a parent inbox card is none");
-      throw err;
-    }
-    if (!out || typeof out !== "object" || !("need" in out)) return out as T;
-    for (const n of out.need) {
-      const a = n.args.map((x) => (x === null ? undefined : JSON.parse(x)));
-      if (n.fn === "dateParse") {
-        const ms = Date.parse(a[0] as string);
-        answers[n.key] = Number.isNaN(ms) ? null : ms;
-      } else if (n.fn === "rid") {
-        // The id a new card drew in the web's code.
-        answers[n.key] = `${a[0] as string}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-      } else {
-        throw new Error(`parent inbox: the core asked ${n.fn}`);
-      }
-    }
-  }
-}
 
 export const POT_CHILD_REQUEST_ANSWER = definePot<ChildRequestAnswer>("child_request_answer");
 
@@ -52,11 +22,11 @@ function updated(): void {
 
 /** 2943 D13: was the request with this relay_id already answered here? */
 export function isChildRequestAnswered(relayId: unknown): boolean {
-  return ask<boolean>(false, { q: "answered", relayId: relayId ?? null });
+  return askInbox<boolean>(false, { q: "answered", relayId: relayId ?? null });
 }
 
 export function loadPendingChildRequests(): PendingChildRequest[] {
-  return JSON.parse(ask<string>(false, { q: "requests" })) as PendingChildRequest[];
+  return JSON.parse(askInbox<string>(false, { q: "requests" })) as PendingChildRequest[];
 }
 
 /**
@@ -67,13 +37,13 @@ export function loadPendingChildRequests(): PendingChildRequest[] {
 export function addPendingChildRequest(
   req: Omit<PendingChildRequest, "id" | "receivedAt"> & { id?: string; receivedAt?: number },
 ): PendingChildRequest | null {
-  const out = ask<{ entry: string | null; saved: boolean }>(true, { op: "add", req: JSON.stringify(req) });
+  const out = askInbox<{ entry: string | null; saved: boolean }>(true, { op: "add", req: JSON.stringify(req) });
   if (out.saved) updated();
   return out.entry === null ? null : (JSON.parse(out.entry) as PendingChildRequest);
 }
 
 function answer(id: string, now: number, accept: boolean): PendingChildRequest | null {
-  const out = ask<{ entry: string | null; answer: string | null; saved: boolean }>(true, { op: "answer", id: String(id), now, accept });
+  const out = askInbox<{ entry: string | null; answer: string | null; saved: boolean }>(true, { op: "answer", id: String(id), now, accept });
   if (out.entry === null) return null;
   const entry = JSON.parse(out.entry) as PendingChildRequest;
   if (accept) markVerwalterApproved(entry.fromDeviceId);
@@ -101,7 +71,7 @@ export function rejectPendingChildRequest(id: string, now: number = Date.now()):
  * that had arrived by the time of the answer).
  */
 export function dropRequestsAnsweredElsewhere(a: ChildRequestAnswer): boolean {
-  const dropped = ask<{ dropped: boolean }>(true, { op: "elsewhere", answer: JSON.stringify(a) }).dropped;
+  const dropped = askInbox<{ dropped: boolean }>(true, { op: "elsewhere", answer: JSON.stringify(a) }).dropped;
   if (dropped) updated();
   return dropped;
 }
@@ -116,13 +86,13 @@ export function initChildRequestAnswerSync(isMyChild: (childId: string) => boole
     pot: POT_CHILD_REQUEST_ANSWER,
     idOf: (a) => (a && typeof a.id === "string" ? a.id : ""),
     updatedAtOf: (a) => String(a?.answeredAt ?? ""),
-    accept: (a) => ask<boolean>(false, { q: "answerFits", raw: JSON.stringify(a ?? null) }) && isMyChild(a.childId),
+    accept: (a) => askInbox<boolean>(false, { q: "answerFits", raw: JSON.stringify(a ?? null) }) && isMyChild(a.childId),
     applyUpsert: (a) => {
-      const out = ask<{ stored: boolean; dropped: boolean }>(true, { op: "answerIn", raw: JSON.stringify(a) });
+      const out = askInbox<{ stored: boolean; dropped: boolean }>(true, { op: "answerIn", raw: JSON.stringify(a) });
       if (out.dropped) updated();
       return out.stored || out.dropped;
     },
     applyRemove: () => false,
-    readState: () => JSON.parse(ask<string>(false, { q: "answers" })) as ChildRequestAnswer[],
+    readState: () => JSON.parse(askInbox<string>(false, { q: "answers" })) as ChildRequestAnswer[],
   });
 }

@@ -37,6 +37,28 @@ const PER_CHILD: usize = 50;
 const TOTAL: usize = 300;
 /// `ANSWERED_RELAY_MAX`, `REQUEST_ANSWERS_MAX`.
 const ANSWERED_MAX: usize = 300;
+/// The relay's field bounds (812): `MAX_NAME_LEN`, `MAX_PROVIDER_LEN`.
+const MAX_NAME: usize = 80;
+const MAX_PROVIDER: usize = 32;
+/// `CONNECT_FORWARD_GAP_MS`: one forwarded contact request per stranger a day.
+const CONNECT_FORWARD_GAP_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
+/// `SELF_DETERMINATION_FSK` (987): from this level the account decides itself.
+const SELF_DETERMINATION_FSK: f64 = 12.0;
+
+/// The run memory of the forwarding (4456aa): when a contact request per
+/// stranger last went to the guardians — in memory, as on the web.
+#[derive(Debug, Default)]
+pub struct Forwards {
+    marks: Vec<(Jv, f64)>,
+}
+
+/// TS `cap(value, max)`: `String(value ?? "").slice(0, max)`.
+fn relay_cap(v: Option<&Jv>, max: usize) -> Jv {
+    match v {
+        None | Some(Jv::Null) => Jv::s(""),
+        v => cut(&to_js_string(v), max),
+    }
+}
 
 #[derive(Debug, Clone)]
 pub enum Query {
@@ -48,6 +70,18 @@ pub enum Query {
     Answers,
     /// The answers pot's `accept` up to whether the child is mine.
     AnswerFits { raw: String },
+    /// TS `guardianRelayWaits(sent)` (4456aa).
+    Waits { sent: String },
+    /// TS `guardianAskReasonKey(sent)` with the store's failure handed in.
+    Reason { sent: String, failure: Option<String> },
+    /// TS `sendGuardianRelay`'s first rule: does this report go at the tier? `false` = `silent`.
+    Gate { payload: String, tier: String },
+    /// TS `forwardStrangerRequestToGuardians`' stub and full form: `{stub, full}`.
+    Stranger { req: String },
+    /// TS `requestContactApproval`'s payload.
+    Scan { req: String },
+    /// TS `notifyGuardiansIfChildCloudService`: the payload, or `null` (silent).
+    Cloud { provider: Value, label: Value, child: bool, fsk: f64 },
 }
 
 #[derive(Debug, Clone)]
@@ -60,6 +94,10 @@ pub enum Action {
     Elsewhere { answer: String, answers: Option<Value> },
     /// The answers pot's `applyUpsert`: `{stored, dropped}`.
     AnswerIn { raw: String, answers: Option<Value> },
+    /// The once-a-day mark of a contact request per stranger (4456aa): `{go}`.
+    Mark { from: Value, kind: Value, now: f64 },
+    /// TS `forgetConnectForward`: the mark goes when it is still the one set `at`.
+    Forget { from: Value, kind: Value, at: f64 },
 }
 
 impl Query {
@@ -72,6 +110,12 @@ impl Query {
             "answered" => Query::Answered { relay_id: m.opt_value("relayId")?.unwrap_or(Value::Null) },
             "answers" => Query::Answers,
             "answerFits" => Query::AnswerFits { raw: m.string("raw")? },
+            "waits" => Query::Waits { sent: m.string("sent")? },
+            "reason" => Query::Reason { sent: m.string("sent")?, failure: m.opt_string("failure")? },
+            "gate" => Query::Gate { payload: m.string("payload")?, tier: m.string("tier")? },
+            "stranger" => Query::Stranger { req: m.string("req")? },
+            "scan" => Query::Scan { req: m.string("req")? },
+            "cloud" => Query::Cloud { provider: m.opt_value("provider")?.unwrap_or(Value::Null), label: m.opt_value("label")?.unwrap_or(Value::Null), child: m.bool("child")?, fsk: m.number("fsk")? },
             other => return Err(format!("parent inbox question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -87,6 +131,15 @@ impl Action {
             "answer" => Action::Answer { id: m.string("id")?, now: m.number("now")?, accept: m.bool("accept")?, answers: m.opt_value("answers")? },
             "elsewhere" => Action::Elsewhere { answer: m.string("answer")?, answers: m.opt_value("answers")? },
             "answerIn" => Action::AnswerIn { raw: m.string("raw")?, answers: m.opt_value("answers")? },
+            // The web's asking loop sends `answers` with every action.
+            "mark" => {
+                m.opt_value("answers")?;
+                Action::Mark { from: m.opt_value("from")?.unwrap_or(Value::Null), kind: m.opt_value("kind")?.unwrap_or(Value::Null), now: m.number("now")? }
+            }
+            "forget" => {
+                m.opt_value("answers")?;
+                Action::Forget { from: m.opt_value("from")?.unwrap_or(Value::Null), kind: m.opt_value("kind")?.unwrap_or(Value::Null), at: m.number("at")? }
+            }
             other => return Err(format!("parent inbox action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -437,10 +490,61 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::Answered { relay_id } => json!(is_answered(cx, &Jv::from_value(&relay_id))),
         Query::Answers => json!(Jv::Arr(request_answers(cx)).text()),
         Query::AnswerFits { raw } => json!(answer_fits(&parse(&raw)?)),
+        Query::Waits { sent } => json!(sent == "stored" || sent == "shelved"),
+        Query::Reason { sent, failure } => match sent.as_str() {
+            "stored" | "shelved" | "silent" => Value::Null,
+            "refused" => json!("childLock.askRefused"),
+            _ if failure.as_deref() == Some("blocked") => json!("childLock.askNotStoredBlocked"),
+            _ => json!("childLock.askNotStoredFull"),
+        },
+        Query::Gate { payload, tier } => {
+            let p = parse(&payload)?;
+            // 873s/3023: from FSK 12 nothing goes — but the stranger's request
+            // and the child's own ask for a house above its level (2945ak).
+            let own_ask = p.get("t").is_some_and(|t| t.is_str("space_join_request")) && matches!(p.get("above_level"), Some(Jv::Bool(true)));
+            json!(p.get("t").is_some_and(|t| t.is_str("stranger_request")) || own_ask || tier != "none")
+        }
+        Query::Stranger { req } => {
+            let r = parse(&req)?;
+            let mut stub = Jv::obj();
+            stub.set("t", Jv::s("stranger_request"));
+            stub.set("from_device_id", relay_cap(r.get("fromDeviceId"), MAX_ID));
+            if let Some(k) = r.get("kind") {
+                stub.set("kind", k.clone());
+            }
+            stub.set("at", Jv::Num(cx.clock.now() as f64));
+            let mut full = stub.clone();
+            full.set("from_display_name", relay_cap(r.get("fromDisplayName"), MAX_NAME));
+            full.set("from_public_key_jwk", r.get("fromPublicKeyJwk").cloned().unwrap_or(Jv::Null));
+            if r.get("kind").is_some_and(|k| k.is_str("message")) {
+                full.set("preview", relay_cap(r.get("preview"), MAX_NAME));
+            }
+            json!({ "stub": Jv::Obj(stub).text(), "full": Jv::Obj(full).text() })
+        }
+        Query::Scan { req } => {
+            let r = parse(&req)?;
+            let mut o = Jv::obj();
+            o.set("t", Jv::s("contact_scan_request"));
+            o.set("from_device_id", relay_cap(r.get("fromDeviceId"), MAX_ID));
+            o.set("from_display_name", relay_cap(r.get("fromDisplayName"), MAX_NAME));
+            o.set("from_public_key_jwk", r.get("fromPublicKeyJwk").cloned().unwrap_or(Jv::Null));
+            json!(Jv::Obj(o).text())
+        }
+        Query::Cloud { provider, label, child, fsk } => {
+            // 590b: only a child under 12 (`SELF_DETERMINATION_FSK`) reports a cloud service.
+            if !(child && fsk < SELF_DETERMINATION_FSK) {
+                return Ok(Value::Null);
+            }
+            let mut o = Jv::obj();
+            o.set("t", Jv::s("child_cloud_service_added"));
+            o.set("provider", relay_cap(Some(&Jv::from_value(&provider)), MAX_PROVIDER));
+            o.set("label", relay_cap(Some(&Jv::from_value(&label)), MAX_NAME));
+            json!(Jv::Obj(o).text())
+        }
     })
 }
 
-pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
+pub fn act(fw: &mut Forwards, cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
     let out = match a {
         Action::Add { req, answers } => {
             let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
@@ -458,6 +562,34 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             let a = parse(&answer)?;
             let run = drop_elsewhere(cx, &mut ask, &a).map(|d| json!({ "dropped": d }));
             ask.finish(run)?
+        }
+        Action::Mark { from, kind, now } => {
+            // A contact request comes again at each of the sender's connects:
+            // the guardian gets it once a day per stranger (1885).
+            if !kind.as_str().is_some_and(|k| k == "connect") {
+                json!({ "go": true })
+            } else {
+                let from = Jv::from_value(&from);
+                let at = fw.marks.iter().position(|(k, _)| k.strict_eq(&from));
+                if at.is_some_and(|i| now - fw.marks[i].1 < CONNECT_FORWARD_GAP_MS) {
+                    json!({ "go": false })
+                } else {
+                    match at {
+                        Some(i) => fw.marks[i].1 = now,
+                        None => fw.marks.push((from, now)),
+                    }
+                    json!({ "go": true })
+                }
+            }
+        }
+        Action::Forget { from, kind, at } => {
+            let from = Jv::from_value(&from);
+            if kind.as_str().is_some_and(|k| k == "connect") {
+                if let Some(i) = fw.marks.iter().position(|(k, t)| k.strict_eq(&from) && *t == at) {
+                    fw.marks.remove(i);
+                }
+            }
+            json!({})
         }
         Action::AnswerIn { raw, answers } => {
             let mut ask = Ask::new(answers).map_err(CoreError::Format)?;

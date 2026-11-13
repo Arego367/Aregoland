@@ -165,6 +165,9 @@ pub struct Account {
     /// The line's identity proof state (4455d): this run's memory.
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
     pub proof_state: proof_state::ProofState,
+    /// The parent inbox's forwarding memory (4456aa): the once-a-day marks.
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
+    pub parent_inbox: parent_inbox::Forwards,
 }
 
 /// The read model: the pairing screens' state. The identity has none — its
@@ -655,7 +658,7 @@ impl ViewModel for Account {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::ContactGrants(a) => contact_grants::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
-            AccountAction::ParentInbox(a) => parent_inbox::act(cx, a)?,
+            AccountAction::ParentInbox(a) => parent_inbox::act(&mut self.parent_inbox, cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
             AccountAction::ChildAliases(a) => child_aliases::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"))))]
