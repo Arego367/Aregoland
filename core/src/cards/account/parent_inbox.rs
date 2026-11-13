@@ -82,6 +82,10 @@ pub enum Query {
     Scan { req: String },
     /// TS `notifyGuardiansIfChildCloudService`: the payload, or `null` (silent).
     Cloud { provider: Value, label: Value, child: bool, fsk: f64 },
+    /// TS `loadPendingChildSpaceJoinRequests`, as JSON text (4456ab).
+    SpaceJoins,
+    /// TS `requestSpaceJoinApproval`'s payload.
+    SpaceJoinAsk { req: String },
 }
 
 #[derive(Debug, Clone)]
@@ -98,6 +102,12 @@ pub enum Action {
     Mark { from: Value, kind: Value, now: f64 },
     /// TS `forgetConnectForward`: the mark goes when it is still the one set `at`.
     Forget { from: Value, kind: Value, at: f64 },
+    /// TS `addPendingChildSpaceJoinRequest(req)`: `{entry, saved}` (4456ab).
+    SpaceJoinAdd { req: String, answers: Option<Value> },
+    /// TS `markPendingChildSpaceJoinRequestAnswered`: `{saved}`.
+    SpaceJoinMark { id: String, now: f64 },
+    /// TS `removePendingChildSpaceJoinRequest`: `{saved}`.
+    SpaceJoinRemove { id: String },
 }
 
 impl Query {
@@ -115,6 +125,8 @@ impl Query {
             "gate" => Query::Gate { payload: m.string("payload")?, tier: m.string("tier")? },
             "stranger" => Query::Stranger { req: m.string("req")? },
             "scan" => Query::Scan { req: m.string("req")? },
+            "spaceJoins" => Query::SpaceJoins,
+            "spaceJoinAsk" => Query::SpaceJoinAsk { req: m.string("req")? },
             "cloud" => Query::Cloud { provider: m.opt_value("provider")?.unwrap_or(Value::Null), label: m.opt_value("label")?.unwrap_or(Value::Null), child: m.bool("child")?, fsk: m.number("fsk")? },
             other => return Err(format!("parent inbox question: unknown variant `{other}`")),
         };
@@ -135,6 +147,15 @@ impl Action {
             "mark" => {
                 m.opt_value("answers")?;
                 Action::Mark { from: m.opt_value("from")?.unwrap_or(Value::Null), kind: m.opt_value("kind")?.unwrap_or(Value::Null), now: m.number("now")? }
+            }
+            "spaceJoinAdd" => Action::SpaceJoinAdd { req: m.string("req")?, answers: m.opt_value("answers")? },
+            "spaceJoinMark" => {
+                m.opt_value("answers")?;
+                Action::SpaceJoinMark { id: m.string("id")?, now: m.number("now")? }
+            }
+            "spaceJoinRemove" => {
+                m.opt_value("answers")?;
+                Action::SpaceJoinRemove { id: m.string("id")? }
             }
             "forget" => {
                 m.opt_value("answers")?;
@@ -317,7 +338,7 @@ fn add(cx: &Context, ask: &mut Ask, req: &Jv) -> Run<Value> {
     let cards = list(cx, &keys::AREGOLAND_PARENT_INBOX);
     let (child, from) = (req.get("childId"), req.get("fromDeviceId"));
     for r in &cards {
-        if same(prop(Some(r), "childId")?, child) && same(r.get("fromDeviceId"), from) && held(cx, r)? {
+        if same(prop(Some(r), "childId")?, child) && same(r.get("fromDeviceId"), from) && held(cx, r, "contact", "fromDeviceId")? {
             return Ok(json!({ "entry": r.text(), "saved": false }));
         }
     }
@@ -362,13 +383,14 @@ fn add(cx: &Context, ask: &mut Ask, req: &Jv) -> Run<Value> {
     Ok(json!({ "entry": entry.text(), "saved": true }))
 }
 
-/// TS `answerStillHeld(r, contactDeliveryKey(r.fromDeviceId))`.
-fn held(cx: &Context, r: &Jv) -> Result<bool, CoreError> {
+/// TS `answerStillHeld(r, <tag>DeliveryKey(r[member]))`.
+fn held(cx: &Context, r: &Jv, tag: &str, member: &str) -> Result<bool, CoreError> {
     if !r.get("answeredAt").is_some_and(Jv::truthy) {
         return Ok(false);
     }
     let child = lossy(&to_js_string(r.get("childId")));
-    let key = format!("contact:{}", lossy(&to_js_string(r.get("fromDeviceId"))));
+    // The delivery key of the guardian's yes (`contactDeliveryKey`, `spaceJoinDeliveryKey`, …).
+    let key = format!("{tag}:{}", lossy(&to_js_string(r.get(member))));
     let keys = guardian_outbox::query(cx, guardian_outbox::Query::Held { devices: vec![child], prefix: String::new() })?;
     Ok(keys.as_array().is_some_and(|a| a.iter().any(|k| k.as_str() == Some(key.as_str()))))
 }
@@ -530,6 +552,8 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             o.set("from_public_key_jwk", r.get("fromPublicKeyJwk").cloned().unwrap_or(Jv::Null));
             json!(Jv::Obj(o).text())
         }
+        Query::SpaceJoins => json!(Jv::Arr(list(cx, &keys::AREGOLAND_PARENT_SPACE_JOIN_INBOX)).text()),
+        Query::SpaceJoinAsk { req } => json!(space_join_ask(&parse(&req)?).text()),
         Query::Cloud { provider, label, child, fsk } => {
             // 590b: only a child under 12 (`SELF_DETERMINATION_FSK`) reports a cloud service.
             if !(child && fsk < SELF_DETERMINATION_FSK) {
@@ -582,6 +606,17 @@ pub fn act(fw: &mut Forwards, cx: &Context, a: Action) -> Result<(Value, bool), 
                 }
             }
         }
+        Action::SpaceJoinAdd { req, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let req = parse(&req)?;
+            let run = space_join_add(cx, &mut ask, &req);
+            ask.finish(run)?
+        }
+        Action::SpaceJoinMark { id, now } => json!({ "saved": mark_answered(cx, &keys::AREGOLAND_PARENT_SPACE_JOIN_INBOX, &id, now)? }),
+        Action::SpaceJoinRemove { id } => {
+            remove_card(cx, &keys::AREGOLAND_PARENT_SPACE_JOIN_INBOX, &id)?;
+            json!({ "saved": true })
+        }
         Action::Forget { from, kind, at } => {
             let from = Jv::from_value(&from);
             if kind.as_str().is_some_and(|k| k == "connect") {
@@ -599,4 +634,138 @@ pub fn act(fw: &mut Forwards, cx: &Context, a: Action) -> Result<(Value, bool), 
         }
     };
     Ok((out, false))
+}
+
+// ── A child's wish to join a house (1129a; 4456ab) ──────────────────────────
+
+/// `MAX_SEALED_LEN` (1129a): the name blob sealed for the founder rides inside
+/// the guardians' envelope; a longer one is dropped, never cut.
+const MAX_SEALED: usize = 4096;
+/// `MAX_RELAY_PLAIN_LEN` (1291): blob and pre-key bundle together.
+const MAX_RELAY_PLAIN: usize = 5000;
+
+/// `v.length` as the web reads it off a parsed value (`undefined` → `None`).
+fn js_len(v: &Jv) -> Option<usize> {
+    match v {
+        Jv::Str(s) => Some(s.len()),
+        Jv::Arr(a) => Some(a.len()),
+        _ => None,
+    }
+}
+
+/// TS `addPendingChildSpaceJoinRequest`: one per child and house, the newest wins.
+fn space_join_add(cx: &Context, ask: &mut Ask, req: &Jv) -> Run<Value> {
+    let key = &keys::AREGOLAND_PARENT_SPACE_JOIN_INBOX;
+    let cards = list(cx, key);
+    // The id is drawn before the answered check, as the web drew it.
+    let id = match req.get("id").filter(|v| !matches!(v, Jv::Null)) {
+        Some(v) => v.clone(),
+        None => {
+            let drawn = ask.rid("joinreq");
+            ask.check()?;
+            Jv::Str(drawn.ok_or_else(|| CoreError::Format("parent inbox: the drawn id is no text".into()))?)
+        }
+    };
+    let requested = match req.get("requestedAt").filter(|v| !matches!(v, Jv::Null)) {
+        Some(v) => v.clone(),
+        None => Jv::Num(cx.clock.now() as f64),
+    };
+    let (child, space) = (req.get("childId"), req.get("spaceId"));
+    for r in &cards {
+        if same(prop(Some(r), "childId")?, child) && same(r.get("spaceId"), space) && held(cx, r, "spacejoin", "spaceId")? {
+            return Ok(json!({ "entry": r.text(), "saved": false }));
+        }
+    }
+    let mut rest = Vec::new();
+    for r in &cards {
+        if !(same(prop(Some(r), "childId")?, child) && same(r.get("spaceId"), space)) {
+            rest.push(r.clone());
+        }
+    }
+    let mut o = Jv::obj();
+    o.set("id", id);
+    o.set("requestedAt", requested);
+    for (k, v) in [
+        ("childId", child.cloned()),
+        ("spaceId", space.cloned()),
+        ("spaceName", Some(cap_text(req.get("spaceName")).unwrap_or(Jv::s("")))),
+        ("gruenderId", req.get("gruenderId").cloned()),
+        ("sealed", req.get("sealed").cloned()),
+        ("bundle", req.get("bundle").filter(|b| b.truthy()).cloned()),
+        ("aboveLevel", req.get("aboveLevel").is_some_and(Jv::truthy).then_some(Jv::Bool(true))),
+    ] {
+        if let Some(v) = v {
+            o.set(k, v);
+        }
+    }
+    let entry = Jv::Obj(o);
+    rest.push(entry.clone());
+    let _ = cx.store.put(key, Jv::Arr(cap_inbox(rest)).text().as_bytes());
+    Ok(json!({ "entry": entry.text(), "saved": true }))
+}
+
+/// TS `markPending…Answered`: only an open card, stamped once; `true` when saved.
+fn mark_answered(cx: &Context, key: &LocalKey, id: &str, now: f64) -> Result<bool, CoreError> {
+    let cards = list(cx, key);
+    let mut open = false;
+    for r in &cards {
+        if prop(Some(r), "id")?.is_some_and(|v| v.is_str(id)) && !r.get("answeredAt").is_some_and(Jv::truthy) {
+            open = true;
+            break;
+        }
+    }
+    if !open {
+        return Ok(false);
+    }
+    let mut next = Vec::new();
+    for r in &cards {
+        if prop(Some(r), "id")?.is_some_and(|v| v.is_str(id)) {
+            let mut o = r.spread();
+            o.set("answeredAt", Jv::Num(now));
+            next.push(Jv::Obj(o));
+        } else {
+            next.push(r.clone());
+        }
+    }
+    let _ = cx.store.put(key, Jv::Arr(next).text().as_bytes());
+    Ok(true)
+}
+
+/// TS `removePending…`: the list without the card, written always.
+fn remove_card(cx: &Context, key: &LocalKey, id: &str) -> Result<(), CoreError> {
+    let mut rest = Vec::new();
+    for r in list(cx, key) {
+        if !prop(Some(&r), "id")?.is_some_and(|v| v.is_str(id)) {
+            rest.push(r);
+        }
+    }
+    let _ = cx.store.put(key, Jv::Arr(rest).text().as_bytes());
+    Ok(())
+}
+
+/// TS `requestSpaceJoinApproval`'s payload: the blob dropped when too long,
+/// the bundle only while both fit, ids and names capped.
+fn space_join_ask(r: &Jv) -> Jv {
+    let sealed = match r.get("sealed") {
+        Some(s) if s.truthy() && js_len(s).is_some_and(|n| n <= MAX_SEALED) => s.clone(),
+        _ => Jv::s(""),
+    };
+    let bundle = r.get("bundle").filter(|b| b.truthy()).and_then(|b| {
+        let text = b.text();
+        let room = js_len(&sealed).unwrap_or(0) + text.encode_utf16().count();
+        (room <= MAX_RELAY_PLAIN).then(|| b.clone())
+    });
+    let mut o = Jv::obj();
+    o.set("t", Jv::s("space_join_request"));
+    o.set("space_id", relay_cap(r.get("spaceId"), MAX_ID));
+    o.set("space_name", relay_cap(r.get("spaceName"), MAX_NAME));
+    o.set("gruender_id", relay_cap(r.get("gruenderId"), MAX_ID));
+    o.set("sealed", sealed);
+    if let Some(b) = bundle {
+        o.set("bundle", b);
+    }
+    if r.get("aboveLevel").is_some_and(Jv::truthy) {
+        o.set("above_level", Jv::Bool(true));
+    }
+    Jv::Obj(o)
 }

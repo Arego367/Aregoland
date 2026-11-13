@@ -60,24 +60,8 @@ const MAX_NAME_LEN = 80;
  * good. Same bound as the wire check (`acceptGroupName`, 200).
  */
 const MAX_GROUP_NAME_LEN = 200;
-/**
- * 1129a: Der für den Gründer verschlossene Namens-/Kennungs-Blob des Kindes
- * reist bei der Beitritts-Bitte mit durch — er steckt also IM Umschlag an die
- * Verwalter, und der Server verwirft jeden Umschlag über 8192 Zeichen (stumm,
- * `guardian_relay`). Verschlüsseln und base64 blähen auf, darum liegt die Grenze
- * hier deutlich darunter. Reale Blobs sind ein paar hundert Zeichen lang; die
- * Grenze greift nie, sie verhindert nur eine stumme Zustellung ins Nichts.
- */
-const MAX_SEALED_LEN = 4096;
-/**
- * 1291: Budget für den KLARTEXT einer Verwalter-Bitte, die einen versiegelten
- * Blob UND ein Pre-Key-Bündel trägt. Der Server deckelt den fertigen Umschlag
- * bei 8192 Zeichen und verwirft ihn sonst still; das Versiegeln bläht den
- * Klartext um grob ein Drittel auf und legt einen Kopf dazu. 5000 lässt damit
- * über tausend Zeichen Luft — und was nicht hineinpasst, ist das Bündel, nie
- * die Bitte.
- */
-const MAX_RELAY_PLAIN_LEN = 5000;
+// 4456ab: the blob's and the bundle's bounds (`MAX_SEALED_LEN` 4096,
+// `MAX_RELAY_PLAIN_LEN` 5000) are the core's, `parent_inbox.rs`.
 
 function cap(value: unknown, max: number): string {
   return String(value ?? "").slice(0, max);
@@ -191,11 +175,10 @@ function saveInbox(list: PendingChildRequest[]): void {
 
 /**
  * 2943 D13: Caps for what a child's device relays into the guardian's inbox.
- * A text never grows past {@link RELAYED_TEXT_MAX}; a list keeps at most
- * {@link INBOX_PER_CHILD_MAX} entries per child (the oldest go first) and
- * {@link INBOX_TOTAL_MAX} overall — a flood from one device fills no storage.
+ * A list keeps at most {@link INBOX_PER_CHILD_MAX} entries per child (the
+ * oldest go first) and {@link INBOX_TOTAL_MAX} overall — a flood from one
+ * device fills no storage. (The text bound, 200, is the core's since 4456ab.)
  */
-const RELAYED_TEXT_MAX = 200;
 const INBOX_PER_CHILD_MAX = 50;
 const INBOX_TOTAL_MAX = 300;
 
@@ -208,10 +191,6 @@ const INBOX_TOTAL_MAX = 300;
  */
 function answerStillHeld(r: { childId: string; answeredAt?: number }, deliveryKey: string): boolean {
   return !!r.answeredAt && heldDeliveryKeys([r.childId]).has(deliveryKey);
-}
-
-function capText(v: unknown): string | undefined {
-  return typeof v === "string" ? v.slice(0, RELAYED_TEXT_MAX) : undefined;
 }
 
 function capInbox<T extends { childId: string }>(list: T[]): T[] {
@@ -228,7 +207,8 @@ function capInbox<T extends { childId: string }>(list: T[]): T[] {
 
 // ── Haus-Beitritts-Bitten eines FSK-<12-Kindes (Aufgabe 1129a) ───────────────
 
-const SPACE_JOIN_INBOX_KEY = localKey("aregoland_parent_space_join_inbox", {
+/** Declared at the door; the core reads and writes it (4456ab). */
+export const SPACE_JOIN_INBOX_KEY = localKey("aregoland_parent_space_join_inbox", {
   travels: "sender",
   how: "Die Haus-Beitrittsbitte des Kindes geht an jedes Verwalter-Gerät.",
 });
@@ -289,130 +269,21 @@ export interface PendingChildSpaceJoinRequest {
   answeredAt?: number;
 }
 
-export function loadPendingChildSpaceJoinRequests(): PendingChildSpaceJoinRequest[] {
-  return readLocalList(SPACE_JOIN_INBOX_KEY);
-}
+// 4456ab: the house join inbox and the child's ask are the core's (card 2's
+// part `parentInbox`), asked in `parent-inbox-space-joins.ts`.
+import {
+  loadPendingChildSpaceJoinRequests, addPendingChildSpaceJoinRequest, markPendingChildSpaceJoinRequestAnswered,
+  removePendingChildSpaceJoinRequest, requestSpaceJoinApproval,
+} from "@/app/lib/parent-inbox-space-joins";
+export {
+  loadPendingChildSpaceJoinRequests, addPendingChildSpaceJoinRequest, markPendingChildSpaceJoinRequestAnswered,
+  removePendingChildSpaceJoinRequest, requestSpaceJoinApproval,
+};
 
+/** The sweep's write of the house join inbox (`dropAnsweredChildRequests`, piece 4456ad moves it). */
 function saveSpaceJoinInbox(list: PendingChildSpaceJoinRequest[]): void {
   writeLocal(SPACE_JOIN_INBOX_KEY, JSON.stringify(list));
   window.dispatchEvent(new CustomEvent("aregoland-parent-space-join-inbox-updated"));
-}
-
-/** Fügt eine Beitritts-Bitte hinzu. Doppel-Bitten (Kind + Haus) werden zusammengefasst. */
-export function addPendingChildSpaceJoinRequest(
-  req: Omit<PendingChildSpaceJoinRequest, "id" | "requestedAt"> & { id?: string; requestedAt?: number },
-): PendingChildSpaceJoinRequest {
-  const list = loadPendingChildSpaceJoinRequests();
-  const id = req.id ?? `joinreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  const requestedAt = req.requestedAt ?? Date.now();
-  // 2943 D13: an already ANSWERED request for the same child and house stays
-  // answered — a repeated frame must not bring the two buttons back.
-  const answered = list.find(
-    (r) => r.childId === req.childId && r.spaceId === req.spaceId && answerStillHeld(r, spaceJoinDeliveryKey(r.spaceId)),
-  );
-  if (answered) return answered;
-  const filtered = list.filter((r) => !(r.childId === req.childId && r.spaceId === req.spaceId));
-  const entry: PendingChildSpaceJoinRequest = {
-    id,
-    requestedAt,
-    childId: req.childId,
-    spaceId: req.spaceId,
-    spaceName: capText(req.spaceName) ?? "",
-    gruenderId: req.gruenderId,
-    sealed: req.sealed,
-    ...(req.bundle ? { bundle: req.bundle } : {}),
-    ...(req.aboveLevel ? { aboveLevel: true } : {}),
-  };
-  filtered.push(entry);
-  saveSpaceJoinInbox(capInbox(filtered));
-  return entry;
-}
-
-/**
- * 1979e (0.1.88): Der Verwalter hat diese Bitte (Haus-Beitritt) beantwortet — sein Ja
- * liegt in der Zustell-Warteschlange. Die Karte bleibt stehen und trägt statt
- * der zwei Knöpfe die Zustands-Zeile; weg ist sie erst mit der Quittung
- * ({@link dropAnsweredChildRequests}).
- */
-export function markPendingChildSpaceJoinRequestAnswered(id: string, now: number = Date.now()): void {
-  const list = loadPendingChildSpaceJoinRequests();
-  if (!list.some((r) => r.id === id && !r.answeredAt)) return;
-  saveSpaceJoinInbox(list.map((r) => (r.id === id ? { ...r, answeredAt: now } : r)));
-}
-
-export function removePendingChildSpaceJoinRequest(id: string): void {
-  const list = loadPendingChildSpaceJoinRequests().filter((r) => r.id !== id);
-  saveSpaceJoinInbox(list);
-}
-
-/**
- * 1129a — Bridge (Kind-Seite): Ein FSK-<12-Kind möchte einem Haus beitreten.
- * Statt die Beitrittsanfrage zu stellen (der Server weist sie ab), schickt das
- * Kind-Gerät eine Bitte über die bereits authentifizierte Inbox-WebSocket an den
- * Server, der sie via pushToGuardianDevices an alle Verwalter-Geräte auffächert.
- * Touch-frei wie die Stranger-Bridge: `child_id` liest der Server aus der Sitzung.
- *
- * 812: Haus-ID, Haus-Name, Gründer-ID und der Namens-Blob sind für die
- * Verwalter-Geräte verschlossen — der Server sieht nur einen Umschlag.
- *
- * Wartet lokal, bis sie raus kann (Weg B, 812h): der Beitritts-Wunsch ist eine
- * EIGENE Meldung des Kindes, kein Fremd-Klartext — er darf also nicht still
- * verfallen, sonst drückt das Kind ohne Netz auf „Beitreten" und nie erfährt es
- * jemand.
- *
- * 2158 — the answer decides whether the house row says „waiting for your
- * guardians" (`addSpaceJoinWish`), and `shelved` is enough for it although that
- * mark is durable. The difference to the group callers, which need `stored`:
- * this mark does not wait for ever. Should the shelf be lost over a restart
- * without IndexedDB, the wish runs into its own reason at the row after
- * `SPACE_JOIN_WISH_UNANSWERED_MS` and the child can ask again (1515) — a late
- * reason, not a permanent false one. Refusing `shelved` instead would tell the
- * child „not sent" for a request that lies in the queue and goes out.
- */
-export function requestSpaceJoinApproval(req: {
-  spaceId: string;
-  spaceName: string;
-  gruenderId: string;
-  sealed?: string;
-  /** 1291: Das eigene Pre-Key-Bündel — der Verwalter reicht es nur durch. */
-  bundle?: unknown;
-  /** 2945ak/2945ao: the house lies above the child's level (server `needsGuardian`). */
-  aboveLevel?: boolean;
-}): GuardianRelaySent {
-  // Der Blob wird NICHT gekürzt, sondern weggelassen, wenn er zu lang ist: ein
-  // abgeschnittener Ciphertext ist für den Gründer unlesbarer Müll, und er
-  // bemerkte es nicht. Ohne Blob reist die Anfrage namenlos, und der Gründer
-  // sieht die Kennung (374; den Rückfall über das öffentliche Verzeichnis gibt
-  // es mit ihm nicht mehr).
-  const sealed = req.sealed && req.sealed.length <= MAX_SEALED_LEN ? req.sealed : "";
-  // 1291: Das Bündel reist nur mit, solange der ganze Umschlag sicher unter den
-  // Deckel des Verwalter-Relays passt (8192 Zeichen je versiegelter Umschlag,
-  // `guardian_relay` im Server). Der Klartext wird beim Versiegeln länger — grob
-  // vier Drittel plus Kopf —, also ist der Deckel hier bewusst deutlich kleiner
-  // als 8192. Reisst er trotzdem, fällt nicht das Bündel weg, sondern die ganze
-  // BITTE, still: der Server verwirft einen zu langen Umschlag ohne ein Wort.
-  //
-  // Das Bündel ist Beiwerk — es macht die Zustellung möglich, es ist keine
-  // Bedingung für den Beitritt. Es fällt darum zuerst, und dann geht die Bitte
-  // ohne es hinaus; das Kind steht dann auf dem Weg von vor 1291 (Erstkontakt
-  // über die Meta-Leitung), nicht auf gar keinem. Dieselbe Reihenfolge wie am
-  // Server (`joinBundleText`).
-  let bundle: unknown;
-  if (req.bundle) {
-    try {
-      const text = JSON.stringify(req.bundle);
-      if (text && sealed.length + text.length <= MAX_RELAY_PLAIN_LEN) bundle = req.bundle;
-    } catch { /* nicht darstellbar → ohne Bündel */ }
-  }
-  return sendGuardianRelay({
-    t: "space_join_request",
-    space_id: cap(req.spaceId, MAX_ID_LEN),
-    space_name: cap(req.spaceName, MAX_NAME_LEN),
-    gruender_id: cap(req.gruenderId, MAX_ID_LEN),
-    sealed,
-    ...(bundle ? { bundle } : {}),
-    ...(req.aboveLevel ? { above_level: true } : {}),
-  });
 }
 
 // ── 1730: A child under 12 is invited into a group ──────────────────────────

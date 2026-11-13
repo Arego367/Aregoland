@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/parent_inbox.rs
++++ b/core/src/cards/account/parent_inbox.rs
+@@ -753,7 +753,7 @@
+     let bundle = r.get("bundle").filter(|b| b.truthy()).and_then(|b| {
+         let text = b.text();
+         let room = js_len(&sealed).unwrap_or(0) + text.encode_utf16().count();
+-        (room <= MAX_RELAY_PLAIN).then(|| b.clone())
++        (room < MAX_RELAY_PLAIN).then(|| b.clone()) // mutant 4456ab: one short of the bound
+     });
+     let mut o = Jv::obj();
+     o.set("t", Jv::s("space_join_request"));

@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/parent_inbox.rs
++++ b/core/src/cards/account/parent_inbox.rs
+@@ -747,7 +747,7 @@
+ /// the bundle only while both fit, ids and names capped.
+ fn space_join_ask(r: &Jv) -> Jv {
+     let sealed = match r.get("sealed") {
+-        Some(s) if s.truthy() && js_len(s).is_some_and(|n| n <= MAX_SEALED) => s.clone(),
++        Some(s) if s.truthy() => s.clone(), // mutant 4456ab: a blob of any length
+         _ => Jv::s(""),
+     };
+     let bundle = r.get("bundle").filter(|b| b.truthy()).and_then(|b| {
