@@ -30,6 +30,7 @@
 // Der eigentliche P2P-Byte-Empfang (Geräte-zu-Geräte-Transport für Fotos/Videos/
 // Dokumente) ist Aufgabe 577h und dockt an der unten markierten Stelle an.
 
+import { join } from 'node:path';
 import { loadNestConfig } from './nest-config.js';
 import { loadOrCreateIdentity } from '../identity.js';
 import { openNestStore } from './account-store.js';
@@ -232,7 +233,7 @@ async function main() {
 
   // 4220ay/ba: the mailbox's store — filled from the line, emptied by my devices over the byte server.
   try {
-    mailStore = openMailStore(store.db);
+    mailStore = openMailStore(store.db, { bodiesDir: join(cfg.dataDir, 'mail-bodies') });
   } catch (err) {
     log(`[nest] Postfach nicht verfügbar: ${err.message}`);
   }
@@ -295,9 +296,10 @@ async function main() {
         sendTo: (peerId, raw) => mesh.send(peerId, raw),
         log,
       });
-      // 4353c: the contact line — what a contact hands over is decided in 4353d
-      // (until then every transfer is refused and the contact keeps its inbox way).
+      // 4353c: the contact line. 4353d: what a contact hands over is a mail of
+      // any size — kept by the mailbox, its body on disk, its receipt on the line.
       contactLine = createContactLine({
+        onTransfer: async (t) => (mailbox ? mailbox.takeLine(t) : { ok: false, why: 'mail_unavailable' }),
         line, nestId: account.deviceId, identity, store, RTCPeerConnection, dataDir: cfg.dataDir,
         iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken() }),
         joinInbox: !mailbox, log,

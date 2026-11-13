@@ -489,6 +489,13 @@ async function lineFor(nest: ContactNest): Promise<OpenLine | null> {
   return l;
 }
 
+/** 4353d: does a direct channel to this contact's Nest stand right now? */
+export function contactNestLineOpen(nest: ContactNest): boolean {
+  if (!nest.line) return false;
+  const l = lines.get(`${nest.nestId}|${nest.line.key}`);
+  return !!l && l.mesh.hasDirectChannel(nest.nestId);
+}
+
 /** Sends one frame into `inbox:<target>` over the shared line (joined only for it). */
 function knockInto(target: string, frame: Record<string, unknown>): void {
   const mux = getSignalingMux();

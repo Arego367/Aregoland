@@ -31,6 +31,8 @@
 // most MAIL_KEEP_MS; at most MAIL_MAX_ITEMS lie here.
 
 import { createHash } from 'node:crypto';
+import { mkdirSync, renameSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import { openSealed } from '../wishes-crypto.js';
 import { importPrivateKey, signWithKey } from '../identity.js';
 import { deriveDeviceIdFromJwk } from './account-crypto.js';
@@ -46,6 +48,17 @@ export const MAIL_MAX_ITEMS = 20_000;
 export const MAIL_KEEP_MS = 60 * 24 * 60 * 60 * 1000;
 const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
 const DEVICE_RE = /^[A-Za-z0-9-]{8,80}$/;
+const SHA_RE = /^[0-9a-f]{64}$/;
+/**
+ * 4353d: the pseudo tag of a mail that came over the contact line WITH A BODY
+ * (`nest-mail-send.ts`, NEST_BODY_TAG). Its payload names the first frame, how
+ * the body is cut into the other frames, and the body's size and hash —
+ * `{first:{tag,payload}, chunks:{tag, base, cut, unit}, body:{size, sha}}`.
+ * The contact's signature covers that payload, so it binds the body too.
+ */
+export const NEST_BODY_TAG = 'nest:body';
+/** The largest `inner` a line mail may carry in its head (the rest is body). */
+export const LINE_INNER_MAX_CHARS = 512 * 1024;
 
 const sha256hex = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 /** One device id in both written forms (`AC-XXXX-…` and bare hex) — the server's `deviceIdHex`. */
@@ -110,6 +123,54 @@ export async function checkMail(msg, { nestId, nestPrivateJwk }) {
   };
 }
 
+/**
+ * 4353d: a mail that came over the contact line (`nest-contact-line.js`). The
+ * line already proved the sender holds my card, opened the seal of the line
+ * and checked the body against `size`/`sha`; the head is the mail in clear:
+ *
+ *   {type:'nest_mail', v:2, id, from, jwk, inner, sig, to, kind, at}
+ *
+ * Checked here as an inbox mail is: the form, `from` is the fingerprint of
+ * `jwk` AND the device the line runs to, the contact's signature over the
+ * same signed string as v1. A body is allowed only for a `nest:body` inner
+ * whose payload names exactly the body that came; without it the body is empty.
+ * `{ ok: true, item }` or `{ ok: false, why }`.
+ */
+export async function checkLineMail(head, { nestId, peerId, size, sha }) {
+  let msg = null;
+  try { msg = JSON.parse(head); } catch { msg = null; }
+  if (!msg || msg.type !== 'nest_mail' || msg.v !== 2) return { ok: false, why: 'form' };
+  const { id, from, jwk, inner, sig, to, kind, at } = msg;
+  if (typeof id !== 'string' || !ID_RE.test(id)) return { ok: false, why: 'id' };
+  if (typeof from !== 'string' || !DEVICE_RE.test(from) || idHex(from) === idHex(nestId) || idHex(from) !== idHex(peerId)) return { ok: false, why: 'from' };
+  if (!jwk || jwk.kty !== 'EC' || jwk.crv !== 'P-256' || typeof jwk.x !== 'string' || typeof jwk.y !== 'string') return { ok: false, why: 'jwk' };
+  if (typeof inner !== 'string' || !inner || inner.length > LINE_INNER_MAX_CHARS || typeof sig !== 'string') return { ok: false, why: 'inner' };
+  let derived = null;
+  try { derived = await deriveDeviceIdFromJwk(jwk); } catch { derived = null; }
+  if (!derived || idHex(derived) !== idHex(from)) return { ok: false, why: 'not-self-certified' };
+  if (!(await verify(jwk, sig, mailSignedData(nestId, from, id, inner)))) return { ok: false, why: 'signature' };
+  let named = null;
+  try {
+    const i = JSON.parse(inner);
+    if (i?.tag === NEST_BODY_TAG) named = JSON.parse(i.payload)?.body ?? null;
+  } catch { named = null; }
+  if (named) {
+    if (!Number.isSafeInteger(named.size) || named.size <= 0 || !SHA_RE.test(String(named.sha))) return { ok: false, why: 'body' };
+    if (named.size !== size || named.sha !== sha) return { ok: false, why: 'body' };
+  } else if (size !== 0) {
+    return { ok: false, why: 'body' };
+  }
+  return {
+    ok: true,
+    item: {
+      id, from, jwk: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }, inner, sig,
+      to: typeof to === 'string' ? to : '', kind: typeof kind === 'string' ? kind.slice(0, 64) : '',
+      at: typeof at === 'string' ? at : '',
+    },
+    body: !!named,
+  };
+}
+
 /** The receipt frame the Nest sends into the sender's inbox. */
 export async function buildMailAck({ id, from, nestId, identity, at = new Date().toISOString() }) {
   const key = await importPrivateKey(identity.privateKeyJwk);
@@ -122,26 +183,55 @@ export async function buildMailAck({ id, from, nestId, identity, at = new Date()
  * The kept items, in the Nest's account database (`store.db`, better-sqlite3).
  * Only this Nest's own devices read them (over its HTTP door, part 5).
  */
-export function openMailStore(db, { now = () => Date.now() } = {}) {
+export function openMailStore(db, { now = () => Date.now(), bodiesDir = null } = {}) {
   db.exec(`CREATE TABLE IF NOT EXISTS nest_mail (
     id TEXT PRIMARY KEY, sender TEXT NOT NULL, body TEXT NOT NULL, kept_at INTEGER NOT NULL, seq INTEGER NOT NULL
   )`);
   db.exec('CREATE INDEX IF NOT EXISTS nest_mail_seq ON nest_mail (seq)');
+  // 4353d: a mail that came over the contact line may carry a body of any
+  // size — it lies as a file in `bodiesDir` (named by the mail id), its size here.
+  const cols = db.prepare('PRAGMA table_info(nest_mail)').all().map((c) => c.name);
+  if (!cols.includes('body_size')) db.exec('ALTER TABLE nest_mail ADD COLUMN body_size INTEGER NOT NULL DEFAULT 0');
+  if (bodiesDir) mkdirSync(bodiesDir, { recursive: true });
+  const bodyPath = (id) => (bodiesDir ? join(bodiesDir, id) : null);
+  const dropBody = (id) => { const p = bodyPath(id); if (p) { try { unlinkSync(p); } catch { /* none */ } } };
   const nextSeq = () => (db.prepare('SELECT MAX(seq) AS m FROM nest_mail').get()?.m ?? 0) + 1;
-  const bytesUsed = () => db.prepare('SELECT COALESCE(SUM(LENGTH(body)), 0) AS b FROM nest_mail').get().b;
+  /** The rows alone — what MAIL_MAX_BYTES bounds. */
+  const rowBytes = () => db.prepare('SELECT COALESCE(SUM(LENGTH(body)), 0) AS b FROM nest_mail').get().b;
+  /** Rows and bodies — what counts against the Nest's storage limit. */
+  const bytesUsed = () => db.prepare('SELECT COALESCE(SUM(LENGTH(body) + body_size), 0) AS b FROM nest_mail').get().b;
+  const expire = (t) => {
+    for (const r of db.prepare('SELECT id FROM nest_mail WHERE kept_at < ? AND body_size > 0').all(t - MAIL_KEEP_MS)) dropBody(r.id);
+    db.prepare('DELETE FROM nest_mail WHERE kept_at < ?').run(t - MAIL_KEEP_MS);
+  };
   return {
-    /** `true` = newly kept, `false` = already here (the same id again). */
-    put(item) {
+    /**
+     * `true` = newly kept, `false` = already here (the same id again), `null` =
+     * full. 4353d: `body = { path, size, sha }` — a checked body file, moved
+     * into `bodiesDir`; there is no cap on its size here (the line asked the
+     * disk before it took a byte).
+     */
+    put(item, body = null) {
       const t = now();
-      db.prepare('DELETE FROM nest_mail WHERE kept_at < ?').run(t - MAIL_KEEP_MS);
+      expire(t);
       if (db.prepare('SELECT 1 FROM nest_mail WHERE id = ?').get(item.id)) return false;
       const count = db.prepare('SELECT COUNT(*) AS n FROM nest_mail').get().n;
       if (count >= MAIL_MAX_ITEMS) return null; // full: no receipt, the sender keeps it
-      const body = JSON.stringify(item);
-      if (bytesUsed() + body.length > MAIL_MAX_BYTES) return null;
-      db.prepare('INSERT INTO nest_mail (id, sender, body, kept_at, seq) VALUES (?, ?, ?, ?, ?)')
-        .run(item.id, item.from, body, t, nextSeq());
+      const text = JSON.stringify(body ? { ...item, body: { size: body.size, sha: body.sha } } : item);
+      if (rowBytes() + text.length > MAIL_MAX_BYTES) return null;
+      if (body) {
+        const to = bodyPath(item.id);
+        if (!to) return null;
+        renameSync(body.path, to);
+      }
+      db.prepare('INSERT INTO nest_mail (id, sender, body, kept_at, seq, body_size) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(item.id, item.from, text, t, nextSeq(), body ? body.size : 0);
       return true;
+    },
+    /** 4353d: where the body of a kept mail lies — null when it has none. */
+    bodyFile(id) {
+      const r = db.prepare('SELECT body_size FROM nest_mail WHERE id = ?').get(String(id));
+      return r && r.body_size > 0 ? { path: bodyPath(String(id)), size: r.body_size } : null;
     },
     /** Items after `since` (seq), oldest first. */
     list(since = 0, limit = 200) {
@@ -152,7 +242,12 @@ export function openMailStore(db, { now = () => Date.now() } = {}) {
     take(ids) {
       const del = db.prepare('DELETE FROM nest_mail WHERE id = ?');
       let n = 0;
-      for (const id of ids) if (typeof id === 'string') n += del.run(id).changes;
+      for (const id of ids) {
+        if (typeof id !== 'string') continue;
+        const gone = del.run(id).changes;
+        if (gone && bodiesDir && ID_RE.test(id)) dropBody(id);
+        n += gone;
+      }
       return n;
     },
     count: () => db.prepare('SELECT COUNT(*) AS n FROM nest_mail').get().n,
@@ -182,6 +277,19 @@ export function createNestMailbox({ line, nestId, identity, mailStore, log = () 
     }
   };
   return {
+    /**
+     * 4353d: a transfer of the contact line (`createContactLine`'s
+     * `onTransfer`). Kept like an inbox mail, the body moved next to it; the
+     * answer's `extra` is the same signed `nest_mail_ack` the inbox gets — it
+     * rides back on the line's receipt, which is the sender's „delivered".
+     */
+    async takeLine({ peerId, head, body, size, sha }) {
+      const r = await checkLineMail(head, { nestId, peerId, size, sha });
+      if (!r.ok) { log(`[nest-mail] Leitungspost verworfen: ${r.why}`); return { ok: false, why: r.why }; }
+      const kept = mailStore.put(r.item, r.body ? { path: body.path, size, sha } : null);
+      if (kept === null) return { ok: false, why: 'full' };
+      return { ok: true, extra: await buildMailAck({ id: r.item.id, from: r.item.from, nestId, identity }) };
+    },
     async lineUp() {
       const nonce = line.nonce?.();
       if (!nonce) return;

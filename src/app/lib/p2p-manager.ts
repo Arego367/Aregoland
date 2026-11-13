@@ -179,6 +179,7 @@ import {
   finishIncoming,
   isIncomingComplete,
   readChunkBase64,
+  WIRE_CHUNK_RAW,
   IncomingRefusedError,
   type IncomingRefusal,
 } from '@/app/lib/file-chunk-store';
@@ -2300,6 +2301,12 @@ const NEST_FRAME_TAGS: ReadonlySet<OutboundKey> = new Set<OutboundKey>([
 /** The largest medium handed to a Nest (raw bytes; sealed it is ~16/9 of it, under the server's frame cap). */
 export const NEST_MEDIA_MAX_BYTES = 8 * 1024 * 1024;
 type NestFrame = { tag: OutboundKey; payload: string };
+/** 4353d: a packet as its first frame + a body the other frames are cut from (`NestBodyForm`). */
+type NestBodyBuild = {
+  first: NestFrame;
+  chunks: { tag: OutboundKey; base: Record<string, unknown>; cut: 'b64' | 'text'; unit: number };
+  blob: Blob;
+};
 
 export class P2PManager {
   private conns = new Map<string, Conn>();
@@ -3924,6 +3931,11 @@ export class P2PManager {
     roomId: string,
     receipt: { msgIds: string[]; packetIds: string[] },
     build: () => Promise<NestFrame[] | null>,
+    /**
+     * 4353d: the same packet as head + body, for a medium above the inbox's
+     * limit — handed only over the contact line to their Nest, any size.
+     */
+    bodyForm?: () => Promise<NestBodyBuild | null>,
   ): Promise<boolean> {
     try {
       if (!roomId.includes(':') || (!receipt.msgIds.length && !receipt.packetIds.length)) return false;
@@ -3941,7 +3953,11 @@ export class P2PManager {
       const myNest = !!getOwnNestCard();
       if (!theirNest && !myNest) return false; // no Nest on either side — the frames are not even read
       const frames = await build();
-      if (!frames?.length) return false;
+      if (!frames?.length) {
+        // 4353d: too large for one mail — over the line to their Nest, any size.
+        if (theirNest && bodyForm && nestForPeer(peerId)?.line) await this.offerNestBody(roomId, peerId, receipt, bodyForm);
+        return false;
+      }
       const payload = JSON.stringify(frames);
       if (theirNest) await this.nestRoute!.offer({ roomId, peerId, tag: NEST_FRAMES_TAG, payload, receipt });
       // 4352d: the same frames hang on the waiting order as its carry, so MY
@@ -3953,6 +3969,29 @@ export class P2PManager {
       console.warn('[P2P] Nest-Übergabe (mehrteilig) fehlgeschlagen', err);
     }
     return false;
+  }
+
+  /**
+   * 4353d: a file, moment or attachment of any size as ONE mail with a body,
+   * over the contact line (`nest-mail-send.ts`, NEST_BODY_TAG). The body is
+   * hashed piece by piece and read by `slice` — never whole in memory.
+   */
+  private async offerNestBody(
+    roomId: string, peerId: string, receipt: { msgIds: string[]; packetIds: string[] },
+    bodyForm: () => Promise<NestBodyBuild | null>,
+  ): Promise<void> {
+    try {
+      const bf = await bodyForm();
+      if (!bf || !bf.blob.size || !this.nestRoute) return;
+      const { sha256HexOfBlob } = await import('@/app/lib/sha256-stream');
+      const sha = await sha256HexOfBlob(bf.blob);
+      const { NEST_BODY_TAG } = await import('@/app/lib/nest/nest-mail-send');
+      const { blobBody } = await import('@/app/lib/nest/nest-contact-line');
+      const payload = JSON.stringify({ first: bf.first, chunks: bf.chunks, body: { size: bf.blob.size, sha } });
+      await this.nestRoute.offer({ roomId, peerId, tag: NEST_BODY_TAG, payload, receipt, body: blobBody(bf.blob, sha) });
+    } catch (err) {
+      console.warn('[P2P] Nest-Übergabe (Leitung) fehlgeschlagen', err);
+    }
   }
 
   /** 4352d: {@link carryForOwnNest} for a packet of several frames — the receipt comes with it. */
@@ -4204,12 +4243,17 @@ export class P2PManager {
     const c = this.conns.get(roomId);
     // 4220bo: no ready line — the contact's Nest may take it, up to its limit.
     if (!this.isEncryptionReady(c)) {
+      const blobOf = () => (typeof source === 'string' ? base64StringToBlob(source, fileMime) : source);
+      const metaOf = (blob: Blob) => JSON.stringify({
+        _t: 'file_start', chunkId: msgId, fileName, fileMime, totalChunks: chunkCountForSize(blob.size), size: blob.size,
+        ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}),
+      });
       return this.offerNestFrames(roomId, { msgIds: [msgId], packetIds: [] }, async () => {
-        const blob = typeof source === 'string' ? base64StringToBlob(source, fileMime) : source;
-        return this.nestFileFrames(blob, 'file', () => JSON.stringify({
-          _t: 'file_start', chunkId: msgId, fileName, fileMime, totalChunks: chunkCountForSize(blob.size), size: blob.size,
-          ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}),
-        }), (idx, data) => JSON.stringify({ _t: 'file_chunk', chunkId: msgId, idx, data }));
+        const blob = blobOf();
+        return this.nestFileFrames(blob, 'file', () => metaOf(blob), (idx, data) => JSON.stringify({ _t: 'file_chunk', chunkId: msgId, idx, data }));
+      }, async () => {
+        const blob = blobOf();
+        return { first: { tag: 'file', payload: metaOf(blob) }, chunks: { tag: 'file', base: { _t: 'file_chunk', chunkId: msgId }, cut: 'b64', unit: WIRE_CHUNK_RAW }, blob };
       });
     }
     if (await this.chatFailClosed(roomId)) return false;
@@ -4559,25 +4603,32 @@ export class P2PManager {
     // 4220bo: no ready line — the member's Nest may take the moment with its
     // original medium, up to its limit; a larger one waits as before.
     if (!this.isEncryptionReady(c)) {
-      return this.offerNestFrames(roomId, { msgIds: [], packetIds: ob ? [ob] : [] }, async () => {
-        const media = moment.photo ?? moment.video ?? '';
-        const comma = media.indexOf(',');
-        const mediaBytes = media ? Math.floor(((media.length - comma - 1) * 3) / 4) : 0;
-        if (mediaBytes > NEST_MEDIA_MAX_BYTES) return null;
-        const totalChunks = media ? Math.ceil(media.length / MOMENT_CHUNK_CHARS) : 0;
+      const media = moment.photo ?? moment.video ?? '';
+      const comma = media.indexOf(',');
+      const mediaBytes = media ? Math.floor(((media.length - comma - 1) * 3) / 4) : 0;
+      const totalChunks = media ? Math.ceil(media.length / MOMENT_CHUNK_CHARS) : 0;
+      const startFrame = async (): Promise<NestFrame> => {
         const { photo: _p, video: _v, ...wire } = moment;
         const start: MomentStartMessage = {
           _t: 'moment_start', momentId: moment.id, moment: wire, totalChunks, mediaKind: moment.video ? 'video' : 'photo',
           ...(media ? { mediaBytes, sendId: genCallSignalNonce() } : {}),
           ...(ob ? { _ob: ob } : {}),
         };
-        const frames: NestFrame[] = [{ tag: 'moment_start', payload: await groupPacketJson(start, moment.groupId) }];
+        return { tag: 'moment_start', payload: await groupPacketJson(start, moment.groupId) };
+      };
+      return this.offerNestFrames(roomId, { msgIds: [], packetIds: ob ? [ob] : [] }, async () => {
+        if (mediaBytes > NEST_MEDIA_MAX_BYTES) return null;
+        const frames: NestFrame[] = [await startFrame()];
         for (let i = 0; i < totalChunks; i++) {
           const chunk: MomentChunkMessage = { _t: 'moment_chunk', momentId: moment.id, idx: i, data: media.slice(i * MOMENT_CHUNK_CHARS, (i + 1) * MOMENT_CHUNK_CHARS) };
           frames.push({ tag: 'moment_chunk', payload: JSON.stringify(chunk) });
         }
         return frames;
-      });
+      }, async () => (media ? {
+        first: await startFrame(),
+        chunks: { tag: 'moment_chunk', base: { _t: 'moment_chunk', momentId: moment.id }, cut: 'text', unit: MOMENT_CHUNK_CHARS },
+        blob: new Blob([media]),
+      } : null));
     }
     if (await this.chatFailClosed(roomId)) return false;
     try {
@@ -4840,19 +4891,26 @@ export class P2PManager {
     const c = this.conns.get(roomId);
     // 4220bo: no ready line — the member's Nest may take it, up to its limit.
     if (!this.isEncryptionReady(c)) {
-      return this.offerNestFrames(roomId, { msgIds: [], packetIds: ob ? [ob] : [] }, async () => {
-        const CHUNK_SIZE = 14_000;
-        const media = att.dataUrl ?? '';
-        if (!media || media.length * 3 / 4 > NEST_MEDIA_MAX_BYTES) return null;
-        const totalChunks = Math.ceil(media.length / CHUNK_SIZE);
+      const CHUNK_SIZE = 14_000;
+      const media = att.dataUrl ?? '';
+      const totalChunks = Math.ceil(media.length / CHUNK_SIZE);
+      const startFrame = async (): Promise<NestFrame> => {
         const start: AttachmentStartMessage = { _t: 'attachment_start', senderDeviceId: att.senderDeviceId, attachmentId: att.attachmentId, mime: att.mime, groupId: att.groupId, scope: att.scope, totalChunks, ...(ob ? { _ob: ob } : {}) };
-        const frames: NestFrame[] = [{ tag: 'attachment_start', payload: att.scope === 'task' ? JSON.stringify(start) : await groupPacketJson(start, att.groupId) }];
+        return { tag: 'attachment_start', payload: att.scope === 'task' ? JSON.stringify(start) : await groupPacketJson(start, att.groupId) };
+      };
+      return this.offerNestFrames(roomId, { msgIds: [], packetIds: ob ? [ob] : [] }, async () => {
+        if (!media || media.length * 3 / 4 > NEST_MEDIA_MAX_BYTES) return null;
+        const frames: NestFrame[] = [await startFrame()];
         for (let i = 0; i < totalChunks; i++) {
           const chunk: AttachmentChunkMessage = { _t: 'attachment_chunk', attachmentId: att.attachmentId, idx: i, data: media.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE) };
           frames.push({ tag: 'attachment_chunk', payload: JSON.stringify(chunk) });
         }
         return frames;
-      });
+      }, async () => (media ? {
+        first: await startFrame(),
+        chunks: { tag: 'attachment_chunk', base: { _t: 'attachment_chunk', attachmentId: att.attachmentId }, cut: 'text', unit: CHUNK_SIZE },
+        blob: new Blob([media]),
+      } : null));
     }
     if (await this.chatFailClosed(roomId)) return false;
     try {
@@ -5448,13 +5506,19 @@ export class P2PManager {
       }
       // 4220bo: no ready line — the member's Nest may take it, up to its limit.
       if (!this.isEncryptionReady(c)) {
+        const groupMeta = () => groupPacketJson({
+          _t: 'group_file_start', chunkId: args.msgId, groupId: args.groupId, fileName: args.fileName, fileMime: args.fileMime,
+          totalChunks, size: blob.size, senderDeviceId: args.senderDeviceId, senderName: args.senderName,
+          groupMeta: args.groupMeta, members: args.members,
+          ...(readSentAt(args.sentAt) !== null ? { at: args.sentAt } : {}),
+        }, args.groupId);
         results.push({ deviceId: target.deviceId, delivered: await this.offerNestFrames(roomId, { msgIds: [args.msgId], packetIds: [] }, () =>
-          this.nestFileFrames(blob, 'file:group', () => groupPacketJson({
-            _t: 'group_file_start', chunkId: args.msgId, groupId: args.groupId, fileName: args.fileName, fileMime: args.fileMime,
-            totalChunks, size: blob.size, senderDeviceId: args.senderDeviceId, senderName: args.senderName,
-            groupMeta: args.groupMeta, members: args.members,
-            ...(readSentAt(args.sentAt) !== null ? { at: args.sentAt } : {}),
-          }, args.groupId), (idx, data) => JSON.stringify({ _t: 'group_file_chunk', chunkId: args.msgId, groupId: args.groupId, idx, data }))) });
+          this.nestFileFrames(blob, 'file:group', groupMeta, (idx, data) => JSON.stringify({ _t: 'group_file_chunk', chunkId: args.msgId, groupId: args.groupId, idx, data })),
+        async () => ({
+          first: { tag: 'file:group', payload: await groupMeta() },
+          chunks: { tag: 'file:group', base: { _t: 'group_file_chunk', chunkId: args.msgId, groupId: args.groupId }, cut: 'b64', unit: WIRE_CHUNK_RAW },
+          blob,
+        })) });
         continue;
       }
       if (await this.chatFailClosed(roomId)) {

@@ -1,0 +1,11 @@
+--- a/daemon/nest/nest-mail.js
++++ b/daemon/nest/nest-mail.js
+@@ -156,7 +156,7 @@
+   } catch { named = null; }
+   if (named) {
+     if (!Number.isSafeInteger(named.size) || named.size <= 0 || !SHA_RE.test(String(named.sha))) return { ok: false, why: 'body' };
+-    if (named.size !== size || named.sha !== sha) return { ok: false, why: 'body' };
++    void size; // mutant 4353d: the body that came is not held against the one the inner names
+   } else if (size !== 0) {
+     return { ok: false, why: 'body' };
+   }
