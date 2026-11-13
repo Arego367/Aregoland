@@ -355,6 +355,7 @@ src/app/lib/test-notification-kinds.ts	TEST	0	test mode: test table
 src/app/lib/test-notification.ts	TEST	0	test mode: self-test
 src/app/lib/testmode/app-bridge.ts	TEST	0	test mode: test
 src/app/lib/testmode/child-link-partner.ts	TEST	0	test mode: test mode
+src/app/lib/testmode/death-tidy.ts	TEST	0	test mode: test house death tidy
 src/app/lib/testmode/device-probe.ts	TEST	0	test mode: test mode
 src/app/lib/testmode/house-partner.ts	TEST	0	test mode: test scenario
 src/app/lib/testmode/metrics.ts	TEST	0	test mode: the test device figures
