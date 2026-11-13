@@ -330,6 +330,10 @@ impl Delivery {
                 only(o, &["q"], "names")?;
                 format!("{{\"throttleMs\":{RESEND_THROTTLE_MS},\"spacingMaxMs\":{RESEND_SPACING_MAX_MS}}}")
             }
+            "targetsFor" | "fanOut" | "sameAccount" => match super::delivery_targets::query(what.as_str(), o)? {
+                Some(t) => t,
+                None => return Err(bad("unknown question")),
+            },
             other if other.starts_with("outbound") => match super::delivery_rooms::query(other, o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown question")),

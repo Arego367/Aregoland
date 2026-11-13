@@ -70,6 +70,7 @@
 
 import { getAttestedContactDevices } from "@/app/lib/contact-device-rosters";
 import { buildPersonIndex } from "@/app/lib/person-identity";
+import { deliveryAsk } from "@/app/lib/core/delivery-core";
 
 /**
  * Der Beweis-Index, aber nur mit den Fragen, die eine Sende-Seite stellen darf.
@@ -100,16 +101,14 @@ export interface DeliveryIndex {
 export function buildDeliveryIndex(): DeliveryIndex {
   const proven = buildPersonIndex({ provenOnly: true });
   return {
+    // 4454ag: the fan-out and the one-person rule are the core's (card 0 part
+    // `delivery`); the person index — who has which devices — is card 4's answer.
     devicesOf(deviceId) {
       if (!deviceId) return [];
-      const ids = new Set<string>([deviceId]);
-      for (const d of proven.devicesOf(deviceId)) if (d.deviceId) ids.add(d.deviceId);
-      return [...ids];
+      return deliveryAsk<string[]>({ q: "fanOut", anchors: [deviceId], book: { [deviceId]: { devices: proven.devicesOf(deviceId) } } });
     },
     sameAccount(a, b) {
-      if (!a || !b) return false;
-      if (a === b) return true;
-      return proven.personIdOf(a) === proven.personIdOf(b);
+      return deliveryAsk<boolean>({ q: "sameAccount", a: a ?? "", b: b ?? "", personA: a ? proven.personIdOf(a) : "", personB: b ? proven.personIdOf(b) : "" });
     },
     isMain(deviceId) {
       return !!deviceId && proven.isMain(deviceId);
@@ -131,14 +130,31 @@ export function deliveryFanOut(
   anchorDeviceIds: Iterable<string>,
   opts?: { exclude?: string },
 ): string[] {
-  const index = buildDeliveryIndex();
-  const out = new Set<string>();
-  for (const anchor of anchorDeviceIds) {
-    if (!anchor) continue;
-    for (const id of index.devicesOf(anchor)) out.add(id);
+  const anchors = [...anchorDeviceIds].filter((a) => !!a);
+  const proven = buildPersonIndex({ provenOnly: true });
+  const book = Object.fromEntries(anchors.map((a) => [a, { devices: proven.devicesOf(a) }]));
+  return deliveryAsk<string[]>({ q: "fanOut", anchors, exclude: opts?.exclude ?? null, book });
+}
+
+/**
+ * 4454ag: what card 4 answers for the anchors of one delivery — the call
+ * targets of each (`anchor-fanout`, through `call-targets.ts`) or each one's
+ * person with its proven devices and main flags (`person-devices`) — the
+ * `book` the core's fan-out (`targetsFor`) reads.
+ */
+export function deliveryBook(
+  how: string,
+  anchors: readonly string[],
+  callTargets: (anchor: string) => ReadonlyArray<{ deviceId: string; isMain: boolean; isKnown: boolean }>,
+): Record<string, { calls?: unknown[]; devices?: unknown[]; main?: boolean }> {
+  const book: Record<string, { calls?: unknown[]; devices?: unknown[]; main?: boolean }> = {};
+  if (how === "anchor-fanout") {
+    for (const a of anchors) if (a) book[a] = { calls: callTargets(a).map((t) => ({ deviceId: t.deviceId, isMain: t.isMain, isKnown: t.isKnown })) };
+  } else if (how === "person-devices") {
+    const proven = buildPersonIndex({ provenOnly: true });
+    for (const a of anchors) if (a) book[a] = { devices: proven.devicesOf(a), main: proven.isMain(a) };
   }
-  if (opts?.exclude) out.delete(opts.exclude);
-  return [...out];
+  return book;
 }
 
 /**

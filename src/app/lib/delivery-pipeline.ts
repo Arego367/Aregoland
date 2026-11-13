@@ -201,7 +201,7 @@
 import { deriveRoomId } from "@/app/auth/share";
 import { claimSendRoomIssuer, sendRoomRefused, sendRoomRejections, type SendRoom } from "@/app/lib/send-room";
 import { resolveCallTargets } from "@/app/lib/call-targets";
-import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
+import { buildDeliveryIndex, deliveryBook } from "@/app/lib/delivery-targets";
 import { noteDirectFanout, openDeliveryProbe, type ReceiptExpectation } from "@/app/lib/delivery-diag";
 import type { WakeupKind } from "@/app/lib/signal/push-wakeup";
 import { announceDoorSend } from "@/app/lib/resend-spacing";
@@ -2843,42 +2843,11 @@ export interface DeliveryOutcome {
  * so einzeln gegenmessen lässt.
  */
 export function deliveryTargetsFor(kind: DeliveryKind, req: DeliveryRequest): DeliveryTargetInfo[] {
-  const rule = DELIVERY_RULES[kind].targets;
-  const seen = new Set<string>();
-  const out: DeliveryTargetInfo[] = [];
-  const add = (deviceId: string, isMain: boolean, isAnchor: boolean) => {
-    if (!deviceId || deviceId === req.fromDeviceId || seen.has(deviceId)) return;
-    seen.add(deviceId);
-    // NUR DIE AUSKUNFT, KEIN AUSWEIS: Diese Funktion beantwortet „wer bekommt
-    // das" — auch für Anzeigen und Vorab-Prüfungen. Ausgestellt wird erst in
-    // `deliver` oder `openDirectFanout`, und beide melden es (1825y).
-    out.push({ deviceId, roomId: deriveRoomId(req.fromDeviceId, deviceId), isMain, isAnchor });
-  };
-
-  switch (rule.how) {
-    case "anchor-fanout":
-      // Die Empfänger-Tür macht die Auffächerung samt Anker-Vorrang selbst.
-      for (const anchor of req.anchors) {
-        for (const t of resolveCallTargets(req.fromDeviceId, anchor)) {
-          add(t.deviceId, t.isMain, t.isKnown);
-        }
-      }
-      return out;
-    case "anchor-only":
-      for (const anchor of req.anchors) add(anchor, false, true);
-      return out;
-    case "person-devices": {
-      // Ebenfalls die Empfänger-Tür — nur mit mehreren Menschen als Anker.
-      const index = buildDeliveryIndex();
-      for (const anchor of req.anchors) {
-        for (const id of index.devicesOf(anchor)) add(id, index.isMain(id), id === anchor);
-      }
-      return out;
-    }
-    case "server-relay":
-      // Kein Geräte-Fan-out beim Absender: die Sendung geht einmal hinaus.
-      return out;
-  }
+  // 4454ag: the fan-out is the core's (`targets_for`); what card 4 answers for
+  // the anchors — call targets, a person's proven devices — comes along.
+  const how = DELIVERY_RULES[kind].targets.how;
+  const book = deliveryBook(how, req.anchors, (anchor) => resolveCallTargets(req.fromDeviceId, anchor));
+  return deliveryAsk<DeliveryTargetInfo[]>({ q: "targetsFor", kind, from: req.fromDeviceId, anchors: [...req.anchors], book });
 }
 
 /**
