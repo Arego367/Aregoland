@@ -304,11 +304,11 @@ async function main() {
         iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken() }),
         joinInbox: !mailbox, log,
         // Limits only for the disk (the storage limit and the free space), never per item.
-        mayTake: async (_peer, size) => {
+        mayTake: async (_peer, size, reservedBytes = 0) => {
           if (!nestStorage) return false;
           let free = null;
           try { free = await nestStorage.diskFreeBytes(); } catch { free = null; }
-          return (await nestStorage.spaceFor(size, { localFreeBytes: free })).ok;
+          return (await nestStorage.spaceFor(size, { reservedBytes, localFreeBytes: free })).ok;
         },
       });
       if (line.isOnline?.()) void contactLine?.lineUp();

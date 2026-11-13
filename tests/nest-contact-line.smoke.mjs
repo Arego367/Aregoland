@@ -152,9 +152,10 @@ function lineFor(name) {
 
 const kept = [];
 let diskRoom = Infinity;
+const seenReserved = [];
 const contactLine = nest.createContactLine({
   line: lineFor('nest'), nestId: NEST, identity: nestKeys, store: nstore, RTCPeerConnection, dataDir: dir,
-  mayTake: (_p, size) => size <= diskRoom,
+  mayTake: (_p, size, reserved = 0) => { seenReserved.push(reserved); return size + reserved <= diskRoom; },
   onTransfer: async (t) => {
     kept.push({ ...t, bytes: readFileSync(t.body.path) });
     return { ok: true, extra: { kept: t.id } };
@@ -213,6 +214,9 @@ ok((await send('transfer-0001', '{"kind":"test"}', bodyOf(big))).ok && kept.leng
 // Broken off after ~1 MiB, then again.
 const part = randomBytes(2 * 1024 * 1024);
 const r2a = await send('transfer-0002', 'h', bodyOf(part, sha(part), 1024 * 1024));
+seenReserved.length = 0;
+const r2b = await send('transfer-0025', 'h', bodyOf(randomBytes(1000)));
+ok(r2b.ok && seenReserved[0] > 0, `[core] what a half-finished body still needs counts against the disk for the next offer (${seenReserved[0]} bytes)`);
 const reads = [];
 const r2 = await send('transfer-0002', 'h', bodyOf(part, sha(part), Infinity, reads));
 ok(!r2a.ok && r2.ok && Buffer.compare(kept.at(-1).bytes, part) === 0, '[core] a broken-off transfer completes on the next try');
@@ -230,6 +234,18 @@ const before = kept.length;
 contactLine.handle({ _dsrelay: await app.sealFrame(dApp.sealKey, BEN, NEST, { t: 'offer', id: 'relay-000001', size: 0, sha: sha(''), head: 'r' }), room: meshForm });
 await wait(300);
 ok(kept.length === before && relayed === 0, '[core] the server\'s relay path carries nothing on this line');
+
+// A half-finished body nobody came back for goes after a week.
+{
+  const { writeFileSync, existsSync, mkdirSync } = await import('node:fs');
+  const sweepDir = join(mkdtempSync(join(tmpdir(), 'ncl-sweep-')), 'contact-line');
+  mkdirSync(sweepDir, { recursive: true });
+  writeFileSync(join(sweepDir, 'AB-old-0000001.part'), 'x');
+  nest.createFsBodies(sweepDir, { now: () => Date.now() + 6 * 24 * 3600_000 });
+  const keptRecent = existsSync(join(sweepDir, 'AB-old-0000001.part'));
+  nest.createFsBodies(sweepDir, { now: () => Date.now() + 8 * 24 * 3600_000 });
+  ok(keptRecent && !existsSync(join(sweepDir, 'AB-old-0000001.part')), '[core] a half-finished body untouched for a week is swept, a younger one stays');
+}
 
 // ── 5. the other way: my Nest → contact ────────────────────────────────────
 const toBen = randomBytes(700_000);

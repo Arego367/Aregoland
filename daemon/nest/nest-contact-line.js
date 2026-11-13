@@ -17,7 +17,7 @@
 //     room nor prove a knock.
 
 import { randomBytes, createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync, readFileSync, unlinkSync, truncateSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, statSync, writeFileSync, readFileSync, unlinkSync, truncateSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createNestMesh, buildRoomJoin } from './nest-mesh.js';
@@ -194,9 +194,22 @@ export async function openFrame(sealKey, sender, receiver, raw) {
   }
 }
 
-/** Bodies on the Nest's disk: `<dir>/<peer>-<id>.part` + `.json` (size, sha, headSha) for resume. */
-export function createFsBodies(dir) {
+/** A half-finished body nobody came back for in this long is swept (resume ends there). */
+export const PART_STALE_MS = 7 * 24 * 60 * 60_000;
+
+/**
+ * Bodies on the Nest's disk: `<dir>/<peer>-<id>.part` + `.json` (size, sha,
+ * headSha) for resume. On start, what lay untouched for PART_STALE_MS goes.
+ */
+export function createFsBodies(dir, { now = () => Date.now() } = {}) {
   mkdirSync(dir, { recursive: true });
+  try {
+    for (const f of readdirSync(dir)) {
+      if (!/\.(part|json)$/.test(f)) continue;
+      const p = join(dir, f);
+      try { if (now() - statSync(p).mtimeMs > PART_STALE_MS) unlinkSync(p); } catch { /* gone */ }
+    }
+  } catch { /* unreadable: nothing swept */ }
   const base = (peerId, id) => join(dir, `${idHex(peerId)}-${id}`);
   return {
     open(peerId, id, meta) {
@@ -243,6 +256,7 @@ export function createLineTransfers({
   const incoming = new Map(); // `${peer}|${id}` → state
   const doneCache = new Map(); // `${peer}|${id}` → {sha, frame}
   const outgoing = new Map(); // `${peer}|${id}` → { onFrame }
+  const reservedBytes = () => { let n = 0; for (const st of incoming.values()) n += Math.max(0, st.size - st.got); return n; };
   let signKey = null;
   const sign = async (data) => {
     signKey ??= await importPrivateKey(identity.privateKeyJwk);
@@ -292,7 +306,8 @@ export function createLineTransfers({
       }
       incoming.delete(key);
     }
-    if (!(await mayTake(peerId, m.size))) { await out(peerId, { t: 'refuse', id: m.id, why: 'full' }); return; }
+    // What the half-finished bodies still need counts too — many open transfers cannot overrun the disk together.
+    if (!(await mayTake(peerId, m.size, reservedBytes()))) { await out(peerId, { t: 'refuse', id: m.id, why: 'full' }); return; }
     const have = bodies.open(peerId, m.id, { size: m.size, sha: m.sha, headSha });
     const st = { id: m.id, size: m.size, sha: m.sha, head: m.head, headSha, got: have, pieces: 0, chain: Promise.resolve() };
     incoming.set(key, st);

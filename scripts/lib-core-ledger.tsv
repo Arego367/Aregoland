@@ -207,6 +207,7 @@ src/app/lib/nest/nest-areas.ts	VIEW	0	screens: byte area sums
 src/app/lib/nest/nest-byte-store.ts	GLUE	0	platform: IndexedDB byte store
 src/app/lib/nest/nest-card.ts	MIXED	50	to move: verify/absorb contact Nest card, sign own
 src/app/lib/nest/nest-carry-receive.ts	LOGIC	60	to move: validate received Nest carry: fields, signature, recipient, ack
+src/app/lib/nest/nest-contact-line.ts	GLUE	0	platform: WebRTC line (DeviceSyncMesh, mux knock) + WebCrypto seal and piece wire to a contact's Nest — byte twin of daemon/nest/nest-contact-line.js
 src/app/lib/nest/nest-carry-send.ts	MIXED	25	to move: who may carry, inline size cap
 src/app/lib/nest/nest-endpoints-sync.ts	MIXED	30	to move: endpoint clean/validation for sync
 src/app/lib/nest/nest-mail-send.ts	MIXED	50	to move: nest route per peer, resend/pending policy, receipt ids
