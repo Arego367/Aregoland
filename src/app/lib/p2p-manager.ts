@@ -3959,15 +3959,19 @@ export class P2PManager {
       if (!frames?.length) {
         // 4353d: too large for one mail — over the line to their Nest, any size.
         if (theirNest && bodyForm && nestForPeer(peerId)?.line) await this.offerNestBody(roomId, peerId, receipt, bodyForm);
+        // 4354f: and MY Nest carries it as one body packet.
+        if (myNest && bodyForm) await this.bodyCarryForOwnNest(roomId, peerId, receipt, bodyForm);
         return false;
       }
       const payload = JSON.stringify(frames);
       if (theirNest) await this.nestRoute!.offer({ roomId, peerId, tag: NEST_FRAMES_TAG, payload, receipt });
       // 4352d: the same frames hang on the waiting order as its carry, so MY
       // Nest can hand a small file on while all my devices are off (up to the
-      // carry's inline size; a larger file stays with my devices and my Nest's
-      // hidden folder, `nest-transit.ts`).
-      if (myNest) await this.carryFramesForOwnNest(roomId, peerId, receipt, payload);
+      // carry's inline size). 4354f: a larger one goes as a body packet whose
+      // bytes lie sealed on my Nest.
+      if (myNest && !(await this.carryFramesForOwnNest(roomId, peerId, receipt, payload)) && bodyForm) {
+        await this.bodyCarryForOwnNest(roomId, peerId, receipt, bodyForm);
+      }
     } catch (err) {
       console.warn('[P2P] Nest-Übergabe (mehrteilig) fehlgeschlagen', err);
     }
@@ -4000,17 +4004,73 @@ export class P2PManager {
   /** 4352d: {@link carryForOwnNest} for a packet of several frames — the receipt comes with it. */
   private async carryFramesForOwnNest(
     roomId: string, peerId: string, receipt: { msgIds: string[]; packetIds: string[] }, payload: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       const { targetOfRoom, attachCarry } = await import('@/app/lib/delivery-queue');
       const target = targetOfRoom(roomId);
-      if (!target || target !== peerId) return;
+      if (!target || target !== peerId) return true; // nothing an order waits on here
       const { nestForPeer } = await import('@/app/lib/nest/nest-mail-send');
       const { buildCarry } = await import('@/app/lib/nest/nest-carry-send');
       const carry = await buildCarry({ roomId, target, tag: NEST_FRAMES_TAG, payload, targetNest: nestForPeer(peerId) });
-      if (carry) attachCarry(target, [...receipt.packetIds, ...receipt.msgIds], carry);
+      if (!carry) return false; // too large inline (or nothing to carry) — the body form may
+      attachCarry(target, [...receipt.packetIds, ...receipt.msgIds], carry);
+      return true;
     } catch (err) {
       console.warn('[P2P] Auftrag ohne Paket (mehrteilig)', err);
+      return true;
+    }
+  }
+
+  /**
+   * 4354f: a medium too large for the inline carry, carried by MY Nest as one
+   * `nest:body` packet (`nest-carry-send.ts`): the bytes go up to my Nest sealed
+   * at rest, under the order's id in the hidden folder (`putCarriedBody`), and
+   * the sealed head names the one object key that opens them. Nothing when my
+   * Nest's address or keys are not known here — the order waits for my devices.
+   */
+  private async bodyCarryForOwnNest(
+    roomId: string, peerId: string, receipt: { msgIds: string[]; packetIds: string[] },
+    bodyForm: () => Promise<NestBodyBuild | null>,
+  ): Promise<void> {
+    try {
+      const { targetOfRoom, attachCarry, loadOrders } = await import('@/app/lib/delivery-queue');
+      const target = targetOfRoom(roomId);
+      if (!target || target !== peerId) return;
+      const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
+      const own = getOwnNestCard();
+      if (!own) return;
+      const { getNestByteTransport } = await import('@/app/lib/nest/nest-byte-transport');
+      const t = getNestByteTransport();
+      const rest = await t.restKeysOfNest(own.nestId);
+      if (!rest) return;
+      const bf = await bodyForm();
+      if (!bf || !bf.blob.size) return;
+      const { sha256HexOfBlob } = await import('@/app/lib/sha256-stream');
+      const crypt = await import('@/app/lib/nest/nest-rest-crypto');
+      const sha = await sha256HexOfBlob(bf.blob);
+      const sealedBody = await crypt.nestRestSealedDigest(rest.keys, sha, bf.blob);
+      const addr = await crypt.nestRestAddress(rest.keys, sha);
+      const keyRaw = await crypt.nestRestObjectKeyRaw(rest.keys, sha);
+      let key = '';
+      for (let i = 0; i < keyRaw.length; i++) key += String.fromCharCode(keyRaw[i]);
+      keyRaw.fill(0);
+      const payload = JSON.stringify({ first: bf.first, chunks: bf.chunks, body: sealedBody, rest: { key: btoa(key), size: bf.blob.size, sha } });
+      const { nestForPeer, NEST_BODY_TAG } = await import('@/app/lib/nest/nest-mail-send');
+      const { buildCarry } = await import('@/app/lib/nest/nest-carry-send');
+      const carry = await buildCarry({ roomId, target, tag: NEST_BODY_TAG, payload, targetNest: nestForPeer(peerId), body: { addr, ...sealedBody } });
+      if (!carry) return;
+      const ids = [...receipt.packetIds, ...receipt.msgIds];
+      attachCarry(target, ids, carry);
+      // The bytes up under the order's id — once the order is parked (attachCarry waits for it a minute).
+      const { putCarriedBody } = await import('@/app/lib/nest/nest-transit');
+      const mime = bf.blob.type || 'application/octet-stream';
+      const put = async (): Promise<boolean> => {
+        const o = loadOrders(target).find((x) => x.carry?.id === carry.id);
+        return !!o && putCarriedBody(t, rest.url, { orderId: o.id, hash: sha, mime, blob: bf.blob });
+      };
+      if (!(await put())) setTimeout(() => { void put().catch(() => { /* the order waits for my devices */ }); }, 65_000);
+    } catch (err) {
+      console.warn('[P2P] Auftrag ohne Paket (groß)', err);
     }
   }
 

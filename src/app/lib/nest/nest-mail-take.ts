@@ -247,7 +247,11 @@ export async function takeNestMail(
         if (!form || !bodySink) { left++; continue; }
         const blob = await fetchNestMailBody(base, material, item.id, form.body, budget);
         if (!blob) { left++; continue; }
-        try { filed = await bodySink(deriveRoomId(me, item.from), form, blob); } catch { filed = false; }
+        // 4354f: a contact's Nest handed it on rest-sealed — opened with the one object key the signed form names.
+        const { openCarriedRestBody } = await import("@/app/lib/nest/nest-rest-crypto");
+        const plain = await openCarriedRestBody((form as { rest?: unknown }).rest, blob);
+        if (!plain) { await dropNestWindows(form.body.sha); done.push(item.id); logDiag("sync", "nest mail dropped", "body"); continue; }
+        try { filed = await bodySink(deriveRoomId(me, item.from), form, plain); } catch { filed = false; }
         if (filed) await dropNestWindows(form.body.sha);
       } else {
         try { filed = await sink(deriveRoomId(me, item.from), inner.tag, inner.payload); } catch { filed = false; }

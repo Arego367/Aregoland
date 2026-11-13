@@ -32,6 +32,15 @@
  *    storage on every device, so a large packet goes as a reference to its
  *    bytes instead — that is part 4 of the plan (step 4332j), not a limit of
  *    what the Nest takes.
+ *
+ * 4354f — A LARGE ONE CARRIES A BODY. A file, moment or Kreis attachment whose
+ * frames do not fit inline is carried as ONE `nest:body` packet (the form a
+ * contact's device hands a Nest, 4353d): `{first, chunks, body, rest}` sealed
+ * like any other, where `body` is the sealed object on MY Nest (size and hash
+ * of its sealed bytes) and `rest = {key, size, sha}` the one object key that
+ * opens it and the plain size and hash. The order's clear `body` names the
+ * object's Nest address — the Nest streams it over the contact line
+ * (`nest-carrier.js`), the recipient opens it (`openCarriedRestBody`).
  */
 
 import { loadIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
@@ -59,6 +68,13 @@ export interface OrderCarry {
   jwk: { kty: string; crv: string; x: string; y: string };
   sealed: string;
   nest?: { id: string; sealed: string };
+  /**
+   * 4354f: a large order's body — the object my Nest already holds sealed at
+   * rest (`nest-transit.ts`), named by its Nest address, its sealed size and
+   * the hash of its sealed bytes: what the Nest knows of it anyway. Its key
+   * and plain hash ride only inside `sealed` (the `nest:body` form's `rest`).
+   */
+  body?: { addr: string; size: number; sha: string };
 }
 
 const enc = new TextEncoder();
@@ -108,6 +124,8 @@ export async function buildCarry(args: {
   /** Test seam: the target's key when it is not a stored contact. */
   targetJwk?: JsonWebKey | null;
   now?: () => number;
+  /** 4354f: the body the Nest streams with it ({@link OrderCarry.body}). */
+  body?: OrderCarry["body"];
 }): Promise<OrderCarry | null> {
   const identity = loadIdentity();
   if (!identity || requiresTouchToSign(identity)) return null;
@@ -143,5 +161,5 @@ export async function buildCarry(args: {
   }
   if (sealed.length + (nest?.sealed.length ?? 0) > CARRY_INLINE_MAX_CHARS) return null;
   const { kty, crv, x, y } = identity.publicKeyJwk;
-  return { v: 1, id, from: me, jwk: { kty: kty ?? "EC", crv: crv ?? "P-256", x: x!, y: y! }, sealed, ...(nest ? { nest } : {}) };
+  return { v: 1, id, from: me, jwk: { kty: kty ?? "EC", crv: crv ?? "P-256", x: x!, y: y! }, sealed, ...(nest ? { nest } : {}), ...(args.body ? { body: args.body } : {}) };
 }

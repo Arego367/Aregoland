@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/nest-carry-receive.ts
++++ b/src/app/lib/nest/nest-carry-receive.ts
+@@ -146,7 +146,7 @@
+     if (!plain) { logDiag("sync", "nest carry dropped", "body"); return "refused"; }
+     const bodySink = getNestBodySink();
+     if (!bodySink) return "not-filed";
+-    try { filed = await bodySink(deriveRoomId(me.deviceId, from), form, plain); } catch { filed = false; }
++    try { filed = await bodySink(deriveRoomId(me.deviceId, from), form, deps.body.blob); /* mutant 4354f: the sealed bytes filed as they came */ } catch { filed = false; }
+   } else {
+     const sink = getNestMailSink();
+     if (!sink) return "not-filed";

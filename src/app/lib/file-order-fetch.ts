@@ -156,7 +156,11 @@ let started = false;
  * device's view.
  */
 export const TRANSIT_POT: TransitPot = {
-  fileOrders: () => loadOrdersOfFamily("file"),
+  // 4354f: and every order that carries a body on the Nest — its entry stays while the order waits.
+  fileOrders: () => [
+    ...loadOrdersOfFamily("file"),
+    ...(["text", "task", "calendar", "circle", "chat", "house"] as const).flatMap((f) => loadOrdersOfFamily(f)).filter((o) => !!o.carry?.body),
+  ],
   me: () => loadIdentity()?.deviceId ?? "",
   gone: (orderId) => tombstonedAt(DELIVERY_ORDER_POT, orderId) > 0,
   bytes: (mediaId) => getChatMediaBlob(mediaId),

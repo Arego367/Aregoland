@@ -1521,6 +1521,18 @@ export class NestByteTransport {
     return { ...base, rest };
   }
 
+  /**
+   * 4354f: my own Nest `nestId` with its rest keys — where a large waiting
+   * order's body lies sealed. `null` when its address or keys are not known here.
+   */
+  async restKeysOfNest(nestId: string): Promise<{ url: string; keys: NestRestKeys } | null> {
+    const hex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
+    const ep = this.getEndpoints().find((e) => !!e.deviceId && hex(e.deviceId) === hex(nestId));
+    if (!ep) return null;
+    const m = await this.restMatFor(ep.url);
+    return m ? { url: ep.url, keys: m.rest } : null;
+  }
+
   /** {@link matFor}, only when the keys are known. */
   private async restMatFor(url: string): Promise<RestMaterial | null> {
     const m = await this.matFor(url);

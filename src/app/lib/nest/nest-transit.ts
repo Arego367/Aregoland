@@ -113,3 +113,22 @@ export async function fetchTransitBytes(t: TransitNest, hash: string): Promise<B
   }
   return null;
 }
+
+/**
+ * 4354f: the body of a large carried order (a moment, a Kreis attachment, a
+ * file) on the own Nest, named in the hidden folder under the ORDER's id like
+ * a waiting file — so the same round takes it out once the order is gone. A
+ * file order's bytes are the same content and land on the same address: put
+ * twice is still one object.
+ */
+export async function putCarriedBody(
+  t: Pick<NestByteTransport, "folderUpload" | "folderChange">, url: string,
+  job: { orderId: string; hash: string; mime: string; blob: Blob }, now: number = Date.now(),
+): Promise<boolean> {
+  const up = await t.folderUpload(url, { hash: job.hash, name: job.orderId, mime: job.mime, blob: job.blob }).catch(() => false);
+  if (!up) return false;
+  const out = await t.folderChange(url, TRANSIT_FOLDER_ID, {
+    name: TRANSIT_FOLDER_ID, put: [{ path: job.orderId, hash: job.hash, size: job.blob.size, mtime: now }], remove: [],
+  }).catch(() => null);
+  return !!out;
+}

@@ -229,3 +229,84 @@ export async function nestRestSyncOpen<T = unknown>(keys: NestRestKeys, potField
     return null;
   }
 }
+
+/**
+ * 4354f: the raw 32 bytes of ONE content's piece key. My Nest carries a large
+ * waiting order as the content it already holds sealed (the transit object,
+ * 4352d); the head my device seals to the recipient names this key, so the
+ * recipient opens exactly that object — the key derives from the content key
+ * and the content's hash, it opens nothing else and gives no other key away.
+ */
+export async function nestRestObjectKeyRaw(keys: NestRestKeys, plainHash: string): Promise<Uint8Array> {
+  return (await cardsWasm()).nest_rest_object_key(keys.rest, plainHash);
+}
+
+/**
+ * 4354f: size and SHA-256 of a content's sealed bytes — the bytes the Nest
+ * holds and streams — sealed piece by piece, never whole in memory. The seal
+ * is deterministic (the nonce of a piece is its index), so this is the very
+ * object the upload puts on the Nest.
+ */
+export async function nestRestSealedDigest(keys: NestRestKeys, plainHash: string, blob: Blob): Promise<{ size: number; sha: string }> {
+  const { openSha256Stream } = await import("@/app/lib/sha256-stream");
+  const key = await nestRestObjectKey(keys, plainHash);
+  const hash = await openSha256Stream();
+  let size = 0;
+  for (let i = 0; ; i++) {
+    const at = await nestRestPieceAt(blob.size, i);
+    if (!at) break;
+    const plain = new Uint8Array(await blob.slice(at.plainOffset, at.plainOffset + at.plainLen).arrayBuffer());
+    const sealed = await nestRestSealPiece(key, i, at.last, plain);
+    hash.update(sealed);
+    size += sealed.length;
+  }
+  return { size, sha: hash.digestHex() };
+}
+
+/**
+ * 4354f: a sealed content opened piece by piece with its object key (raw, as
+ * the carried head names it). `null` when its size does not fit, a piece does
+ * not open, or the opened bytes are not the content the head names.
+ */
+export async function nestRestOpenBlob(keyRaw: Uint8Array, sealed: Blob, plain: { size: number; sha: string }): Promise<Blob | null> {
+  const n = await nestRestPlainLen(sealed.size);
+  if (n === null || n !== plain.size) return null;
+  let key: CryptoKey;
+  try {
+    key = await crypto.subtle.importKey("raw", keyRaw as BufferSource, { name: "AES-GCM" }, false, ["decrypt"]);
+  } catch {
+    return null;
+  }
+  const { openSha256Stream } = await import("@/app/lib/sha256-stream");
+  const hash = await openSha256Stream();
+  const parts: Uint8Array[] = [];
+  for (let i = 0; ; i++) {
+    const at = await nestRestPieceAt(n, i);
+    if (!at) break;
+    const piece = await nestRestOpenPiece(key, i, at.last, new Uint8Array(await sealed.slice(at.sealedOffset, at.sealedOffset + at.sealedLen).arrayBuffer()));
+    if (!piece) { hash.digestHex(); return null; }
+    hash.update(piece);
+    parts.push(piece);
+  }
+  return hash.digestHex() === plain.sha ? new Blob(parts as BlobPart[]) : null;
+}
+
+/**
+ * 4354f: the body of a carried `nest:body` packet, opened where its signed form
+ * names it as rest-sealed (`rest: {key, size, sha}` — the object key and the
+ * plain size and hash). A form without `rest` hands its body back unchanged
+ * (a contact's own body, 4353d); `null` = it does not open or is another content.
+ */
+export async function openCarriedRestBody(rest: unknown, body: Blob): Promise<Blob | null> {
+  if (rest === undefined) return body;
+  const r = rest as { key?: unknown; size?: unknown; sha?: unknown } | null;
+  if (!r || typeof r.key !== "string" || !Number.isSafeInteger(r.size) || typeof r.sha !== "string" || !/^[0-9a-f]{64}$/.test(r.sha)) return null;
+  let raw: Uint8Array;
+  try { raw = b64ToBytes(r.key); } catch { return null; }
+  if (raw.length !== 32) return null;
+  try {
+    return await nestRestOpenBlob(raw, body, { size: r.size as number, sha: r.sha });
+  } finally {
+    raw.fill(0);
+  }
+}

@@ -136,12 +136,17 @@ export async function handleNestCarry(
   if (packet.tag === NEST_BODY_TAG || deps.body) {
     // 4353f: a body only with a body packet, and exactly the body its signed form names.
     if (packet.tag !== NEST_BODY_TAG || !deps.body) return "refused";
-    let form: Parameters<NonNullable<ReturnType<typeof getNestBodySink>>>[1] & { body?: { size?: unknown; sha?: unknown } };
+    let form: Parameters<NonNullable<ReturnType<typeof getNestBodySink>>>[1] & { body?: { size?: unknown; sha?: unknown }; rest?: unknown };
     try { form = JSON.parse(packet.payload); } catch { return "refused"; }
     if (!form?.first || !form?.chunks || form.body?.size !== deps.body.blob.size || form.body?.sha !== deps.body.sha) return "refused";
+    // 4354f: my contact's Nest brings what it holds sealed — opened with the one
+    // object key the signed form names, checked against its plain hash.
+    const { openCarriedRestBody } = await import("@/app/lib/nest/nest-rest-crypto");
+    const plain = await openCarriedRestBody(form.rest, deps.body.blob);
+    if (!plain) { logDiag("sync", "nest carry dropped", "body"); return "refused"; }
     const bodySink = getNestBodySink();
     if (!bodySink) return "not-filed";
-    try { filed = await bodySink(deriveRoomId(me.deviceId, from), form, deps.body.blob); } catch { filed = false; }
+    try { filed = await bodySink(deriveRoomId(me.deviceId, from), form, plain); } catch { filed = false; }
   } else {
     const sink = getNestMailSink();
     if (!sink) return "not-filed";
