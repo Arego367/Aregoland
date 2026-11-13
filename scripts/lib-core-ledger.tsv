@@ -72,7 +72,6 @@ src/app/lib/contact-absence-store.ts	MIXED	15	to move: newest device profile win
 src/app/lib/contact-absence.ts	LOGIC	150	to move: absence validation, audience filter, shown-absence pick, hold rule
 src/app/lib/contact-accept.ts	GLUE	0	platform: contact code accept orchestration
 src/app/lib/contact-added-notice.ts	MIXED	20	to move: once-per-person notice, own-device exclusion
-src/app/lib/contact-delivery.ts	LOGIC	300	to move: send history, peer cursor delta, resend pacing, have-ask, issued acks
 src/app/lib/contact-link.ts	MIXED	30	to move: ensure chat/pair room for linked contacts, backfill
 src/app/lib/contact-request-answer-route.ts	GLUE	0	platform: SW-to-app message routing
 src/app/lib/contact-request-notice.ts	GLUE	0	platform: SW notification + answer bridge

@@ -33,6 +33,7 @@
 //! (`send-room.ts`) and the device sync engine itself — the queue hands its
 //! pot changes out as [`SyncOut`] and takes the arriving ones in.
 
+pub mod contact;
 pub mod door;
 pub mod ended;
 pub mod json;

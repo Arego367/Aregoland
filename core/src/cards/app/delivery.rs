@@ -48,11 +48,13 @@ pub struct Delivery {
     pub doors: super::delivery_door::Doors,
     /// The send room's Ausweise (4454al).
     pub rooms: crate::transport::delivery::send_room::SendRooms,
+    /// The contact line's memory: throttles, packet marks, open asks (4454ah).
+    pub contact: crate::transport::delivery::contact::ContactMemory,
 }
 
 impl Default for Delivery {
     fn default() -> Delivery {
-        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind(), queue: OrderQueue::new(""), rosters: RosterIntros::default(), doors: Default::default(), rooms: Default::default() }
+        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind(), queue: OrderQueue::new(""), rosters: RosterIntros::default(), doors: Default::default(), rooms: Default::default(), contact: Default::default() }
     }
 }
 
@@ -473,6 +475,12 @@ impl Delivery {
                 only(o, &["op"], "flush")?;
                 self.ledger.flush(&*_cx.store);
                 ledger_done(&mut self.ledger, "null".to_string())
+            }
+            other if other.len() > 1 && other.starts_with('c') && other[1..2].chars().all(|x| x.is_ascii_uppercase()) => {
+                match super::delivery_contact::act(&mut self.contact, &mut self.spacing, &*_cx.store, other, o)? {
+                    Some(t) => t,
+                    None => return Err(bad("unknown action")),
+                }
             }
             other if other.starts_with("room") => match super::delivery_rooms::act(&mut self.rooms, other, o)? {
                 Some(t) => t,

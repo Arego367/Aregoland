@@ -36,9 +36,9 @@
  * Eintrag, heißt die Antwort „fehlt", und es wird nachgesendet wie vorher.
  */
 
-import { readLocal, writeLocal, dropLocal, localKey, localKeyFamily, type LocalKey, localStorageKeys } from "@/app/lib/local-store";
-import { longestDeadlineMs } from "@/app/lib/delivery-pipeline";
-import { RESEND_SPACING_MAX_MS, RESEND_THROTTLE_MS, forgetFreshDoorSends, resendSpacingMs } from "@/app/lib/resend-spacing";
+import { localKey, localKeyFamily } from "@/app/lib/local-store";
+import { deliveryAct } from "@/app/lib/core/delivery-core";
+import { RESEND_SPACING_MAX_MS, resendSpacingMs } from "@/app/lib/resend-spacing";
 const HIST_PREFIX = 'aregoland_contact_hist_';
 const PEER_SEQ_KEY = localKey("aregoland_contact_peer_seq", {
   stays: "transport",
@@ -46,8 +46,8 @@ const PEER_SEQ_KEY = localKey("aregoland_contact_peer_seq", {
 });
 
 /** Kappe der Historie pro Pair-Room: ab MAX wird auf KEEP (die neuesten) gestutzt. */
-const HIST_CAP_MAX = 500;
-const HIST_CAP_KEEP = 400;
+// `HIST_CAP_MAX` = 500 — the core's (`transport::delivery::contact`, 4454ah).
+// `HIST_CAP_KEEP` = 400 — the core's (`transport::delivery::contact`, 4454ah).
 
 /** Höchstzahl Pakete in EINER Delta-Antwort (Rest holt die nächste Anfrage). */
 export const DELIVERY_BATCH_MAX = 50;
@@ -64,7 +64,7 @@ export const DELIVERY_BATCH_MAX = 50;
  * (**A20**, **P16**).
  */
 
-const DELIVERY_STATE_THROTTLE_MS = 60_000;
+// `DELIVERY_STATE_THROTTLE_MS` = 60_000 — the core's (`transport::delivery::contact`, 4454ah).
 
 /** Ein Sende-Historie-Eintrag: eine Entität, die raus ist, aber noch unbestätigt. */
 export interface ContactHistEntry {
@@ -100,28 +100,16 @@ const histKeyOf = localKeyFamily(HIST_PREFIX, {
   why: "Sende-Historie „raus, aber unbestätigt“ je Leitung.",
 });
 
-function histKey(roomId: string): LocalKey {
-  return histKeyOf(roomId);
-}
-
-function loadHist(roomId: string): ContactHist {
-  try {
-    const raw = readLocal(histKey(roomId));
-    if (!raw) return { seq: 0, start: 0, entries: [] };
-    const parsed = JSON.parse(raw) as Partial<ContactHist>;
-    return {
-      seq: typeof parsed.seq === 'number' ? parsed.seq : 0,
-      start: typeof parsed.start === 'number' ? parsed.start : 0,
-      entries: Array.isArray(parsed.entries) ? parsed.entries : [],
-    };
-  } catch {
-    return { seq: 0, start: 0, entries: [] };
-  }
-}
-
-function saveHist(roomId: string, hist: ContactHist): void {
-  writeLocal(histKey(roomId), JSON.stringify(hist));
-}
+/*
+ * 4454ah: THE MEMORY IS THE CORE'S (card 0 part `delivery`,
+ * `transport::delivery::contact`): the send history and its cursor, the
+ * delta, the throttles, the packet marks, the issued receipts and what a
+ * have-ask may carry and splits into. The keys stay declared here
+ * (`histKeyOf`, `PEER_SEQ_KEY`, `issuedKeyOf`) — their reach is this module's
+ * to state; the core reads and writes them. What stays the platform's: the
+ * rebuilders, the open ask's promise and timer.
+ */
+void histKeyOf;
 
 /**
  * Trägt einen gesendeten Eintrag in die Historie ein (LWW: der neueste Stand pro
@@ -129,21 +117,7 @@ function saveHist(roomId: string, hist: ContactHist): void {
  * kann sie ignorieren; sie treibt nur den Peer-Cursor der Gegenseite.
  */
 export function recordContactSend(roomId: string, kind: string, domKey: string): number {
-  const hist = loadHist(roomId);
-  const seq = Math.max(hist.seq + 1, Date.now());
-  hist.seq = seq;
-  // LWW pro Entität: alten Eintrag derselben Entität verwerfen, neuen anhängen.
-  const kept = hist.entries.filter((e) => !(e.kind === kind && e.domKey === domKey));
-  kept.push({ seq, kind, domKey, at: Date.now() });
-  // Kappe: die neuesten HIST_CAP_KEEP behalten (die ältesten unbestätigten fallen raus).
-  if (kept.length > HIST_CAP_MAX) {
-    kept.sort((a, b) => a.seq - b.seq);
-    kept.splice(0, kept.length - HIST_CAP_KEEP);
-    hist.start = kept[0]?.seq ?? hist.start;
-  }
-  hist.entries = kept;
-  saveHist(roomId, hist);
-  return seq;
+  return deliveryAct<number>({ op: "cRecord", room: roomId, kind, key: domKey, now: Date.now() });
 }
 
 /**
@@ -152,53 +126,25 @@ export function recordContactSend(roomId: string, kind: string, domKey: string):
  * damit der Cursor-Bootstrap der Gegenseite weiter den richtigen Höchststand kennt.
  */
 export function forgetContactSend(roomId: string, kind: string, domKey: string): void {
-  const hist = loadHist(roomId);
-  const remaining = hist.entries.filter((e) => !(e.kind === kind && e.domKey === domKey));
-  if (remaining.length === hist.entries.length) return;
-  hist.entries = remaining;
-  saveHist(roomId, hist);
+  deliveryAct({ op: "cForget", room: roomId, kind, key: domKey });
 }
 
 /** Löscht die gesamte Sende-Historie eines Rooms (Chat gelöscht). */
 export function clearContactHistory(roomId: string): void {
-  dropLocal(histKey(roomId));
-  // 2943 (H LOW): the peer cursor of the same room went nowhere — one leftover
-  // number per removed contact, forever, and a stale "caught up to N" if the
-  // pair room ever came back. Gone with the history; `null` = fresh bootstrap.
-  const map = loadPeerSeqMap();
-  if (roomId in map) {
-    delete map[roomId];
-    if (Object.keys(map).length === 0) dropLocal(PEER_SEQ_KEY);
-    else writeLocal(PEER_SEQ_KEY, JSON.stringify(map));
-  }
+  deliveryAct({ op: "cClear", room: roomId });
 }
 
 // ── Peer-Cursor: „bis wohin bin ich mit dem, was DIESER Peer mir schickt, aufgeschlossen" ──
 
-function loadPeerSeqMap(): Record<string, number> {
-  try {
-    const raw = readLocal(PEER_SEQ_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
-  } catch {
-    return {};
-  }
-}
 
 /** Der zuletzt vom Peer gemeldete Stand (`null` = noch nie etwas gehört → frisch). */
 export function loadContactPeerSeq(roomId: string): number | null {
-  const v = loadPeerSeqMap()[roomId];
-  return typeof v === 'number' ? v : null;
+  return deliveryAct<number | null>({ op: "cPeerSeq", room: roomId });
 }
 
 /** Setzt den Peer-Cursor — NUR monoton aufwärts (ein alter/kleinerer Wert wird ignoriert). */
 export function saveContactPeerSeq(roomId: string, seq: number): void {
-  const map = loadPeerSeqMap();
-  const cur = map[roomId];
-  if (typeof cur === 'number' && cur >= seq) return;
-  map[roomId] = seq;
-  writeLocal(PEER_SEQ_KEY, JSON.stringify(map));
+  deliveryAct({ op: "cSavePeer", room: roomId, seq });
 }
 
 // ── Delta „was kam seit X?" ──
@@ -226,28 +172,7 @@ export interface ContactDelta {
  * Verlauf — zwischen zwei Personen wird zugestellt, nicht gespiegelt.
  */
 export function buildContactDelta(roomId: string, since: number | null): ContactDelta {
-  const hist = loadHist(roomId);
-  if (since === null) {
-    return { entries: [], maxSeq: hist.seq, capped: false };
-  }
-  // 1831: Was älter ist als die längste Frist der Zustell-Tabelle, wird nicht
-  // mehr nachgeliefert. Der Nachlieferer war die eine Bahn ohne jedes Ende: er
-  // kennt den Versuchs-Zähler nicht und liest aus der Historie statt aus den
-  // Warteschlangen, in denen die Frist steht. Die Zahl wird aus der Tabelle
-  // GEHOLT, nicht danebengeschrieben — sonst liefen zwei Fristen auseinander
-  // (**A20**). Einträge ohne Zeitstempel sind Bestand aus der Zeit davor; sie
-  // bleiben, bis ihre Warteschlange sie beim nächsten Durchgang wegnimmt.
-  const olderThan = Date.now() - longestDeadlineMs();
-  const beyond = hist.entries
-    .filter((e) => e.seq > since && !(typeof e.at === "number" && e.at < olderThan))
-    .sort((a, b) => a.seq - b.seq);
-  const capped = beyond.length > DELIVERY_BATCH_MAX;
-  const entries = capped ? beyond.slice(0, DELIVERY_BATCH_MAX) : beyond;
-  // Bei Deckelung nur bis zum letzten gelieferten Eintrag; sonst der volle Höchststand
-  // (auch wenn zwischen `since` und `hist.seq` schon quittierte Einträge fehlen — die
-  // sind bestätigt, also beim Peer sicher da).
-  const maxSeq = capped && entries.length > 0 ? entries[entries.length - 1].seq : hist.seq;
-  return { entries, maxSeq, capped };
+  return deliveryAct<ContactDelta>({ op: "cDelta", room: roomId, since, now: Date.now() });
 }
 
 // ── Rebuilder-Registry: pro Paket-Art die Funktion, die das Paket rekonstruiert + sendet ──
@@ -293,37 +218,25 @@ export function getContactRebuilder(kind: string): ContactRebuilder | null {
 
 // ── Drosseln ──
 
-const lastRequestAt = new Map<string, number>();
-const lastAnswerAt = new Map<string, number>();
 
 /** 60 s/Room gedrosselt: nicht bei jedem Reconnect-Zucken eine Delta-Anfrage stellen. */
 export function shouldRequestDeliveryState(roomId: string): boolean {
-  const now = Date.now();
-  const last = lastRequestAt.get(roomId) ?? 0;
-  if (now - last < DELIVERY_STATE_THROTTLE_MS) return false;
-  lastRequestAt.set(roomId, now);
-  return true;
+  return deliveryAct<boolean>({ op: "cAskState", room: roomId, now: Date.now() });
 }
 
 /** 60 s/Room gedrosselt: eine hereinschneiende Anfrage-Flut nicht mehrfach beantworten. */
 export function shouldAnswerDeliveryState(roomId: string): boolean {
-  const now = Date.now();
-  const last = lastAnswerAt.get(roomId) ?? 0;
-  if (now - last < DELIVERY_STATE_THROTTLE_MS) return false;
-  lastAnswerAt.set(roomId, now);
-  return true;
+  return deliveryAct<boolean>({ op: "cAnswerState", room: roomId, now: Date.now() });
 }
 
 // ── Resend-Drossel: ein Paket, dessen Quittung noch unterwegs ist, nicht doppelt senden ──
 
-const recentSends = new Map<string, number>();
 
 /**
  * 3362: the marks set on a RESEND — one whose spacing had already let up
  * because the line took the entry unacknowledged before. A closing line
  * forgets only the others (see {@link forgetFreshSendsOfClosedLine}).
  */
-const letUpSends = new Set<string>();
 
 /** Schlüssel für die Resend-Drossel (ein Paket = Room + Art + Entität). */
 export function packetKey(roomId: string, kind: string, domKey: string): string {
@@ -337,9 +250,7 @@ export function packetKey(roomId: string, kind: string, domKey: string): string 
  * it where the mark is set for a resend from the queue.
  */
 export function markPacketSent(key: string, unackedBefore = 0): void {
-  recentSends.set(key, Date.now());
-  if (unackedBefore > 0) letUpSends.add(key);
-  else letUpSends.delete(key);
+  deliveryAct({ op: "cMark", key, unacked: unackedBefore, now: Date.now() });
 }
 
 /**
@@ -351,8 +262,7 @@ export function markPacketSent(key: string, unackedBefore = 0): void {
  * nächsten nicht 15 s lang aufhalten.
  */
 export function unmarkPacketSent(key: string): void {
-  recentSends.delete(key);
-  letUpSends.delete(key);
+  deliveryAct({ op: "cUnmark", key });
 }
 
 /**
@@ -366,16 +276,8 @@ export function unmarkPacketSent(key: string): void {
  * reconnect, because the throttles still counted it as in flight.
  */
 export function forgetFreshSendsOfClosedLine(roomId: string, now: number = Date.now()): void {
-  const prefix = `${roomId}|`;
-  for (const [k, t] of recentSends) {
-    // 3362: a resend whose spacing had let up keeps it. On a line that drops
-    // every few seconds, forgetting it too sent the same text again on every
-    // reconnect (support #22: every 5-60 s for 7 min) and burnt the cap of
-    // eight runs in minutes instead of the twenty its let-up gives the peer.
-    if (letUpSends.has(k)) continue;
-    if (k.startsWith(prefix) && now - t < RESEND_THROTTLE_MS) recentSends.delete(k);
-  }
-  forgetFreshDoorSends(roomId, now);
+  // The packet marks and the door's fresh records of this room, both on the core.
+  deliveryAct({ op: "cClosed", room: roomId, now });
 }
 
 // 2042: the spacing between two resends of the same entry stands in
@@ -390,20 +292,12 @@ export { RESEND_SPACING_MAX_MS, resendSpacingMs };
  * the line keeps taking without a receipt.
  */
 export function wasRecentlySent(key: string, unackedBefore = 0): boolean {
-  const t = recentSends.get(key);
-  if (t == null) return false;
-  if (Date.now() - t >= resendSpacingMs(unackedBefore)) {
-    recentSends.delete(key);
-    letUpSends.delete(key);
-    return false;
-  }
-  return true;
+  return deliveryAct<boolean>({ op: "cRecent", key, unacked: unackedBefore, now: Date.now() });
 }
 
 /** 4126: how long until {@link wasRecentlySent} lets this packet go again — 0 when it does now. */
 export function packetDueInMs(key: string, unackedBefore = 0, now: number = Date.now()): number {
-  const t = recentSends.get(key);
-  return t == null ? 0 : Math.max(0, t + resendSpacingMs(unackedBefore) - now);
+  return deliveryAct<number>({ op: "cDueIn", key, unacked: unackedBefore, now });
 }
 
 // ── Fragen statt neu senden (1816, Card 0.69): die Buchhaltung ──
@@ -459,10 +353,10 @@ export const ASK_REPEAT_MS = 60_000;
  * Rückkehr EINE Frage für alle Nachsende-Wege; wird eine zweite verschluckt,
  * läuft seine Uhr ab und er sendet nach wie vorher — der sichere Ausgang.
  */
-const ASK_ANSWER_THROTTLE_MS = 2_000;
+// `ASK_ANSWER_THROTTLE_MS` = 2_000 — the core's (`transport::delivery::contact`, 4454ah).
 
 /** Längste Kennung, die eine Frage tragen darf (Schutz gegen aufgeblähte Pakete). */
-const ASK_MAX_ID_LENGTH = 128;
+// `ASK_MAX_ID_LENGTH` = 128 — the core's (`transport::delivery::contact`, 4454ah).
 
 const ISSUED_ACK_PREFIX = "aregoland_contact_acked_";
 
@@ -474,7 +368,7 @@ const ISSUED_ACK_PREFIX = "aregoland_contact_acked_";
  * also, und fällt einer heraus, heißt die Antwort „fehlt" und es wird
  * nachgesendet wie vorher. Kosten: Kennungen ohne Inhalt.
  */
-const ISSUED_ACK_KEEP = 200;
+// `ISSUED_ACK_KEEP` = 200 — the core's (`transport::delivery::contact`, 4454ah).
 
 /**
  * Die feste Frist des Gedächtnisses (**R6**): nach 30 Tagen fällt ein Eintrag
@@ -487,62 +381,16 @@ const ISSUED_ACK_KEEP = 200;
  * (**P9**, Befund der Sicherheits-Prüfung in 1816). Eine Frist, die für alle
  * gleich abläuft, verrät nichts.
  */
-const ISSUED_ACK_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+// `ISSUED_ACK_KEEP_MS` = 30 * 24 * 60 * 60 * 1000 — the core's (`transport::delivery::contact`, 4454ah).
 
 /** Höchstens so oft wird über ALLE Räume nach Abgelaufenem gesehen. */
-const ISSUED_ACK_SWEEP_MS = 60 * 60 * 1000;
-let lastIssuedSweep = 0;
+// `ISSUED_ACK_SWEEP_MS` = 60 * 60 * 1000 — the core's (`transport::delivery::contact`, 4454ah).
 
 const issuedKeyOf = localKeyFamily(ISSUED_ACK_PREFIX, {
   stays: "transport",
   why: "Gedächtnis des Empfängers, was er schon quittiert hat.",
 });
 
-function issuedKey(roomId: string): LocalKey {
-  return issuedKeyOf(roomId);
-}
-
-/** Die noch gültigen Einträge eines Raums: `[Kennung, ausgestellt-um]`. */
-function loadIssued(roomId: string): Array<[string, number]> {
-  try {
-    const raw = readLocal(issuedKey(roomId));
-    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-    if (!Array.isArray(parsed)) return [];
-    const now = Date.now();
-    return parsed.filter(
-      (x): x is [string, number] =>
-        Array.isArray(x) && typeof x[0] === "string" && typeof x[1] === "number" && now - x[1] < ISSUED_ACK_KEEP_MS,
-    );
-  } catch {
-    return [];
-  }
-}
-
-function saveIssued(roomId: string, entries: Array<[string, number]>): void {
-  if (entries.length === 0) {
-    dropLocal(issuedKey(roomId));
-    return;
-  }
-  writeLocal(issuedKey(roomId), JSON.stringify(entries));
-}
-
-/** Räumt die Frist über alle Räume — höchstens einmal je {@link ISSUED_ACK_SWEEP_MS}. */
-function sweepIssued(now: number): void {
-  if (now - lastIssuedSweep < ISSUED_ACK_SWEEP_MS) return;
-  lastIssuedSweep = now;
-  try {
-    for (const key of localStorageKeys()) {
-      if (!key.startsWith(ISSUED_ACK_PREFIX)) continue;
-      const roomId = key.slice(ISSUED_ACK_PREFIX.length);
-      const raw = readLocal(key);
-      const all = raw ? (JSON.parse(raw) as unknown) : [];
-      const kept = loadIssued(roomId);
-      if (!Array.isArray(all) || kept.length !== all.length) saveIssued(roomId, kept);
-    }
-  } catch {
-    /* die Frist greift beim nächsten Lesen ohnehin */
-  }
-}
 
 /**
  * Der Empfänger hat für diese Kennungen gerade eine Quittung ausgestellt —
@@ -563,20 +411,12 @@ function sweepIssued(now: number): void {
  * `receipt-verdict.ts`, die Antwort führt `P2PManager.ackWhenFiled` aus.
  */
 export function recordIssuedAcks(roomId: string, ids: readonly string[]): void {
-  if (!roomId.includes(":")) return;
-  const fresh = ids.filter((id) => typeof id === "string" && id.length > 0 && id.length <= ASK_MAX_ID_LENGTH);
-  if (fresh.length === 0) return;
-  const now = Date.now();
-  const set = new Set(fresh);
-  const kept = loadIssued(roomId).filter(([id]) => !set.has(id));
-  for (const id of fresh) kept.push([id, now]);
-  saveIssued(roomId, kept.slice(-ISSUED_ACK_KEEP));
-  sweepIssued(now);
+  deliveryAct({ op: "cIssued", room: roomId, ids: ids.filter((id) => typeof id === "string"), now: Date.now() });
 }
 
 /** Hat dieses Gerät in diesem Raum für die Kennung schon eine Quittung ausgestellt? */
 export function hasIssuedAck(roomId: string, id: string): boolean { // test seam (2943l)
-  return loadIssued(roomId).some(([x]) => x === id);
+  return deliveryAct<boolean>({ op: "cHasIssued", room: roomId, id, now: Date.now() });
 }
 
 /**
@@ -584,20 +424,7 @@ export function hasIssuedAck(roomId: string, id: string): boolean { // test seam
  * {@link ASK_MAX_ITEMS}. Eine fremde Form ist keine Frage.
  */
 export function parseHaveItems(raw: unknown): HaveItem[] {
-  if (!Array.isArray(raw)) return [];
-  const out: HaveItem[] = [];
-  const seen = new Set<string>();
-  for (const x of raw) {
-    if (out.length >= ASK_MAX_ITEMS) break;
-    const k = (x as { k?: unknown })?.k;
-    const id = (x as { id?: unknown })?.id;
-    if (k !== "msg" && k !== "pkt") continue;
-    if (typeof id !== "string" || id.length === 0 || id.length > ASK_MAX_ID_LENGTH) continue;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    out.push({ k, id });
-  }
-  return out;
+  return deliveryAct<HaveItem[]>({ op: "cParse", raw: raw === undefined ? null : raw });
 }
 
 /**
@@ -617,19 +444,13 @@ export function parseHaveItems(raw: unknown): HaveItem[] {
  * aus dem Raum des Fragenden, und das sind Kennungen dessen, was ER geschickt hat.
  */
 export function answerHaveItems(roomId: string, items: readonly HaveItem[]): string[] {
-  const issued = new Set(loadIssued(roomId).map(([id]) => id));
-  return items.slice(0, ASK_MAX_ITEMS).filter((item) => issued.has(item.id)).map((item) => item.id);
+  return deliveryAct<string[]>({ op: "cAnswerHave", room: roomId, items: [...items], now: Date.now() });
 }
 
-const lastHaveAnswerAt = new Map<string, number>();
 
-/** Darf dieser Raum jetzt eine Antwort bekommen ({@link ASK_ANSWER_THROTTLE_MS})? */
+/** Darf dieser Raum jetzt eine Antwort bekommen (`ASK_ANSWER_THROTTLE_MS`, the core's)? */
 export function shouldAnswerHaveRequest(roomId: string): boolean {
-  const now = Date.now();
-  const last = lastHaveAnswerAt.get(roomId) ?? 0;
-  if (now - last < ASK_ANSWER_THROTTLE_MS) return false;
-  lastHaveAnswerAt.set(roomId, now);
-  return true;
+  return deliveryAct<boolean>({ op: "cAnswerHaveOk", room: roomId, now: Date.now() });
 }
 
 /** Wie eine Frage ausgegangen ist — für die Sonde und für den Prüflauf. */
@@ -637,10 +458,9 @@ export type AskOutcome =
   | { answered: true; asked: number; have: number; ms: number }
   | { answered: false; asked: number; why: "timeout" | "not-sent"; ms: number };
 
+/** The platform's half of an open ask: its promise and timer (what it asked is the core's). */
 interface OpenAsk {
   pid: string;
-  items: Map<string, HaveKey>;
-  t0: number;
   done: Promise<AskOutcome>;
   finish: (o: AskOutcome) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -648,11 +468,7 @@ interface OpenAsk {
 
 /** Je Raum höchstens EINE offene Frage — die übrigen Nachsende-Wege warten auf sie. */
 const openAsks = new Map<string, OpenAsk>();
-const askedAt = new Map<string, number>();
 
-function askedKey(roomId: string, id: string): string {
-  return `${roomId}|${id}`;
-}
 
 /** Die offene Frage in diesem Raum, oder `null`. */
 export function openHaveAsk(roomId: string): Promise<AskOutcome> | null {
@@ -661,13 +477,7 @@ export function openHaveAsk(roomId: string): Promise<AskOutcome> | null {
 
 /** Wurde nach dieser Kennung in diesem Raum gerade erst gefragt ({@link ASK_REPEAT_MS})? */
 export function wasAskedRecently(roomId: string, id: string): boolean {
-  const t = askedAt.get(askedKey(roomId, id));
-  if (t == null) return false;
-  if (Date.now() - t >= ASK_REPEAT_MS) {
-    askedAt.delete(askedKey(roomId, id));
-    return false;
-  }
-  return true;
+  return deliveryAct<boolean>({ op: "cAsked", room: roomId, id, now: Date.now() });
 }
 
 /**
@@ -679,27 +489,17 @@ export function beginHaveAsk(roomId: string, items: readonly HaveItem[]): { pid:
   const prior = openAsks.get(roomId);
   if (prior) return { pid: prior.pid, done: prior.done };
   const pid = `ask-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  const map = new Map<string, HaveKey>();
-  for (const item of items.slice(0, ASK_MAX_ITEMS)) map.set(item.id, item.k);
+  const now = Date.now();
+  const begun = deliveryAct<{ pid: string; fresh: boolean; asked: number }>({ op: "cBegin", room: roomId, items: [...items], pid, now });
   let finish!: (o: AskOutcome) => void;
   const done = new Promise<AskOutcome>((resolve) => { finish = resolve; });
-  const now = Date.now();
-  // Abgelaufene Merker räumen, bevor neue dazukommen: ein Eintrag fällt sonst nur
-  // dann heraus, wenn nach GENAU dieser Kennung noch einmal gefragt wird — und
-  // nach einer quittierten Kennung fragt niemand mehr. Ohne das wüchse die Menge
-  // über eine lange Sitzung mit jeder gefragten Kennung.
-  if (askedAt.size > ASK_MAX_ITEMS * 4) {
-    for (const [key, t] of askedAt) if (now - t >= ASK_REPEAT_MS) askedAt.delete(key);
-  }
-  for (const id of map.keys()) askedAt.set(askedKey(roomId, id), now);
   const timer = setTimeout(
-    () => settleHaveAsk(roomId, pid, { answered: false, asked: map.size, why: "timeout", ms: Date.now() - now }),
+    () => settleHaveAsk(roomId, begun.pid, { answered: false, asked: begun.asked, why: "timeout", ms: Date.now() - now }),
     ASK_TIMEOUT_MS,
   );
-  // Die Uhr hält einen Node-Prozess (Prüflauf) nicht am Leben.
   (timer as { unref?: () => void }).unref?.();
-  openAsks.set(roomId, { pid, items: map, t0: now, done, finish, timer });
-  return { pid, done };
+  openAsks.set(roomId, { pid: begun.pid, done, finish, timer });
+  return { pid: begun.pid, done };
 }
 
 /**
@@ -713,9 +513,8 @@ export function settleHaveAsk(roomId: string, pid: string, outcome: AskOutcome):
   if (!open || open.pid !== pid) return;
   clearTimeout(open.timer);
   openAsks.delete(roomId);
-  if (!outcome.answered && outcome.why === "not-sent") {
-    for (const id of open.items.keys()) askedAt.delete(askedKey(roomId, id));
-  }
+  // An ask that never went out gives its ids back to be asked again (the core's memory).
+  deliveryAct({ op: "cSettle", room: roomId, pid, notSent: !outcome.answered && outcome.why === "not-sent" });
   open.finish(outcome);
 }
 
@@ -758,24 +557,13 @@ export async function applyHaveAnswer(
 ): Promise<boolean> {
   const open = openAsks.get(roomId);
   if (!open || typeof pid !== "string" || open.pid !== pid) return false;
-  const receipts: HaveReceipts = { messageIds: [], packetIds: [] };
-  if (Array.isArray(have)) {
-    const seen = new Set<string>();
-    for (const id of have) {
-      if (typeof id !== "string" || seen.has(id)) continue;
-      const k = open.items.get(id);
-      if (!k) continue;
-      seen.add(id);
-      if (k === "pkt") receipts.packetIds.push(id);
-      else receipts.messageIds.push(id);
-    }
-  }
-  // Die Antwort ist da — die Uhr der Frage darf jetzt nicht mehr dazwischenfahren.
-  // Liefe sie während des Räumens ab, begänne das Nachsenden, bevor der Eintrag
-  // weg ist, und schickte ihn doch. An ihre Stelle tritt die Frist fürs Räumen.
+  const split = deliveryAct<{ messageIds: string[]; packetIds: string[]; asked: number; t0: number } | null>({
+    op: "cApply", room: roomId, pid, have: have === undefined ? null : have,
+  });
+  if (!split) return false;
+  const receipts: HaveReceipts = { messageIds: split.messageIds, packetIds: split.packetIds };
   clearTimeout(open.timer);
   const raeumen = (async () => {
-    // Beide Wege laufen, auch wenn der erste wirft — der zweite hat mit ihm nichts zu tun.
     if (receipts.messageIds.length) await Promise.resolve(sinks.messages(receipts.messageIds)).catch(() => undefined);
     if (receipts.packetIds.length) await Promise.resolve(sinks.packets(receipts.packetIds)).catch(() => undefined);
   })();
@@ -790,9 +578,9 @@ export async function applyHaveAnswer(
   if (frist) clearTimeout(frist);
   settleHaveAsk(roomId, pid, {
     answered: true,
-    asked: open.items.size,
+    asked: split.asked,
     have: receipts.messageIds.length + receipts.packetIds.length,
-    ms: Date.now() - open.t0,
+    ms: Date.now() - split.t0,
   });
   return true;
 }

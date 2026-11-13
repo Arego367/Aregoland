@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/contact.rs b/core/src/transport/delivery/contact.rs
+--- a/core/src/transport/delivery/contact.rs
++++ b/core/src/transport/delivery/contact.rs
+@@ -125,7 +125,7 @@
+     ]));
+     if kept.len() > HIST_CAP_MAX {
+         by_seq(&mut kept);
+-        let cut = kept.len() - HIST_CAP_KEEP;
++        let cut = kept.len() - HIST_CAP_MAX; // mutant 4454ah: the cap keeps 500 instead of cutting to 400
+         kept.drain(0..cut);
+         h.start = kept.first().and_then(|e| field_num(e, "seq")).unwrap_or(h.start);
+     }
