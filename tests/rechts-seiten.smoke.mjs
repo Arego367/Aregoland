@@ -256,6 +256,10 @@ pruefe(ohneDienst.length === 0, `§5/§7 name the push services and Open-Meteo i
     const s = JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces ?? {};
     return !/Nest/.test(s.officialPrivacyS4P4 ?? '') || !/S3/.test(s.officialPrivacyS7Li7 ?? '');
   });
+  // 4354b: what my Nest reads of a packet it carries for me (target, sender
+  // device, size, time), and that a contact's own Nest may keep my packet readable.
+  pruefe(['an welches Gerät und von welchem deiner Geräte', 'Hat dein Kontakt ein eigenes Nest'].every((w) => de.officialPrivacyS4P5?.includes(w) && html.includes(w)),
+    '§4 says what my Nest reads of a carried packet and that a contact\'s Nest may keep it — app and static page');
   pruefe(ohneNestRuhe.length === 0, `§4 and §7 name the locked Nest in every language${ohneNestRuhe.length ? ' — not in ' + ohneNestRuhe.join(', ') : ''}`);
 }
 
