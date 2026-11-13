@@ -166,3 +166,21 @@ test('Welt: filter, its broadcasts and „Filter bearbeiten" as a column (4873l)
   await expect(frame).toHaveAttribute('data-columns', '1');
   await expect(frame.locator('[data-column="content"]')).toHaveCount(1);
 });
+
+test('Welt: an unsaved edit survives the switch between column and window (4873ab)', async ({ page }) => {
+  test.setTimeout(90_000);
+  const frame = await openDemoTile(page, 'Welt', 'world');
+  const open = frame.getByRole('button', { name: /^Filter .* öffnen$/ }).first();
+  const name = ((await open.getAttribute('aria-label')) ?? '').replace(/^Filter (.*) öffnen$/, '$1');
+  await open.click();
+  await frame.getByRole('button', { name: `Filter ${name} bearbeiten` }).click();
+  const field = frame.locator('[data-column-window] input').first();
+  await field.fill('Ungespeichert 4873');
+  // Narrow: the column becomes the window — the typed name is still there.
+  await page.setViewportSize({ width: 700, height: 800 });
+  await expect(page.getByRole('dialog').locator('input').first()).toHaveValue('Ungespeichert 4873');
+  // Wide again: the window becomes the column — still there.
+  await page.setViewportSize({ width: 1300, height: 800 });
+  await expect(frame.locator('[data-column-window] input').first()).toHaveValue('Ungespeichert 4873');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

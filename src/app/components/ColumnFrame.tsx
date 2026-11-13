@@ -14,6 +14,7 @@
  * page is exactly the page of today.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "@/i18n/react";
 import { cn } from "./ui/utils";
 import { ColumnSlotContext, ColumnWindowContext, type ColumnSlot } from "./column-slot";
@@ -92,6 +93,23 @@ export default function ColumnFrame({ module, levels }: ColumnFrameProps) {
   const { cells } = layout;
   const many = cells.length > 1;
   const byId = new Map(framed.map((l) => [l.id, l]));
+  // 4873ab: the window is rendered at ONE place in the tree — a portal into a
+  // container element of its own (`windowHome`) — and only that element moves:
+  // into the window's column, or beside the grid where the window opens as its
+  // dialog. So switching between the two by resizing never mounts the window
+  // anew, and an unsaved edit carries over (0.17).
+  const isWindow = !!last?.headerless && levels.length > 1;
+  const windowInColumn = isWindow && !windowAlone;
+  const [windowHome] = useState<HTMLDivElement | null>(() => (typeof document === "undefined" ? null : document.createElement("div")));
+  const windowSlotRef = useRef<HTMLDivElement | null>(null);
+  const windowParkRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (!windowHome) return;
+    windowHome.className = windowInColumn ? "flex-1 min-h-0 flex flex-col" : "contents";
+    const target = windowInColumn ? windowSlotRef.current : windowParkRef.current;
+    if (target && windowHome.parentNode !== target) target.appendChild(windowHome);
+  });
+  useEffect(() => () => { windowHome?.remove(); }, [windowHome]);
   // The profile picture stands in the rightmost shown column that has a header.
   let menuAt = -1;
   for (let i = cells.length - 1; i >= 0; i--) {
@@ -204,15 +222,21 @@ export default function ColumnFrame({ module, levels }: ColumnFrameProps) {
             data-column={cell.id}
           >
             {grip}
-            <ColumnSlotContext.Provider value={slot}>
-              <ColumnWindowContext.Provider value={!!level.headerless && many}>
+            {isWindow && level === last ? (
+              <div ref={windowSlotRef} className="flex-1 min-h-0 flex flex-col" />
+            ) : (
+              <ColumnSlotContext.Provider value={slot}>
                 <div className="flex-1 min-h-0 flex flex-col">{level.node}</div>
-              </ColumnWindowContext.Provider>
-            </ColumnSlotContext.Provider>
+              </ColumnSlotContext.Provider>
+            )}
           </div>
         );
       })}
-      {windowAlone && last.node}
+      <div ref={windowParkRef} className="contents" />
+      {isWindow && windowHome && createPortal(
+        <ColumnWindowContext.Provider value={windowInColumn}>{last.node}</ColumnWindowContext.Provider>,
+        windowHome,
+      )}
     </div>
   );
 }
