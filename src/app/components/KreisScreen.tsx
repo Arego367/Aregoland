@@ -49,6 +49,7 @@ import {
   Wallet,
 } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import ColumnFrame, { type ColumnLevel } from "./ColumnFrame";
 import SectionTile from "./SectionTile";
 import SettingRow from "./SettingRow";
 import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/DragDrop";
@@ -2369,142 +2370,31 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       ? { title: snapshot.isChild ? t("kreis.childrenTitleOwn") : t("kreis.childrenTitle"), onBack: () => setKidsWindowOpen(false) }
       : { title: t("kreis.title"), onBack };
 
-  return (
-    <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
-      <AppHeader
-        title={windowHeader.title}
-        onBack={windowHeader.onBack}
-        onOpenProfile={onOpenProfile}
-        onOpenQRCode={onOpenQRCode}
-        onOpenSettings={onOpenSettings}
-        onOpenHelp={onOpenHelp}
-      />
-
-      {openGroup && areaPageOpen ? (
-      <div key={`area-${openGroup.id}-${areaPageOpen.area}`} className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
-        <div className="pb-8">{renderAreaPage(openGroup, areaPageOpen.area)}</div>
-      </div>
-      ) : openGroup && timetablePageOpen ? (
-        renderTimetablePage(openGroup, timetablePageOpen)
-      ) : openGroup && momentsWindowOpen ? (
-      <MomentsWindow
-        key={`moments-${openGroup.id}`}
-        warm={groupMomentsById[openGroup.id] ?? []}
-        archived={groupArchive?.groupId === openGroup.id ? groupArchive.moments.filter(momentShown) : null}
-        archiveFailed={groupArchive?.groupId === openGroup.id && groupArchive.failed}
-        onOpenMoment={openMoment}
-        openAt={momentsOpenAt}
-      />
-      ) : openGroup ? (
-      <div key={`group-${openGroup.id}`} className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
-        <div className="max-w-2xl mx-auto space-y-3 pb-8">
-          {renderGroupWindow(openGroup)}
-        </div>
-      </div>
-      ) : kidsWindowOpen && kidsWindowAvailable ? (
-      <div key="kids" className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
-        <div className="max-w-2xl mx-auto space-y-3 pb-8">
-          {snapshot.isChild ? (
-            <div className="space-y-3">
-              {/* 1725 (Karte 0.1.91): Hat dieses Gerät einen Verwalter mangels
-                  Anker verworfen, steht hier der Grund und der Weg — an Stelle
-                  von „Noch keine Verwalter verknüpft.", nicht zusätzlich. Der
-                  Ansage-Bereich steht immer (0.1.64): die Karte erscheint und
-                  geht mitten in der Sitzung. Kein Knopf: der Weg ist
-                  „Elternteil verknüpfen" direkt darunter, der Text nennt ihn. */}
-              <LiveRegion tone="polite">
-                {snapshot.guardianDropped && (
-                  <StatusCard
-                    tone="warning"
-                    icon={<Unlink size={18} />}
-                    title={t("kreis.guardianDroppedTitle")}
-                    description={t("kreis.guardianDroppedText")}
-                  />
-                )}
-              </LiveRegion>
-              {!snapshot.guardianDropped && (
-                <p className="text-xs text-fg-muted">{t("kreis.childGuardiansHint")}</p>
-              )}
-              {snapshot.guardians.length === 0 ? (
-                !snapshot.guardianDropped && <p className="text-xs text-fg-muted">{t("kreis.guardiansEmpty")}</p>
-              ) : (
-                <div className="space-y-1">
-                  {snapshot.guardians.map((gid) => (
-                    <GuardianRow key={gid} deviceId={gid} onOpen={() => onOpenPersonChat(gid, resolveSenderDisplayName(gid))} />
-                  ))}
-                </div>
-              )}
-              {/* Kind-Einstieg in den Verwalter-Verknüpfungs-Flow (Scan + Code).
-                  Seit 609cm die Settings-„Familie"-Zeile entfiel, war dies für
-                  ein Kind sonst nicht mehr erreichbar (Support #84). */}
-              <AddEntryButton className="mt-2" onClick={onLinkGuardian} label={t("kreis.linkGuardian")} />
-              {identity && (
-                <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
-                  <PocketMoneySection
-                    childId={identity.deviceId}
-                    childName={ownDisplayName()}
-                    canConfigure={false}
-                    onOpenLedger={() => identity && setPocketLedgerSheet({ childId: identity.deviceId, childName: ownDisplayName(), canCorrect: false })}
-                    onAction={(mode) => setPocketAction({ mode, childId: identity.deviceId, childName: ownDisplayName() })}
-                    onResolveRequest={handleResolveRequest}
-                    onConfirmReceived={handleConfirmReceived}
-                  />
-                  <FamilyRewardBlock childId={identity.deviceId} childName={ownDisplayName()} />
-                </div>
-              )}
-              {/* Gemeinsame Termine/Aufgaben/Listen und Momente laufen über eine
-                  ganz normale Gruppe (Aras 1039b) — es gibt keine automatisch
-                  gebildete Familien-Gruppe mehr. Steht unter dem Taschengeld (Karte 11.10). */}
-              <p className="text-xs text-fg-muted">{t("kreis.childFamilyHint")}</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="space-y-2">
-                {snapshot.children.map((child) => (
-                  <RealChildCard
-                    key={child.childId}
-                    child={child}
-                    onManage={() => onManageChildren(child.childId)}
-                    money={
-                      <PocketMoneySection
-                        childId={child.childId}
-                        childName={child.displayName}
-                        canConfigure
-                        unassignedHere={pocketUnassigned}
-                        onConfigure={() => setPocketSheet({ childId: child.childId, childName: child.displayName })}
-                        onOpenLedger={() => setPocketLedgerSheet({ childId: child.childId, childName: child.displayName, canCorrect: true })}
-                        onAction={(mode) => setPocketAction({ mode, childId: child.childId, childName: child.displayName })}
-                        onResolveRequest={handleResolveRequest}
-                        onConfirmReceived={handleConfirmReceived}
-                      />
-                    }
-                    reward={<FamilyRewardBlock childId={child.childId} childName={child.displayName} />}
-                  />
-                ))}
-              </div>
-              {/* Der normale Einstieg in „Familie & Kinder" (11.16). Bis hierher
-                  kam ein Verwalter nur über „Kind hinzufügen" im Kopf-Menü
-                  dorthin — also über eine Aktion, die den Verknüpfungs-QR
-                  aufschlägt, statt die Seite zu öffnen (Aras 1596). Der
-                  Einstieg kommt DAZU: „+ Kind" unter der Kreis-Liste (seit
-                  3110 dort statt im Kopf-Menü) und die „Verwalten"-Knöpfe je
-                  Kind bleiben, was sie sind.
-                  Ohne Vorauswahl — die Seite zeigt dann ihre Übersicht
-                  (offene Anfragen, Zustimmungen, Prüfspur, Datenausgabe),
-                  nicht ein einzelnes Kind. */}
-              <EntityCard
-                className="bg-surface-2"
-                icon={<UserCog size={22} aria-hidden="true" />}
-                tone="green"
-                title={t("settings.familyChildren")}
-                subtitle={t("kreis.familyManageHint")}
-                onClick={onOpenFamily}
-              />
-            </div>
-          )}
-        </div>
-      </div>
-      ) : (
+  // 4873 (0.1.120): Kreis on the column frame — level 1 the list, level 2 an
+  // open group or „Kinder", level 3 what the group opens (an area page, the
+  // timetable, the moments window). Each level brings its own head; on the
+  // phone only the last one stands, exactly as before.
+  const kreisHeader = (title: string, back: () => void) => (
+    <AppHeader
+      title={title}
+      onBack={back}
+      onOpenProfile={onOpenProfile}
+      onOpenQRCode={onOpenQRCode}
+      onOpenSettings={onOpenSettings}
+      onOpenHelp={onOpenHelp}
+    />
+  );
+  const kreisPage = (head: ReactNode, body: ReactNode) => (
+    <div className="flex flex-col h-full w-full min-h-0 bg-background text-fg font-sans overflow-hidden">
+      {head}
+      {body}
+    </div>
+  );
+  const kidsOpen = !openGroup && kidsWindowOpen && kidsWindowAvailable;
+  const kreisLevels: ColumnLevel[] = [{
+    id: "list",
+    title: t("kreis.title"),
+    node: kreisPage(kreisHeader(t("kreis.title"), onBack), (
       <div key="list" className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto space-y-3 pb-8">
 
@@ -2985,7 +2875,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           {allGroups.length > 0 ? (
             <div className="space-y-2">
               {allGroups.map((chat) => (
-                <GroupCard key={chat.id} chat={chat} news={kreisNews[chat.id]?.areas} onOpen={() => setOpenGroupId(chat.id)} />
+                <GroupCard key={chat.id} chat={chat} news={kreisNews[chat.id]?.areas} current={openGroupId === chat.id} onOpen={() => { setKidsWindowOpen(false); setOpenGroupId(chat.id); }} />
               ))}
             </div>
           ) : (
@@ -3003,7 +2893,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               title={t("kreis.childrenTitleOwn")}
               subtitle={kreisNews[KREIS_NEWS_KIDS] ? newsSubtitle(t, kreisNews[KREIS_NEWS_KIDS].areas) : undefined}
               mark={kreisNews[KREIS_NEWS_KIDS] ? <NewsBadge /> : undefined}
-              onOpen={() => setKidsWindowOpen(true)}
+              current={!openGroupId && kidsWindowOpen}
+              onOpen={() => { setOpenGroupId(null); setKidsWindowOpen(true); }}
             />
           ) : snapshot.children.length > 0 ? (
             <KreisRowCard
@@ -3013,7 +2904,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 ? newsSubtitle(t, kreisNews[KREIS_NEWS_KIDS].areas)
                 : t("kreis.childrenSummary", { count: snapshot.children.length })}
               mark={kreisNews[KREIS_NEWS_KIDS] ? <NewsBadge /> : undefined}
-              onOpen={() => setKidsWindowOpen(true)}
+              current={!openGroupId && kidsWindowOpen}
+              onOpen={() => { setOpenGroupId(null); setKidsWindowOpen(true); }}
             />
           ) : null}
 
@@ -3044,7 +2936,160 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           )}
         </div>
       </div>
-      )}
+    )),
+  }];
+  if (openGroup) {
+    kreisLevels.push({
+      id: "group",
+      title: openGroup.name,
+      // „Zurück" closes this level and all to its right (0.1.120).
+      node: kreisPage(kreisHeader(openGroup.name, () => { setAreaPage(null); setTimetablePage(null); setMomentsWindowOpen(false); setOpenGroupId(null); }), (
+      <div key={`group-${openGroup.id}`} className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
+        <div className="max-w-2xl mx-auto space-y-3 pb-8">
+          {renderGroupWindow(openGroup)}
+        </div>
+      </div>
+
+      )),
+    });
+    const third = areaPageOpen ? (
+      <div key={`area-${openGroup.id}-${areaPageOpen.area}`} className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
+        <div className="pb-8">{renderAreaPage(openGroup, areaPageOpen.area)}</div>
+      </div>
+
+    ) : timetablePageOpen ? (
+        renderTimetablePage(openGroup, timetablePageOpen)
+
+    ) : momentsWindowOpen ? (
+      <MomentsWindow
+        key={`moments-${openGroup.id}`}
+        warm={groupMomentsById[openGroup.id] ?? []}
+        archived={groupArchive?.groupId === openGroup.id ? groupArchive.moments.filter(momentShown) : null}
+        archiveFailed={groupArchive?.groupId === openGroup.id && groupArchive.failed}
+        onOpenMoment={openMoment}
+        openAt={momentsOpenAt}
+      />
+
+    ) : null;
+    if (third) {
+      kreisLevels.push({ id: "area", title: windowHeader.title, node: kreisPage(kreisHeader(windowHeader.title, windowHeader.onBack), third) });
+    }
+  } else if (kidsOpen) {
+    kreisLevels.push({
+      id: "kids",
+      title: windowHeader.title,
+      node: kreisPage(kreisHeader(windowHeader.title, windowHeader.onBack), (
+      <div key="kids" className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
+        <div className="max-w-2xl mx-auto space-y-3 pb-8">
+          {snapshot.isChild ? (
+            <div className="space-y-3">
+              {/* 1725 (Karte 0.1.91): Hat dieses Gerät einen Verwalter mangels
+                  Anker verworfen, steht hier der Grund und der Weg — an Stelle
+                  von „Noch keine Verwalter verknüpft.", nicht zusätzlich. Der
+                  Ansage-Bereich steht immer (0.1.64): die Karte erscheint und
+                  geht mitten in der Sitzung. Kein Knopf: der Weg ist
+                  „Elternteil verknüpfen" direkt darunter, der Text nennt ihn. */}
+              <LiveRegion tone="polite">
+                {snapshot.guardianDropped && (
+                  <StatusCard
+                    tone="warning"
+                    icon={<Unlink size={18} />}
+                    title={t("kreis.guardianDroppedTitle")}
+                    description={t("kreis.guardianDroppedText")}
+                  />
+                )}
+              </LiveRegion>
+              {!snapshot.guardianDropped && (
+                <p className="text-xs text-fg-muted">{t("kreis.childGuardiansHint")}</p>
+              )}
+              {snapshot.guardians.length === 0 ? (
+                !snapshot.guardianDropped && <p className="text-xs text-fg-muted">{t("kreis.guardiansEmpty")}</p>
+              ) : (
+                <div className="space-y-1">
+                  {snapshot.guardians.map((gid) => (
+                    <GuardianRow key={gid} deviceId={gid} onOpen={() => onOpenPersonChat(gid, resolveSenderDisplayName(gid))} />
+                  ))}
+                </div>
+              )}
+              {/* Kind-Einstieg in den Verwalter-Verknüpfungs-Flow (Scan + Code).
+                  Seit 609cm die Settings-„Familie"-Zeile entfiel, war dies für
+                  ein Kind sonst nicht mehr erreichbar (Support #84). */}
+              <AddEntryButton className="mt-2" onClick={onLinkGuardian} label={t("kreis.linkGuardian")} />
+              {identity && (
+                <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
+                  <PocketMoneySection
+                    childId={identity.deviceId}
+                    childName={ownDisplayName()}
+                    canConfigure={false}
+                    onOpenLedger={() => identity && setPocketLedgerSheet({ childId: identity.deviceId, childName: ownDisplayName(), canCorrect: false })}
+                    onAction={(mode) => setPocketAction({ mode, childId: identity.deviceId, childName: ownDisplayName() })}
+                    onResolveRequest={handleResolveRequest}
+                    onConfirmReceived={handleConfirmReceived}
+                  />
+                  <FamilyRewardBlock childId={identity.deviceId} childName={ownDisplayName()} />
+                </div>
+              )}
+              {/* Gemeinsame Termine/Aufgaben/Listen und Momente laufen über eine
+                  ganz normale Gruppe (Aras 1039b) — es gibt keine automatisch
+                  gebildete Familien-Gruppe mehr. Steht unter dem Taschengeld (Karte 11.10). */}
+              <p className="text-xs text-fg-muted">{t("kreis.childFamilyHint")}</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="space-y-2">
+                {snapshot.children.map((child) => (
+                  <RealChildCard
+                    key={child.childId}
+                    child={child}
+                    onManage={() => onManageChildren(child.childId)}
+                    money={
+                      <PocketMoneySection
+                        childId={child.childId}
+                        childName={child.displayName}
+                        canConfigure
+                        unassignedHere={pocketUnassigned}
+                        onConfigure={() => setPocketSheet({ childId: child.childId, childName: child.displayName })}
+                        onOpenLedger={() => setPocketLedgerSheet({ childId: child.childId, childName: child.displayName, canCorrect: true })}
+                        onAction={(mode) => setPocketAction({ mode, childId: child.childId, childName: child.displayName })}
+                        onResolveRequest={handleResolveRequest}
+                        onConfirmReceived={handleConfirmReceived}
+                      />
+                    }
+                    reward={<FamilyRewardBlock childId={child.childId} childName={child.displayName} />}
+                  />
+                ))}
+              </div>
+              {/* Der normale Einstieg in „Familie & Kinder" (11.16). Bis hierher
+                  kam ein Verwalter nur über „Kind hinzufügen" im Kopf-Menü
+                  dorthin — also über eine Aktion, die den Verknüpfungs-QR
+                  aufschlägt, statt die Seite zu öffnen (Aras 1596). Der
+                  Einstieg kommt DAZU: „+ Kind" unter der Kreis-Liste (seit
+                  3110 dort statt im Kopf-Menü) und die „Verwalten"-Knöpfe je
+                  Kind bleiben, was sie sind.
+                  Ohne Vorauswahl — die Seite zeigt dann ihre Übersicht
+                  (offene Anfragen, Zustimmungen, Prüfspur, Datenausgabe),
+                  nicht ein einzelnes Kind. */}
+              <EntityCard
+                className="bg-surface-2"
+                icon={<UserCog size={22} aria-hidden="true" />}
+                tone="green"
+                title={t("settings.familyChildren")}
+                subtitle={t("kreis.familyManageHint")}
+                onClick={onOpenFamily}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      )),
+    });
+  }
+
+  return (
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
+      <ColumnFrame module="kreis" levels={kreisLevels} />
+
 
       {/* Taschengeld: Einrichten/Ändern (Verwalter) + Voll-Verlauf (beide). */}
       {identity && (
@@ -6071,19 +6116,22 @@ function InitialBubble({ name, tone, size = "md" }: { name: string; tone: string
  * Karte davor, damit „+ Gruppe"/„+ Kind" (0.1.49 `form="card"`) darunter
  * gleich hoch stehen.
  */
-function KreisRowCard({ leading, title, subtitle, mark, onOpen }: {
+function KreisRowCard({ leading, title, subtitle, mark, onOpen, current = false }: {
   leading: ReactNode;
   title: string;
   subtitle?: string;
   /** 3454: a feature badge before the chevron („Neu"). */
   mark?: ReactNode;
   onOpen: () => void;
+  /** 4873 (0.1.120): its window stands open in the column to the right. */
+  current?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="w-full flex items-center gap-3 p-3 min-h-[60px] text-start bg-surface rounded-2xl border border-line hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      aria-current={current ? "true" : undefined}
+      className={`w-full flex items-center gap-3 p-3 min-h-[60px] text-start rounded-2xl border hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${current ? "bg-surface-2 border-accent" : "bg-surface border-line"}`}
     >
       <span className="shrink-0">{leading}</span>
       <span className="flex-1 min-w-0">
@@ -6101,7 +6149,7 @@ function newsSubtitle(t: ReturnType<typeof useTranslation>["t"], areas: readonly
   return t("kreis.newsSubtitle", { areas: areas.map((a) => t(KREIS_NEWS_AREA_LABEL[a])).join(", ") });
 }
 
-function GroupCard({ chat, news, onOpen }: { chat: PersistedChat; news?: KreisNewsArea[]; onOpen: () => void }) {
+function GroupCard({ chat, news, onOpen, current = false }: { chat: PersistedChat; news?: KreisNewsArea[]; onOpen: () => void; current?: boolean }) {
   const { t } = useTranslation();
   const unread = chat.unreadCount;
   // Forgejo #98: Die Zeile sagt den Stand doppelt — als Zähler-Schildchen an
@@ -6122,6 +6170,7 @@ function GroupCard({ chat, news, onOpen }: { chat: PersistedChat; news?: KreisNe
       subtitle={subtitle}
       mark={news?.length ? <NewsBadge /> : undefined}
       onOpen={onOpen}
+      current={current}
       leading={
         unread > 0 ? (
           <span className="relative inline-flex">

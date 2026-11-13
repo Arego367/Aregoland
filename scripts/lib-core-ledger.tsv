@@ -68,6 +68,7 @@ src/app/lib/cloud-file-cache.ts	GLUE	0	platform: IDB blob cache
 src/app/lib/cloud-file-io.ts	GLUE	0	platform: cloud upload/load
 src/app/lib/cloud-file-sync.ts	GLUE	0	platform: cloud file events
 src/app/lib/cloud-offload-engine.ts	ADAPTER	0	hands on: plan via cloud-offload (core)
+src/app/lib/column-frame.ts	VIEW	0	screens: column frame layout of a wide window (4873, 0.1.120), its widths stay on this device
 src/app/lib/contact-absence-store.ts	MIXED	15	to move: newest device profile wins for absences; hide-today
 src/app/lib/contact-absence.ts	LOGIC	150	to move: absence validation, audience filter, shown-absence pick, hold rule
 src/app/lib/contact-accept.ts	GLUE	0	platform: contact code accept orchestration

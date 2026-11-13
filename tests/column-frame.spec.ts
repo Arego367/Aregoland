@@ -77,3 +77,42 @@ test('two columns on a wide window, drag, hide, remember', async ({ page }) => {
   await page.getByRole('button', { name: 'Zurück', exact: true }).click();
   await expect(page.locator(`${HOST} [data-column="list"]`)).toHaveCount(1);
 });
+
+test('Kreis: list, group and area page side by side (4873k)', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1300, height: 800 });
+  await page.goto('/?demo=jonas');
+  await page.evaluate(() => localStorage.removeItem('aregoland_column_frame'));
+  await page.getByRole('button', { name: /^Menü/ }).first().waitFor({ timeout: 40_000 });
+  const frame = page.locator('[data-column-frame="kreis"]');
+  // The demo's start may still put the start page back once; tap until Kreis stands.
+  await expect(async () => {
+    const tile = page.getByRole('button', { name: 'Kreis', exact: true });
+    if (await tile.isVisible()) await tile.click();
+    await expect(frame).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 40_000 });
+  await expect(frame).toHaveAttribute('data-columns', '1');
+  await page.getByRole('button', { name: /Familie Brandt/ }).first().click();
+  await expect(frame).toHaveAttribute('data-columns', '2');
+  const row = frame.locator('[data-column="list"] [aria-current="true"]');
+  await expect(row).toContainText('Familie Brandt');
+  await expect(row).toHaveClass(/border-accent/);
+  await expect(frame.locator('[data-app-menu="header"]')).toHaveCount(1);
+  await expect(frame.locator('[data-column="group"] [data-app-menu="header"]')).toHaveCount(1);
+  if (process.env.COLUMN_SHOT) await page.screenshot({ path: process.env.COLUMN_SHOT.replace('.png', '-kreis.png') });
+  // Level 3: an area card's gear opens its page as the third column.
+  await frame.locator('[data-column="group"] button[aria-label*="Gruppen-Aufgaben"]').first().click();
+  await expect(frame).toHaveAttribute('data-columns', '3');
+  await expect(frame.locator('[data-column="area"]')).toContainText('Gruppen-Aufgaben');
+  await expect(frame.locator('[data-app-menu="header"]')).toHaveCount(1);
+  await expect(frame.locator('[data-column="area"] [data-app-menu="header"]')).toHaveCount(1);
+  // „Zurück" in the group column closes it and all to its right; the list stays.
+  await frame.locator('[data-column="group"] [data-device-back]').click();
+  await expect(frame).toHaveAttribute('data-columns', '1');
+  await expect(frame.locator('[data-column="list"]')).toHaveCount(1);
+  // Phone width: the group replaces the list, as before.
+  await page.setViewportSize({ width: 400, height: 800 });
+  await page.getByRole('button', { name: /Familie Brandt/ }).first().click();
+  await expect(frame).toHaveAttribute('data-columns', '1');
+  await expect(frame.locator('[data-column="group"]')).toHaveCount(1);
+});
