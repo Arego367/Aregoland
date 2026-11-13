@@ -359,6 +359,10 @@ impl Delivery {
                 only(o, &["q"], "names")?;
                 format!("{{\"throttleMs\":{RESEND_THROTTLE_MS},\"spacingMaxMs\":{RESEND_SPACING_MAX_MS}}}")
             }
+            other if other.starts_with("circle") => match super::delivery_circle::query(other, o)? {
+                Some(t) => t,
+                None => return Err(bad("unknown question")),
+            },
             "targetsFor" | "fanOut" | "sameAccount" => match super::delivery_targets::query(what.as_str(), o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown question")),

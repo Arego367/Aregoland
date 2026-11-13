@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/delivery_circle.rs b/core/src/cards/app/delivery_circle.rs
+--- a/core/src/cards/app/delivery_circle.rs
++++ b/core/src/cards/app/delivery_circle.rs
+@@ -131,7 +131,7 @@
+     let known = mark_of(item);
+     let marks = without(&m, &[ORDER_MARK, "attempts", "triesUntil"]);
+     let mut it = members(item);
+-    set(&mut it, "_receipt", Json::Obj(marks));
++    let _ = marks; set(&mut it, "_receipt", Json::Obj(m.clone())); // mutant 4454ai: the marks ride into the order
+     let mut order: Members = vec![("queue".into(), Json::Str(queue.into()))];
+     if let Some(g) = group_of(item) {
+         order.push(("groupId".into(), Json::Str(g)));

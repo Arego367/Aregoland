@@ -59,8 +59,7 @@ src/app/lib/chat-storage-state.ts	GLUE	0	platform: session state + event
 src/app/lib/child-alias-memory-sync.ts	GLUE	0	platform: sync-pot wiring; merge rule lives in core child_aliases.rs (4456b)
 src/app/lib/chunk-phase.ts	TEST	0	test mode: code-chunk load diagnostics
 src/app/lib/chunk-reload-guard.ts	GLUE	0	platform: reload brake
-src/app/lib/circle-pending-sweep.ts	LOGIC	110	to move: circle queue start sweep: expiry/stamping of pending entries
-src/app/lib/circle-pot.ts	MIXED	60	to move: circle queue slot mapping, mayDeliver, legacy move
+src/app/lib/circle-pending-sweep.ts	ADAPTER	0	hands on: the sweep, the invite drop and the newest stamp are card 11's (receiptsAsk, core); here the stores are read, the words of a group gathered and the sender's devices compared through the core's sameAccount (4454ai)
 src/app/lib/clock-format.ts	VIEW	0	screens: time formatting
 src/app/lib/cloud-backup-scheduler.ts	GLUE	0	platform: backup run timers/lifecycle
 src/app/lib/cloud-backup-state.ts	GLUE	0	platform: keys + run lock

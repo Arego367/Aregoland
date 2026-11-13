@@ -512,7 +512,12 @@ export function placeQueueOrders(
   slots: readonly QueueSlot[],
   shelfHolds = false,
 ): boolean {
-  return queueAct<boolean>({ op: "qPlace", now: Date.now(), target, family, queue, slots: JSON.stringify(slots), shelfHolds });
+  return placeQueueOrderSlots(target, family, queue, JSON.stringify(slots), shelfHolds);
+}
+
+/** {@link placeQueueOrders} with the slots as JSON text already (4454ai: the circle queues' slots come from the core). */
+export function placeQueueOrderSlots(target: string, family: DeliveryFamily, queue: string, slots: string, shelfHolds = false): boolean {
+  return queueAct<boolean>({ op: "qPlace", now: Date.now(), target, family, queue, slots, shelfHolds });
 }
 
 /** Every waiting order of a family, over all targets. */
