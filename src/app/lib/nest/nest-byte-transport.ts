@@ -502,7 +502,7 @@ const RESEAL_LEASE_MS = 10 * 60_000;
 const RESEAL_ROUND_ITEMS = 40;
 const RESEAL_ROUND_BYTES = 512 * 1024 * 1024;
 
-class NestByteTransport {
+export class NestByteTransport {
   private mesh: DeviceSyncMesh | null = null;
   private material: NestByteMaterial | null = null;
   /** Konto-Geheimnis, aus dem `material` stammt — erkennt eine Rotation (685). */
@@ -2560,8 +2560,19 @@ export async function startNestByteTransport(): Promise<void> {
   // 4352c: with the mesh running, a sister device fetches the bytes of waiting
   // files. Loaded late: it reads the delivery queue (the big lib cycle, 3421).
   if (t.isRunning()) {
-    void import("@/app/lib/file-order-fetch")
-      .then((m) => m.startFileOrderFetch(t, BYTE_MESH_PEER_UP_EVENT))
+    void Promise.all([import("@/app/lib/file-order-fetch"), import("@/app/lib/nest/nest-transit")])
+      .then(([m, transit]) => {
+        // 4352d: the own Nest as byte source — only while a Nest is entered.
+        const source = {
+          isRunning: () => t.isRunning(),
+          hasReachableOwnDevice: () => t.hasReachableOwnDevice(),
+          fetchHeldMediaBlob: (id: string) => t.fetchHeldMediaBlob(id),
+          nestBytes: (hash: string) => (t.getEndpoints().length ? transit.fetchTransitBytes(t, hash) : Promise.resolve(null)),
+        };
+        m.startFileOrderFetch(source, BYTE_MESH_PEER_UP_EVENT, async () => {
+          if (t.getEndpoints().length) await transit.reconcileTransit(t, m.TRANSIT_POT);
+        });
+      })
       .catch(() => { /* the resend run still delivers what lies here */ });
   }
 }

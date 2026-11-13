@@ -23,6 +23,7 @@ use serde_json::Value;
 use crate::doors::DeliveryKind;
 use crate::js::{js_num, js_str};
 use crate::transport::delivery::ended::{self, ended_order_keep_ms};
+use crate::transport::delivery::transit;
 use crate::transport::delivery::start_sweep::{shown_at_start, Stands};
 use crate::transport::delivery::json::{js, obj_of, Json};
 use crate::transport::delivery::ledger::{ended_targets_of, merge_records, Ledger, Record};
@@ -296,6 +297,32 @@ impl Delivery {
                 let leaving = ended::due(orders.iter(), num(o, "now")? as Millis, num(o, "keepMs")? as Millis, &|i, _, _| holds[i]);
                 let parts: Vec<String> = leaving.iter().map(|(t, r)| format!("[{},{}]", js_str(t), ids_text(r))).collect();
                 format!("[{}]", parts.join(","))
+            }
+            // ── the own Nest's hidden folder of waiting files (4352d, `nest-transit.ts`) ──
+            // The file orders as the pot holds them, the folder's entries, and
+            // which entries' orders carry a deletion note (the device sync's answer).
+            "transitPlan" => {
+                only(o, &["q", "me", "orders", "entries", "gone", "now"], "transitPlan")?;
+                let me = text(o, "me")?;
+                let mut orders = Vec::new();
+                for item in o.get("orders").and_then(Value::as_array).ok_or_else(|| bad("orders"))? {
+                    let it = obj(item)?;
+                    only(it, &["id", "createdBy", "hash"], "a transit order")?;
+                    orders.push(transit::TransitOrder { id: text(it, "id")?, created_by: text(it, "createdBy")?, hash: opt_text(it, "hash")? });
+                }
+                let mut entries = Vec::new();
+                for item in o.get("entries").and_then(Value::as_array).ok_or_else(|| bad("entries"))? {
+                    let it = obj(item)?;
+                    only(it, &["path", "mtime"], "a transit entry")?;
+                    entries.push(transit::TransitEntry { path: text(it, "path")?, mtime: num(it, "mtime")? });
+                }
+                let gone: std::collections::HashSet<String> = texts(o, "gone")?.into_iter().collect();
+                let (up, out) = transit::plan(&me, &orders, &entries, &|p| gone.contains(p), num(o, "now")? as Millis);
+                format!("{{\"up\":{},\"out\":{}}}", ids_text(&up), ids_text(&out))
+            }
+            "transitOrphanMs" => {
+                only(o, &["q"], "transitOrphanMs")?;
+                js_num(transit::TRANSIT_ORPHAN_MS as f64)
             }
             "endedKeepMs" => {
                 only(o, &["q", "testWorld"], "endedKeepMs")?;

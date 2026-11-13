@@ -32,6 +32,11 @@ import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import { loadIdentity } from "@/app/auth/identity";
 import { attemptsOf } from "@/app/lib/delivery-queue";
 import { logDiag } from "@/app/lib/diagnostics";
+import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
+import type { TransitPot } from "@/app/lib/nest/nest-transit";
+
+/** The pot's name as the device sync knows it (`delivery-queue.ts`). */
+const DELIVERY_ORDER_POT = "delivery_order";
 
 /** Fired with `detail.roomTarget` (the order's target) after the bytes of a waiting file were filed here. */
 export const FILE_ORDER_BYTES_ARRIVED_EVENT = "aregoland-file-order-bytes-arrived";
@@ -46,6 +51,11 @@ export interface ByteSource {
   isRunning(): boolean;
   hasReachableOwnDevice(): boolean;
   fetchHeldMediaBlob(mediaId: string): Promise<{ blob: Blob; mime: string; done?: () => Promise<void> } | null>;
+  /**
+   * 4352d: the bytes from the own Nest by content hash (`nest-transit.ts`) —
+   * asked when no own device delivered them. Missing: no Nest entered.
+   */
+  nestBytes?(hash: string): Promise<Blob | null>;
 }
 
 interface FileOrderRef {
@@ -106,11 +116,16 @@ export function fetchMissingFileBytes(source: ByteSource): Promise<number> {
   if (running) return running;
   running = (async () => {
     let filed = 0;
-    if (!source.isRunning() || !source.hasReachableOwnDevice()) return 0;
+    if (!source.isRunning() || (!source.hasReachableOwnDevice() && !source.nestBytes)) return 0;
     for (const ref of wantedMedia(Date.now())) {
       if (await getChatMediaBlob(ref.mediaId).catch(() => null)) continue; // here already
-      if (!source.hasReachableOwnDevice()) break;
-      const got = await source.fetchHeldMediaBlob(ref.mediaId).catch(() => null);
+      let got: { blob: Blob; mime: string; done?: () => Promise<void> } | null = null;
+      if (source.hasReachableOwnDevice()) got = await source.fetchHeldMediaBlob(ref.mediaId).catch(() => null);
+      // 4352d: no own device had them — the own Nest, by the order's hash.
+      if (!got && ref.hash && source.nestBytes) {
+        const blob = await source.nestBytes(ref.hash).catch(() => null);
+        if (blob) got = { blob, mime: ref.fileMime };
+      }
       if (!got) continue;
       try {
         if (!(await matchesOrder(ref, got.blob))) {
@@ -136,14 +151,33 @@ export function fetchMissingFileBytes(source: ByteSource): Promise<number> {
 
 let started = false;
 
-/** Started once with the byte transport (native app): the two triggers and the tick. */
-export function startFileOrderFetch(source: ByteSource, peerUpEvent: string): void {
+/**
+ * 4352d: the pot and the media store as `nest-transit.ts` asks them — this
+ * device's view.
+ */
+export const TRANSIT_POT: TransitPot = {
+  fileOrders: () => loadOrdersOfFamily("file"),
+  me: () => loadIdentity()?.deviceId ?? "",
+  gone: (orderId) => tombstonedAt(DELIVERY_ORDER_POT, orderId) > 0,
+  bytes: (mediaId) => getChatMediaBlob(mediaId),
+};
+
+/**
+ * Started once with the byte transport (native app): the two triggers and the
+ * tick. 4352d: `transit` — the own Nest, when one is entered: each round also
+ * reconciles its hidden folder (own waiting files up, gone orders out).
+ */
+export function startFileOrderFetch(source: ByteSource, peerUpEvent: string, transit?: () => Promise<unknown>): void {
   if (started || typeof window === "undefined") return;
   started = true;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const soon = (ms: number) => {
     if (timer) return;
-    timer = setTimeout(() => { timer = null; void fetchMissingFileBytes(source).catch(() => {}); }, ms);
+    timer = setTimeout(() => {
+      timer = null;
+      void fetchMissingFileBytes(source).catch(() => {});
+      void transit?.().catch(() => {});
+    }, ms);
   };
   window.addEventListener(DELIVERY_QUEUE_CHANGED, () => soon(CHANGE_DELAY_MS));
   window.addEventListener(peerUpEvent, () => soon(0));

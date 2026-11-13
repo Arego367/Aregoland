@@ -21,6 +21,7 @@
  * „Nur im Nest" opens from any device the same way. Platform-independent: it
  * only reads the Nest.
  */
+import { isTransitFolder } from "@/app/lib/nest/nest-transit";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { ChevronRight, FileText, Folder, Image as ImageIcon, Loader2, Video, Download } from "lucide-react";
@@ -175,7 +176,8 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
         return (l ?? []).map((info) => ({ url: ep.url, info }));
       })).then((all) => {
         if (!alive) return;
-        const flat = all.flat().filter((f) => f.info.count > 0);
+        // 4352d: the hidden folder of waiting files is no folder of the person's.
+        const flat = all.flat().filter((f) => f.info.count > 0 && !isTransitFolder(f.info.id));
         flat.sort((a, b) => folderName(a.info).localeCompare(folderName(b.info), i18n.language || "de"));
         setFolders(flat);
       });

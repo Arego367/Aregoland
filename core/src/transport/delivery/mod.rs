@@ -44,6 +44,7 @@ pub mod rule;
 pub mod outbound;
 pub mod send_room;
 pub mod start_sweep;
+pub mod transit;
 pub mod state;
 
 use crate::doors::LocalKey;

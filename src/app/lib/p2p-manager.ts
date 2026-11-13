@@ -3928,16 +3928,43 @@ export class P2PManager {
         const { createNestMailRoute } = await import('@/app/lib/nest/nest-mail-send');
         this.nestRoute ??= createNestMailRoute({ mux: this.mux, sink: this });
       }
-      if (!this.nestRoute) return false;
       const { nestForPeer } = await import('@/app/lib/nest/nest-mail-send');
-      if (!nestForPeer(peerId)) return false; // no Nest — the frames are not even read
+      const theirNest = !!this.nestRoute && !!nestForPeer(peerId);
+      // 4352d: MY Nest carries it too (the order's carry) — whether or not the
+      // contact has one.
+      const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
+      const myNest = !!getOwnNestCard();
+      if (!theirNest && !myNest) return false; // no Nest on either side — the frames are not even read
       const frames = await build();
       if (!frames?.length) return false;
-      await this.nestRoute.offer({ roomId, peerId, tag: NEST_FRAMES_TAG, payload: JSON.stringify(frames), receipt });
+      const payload = JSON.stringify(frames);
+      if (theirNest) await this.nestRoute!.offer({ roomId, peerId, tag: NEST_FRAMES_TAG, payload, receipt });
+      // 4352d: the same frames hang on the waiting order as its carry, so MY
+      // Nest can hand a small file on while all my devices are off (up to the
+      // carry's inline size; a larger file stays with my devices and my Nest's
+      // hidden folder, `nest-transit.ts`).
+      if (myNest) await this.carryFramesForOwnNest(roomId, peerId, receipt, payload);
     } catch (err) {
       console.warn('[P2P] Nest-Übergabe (mehrteilig) fehlgeschlagen', err);
     }
     return false;
+  }
+
+  /** 4352d: {@link carryForOwnNest} for a packet of several frames — the receipt comes with it. */
+  private async carryFramesForOwnNest(
+    roomId: string, peerId: string, receipt: { msgIds: string[]; packetIds: string[] }, payload: string,
+  ): Promise<void> {
+    try {
+      const { targetOfRoom, attachCarry } = await import('@/app/lib/delivery-queue');
+      const target = targetOfRoom(roomId);
+      if (!target || target !== peerId) return;
+      const { nestForPeer } = await import('@/app/lib/nest/nest-mail-send');
+      const { buildCarry } = await import('@/app/lib/nest/nest-carry-send');
+      const carry = await buildCarry({ roomId, target, tag: NEST_FRAMES_TAG, payload, targetNest: nestForPeer(peerId) });
+      if (carry) attachCarry(target, [...receipt.packetIds, ...receipt.msgIds], carry);
+    } catch (err) {
+      console.warn('[P2P] Auftrag ohne Paket (mehrteilig)', err);
+    }
   }
 
   /** 4220bo: the frames of a file as the line would carry them — `null` above the Nest's limit. */
