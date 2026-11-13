@@ -25,6 +25,13 @@
  * this device, into `inbox:<carrier>` (live, nothing stored). The Nest then
  * takes the order out of the contact's outbox, which is the normal
  * „delivered" on every one of their devices (Aras B: no new sign).
+ *
+ * OVER THE LINE (4353f). The same frame may come over the direct line from the
+ * contact's Nest (`nest-contact-line.ts`): then `viaNest` is that Nest and must
+ * be the frame's `carrier`, the receipt rides back on the line instead of the
+ * inbox, and a carried `nest:body` packet brings its body (any size) — the
+ * frames are cut from it as from a mail body (4353e), after its size and hash
+ * are held against the form the contact's device sealed and signed.
  */
 
 import { loadIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
@@ -35,8 +42,8 @@ import { decryptFromSender } from "@/app/lib/cross-owner-crypto";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { sameDeviceId } from "@/app/lib/nest/nest-card";
-import { getNestMailSink } from "@/app/lib/nest/nest-mail-sink";
-import { NEST_MAIL_MAX_SEALED_CHARS } from "@/app/lib/nest/nest-mail-send";
+import { getNestMailSink, getNestBodySink } from "@/app/lib/nest/nest-mail-sink";
+import { NEST_MAIL_MAX_SEALED_CHARS, NEST_BODY_TAG } from "@/app/lib/nest/nest-mail-send";
 import { logDiag } from "@/app/lib/diagnostics";
 
 const idHex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
@@ -84,13 +91,20 @@ export type NestCarryOutcome = "filed" | "not-filed" | "refused";
  */
 export async function handleNestCarry(
   msg: Record<string, unknown>,
-  deps: { send?: (carrier: string, frame: Record<string, unknown>) => void } = {},
+  deps: {
+    send?: (carrier: string, frame: Record<string, unknown>) => void;
+    /** 4353f: the Nest whose line brought it — it must be the frame's carrier. */
+    viaNest?: string;
+    /** 4353f: the body that came with it over the line (its hash checked by the line). */
+    body?: { blob: Blob; sha: string } | null;
+  } = {},
 ): Promise<NestCarryOutcome> {
   if (msg?.type !== "nest_carry" || msg.v !== 1) return "refused";
   const { id, from, jwk, sealed, carrier } = msg as { id?: unknown; from?: unknown; jwk?: JsonWebKey; sealed?: unknown; carrier?: unknown };
   if (typeof id !== "string" || !ID_RE.test(id)) return "refused";
   if (typeof from !== "string" || !DEVICE_RE.test(from)) return "refused";
   if (typeof carrier !== "string" || !DEVICE_RE.test(carrier)) return "refused";
+  if (deps.viaNest !== undefined && !sameDeviceId(deps.viaNest, carrier)) return "refused";
   if (typeof sealed !== "string" || !sealed || sealed.length > NEST_MAIL_MAX_SEALED_CHARS) return "refused";
   if (!jwk || jwk.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.x !== "string" || typeof jwk.y !== "string") return "refused";
   const me = loadIdentity();
@@ -118,10 +132,21 @@ export async function handleNestCarry(
   let packet: { tag?: unknown; payload?: unknown };
   try { packet = JSON.parse(inner); } catch { return "refused"; }
   if (typeof packet.tag !== "string" || typeof packet.payload !== "string") return "refused";
-  const sink = getNestMailSink();
-  if (!sink) return "not-filed";
   let filed = false;
-  try { filed = await sink(deriveRoomId(me.deviceId, from), packet.tag, packet.payload); } catch { filed = false; }
+  if (packet.tag === NEST_BODY_TAG || deps.body) {
+    // 4353f: a body only with a body packet, and exactly the body its signed form names.
+    if (packet.tag !== NEST_BODY_TAG || !deps.body) return "refused";
+    let form: Parameters<NonNullable<ReturnType<typeof getNestBodySink>>>[1] & { body?: { size?: unknown; sha?: unknown } };
+    try { form = JSON.parse(packet.payload); } catch { return "refused"; }
+    if (!form?.first || !form?.chunks || form.body?.size !== deps.body.blob.size || form.body?.sha !== deps.body.sha) return "refused";
+    const bodySink = getNestBodySink();
+    if (!bodySink) return "not-filed";
+    try { filed = await bodySink(deriveRoomId(me.deviceId, from), form, deps.body.blob); } catch { filed = false; }
+  } else {
+    const sink = getNestMailSink();
+    if (!sink) return "not-filed";
+    try { filed = await sink(deriveRoomId(me.deviceId, from), packet.tag, packet.payload); } catch { filed = false; }
+  }
   if (!filed) return "not-filed";
   // The receipt — only an identity that signs without a touch can give it;
   // otherwise the order stays and the line's own receipt clears it later.

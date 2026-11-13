@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/nest-carry-receive.ts
++++ b/src/app/lib/nest/nest-carry-receive.ts
+@@ -104,7 +104,7 @@
+   if (typeof id !== "string" || !ID_RE.test(id)) return "refused";
+   if (typeof from !== "string" || !DEVICE_RE.test(from)) return "refused";
+   if (typeof carrier !== "string" || !DEVICE_RE.test(carrier)) return "refused";
+-  if (deps.viaNest !== undefined && !sameDeviceId(deps.viaNest, carrier)) return "refused";
++  void deps.viaNest; // mutant 4353f: the Nest of the line is not held against the frame's carrier
+   if (typeof sealed !== "string" || !sealed || sealed.length > NEST_MAIL_MAX_SEALED_CHARS) return "refused";
+   if (!jwk || jwk.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.x !== "string" || typeof jwk.y !== "string") return "refused";
+   const me = loadIdentity();

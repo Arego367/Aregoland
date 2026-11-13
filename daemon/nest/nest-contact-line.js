@@ -173,6 +173,12 @@ export async function checkKnock(msg, { ownId, knockKey, now = Date.now() }) {
   return { ok: true, from, jwk: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y } };
 }
 
+/** `jwk` when `deviceId` is its fingerprint, else null. */
+async function selfCertified(jwk, deviceId) {
+  if (!jwk || jwk.kty !== 'EC' || jwk.crv !== 'P-256' || typeof jwk.x !== 'string' || typeof jwk.y !== 'string') return null;
+  try { return idHex(await deriveDeviceIdFromJwk(jwk)) === idHex(deviceId) ? jwk : null; } catch { return null; }
+}
+
 export async function sealFrame(sealKey, sender, receiver, obj) {
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(frameAad(sender, receiver)) }, sealKey, enc.encode(JSON.stringify(obj))));
@@ -279,7 +285,8 @@ export function createLineTransfers({
     if (!verdict?.ok) { await out(peerId, { t: 'refuse', id: st.id, why: String(verdict?.why ?? 'refused').slice(0, 40) }); return; }
     const at = new Date(now()).toISOString();
     const sig = await sign(receiptSignedData({ id: st.id, sha, size: st.size, headSha: st.headSha, sender: peerId, receiver: me, at }));
-    const frame = { t: 'done', id: st.id, receipt: { at, sig }, ...(verdict.extra ? { extra: verdict.extra } : {}) };
+    const { kty, crv, x, y } = identity.publicKeyJwk;
+    const frame = { t: 'done', id: st.id, receipt: { at, sig, jwk: { kty, crv, x, y } }, ...(verdict.extra ? { extra: verdict.extra } : {}) };
     doneCache.set(key, { sha, frame });
     if (doneCache.size > 500) doneCache.delete(doneCache.keys().next().value);
     await out(peerId, frame);
@@ -389,8 +396,11 @@ export function createLineTransfers({
         if (!m) return { ok: false, why: 'timeout' };
         if (m.t === 'refuse') return { ok: false, why: String(m.why ?? 'refused') };
         if (m.t === 'done') {
-          const jwk = await peerJwk(peerId);
           const r = m.receipt;
+          // The key expected for that peer — or, where none is known (my Nest
+          // delivering to a contact's device, 4353f), the receipt's own key, if
+          // `peerId` is its fingerprint.
+          const jwk = (await peerJwk(peerId)) ?? (await selfCertified(r?.jwk, peerId));
           if (!jwk || !r || typeof r.at !== 'string' || typeof r.sig !== 'string'
             || !(await verifyEc(jwk, r.sig, receiptSignedData({ id, sha, size, headSha, sender: me, receiver: peerId, at: r.at })))) {
             return { ok: false, why: 'receipt' };
@@ -461,7 +471,7 @@ export function createContactLine({
   sweep.unref?.();
   const addPeer = (peerId, jwk) => {
     const had = peers.get(peerId);
-    peers.set(peerId, { jwk, at: now() });
+    peers.set(peerId, { jwk: jwk ?? had?.jwk ?? null, at: now() });
     if (!had) syncPeers();
   };
 
@@ -511,6 +521,18 @@ export function createContactLine({
         if (!up && !mesh.reachable().includes(peerId)) return { ok: false, why: 'no-line' };
       }
       return engine.send(peerId, transfer);
+    },
+    /**
+     * 4353f: one `nest_carry` frame (what `nest-carrier.js` puts into the
+     * inbox — sealed and signed by my own device, never by this Nest) over the
+     * line to the target device, with a body of any size when the carried
+     * packet is a `nest:body` one. `{ ok: true, ack }` = the target's signed
+     * `nest_carry_ack` (the carrier takes it as from the inbox), or `{ ok: false, why }`.
+     */
+    async deliverCarry(target, frame, body = null) {
+      if (frame?.type !== 'nest_carry' || typeof frame.id !== 'string' || !ID_RE.test(frame.id)) return { ok: false, why: 'form' };
+      const r = await this.deliver(target, null, { id: frame.id, head: JSON.stringify(frame), body });
+      return r.ok ? { ok: true, ack: r.extra ?? null, receipt: r.receipt } : r;
     },
     peers: () => [...peers.keys()],
     reachable: () => mesh?.reachable() ?? [],

@@ -255,6 +255,8 @@ export function createLineTransfers(deps: {
   onTransfer: (t: LineIncoming) => Promise<LineVerdict>;
   mayTake?: (peerId: string, size: number) => boolean | Promise<boolean>;
   sign?: (data: string) => Promise<string | null>;
+  /** The key the receipts are signed with (named in them, 4353f) — this device's by default. */
+  ownJwk?: () => JsonWebKey | null;
   now?: () => number;
   replyMs?: number; idleMs?: number; doneMs?: number;
 }) {
@@ -285,7 +287,9 @@ export function createLineTransfers(deps: {
     const at = new Date(now()).toISOString();
     const sig = await sign(receiptSignedData({ id: st.id, sha, size: st.size, headSha: st.headSha, sender: peerId, receiver: deps.me, at }));
     if (!sig) { await out(peerId, { t: "refuse", id: st.id, why: "sign" }); return; }
-    const frame: Record<string, unknown> = { t: "done", id: st.id, receipt: { at, sig }, ...(verdict.extra ? { extra: verdict.extra } : {}) };
+    const own = (deps.ownJwk ?? (() => loadIdentity()?.publicKeyJwk ?? null))();
+    const jwk = own ? { kty: own.kty, crv: own.crv, x: own.x, y: own.y } : undefined;
+    const frame: Record<string, unknown> = { t: "done", id: st.id, receipt: { at, sig, ...(jwk ? { jwk } : {}) }, ...(verdict.extra ? { extra: verdict.extra } : {}) };
     doneCache.set(key, { sha, frame });
     if (doneCache.size > 500) doneCache.delete(doneCache.keys().next().value as string);
     await out(peerId, frame);
@@ -437,15 +441,37 @@ interface OpenLine {
 }
 
 const lines = new Map<string, OpenLine>(); // `${nestId}|${lineKey}`
-let incomingHandler: ((t: LineIncoming & { nestId: string }) => Promise<LineVerdict>) | null = null;
 
 /**
- * 4353f wires what a contact's Nest hands me over the line (`nest_carry` and
- * its body). Until then a transfer from a Nest is refused (`unknown`) — the
- * Nest keeps it and tries its other ways.
+ * 4353f: what a contact's Nest hands me over the line — a `nest_carry` frame
+ * (sealed and signed by the contact's own device, never by its Nest), with a
+ * body of any size when it carries a `nest:body` packet. It runs through
+ * `handleNestCarry` exactly as from the inbox; its signed `nest_carry_ack`
+ * rides back as the line receipt's `extra` (the Nest's carrier takes it as
+ * from the inbox). Anything else is refused.
  */
-export function setNestLineHandler(fn: typeof incomingHandler): void {
-  incomingHandler = fn;
+export async function takeFromNestLine(t: LineIncoming & { nestId: string }): Promise<LineVerdict> {
+  let frame: Record<string, unknown> | null = null;
+  try { frame = JSON.parse(t.head) as Record<string, unknown>; } catch { frame = null; }
+  if (!frame || frame.type !== "nest_carry") return { ok: false, why: "unknown" };
+  const { handleNestCarry } = await import("@/app/lib/nest/nest-carry-receive");
+  let ack: Record<string, unknown> | null = null;
+  const outcome = await handleNestCarry(frame, {
+    viaNest: t.nestId,
+    body: t.size > 0 ? { blob: t.body.blob, sha: t.sha } : null,
+    send: (_carrier, f) => { ack = f; },
+  });
+  if (outcome !== "filed") return { ok: false, why: outcome };
+  // Filed, but this device could not sign without a touch: the order stays, the line's own receipt clears it later.
+  if (!ack) return { ok: false, why: "no-receipt" };
+  return { ok: true, extra: ack };
+}
+
+let incomingHandler: ((t: LineIncoming & { nestId: string }) => Promise<LineVerdict>) = takeFromNestLine;
+
+/** For the test: another handler of what a Nest hands over the line. */
+export function setNestLineHandler(fn: typeof incomingHandler | null): void {
+  incomingHandler = fn ?? takeFromNestLine;
 }
 
 function armIdle(l: OpenLine, key: string): void {
@@ -479,7 +505,7 @@ async function lineFor(nest: ContactNest): Promise<OpenLine | null> {
     sendRaw: async (peerId, raw) => mesh.hasDirectChannel(peerId) && await mesh.sendToPaced(peerId, raw),
     peerJwk: () => nest.jwk,
     bodies: createMemoryBodies(),
-    onTransfer: async (t) => (incomingHandler ? incomingHandler({ ...t, nestId: nest.nestId }) : { ok: false, why: "unknown" }),
+    onTransfer: async (t) => incomingHandler({ ...t, nestId: nest.nestId }),
   });
   l = { nest, mesh, engine, at: Date.now(), idle: null, waiters: [] };
   lines.set(key, l);
