@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/parent_inbox.rs
++++ b/core/src/cards/account/parent_inbox.rs
+@@ -835,7 +835,7 @@
+ 
+ /// `typeof v === "string" && /^[0-9a-f]{64}$/.test(v)`.
+ fn is_digest(v: Option<&Jv>) -> bool {
+-    v.and_then(Jv::as_str).is_some_and(|s| s.len() == 64 && s.iter().all(|&u| (u16::from(b'0')..=u16::from(b'9')).contains(&u) || (u16::from(b'a')..=u16::from(b'f')).contains(&u)))
++    v.and_then(Jv::as_str).is_some_and(|s| s.len() == 64) // mutant 4456ac: any 64 units
+ }
+ 
+ /// TS `addPendingChildGroupJoinRequest`: one per child and group, the newest wins.

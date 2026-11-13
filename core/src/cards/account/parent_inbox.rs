@@ -86,6 +86,11 @@ pub enum Query {
     SpaceJoins,
     /// TS `requestSpaceJoinApproval`'s payload.
     SpaceJoinAsk { req: String },
+    /// TS `loadPendingChildGroupJoinRequests`, as JSON text (4456ac).
+    GroupJoins,
+    /// TS `requestGroupJoinApproval`'s payload — as many names as fit the
+    /// envelope — or `null` when nothing fits.
+    GroupJoinAsk { req: String },
 }
 
 #[derive(Debug, Clone)]
@@ -108,6 +113,12 @@ pub enum Action {
     SpaceJoinMark { id: String, now: f64 },
     /// TS `removePendingChildSpaceJoinRequest`: `{saved}`.
     SpaceJoinRemove { id: String },
+    /// TS `addPendingChildGroupJoinRequest(req)`: `{entry, saved}` (4456ac).
+    GroupJoinAdd { req: String, answers: Option<Value> },
+    /// TS `markPendingChildGroupJoinRequestAnswered`: `{saved}`.
+    GroupJoinMark { id: String, now: f64 },
+    /// TS `removePendingChildGroupJoinRequest`: `{saved}`.
+    GroupJoinRemove { id: String },
 }
 
 impl Query {
@@ -126,6 +137,8 @@ impl Query {
             "stranger" => Query::Stranger { req: m.string("req")? },
             "scan" => Query::Scan { req: m.string("req")? },
             "spaceJoins" => Query::SpaceJoins,
+            "groupJoins" => Query::GroupJoins,
+            "groupJoinAsk" => Query::GroupJoinAsk { req: m.string("req")? },
             "spaceJoinAsk" => Query::SpaceJoinAsk { req: m.string("req")? },
             "cloud" => Query::Cloud { provider: m.opt_value("provider")?.unwrap_or(Value::Null), label: m.opt_value("label")?.unwrap_or(Value::Null), child: m.bool("child")?, fsk: m.number("fsk")? },
             other => return Err(format!("parent inbox question: unknown variant `{other}`")),
@@ -147,6 +160,15 @@ impl Action {
             "mark" => {
                 m.opt_value("answers")?;
                 Action::Mark { from: m.opt_value("from")?.unwrap_or(Value::Null), kind: m.opt_value("kind")?.unwrap_or(Value::Null), now: m.number("now")? }
+            }
+            "groupJoinAdd" => Action::GroupJoinAdd { req: m.string("req")?, answers: m.opt_value("answers")? },
+            "groupJoinMark" => {
+                m.opt_value("answers")?;
+                Action::GroupJoinMark { id: m.string("id")?, now: m.number("now")? }
+            }
+            "groupJoinRemove" => {
+                m.opt_value("answers")?;
+                Action::GroupJoinRemove { id: m.string("id")? }
             }
             "spaceJoinAdd" => Action::SpaceJoinAdd { req: m.string("req")?, answers: m.opt_value("answers")? },
             "spaceJoinMark" => {
@@ -552,6 +574,8 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             o.set("from_public_key_jwk", r.get("fromPublicKeyJwk").cloned().unwrap_or(Jv::Null));
             json!(Jv::Obj(o).text())
         }
+        Query::GroupJoins => json!(Jv::Arr(list(cx, &keys::AREGOLAND_PARENT_GROUP_JOIN_INBOX)).text()),
+        Query::GroupJoinAsk { req } => group_join_ask(&parse(&req)?)?.map_or(Value::Null, |p| json!(p.text())),
         Query::SpaceJoins => json!(Jv::Arr(list(cx, &keys::AREGOLAND_PARENT_SPACE_JOIN_INBOX)).text()),
         Query::SpaceJoinAsk { req } => json!(space_join_ask(&parse(&req)?).text()),
         Query::Cloud { provider, label, child, fsk } => {
@@ -605,6 +629,17 @@ pub fn act(fw: &mut Forwards, cx: &Context, a: Action) -> Result<(Value, bool), 
                     json!({ "go": true })
                 }
             }
+        }
+        Action::GroupJoinAdd { req, answers } => {
+            let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
+            let req = parse(&req)?;
+            let run = group_join_add(cx, &mut ask, &req);
+            ask.finish(run)?
+        }
+        Action::GroupJoinMark { id, now } => json!({ "saved": mark_answered(cx, &keys::AREGOLAND_PARENT_GROUP_JOIN_INBOX, &id, now)? }),
+        Action::GroupJoinRemove { id } => {
+            remove_card(cx, &keys::AREGOLAND_PARENT_GROUP_JOIN_INBOX, &id)?;
+            json!({ "saved": true })
         }
         Action::SpaceJoinAdd { req, answers } => {
             let mut ask = Ask::new(answers).map_err(CoreError::Format)?;
@@ -768,4 +803,122 @@ fn space_join_ask(r: &Jv) -> Jv {
         o.set("above_level", Jv::Bool(true));
     }
     Jv::Obj(o)
+}
+
+// ── A child under 12 invited into a group (1730; 4456ac) ────────────────────
+
+/// `MAX_GROUP_MEMBERS_SHOWN`, `MAX_MEMBER_NAME_LEN`, `MAX_GROUP_NAME_LEN` (2950ah).
+const MEMBERS_SHOWN: usize = 16;
+const MEMBER_NAME: usize = 40;
+const GROUP_NAME: usize = 200;
+
+/// TS `capMembers`: the objects of a list, ids and names capped, those
+/// without an id dropped, at most [`MEMBERS_SHOWN`].
+fn cap_members(raw: Option<&Jv>) -> Vec<Jv> {
+    let Some(Jv::Arr(a)) = raw else { return Vec::new() };
+    let mut out = Vec::new();
+    for m in a.iter().filter(|m| matches!(m, Jv::Obj(_) | Jv::Arr(_))) {
+        let id = relay_cap(m.get("device_id"), MAX_ID);
+        if id.as_str().is_some_and(<[u16]>::is_empty) {
+            continue;
+        }
+        let mut o = Jv::obj();
+        o.set("deviceId", id);
+        o.set("displayName", relay_cap(m.get("display_name"), MEMBER_NAME));
+        out.push(Jv::Obj(o));
+        if out.len() == MEMBERS_SHOWN {
+            break;
+        }
+    }
+    out
+}
+
+/// `typeof v === "string" && /^[0-9a-f]{64}$/.test(v)`.
+fn is_digest(v: Option<&Jv>) -> bool {
+    v.and_then(Jv::as_str).is_some_and(|s| s.len() == 64 && s.iter().all(|&u| (u16::from(b'0')..=u16::from(b'9')).contains(&u) || (u16::from(b'a')..=u16::from(b'f')).contains(&u)))
+}
+
+/// TS `addPendingChildGroupJoinRequest`: one per child and group, the newest wins.
+fn group_join_add(cx: &Context, ask: &mut Ask, req: &Jv) -> Run<Value> {
+    let key = &keys::AREGOLAND_PARENT_GROUP_JOIN_INBOX;
+    let cards = list(cx, key);
+    let (child, group) = (req.get("childId"), req.get("groupId"));
+    for r in &cards {
+        if same(prop(Some(r), "childId")?, child) && same(r.get("groupId"), group) && held(cx, r, "groupjoin", "groupId")? {
+            return Ok(json!({ "entry": r.text(), "saved": false }));
+        }
+    }
+    // The id is drawn after the answered check, as the web drew it.
+    let id = match req.get("id").filter(|v| !matches!(v, Jv::Null)) {
+        Some(v) => v.clone(),
+        None => {
+            let drawn = ask.rid("groupreq");
+            ask.check()?;
+            Jv::Str(drawn.ok_or_else(|| CoreError::Format("parent inbox: the drawn id is no text".into()))?)
+        }
+    };
+    let members = cap_members(req.get("members"));
+    let named = members.len() as f64;
+    let count = match req.get("memberCount") {
+        Some(Jv::Num(n)) if n.is_finite() => named.max(*n),
+        _ => named,
+    };
+    let mut o = Jv::obj();
+    o.set("id", id);
+    o.set("requestedAt", req.get("requestedAt").filter(|v| !matches!(v, Jv::Null)).cloned().unwrap_or(Jv::Num(cx.clock.now() as f64)));
+    for (k, v) in [
+        ("childId", child.cloned()),
+        ("groupId", group.cloned()),
+        ("rosterDigest", is_digest(req.get("rosterDigest")).then(|| req.get("rosterDigest").cloned()).flatten()),
+        ("groupName", req.get("groupName").cloned()),
+        ("inviterId", req.get("inviterId").cloned()),
+        ("inviterName", req.get("inviterName").cloned()),
+    ] {
+        if let Some(v) = v {
+            o.set(k, v);
+        }
+    }
+    o.set("members", Jv::Arr(members));
+    o.set("memberCount", Jv::Num(count));
+    let entry = Jv::Obj(o);
+    let mut rest = Vec::new();
+    for r in &cards {
+        if !(same(prop(Some(r), "childId")?, child) && same(r.get("groupId"), group)) {
+            rest.push(r.clone());
+        }
+    }
+    rest.push(entry.clone());
+    let _ = cx.store.put(key, Jv::Arr(cap_inbox(rest)).text().as_bytes());
+    Ok(json!({ "entry": entry.text(), "saved": true }))
+}
+
+/// TS `requestGroupJoinApproval`'s payload: the full member count, and as
+/// many names as fit the envelope (2025) — names fall before the ask does.
+fn group_join_ask(r: &Jv) -> Result<Option<Jv>, CoreError> {
+    let Some(Jv::Arr(all)) = r.get("members") else { return Err(type_err()) };
+    let mut members = Vec::new();
+    for m in all.iter().take(MEMBERS_SHOWN) {
+        let mut o = Jv::obj();
+        o.set("device_id", relay_cap(prop(Some(m), "deviceId")?, MAX_ID));
+        o.set("display_name", relay_cap(m.get("displayName"), MEMBER_NAME));
+        members.push(Jv::Obj(o));
+    }
+    for n in (0..=members.len()).rev() {
+        let mut o = Jv::obj();
+        o.set("t", Jv::s("group_join_request"));
+        o.set("group_id", relay_cap(r.get("groupId"), MAX_ID));
+        o.set("group_name", relay_cap(r.get("groupName"), GROUP_NAME));
+        o.set("inviter_id", relay_cap(r.get("inviterId"), MAX_ID));
+        o.set("inviter_name", relay_cap(r.get("inviterName"), MAX_NAME));
+        o.set("member_count", Jv::Num(all.len() as f64));
+        o.set("members", Jv::Arr(members[..n].to_vec()));
+        if let Some(d) = r.get("rosterDigest") {
+            o.set("roster_digest", d.clone());
+        }
+        let payload = Jv::Obj(o);
+        if super::guardian_relay::fits(Some(&payload.text())) {
+            return Ok(Some(payload));
+        }
+    }
+    Ok(None)
 }

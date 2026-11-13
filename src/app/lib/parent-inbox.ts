@@ -294,23 +294,14 @@ function saveSpaceJoinInbox(list: PendingChildSpaceJoinRequest[]): void {
 // is only what the guardian needs to decide: which group, who invites, who is in
 // it. Same shape as the Haus join request (1129a).
 
-const GROUP_JOIN_INBOX_KEY = localKey("aregoland_parent_group_join_inbox", {
+/** Declared at the door; the core reads and writes it (4456ac). */
+export const GROUP_JOIN_INBOX_KEY = localKey("aregoland_parent_group_join_inbox", {
   travels: "sender",
   how: "Das Kind-Gerät schickt die Gruppen-Einladung an jedes Verwalter-Gerät.",
 });
 
-/**
- * The most members that travel by name. The count travels in full either way,
- * so the guardian always sees how big the group is — this only bounds the
- * NAMES, and a list nobody can read to the end helps him decide nothing.
- *
- * 2025: THE REAL BOUND IS THE ENVELOPE, and it is asked, not guessed
- * ({@link guardianRelayPayloadFits}). This number stood beside a sentence about
- * „8192 characters" — the server's limit, not the envelope's 2044, four times
- * too generous. Sixteen members with umlauts in their names blew the envelope,
- * the seal threw, and the whole bridge of that child fell silent.
- */
-const MAX_GROUP_MEMBERS_SHOWN = 16;
+// 4456ac: how many members travel by name (16) and the names fall to fit the
+// envelope (2025) — the core's, `parent_inbox.rs`. The name bound stays for 1730o.
 const MAX_MEMBER_NAME_LEN = 40;
 
 export interface PendingChildGroupJoinMember {
@@ -331,7 +322,7 @@ export interface PendingChildGroupJoinRequest {
   /** Who invited. */
   inviterId: string;
   inviterName: ShareableName;
-  /** The other members, without the child, at most {@link MAX_GROUP_MEMBERS_SHOWN}. */
+  /** The other members, without the child, at most 16. */
   members: PendingChildGroupJoinMember[];
   /** All members without the child, even those not listed by name. */
   memberCount: number;
@@ -358,119 +349,21 @@ export interface PendingChildGroupJoinRequest {
   answeredAt?: number;
 }
 
-function capMembers(raw: unknown): PendingChildGroupJoinMember[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((m): m is { device_id: unknown; display_name?: unknown } => !!m && typeof m === "object")
-    .map((m) => ({ deviceId: cap(m.device_id, MAX_ID_LEN), displayName: wireName(cap(m.display_name, MAX_MEMBER_NAME_LEN)) }))
-    .filter((m) => !!m.deviceId)
-    .slice(0, MAX_GROUP_MEMBERS_SHOWN);
-}
+// 4456ac: the group invitation inbox and the child's ask are the core's (card
+// 2's part `parentInbox`), asked in `parent-inbox-group-joins.ts`.
+import {
+  loadPendingChildGroupJoinRequests, addPendingChildGroupJoinRequest, markPendingChildGroupJoinRequestAnswered,
+  removePendingChildGroupJoinRequest, requestGroupJoinApproval,
+} from "@/app/lib/parent-inbox-group-joins";
+export {
+  loadPendingChildGroupJoinRequests, addPendingChildGroupJoinRequest, markPendingChildGroupJoinRequestAnswered,
+  removePendingChildGroupJoinRequest, requestGroupJoinApproval,
+};
 
-export function loadPendingChildGroupJoinRequests(): PendingChildGroupJoinRequest[] {
-  return readLocalList(GROUP_JOIN_INBOX_KEY);
-}
-
+/** The sweep's write of the group invitation inbox (`dropAnsweredChildRequests`, piece 4456ad moves it). */
 function saveGroupJoinInbox(list: PendingChildGroupJoinRequest[]): void {
   writeLocal(GROUP_JOIN_INBOX_KEY, JSON.stringify(list));
   window.dispatchEvent(new CustomEvent("aregoland-parent-group-join-inbox-updated"));
-}
-
-/** Adds a request. One per child and group — a newer invitation replaces the older. */
-export function addPendingChildGroupJoinRequest(
-  req: Omit<PendingChildGroupJoinRequest, "id" | "requestedAt" | "members"> & {
-    id?: string; requestedAt?: number; members?: unknown;
-  },
-): PendingChildGroupJoinRequest {
-  const list = loadPendingChildGroupJoinRequests();
-  // 2943 D13: answered stays answered on a repeated frame.
-  const answered = list.find(
-    (r) => r.childId === req.childId && r.groupId === req.groupId && answerStillHeld(r, groupJoinDeliveryKey(r.groupId)),
-  );
-  if (answered) return answered;
-  const id = req.id ?? `groupreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  const members = capMembers(req.members);
-  const entry: PendingChildGroupJoinRequest = {
-    id,
-    requestedAt: req.requestedAt ?? Date.now(),
-    childId: req.childId,
-    groupId: req.groupId,
-    ...(typeof req.rosterDigest === "string" && /^[0-9a-f]{64}$/.test(req.rosterDigest) ? { rosterDigest: req.rosterDigest } : {}),
-    groupName: req.groupName,
-    inviterId: req.inviterId,
-    inviterName: req.inviterName,
-    members,
-    memberCount: Math.max(members.length, Number.isFinite(req.memberCount) ? req.memberCount : 0),
-  };
-  const filtered = list.filter((r) => !(r.childId === req.childId && r.groupId === req.groupId));
-  filtered.push(entry);
-  saveGroupJoinInbox(capInbox(filtered));
-  return entry;
-}
-
-/**
- * 1979e (0.1.88): Der Verwalter hat diese Bitte (Gruppen-Beitritt) beantwortet — sein Ja
- * liegt in der Zustell-Warteschlange. Die Karte bleibt stehen und trägt statt
- * der zwei Knöpfe die Zustands-Zeile; weg ist sie erst mit der Quittung
- * ({@link dropAnsweredChildRequests}).
- */
-export function markPendingChildGroupJoinRequestAnswered(id: string, now: number = Date.now()): void {
-  const list = loadPendingChildGroupJoinRequests();
-  if (!list.some((r) => r.id === id && !r.answeredAt)) return;
-  saveGroupJoinInbox(list.map((r) => (r.id === id ? { ...r, answeredAt: now } : r)));
-}
-
-export function removePendingChildGroupJoinRequest(id: string): void {
-  saveGroupJoinInbox(loadPendingChildGroupJoinRequests().filter((r) => r.id !== id));
-}
-
-/**
- * 1730 — Bridge (child side): a child under 12 with a guardian was invited into
- * a group. The invitation itself stays on the child device; this asks the
- * guardians.
- *
- * Waits locally until it can go out (Weg B, 812h) — like the Haus join request.
- * The invitation came from a contact the child already has, it is not a
- * stranger's plaintext; lost without a network, the child would stay outside a
- * group its family meant it to be in, and nobody would know why.
- */
-export function requestGroupJoinApproval(req: {
-  groupId: string;
-  groupName: string;
-  inviterId: string;
-  inviterName: ShareableName;
-  members: ReadonlyArray<{ deviceId: string; displayName?: ShareableName }>;
-  /** 2950e: what the guardian's yes will be bound to (`groupJoinRosterDigest`). */
-  rosterDigest: string;
-}): boolean {
-  const members = req.members.slice(0, MAX_GROUP_MEMBERS_SHOWN).map((m) => ({
-    device_id: cap(m.deviceId, MAX_ID_LEN),
-    display_name: cap(m.displayName, MAX_MEMBER_NAME_LEN),
-  }));
-  const bauen = (n: number) => ({
-    t: "group_join_request",
-    group_id: cap(req.groupId, MAX_ID_LEN),
-    group_name: cap(req.groupName, MAX_GROUP_NAME_LEN),
-    inviter_id: cap(req.inviterId, MAX_ID_LEN),
-    inviter_name: cap(req.inviterName, MAX_NAME_LEN),
-    // Immer die volle Zahl — sie ist das, was der Verwalter über die Größe der
-    // Gruppe wissen muss, und sie schrumpft nicht mit der Namensliste.
-    member_count: req.members.length,
-    members: members.slice(0, n),
-    roster_digest: req.rosterDigest,
-  });
-  // 2025: SO VIELE NAMEN, WIE IN DEN UMSCHLAG PASSEN — und der Umschlag wird
-  // gefragt, nicht geschätzt. Namen sind hier das Nachgiebige: ohne sie
-  // entscheidet der Verwalter schlechter, ohne die BITTE entscheidet er gar
-  // nicht. Darum fallen Namen, bis es passt, statt dass die Bitte fällt.
-  for (let n = members.length; n >= 0; n--) {
-    const payload = bauen(n);
-    // Strict: `guardianAsked` is written from this, and it is DURABLE (2025).
-    if (guardianRelayPayloadFits(payload)) return sendGuardianRelay(payload) === "stored";
-  }
-  // Nicht einmal ohne einen einzigen Namen — dann steht etwas anderes im Weg
-  // (eine übergroße Gruppen-Kennung). Der Aufrufer sagt es (**P14**).
-  return false;
 }
 
 // ── 1730o: A child under 12 wants to CREATE a group ─────────────────────────

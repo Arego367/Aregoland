@@ -1,0 +1,11 @@
+--- a/core/src/cards/account/parent_inbox.rs
++++ b/core/src/cards/account/parent_inbox.rs
+@@ -903,7 +903,7 @@
+         o.set("display_name", relay_cap(m.get("displayName"), MEMBER_NAME));
+         members.push(Jv::Obj(o));
+     }
+-    for n in (0..=members.len()).rev() {
++    for n in [members.len()] { // mutant 4456ac: all names or no ask
+         let mut o = Jv::obj();
+         o.set("t", Jv::s("group_join_request"));
+         o.set("group_id", relay_cap(r.get("groupId"), MAX_ID));
