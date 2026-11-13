@@ -249,6 +249,25 @@ export async function olmPeerState(peer: string, identityId: string | null = ide
   }));
 }
 
+/**
+ * 4703v: drops this side's sessions with the peer — not the bound identity key
+ * — so the next `olmEncrypt` opens a fresh session from the peer's learned
+ * bundle (a pre-key message the peer can always read: it is on its own
+ * fallback key). For a line where the peer keeps sending on a session we lack
+ * while our newest one may be one it lacks: re-using it, the repair itself
+ * stayed unreadable (measured 13.11.2026, several pairs, `sessions=2`).
+ * `false` when there is no bundle with Olm keys — nothing to open one with,
+ * and then nothing is dropped.
+ */
+export async function olmStartFresh(peer: string, identityId: string | null = identityFor()): Promise<boolean> {
+  const id = await initializeOlm(identityId);
+  return serial(`${id.dbName}\u0000${peer}`, async () => {
+    if (!(await bundleOlmKey(peer))) return false;
+    await dropSessions(id, peer);
+    return true;
+  });
+}
+
 /** Whether a session with the peer exists (one can be used without a bundle). */
 export async function hasOlmSession(peer: string, identityId: string | null = identityFor()): Promise<boolean> {
   const id = await initializeOlm(identityId);

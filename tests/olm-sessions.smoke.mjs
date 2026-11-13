@@ -137,4 +137,30 @@ let threw = false;
 try { W.olmFrameType(2); } catch { threw = true; }
 ok(threw, "7: no frame for an unknown Olm type");
 
+// ── 8. 4703v: a fresh session when the line is wedged ──
+// A fresh pair (sections 5/6 rotated Alice's fallback key). Carol and Dan talk,
+// then Carol drops her sessions with Dan (the bound key stays) and opens a new
+// one from his bundle: her next message is a pre-key message he reads on his
+// own key, whatever sessions either side held before; his answer comes back on it.
+const carolAcc = await makeAccount();
+const danAcc = await makeAccount();
+const carol = await initializeKeyManager(carolAcc.deviceId, carolAcc.signingKey, "carol");
+const dan = await initializeKeyManager(danAcc.deviceId, danAcc.signingKey, "dan");
+ok(!!(await verifyAndStoreLearnedBundle(carolAcc.deviceId, carolAcc.publicKeyJwk, carol.bundle)), "8: Carol's bundle learned");
+ok(!!(await verifyAndStoreLearnedBundle(danAcc.deviceId, danAcc.publicKeyJwk, dan.bundle)), "8: Dan's bundle learned");
+const c1 = await S.olmEncrypt(danAcc.deviceId, enc("eins"), "carol");
+ok(dec(await S.olmDecrypt(carolAcc.deviceId, c1, "dan")) === "eins", "8: Dan reads Carol's first message");
+const d1 = await S.olmEncrypt(carolAcc.deviceId, enc("zwei"), "dan");
+ok(d1.type === 1 && dec(await S.olmDecrypt(danAcc.deviceId, d1, "carol")) === "zwei", "8: an established session both ways");
+ok(await S.olmStartFresh(danAcc.deviceId, "carol") === true, "8: Carol has Dan's Olm bundle — fresh start done");
+ok(!(await S.hasOlmSession(danAcc.deviceId, "carol")), "8: Carol's old sessions with Dan are gone");
+const restart = await S.olmEncrypt(danAcc.deviceId, enc("neu angefangen"), "carol");
+ok(restart.type === 0, "8: Carol's next message opens a new session (pre-key)");
+const restartInfo = {};
+ok(dec(await S.olmDecrypt(carolAcc.deviceId, restart, "dan", null, restartInfo)) === "neu angefangen", "8: Dan reads it");
+ok(restartInfo.restarted === true, "8: Dan learns Carol started over (beside his standing session)");
+const d2 = await S.olmEncrypt(carolAcc.deviceId, enc("weiter"), "dan");
+ok(dec(await S.olmDecrypt(danAcc.deviceId, d2, "carol")) === "weiter", "8: Dan's answer goes on the new session and Carol reads it");
+ok(await S.olmStartFresh("AC-NOBODY", "carol") === false, "8: no bundle — nothing dropped, nothing to start");
+
 finish();

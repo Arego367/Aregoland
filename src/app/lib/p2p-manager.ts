@@ -3131,9 +3131,14 @@ export class P2PManager {
             // Without the peer's Olm keys we cannot open a session to it: say
             // our id on the layer we have instead — the peer, on Olm, answers
             // a frame of that layer with its keys (`reintroduceOverOlmWedge`).
+            // 4703v: with the peer's keys, on a FRESH session — our newest one
+            // may be one the peer lacks too (both sides then repaired on dead
+            // sessions every minute and never met). A new session's first
+            // message is a pre-key message the peer reads on its own key.
+            const fresh = await olm.olmStartFresh(peer, identityId);
             const onOlm = await this.chooseOlm(c, peer);
             logDiag('connection', onOlm
-              ? 'peer sends on an Olm session we lack — introduction sent on ours'
+              ? (fresh ? 'peer sends on an Olm session we lack — fresh session opened, introduction sent on it' : 'peer sends on an Olm session we lack — introduction sent on ours')
               : 'peer sends Olm, we lack its keys — introduction sent again', `room=${diagShortId(c.roomId)}`);
             await this.sendIdHandshake(c);
           })().catch(() => {});
