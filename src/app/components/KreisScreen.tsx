@@ -290,7 +290,7 @@ import { isDeviceId } from "@/app/auth/crypto";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { eventDatesInRange } from "@/app/lib/event-span";
-import { loadTasks, loadTaskLists, expandTaskOccurrences, keepRevokedTask, deleteRevokedTask } from "@/app/lib/tasks";
+import { loadTasks, loadTaskLists, expandTaskOccurrences, keepRevokedTask, deleteRevokedTask, isContentLockedFor, removeTask } from "@/app/lib/tasks";
 import type { Task, TaskList, TimeBlock } from "@/app/types";
 import {
   MOMENTS_EVENT,
@@ -1652,15 +1652,27 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       onSubDone={taskActions.handleToggleItem}
     />
   );
-  const renderGroupDoneCard = (item: Task): ReactNode => {
-    const master = snapshot.tasks.find((tk) => tk.id === item.id.split("@")[0]) ?? item;
+  /** 4871: a done group task's master, whether I made it, and deleting it. */
+  const groupTaskMaster = (item: Task): Task => snapshot.tasks.find((tk) => tk.id === item.id.split("@")[0]) ?? item;
+  const groupTaskMine = (master: Task): boolean => !isContentLockedFor(master, taskMe);
+  /** Mine: gone for the whole group (revoke); someone else's: gone on my devices only (decline). */
+  const deleteGroupTasks = (items: Task[]) => {
+    for (const item of items) removeTask(groupTaskMaster(item).id);
+    setSnapshot(loadSnapshot());
+  };
+  const renderGroupDoneCard = (groupId: string) => (item: Task): ReactNode => {
+    const master = groupTaskMaster(item);
+    const mine = groupTaskMine(master);
     return (
       <DoneTaskCard
         key={item.id}
         task={item}
         myDeviceId={taskMe}
         ownIds={taskOwnIds}
+        mine={mine}
         onReopen={taskViewOnly(master) ? undefined : () => taskActions.handleReopenItem(item.id)}
+        onEdit={mine ? () => onOpenCalendar({ kind: "task", taskId: master.id, date: item.dueDate || undefined }, groupId) : undefined}
+        onDelete={() => deleteGroupTasks([item])}
       />
     );
   };
@@ -2155,8 +2167,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         const place = taskPlaces.groups[chat.id] ?? {};
         sections.push(
           <GroupTasksCard key="tasks" entries={groupTaskEntries(chat.id)}
-            atOnce={place.atOnce ?? TASKS_AT_ONCE_DEFAULT} showDone={place.showDone ?? false}
-            groupName={chat.name} renderCard={renderGroupTaskCard(chat.id)} renderDone={renderGroupDoneCard}
+            atOnce={place.atOnce ?? TASKS_AT_ONCE_DEFAULT}
+            groupName={chat.name} renderCard={renderGroupTaskCard(chat.id)}
             onAdd={ended ? undefined : () => startGroupTask(chat)}
             onSettings={() => setAreaPage({ groupId: chat.id, area: "tasks" })}
             newsMark={<AreaNewsMark />} />,
@@ -2330,16 +2342,15 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       <GroupTasksPage
         entries={groupTaskEntries(chat.id)}
         atOnce={place.atOnce ?? TASKS_AT_ONCE_DEFAULT}
-        showDone={place.showDone ?? false}
         stage={place.stage ?? "none"}
         groupName={chat.name}
         renderCard={renderGroupTaskCard(chat.id)}
-        renderDone={renderGroupDoneCard}
+        renderDone={renderGroupDoneCard(chat.id)}
         onAdd={ended ? undefined : () => startGroupTask(chat)}
         onAtOnce={(n) => setGroupTaskPlace(chat.id, { atOnce: n })}
-        onShowDone={(on) => setGroupTaskPlace(chat.id, { showDone: on })}
         onStage={(stage) => setGroupTaskPlace(chat.id, { stage })}
         onHide={hide}
+        onDeleteDone={deleteGroupTasks}
       />
     );
   };

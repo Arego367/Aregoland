@@ -7,9 +7,9 @@
  * set here, per group and per house: „Keine" (default) · „Nur meine" · „Alle".
  *
  * Beside the stage, per group: how many tasks the group's card shows at once
- * (2 · 3 · 4 · 5, default 3 — the list is that high, the rest scrolls inside)
- * and whether done ones stand on the card. And once for Alltag: how many the
- * card „Aufgaben" shows at once.
+ * (2 · 3 · 4 · 5, default 3 — the list is that high, the rest scrolls inside;
+ * the card shows open ones only, 4871 — an old `showDone` is dropped on read).
+ * And once for Alltag: how many the card „Aufgaben" shows at once.
  *
  * All of it is the person's view, not the group's: it travels between their
  * own devices through one value pot (`setting_task_places`), never to members.
@@ -27,7 +27,6 @@ export const TASKS_AT_ONCE_DEFAULT = 3;
 export interface GroupTaskPlace {
   stage?: AlltagStage;
   atOnce?: number;
-  showDone?: boolean;
 }
 
 export interface TaskPlaces {
@@ -55,7 +54,6 @@ function normalize(raw: unknown): TaskPlaces {
       if (isStage(g.stage)) place.stage = g.stage;
       const n = atOnceOf(g.atOnce);
       if (n !== undefined) place.atOnce = n;
-      if (typeof g.showDone === "boolean") place.showDone = g.showDone;
       if (Object.keys(place).length) out.groups[id] = place;
     }
   }
@@ -92,7 +90,7 @@ function store(value: TaskPlaces): boolean {
 
 export function groupTaskPlace(groupId: string): Required<GroupTaskPlace> {
   const g = loadTaskPlaces().groups[groupId] ?? {};
-  return { stage: g.stage ?? "none", atOnce: g.atOnce ?? TASKS_AT_ONCE_DEFAULT, showDone: g.showDone ?? false };
+  return { stage: g.stage ?? "none", atOnce: g.atOnce ?? TASKS_AT_ONCE_DEFAULT };
 }
 
 export function setGroupTaskPlace(groupId: string, patch: GroupTaskPlace): boolean {

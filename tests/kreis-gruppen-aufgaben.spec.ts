@@ -15,7 +15,9 @@ import { test, expect, type Page } from '@playwright/test';
  *      one without the mark is an own task and not in the group;
  *   3. a task done by its only invited person is done — off the card, on the
  *      page behind the gear under „Erledigt";
- *   4. a card opened by its creator and saved goes back to the group.
+ *   4. a card opened by its creator and saved goes back to the group;
+ *   5. (4871) the card shows open ones only, no count; a done one carries
+ *      pencil and trash, and deleting asks first (card 0.1.119).
  *
  * Runs as:  npx playwright test tests/kreis-gruppen-aufgaben.spec.ts
  */
@@ -81,11 +83,11 @@ async function seed(page: Page, which: string[]): Promise<void> {
 // to the group by its group id only; one without it is an own task.
 const card = (page: Page, title: string) => page.locator('[data-task-card]').filter({ hasText: title });
 
-test('group tasks: the people on the card, done ones off the card, the counter', async ({ page }) => {
+test('group tasks: the people on the card, done ones off the card, no count', async ({ page }) => {
   await seed(page, ['Küche aufräumen', 'Nur wir zwei']);
   // Mia, its only invited person, has done „Küche aufräumen" — it stands as
-  // done, and done ones are off the card unless „Erledigte auf der Karte zeigen".
-  await expect(page.getByText('1 offen · 2 insgesamt')).toBeVisible();
+  // done, and the card shows open ones only (4871), without a count.
+  await expect(page.getByText(/offen · \d+ insgesamt/)).toHaveCount(0);
   await expect(card(page, 'Küche aufräumen')).toHaveCount(0);
   await expect(card(page, 'Nur wir zwei')).toContainText('Aras Prüf');
   await expect(card(page, 'Nur wir zwei').getByRole('button', { name: 'Nur wir zwei: Erledigt' })).toBeVisible();
@@ -101,11 +103,39 @@ test('the gear opens „Gruppen-Aufgaben": done ones there, the stage brings the
   await seed(page, ['Küche aufräumen', 'Nur wir zwei']);
   await page.getByRole('button', { name: `Gruppen-Aufgaben in ${GRUPPE} einstellen` }).click();
   await expect(page.getByRole('heading', { name: 'Gruppen-Aufgaben' })).toBeVisible();
+  // 4871: small heads with the number, one card „Einstellungen".
+  await expect(page.getByRole('heading', { name: 'Offen · 1' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Erledigt · 1' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Erledigt' })).toContainText('Küche aufräumen');
-  await page.getByRole('radiogroup', { name: 'In meinem Alltag' }).getByRole('radio', { name: 'Alle' }).click();
-  await page.getByRole('switch', { name: 'Erledigte auf der Karte zeigen' }).click();
+  const settings = page.getByRole('region', { name: 'Einstellungen' });
+  await expect(settings.getByRole('radiogroup', { name: 'Sichtbare Aufgaben in der Gruppe' })).toBeVisible();
+  await expect(settings.getByRole('button', { name: 'Aufgaben ausblenden' })).toBeVisible();
+  await expect(page.getByText('Erledigte auf der Karte zeigen')).toHaveCount(0);
+  await settings.getByRole('radiogroup', { name: 'Im Alltag anzeigen' }).getByRole('radio', { name: 'Alle' }).click();
+  await expect(settings.getByRole('radiogroup', { name: 'Im Alltag anzeigen' }).getByRole('radio', { name: 'Alle' })).toHaveAttribute('aria-checked', 'true');
+  // The card in the group still shows open ones only.
   await page.getByRole('button', { name: 'Zurück' }).first().click();
-  await expect(card(page, 'Küche aufräumen')).toBeVisible();
+  await expect(card(page, 'Küche aufräumen')).toHaveCount(0);
+  await expect(card(page, 'Nur wir zwei')).toBeVisible();
+});
+
+test('a done task I made: pencil and trash, deleting asks and removes it', async ({ page }) => {
+  await seed(page, ['Küche aufräumen', 'Nur wir zwei']);
+  await page.getByRole('button', { name: `Gruppen-Aufgaben in ${GRUPPE} einstellen` }).click();
+  const done = page.getByRole('region', { name: 'Erledigt' });
+  const kitchen = done.locator('[data-task-card]').filter({ hasText: 'Küche aufräumen' });
+  await expect(kitchen.getByRole('button', { name: 'Wieder öffnen' })).toBeVisible();
+  await expect(kitchen.getByRole('button', { name: '„Küche aufräumen“ bearbeiten' })).toBeVisible();
+  // Not struck through any more.
+  await expect(kitchen.getByText('Küche aufräumen', { exact: true })).not.toHaveCSS('text-decoration-line', 'line-through');
+  await kitchen.getByRole('button', { name: '„Küche aufräumen“ löschen' }).click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('„Küche aufräumen“ löschen?');
+  await expect(ask).toContainText('Sie verschwindet bei allen in der Gruppe.');
+  await ask.getByRole('button', { name: 'Löschen', exact: true }).click();
+  await ask.getByRole('button', { name: /^Ja, löschen/ }).click();
+  await expect(done).toContainText('Keine erledigten Aufgaben');
+  await expect(page.getByRole('button', { name: 'Alle erledigten löschen' })).toHaveCount(0);
 });
 
 test('a task opened by its creator in the group and saved goes back to the group', async ({ page }) => {

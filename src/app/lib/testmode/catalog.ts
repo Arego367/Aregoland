@@ -51,7 +51,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { askInTaskSession } from '@/app/lib/tasks';
+import { askInTaskSession, isContentLockedFor } from '@/app/lib/tasks';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
 import { birthdayAges, birthdayDateInYear, birthdayReminderDate, daysInMonth, parseBirthdayDE } from '@/app/lib/calendar-birthdays';
@@ -164,7 +164,7 @@ import { chatReadTravels, readMarkOf } from '@/app/lib/chat-read-sync';
 import { housesNotMirrored, ownHouseTravels, scanOwnHouses } from '@/app/lib/own-house-mirror';
 import { deriveRoomId } from '@/app/auth/share';
 import { dropLocal, lastLocalWriteRejection, localKey, measureLocalStore, readLocal, writeLocal } from '@/app/lib/local-store';
-import { alltagTasksAtOnce, groupTaskPlace, houseTaskStage, setAlltagTasksAtOnce, setGroupTaskPlace, setHouseTaskStage, TASK_PLACES_EVENT, TASK_PLACES_KEY } from '@/app/lib/task-places';
+import { alltagTasksAtOnce, groupTaskPlace, houseTaskStage, loadTaskPlaces, setAlltagTasksAtOnce, setGroupTaskPlace, setHouseTaskStage, TASK_PLACES_EVENT, TASK_PLACES_KEY } from '@/app/lib/task-places';
 import { rawStoreSize } from '@/app/lib/vault/local-vault';
 import { ACCENT_L, FREE_ACCENT_L, accentPaint, accentPatch, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
 import { appCoreStarted, cardsReady, CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
@@ -1413,9 +1413,10 @@ const taskBehindCap = scenarioOf({
 /**
  * 4698 (card 0.1.119): where a person sees group and house tasks. A group or
  * house task reaches Alltag only by the stage set for it („Keine" by default ·
- * „Nur meine" · „Alle"); a group's card shows „Aufgaben auf einmal" (2–5,
- * default 3) and done ones only when asked; the Alltag card has its own
- * number. With a made-up group and house; the stored value is put back as it
+ * „Nur meine" · „Alle"); a group's card shows „Sichtbare Aufgaben in der
+ * Gruppe" (2–5, default 3) and open ones only (4871 — an old „Erledigte auf
+ * der Karte zeigen" is dropped on read); a done task's trash deletes for the
+ * whole group only for its creator; the Alltag card has its own number. With a made-up group and house; the stored value is put back as it
  * was at the end (its pot would carry a change to the own devices).
  */
 const taskPlaces = scenarioOf({
@@ -1428,16 +1429,27 @@ const taskPlaces = scenarioOf({
     try {
       await ctx.step('defaults', async () => {
         const g = groupTaskPlace(G);
-        if (g.stage !== 'none' || g.atOnce !== 3 || g.showDone) throw new Error(`a new group starts at ${JSON.stringify(g)}`);
+        if (g.stage !== 'none' || g.atOnce !== 3) throw new Error(`a new group starts at ${JSON.stringify(g)}`);
         if (houseTaskStage(H) !== 'none') throw new Error('a new house starts in Alltag');
       });
       await ctx.step('group', async () => {
         setGroupTaskPlace(G, { stage: 'mine' });
-        setGroupTaskPlace(G, { atOnce: 5, showDone: true });
+        setGroupTaskPlace(G, { atOnce: 5 });
         const g = groupTaskPlace(G);
-        if (g.stage !== 'mine' || g.atOnce !== 5 || !g.showDone) throw new Error(`stored ${JSON.stringify(g)}`);
+        if (g.stage !== 'mine' || g.atOnce !== 5) throw new Error(`stored ${JSON.stringify(g)}`);
+        // 4871: a value written by an older app with „showDone" loses it on read.
+        writeLocal(TASK_PLACES_KEY, JSON.stringify({ groups: { [G]: { stage: 'mine', atOnce: 5, showDone: true } }, houses: {} }));
+        if ('showDone' in (loadTaskPlaces().groups[G] ?? {})) throw new Error('an old „Erledigte auf der Karte zeigen" was kept');
         setGroupTaskPlace(G, { atOnce: 9 });
         if (groupTaskPlace(G).atOnce !== 3) throw new Error('a number outside 2–5 was kept');
+      });
+      // 4871: a done group task's trash — who made it decides the question
+      // („bei allen in der Gruppe" / „nur bei dir") and whether the pencil shows.
+      await ctx.step('delete-who', async () => {
+        const me = loadIdentity()?.deviceId ?? '';
+        if (isContentLockedFor({}, me)) throw new Error('a task I made counts as somebody else\'s');
+        if (me && isContentLockedFor({ invitedBy: me }, me)) throw new Error('a task sent by me counts as somebody else\'s');
+        if (!isContentLockedFor({ invitedBy: 'tm-places-fremd' }, me)) throw new Error('a task from somebody else counts as mine (would delete it for all)');
       });
       await ctx.step('house', async () => {
         setHouseTaskStage(H, 'all');
@@ -1447,7 +1459,7 @@ const taskPlaces = scenarioOf({
       await ctx.step('alltag', async () => {
         setAlltagTasksAtOnce(4);
         if (alltagTasksAtOnce() !== 4) throw new Error('the Alltag number was not kept');
-        for (const key of ['kreis.areaGroupTasks', 'kreis.tasksInAlltag', 'kreis.stageMine', 'kreis.tasksAtOnce', 'day.ownTasksHeading']) {
+        for (const key of ['kreis.areaGroupTasks', 'kreis.tasksInAlltag', 'kreis.stageMine', 'kreis.tasksAtOnce', 'day.ownTasksHeading', 'kreis.tasksVisibleInGroup', 'kreis.tasksShowInAlltag', 'kreis.tasksNoneOpen', 'kreis.tasksNoneDone', 'kreis.tasksDeleteDone', 'kreis.taskDeleteForAll', 'kreis.taskDeleteForMe']) {
           if (i18n.t(key) === key) throw new Error(`text ${key} is missing`);
         }
       });
