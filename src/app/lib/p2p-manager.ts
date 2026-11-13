@@ -206,6 +206,7 @@ import {
   renegotiateRoomPauseNote,
 } from '@/app/lib/renegotiate-ladder';
 import { MOMENT_CHUNK_CHARS, MOMENT_SMALL_MAX_BYTES, momentHeadBytes } from '@/app/lib/moment-media-receive';
+import { DeclineEcho, isDeclineSignal } from '@/app/lib/call-decline';
 import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
 
 /** 2944e #2: so viele halbe Anhänge darf eine Leitung gleichzeitig offen haben. */
@@ -2428,6 +2429,8 @@ export class P2PManager {
   // whose twin never opened lost a signal — that one goes into the call trail.
   private openedCallFrames = new Map<string, string[]>();
   private unopenedCallFrames = new Map<string, number>();
+  // 4881: the callee's decline, said again a few times (call-decline.ts).
+  private declineEcho = new DeclineEcho((roomId, signal) => { void this.sendCallSignal(roomId, signal); });
   // 448ag: Zustell-Quittung. deliveryAckCb feuert, wenn der Empfänger den Empfang
   // bestätigt (Status → 'delivered' bleibt). deliveryAckTimeoutCb feuert, wenn
   // binnen DELIVERY_ACK_TIMEOUT_MS KEINE Quittung kam (Kanal tot/eingefroren) →
@@ -5339,6 +5342,12 @@ export class P2PManager {
    * sodass der Doppelgänger genau einmal verarbeitet wird.
    */
   async sendCallSignal(roomId: string, signal: CallSignal): Promise<boolean> {
+    // 4881: a decline goes again a few times (same nonce); a new call on the room ends that.
+    if (signal.action === 'offer') this.declineEcho.stop(roomId);
+    else if (!signal.nonce && isDeclineSignal(signal)) {
+      signal.nonce = genCallSignalNonce();
+      this.declineEcho.start(roomId, signal);
+    }
     const c = this.conns.get(roomId);
     if (!c) { this.noteCallSendHeld(roomId, signal, 'keine Leitung'); return false; }
     if (!signal.nonce) signal.nonce = genCallSignalNonce();
@@ -5516,6 +5525,8 @@ export class P2PManager {
     // zugestellte Signale brennen ihren Nonce. Deckt beide Transporte (direkter
     // DataChannel + Notweg-Relay) gemeinsam ab, da dies der einzige Dispatch-Pfad ist.
     if (!this.isNewCallSignal(c.roomId, signal.nonce)) return;
+    // 4881: a new call from the peer — our copies of an earlier decline stop.
+    if (signal.action === 'offer' && !signal.restart) this.declineEcho.stop(c.roomId);
     this.callSignalCb?.(c.roomId, signal);
   }
 
