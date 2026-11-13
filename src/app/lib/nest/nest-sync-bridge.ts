@@ -22,9 +22,13 @@
  * vertrautes Konto-Gerät und entschlüsselt selbst; Nutzer-DATEN verlassen es
  * nie im Klartext.
  *
- * Läuft wie der Byte-Transport nur in der nativen App (`isTauri()`): der
- * Browser blockt LAN-/Misch-Adressen (Mixed-Content/CORS) ohnehin. Ohne
- * gekoppeltes Nest passiert nichts — das Geräte-Mesh trägt wie bisher allein.
+ * 4354e: also in the browser. A browser page cannot fetch the Nest's address
+ * at home (mixed content); `nestFetch` then takes only the direct werift line
+ * of the byte transport, so a person whose only devices are browsers still
+ * hands the pot — and the waiting orders in it — to the Nest. Like the
+ * transport it starts there only once a Nest is entered
+ * (`waitForNestInBrowser`). Ohne gekoppeltes Nest passiert nichts — das
+ * Geräte-Mesh trägt wie bisher allein.
  * Nest-gedrückte Töpfe (`only-this`) bleiben draußen (Filter in der Engine).
  */
 
@@ -37,9 +41,8 @@ import type { NestRestKeys } from "@/app/lib/nest/nest-rest-crypto";
 import { getDeviceSync, type DeviceSyncEvent, type SyncStateEvent } from "@/app/lib/device-sync";
 import { exportChangesSince, type NestChangeEntry } from "@/app/lib/sync-engine";
 import { deriveNestByteMaterial, sealPiece, openPiece, type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
-import { getNestByteTransport, type NestDeviceEndpoint } from "@/app/lib/nest/nest-byte-transport";
+import { getNestByteTransport, waitForNestInBrowser, type NestDeviceEndpoint } from "@/app/lib/nest/nest-byte-transport";
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
-import { isTauri } from "@/app/lib/tauri-bridge";
 import { logDiag } from "@/app/lib/diagnostics";
 import { nestFetch, nestUnreachable, nestHasLineRoute } from "@/app/lib/nest/nest-auth";
 import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
@@ -147,7 +150,7 @@ export class NestSyncBridge {
 
   private async doStart(): Promise<void> {
     if (!this.stopped) return;
-    if (!isTauri()) return; // Browser: Misch-/LAN-Adressen geblockt — schlafend wie der Byte-Transport
+    // 4354e: the browser too — it reaches its Nest over the direct line (`nestFetch`).
     const eudi = getEudiHash();
     const secret = getAccountSecret();
     if (!eudi || !secret || !loadIdentity()) return; // ohne Konto-Verbund kein Nest
@@ -487,6 +490,7 @@ let bridge: NestSyncBridge | null = null;
 
 /** Startet die Nest-Sync-Brücke (idempotent; No-Op im Browser / ohne Konto). */
 export async function startNestSyncBridge(): Promise<void> {
+  if (waitForNestInBrowser(() => { void startNestSyncBridge(); })) return;
   if (!bridge) bridge = new NestSyncBridge();
   await bridge.start();
 }

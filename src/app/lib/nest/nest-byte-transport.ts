@@ -564,8 +564,10 @@ export class NestByteTransport {
   }
 
   private async doStart(): Promise<void> {
-    // Browser-Grenze (577k Punkt 4): nur in der nativen App.
-    if (!isTauri()) return;
+    // 577k point 4 kept the browser out (it cannot reach a Nest's address at
+    // home). 4354e: it reaches its Nest over the direct line now — `nestFetch`
+    // takes only the line for such an address (`addressBlockedHere`); the
+    // browser starts once a Nest is entered (`startNestByteTransport`).
     const eudi = getEudiHash();
     const identity = loadIdentity();
     if (!eudi || !identity) return;
@@ -2553,8 +2555,30 @@ export function getNestByteTransport(): NestByteTransport {
   return singleton;
 }
 
-/** Beim App-Start (nach startDeviceSync) aufrufen — nur in der nativen App aktiv. */
+/**
+ * 4354e: in a browser the Nest's pieces wait until a Nest is entered — a
+ * browser without one opens no line for it. `true` = wait: `start` then runs
+ * once, as soon as an entered list (this device's or one synced from a sister)
+ * names a Nest. The native app starts at once, as ever.
+ */
+export function waitForNestInBrowser(start: () => void): boolean {
+  if (isTauri()) return false;
+  if (getNestByteTransport().getEndpoints().length) return false;
+  if (typeof window === "undefined" || typeof window.addEventListener !== "function") return true;
+  const go = () => {
+    if (!getNestByteTransport().getEndpoints().length) return;
+    window.removeEventListener(NEST_ENDPOINTS_CHANGED_EVENT, go);
+    window.removeEventListener(NEST_ENDPOINTS_SYNCED_EVENT, go);
+    start();
+  };
+  window.addEventListener(NEST_ENDPOINTS_CHANGED_EVENT, go);
+  window.addEventListener(NEST_ENDPOINTS_SYNCED_EVENT, go);
+  return true;
+}
+
+/** Beim App-Start (nach startDeviceSync) aufrufen — im Browser erst mit eingetragenem Nest (4354e). */
 export async function startNestByteTransport(): Promise<void> {
+  if (waitForNestInBrowser(() => { void startNestByteTransport(); })) return;
   const t = getNestByteTransport();
   await t.start();
   // 4352c: with the mesh running, a sister device fetches the bytes of waiting

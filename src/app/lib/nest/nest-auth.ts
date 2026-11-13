@@ -72,6 +72,7 @@ import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import { logDiag } from "@/app/lib/diagnostics";
 import { actCard, cardsReady, cardsWasm, queryCard, queryCardOr, whenCards, CoreCard } from "@/app/lib/core/app-core";
 import { sealPiece, openPiece } from "@/app/lib/nest/nest-byte-crypto";
+import { isTauri } from "@/app/lib/tauri-bridge";
 
 // Declared here so the core's door knows the key (reach: this device).
 localKey("aregoland_nest_signed_origins", {
@@ -182,6 +183,13 @@ export async function nestFetch(
 ): Promise<Response> {
   await ready();
   const origin = new URL(url).origin;
+  // 4354e: a browser page cannot reach a plain address at home at all — only
+  // the direct line can; nothing is tried at the address (no mixed-content call).
+  if (addressBlockedHere(url)) {
+    const viaLine = await overLine(url, init, authToken);
+    if (viaLine) { noteNestAnswer(url); return viaLine; }
+    throw new NestUnreachableError(origin, Date.now() + LINE_ONLY_RETRY_MS);
+  }
   const retryAt = act<number | null>({ op: "held", origin, now: Date.now(), force: !!opts.force });
   if (retryAt !== null) {
     // 4220ax: its address is out of reach — the direct line may still carry it.
@@ -202,6 +210,31 @@ export async function nestFetch(
     }
     throw err;
   }
+}
+
+/**
+ * 4354e: when a browser page holds no line to the Nest yet, the next round asks
+ * again after this long (the line comes up with the byte transport's mesh).
+ */
+export const LINE_ONLY_RETRY_MS = 30_000;
+
+/**
+ * 4354e: can this page not fetch the Nest's address at all? A browser page
+ * served over https may not call a plain `http://` address (mixed content) —
+ * the usual Nest at home. Then the Nest is reached only over its direct line.
+ * The native app is not a browser page (its own fetch), and an https Nest
+ * (a rented server with a certificate, 10.25) or one on this very machine
+ * stays reachable by address.
+ */
+export function addressBlockedHere(url: string): boolean {
+  if (isTauri()) return false;
+  const page = typeof location !== "undefined" ? location.protocol : "";
+  if (page !== "https:") return false;
+  let u: URL;
+  try { u = new URL(url); } catch { return false; }
+  if (u.protocol !== "http:") return false;
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  return !(host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".localhost"));
 }
 
 /**
