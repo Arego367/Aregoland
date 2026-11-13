@@ -371,6 +371,9 @@ const fakeSpeicher = (m) => ({
 const speicher = new Map();
 const speicherSitzung = new Map();
 globalThis.sessionStorage = fakeSpeicher(speicherSitzung);
+// 4872: the remembered spot counts only inside the run that wrote it — its
+// mark stands in sessionStorage (`ui-restore.ts`, runMark). This run's mark:
+speicherSitzung.set("aregoland_run_mark", "bundle-split-run");
 /** `navigator` ist in Node nur lesbar — nur ueber defineProperty stellbar. */
 const setzeOnline = (wert) =>
   Object.defineProperty(globalThis, "navigator", { value: { onLine: wert }, configurable: true });
@@ -383,7 +386,7 @@ const setzeOnline = (wert) =>
   globalThis.localStorage = fakeSpeicher(speicher);
   const { landingScreen, SCREEN_CHUNKS } = await import("../src/app/screen-chunks.ts");
 
-  const frischerOrt = (screen) => JSON.stringify({ screen, at: Date.now() });
+  const frischerOrt = (screen) => JSON.stringify({ screen, at: Date.now(), run: "bundle-split-run" });
 
   speicher.clear();
   ok(landingScreen() === null, "Ohne alles muesste die Startseite kommen (null)");
@@ -402,8 +405,13 @@ const setzeOnline = (wert) =>
   ok(landingScreen() === "calendar", "Der gemerkte Ort muss die Einstellung schlagen");
 
   speicher.clear();
-  speicher.set("aregoland_last_spot", JSON.stringify({ screen: "calendar", at: Date.now() - 13 * 60 * 60 * 1000 }));
-  ok(landingScreen() === null, "Ein abgelaufener Ort (aelter als 12 h) darf nicht mehr vorab geholt werden");
+  speicher.set("aregoland_last_spot", JSON.stringify({ screen: "calendar", at: Date.now(), run: "frueherer-lauf" }));
+  ok(landingScreen() === null, "4872: Ein Ort aus einem frueheren Lauf (Neustart) darf nicht mehr vorab geholt werden");
+
+  speicher.clear();
+  speicher.set("aregoland_start_screen", "spaces");
+  speicher.set("aregoland_last_spot", JSON.stringify({ screen: "calendar", at: Date.now(), run: "frueherer-lauf" }));
+  ok(landingScreen() === "spaces", "4872: Nach einem Neustart gilt die Einstellung, nicht die letzte Stelle");
 
   // Jeder Wert, den `landingScreen` liefern kann, muss auch ladbar sein — sonst
   // ist das Vorabholen fuer diesen Weg stumm wirkungslos.

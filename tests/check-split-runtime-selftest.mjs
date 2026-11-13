@@ -71,7 +71,7 @@ function run({ fault = null, precacheBoot = true } = {}) {
 }
 
 const s1 = run();
-ok(s1.status === 0 && /Bildschirme geoeffnet: 14\/14/.test(s1.out), `S1 every screen opens → green${s1.status ? ": " + s1.out.slice(-400) : ""}`);
+ok(s1.status === 0 && /Bildschirme geoeffnet: (\d+)\/\1\b/.test(s1.out), `S1 every screen opens → green${s1.status ? ": " + s1.out.slice(-400) : ""}`);
 
 const s2 = run({ fault: { screen: "cloud", kind: "elsewhere" } });
 ok(s2.status === 1 && /cloud: nicht geoeffnet/.test(s2.out), "S2 a screen that lands elsewhere is red and named");

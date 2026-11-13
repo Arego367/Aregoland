@@ -1,0 +1,44 @@
+# 4872 (Aras 4872a): after a restart the app opens what Einstellungen → App →
+# „Startbildschirm" names - never the last place. A opens a chat, the app is
+# swiped away (close = HOME + am kill) and started again: the chat must NOT
+# come back, the start page stands (no header „Zurück", only the start page
+# has none, 3576bl). Then the same from the Menschen list. Run it with the
+# setting on „Übersicht" (the default); for the other values the tester sets
+# the value by hand and reads the first screen after `close` + `launch`.
+#   adb-steps devices/steps/4872-start-after-restart.txt a=emulator-5554 apkg=eu.aregoland.app.test toB=<B's name at A>
+# toB: a contact in A's Menschen list (a part of the name is enough).
+pkg {apkg}
+on {a}
+unlock
+launch
+sleep 8
+leave-testlauf
+# ── round 1: from an open chat ───────────────────────────────────────────
+reach Menschen|People
+tap Menschen|People
+# the row itself („Chat mit <name> öffnen"); the name alone is the avatar
+tap~ Chat mit {toB}
+wait~ Kontakt-Details|contact details 120
+close
+sleep 3
+launch
+sleep 10
+leave-testlauf
+sleep 5
+screen
+gone Kontakt-Details öffnen|Open contact details 30
+gone Zurück|Back 30
+shot r1-start
+# ── round 2: from the Menschen list ──────────────────────────────────────
+reach Menschen|People
+tap Menschen|People
+wait Zurück|Back 30
+close
+sleep 3
+launch
+sleep 10
+leave-testlauf
+sleep 5
+screen
+gone Zurück|Back 30
+shot r2-start

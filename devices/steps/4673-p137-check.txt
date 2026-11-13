@@ -7,9 +7,10 @@
 #   after the 2nd back: the start page - no header „Zurück" (only the start
 #     page has none, 3576bl), no chat head, still so 5 s later.
 # The loop of #218 was Menschen and chat in turn every 1-2 s.
-# The back button, then a second round with the chat restored
-#   after a restart (A opens B's chat, the app is closed and started again,
-#   back twice). The gesture: 4673-p137-gesture.txt after a second send.
+# The back button, then a second round: A opens B's chat, the app is closed
+#   and started again - since 4872 the chat does NOT come back (a restart
+#   opens the start-screen setting, never the last place). The gesture:
+#   4673-p137-gesture.txt after a second send.
 # At the end the loop runs again.
 #   adb-steps devices/steps/4673-p137-check.txt a=emulator-5554 apkg=eu.aregoland.app.test toB=<B's name at A> sent=<ms from the sender>
 # toB: `server-sender.mjs status` prints it (a name with a space or umlaut:
@@ -45,7 +46,7 @@ gone Zurück|Back 3
 gone Kontakt-Details öffnen|Open contact details 3
 shot button-back2
 #
-# ── the chat restored after a restart ─────────────────────────────────────
+# ── 4872: a restart never brings the chat back ────────────────────────────
 reach Menschen|People
 tap Menschen|People
 # the row itself („Chat mit <name> öffnen"); the name alone is the avatar, which opens the contact details
@@ -56,25 +57,10 @@ sleep 3
 launch
 sleep 10
 leave-testlauf
-wait~ Kontakt-Details|contact details 60
-shot restore-chat
-back
-sleep 2
-wait Zurück|Back 10
-gone Kontakt-Details öffnen|Open contact details 10
 sleep 5
 screen
-gone Kontakt-Details öffnen|Open contact details 3
-shot restore-back1
-back
-sleep 2
-gone Zurück|Back 10
-gone Kontakt-Details öffnen|Open contact details 3
-sleep 5
-screen
-gone Zurück|Back 3
-gone Kontakt-Details öffnen|Open contact details 3
-shot restore-back2
+gone Kontakt-Details öffnen|Open contact details 30
+shot restart-no-chat
 logcat-dump
 # the loop runs again
 reach Menschen|People

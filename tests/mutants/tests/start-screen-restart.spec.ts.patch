@@ -1,0 +1,11 @@
+--- a/src/app/lib/ui-restore.ts
++++ b/src/app/lib/ui-restore.ts
+@@ -242,7 +242,7 @@
+   }
+   // 4872: Ein Merker aus einem anderen Lauf — die App wurde neu gestartet.
+   const run = runMark();
+-  if (!run || spot.run !== run) {
++  if (false) {
+     forgetSpot();
+     return null;
+   }

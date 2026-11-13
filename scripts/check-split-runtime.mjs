@@ -109,8 +109,13 @@ for (const screen of screens) {
   await p.addInitScript((s) => {
     const define = Object.defineProperty;
     Object.defineProperty = function (target, name, desc) {
+      // 4872: the spot counts only in the run that wrote it — its mark is
+      // laid into the demo's sessionStorage as well.
       if (target === window && name === 'localStorage' && typeof desc?.value?.setItem === 'function') {
-        desc.value.setItem('aregoland_last_spot', JSON.stringify({ screen: s, at: Date.now() }));
+        desc.value.setItem('aregoland_last_spot', JSON.stringify({ screen: s, at: Date.now(), run: 'split-probe' }));
+      }
+      if (target === window && name === 'sessionStorage' && typeof desc?.value?.setItem === 'function') {
+        desc.value.setItem('aregoland_run_mark', 'split-probe');
       }
       return define.call(this, target, name, desc);
     };

@@ -472,6 +472,7 @@ function exportNameVon(datei, lokal) {
     { datei: "src/i18n/i18n.ts", muster: /sessionStorage\.setItem\(/g, grund: "sessionStorage" },
     { datei: "src/app/hooks/use-child-actions.ts", muster: /sessionStorage\.setItem\(/g, grund: "sessionStorage" },
     { datei: "src/app/screen-chunks.ts", muster: /sessionStorage\.setItem\(/g, grund: "sessionStorage" },
+    { datei: "src/app/lib/ui-restore.ts", muster: /sessionStorage\.setItem\(/g, grund: "sessionStorage (Lauf-Zeichen, 4872)" },
   ];
   let direkt = 0;
   for (const [datei, c] of code) {

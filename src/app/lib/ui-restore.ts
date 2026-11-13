@@ -14,15 +14,19 @@
  * (eiserne Regel „Der Server speichert NICHTS") und nichts in die Wolken-
  * Sicherung (deren Schlüssel-Liste ist eine Positiv-Liste ohne diesen Eintrag).
  *
- * **Abgrenzung zum Startbildschirm (2.4.35).** Die Einstellung gilt für den
- * echten Kaltstart — wenn der Nutzer die App selbst geschlossen hat. Ob er das
- * getan hat oder Android sie im Hintergrund abgeräumt hat, lässt sich von innen
- * NICHT unterscheiden: beide Fälle enden in demselben frischen Prozess, und das
- * letzte Ereignis, das die App sieht, ist in beiden Fällen dasselbe „ich gehe in
- * den Hintergrund". Deshalb entscheidet das Alter des Merkers
- * ({@link SPOT_MAX_AGE_MS}): frisch genug → zurück an die Stelle, sonst →
- * Startbildschirm. Im Zweifel gewinnt die Stelle; eine verlorene Stelle ärgert,
- * eine wiederhergestellte zerstört nie etwas.
+ * **Abgrenzung zum Startbildschirm (2.4.35, 4872).** Nach einem NEUSTART der
+ * App gilt immer die Einstellung — nie die letzte Stelle (Aras 4872a: „Es soll
+ * immer nur das direkt angezeigt werden, was dort unter Einstellung ist").
+ * Die Stelle kommt nur innerhalb DESSELBEN Laufs zurück: die Seite lädt neu,
+ * der Prozess lebt weiter (ein Update, das Nachladen eines Stücks, eine
+ * abgestürzte und neu gebaute Oberfläche). Woran das zu erkennen ist: am
+ * Lauf-Zeichen ({@link runMark}) im `sessionStorage` — das überlebt ein
+ * Neuladen, aber keinen neuen Prozess. Ein Merker mit einem anderen Zeichen
+ * stammt aus einem früheren Lauf und wird verworfen. Ein Abräumen durch
+ * Android im Hintergrund ist von innen nicht von einem eigenen Schließen zu
+ * unterscheiden; beide enden im neuen Prozess und damit auf dem eingestellten
+ * Startbildschirm — so gewollt (bis 4872 entschied ein 12-Stunden-Fenster,
+ * und die letzte Stelle schlug die Einstellung fast immer).
  *
  * Die App-Sperre wird davon nicht berührt: sie liegt als Vollbild-Ebene über
  * der App (`LockScreen`), unabhängig davon, welcher Bildschirm darunter steht.
@@ -32,19 +36,37 @@
 import { writeLocal, localKey, dropLocal } from "@/app/lib/local-store";
 const STORAGE_KEY = localKey("aregoland_last_spot", {
   stays: "device",
-  why: "„Wo war ich?“ nach einem Neuaufbau der Oberfläche auf diesem Gerät.",
+  why: "„Wo war ich?“ nach einem Neuladen der Oberfläche im selben Lauf auf diesem Gerät (4872: kein Neustart).",
 });
 
 /**
- * So frisch muss der Merker sein, damit die Stelle wiederhergestellt wird.
- *
- * 12 Stunden decken alles ab, was aus Nutzersicht „ich war doch gerade noch
- * drin" ist: ein Telefonat, ein Arbeitstag mit der App im Hintergrund, eine
- * Nacht. Wer die App länger nicht angefasst hat, kommt zum eingestellten
- * Startbildschirm zurück — sonst wäre die Einstellung für aktive Nutzer
- * faktisch wirkungslos.
+ * 4872: Das Zeichen dieses Laufs. `sessionStorage` lebt so lange wie die
+ * Oberfläche in DIESEM Prozess (übersteht ein Neuladen, keinen Neustart) —
+ * genau die Grenze, an der die Stelle aufhören muss. Es trägt nichts als eine
+ * Zufallszahl, darum liegt es roh dort (kein Ort, kein Name). Ohne
+ * `sessionStorage` gibt es kein Zeichen, und die Stelle kommt nie zurück: im
+ * Zweifel gilt die Einstellung.
  */
-export const SPOT_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+const RUN_MARK_KEY = "aregoland_run_mark";
+let cachedRunMark: string | null | undefined;
+
+function runMark(): string | null {
+  if (cachedRunMark !== undefined) return cachedRunMark;
+  try {
+    let mark = sessionStorage.getItem(RUN_MARK_KEY);
+    if (!mark) {
+      mark = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      sessionStorage.setItem(RUN_MARK_KEY, mark);
+      // Abgelehnt (voll, gesperrt)? Dann gibt es diesen Lauf nach dem Neuladen
+      // nicht wieder — lieber gar keine Stelle als eine fremde.
+      if (sessionStorage.getItem(RUN_MARK_KEY) !== mark) mark = null;
+    }
+    cachedRunMark = mark;
+  } catch {
+    cachedRunMark = null;
+  }
+  return cachedRunMark;
+}
 
 /** Der offene Chat, wenn der Ort `chatConversation` ist. */
 export interface ChatSpot {
@@ -74,6 +96,8 @@ export interface UiSpot {
   returnTo?: string;
   /** Zeitpunkt der letzten Änderung. */
   at: number;
+  /** 4872: das Zeichen des Laufs, in dem gemerkt wurde ({@link runMark}). */
+  run?: string;
 }
 
 /**
@@ -142,6 +166,11 @@ let current: UiSpot | null = null;
 
 function persist(): void {
   if (!current) return;
+  // Ohne Lauf-Zeichen kommt die Stelle ohnehin nie zurück — dann auch nichts
+  // ablegen, was nur später weggeräumt würde.
+  const run = runMark();
+  if (!run) { dropLocal(STORAGE_KEY); return; }
+  current = { ...current, run };
   writeLocal(STORAGE_KEY, JSON.stringify(current));
 }
 
@@ -193,11 +222,12 @@ export function forgetSpot(): void {
 }
 
 /**
- * Gemerkte Stelle beim Start lesen — `null`, wenn keine da, zu alt oder der
- * Bildschirm nicht (mehr) wiederherstellbar ist. Ein zu alter Merker wird
- * gleich mit weggeräumt.
+ * Gemerkte Stelle beim Start lesen — `null`, wenn keine da ist, sie aus einem
+ * früheren Lauf stammt (4872: nach einem Neustart gilt die Einstellung) oder
+ * der Bildschirm nicht (mehr) wiederherstellbar ist. Ein verworfener Merker
+ * wird gleich mit weggeräumt.
  */
-export function readSpot(now: number = Date.now()): UiSpot | null {
+export function readSpot(): UiSpot | null {
   let spot: UiSpot;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -210,8 +240,9 @@ export function readSpot(now: number = Date.now()): UiSpot | null {
     forgetSpot();
     return null;
   }
-  // Uhr zurückgestellt (`at` in der Zukunft) zählt als frisch, nicht als alt.
-  if (now - spot.at > SPOT_MAX_AGE_MS) {
+  // 4872: Ein Merker aus einem anderen Lauf — die App wurde neu gestartet.
+  const run = runMark();
+  if (!run || spot.run !== run) {
     forgetSpot();
     return null;
   }

@@ -13,8 +13,9 @@
 //   • Liegengebliebene Entwürfe verfallen nach der Frist; frische bleiben.
 //   • Uhr zurückgestellt (Zeitstempel in der Zukunft) räumt NICHT weg.
 //   • Die Stelle wird gemerkt und frisch zurückgegeben.
-//   • Zu alte Stelle → null (der eingestellte Startbildschirm greift wieder)
-//     und der Eintrag ist weg.
+//   • 4872: Stelle aus einem früheren Lauf (Neustart: anderes Lauf-Zeichen
+//     oder keins) → null (der eingestellte Startbildschirm greift) und der
+//     Eintrag ist weg; dieselbe Stelle im selben Lauf (Neuladen) kommt zurück.
 //   • Der Kamera-Bildschirm (qrcode) wird nie wiederhergestellt.
 //   • Chat-Stelle ohne Chat-Daten → null (kein leerer Bildschirm).
 //   • Der Ort im Haus hängt am Haus-Bildschirm und verfällt beim Wechsel woanders hin.
@@ -30,12 +31,20 @@ globalThis.localStorage = {
   key: (i) => Array.from(store.keys())[i] ?? null,
   get length() { return store.size; },
 };
+// 4872: `sessionStorage` trägt das Lauf-Zeichen — es überlebt ein Neuladen,
+// keinen Neustart.
+const session = new Map();
+globalThis.sessionStorage = {
+  getItem: (k) => (session.has(k) ? session.get(k) : null),
+  setItem: (k, v) => session.set(k, String(v)),
+  removeItem: (k) => session.delete(k),
+};
 
 const {
   readDraft, writeDraft, clearDraft, pruneDrafts, DRAFT_MAX_AGE_MS,
 } = await import("../src/app/lib/drafts.ts");
 const {
-  rememberScreen, rememberSpacePlace, readSpot, forgetSpot, SPOT_MAX_AGE_MS,
+  rememberScreen, rememberSpacePlace, readSpot, forgetSpot,
 } = await import("../src/app/lib/ui-restore.ts");
 
 let pass = 0, fail = 0;
@@ -104,28 +113,32 @@ check("offener Chat wird mitgemerkt",
 rememberScreen({ screen: "qrcode" });
 check("Kamera-Bildschirm wird nicht gemerkt", readSpot() === null);
 
-// Zu alte Stelle → Startbildschirm übernimmt wieder.
+// 4872: Neustart → die Einstellung, nie die letzte Stelle.
+const RUN = session.get("aregoland_run_mark");
+check("das Lauf-Zeichen liegt im sessionStorage", typeof RUN === "string" && RUN.length > 8);
+rememberScreen({ screen: "calendar" });
+check("die Stelle trägt das Zeichen ihres Laufs",
+  JSON.parse(store.get("aregoland_last_spot") ?? "{}").run === RUN);
+
 store.clear();
-const oldSpot = { screen: "spaces", at: now - SPOT_MAX_AGE_MS - 1 };
-store.set("aregoland_last_spot", JSON.stringify(oldSpot));
-check("zu alte Stelle wird verworfen", readSpot(now) === null);
-check("zu alte Stelle wird auch weggeräumt", !store.has("aregoland_last_spot"));
+store.set("aregoland_last_spot", JSON.stringify({ screen: "spaces", at: now, run: "frueherer-lauf" }));
+check("Stelle aus einem früheren Lauf wird verworfen", readSpot() === null);
+check("Stelle aus einem früheren Lauf wird auch weggeräumt", !store.has("aregoland_last_spot"));
 
-// Frisch genug → wird wiederhergestellt.
-store.set("aregoland_last_spot", JSON.stringify({ screen: "spaces", at: now - SPOT_MAX_AGE_MS + 1000 }));
-check("gerade noch frische Stelle wird genommen", readSpot(now)?.screen === "spaces");
+store.set("aregoland_last_spot", JSON.stringify({ screen: "spaces", at: now }));
+check("Stelle ohne Lauf-Zeichen (gemerkt vor 4872) wird verworfen", readSpot() === null);
 
-// Uhr zurückgestellt: Stelle „aus der Zukunft" gilt als frisch, nicht als alt.
-store.set("aregoland_last_spot", JSON.stringify({ screen: "cloud", at: now + 60_000 }));
-check("Stelle mit Zeitstempel in der Zukunft bleibt gültig", readSpot(now)?.screen === "cloud");
+// Derselbe Lauf, egal wie alt: das Neuladen bringt sie zurück.
+store.set("aregoland_last_spot", JSON.stringify({ screen: "cloud", at: now - 3 * 24 * 60 * 60 * 1000, run: RUN }));
+check("Stelle aus demselben Lauf wird genommen", readSpot()?.screen === "cloud");
 
 // Chat-Stelle ohne Chat-Daten ist nicht darstellbar.
-store.set("aregoland_last_spot", JSON.stringify({ screen: "chatConversation", at: now }));
-check("Chat-Stelle ohne Chat-Daten wird verworfen", readSpot(now) === null);
+store.set("aregoland_last_spot", JSON.stringify({ screen: "chatConversation", at: now, run: RUN }));
+check("Chat-Stelle ohne Chat-Daten wird verworfen", readSpot() === null);
 
 // Unlesbarer Eintrag stürzt nicht ab.
 store.set("aregoland_last_spot", "{kein json");
-check("kaputte Stelle liest sich als keine", readSpot(now) === null);
+check("kaputte Stelle liest sich als keine", readSpot() === null);
 
 // ── Ort im Haus ──────────────────────────────────────────────────────────────
 console.log("Ort im Haus:");

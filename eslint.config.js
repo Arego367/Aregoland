@@ -377,6 +377,10 @@ export default tseslint.config(
       // `Storage.prototype.getItem/setItem` for the run and puts them back
       // at its end — a layer under the doors, like the vault below.
       "src/app/lib/testmode/page-load.ts",
+      // 4872: the run mark of the remembered spot (`ui-restore.ts`) — a random
+      // value that must die with the process; lost, the spot is simply not
+      // reopened and the start-screen setting applies (the safe side).
+      "src/app/lib/ui-restore.ts",
       // Der Sicherungs-Motor spricht mit einem KVStore, nicht mit dem Speicher:
       // `KVStore.setItem` GIBT seit 1409g zurück, ob abgelegt wurde, und die
       // eine echte Umsetzung (`localStorageKVStore`) ruft intern `writeLocal`.

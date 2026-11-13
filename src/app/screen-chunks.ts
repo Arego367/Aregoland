@@ -222,7 +222,8 @@ export function preloadScreen(screen: string | null | undefined): void {
  *
  *  1. Eine angetippte Benachrichtigung (bei aktiver App-Sperre nicht, dann kommt
  *     erst der Sperrbildschirm — genauso wie in App.tsx).
- *  2. Der gemerkte letzte Ort (12 Stunden, `ui-restore`).
+ *  2. Der gemerkte letzte Ort — nur im selben Lauf, nie nach einem Neustart
+ *     (4872, `ui-restore`).
  *  3. Die Einstellung „Startbildschirm".
  *
  * Greift keiner, kommt `null` zurück: dann bleibt es bei der Startseite, und die

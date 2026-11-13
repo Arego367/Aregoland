@@ -6016,7 +6016,8 @@ fi
   #       im Tippen kostete so den halben Text UND die Stelle. Dieser Test haelt
   #       die reine Speicher-Logik beider Module fest (drafts.ts, ui-restore.ts):
   #       Abgeschicktes verschwindet wirklich, Liegengebliebenes verfaellt, eine
-  #       zu alte Stelle gibt den eingestellten Startbildschirm frei, und ein
+  #       Stelle aus einem frueheren Lauf (Neustart, 4872) gibt den
+  #       eingestellten Startbildschirm frei, und ein
   #       Chat-Merker ohne Chat-Daten wird verworfen statt auf einem leeren
   #       Bildschirm zu landen. Gegenproben vor dem Eintragen: Alters-Grenze
   #       ausgehebelt und das Loeschen-bei-leer entfernt → je rot, zurueck →
