@@ -1,0 +1,1072 @@
+{
+  "about": "the send room Ausweis and the wire sends table (4454al, card 0 part `delivery`)",
+  "outbound": [
+    {
+      "key": "untagged:message",
+      "rule": {
+        "row": "message"
+      }
+    },
+    {
+      "key": "untagged:group-message",
+      "rule": {
+        "row": "group-message"
+      }
+    },
+    {
+      "key": "file",
+      "rule": {
+        "row": "file"
+      }
+    },
+    {
+      "key": "file:group",
+      "rule": {
+        "row": "group-file"
+      }
+    },
+    {
+      "key": "calendar_invite",
+      "rule": {
+        "row": "calendar"
+      }
+    },
+    {
+      "key": "calendar_invite_cancel",
+      "rule": {
+        "row": "calendar-revoke"
+      }
+    },
+    {
+      "key": "task_invite",
+      "rule": {
+        "row": "task"
+      }
+    },
+    {
+      "key": "task_invite_revoke",
+      "rule": {
+        "row": "task-revoke"
+      }
+    },
+    {
+      "key": "task_list_invite",
+      "rule": {
+        "row": "task-list"
+      }
+    },
+    {
+      "key": "task_list_invite_revoke",
+      "rule": {
+        "row": "task-list-revoke"
+      }
+    },
+    {
+      "key": "group_event",
+      "rule": {
+        "row": "group-timeline"
+      }
+    },
+    {
+      "key": "moment_start",
+      "rule": {
+        "row": "group-moment"
+      }
+    },
+    {
+      "key": "moment_chunk",
+      "rule": {
+        "row": "group-moment"
+      }
+    },
+    {
+      "key": "moment_revoke",
+      "rule": {
+        "row": "group-moment"
+      }
+    },
+    {
+      "key": "moment_react",
+      "rule": {
+        "row": "group-moment"
+      }
+    },
+    {
+      "key": "moment_comment",
+      "rule": {
+        "row": "group-moment"
+      }
+    },
+    {
+      "key": "moment_media_hold",
+      "rule": {
+        "waits": "never"
+      }
+    },
+    {
+      "key": "moment_media_request",
+      "rule": {
+        "ends": {
+          "by": "the medium lies on this device, or the moment is gone",
+          "ends": "event"
+        },
+        "queue": "moments.ts (mediaWaiting.asked)",
+        "waits": "own-queue"
+      }
+    },
+    {
+      "key": "pinboard_post",
+      "rule": {
+        "row": "group-area"
+      }
+    },
+    {
+      "key": "attachment_start",
+      "rule": {
+        "row": "group-area"
+      }
+    },
+    {
+      "key": "attachment_chunk",
+      "rule": {
+        "row": "group-area"
+      }
+    },
+    {
+      "key": "bring_list_post",
+      "rule": {
+        "row": "group-area"
+      }
+    },
+    {
+      "key": "food_offer_post",
+      "rule": {
+        "row": "group-area"
+      }
+    },
+    {
+      "key": "meal_suggestion_post",
+      "rule": {
+        "row": "meal-suggestion"
+      }
+    },
+    {
+      "key": "poll_post",
+      "rule": {
+        "row": "group-area"
+      }
+    },
+    {
+      "key": "timetable_plan",
+      "rule": {
+        "row": "group-area"
+      }
+    },
+    {
+      "key": "cost_item",
+      "rule": {
+        "row": "group-area"
+      }
+    },
+    {
+      "key": "budget_item",
+      "rule": {
+        "row": "group-area"
+      }
+    },
+    {
+      "key": "group_call_ring",
+      "rule": {
+        "row": "group-call"
+      }
+    },
+    {
+      "key": "group_call_cancel",
+      "rule": {
+        "row": "group-call"
+      }
+    },
+    {
+      "key": "task_status_update",
+      "rule": {
+        "row": "task-status"
+      }
+    },
+    {
+      "key": "task_list_item_status",
+      "rule": {
+        "row": "task-list-item-status"
+      }
+    },
+    {
+      "key": "task_invite_decline",
+      "rule": {
+        "row": "task-decline"
+      }
+    },
+    {
+      "key": "task_approval_report",
+      "rule": {
+        "row": "task-approval-report"
+      }
+    },
+    {
+      "key": "task_approval_decision",
+      "rule": {
+        "row": "task-approval-decision"
+      }
+    },
+    {
+      "key": "family_reward",
+      "rule": {
+        "row": "family-reward"
+      }
+    },
+    {
+      "key": "calendar_rsvp",
+      "rule": {
+        "row": "calendar-rsvp"
+      }
+    },
+    {
+      "key": "calendar_proposal",
+      "rule": {
+        "row": "calendar-proposal"
+      }
+    },
+    {
+      "key": "calendar_proposal_response",
+      "rule": {
+        "row": "calendar-proposal-response"
+      }
+    },
+    {
+      "key": "event_alternative_proposal",
+      "rule": {
+        "row": "calendar-counter"
+      }
+    },
+    {
+      "key": "msg_edit",
+      "rule": {
+        "row": "message-edit"
+      }
+    },
+    {
+      "key": "msg_delete",
+      "rule": {
+        "row": "message-delete"
+      }
+    },
+    {
+      "key": "chat_clear",
+      "rule": {
+        "row": "chat-clear"
+      }
+    },
+    {
+      "key": "history_restore_request",
+      "rule": {
+        "row": "history-restore-ask"
+      }
+    },
+    {
+      "key": "history_restore_chunk",
+      "rule": {
+        "row": "history-restore-grant"
+      }
+    },
+    {
+      "key": "calendar_resync_offer",
+      "rule": {
+        "row": "calendar-resync"
+      }
+    },
+    {
+      "key": "booking_relay",
+      "rule": {
+        "row": "booking"
+      }
+    },
+    {
+      "key": "absence_relay",
+      "rule": {
+        "row": "absence"
+      }
+    },
+    {
+      "key": "room_task_upsert",
+      "rule": {
+        "row": "room-task"
+      }
+    },
+    {
+      "key": "room_task_comment",
+      "rule": {
+        "row": "room-task"
+      }
+    },
+    {
+      "key": "room_task_remove",
+      "rule": {
+        "row": "room-task-revoke"
+      }
+    },
+    {
+      "key": "shopping_list_post",
+      "rule": {
+        "row": "shopping-list"
+      }
+    },
+    {
+      "key": "pocket_money_config",
+      "rule": {
+        "row": "pocket-money"
+      }
+    },
+    {
+      "key": "pocket_money_entry",
+      "rule": {
+        "row": "pocket-money"
+      }
+    },
+    {
+      "key": "pocket_money_request",
+      "rule": {
+        "row": "pocket-money"
+      }
+    },
+    {
+      "key": "family_round",
+      "rule": {
+        "row": "family-round"
+      }
+    },
+    {
+      "key": "msg_ack",
+      "rule": {
+        "waits": "never"
+      }
+    },
+    {
+      "key": "pkt_ack",
+      "rule": {
+        "waits": "never"
+      }
+    },
+    {
+      "key": "delivery_state_request",
+      "rule": {
+        "waits": "never"
+      }
+    },
+    {
+      "key": "delivery_state",
+      "rule": {
+        "waits": "never"
+      }
+    },
+    {
+      "key": "delivery_have_request",
+      "rule": {
+        "waits": "never"
+      }
+    },
+    {
+      "key": "delivery_have",
+      "rule": {
+        "waits": "never"
+      }
+    },
+    {
+      "key": "file:resume",
+      "rule": {
+        "waits": "never"
+      }
+    },
+    {
+      "key": "call",
+      "rule": {
+        "waits": "never"
+      }
+    },
+    {
+      "key": "group_call_key",
+      "rule": {
+        "waits": "never"
+      }
+    },
+    {
+      "key": "id",
+      "rule": {
+        "waits": "never"
+      }
+    },
+    {
+      "key": "profile_share",
+      "rule": {
+        "waits": "never"
+      }
+    },
+    {
+      "key": "device_roster",
+      "rule": {
+        "waits": "never"
+      }
+    },
+    {
+      "key": "group_areas",
+      "rule": {
+        "ends": {
+          "ends": "not-found",
+          "openAt": "2150"
+        },
+        "queue": "group-areas.ts",
+        "waits": "own-queue"
+      }
+    },
+    {
+      "key": "mls_welcome",
+      "rule": {
+        "ends": {
+          "ends": "not-found",
+          "openAt": "2150"
+        },
+        "queue": "mls/welcome-pending.ts",
+        "waits": "own-queue"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "args": "{\"op\":\"claim\",\"origin\":\"door\"}",
+      "kinds": {},
+      "logged": [],
+      "rejections": 0,
+      "result": "claimed",
+      "used": {}
+    },
+    {
+      "args": "{\"op\":\"claim\",\"origin\":\"door\"}",
+      "kinds": {},
+      "logged": [],
+      "rejections": 0,
+      "result": {
+        "threw": "[send-room] die Herkunft „door\" ist schon vergeben — ein Ausweis dieser Herkunft kommt nur aus ihrem Modul"
+      },
+      "used": {}
+    },
+    {
+      "args": "{\"op\":\"claim\",\"origin\":\"teleport\"}",
+      "kinds": {},
+      "logged": [],
+      "rejections": 0,
+      "result": {
+        "threw": "[send-room] unbekannte Herkunft „teleport\""
+      },
+      "used": {}
+    },
+    {
+      "args": "{\"op\":\"claim\",\"origin\":\"resend\"}",
+      "kinds": {},
+      "logged": [],
+      "rejections": 0,
+      "result": "claimed",
+      "used": {}
+    },
+    {
+      "args": "{\"op\":\"claim\",\"origin\":\"before-door\"}",
+      "kinds": {},
+      "logged": [],
+      "rejections": 0,
+      "result": "claimed",
+      "used": {}
+    },
+    {
+      "args": "{\"op\":\"issue\",\"as\":\"d1\",\"origin\":\"door\",\"room\":\"me:p2\",\"kind\":\"message\"}",
+      "kinds": {
+        "d1": "message"
+      },
+      "logged": [],
+      "rejections": 0,
+      "result": "me:p2",
+      "used": {
+        "d1": false
+      }
+    },
+    {
+      "args": "{\"op\":\"issue\",\"as\":\"d2\",\"origin\":\"door\",\"room\":\"me:p3\",\"kind\":\"task\"}",
+      "kinds": {
+        "d1": "message",
+        "d2": "task"
+      },
+      "logged": [],
+      "rejections": 0,
+      "result": "me:p3",
+      "used": {
+        "d1": false,
+        "d2": false
+      }
+    },
+    {
+      "args": "{\"op\":\"issue\",\"as\":\"r1\",\"origin\":\"resend\",\"room\":\"me:p2\",\"kind\":\"file\"}",
+      "kinds": {
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 0,
+      "result": "me:p2",
+      "used": {
+        "d1": false,
+        "d2": false,
+        "r1": false
+      }
+    },
+    {
+      "args": "{\"op\":\"issue\",\"as\":\"b1\",\"origin\":\"before-door\",\"room\":\"me:p4\",\"kind\":\"device-roster\"}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 0,
+      "result": "me:p4",
+      "used": {
+        "b1": false,
+        "d1": false,
+        "d2": false,
+        "r1": false
+      }
+    },
+    {
+      "args": "{\"op\":\"admit\",\"pass\":\"d1\",\"via\":\"sendChatMessage\",\"kinds\":[\"message\"]}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 0,
+      "result": "me:p2",
+      "used": {
+        "b1": false,
+        "d1": true,
+        "d2": false,
+        "r1": false
+      }
+    },
+    {
+      "args": "{\"op\":\"admit\",\"pass\":\"d1\",\"via\":\"sendChatMessage\",\"kinds\":[\"message\",\"group-message\"]}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 0,
+      "result": "me:p2",
+      "used": {
+        "b1": false,
+        "d1": true,
+        "d2": false,
+        "r1": false
+      }
+    },
+    {
+      "args": "{\"op\":\"admit\",\"pass\":\"d2\",\"via\":\"sendChatMessage\",\"kinds\":[\"message\"]}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [
+        "[send-room] sendChatMessage: Ausweis für „task\", dieser Weg trägt message — nichts gesendet"
+      ],
+      "rejections": 1,
+      "result": null,
+      "used": {
+        "b1": false,
+        "d1": true,
+        "d2": false,
+        "r1": false
+      }
+    },
+    {
+      "args": "{\"op\":\"admit\",\"pass\":\"r1\",\"via\":\"sendFile\",\"kinds\":[\"file\",\"group-file\"]}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 1,
+      "result": "me:p2",
+      "used": {
+        "b1": false,
+        "d1": true,
+        "d2": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"admit\",\"pass\":\"b1\",\"via\":\"sendDeviceRoster\",\"kinds\":[\"device-roster\"]}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 1,
+      "result": "me:p4",
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"admit\",\"pass\":\"b1\",\"via\":\"sendDeviceRoster\",\"kinds\":[\"device-roster\"]}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [
+        "[send-room] sendDeviceRoster: kein gültiger Sende-Ausweis — nichts gesendet (eingezogen)"
+      ],
+      "rejections": 2,
+      "result": null,
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"admit\",\"pass\":\"string\",\"via\":\"sendChatMessage\",\"kinds\":[\"message\"]}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [
+        "[send-room] sendChatMessage: kein gültiger Sende-Ausweis — nichts gesendet (string)"
+      ],
+      "rejections": 3,
+      "result": null,
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"admit\",\"pass\":\"copy:d1\",\"via\":\"sendChatMessage\",\"kinds\":[\"message\"]}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [
+        "[send-room] sendChatMessage: kein gültiger Sende-Ausweis — nichts gesendet (Objekt ohne Ausweis)"
+      ],
+      "rejections": 4,
+      "result": null,
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"admit\",\"pass\":\"null\",\"via\":\"sendChatMessage\",\"kinds\":[\"message\"]}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [
+        "[send-room] sendChatMessage: kein gültiger Sende-Ausweis — nichts gesendet (object)"
+      ],
+      "rejections": 5,
+      "result": null,
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"admit\",\"pass\":\"object\",\"via\":\"sendChatMessage\",\"kinds\":[\"message\"]}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [
+        "[send-room] sendChatMessage: kein gültiger Sende-Ausweis — nichts gesendet (Objekt ohne Ausweis)"
+      ],
+      "rejections": 6,
+      "result": null,
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"revoke\",\"by\":\"resend\",\"pass\":\"d2\"}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 6,
+      "result": null,
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"admit\",\"pass\":\"d2\",\"via\":\"sendTask\",\"kinds\":[\"task\"]}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 6,
+      "result": "me:p3",
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"revoke\",\"by\":\"door\",\"pass\":\"d2\"}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 6,
+      "result": null,
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"admit\",\"pass\":\"d2\",\"via\":\"sendTask\",\"kinds\":[\"task\"]}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [
+        "[send-room] sendTask: kein gültiger Sende-Ausweis — nichts gesendet (eingezogen)"
+      ],
+      "rejections": 7,
+      "result": null,
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"refused\",\"pass\":\"d2\",\"before\":0}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 7,
+      "result": false,
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"refused\",\"pass\":\"d1\",\"before\":0}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 7,
+      "result": false,
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"refused\",\"pass\":\"r1\",\"before\":99}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 7,
+      "result": false,
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"issue\",\"as\":\"d3\",\"origin\":\"door\",\"room\":\"me:p6\",\"kind\":\"calendar\"}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "d3": "calendar",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 7,
+      "result": "me:p6",
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "d3": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"refused\",\"pass\":\"d3\",\"before\":0}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "d3": "calendar",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 7,
+      "result": true,
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "d3": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"refused\",\"pass\":\"d3\",\"before\":7}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "d3": "calendar",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 7,
+      "result": false,
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "d3": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"release\",\"origin\":\"resend\"}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "d3": "calendar",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 7,
+      "result": null,
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "d3": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"release\",\"origin\":\"resend\"}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "d3": "calendar",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 7,
+      "result": null,
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "d3": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"issue\",\"as\":\"r2\",\"origin\":\"resend\",\"room\":\"me:p2\",\"kind\":\"file\"}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "d3": "calendar",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 7,
+      "result": {
+        "threw": "[send-room] Aussteller „resend\" ist zurückgegeben"
+      },
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "d3": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"admit\",\"pass\":\"r1\",\"via\":\"sendFile\",\"kinds\":[\"file\"]}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "d3": "calendar",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 7,
+      "result": "me:p2",
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "d3": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"claim\",\"origin\":\"resend\"}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "d3": "calendar",
+        "r1": "file"
+      },
+      "logged": [],
+      "rejections": 7,
+      "result": "claimed",
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "d3": false,
+        "r1": true
+      }
+    },
+    {
+      "args": "{\"op\":\"issue\",\"as\":\"r3\",\"origin\":\"resend\",\"room\":\"me:p5\",\"kind\":\"calendar\"}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "d3": "calendar",
+        "r1": "file",
+        "r3": "calendar"
+      },
+      "logged": [],
+      "rejections": 7,
+      "result": "me:p5",
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "d3": false,
+        "r1": true,
+        "r3": false
+      }
+    },
+    {
+      "args": "{\"op\":\"admit\",\"pass\":\"r3\",\"via\":\"sendCalendar\",\"kinds\":[\"calendar\"]}",
+      "kinds": {
+        "b1": "device-roster",
+        "d1": "message",
+        "d2": "task",
+        "d3": "calendar",
+        "r1": "file",
+        "r3": "calendar"
+      },
+      "logged": [],
+      "rejections": 7,
+      "result": "me:p5",
+      "used": {
+        "b1": true,
+        "d1": true,
+        "d2": true,
+        "d3": false,
+        "r1": true,
+        "r3": true
+      }
+    }
+  ]
+}

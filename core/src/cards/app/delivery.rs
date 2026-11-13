@@ -46,11 +46,13 @@ pub struct Delivery {
     pub rosters: RosterIntros,
     /// The deliveries and holds running through the door (4454af).
     pub doors: super::delivery_door::Doors,
+    /// The send room's Ausweise (4454al).
+    pub rooms: crate::transport::delivery::send_room::SendRooms,
 }
 
 impl Default for Delivery {
     fn default() -> Delivery {
-        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind(), queue: OrderQueue::new(""), rosters: RosterIntros::default(), doors: Default::default() }
+        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind(), queue: OrderQueue::new(""), rosters: RosterIntros::default(), doors: Default::default(), rooms: Default::default() }
     }
 }
 
@@ -328,6 +330,10 @@ impl Delivery {
                 only(o, &["q"], "names")?;
                 format!("{{\"throttleMs\":{RESEND_THROTTLE_MS},\"spacingMaxMs\":{RESEND_SPACING_MAX_MS}}}")
             }
+            other if other.starts_with("outbound") => match super::delivery_rooms::query(other, o)? {
+                Some(t) => t,
+                None => return Err(bad("unknown question")),
+            },
             other => match super::delivery_rules::query(other, o)? {
                 Some(t) => t,
                 None => match super::delivery_queue::query(other, o)? {
@@ -464,6 +470,10 @@ impl Delivery {
                 self.ledger.flush(&*_cx.store);
                 ledger_done(&mut self.ledger, "null".to_string())
             }
+            other if other.starts_with("room") => match super::delivery_rooms::act(&mut self.rooms, other, o)? {
+                Some(t) => t,
+                None => return Err(bad("unknown action")),
+            },
             other if other.starts_with("door") || other == "holdNext" => match super::delivery_door::act(&mut self.doors, &mut self.spacing, other, o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown action")),

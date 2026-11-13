@@ -236,7 +236,6 @@ src/app/lib/olm/one-to-one.ts	LOGIC	50	to move: choose Olm vs Signal per target
 src/app/lib/olm/sessions.ts	MIXED	100	to move: Olm trust decision, first-use, re-anchor, sessions kept
 src/app/lib/olm/store.ts	GLUE	0	platform: IndexedDB
 src/app/lib/org-tree.ts	LOGIC	70	to move: org-chart visibility per viewer
-src/app/lib/outbound-p2p.ts	LOGIC	90	to move: per-key offline hold/expiry rule table
 src/app/lib/outbox-stall-check.ts	LOGIC	130	to move: stalled outbox account check windows, verdict
 src/app/lib/own-house-mirror.ts	LOGIC	280	to move: house mirror across own devices: left/ended/rejoin rules, apply
 src/app/lib/own-name-gate.ts	LOGIC	170	to move: own name only to allowed recipients, blanking
@@ -295,7 +294,6 @@ src/app/lib/safe-space.ts	GLUE	0	platform: legacy cleanup
 src/app/lib/saved-reports.ts	MIXED	100	to move: saved report records, amend/sent marks, proof
 src/app/lib/school-schedule.ts	LOGIC	100	to move: configs, newer-wins space merge, holidays, day plan
 src/app/lib/screen-trail.ts	VIEW	0	screens: navigation trail
-src/app/lib/send-room.ts	LOGIC	70	to move: send-room token issue/revoke/admit rules
 src/app/lib/send-targets.ts	VIEW	0	screens: list ordering
 src/app/lib/send-to-chat-request.ts	GLUE	0	platform: event
 src/app/lib/sender-key-ask.ts	LOGIC	200	to move: sender-key ask parse, pacing gaps, whom to ask (house nodes)

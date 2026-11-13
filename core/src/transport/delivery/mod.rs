@@ -40,6 +40,8 @@ pub mod ledger;
 pub mod order;
 pub mod resend;
 pub mod rule;
+pub mod outbound;
+pub mod send_room;
 pub mod start_sweep;
 pub mod state;
 

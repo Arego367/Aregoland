@@ -124,6 +124,7 @@
 // Modul). Die Sorte steht auf dem Ausweis, damit ein Klingel-Ausweis keinen
 // Poll traegt (Befund des Pruefers, 1825ag).
 import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
+import { deliveryAct } from "@/app/lib/core/delivery-core";
 
 declare const SEND_ROOM_MARKE: unique symbol;
 
@@ -139,32 +140,27 @@ export interface SendRoom {
 /** Wer einen Ausweis ausstellen darf — jede Herkunft genau einmal. */
 export type SendRoomOrigin = "door" | "resend" | "before-door";
 
-const HERKUNFTEN: ReadonlySet<string> = new Set<SendRoomOrigin>(["door", "resend", "before-door"]);
-
-interface Eintrag {
-  readonly roomId: string;
-  readonly origin: SendRoomOrigin;
-  /** Die Zeile, für die er ausgestellt wurde. */
-  readonly kind: DeliveryKind;
-  /** Eingezogen → kein Sende-Weg nimmt ihn mehr. */
-  valid: boolean;
-  /** Gilt für genau ein Senden (`before-door`). */
-  readonly once: boolean;
-  /** Hat ein Sende-Weg ihn wirklich vorgelegt? */
-  used: boolean;
-}
-
-/**
- * DAS REGISTER. Ein `WeakMap` nach Objekt-Identität: ein Wert, der nicht von
- * einem Aussteller dieses Moduls kommt, steht nicht darin — gleich, wie er
- * aussieht und wie er getypt ist. Schwach gehalten, damit ein Ausweis mit
- * seinem Ziel verschwindet.
+/*
+ * 4454al: WHAT AN AUSWEIS MAY DO IS THE CORE'S (card 0 part `delivery`,
+ * `transport::delivery::send_room`): which origins exist and that each is
+ * claimed once, which kind an Ausweis carries, whether it is valid (revoked by
+ * its own issuer, the door-free one only once), whether it was used, and the
+ * refusals counted. What stays here is the object itself — a copy, a string or
+ * an object of the right shape is none (**S12**), so only this module knows
+ * which object is which token (`WeakMap`), and gives the token up when the
+ * object is gone (`FinalizationRegistry`); and which module holds which origin
+ * (each claimed once, while the modules load).
  */
-const register = new WeakMap<object, Eintrag>();
+const HERKUNFTEN: ReadonlySet<string> = new Set<SendRoomOrigin>(["door", "resend", "before-door"]);
 const claimed = new Set<SendRoomOrigin>();
-let rejected = 0;
+const tokens = new WeakMap<object, number>();
+const gone = typeof FinalizationRegistry === "function"
+  ? new FinalizationRegistry<number>((token) => { try { deliveryAct({ op: "roomForget", token }); } catch { /* the page is going */ } })
+  : null;
 
-/** Was ein Aussteller kann. Nur das Modul, dem die Herkunft gehört, hält einen. */
+const tokenOf = (room: unknown): number | undefined =>
+  typeof room === "object" && room !== null ? tokens.get(room) : undefined;
+
 export interface SendRoomIssuer {
   /** Stellt einen Ausweis für diesen Raum und diese Zeile aus. */
   issue(roomId: string, kind: DeliveryKind): SendRoom;
@@ -186,6 +182,8 @@ export interface SendRoomIssuer {
  * damit zur Laufzeit unmöglich, nicht bloß verboten.
  */
 export function claimSendRoomIssuer(origin: SendRoomOrigin): SendRoomIssuer {
+  // Which module holds which origin is this module's to keep: issuers are claimed
+  // while the app's modules load, and nothing asks the core then (3421).
   if (!HERKUNFTEN.has(origin)) {
     throw new Error(`[send-room] unbekannte Herkunft „${String(origin)}"`);
   }
@@ -197,13 +195,15 @@ export function claimSendRoomIssuer(origin: SendRoomOrigin): SendRoomIssuer {
   return {
     issue(roomId: string, kind: DeliveryKind): SendRoom {
       if (!held) throw new Error(`[send-room] Aussteller „${origin}" ist zurückgegeben`);
+      const token = deliveryAct<number>({ op: "roomIssue", origin, room: roomId, kind });
       const room = Object.freeze({ roomId }) as unknown as SendRoom;
-      register.set(room, { roomId, origin, kind, valid: true, once: origin === "before-door", used: false });
+      tokens.set(room, token);
+      gone?.register(room, token);
       return room;
     },
     revoke(room: SendRoom): void {
-      const e = register.get(room as object);
-      if (e && e.origin === origin) e.valid = false;
+      const token = tokenOf(room);
+      if (token !== undefined) deliveryAct({ op: "roomRevoke", origin, token });
     },
     release(): void {
       if (!held) return;
@@ -222,34 +222,26 @@ export function claimSendRoomIssuer(origin: SendRoomOrigin): SendRoomIssuer {
  * ankommt, kann getypt sein, wie es will.
  */
 export function admitSendRoom(room: unknown, via: string, kinds: readonly DeliveryKind[]): string | null {
-  // Die Meldung an die Karte macht der Aufrufer (`P2PManager.ausweis`): dieses
-  // Modul hält sich von der Sonde frei, sonst stünde hier ein Kreis-Import.
-  const e = typeof room === "object" && room !== null ? register.get(room) : undefined;
-  // DIE SORTE GEHÖRT ZUM AUSWEIS. Ein Ausweis fürs Klingeln trägt keinen Poll
-  // hinaus: sonst ginge eine Sendung unter fremdem Namen hinaus, und die Karte
-  // nennte die falsche Zeile (**P16**, Befund des Prüfers 1825ag).
-  if (e && e.valid && !kinds.includes(e.kind)) {
-    rejected++;
-    console.error(`[send-room] ${via}: Ausweis für „${e.kind}", dieser Weg trägt ${kinds.join(", ")} — nichts gesendet`);
-    return null;
-  }
-  if (!e || !e.valid) {
-    rejected++;
+  const token = tokenOf(room);
+  const a = deliveryAct<{ room: string | null; why?: "kind" | "revoked" | "none"; kind?: DeliveryKind | null }>({
+    op: "roomAdmit", token: token ?? null, kinds: [...kinds],
+  });
+  if (a.room !== null) return a.room;
+  if (a.why === "kind") {
+    console.error(`[send-room] ${via}: Ausweis für „${a.kind}", dieser Weg trägt ${kinds.join(", ")} — nichts gesendet`);
+  } else {
     console.error(
       `[send-room] ${via}: kein gültiger Sende-Ausweis — nichts gesendet ` +
-        `(${e ? "eingezogen" : typeof room === "object" && room !== null ? "Objekt ohne Ausweis" : typeof room})`,
+        `(${a.why === "revoked" ? "eingezogen" : typeof room === "object" && room !== null ? "Objekt ohne Ausweis" : typeof room})`,
     );
-    return null;
   }
-  if (e.once) e.valid = false;
-  e.used = true;
-  return e.roomId;
+  return null;
 }
 
 /** Für welche Zeile wurde dieser Ausweis ausgestellt? `null`, wenn es keiner ist. */
 export function sendRoomKind(room: unknown): DeliveryKind | null {
-  const e = typeof room === "object" && room !== null ? register.get(room) : undefined;
-  return e?.kind ?? null;
+  const token = tokenOf(room);
+  return token === undefined ? null : deliveryAct<DeliveryKind | null>({ op: "roomKind", token });
 }
 
 /**
@@ -264,12 +256,13 @@ export function sendRoomKind(room: unknown): DeliveryKind | null {
  * das Vorlegen.
  */
 export function sendRoomWasUsed(room: SendRoom): boolean {
-  return register.get(room as object)?.used === true;
+  const token = tokenOf(room);
+  return token !== undefined && deliveryAct<boolean>({ op: "roomUsed", token });
 }
 
 /** Wie oft ein Sende-Weg seit dem Laden etwas ohne gültigen Ausweis abgewiesen hat. */
 export function sendRoomRejections(): number {
-  return rejected;
+  return deliveryAct<number>({ op: "roomRejections" });
 }
 
 /**
@@ -288,5 +281,7 @@ export function sendRoomRejections(): number {
  * the case of 1825z, never the other way round.
  */
 export function sendRoomRefused(room: SendRoom, rejectionsBefore: number): boolean {
-  return !sendRoomWasUsed(room) && rejected > rejectionsBefore;
+  const token = tokenOf(room);
+  if (token === undefined) return sendRoomRejections() > rejectionsBefore;
+  return deliveryAct<boolean>({ op: "roomRefused", token, before: rejectionsBefore });
 }

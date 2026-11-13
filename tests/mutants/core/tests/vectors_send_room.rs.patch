@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/send_room.rs b/core/src/transport/delivery/send_room.rs
+--- a/core/src/transport/delivery/send_room.rs
++++ b/core/src/transport/delivery/send_room.rs
+@@ -50,7 +50,7 @@
+     /// `issue`: a new Ausweis for this room and kind (the caller holds the origin).
+     pub fn issue(&mut self, origin: &'static str, room: &str, kind: DeliveryKind) -> u64 {
+         self.next += 1;
+-        self.passes.insert(self.next, Pass { room: room.to_string(), origin, kind, valid: true, once: origin == "before-door", used: false });
++        self.passes.insert(self.next, Pass { room: room.to_string(), origin, kind, valid: true, once: false, used: false /* mutant 4454al: the door-free Ausweis opens again and again */ });
+         self.next
+     }
+ 
