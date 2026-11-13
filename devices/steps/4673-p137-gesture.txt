@@ -7,8 +7,8 @@
 #   after the 2nd back: the start page - no header „Zurück" (only the start
 #     page has none, 3576bl), no chat head, still so 5 s later.
 # The loop of #218 was Menschen and chat in turn every 1-2 s.
-# The back GESTURE (edge-back, a swipe in from the left edge; the run stops
-#   on a device without gesture navigation), after a second send. The button
+# The back GESTURE (edge-back, a swipe in from the left edge; a device with
+#   three buttons is switched to gesture navigation for the job, 3501w), after a second send. The button
 #   and the restored chat: 4673-p137-check.txt.
 # At the end the loop runs again.
 #   adb-steps devices/steps/4673-p137-gesture.txt a=emulator-5554 apkg=eu.aregoland.app.test toB=<B's name at A> sent=<ms from the sender>

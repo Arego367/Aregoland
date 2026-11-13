@@ -60,8 +60,8 @@
 #   type <text>            adb input text (ASCII; spaces allowed)
 #   back | home | key <code> | sleep <s>
 #   edge-back [percent]    the back gesture: a swipe in from the left edge at that
-#                          height (default 50, 4673); stops on a device without
-#                          gesture navigation
+#                          height (default 50, 4673); a device with buttons is
+#                          switched to gesture navigation for the job (3501w)
 #   keyboard-away          BACK only if the keyboard shows (never closes the sheet)
 #   safe-top <percent>     the top of the safe band for the taps that follow (default 35):
 #                          a node above it is scrolled down before the tap - for a
@@ -715,6 +715,30 @@ function Picker-Front {
 	return ($w -match 'mCurrentFocus=Window\{\S+ \S+ (com\.(google\.)?android\.(documentsui|providers\.media\S*|photopicker\S*)|com\.android\.providers\.downloads\.ui)/')
 }
 
+# 3501w: pull the notification shade down and SEE it open. `cmd statusbar
+# expand-notifications` alone left the Galaxy (One UI, PIN, 3-button
+# navigation) on its launcher right after `unlock` - the notice step then
+# searched the launcher's tree. Not open after the command: a swipe down from
+# the top edge, as a finger does it, up to two times. $false = still closed.
+function Shade-Open { return [bool]((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*NotificationShade') }
+function Open-Shade {
+	Adb shell cmd statusbar expand-notifications | Out-Null
+	Start-Sleep -Seconds 2
+	if (Shade-Open) { return $true }
+	$size = Screen-Size
+	$x = [int]($size[0] / 2)
+	for ($i = 1; $i -le 2; $i++) {
+		Adb shell input swipe $x 1 $x ([int]($size[1] * 0.7)) 400 | Out-Null
+		Start-Sleep -Seconds 2
+		if (Shade-Open) { Say "  the shade opened by a swipe from the top edge ($i)"; return $true }
+	}
+	return $false
+}
+
+# 3501w: what `edge-back` switched to gesture navigation, per device (serial ->
+# the old navigation_mode) - put back by Restore-All.
+$script:navBack = @{}
+
 function Net-On([string]$serial) {
 	$was = $script:netBack[$serial]
 	if (-not $was) { return }
@@ -885,6 +909,11 @@ function Restore-All {
 	}
 	$script:seedsOf = @{}
 	foreach ($serial in @($script:netBack.Keys)) { Net-On $serial }
+	foreach ($serial in @($script:navBack.Keys)) {
+		& $adb -s $serial shell settings put secure navigation_mode $script:navBack[$serial] 2>&1 | Out-Null
+		Say "  navigation back to navigation_mode=$($script:navBack[$serial]) on $serial"
+	}
+	$script:navBack = @{}
 	foreach ($serial in @($script:locationBack.Keys)) {
 		& $adb -s $serial shell cmd location set-location-enabled false 2>&1 | Out-Null
 		Say "  location back off on $serial"
@@ -1316,7 +1345,16 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			# and says so instead of passing for a back that never happened.
 			Need-Dev
 			$mode = ((Adb shell settings get secure navigation_mode) | Out-String).Trim()
-			if ($mode -ne '2') { Fail "edge-back: $($script:dev) has no gesture navigation (navigation_mode=$mode) - the edge swipe is no back there; switch it in the device's settings or leave the step out" }
+			# 3501w: three buttons (the Galaxy): switch to gesture navigation for
+			# the job and put the old mode back at its end (Restore-All).
+			if ($mode -ne '2') {
+				if (-not $script:navBack.ContainsKey($script:dev)) { $script:navBack[$script:dev] = $(if ($mode -match '^\d+$') { $mode } else { '0' }) }
+				Adb shell settings put secure navigation_mode 2 | Out-Null
+				Start-Sleep -Seconds 2
+				$mode = ((Adb shell settings get secure navigation_mode) | Out-String).Trim()
+				if ($mode -ne '2') { Fail "edge-back: $($script:dev) refused gesture navigation (navigation_mode=$mode) - the edge swipe is no back there; switch it in the device's settings or leave the step out" }
+				Say "  gesture navigation on for this job (was navigation_mode=$($script:navBack[$script:dev]))"
+			}
 			# `edge-back <percent>`: the height of the swipe (default 50). On a list
 			# the system missed one swipe in two on the 2 GB emulator and the page
 			# took it as a tap on the row under it - another chat opened (4673y);
@@ -1443,8 +1481,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			# Pull the shade and press its clear-all: what the app cannot withdraw
 			# itself is gone then. Samsung names it "Alle loeschen" / "Loeschen".
 			Need-Dev
-			Adb shell cmd statusbar expand-notifications | Out-Null
-			Start-Sleep -Seconds 2
+			if (-not (Open-Shade)) { Say '  the shade did not open' }
 			$btn = $null
 			foreach ($lbl in @('Alle l' + [char]0x00F6 + 'schen', 'L' + [char]0x00F6 + 'schen', 'Clear all', 'Clear')) { $btn = Find-Node $lbl $false $true; if ($btn) { break } }
 			if ($btn) { Adb shell input tap $btn.x $btn.y | Out-Null; Start-Sleep -Seconds 2; Say '  shade cleared' } else { Say '  no clear-all button in the shade' }
@@ -1493,8 +1530,8 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			if ($m.Count -eq 0) { $m = @(Label-Notices (Msg-Notices) $rest) }
 			if ($m.Count -eq 0) { if ($rest) { Fail "no '$rest' notice to open (standing: $(Show-Notices (Msg-Notices)))" } else { Fail 'no message notice to open' } }
 			$n = $m | Sort-Object { $_.t } -Descending | Select-Object -First 1
-			Adb shell cmd statusbar expand-notifications | Out-Null
-			Start-Sleep -Seconds 2
+			$shade = Open-Shade
+			if (-not $shade) { Say "  the shade did not open (neither the statusbar command nor a swipe from the top)" }
 			$node = $null
 			$until = (Get-Date).AddSeconds(8)
 			while (-not $node -and (Get-Date) -lt $until) {
@@ -1534,7 +1571,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				& $adb -s $script:dev pull /sdcard/kz-ui.xml $df 2>&1 | Out-Null
 				Say "  the shade as the dump sees it: shade-$($script:dev).xml"
 			}
-			if (-not $node) { Adb shell cmd statusbar collapse | Out-Null; Fail "the notice '$($n.title)' is not in the opened shade (standing: $(Show-Notices (Msg-Notices)))" }
+			if (-not $node) { Adb shell cmd statusbar collapse | Out-Null; if (-not $shade) { Fail "the shade did not open on $($script:dev) - the notice '$($n.title)' could not be looked for (standing: $(Show-Notices (Msg-Notices)))" }; Fail "the notice '$($n.title)' is not in the opened shade (standing: $(Show-Notices (Msg-Notices)))" }
 			# Several notices of the app stand as one stack ("Aregoland Kotlin-Test",
 			# 3495be): the first tap only unfolds it. Shade still open -> find the
 			# notice again in the unfolded stack and tap that one.
@@ -1562,8 +1599,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				$still = @(Msg-Notices | Where-Object { $_.id -eq $n.id -and $_.t -eq $n.t })
 				if ($still.Count -eq 0) { break }
 				Say "  the notice '$($n.title)' still stands - the tap opened the app without it (a group of notices); tapping the notice itself ($again)"
-				Adb shell cmd statusbar expand-notifications | Out-Null
-				Start-Sleep -Seconds 2
+				[void](Open-Shade)
 				$node = $null
 				if ($n.text) { $node = Find-Node $n.text $true $true }
 				if (-not $node) { $node = Find-Node $n.title $false $true }
