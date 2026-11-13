@@ -208,6 +208,7 @@ import { fetchJoinRequests, initSpaceSubscription, type JoinRequest } from '@/ap
 import { approveJoinRequestFromStore } from '@/app/lib/space-join-approve';
 import { decideMomentMediaReceive, loadVideoOnCellular } from '@/app/lib/moment-media-receive';
 import { clearDeathPending, isSpaceDead } from '@/app/lib/space-death';
+import { tidyTestDeaths } from '@/app/lib/testmode/death-tidy';
 import { getDeviceSync } from '@/app/lib/device-sync';
 import { dropFramePieces, framePieces, takeFramePiece } from '@/app/lib/device-sync-mesh';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
@@ -5666,6 +5667,14 @@ function storeNotSaved(what: string, own: string): Error {
 async function closeTestHouse(identity: UserIdentity, space: Space, w: OnlineWorld): Promise<string> {
   const r = await closeHouse(identity, space);
   clearDeathPending(space.id, [w.guardian.id, w.child.id]);
+  tidyTestDeaths();
+  return r;
+}
+
+/** A test house closed by a scenario, then the death book tidied (4860). */
+async function closeTestHouseTidy(identity: UserIdentity, space: Space): Promise<string> {
+  const r = await closeHouse(identity, space);
+  tidyTestDeaths();
   return r;
 }
 
@@ -5878,7 +5887,7 @@ const houseCall = scenarioOf({
     try {
       // A run cut off before (time up, app restarted) left its house open.
       for (const old of loadSpaces().filter((s) => s.founderId === identity.deviceId && isTestHouseName(s.name) && !isSpaceDead(s.id))) {
-        await closeHouse(identity, old).catch(() => {});
+        await closeTestHouseTidy(identity, old).catch(() => {});
       }
       const founded = await ctx.step('found', async () => {
         const fsk = await serverFsk(identity);
@@ -5945,7 +5954,7 @@ const houseCall = scenarioOf({
         if (!free) throw new Error(`nach dem Auflegen zählt der Server ${await houseCallInfo(founded.id) ?? 'keine Angabe'} im Anruf`);
       });
       await ctx.step('close', async () => {
-        const r = await closeHouse(identity, founded);
+        const r = await closeTestHouseTidy(identity, founded);
         if (r !== 'closed') throw new Error(`das Haus ließ sich nicht schließen (${r})`);
         space = null;
       });
@@ -5954,7 +5963,7 @@ const houseCall = scenarioOf({
       mgr?.destroy();
       setOwnCall(null);
       const open: Space | null = space;
-      if (open) await closeHouse(identity, open).catch(() => {});
+      if (open) await closeTestHouseTidy(identity, open).catch(() => {});
     }
   },
 });
@@ -6037,7 +6046,7 @@ const houseCallQuestions = scenarioOf({
     let childIn: { deviceId: string; spaceId: string } | null = null;
     try {
       for (const old of loadSpaces().filter((s) => s.founderId === identity.deviceId && isTestHouseName(s.name) && !isSpaceDead(s.id))) {
-        await closeHouse(identity, old).catch(() => {});
+        await closeTestHouseTidy(identity, old).catch(() => {});
       }
       const child = await ctx.step('linked', async () => {
         const p = (await partners()).find((x) => x.role === SCRIPT_CHILD_ROLE);
@@ -6171,7 +6180,7 @@ const houseCallQuestions = scenarioOf({
         if (m.getState() !== 'idle') throw new Error(`nach dem Auflegen steht der Anruf auf „${m.getState()}"`);
       });
       await ctx.step('close', async () => {
-        const r = await closeHouse(identity, founded);
+        const r = await closeTestHouseTidy(identity, founded);
         if (r !== 'closed') throw new Error(`das Haus ließ sich nicht schließen (${r})`);
         space = null;
       });
@@ -6182,7 +6191,7 @@ const houseCallQuestions = scenarioOf({
       mgr?.destroy();
       setOwnCall(null);
       const open: Space | null = space;
-      if (open) await closeHouse(identity, open).catch(() => {});
+      if (open) await closeTestHouseTidy(identity, open).catch(() => {});
     }
   },
 });

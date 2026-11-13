@@ -1,0 +1,11 @@
+--- a/src/app/lib/testmode/death-tidy.ts
++++ b/src/app/lib/testmode/death-tidy.ts
+@@ -34,7 +34,7 @@
+     if (!r || typeof r !== 'object' || r.closedHere !== true) continue;
+     if (typeof r.closedName !== 'string' || !isTestHouseName(r.closedName)) continue;
+     if (!cleared.has(id) || listed.has(id) || purges.has(id)) continue;
+-    if (getDeathPending(id).length) continue;
++    if (getDeathPending(id).length && false) continue; // mutant 4860: forgets a death still owed
+     delete book[id];
+     gone++;
+   }
