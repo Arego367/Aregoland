@@ -17,3 +17,12 @@ export const ColumnSlotContext = createContext<ColumnSlot | null>(null);
 export function useColumnSlot(): ColumnSlot | null {
   return useContext(ColumnSlotContext);
 }
+
+/**
+ * 4873 (0.1.120, „Windows over a page"): true while a window's content — a
+ * dialog of AppDialog — stands as a column of the frame. The dialog shell then
+ * renders its content in place: no portal, no dimming, no focus trap; its own
+ * ×/„Abbrechen" closes the level. The shell sets it back to false for what it
+ * contains, so a dialog opened from inside stays a dialog.
+ */
+export const ColumnWindowContext = createContext(false);

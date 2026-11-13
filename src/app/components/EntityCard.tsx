@@ -25,6 +25,8 @@ interface EntityCardBaseProps {
   ariaLabel?: string;
   /** Optional eigene Klassen am äußeren Container. */
   className?: string;
+  /** 4873 (0.1.120): what this card opens stands in the column to the right. */
+  current?: boolean;
 }
 
 /**
@@ -71,6 +73,7 @@ export default function EntityCard({
   onEdit,
   editAriaLabel,
   className,
+  current = false,
 }: EntityCardProps) {
   // Karten-Chrome aus den Rollen. Die Icon-Kachel trägt einen voll-deckenden
   // Palette-Ton mit weißer Aufschrift (die dokumentierte Paarung, 0.1.2) —
@@ -85,7 +88,8 @@ export default function EntityCard({
   return (
     <div
       className={cn(
-        "flex items-stretch bg-surface border border-line rounded-2xl overflow-hidden",
+        "flex items-stretch border rounded-2xl overflow-hidden",
+        current ? "bg-surface-2 border-accent" : "bg-surface border-line",
         "focus-within:ring-2 focus-within:ring-accent transition-colors",
         className,
       )}
@@ -94,6 +98,7 @@ export default function EntityCard({
         type="button"
         onClick={onClick}
         aria-label={ariaLabel ?? title}
+        aria-current={current ? "true" : undefined}
         className={cn(
           "flex-1 min-w-0 flex items-center gap-3 p-3 text-start",
           "hover:bg-fg/5 focus:outline-none",

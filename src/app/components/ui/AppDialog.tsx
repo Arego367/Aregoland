@@ -54,6 +54,7 @@
 import * as React from 'react';
 import { Trash2, Undo2, X as XIcon } from 'lucide-react';
 import { createPortal } from 'react-dom';
+import { ColumnWindowContext } from '../column-slot';
 
 import { useTranslation } from '@/i18n/react';
 import LiveRegion from '../LiveRegion';
@@ -202,6 +203,8 @@ interface DialogShellProps {
   ariaLabel?: string;
   /** Klassen der Fläche (Größe, Rundung, Abstände, Animation). */
   contentClassName: string;
+  /** 4873: the inner padding when the window stands as a column (the variant's own). */
+  columnPadClassName?: string;
   children: React.ReactNode;
 }
 
@@ -211,8 +214,12 @@ interface DialogShellProps {
  * Beschreibung. Die einzelnen Varianten geben nur ihre Klassen dazu.
  */
 function DialogShell(props: DialogShellProps): JSX.Element | null {
-  const { open, onClose, escapable, outsideClosable, alert, layer, ariaLabel, contentClassName, children } = props;
+  const { open, onClose, escapable, outsideClosable, alert, layer, ariaLabel, contentClassName, columnPadClassName = DIALOG_PAD_DEFAULT, children } = props;
 
+  // 4873 (0.1.120): standing as a column of the frame — rendered in place.
+  // A warning (`alert`) asks about the window and stays a dialog over it.
+  const asColumn = React.useContext(ColumnWindowContext) && !alert;
+  const overlayOpen = open && !asColumn;
   const contentRef = React.useRef<HTMLDivElement | null>(null);
   const [content, setContent] = React.useState<HTMLDivElement | null>(null);
   const setContentNode = React.useCallback((node: HTMLDivElement | null) => {
@@ -222,7 +229,7 @@ function DialogShell(props: DialogShellProps): JSX.Element | null {
 
   // Beim Schließen bleibt die Fläche stehen, bis ihre Ausblendung durch ist.
   const mounted = usePresence(open, contentRef);
-  const host = useOverlayHost(mounted);
+  const host = useOverlayHost(mounted && !asColumn);
   const state = open ? 'open' : 'closed';
 
   const titleId = React.useId();
@@ -231,9 +238,9 @@ function DialogShell(props: DialogShellProps): JSX.Element | null {
   const [described, setDescribed] = React.useState(false);
   const cancelRef = React.useRef<HTMLElement | null>(null);
 
-  useAriaHideOutside(host, open);
-  useBlockOutsidePointerEvents(host, open);
-  useOverlayLayer(open, {
+  useAriaHideOutside(host, overlayOpen);
+  useBlockOutsidePointerEvents(host, overlayOpen);
+  useOverlayLayer(overlayOpen, {
     trap: true,
     container: () => contentRef.current,
     // Kein Esc-Ausgang heißt: die Taste bleibt hier stehen. Sie darf NICHT an
@@ -241,7 +248,7 @@ function DialogShell(props: DialogShellProps): JSX.Element | null {
     // nicht-schließbaren Dialog den, aus dem er aufgegangen ist.
     onEscape: escapable ? onClose : null,
   });
-  useReturnFocus(open);
+  useReturnFocus(overlayOpen);
 
   // Beim Öffnen scharf stellen: im Warn-Dialog „Abbrechen" (der harmlose
   // Ausgang), sonst das erste Bedienelement — und wenn es keines gibt, die
@@ -256,6 +263,28 @@ function DialogShell(props: DialogShellProps): JSX.Element | null {
     () => ({ titleId, descriptionId, setLabelled, setDescribed, close: onClose, cancelRef }),
     [titleId, descriptionId, onClose],
   );
+
+  if (asColumn) {
+    if (!open) return null;
+    return (
+      <ColumnWindowContext.Provider value={false}>
+        <DialogContext.Provider value={context}>
+          <div
+            ref={setContentNode}
+            role="region"
+            tabIndex={-1}
+            aria-label={ariaLabel}
+            aria-labelledby={labelled ? titleId : undefined}
+            aria-describedby={described ? descriptionId : undefined}
+            data-column-window=""
+            className={cn('h-full min-h-0 overflow-y-auto bg-background text-fg focus:outline-none', columnPadClassName)}
+          >
+            {children}
+          </div>
+        </DialogContext.Provider>
+      </ColumnWindowContext.Provider>
+    );
+  }
 
   if (!mounted || !host) return null;
 
@@ -340,6 +369,7 @@ export function CenteredDialog(props: CenteredDialogProps): JSX.Element {
       outsideClosable={dismissable}
       layer={layer}
       ariaLabel={ariaLabel}
+      columnPadClassName={padCls}
       contentClassName={cn(
         FIXED_CENTER,
         contentZ(layer),

@@ -11,6 +11,23 @@ import { test, expect, type Page } from '@playwright/test';
 
 const HOST = '#column-frame-host';
 
+/** The Jonas demo at `width`, on the tile `tile` (its frame `module`). */
+async function openDemoTile(page: Page, tile: string, module: string, width = 1300) {
+  await page.setViewportSize({ width, height: 800 });
+  await page.goto('/?demo=jonas');
+  await page.evaluate(() => localStorage.removeItem('aregoland_column_frame'));
+  await page.getByRole('button', { name: /^Menü/ }).first().waitFor({ timeout: 40_000 });
+  const frame = page.locator(`[data-column-frame="${module}"]`);
+  // The demo's start may still put the start page back once; tap until the tile stands.
+  await expect(async () => {
+    const button = page.getByRole('button', { name: tile, exact: true });
+    if (await button.isVisible()) await button.click();
+    await expect(frame).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 40_000 });
+  return frame;
+}
+
+
 async function mount(page: Page, clearMemory: boolean): Promise<void> {
   if (page.url() === 'about:blank') await page.goto('/');
   await page.evaluate(async (c) => {
@@ -115,4 +132,37 @@ test('Kreis: list, group and area page side by side (4873k)', async ({ page }) =
   await page.getByRole('button', { name: /Familie Brandt/ }).first().click();
   await expect(frame).toHaveAttribute('data-columns', '1');
   await expect(frame.locator('[data-column="group"]')).toHaveCount(1);
+});
+
+test('Welt: filter, its broadcasts and „Filter bearbeiten" as a column (4873l)', async ({ page }) => {
+  test.setTimeout(90_000);
+  const frame = await openDemoTile(page, 'Welt', 'world');
+  await expect(frame).toHaveAttribute('data-columns', '1');
+  const open = frame.getByRole('button', { name: /^Filter .* öffnen$/ }).first();
+  const name = ((await open.getAttribute('aria-label')) ?? '').replace(/^Filter (.*) öffnen$/, '$1');
+  await open.click();
+  await expect(frame).toHaveAttribute('data-columns', '2');
+  const row = frame.locator('[data-column="overview"] [aria-current="true"]');
+  await expect(row).toHaveAttribute('aria-label', `Filter ${name} öffnen`);
+  await expect(frame.locator('[data-column="overview"] .border-accent')).toHaveCount(1);
+  // The pencil opens the editor as the third column: no dimming, no dialog.
+  await frame.getByRole('button', { name: `Filter ${name} bearbeiten` }).click();
+  await expect(frame).toHaveAttribute('data-columns', '3');
+  const edit = frame.locator('[data-column="edit"] [data-column-window]');
+  await expect(edit).toContainText('Filter bearbeiten');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(frame.locator('[data-column="edit"] [data-app-menu="header"]')).toHaveCount(0);
+  await expect(frame.locator('[data-column="content"] [data-app-menu="header"]')).toHaveCount(1);
+  if (process.env.COLUMN_SHOT) await page.screenshot({ path: process.env.COLUMN_SHOT.replace('.png', '-welt.png') });
+  // „Abbrechen" closes the level.
+  await edit.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(frame).toHaveAttribute('data-columns', '2');
+  // One column: the editor is today's dialog over the page.
+  await page.setViewportSize({ width: 700, height: 800 });
+  await expect(frame).toHaveAttribute('data-columns', '1');
+  await frame.locator('[data-column="content"] [data-app-menu="header"]').click();
+  await page.getByRole('menuitem', { name: /bearbeiten/i }).first().click();
+  await expect(page.getByRole('dialog')).toContainText('Filter bearbeiten');
+  await expect(frame).toHaveAttribute('data-columns', '1');
+  await expect(frame.locator('[data-column="content"]')).toHaveCount(1);
 });

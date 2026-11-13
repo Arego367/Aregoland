@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
   Bookmark,
@@ -14,6 +14,7 @@ import SectionTile from "./SectionTile";
 import Button from "./Button";
 import { CenteredDialog, DialogTitle, DialogDescription } from "./ui/AppDialog";
 import WorldFilterEditor from "./WorldFilterEditor";
+import ColumnFrame from "./ColumnFrame";
 import WorldListEditor from "./WorldListEditor";
 import WorldContentView from "./WorldContentView";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
@@ -186,6 +187,11 @@ export default function WorldScreen({
     );
   }
 
+  // 4873 (0.1.120): Welt on the column frame — level 1 the overview (filters
+  // and lists), level 2 an opened filter or list, level 3 its editor („Filter
+  // bearbeiten"), a window that stands as a column when there is room.
+  let contentNode: ReactNode = null;
+  let contentTitle = "";
   if (sub.kind === "content") {
     const entity =
       filters.find((f) => f.id === sub.entityId) ??
@@ -198,23 +204,23 @@ export default function WorldScreen({
       return null;
     }
 
-    return (
-      <>
-        <WorldContentView
-          entity={entity}
-          onBack={() => setSub({ kind: "overview" })}
-          onEdit={() => editEntity(entity)}
-          onOpenProfile={onOpenProfile}
-          onOpenQRCode={onOpenQRCode}
-          onOpenSettings={onOpenSettings}
-          onOpenHelp={onOpenHelp}
-        />
-        {editors}
-      </>
+    contentNode = (
+      <WorldContentView
+        entity={entity}
+        onBack={() => { setFilterEditor(null); setListEditor(null); setSub({ kind: "overview" }); }}
+        onEdit={() => editEntity(entity)}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
     );
+    contentTitle = entity.name || t("world.title");
   }
+  // The row whose content (or, from the overview, whose editor) stands open beside the list.
+  const currentId = sub.kind === "content" ? sub.entityId : filterEditor?.id ?? listEditor?.id ?? null;
 
-  return (
+  const overview = (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t("world.title")}
@@ -268,6 +274,7 @@ export default function WorldScreen({
                     title={f.name}
                     subtitle={filterSubtitle(f, t)}
                     onClick={() => openEntity(f)}
+                  current={currentId === f.id}
                     ariaLabel={t("world.openFilterAria", { name: f.name })}
                     onEdit={() => editEntity(f)}
                     editAriaLabel={t("world.editFilterAria", { name: f.name })}
@@ -295,6 +302,7 @@ export default function WorldScreen({
                       : t("world.forLater.empty")
                   }
                   onClick={() => openEntity(forLaterList)}
+                  current={currentId === forLaterList.id}
                   ariaLabel={t("world.openListAria", { name: t("world.forLater.title") })}
                   // Für-später ist nicht bearbeitbar
                 />
@@ -308,6 +316,7 @@ export default function WorldScreen({
                   title={t("world.myHouses.title")}
                   subtitle={t("world.myHouses.subtitle")}
                   onClick={() => openEntity(myHousesList)}
+                  current={currentId === myHousesList.id}
                   ariaLabel={t("world.openListAria", { name: t("world.myHouses.title") })}
                   // Meine Häuser ist nicht bearbeitbar
                 />
@@ -331,6 +340,7 @@ export default function WorldScreen({
                       : t("world.listEmpty")
                   }
                   onClick={() => openEntity(l)}
+                  current={currentId === l.id}
                   ariaLabel={t("world.openListAria", { name: l.name })}
                   onEdit={() => editEntity(l)}
                   editAriaLabel={t("world.editListAria", { name: l.name })}
@@ -391,8 +401,19 @@ export default function WorldScreen({
         </div>
       </CenteredDialog>
 
-      {editors}
     </div>
+  );
+
+  const editorTitle = filterEditor ? filterEditor.name || t("world.title") : listEditor ? listEditor.name || t("world.title") : "";
+  return (
+    <ColumnFrame
+      module="world"
+      levels={[
+        { id: "overview", title: t("world.title"), node: overview },
+        ...(contentNode ? [{ id: "content", title: contentTitle, node: contentNode }] : []),
+        ...(filterEditor || listEditor ? [{ id: "edit", title: editorTitle, node: editors, headerless: true }] : []),
+      ]}
+    />
   );
 }
 

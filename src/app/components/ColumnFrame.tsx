@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
 import { cn } from "./ui/utils";
-import { ColumnSlotContext, type ColumnSlot } from "./column-slot";
+import { ColumnSlotContext, ColumnWindowContext, type ColumnSlot } from "./column-slot";
 import {
   COLUMN_KEY_STEP_PX,
   columnLayout,
@@ -82,10 +82,16 @@ export default function ColumnFrame({ module, levels }: ColumnFrameProps) {
     saveColumnMemory(module, next);
   }, [module]);
 
-  const layout = columnLayout(width, levels.map((l) => l.id), mem);
+  // A window over a page (contact details, „Filter bearbeiten" — a level marked
+  // `headerless`) is a column only when it gets one beside the page it came
+  // from; at one column the page stays and the window is today's dialog.
+  const last = levels[levels.length - 1];
+  const windowAlone = !!last?.headerless && levels.length > 1 && columnLayout(width, levels.map((l) => l.id), mem).cells.length < 2;
+  const framed = windowAlone ? levels.slice(0, -1) : levels;
+  const layout = columnLayout(width, framed.map((l) => l.id), mem);
   const { cells } = layout;
   const many = cells.length > 1;
-  const byId = new Map(levels.map((l) => [l.id, l]));
+  const byId = new Map(framed.map((l) => [l.id, l]));
   // The profile picture stands in the rightmost shown column that has a header.
   let menuAt = -1;
   for (let i = cells.length - 1; i >= 0; i--) {
@@ -199,11 +205,14 @@ export default function ColumnFrame({ module, levels }: ColumnFrameProps) {
           >
             {grip}
             <ColumnSlotContext.Provider value={slot}>
-              <div className="flex-1 min-h-0 flex flex-col">{level.node}</div>
+              <ColumnWindowContext.Provider value={!!level.headerless && many}>
+                <div className="flex-1 min-h-0 flex flex-col">{level.node}</div>
+              </ColumnWindowContext.Provider>
             </ColumnSlotContext.Provider>
           </div>
         );
       })}
+      {windowAlone && last.node}
     </div>
   );
 }
