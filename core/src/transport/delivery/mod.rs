@@ -11,6 +11,7 @@
 //! | [`ledger`] | `sending-ledger.ts` | `aregoland_sending_ledger` (pot `sending_ledger`): parked / reached / ended per target |
 //! | [`state`] | `sending-state.ts` | the fold to ONE sign: in delivery · delivered · not delivered · none |
 //! | [`ended`] | `ended-orders.ts` (3644t) | an ended order leaves after 7 days (24 h in the test world), its „nicht zugestellt" kept in the ledger |
+//! | [`stall`] | `outbox-stall-check.ts` (4454aj) | the stalled-outbox check: which peers wait, their clocks in `aregoland_outbox_stall`, whom to ask whether the account still exists, what the answer notes |
 //!
 //! **The life of one entry**, as the machine runs it:
 //!
@@ -43,6 +44,7 @@ pub mod resend;
 pub mod rule;
 pub mod outbound;
 pub mod send_room;
+pub mod stall;
 pub mod start_sweep;
 pub mod transit;
 pub mod state;

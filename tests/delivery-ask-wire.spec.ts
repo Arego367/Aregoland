@@ -96,6 +96,9 @@ async function createGeraet(browser: Browser, name: string): Promise<Geraet> {
     r.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body></body></html>' }));
   await page.goto('/wire-1816-blank');
   const deviceId = await page.evaluate(async (n) => {
+    // The day card (tasks) lives in the cards module, which loads after the
+    // start module — wait for it as the app's start does, before any task is parked.
+    await (await import('/src/app/lib/core/app-core.ts')).whenCards();
     const { createIdentity } = await import('/src/app/auth/identity.ts');
     return (await createIdentity(n)).deviceId as string;
   }, name);

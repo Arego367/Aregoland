@@ -42,37 +42,37 @@
  * Woche mit geschlossener App ist kein Stau.
  *
  * Rein lokal pro Gerät; `localStorage.clear()` beim Konto-Reset räumt mit.
+ *
+ * 4454aj: which peers wait, their clocks, whom to ask and what an answer
+ * notes are the core's (card 0 part `delivery`, `transport::delivery::stall`,
+ * card 0 0.134.8). Here the ledger is read and stored through its key, the
+ * facts the core weighs are read (last seen, marked deleted, asked in this
+ * session), the server is asked, and a gone account is marked and its rooms'
+ * trying ended — as before.
  */
-import { getPeerIdFromRoomId } from "@/app/lib/app-helpers";
-import { isDeviceId } from "@/app/auth/crypto";
 import { fetchAccountStatus } from "@/app/lib/account-existence";
 import { writeLocalBackground, localKey } from "@/app/lib/local-store";
 import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
 import { isDeletedAccountContact, markContactAccountDeleted } from "@/app/lib/shared-contact-profiles";
 import { endTryingForRoom } from "@/app/lib/delivery-refusal";
+import { deliveryAsk } from "@/app/lib/core/delivery-core";
 
 const LEDGER_KEY = localKey("aregoland_outbox_stall", {
   stays: "transport",
   why: "Die Takt-Uhr dieses Geräts, seit wann eine Warteschlange an eine Gegenseite steht.",
 });
 
-/** „Einige Tage" (Aras): so lange muss etwas festhängen, bevor überhaupt gefragt wird. */
+/** „Einige Tage" (Aras): so lange muss etwas festhängen, bevor überhaupt gefragt wird — the core's number, named here for callers. */
 export const STALL_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
 /**
  * Frühestens so viel später wird derselbe Kontakt erneut gefragt. Der Stau
  * dauert an, die Frage soll trotzdem nicht bei jedem Wieder-Online rausgehen —
- * „wird damit keiner zugespammt" (Aras).
+ * „wird damit keiner zugespammt" (Aras). The core's number, named here.
  */
 export const RECHECK_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
-interface StallEntry {
-  /** Seit wann dieser Kontakt ununterbrochen mit Wartendem in der Outbox steht. */
-  since: number;
-  /** Wann zuletzt eine eindeutige Server-Antwort kam (fehlt = noch nie gefragt). */
-  checkedAt?: number;
-}
-
-type StallLedger = Record<string, StallEntry>;
+/** Was das Gerät mit dem gespeicherten Merker tut: lassen, löschen (nichts wartet), schreiben. */
+type Save = "keep" | "remove" | "write";
 
 /**
  * Innerhalb einer Sitzung wird ein Kontakt höchstens einmal gefragt. Fängt den
@@ -82,13 +82,8 @@ type StallLedger = Record<string, StallEntry>;
  */
 const askedThisSession = new Set<string>();
 
-function loadLedger(): StallLedger {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(LEDGER_KEY) ?? "{}");
-    return parsed && typeof parsed === "object" ? (parsed as StallLedger) : {};
-  } catch {
-    return {};
-  }
+function loadLedger(): string | null {
+  try { return localStorage.getItem(LEDGER_KEY); } catch { return null; }
 }
 
 /**
@@ -105,43 +100,12 @@ function loadLedger(): StallLedger {
  * Und der Verlust ist wirklich folgenlos: geht die Uhr verloren, faengt sie beim
  * naechsten Lauf neu an. Die Frage wird dann spaeter gestellt, nie falsch.
  */
-function saveLedger(ledger: StallLedger): void {
+function saveLedger(save: Save, ledger: string): void {
+  if (save === "keep") return;
   try {
-    if (Object.keys(ledger).length === 0) localStorage.removeItem(LEDGER_KEY);
-    else writeLocalBackground(LEDGER_KEY, JSON.stringify(ledger));
+    if (save === "remove") localStorage.removeItem(LEDGER_KEY);
+    else writeLocalBackground(LEDGER_KEY, ledger);
   } catch { /* Quota — dann startet die Uhr eben neu */ }
-}
-
-/** Alle Kontakt-Geräte, an die aus diesen Rooms gerade etwas wartet. */
-function waitingPeers(rooms: Iterable<string>, selfDeviceId: string): Map<string, string[]> {
-  // 1831: Geräte-Kennung → die Räume, in denen etwas an sie wartet. Bis dahin
-  // war es nur eine Menge der Kennungen; das Nein muss aber WISSEN, wo die
-  // Sendungen liegen, die es beendet. Mehrere Räume je Kennung gibt es nur,
-  // wenn ein Raum-Name doppelt auftaucht — die Liste kostet nichts und rät
-  // nicht, welcher der eine wäre.
-  const peers = new Map<string, string[]>();
-  for (const roomId of rooms) {
-    const peerId = getPeerIdFromRoomId(roomId, selfDeviceId);
-    // Nur echte Geräte-IDs: Gruppen-/Mock-Rooms haben kein Konto zum Fragen.
-    if (!peerId || peerId === selfDeviceId || !isDeviceId(peerId)) continue;
-    const bisher = peers.get(peerId);
-    if (bisher) { if (!bisher.includes(roomId)) bisher.push(roomId); }
-    else peers.set(peerId, [roomId]);
-  }
-  return peers;
-}
-
-/**
- * Haben wir dieses Gerät kürzlich nachweislich live gesehen? Dann lebt sein
- * Konto offensichtlich und die Frage an den Server erübrigt sich. Quelle ist
- * das rein lokale Merkbuch ({@link device-last-seen}), das bei jeder
- * hergestellten P2P-Verbindung fortgeschrieben wird.
- */
-function seenRecently(deviceId: string, now: number): boolean {
-  const at = getDeviceLastSeen(deviceId);
-  if (!at) return false;
-  const t = Date.parse(at);
-  return Number.isFinite(t) && t <= now && now - t < STALL_AFTER_MS;
 }
 
 /**
@@ -159,67 +123,31 @@ export async function checkStalledOutboxAccounts(
 ): Promise<boolean> {
   if (!selfDeviceId) return false;
   const now = Date.now();
-  const ledger = loadLedger();
-  const waiting = waitingPeers(rooms, selfDeviceId);
-
-  // Merker nachführen: wer nichts mehr wartend hat, ist bedient — Uhr weg.
-  let dirty = false;
-  for (const peerId of Object.keys(ledger)) {
-    if (!waiting.has(peerId)) { delete ledger[peerId]; dirty = true; }
-  }
-  for (const peerId of waiting.keys()) {
-    const entry = ledger[peerId];
-    // Uhr starten — und eine in der Zukunft liegende (Gerätezeit zurückgestellt)
-    // zurückholen, sonst liefe sie nie ab.
-    if (!entry || typeof entry.since !== "number" || entry.since > now) {
-      ledger[peerId] = { since: now, ...(entry?.checkedAt ? { checkedAt: entry.checkedAt } : {}) };
-      dirty = true;
-    }
-  }
-  if (dirty) saveLedger(ledger);
-
+  const waiting = deliveryAsk<Array<{ peer: string; rooms: string[] }>>({ q: "stallWaiting", me: selfDeviceId, rooms: [...rooms] });
+  const peers = waiting.map(({ peer }) => {
+    const at = getDeviceLastSeen(peer);
+    return { peer, seen: at ? Date.parse(at) : null, deleted: isDeletedAccountContact(peer), asked: askedThisSession.has(peer) };
+  });
+  const plan = deliveryAsk<{ ledger: string; save: Save; ask: string[] }>({ q: "stallPlan", ledger: loadLedger(), now, peers });
+  saveLedger(plan.save, plan.ledger);
+  let ledger = plan.ledger;
   let marked = false;
-  for (const [peerId, peerRooms] of waiting) {
-    const entry = ledger[peerId];
-    if (!entry) continue;
-    if (now - entry.since < STALL_AFTER_MS) continue;                        // noch kein Stau
-    if (isDeletedAccountContact(peerId)) continue;                           // schon markiert
-    if (typeof entry.checkedAt === "number" && entry.checkedAt <= now
-        && now - entry.checkedAt < RECHECK_AFTER_MS) continue;               // ruht noch
-    if (seenRecently(peerId, now)) continue;                                 // lebt nachweislich
-    if (askedThisSession.has(peerId)) continue;
+  for (const peerId of plan.ask) {
     askedThisSession.add(peerId);
-
     const status = await fetchAccountStatus(peerId);
-    if (status === null) continue; // keine Antwort → keine Aussage, Merker unberührt
-    entry.checkedAt = Date.now();
-    saveLedger(ledger);
-    // NUR die eindeutige 410 zählt. Alles andere — 404, 200, ein Netzfehler,
-    // eine Zeitüberschreitung — lässt die Sendung weiter bis zu ihrer Frist
-    // warten: im Zweifel wartet sie, statt zu früh „nicht zugestellt" zu sagen
-    // (**P16**).
-    if (status === 410) {
-      markContactAccountDeleted(peerId);
-      marked = true;
-      // 1831: Das Versuchen endet — für ALLE Sendungen an diesen Kontakt, nicht
-      // nur für die, die die Frage ausgelöst hat. Entfernt wird nichts; die
-      // Sendungen bleiben liegen und stehen als „nicht zugestellt".
-      //
-      // GEFANGEN, ABER NICHT VERSCHWIEGEN: Eine der Warteschlangen liegt
-      // in IndexedDB, und die kann auf einem Gerät fehlen oder gesperrt sein.
-      // Ohne diesen Riegel risse ein solcher Fehler den ganzen Rundgang ab und
-      // die übrigen Kontakte kämen nicht mehr dran. Was dann NICHT passiert,
-      // ist die sichere Seite: die Sendung wartet weiter bis zu ihrer Frist —
-      // sie behauptet nichts (**P16**), sie hört nur später auf.
-      for (const roomId of peerRooms) {
-        try { await endTryingForRoom(roomId); }
-        catch (err) {
-          console.error(`[1831] Das Nein für "${roomId}" konnte nicht geschrieben werden — die Sendung wartet bis zu ihrer Frist weiter:`, err);
-        }
+    const checked = deliveryAsk<{ ledger: string; save: Save; gone: boolean }>({ q: "stallChecked", ledger, peer: peerId, at: Date.now(), status });
+    ledger = checked.ledger;
+    saveLedger(checked.save, ledger);
+    if (!checked.gone) continue;
+    markContactAccountDeleted(peerId);
+    marked = true;
+    for (const roomId of waiting.find((w) => w.peer === peerId)?.rooms ?? []) {
+      try { await endTryingForRoom(roomId); }
+      catch (err) {
+        console.error(`[1831] Das Nein für "${roomId}" konnte nicht geschrieben werden — die Sendung wartet bis zu ihrer Frist weiter:`, err);
       }
     }
   }
-
   if (marked) {
     try { window.dispatchEvent(new CustomEvent("aregoland-contacts-changed")); } catch { /* kein window */ }
   }

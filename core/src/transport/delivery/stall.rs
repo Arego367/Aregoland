@@ -1,0 +1,188 @@
+//! The stalled-outbox check (1831, 4454aj; card 0's part `delivery`, card 0
+//! 0.134.8). TS counterpart: `src/app/lib/outbox-stall-check.ts`.
+//!
+//! Something waits for a peer device for days, and that peer was not seen in
+//! that time: only then does this device ask the server whether the peer's
+//! account still exists. The clock per peer lives in the ledger
+//! `aregoland_outbox_stall` (`{peer: {since, checkedAt?}}`, stays on the
+//! device):
+//!
+//! * [`waiting`] — the peers the waiting rooms point at (the part of a pair
+//!   room that is not me, a device id), each with its rooms, in first-met order;
+//! * [`plan`] — the ledger made true (peers that wait no more leave, a missing
+//!   or broken clock starts at `now` and keeps its last check) and the peers
+//!   to ask now: waiting at least [`STALL_AFTER_MS`], not marked deleted, not
+//!   checked within [`RECHECK_AFTER_MS`], not seen within [`STALL_AFTER_MS`],
+//!   not asked in this session;
+//! * [`checked`] — the server's answer: none is no statement (the ledger stays
+//!   as it is), any status notes the check, 410 says the account is gone.
+//!
+//! Members keep JavaScript's order (an overwritten member keeps its place, a
+//! new one goes to the end); every stored text is what `JSON.stringify` wrote.
+//! A stored ledger that is no JSON object starts empty.
+
+use super::json::{js, Json};
+use crate::formats::account::is_device_id;
+
+pub const STALL_AFTER_MS: f64 = 3.0 * 24.0 * 60.0 * 60.0 * 1000.0;
+pub const RECHECK_AFTER_MS: f64 = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0;
+/// The server's „this account was deleted".
+pub const GONE: i64 = 410;
+
+/// What the platform knows of one waiting peer.
+pub struct Facts<'a> {
+    pub peer: &'a str,
+    /// `getDeviceLastSeen` — the last time this device saw the peer, as the
+    /// platform's `Date.parse` read it (ms).
+    pub seen: Option<f64>,
+    /// Already marked „Konto gelöscht".
+    pub deleted: bool,
+    /// Already asked in this session.
+    pub asked: bool,
+}
+
+/// What a plan or a check does to the stored ledger: `None` leaves it,
+/// `Some(None)` removes it (empty), `Some(Some(text))` writes the text.
+pub type Write = Option<Option<String>>;
+
+pub struct Plan {
+    /// The ledger as it stands now (JSON text), to hand to [`checked`].
+    pub ledger: String,
+    pub write: Write,
+    /// The peers to ask, in waiting order.
+    pub ask: Vec<String>,
+}
+
+pub struct Checked {
+    pub ledger: String,
+    pub write: Write,
+    /// The account is gone: mark it, end the trying of its rooms.
+    pub gone: bool,
+}
+
+type Members = Vec<(String, Json)>;
+
+/// `getPeerIdFromRoomId(room, me)` → the waiting peers with their rooms.
+pub fn waiting(rooms: &[String], me: &str) -> Vec<(String, Vec<String>)> {
+    let mut peers: Vec<(String, Vec<String>)> = Vec::new();
+    for room in rooms {
+        if me.is_empty() || !room.contains(':') {
+            continue;
+        }
+        let Some(peer) = room.split(':').find(|p| *p != me) else { continue };
+        if peer.is_empty() || !is_device_id(peer) {
+            continue;
+        }
+        match peers.iter_mut().find(|(p, _)| p == peer) {
+            Some((_, list)) => {
+                if !list.contains(room) {
+                    list.push(room.clone());
+                }
+            }
+            None => peers.push((peer.to_string(), vec![room.clone()])),
+        }
+    }
+    peers
+}
+
+fn load(text: Option<&str>) -> Members {
+    match text.and_then(js::parse) {
+        Some(Json::Obj(m)) => m,
+        _ => vec![],
+    }
+}
+
+fn store(m: &Members) -> (String, Option<String>) {
+    let text = js::stringify(&Json::Obj(m.clone()));
+    let write = if m.is_empty() { None } else { Some(text.clone()) };
+    (text, write)
+}
+
+/// JavaScript's truthiness of a stored value.
+fn truthy(v: &Json) -> bool {
+    match v {
+        Json::Null => false,
+        Json::Bool(b) => *b,
+        Json::Num(n) => *n != 0.0 && !n.is_nan(),
+        Json::Str(s) => !s.is_empty(),
+        Json::Arr(_) | Json::Obj(_) => true,
+    }
+}
+
+fn get<'a>(m: &'a Members, k: &str) -> Option<&'a Json> {
+    m.iter().find(|(x, _)| x == k).map(|(_, v)| v)
+}
+
+fn put(m: &mut Members, k: &str, v: Json) {
+    match m.iter_mut().find(|(x, _)| x == k) {
+        Some(slot) => slot.1 = v,
+        None => m.push((k.to_string(), v)),
+    }
+}
+
+fn num_of(entry: Option<&Json>, k: &str) -> Option<f64> {
+    match entry {
+        Some(Json::Obj(e)) => get(e, k).and_then(Json::num),
+        _ => None,
+    }
+}
+
+/// Made true and asked: see the module text. `peers` in waiting order.
+pub fn plan(ledger: Option<&str>, peers: &[Facts], now: f64) -> Plan {
+    let mut m = load(ledger);
+    let mut dirty = false;
+    let before = m.len();
+    m.retain(|(k, _)| peers.iter().any(|f| f.peer == k));
+    if m.len() != before {
+        dirty = true;
+    }
+    for f in peers {
+        let entry = get(&m, f.peer);
+        let since = num_of(entry, "since");
+        if since.is_some_and(|s| s <= now) {
+            continue;
+        }
+        let mut fresh: Members = vec![("since".into(), Json::Num(now))];
+        if let Some(Json::Obj(e)) = entry {
+            if let Some(c) = get(e, "checkedAt").filter(|c| truthy(c)) {
+                fresh.push(("checkedAt".into(), c.clone()));
+            }
+        }
+        put(&mut m, f.peer, Json::Obj(fresh));
+        dirty = true;
+    }
+    let mut ask = vec![];
+    for f in peers {
+        let entry = get(&m, f.peer);
+        let Some(since) = num_of(entry, "since") else { continue };
+        if now - since < STALL_AFTER_MS || f.deleted {
+            continue;
+        }
+        if num_of(entry, "checkedAt").is_some_and(|c| c <= now && now - c < RECHECK_AFTER_MS) {
+            continue;
+        }
+        if f.seen.is_some_and(|t| t <= now && now - t < STALL_AFTER_MS) {
+            continue;
+        }
+        if f.asked {
+            continue;
+        }
+        ask.push(f.peer.to_string());
+    }
+    let (text, write) = store(&m);
+    Plan { ledger: text, write: dirty.then_some(write), ask }
+}
+
+/// The server answered `status` (`None`: no answer) for `peer` at `at`.
+pub fn checked(ledger: &str, peer: &str, at: f64, status: Option<i64>) -> Checked {
+    let mut m = load(Some(ledger));
+    let Some(status) = status else {
+        let (text, _) = store(&m);
+        return Checked { ledger: text, write: None, gone: false };
+    };
+    if let Some((_, Json::Obj(e))) = m.iter_mut().find(|(k, _)| k == peer) {
+        put(e, "checkedAt", Json::Num(at));
+    }
+    let (text, write) = store(&m);
+    Checked { ledger: text, write: Some(write), gone: status == GONE }
+}
