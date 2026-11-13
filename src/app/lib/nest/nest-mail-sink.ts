@@ -16,3 +16,23 @@ export function setNestMailSink(fn: NestMailSink | null): void {
 export function getNestMailSink(): NestMailSink | null {
   return sink;
 }
+
+/**
+ * 4353e: a mail with a body (`nest:body`, 4353d) — the frames the line would
+ * have carried are cut from `body` (`NestBodyForm`). Same answer as the sink.
+ */
+export type NestBodySink = (
+  roomId: string,
+  form: { first: { tag: string; payload: string }; chunks: { tag: string; base: Record<string, unknown>; cut: "b64" | "text"; unit: number } },
+  body: Blob,
+) => Promise<boolean>;
+
+let bodySink: NestBodySink | null = null;
+
+export function setNestBodySink(fn: NestBodySink | null): void {
+  bodySink = fn;
+}
+
+export function getNestBodySink(): NestBodySink | null {
+  return bodySink;
+}

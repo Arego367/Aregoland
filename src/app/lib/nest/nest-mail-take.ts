@@ -33,7 +33,9 @@ import { nestFetch } from "@/app/lib/nest/nest-auth";
 import { sealPiece, openPiece, type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
 import { nestMailSignedData } from "@/app/lib/nest/nest-mail-send";
 import { getOwnNestCard, sameDeviceId, signOwnNestCard, signOwnNestLine } from "@/app/lib/nest/nest-card";
-import { getNestMailSink } from "@/app/lib/nest/nest-mail-sink";
+import { getNestMailSink, getNestBodySink } from "@/app/lib/nest/nest-mail-sink";
+import { putNestWindow, getNestWindows, dropNestWindows } from "@/app/lib/nest/nest-partial-store";
+import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import { logDiag } from "@/app/lib/diagnostics";
 
 /** Pages per round — a backlog larger than this is taken over the next rounds. */
@@ -49,7 +51,16 @@ export interface NestMailItem {
   to?: string;
   kind?: string;
   at?: string;
+  /** 4353e: a mail that came over the contact line with a body (4353d). */
+  body?: { size: number; sha: string };
 }
+
+/** 4353e: the pseudo tag of a mail with a body (`NEST_BODY_TAG` in nest-mail-send.ts / nest-mail.js). */
+const BODY_TAG = "nest:body";
+/** 4353e: a body comes in ranges of this size; each lies on disk (IndexedDB) as one window. */
+export const NEST_BODY_WINDOW = 4 * 1024 * 1024;
+/** 4353e: at most this much body per round — a larger one goes on in the next round where it stood. */
+export const NEST_BODY_BYTES_PER_ROUND = 256 * 1024 * 1024;
 
 interface MailAnswer {
   ok?: boolean;
@@ -132,6 +143,53 @@ const noMailboxAt = new Map<string, number>();
  * One round against one Nest. `known` = the device ids of all Nests this
  * device has (for the card). Answers how many items were taken.
  */
+/**
+ * 4353e: the body of one mail, window by window, into the partial store
+ * (`aregoland-nest-partials`, under the body's hash — what came in an earlier
+ * round is not asked again). `null` = not whole yet (or the Nest has it no
+ * more); the Blob = all windows in order, its hash checked against the one
+ * the contact signed. `budget` = bytes this round may still fetch.
+ */
+export async function fetchNestMailBody(
+  base: string, material: NestByteMaterial, id: string, body: { size: number; sha: string }, budget: { left: number },
+): Promise<Blob | null> {
+  if (!Number.isSafeInteger(body.size) || body.size <= 0 || !/^[0-9a-f]{64}$/.test(body.sha)) return null;
+  const windows = Math.ceil(body.size / NEST_BODY_WINDOW);
+  const held = await getNestWindows(body.sha);
+  for (let w = 0; w < windows; w++) {
+    if (held.has(w)) continue;
+    if (budget.left <= 0) return null;
+    const from = w * NEST_BODY_WINDOW;
+    const len = Math.min(NEST_BODY_WINDOW, body.size - from);
+    const res = await nestFetch(`${base}/nest/mail/body?id=${encodeURIComponent(id)}&from=${from}&len=${len}`, {}, material.authToken);
+    if (!res.ok) return null;
+    const plain = await openPiece(material.key, new Uint8Array(await res.arrayBuffer()));
+    if (plain === null || plain.length !== len) return null;
+    const blob = new Blob([plain.slice().buffer]);
+    await putNestWindow(body.sha, w, blob);
+    held.set(w, blob);
+    budget.left -= len;
+  }
+  const whole = new Blob(Array.from({ length: windows }, (_, w) => held.get(w) as Blob));
+  if (whole.size !== body.size || (await sha256HexOfBlob(whole)) !== body.sha) {
+    await dropNestWindows(body.sha);
+    return null;
+  }
+  return whole;
+}
+
+/** 4353e: the body form of a `nest:body` inner, held against what the item names. */
+function bodyFormOf(payload: string, item: NestMailItem): Parameters<NonNullable<ReturnType<typeof getNestBodySink>>>[1] & { body: { size: number; sha: string } } | null {
+  try {
+    const f = JSON.parse(payload);
+    if (!f?.first || !f?.chunks || !f?.body || !item.body) return null;
+    if (f.body.size !== item.body.size || f.body.sha !== item.body.sha) return null;
+    return f;
+  } catch {
+    return null;
+  }
+}
+
 export async function takeNestMail(
   ep: { url: string; deviceId?: string },
   material: NestByteMaterial,
@@ -146,6 +204,7 @@ export async function takeNestMail(
   let since = 0;
   let taken = 0;
   let left = 0;
+  const budget = { left: NEST_BODY_BYTES_PER_ROUND };
   for (let page = 0; page < NEST_MAIL_PAGES_PER_ROUND; page++) {
     const res = await nestFetch(`${base}/nest/mail?since=${encodeURIComponent(String(since))}`, {}, material.authToken);
     if (!res.ok) {
@@ -180,7 +239,19 @@ export async function takeNestMail(
         continue;
       }
       let filed = false;
-      try { filed = await sink(deriveRoomId(me, item.from), inner.tag, inner.payload); } catch { filed = false; }
+      if (inner.tag === BODY_TAG) {
+        // 4353e: the frames are cut from the body — fetched in windows, its hash
+        // checked against the one the contact signed (the form is in `inner`).
+        const form = bodyFormOf(inner.payload, item);
+        const bodySink = getNestBodySink();
+        if (!form || !bodySink) { left++; continue; }
+        const blob = await fetchNestMailBody(base, material, item.id, form.body, budget);
+        if (!blob) { left++; continue; }
+        try { filed = await bodySink(deriveRoomId(me, item.from), form, blob); } catch { filed = false; }
+        if (filed) await dropNestWindows(form.body.sha);
+      } else {
+        try { filed = await sink(deriveRoomId(me, item.from), inner.tag, inner.payload); } catch { filed = false; }
+      }
       if (filed) done.push(item.id);
       else left++;
     }

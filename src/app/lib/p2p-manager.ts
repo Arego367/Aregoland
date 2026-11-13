@@ -160,7 +160,7 @@ import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import { wireAppType, type OutboundKey } from '@/app/lib/wire-tags';
 import type { NestMailRoute } from '@/app/lib/nest/nest-mail-send';
 import type { NestCard } from '@/app/lib/nest/nest-card';
-import { setNestMailSink } from '@/app/lib/nest/nest-mail-sink';
+import { setNestMailSink, setNestBodySink, type NestBodySink } from '@/app/lib/nest/nest-mail-sink';
 import type { TimetablePlan } from '@/app/lib/group-timetable';
 import type { SharedBirthday } from '@/app/lib/birthday';
 import type { AccountDevice } from '@/app/lib/account-devices';
@@ -179,6 +179,7 @@ import {
   finishIncoming,
   isIncomingComplete,
   readChunkBase64,
+  bytesToBase64,
   WIRE_CHUNK_RAW,
   IncomingRefusedError,
   type IncomingRefusal,
@@ -2350,6 +2351,8 @@ export class P2PManager {
     registerDeliveryLineLookup((roomId) => this.conns.get(roomId)?.pc ?? null);
     // 4220ba: what my Nest took for me while I was away comes in here.
     setNestMailSink((roomId, tag, payload) => this.ingestFromNest(roomId, tag, payload));
+    // 4353e: and what came with a body (a file of any size) — frames cut from it.
+    setNestBodySink((roomId, form, body) => this.ingestFromNestBody(roomId, form, body));
   }
   private fileBuffers: Map<string, { fileName: string; fileMime: string; totalChunks: number; chunks: (string | null)[]; received: number; roomId: string; sentAt?: number }> | null = null;
   /** Gruppen-File-Transfer-Buffer (1188). Key = `${roomId}|${chunkId}`. */
@@ -4072,6 +4075,44 @@ export class P2PManager {
       this.nestIngestVerdicts = null;
     }
     // Every handed kind answers filed-or-not; no answer at all is no yes.
+    return verdicts.length > 0 && (await Promise.all(verdicts)).every(Boolean);
+  }
+
+  /**
+   * 4353e: a mail with a body, taken from my Nest (`nest-mail-take.ts` has
+   * checked the contact's signature and the body's hash). The frames the line
+   * would have carried — `first`, then one chunk frame per cut of the body —
+   * run one after another through the same handlers as {@link ingestFromNest},
+   * each chunk read from the body by `slice` (never the whole body in memory;
+   * a file's chunks go into its chunk store as on the line). Only the frame
+   * tags of a file, moment or attachment are taken.
+   */
+  async ingestFromNestBody(roomId: string, form: Parameters<NestBodySink>[1], body: Blob): Promise<boolean> {
+    if (!this.peerForRoom(roomId)) return false;
+    const { first, chunks } = form ?? ({} as Parameters<NestBodySink>[1]);
+    if (!first || typeof first.payload !== 'string' || !NEST_FRAME_TAGS.has(first.tag as OutboundKey)) return false;
+    if (!chunks || !NEST_FRAME_TAGS.has(chunks.tag as OutboundKey) || (chunks.cut !== 'b64' && chunks.cut !== 'text')) return false;
+    if (!Number.isSafeInteger(chunks.unit) || chunks.unit <= 0 || !chunks.base || typeof chunks.base !== 'object') return false;
+    const live = this.conns.get(roomId);
+    const c = live && !live.destroyed ? live : ({ roomId, destroyed: false } as unknown as Conn);
+    const run = async (f: { tag: string; payload: string }) => {
+      const appType = wireAppType(f.tag as OutboundKey);
+      const opened = openedOlmText(new TextEncoder().encode(appType ? JSON.stringify({ _st: appType, _sp: f.payload }) : f.payload));
+      await this.handleFrame(c, null, opened);
+    };
+    const verdicts: Array<Promise<boolean>> = [];
+    this.nestIngestVerdicts = verdicts;
+    try {
+      await run(first);
+      const total = Math.ceil(body.size / chunks.unit);
+      for (let i = 0; i < total; i++) {
+        const bytes = new Uint8Array(await body.slice(i * chunks.unit, (i + 1) * chunks.unit).arrayBuffer());
+        const data = chunks.cut === 'b64' ? bytesToBase64(bytes) : new TextDecoder().decode(bytes);
+        await run({ tag: chunks.tag, payload: JSON.stringify({ ...chunks.base, idx: i, data }) });
+      }
+    } finally {
+      this.nestIngestVerdicts = null;
+    }
     return verdicts.length > 0 && (await Promise.all(verdicts)).every(Boolean);
   }
 

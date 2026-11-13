@@ -145,7 +145,7 @@ import { runHandler } from './nest-line-http.js';
 import { contactLineKey } from './nest-contact-line.js';
 import { parseStorageLimit } from './storage-quota.js';
 import { createRotationDoor, HANDOVER_MAX_BYTES } from './nest-rotation.js';
-import { readFileSync as readFileSyncFs } from 'fs';
+import { readFileSync as readFileSyncFs, openSync, readSync, closeSync } from 'fs';
 import { createFolderStore, folderIdOk } from './folder-store.js';
 import { restMetaOk } from './nest-uploads.js';
 
@@ -174,6 +174,8 @@ const SYNC_PUSH_MAX_BYTES = 32 * 1024 * 1024;
 /** 4220ba: mail items per page of GET /nest/mail (one item is at most 8 MiB sealed, opened smaller). */
 const MAIL_PAGE = 20;
 const MAIL_PAGE_BYTES = 16 * 1024 * 1024;
+/** 4353e: the largest range of a mail body one GET /nest/mail/body answers. */
+const MAIL_BODY_RANGE_MAX = 4 * 1024 * 1024;
 /** Höchstgröße des Konto-Rettungs-Tresors (867 — Marke + kleiner Umschlag). */
 const RECOVERY_MAX_BYTES = 16 * 1024;
 
@@ -1136,6 +1138,43 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
           more: mailStore.list(items.length ? items[items.length - 1].seq : since, 1).length > 0,
         };
         const encrypted = encryptResponseBody(key, Buffer.from(JSON.stringify(answer), 'utf8'));
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
+        res.end(encrypted);
+        return;
+      }
+      // 4353e: a range of a mail's body (a contact's file of any size, 4353d) —
+      // only account devices, sealed like the list. `from`/`len` in bytes.
+      if (req.url && req.url.startsWith('/nest/mail/body') && req.method === 'GET') {
+        if (!authed) { deny(); return; }
+        if (!mailStore?.bodyFile) { sendJson(res, 503, { ok: false, error: 'mail_unavailable' }); return; }
+        let id = '';
+        let from = -1;
+        let len = 0;
+        try {
+          const q = new URL(req.url, 'http://x').searchParams;
+          id = String(q.get('id') || '');
+          from = Number(q.get('from'));
+          len = Number(q.get('len'));
+        } catch { id = ''; }
+        const file = /^[A-Za-z0-9_-]{8,80}$/.test(id) ? mailStore.bodyFile(id) : null;
+        if (!file) { sendJson(res, 404, { ok: false, error: 'not_found' }); return; }
+        if (!Number.isSafeInteger(from) || !Number.isSafeInteger(len) || from < 0 || len <= 0 || len > MAIL_BODY_RANGE_MAX || from >= file.size) {
+          sendJson(res, 400, { ok: false, error: 'bad_range' });
+          return;
+        }
+        const n = Math.min(len, file.size - from);
+        const buf = Buffer.alloc(n);
+        let fd = null;
+        try {
+          fd = openSync(file.path, 'r');
+          let got = 0;
+          while (got < n) { const r = readSync(fd, buf, got, n - got, from + got); if (!r) break; got += r; }
+          if (got !== n) throw new Error('short read');
+        } catch {
+          sendJson(res, 500, { ok: false, error: 'read_failed' });
+          return;
+        } finally { if (fd !== null) { try { closeSync(fd); } catch { /* closed */ } } }
+        const encrypted = encryptResponseBody(key, buf);
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': encrypted.length });
         res.end(encrypted);
         return;
