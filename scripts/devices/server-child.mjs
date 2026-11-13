@@ -48,6 +48,7 @@ import { chromium } from '@playwright/test';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CHILD_ROLE as ROLE, parseChildArgs } from './server-child-args.mjs';
+import { closeKilledPage, killedRunAt } from './killed-run.mjs';
 
 const a = parseChildArgs(process.argv.slice(2));
 if (a.error) { console.log(a.error); process.exit(2); }
@@ -113,6 +114,7 @@ function takeProfileLock() {
 
 async function open(hash = '') {
   mkdirSync(a.profile, { recursive: true });
+  const killedAt = killedRunAt(LOCK); // 4870: before the lock is taken over
   takeProfileLock();
   const ctx = await chromium.launchPersistentContext(a.profile, {
     headless: true,
@@ -127,6 +129,7 @@ async function open(hash = '') {
   });
   shutOnSignal(ctx);
   const page = ctx.pages()[0] ?? (await ctx.newPage());
+  await closeKilledPage(page, killedAt);
   await page.goto(`${a.base}/${hash}`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
   return page;
 }
