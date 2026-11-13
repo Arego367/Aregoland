@@ -26,3 +26,10 @@ export function useColumnSlot(): ColumnSlot | null {
  * contains, so a dialog opened from inside stays a dialog.
  */
 export const ColumnWindowContext = createContext(false);
+
+/**
+ * 4873n (0.1.120): where a page an earlier level opened over itself stands as
+ * its own column (Alltag's task page). Null outside a frame and at one column:
+ * the page then hangs at the document as before.
+ */
+export const ColumnPageContext = createContext<HTMLElement | null>(null);

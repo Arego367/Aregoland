@@ -25,7 +25,7 @@ import { appLocale, clockStamp } from "@/app/lib/clock-format";
 import { loadCalendarEvents, inMyCalendar } from "@/app/lib/calendar-events-store";
 import { dayTasksShownText, logShownOnce } from "@/app/lib/day-shown-diag";
 import { birthdayDateInYear } from "@/app/lib/calendar-birthdays";
-import { Fragment, useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { Fragment, createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence } from "@/app/components/ui/motion";
@@ -406,6 +406,8 @@ interface DayViewProps {
    */
   /** The task or list page (3694, 3695) is open — the screen around goes inert under it. */
   onTaskPageOpenChange?: (open: boolean) => void;
+  /** 4873n: the task page alone (not the list page) — it may stand as a column (0.1.120). */
+  onTaskEditorOpenChange?: (open: boolean) => void;
   /** The one app header's account menu, for the task page (0.1.1). */
   onOpenProfile?: () => void;
   onOpenQRCode?: () => void;
@@ -421,6 +423,9 @@ interface DayViewProps {
    */
   layerEvents?: CalendarEvent[];
 }
+
+/** 4873n (0.1.120): the task whose page stands open beside the day view — its row is marked. */
+const OpenTaskContext = createContext<string | null>(null);
 
 export default function DayView({
   onOpenEvent,
@@ -441,6 +446,7 @@ export default function DayView({
   onOpenListConsumed,
   onDialogOpenChange,
   onTaskPageOpenChange,
+  onTaskEditorOpenChange,
   onOpenProfile,
   onOpenQRCode,
   onOpenSettings,
@@ -578,6 +584,10 @@ export default function DayView({
     onTaskPageOpenChange?.(taskPageOpen);
   }, [taskPageOpen, onTaskPageOpenChange]);
   useEffect(() => () => onTaskPageOpenChange?.(false), [onTaskPageOpenChange]);
+  useEffect(() => {
+    onTaskEditorOpenChange?.(!!editingTask);
+  }, [editingTask, onTaskEditorOpenChange]);
+  useEffect(() => () => onTaskEditorOpenChange?.(false), [onTaskEditorOpenChange]);
 
   const [fromSpacesTasks, setFromSpacesTasks] = useState<AggregatedRoomTask[]>(() =>
     loadMyAssignedRoomTasks(loadIdentity()?.deviceId ?? ""),
@@ -1478,6 +1488,7 @@ export default function DayView({
   }, [tasks]);
 
   return (
+    <OpenTaskContext.Provider value={editingTask?.id ?? null}>
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 pb-24">
         {/* Wochenplan-Hilfe (5.63): Impuls in der Kachel — einmal pro Woche, oben
@@ -1762,6 +1773,7 @@ export default function DayView({
       </AnimatePresence>
 
     </div>
+    </OpenTaskContext.Provider>
   );
 }
 
@@ -3672,6 +3684,7 @@ function ItemRow({
   onDeleteRevoked?: (id: string) => void;
   nested?: boolean;
 }) {
+  const openTaskId = useContext(OpenTaskContext);
   const { t } = useTranslation();
 
   const occ = parseTaskOccurrenceId(item.id);
@@ -3813,9 +3826,10 @@ function ItemRow({
           type="button"
           onClick={() => onOpenItem(item)}
           aria-label={t("day.taskOpenEditor")}
+          aria-current={openTaskId === item.id ? "true" : undefined}
           /* 1172g: `min-h-[44px]` ist das EAA-Tap-Ziel (R5). Die Hoehe kam
              vorher allein vom Text — die Zeile mass 300 × 20 px. */
-          className="flex-1 min-w-0 min-h-[44px] flex flex-col justify-center text-start"
+          className={`flex-1 min-w-0 min-h-[44px] flex flex-col justify-center text-start ${openTaskId === item.id ? "bg-surface-2 rounded-lg" : ""}`}
         >
           <div className={`text-sm flex items-center gap-1.5 ${
             isDone ? "line-through text-fg-muted" : nested ? "text-fg-muted" : "text-fg"
@@ -4223,6 +4237,7 @@ export function TaskCard({
   onDeleteRevoked?: (id: string) => void;
   onSubDone: (id: string) => void;
 }) {
+  const openTaskId = useContext(OpenTaskContext);
   const { t } = useTranslation();
   const cardRef = useRef<HTMLDivElement>(null);
   const occ = parseTaskOccurrenceId(item.id);
@@ -4298,9 +4313,10 @@ export function TaskCard({
             type="button"
             onClick={() => onOpenItem(item)}
             aria-label={t("day.taskOpenEditorNamed", { title: item.title })}
+            aria-current={openTaskId === item.id ? "true" : undefined}
             // No rounding: a rounded corner is no hit area, and the pill beside it
             // must not lose those points to the row (multi-tap-counter.spec).
-            className="flex-1 min-w-0 min-h-[44px] flex flex-col justify-center text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className={`flex-1 min-w-0 min-h-[44px] flex flex-col justify-center text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${openTaskId === item.id ? "bg-surface-2" : ""}`}
           >
             {head}
           </button>
@@ -4333,7 +4349,8 @@ export function TaskCard({
           <button
             type="button"
             onClick={() => onOpenItem(sub)}
-            className="flex-1 min-w-0 min-h-[44px] text-start text-sm text-fg-muted truncate rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            aria-current={openTaskId === sub.id ? "true" : undefined}
+            className={`flex-1 min-w-0 min-h-[44px] text-start text-sm text-fg-muted truncate rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${openTaskId === sub.id ? "bg-surface-2" : ""}`}
           >
             {sub.title}
           </button>
@@ -4538,6 +4555,7 @@ function BlockedItemRow({
   day: string;
   onOpenItem: (task: Task) => void;
 }) {
+  const openTaskId = useContext(OpenTaskContext);
   const { t } = useTranslation();
   const masterId = parseTaskOccurrenceId(item.id)?.masterId ?? item.id;
   const master = allTasks.find((t) => t.id === masterId) ?? item;
@@ -4546,7 +4564,8 @@ function BlockedItemRow({
     <button
       type="button"
       onClick={() => onOpenItem(item)}
-      className="w-full flex items-start gap-2 px-2 py-1.5 rounded-xl text-start opacity-60 hover:opacity-90 hover:bg-surface"
+      aria-current={openTaskId === item.id ? "true" : undefined}
+      className={`w-full flex items-start gap-2 px-2 py-1.5 rounded-xl text-start opacity-60 hover:opacity-90 hover:bg-surface ${openTaskId === item.id ? "bg-surface-2" : ""}`}
     >
       <div className="mt-0.5 w-4 h-4 rounded border-2 border-line shrink-0" aria-hidden="true" />
       <div className="flex-1 min-w-0">

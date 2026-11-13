@@ -17,7 +17,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { createPortal } from "react-dom";
 import { useTranslation } from "@/i18n/react";
 import { cn } from "./ui/utils";
-import { ColumnSlotContext, ColumnWindowContext, type ColumnSlot } from "./column-slot";
+import { ColumnPageContext, ColumnSlotContext, ColumnWindowContext, type ColumnSlot } from "./column-slot";
 import {
   COLUMN_KEY_STEP_PX,
   columnLayout,
@@ -39,6 +39,13 @@ export interface ColumnLevel {
   node: ReactNode;
   /** A window's content standing as a column (contact details …): it has no AppHeader. */
   headerless?: boolean;
+  /**
+   * 4873n: a page that an EARLIER level opens over itself (Alltag's task page).
+   * Its `node` is unused: the frame gives the column an empty slot and hands it
+   * down as {@link ColumnPageContext}; the page portals into it instead of over
+   * the screen. At one column the slot is not there and the page is today's.
+   */
+  portal?: boolean;
 }
 
 interface ColumnFrameProps {
@@ -87,7 +94,9 @@ export default function ColumnFrame({ module, levels }: ColumnFrameProps) {
   // `headerless`) is a column only when it gets one beside the page it came
   // from; at one column the page stays and the window is today's dialog.
   const last = levels[levels.length - 1];
-  const windowAlone = !!last?.headerless && levels.length > 1 && columnLayout(width, levels.map((l) => l.id), mem).cells.length < 2;
+  const windowAlone = !!(last?.headerless || last?.portal) && levels.length > 1 && columnLayout(width, levels.map((l) => l.id), mem).cells.length < 2;
+  const pageLevel = !!last?.portal && !windowAlone ? last : null;
+  const [pageSlot, setPageSlot] = useState<HTMLDivElement | null>(null);
   const framed = windowAlone ? levels.slice(0, -1) : levels;
   const layout = columnLayout(width, framed.map((l) => l.id), mem);
   const { cells } = layout;
@@ -165,6 +174,7 @@ export default function ColumnFrame({ module, levels }: ColumnFrameProps) {
       data-column-frame={module}
       data-columns={cells.length}
     >
+      <ColumnPageContext.Provider value={pageLevel ? pageSlot : null}>
       {cells.map((cell, i) => {
         const level = byId.get(cell.id)!;
         const edge = i > 0 && "border-s border-line";
@@ -224,6 +234,8 @@ export default function ColumnFrame({ module, levels }: ColumnFrameProps) {
             {grip}
             {isWindow && level === last ? (
               <div ref={windowSlotRef} className="flex-1 min-h-0 flex flex-col" />
+            ) : level === pageLevel ? (
+              <div ref={setPageSlot} className="flex-1 min-h-0 flex flex-col" data-column-page="" />
             ) : (
               <ColumnSlotContext.Provider value={slot}>
                 <div className="flex-1 min-h-0 flex flex-col">{level.node}</div>
@@ -232,6 +244,7 @@ export default function ColumnFrame({ module, levels }: ColumnFrameProps) {
           </div>
         );
       })}
+      </ColumnPageContext.Provider>
       <div ref={windowParkRef} className="contents" />
       {isWindow && windowHome && createPortal(
         <ColumnWindowContext.Provider value={windowInColumn}>{last.node}</ColumnWindowContext.Provider>,

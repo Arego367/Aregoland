@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 /**
  * 4873 (card 0.1.120): the column frame, measured on the real Einstellungen.
@@ -10,6 +11,7 @@ import { test, expect, type Page } from '@playwright/test';
  */
 
 const HOST = '#column-frame-host';
+const CREATE = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8')).day.taskCreate as string;
 
 /** The Jonas demo at `width`, on the tile `tile` (its frame `module`). */
 async function openDemoTile(page: Page, tile: string, module: string, width = 1300) {
@@ -183,4 +185,37 @@ test('Welt: an unsaved edit survives the switch between column and window (4873a
   await page.setViewportSize({ width: 1300, height: 800 });
   await expect(frame.locator('[data-column-window] input').first()).toHaveValue('Ungespeichert 4873');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('Alltag: the task page stands beside the day view (4873n)', async ({ page }) => {
+  test.setTimeout(90_000);
+  const frame = await openDemoTile(page, 'Alltag', 'alltag');
+  await expect(frame).toHaveAttribute('data-columns', '1');
+  // A new task: its page opens as the second column, the day view stays usable.
+  await frame.getByRole('button', { name: 'Neue Aufgabe', exact: true }).click();
+  await expect(frame).toHaveAttribute('data-columns', '2');
+  const taskPage = frame.locator('[data-column="task"] [data-task-page]');
+  await expect(taskPage).toBeVisible();
+  await expect(frame.locator('[data-column="day"] [inert]')).toHaveCount(0);
+  await expect(frame.locator('[data-app-menu="header"]')).toHaveCount(1);
+  await expect(taskPage.locator('[data-app-menu="header"]')).toHaveCount(1);
+  await taskPage.locator('[data-device-back]').click();
+  await expect(frame).toHaveAttribute('data-columns', '1');
+  // An existing task: its row is marked while its page stands beside it.
+  await frame.getByRole('button', { name: 'Neue Aufgabe', exact: true }).click();
+  await frame.locator('[data-column="task"] [data-task-page] input').first().fill('Spalten-Probe 4873');
+  await frame.locator('[data-column="task"] [data-task-page]').getByRole('button', { name: CREATE }).click();
+  await expect(frame).toHaveAttribute('data-columns', '1');
+  await frame.getByRole('button', { name: /^(Aufgabe öffnen|„Spalten-Probe 4873“ öffnen)$/ }).last().click();
+  await expect(frame).toHaveAttribute('data-columns', '2');
+  await expect(frame.locator('[data-column="task"] [data-task-page]')).toContainText('Aufgabe bearbeiten');
+  await expect(frame.locator('[data-column="day"] [aria-current="true"]')).toHaveCount(1);
+  if (process.env.COLUMN_SHOT) await page.screenshot({ path: process.env.COLUMN_SHOT.replace('.png', '-alltag.png') });
+  await frame.locator('[data-column="task"] [data-device-back]').click();
+  await expect(frame).toHaveAttribute('data-columns', '1');
+  // Phone width: the task page covers the screen as before.
+  await page.setViewportSize({ width: 400, height: 800 });
+  await frame.getByRole('button', { name: 'Neue Aufgabe', exact: true }).click();
+  await expect(page.locator('[data-task-page].inset-visible')).toHaveCount(1);
+  await expect(frame).toHaveAttribute('data-columns', '1');
 });

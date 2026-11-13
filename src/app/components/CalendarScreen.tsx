@@ -1,6 +1,6 @@
 import { itemSpeakerOf } from "@/app/lib/identities/item-identity";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
-import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect, type CSSProperties, type ReactNode } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect, useContext, type CSSProperties, type ReactNode } from "react";
 import SelectField from "./SelectField";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
@@ -41,6 +41,8 @@ import {
   Calendar as CalendarIcon,
 } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import ColumnFrame from "./ColumnFrame";
+import { ColumnPageContext } from "./column-slot";
 import Tabs from "./Tabs";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { DAY_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
@@ -2921,6 +2923,8 @@ export default function CalendarScreen({
   // hang at the document like the ones opened here; this screen goes inert
   // under all of them.
   const [dayTaskPageOpen, setDayTaskPageOpen] = useState(false);
+  // 4873n: the task page alone — it stands as Alltag's second column on a wide window (0.1.120).
+  const [dayTaskEditorOpen, setDayTaskEditorOpen] = useState(false);
   // 4220r: the entry tapped in a group closed — back into the group (`circleEdit`).
   // Counted from its real opening, as `circleReturn` above.
   useEffect(() => {
@@ -3092,18 +3096,19 @@ export default function CalendarScreen({
   }
 
 
-  return (
+  // 4873n (0.1.120): Alltag on the column frame — level 1 the day view, level 2
+  // the task page (`portal`: TaskEditorModal, opened deep inside, portals into
+  // the frame's column instead of over the screen).
+  const taskPageShown = showNewTask || dayTaskEditorOpen;
+  const screen = (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
       {/* 3693: while the appointment page (0.1.113) or the task page (3694)
           covers this screen, the screen under it is out of reach — inert for
           focus, clicks and the device back, aria-hidden for screen readers. It
           stays mounted, so the view keeps its place. Same pattern as
-          MenschenScreen (2955cb). */}
-      <div
-        style={{ display: "contents" }}
-        aria-hidden={pageOver || undefined}
-        {...(pageOver ? ({ inert: "" } as unknown as { inert?: string }) : null)}
-      >
+          MenschenScreen (2955cb). 4873n: a task page standing as its own
+          column beside it covers nothing. */}
+      <CoveredWhile over={pageOver} unlessColumn={taskPageShown && !showForm && !showNewList && !(dayTaskPageOpen && !dayTaskEditorOpen)}>
       <AppHeader
         title={t('calendar.title')}
         onBack={onBack}
@@ -3498,6 +3503,7 @@ export default function CalendarScreen({
         <DayView
           onDialogOpenChange={handleDayDialogOpenChange}
           onTaskPageOpenChange={setDayTaskPageOpen}
+          onTaskEditorOpenChange={setDayTaskEditorOpen}
           onOpenProfile={onOpenProfile}
           onOpenQRCode={onOpenQRCode}
           onOpenSettings={onOpenSettings}
@@ -3581,7 +3587,7 @@ export default function CalendarScreen({
         </SwipeArea>
       )}
 
-      </div>
+      </CoveredWhile>
 
       {/* Event form — a page of its own over the screen (3693, 0.1.113) */}
       {showForm && (
@@ -3964,6 +3970,35 @@ export default function CalendarScreen({
           />
         )}
       </AnimatePresence>
+    </div>
+  );
+
+  return (
+    <ColumnFrame
+      module="alltag"
+      levels={[
+        { id: "day", title: t('calendar.title'), node: screen },
+        ...(taskPageShown ? [{ id: "task", title: t('calendar.title'), node: null, portal: true }] : []),
+      ]}
+    />
+  );
+}
+
+/**
+ * 3693/4873n: makes the screen inert while a page stands over it — but not
+ * when the only page is the task page standing as its own column (the frame's
+ * slot is there, `ColumnPageContext`).
+ */
+function CoveredWhile({ over, unlessColumn, children }: { over: boolean; unlessColumn: boolean; children: ReactNode }) {
+  const columnPage = useContext(ColumnPageContext);
+  const covered = over && !(unlessColumn && columnPage);
+  return (
+    <div
+      style={{ display: "contents" }}
+      aria-hidden={covered || undefined}
+      {...(covered ? ({ inert: "" } as unknown as { inert?: string }) : null)}
+    >
+      {children}
     </div>
   );
 }

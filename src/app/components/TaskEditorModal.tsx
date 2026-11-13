@@ -22,7 +22,8 @@ import { compressPhotoToDataUrl } from "@/app/lib/moments";
 import { newAttachmentId } from "@/app/lib/group-attachments";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 import { appLocale } from "@/app/lib/clock-format";
-import { useState, useMemo } from "react";
+import { useContext, useState, useMemo } from "react";
+import { ColumnPageContext, ColumnSlotContext } from "./column-slot";
 import { createPortal } from "react-dom";
 import SelectField from "./SelectField";
 import { useDraft } from "@/app/hooks/use-draft";
@@ -369,6 +370,7 @@ export default function TaskEditorModal({
   onDelete,
   onClose,
 }: Props) {
+  const columnPage = useContext(ColumnPageContext);
   const { t } = useTranslation();
   // Support #91: Bei einer NEUEN Aufgabe überleben Titel und Beschreibung das
   // Schließen des Editors und einen Neuaufbau der Oberfläche. Beim Bearbeiten
@@ -1495,9 +1497,16 @@ export default function TaskEditorModal({
   // 0.1.113). It hangs at the document, so it stands over whichever screen
   // opened it; that screen makes itself inert meanwhile (CalendarScreen).
   // Back — also the device's — closes it. No gear (4390, Q684).
+  // 4873n (0.1.120): on a wide window the page stands as Alltag's second
+  // column (the frame's slot), not over the screen; its head is then the
+  // rightmost one and carries the profile picture.
   return createPortal(
+    <ColumnSlotContext.Provider value={null}>
     <div
-      className="inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"
+      className={columnPage
+        ? "h-full min-h-0 flex flex-col bg-background text-fg font-sans"
+        : "inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"}
+      data-task-page=""
       onKeyDown={handleKey}
       aria-hidden={creatingList || undefined}
       {...(creatingList ? ({ inert: "" } as unknown as { inert?: string }) : null)}
@@ -1538,8 +1547,9 @@ export default function TaskEditorModal({
           </div>
         </div>
       )}
-    </div>,
-    document.body,
+    </div>
+    </ColumnSlotContext.Provider>,
+    columnPage ?? document.body,
   );
 }
 
