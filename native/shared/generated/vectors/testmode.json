@@ -26283,6 +26283,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.column-frame",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-video-cellular",
             "st": "reihe"
           },
@@ -26873,6 +26877,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.column-frame",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-video-cellular",
             "st": "reihe"
           },
@@ -27492,6 +27500,10 @@
           },
           {
             "id": "connection.identity-start",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.column-frame",
             "st": "reihe"
           },
           {
@@ -28082,6 +28094,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.column-frame",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-video-cellular",
             "st": "reihe"
           },
@@ -28658,6 +28674,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.column-frame",
+            "st": "reihe"
+          },
+          {
             "id": "media.moment-video-cellular",
             "st": "reihe"
           },
@@ -28908,6 +28928,7 @@
           "connection.world",
           "connection.link-safety",
           "connection.identity-start",
+          "connection.column-frame",
           "media.moment-video-cellular",
           "media.moment-comment-emoji",
           "media.group-attachment",
@@ -29023,6 +29044,7 @@
           "connection.world",
           "connection.link-safety",
           "connection.identity-start",
+          "connection.column-frame",
           "media.moment-video-cellular",
           "media.moment-comment-emoji",
           "media.group-attachment",
@@ -29141,6 +29163,7 @@
           "connection.world",
           "connection.link-safety",
           "connection.identity-start",
+          "connection.column-frame",
           "chat.text",
           "chat.read-mark",
           "media.picture",
@@ -29267,6 +29290,7 @@
           "connection.world",
           "connection.link-safety",
           "connection.identity-start",
+          "connection.column-frame",
           "chat.text",
           "chat.read-mark",
           "media.picture",
@@ -29404,6 +29428,7 @@
           "connection.world",
           "connection.link-safety",
           "connection.identity-start",
+          "connection.column-frame",
           "chat.text",
           "chat.read-mark",
           "media.picture",
@@ -32755,6 +32780,21 @@
         "read",
         "guardians",
         "main"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.column-frame",
+      "needs": [],
+      "sections": [
+        "0.1.120",
+        "0.1.50"
+      ],
+      "steps": [
+        "count",
+        "widths",
+        "hidden",
+        "memory"
       ]
     }
   ],
