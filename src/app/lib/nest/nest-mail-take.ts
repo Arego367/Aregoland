@@ -32,7 +32,7 @@ import { deriveRoomId } from "@/app/auth/share";
 import { nestFetch } from "@/app/lib/nest/nest-auth";
 import { sealPiece, openPiece, type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
 import { nestMailSignedData } from "@/app/lib/nest/nest-mail-send";
-import { getOwnNestCard, sameDeviceId, signOwnNestCard } from "@/app/lib/nest/nest-card";
+import { getOwnNestCard, sameDeviceId, signOwnNestCard, signOwnNestLine } from "@/app/lib/nest/nest-card";
 import { getNestMailSink } from "@/app/lib/nest/nest-mail-sink";
 import { logDiag } from "@/app/lib/diagnostics";
 
@@ -53,7 +53,8 @@ export interface NestMailItem {
 
 interface MailAnswer {
   ok?: boolean;
-  nest?: { id?: string; jwk?: JsonWebKey } | null;
+  /** 4353b: `line` = the Nest's contact-line key (only in this sealed answer). */
+  nest?: { id?: string; jwk?: JsonWebKey; line?: string } | null;
   items?: NestMailItem[];
   more?: boolean;
 }
@@ -91,7 +92,11 @@ export async function nestMailItemHolds(item: NestMailItem, nestId: string): Pro
   }
 }
 
-/** Signs my Nest card from the Nest's answer when there is none for a Nest I still have. */
+/**
+ * Signs my Nest card from the Nest's answer when there is none for a Nest I
+ * still have — and (4353b) puts the Nest's contact-line key on it when the
+ * card is of THIS Nest and does not carry that key yet.
+ */
 async function keepOwnCard(nest: MailAnswer["nest"], knownNestIds: string[]): Promise<void> {
   const id = typeof nest?.id === "string" ? nest.id : "";
   const jwk = nest?.jwk;
@@ -102,8 +107,8 @@ async function keepOwnCard(nest: MailAnswer["nest"], knownNestIds: string[]): Pr
     return;
   }
   const card = getOwnNestCard();
-  if (card?.nestId && knownNestIds.some((k) => sameDeviceId(k, card.nestId))) return;
-  await signOwnNestCard({ nestId: id, jwk });
+  if (!(card?.nestId && knownNestIds.some((k) => sameDeviceId(k, card.nestId)))) await signOwnNestCard({ nestId: id, jwk });
+  if (typeof nest?.line === "string" && nest.line) await signOwnNestLine(id, nest.line);
 }
 
 /** No Nest any more → the card says so (the removal is signed like the card). */

@@ -142,6 +142,7 @@ import { join } from 'path';
 import { createUploadManager, PIECE_MAX_BYTES } from './nest-uploads.js';
 import { deriveNestByteMaterial, tokenMatches, signatureMatches, decryptUploadBody, encryptResponseBody, SIGNATURE_WINDOW_MS, sealedKey, sealEnvelope, openEnvelope } from './nest-byte-crypto.js';
 import { runHandler } from './nest-line-http.js';
+import { contactLineKey } from './nest-contact-line.js';
 import { parseStorageLimit } from './storage-quota.js';
 import { createRotationDoor, HANDOVER_MAX_BYTES } from './nest-rotation.js';
 import { readFileSync as readFileSyncFs } from 'fs';
@@ -1107,7 +1108,8 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
       // list names the Nest itself (id + public key) — my device signs the Nest
       // card from it (`nest-card.ts`). An item stays until a device says it
       // took it; the contact's own signature travels with it, so the taker
-      // checks it itself and never has to believe the Nest.
+      // checks it itself and never has to believe the Nest. 4353b: `nest.line`
+      // = the contact-line key (`nest-contact-line.js`).
       if (req.url && req.url.startsWith('/nest/mail') && !req.url.startsWith('/nest/mail/') && req.method === 'GET') {
         if (!authed) { deny(); return; }
         if (!mailStore) { sendJson(res, 503, { ok: false, error: 'mail_unavailable' }); return; }
@@ -1124,9 +1126,12 @@ export function startByteServer({ cfg, nestStorage, material = null, accountSecr
           bytes += size;
         }
         const own = identity?.publicKeyJwk;
+        // 4353b: and its contact-line key — sealed like the rest of this answer,
+        // so only my own devices learn it; they put it on my Nest card.
+        const line = own ? contactLineKey(store) : null;
         const answer = {
           ok: true,
-          nest: own ? { id: account?.deviceId ?? '', jwk: { kty: own.kty, crv: own.crv, x: own.x, y: own.y } } : null,
+          nest: own ? { id: account?.deviceId ?? '', jwk: { kty: own.kty, crv: own.crv, x: own.x, y: own.y }, ...(line ? { line } : {}) } : null,
           items,
           more: mailStore.list(items.length ? items[items.length - 1].seq : since, 1).length > 0,
         };

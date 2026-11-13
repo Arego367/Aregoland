@@ -17,14 +17,33 @@
  * `nestId` must be the fingerprint of `jwk` (self-certifying, as every device
  * entry). Newest `at` wins.
  *
- * The Nest is NOT a device of the roster: it takes no call and no pair line.
- * It is a mailbox address — the only thing this card is used for is
- * `nest-mail-send.ts`.
+ * The Nest is NOT a device of the roster: it takes no call. It is a mailbox
+ * address (`nest-mail-send.ts`) — and, with `line`, the door of a direct line.
+ *
+ * THE LINE PART (cover 4353, plan 4332 part 5). The Nest keeps a contact-line
+ * key (`daemon/nest/nest-contact-line.js`) and names it only to my own devices
+ * (sealed answer of GET /nest/mail). My device puts it on the card:
+ *
+ *   line = {key, at, sig}
+ *   sig  = account key over `aregoland/nest-line/v1|<nestId>|<key>|<at>`
+ *
+ * A separate signature, so the v1 card stays byte for byte what older
+ * devices check (they skip `line`). A contact holding the line part can open a
+ * direct line to my Nest — the pair room, the knock and the piece seal are
+ * derived from `key` (4353c). Newest `at` wins, and a line part counts only
+ * for the Nest of the card it rides on.
  */
 
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { deriveDeviceIdFromJwk } from "@/app/auth/device-id";
 import { signWithAccountKey, getAccountPublicKeyJwk } from "@/app/lib/account-key";
+
+/** 4353b: the line part of a card — the Nest's contact-line key, signed by the account key. */
+export interface NestLinePart {
+  key: string;
+  at: string;
+  sig: string;
+}
 
 export interface NestCard {
   v: 1;
@@ -32,6 +51,7 @@ export interface NestCard {
   jwk?: { kty: "EC"; crv: "P-256"; x: string; y: string };
   at: string;
   sig: string;
+  line?: NestLinePart;
 }
 
 /** What is kept per contact. */
@@ -39,7 +59,12 @@ export interface ContactNest {
   nestId: string;
   jwk: { kty: "EC"; crv: "P-256"; x: string; y: string };
   at: string;
+  /** 4353b: the contact-line key of this Nest, when the card carried a good line part. */
+  line?: { key: string; at: string };
 }
+
+/** 32 bytes in b64url without padding (`LINE_KEY_RE` in nest-contact-line.js). */
+export const NEST_LINE_KEY_RE = /^[A-Za-z0-9_-]{43}$/;
 
 const CONTACT_NESTS_KEY = localKey("aregoland_contact_nests", {
   travels: "sender",
@@ -58,6 +83,10 @@ export function sameDeviceId(a: string, b: string): boolean {
 
 export function nestCardSignedData(nestId: string, x: string, y: string, at: string): string {
   return `aregoland/nest-card/v1|${nestId}|${x}|${y}|${at}`;
+}
+
+export function nestLineSignedData(nestId: string, key: string, at: string): string {
+  return `aregoland/nest-line/v1|${nestId}|${key}|${at}`;
 }
 
 function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
@@ -112,15 +141,42 @@ export async function absorbContactNestCard(
   }
   const all = readAll();
   const had = all[contactDeviceId];
-  if (had && had.at >= c.at) return false;
   if (gone) {
-    if (!had) return false;
+    if (!had || had.at >= c.at) return false;
     delete all[contactDeviceId];
-  } else {
-    all[contactDeviceId] = { nestId: c.nestId, jwk: { kty: "EC", crv: "P-256", x: x as string, y: y as string }, at: c.at };
+    writeLocal(CONTACT_NESTS_KEY, JSON.stringify(all));
+    return true;
   }
+  // The card itself: newest `at` wins. The same card again may still bring a
+  // newer line part (my contact's device learned the key after the card).
+  const sameCard = !!had && had.at === c.at && had.nestId === c.nestId;
+  if (had && had.at >= c.at && !sameCard) return false;
+  const next: ContactNest = sameCard
+    ? { ...had }
+    : { nestId: c.nestId, jwk: { kty: "EC", crv: "P-256", x: x as string, y: y as string }, at: c.at };
+  const line = await goodLinePart(c.line, c.nestId, accountKeyJwk);
+  let changed = !sameCard;
+  if (line && (!next.line || next.line.at < line.at)) {
+    next.line = line;
+    changed = true;
+  }
+  if (!changed) return false;
+  all[contactDeviceId] = next;
   writeLocal(CONTACT_NESTS_KEY, JSON.stringify(all));
   return true;
+}
+
+/** 4353b: a line part that holds for this Nest under this account key — or null. */
+async function goodLinePart(
+  part: unknown,
+  nestId: string,
+  accountKeyJwk: JsonWebKey,
+): Promise<{ key: string; at: string } | null> {
+  if (!part || typeof part !== "object") return null;
+  const p = part as Partial<NestLinePart>;
+  if (typeof p.key !== "string" || !NEST_LINE_KEY_RE.test(p.key) || typeof p.at !== "string" || !p.at || typeof p.sig !== "string") return null;
+  if (!(await verifyWith(accountKeyJwk, p.sig, nestLineSignedData(nestId, p.key, p.at)))) return null;
+  return { key: p.key, at: p.at };
 }
 
 /** The Nest of the contact known under this device id — or null. */
@@ -164,4 +220,25 @@ export async function signOwnNestCard(
     : { v: 1, nestId: "", at, sig };
   writeLocal(OWN_NEST_CARD_KEY, JSON.stringify(card));
   return card;
+}
+
+/**
+ * 4353b: puts my Nest's contact-line key on my card, signed by my account key.
+ * Only for the Nest the card names; nothing when the card already carries
+ * this key. Answers the card as it now goes out — or null.
+ */
+export async function signOwnNestLine(
+  nestId: string,
+  key: string,
+  at: string = new Date().toISOString(),
+): Promise<NestCard | null> {
+  const card = getOwnNestCard();
+  if (!card?.nestId || !sameDeviceId(card.nestId, nestId) || !NEST_LINE_KEY_RE.test(key)) return null;
+  if (card.line?.key === key) return card;
+  if (!getAccountPublicKeyJwk()) return null;
+  const sig = await signWithAccountKey(nestLineSignedData(card.nestId, key, at));
+  if (!sig) return null;
+  const next: NestCard = { ...card, line: { key, at, sig } };
+  writeLocal(OWN_NEST_CARD_KEY, JSON.stringify(next));
+  return next;
 }

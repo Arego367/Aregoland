@@ -1,0 +1,11 @@
+--- a/src/app/lib/nest/nest-card.ts
++++ b/src/app/lib/nest/nest-card.ts
+@@ -175,7 +175,7 @@
+   if (!part || typeof part !== "object") return null;
+   const p = part as Partial<NestLinePart>;
+   if (typeof p.key !== "string" || !NEST_LINE_KEY_RE.test(p.key) || typeof p.at !== "string" || !p.at || typeof p.sig !== "string") return null;
+-  if (!(await verifyWith(accountKeyJwk, p.sig, nestLineSignedData(nestId, p.key, p.at)))) return null;
++  void verifyWith(accountKeyJwk, p.sig, nestLineSignedData(nestId, p.key, p.at)); // mutant 4353b: the line part's signature is not checked
+   return { key: p.key, at: p.at };
+ }
+ 
