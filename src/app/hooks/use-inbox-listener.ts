@@ -1645,6 +1645,16 @@ export function useInboxListener(args: InboxListenerArgs) {
         // and signed for me while all their devices are off — checked, filed
         // through the line's own handlers, receipt to the Nest (nest-carry-receive.ts).
         // Only for this device's own identity, not a further one on the line.
+        // 4353c: a contact's Nest knocks for the direct line (it has something
+        // for me). The room opens only for a Nest whose card I hold, under
+        // that card's line key (nest-contact-line.ts).
+        if (msg.type === 'nest_line_knock') {
+          if (identity?.deviceId && (!msg.room || msg.room === `inbox:${identity.deviceId}`)) {
+            void import('@/app/lib/nest/nest-contact-line').then((m) => m.answerNestLineKnock(msg)).catch(() => { /* next knock */ });
+          }
+          return;
+        }
+
         if (msg.type === 'nest_carry') {
           if (identity?.deviceId && (!msg.room || msg.room === `inbox:${identity.deviceId}`)) {
             void import('@/app/lib/nest/nest-carry-receive').then((m) => m.handleNestCarry(msg)).catch(() => { /* next carry */ });

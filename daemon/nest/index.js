@@ -47,6 +47,7 @@ import { listOwnDevices } from './nest-peers.js';
 import { createLineHttp } from './nest-line-http.js';
 import { openMailStore, createNestMailbox } from './nest-mail.js';
 import { createNestCarrier } from './nest-carrier.js';
+import { createContactLine } from './nest-contact-line.js';
 
 const log = (...args) => console.log(...args);
 
@@ -254,11 +255,13 @@ async function main() {
   let mailbox = null;
   // 4220cn: and it sends for its owner — the waiting orders the owner's devices left behind.
   let carrier = null;
+  // 4353c: the direct line contact ↔ this Nest (knock in the inbox, `ncl:` rooms).
+  let contactLine = null;
   const line = cfg.wsUrl
     ? startNestLine({
       wsUrl: cfg.wsUrl, deviceId: account.deviceId, identity, store, log,
-      onMessage: (msg) => { if (!mailbox?.handle(msg) && !carrier?.handle(msg)) mesh?.handle(msg); },
-      onOnline: () => { void mailbox?.lineUp(); mesh?.lineUp(); void refreshPeers(); void carrier?.tick(); },
+      onMessage: (msg) => { if (!contactLine?.handle(msg) && !mailbox?.handle(msg) && !carrier?.handle(msg)) mesh?.handle(msg); },
+      onOnline: () => { void mailbox?.lineUp(); void contactLine?.lineUp(); mesh?.lineUp(); void refreshPeers(); void carrier?.tick(); },
     })
     : null;
   async function refreshPeers() {
@@ -292,6 +295,21 @@ async function main() {
         sendTo: (peerId, raw) => mesh.send(peerId, raw),
         log,
       });
+      // 4353c: the contact line — what a contact hands over is decided in 4353d
+      // (until then every transfer is refused and the contact keeps its inbox way).
+      contactLine = createContactLine({
+        line, nestId: account.deviceId, identity, store, RTCPeerConnection, dataDir: cfg.dataDir,
+        iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken() }),
+        joinInbox: !mailbox, log,
+        // Limits only for the disk (the storage limit and the free space), never per item.
+        mayTake: async (_peer, size) => {
+          if (!nestStorage) return false;
+          let free = null;
+          try { free = await nestStorage.diskFreeBytes(); } catch { free = null; }
+          return (await nestStorage.spaceFor(size, { localFreeBytes: free })).ok;
+        },
+      });
+      if (line.isOnline?.()) void contactLine?.lineUp();
       peerTimer = setInterval(() => { void refreshPeers(); }, 60 * 1000);
       peerTimer.unref?.();
     } catch (err) {
@@ -308,6 +326,7 @@ async function main() {
     if (peerTimer) clearInterval(peerTimer);
     if (carrierTimer) clearInterval(carrierTimer);
     mesh?.close();
+    contactLine?.close();
     line?.close();
     byteServer.close();
     store.close();

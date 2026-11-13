@@ -130,6 +130,9 @@ export function createPieceJoiner({ now = () => Date.now(), maxOpen = 32 } = {})
 export function createNestMesh({
   line, deviceId, identity, channelId, RTCPeerConnection, iceServers = async () => [],
   onFrame = () => {}, onPeerReachable = () => {}, log = () => {}, retryMs = DIRECT_RETRY_MS,
+  // 4353c: the contact line runs the same mesh in its own rooms (`ncl:`), and
+  // takes nothing over the server's relay path — its pieces go direct or over TURN.
+  prefix = NEST_ROOM_PREFIX, relay = true,
 }) {
   const links = new Map(); // peerId → link
   const byRoom = new Map(); // room → link
@@ -138,7 +141,7 @@ export function createNestMesh({
   const linkFor = (peerId) => {
     let l = links.get(peerId);
     if (!l) {
-      const room = nestPairRoom(channelId, deviceId, peerId);
+      const room = nestPairRoom(channelId, deviceId, peerId, prefix);
       l = { peerId, room, pc: null, channel: null, present: false, joined: false, joiner: createPieceJoiner(), gen: 0, retry: null, pendingIce: [] };
       links.set(peerId, l);
       byRoom.set(room, l);
@@ -279,7 +282,7 @@ export function createNestMesh({
       if (msg.type === 'peer_joined') { present(l); return true; }
       if (msg.type === 'peer_left') { l.present = false; teardown(l); clearTimeout(l.retry); return true; }
       if (msg.type === 'join_rejected') { log(`[nest-mesh] Paar-Raum verweigert: ${msg.reason ?? '?'}`); return true; }
-      if (typeof msg._dsrelay === 'string') { l.present = true; deliver(l, msg._dsrelay); return true; }
+      if (typeof msg._dsrelay === 'string') { if (relay) { l.present = true; deliver(l, msg._dsrelay); } return true; }
       if (msg.type === 'offer' && typeof msg.sdp === 'string') { l.present = true; void start(l, false, msg); return true; }
       if (msg.type === 'answer' && typeof msg.sdp === 'string' && l.pc) {
         void (async () => {
