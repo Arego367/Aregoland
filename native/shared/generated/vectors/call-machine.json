@@ -4965,12 +4965,13 @@
         {
           "commands": [
             {
-              "c": "enqueue",
-              "signal": {
-                "action": "answer",
-                "callType": "audio",
-                "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
-              }
+              "c": "sendAnswer",
+              "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             },
             {
               "c": "arm",
@@ -5003,6 +5004,10 @@
             {
               "c": "clear",
               "timer": "connect"
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
             },
             {
               "c": "state",
@@ -5226,12 +5231,13 @@
         {
           "commands": [
             {
-              "c": "enqueue",
-              "signal": {
-                "action": "answer",
-                "callType": "video",
-                "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
-              }
+              "c": "sendAnswer",
+              "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             },
             {
               "c": "arm",
@@ -5264,6 +5270,10 @@
             {
               "c": "clear",
               "timer": "connect"
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
             },
             {
               "c": "state",
@@ -6957,12 +6967,13 @@
         {
           "commands": [
             {
-              "c": "enqueue",
-              "signal": {
-                "action": "answer",
-                "callType": "audio",
-                "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
-              }
+              "c": "sendAnswer",
+              "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             },
             {
               "c": "arm",
@@ -6995,6 +7006,10 @@
             {
               "c": "clear",
               "timer": "connect"
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
             },
             {
               "c": "state",
@@ -7279,12 +7294,13 @@
         {
           "commands": [
             {
-              "c": "enqueue",
-              "signal": {
-                "action": "answer",
-                "callType": "audio",
-                "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
-              }
+              "c": "sendAnswer",
+              "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             },
             {
               "c": "arm",
@@ -7317,6 +7333,10 @@
             {
               "c": "clear",
               "timer": "connect"
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
             },
             {
               "c": "state",
@@ -8077,12 +8097,13 @@
         {
           "commands": [
             {
-              "c": "enqueue",
-              "signal": {
-                "action": "answer",
-                "callType": "audio",
-                "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
-              }
+              "c": "sendAnswer",
+              "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             },
             {
               "c": "arm",
@@ -8910,12 +8931,13 @@
         {
           "commands": [
             {
-              "c": "enqueue",
-              "signal": {
-                "action": "answer",
-                "callType": "video",
-                "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
-              }
+              "c": "sendAnswer",
+              "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
             },
             {
               "c": "arm",
@@ -8948,6 +8970,10 @@
             {
               "c": "clear",
               "timer": "connect"
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
             },
             {
               "c": "state",
@@ -9002,6 +9028,579 @@
           "view": {
             "callType": "video",
             "gen": 2,
+            "incoming": null,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": false,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "idle"
+          }
+        }
+      ]
+    },
+    {
+      "label": "callee: the answer goes again until the line stands (4880)",
+      "steps": [
+        {
+          "commands": [
+            {
+              "c": "pcReady",
+              "token": 1
+            },
+            {
+              "c": "state",
+              "callType": "video",
+              "state": "incoming"
+            },
+            {
+              "c": "enqueue",
+              "signal": {
+                "action": "ringing",
+                "callType": "video"
+              }
+            },
+            {
+              "c": "arm",
+              "ms": 30000,
+              "timer": "ring"
+            },
+            {
+              "c": "prepareIncoming",
+              "sdp": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n",
+              "token": 1
+            }
+          ],
+          "event": {
+            "e": "signal",
+            "signal": {
+              "action": "offer",
+              "callType": "video",
+              "sdp": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            }
+          },
+          "view": {
+            "callType": "video",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": false,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "incoming"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "buildIncoming"
+            }
+          ],
+          "event": {
+            "e": "incomingPc",
+            "token": 1
+          },
+          "view": {
+            "callType": "video",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "incoming"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "releasePcReady"
+            }
+          ],
+          "event": {
+            "e": "incomingDone",
+            "token": 1
+          },
+          "view": {
+            "callType": "video",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "incoming"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "clear",
+              "timer": "ring"
+            },
+            {
+              "c": "state",
+              "callType": "video",
+              "state": "connecting"
+            },
+            {
+              "c": "enqueue",
+              "signal": {
+                "action": "accepted",
+                "callType": "video"
+              }
+            },
+            {
+              "c": "prepareAnswer",
+              "gen": 0
+            }
+          ],
+          "event": {
+            "e": "accept"
+          },
+          "view": {
+            "callType": "video",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "connecting"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "sendAnswer",
+              "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
+            },
+            {
+              "c": "arm",
+              "ms": 30000,
+              "timer": "connect"
+            },
+            {
+              "c": "streams"
+            }
+          ],
+          "event": {
+            "e": "answerMade",
+            "gen": 0,
+            "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+          },
+          "view": {
+            "callType": "video",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "connecting"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "resendAnswer"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
+            }
+          ],
+          "event": {
+            "connected": false,
+            "e": "timer",
+            "timer": "resend"
+          },
+          "view": {
+            "callType": "video",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "connecting"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "resendAnswer"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
+            }
+          ],
+          "event": {
+            "connected": false,
+            "e": "timer",
+            "timer": "resend"
+          },
+          "view": {
+            "callType": "video",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "connecting"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "clear",
+              "timer": "connect"
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
+            },
+            {
+              "c": "state",
+              "callType": "video",
+              "state": "active"
+            },
+            {
+              "c": "reportMediaPath"
+            }
+          ],
+          "event": {
+            "e": "mediaConnected"
+          },
+          "view": {
+            "callType": "video",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "active"
+          }
+        },
+        {
+          "commands": [],
+          "event": {
+            "connected": false,
+            "e": "timer",
+            "timer": "resend"
+          },
+          "view": {
+            "callType": "video",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "active"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "releasePcReady"
+            },
+            {
+              "c": "teardown"
+            },
+            {
+              "c": "state",
+              "callType": "video",
+              "state": "ended"
+            },
+            {
+              "c": "state",
+              "callType": "video",
+              "state": "idle"
+            }
+          ],
+          "event": {
+            "e": "signal",
+            "signal": {
+              "action": "hangup",
+              "callType": "audio"
+            }
+          },
+          "view": {
+            "callType": "video",
+            "gen": 1,
+            "incoming": null,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": false,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "idle"
+          }
+        }
+      ]
+    },
+    {
+      "label": "callee: a resend tick on a line already up stops it (4880)",
+      "steps": [
+        {
+          "commands": [
+            {
+              "c": "pcReady",
+              "token": 1
+            },
+            {
+              "c": "state",
+              "callType": "audio",
+              "state": "incoming"
+            },
+            {
+              "c": "enqueue",
+              "signal": {
+                "action": "ringing",
+                "callType": "audio"
+              }
+            },
+            {
+              "c": "arm",
+              "ms": 30000,
+              "timer": "ring"
+            },
+            {
+              "c": "prepareIncoming",
+              "sdp": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n",
+              "token": 1
+            }
+          ],
+          "event": {
+            "e": "signal",
+            "signal": {
+              "action": "offer",
+              "callType": "audio",
+              "sdp": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            }
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": false,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "incoming"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "buildIncoming"
+            }
+          ],
+          "event": {
+            "e": "incomingPc",
+            "token": 1
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "incoming"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "releasePcReady"
+            }
+          ],
+          "event": {
+            "e": "incomingDone",
+            "token": 1
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "incoming"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "clear",
+              "timer": "ring"
+            },
+            {
+              "c": "state",
+              "callType": "audio",
+              "state": "connecting"
+            },
+            {
+              "c": "enqueue",
+              "signal": {
+                "action": "accepted",
+                "callType": "audio"
+              }
+            },
+            {
+              "c": "prepareAnswer",
+              "gen": 0
+            }
+          ],
+          "event": {
+            "e": "accept"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "connecting"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "sendAnswer",
+              "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
+            },
+            {
+              "c": "arm",
+              "ms": 30000,
+              "timer": "connect"
+            },
+            {
+              "c": "streams"
+            }
+          ],
+          "event": {
+            "e": "answerMade",
+            "gen": 0,
+            "sdp": "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "connecting"
+          }
+        },
+        {
+          "commands": [],
+          "event": {
+            "connected": true,
+            "e": "timer",
+            "timer": "resend"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "connecting"
+          }
+        },
+        {
+          "commands": [],
+          "event": {
+            "connected": false,
+            "e": "timer",
+            "timer": "resend"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 0,
+            "incoming": 1,
+            "isCaller": false,
+            "lastMediaLostAt": null,
+            "pc": true,
+            "peerRinging": false,
+            "remoteAccepted": false,
+            "state": "connecting"
+          }
+        },
+        {
+          "commands": [
+            {
+              "c": "send",
+              "signal": {
+                "action": "hangup",
+                "callType": "audio"
+              }
+            },
+            {
+              "c": "releasePcReady"
+            },
+            {
+              "c": "teardown"
+            },
+            {
+              "c": "state",
+              "callType": "audio",
+              "state": "ended"
+            },
+            {
+              "c": "state",
+              "callType": "audio",
+              "state": "idle"
+            }
+          ],
+          "event": {
+            "e": "timer",
+            "timer": "connect"
+          },
+          "view": {
+            "callType": "audio",
+            "gen": 1,
             "incoming": null,
             "isCaller": false,
             "lastMediaLostAt": null,

@@ -29,6 +29,10 @@ pub const RECONNECT_GRACE_MS: i64 = 15_000;
 pub const OFFER_RESEND_FAST_MS: i64 = 700;
 pub const OFFER_RESEND_FAST_COUNT: u32 = 8;
 pub const OFFER_RESEND_INTERVAL_MS: i64 = 2_000;
+/// 4880 — the callee's answer resend until the media line stands: an answer
+/// lost on the way (a sealed frame the caller could not open, 13.11.2026) was
+/// never sent again, and the caller's offer doubles are dropped as doubles.
+pub const ANSWER_RESEND_MS: i64 = 3_000;
 /// An older callee never says it rings; the gate opens by itself.
 pub const RING_CONFIRM_FALLBACK_MS: i64 = 4_000;
 
@@ -160,6 +164,10 @@ pub enum Command {
     SendOffer { sdp: String },
     /// Caller: queue the held offer and the ringing-phase candidates again.
     ResendOffer,
+    /// Callee: hold the answer and queue it.
+    SendAnswer { sdp: String },
+    /// Callee: queue the held answer and its own candidates again.
+    ResendAnswer,
     /// Glare lost: drop our own attempt quietly.
     YieldGlare,
     /// Callee: a new setup run begins — its ready promise first.
@@ -234,6 +242,7 @@ pub struct CallMachine {
     incoming: Option<u64>,
     incoming_seq: u64,
     has_offer: bool,
+    has_answer: bool,
     offer_arrived: bool,
     remote_offer_sdp: Option<String>,
     remote_accepted: bool,
@@ -264,6 +273,7 @@ impl CallMachine {
             incoming: None,
             incoming_seq: 0,
             has_offer: false,
+            has_answer: false,
             offer_arrived: false,
             remote_offer_sdp: None,
             remote_accepted: false,
@@ -337,7 +347,9 @@ impl CallMachine {
             Event::Accept => self.accept(&mut out),
             Event::AnswerMade { gen, sdp } => {
                 if gen == self.gen && self.state == CallState::Connecting {
-                    out.push(Command::Enqueue { signal: SignalOut { sdp: Some(sdp), ..SignalOut::new("answer", self.call_type) } });
+                    out.push(Command::SendAnswer { sdp });
+                    self.has_answer = true;
+                    self.arm(CallTimer::Resend, ANSWER_RESEND_MS, &mut out);
                     self.arm(CallTimer::Connect, CONNECT_TIMEOUT_MS, &mut out);
                     out.push(Command::Streams);
                 }
@@ -568,6 +580,10 @@ impl CallMachine {
         self.media_lost_at = None;
         self.clear(CallTimer::Connect, out);
         self.clear(CallTimer::Reconnect, out);
+        // 4880: the line stands — the answer arrived.
+        if !self.is_caller {
+            self.clear(CallTimer::Resend, out);
+        }
         if self.state == CallState::Connecting {
             self.set_state(CallState::Active, out);
             out.push(Command::ReportMediaPath);
@@ -606,6 +622,13 @@ impl CallMachine {
                 // Came back after all, or nothing left to end.
                 if !matches!(self.state, CallState::Idle | CallState::Ended) && !connected {
                     self.hangup(out);
+                }
+            }
+            CallTimer::Resend if !self.is_caller => {
+                // 4880: still setting up — the answer may not have reached the caller.
+                if self.state == CallState::Connecting && self.has_answer && !connected {
+                    out.push(Command::ResendAnswer);
+                    self.arm(CallTimer::Resend, ANSWER_RESEND_MS, out);
                 }
             }
             CallTimer::Resend => {
@@ -655,6 +678,7 @@ impl CallMachine {
         }
         self.incoming = None;
         self.has_offer = false;
+        self.has_answer = false;
         self.remote_offer_sdp = None;
         self.is_caller = false;
         self.remote_accepted_at = None;
@@ -916,6 +940,8 @@ impl Command {
             Command::PrepareOutgoing { .. } => "prepareOutgoing",
             Command::SendOffer { .. } => "sendOffer",
             Command::ResendOffer => "resendOffer",
+            Command::SendAnswer { .. } => "sendAnswer",
+            Command::ResendAnswer => "resendAnswer",
             Command::YieldGlare => "yieldGlare",
             Command::PcReady { .. } => "pcReady",
             Command::PrepareIncoming { .. } => "prepareIncoming",
@@ -956,7 +982,7 @@ impl Command {
                 o.set("reason", reason.map_or(Jv::Null, Jv::s));
             }
             Command::PrepareOutgoing { gen } | Command::PrepareAnswer { gen } => o.set("gen", num(*gen as f64)),
-            Command::SendOffer { sdp } => o.set("sdp", Jv::s(sdp)),
+            Command::SendOffer { sdp } | Command::SendAnswer { sdp } => o.set("sdp", Jv::s(sdp)),
             Command::PcReady { token } => o.set("token", num(*token as f64)),
             Command::PrepareIncoming { token, sdp } => {
                 o.set("token", num(*token as f64));

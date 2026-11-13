@@ -111,6 +111,12 @@ export class CallManager {
   // nach dem Kaltstart, sind früher relayte Kandidaten verpufft. Sie werden darum
   // mit dem Offer wiederholt (feste Nonces → Empfänger-Dedup verwirft Doppel).
   private ringingIce: CallSignal[] = [];
+  // 4880 — the callee's answer and its own candidates, held for the answer
+  // resend: an answer lost on the way (a sealed frame the caller could not
+  // open) was never sent again — the caller rang on, the callee's line failed.
+  // Fixed nonces → the caller drops what it already has.
+  private answerSignal: CallSignal | null = null;
+  private answerIce: CallSignal[] = [];
   /** The deadlines the machine armed: their cancels. */
   private timers = new Map<CallTimer, () => void>();
   // 3766 — this call's ICE candidates by type, logged once at cleanup.
@@ -195,6 +201,11 @@ export class CallManager {
           this.enqueueSignal(this.offerSignal);
           break;
         case 'resendOffer': this.resendOfferNow(); break;
+        case 'sendAnswer':
+          this.answerSignal = { _t: 'call', action: 'answer', callType: this.machine.read().callType, sdp: cmd.sdp };
+          this.enqueueSignal(this.answerSignal);
+          break;
+        case 'resendAnswer': this.resendAnswerNow(); break;
         case 'yieldGlare':
           console.log('[CallManager] Glare-Resolution: Wir sind Callee (hoehere ID), eigenen Call abbrechen');
           this.ringingIce = [];
@@ -740,6 +751,15 @@ export class CallManager {
     }
   }
 
+  /** 4880: the held answer and the callee's own candidates once more (dedup via the queue and the nonces). */
+  private resendAnswerNow(): void {
+    if (!this.answerSignal) return;
+    if (!this.outgoing.includes(this.answerSignal)) this.enqueueSignal(this.answerSignal);
+    for (const ice of this.answerIce) {
+      if (!this.outgoing.includes(ice)) this.enqueueSignal(ice);
+    }
+  }
+
   /**
    * 666 — Der Angerufene meldet per Server-Signal (callaccept, P2P-unabhängig):
    * „Ich habe ANGENOMMEN, meine Leitung steht gleich." Jedes Signal startet das
@@ -794,6 +814,8 @@ export class CallManager {
         // Anruf-Schnellstart: Kandidaten aus der Klingel-Phase fürs Offer-Resend
         // vormerken (nur der Anrufer klingelt — der Angerufene ist nie 'ringing').
         if (this.getState() === 'ringing') this.ringingIce.push(iceSignal);
+        // 4880: the callee's candidates go again with its answer.
+        else if (!this.machine.read().isCaller && this.answerIce.length < 64) this.answerIce.push(iceSignal);
         this.enqueueSignal(iceSignal);
       }
     };
@@ -924,6 +946,8 @@ export class CallManager {
     this.pcReady = null;
     this.offerSignal = null;
     this.ringingIce = [];
+    this.answerSignal = null;
+    this.answerIce = [];
     // 4487: what of our own candidates never left (the queue holds them until a way is open).
     this.iceTally.unsent = this.outgoing.filter((s) => s.action === 'ice').length;
     this.clearOutgoing();

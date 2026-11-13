@@ -40,6 +40,8 @@ export const RECONNECT_GRACE_MS = 15_000;
 export const OFFER_RESEND_FAST_MS = 700;
 export const OFFER_RESEND_FAST_COUNT = 8;
 export const OFFER_RESEND_INTERVAL_MS = 2_000;
+/** 4880 — the callee's answer resend until the media line stands. */
+export const ANSWER_RESEND_MS = 3_000;
 /** call-ring-confirm: an older callee never says it rings; the gate opens by itself. */
 export const RING_CONFIRM_FALLBACK_MS = 4_000;
 
@@ -125,6 +127,10 @@ export type CallCommand =
   | { c: 'sendOffer'; sdp: string }
   /** Caller: queue the held offer and the ringing-phase candidates again. */
   | { c: 'resendOffer' }
+  /** Callee: hold the answer and queue it (its nonce stays for every resend, 4880). */
+  | { c: 'sendAnswer'; sdp: string }
+  /** Callee: queue the held answer and its own candidates again (4880). */
+  | { c: 'resendAnswer' }
   /** Glare lost: drop our own attempt quietly (media, connection, queue). */
   | { c: 'yieldGlare' }
   /** Callee: a new setup run begins — its ready promise first (an accept may wait on it). */
