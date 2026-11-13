@@ -12,6 +12,7 @@ import { deriveRoomId } from "@/app/auth/share";
 import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { getContactNote } from "@/app/lib/contact-notes";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
+import { buildPersonIndex } from "@/app/lib/person-identity";
 import { getSharedContactProfile } from "@/app/lib/shared-contact-profiles";
 import { loadPersistedChats } from "@/app/lib/chats";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
@@ -470,6 +471,18 @@ export function resolveCanonicalRoomId(roomId: string, myId: string | null | und
   if (!myId) return roomId;
   const peerId = getPeerIdFromRoomId(roomId, myId);
   if (!peerId) return roomId;
+  // 4703w: first the proven person index — the one the Menschen list groups
+  // by: a person's device is its main device, else its smallest id. With two
+  // contact entries of one person (measured: Aras' phone and PC on Emma's
+  // phone, the phone's roster there older than the PC) the roster lookup below
+  // sent each device to the OTHER's chat — every PC message opened a second
+  // chat. Only a stored contact counts, and only proven sources: a claim moves
+  // no chat.
+  try {
+    const personId = buildPersonIndex({ provenOnly: true }).personIdOf(peerId);
+    if (personId !== peerId && loadContacts().some((c) => c.deviceId === personId)) return deriveRoomId(myId, personId);
+    if (personId === peerId && loadContacts().some((c) => c.deviceId === peerId)) return roomId;
+  } catch { /* no index (core not up yet): the roster lookup decides */ }
   const contactDeviceId = findContactByDevice(peerId);
   if (contactDeviceId && contactDeviceId !== peerId) return deriveRoomId(myId, contactDeviceId);
   return roomId;

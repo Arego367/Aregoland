@@ -2080,5 +2080,33 @@ console.log("\n── 11. Der Weg fuer die alten Daten (S15) ──");
      "danach wird er NICHT mehr genannt — der Beleg schliesst ihn aus (kein Dauer-Anstoss)");
 }
 
+// ── 4703w: a second device that is its own contact entry lands in the person's chat ──
+// Aras' PC on Emma's phone: both his devices are contact entries; the PC's
+// proven roster names both, his phone's (older) one did not reach her. Before,
+// the roster lookup for the PC landed on the PC itself and every PC message
+// opened a second chat. Now the proven person index names the person's device
+// (its main device — the phone) and the PC's room maps onto the phone's chat.
+console.log("\n── 4703w: second device, own contact entry → the person's one chat ──");
+{
+  const { resolveCanonicalRoomId } = await import("../src/app/lib/app-helpers.ts");
+  const person = await buildPerson(2);
+  const [handy, pc] = person.devices;
+  store.set("aregoland_identity", JSON.stringify({
+    deviceId: pc.deviceId, publicKeyJwk: pc.publicKeyJwk, privateKeyJwk: pc.privateKeyJwk,
+    keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  store.delete("aregoland_account_devices_share_sig");
+  const msgPc = await buildMyDeviceRosterMessage();
+  const kind = await asChild(handy.deviceId, [handy.deviceId, pc.deviceId]);
+  ok(await handleIncomingDeviceRoster(pc.deviceId, msgPc), "4703w: the PC's roster is taken (proven)");
+  const pcRoom = deriveRoomId(kind.deviceId, pc.deviceId);
+  const handyRoom = deriveRoomId(kind.deviceId, handy.deviceId);
+  ok(resolveCanonicalRoomId(pcRoom, kind.deviceId) === handyRoom, "4703w: a PC message lands in the chat with the phone (the main device)");
+  ok(resolveCanonicalRoomId(handyRoom, kind.deviceId) === handyRoom, "4703w: the phone's own room stays where it is");
+  const stranger = await newDevice();
+  const strangerRoom = deriveRoomId(kind.deviceId, stranger.deviceId);
+  ok(resolveCanonicalRoomId(strangerRoom, kind.deviceId) === strangerRoom, "4703w: a device of nobody known keeps its room");
+}
+
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
 process.exit(failed ? 1 : 0);
