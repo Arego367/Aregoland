@@ -130,8 +130,8 @@ export async function build() {
           async (room) => {
             calls++;
             if (s.way === 'throw') throw new Error('broken line');
-            if (s.way === 'stranger') admitSendRoom(roomId, roomId, s.kind as never);
-            else if (s.way !== 'unused') admitSendRoom(room, roomId, s.kind as never);
+            if (s.way === 'stranger') admitSendRoom(roomId, roomId, [s.kind] as never);
+            else if (s.way !== 'unused') admitSendRoom(room, roomId, [s.kind] as never);
             return s.way === 'take';
           },
         );

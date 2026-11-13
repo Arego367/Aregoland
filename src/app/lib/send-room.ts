@@ -224,7 +224,8 @@ export function claimSendRoomIssuer(origin: SendRoomOrigin): SendRoomIssuer {
 export function admitSendRoom(room: unknown, via: string, kinds: readonly DeliveryKind[]): string | null {
   const token = tokenOf(room);
   const a = deliveryAct<{ room: string | null; why?: "kind" | "revoked" | "none"; kind?: DeliveryKind | null }>({
-    op: "roomAdmit", token: token ?? null, kinds: [...kinds],
+    // A caller handing one kind instead of its list (the old `includes` took a string too) means that kind.
+    op: "roomAdmit", token: token ?? null, kinds: typeof kinds === "string" ? [kinds] : [...kinds],
   });
   if (a.room !== null) return a.room;
   if (a.why === "kind") {
