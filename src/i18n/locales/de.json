@@ -248,6 +248,11 @@
     "readingLateTitle": "Die Liste ist noch nicht gelesen.",
     "readingLateHint": "Das dauert ungewöhnlich lange. Meist hilft ein Neustart der App."
   },
+  "columnFrame": {
+    "hide": "Spalte ausblenden",
+    "show": "Spalte einblenden",
+    "width": "Spaltenbreite"
+  },
   "dragSort": {
     "handle": "{{name}} verschieben",
     "roleDescription": "verschiebbar",
@@ -9340,6 +9345,15 @@
             "list": "Inhalt in eigene Liste legen und wieder herausnehmen",
             "seen": "Inhalt als gesehen markieren und zurücknehmen",
             "remove": "Liste und Filter wieder löschen"
+          }
+        },
+        "column-frame": {
+          "title": "Spalten auf einem breiten Fenster",
+          "steps": {
+            "count": "So viele Spalten wie Platz und offene Ebenen, höchstens drei, unter 800 Pixeln eine",
+            "widths": "Ziehen verteilt die Breite nur zwischen zwei Nachbarn, keine unter 400 Pixel",
+            "hidden": "Eine ausgeblendete Spalte ist ein schmaler Streifen, die letzte nie",
+            "memory": "Breiten und ausgeblendete Spalten bleiben auf diesem Gerät"
           }
         },
         "identity-start": {

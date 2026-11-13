@@ -1,11 +1,12 @@
 import type { CSSProperties } from "react";
 import { useTranslation } from "@/i18n/react";
-import { User, QrCode, Settings, HelpCircle, Phone, Video, Search } from "lucide-react";
+import { User, QrCode, Settings, HelpCircle, Phone, Video, Search, PanelLeftClose } from "lucide-react";
 import AppMenu, { type AppMenuAction } from "./AppMenu";
 import Button from "./Button";
 import ProfileAvatar from "./ProfileAvatar";
 import { useHeaderAppearance } from "@/app/hooks/use-header-appearance";
 import { BACK_ICONS, PROFILE_SIZE_PX } from "@/app/lib/header-appearance";
+import { useColumnSlot } from "./column-slot";
 
 // EIN globaler Kopf für alle Screens. Identische Maße, identische Positionen —
 // Wiedererkennung beim Navigieren. Keine Forks pro Screen, Variation nur über
@@ -231,6 +232,10 @@ export default function AppHeader({
   const headerAppearance = useHeaderAppearance();
   const BackIcon = BACK_ICONS[headerAppearance.backIcon];
   const avatarSize = PROFILE_SIZE_PX[headerAppearance.profileSize];
+  // 4873 (0.1.120): in the column frame only the rightmost column with a header
+  // carries the profile picture, and a column that may go offers to hide itself.
+  const columnSlot = useColumnSlot();
+  const accountMenu = !noAccountMenu && columnSlot?.accountMenu !== false;
 
   // Konto-Punkte + Seiten-Aktionen in EINER Liste für den Menü-Baustein
   // (0.1.33). Der Trennstrich der ersten Seiten-Aktion setzt die untere Gruppe
@@ -381,7 +386,22 @@ export default function AppHeader({
             Darstellung von Untermenüs kommen von dort, nicht aus dem Kopf.
             475: Höhe deckelt der Baustein auf den verfügbaren Platz und scrollt,
             statt unten aus dem Fenster zu ragen. */}
-        {!noAccountMenu && <AppMenu
+        {/* 4873 (0.1.120): „Spalte ausblenden" — styled like the back button,
+            before the profile picture; only in a column the frame lets go. */}
+        {columnSlot?.onHide && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={columnSlot.onHide}
+            aria-label={t("columnFrame.hide")}
+            className="shrink-0"
+            data-column-hide
+          >
+            <PanelLeftClose className={`rtl-mirror ${inkClass ?? ""}`} size={20} aria-hidden="true" />
+          </Button>
+        )}
+
+        {accountMenu && <AppMenu
           label={t("common.menu")}
           actions={menuActions}
           align="end"

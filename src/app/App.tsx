@@ -4869,7 +4869,7 @@ export default function App() {
           liegen; rollen lässt sich der Bereich dadurch nicht (anders als mit
           `hidden`). Was fest am Fenster hängt, hält `--banner-row-bottom`
           von der Zeile fern (`app/lib/banner-row-inset.ts`). */}
-      <div className="flex-1 min-h-0 relative overflow-y-clip">
+      <div className="flex-1 min-h-0 relative overflow-y-clip" data-screen-host>
       {/* 1059: Die Bildschirme liegen in eigenen Stuecken und werden erst beim
           ersten Zeigen geholt. EINE Suspense-Grenze um den ganzen Block — alles
           Boot-Kritische (Sperre, Anruf, Update-Zwang, Meldungen) steht bewusst

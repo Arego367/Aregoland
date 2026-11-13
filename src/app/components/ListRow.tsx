@@ -17,6 +17,11 @@ interface ListRowProps {
   /** Wenn true (Default): Border-Bottom mit `last:border-0` — passt fuer Stacks in `SettingsCard padding="none"`. */
   divider?: boolean;
   className?: string;
+  /**
+   * 4873 (0.1.120): this row's page stands open in the column to the right —
+   * `bg-surface-2` + `aria-current="true"`. Only the column frame sets it.
+   */
+  current?: boolean;
 }
 
 /**
@@ -36,6 +41,7 @@ export default function ListRow({
   right,
   divider = true,
   className,
+  current = false,
 }: ListRowProps) {
   return (
     <button
@@ -43,11 +49,13 @@ export default function ListRow({
       onClick={onClick}
       disabled={disabled}
       aria-label={ariaLabel}
+      aria-current={current ? "true" : undefined}
       className={cn(
         "w-full flex items-center justify-between p-4 text-start",
         "transition-colors hover:bg-surface disabled:opacity-60 disabled:cursor-not-allowed",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:-outline-offset-2",
         divider && "border-b border-line last:border-0",
+        current && "bg-surface-2",
         className,
       )}
     >

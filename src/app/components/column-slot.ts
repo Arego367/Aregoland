@@ -1,0 +1,19 @@
+/**
+ * 4873 — what the column frame (0.1.120) tells the header of the page that
+ * stands in one of its columns. Outside a frame, and at one column, nothing:
+ * the header is exactly the one of today.
+ */
+import { createContext, useContext } from "react";
+
+export interface ColumnSlot {
+  /** False: another column further right carries the profile picture (menu). */
+  accountMenu: boolean;
+  /** Set when this column may be hidden: the header shows „Spalte ausblenden". */
+  onHide?: () => void;
+}
+
+export const ColumnSlotContext = createContext<ColumnSlot | null>(null);
+
+export function useColumnSlot(): ColumnSlot | null {
+  return useContext(ColumnSlotContext);
+}

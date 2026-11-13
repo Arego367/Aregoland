@@ -1,8 +1,9 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import type { DeleteAccountResult } from "@/app/auth/account-deletion";
 import { useTranslation } from "@/i18n/react";
 import { Search, Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, FileText, Palette, CookingPot } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
+import ColumnFrame from "./ColumnFrame";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
 import { loadFsk, isGuardianFskLocked } from "@/app/auth/fsk";
@@ -157,24 +158,41 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
     onOpenHelp,
     onOpenSearch: openSearchFromSub,
   };
-  if (activeSubmenu === "app") return <AppSettingsTab onBack={goMain} {...subHeaderProps} />;
-  if (activeSubmenu === "appearance") return <AppearanceTab onBack={goMain} {...subHeaderProps} />;
-  if (activeSubmenu === "notifications") return <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
-  if (activeSubmenu === "security") return <SecuritySettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
-  if (activeSubmenu === "fsk") return <FskTab onBack={goMain} t={t} {...subHeaderProps} />;
+  // 4873 (0.1.120): level 2 of the column frame — the opened settings page.
+  // On a wide window it stands beside the list; on the phone it replaces it.
+  let page: ReactNode = null;
+  if (activeSubmenu === "app") page = <AppSettingsTab onBack={goMain} {...subHeaderProps} />;
+  else if (activeSubmenu === "appearance") page = <AppearanceTab onBack={goMain} {...subHeaderProps} />;
+  else if (activeSubmenu === "notifications") page = <NotificationsTab onBack={goMain} t={t} {...subHeaderProps} />;
+  else if (activeSubmenu === "security") page = <SecuritySettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
+  else if (activeSubmenu === "fsk") page = <FskTab onBack={goMain} t={t} {...subHeaderProps} />;
   const moduleOpen = activeSubmenu === "module" && moduleSubmenuId !== null && moduleAllowed(moduleSubmenuId);
-  if (moduleOpen && moduleSubmenuId === "menschen") return <MenschenSettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
-  if (moduleOpen && moduleSubmenuId === "calendar") return <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
-  if (moduleOpen && moduleSubmenuId === "cooking") return <CookingSettingsTab onBack={goMain} {...subHeaderProps} />;
-  if (moduleOpen && moduleSubmenuId === "kreis") return <KreisSettingsTab key={kreisInitial?.nonce ?? "kreis"} initialSection={kreisInitial?.section} onBack={goMain} {...subHeaderProps} />;
-  if (moduleOpen && moduleSubmenuId === "cloud") return <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={goMain} onResetAccount={onResetAccount} {...subHeaderProps} />;
-  if (moduleOpen && moduleSubmenuId === "spaces") return <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
-  if (moduleOpen && moduleSubmenuId === "world") return <WorldSettingsTab onBack={goMain} {...subHeaderProps} />;
-  if (moduleOpen && moduleSubmenuId === "discover") return <DiscoverSettingsTab key={discoverInitial?.nonce ?? "discover"} initialSection={discoverInitial?.section} onBack={discoverInitial ? onBack : goMain} {...subHeaderProps} />;
-  if (moduleOpen && moduleSubmenuId) return <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={goMain} t={t} {...subHeaderProps} />;
+  if (moduleOpen && moduleSubmenuId === "menschen") page = <MenschenSettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "calendar") page = <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "cooking") page = <CookingSettingsTab onBack={goMain} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "kreis") page = <KreisSettingsTab key={kreisInitial?.nonce ?? "kreis"} initialSection={kreisInitial?.section} onBack={goMain} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "cloud") page = <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={goMain} onResetAccount={onResetAccount} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "spaces") page = <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "world") page = <WorldSettingsTab onBack={goMain} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "discover") page = <DiscoverSettingsTab key={discoverInitial?.nonce ?? "discover"} initialSection={discoverInitial?.section} onBack={discoverInitial ? onBack : goMain} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId) page = <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={goMain} t={t} {...subHeaderProps} />;
+
+  // The row whose page stands open in the column beside the list (0.1.120).
+  const isOpen = (submenu: typeof activeSubmenu, moduleId?: ModuleSettingsId) =>
+    page !== null && activeSubmenu === submenu && (moduleId === undefined || moduleSubmenuId === moduleId);
+  const SUBMENU_TITLE: Record<Exclude<typeof activeSubmenu, "main" | "module">, string> = {
+    app: t('settings.appSettings'),
+    appearance: t('settings.appearanceSection'),
+    notifications: t('settings.notifications'),
+    security: t('settings.securityLockTitle'),
+    fsk: t('settings.fskSection'),
+  };
+  const pageTitle = activeSubmenu === "module"
+    ? moduleRows.find(([id]) => id === moduleSubmenuId)?.[1] ?? t('settings.title')
+    : activeSubmenu === "main" ? t('settings.title') : SUBMENU_TITLE[activeSubmenu];
 
   // ── Main Settings Menu ──
-  return (
+  const list = (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.title')}
@@ -229,6 +247,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               {rowVisible(t('settings.fskSection')) && (
                 <ListRow
                   onClick={() => setActiveSubmenu("fsk")}
+                  current={isOpen("fsk")}
                   /* 1714hl: EINE feste Farbe. Hier wechselte das Symbol seine
                       Farbe mit `loadFsk()?.verified` — gruen (money) wenn eine
                       Stufe steht, amber (community) wenn nicht. Das ist dieselbe
@@ -304,6 +323,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               {rowVisible(t('settings.securityLockTitle')) && (
                 <ListRow
                   onClick={() => setActiveSubmenu("security")}
+                  current={isOpen("security")}
                   ariaLabel={t('settings.securityLockTitle')}
                   icon={<div className="bg-icon-amber-soft p-2 rounded-lg text-icon-amber"><ShieldAlert size={20} aria-hidden="true" /></div>}
                   label={t('settings.securityLockTitle')}
@@ -330,6 +350,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               {rowVisible(t('settings.appSettings')) && (
                 <ListRow
                   onClick={() => setActiveSubmenu("app")}
+                  current={isOpen("app")}
                   icon={<div className="bg-icon-blue-soft p-2 rounded-lg text-icon-blue"><Smartphone size={20} aria-hidden="true" /></div>}
                   label={t('settings.appSettings')}
                 />
@@ -341,6 +362,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               {rowVisible(t('settings.appearanceSection')) && (
                 <ListRow
                   onClick={() => setActiveSubmenu("appearance")}
+                  current={isOpen("appearance")}
                   icon={<div className="bg-icon-violet-soft p-2 rounded-lg text-icon-violet"><Palette size={20} aria-hidden="true" /></div>}
                   label={t('settings.appearanceSection')}
                 />
@@ -349,6 +371,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               {rowVisible(t('settings.notifications')) && (
                 <ListRow
                   onClick={() => setActiveSubmenu("notifications")}
+                  current={isOpen("notifications")}
                   icon={<div className={`${moduleColor('calendar').bgSoft} p-2 rounded-lg ${moduleColor('calendar').text}`}><Bell size={20} aria-hidden="true" /></div>}
                   label={t('settings.notifications')}
                 />
@@ -373,6 +396,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               {moduleAllowed("menschen") && rowVisible(t('dashboard.menschen')) && (
                 <ListRow
                   onClick={() => openModuleSettings("menschen")}
+                  current={isOpen("module", "menschen")}
                   icon={<div className={`${moduleColor('menschen').bgSoft} p-2 rounded-lg ${moduleColor('menschen').text}`}><Users size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.menschen')}
                 />
@@ -381,6 +405,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               {moduleAllowed("calendar") && rowVisible(t('dashboard.calendar')) && (
                 <ListRow
                   onClick={() => openModuleSettings("calendar")}
+                  current={isOpen("module", "calendar")}
                   icon={<div className={`${moduleColor('calendar').bgSoft} p-2 rounded-lg ${moduleColor('calendar').text}`}><Calendar size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.calendar')}
                 />
@@ -389,6 +414,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               {moduleAllowed("cooking") && rowVisible(t('dashboard.cooking')) && (
                 <ListRow
                   onClick={() => openModuleSettings("cooking")}
+                  current={isOpen("module", "cooking")}
                   icon={<div className={`${moduleColor('cooking').bgSoft} p-2 rounded-lg ${moduleColor('cooking').text}`}><CookingPot size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.cooking')}
                 />
@@ -398,6 +424,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               {moduleAllowed("kreis") && rowVisible(t('dashboard.kreis')) && (
                 <ListRow
                   onClick={() => openModuleSettings("kreis")}
+                  current={isOpen("module", "kreis")}
                   icon={<div className={`${moduleColor('kreis').bgSoft} p-2 rounded-lg ${moduleColor('kreis').text}`}><CircleOfPeople size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.kreis')}
                 />
@@ -406,6 +433,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               {moduleAllowed("spaces") && rowVisible(t('dashboard.spacesLabel')) && (
                 <ListRow
                   onClick={() => openModuleSettings("spaces")}
+                  current={isOpen("module", "spaces")}
                   icon={<div className={`${moduleColor('community').bgSoft} p-2 rounded-lg ${moduleColor('community').text}`}><LayoutGrid size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.spacesLabel')}
                 />
@@ -414,6 +442,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               {moduleAllowed("world") && rowVisible(t('dashboard.world')) && (
                 <ListRow
                   onClick={() => openModuleSettings("world")}
+                  current={isOpen("module", "world")}
                   icon={<div className={`${moduleColor('world').bgSoft} p-2 rounded-lg ${moduleColor('world').text}`}><Globe size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.world')}
                 />
@@ -422,6 +451,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               {moduleAllowed("discover") && rowVisible(t('dashboard.discover')) && (
                 <ListRow
                   onClick={() => openModuleSettings("discover")}
+                  current={isOpen("module", "discover")}
                   icon={<div className={`${moduleColor('discover').bgSoft} p-2 rounded-lg ${moduleColor('discover').text}`}><HeartHandshake size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.discover')}
                 />
@@ -430,6 +460,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               {moduleAllowed("money") && rowVisible(t('dashboard.pay')) && (
                 <ListRow
                   onClick={() => openModuleSettings("money")}
+                  current={isOpen("module", "money")}
                   icon={<div className={`${moduleColor('money').bgSoft} p-2 rounded-lg ${moduleColor('money').text}`}><Euro size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.pay')}
                 />
@@ -438,6 +469,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
               {moduleAllowed("cloud") && rowVisible(t('dashboard.cloud')) && (
                 <ListRow
                   onClick={() => openModuleSettings("cloud")}
+                  current={isOpen("module", "cloud")}
                   icon={<div className={`${moduleColor('cloud').bgSoft} p-2 rounded-lg ${moduleColor('cloud').text}`}><FileText size={20} aria-hidden="true" /></div>}
                   label={t('dashboard.cloud')}
                 />
@@ -455,5 +487,15 @@ export default function SettingsScreen({ onBack, onResetAccount, onOpenProfile, 
         </div>
       </div>
     </div>
+  );
+
+  return (
+    <ColumnFrame
+      module="settings"
+      levels={[
+        { id: "list", title: t('settings.title'), node: list },
+        ...(page ? [{ id: "page", title: pageTitle, node: page }] : []),
+      ]}
+    />
   );
 }

@@ -6,3 +6,16 @@
    findet (`source(none)` in tailwind.css schaltet das Selber-Suchen ab). Die
    oeffentliche Seite hat ihren eigenen, kleineren Suchbereich — public.css. */
 @source '../**/*.{js,ts,jsx,tsx}';
+
+/* 4873 — page width on a wide window (`0 App Module.md` 0.1.50 / 0.1.120).
+   From 800 px on (two columns of the minimum 400 fit) the content frame
+   `max-w-lg` / `max-w-2xl` + `mx-auto` falls away inside the screens: content
+   fills its column, and one column alone fills the whole window. The 16 px
+   edge (`px-4`) stays. Not the start page (its own tile grid), and not what
+   floats over a page (dialogs, sheets, anything `fixed`) — those keep their
+   frame. Unlayered on purpose: it must win over the Tailwind utilities. */
+@media (min-width: 800px) {
+  html:not([data-screen="dashboard"]) [data-screen-host] .mx-auto:is(.max-w-lg, .max-w-2xl):not(:is([role="dialog"], [aria-modal="true"], .fixed) *) {
+    max-width: none;
+  }
+}
