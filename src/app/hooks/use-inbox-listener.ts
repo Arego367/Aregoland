@@ -24,6 +24,8 @@ import { holdDeliveryWrites, initDeliveryQueueSync, pruneIntros } from "@/app/li
 import { initSendingLedgerSync } from "@/app/lib/sending-ledger";
 import { sweepSendingLedgerAtStart } from "@/app/lib/sending-sweep";
 import { whenCards } from "@/app/lib/core/app-core";
+import { startPersonChatFold } from "@/app/lib/person-chat-fold";
+import { CONTACT_DEVICES_PROVEN_EVENT } from "@/app/lib/contact-device-rosters";
 import { sweepCirclePendingAtStart } from "@/app/lib/circle-pending-sweep";
 import { isRosterPeer } from "@/app/lib/device-roster-share";
 import { holdStatusWrites, migrateLegacyTextQueue, migrateLegacyFileQueue } from "@/app/lib/chats";
@@ -360,6 +362,8 @@ export function useInboxListener(args: InboxListenerArgs) {
     initSendingLedgerSync();
     // Nicht im Start selbst: das Aufräumen liest jeden Verlauf einmal, und der
     // Start soll davon nichts merken (**P10**).
+    // 4703z: one person, one chat — a second chat of a person folds into its one chat.
+    const stopPersonChatFold = startPersonChatFold(whenCards, CONTACT_DEVICES_PROVEN_EVENT);
     const sendingSweepTimer = setTimeout(() => {
       // 3460: first the circle queues — an entry without a deadline gets one,
       // an entry towards a device outside its group goes. Then the ledger,
@@ -4950,6 +4954,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       identityInboxes.clear();
       for (const unregister of ownHouseAppliers) unregister();
       clearTimeout(sendingSweepTimer);
+      stopPersonChatFold();
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibilityChange);
       }

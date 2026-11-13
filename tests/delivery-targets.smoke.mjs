@@ -2106,6 +2106,33 @@ console.log("\n── 4703w: second device, own contact entry → the person's o
   const stranger = await newDevice();
   const strangerRoom = deriveRoomId(kind.deviceId, stranger.deviceId);
   ok(resolveCanonicalRoomId(strangerRoom, kind.deviceId) === strangerRoom, "4703w: a device of nobody known keeps its room");
+
+  // ── 4703z: the second chat that formed before 4703w folds into the one chat ──
+  const chatsNs = await import("../src/app/lib/chats.ts");
+  const { readDraft, writeDraft } = await import("../src/app/lib/drafts.ts");
+  const { isChatMuted, setChatMuted } = await import("../src/app/lib/chat-mute.ts");
+  const { foldPersonChats } = await import("../src/app/lib/person-chat-fold.ts");
+  const msg = (id, sender, iso) => ({ id, text: id, sender, timestamp: iso, at: Date.parse(iso), status: "delivered", type: "text" });
+  chatsNs.saveHistory(handyRoom, [msg("h1", "them", "2026-11-10T10:00:00Z"), msg("h2", "me", "2026-11-12T10:00:00Z")], { mirror: false });
+  chatsNs.saveHistory(pcRoom, [msg("p1", "them", "2026-11-11T10:00:00Z"), msg("p2", "them", "2026-11-13T10:00:00Z")], { mirror: false });
+  chatsNs.savePersistedChat({ id: handy.deviceId, name: "Aras", avatarUrl: "", isGroup: false, lastMessage: "h2", time: "10:00", sortKey: Date.parse("2026-11-12T10:00:00Z"), unreadCount: 0, roomId: handyRoom });
+  chatsNs.savePersistedChat({ id: pc.deviceId, name: "Aras", avatarUrl: "", isGroup: false, lastMessage: "p2", time: "10:00", sortKey: Date.parse("2026-11-13T10:00:00Z"), unreadCount: 0, roomId: pcRoom });
+  chatsNs.incrementChatUnread(pc.deviceId); chatsNs.incrementChatUnread(pc.deviceId);
+  writeDraft(`chat:${pcRoom}`, "halb getippt");
+  setChatMuted(pc.deviceId, true);
+  const before = chatsNs.loadPersistedChats().filter((c) => !c.isGroup).length;
+  ok(foldPersonChats() === 1, "4703z: one second chat folded");
+  const ids = chatsNs.loadHistory(handyRoom).map((m) => m.id).join(",");
+  ok(ids === "h1,p1,h2,p2", `4703z: one history, by time, nothing lost (${ids})`);
+  ok(chatsNs.loadHistory(pcRoom).length === 0, "4703z: the second room's history is empty");
+  const cards = chatsNs.loadPersistedChats().filter((c) => !c.isGroup);
+  ok(cards.length === before - 1 && !cards.some((c) => c.id === pc.deviceId), "4703z: the second chat's card is gone");
+  const card = cards.find((c) => c.id === handy.deviceId);
+  ok(card?.unreadCount === 2, `4703z: its unread count is added (${card?.unreadCount})`);
+  ok(card?.lastMessage === "p2", `4703z: the newer preview wins (${card?.lastMessage})`);
+  ok(readDraft(`chat:${handyRoom}`) === "halb getippt" && readDraft(`chat:${pcRoom}`) === "", "4703z: the draft moves along, never dropped");
+  ok(isChatMuted(handy.deviceId) && !isChatMuted(pc.deviceId), "4703z: a muted second chat leaves the person's chat muted");
+  ok(foldPersonChats() === 0 && chatsNs.loadHistory(handyRoom).length === 4, "4703z: a second run folds nothing and doubles nothing");
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
