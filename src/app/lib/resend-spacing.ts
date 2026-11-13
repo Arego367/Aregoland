@@ -99,6 +99,14 @@ export function noteDoorSend(
   // 4454d: the record (and its prune) is the core's — one set per page, in memory.
   const dueInMs = deliveryAct<number | null>({ op: "noteSend", kind, room: roomId, receipt: receipt ?? null, startedAt, unacked: deliveryNum(unackedBefore), now: Date.now() });
   if (dueInMs === null) return;
+  announceDoorSend(kind, roomId, dueInMs);
+}
+
+/**
+ * 4454af: the door (on the core) recorded a send itself — tell the listeners,
+ * as {@link noteDoorSend} does after its record.
+ */
+export function announceDoorSend(kind: DeliveryKind, roomId: string, dueInMs: number): void {
   for (const listener of doorSendListeners) {
     try { listener(kind, roomId, dueInMs); } catch { /* a listener never breaks the record */ }
   }

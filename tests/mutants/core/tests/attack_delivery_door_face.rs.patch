@@ -1,0 +1,12 @@
+diff --git a/core/src/cards/app/delivery_door.rs b/core/src/cards/app/delivery_door.rs
+--- a/core/src/cards/app/delivery_door.rs
++++ b/core/src/cards/app/delivery_door.rs
+@@ -252,7 +252,7 @@
+                 mirror: flag(h, "mirror")?,
+             };
+             let at = now(o)?;
+-            let is_same = |a: &str, b: &str| same.iter().any(|(x, y)| (x == a && y == b) || (x == b && y == a));
++            let is_same = |a: &str, b: &str| { let _ = (a, b, &same); false }; // mutant 4454af: nobody is one person
+             // The ids are the platform's to draw (`makeAckId`): a `mint` step asks for each.
+             let door = Door::start_given(kind, targets, &is_same, receipt.as_deref(), flag(o, "revoke")?, has, &|t| acks.contains(&t.device_id), &mut String::new)
+             .map_err(|e| match e {

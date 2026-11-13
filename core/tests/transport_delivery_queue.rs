@@ -323,11 +323,17 @@ fn run_hold(filed: bool, unpark_ok: bool, sibling_send_ok: bool) -> (Vec<String>
             DoorStep::Wake { target, how } => format!("wake {} {:?}", target.device_id, how),
             DoorStep::AwaitSpread { anchor, ack } => format!("await {} {}", anchor.device_id, ack.as_deref().unwrap_or("-")),
             DoorStep::Finished => "finished".into(),
+            // The probe's reports (4454af): no step of the wire.
+            DoorStep::Sent { .. } | DoorStep::Released { .. } => "report".into(),
+            DoorStep::Mint { target } => format!("mint {}", target.device_id),
         }
     };
+    let is_report = |step: &DoorStep| matches!(step, DoorStep::Sent { .. } | DoorStep::Released { .. });
     loop {
         let step = door.next(answer, T, &mut sp);
-        log.push(rec(&step));
+        if !is_report(&step) {
+            log.push(rec(&step));
+        }
         answer = match &step {
             DoorStep::Finished => break,
             DoorStep::Send { target, .. } => Answer::Ok(target.device_id == "AL-ANNA-1"),
@@ -341,7 +347,9 @@ fn run_hold(filed: bool, unpark_ok: bool, sibling_send_ok: bool) -> (Vec<String>
     let mut answer = Answer::Done;
     loop {
         let step = h.next(answer, T, &mut sp);
-        log.push(format!("hold: {}", rec(&step)));
+        if !is_report(&step) {
+            log.push(format!("hold: {}", rec(&step)));
+        }
         answer = match &step {
             DoorStep::Finished => break,
             DoorStep::AwaitSpread { .. } => Answer::Ok(filed),

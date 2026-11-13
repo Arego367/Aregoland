@@ -408,6 +408,10 @@ fn every_door_makes_the_web_calls() {
                     answer = Answer::Ok(false);
                     got.push(json!({ "call": "awaitSpread", "target": anchor.device_id, "ack": ack }));
                 }
+                // The probe's reports (4454af) are no calls on the wire.
+                DoorStep::Sent { .. } | DoorStep::Released { .. } => {}
+                // A door started with its ids given never asks for one.
+                DoorStep::Mint { .. } => panic!("{name}: asked for an id it was given"),
             }
         }
         assert!(door.take_holds().is_empty(), "{name}: no holds without a contact book");

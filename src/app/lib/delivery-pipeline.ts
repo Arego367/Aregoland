@@ -204,10 +204,10 @@ import { resolveCallTargets } from "@/app/lib/call-targets";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { noteDirectFanout, openDeliveryProbe, type ReceiptExpectation } from "@/app/lib/delivery-diag";
 import type { WakeupKind } from "@/app/lib/signal/push-wakeup";
-import { noteDoorSend } from "@/app/lib/resend-spacing";
+import { announceDoorSend } from "@/app/lib/resend-spacing";
 import { absenceHoldUntil } from "@/app/lib/contact-absence";
 import { absencesOfPerson } from "@/app/lib/contact-absence-store";
-import { deliveryAsk, deliveryNum } from "@/app/lib/core/delivery-core";
+import { deliveryAct, deliveryAsk, deliveryNum } from "@/app/lib/core/delivery-core";
 
 /**
  * DER AUSSTELLER DER TÜR ({@link claimSendRoomIssuer}). Geholt beim Laden und
@@ -242,6 +242,8 @@ export type AckId = string | null;
  * beide bekommen damit bauartbedingt dieselbe.
  */
 export function makeAckId(): string {
+  // 4454af: the draw is the platform's; WHICH targets get an id, and in which
+  // order, is the core door's (`mint` of `doorStart`).
   return `ob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
@@ -3041,399 +3043,202 @@ export async function deliver(
 }
 
 /**
- * Die BELEGTEN Personengruppen einer Ziel-Liste — je Anker die weiteren Geräte
- * DESSELBEN Menschen (1818).
- *
- * Gefragt wird die Empfänger-Tür im Beweis-Modus ({@link buildDeliveryIndex}),
- * nicht die Reihenfolge der Liste. Die Reihenfolge stimmt heute (der Anker steht
- * vorn, `call-targets.ts` → `collect`) — aber ein Halt, der sich darauf
- * verliesse, kippte still, sobald jemand die Auflösung umbaut. Ein Ziel, das zu
- * KEINEM Anker belegbar gehört (ein server-aufgelöstes Verwalter-Gerät etwa),
- * steht in keiner Gruppe und wird darum nie zurückgehalten.
- *
- * Gehört ein Gerät zu zwei Ankern, bekommt es der erste: zweimal zurückgehalten
- * werden kann es nicht, und wer es freigibt, muss eindeutig sein.
+ * 4454af: THE DOOR IS THE CORE'S (card 0 part `delivery`,
+ * `transport::delivery::door`): which target is parked with which id, when it
+ * is sent to, unparked and woken, which devices of one person wait for the
+ * anchor's proof (1818) and what the outcome is — the step machine `Door` and
+ * its holds. What stays here is the wire's work, step by step: the bytes, the
+ * storage, the Ausweis of each target (`send-room.ts`), the probe's lines
+ * (`delivery-diag.ts`) and the spacing's listeners. Which devices of a target
+ * list are one person is the recipient door's answer (`buildDeliveryIndex`,
+ * card 4) and comes along — asked only when the row holds at all.
  */
-function personenGruppen(targets: readonly DeliveryTarget[]): Map<string, DeliveryTarget[]> {
+type DoorTargetJson = { deviceId: string; roomId: string; isMain: boolean; isAnchor: boolean };
+type DoorStepJson =
+  | { do: "mirror" }
+  | { do: "ensure"; target: DoorTargetJson }
+  | { do: "park"; target: DoorTargetJson; ack: AckId }
+  | { do: "note"; target: DoorTargetJson; phase: DeliveryPhase }
+  | { do: "send"; target: DoorTargetJson; ack: AckId; receipt: string | null; expect: ReceiptExpectation }
+  | { do: "unpark"; target: DoorTargetJson; ack: AckId }
+  | { do: "wake"; target: DoorTargetJson; how: WakeInstruction }
+  | { do: "awaitSpread"; target: DoorTargetJson; ack: AckId }
+  | { do: "sent"; target: DoorTargetJson; ok: boolean; parked: boolean; dueIn: number | null }
+  | { do: "released"; target: DoorTargetJson; filed: boolean; ok: boolean | null }
+  | { do: "mint"; target: DoorTargetJson }
+  | { do: "finished" };
+type DoorHoldJson = { hold: number; anchor: DoorTargetJson; held: DoorTargetJson[] };
+type DoorAnswerJson = {
+  door?: number;
+  step: DoorStepJson;
+  holds?: DoorHoldJson[];
+  outcome?: {
+    delivered: boolean; pendingDeviceIds: string[]; parkedDeviceIds: string[]; wokenDeviceIds: string[];
+    heldDeviceIds: string[]; mirrored: boolean; wakeAudience: number;
+  };
+};
+
+/** Which of the targets are one person — every anchor with every other target (card 4's answer). */
+function samePersonPairs(targets: readonly DeliveryTarget[]): Array<[string, string]> {
   const index = buildDeliveryIndex();
-  const vergeben = new Set<string>();
-  const out = new Map<string, DeliveryTarget[]>();
-  for (const anker of targets) {
-    if (!anker.isAnchor) continue;
-    const gruppe = targets.filter(
-      (t) => !t.isAnchor && !vergeben.has(t.deviceId) && index.sameAccount(anker.deviceId, t.deviceId),
-    );
-    for (const t of gruppe) vergeben.add(t.deviceId);
-    out.set(anker.deviceId, gruppe);
+  const pairs: Array<[string, string]> = [];
+  for (const a of targets) {
+    if (!a.isAnchor) continue;
+    for (const t of targets) if (!t.isAnchor && index.sameAccount(a.deviceId, t.deviceId)) pairs.push([a.deviceId, t.deviceId]);
   }
-  return out;
+  return pairs;
 }
 
-/**
- * 2912x: the door-id circle kinds — their entries are parked with a receipt id
- * whatever the line said at park time (see `parkKennung` in
- * {@link deliverToTargets}); their queue (`circle-receipts.ts`) reads the
- * capability again at every resend. „Mahlzeiten teilen" (0.1.106) runs the
- * same queue.
- */
-const PARK_ALWAYS_WITH_ID: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>([
-  "group-area", "group-moment", "group-timeline", "meal-suggestion", "group-area-switch",
-  // 4349: the chat signals run the same queue (`chat-signals.ts`).
-  "message-edit", "message-delete", "chat-clear",
-  // 4349b: the history restore runs it too.
-  "history-restore-ask", "history-restore-grant",
-  // 4349c: and the shared appointments back.
-  "calendar-resync",
-  // 4350a: and the Haus booking and absence.
-  "booking", "absence",
-  // 4350b: and the room tasks.
-  "room-task", "room-task-revoke",
-  // 4350c: and the shopping list.
-  "shopping-list",
-  // 4350d: and pocket money.
-  "pocket-money",
-  // 4350e: and the family round.
-  "family-round",
-]);
-
-/** Der Rumpf von {@link deliver}, nachdem die Ziele feststehen. */
 async function deliverToTargets(
   kind: DeliveryKind,
   req: DeliveryRequest,
   wire: DeliveryWire,
   targets: DeliveryTarget[],
-  /** 1818: Wessen Ausweis diese Zustellung NICHT einzieht — der Halt tut es. */
   gehalten: Set<string>,
 ): Promise<DeliveryOutcome> {
   const rule = DELIVERY_RULES[kind];
-  // DIE SONDE (Card 0.68). `null`, solange sie aus ist — dann steht jede
-  // `probe?.`-Zeile unten still, und die Tür tut genau, was sie ohne tut. Ist
-  // sie an, wartet die Tür trotzdem auf nichts von ihr: gemessen wird daneben.
   const probe = openDeliveryProbe(kind, rule, targets);
-  const pendingDeviceIds: string[] = [];
-  const parkedDeviceIds: string[] = [];
-  const wokenDeviceIds: string[] = [];
-  let delivered = false;
-
-  let mirrored = false;
-  if (rule.mirror.via === "pot" && wire.mirror) {
-    // 2912x: a throwing mirror must not stop the delivery before anything is
-    // parked — the mirror is a side job, the targets are the delivery.
-    try {
-      await wire.mirror();
-      mirrored = true;
-    } catch (err) {
-      console.warn(`[delivery] ${kind}: mirror failed`, err);
-    }
-  }
-
-  const parkAt = rule.durability.parkAt;
-  const history = parkAt === "none" ? false : rule.durability.sendHistory;
-  // DIE QUITTUNGS-KENNUNG KOMMT AUS DER ZEILE, NICHT VOM AUFRUFER (1645a).
-  // Ein Ziel, dessen Eintrag der eigene Sende-Erfolg räumt (`own-send-ok`),
-  // bekommt `null` — es hätte für eine Quittung gar keinen Empfänger. Ein Ziel,
-  // dessen Eintrag die Quittung räumt, bekommt GENAU EINE, und `park` und
-  // `send` bekommen dieselbe: das Paket, das hinausgeht, und der Eintrag, der
-  // liegen bleibt, tragen damit bauartbedingt denselben Wert. Vorher mintete
-  // jede Sende-Stelle selbst, und ob sie es tat, war eine Eigenschaft der
-  // Stelle statt der Sorte.
-  //
-  // 1758h: WHAT CLEARS AN ENTRY IS DECIDED PER TARGET ({@link clearedByFor}),
-  // and it is decided ONCE per target per delivery. `acknowledges` reads a
-  // live line property that a teardown resets; read twice, a target could be
-  // parked as receipt-clearing and then unparked as own-send-ok — or the
-  // reverse, and its entry would never clear.
-  const raeumtJeZiel = new Map<string, ClearRule | null>();
-  const raeumt = (target: DeliveryTarget): ClearRule | null => {
-    if (!raeumtJeZiel.has(target.deviceId)) {
-      raeumtJeZiel.set(target.deviceId, clearedByFor(kind, wire.acknowledges?.(target) === true));
-    }
-    return raeumtJeZiel.get(target.deviceId) ?? null;
-  };
-  const ackJeZiel = new Map<string, string>();
-  const kennungFuer = (target: DeliveryTarget): string => {
-    let id = ackJeZiel.get(target.deviceId);
-    if (id === undefined) {
-      id = makeAckId();
-      ackJeZiel.set(target.deviceId, id);
-    }
-    return id;
-  };
-  const ackFuer = (target: DeliveryTarget): AckId => (raeumt(target) === "ack" ? kennungFuer(target) : null);
-  // 2912x: THE ID AN ENTRY IS PARKED WITH. For the door-id circle kinds it is
-  // minted always: their capability (`acknowledges`) is only learned at the
-  // handshake, so a member not connected at park time read `false` here, its
-  // entry was parked without an id and cleared as own-send-ok as soon as a
-  // line took the bytes — the half success the queue exists to catch, exactly
-  // for the offline members. Their queue decides receipt or own send at the
-  // RESEND, against the live line ({@link receiptIdToward}, `flushReceiptQueue`)
-  // — the way the plan kinds always mint one. The send itself still goes with
-  // {@link ackFuer}.
-  const parkKennung = (target: DeliveryTarget): AckId =>
-    PARK_ALWAYS_WITH_ID.has(kind) && waitsForReceipt(kind) ? kennungFuer(target) : ackFuer(target);
-  // `upfront` bucht BEIDE Marken schon beim Vormerken — der „gesendet"-Marker ist
-  // dort eine Resend-Drossel und keine Aussage ueber den Erfolg (siehe
-  // {@link SendHistoryRule}). `on-send` bucht ihn erst, wenn der Kanal die Bytes
-  // genommen hat.
-  const bucheBeimVormerken = (target: DeliveryTarget) => {
-    if (!history) return;
-    wire.note?.(target, "queued");
-    if (history === "upfront") wire.note?.(target, "sent");
-  };
-
-  // Kommt für dieses Ziel eine Quittung zurück? Nur für die Sonde gefragt — die
-  // Antwort ist dieselbe, nach der die Tür vormerkt, räumt und die Kennung
-  // mintet.
-  const erwarteteQuittung = (target: DeliveryTarget): ReceiptExpectation =>
-    !waitsForReceipt(kind) ? "sort-no" : raeumt(target) === "ack" ? "yes" : "peer-no";
-
-  const park = async (target: DeliveryTarget, senke: string[] = parkedDeviceIds): Promise<void> => {
-    if (!wire.park) return;
-    // `false` heisst „hier wurde nichts vorgemerkt" und bleibt darum aus dem
-    // Ergebnis; alles andere (auch `undefined`) gilt als vorgemerkt.
-    if ((await wire.park(target, parkKennung(target))) === false) return;
-    senke.push(target.deviceId);
-  };
-
-  // DER HALT (1818, Spalte 8). Nur, wenn die Zeile ihn trägt UND der Aufrufer
-  // die zwei Griffe dafür mitgibt — die Zeile sagt, was passieren SOLL, das
-  // Werkzeug kommt vom Feature. Fehlt eines, bleibt `heldDeviceIds` leer, und
-  // die Tür tut genau, was sie ohne die Spalte täte (**P16**: kein stilles Ja).
-  const haelt = rule.spread.stops === "at-first-filed" && !!wire.awaitSpread && !!wire.unpark;
-  const gruppen = haelt ? personenGruppen(targets) : null;
-  const haltekandidat = new Set<string>();
-  if (gruppen) for (const g of gruppen.values()) for (const t of g) haltekandidat.add(t.deviceId);
-  const heldDeviceIds: string[] = [];
+  const byId = new Map(targets.map((t) => [t.deviceId, t]));
+  const of = (t: DoorTargetJson): DeliveryTarget => byId.get(t.deviceId) as DeliveryTarget;
+  const holdsAtAll = rule.spread.stops === "at-first-filed" && !!wire.awaitSpread && !!wire.unpark;
   const halte: Promise<void>[] = [];
 
-  /**
-   * EIN Ziel versorgen — senden, buchen, und bei `own-send-ok` den Eintrag nach
-   * gelungenem Senden wieder austragen.
-   *
-   * Steht als eigener Ausdruck, weil es ihn ZWEIMAL braucht: im zweiten
-   * Durchgang und noch einmal, wenn ein Halt ohne Beleg endet. Zwei Kopien
-   * liefen auseinander, sobald jemand eine anfasst (**A20**) — und die zweite
-   * wäre genau die, die niemand fährt, solange die Belege kommen.
-   *
-   * Die Senken sind Argumente statt fester Listen: das Ergebnis der Zustellung
-   * ist längst beim Aufrufer, wenn der Halt endet. Ihm dort noch in seine Listen
-   * zu schreiben hiesse, eine Antwort nachträglich zu ändern, die er schon
-   * gelesen hat.
-   *
-   * 1758h: there is no „park after a failed send" branch any more. Every waiting
-   * kind parks in the first pass; the last form that parked later
-   * (`before-send-if-acked` towards a peer without receipts) is gone.
-   */
-  const versorge = async (
-    target: DeliveryTarget,
-    senkePending: string[],
-    senkeParked: string[],
-  ): Promise<boolean> => {
-    probe?.sending(target, req.receiptId ?? ackFuer(target), erwarteteQuittung(target));
-    const startedAt = Date.now();
-    const rejectionsBefore = sendRoomRejections();
-    const ok = await wire.send(target, ackFuer(target));
-    if (ok) {
-      // 2148b: the first resend is spaced from THIS send, not from the next
-      // wave — the resend door reads the same record (`resend-spacing.ts`).
-      // Under the id the queue resends it by: the msgId for text and file
-      // (`receiptId`), the door's own id otherwise — as the probe measures it.
-      if (ackFuer(target)) noteDoorSend(kind, target.roomId, req.receiptId ?? ackFuer(target), startedAt);
-      if (history === "on-send") wire.note?.(target, "sent");
-      // „Gesendet = raus" räumt die TÜR, nicht der nächste Nachsende-Lauf —
-      // sonst ginge nach einer vollständig gelungenen Sendung alles noch
-      // einmal hinaus (siehe {@link ClearRule}). Nur für ein Ziel, dessen
-      // Eintrag auf keine Quittung wartet: dort wäre `true` genau der
-      // Halb-Erfolg, den die Warteschlange abfangen soll.
-      const i = senkeParked.indexOf(target.deviceId);
-      if (i >= 0 && raeumt(target) === "own-send-ok") {
-        // 2912x: a throwing unpark ends THIS target's step, not the delivery —
-        // the later targets are still sent and woken. The entry stays parked
-        // and the next resend clears it.
-        try {
-          await wire.unpark?.(target, parkKennung(target));
-          senkeParked.splice(i, 1);
-        } catch (err) {
-          console.warn(`[delivery] ${kind}: unpark failed`, err);
-        }
-      }
-    } else {
-      senkePending.push(target.deviceId);
-    }
-    // Nicht angenommen, den Ausweis nie vorgelegt UND dabei abgewiesen heisst:
-    // der Weg hat mit etwas anderem gesendet und wurde abgewiesen — in der
-    // Karte stand das bisher wie ein gewoehnlicher Fehlversuch da (1825z).
-    // Ohne Abweisung ist es nur ein Fehlversuch (4540c).
-    probe?.sent(target, ok, senkeParked.includes(target.deviceId), !ok && sendRoomRefused(target.room, rejectionsBefore));
-    return ok;
+  // One sending of one target, the wire's half: the probe before, the line, the Ausweis' refusal after.
+  let rejectionsBefore = 0;
+  const send = async (s: Extract<DoorStepJson, { do: "send" }>): Promise<boolean> => {
+    probe?.sending(of(s.target), s.receipt, s.expect);
+    rejectionsBefore = sendRoomRejections();
+    return wire.send(of(s.target), s.ack);
+  };
+  const sent = (s: Extract<DoorStepJson, { do: "sent" }>, before: number): void => {
+    const t = of(s.target);
+    if (s.dueIn !== null) announceDoorSend(kind, t.roomId, s.dueIn);
+    probe?.sent(t, s.ok, s.parked, !s.ok && sendRoomRefused(t.room, before));
   };
 
-  // ERSTER DURCHGANG: vormerken, BEVOR das erste Ziel etwas bekommt.
-  //
-  // Das ist die Zusage von `before-send` in ihrer einzig haltbaren Lesart
-  // (1758/1846). Stand das Vormerken je Ziel unmittelbar vor DESSEN Senden,
-  // dann galt sie nur für das erste — ein Fanout über sechzehn Mitglieder, den
-  // Android nach neun Sekunden beendet, kam für die Mitglieder zehn bis
-  // sechzehn nie bis zur `park`-Zeile, und ihre Warteschlange blieb leer.
-  // Gemessen mit einem 1-MB-Foto: 14/11/9 Mitglieder ohne Eintrag.
-  //
-  // `ensure` läuft weiter unmittelbar VOR dem Vormerken desselben Ziels: es
-  // stößt die Leitung an und räumt einen ÜBERHOLTEN Eintrag, den diese Sendung
-  // ersetzt (die Rückzüge tun das) — nach dem Vormerken nähme es den eigenen
-  // frischen Eintrag mit.
-  const parkedBefore = new Set<string>();
-  for (const target of targets) {
-    // 1818: DIE LEITUNG EINES HALTEKANDIDATEN BLEIBT ZU. Sie anzustossen wäre
-    // das halbe Gegenteil des Halts: `ensureFreshConnection` baut genau den
-    // Paar-Raum auf, den er sparen soll — und sobald der steht, schickt der
-    // Nachsende-Flush die vorgemerkte Sendung doch dorthin. Gemessen ist das der
-    // Unterschied zwischen „spart nichts" und „spart die N−1 Sitzungen".
-    // Gebraucht wird sie erst, wenn der Halt OHNE Beleg endet; dann stösst
-    // `loeseHaltAuf` sie an, unmittelbar vor dem Senden.
-    if (!haltekandidat.has(target.deviceId)) wire.ensure?.(target);
-    if (parkAt === "none") continue;
-    parkedBefore.add(target.deviceId);
-    await park(target);
-    bucheBeimVormerken(target);
-  }
-
-  // Weck-Anweisung und Deckel stehen VOR dem zweiten Durchgang: ein Halt, der
-  // ohne Beleg endet, weckt mit derselben Anweisung und demselben Deckel nach.
-  const how = deliveryWakeFor(kind, { revoke: req.revoke === true });
-  const cap = rule.wake.via === "wakeup" ? rule.wake.capPerSend : null;
-
-  // ZWEITER DURCHGANG: senden.
-  //
-  // 1818: Bei einer Sorte MIT Halt gehen die Anker zuerst — ihr Beleg entscheidet
-  // ja über ihre Gruppe. Heute ändert das an der Reihenfolge nichts (der Anker
-  // steht ohnehin vorn); aufgeschrieben steht sie trotzdem, damit der Halt nicht
-  // an einer Eigenschaft hängt, die eine andere Datei jederzeit umstellen kann.
-  const reihenfolge = gruppen
-    ? [...targets.filter((t) => gruppen.has(t.deviceId)), ...targets.filter((t) => !gruppen.has(t.deviceId))]
-    : targets;
-  for (const target of reihenfolge) {
-    if (gehalten.has(target.deviceId)) continue; // zurückgehalten — siehe unten
-    const ok = await versorge(target, pendingDeviceIds, parkedDeviceIds);
-    if (ok) delivered = true;
-    // DER HALT: dieses Ziel ist ein Anker, die Leitung hat seine Bytes genommen —
-    // also bekommen die übrigen Geräte DESSELBEN Menschen von hier erst einmal
-    // nichts. Sie bleiben vorgemerkt (der Halt kann ohne Beleg enden), ihre
-    // Leitung bleibt zu, und geweckt werden sie nicht: sie stehen in keiner
-    // `pendingDeviceIds`, weil ihre Sendung nicht fehlgeschlagen ist — sie wurde
-    // bewusst nicht versucht.
-    const gruppe = ok ? gruppen?.get(target.deviceId) : undefined;
-    if (gruppe?.length) {
-      // Reihenfolge mit Absicht: erst vermerken, dass der Ausweis dieser Ziele
-      // NICHT von `deliver` eingezogen wird, dann den Halt anstossen (er zieht
-      // ihn ein), erst danach die Sonde. Andersherum koennte eine Zeile in der
-      // Sonde dazwischenfahren, und ein Ausweis bliebe stehen, den niemand mehr
-      // einzoege (1825y).
-      for (const t of gruppe) {
-        gehalten.add(t.deviceId);
-        heldDeviceIds.push(t.deviceId);
-      }
-      // 2912x: the handler is attached when the hold starts — if the rest of
-      // this delivery throws, a rejecting hold is no unhandled rejection.
-      const halt = loeseHaltAuf(target, gruppe);
-      halt.catch(() => { /* collected in `heldSettled` */ });
-      halte.push(halt);
-      for (const t of gruppe) probe?.held(t, target);
-    }
-  }
-
-  /**
-   * Das Ende eines Halts — daneben, nie im Weg des Absenders (CEO, 1818d).
-   *
-   * Mit Beleg fällt der vorgemerkte Eintrag der zurückgehaltenen Geräte weg; ihr
-   * Mensch hat die Sache und gibt sie über seinen eigenen Abgleich weiter. Ohne
-   * Beleg laufen genau diese Ziele durch denselben Sende-Gang wie ohne die
-   * Spalte — Leitung anstossen, senden, bei Fehlschlag wecken. Der Rückfall ist
-   * der heutige Zustand.
-   */
-  async function loeseHaltAuf(anker: DeliveryTarget, gruppe: DeliveryTarget[]): Promise<void> {
-    let beleg = false;
+  // A hold (`loeseHaltAuf`): beside the sender, never in its way (1818d).
+  const runHold = async (h: DoorHoldJson): Promise<void> => {
+    let done = false;
+    let holdRejections = 0;
     try {
-      beleg = (await wire.awaitSpread?.(anker, ackFuer(anker))) === true;
-    } catch {
-      // Was hier wirft, ist kein Beleg. Der Sammel-Ausgang ist der sichere.
-      beleg = false;
-    }
-    try {
-      if (beleg) {
-        for (const t of gruppe) {
-          await wire.unpark?.(t, parkKennung(t));
-          probe?.released(t, true, null);
-        }
-        return;
-      }
-      // Ohne Beleg: nachträglich auffächern. Eigene Senken — das Ergebnis dieser
-      // Zustellung liegt längst beim Aufrufer.
-      const nachPending: string[] = [];
-      const nachParked = gruppe.filter((t) => parkedBefore.has(t.deviceId)).map((t) => t.deviceId);
-      for (const t of gruppe) {
-        wire.ensure?.(t);
-        const ok = await versorge(t, nachPending, nachParked);
-        probe?.released(t, false, ok);
-      }
-      if (how && wire.wake && rule.wake.via !== "none") {
-        const audience =
-          rule.wake.audience === "all" ? gruppe : gruppe.filter((t) => nachPending.includes(t.deviceId));
-        for (const t of cap === null ? audience : audience.slice(0, cap)) {
-          const mark = probe?.wakeMark() ?? 0;
-          const woken = wire.wake(t, how);
-          probe?.woke(t, how, mark);
-          try { await woken; } catch (err) { console.warn(`[delivery] ${kind}: wake failed`, err); }
+      let answer: boolean | string | null = null;
+      for (;;) {
+        const s: DoorStepJson = deliveryAct<DoorAnswerJson>({ op: "holdNext", hold: h.hold, answer, now: Date.now() }).step;
+        answer = null;
+        switch (s.do) {
+          case "mint": answer = makeAckId(); break;
+          case "awaitSpread":
+            try { answer = (await wire.awaitSpread?.(of(s.target), s.ack)) === true; } catch { answer = false; }
+            break;
+          case "unpark":
+            // A throwing unpark rejects the hold: the rest stays parked (the queue carries it).
+            await wire.unpark?.(of(s.target), s.ack);
+            answer = true;
+            break;
+          case "released": probe?.released(of(s.target), s.filed, s.ok); break;
+          case "ensure": wire.ensure?.(of(s.target)); break;
+          case "send":
+            probe?.sending(of(s.target), s.receipt, s.expect);
+            holdRejections = sendRoomRejections();
+            answer = await wire.send(of(s.target), s.ack);
+            break;
+          case "sent": sent(s, holdRejections); break;
+          case "note": wire.note?.(of(s.target), s.phase); break;
+          case "wake": {
+            const t = of(s.target);
+            const mark = probe?.wakeMark() ?? 0;
+            const woken = wire.wake?.(t, s.how);
+            probe?.woke(t, s.how, mark);
+            try { await woken; answer = true; } catch (err) { console.warn(`[delivery] ${kind}: wake failed`, err); answer = false; }
+            break;
+          }
+          case "finished": done = true; return;
+          default: throw new Error(`delivery-pipeline: a hold cannot ${s.do}`);
         }
       }
     } finally {
-      // Der Ausweis eines zurückgehaltenen Ziels gilt bis hierher — und keinen
-      // Zug länger (1825y).
-      for (const t of gruppe) doorIssuer.revoke(t.room);
+      if (!done) deliveryAct({ op: "doorDrop", hold: h.hold });
+      for (const t of h.held) doorIssuer.revoke(of(t).room);
     }
-  }
+  };
 
-  let wakeAudience = 0;
-  if (how && wire.wake) {
-    const audience =
-      rule.wake.via === "none"
-        ? []
-        : rule.wake.audience === "all"
-          ? targets
-          : targets.filter((t) => pendingDeviceIds.includes(t.deviceId));
-    wakeAudience = audience.length;
-    const chosen = cap === null ? audience : audience.slice(0, cap);
-    for (const target of chosen) {
-      // Die Marke und das Abholen umrahmen den Aufruf im SELBEN synchronen Zug:
-      // so gehört die Antwort des Servers bauartbedingt zu genau diesem Ziel.
-      const mark = probe?.wakeMark() ?? 0;
-      // 2912x: one throwing wake does not leave the remaining targets unwoken.
-      try {
-        const woken = wire.wake(target, how);
-        probe?.woke(target, how, mark);
-        await woken;
-        wokenDeviceIds.push(target.deviceId);
-      } catch (err) {
-        console.warn(`[delivery] ${kind}: wake failed`, err);
+  let r = deliveryAct<DoorAnswerJson>({
+    op: "doorStart",
+    kind,
+    targets: targets.map(({ deviceId, roomId, isMain, isAnchor }) => ({ deviceId, roomId, isMain, isAnchor })),
+    same: holdsAtAll ? samePersonPairs(targets) : [],
+    acknowledges: targets.filter((t) => wire.acknowledges?.(t) === true).map((t) => t.deviceId),
+    receiptId: req.receiptId ?? null,
+    revoke: req.revoke === true,
+    has: {
+      ensure: !!wire.ensure, park: !!wire.park, unpark: !!wire.unpark, awaitSpread: !!wire.awaitSpread,
+      note: !!wire.note, wake: !!wire.wake, mirror: !!wire.mirror,
+    },
+    now: Date.now(),
+  });
+  const door = r.door as number;
+  let outcome: NonNullable<DoorAnswerJson["outcome"]> | null = null;
+  try {
+    for (;;) {
+      for (const h of r.holds ?? []) {
+        for (const t of h.held) gehalten.add(t.deviceId);
+        const halt = runHold(h);
+        halt.catch(() => { /* collected in `heldSettled` */ });
+        halte.push(halt);
+        for (const t of h.held) probe?.held(of(t), of(h.anchor));
       }
+      const s = r.step;
+      let answer: boolean | string | null = null;
+      switch (s.do) {
+        // The door asks for an id where it first needs one: the draw is ours.
+        case "mint": answer = makeAckId(); break;
+        case "mirror":
+          try { await wire.mirror?.(); answer = true; } catch (err) { console.warn(`[delivery] ${kind}: mirror failed`, err); answer = false; }
+          break;
+        case "ensure": wire.ensure?.(of(s.target)); break;
+        case "park": answer = (await wire.park?.(of(s.target), s.ack)) !== false; break;
+        case "note": wire.note?.(of(s.target), s.phase); break;
+        case "send": answer = await send(s); break;
+        case "sent": sent(s, rejectionsBefore); break;
+        case "unpark":
+          try { await wire.unpark?.(of(s.target), s.ack); answer = true; } catch (err) { console.warn(`[delivery] ${kind}: unpark failed`, err); answer = false; }
+          break;
+        case "wake": {
+          const t = of(s.target);
+          const mark = probe?.wakeMark() ?? 0;
+          try {
+            const woken = wire.wake?.(t, s.how);
+            probe?.woke(t, s.how, mark);
+            await woken;
+            answer = true;
+          } catch (err) {
+            console.warn(`[delivery] ${kind}: wake failed`, err);
+            answer = false;
+          }
+          break;
+        }
+        case "finished": outcome = r.outcome ?? null; break;
+        default: throw new Error(`delivery-pipeline: the door cannot ${s.do}`);
+      }
+      if (outcome) break;
+      r = deliveryAct<DoorAnswerJson>({ op: "doorNext", door, answer, now: Date.now() });
     }
+  } finally {
+    if (!outcome) deliveryAct({ op: "doorDrop", door });
   }
 
-  probe?.close({ parkedDeviceIds, wokenDeviceIds, how, canWake: !!wire.wake, wakeAudience, wakeCap: cap });
+  const how = deliveryWakeFor(kind, { revoke: req.revoke === true });
+  const cap = rule.wake.via === "wakeup" ? rule.wake.capPerSend : null;
+  probe?.close({ parkedDeviceIds: outcome.parkedDeviceIds, wokenDeviceIds: outcome.wokenDeviceIds, how, canWake: !!wire.wake, wakeAudience: outcome.wakeAudience, wakeCap: cap });
 
   return {
-    delivered,
+    delivered: outcome.delivered,
     targets,
-    pendingDeviceIds,
-    parkedDeviceIds,
-    wokenDeviceIds,
-    heldDeviceIds,
-    // KEIN Fehler nach aussen, und das ist kein Verschlucken: ein Halt, der
-    // wirft, hat seine Ausweise im `finally` schon eingezogen und die Sendung
-    // liegen lassen — die Warteschlange traegt sie weiter (**P16**). Den
-    // Aufrufer trifft das nicht: er wartet auf dieses Feld nicht, und eine
-    // Zusage, die niemand abholt, duerfte nicht als unbehandelte Ablehnung
-    // stehen bleiben.
+    pendingDeviceIds: outcome.pendingDeviceIds,
+    parkedDeviceIds: outcome.parkedDeviceIds,
+    wokenDeviceIds: outcome.wokenDeviceIds,
+    heldDeviceIds: outcome.heldDeviceIds,
     heldSettled: halte.length ? Promise.all(halte).then(() => undefined, () => undefined) : null,
-    mirrored,
+    mirrored: outcome.mirrored,
   };
 }

@@ -100,8 +100,9 @@ const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const returned = outbox.match(/park: \(t, ack\) => add(Moment|Pinboard|Bring|Poll|Timetable|Cost|Budget)Pending\(/g) ?? [];
   ok(returned.length === 10, `(3) all ten Circle parks return the outbox's answer (${returned.length})`);
   const pipeline = src("../src/app/lib/delivery-pipeline.ts");
-  // The second argument is the receipt id the entry is parked with (2912x: `parkKennung`).
-  ok(/if \(\(await wire\.park\(target, \w+\(target\)\)\) === false\) return;/.test(pipeline), "(3) the pipeline counts `false` as not parked");
+  // The second argument is the receipt id the entry is parked with (2912x); since 4454af the
+  // core's door names it in its `park` step, and the driver answers „not parked" for `false`.
+  ok(/answer = \(await wire\.park\?\.\(of\(s\.target\), s\.ack\)\) !== false;/.test(pipeline), "(3) the pipeline counts `false` as not parked");
 }
 
 console.log(`circle-landing-2950x: ${pass} passed, ${fail} failed`);

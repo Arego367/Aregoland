@@ -96,8 +96,19 @@ pub enum DoorStep {
     Wake { target: TargetInfo, how: WakeInstruction },
     /// Hold only: answer `Ok(true)` = the anchor FILED it (1844).
     AwaitSpread { anchor: TargetInfo, ack: Option<String> },
+    /// Report (4454af, answer `Done`): one target's sending is over — the line
+    /// took it or not, whether its entry is still parked, and when the spacing
+    /// lets it go again when the door recorded the send (`None`: no record).
+    Sent { target: TargetInfo, ok: bool, parked: bool, due_in: Option<Millis> },
+    /// Report (4454af, hold only, answer `Done`): a held device's end — the
+    /// anchor filed it (unparked, `ok` none), or it was sent to afterwards.
+    Released { target: TargetInfo, filed: bool, ok: Option<bool> },
     /// The delivery is over (for a hold: the hold is over).
     Finished,
+    /// 4454af: draw a door id for this target now — where the web drew it,
+    /// right before the park or send that first needs it (`kennungFuer`).
+    /// Answer with [`Door::give_id`] / [`Hold::give_id`], then `Done`.
+    Mint { target: TargetInfo },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,6 +133,8 @@ pub struct Outcome {
     pub woken_device_ids: Vec<String>,
     pub held_device_ids: Vec<String>,
     pub mirrored: bool,
+    /// How many were to be woken before the cap (the probe's `wakeAudience`, 4454af).
+    pub wake_audience: usize,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -175,6 +188,10 @@ struct Ctx {
 }
 
 impl Ctx {
+    /// The target's id is not drawn yet (a door started with ids given has them all).
+    fn unminted(&self, i: usize) -> bool {
+        self.ids[i].is_empty()
+    }
     fn ack(&self, i: usize) -> Option<String> {
         (self.clear[i] == Some(ClearRule::Ack)).then(|| self.ids[i].clone())
     }
@@ -195,8 +212,9 @@ impl Ctx {
 enum Provide {
     Send,
     AwaitSend(Millis),
-    AfterSend { ok: bool },
-    AwaitUnpark,
+    AfterSend { ok: bool, due: Option<Millis> },
+    AwaitUnpark { due: Option<Millis> },
+    Report { ok: bool, due: Option<Millis> },
     Over { ok: bool },
 }
 
@@ -215,6 +233,9 @@ impl Provide {
         loop {
             match *self {
                 Provide::Send => {
+                    if c.clear[i] == Some(ClearRule::Ack) && c.unminted(i) {
+                        return Some(DoorStep::Mint { target: c.t(i) });
+                    }
                     *self = Provide::AwaitSend(now);
                     return Some(DoorStep::Send { target: c.t(i), ack: c.ack(i) });
                 }
@@ -222,38 +243,50 @@ impl Provide {
                     let ok = answer == Answer::Ok(true);
                     let id = &c.targets[i].device_id;
                     if ok {
+                        let mut due = None;
+                        let receipt = c.receipt_id.clone().or(c.ack(i));
                         if c.ack(i).is_some() {
-                            spacing.note_send(c.kind, &c.targets[i].room_id, c.receipt_id.clone().or(c.ack(i)).as_deref(), started, 0);
+                            spacing.note_send(c.kind, &c.targets[i].room_id, receipt.as_deref(), started, 0);
+                            // The listeners hear only of a record (`noteDoorSend` answers null without a receipt).
+                            if receipt.as_deref().is_some_and(|r| !r.is_empty()) {
+                                due = Some((started + super::resend::resend_spacing_ms(0.0) - now).max(0));
+                            }
                         }
-                        *self = Provide::AfterSend { ok };
+                        *self = Provide::AfterSend { ok, due };
                         if c.history == Some(SendHistory::OnSend) && c.has.note {
                             return Some(DoorStep::Note { target: c.t(i), phase: Phase::Sent });
                         }
                     } else {
                         pending.push(id.clone());
-                        *self = Provide::Over { ok };
+                        *self = Provide::Report { ok, due: None };
                     }
                 }
-                Provide::AfterSend { ok } => {
+                Provide::AfterSend { ok, due } => {
                     let id = &c.targets[i].device_id;
                     if parked.contains(id) && c.clear[i] == Some(ClearRule::OwnSendOk) && c.has.unpark {
-                        *self = Provide::AwaitUnpark;
+                        *self = Provide::AwaitUnpark { due };
                         return Some(DoorStep::Unpark { target: c.t(i), ack: c.park_id(i) });
                     }
                     if parked.contains(id) && c.clear[i] == Some(ClearRule::OwnSendOk) {
                         // `await wire.unpark?.()` without an unpark: undefined, no throw.
                         parked.retain(|d| d != id);
                     }
-                    *self = Provide::Over { ok };
+                    *self = Provide::Report { ok, due };
                 }
-                Provide::AwaitUnpark => {
+                Provide::AwaitUnpark { due } => {
                     if answer.yes() {
                         let id = c.targets[i].device_id.clone();
                         if let Some(p) = parked.iter().position(|d| *d == id) {
                             parked.remove(p);
                         }
                     }
-                    *self = Provide::Over { ok: true };
+                    *self = Provide::Report { ok: true, due };
+                }
+                Provide::Report { ok, due } => {
+                    *self = Provide::Over { ok };
+                    let target = c.t(i);
+                    let parked_now = parked.contains(&target.device_id);
+                    return Some(DoorStep::Sent { target, ok, parked: parked_now, due_in: due });
                 }
                 Provide::Over { .. } => return None,
             }
@@ -286,6 +319,8 @@ pub struct Door {
     wake_list: Vec<usize>,
     out: Outcome,
     holds: Vec<Hold>,
+    /// The target a [`DoorStep::Mint`] asked an id for.
+    asked: Option<usize>,
 }
 
 impl Door {
@@ -318,11 +353,31 @@ impl Door {
         _now: Millis,
         mint: &mut dyn FnMut() -> String,
     ) -> Result<Door, DoorError> {
+        if Row::of(kind).targets == TargetHow::ServerRelay {
+            return Err(DoorError::ServerRelay(kind));
+        }
+        let targets = targets_for(kind, req, index);
+        Self::start_given(kind, targets, &|a, b| index.same_account(a, b), receipt_id, revoke, has, acknowledges, mint)
+    }
+
+    /// One delivery to targets the platform resolved (4454af: the web's
+    /// `deliveryTargetsFor` until its fan-out is the core's too, 4454ag);
+    /// `same_account` says which of them are one person (card 4's answer).
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_given(
+        kind: DeliveryKind,
+        targets: Vec<TargetInfo>,
+        same_account: &dyn Fn(&str, &str) -> bool,
+        receipt_id: Option<&str>,
+        revoke: bool,
+        has: WireHas,
+        acknowledges: &dyn Fn(&TargetInfo) -> bool,
+        mint: &mut dyn FnMut() -> String,
+    ) -> Result<Door, DoorError> {
         let row = Row::of(kind);
         if row.targets == TargetHow::ServerRelay {
             return Err(DoorError::ServerRelay(kind));
         }
-        let targets = targets_for(kind, req, index);
         let clear: Vec<Option<ClearRule>> = targets.iter().map(|t| cleared_by_for(kind, acknowledges(t))).collect();
         let ids: Vec<String> = targets.iter().map(|_| mint()).collect();
         let history = match row.durability {
@@ -342,7 +397,7 @@ impl Door {
                     continue;
                 }
                 let g: Vec<usize> = (0..targets.len())
-                    .filter(|&t| !targets[t].is_anchor && !given[t] && index.same_account(&anchor.device_id, &targets[t].device_id))
+                    .filter(|&t| !targets[t].is_anchor && !given[t] && same_account(&anchor.device_id, &targets[t].device_id))
                     .collect();
                 for &t in &g {
                     given[t] = true;
@@ -380,7 +435,20 @@ impl Door {
             wake_list: Vec::new(),
             out: Outcome { targets, ..Outcome::default() },
             holds: Vec::new(),
+            asked: None,
         })
+    }
+
+    /// Hand in the door id the platform drew for the target of the last
+    /// [`DoorStep::Mint`] (4454af); then [`Door::next`] goes on.
+    pub fn give_id(&mut self, id: &str) -> bool {
+        match self.asked.take() {
+            Some(i) => {
+                self.c.ids[i] = id.to_string();
+                true
+            }
+            None => false,
+        }
     }
 
     /// The outcome so far (complete once [`DoorStep::Finished`] came).
@@ -430,6 +498,11 @@ impl Door {
                             }
                             self.parked_before[i] = true;
                             if self.c.has.park {
+                                let needs_id = (PARK_ALWAYS_WITH_ID.contains(&self.c.kind) && waits_for_receipt(self.c.kind)) || self.c.clear[i] == Some(ClearRule::Ack);
+                                if needs_id && self.c.unminted(i) {
+                                    self.asked = Some(i);
+                                    return DoorStep::Mint { target: self.c.t(i) };
+                                }
                                 self.stage = Stage::Prepare { i, sub: 2 };
                                 return DoorStep::Park { target: self.c.t(i), ack: self.c.park_id(i) };
                             }
@@ -474,6 +547,9 @@ impl Door {
                     let t = self.order[j];
                     let (pending, parked) = (&mut self.out.pending_device_ids, &mut self.out.parked_device_ids);
                     if let Some(step) = self.provide.step(&self.c, t, answer, now, spacing, pending, parked) {
+                        if matches!(step, DoorStep::Mint { .. }) {
+                            self.asked = Some(t);
+                        }
                         return step;
                     }
                     answer = Answer::Done;
@@ -521,6 +597,7 @@ impl Door {
                 }
                 _ => (0..self.c.targets.len()).filter(|&t| self.out.pending_device_ids.contains(&self.c.targets[t].device_id)).collect(),
             };
+            self.out.wake_audience = audience.len();
             self.wake_list = match self.c.cap {
                 Some(cap) => audience.into_iter().take(cap as usize).collect(),
                 None => audience,
@@ -548,6 +625,7 @@ enum HStage {
     AwaitUnpark { g: usize },
     Ensure { g: usize },
     Providing { g: usize },
+    Released { g: usize },
     Wake { k: usize },
     AwaitWake { k: usize },
     Done,
@@ -563,13 +641,25 @@ pub struct Hold {
     parked: Vec<String>,
     wake_list: Vec<usize>,
     out: HoldOutcome,
+    asked: Option<usize>,
 }
 
 impl Hold {
     fn new(c: Ctx, anchor: usize, group: Vec<usize>, parked_before: &[bool]) -> Hold {
         // `nachParked`: every group member the first pass PARKED AT — also one whose park said false.
         let parked = group.iter().filter(|&&t| parked_before[t]).map(|&t| c.targets[t].device_id.clone()).collect();
-        Hold { c, anchor, group, stage: HStage::Start, provide: Provide::Over { ok: false }, parked, wake_list: vec![], out: HoldOutcome::default() }
+        Hold { c, anchor, group, stage: HStage::Start, provide: Provide::Over { ok: false }, parked, wake_list: vec![], out: HoldOutcome::default(), asked: None }
+    }
+
+    /// [`Door::give_id`] for a hold.
+    pub fn give_id(&mut self, id: &str) -> bool {
+        match self.asked.take() {
+            Some(i) => {
+                self.c.ids[i] = id.to_string();
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn anchor(&self) -> &TargetInfo {
@@ -608,8 +698,13 @@ impl Hold {
                 }
                 HStage::AwaitUnpark { g } => {
                     // A throwing unpark rejects the hold: the rest stays parked (the queue carries it).
-                    self.stage = if answer.yes() { HStage::Unpark { g: g + 1 } } else { HStage::Done };
-                    answer = Answer::Done;
+                    if !answer.yes() {
+                        self.stage = HStage::Done;
+                        answer = Answer::Done;
+                        continue;
+                    }
+                    self.stage = HStage::Unpark { g: g + 1 };
+                    return DoorStep::Released { target: self.c.t(self.group[g]), filed: true, ok: None };
                 }
                 HStage::Ensure { g } => {
                     let Some(&t) = self.group.get(g) else {
@@ -626,10 +721,18 @@ impl Hold {
                 HStage::Providing { g } => {
                     let t = self.group[g];
                     if let Some(step) = self.provide.step(&self.c, t, answer, now, spacing, &mut self.out.pending_device_ids, &mut self.parked) {
+                        if matches!(step, DoorStep::Mint { .. }) {
+                            self.asked = Some(t);
+                        }
                         return step;
                     }
                     answer = Answer::Done;
+                    self.stage = HStage::Released { g };
+                }
+                HStage::Released { g } => {
+                    let Provide::Over { ok } = self.provide else { unreachable!() };
                     self.stage = HStage::Ensure { g: g + 1 };
+                    return DoorStep::Released { target: self.c.t(self.group[g]), filed: false, ok: Some(ok) };
                 }
                 HStage::Wake { k } => {
                     let Some(&t) = self.wake_list.get(k) else {

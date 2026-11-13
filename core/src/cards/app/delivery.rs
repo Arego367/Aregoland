@@ -44,11 +44,13 @@ pub struct Delivery {
     /// times and waiting packets live per page, as the web's module state did.
     pub queue: OrderQueue,
     pub rosters: RosterIntros,
+    /// The deliveries and holds running through the door (4454af).
+    pub doors: super::delivery_door::Doors,
 }
 
 impl Default for Delivery {
     fn default() -> Delivery {
-        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind(), queue: OrderQueue::new(""), rosters: RosterIntros::default() }
+        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind(), queue: OrderQueue::new(""), rosters: RosterIntros::default(), doors: Default::default() }
     }
 }
 
@@ -462,6 +464,10 @@ impl Delivery {
                 self.ledger.flush(&*_cx.store);
                 ledger_done(&mut self.ledger, "null".to_string())
             }
+            other if other.starts_with("door") || other == "holdNext" => match super::delivery_door::act(&mut self.doors, &mut self.spacing, other, o)? {
+                Some(t) => t,
+                None => return Err(bad("unknown action")),
+            },
             other => match super::delivery_queue::act(&mut self.queue, &mut self.rosters, _cx, other, o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown action")),
