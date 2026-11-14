@@ -2,6 +2,8 @@ import type { WireReply } from "@/app/lib/reply-quote";
 import { clockStamp } from "@/app/lib/clock-format";
 import { createRingGiveUp } from "@/app/lib/group-ring-give-up";
 import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from "react";
+import ColumnFrame from "@/app/components/ColumnFrame";
+import { useReplaceConfirm } from "@/app/components/ColumnReplaceConfirm";
 import { ScreenStanding } from "@/app/components/ScreenStanding";
 import { noteScreenRender } from "@/app/lib/load-times";
 import type { TestNavigator } from "@/app/lib/testmode/navigator";
@@ -402,6 +404,8 @@ export default function App() {
   const [groupProfileData, setGroupProfileData] = useState<{ groupId: string; from?: "kreis" } | null>(null);
   /** 1201: App-Level ContactDetailModal — Avatar-Tap auf Person aus MenschenScreen. */
   const [contactDetail, setContactDetail] = useState<import("@/app/types").Contact | null>(null);
+  // 4873aj/m: replacing contact details with unsaved input in the Menschen frame asks first (0.1.120).
+  const menschenReplace = useReplaceConfirm();
   /** 343a: Offene Kontakt-Anfrage im Antwort-Dialog (Ja/Nein/Blockieren). */
   const [contactRequestDetail, setContactRequestDetail] = useState<IncomingContactRequest | null>(null);
   /** 343b: Offene Kontakt-Empfehlung im Dialog (Anfragen/Verwerfen). */
@@ -4606,6 +4610,176 @@ export default function App() {
     else delete document.documentElement.dataset.vollbild;
   }, [vollbild]);
 
+  // 4873m (0.1.120): the three Menschen pieces, rendered in the Menschen frame
+  // on a Menschen trip and at their own places otherwise.
+  const chatInMenschen = currentScreen === "chatConversation" && !!activeChatData && chatOrigin === "menschen";
+  const menschenFramed = currentScreen === "menschen" || chatInMenschen;
+  const contactInMenschen = !!contactDetail && menschenFramed;
+  const chatScreenNode = activeChatData ? (
+          <ChatScreen
+            // 3301 (H4c): the peer — for a profile's conversation its `peerId`.
+            chatId={chatPeerId(activeChatData)}
+            chatName={activeChatData.name}
+            chatAvatar={activeChatData.avatarUrl}
+            isGroup={activeChatData.isGroup}
+            roomId={activeChatData.roomId}
+            onStartGroupCall={(type, onLateReason) => {
+              // 2786e: no call into a circle I was taken out of (0.1.78).
+              if (groupMembershipEnded(activeChatData.id)) return i18n.t("kreis.membershipEnded");
+              const members = loadGroupMembers(activeChatData.id);
+              // Der Grund geht zurück an den Chat — dort steht er unter dem
+              // Kopf, in dem der Anruf-Knopf sitzt (`0 App Module.md` 0.1.56).
+              return startGroupCall({
+                memberDeviceIds: members.map((m) => m.deviceId),
+                contextName: activeChatData.name,
+                mediaType: type,
+                groupId: activeChatData.id,
+              }, onLateReason);
+            }}
+            // 4873m: in the Menschen frame „Zurück" also closes the contact details to its right (0.1.120).
+            onBack={() => { if (chatInMenschen) setContactDetail(null); leaveChat(); }}
+            onDeleteContact={(contactId) => {
+              // Forgejo #24: „Konto löschen" direkt aus dem Chat — gleiche restlose
+              // Tilgung wie „Kontakt entfernen" im Kontakt-Detail, danach zurück.
+              purgeContactEverywhere(contactId);
+              setCurrentScreen("menschen");
+            }}
+            chatLockReason={
+              // 454az: Kein 'removed'-Sperrhinweis mehr — Block/Entfernen wirkt still.
+              // Für den Absender sieht es aus wie normal gesendet (die Nachricht wird
+              // beim Entferner still verworfen, shouldDropIncomingFrom). Nur der
+              // 'pending'-Fall (eigene noch nicht zurück-bestätigte Anfrage) bleibt.
+              contactStatusMap[activeChatData.id] === 'pending'
+                ? `${activeChatData.name} hat dich hinzugefügt. Füge ${activeChatData.name} zurück hinzu um antworten zu können.`
+                : null
+            }
+            p2pStatus={activeP2P?.status ?? 'connecting'}
+            p2pError={activeP2P?.error ?? null}
+            sendP2PMessage={sendP2PMessage}
+            sendP2PFile={sendP2PFile}
+            sendP2PEdit={sendP2PEdit}
+            sendP2PDelete={sendP2PDelete}
+            sendP2PChatClear={sendP2PChatClear}
+            onLastMessage={(text) => { updateChatLastMessage(activeChatData.id, text); setChatListVersion((v) => v + 1); }}
+            registerMessageHandler={registerMessageHandlerCb}
+            unregisterMessageHandler={unregisterMessageHandlerCb}
+            registerStatusHandler={registerStatusHandlerCb}
+            unregisterStatusHandler={unregisterStatusHandlerCb}
+            registerEditHandler={registerEditHandlerCb}
+            unregisterEditHandler={unregisterEditHandlerCb}
+            registerDeleteHandler={registerDeleteHandlerCb}
+            unregisterDeleteHandler={unregisterDeleteHandlerCb}
+            registerClearHandler={registerClearHandlerCb}
+            unregisterClearHandler={unregisterClearHandlerCb}
+            sendCallSignal={async (roomId, signal) => manager.sendCallSignal(roomId, signal)}
+            // 538af — beim Anruf-Start nicht nur verbinden, sondern einen still toten
+            // („Zombie") Pair-Room-Socket sofort prüfen + neu aufbauen (NAT-Timeout,
+            // auch im selben WLAN). Sonst ginge das erste Offer ins Leere und der
+            // Anruf käme erst nach der ~20s-Heartbeat-Heilung an (oder gar nicht).
+            connectCallRoom={(roomId) => manager.ensureFreshConnection(roomId)}
+            getCallChannelSecurity={(roomId) => manager.getCallChannelSecurity(roomId ?? activeChatData.roomId)}
+            // 635 (Schicht 3): P2P-Status JEDER Pair-Room (nicht nur der aktiven) —
+            // so startet der Anruf, sobald irgendein aufgelöstes Geräte-Ziel verbindet.
+            getRoomP2PStatus={(roomId) => p2pStatuses[roomId]?.status ?? 'disconnected'}
+            // Anruf-Schnellstart: Anruf-Signale sind zustellbar (Signal-Session +
+            // Relay-Notweg/DataChannel) — der Anruf startet, ohne den vollen
+            // DataChannel-Aufbau der Gegenseite abzuwarten.
+            isCallPathReady={(roomId) => manager.isCallPathReady(roomId)}
+            isPairRefused={(roomId) => manager.isPairRefused(roomId)}
+            registerCallSignalHandler={registerCallSignalHandlerCb}
+            unregisterCallSignalHandler={unregisterCallSignalHandlerCb}
+            setActiveCallRooms={setActiveCallRoomsCb}
+            setCallTalking={setCallTalkingCb}
+            onChatCleared={() => { updateChatLastMessage(activeChatData.id, ''); setChatListVersion((v) => v + 1); }}
+            deepLinkMessageId={chatDeepLinkMessageId}
+            onDeepLinkConsumed={() => setChatDeepLinkMessageId(null)}
+            onOpenTaskDiscussion={(containerId, messageId) => {
+              setAlltagDeepLink({ containerId, messageId });
+              setCurrentScreen("calendar");
+            }}
+            onOpenGroupProfile={handleOpenGroupProfile}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+          />
+  ) : null;
+  const menschenNode = (
+          <MenschenScreen
+            onBack={() => goBack("dashboard")}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onScanQRCode={navigateToQrScan}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+            onSelectEntry={(entry) => menschenReplace.guard(contactDetail ? ["contact"] : [], () => { setContactDetail(null); handleMenschenOpenChat(entry); })}
+            openEntryId={chatInMenschen ? activeChatData?.id ?? null : contactDetail?.id ?? null}
+            onStartCall={handleMenschenStartCall}
+            onOpenRoomProfile={handleOpenRoomProfile}
+            onOpenContactDetail={(entry) => menschenReplace.guard(contactDetail && contactDetail.id !== entry.id ? ["contact"] : [], () => handleOpenContactDetailFromEntry(entry))}
+            onOpenContactRequest={handleOpenContactRequest}
+            onOpenContactShare={handleOpenContactShare}
+            onOpenPendingShare={handleOpenPendingShare}
+            onRemoveDeletedAccount={(entry) => purgeContactEverywhere(entry.id)}
+            onOpenChatAtMessage={handleSearchOpenChatAtMessage}
+            onOpenRoomMessage={handleSearchOpenRoomMessage}
+            onOpenCallContact={handleSearchOpenCallContact}
+            entriesVersion={chatListVersion + contactsVersion}
+            identity={identity}
+            onContactAdded={() => { setContactsVersion((v) => v + 1); setChatListVersion((v) => v + 1); }}
+          />
+  );
+  const contactDetailNode = contactDetail ? (
+        <AfterPaint><ContactDetailModal
+          contact={contactDetail}
+          onClose={() => setContactDetail(null)}
+          onUpdateContact={(updated) => {
+            // 63b: eigene lokale Notiz-Felder persistieren (rein lokal, nur für den Betrachter).
+            if (updated.type !== "group") {
+              saveContactNote(updated.id, {
+                phone: updated.phone, email: updated.email, address: updated.address,
+                birthday: updated.birthday, note: updated.note, nickname: updated.nickname,
+              });
+            }
+            setContactDetail(updated);
+          }}
+          tabs={[]}
+          onStartChat={(c) => {
+            setContactDetail(null);
+            const persisted = loadPersistedChats().find((p) => p.id === c.id);
+            if (persisted) {
+              openChat(c.id, { id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl, isGroup: persisted.isGroup, roomId: persisted.roomId });
+            } else {
+              handleStartChat(c);
+            }
+          }}
+          onStartCall={(c, type) => {
+            const alreadyOpen = currentScreen === "chatConversation" && activeChatData?.id === c.id;
+            setContactDetail(null);
+            const persisted = loadPersistedChats().find((p) => p.id === c.id);
+            if (persisted) {
+              openChat(c.id, { id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl, isGroup: persisted.isGroup, roomId: persisted.roomId });
+            } else {
+              handleStartChat(c);
+            }
+            // ChatScreen lauscht auf das Event und startet den Anruf, sobald p2pStatus=connected.
+            // 2943 (K LOW 10): handed over when the chat says it listens.
+            requestChatCall(c.id, type, alreadyOpen);
+          }}
+          onRemoveContact={(contactId) => {
+            // 1299: Vollständige lokale Tilgung — sonst tauchen Reste aus
+            // CallLog oder PersistedChat als Geister-Einträge in der
+            // Menschen-Liste auf (siehe buildMenschenEntries-Aggregation).
+            purgeContactEverywhere(contactId);
+            setContactDetail(null);
+          }}
+          onBlockContact={(contactId) => {
+            void contactId;
+            setContactDetail(null);
+          }}
+        /></AfterPaint>
+  ) : null;
+
   return (
     <AppErrorBoundary>
     <MotionConfig reducedMotion={reduceMotion ? "always" : "user"}>
@@ -4920,94 +5094,8 @@ export default function App() {
           />
         )}
 
-        {screenOpen && currentScreen === "chatConversation" && activeChatData && (
-          <ChatScreen
-            // 3301 (H4c): the peer — for a profile's conversation its `peerId`.
-            chatId={chatPeerId(activeChatData)}
-            chatName={activeChatData.name}
-            chatAvatar={activeChatData.avatarUrl}
-            isGroup={activeChatData.isGroup}
-            roomId={activeChatData.roomId}
-            onStartGroupCall={(type, onLateReason) => {
-              // 2786e: no call into a circle I was taken out of (0.1.78).
-              if (groupMembershipEnded(activeChatData.id)) return i18n.t("kreis.membershipEnded");
-              const members = loadGroupMembers(activeChatData.id);
-              // Der Grund geht zurück an den Chat — dort steht er unter dem
-              // Kopf, in dem der Anruf-Knopf sitzt (`0 App Module.md` 0.1.56).
-              return startGroupCall({
-                memberDeviceIds: members.map((m) => m.deviceId),
-                contextName: activeChatData.name,
-                mediaType: type,
-                groupId: activeChatData.id,
-              }, onLateReason);
-            }}
-            onBack={leaveChat}
-            onDeleteContact={(contactId) => {
-              // Forgejo #24: „Konto löschen" direkt aus dem Chat — gleiche restlose
-              // Tilgung wie „Kontakt entfernen" im Kontakt-Detail, danach zurück.
-              purgeContactEverywhere(contactId);
-              setCurrentScreen("menschen");
-            }}
-            chatLockReason={
-              // 454az: Kein 'removed'-Sperrhinweis mehr — Block/Entfernen wirkt still.
-              // Für den Absender sieht es aus wie normal gesendet (die Nachricht wird
-              // beim Entferner still verworfen, shouldDropIncomingFrom). Nur der
-              // 'pending'-Fall (eigene noch nicht zurück-bestätigte Anfrage) bleibt.
-              contactStatusMap[activeChatData.id] === 'pending'
-                ? `${activeChatData.name} hat dich hinzugefügt. Füge ${activeChatData.name} zurück hinzu um antworten zu können.`
-                : null
-            }
-            p2pStatus={activeP2P?.status ?? 'connecting'}
-            p2pError={activeP2P?.error ?? null}
-            sendP2PMessage={sendP2PMessage}
-            sendP2PFile={sendP2PFile}
-            sendP2PEdit={sendP2PEdit}
-            sendP2PDelete={sendP2PDelete}
-            sendP2PChatClear={sendP2PChatClear}
-            onLastMessage={(text) => { updateChatLastMessage(activeChatData.id, text); setChatListVersion((v) => v + 1); }}
-            registerMessageHandler={registerMessageHandlerCb}
-            unregisterMessageHandler={unregisterMessageHandlerCb}
-            registerStatusHandler={registerStatusHandlerCb}
-            unregisterStatusHandler={unregisterStatusHandlerCb}
-            registerEditHandler={registerEditHandlerCb}
-            unregisterEditHandler={unregisterEditHandlerCb}
-            registerDeleteHandler={registerDeleteHandlerCb}
-            unregisterDeleteHandler={unregisterDeleteHandlerCb}
-            registerClearHandler={registerClearHandlerCb}
-            unregisterClearHandler={unregisterClearHandlerCb}
-            sendCallSignal={async (roomId, signal) => manager.sendCallSignal(roomId, signal)}
-            // 538af — beim Anruf-Start nicht nur verbinden, sondern einen still toten
-            // („Zombie") Pair-Room-Socket sofort prüfen + neu aufbauen (NAT-Timeout,
-            // auch im selben WLAN). Sonst ginge das erste Offer ins Leere und der
-            // Anruf käme erst nach der ~20s-Heartbeat-Heilung an (oder gar nicht).
-            connectCallRoom={(roomId) => manager.ensureFreshConnection(roomId)}
-            getCallChannelSecurity={(roomId) => manager.getCallChannelSecurity(roomId ?? activeChatData.roomId)}
-            // 635 (Schicht 3): P2P-Status JEDER Pair-Room (nicht nur der aktiven) —
-            // so startet der Anruf, sobald irgendein aufgelöstes Geräte-Ziel verbindet.
-            getRoomP2PStatus={(roomId) => p2pStatuses[roomId]?.status ?? 'disconnected'}
-            // Anruf-Schnellstart: Anruf-Signale sind zustellbar (Signal-Session +
-            // Relay-Notweg/DataChannel) — der Anruf startet, ohne den vollen
-            // DataChannel-Aufbau der Gegenseite abzuwarten.
-            isCallPathReady={(roomId) => manager.isCallPathReady(roomId)}
-            isPairRefused={(roomId) => manager.isPairRefused(roomId)}
-            registerCallSignalHandler={registerCallSignalHandlerCb}
-            unregisterCallSignalHandler={unregisterCallSignalHandlerCb}
-            setActiveCallRooms={setActiveCallRoomsCb}
-            setCallTalking={setCallTalkingCb}
-            onChatCleared={() => { updateChatLastMessage(activeChatData.id, ''); setChatListVersion((v) => v + 1); }}
-            deepLinkMessageId={chatDeepLinkMessageId}
-            onDeepLinkConsumed={() => setChatDeepLinkMessageId(null)}
-            onOpenTaskDiscussion={(containerId, messageId) => {
-              setAlltagDeepLink({ containerId, messageId });
-              setCurrentScreen("calendar");
-            }}
-            onOpenGroupProfile={handleOpenGroupProfile}
-            onOpenProfile={() => navigateTo("profile")}
-            onOpenQRCode={() => navigateTo("qrcode")}
-            onOpenSettings={() => navigateTo("settings")}
-            onOpenHelp={openHelp}
-          />
-        )}
+        {/* 4873m: a chat opened from Menschen stands in the Menschen frame below. */}
+        {screenOpen && currentScreen === "chatConversation" && activeChatData && !chatInMenschen && chatScreenNode}
 
         {screenOpen && currentScreen === "profile" && (
           <ProfileScreen
@@ -5100,29 +5188,23 @@ export default function App() {
             onOpenSettings={() => navigateTo("settings")}
           />
         )}
-        {screenOpen && currentScreen === "menschen" && (
-          <MenschenScreen
-            onBack={() => goBack("dashboard")}
-            onOpenProfile={() => navigateTo("profile")}
-            onOpenQRCode={() => navigateTo("qrcode")}
-            onScanQRCode={navigateToQrScan}
-            onOpenSettings={() => navigateTo("settings")}
-            onOpenHelp={openHelp}
-            onSelectEntry={handleMenschenOpenChat}
-            onStartCall={handleMenschenStartCall}
-            onOpenRoomProfile={handleOpenRoomProfile}
-            onOpenContactDetail={handleOpenContactDetailFromEntry}
-            onOpenContactRequest={handleOpenContactRequest}
-            onOpenContactShare={handleOpenContactShare}
-            onOpenPendingShare={handleOpenPendingShare}
-            onRemoveDeletedAccount={(entry) => purgeContactEverywhere(entry.id)}
-            onOpenChatAtMessage={handleSearchOpenChatAtMessage}
-            onOpenRoomMessage={handleSearchOpenRoomMessage}
-            onOpenCallContact={handleSearchOpenCallContact}
-            entriesVersion={chatListVersion + contactsVersion}
-            identity={identity}
-            onContactAdded={() => { setContactsVersion((v) => v + 1); setChatListVersion((v) => v + 1); }}
-          />
+        {/* 4873m (0.1.120): Menschen on the column frame — level 1 the people,
+            level 2 a chat opened from them, level 3 (or 2) the contact details
+            as a window. One place in the tree for both screens, so the list
+            stays mounted while a chat opens beside it. */}
+        {screenOpen && menschenFramed && (
+          <>
+            <ColumnFrame
+              module="menschen"
+              unsaved={menschenReplace.unsaved}
+              levels={[
+                { id: "list", title: i18n.t("menschen.title"), node: menschenNode },
+                ...(chatInMenschen && chatScreenNode ? [{ id: "chat", key: activeChatData?.id, title: activeChatData?.name ?? "", node: chatScreenNode }] : []),
+                ...(contactInMenschen && contactDetailNode ? [{ id: "contact", key: contactDetail?.id, title: contactDetail?.name ?? "", node: contactDetailNode, headerless: true }] : []),
+              ]}
+            />
+            {menschenReplace.dialog}
+          </>
         )}
         {screenOpen && currentScreen === "groupProfile" && groupProfileData && identity && (
           <GroupProfileScreen
@@ -5647,56 +5729,7 @@ export default function App() {
       {/* 1201: App-Level ContactDetailModal — Avatar-Tap auf Person aus
           MenschenScreen öffnet dieses Modal. Aktionen aus dem Modal
           (Chat, Anruf, Blockieren, Entfernen) routen an die App-Handler. */}
-      {contactDetail && (
-        <AfterPaint><ContactDetailModal
-          contact={contactDetail}
-          onClose={() => setContactDetail(null)}
-          onUpdateContact={(updated) => {
-            // 63b: eigene lokale Notiz-Felder persistieren (rein lokal, nur für den Betrachter).
-            if (updated.type !== "group") {
-              saveContactNote(updated.id, {
-                phone: updated.phone, email: updated.email, address: updated.address,
-                birthday: updated.birthday, note: updated.note, nickname: updated.nickname,
-              });
-            }
-            setContactDetail(updated);
-          }}
-          tabs={[]}
-          onStartChat={(c) => {
-            setContactDetail(null);
-            const persisted = loadPersistedChats().find((p) => p.id === c.id);
-            if (persisted) {
-              openChat(c.id, { id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl, isGroup: persisted.isGroup, roomId: persisted.roomId });
-            } else {
-              handleStartChat(c);
-            }
-          }}
-          onStartCall={(c, type) => {
-            const alreadyOpen = currentScreen === "chatConversation" && activeChatData?.id === c.id;
-            setContactDetail(null);
-            const persisted = loadPersistedChats().find((p) => p.id === c.id);
-            if (persisted) {
-              openChat(c.id, { id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl, isGroup: persisted.isGroup, roomId: persisted.roomId });
-            } else {
-              handleStartChat(c);
-            }
-            // ChatScreen lauscht auf das Event und startet den Anruf, sobald p2pStatus=connected.
-            // 2943 (K LOW 10): handed over when the chat says it listens.
-            requestChatCall(c.id, type, alreadyOpen);
-          }}
-          onRemoveContact={(contactId) => {
-            // 1299: Vollständige lokale Tilgung — sonst tauchen Reste aus
-            // CallLog oder PersistedChat als Geister-Einträge in der
-            // Menschen-Liste auf (siehe buildMenschenEntries-Aggregation).
-            purgeContactEverywhere(contactId);
-            setContactDetail(null);
-          }}
-          onBlockContact={(contactId) => {
-            void contactId;
-            setContactDetail(null);
-          }}
-        /></AfterPaint>
-      )}
+      {contactDetail && !contactInMenschen && contactDetailNode}
 
       {/* 869: Neuverbinden-Abfrage — „was willst du zurückholen?". Zeigt sich
           nur auf einem frisch mit dem Profil verbundenen Gerät und hält den

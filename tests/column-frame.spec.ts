@@ -339,3 +339,31 @@ test('Kochen, Haus, Wolke: what is opened stands beside its list (4873o)', async
   await expect(tresor.locator('[data-column="item"] [data-column-window]')).toContainText('Neuer Eintrag');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+test('Menschen: list, chat and contact details side by side (4873m)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const frame = await openDemoTile(page, 'Menschen', 'menschen');
+  await expect(frame).toHaveAttribute('data-columns', '1');
+  // A chat opened from the list stands beside it; the person's row is marked.
+  await frame.getByRole('button', { name: /^Chat mit .* öffnen$/ }).first().click();
+  await expect(frame).toHaveAttribute('data-columns', '2');
+  await expect(frame.locator('[data-column="list"] [aria-current="true"]')).toHaveCount(1);
+  await expect(frame.locator('[data-app-menu="header"]')).toHaveCount(1);
+  await expect(frame.locator('[data-column="chat"] [data-app-menu="header"]')).toHaveCount(1);
+  if (process.env.COLUMN_SHOT) await page.screenshot({ path: process.env.COLUMN_SHOT.replace('.png', '-menschen.png') });
+  // A person's picture opens their details as the third column, no darkened screen.
+  await frame.locator('[data-column="list"]').getByRole('button', { name: /^Profil von .* öffnen$|öffnen$/ }).first().click();
+  await expect(frame).toHaveAttribute('data-columns', '3');
+  await expect(frame.locator('[data-column="contact"] [data-column-window]')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // „Zurück" in the chat closes the chat and the details to its right; the list stands again.
+  await frame.locator('[data-column="chat"] [data-device-back]').first().click();
+  await expect(frame.locator('[data-column="chat"]')).toHaveCount(0);
+  await expect(frame.locator('[data-column="contact"]')).toHaveCount(0);
+  await expect(frame).toHaveAttribute('data-columns', '1');
+  // Phone width: the chat replaces the list as before.
+  await page.setViewportSize({ width: 400, height: 800 });
+  await frame.getByRole('button', { name: /^Chat mit .* öffnen$/ }).first().click();
+  await expect(frame).toHaveAttribute('data-columns', '1');
+  await expect(frame.locator('[data-column="chat"]')).toHaveCount(1);
+});

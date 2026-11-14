@@ -51,6 +51,8 @@ interface MenschenScreenProps {
   onScanQRCode?: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
+  /** 4873m (0.1.120): the person whose chat or details stand open beside the list — their row is marked. */
+  openEntryId?: string | null;
   onSelectEntry?: (entry: MenschenEntry) => void;
   onStartCall?: (entry: MenschenEntry, type: "audio" | "video") => void;
   /** Tap auf Nachricht-Treffer aus einem Direkt-/Gruppenchat — öffnet Chat mit Scroll zur Position. */
@@ -257,6 +259,7 @@ export default function MenschenScreen({
   onOpenSettings,
   onOpenHelp,
   onSelectEntry,
+  openEntryId = null,
   onStartCall,
   onOpenChatAtMessage,
   onOpenRoomMessage,
@@ -662,7 +665,7 @@ export default function MenschenScreen({
                   return (
                     <li
                       key={entry.id}
-                      className={`relative flex items-center gap-3 px-4 py-3 hover:bg-surface active:bg-surface transition-colors ${rowBg}`}
+                      className={`relative flex items-center gap-3 px-4 py-3 hover:bg-surface active:bg-surface transition-colors ${openEntryId === entry.id ? "bg-surface-2" : rowBg}`}
                     >
                       {/* 1201: rote 4px-Akzent-Linie bei Ungelesen/Verpasst (Card 4.2). */}
                       {/* 1146b: orange 4px-Linie bei Fremd-Einträgen — rot überschreibt orange. */}
@@ -753,6 +756,7 @@ export default function MenschenScreen({
                       <button
                         type="button"
                         onClick={() => (isRequest || isShare || isPendingShare || isBitte ? onAvatarTap(entry) : onSelectEntry?.(entry))}
+                        aria-current={openEntryId === entry.id ? "true" : undefined}
                         aria-label={isBitte || isRequest || isShare || isPendingShare ? undefined : t("menschen.openChat", { name: entry.name })}
                         className="flex-1 min-w-0 text-start rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
