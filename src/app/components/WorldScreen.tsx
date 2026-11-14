@@ -15,6 +15,7 @@ import Button from "./Button";
 import { CenteredDialog, DialogTitle, DialogDescription } from "./ui/AppDialog";
 import WorldFilterEditor from "./WorldFilterEditor";
 import ColumnFrame from "./ColumnFrame";
+import { useReplaceConfirm } from "./ColumnReplaceConfirm";
 import WorldListEditor from "./WorldListEditor";
 import WorldContentView from "./WorldContentView";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
@@ -140,10 +141,24 @@ export default function WorldScreen({
   const customLists = useMemo(() => lists.filter((l) => !l.builtin), [lists]);
   const everythingEmpty = filters.length === 0 && customLists.length === 0;
 
-  const openEntity = (entity: WorldEntity) => setSub({ kind: "content", entityId: entity.id });
+  // 4873aj (0.1.120): what replaces an open editor with unsaved input asks first.
+  const replace = useReplaceConfirm();
+  const editorOpenId = filterEditor?.id ?? listEditor?.id ?? null;
+  const closeEditors = () => { setFilterEditor(null); setListEditor(null); };
+  const openEntity = (entity: WorldEntity) => {
+    const go = () => { closeEditors(); setSub({ kind: "content", entityId: entity.id }); };
+    // The editor belongs to the filter or list it was opened for; opening
+    // another one replaces both columns to its right.
+    if (editorOpenId && editorOpenId !== entity.id) replace.guard(["edit"], go);
+    else setSub({ kind: "content", entityId: entity.id });
+  };
   const editEntity = (entity: WorldEntity) => {
-    if (entity.kind === "filter") setFilterEditor(entity);
-    else setListEditor(entity);
+    const go = () => {
+      if (entity.kind === "filter") { setListEditor(null); setFilterEditor(entity); }
+      else { setFilterEditor(null); setListEditor(entity); }
+    };
+    if (editorOpenId && editorOpenId !== entity.id) replace.guard(["edit"], go);
+    else go();
   };
 
   // Die Editoren stehen außerhalb der Ansichts-Zweige: „Bearbeiten" im Kopf
@@ -153,12 +168,13 @@ export default function WorldScreen({
     <>
       {filterEditor && (
         <WorldFilterEditor
+          key={filterEditor.id}
           filter={filterEditor}
           onClose={() => setFilterEditor(null)}
         />
       )}
       {listEditor && (
-        <WorldListEditor list={listEditor} onClose={() => setListEditor(null)} />
+        <WorldListEditor key={listEditor.id} list={listEditor} onClose={() => setListEditor(null)} />
       )}
     </>
   );
@@ -369,7 +385,7 @@ export default function WorldScreen({
             type="button"
             onClick={() => {
               setCreateDialogOpen(false);
-              setFilterEditor(emptyFilter());
+              replace.guard(["edit"], () => { setListEditor(null); setFilterEditor(emptyFilter()); });
             }}
             className="w-full flex items-start gap-3 p-4 rounded-2xl bg-surface border border-line hover:border-accent hover:bg-surface-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[64px]"
           >
@@ -383,7 +399,7 @@ export default function WorldScreen({
             type="button"
             onClick={() => {
               setCreateDialogOpen(false);
-              setListEditor(emptyList());
+              replace.guard(["edit"], () => { setFilterEditor(null); setListEditor(emptyList()); });
             }}
             className="w-full flex items-start gap-3 p-4 rounded-2xl bg-surface border border-line hover:border-accent hover:bg-surface-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[64px]"
           >
@@ -406,14 +422,18 @@ export default function WorldScreen({
 
   const editorTitle = filterEditor ? filterEditor.name || t("world.title") : listEditor ? listEditor.name || t("world.title") : "";
   return (
+    <>
     <ColumnFrame
       module="world"
+      unsaved={replace.unsaved}
       levels={[
         { id: "overview", title: t("world.title"), node: overview },
         ...(contentNode ? [{ id: "content", title: contentTitle, node: contentNode }] : []),
-        ...(filterEditor || listEditor ? [{ id: "edit", title: editorTitle, node: editors, headerless: true }] : []),
+        ...(filterEditor || listEditor ? [{ id: "edit", key: editorOpenId ?? undefined, title: editorTitle, node: editors, headerless: true }] : []),
       ]}
     />
+    {replace.dialog}
+    </>
   );
 }
 

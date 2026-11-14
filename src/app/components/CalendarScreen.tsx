@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import ColumnFrame from "./ColumnFrame";
+import { useReplaceConfirm } from "./ColumnReplaceConfirm";
 import { ColumnPageContext, ColumnPageOpenContext, ColumnSlotContext, useColumnPage, useColumnPageSlot } from "./column-slot";
 import { createPortal } from "react-dom";
 import Tabs from "./Tabs";
@@ -2942,21 +2943,46 @@ export default function CalendarScreen({
   const alltagOpenKey = Object.entries(alltagOpen).filter(([, v]) => v).map(([k]) => k).join(",");
   const alltagPrevOpen = useRef<string[]>([]);
   const [alltagLevel2, setAlltagLevel2] = useState<"task" | "list" | "event" | "eventform" | null>(null);
+  // 4873aj: a page opened while the one it would replace holds unsaved input
+  // waits in limbo (no place in the document) until the question is answered.
+  const replace = useReplaceConfirm();
+  const [alltagLimbo, setAlltagLimbo] = useState<string | null>(null);
+  const levelOfOpen = (k: string): "task" | "list" | "event" | "eventform" =>
+    k.endsWith("task") ? "task" : k.endsWith("list") ? "list" : (k as "event" | "eventform");
+  const closeAlltagPages = (keys: readonly string[], keepDay: "task" | "list" | null) => {
+    if (keys.includes("newtask")) setShowNewTask(false);
+    if (keys.includes("newlist")) setShowNewList(false);
+    if (keys.includes("event")) { setDetailEvent(null); setDetailInstanceDate(null); }
+    if (keys.includes("eventform")) setShowForm(false);
+    if (keys.includes("daytask") || keys.includes("daylist")) setDayPagesClose((c) => ({ n: c.n + 1, keep: keepDay }));
+  };
   useEffect(() => {
     const opened = alltagOpenKey ? alltagOpenKey.split(",") : [];
     const newly = opened.filter((k) => !alltagPrevOpen.current.includes(k));
     alltagPrevOpen.current = opened;
     const k = newly[newly.length - 1];
     if (k) {
-      if (k !== "newtask") setShowNewTask(false);
-      if (k !== "newlist") setShowNewList(false);
-      if (k !== "event") { setDetailEvent(null); setDetailInstanceDate(null); }
-      if (k !== "eventform") setShowForm(false);
-      const keep = k === "daytask" ? "task" : k === "daylist" ? "list" : null;
-      if (opened.some((o) => (o === "daytask" || o === "daylist") && o !== k)) setDayPagesClose((c) => ({ n: c.n + 1, keep }));
+      const others = opened.filter((o) => o !== k);
+      const keepDay = k === "daytask" ? "task" : k === "daylist" ? "list" : null;
+      const take = () => {
+        closeAlltagPages(others, keepDay);
+        setAlltagLimbo(null);
+        setAlltagLevel2(levelOfOpen(k));
+      };
+      if (others.length > 0 && replace.isUnsaved(...others.map(levelOfOpen))) {
+        setAlltagLimbo(levelOfOpen(k));
+        replace.guard(others.map(levelOfOpen), take, () => {
+          setAlltagLimbo(null);
+          closeAlltagPages([k], k === "daytask" ? "list" : k === "daylist" ? "task" : null);
+        });
+        return;
+      }
+      take();
+      return;
     }
-    const top = k ?? opened[opened.length - 1];
-    setAlltagLevel2(!top ? null : top.endsWith("task") ? "task" : top.endsWith("list") ? "list" : (top as "event" | "eventform"));
+    const top = opened[opened.length - 1];
+    setAlltagLevel2(top ? levelOfOpen(top) : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alltagOpenKey]);
   // 4220r: the entry tapped in a group closed — back into the group (`circleEdit`).
   // Counted from its real opening, as `circleReturn` above.
@@ -3542,6 +3568,7 @@ export default function CalendarScreen({
           onTaskEditorOpenChange={setDayTaskEditorOpen}
           closePages={dayPagesClose}
           openEventId={detailEvent?.id ?? null}
+          guardReplace={replace.guard}
           onOpenProfile={onOpenProfile}
           onOpenQRCode={onOpenQRCode}
           onOpenSettings={onOpenSettings}
@@ -4012,14 +4039,19 @@ export default function CalendarScreen({
   );
 
   return (
+    <>
     <ColumnFrame
       module="alltag"
+      unsaved={replace.unsaved}
+      limbo={alltagLimbo ? [alltagLimbo] : undefined}
       levels={[
         { id: "day", title: t('calendar.title'), node: <ColumnPageOpenContext.Provider value={notePageOpen}>{screen}</ColumnPageOpenContext.Provider> },
         ...(level2 ? [{ id: level2, title: t(ALLTAG_PAGE_TITLE[level2]), node: null, portal: true }] : []),
         ...(level2 === "task" && listFromTask ? [{ id: "list", title: t(ALLTAG_PAGE_TITLE.list), node: null, portal: true }] : []),
       ]}
     />
+    {replace.dialog}
+    </>
   );
 }
 

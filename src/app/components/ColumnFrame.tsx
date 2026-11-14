@@ -46,6 +46,12 @@ export interface ColumnLevel {
    * the screen. At one column the slot is not there and the page is today's.
    */
   portal?: boolean;
+  /**
+   * 4873aj: what is open in this level (a task id, a filter id …). When it
+   * changes under the same `id`, the level counts as a new page: its
+   * „unsaved" mark starts again.
+   */
+  key?: string;
 }
 
 interface ColumnFrameProps {
@@ -53,6 +59,20 @@ interface ColumnFrameProps {
   module: string;
   /** The open levels, main view first. */
   levels: readonly ColumnLevel[];
+  /**
+   * 4873aj: the frame marks a level „unsaved" here once someone typed or
+   * changed something in its column (a native `input`/`change` inside it —
+   * also in a page standing in its slot), and drops the mark when the level
+   * closes or its `key` changes. The module reads it before it replaces a
+   * level (`useReplaceConfirm`).
+   */
+  unsaved?: { current: Set<string> };
+  /**
+   * 4873aj: page levels opened while the module still asks whether to replace
+   * the one before — their pages get a slot that is not in the document, so
+   * they stand nowhere until the answer.
+   */
+  limbo?: readonly string[];
 }
 
 function initialWidth(): number {
@@ -63,7 +83,7 @@ function isRtl(el: Element | null): boolean {
   return !!el && getComputedStyle(el).direction === "rtl";
 }
 
-export default function ColumnFrame({ module, levels }: ColumnFrameProps) {
+export default function ColumnFrame({ module, levels, unsaved, limbo }: ColumnFrameProps) {
   const { t } = useTranslation();
   const rootRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(initialWidth);
@@ -144,6 +164,44 @@ export default function ColumnFrame({ module, levels }: ColumnFrameProps) {
         return [id, { el, slot: slotOf(i, byId.get(id)!) }];
       }))
     : null;
+  // 4873aj: limbo slots — detached elements, one per id, stable.
+  const limboEls = useRef(new Map<string, HTMLElement>());
+  const pagesWithLimbo = (() => {
+    if (!limbo?.length || typeof document === "undefined") return pagesValue;
+    const out: Record<string, { el: HTMLElement; slot: ColumnSlot | null }> = { ...(pagesValue ?? {}) };
+    for (const id of limbo) {
+      let el = limboEls.current.get(id);
+      if (!el) { el = document.createElement("div"); limboEls.current.set(id, el); }
+      out[id] = { el, slot: null };
+    }
+    return out;
+  })();
+  // 4873aj: the „unsaved" marks — set by a native input inside a column, dropped
+  // when the level closes or what it shows (`key`) changes.
+  const keysSeen = useRef(new Map<string, string | undefined>());
+  useEffect(() => {
+    if (!unsaved) return;
+    const now = new Map(levels.map((l) => [l.id, l.key]));
+    for (const id of [...unsaved.current]) {
+      if (!now.has(id) || keysSeen.current.get(id) !== now.get(id)) unsaved.current.delete(id);
+    }
+    keysSeen.current = now;
+  });
+  const inputRefs = useRef(new Map<string, (el: HTMLDivElement | null) => void>());
+  const inputRef = (id: string) => {
+    let fn = inputRefs.current.get(id);
+    if (!fn) {
+      let attached: HTMLDivElement | null = null;
+      const mark = () => { unsaved?.current.add(id); };
+      fn = (el: HTMLDivElement | null) => {
+        if (attached) { attached.removeEventListener("input", mark, true); attached.removeEventListener("change", mark, true); }
+        attached = el;
+        if (el) { el.addEventListener("input", mark, true); el.addEventListener("change", mark, true); }
+      };
+      inputRefs.current.set(id, fn);
+    }
+    return fn;
+  };
   // A level that hosts a shown page (it opened it) must stay mounted even when
   // it dropped off on the left or was hidden — the page lives in its tree.
   const lastPortalAt = framed.reduce((at, l, i) => (l.portal && shownIds.has(l.id) ? i : at), -1);
@@ -218,7 +276,7 @@ export default function ColumnFrame({ module, levels }: ColumnFrameProps) {
       data-column-frame={module}
       data-columns={cells.length}
     >
-      <ColumnPageContext.Provider value={pagesValue}>
+      <ColumnPageContext.Provider value={pagesWithLimbo}>
       {framed.map((level) => {
         const i = cells.findIndex((c) => c.id === level.id);
         const cell = i >= 0 ? cells[i] : null;
@@ -285,7 +343,7 @@ export default function ColumnFrame({ module, levels }: ColumnFrameProps) {
           >
             {grip}
             {strip}
-            <div className={cn("flex-1 min-h-0 flex flex-col", !shown && "hidden")}>{content}</div>
+            <div ref={inputRef(level.id)} className={cn("flex-1 min-h-0 flex flex-col", !shown && "hidden")}>{content}</div>
           </div>
         );
       })}

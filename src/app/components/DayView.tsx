@@ -412,6 +412,8 @@ interface DayViewProps {
   closePages?: { n: number; keep: "task" | "list" | null };
   /** 4873ag: the appointment whose page stands open beside the day view — its row is marked. */
   openEventId?: string | null;
+  /** 4873aj: replacing an open task/list page by another one asks first when it holds unsaved input. */
+  guardReplace?: (ids: readonly string[], proceed: () => void) => void;
   /** The one app header's account menu, for the task page (0.1.1). */
   onOpenProfile?: () => void;
   onOpenQRCode?: () => void;
@@ -453,6 +455,7 @@ export default function DayView({
   onTaskEditorOpenChange,
   closePages,
   openEventId = null,
+  guardReplace,
   onOpenProfile,
   onOpenQRCode,
   onOpenSettings,
@@ -1351,11 +1354,13 @@ export default function DayView({
   /** Editor öffnen — Vorkommen-IDs werden zum Master aufgelöst. */
   const handleOpenItemEditor = (task: Task) => {
     const occ = parseTaskOccurrenceId(task.id);
-    if (occ) {
-      const master = tasks.find((t) => t.id === occ.masterId);
-      if (master) { setEditingTask(master); return; }
+    const target = (occ && tasks.find((t) => t.id === occ.masterId)) || task;
+    // 4873aj: another task in place of an open one with unsaved input — ask first.
+    if (editingTask && editingTask.id !== target.id && guardReplace) {
+      guardReplace(["task"], () => setEditingTask(target));
+      return;
     }
-    setEditingTask(task);
+    setEditingTask(target);
   };
 
   // 4698: the task card's buttons — one source for Alltag and the group (card 0.1.119).
@@ -1673,7 +1678,10 @@ export default function DayView({
                     // 4115t: a list I only look at has no add row either.
                     onAddItem={list.revoked || taskViewOnly(list) ? undefined : (title) => handleAddListItem(list.id, title)}
                     withdrawnTasks={withdrawnTasks.filter((e) => e.listId === list.id)}
-                    onOpenEditContainer={list.revoked ? undefined : () => setEditingList(list)}
+                    onOpenEditContainer={list.revoked ? undefined : () => {
+                      if (editingList && editingList.id !== list.id && guardReplace) guardReplace(["list"], () => setEditingList(list));
+                      else setEditingList(list);
+                    }}
                     editOpen={editingList?.id === list.id}
                     onKeepRevoked={() => handleKeepRevokedList(list.id)}
                     onDeleteRevoked={() => handleDeleteRevokedList(list.id)}
@@ -1720,6 +1728,8 @@ export default function DayView({
       <AnimatePresence>
         {editingTask && (
           <TaskEditorModal
+            // 4873n/aj: beside the day view another task can replace this one — a fresh page for it.
+            key={editingTask.id}
             initial={editingTask}
             lists={taskLists}
             timeBlocks={timeBlocks}
@@ -1750,6 +1760,7 @@ export default function DayView({
         )}
         {editingList && (
           <TaskListEditorModal
+            key={editingList.id}
             initial={editingList}
             myDeviceId={myDeviceId}
             contacts={contactPicker}

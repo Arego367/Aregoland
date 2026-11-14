@@ -251,3 +251,49 @@ test('Alltag: the task page stands beside the day view (4873n)', async ({ page }
   await expect(page.locator('[data-task-page].inset-visible')).toHaveCount(1);
   await expect(frame).toHaveAttribute('data-columns', '1');
 });
+
+test('Asks before replacing a column with unsaved input (4873aj)', async ({ page }) => {
+  test.setTimeout(120_000);
+  // Welt: an edited filter editor, then another filter is opened.
+  const welt = await openDemoTile(page, 'Welt', 'world');
+  const rows = welt.getByRole('button', { name: /^Filter .* öffnen$/ });
+  const nameOf = async (i: number) => ((await rows.nth(i).getAttribute('aria-label')) ?? '').replace(/^Filter (.*) öffnen$/, '$1');
+  const a = await nameOf(0);
+  const b = await nameOf(1);
+  await rows.nth(0).click();
+  await welt.getByRole('button', { name: `Filter ${a} bearbeiten` }).click();
+  const field = welt.locator('[data-column-window] input').first();
+  await field.fill('Ungespeichert 4873aj');
+  await welt.getByRole('button', { name: `Filter ${b} öffnen` }).click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('Ungespeichertes verwerfen?');
+  await ask.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(welt.locator('[data-column-window] input').first()).toHaveValue('Ungespeichert 4873aj');
+  await welt.getByRole('button', { name: `Filter ${b} öffnen` }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Verwerfen und öffnen' }).click();
+  await expect(welt.locator('[data-column="edit"]')).toHaveCount(0);
+  await expect(welt.locator('[data-column="overview"] [aria-current="true"]')).toHaveAttribute('aria-label', `Filter ${b} öffnen`);
+  // Untouched: the editor is replaced without a question.
+  await welt.getByRole('button', { name: `Filter ${b} bearbeiten` }).click();
+  await welt.getByRole('button', { name: `Filter ${a} öffnen` }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(welt.locator('[data-column="edit"]')).toHaveCount(0);
+
+  // Alltag: a new task with a typed title, then „Neuer Termin".
+  const alltag = await openDemoTile(page, 'Alltag', 'alltag');
+  await alltag.getByRole('button', { name: 'Neue Aufgabe', exact: true }).click();
+  await alltag.locator('[data-column="task"] [data-task-page] input').first().fill('Halb fertig 4873aj');
+  await alltag.getByRole('button', { name: 'Neuer Termin', exact: true }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('Ungespeichertes verwerfen?');
+  // Meanwhile the new page stands nowhere — no window over the screen.
+  await expect(page.locator('[data-event-form-page].inset-visible')).toHaveCount(0);
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(alltag.locator('[data-column="task"] [data-task-page] input').first()).toHaveValue('Halb fertig 4873aj');
+  await expect(alltag.locator('[data-column="eventform"]')).toHaveCount(0);
+  await expect(page.locator('[data-event-form-page]')).toHaveCount(0);
+  await alltag.getByRole('button', { name: 'Neuer Termin', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Verwerfen und öffnen' }).click();
+  await expect(alltag.locator('[data-column="eventform"] [data-event-form-page]')).toBeVisible();
+  await expect(alltag.locator('[data-column="task"]')).toHaveCount(0);
+});

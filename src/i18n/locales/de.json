@@ -251,7 +251,10 @@
   "columnFrame": {
     "hide": "Spalte ausblenden",
     "show": "Spalte einblenden",
-    "width": "Spaltenbreite"
+    "width": "Spaltenbreite",
+    "discardTitle": "Ungespeichertes verwerfen?",
+    "discardBody": "In der offenen Seite steht noch etwas, das nicht gespeichert ist. Wenn du jetzt etwas anderes öffnest, geht es verloren.",
+    "discardConfirm": "Verwerfen und öffnen"
   },
   "dragSort": {
     "handle": "{{name}} verschieben",
