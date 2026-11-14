@@ -11,6 +11,9 @@ on {a}
 logcat-watch
 mark-at {sent}
 expect-some 330 Neue Datei|New file
+# 4892w: the wake's lines at once - the Galaxy's log buffer rotates within minutes
+sleep 20
+logcat-dump wake
 sleep 150
 unlock
 launch

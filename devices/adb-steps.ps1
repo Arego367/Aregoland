@@ -135,8 +135,9 @@
 #   heap-report [name]     the JS heap now (used/total) and the 25 functions whose
 #                          sampled allocations are still alive, largest first; the
 #                          whole aggregate into heap-<name>-<serial>.txt
-#   logcat-dump            AregoFcmService / AregoWakeupNotifier / AregoLocation lines since then, into
-#                          the result (logcat-<serial>.txt) and the job log
+#   logcat-dump [name]     AregoFcmService / AregoWakeupNotifier / AregoLocation lines since then, into
+#                          the result (logcat-<serial>.txt) and the job log; with a name
+#                          logcat-<name>-<serial>.txt, kept beside the end-of-run dump (4892w)
 #   record-start [name]    record the screen of this device (3522r) - half size, low
 #                          bit rate, so the file stays small for the way back; Android
 #                          ends a recording after 180 s by itself (record-stop and
@@ -797,9 +798,11 @@ function Loop-Resume([string]$serial, [string]$package) {
 # A run that ends - done or failed - dumps every device it started a log on,
 # so a failed expectation still leaves the evidence behind.
 $script:logcatOf = @{}
-function Logcat-Dump([string]$serial) {
+function Logcat-Dump([string]$serial, [string]$name = '') {
 	$lc = & $adb -s $serial logcat -d -s 'AregoFcmService:*' 'AregoWakeupNotifier:*' 'AregoShellNative:*' 'AregoPage:*' 'AregoLocation:*' 2>&1 | Out-String
-	$f = Join-Path $env:KZ_RESULT "logcat-$serial.txt"
+	# 4892w: a named dump keeps its own file - the busy Galaxy's log buffer rotates
+	# within minutes, and the end-of-run dump would overwrite the early one.
+	$f = Join-Path $env:KZ_RESULT $(if ($name) { "logcat-$name-$serial.txt" } else { "logcat-$serial.txt" })
 	Set-Content -Path $f -Value $lc -Encoding UTF8
 	$lines = @($lc -split "`r?`n" | Where-Object { $_ -match 'Arego' })
 	Say "  logcat ${serial}: $($lines.Count) lines (logcat-$serial.txt)"
@@ -1693,7 +1696,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Say "  position $where through test providers $($done -join ', '), set again every second (taken off at the end)"
 		}
 		'logcat-start' { Need-Dev; Adb logcat -c | Out-Null; Set-Mark; $script:logcatOf[$script:dev] = $true }
-		'logcat-dump' { Need-Dev; Logcat-Dump $script:dev }
+		'logcat-dump' { Need-Dev; Logcat-Dump $script:dev $(if ($rest) { $rest -replace '[^A-Za-z0-9_.-]', '-' } else { '' }) }
 		'logcat-full' {
 			Need-Dev
 			$name = if ($rest) { $rest -replace '[^A-Za-z0-9_.-]', '-' } else { 'now' }

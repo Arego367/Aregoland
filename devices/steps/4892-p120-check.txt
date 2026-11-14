@@ -17,6 +17,9 @@ logcat-watch
 mark-at {sent}
 # the wake-up reaches the locked phone (a wake held in the sender's pause series comes within 5 min)
 expect-some 330 Neue Datei|New file
+# 4892w: the wake's lines at once - the Galaxy's log buffer rotates within minutes
+sleep 20
+logcat-dump wake
 # the sender's 60 s stay runs out; nobody touches A meanwhile
 sleep 150
 unlock
