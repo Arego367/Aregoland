@@ -12,6 +12,10 @@
 //   1. the first answer lost on the way → it goes again and the caller reaches 'connecting'.
 //   2. the callee's own candidates go again with it.
 //   3. once the callee's line stands, no further answer goes out.
+//   4. (4909) the ICE path alone standing on the callee does not stop it —
+//      measured 14.11.2026: the callee's iceConnectionState went 'connected'
+//      before the caller held the answer; the resend stopped, the caller
+//      never got it. Only the secured line (connectionState) proves it.
 //
 // Counter-check (tests/mutants/tests/call-answer-resend.smoke.mjs.patch): the
 // manager ignores the core's `resendAnswer` → 1 and 2 go red.
@@ -138,6 +142,14 @@ console.log("\n── the callee's first answer is lost on the way ──");
   ok(answers() >= 2, `1: the answer went again (${answers()} answers)`);
   ok(a.getState() === "connecting", `1: the caller took it — connecting (${a.getState()})`);
   ok(ices() >= 2, `2: the callee's candidate went again with it (${ices()} candidates)`);
+  // 4: only the ICE path comes up — the answer still goes on its beat.
+  calleePc.iceConnectionState = "connected";
+  calleePc.oniceconnectionstatechange?.();
+  await settle();
+  const iceOnly = answers();
+  await wait(3400);
+  await settle();
+  ok(answers() > iceOnly, `4: the ICE path alone stands — the answer goes again (${iceOnly} → ${answers()})`);
   calleePc?.report("connected");
   await settle();
   const after = answers();

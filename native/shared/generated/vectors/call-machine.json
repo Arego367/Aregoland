@@ -5006,10 +5006,6 @@
               "timer": "connect"
             },
             {
-              "c": "clear",
-              "timer": "resend"
-            },
-            {
               "c": "state",
               "callType": "audio",
               "state": "active"
@@ -5035,6 +5031,10 @@
         },
         {
           "commands": [
+            {
+              "c": "clear",
+              "timer": "resend"
+            },
             {
               "c": "releasePcReady"
             },
@@ -5272,10 +5272,6 @@
               "timer": "connect"
             },
             {
-              "c": "clear",
-              "timer": "resend"
-            },
-            {
               "c": "state",
               "callType": "video",
               "state": "active"
@@ -5307,6 +5303,10 @@
                 "action": "hangup",
                 "callType": "video"
               }
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
             },
             {
               "c": "releasePcReady"
@@ -7008,10 +7008,6 @@
               "timer": "connect"
             },
             {
-              "c": "clear",
-              "timer": "resend"
-            },
-            {
               "c": "state",
               "callType": "audio",
               "state": "active"
@@ -7335,10 +7331,6 @@
               "timer": "connect"
             },
             {
-              "c": "clear",
-              "timer": "resend"
-            },
-            {
               "c": "state",
               "callType": "audio",
               "state": "active"
@@ -7391,6 +7383,10 @@
                 "action": "hangup",
                 "callType": "audio"
               }
+            },
+            {
+              "c": "clear",
+              "timer": "resend"
             },
             {
               "c": "releasePcReady"
@@ -8972,10 +8968,6 @@
               "timer": "connect"
             },
             {
-              "c": "clear",
-              "timer": "resend"
-            },
-            {
               "c": "state",
               "callType": "video",
               "state": "active"
@@ -9001,6 +8993,10 @@
         },
         {
           "commands": [
+            {
+              "c": "clear",
+              "timer": "resend"
+            },
             {
               "c": "releasePcReady"
             },
@@ -9040,7 +9036,7 @@
       ]
     },
     {
-      "label": "callee: the answer goes again until the line stands (4880)",
+      "label": "callee: the answer goes again until the secured line stands (4880, 4909)",
       "steps": [
         {
           "commands": [
@@ -9273,10 +9269,6 @@
               "timer": "connect"
             },
             {
-              "c": "clear",
-              "timer": "resend"
-            },
-            {
               "c": "state",
               "callType": "video",
               "state": "active"
@@ -9301,7 +9293,16 @@
           }
         },
         {
-          "commands": [],
+          "commands": [
+            {
+              "c": "resendAnswer"
+            },
+            {
+              "c": "arm",
+              "ms": 3000,
+              "timer": "resend"
+            }
+          ],
           "event": {
             "connected": false,
             "e": "timer",
@@ -9321,6 +9322,10 @@
         },
         {
           "commands": [
+            {
+              "c": "clear",
+              "timer": "resend"
+            },
             {
               "c": "releasePcReady"
             },

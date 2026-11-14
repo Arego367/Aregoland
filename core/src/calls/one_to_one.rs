@@ -32,6 +32,7 @@ pub const OFFER_RESEND_INTERVAL_MS: i64 = 2_000;
 /// 4880 — the callee's answer resend until the media line stands: an answer
 /// lost on the way (a sealed frame the caller could not open, 13.11.2026) was
 /// never sent again, and the caller's offer doubles are dropped as doubles.
+/// 4909: until the secured line stands, not the ICE path alone (14.11.2026).
 pub const ANSWER_RESEND_MS: i64 = 3_000;
 /// An older callee never says it rings; the gate opens by itself.
 pub const RING_CONFIRM_FALLBACK_MS: i64 = 4_000;
@@ -580,10 +581,12 @@ impl CallMachine {
         self.media_lost_at = None;
         self.clear(CallTimer::Connect, out);
         self.clear(CallTimer::Reconnect, out);
-        // 4880: the line stands — the answer arrived.
-        if !self.is_caller {
-            self.clear(CallTimer::Resend, out);
-        }
+        // 4909: the callee's answer resend is NOT stopped here — this event
+        // also comes from the ICE path alone ('connected' on iceConnectionState),
+        // which stands on the callee before the caller holds the answer (the
+        // caller's ICE agent answers checks without it). Only the secured line
+        // (connectionState 'connected': DTLS needs the answer's fingerprint
+        // over there) proves the answer arrived — the resend tick reads that.
         if self.state == CallState::Connecting {
             self.set_state(CallState::Active, out);
             out.push(Command::ReportMediaPath);
@@ -626,7 +629,8 @@ impl CallMachine {
             }
             CallTimer::Resend if !self.is_caller => {
                 // 4880: still setting up — the answer may not have reached the caller.
-                if self.state == CallState::Connecting && self.has_answer && !connected {
+                // 4909: also once the ICE path stands (Active) — until the secured line does.
+                if matches!(self.state, CallState::Connecting | CallState::Active) && self.has_answer && !connected {
                     out.push(Command::ResendAnswer);
                     self.arm(CallTimer::Resend, ANSWER_RESEND_MS, out);
                 }

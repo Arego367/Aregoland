@@ -79,8 +79,9 @@ const SCENARIOS: Scenario[] = [
   { label: 'an answer in connecting is a renegotiation answer', steps: [...calleeActive.slice(0, -1), sig('answer', { sdp: SDP })] },
   { label: 'destroyed in a running call', steps: [...callerActive, { e: 'destroy' }, { e: 'start', callType: 'video' }] },
   { label: 'two calls in a row keep their own state', steps: [...callerActive, { e: 'mediaDisconnected', now: 3 }, { e: 'hangup' }, ...rung('video'), { e: 'accept' }, gen((g) => ({ e: 'answerMade', gen: g, sdp: SDP2 })), { e: 'mediaConnected' }, sig('hangup')] },
-  // 4880: the callee's answer resend — again on its beat while connecting, not once the line stands, nothing on a connected tick.
-  { label: 'callee: the answer goes again until the line stands (4880)', steps: [...rung('video'), { e: 'accept' }, gen((g) => ({ e: 'answerMade', gen: g, sdp: SDP2 })), { e: 'timer', timer: 'resend', connected: false }, { e: 'timer', timer: 'resend', connected: false }, { e: 'mediaConnected' }, { e: 'timer', timer: 'resend', connected: false }, sig('hangup')] },
+  // 4880: the callee's answer resend — again on its beat while connecting, nothing on a connected tick.
+  // 4909: 'mediaConnected' (the ICE path alone may send it) does not stop it — only a tick on a secured line does.
+  { label: 'callee: the answer goes again until the secured line stands (4880, 4909)', steps: [...rung('video'), { e: 'accept' }, gen((g) => ({ e: 'answerMade', gen: g, sdp: SDP2 })), { e: 'timer', timer: 'resend', connected: false }, { e: 'timer', timer: 'resend', connected: false }, { e: 'mediaConnected' }, { e: 'timer', timer: 'resend', connected: false }, sig('hangup')] },
   { label: 'callee: a resend tick on a line already up stops it (4880)', steps: [...rung(), { e: 'accept' }, gen((g) => ({ e: 'answerMade', gen: g, sdp: SDP2 })), { e: 'timer', timer: 'resend', connected: true }, { e: 'timer', timer: 'resend', connected: false }, { e: 'timer', timer: 'connect' }] },
 ];
 
