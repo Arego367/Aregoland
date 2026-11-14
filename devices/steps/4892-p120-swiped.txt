@@ -1,0 +1,26 @@
+# 4892 P120 (card 4.132), the honest limit: PREPARE A like
+# 4892-p120-background.txt, but the app swiped away (HOME + am kill, never
+# force-stop). Then the server sender sends with a SHORT stay, then
+# 4892-p120-swiped-check.txt. Expected per 4.132: an Android app whose process
+# has ended has no page to fetch with - the message comes only when A is open
+# while B is online again.
+#   adb-steps devices/steps/4892-p120-swiped.txt a=RZGL618P50X apkg=eu.aregoland.app.test abundle=dev
+#   node scripts/devices/server-sender.mjs send p120b<n>.jpg --mb 1 --stay 60
+#   adb-steps devices/steps/4892-p120-swiped-check.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=<B's name at A> pic=p120b<n> sent=<ms>
+pkg {apkg}
+on {a}
+launch
+sleep 8
+reach Menschen|People
+tap? Anhalten
+tap? Testlauf ansehen
+tap? Anhalten
+wait Angehalten 30
+bundle {abundle}
+leave-testlauf
+reach Menschen|People
+keep-paused
+logcat-start
+clear-shade
+close
+lock

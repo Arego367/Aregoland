@@ -1,0 +1,30 @@
+# 4892 P120 (card 4.132), the honest limit: after 4892-p120-swiped.txt and the
+# server sender's send with --stay 60. The wake-up notice still comes (the FCM
+# service runs without a page), then the job waits until B is gone and opens
+# the app. NO assertion on the picture: per 4.132 it is expected MISSING (no
+# page ran to fetch it); the screen and a shot say what stood there, the
+# tester reports it. The picture comes once B is online again
+# (`server-sender.mjs online --stay 300` while A is open).
+#   adb-steps devices/steps/4892-p120-swiped-check.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=<B's name at A> pic=<the sent file name> sent=<ms from the sender>
+pkg {apkg}
+on {a}
+logcat-watch
+mark-at {sent}
+expect-some 330 Neue Datei|New file
+sleep 150
+unlock
+launch
+sleep 8
+leave-testlauf
+reach Menschen|People
+tap Menschen|People
+tap~ Chat mit {toB}
+wait~ Kontakt-Details|contact details 30
+sleep 5
+screen
+shot p120-swiped-open
+logcat-dump
+reach Menschen|People
+tap Testlauf ansehen
+tap Weiter
+leave-testlauf

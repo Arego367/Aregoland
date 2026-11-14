@@ -1,0 +1,37 @@
+# 4892 P120 (card 4.132): the message was fetched WITHOUT opening the app.
+# CHECK on A after 4892-p120-background.txt and the server sender's send with
+# --stay 60: the wake-up notice comes (A stays locked, nobody opens it); the
+# job waits until the sender has surely gone offline again (its 60 s stay,
+# plus margin), and only then opens the app. The picture must already be in
+# the chat with B: B is gone, so it can only have come in the background
+# (the 45 s thaw after the wake-up, 4.92/4.132). RED = the picture is missing
+# - then the log says whether the thaw ran (`push:thaw`) and the page woke
+# (`wake-delivery`).
+# (Should kind ever have a Nest, the picture could also come from it on
+# opening - then this green proves less; the test world's kind has none.)
+#   adb-steps devices/steps/4892-p120-check.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=<B's name at A> pic=<the sent file name> sent=<ms from the sender>
+pkg {apkg}
+on {a}
+logcat-watch
+mark-at {sent}
+# the wake-up reaches the locked phone (a wake held in the sender's pause series comes within 5 min)
+expect-some 330 Neue Datei|New file
+# the sender's 60 s stay runs out; nobody touches A meanwhile
+sleep 150
+unlock
+launch
+sleep 5
+leave-testlauf
+reach Menschen|People
+tap Menschen|People
+tap~ Chat mit {toB}
+wait~ Kontakt-Details|contact details 30
+# already here, with B offline since minutes: fetched in the background
+wait~ {pic} 20
+shot p120-fetched
+logcat-dump
+# the loop runs again
+reach Menschen|People
+tap Testlauf ansehen
+tap Weiter
+leave-testlauf
