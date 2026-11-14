@@ -4162,8 +4162,6 @@
     "editorCancel": "Avbryt",
     "editorDelete": "Ta bort",
     "editorColorNone": "Ingen färg",
-    "editorReminderEnable": "Påminn på förfallodagen",
-    "editorReminderTime": "Tid för påminnelsen",
     "editorReminderNeedsDueDate": "Påminnelsen behöver ett förfallodatum.",
     "editorRecurNeedsDueDate": "Upprepningen behöver ett förfallodatum som ankare.",
     "taskRecurring": "Återkommande",

@@ -836,7 +836,7 @@ impl<'a> Planner<'a> {
         Ok(js::max(0.0, js::min(1439.0, TASK_ANCHOR_HOUR * 60.0 - to_num(Some(&off)))))
     }
 
-    fn task_entry(&self, task: Option<&Jv>, date: &Jv, fire: f64) -> R<Jv> {
+    fn task_entry(&self, task: Option<&Jv>, date: &Jv, fire: f64, row: usize) -> R<Jv> {
         let mut msg = JsObject::new();
         msg.set("k", Jv::s("task"));
         msg.set("title", or_undef(get(task, "title")?.cloned()));
@@ -846,25 +846,86 @@ impl<'a> Planner<'a> {
             let s = string(desc, "slice")?;
             msg.set("description", Jv::Str(s.iter().take(120).copied().collect()));
         }
-        Ok(entry(s_of(&[&u16s("task-rem:"), &text(get(task, "id")?), &u16s(":"), &text(Some(date))]), fire, Jv::Obj(msg)))
+        // The first row keeps the key it always had; every further one (4894)
+        // carries its number, so two rows on one day are two entries.
+        let suffix = if row == 0 { Vec::new() } else { u16s(&format!(":r{row}")) };
+        Ok(entry(s_of(&[&u16s("task-rem:"), &text(get(task, "id")?), &u16s(":"), &text(Some(date)), &suffix]), fire, Jv::Obj(msg)))
     }
 
-    /// `buildTaskReminders(task)`.
+    /// The task's reminder rows (4894, card 0.1.119): `reminders` when it
+    /// holds any, else the one `reminder` of before.
+    fn reminder_rows(task: Option<&Jv>) -> R<Vec<Jv>> {
+        if let Some(Jv::Arr(rows)) = def(get(task, "reminders")?) {
+            if !rows.is_empty() {
+                return Ok(rows.iter().filter(|r| truthy(Some(r))).cloned().collect());
+            }
+        }
+        let one = get(task, "reminder")?;
+        Ok(if truthy(one) { vec![one.cloned().unwrap_or(Jv::Null)] } else { Vec::new() })
+    }
+
+    /// A row's days before the date it counts from: whole, 0..=3660.
+    fn lead_days(r: Option<&Jv>) -> R<f64> {
+        match def(get(r, "leadDays")?) {
+            Some(Jv::Num(n)) if n.is_finite() && *n > 0.0 => Ok(js::min(3660.0, n.floor())),
+            _ => Ok(0.0),
+        }
+    }
+
+    /// `buildTaskReminders(task)`: every row, each occurrence at its time.
     fn task_reminders(&self, task: Option<&Jv>) -> R<Vec<Jv>> {
-        let reminder = get(task, "reminder")?;
-        let due = get(task, "dueDate")?;
-        if !truthy(reminder) || !truthy(due) {
+        let rows = Self::reminder_rows(task)?;
+        // Without a due date only a row on its own day can remind (as before:
+        // nothing else is read of such a task).
+        let own_day = |r: &Jv| matches!(def(r.get("onDate")), Some(Jv::Str(t)) if !t.is_empty());
+        if rows.is_empty() || (!truthy(get(task, "dueDate")?) && !rows.iter().any(own_day)) {
             return Ok(Vec::new());
         }
         let Some(mine) = taking_part(self.my_status(task, None)?) else { return Ok(Vec::new()) };
+        let mut out = Vec::new();
+        for (i, row) in rows.iter().enumerate() {
+            out.extend(self.task_row(task, Some(row), i, &mine)?);
+        }
+        Ok(out)
+    }
+
+    /// One reminder row of a task.
+    fn task_row(&self, task: Option<&Jv>, reminder: Option<&Jv>, row: usize, mine: &Option<Jv>) -> R<Vec<Jv>> {
         let minute = Self::minute_of_day(reminder)?;
-        let (from, to) = self.today_and(TASK_HORIZON_DAYS);
+        let mut out = Vec::new();
+        // „An einem bestimmten Tag" (4894): once, needs no due date.
+        let on = get(reminder, "onDate")?;
+        if matches!(def(on), Some(Jv::Str(t)) if !t.is_empty()) {
+            if strict_is(mine.as_ref(), "done") || strict_is(get(task, "status")?, "done") {
+                return Ok(out);
+            }
+            let (_, to) = self.today_and(TASK_HORIZON_DAYS);
+            if gt(on, Some(&Jv::Str(to))) {
+                return Ok(out);
+            }
+            let mut d = parse_date(&self.zone, on)?;
+            d.set_hours(0.0, minute);
+            if d.t.is_finite() && d.t > self.now {
+                out.push(self.task_entry(task, on.unwrap_or(&Jv::Null), d.t, row)?);
+            }
+            return Ok(out);
+        }
+        let due = get(task, "dueDate")?;
+        if !truthy(due) {
+            return Ok(out);
+        }
+        let lead = Self::lead_days(reminder)?;
+        // An occurrence just beyond the horizon whose reminder falls inside it
+        // counts too: the window reaches `lead` days further.
+        let (from, to) = self.today_and(TASK_HORIZON_DAYS + lead);
         let fire_on = |date: Option<&Jv>| -> R<f64> {
             let mut d = parse_date(&self.zone, date)?;
+            if lead > 0.0 {
+                d.set_date(d.get_date() - lead);
+            }
             d.set_hours(0.0, minute);
             Ok(d.t)
         };
-        let mut out = Vec::new();
         let recurrence = get(task, "recurrence")?;
         if truthy(recurrence) {
             if strict_is(get(task, "status")?, "done") {
@@ -896,7 +957,7 @@ impl<'a> Planner<'a> {
                 if fire <= self.now {
                     continue;
                 }
-                out.push(self.task_entry(task, date, fire)?);
+                out.push(self.task_entry(task, date, fire, row)?);
             }
             return Ok(out);
         }
@@ -914,7 +975,7 @@ impl<'a> Planner<'a> {
         if fire <= self.now {
             return Ok(out);
         }
-        out.push(self.task_entry(task, due.unwrap_or(&Jv::Null), fire)?);
+        out.push(self.task_entry(task, due.unwrap_or(&Jv::Null), fire, row)?);
         Ok(out)
     }
 

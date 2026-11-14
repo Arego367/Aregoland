@@ -2212,6 +2212,7 @@ export default function CalendarScreen({
       photos: taskPhotoRefs(patch.photos),
       color: patch.color,
       reminder: patch.reminder,
+      reminders: patch.reminders,
       recurrence: patch.recurrence,
       invitedMembers,
       invitedBy: invitedMembers || viewers?.length ? myDeviceId : undefined,
@@ -3580,6 +3581,7 @@ export default function CalendarScreen({
           onOpenContainerChat={onOpenContainerChat}
           onOpenSpaceTasks={onOpenSpaceTasks}
           onCreateTask={() => openNewTaskForm()}
+          onCreateTaskFrom={handleCreateTask}
           revealTaskId={createdTaskId}
           onCreateEvent={() => openNewEventForm()}
           onCreateList={() => openNewListForm()}

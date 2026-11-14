@@ -4162,8 +4162,6 @@
     "editorCancel": "Odustani",
     "editorDelete": "Izbriši",
     "editorColorNone": "Bez boje",
-    "editorReminderEnable": "Podsjeti na dan dospijeća",
-    "editorReminderTime": "Vrijeme podsjetnika",
     "editorReminderNeedsDueDate": "Podsjetnik treba datum dospijeća.",
     "editorRecurNeedsDueDate": "Ponavljanje treba datum dospijeća kao sidro.",
     "taskRecurring": "Ponavljajuće",

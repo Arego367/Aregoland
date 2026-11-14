@@ -15,7 +15,7 @@ import { whenCards } from '@/app/lib/core/app-core';
 // 3897a: Settings → Alltag runs in the core's cards module; the real screen waits for it too.
 await whenCards();
 
-function editor(initial: unknown, onSave: (patch: unknown) => void = NOOP): AuditCase {
+function editor(initial: unknown, onSave: (patch: unknown) => void = NOOP, more: Record<string, unknown> = {}): AuditCase {
   return {
     deck: '2847',
     render: () =>
@@ -28,9 +28,27 @@ function editor(initial: unknown, onSave: (patch: unknown) => void = NOOP): Audi
         allTasks: [],
         onSave,
         onClose: NOOP,
+        ...more,
       } as never),
   };
 }
+
+/** What a case hands on, kept for the spec (`window.<name>`). */
+const keep = (name: string) => (patch: unknown) => {
+  const w = window as unknown as Record<string, unknown[] | undefined>;
+  (w[name] ??= []).push(patch);
+};
+
+/** 4894: ten contacts — the opened list carries „Name suchen". */
+const TEN = ['Karin', 'Emma', 'Mia', 'Kai', 'Lena', 'Tom', 'Ben', 'Ida', 'Ole', 'Pia'].map((name, i) => ({
+  deviceId: `c${i}c${i}c${i}c${i}c${i}c${i}c${i}c${i}`.slice(0, 16),
+  displayName: name,
+}));
+
+/** 4894: the blocker list — three tasks to wait for. */
+const SOURCES = ['Milch kaufen', 'Müll rausbringen', 'Fenster putzen'].map((title, i) => ({
+  ...TASK, id: `src-${i}`, title,
+}));
 
 const CASES: AuditCases = {
   /** Neue Aufgabe — noch keine Farbe. */
@@ -41,6 +59,14 @@ const CASES: AuditCases = {
   merkt: editor(undefined, (patch) => {
     const w = window as unknown as { taskSaved?: unknown[] };
     (w.taskSaved ??= []).push(patch);
+  }),
+  /** 4894: a new task in Alltag with ten contacts — only me chosen. */
+  leute: editor(undefined, keep('taskSaved'), { contacts: TEN }),
+  /** 4894: „Aufgabe bearbeiten" with Löschen · Duplizieren · Speichern, and tasks to wait for. */
+  kopie: editor({ ...TASK, reminders: [{ atMinutes: 540 }, { atMinutes: 1080, leadDays: 1 }] }, keep('taskSaved'), {
+    onSaveAsNew: keep('taskCopied'),
+    onDelete: NOOP,
+    allTasks: SOURCES,
   }),
 };
 

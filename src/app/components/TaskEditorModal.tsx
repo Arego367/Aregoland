@@ -19,16 +19,18 @@
 
 import { type EditorTaskPhoto } from "./task-photos";
 import { compressPhotoToDataUrl } from "@/app/lib/moments";
-import { newAttachmentId } from "@/app/lib/group-attachments";
+import { getAttachment, newAttachmentId } from "@/app/lib/group-attachments";
+import { DEFAULT_REMINDER_MINUTES, newReminderRow, ruleToRow, savedTaskReminders, type ReminderChoice, type ReminderRow } from "@/app/lib/task-reminder-rows";
+import { loadPersistedChats } from "@/app/lib/chats";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 import { appLocale } from "@/app/lib/clock-format";
-import { useContext, useEffect, useState, useMemo } from "react";
+import { useContext, useEffect, useId, useState, useMemo } from "react";
 import { ColumnPageOpenContext, ColumnSlotContext, useColumnPage, useColumnPageSlot } from "./column-slot";
 import { createPortal } from "react-dom";
 import SelectField from "./SelectField";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from "@/i18n/react";
-import { resolvePeerLabel } from "@/app/lib/app-helpers";
+import { ownDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import {
   X,
   Trash2,
@@ -43,19 +45,19 @@ import {
   Plus,
   SlidersHorizontal,
   Camera,
+  Copy,
+  Check,
 } from "lucide-react";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import type {
   Task,
   TaskList,
   TaskReminder,
-  TaskInvitedMember,
   TaskDependency,
   TimeBlock,
   CalendarEvent,
 } from "@/app/types";
 import {
-  reminderMinuteOfDay,
   clampTaskPriority,
   TASK_PRIORITY_MIN,
   TASK_PRIORITY_MAX,
@@ -74,6 +76,7 @@ import CollapsibleSection, { SectionRow } from "./CollapsibleSection";
 import { FormGroup, FormPart, FormHead } from "./FormGroup";
 import RepeatPart, { repeatFollowAnchor, repeatFromRRule, repeatToRRule, repeatUntilError, type RepeatValue } from "./RepeatPart";
 import Badge from "./Badge";
+import AddEntryButton from "./AddEntryButton";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
 import EventColorField from "./EventColorField";
@@ -88,7 +91,7 @@ import NoticeBox from "./NoticeBox";
 import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
 import { onePerPerson, togglePerson } from "@/app/lib/person-picker";
 import { TaskSendingLine } from "./SendingLine";
-import GroupVisibilityPart, { pickedViewerRows, useViewerCandidates } from "./GroupVisibilityPart";
+import { useViewerCandidates } from "./GroupVisibilityPart";
 import { taskViewOnly } from "@/app/lib/task-invitations";
 
 export interface TaskEditorPatch {
@@ -102,6 +105,8 @@ export interface TaskEditorPatch {
   description?: string;
   color?: string;
   reminder?: TaskReminder;
+  /** 4894: every reminder row (the appointment's way); `reminder` is its first due-date row. */
+  reminders?: TaskReminder[];
   recurrence?: string;
   /** DeviceIds, mit denen die Aufgabe geteilt wird (1108d). */
   invitedMemberIds?: string[];
@@ -169,7 +174,7 @@ interface Props {
    * due date, repetition, its people, description and, where the house has
    * rewards, its points; what it cannot hold is not offered.
    */
-  house?: { rewardActive: boolean; rewardPoints: number };
+  house?: { rewardActive: boolean; rewardPoints: number; name?: string };
   lists: TaskList[];
   /** Zeitblöcke für die Zuordnungs-Auswahl (5.58). Alle Blöcke wählbar — auch
    *  nicht-unterbrechbare wie Arbeit oder Schlaf. Ohne Prop kein Picker. */
@@ -229,13 +234,16 @@ interface Props {
   /** „Mehr zu Aufgaben" at the end of the page; without it the help link shows nothing. */
   onOpenHelp?: () => void;
   onSave: (input: TaskEditorPatch) => void;
+  /**
+   * 4894 (card 0.1.119): „Duplizieren" — the page turns into „Neue Aufgabe"
+   * with everything filled in, and „Aufgabe erstellen" hands the copy here.
+   * Without it there is no „Duplizieren".
+   */
+  onSaveAsNew?: (input: TaskEditorPatch) => void;
   onDelete?: () => void;
   onClose: () => void;
 }
 
-// Reminder-Uhrzeit (ab 485): statt fester Offsets stellt der Nutzer die genaue
-// Uhrzeit am Fälligkeitstag ein. Default ist 09:00 = 540 Minuten.
-const DEFAULT_REMINDER_MINUTES = 9 * 60;
 
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
@@ -252,6 +260,21 @@ function hhmmToMinutes(s: string): number {
   const [h, m] = s.split(":").map((p) => parseInt(p, 10));
   if (!Number.isFinite(h) || !Number.isFinite(m)) return DEFAULT_REMINDER_MINUTES;
   return Math.max(0, Math.min(1439, h * 60 + m));
+}
+
+type TFn = (key: string, opts?: Record<string, unknown>) => string;
+
+function reminderChoiceLabel(row: ReminderRow, t: TFn): string {
+  switch (row.choice) {
+    case "day1": return t("calendar.rem1day");
+    case "week1": return t("day.reminderWeekBefore");
+    case "custom": return t("calendar.customReminderValue", {
+      value: Math.max(1, Math.floor(row.customN)),
+      unit: t(row.customUnit === "weeks" ? "calendar.unitWeeks" : "calendar.unitDays"),
+    });
+    case "date": return row.date ? new Date(`${row.date}T00:00:00`).toLocaleDateString(appLocale()) : t("day.reminderOnDate");
+    default: return t("day.reminderOnDue");
+  }
 }
 
 // ── Blocker-Picker (1155b → 805: mehrere Einträge + Termin-Quellen) ─────────
@@ -340,6 +363,13 @@ const BLOCKER_ROW_CLASS = "rounded-xl bg-surface border border-line overflow-hid
 
 const noop = () => {};
 
+/** The one id a multi-select change added or removed. */
+const changedId = (before: string[], after: string[]) =>
+  after.find((id) => !before.includes(id)) ?? before.find((id) => !after.includes(id));
+
+/** The value of my own row in „Für wen" (4894) — never a device id. */
+const SELF_ROW = "\u0001self";
+
 export default function TaskEditorModal({
   initial,
   defaultDueDate,
@@ -367,6 +397,7 @@ export default function TaskEditorModal({
   onOpenSettings = noop,
   onOpenHelp,
   onSave,
+  onSaveAsNew,
   onDelete,
   onClose,
 }: Props) {
@@ -408,9 +439,12 @@ export default function TaskEditorModal({
     initial?.description ?? "",
   );
   const [color, setColor] = useState<string>(initial?.color ?? "");
-  const [reminderEnabled, setReminderEnabled] = useState<boolean>(!!initial?.reminder);
-  const [reminderMinutes, setReminderMinutes] = useState<number>(
-    initial?.reminder ? reminderMinuteOfDay(initial.reminder) : DEFAULT_REMINDER_MINUTES,
+  // 4894 (card 0.1.119): reminders as the appointment's — several rows, each
+  // with its own time. A new task starts with one „Am Fälligkeitstag", 09:00.
+  const [reminderRows, setReminderRows] = useState<ReminderRow[]>(() =>
+    initial
+      ? (initial.reminders?.length ? initial.reminders : initial.reminder ? [initial.reminder] : []).map(ruleToRow)
+      : [newReminderRow()],
   );
   // Wiederholung wie beim Termin (4390, Q682): Schalter, „Alle [n] [Einheit]",
   // Wochentage, „Endet". Eine Regel, die die Felder nicht ausdrücken können
@@ -471,24 +505,24 @@ export default function TaskEditorModal({
       ? initial.invitedMembers.some((m) => isMine(m.deviceId))
       : defaultIncludeSelf !== false,
   );
-  // ── Sichtbarkeit in a group (4115t, as the appointment's 4115r) ──
-  // Members always see the whole task. Of the group's other members only those
-  // ticked here see it (view only); the rest get nothing.
+  // ── „Für alle in der Gruppe sichtbar" (4894, replaces the viewer list of 4115t) ──
+  // On: every member of the group who does not get the task sees it (view
+  // only, the viewers of 4115t); off: only who gets it. Default on.
   const groupId = initial?.groupId ?? defaultGroupId;
-  const [viewers, setViewers] = useState<string[]>(() => initial?.viewers ?? []);
   const viewerCandidates = useViewerCandidates(groupId, memberIds, samePerson);
-  const pickedViewers = pickedViewerRows(viewerCandidates.ids, viewers, samePerson);
-  const memberStatus = useMemo(() => {
-    const map = new Map<string, TaskInvitedMember>();
-    for (const m of initial?.invitedMembers ?? []) map.set(m.deviceId, m);
-    return map;
-  }, [initial]);
-  // The badge is drawn for a person, the entry stands under the id she was
-  // invited under — those are the same id in the normal case and not after a
-  // fold, so the fallback asks per person (1967b).
-  const memberStatusOf = (id: string): TaskInvitedMember | undefined =>
-    memberStatus.get(id)
-    ?? (initial?.invitedMembers ?? []).find((m) => samePerson(m.deviceId, id));
+  const [visibleToAll, setVisibleToAll] = useState<boolean>(() =>
+    // a saved task: on when it had viewers, or nobody was left to view it
+    initial ? (initial.viewers?.length ?? 0) > 0 || viewerCandidates.ids.length === 0 : true,
+  );
+  const pickedViewers = groupId && visibleToAll ? viewerCandidates.ids : [];
+  // Where the people come from — „Alle aus <Gruppe/Haus>", the visibility line.
+  const placeName = useMemo(
+    () => house?.name ?? (groupId ? loadPersistedChats().find((c) => c.id === groupId)?.name : undefined),
+    [house?.name, groupId],
+  );
+  // 4894: „Duplizieren" turns this page into „Neue Aufgabe" with everything kept.
+  const [copyMode, setCopyMode] = useState(false);
+  const editing = !!initial && !copyMode;
   const availableContacts = contacts ?? [];
   // Geteilte Aufgabe (817g): beim Löschen ehrlich sagen, dass die Mitglieder nur
   // gefragt werden — die Aufgabe verschwindet nicht bei ihnen.
@@ -509,8 +543,11 @@ export default function TaskEditorModal({
   // Erinnerung braucht — wie die Wiederholung — das Fälligkeitsdatum als Anker.
   // Ohne Datum wird sie beim Speichern verworfen, sonst bliebe beim Datum-Löschen
   // eine tote Erinnerung gespeichert, die nie auslösen kann (164b).
+  // A row that counts from the due date waits for one (4894); a row on its
+  // own day needs none. The rules that can fire are the ones saved.
   const canRemind = !!dueDate;
-  const effectiveReminderEnabled = canRemind && reminderEnabled;
+  const savedReminders = savedTaskReminders(reminderRows, canRemind);
+  const reminderWantsDue = !canRemind && reminderRows.some((r) => r.choice !== "date");
 
   // Blocker-Quellen Aufgaben/Listen-Einträge (1155b): alle Tasks außer der
   // aktuelle Task und dessen eigene Subs (Anti-Loop). Eingeladene Tasks werden
@@ -599,7 +636,7 @@ export default function TaskEditorModal({
   // unmöglich → für Sub-Aufgaben selbst auch versteckt.
   // A house task holds no sub-tasks (4851e): the section and its hint stay away.
   const showSubtaskSection =
-    !house && !!initial?.id && !initial.parentTaskId && !initial.listId;
+    !house && !copyMode && !!initial?.id && !initial.parentTaskId && !initial.listId;
   const subtasks = useMemo<Task[]>(() => {
     if (!showSubtaskSection || !allTasks) return [];
     return allTasks
@@ -641,7 +678,9 @@ export default function TaskEditorModal({
     // Leere — der abgeschickte Text stünde beim nächsten Öffnen wieder da.
     clearTitleDraft();
     clearDescriptionDraft();
-    onSave({
+    // 4894: a copy is a new task — „Aufgabe erstellen" hands it to the creator.
+    const save = copyMode && onSaveAsNew ? onSaveAsNew : onSave;
+    save({
       photos,
       ...(house ? { rewardPoints } : {}),
       title: trimmed,
@@ -649,9 +688,9 @@ export default function TaskEditorModal({
       listId: listId || undefined,
       description: description.trim() || undefined,
       color: color || undefined,
-      reminder: effectiveReminderEnabled
-        ? { atMinutes: reminderMinutes, channel: 'push' }
-        : undefined,
+      // The first plain due-date row also as the one `reminder` older devices read.
+      reminder: savedReminders.reminder,
+      reminders: savedReminders.reminders,
       recurrence,
       invitedMemberIds: memberIds.length > 0 ? memberIds : undefined,
       dependsOn: resolvedDeps.length > 0 ? resolvedDeps : null,
@@ -667,10 +706,30 @@ export default function TaskEditorModal({
       // Selbst-Teilnahme nur bei geteilten Aufgaben relevant (5.65).
       includeSelf: memberIds.length > 0 ? includeSelf : undefined,
       // 4115t: the group it was made in, and who of it sees it besides the
-      // members — only those still not invited (a member sees it anyway).
+      // members — with „Für alle in der Gruppe sichtbar" every one not
+      // invited (4894), else none.
       groupId,
       viewerIds: pickedViewers.length > 0 ? pickedViewers : undefined,
     });
+  };
+
+  // 4894 (card 0.1.119): „Duplizieren" — the same page as „Neue Aufgabe", all
+  // filled in, „ (Kopie)" after the title; nothing is saved before „Aufgabe
+  // erstellen". The photos become the copy's own (new ids, the same picture),
+  // or deleting one task would take the other's pictures along.
+  const [copying, setCopying] = useState(false);
+  const handleDuplicate = async () => {
+    if (copying) return;
+    setCopying(true);
+    const own: EditorTaskPhoto[] = [];
+    for (const ph of photos) {
+      const dataUrl = ph.dataUrl ?? (await getAttachment(ph.attachmentId).catch(() => null))?.dataUrl;
+      if (dataUrl) own.push({ attachmentId: newAttachmentId(), mime: ph.mime, dataUrl });
+    }
+    setPhotos(own);
+    setTitle(`${title.trim() || t("day.taskUntitled")} ${t("calendar.copySuffix")}`);
+    setCopyMode(true);
+    setCopying(false);
   };
 
   const handleAddSubtask = () => {
@@ -783,6 +842,37 @@ export default function TaskEditorModal({
   // or, read only, somebody invited to show.
   const inviteAvailable = availableContacts.length > 0 || memberPersons.length > 0;
 
+  // ── „Für wen" (4894): me as the first row, ticked like anybody else ──
+  // Read only, the rows are who got it (the contacts of the viewer may not
+  // hold the sender's people).
+  const peopleRows: PersonRow[] = [
+    { value: SELF_ROW, label: t("day.peopleSelfRow", { name: ownDisplayName() }), short: t("day.peopleYou") },
+    ...(readOnly
+      ? memberPersons.map((id) => ({ value: id, label: memberName(id), short: memberName(id) }))
+      : availableContacts.map((c) => ({ value: c.deviceId, label: c.label ?? c.displayName, short: c.label ?? c.displayName }))),
+  ];
+  const peoplePicked = [...(includeSelf || memberIds.length === 0 ? [SELF_ROW] : []), ...(readOnly ? memberPersons : pickedRows)];
+  const changePeople = (next: string[]) => {
+    // No task for nobody: the list keeps one tick (`requireOne`); me alone
+    // is an own task.
+    setIncludeSelf(next.includes(SELF_ROW));
+    const nextRows = next.filter((id) => id !== SELF_ROW);
+    // „Alle auswählen" changes many rows at once, one tap one row.
+    const added = nextRows.filter((id) => !pickedRows.includes(id));
+    const removed = pickedRows.filter((id) => !nextRows.includes(id));
+    if (added.length + removed.length === 0) return;
+    if (added.length + removed.length === 1) {
+      const id = changedId(pickedRows, nextRows);
+      if (id) toggleMember(id);
+      return;
+    }
+    setMemberIds((prev) => {
+      let out = prev.filter((x) => !removed.some((r) => samePerson(r, x)));
+      for (const id of added) out = togglePerson(out, id, samePerson);
+      return out;
+    });
+  };
+
   const priorityLabel = (p: number) =>
     p === TASK_PRIORITY_MIN
       ? t("day.editorPriorityLowest", { value: p })
@@ -796,14 +886,15 @@ export default function TaskEditorModal({
   const listTitle = lists.find((l) => l.id === listId)?.title;
   const moreSummary = [
     priorityLabel(priority),
-    effectiveReminderEnabled ? minutesToHHMM(reminderMinutes) : t("calendar.remNone"),
+    reminderRows.length === 0
+      ? t("calendar.remNone")
+      : reminderRows.length === 1
+        ? t("day.reminderSummary", { choice: reminderChoiceLabel(reminderRows[0], t), time: minutesToHHMM(reminderRows[0].minutes) })
+        : t("day.reminderCount", { count: reminderRows.length }),
     color ? shortColorName(toEventColor(color), t) : t("day.editorColorNone"),
     ...(listTitle ? [listTitle] : []),
   ].join(" · ");
 
-  /** The one id a multi-select change added or removed. */
-  const changedId = (before: string[], after: string[]) =>
-    after.find((id) => !before.includes(id)) ?? before.find((id) => !after.includes(id));
 
   const formBody = (
     <>
@@ -872,106 +963,62 @@ export default function TaskEditorModal({
           </FormPart>
         </FormGroup>
 
-        {/* ── Wer & Was: invitees (only with somebody to invite), description ── */}
-        <FormGroup title={t("day.taskGroupWhoWhat")}>
-          {inviteAvailable && (
-            <>
-              {peopleHint && !readOnly && <p className="text-xs text-fg-muted">{peopleHint}</p>}
-              {/* 2755 (0.1.68): the line above the picker — only the owner sees
-                  it. It reads what was SENT, so the saved members. */}
-              {initial && myDeviceId && !readOnly && (
-                <TaskSendingLine
-                  object="task"
-                  id={initial.id}
-                  members={(initial.invitedMembers ?? []).map((m) => m.deviceId)}
-                  myDeviceId={myDeviceId}
-                />
-              )}
-              {memberPersons.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {/* One badge per PERSON (1967b), with her own state. */}
-                  {memberPersons.map((id) => {
-                    const status = memberStatusOf(id)?.status;
-                    const dot = status === 'done' ? '✓ ' : status === 'snoozed' ? '⏸ ' : '';
-                    const name = memberName(id);
-                    return readOnly ? (
-                      <Badge key={id} tone="accent">{dot}{name}</Badge>
-                    ) : (
-                      <Badge
-                        key={id}
-                        tone="accent"
-                        onRemove={() => toggleMember(id)}
-                        removeLabel={t("calendar.inviteeRemove", { name })}
-                      >
-                        {dot}{name}
-                      </Badge>
-                    );
-                  })}
-                </div>
-              )}
-              {readOnly ? (
-                <div className="flex items-center gap-1.5 text-xs text-fg-muted">
-                  <Lock size={12} aria-hidden="true" />
-                  {t("day.editorMembersReadOnly")}
-                </div>
-              ) : (
-                <MultiSelect<string>
-                  form="list"
-                  selectAll
-                  ariaLabel={t("day.editorAddMembers")}
-                  options={availableContacts.map((c) => ({ value: c.deviceId, label: c.label ?? c.displayName }))}
-                  value={pickedRows}
-                  onChange={(next) => {
-                    // „Alle auswählen“ changes many rows at once, one tap one row.
-                    const added = next.filter((id) => !pickedRows.includes(id));
-                    const removed = pickedRows.filter((id) => !next.includes(id));
-                    if (added.length + removed.length === 1) {
-                      const id = changedId(pickedRows, next);
-                      if (id) toggleMember(id);
-                      return;
-                    }
-                    setMemberIds((prev) => {
-                      let out = prev.filter((x) => !removed.some((r) => samePerson(r, x)));
-                      for (const id of added) out = togglePerson(out, id, samePerson);
-                      return out;
-                    });
-                  }}
-                  summary={t("calendar.form.countOf", { count: pickedRows.length, total: availableContacts.length })}
-                />
-              )}
-              {/* „Ich mache selbst mit" (5.65) — nur beim Urheber einer geteilten Aufgabe. */}
-              {memberIds.length > 0 && !readOnly && (
-                <SettingRow
-                  title={t("day.editorIncludeSelf")}
-                  checked={includeSelf}
-                  onChange={setIncludeSelf}
-                />
-              )}
-              {/* Freigabe (5.60) — beim Empfänger sichtbar, aber gesperrt: er
-                  sieht, dass seine Erledigung bestätigt werden muss. */}
-              {!house && (memberIds.length > 0 || initial?.requiresApproval) && (
-                <SettingRow
-                  title={t("day.editorRequiresApproval")}
-                  description={readOnly ? t("day.editorRequiresApprovalReadOnlyHint") : undefined}
-                  checked={requiresApproval}
-                  onChange={setRequiresApproval}
-                  disabled={readOnly}
-                />
-              )}
-              {/* Sichtbarkeit (4115t) — only in a group, only its members who
-                  are not invited; only the owner chooses (viewers never travel). */}
-              {!readOnly && (
-                <GroupVisibilityPart
-                  title={t("day.taskViewersTitle")}
-                  candidates={viewerCandidates.ids}
-                  picked={pickedViewers}
-                  nameOf={viewerCandidates.nameOf}
-                  onChange={setViewers}
-                />
-              )}
-            </>
-          )}
-          <FormPart first={!inviteAvailable}>
+        {/* ── Für wen (4894): one row that opens, me in the list, the visibility ── */}
+        {inviteAvailable && (
+          <FormGroup title={t("day.taskGroupFor")}>
+            {peopleHint && !readOnly && <p className="text-xs text-fg-muted">{peopleHint}</p>}
+            {/* 2755 (0.1.68): the line above the picker — only the owner sees
+                it. It reads what was SENT, so the saved members. */}
+            {editing && initial && myDeviceId && !readOnly && (
+              <TaskSendingLine
+                object="task"
+                id={initial.id}
+                members={(initial.invitedMembers ?? []).map((m) => m.deviceId)}
+                myDeviceId={myDeviceId}
+              />
+            )}
+            <PeoplePart
+              rows={peopleRows}
+              picked={peoplePicked}
+              onChange={changePeople}
+              placeName={groupId || house ? placeName : undefined}
+              readOnly={!!readOnly}
+            />
+            {readOnly && (
+              <div className="flex items-center gap-1.5 text-xs text-fg-muted">
+                <Lock size={12} aria-hidden="true" />
+                {t("day.editorMembersReadOnly")}
+              </div>
+            )}
+            {/* „Für alle in der Gruppe sichtbar" (4894) — only in a group, only
+                the owner chooses (who else sees it never travels). */}
+            {groupId && !house && !readOnly && (
+              <SettingRow
+                title={t("day.taskVisibleGroup")}
+                description={visibleToAll
+                  ? t("day.taskVisibleOn", { name: placeName ?? t("kreis.areaGroupTasks") })
+                  : t("day.taskVisibleOff")}
+                checked={visibleToAll}
+                onChange={setVisibleToAll}
+              />
+            )}
+            {/* Freigabe (5.60) — only when somebody besides me gets it; at the
+                recipient shown, but locked: his report must be confirmed. */}
+            {!house && (memberIds.length > 0 || initial?.requiresApproval) && (
+              <SettingRow
+                title={t("day.editorRequiresApproval")}
+                description={readOnly ? t("day.editorRequiresApprovalReadOnlyHint") : undefined}
+                checked={requiresApproval}
+                onChange={setRequiresApproval}
+                disabled={readOnly}
+              />
+            )}
+          </FormGroup>
+        )}
+
+        {/* ── Was: description, photos ── */}
+        <FormGroup title={t("day.taskGroupWhat")}>
+          <FormPart first>
             <TextField
               form="multiline"
               label={t("day.descriptionOptional")}
@@ -1018,8 +1065,20 @@ export default function TaskEditorModal({
           onToggle={() => setMoreOpen((v) => !v)}
         >
           <div className="p-3 space-y-3">
-            {/* Priorität 1–10 (803) — höher = wichtiger, sortiert die Alltag-Anzeige. */}
+            {/* Erinnerung (4894, as the appointment's): one row per reminder —
+                what it counts from · its time · ×, then „Erinnerung hinzufügen". */}
             <FormPart first>
+              <FormHead>{t("day.taskCard.reminder")}</FormHead>
+              <ReminderRowsField
+                rows={reminderRows}
+                onChange={setReminderRows}
+                readOnly={!!readOnly}
+                wantsDue={reminderWantsDue}
+              />
+            </FormPart>
+
+            {/* Priorität 1–10 (803) — höher = wichtiger, sortiert die Alltag-Anzeige. */}
+            <FormPart>
               <FormHead>{t("day.taskCard.priority")}</FormHead>
               <>
                 <SelectField<number>
@@ -1036,31 +1095,6 @@ export default function TaskEditorModal({
                   <p className="text-xs text-warning">
                     {t("day.editorPriorityEscalatedHint", { value: escalatedPriority })}
                   </p>
-                )}
-              </>
-            </FormPart>
-
-            {/* Erinnerung (Uhrzeit am Fälligkeitstag, 485). */}
-            <FormPart>
-              <FormHead>{t("day.taskCard.reminder")}</FormHead>
-              <>
-                <SettingRow
-                  title={t("day.editorReminderEnable")}
-                  checked={effectiveReminderEnabled}
-                  onChange={setReminderEnabled}
-                  disabled={readOnly || !canRemind}
-                />
-                {effectiveReminderEnabled && (
-                  <TextField
-                    form="time"
-                    label={t("day.editorReminderTime")}
-                    value={minutesToHHMM(reminderMinutes)}
-                    onChange={(next) => setReminderMinutes(hhmmToMinutes(next))}
-                    disabled={readOnly}
-                  />
-                )}
-                {!dueDate && (
-                  <p className="text-xs text-fg-muted">{t("day.editorReminderNeedsDueDate")}</p>
                 )}
               </>
             </FormPart>
@@ -1299,6 +1333,11 @@ export default function TaskEditorModal({
                     disabled={readOnly}
                     ariaLabel={t("day.editorBlockerAdd")}
                     placeholder={t("day.editorBlockerAdd")}
+                    // 4894: searchable — the list shortens while typing.
+                    search={{
+                      placeholder: t("day.blockerSearch"),
+                      noMatch: (query) => t("day.blockerSearchNone", { query }),
+                    }}
                     options={[
                       ...selectableTaskSources.map(({ task, list }) => ({
                         value: `task:${task.id}`,
@@ -1436,7 +1475,7 @@ export default function TaskEditorModal({
             )}
           </div>
         )}
-        {!house && !showSubtaskSection && !initial && !listId && (
+        {!house && !showSubtaskSection && !editing && !listId && (
           <p className="text-xs text-fg-muted italic">
             {t("day.editorSubtasksNeedSave")}
           </p>
@@ -1474,7 +1513,7 @@ export default function TaskEditorModal({
           />
         )}
         {/* 3276: Löschen fragt zweimal (0.1.8). */}
-        {initial && onDelete && (
+        {editing && initial && onDelete && (
           <ConfirmDialog
             open={confirmDelete}
             onOpenChange={setConfirmDelete}
@@ -1521,7 +1560,7 @@ export default function TaskEditorModal({
       {...(creatingList && !listColumn ? ({ inert: "" } as unknown as { inert?: string }) : null)}
     >
       <AppHeader
-        title={initial ? t("day.taskEdit") : t("day.taskNew")}
+        title={editing ? t("day.taskEdit") : t("day.taskNew")}
         onBack={onClose}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
@@ -1536,21 +1575,35 @@ export default function TaskEditorModal({
       {/* The one main action stays in sight, outside the scrolling list, never
           disabled (4390, Q683); „Abbrechen" went — back does the same. Read
           only (somebody else's task): no button that only closes (0.1.8). */}
-      {(!readOnly || (initial && onDelete)) && (
+      {(!readOnly || (editing && onDelete)) && (
         <div className={`shrink-0 border-t border-line bg-background ${SCREEN_EDGE} py-3`}>
-          <div className="max-w-lg mx-auto flex items-center gap-2">
-            {initial && onDelete && (
-              <Button
-                variant="secondary"
-                onClick={() => setConfirmDelete(true)}
-                className="text-danger hover:bg-danger-soft"
-              >
-                <Trash2 size={16} aria-hidden="true" /> {t("day.editorDelete")}
-              </Button>
+          {/* 4894 (Q774/Q780): „Aufgabe bearbeiten" — Löschen · Duplizieren in
+              one row, „Speichern" full width under it, every one with icon and
+              word (in one row the words do not fit at 390 px; so from 320). */}
+          <div className="max-w-lg mx-auto flex flex-col gap-2">
+            {editing && (onDelete || (onSaveAsNew && !readOnly)) && (
+              <div className="flex items-center gap-2">
+                {onDelete && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => setConfirmDelete(true)}
+                    className="flex-1 text-danger hover:bg-danger-soft"
+                  >
+                    <Trash2 size={16} aria-hidden="true" /> {t("day.editorDelete")}
+                  </Button>
+                )}
+                {onSaveAsNew && !readOnly && (
+                  <Button variant="secondary" onClick={() => void handleDuplicate()} disabled={copying} className="flex-1">
+                    <Copy size={16} aria-hidden="true" /> {t("calendar.duplicate")}
+                  </Button>
+                )}
+              </div>
             )}
             {!readOnly && (
-              <Button onClick={handleSave} block className="flex-1 font-bold">
-                {initial ? t("day.editorSave") : t("day.taskCreate")}
+              <Button onClick={handleSave} block className="font-bold">
+                {editing ? (
+                  <><Check size={16} aria-hidden="true" /> {t("day.editorSave")}</>
+                ) : t("day.taskCreate")}
               </Button>
             )}
           </div>
@@ -1620,4 +1673,195 @@ function EditorPhotoThumb({ photo }: { photo: EditorTaskPhoto }) {
   return url
     ? <img src={url} alt="" className="w-20 h-20 rounded-lg object-cover shrink-0" />
     : <span className="w-20 h-20 rounded-lg bg-surface-2 shrink-0" aria-hidden="true" />;
+}
+
+// ── „Für wen" (4894, card 0.1.119) ─────────────────────────────────────────
+
+interface PersonRow {
+  value: string;
+  label: string;
+  /** How the person stands in the closed row („Du" for me). */
+  short: string;
+}
+
+/** From this many people on, the opened list carries „Name suchen" (Q771). */
+const PEOPLE_SEARCH_FROM = 9;
+
+/**
+ * One row that opens: closed it says who gets the task („Alle aus …", „Nur
+ * du", or the names) and under it the first four with the count; opened the
+ * multi-select list (0.1.38) with „Alle auswählen", from more than 8 people
+ * with „Name suchen" above it (0.1.37). One tick always stays (`requireOne`).
+ */
+function PeoplePart({ rows, picked, onChange, placeName, readOnly }: {
+  rows: PersonRow[];
+  picked: string[];
+  onChange: (next: string[]) => void;
+  /** The group's or house's name — „Alle aus <Name>" when everybody is ticked. */
+  placeName?: string;
+  readOnly: boolean;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const chosen = rows.filter((r) => picked.includes(r.value));
+  const names = chosen.map((r) => r.short);
+  const more = (n: number) => (names.length > n ? [t("day.peopleMore", { count: names.length - n })] : []);
+  const onlyMe = chosen.length === 1 && chosen[0].value === SELF_ROW;
+  const everybody = rows.length > 1 && chosen.length === rows.length;
+  const title = everybody && placeName
+    ? t("day.peopleAll", { name: placeName })
+    : onlyMe
+      ? t("day.peopleOnlyYou")
+      : [...names.slice(0, 3), ...more(3)].join(", ");
+  const line = `${[...names.slice(0, 4), ...more(4)].join(", ")} · ${t("calendar.form.countOf", { count: chosen.length, total: rows.length })}`;
+  const needle = query.trim().toLocaleLowerCase();
+  const shown = needle ? rows.filter((r) => r.label.toLocaleLowerCase().includes(needle)) : rows;
+  const headId = useId();
+  return (
+    <div className="rounded-xl bg-surface border border-line overflow-hidden">
+      <div className="flex items-center gap-2 px-3 py-2 min-h-[56px]">
+        <div className="flex-1 min-w-0" id={headId}>
+          <p className="text-sm font-semibold text-fg truncate">{title}</p>
+          <p className="text-xs text-fg-muted truncate">{line}</p>
+        </div>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={() => { setOpen((v) => !v); setQuery(""); }}
+            aria-expanded={open}
+            aria-describedby={headId}
+            className="shrink-0 min-h-[44px] px-2 text-xs font-semibold text-accent rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {open ? t("common.done") : t("common.change")}
+          </button>
+        )}
+      </div>
+      {open && !readOnly && (
+        <div className="border-t border-line p-3 space-y-2">
+          {rows.length >= PEOPLE_SEARCH_FROM && (
+            <TextField form="search" ariaLabel={t("day.peopleSearch")} placeholder={t("day.peopleSearch")} value={query} onChange={setQuery} />
+          )}
+          {shown.length === 0 ? (
+            <p className="text-sm text-fg-muted">{t("day.peopleSearchNone", { query: query.trim() })}</p>
+          ) : (
+            <MultiSelect<string>
+              form="list"
+              selectAll
+              requireOne
+              ariaLabel={t("day.taskGroupFor")}
+              options={shown.map((r) => ({ value: r.value, label: r.label }))}
+              value={picked}
+              onChange={onChange}
+              summary={t("calendar.form.countOf", { count: chosen.length, total: rows.length })}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── „Erinnerung" rows (4894) ────────────────────────────────────────────────
+
+/**
+ * One row per reminder: the choice (0.1.32, `flex-1 min-w-0`) · its time
+ * (`w-24`) · × „Entfernen"; „Eigene" adds a second line (number, Tage/Wochen,
+ * „vorher"), „An einem bestimmten Tag" a date. Then „Erinnerung hinzufügen"
+ * (0.1.49). A row that counts from the due date without one says so.
+ */
+function ReminderRowsField({ rows, onChange, readOnly, wantsDue }: {
+  rows: ReminderRow[];
+  onChange: (next: ReminderRow[]) => void;
+  readOnly: boolean;
+  wantsDue: boolean;
+}) {
+  const { t } = useTranslation();
+  const patch = (key: string, p: Partial<ReminderRow>) =>
+    onChange(rows.map((r) => (r.key === key ? { ...r, ...p } : r)));
+  const choices: { value: ReminderChoice; label: string }[] = [
+    { value: "due", label: t("day.reminderOnDue") },
+    { value: "day1", label: t("calendar.rem1day") },
+    { value: "week1", label: t("day.reminderWeekBefore") },
+    { value: "custom", label: t("calendar.remCustom") },
+    { value: "date", label: t("day.reminderOnDate") },
+  ];
+  return (
+    <div className="space-y-2">
+      {rows.map((r) => (
+        <div key={r.key} className="space-y-2">
+          <div className="flex items-center gap-2">
+            <SelectField<ReminderChoice>
+              value={r.choice}
+              onChange={(choice) => patch(r.key, { choice })}
+              ariaLabel={t("day.taskCard.reminder")}
+              className="flex-1 min-w-0"
+              disabled={readOnly}
+              options={choices}
+            />
+            <TextField
+              form="time"
+              ariaLabel={t("day.reminderTime")}
+              value={minutesToHHMM(r.minutes)}
+              onChange={(next) => patch(r.key, { minutes: hhmmToMinutes(next) })}
+              disabled={readOnly}
+              className="w-24 shrink-0"
+            />
+            {!readOnly && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => onChange(rows.filter((x) => x.key !== r.key))}
+                aria-label={t("day.taskPhotoRemove")}
+              >
+                <X size={14} aria-hidden="true" />
+              </Button>
+            )}
+          </div>
+          {r.choice === "custom" && (
+            <div className="flex items-center gap-2">
+              <NumberField
+                ariaLabel={t("calendar.reminderCustomValue")}
+                min={1}
+                max={999}
+                value={r.customN}
+                onChange={(raw) => patch(r.key, { customN: Math.max(1, Math.round(raw ?? 1)) })}
+                disabled={readOnly}
+                className="w-20 shrink-0"
+              />
+              <SelectField<"days" | "weeks">
+                value={r.customUnit}
+                onChange={(customUnit) => patch(r.key, { customUnit })}
+                ariaLabel={t("calendar.reminderCustomValue")}
+                className="w-auto"
+                disabled={readOnly}
+                options={[
+                  { value: "days", label: t("calendar.unitDays") },
+                  { value: "weeks", label: t("calendar.unitWeeks") },
+                ]}
+              />
+              <span className="text-sm text-fg-muted">{t("day.reminderBefore")}</span>
+            </div>
+          )}
+          {r.choice === "date" && (
+            <TextField
+              form="date"
+              ariaLabel={t("day.reminderOnDate")}
+              value={r.date}
+              onChange={(date) => patch(r.key, { date })}
+              disabled={readOnly}
+            />
+          )}
+        </div>
+      ))}
+      {wantsDue && <p className="text-xs text-fg-muted">{t("day.editorReminderNeedsDueDate")}</p>}
+      {!readOnly && (
+        <AddEntryButton
+          size="sm"
+          label={t("calendar.bdAddReminder")}
+          onClick={() => onChange([...rows, newReminderRow()])}
+        />
+      )}
+    </div>
+  );
 }

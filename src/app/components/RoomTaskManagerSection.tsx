@@ -407,12 +407,13 @@ export default function RoomTaskManagerSection({
           defaultInvitedMemberIds={otherMembers.map((m) => m.deviceId)}
           defaultIncludeSelf
           peopleHint={t("day.peopleFromGroup", { name: spaceName })}
-          house={{ rewardActive, rewardPoints: editingTask?.rewardPoints ?? 0 }}
+          house={{ rewardActive, rewardPoints: editingTask?.rewardPoints ?? 0, name: spaceName }}
           lists={[]}
           myDeviceId={myDeviceId}
           contacts={contacts}
           samePerson={samePersonById}
           onSave={(patch) => handleSave(editor.roomTaskId, patch)}
+          onSaveAsNew={canCreate ? (patch) => handleSave(null, patch) : undefined}
           onDelete={editor.roomTaskId ? () => void handleDelete(editor.roomTaskId!) : undefined}
           onClose={() => setEditor(null)}
         />

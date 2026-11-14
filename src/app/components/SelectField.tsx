@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useId, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "./ui/utils";
 import { MENU_ITEM_BASE, MenuSurface, menuContentClass, useMenuClose, useMenuTrigger } from "./ui/menu";
@@ -60,6 +60,11 @@ interface SelectFieldProps<V extends string | number> {
   /** Zusatz-Klassen des Feldes (Breite, Fluss). */
   className?: string;
   align?: Align;
+  /**
+   * 4894 (card 0.1.119, „Wartet auf …"): a search line at the top of the opened
+   * list; the list shortens while typing. `noMatch` says the empty result.
+   */
+  search?: { placeholder: string; noMatch: (query: string) => string };
 }
 
 /** Das geschlossene Feld — Fläche, Rand, Rundung, Höhe und Fokus-Ring aus den Rollen. */
@@ -128,8 +133,20 @@ export default function SelectField<V extends string | number>({
   size = "md",
   className,
   align = "start",
+  search,
 }: SelectFieldProps<V>) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  // The list opens with the search line under the finger; it starts empty each time.
+  useEffect(() => {
+    if (!open || !search) return;
+    setQuery("");
+    const id = requestAnimationFrame(() => searchRef.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(id);
+  }, [open, search]);
+  const needle = query.trim().toLocaleLowerCase();
+  const shown = search && needle ? options.filter((o) => o.label.toLocaleLowerCase().includes(needle)) : options;
   // Mit der Tastatur geöffnet steht die aktuelle Wahl unter dem Finger, mit der
   // Maus zunächst gar nichts (0.1.32).
   const [autoFocus, setAutoFocus] = useState<"surface" | "checked">("surface");
@@ -213,8 +230,30 @@ export default function SelectField<V extends string | number>({
         // dort nicht vorkäme.
         className={cn(menuContentClass(), "min-w-[var(--app-menu-anchor-width)]")}
       >
+        {search && (
+          <div className="p-2 border-b border-line">
+            <input
+              ref={searchRef}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={search.placeholder}
+              aria-label={search.placeholder}
+              enterKeyHint="search"
+              // Typing belongs to the line, not to the menu's letter jump;
+              // arrow down, Tab and Esc still move on through the menu.
+              onKeyDown={(e) => {
+                if (!["ArrowDown", "Tab", "Escape"].includes(e.key)) e.stopPropagation();
+              }}
+              className="w-full min-h-[44px] px-3 rounded-xl bg-surface border border-line-strong text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            />
+          </div>
+        )}
+        {search && shown.length === 0 && (
+          <p className="px-3 py-2.5 text-sm text-fg-muted">{search.noMatch(query.trim())}</p>
+        )}
         <div role="group">
-          {options.map((opt) => {
+          {shown.map((opt) => {
             const groupHead: ReactNode =
               opt.group && opt.group !== lastGroup ? (
                 <div className="px-3 pt-2.5 pb-1 text-xs font-semibold text-fg-muted uppercase tracking-wider">

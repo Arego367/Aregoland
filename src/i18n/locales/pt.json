@@ -4168,8 +4168,6 @@
     "editorCancel": "Cancelar",
     "editorDelete": "Eliminar",
     "editorColorNone": "Sem cor",
-    "editorReminderEnable": "Lembrar no dia do prazo",
-    "editorReminderTime": "Hora do lembrete",
     "editorReminderNeedsDueDate": "O lembrete precisa de uma data de prazo.",
     "editorRecurNeedsDueDate": "A repetição precisa de uma data de prazo como âncora.",
     "taskRecurring": "Recorrente",

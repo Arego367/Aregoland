@@ -366,6 +366,8 @@ interface DayViewProps {
    * Topf-Objekt zum Bearbeiten gibt.
    */
   onCreateTask?: () => void;
+  /** 4894: „Duplizieren" in the task editor — makes the copy as a new task. */
+  onCreateTaskFrom?: (patch: TaskEditorPatch) => void;
   /** The task `onCreateTask` just made (3576) — shown even behind the cap. */
   revealTaskId?: string;
   /**
@@ -441,6 +443,7 @@ export default function DayView({
   onOpenContainerChat,
   onOpenSpaceTasks,
   onCreateTask,
+  onCreateTaskFrom,
   revealTaskId,
   onCreateEvent,
   onCreateList,
@@ -1179,6 +1182,7 @@ export default function DayView({
       photos: patch.photos ? taskPhotoRefs(patch.photos) : existing?.photos,
       color: patch.color,
       reminder: patch.reminder,
+      reminders: patch.reminders,
       recurrence: patch.recurrence,
       invitedMembers,
       invitedBy: invitedMembers || viewers ? (existing?.invitedBy ?? myDeviceId) : undefined,
@@ -1754,6 +1758,7 @@ export default function DayView({
             onOpenSettings={onOpenSettings}
             onOpenHelp={onOpenHelp}
             onSave={(patch) => handleUpdateTask(editingTask.id, patch)}
+            onSaveAsNew={onCreateTaskFrom ? (patch) => { onCreateTaskFrom(patch); setEditingTask(null); } : undefined}
             onDelete={() => handleDeleteTaskFromEditor(editingTask.id)}
             onClose={() => setEditingTask(null)}
           />

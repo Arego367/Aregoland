@@ -158,8 +158,14 @@ test('„+ Aufgabe" opens „Neue Aufgabe" at once: only the group\'s members, a
   // 4698 (0.1.119): no „Aufgabe zuweisen" sheet before it any more.
   await expect(page.getByRole('heading', { name: 'Neue Aufgabe' })).toBeVisible();
   await expect(page.getByText(`Nur Mitglieder von ${GRUPPE} · voreingestellt: alle`)).toBeVisible();
-  const picker = page.getByRole('group', { name: 'Einladen' });
-  await expect(picker.getByRole('checkbox')).toHaveCount(2);
+  // 4894: one row that opens — everybody chosen, me as the first row.
+  await expect(page.getByText(`Alle aus ${GRUPPE}`, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Ändern' }).click();
+  const picker = page.getByRole('group', { name: 'Für wen' });
+  await expect(picker.getByRole('checkbox')).toHaveCount(3);
+  await expect(picker.getByRole('checkbox').first()).toHaveAccessibleName(/\(du\)$/);
   await expect(picker.getByRole('checkbox', { name: 'Mia' })).toHaveAttribute('aria-checked', 'true');
   await expect(picker.getByRole('checkbox', { name: 'Kai' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('switch', { name: 'Für alle in der Gruppe sichtbar' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('switch', { name: 'Ich mache selbst mit' })).toHaveCount(0);
 });

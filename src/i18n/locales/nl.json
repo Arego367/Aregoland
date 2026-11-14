@@ -4162,8 +4162,6 @@
     "editorCancel": "Annuleren",
     "editorDelete": "Verwijderen",
     "editorColorNone": "Geen kleur",
-    "editorReminderEnable": "Herinneren op de vervaldag",
-    "editorReminderTime": "Tijdstip van de herinnering",
     "editorReminderNeedsDueDate": "Een herinnering heeft een vervaldatum nodig.",
     "editorRecurNeedsDueDate": "Herhaling heeft een vervaldatum nodig als anker.",
     "taskRecurring": "Terugkerend",

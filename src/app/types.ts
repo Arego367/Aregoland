@@ -483,6 +483,17 @@ export interface TaskReminder {
   atMinutes?: number;
   /** Legacy (vor 485): Minuten vor dem 9-Uhr-Anker. Siehe {@link reminderMinuteOfDay}. */
   offsetMinutes?: number;
+  /**
+   * 4894 (card 0.1.119): so many days before the due date (or before each
+   * occurrence of a series); `0`/absent = on the due date. „1 Tag vorher" = 1,
+   * „1 Woche vorher" = 7, „Eigene" = n days or n·7.
+   */
+  leadDays?: number;
+  /**
+   * 4894: „An einem bestimmten Tag" — fires once on this date (YYYY-MM-DD) at
+   * `atMinutes`, needs no due date; `leadDays` is then ignored.
+   */
+  onDate?: string;
   channel?: 'push';
 }
 
@@ -631,6 +642,12 @@ export interface Task {
    * `recurrence` wird der Reminder pro expandiertem Vorkommen geschedult.
    */
   reminder?: TaskReminder;
+  /**
+   * 4894 (card 0.1.119): every reminder of the task, as the appointment's —
+   * each at its own time. When set, it is the whole set and `reminder` is
+   * only its first due-date row, kept for devices that know only one.
+   */
+  reminders?: TaskReminder[];
   /**
    * Recurrence-Done-State + Multi-Tap-Counter (1108c → 1155a). Map: Vorkommen-Datum
    * (YYYY-MM-DD) → Anzahl Erledigungen an diesem Tag. Bestand `string[]` aus 1108c

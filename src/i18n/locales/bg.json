@@ -4162,8 +4162,6 @@
     "editorCancel": "Отказ",
     "editorDelete": "Изтриване",
     "editorColorNone": "Без цвят",
-    "editorReminderEnable": "Напомняне в деня на крайния срок",
-    "editorReminderTime": "Час на напомнянето",
     "editorReminderNeedsDueDate": "Напомнянето изисква краен срок.",
     "editorRecurNeedsDueDate": "Повторението изисква краен срок като отправна точка.",
     "taskRecurring": "Повтарящо се",

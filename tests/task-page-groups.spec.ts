@@ -2,7 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 
 /**
  * The page „Neue Aufgabe“ built like „Neuer Termin“ (4390, card 5.39 and
- * 0.1.113 „second round“): the groups „Wann“ and „Wer & Was“ stand open,
+ * 0.1.113 „second round“): the groups „Wann“ and „Was“ (4894; „Für wen“ only
+ * with somebody to invite) stand open,
  * everything rarely touched sits in ONE closed card „Weitere Angaben“ whose
  * line says the values; repetition is the appointment's switch; one main
  * action „Aufgabe erstellen“, never disabled — untitled the task is saved as
@@ -34,12 +35,13 @@ async function mount(page: Page, due = '', fall: 'neu' | 'merkt' = 'neu'): Promi
 test('two open groups, one closed card with the values, no gear', async ({ page }) => {
   await mount(page);
   await expect(page.getByRole('heading', { name: 'Wann' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Wer & Was' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Was', exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Titel' })).toBeVisible();
   await expect(page.getByLabel('Beschreibung (optional)')).toBeVisible();
   const more = page.getByRole('button', { name: /^Weitere Angaben/ });
   await expect(more).toHaveAttribute('aria-expanded', 'false');
-  await expect(more).toContainText('5 · normal · Keine · Keine Farbe');
+  // 4894: a new task starts with one reminder „Am Fälligkeitstag", 09:00.
+  await expect(more).toContainText('5 · normal · Am Fälligkeitstag, 09:00 · Keine Farbe');
   await expect(page.getByRole('button', { name: 'Neue Aufgabe einstellen' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Abbrechen' })).toHaveCount(0);
   await more.click();
@@ -50,7 +52,7 @@ test('two open groups, one closed card with the values, no gear', async ({ page 
     const body = document.getElementById(card.getAttribute('aria-controls')!)!;
     return [...body.querySelectorAll('p.text-xs.font-bold')].map((p) => p.textContent!.trim());
   });
-  expect(heads).toEqual(['Priorität', 'Erinnerung', 'Liste', 'Farbe', 'Wartet auf …']);
+  expect(heads).toEqual(['Erinnerung', 'Priorität', 'Liste', 'Farbe', 'Wartet auf …']);
 });
 
 test('without a due date the switch is grey and says why', async ({ page }) => {

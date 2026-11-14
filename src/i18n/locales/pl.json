@@ -4162,8 +4162,6 @@
     "editorCancel": "Anuluj",
     "editorDelete": "Usuń",
     "editorColorNone": "Brak koloru",
-    "editorReminderEnable": "Przypomnij w dniu terminu",
-    "editorReminderTime": "Godzina przypomnienia",
     "editorReminderNeedsDueDate": "Przypomnienie wymaga terminu wykonania.",
     "editorRecurNeedsDueDate": "Powtarzanie wymaga terminu wykonania jako punktu odniesienia.",
     "taskRecurring": "Powtarzające się",
