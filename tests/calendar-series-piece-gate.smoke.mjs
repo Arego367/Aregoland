@@ -136,7 +136,7 @@ ok(decide(wire({ eventId: "f-6", splitFrom: "real-ser" }), "org-stranger").serie
 const src = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
 const at = src.indexOf("manager.onCalendarInvite(");
 const seg = src.slice(at, src.indexOf("manager.onCalendarInviteCancel(", at));
-ok(at > 0 && /const \{ gate, seriesInvite \} = decideCalendarInviteGate\(\{ invite, peerId, existingInvite, inviteRecord \}\);/.test(seg), "onCalendarInvite decides through decideCalendarInviteGate [core]");
+ok(at > 0 && /const \{ gate, seriesInvite(?:, \w+)* \} = decideCalendarInviteGate\(\{ invite, peerId, existingInvite, inviteRecord \}\);/.test(seg), "onCalendarInvite decides through decideCalendarInviteGate [core]");
 ok(!/seriesInvite\s*\?\s*'apply'/.test(seg) && !/gateIncomingShare\(/.test(seg), "no second gate call or bypass in the handler");
 ok(/\.\.\.\(invite\.splitFrom \? \{ splitFrom: invite\.splitFrom \} : \{\}\)/.test(seg), "the stored invitation keeps splitFrom (the piece count)");
 

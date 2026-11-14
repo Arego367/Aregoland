@@ -783,8 +783,9 @@ warnPoint(
   // 2943 (G MED 1): onmessage now only queues the frame (`this.enqueueRx`) and
   // the per-frame work lives in the `handleFrame` arrow next to it — both, and
   // the real queue method, are cut out so the frame still runs end to end.
-  const handleFrame = cut(P2P, (n) => ts.isVariableDeclaration(n) && n.name.getText() === "handleFrame"
-    && !!n.initializer && ts.isArrowFunction(n.initializer));
+  // 4220ba: handleFrame is a method of the manager now (`this.handleFrame(c, data)`),
+  // so the Nest's ingest runs the same step — cut out by name like enqueueRx.
+  const handleFrame = cut(P2P, "handleFrame");
   ok(!!handleFrame.node, "stage: the manager's handleFrame (the queued receive step) is cut out");
   const enqueueRx = cut(P2P, "enqueueRx");
   ok(!!enqueueRx.node, "stage: the manager's receive queue (enqueueRx) is cut out");
@@ -806,8 +807,8 @@ warnPoint(
   };
   if (onmessage.node && handleFrame.node && enqueueRx.node) {
     self.enqueueRx = drive(enqueueRx.text, { RX_STEP_MAX_MS: 15_000 }, { name: P2P }).value;
-    const handler = drive(`function () { const handleFrame = ${handleFrame.node.initializer.getText(handleFrame.sf)}; return ${onmessage.text}; }`,
-      recvScope, { name: P2P }).value.call(self);
+    self.handleFrame = drive(handleFrame.text, recvScope, { name: P2P }).value;
+    const handler = drive(`function () { return ${onmessage.text}; }`, recvScope, { name: P2P }).value.call(self);
     handler({ data: "cipher" });
     await (recvScope.c.rxChain ?? Promise.resolve());
     await settle();

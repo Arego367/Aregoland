@@ -1,8 +1,7 @@
-diff --git a/src/app/lib/calendar-invite-gate.ts b/src/app/lib/calendar-invite-gate.ts
 --- a/src/app/lib/calendar-invite-gate.ts
 +++ b/src/app/lib/calendar-invite-gate.ts
-@@ -23,7 +23,7 @@
- }): { gate: GateResult; seriesInvite: ReceivedInvitation | undefined } {
+@@ -27,7 +27,7 @@
+ }): { gate: GateResult; seriesInvite: ReceivedInvitation | undefined; toGuardian: boolean } {
    const { invite, peerId, existingInvite, inviteRecord } = args;
    const seriesInvite = existingInvite ? undefined : seriesInvitationOf(invite.splitFrom, peerId);
 -  const gate = gateIncomingShare({

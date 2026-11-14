@@ -418,8 +418,19 @@ const codeZeilen = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf
       && !t.startsWith("export function") && !t.startsWith("function");
   });
 
+// 4393u: in use-p2p-handlers.ts two DIAGNOSTIC lines read the claimable form —
+// a waiting heart or comment names in the report whether its sender was
+// „belegt", „behauptet" or „fremd". That is a log line, no permission; like
+// share-consent below it is named here, so that a third use (or a log line
+// turned into a check) goes red.
+const istDiagnose = (f, l) => f === "src/app/hooks/use-p2p-handlers.ts"
+  && (l.trimStart().startsWith("const claimed = ") || l.includes("logDiag("));
+{
+  const diag = codeZeilen("src/app/hooks/use-p2p-handlers.ts").filter((l) => l.includes("isSenderAccountBound(") && istDiagnose("src/app/hooks/use-p2p-handlers.ts", l));
+  ok(diag.length === 2, `use-p2p-handlers.ts: genau die zwei Diagnose-Zeilen lesen die behauptbare Fassung (${diag.length})`);
+}
 for (const f of rechteDateien) {
-  const zeilen = codeZeilen(f);
+  const zeilen = codeZeilen(f).filter((l) => !istDiagnose(f, l));
   // Gegenprobe zuerst: die Datei muss ueberhaupt eine Bindungs-Pruefung haben.
   // Sonst hiesse „kein Treffer" nur, dass der Pfad falsch ist (1375).
   ok(zeilen.some((l) => l.includes("isSenderAccountProven(")),
