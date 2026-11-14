@@ -4165,6 +4165,8 @@
     "editorCancel": "Atcelt",
     "editorDelete": "Dzēst",
     "editorColorNone": "Nav krāsas",
+    "editorReminderEnable": "Atgādināt izpildes dienā",
+    "editorReminderTime": "Atgādinājuma laiks",
     "editorReminderNeedsDueDate": "Atgādinājumam nepieciešams izpildes termiņš.",
     "editorRecurNeedsDueDate": "Atkārtošanās gadījumā nepieciešams izpildes termiņš kā atskaites punkts.",
     "taskRecurring": "Atkārtojas",

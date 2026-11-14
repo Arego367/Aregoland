@@ -4165,6 +4165,8 @@
     "editorCancel": "Скасувати",
     "editorDelete": "Видалити",
     "editorColorNone": "Без кольору",
+    "editorReminderEnable": "Нагадати в день терміну",
+    "editorReminderTime": "Час нагадування",
     "editorReminderNeedsDueDate": "Для нагадування потрібен термін виконання.",
     "editorRecurNeedsDueDate": "Для повторення потрібен термін виконання як точка відліку.",
     "taskRecurring": "Повторюване",

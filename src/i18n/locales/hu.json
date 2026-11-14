@@ -4168,6 +4168,8 @@
     "editorCancel": "Mégse",
     "editorDelete": "Törlés",
     "editorColorNone": "Nincs szín",
+    "editorReminderEnable": "Emlékeztetés a határidő napján",
+    "editorReminderTime": "Az emlékeztető időpontja",
     "editorReminderNeedsDueDate": "Az emlékeztetőhöz határidő kell.",
     "editorRecurNeedsDueDate": "Az ismétlődéshez horgonyként határidő kell.",
     "taskRecurring": "Ismétlődő",

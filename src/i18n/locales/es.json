@@ -4168,6 +4168,8 @@
     "editorCancel": "Cancelar",
     "editorDelete": "Borrar",
     "editorColorNone": "Sin color",
+    "editorReminderEnable": "Recordar el día del vencimiento",
+    "editorReminderTime": "Hora del recordatorio",
     "editorReminderNeedsDueDate": "El recordatorio necesita una fecha de vencimiento.",
     "editorRecurNeedsDueDate": "La repetición necesita una fecha de vencimiento como ancla.",
     "taskRecurring": "Recurrente",

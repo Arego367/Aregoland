@@ -4168,6 +4168,8 @@
     "editorCancel": "Peruuta",
     "editorDelete": "Poista",
     "editorColorNone": "Ei väriä",
+    "editorReminderEnable": "Muistuta eräpäivänä",
+    "editorReminderTime": "Muistutuksen kellonaika",
     "editorReminderNeedsDueDate": "Muistutus tarvitsee eräpäivän.",
     "editorRecurNeedsDueDate": "Toisto tarvitsee eräpäivän ankkuriksi.",
     "taskRecurring": "Toistuva",

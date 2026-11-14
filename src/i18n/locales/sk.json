@@ -4162,6 +4162,8 @@
     "editorCancel": "Zrušiť",
     "editorDelete": "Odstrániť",
     "editorColorNone": "Žiadna farba",
+    "editorReminderEnable": "Pripomenúť v deň splnenia",
+    "editorReminderTime": "Čas pripomienky",
     "editorReminderNeedsDueDate": "Pripomienka potrebuje dátum splnenia.",
     "editorRecurNeedsDueDate": "Opakovanie potrebuje dátum splnenia ako kotvu.",
     "taskRecurring": "Opakujúca sa",

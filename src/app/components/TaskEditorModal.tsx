@@ -20,7 +20,7 @@
 import { type EditorTaskPhoto } from "./task-photos";
 import { compressPhotoToDataUrl } from "@/app/lib/moments";
 import { getAttachment, newAttachmentId } from "@/app/lib/group-attachments";
-import { DEFAULT_REMINDER_MINUTES, newReminderRow, ruleToRow, savedTaskReminders, type ReminderChoice, type ReminderRow } from "@/app/lib/task-reminder-rows";
+import { DEFAULT_REMINDER_MINUTES, newReminderRow, ruleToRow, savedTaskReminders, type ReminderChoice, type ReminderRow } from "./task-reminder-rows";
 import { loadPersistedChats } from "@/app/lib/chats";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 import { appLocale } from "@/app/lib/clock-format";

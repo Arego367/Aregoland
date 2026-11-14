@@ -4162,6 +4162,8 @@
     "editorCancel": "Prekliči",
     "editorDelete": "Izbriši",
     "editorColorNone": "Brez barve",
+    "editorReminderEnable": "Opomni na dan roka",
+    "editorReminderTime": "Čas opomnika",
     "editorReminderNeedsDueDate": "Opomnik potrebuje rok.",
     "editorRecurNeedsDueDate": "Ponavljanje potrebuje rok kot izhodišče.",
     "taskRecurring": "Ponavljajoče",

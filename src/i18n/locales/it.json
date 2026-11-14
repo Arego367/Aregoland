@@ -4168,6 +4168,8 @@
     "editorCancel": "Annulla",
     "editorDelete": "Elimina",
     "editorColorNone": "Nessun colore",
+    "editorReminderEnable": "Ricorda il giorno di scadenza",
+    "editorReminderTime": "Ora del promemoria",
     "editorReminderNeedsDueDate": "Il promemoria richiede una data di scadenza.",
     "editorRecurNeedsDueDate": "La ripetizione richiede una data di scadenza come àncora.",
     "taskRecurring": "Ricorrente",

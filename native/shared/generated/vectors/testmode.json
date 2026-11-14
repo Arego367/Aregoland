@@ -26331,6 +26331,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-window",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.free-colour",
             "st": "reihe"
           },
@@ -26933,6 +26937,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-window",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.free-colour",
             "st": "reihe"
           },
@@ -27568,6 +27576,10 @@
           },
           {
             "id": "calendar.task-places",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.task-window",
             "st": "reihe"
           },
           {
@@ -28170,6 +28182,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-window",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.free-colour",
             "st": "reihe"
           },
@@ -28758,6 +28774,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-window",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.free-colour",
             "st": "reihe"
           },
@@ -28980,6 +29000,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
           "calendar.task-places",
+          "calendar.task-window",
           "calendar.free-colour",
           "calendar.colour-everywhere",
           "calendar.viewers",
@@ -29098,6 +29119,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
           "calendar.task-places",
+          "calendar.task-window",
           "calendar.free-colour",
           "calendar.colour-everywhere",
           "calendar.viewers",
@@ -29224,6 +29246,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
           "calendar.task-places",
+          "calendar.task-window",
           "calendar.free-colour",
           "calendar.colour-everywhere",
           "calendar.viewers",
@@ -29353,6 +29376,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
           "calendar.task-places",
+          "calendar.task-window",
           "calendar.free-colour",
           "calendar.colour-everywhere",
           "calendar.viewers",
@@ -29493,6 +29517,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
           "calendar.task-places",
+          "calendar.task-window",
           "calendar.free-colour",
           "calendar.colour-everywhere",
           "calendar.viewers",
@@ -32475,6 +32500,19 @@
         "group",
         "house",
         "alltag"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.task-window",
+      "needs": [],
+      "sections": [
+        "0.1.119"
+      ],
+      "steps": [
+        "rows",
+        "saved",
+        "texts"
       ]
     },
     {

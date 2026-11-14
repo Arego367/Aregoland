@@ -4162,6 +4162,8 @@
     "editorCancel": "Annuller",
     "editorDelete": "Slet",
     "editorColorNone": "Ingen farve",
+    "editorReminderEnable": "Påmind på forfaldsdagen",
+    "editorReminderTime": "Tidspunkt for påmindelsen",
     "editorReminderNeedsDueDate": "Påmindelse kræver en forfaldsdato.",
     "editorRecurNeedsDueDate": "Gentagelse kræver en forfaldsdato som anker.",
     "taskRecurring": "Gentagende",

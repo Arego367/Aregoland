@@ -1,6 +1,8 @@
 import { reminderMinuteOfDay, type TaskReminder } from "@/app/types";
 
 // ── A task's reminder rows (4894, card 0.1.119: as the appointment's) ──────
+// The editor's form rows (screen code, beside `task-photos.ts`); the rules
+// that plan the reminders are the core's.
 //
 // One row of „Erinnerung": what it counts from and its time. A task has a day
 // and no time, so the choices are days: on the due date, 1 day / 1 week
