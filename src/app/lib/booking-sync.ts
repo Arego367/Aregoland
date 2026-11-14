@@ -27,8 +27,8 @@ import type { BookingTemplate, BookingRequest, BookingRelayMessage } from "@/app
 import { hausIdentity } from "@/app/lib/identities/haus-identity";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { actDay, askDay } from "@/app/lib/day-core";
-import { isSpaceMemberDevice, type MemberDeviceRef } from "@/app/lib/spaces-domain";
-import { BOOKING_REQUESTS_KEY, BOOKING_TEMPLATES_KEY, getTemplatesBySpace, loadRequests, loadTemplates, updateRequestStatus } from "@/app/lib/booking";
+import { canSeeContent, findSpaceMember, isSpaceMemberDevice, memberRoleList, type MemberDeviceRef, type SpaceMember } from "@/app/lib/spaces-domain";
+import { BOOKING_REQUESTS_KEY, BOOKING_TEMPLATES_KEY, getTemplatesBySpace, loadRequests, loadTemplates, saveRequests, updateRequestStatus } from "@/app/lib/booking";
 
 // ── P2P-Versand (379c) ──
 // Seit dem Server-Teardown läuft der Buchungs-Sync rein P2P über den DataChannel
@@ -110,12 +110,41 @@ function getSpaceMemberIds(spaceId: string): string[] {
 // Vorlagen in diesem Space. Wird nach jeder autoritativen Änderung gerufen.
 export async function distributeBookingState(spaceId: string, moderatorId: string): Promise<void> {
   const memberIds = getSpaceMemberIds(spaceId).filter((id) => id !== moderatorId);
-  for (const { to, message } of distributionMessages(spaceId, moderatorId, memberIds)) {
+  for (const { to, message } of forViewers(spaceId, moderatorId, distributionMessages(spaceId, moderatorId, memberIds))) {
     relayBooking(moderatorId, to, message);
   }
 }
 
-/** The messages of {@link distributeBookingState}: one filtered view per member, in member order. */
+// ── 4913e: ein Gast sieht keine Buchungs-Vorlagen ──
+// Ein Gast sieht im Haus nur, was als „Auch für Gäste sichtbar" markiert ist
+// (6.62) — und Buchungs-Vorlagen tragen diese Markierung nicht. Bis 4882f kam
+// ein Gast nur selten an Vorlagen (die Verteilung lief nur nach einer
+// Moderator-Änderung); seit der Verteilung beim Beitritt bekam er sie sofort
+// und konnte buchen und anfragen. Jetzt bekommt ein Gast eine LEERE Sicht —
+// leer, nicht nichts: so verschwindet auch, was er als Mitglied mit Rolle
+// schon hatte, sobald man ihm die Rolle nimmt.
+
+/** Whether this device of the Haus may see booking templates (a role beyond Gast). */
+export function bookingVisibleTo(spaceId: string, deviceId: string | null | undefined): boolean {
+  const member = findSpaceMember(loadSpaceMembers(spaceId), deviceId) as Partial<SpaceMember> | undefined;
+  if (!member) return false;
+  return canSeeContent(memberRoleList(member as Pick<SpaceMember, "role" | "roles">), {});
+}
+
+function emptyView(spaceId: string, moderatorId: string): BookingRelayMessage {
+  return { kind: "sync", spaceId, senderId: moderatorId, templates: [], requests: [] };
+}
+
+/** Every message as it may go: a Gast's view replaced by the empty one. */
+export function forViewers(
+  spaceId: string,
+  moderatorId: string,
+  msgs: { to: string; message: BookingRelayMessage }[],
+): { to: string; message: BookingRelayMessage }[] {
+  return msgs.map((m) => (bookingVisibleTo(spaceId, m.to) ? m : { to: m.to, message: emptyView(spaceId, moderatorId) }));
+}
+
+/** The messages of {@link distributeBookingState}: one filtered view per member, in member order (the core's; {@link forViewers} empties a Gast's). */
 export function distributionMessages(
   spaceId: string,
   moderatorId: string,
@@ -214,6 +243,8 @@ export async function cancelSlotAsMember(
 ): Promise<ApplyResult> {
   const r = applyCancelSlot(template.id, slotId, memberId);
   if (!r.ok) return r;
+  // 4913e: lokal schon so, wie der Moderator es gleich setzt.
+  cancelRequestOfSlot(template.id, slotId, memberId);
   if (template.createdBy === memberId) {
     await distributeBookingState(spaceId, memberId);
     return r;
@@ -262,6 +293,33 @@ export function settleCounterRequest(templateId: string, slotId: string, memberI
     r.templateId === templateId && r.requestedBy === memberId && r.status === "counter" && r.counterSlotId === slotId);
   if (!req) return false;
   updateRequestStatus(req.id, "accepted");
+  notifyBookingChanged();
+  return true;
+}
+
+/**
+ * 4913e: Eine Buchung wird abgesagt — kam sie aus einer Anfrage, ist die
+ * Anfrage abgesagt. Bis 4913 stand sie bei beiden Seiten weiter auf
+ * „Angenommen", obwohl der Slot wieder frei war. „Offen" wäre falsch: die
+ * Absage kommt vom Mitglied selbst, eine wieder offene Anfrage holte der
+ * Moderator erneut herein. Gemeint ist die Anfrage, deren Slot genau dieser
+ * war (`counterSlotId`, beim Annehmen gesetzt); eine ältere angenommene
+ * Anfrage ohne Slot nur, wenn das Mitglied in der Vorlage danach keine
+ * Buchung mehr hält — sonst bliebe unklar, welche gemeint ist.
+ */
+export function cancelRequestOfSlot(templateId: string, slotId: string, memberId: string): boolean {
+  const all = loadRequests();
+  const accepted = all.filter((r) => r.templateId === templateId && r.requestedBy === memberId && r.status === "accepted");
+  let target = accepted.find((r) => r.counterSlotId === slotId);
+  if (!target) {
+    const tmpl = loadTemplates().find((t) => t.id === templateId);
+    const stillHolds = tmpl?.slots.some((s) => s.status === "booked" && s.bookedBy === memberId) ?? false;
+    const unbound = accepted.filter((r) => !r.counterSlotId);
+    if (!stillHolds && unbound.length > 0) target = unbound[0];
+  }
+  if (!target) return false;
+  const id = target.id;
+  saveRequests(all.map((r) => (r.id === id ? { ...r, status: "cancelled" as const } : r)));
   notifyBookingChanged();
   return true;
 }
@@ -321,7 +379,7 @@ export function distributeOnMemberChange(): void {
     const due = changedMembers(before, now, myId);
     if (due.length === 0) continue;
     if (!getTemplatesBySpace(sp.id).some((t) => t.createdBy === myId)) continue;
-    for (const { to, message } of distributionMessages(sp.id, myId, due)) {
+    for (const { to, message } of forViewers(sp.id, myId, distributionMessages(sp.id, myId, due))) {
       relayBooking(myId, to, message);
     }
   }
@@ -387,13 +445,23 @@ export async function handleBookingRelay(msg: BookingRelayMessage, receivingIden
     // sends to the member list only. Until 3005x anyone got the templates.
     if (!isSpaceMemberDevice(loadSpaceMembers(msg.spaceId), msg.requesterId)) return;
     const reply = answerRequestSync(msg.spaceId, msg.requesterId, myId);
-    if (reply) relayBooking(myId, msg.requesterId, reply);
+    // 4913e: a Gast's pull is answered empty.
+    if (reply) relayBooking(myId, msg.requesterId, bookingVisibleTo(msg.spaceId, msg.requesterId) ? reply : emptyView(msg.spaceId, myId));
+    return;
+  }
+
+  // 4913e: ein Gast bucht und fragt nicht an; er bekommt die (leere) Sicht.
+  // Absagen darf er — einen Slot freigeben schadet niemandem.
+  if ((msg.kind === "book_slot" || msg.kind === "submit_request") && !bookingVisibleTo(msg.spaceId, bookingRelayActor(msg))) {
+    await distributeBookingState(msg.spaceId, myId);
     return;
   }
 
   if (!applyRelayAction(msg, myId)) return;
   // 4882f: eine Buchung auf den Slot eines Gegenvorschlags nimmt ihn an.
   if (msg.kind === "book_slot") settleCounterRequest(msg.templateId, msg.slotId, msg.memberId);
+  // 4913e: eine Absage beendet die Anfrage, aus der die Buchung kam.
+  if (msg.kind === "cancel_slot") cancelRequestOfSlot(msg.templateId, msg.slotId, msg.memberId);
   // In jedem Fall neu verteilen — auch bei Ablehnung, damit der Sender die
   // korrigierte (autoritative) Sicht erhält.
   await distributeBookingState(msg.spaceId, myId);

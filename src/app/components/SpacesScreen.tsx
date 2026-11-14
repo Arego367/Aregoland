@@ -72,7 +72,7 @@ import { eventVisibilityFlags, eventVisibilityOf } from "@/app/lib/event-visibil
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getScheduleSummary, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
 import type { TimetableEntry, TimetableEntryStatus, DayPlanEntryType } from "@/app/types";
 import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest, getRequestsByTemplate, loadRequests, updateRequestStatus, updateSlotStatus, updateTemplate, removeTemplate, purgeExpiredTemplates } from "@/app/lib/booking";
-import { bookSlotAsMember, cancelSlotAsMember, takeCounterProposal, submitRequestAsMember, distributeBookingState, requestBookingSyncFrom, subscribeBookingChanged, notifyBookingChanged } from "@/app/lib/booking-sync";
+import { bookingVisibleTo, bookSlotAsMember, cancelSlotAsMember, takeCounterProposal, submitRequestAsMember, distributeBookingState, requestBookingSyncFrom, subscribeBookingChanged, notifyBookingChanged } from "@/app/lib/booking-sync";
 import StatusDot from "./StatusDot";
 import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate, BookingRequest, BookingRequestStatus } from "@/app/types";
 import { loadContacts, removeContact } from "@/app/auth/contacts";
@@ -508,6 +508,7 @@ const BOOKING_REQUEST_STATUS_META: Record<BookingRequestStatus, { tone: string; 
   accepted: { tone: "bg-accent", text: "text-accent", labelKey: "spaces.bookingRequestStatusAccepted" },
   declined: { tone: "bg-danger",   text: "text-danger",   labelKey: "spaces.bookingRequestStatusDeclined" },
   counter:  { tone: "bg-accent",  text: "text-accent",  labelKey: "spaces.bookingRequestStatusCounter" },
+  cancelled: { tone: "bg-fg-muted", text: "text-fg-muted", labelKey: "spaces.bookingRequestStatusCancelled" },
 };
 
 // ── Medien-Bubbles im Haus-Chat ─────────────────────────────────────────────
@@ -2162,7 +2163,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const acceptRequestWithSlot = useCallback((req: BookingRequest, slotId: string) => {
     if (!selectedSpace || !identity) return;
     updateSlotStatus(req.templateId, slotId, "booked", req.requestedBy);
-    updateRequestStatus(req.id, "accepted");
+    // 4913e: der Slot bleibt an der Anfrage — sagt das Mitglied ihn ab, ist
+    // genau diese Anfrage abgesagt (`cancelRequestOfSlot`).
+    updateRequestStatus(req.id, "accepted", slotId);
     notifyBookingChanged();
     distributeBookingState(selectedSpace.id, identity.deviceId).catch(() => {});
     // Kein Erfolgs-Toast: die Anfrage steht in der Inbox jetzt auf „angenommen".
@@ -11198,8 +11201,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     )}
                   </div>
 
-                  {/* ── Buchbare Termine (Member-View) ── */}
-                  {spaceBookingTemplates.length > 0 && (
+                  {/* ── Buchbare Termine (Member-View) ──
+                      4913e: ein Gast sieht keine Vorlagen (6.62 — sie tragen
+                      kein „Auch für Gäste sichtbar"); die Verteilung schickt
+                      ihm eine leere Sicht, hier fällt auch ein alter Stand weg. */}
+                  {spaceBookingTemplates.length > 0 && bookingVisibleTo(selectedSpace.id, identity?.deviceId) && (
                     <div className="space-y-2">
                       <h4 className="text-xs font-semibold text-fg-muted uppercase tracking-wider">{t("spaces.bookingAvailableTitle")}</h4>
                       {spaceBookingTemplates.map(tmpl => {

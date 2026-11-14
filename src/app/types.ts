@@ -44,7 +44,8 @@ export type SlotFlexibility = "fixed" | "flexible";
 
 export type SlotStatus = "free" | "booked" | "blocked";
 
-export type BookingRequestStatus = "pending" | "accepted" | "declined" | "counter";
+// 4913e: "cancelled" — the member cancelled the booking the request had become.
+export type BookingRequestStatus = "pending" | "accepted" | "declined" | "counter" | "cancelled";
 
 export interface BookingSlot {
   id: string;

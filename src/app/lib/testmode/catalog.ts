@@ -190,7 +190,7 @@ import { anchoredWeek, applySyncedTimetablePlan, bringForDay, createTimetablePla
 import { chainSuggestion as chain4234, dayCells as dayCells4234, freeOn as freeOn4234, layChain as layChain4234, lessonAt as lessonAt4234, setTimetableFreeDay as freeDay4234, setTimetableHolidays as holidays4234, setTimetableLink as link4234, setTimetableSchoolDay as schoolDay4234, setTimetableSick as sick4234, setTimetableSlots as slots4234, sickOn as sickOn4234, subjectOf as subjectOf4234 } from '@/app/lib/group-timetable';
 import { eraseTimePlace, formatIsoDateIn, typeTimeDigits } from '@/app/lib/date-field-format';
 import { addTemplate as addBookingTemplate, getRequestsByTemplate, getTemplate as getBookingTemplate, removeTemplate as removeBookingTemplate, updateRequestStatus as setBookingRequest } from '@/app/lib/booking';
-import { applyBookSlot, applyCancelSlot, changedMembers, filterTemplateForMember, settleCounterRequest, upsertRequest } from '@/app/lib/booking-sync';
+import { applyBookSlot, applyCancelSlot, cancelRequestOfSlot, changedMembers, filterTemplateForMember, settleCounterRequest, upsertRequest } from '@/app/lib/booking-sync';
 import { circleAct, circleAct as circleAct4123 } from '@/app/lib/core/circle-core';
 import { reminderZoneTable } from '@/app/lib/local-zone';
 import { mergeReimportedEvent, parseIcsDetailed } from '@/app/lib/ics-import';
@@ -6140,6 +6140,11 @@ const houseBooking = scenarioOf({
         if (!settleCounterRequest(tmpl.id, b.id, 'tl-lena')) throw new Error('die Anfrage wurde nicht angenommen');
         const now = getRequestsByTemplate(tmpl.id).find((r) => r.id === req.id)?.status;
         if (now !== 'accepted') throw new Error(`die Anfrage steht auf ${now}`);
+        // 4913e: sagt sie die Buchung ab, ist die Anfrage abgesagt — nicht mehr „Angenommen".
+        if (!applyCancelSlot(tmpl.id, b.id, 'tl-lena').ok) throw new Error('die Buchung aus der Anfrage ließ sich nicht absagen');
+        if (!cancelRequestOfSlot(tmpl.id, b.id, 'tl-lena')) throw new Error('die Absage fand ihre Anfrage nicht');
+        const gone = getRequestsByTemplate(tmpl.id).find((r) => r.id === req.id)?.status;
+        if (gone !== 'cancelled') throw new Error(`nach der Absage steht die Anfrage auf ${gone}`);
       });
       await ctx.step('join', async () => {
         const before = new Map([['tl-gruender', 'founder|founder'], ['tl-lena', 'guest|guest']]);
