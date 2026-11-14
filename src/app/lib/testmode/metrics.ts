@@ -79,17 +79,32 @@ export const CLOSED_HIDDEN_MS = 3_000;
  * least {@link CLOSED_HIDDEN_MS} before `startedAt`) does not count up, nor a
  * start the shell made itself by renewing its aged web process (4681: the
  * Linux shell's `webRenewals` figure, `renewals`, grew since the page before).
+ * `closedAt` (4890) stands for a missing `hiddenAt`: when a script driver's run
+ * that was killed hard began ({@link killedRunAt}) — its page closed then.
  */
-export function countStart(build: string, startedAt: number = Date.now(), renewals: number | null = null): number {
+export function countStart(build: string, startedAt: number = Date.now(), renewals: number | null = null, closedAt: number | null = null): number {
   let prev: { build?: unknown; n?: unknown; hiddenAt?: unknown; r?: unknown } | null = null;
   try { prev = JSON.parse(readLocal(STARTS_KEY) ?? 'null'); } catch { prev = null; }
   const same = prev && prev.build === build && typeof prev.n === 'number';
-  const closed = same && typeof prev!.hiddenAt === 'number' && startedAt - (prev!.hiddenAt as number) >= CLOSED_HIDDEN_MS;
+  const hiddenAt = same && typeof prev!.hiddenAt === 'number' ? (prev!.hiddenAt as number) : closedAt;
+  const closed = same && hiddenAt !== null && startedAt - hiddenAt >= CLOSED_HIDDEN_MS;
   const renewed = same && renewals !== null && typeof prev!.r === 'number' && renewals > (prev!.r as number);
   const n = same ? (prev!.n as number) + (closed || renewed ? 0 : 1) : 1;
   seenRenewals = renewals;
   writeLocal(STARTS_KEY, JSON.stringify(record(build, n, null)));
   return n;
+}
+
+/**
+ * 4890: a script driver (scripts/devices/killed-run.mjs) whose run before was
+ * killed hard leaves no `hiddenAt` — its page never went hidden. The driver
+ * cannot add one itself: the record lies sealed in the device vault (0.88),
+ * unreadable before the app opens it. So it hands the time that run began to
+ * this page's first load as `__aregolandKilledRunAt`; only a number counts.
+ */
+function killedRunAt(): number | null {
+  const at = (globalThis as { __aregolandKilledRunAt?: unknown }).__aregolandKilledRunAt;
+  return typeof at === 'number' && Number.isFinite(at) ? at : null;
 }
 
 /** The shell's renewal count this page started with (4681), kept beside the count. */
@@ -210,7 +225,7 @@ export function startMetrics(): void {
   void Promise.all([editionFields(), askShell()]).then(([e, shell]) => {
     build = e.version || 'unknown';
     const renewals = typeof shell?.webRenewals === 'number' ? shell.webRenewals : null;
-    starts = countStart(build, navStart, renewals);
+    starts = countStart(build, navStart, renewals, killedRunAt());
     if (doc && doc.visibilityState !== 'visible') markHidden(build, starts, Date.now());
   });
   doc?.addEventListener('visibilitychange', () => {

@@ -46,6 +46,12 @@ ok(countStart('b3', 70_400, 1) === 2, 'a reload with no new renewal still counts
 ok(countStart('b3', 80_000, 2) === 2, 'the renewal count survives markHidden, and the next renewal is skipped too');
 ok(countStart('b3', 90_000, 0) === 3, 'a shell that started again (count back at 0) is a restart');
 ok(countStart('b3', 95_000, null) === 4, 'a shell without the figure counts every start');
+// 4890: a script driver's run killed hard hands its start time in (killed-run.mjs) — the sealed record holds no hiddenAt.
+ok(countStart('b4', 100_000) === 1 && countStart('b4', 200_000, null, 150_000) === 1, 'a start after a hard-killed script run is no restart (4890)');
+ok(countStart('b4', 200_500, null, 200_000) === 2, 'a killed run that began right before still counts');
+markHidden('b4', 2, 300_000);
+ok(countStart('b4', 300_500, null, 100_000) === 3, "the page's own hiddenAt wins over the driver's time");
+ok(countStart('b5', 400_000, null, 100_000) === 1, 'a new build starts at 1, killed run or not');
 
 console.log('\n— the window —');
 const w = new Window(0, true);

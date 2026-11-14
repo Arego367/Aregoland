@@ -6,12 +6,10 @@
 // `skript-sender` (card 0.130). Its profile lock is the witness: a clean end,
 // and an end by SIGINT/SIGTERM/SIGHUP, removes it; only a hard kill leaves it
 // behind with a dead pid. Then the next run notes, before the app loads, that
-// the old page was closed when that run began — as a closed tab is.
+// the old page was closed when that run began — as a closed tab is (the page
+// takes that time itself, 4890: its storage is sealed).
 
 import { readFileSync, statSync } from 'node:fs';
-
-/** The key metrics.ts keeps its start record under (STARTS_KEY). */
-const STARTS_KEY = 'aregoland_testmesswerte_starts';
 
 /**
  * When the run that left `lock` behind began (ms), if its process is gone —
@@ -28,20 +26,22 @@ export function killedRunAt(lock) {
 }
 
 /**
- * On `page`'s first load only: the start record of a page that died in front
- * gets `hiddenAt` = when the killed run began. A record that already carries
- * one (its page went hidden) stays as it is.
+ * On `page`'s first load only: hands the page the time the killed run began
+ * as `window.__aregolandKilledRunAt`; metrics.ts `countStart` takes it for the
+ * `hiddenAt` the dead page never wrote. 4890: the start record itself cannot
+ * be edited from here — the device vault (card 0.88) seals localStorage, so
+ * before the app opens it the record is an unreadable `av1.` entry (4870
+ * edited it by name and never found it). sessionStorage is not sealed; its
+ * marker keeps a later reload of the same page from being let off.
  */
 export async function closeKilledPage(page, at) {
   if (at === null) return;
-  await page.addInitScript(({ key, at }) => {
-    /* global localStorage, sessionStorage -- runs in the page */
+  await page.addInitScript(({ at }) => {
+    /* global sessionStorage, window -- runs in the page */
     try {
       if (sessionStorage.getItem('__killedRunClosed')) return;
       sessionStorage.setItem('__killedRunClosed', '1');
-      const rec = JSON.parse(localStorage.getItem(key) ?? 'null');
-      if (!rec || typeof rec !== 'object' || typeof rec.hiddenAt === 'number') return;
-      localStorage.setItem(key, JSON.stringify({ ...rec, hiddenAt: at }));
-    } catch { /* no record: nothing to close */ }
-  }, { key: STARTS_KEY, at });
+      window.__aregolandKilledRunAt = at;
+    } catch { /* no session storage: the start counts, as before */ }
+  }, { at });
 }
