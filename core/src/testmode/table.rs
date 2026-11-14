@@ -187,6 +187,11 @@ pub const SCENARIOS: &[Row] = &[
     // the check against the order on made-up bytes; in the app, a question for
     // a made-up medium over the own byte mesh that nobody holds. Nothing filed.
     row("media.file-orders", "media", &[], &["0.79"], &["match", "ask"], None),
+    // 4355a (card 0 0.79, card 10 10.66): the packet a waiting order carries for
+    // my Nest — none to myself or on a foreign line; with an own Nest a packet
+    // for a made-up device opens only with its key, holds exactly the packet,
+    // and my signature does not hold for a changed one. Nothing sent or parked.
+    row("connection.nest-carry", "connection", &[], &["0.79", "10.66"], &["none", "seal", "tamper"], None),
     // 4071 (card 11 11.31, 11.59): the timetables per group on the core —
     // plan and lesson, the merge per row, the creator's removal right, the
     // ticks; local only.

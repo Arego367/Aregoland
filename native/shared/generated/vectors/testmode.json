@@ -26271,6 +26271,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-carry",
+            "st": "reihe"
+          },
+          {
             "id": "connection.world",
             "st": "reihe"
           },
@@ -26869,6 +26873,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-carry",
+            "st": "reihe"
+          },
+          {
             "id": "connection.world",
             "st": "reihe"
           },
@@ -27496,6 +27504,10 @@
           },
           {
             "id": "connection.house-mirror",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-carry",
             "st": "reihe"
           },
           {
@@ -28094,6 +28106,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-carry",
+            "st": "reihe"
+          },
+          {
             "id": "connection.world",
             "st": "reihe"
           },
@@ -28678,6 +28694,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-carry",
+            "st": "reihe"
+          },
+          {
             "id": "connection.world",
             "st": "reihe"
           },
@@ -28945,6 +28965,7 @@
           "connection.house-heartbeat",
           "connection.house-mirror",
           "connection.founder-devices",
+          "connection.nest-carry",
           "connection.world",
           "connection.link-safety",
           "connection.identity-start",
@@ -29062,6 +29083,7 @@
           "connection.house-heartbeat",
           "connection.house-mirror",
           "connection.founder-devices",
+          "connection.nest-carry",
           "connection.world",
           "connection.link-safety",
           "connection.identity-start",
@@ -29182,6 +29204,7 @@
           "connection.house-heartbeat",
           "connection.house-mirror",
           "connection.founder-devices",
+          "connection.nest-carry",
           "connection.world",
           "connection.link-safety",
           "connection.identity-start",
@@ -29310,6 +29333,7 @@
           "connection.house-heartbeat",
           "connection.house-mirror",
           "connection.founder-devices",
+          "connection.nest-carry",
           "connection.world",
           "connection.link-safety",
           "connection.identity-start",
@@ -29449,6 +29473,7 @@
           "connection.house-heartbeat",
           "connection.house-mirror",
           "connection.founder-devices",
+          "connection.nest-carry",
           "connection.world",
           "connection.link-safety",
           "connection.identity-start",
@@ -32252,6 +32277,20 @@
       "steps": [
         "match",
         "ask"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.nest-carry",
+      "needs": [],
+      "sections": [
+        "0.79",
+        "10.66"
+      ],
+      "steps": [
+        "none",
+        "seal",
+        "tamper"
       ]
     },
     {
