@@ -33,6 +33,13 @@
 //     when that device does not take it, as a carried mail to the target's
 //     Nest on that Nest's own line (`deliverToNest`, its line key from the
 //     order). Without the object or the line it waits; no try is counted.
+//   * 4896: a body order may carry a DOOR (`carry.door`, sealed to the target
+//     device and signed by the owner's device — a house member who holds no
+//     card of this Nest): it rides blind with the knock (`deliverCarry`), and
+//     the target opens the line under it for that order only. A refusal the
+//     target names as final (FINAL_REFUSALS — 'no_cloud': a house copy for a
+//     member without an own cloud) ends this Nest's tries for that order; the
+//     owner's devices answer the member's next live word as before.
 // A signed receipt — `nest_carry_ack` from the target device, or the target
 // Nest's `nest_mail_ack` — removes the order through the sync store. Every own
 // device then sees it delivered: the normal state, no new sign (Aras B).
@@ -56,6 +63,10 @@ export const CARRY_BRAKE_MS = 90_000;
 const DEVICE_RE = /^[A-Za-z0-9-]{8,80}$/;
 const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
 const SHA_RE = /^[0-9a-f]{64}$/;
+/** 4896: what a target answers once and for all — this Nest stops trying that order. */
+export const FINAL_REFUSALS = new Set(['no_cloud']);
+/** 4896: the largest door taken from an order. */
+const DOOR_MAX_CHARS = 16 * 1024;
 
 const idHex = (id) => (typeof id === 'string' ? id.replace(/^AC-/i, '').replace(/-/g, '').toUpperCase() : '');
 const sameId = (a, b) => !!idHex(a) && idHex(a) === idHex(b);
@@ -145,12 +156,18 @@ export function createNestCarrier({
 
   /** 4354g: to the target device over the line; else to the target's Nest on its own line. */
   const inFlight = new Set();
-  async function deliverBody(cl, order, carryFrame, nestFrame, nest, body) {
+  async function deliverBody(cl, order, carryFrame, nestFrame, nest, body, door, st) {
     if (inFlight.has(carryFrame.id)) return;
     inFlight.add(carryFrame.id);
     try {
-      const r = await cl.deliverCarry(order.target, carryFrame, body);
+      const r = await cl.deliverCarry(order.target, carryFrame, body, door);
       if (r.ok && r.ack) { await onAck(r.ack); return; }
+      if (!r.ok && FINAL_REFUSALS.has(r.why)) {
+        // 4896: answered for good — no further try of this Nest for it.
+        st.ended = r.why;
+        log(`[nest-carrier] große Sendung abgelehnt (${r.why}) — dieses Nest versucht sie nicht mehr.`);
+        return;
+      }
       if (nestFrame && nest?.line) {
         const n = await cl.deliverToNest({ id: nest.id, line: nest.line }, JSON.stringify(nestFrame), body);
         if (n.ok && n.ack) { await onAck(n.ack); return; }
@@ -185,7 +202,7 @@ export function createNestCarrier({
         state.set(id, st);
       }
       if (others > st.others) { st.others = others; st.holdUntil = t + CARRY_BRAKE_MS; }
-      if (t < st.holdUntil || t < st.nextAt) continue;
+      if (st.ended || t < st.holdUntil || t < st.nextAt) continue;
       const c = order.carry;
       const { kty, crv, x, y } = c.jwk;
       const jwk = { kty: kty ?? 'EC', crv: crv ?? 'P-256', x, y };
@@ -202,7 +219,9 @@ export function createNestCarrier({
         st.nextAt = t + Math.min(CARRY_SPACING_MAX_MS, CARRY_SPACING_FIRST_MS * 2 ** (st.tries - 1));
         countTry(id, order, raw, rowAt, st.tries);
         sent++;
-        void deliverBody(cl, order, carryFrame, nestFrame, c.nest, body).catch((err) => log(`[nest-carrier] Fehler: ${err.message}`));
+        // 4896: a door for a target without this Nest's card rides with the knock, blind.
+        const door = typeof c.door === 'string' && c.door && c.door.length <= DOOR_MAX_CHARS ? { from: c.from, jwk, sealed: c.door } : null;
+        void deliverBody(cl, order, carryFrame, nestFrame, c.nest, body, door, st).catch((err) => log(`[nest-carrier] Fehler: ${err.message}`));
         continue;
       }
       sendInto(order.target, carryFrame);

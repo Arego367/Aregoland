@@ -49,7 +49,7 @@ import { loadContacts } from "@/app/auth/contacts";
 import { encryptForRecipient } from "@/app/lib/cross-owner-crypto";
 import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { getOwnNestCard, sameDeviceId, type ContactNest } from "@/app/lib/nest/nest-card";
-import { nestCarrySignedData } from "@/app/lib/nest/nest-carry-receive";
+import { nestCarrySignedData, nestDoorSignedData } from "@/app/lib/nest/nest-carry-receive";
 import { nestMailSignedData } from "@/app/lib/nest/nest-mail-send";
 
 /**
@@ -80,6 +80,14 @@ export interface OrderCarry {
    * and plain hash ride only inside `sealed` (the `nest:body` form's `rest`).
    */
   body?: { addr: string; size: number; sha: string };
+  /**
+   * 4896: the DOOR of a body carry to a device that holds no card of my Nest
+   * (a house member who is no contact): my Nest's id, key and contact-line key,
+   * sealed to the target device and signed by this device
+   * ({@link buildNestDoor}). My Nest hands it on with its knock; the target
+   * opens the line under that key only for what the door names.
+   */
+  door?: string;
 }
 
 const enc = new TextEncoder();
@@ -131,6 +139,8 @@ export async function buildCarry(args: {
   now?: () => number;
   /** 4354f: the body the Nest streams with it ({@link OrderCarry.body}). */
   body?: OrderCarry["body"];
+  /** 4896: the door for a target without my Nest's card ({@link buildNestDoor}). */
+  door?: string;
 }): Promise<OrderCarry | null> {
   const identity = loadIdentity();
   if (!identity || requiresTouchToSign(identity)) return null;
@@ -167,7 +177,46 @@ export async function buildCarry(args: {
       nest = undefined; // the target device's own seal still goes
     }
   }
-  if (sealed.length + (nest?.sealed.length ?? 0) > CARRY_INLINE_MAX_CHARS) return null;
+  if (sealed.length + (nest?.sealed.length ?? 0) + (args.door?.length ?? 0) > CARRY_INLINE_MAX_CHARS) return null;
   const { kty, crv, x, y } = identity.publicKeyJwk;
-  return { v: 1, id, from: me, jwk: { kty: kty ?? "EC", crv: crv ?? "P-256", x: x!, y: y! }, sealed, ...(nest ? { nest } : {}), ...(args.body ? { body: args.body } : {}) };
+  return {
+    v: 1, id, from: me, jwk: { kty: kty ?? "EC", crv: crv ?? "P-256", x: x!, y: y! }, sealed,
+    ...(nest ? { nest } : {}), ...(args.body ? { body: args.body } : {}), ...(args.body && args.door ? { door: args.door } : {}),
+  };
+}
+
+/**
+ * 4896 — the door to my Nest's line for ONE target device that holds no card
+ * of it (a house member who is no contact: Nest cards travel only between
+ * contacts, with the device roster). It names my Nest (`nest`, `x`, `y`), its
+ * contact-line key (`line`) and the house the target and I share (`space`),
+ * sealed PWv1 to the target device — the server that passes the knock reads
+ * nothing of it, my Nest hands it on blind — and signed by this device:
+ *
+ *   sig = my identity key over
+ *         `aregoland/nest-door/v1|<to>|<from>|<nest>|<x>|<y>|<line>|<space>|<at>`
+ *
+ * The target opens the line only when my device is a member of that house
+ * with it (its own roster), and takes over it only the house copy of this
+ * order from me (`nest-carry-receive.ts` `openNestDoor`). `null` without my
+ * Nest's line key, without a signature, or when it cannot be sealed.
+ */
+export async function buildNestDoor(args: {
+  target: string;
+  targetJwk: JsonWebKey;
+  space: string;
+  now?: () => number;
+}): Promise<string | null> {
+  const identity = loadIdentity();
+  if (!identity?.deviceId || requiresTouchToSign(identity)) return null;
+  const card = getOwnNestCard();
+  if (!card?.nestId || !card.jwk?.x || !card.jwk?.y || !card.line?.key || !args.space) return null;
+  const at = new Date((args.now ?? Date.now)()).toISOString();
+  const fields = { nest: card.nestId, x: card.jwk.x, y: card.jwk.y, line: card.line.key, space: args.space, to: args.target, at };
+  try {
+    const sig = await signData(getSigningKey(identity), nestDoorSignedData({ ...fields, from: identity.deviceId }));
+    return await sealTo(args.target, args.targetJwk, { ...fields, sig });
+  } catch {
+    return null;
+  }
 }

@@ -286,7 +286,10 @@ function removedRecipients(): string[] {
 function dropExpiredBlobs(expired: CrossOwnerOutboxItem[]): void {
   if (expired.length === 0) return;
   console.warn(`[Cross-Owner-548l] ${expired.length} Auftrag/Aufträge aus der Outbox entfernt (über 30 Tage nicht zugestellt oder Empfänger aus dem Haus entfernt).`);
-  for (const it of expired) if (it.blobInIdb) void deleteOutboxBlob(it.deliveryId);
+  for (const it of expired) {
+    if (it.blobInIdb) void deleteOutboxBlob(it.deliveryId);
+    dropCopyCarry(it); // 4896: and off my Nest
+  }
 }
 /** Aufträge, die nie mehr zugestellt werden, aus der Outbox nehmen (samt Blob). */
 function dropExpiredOutbox(): void {
@@ -315,6 +318,7 @@ function upsertOutbox(item: CrossOwnerOutboxItem): boolean {
 function removeOutbox(deliveryId: string): void {
   const it = crossOwnerRules.remove(deliveryId);
   if (it?.blobInIdb) void deleteOutboxBlob(deliveryId);
+  if (it) dropCopyCarry(it); // 4896: and off my Nest
   // 4350g: a copy taken (or ended) here is off the own devices too.
   if (it && copyTravels(it)) syncRemove(POT_OUTBOX, deliveryId);
 }
@@ -377,9 +381,16 @@ export function initCrossOwnerOutboxSync(): void {
     applyRemove: (id) => {
       const it = crossOwnerRules.remove(id);
       if (it?.blobInIdb) void deleteOutboxBlob(id);
+      if (it) dropCopyCarry(it);
       return !!it;
     },
   });
+  // 4896: a carried order gone (my Nest delivered the copy) — the copy leaves the outbox.
+  try {
+    void import('@/app/lib/delivery-queue').then((q) => {
+      window.addEventListener(q.DELIVERY_QUEUE_CHANGED, () => { void settleCarriedCopies().catch(() => 0); });
+    });
+  } catch { /* SSR */ }
 }
 
 /**
@@ -403,6 +414,171 @@ export async function rebuildCopyBytes(item: CrossOwnerOutboxItem): Promise<Uint
     console.warn(`[Cross-Owner-4350g] Kopie ${item.deliveryId} lässt sich hier nicht neu bauen`, err);
     return null;
   }
+}
+
+// ── 4896: my Nest carries the copy ──────────────────────────────────────────
+//
+// The send box rule (Aras 4220cr; ceo 4355d: every kind but calls waits in the
+// send box, and the Nest is just another device): while all my devices are
+// off, my Nest delivers the copy. The device that parked it (it holds the
+// sealed bytes) lays ONE order of family `relay` in the travelling pot
+// `delivery_order` for the member's device, receipt `xo:<deliveryId>`, whose
+// carry has a BODY (4354f): the sealed copy goes up to my Nest sealed at rest
+// once more (the hidden transit folder, `nest-transit.ts`, under the order's
+// id), and the carried packet — sealed to the member's device, signed by this
+// one — holds the offer and the one object key. My Nest streams the body over
+// the contact line (`daemon/nest/nest-carrier.js`, `deliverCarry`); the member
+// files it through the same receive as a live offer
+// ({@link takeCarriedCrossOwnerCopy}), kept once by its delivery id.
+//
+//  - The member is often no contact: the key the carry is sealed to comes from
+//    the house roster (`rosterDeviceKey`, self-certifying), never `deviceKeyOf`.
+//  - The member holds no card of my Nest (cards travel only between contacts),
+//    so the order carries a DOOR (`buildNestDoor`): my Nest's id, key and line
+//    key, sealed to the member's device and signed by mine. My Nest hands it on
+//    with its knock; the member's device opens the line under that key only
+//    when my device is a member of the house in ITS roster, and takes over it
+//    only this copy from me.
+//  - The member's receipt (`nest_carry_ack`) makes my Nest remove the order,
+//    and the removal reaches every own device: an own device that sees the
+//    order gone while the copy still waits here takes the copy out of the
+//    outbox — delivered ({@link settleCarriedCopies}).
+//  - 'no_cloud' (the member has no own cloud): the member's device refuses the
+//    carry so; my Nest ends its tries for that order (nest-carrier.js), and the
+//    copy stays in the outbox with my devices' next live offer answered as today.
+//  - NOT carried: a copy of a house joined as a further identity (its entries
+//    stay on this device, 3301), and a copy for a member device that is a
+//    further identity of its person — its device answers no knock for it (the
+//    line would run as the person's main identity and link the profile).
+
+/** 4896: the tag of the carried packet (`nest-carry-receive.ts` COPY_CARRY_TAG). */
+export const COPY_CARRY_TAG = 'space_file_copy';
+const COPY_ORDER_POT = 'delivery_order';
+/** The carry order's deadline: the outbox's 30 days. */
+const COPY_CARRY_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** The receipt of the order that carries this copy. */
+export function copyCarryReceipt(deliveryId: string): string {
+  return `xo:${deliveryId}`;
+}
+
+/** Bytes of a carry this run put up once already (per order id) — not listed again. */
+const bodyPut = new Set<string>();
+/** Test seam: the last background put of a carried copy's bytes. */
+export let lastCopyPut: Promise<boolean> = Promise.resolve(false);
+
+/**
+ * Lays the carried order of one parked copy — `true` when it stands (now or
+ * already). Nothing without a Nest of mine with a line key, for a copy that
+ * does not travel, without the member's key in the roster, or when the copy
+ * left the outbox meanwhile.
+ */
+export async function carryCopyForOwnNest(item: CrossOwnerOutboxItem, bytes: Uint8Array): Promise<boolean> {
+  if (!copyTravels(item) || item.status !== 'pending') return false;
+  const me = loadIdentity();
+  const target = item.recipientDeviceId;
+  if (!me?.deviceId || !target || target === me.deviceId) return false;
+  const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
+  const own = getOwnNestCard();
+  if (!own?.nestId || !own.line?.key) return false;
+  const queue = await import('@/app/lib/delivery-queue');
+  const receipt = copyCarryReceipt(item.deliveryId);
+  const had = queue.loadOrders(target).find((o) => o.receipt === receipt);
+  if (had?.carry) { await putCopyBody(had.id, bytes).catch(() => false); return true; }
+  const { tombstonedAt } = await import('@/app/lib/device-sync-tombstones');
+  if (!had && tombstonedAt(COPY_ORDER_POT, queue.orderId(target, receipt)) > 0) return false; // my Nest delivered it already
+  const { loadSpaces } = await import('@/app/lib/spaces-domain');
+  const { rosterDeviceKey } = await import('@/app/lib/space-leave-sync');
+  const jwk = await rosterDeviceKey(loadSpaces().find((sp) => sp.id === item.spaceId) ?? null, target);
+  if (!jwk) { console.warn(`[Cross-Owner-4896] Kopie ${item.deliveryId}: kein Schlüssel des Mitglieds im Haus — mein Nest trägt sie nicht.`); return false; }
+  const { getNestByteTransport } = await import('@/app/lib/nest/nest-byte-transport');
+  const rest = await getNestByteTransport().restKeysOfNest(own.nestId);
+  if (!rest) return false;
+  const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/octet-stream' });
+  const { sha256HexOfBlob } = await import('@/app/lib/sha256-stream');
+  const crypt = await import('@/app/lib/nest/nest-rest-crypto');
+  const sha = await sha256HexOfBlob(blob);
+  const sealedBody = await crypt.nestRestSealedDigest(rest.keys, sha, blob);
+  const addr = await crypt.nestRestAddress(rest.keys, sha);
+  const keyRaw = await crypt.nestRestObjectKeyRaw(rest.keys, sha);
+  let key = '';
+  for (let i = 0; i < keyRaw.length; i++) key += String.fromCharCode(keyRaw[i]);
+  keyRaw.fill(0);
+  const payload = JSON.stringify({ offer: crossOwnerRules.offerMessage(item), body: sealedBody, rest: { key: btoa(key), size: blob.size, sha } });
+  const { buildCarry, buildNestDoor } = await import('@/app/lib/nest/nest-carry-send');
+  const door = await buildNestDoor({ target, targetJwk: jwk, space: item.spaceId });
+  if (!door) return false;
+  const { deriveRoomId } = await import('@/app/auth/share');
+  const carry = await buildCarry({ roomId: deriveRoomId(me.deviceId, target), target, tag: COPY_CARRY_TAG, payload, targetJwk: jwk, body: { addr, ...sealedBody }, door });
+  if (!carry) return false;
+  // The copy may have left meanwhile (a live answer came during the sealing).
+  if (!loadOutbox().some((i) => i.deliveryId === item.deliveryId)) return false;
+  if (!had && !queue.enqueueOrder('relay', null, target, receipt, { source: 'space-file-copy', spaceId: item.spaceId, deliveryId: item.deliveryId })) return false;
+  queue.setOrderDeadlines(target, (Number.isFinite(item.queuedAt) ? item.queuedAt : Date.now()) + COPY_CARRY_MS, receipt);
+  // Never taken out again here when this fails: an order gone reads as delivered
+  // on every own device ({@link settleCarriedCopies}) — it waits without a carry for the next round.
+  if (!queue.attachCarry(target, [receipt], carry)) return false;
+  // The bytes up in the background (the live try does not wait for them); once more a minute later when that failed.
+  const o = queue.loadOrders(target).find((x) => x.receipt === receipt);
+  if (o) {
+    lastCopyPut = putCopyBody(o.id, bytes, blob, sha).catch(() => false).then((ok) => {
+      if (!ok) setTimeout(() => { void putCopyBody(o.id, bytes, blob, sha).catch(() => false); }, 65_000);
+      return ok;
+    });
+  }
+  console.info(`[Cross-Owner-4896] Kopie ${item.deliveryId} hängt an meinem Nest.`);
+  return true;
+}
+
+/** The sealed copy up to my Nest under the order's id — once per run, unless it is not there. */
+async function putCopyBody(orderId: string, bytes: Uint8Array, blob?: Blob, sha?: string): Promise<boolean> {
+  if (bodyPut.has(orderId)) return true;
+  const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
+  const own = getOwnNestCard();
+  if (!own?.nestId) return false;
+  const { getNestByteTransport } = await import('@/app/lib/nest/nest-byte-transport');
+  const t = getNestByteTransport();
+  const rest = await t.restKeysOfNest(own.nestId);
+  if (!rest) return false;
+  const transit = await import('@/app/lib/nest/nest-transit');
+  const there = await t.folderEntries(rest.url, transit.TRANSIT_FOLDER_ID).catch(() => null);
+  if (there?.some((e) => e.path === orderId)) { bodyPut.add(orderId); return true; }
+  const b = blob ?? new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/octet-stream' });
+  const h = sha ?? await (await import('@/app/lib/sha256-stream')).sha256HexOfBlob(b);
+  const ok = await transit.putCarriedBody(t, rest.url, { orderId, hash: h, mime: 'application/octet-stream', blob: b });
+  if (ok) bodyPut.add(orderId);
+  return ok;
+}
+
+/** 4896: the carried order of a copy that left the outbox (taken, ended, expired) — off my Nest too. */
+function dropCopyCarry(item: Pick<CrossOwnerOutboxItem, 'deliveryId' | 'recipientDeviceId'>): void {
+  if (!item.recipientDeviceId) return;
+  void import('@/app/lib/delivery-queue').then((queue) => {
+    const receipt = copyCarryReceipt(item.deliveryId);
+    if (queue.loadOrders(item.recipientDeviceId).some((o) => o.receipt === receipt)) queue.removeOrders(item.recipientDeviceId, [receipt]);
+  }).catch(() => { /* the next round */ });
+}
+
+/**
+ * 4896: copies my Nest delivered — their carried order is gone (the Nest took
+ * it out on the member's receipt, and the removal reached this device) while
+ * the copy still waits here: out of the outbox, as a live `ack` takes it.
+ * Answers how many.
+ */
+export async function settleCarriedCopies(): Promise<number> {
+  if (!cardsReady()) return 0;
+  const queue = await import('@/app/lib/delivery-queue');
+  const { tombstonedAt } = await import('@/app/lib/device-sync-tombstones');
+  let n = 0;
+  for (const item of loadOutbox()) {
+    const receipt = copyCarryReceipt(item.deliveryId);
+    if (!item.recipientDeviceId || queue.loadOrders(item.recipientDeviceId).some((o) => o.receipt === receipt)) continue;
+    if (tombstonedAt(COPY_ORDER_POT, queue.orderId(item.recipientDeviceId, receipt)) <= 0) continue;
+    console.info(`[Cross-Owner-4896] Kopie ${item.deliveryId} von meinem Nest zugestellt — aus der Outbox.`);
+    removeOutbox(item.deliveryId);
+    n++;
+  }
+  return n;
 }
 
 /** Offene Cross-Owner-Sendungen (für die Absender-Anzeige „noch nicht zustellbar");
@@ -501,6 +677,9 @@ export async function sendCrossOwnerCopy(args: {
   }
   // 4350g: the parked copy (without its bytes) to the own devices.
   if (copyTravels(item)) syncUpsert(POT_OUTBOX, travellingCopy(item));
+  // 4896: and to my Nest, which delivers it while all my devices are off.
+  // Laid before the first try: this phone may go off right after.
+  await carryCopyForOwnNest(item, blobBytes).catch(() => false);
   return attemptDelivery(item, blobBytes);
 }
 
@@ -592,6 +771,16 @@ async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Arr
 export async function flushCrossOwnerOutbox(onlineDeviceId?: string): Promise<void> {
   if (!cardsReady()) await whenCards();
   dropExpiredOutbox();
+  await settleCarriedCopies().catch(() => 0);
+  // 4896: a copy whose bytes lie here and that my Nest does not carry yet (no
+  // Nest card at the time, the member's key learned since) gets its carry now.
+  if (!onlineDeviceId) {
+    for (const item of loadOutbox()) {
+      if (!item.blobInIdb && !item.blobB64) continue;
+      const bytes = await loadOutboxBytes(item);
+      if (bytes) await carryCopyForOwnNest(item, bytes).catch(() => false);
+    }
+  }
   const items = loadOutbox().filter((i) => !onlineDeviceId || i.recipientDeviceId === onlineDeviceId);
   for (const item of items) {
     if (inFlight.has(item.deliveryId)) continue;
@@ -777,51 +966,101 @@ export async function applyIncomingCrossOwnerDelivery(
 
 /** Alle Chunks da → in die eigene Wolke laden + Index-Eintrag, dann bestätigen. */
 async function finalizeReceive(st: ReceiverTransfer, sender: string): Promise<void> {
-  const id = loadIdentity();
   const deliveryId = st.meta.deliveryId;
-  const reply = (op: 'ack') => send(sender, crossOwnerRules.reply(st.spaceId, deliveryId, op));
-  const replyFail = (error: string) => send(sender, crossOwnerRules.reply(st.spaceId, deliveryId, 'fail', error));
+  // Chunks ordnen + zusammensetzen.
+  let total = 0;
+  for (let i = 0; i <= (st.lastSeq ?? -1); i++) total += st.chunks.get(i)?.length ?? 0;
+  const buf = new Uint8Array(total);
+  let pos = 0;
+  for (let i = 0; i <= (st.lastSeq ?? -1); i++) { const c = st.chunks.get(i); if (c) { buf.set(c, pos); pos += c.length; } }
+  const out = await fileCopy(st.meta, st.spaceId, sender, buf);
+  if (out === 'ack') send(sender, crossOwnerRules.reply(st.spaceId, deliveryId, 'ack'));
+  else if (out) send(sender, crossOwnerRules.reply(st.spaceId, deliveryId, 'fail', out));
+}
+
+/**
+ * The sealed copy whole → into the own cloud + index entry. `'ack'` = filed
+ * (and marked received, before any answer — a lost answer survives it); a
+ * fail's error otherwise; `null` = the sender left the house meanwhile (no answer).
+ * The live chunks (`finalizeReceive`) and a carried copy (4896,
+ * {@link takeCarriedCrossOwnerCopy}) file the same way.
+ */
+async function fileCopy(meta: OfferMsg, spaceId: string, sender: string, buf: Uint8Array<ArrayBuffer>): Promise<'ack' | string | null> {
+  const id = loadIdentity();
+  const deliveryId = meta.deliveryId;
   try {
     // 3764h: the copy is sealed to the id the house knows this device by (its
     // house identity, 3301) — that one opens it; the own cloud belongs to the
     // page's identity, so the bytes are sealed again for it before they land.
-    const house = hausIdentity(st.spaceId);
+    const house = hausIdentity(spaceId);
     const houseOpeningKey = getOpeningKey(house);
-    if (!id?.deviceId || !house?.deviceId || !houseOpeningKey) { replyFail('no_identity'); return; }
+    if (!id?.deviceId || !house?.deviceId || !houseOpeningKey) return 'no_identity';
     // Die Haus-Grenze noch einmal — der Absender kann WÄHREND der Übertragung
     // entfernt worden sein.
-    if (!senderSharesSpace(st.spaceId, sender, house.deviceId)) return;
-    // Chunks ordnen + zusammensetzen.
-    let total = 0;
-    for (let i = 0; i <= (st.lastSeq ?? -1); i++) total += st.chunks.get(i)?.length ?? 0;
-    if (total !== st.meta.totalBytes) { replyFail('size_mismatch'); return; }
-    const buf = new Uint8Array(total);
-    let pos = 0;
-    for (let i = 0; i <= (st.lastSeq ?? -1); i++) { const c = st.chunks.get(i); if (c) { buf.set(c, pos); pos += c.length; } }
-    if (!isPwcv1Blob(buf)) { replyFail('bad_blob'); return; }
+    if (!senderSharesSpace(spaceId, sender, house.deviceId)) return null;
+    if (buf.length !== meta.totalBytes) return 'size_mismatch';
+    if (!isPwcv1Blob(buf)) return 'bad_blob';
     let blob = new Blob([buf], { type: 'application/octet-stream' });
     if (house.deviceId !== id.deviceId) {
       const plain = await decryptFromSender(houseOpeningKey, house.deviceId, blob);
       // The page's own sealing key: its software key, else its seal key (2952).
       const ownKey = await getOwnSealingKey(id);
-      if (!ownKey) { replyFail('no_identity'); return; }
+      if (!ownKey) return 'no_identity';
       blob = await encryptForRecipient(id.deviceId, ownKey, plain);
     }
     // Den Namen mit eigenem Private-Key entschlüsseln (Klartext landet nur
     // lokal im eigenen Index). Das Herkunfts-Etikett kommt aus dem eigenen
     // Haus-Stand (2949), nicht aus der Sendung.
-    const name = (await decryptStringFromSender(houseOpeningKey, house.deviceId, st.meta.encName)).slice(0, 1024);
+    const name = (await decryptStringFromSender(houseOpeningKey, house.deviceId, meta.encName)).slice(0, 1024);
     const stored = await storeIncomingCrossOwnerFile(id.deviceId, {
-      name, mimeType: st.meta.mimeType, blob,
-      sourceSpaceId: st.spaceId, sourceSpaceFileId: st.meta.sourceSpaceFileId,
-      sourceSpaceName: localSpaceName(st.spaceId),
+      name, mimeType: meta.mimeType, blob,
+      sourceSpaceId: spaceId, sourceSpaceFileId: meta.sourceSpaceFileId,
+      sourceSpaceName: localSpaceName(spaceId),
     });
-    if (!stored) { replyFail('no_cloud'); return; } // Wolke zwischenzeitlich weg
+    if (!stored) return 'no_cloud'; // Wolke zwischenzeitlich weg
     crossOwnerRules.markReceived(deliveryId); // VOR dem ack — übersteht ein verlorenes ack
-    reply('ack');
+    return 'ack';
   } catch {
-    replyFail('store_failed');
+    return 'store_failed';
   }
+}
+
+/**
+ * 4896 — a house copy my Nest did not bring, but the SENDER's Nest: the offer
+ * and the sealed copy came in one carried packet (`nest-carry-receive.ts`,
+ * tag {@link COPY_CARRY_TAG}), its author proven there by key and signature.
+ * The same decisions as for a live offer (the house both share, the copy kept
+ * once by its delivery id, the size, the own cloud, the quota — the core's
+ * `offer`), then filed as the chunks file.
+ *
+ *  - `filed`: in my cloud now, or already (the receipt goes either way);
+ *  - `no_cloud`: I have no own cloud — the order ends at the Nest, and the
+ *    sender's next live offer is answered as today;
+ *  - `refused`: not from a member of a house we share, or not a copy offer;
+ *  - `not-filed`: anything passing (quota, store) — the Nest tries again later.
+ */
+export async function takeCarriedCrossOwnerCopy(offer: unknown, senderDeviceId: string, sealedCopy: Blob): Promise<'filed' | 'no_cloud' | 'refused' | 'not-filed'> {
+  const id = loadIdentity();
+  if (!id?.deviceId || !senderDeviceId || senderDeviceId === id.deviceId) return 'refused';
+  if (!isCrossOwnerDeliveryMessage(offer) || offer.op !== 'offer' || typeof offer.space_id !== 'string') return 'refused';
+  if (senderDeviceId === myDeviceIdIn(offer.space_id)) return 'refused';
+  if (!cardsReady()) await whenCards();
+  if (sealedCopy.size !== offer.totalBytes) return 'refused';
+  const answer = crossOwnerRules.offer(offer, senderDeviceId, {
+    shares: senderSharesSpace(offer.space_id, senderDeviceId, myDeviceIdIn(offer.space_id)),
+    hasCloud: hasOwnCloudInbox(id.deviceId),
+    running: receiverTransfers.get(offer.deliveryId)?.sender ?? null,
+    fromSender: activeTransfersFrom(senderDeviceId),
+    total: receiverTransfers.size,
+  });
+  if (answer === null) return 'refused';
+  if (answer === 'ack') return 'filed';
+  if (answer === 'no_cloud') return 'no_cloud';
+  if (answer !== 'accept') return 'not-filed';
+  const out = await fileCopy(offer, offer.space_id, senderDeviceId, new Uint8Array(await sealedCopy.arrayBuffer()));
+  if (out === 'ack') return 'filed';
+  if (out === 'no_cloud') return 'no_cloud';
+  return out === null ? 'refused' : 'not-filed';
 }
 
 // ── 3835cb: the rules, one call each (the core's part `crossOwnerOutbox`) ────

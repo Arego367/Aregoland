@@ -1,0 +1,11 @@
+--- a/daemon/nest/nest-contact-line.js
++++ b/daemon/nest/nest-contact-line.js
+@@ -519,7 +519,7 @@
+         const room = `inbox:${peerId}`;
+         line.send({ type: 'join', roomId: room });
+         // 4896: a door (the owner's device sealed it to that device) rides along, blind.
+-        line.send({ ...knock, ...(door ? { door } : {}), room });
++        line.send({ ...knock, room }); // mutant 4896: the door does not ride with the knock
+         line.send({ type: 'leave', roomId: room });
+       };
+       // 4896: a line that stands still learns the door's author by a knock.

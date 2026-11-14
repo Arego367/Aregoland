@@ -301,7 +301,10 @@ function internalRemoveContact(deviceId: string, via: ContactRemovalPath = 'loca
   // 1:1-Beziehung, nicht einen gemeinsamen Kreis — der schickt weiter an seine
   // Mitglieder (`buildGroupRecipients` liest die Mitglieder-Liste, nicht die
   // Kontakte). Eine Warteschlange endet mit der Beziehung, der sie dient.
-  forgetTarget(deviceId, isCircleOrder);
+  // 4896: and a house's relay orders (a carried leave, a house copy for the
+  // member's cloud) stay too — they serve the house, not the 1:1 relation, and
+  // a carried copy's order gone reads as delivered on every own device.
+  forgetTarget(deviceId, (o) => isCircleOrder(o) || (o.family === "relay" && ["space-file-copy", "space-leave"].includes(String((o.order as { source?: unknown })?.source))));
   forgetPersonQueues(deviceId);
   // 3534f: and the 1:1 sessions with that device (Olm) — what it still sends on
   // its old session is not read any more. Lazy: no WebAssembly, no cycle.

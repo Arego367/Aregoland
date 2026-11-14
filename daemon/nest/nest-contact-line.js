@@ -511,15 +511,21 @@ export function createContactLine({
      * transfer once the channel stands. `jwk` = that device's key (the receipt
      * must be signed by it). `{ ok, … }` as the engine answers.
      */
-    async deliver(peerId, jwk, transfer) {
+    async deliver(peerId, jwk, transfer, door = null) {
       const d = await ready;
       addPeer(peerId, jwk);
-      if (!mesh.reachable().includes(peerId)) {
+      const knockOnce = async () => {
         const knock = await buildKnock({ from: nestId, to: peerId, identity, knockKey: d.knockKey, now: now() });
         const room = `inbox:${peerId}`;
         line.send({ type: 'join', roomId: room });
-        line.send({ ...knock, room });
+        // 4896: a door (the owner's device sealed it to that device) rides along, blind.
+        line.send({ ...knock, ...(door ? { door } : {}), room });
         line.send({ type: 'leave', roomId: room });
+      };
+      // 4896: a line that stands still learns the door's author by a knock.
+      if (door && mesh.reachable().includes(peerId)) { await knockOnce(); await new Promise((r) => setTimeout(r, 500)); }
+      if (!mesh.reachable().includes(peerId)) {
+        await knockOnce();
         const up = await new Promise((resolve) => {
           const list = waiting.get(peerId) ?? [];
           list.push(resolve);
@@ -537,9 +543,11 @@ export function createContactLine({
      * packet is a `nest:body` one. `{ ok: true, ack }` = the target's signed
      * `nest_carry_ack` (the carrier takes it as from the inbox), or `{ ok: false, why }`.
      */
-    async deliverCarry(target, frame, body = null) {
+    async deliverCarry(target, frame, body = null, door = null) {
       if (frame?.type !== 'nest_carry' || typeof frame.id !== 'string' || !ID_RE.test(frame.id)) return { ok: false, why: 'form' };
-      const r = await this.deliver(target, null, { id: frame.id, head: JSON.stringify(frame), body });
+      // 4896: `door` = `{ from, jwk, sealed }` of the order, for a target that holds no card of this Nest.
+      const okDoor = door && typeof door.from === 'string' && typeof door.sealed === 'string' && door.jwk && typeof door.jwk.x === 'string' ? door : null;
+      const r = await this.deliver(target, null, { id: frame.id, head: JSON.stringify(frame), body }, okDoor);
       return r.ok ? { ok: true, ack: r.extra ?? null, receipt: r.receipt } : r;
     },
     /**

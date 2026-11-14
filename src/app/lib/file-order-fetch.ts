@@ -159,7 +159,8 @@ export const TRANSIT_POT: TransitPot = {
   // 4354f: and every order that carries a body on the Nest — its entry stays while the order waits.
   fileOrders: () => [
     ...loadOrdersOfFamily("file"),
-    ...(["text", "task", "calendar", "circle", "chat", "house"] as const).flatMap((f) => loadOrdersOfFamily(f)).filter((o) => !!o.carry?.body),
+    // 4896: `relay` — a house copy for a member's own cloud.
+    ...(["text", "task", "calendar", "circle", "chat", "house", "relay"] as const).flatMap((f) => loadOrdersOfFamily(f)).filter((o) => !!o.carry?.body),
   ],
   me: () => loadIdentity()?.deviceId ?? "",
   gone: (orderId) => tombstonedAt(DELIVERY_ORDER_POT, orderId) > 0,

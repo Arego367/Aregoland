@@ -1627,6 +1627,13 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
    * bytes (pot `cross_owner_outbox`); a sister device rebuilds the copy from the
    * house-cloud file it names (`sourceSpaceFileId`) and seals it for the member
    * itself, so any device of the sender may deliver it.
+   * 4896: and my Nest carries it while all my devices are off — one order of
+   * family `relay` in `delivery_order` (receipt `xo:<deliveryId>`) whose carry
+   * has a body (the sealed copy, on my Nest sealed at rest) and a door (my
+   * Nest's line key, sealed to the member's device, whose key comes from the
+   * house roster); my Nest streams it over the contact line, the member files
+   * it through the same receive, and the order gone takes the copy out of the
+   * outbox on every own device (`cross-owner-delivery.ts` carryCopyForOwnNest).
    */
   "space-file-copy": {
     targets: {

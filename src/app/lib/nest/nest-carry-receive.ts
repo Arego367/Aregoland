@@ -48,6 +48,8 @@ import { logDiag } from "@/app/lib/diagnostics";
 
 /** 4895: the tag of a carried house leave (`space-leave-sync.ts` LEAVE_CARRY_TAG — not imported: that module pulls the house). */
 const LEAVE_CARRY_TAG = "space_leave";
+/** 4896: the tag of a carried house file copy (`cross-owner-delivery.ts` COPY_CARRY_TAG — not imported, the same reason). */
+export const COPY_CARRY_TAG = "space_file_copy";
 
 const idHex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
 const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
@@ -62,6 +64,64 @@ export function nestCarrySignedData(to: string, from: string, id: string, innerS
 /** What the recipient signs in its receipt. */
 export function nestCarryAckSignedData(id: string, from: string, to: string, at: string): string {
   return `aregoland/nest-carry-ack/v1|${id}|${idHex(from)}|${idHex(to)}|${at}`;
+}
+
+/**
+ * 4896: what the sending device signs in a door ({@link openNestDoor},
+ * `nest-carry-send.ts` buildNestDoor).
+ */
+export function nestDoorSignedData(d: { to: string; from: string; nest: string; x: string; y: string; line: string; space: string; at: string }): string {
+  return `aregoland/nest-door/v1|${idHex(d.to)}|${idHex(d.from)}|${idHex(d.nest)}|${d.x}|${d.y}|${d.line}|${d.space}|${d.at}`;
+}
+
+/** 4896: what a door opens — a Nest's line for the house copies of one member of a house I am in. */
+export interface NestDoor {
+  nestId: string;
+  jwk: { kty: "EC"; crv: "P-256"; x: string; y: string };
+  line: { key: string; at: string };
+  /** The device that signed the door — the only author its line may bring a copy of. */
+  author: string;
+  space: string;
+}
+
+/**
+ * 4896 — a knock's door: a Nest whose card I do not hold, opened for me by a
+ * device of a house I am in (`nest-carry-send.ts` buildNestDoor). Held here,
+ * not believed: the door opens with this device's own key and names it; it
+ * names exactly the knocking Nest and its key; the author's key is its id's
+ * and signed it; and the author is a member of that house in MY roster, not
+ * removed, with me in it. `null` otherwise.
+ */
+export async function openNestDoor(
+  door: unknown,
+  knock: { from: string; jwk: { x?: string; y?: string } },
+  me: UserIdentity,
+): Promise<NestDoor | null> {
+  const d = door as { from?: unknown; jwk?: { kty?: string; crv?: string; x?: unknown; y?: unknown }; sealed?: unknown } | null;
+  if (!d || typeof d.from !== "string" || !DEVICE_RE.test(d.from) || typeof d.sealed !== "string" || !d.sealed || d.sealed.length > 16 * 1024) return null;
+  const jwk = d.jwk;
+  if (!jwk || typeof jwk.x !== "string" || typeof jwk.y !== "string") return null;
+  if (sameDeviceId(d.from, me.deviceId)) return null;
+  try {
+    if (!sameDeviceId(await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }), d.from)) return null;
+  } catch {
+    return null;
+  }
+  const opening = getOpeningKey(me);
+  if (!opening) return null;
+  let f: { nest?: unknown; x?: unknown; y?: unknown; line?: unknown; space?: unknown; to?: unknown; at?: unknown; sig?: unknown };
+  try {
+    f = JSON.parse(new TextDecoder().decode(await decryptFromSender(opening, me.deviceId, new Blob([b64ToBytes(d.sealed)]))));
+  } catch {
+    return null;
+  }
+  if (typeof f.nest !== "string" || typeof f.x !== "string" || typeof f.y !== "string" || typeof f.line !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(f.line)
+    || typeof f.space !== "string" || !f.space || typeof f.to !== "string" || typeof f.at !== "string" || typeof f.sig !== "string") return null;
+  if (!sameDeviceId(f.to, me.deviceId) || !sameDeviceId(f.nest, knock.from) || f.x !== knock.jwk.x || f.y !== knock.jwk.y) return null;
+  if (!(await verify({ x: jwk.x, y: jwk.y }, f.sig, nestDoorSignedData({ to: f.to, from: d.from, nest: f.nest, x: f.x, y: f.y, line: f.line, space: f.space, at: f.at })))) return null;
+  const gate = await import("@/app/lib/space-member-gate");
+  if (!gate.isSpaceMemberDevice(f.space, me.deviceId) || !gate.isSpaceMemberDevice(f.space, d.from) || gate.isRemovedFromSpace(f.space, d.from)) return null;
+  return { nestId: f.nest, jwk: { kty: "EC", crv: "P-256", x: f.x, y: f.y }, line: { key: f.line, at: f.at }, author: d.from, space: f.space };
 }
 
 async function sha256hex(text: string): Promise<string> {
@@ -85,7 +145,8 @@ async function verify(jwk: JsonWebKey, sig: string, data: string): Promise<boole
   }
 }
 
-export type NestCarryOutcome = "filed" | "not-filed" | "refused";
+/** 4896: `no_cloud` — a house copy for a member without an own cloud (the order ends at the Nest, as the live offer's answer ends it). */
+export type NestCarryOutcome = "filed" | "not-filed" | "refused" | "no_cloud";
 
 /**
  * One `nest_carry` frame from this device's inbox. `send` delivers the receipt
@@ -105,6 +166,11 @@ export async function handleNestCarry(
      * Haus profile) takes only a carried house leave; default the page's.
      */
     identity?: UserIdentity | null;
+    /**
+     * 4896: the line came through a door, not a card — it may bring only the
+     * house copy of a door's author ({@link openNestDoor}).
+     */
+    door?: { authors: string[] } | null;
   } = {},
 ): Promise<NestCarryOutcome> {
   if (msg?.type !== "nest_carry" || msg.v !== 1) return "refused";
@@ -143,6 +209,7 @@ export async function handleNestCarry(
   try { packet = JSON.parse(inner); } catch { return "refused"; }
   if (typeof packet.tag !== "string" || typeof packet.payload !== "string") return "refused";
   let filed = false;
+  if (deps.door && (packet.tag !== COPY_CARRY_TAG || !deps.door.authors.some((a) => sameDeviceId(a, from)))) return "refused";
   if (packet.tag === LEAVE_CARRY_TAG) {
     // 4895: a member's leave, carried by the member's Nest. No pair room and no
     // contact: the carry's author — proven above by its key and signature —
@@ -159,6 +226,24 @@ export async function handleNestCarry(
   } else if (further) {
     // A further identity has no pair rooms of its own here (3301).
     return "refused";
+  } else if (packet.tag === COPY_CARRY_TAG) {
+    // 4896: a house file for my own cloud, carried by the sender's Nest. Its
+    // body is the copy sealed to me (PWCv1), on the Nest sealed at rest once
+    // more; the offer rides in the signed form. The cross-owner receive holds
+    // the house, the size, the quota and my cloud as for a live offer, and
+    // keeps it once by its delivery id.
+    if (!deps.body) return "refused";
+    let form: { offer?: unknown; body?: { size?: unknown; sha?: unknown }; rest?: unknown };
+    try { form = JSON.parse(packet.payload); } catch { return "refused"; }
+    if (!form?.offer || form.body?.size !== deps.body.blob.size || form.body?.sha !== deps.body.sha || form.rest === undefined) return "refused";
+    const { openCarriedRestBody } = await import("@/app/lib/nest/nest-rest-crypto");
+    const copy = await openCarriedRestBody(form.rest, deps.body.blob);
+    if (!copy) { logDiag("sync", "nest carry dropped", "body"); return "refused"; }
+    const xo = await import("@/app/lib/cross-owner-delivery");
+    const got = await xo.takeCarriedCrossOwnerCopy(form.offer, from, copy).catch(() => "not-filed" as const);
+    if (got === "no_cloud") { logDiag("sync", "nest carry not filed", "no_cloud"); return "no_cloud"; }
+    if (got !== "filed") return got;
+    filed = true;
   } else if (packet.tag === NEST_BODY_TAG || deps.body) {
     // 4353f: a body only with a body packet, and exactly the body its signed form names.
     if (packet.tag !== NEST_BODY_TAG || !deps.body) return "refused";

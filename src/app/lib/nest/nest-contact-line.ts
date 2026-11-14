@@ -118,6 +118,11 @@ async function signAsMe(data: string): Promise<string | null> {
 export interface NestLineKnock {
   type: "nest_line_knock"; v: 1; from: string; to: string;
   jwk: { kty: string; crv: string; x: string; y: string }; at: string; proof: string; sig: string;
+  /**
+   * 4896: a door, when the knocking Nest's card is not mine to hold — sealed to
+   * me and signed by its author's device (`nest-carry-receive.ts` openNestDoor).
+   */
+  door?: { from: string; jwk: { kty?: string; crv?: string; x: string; y: string }; sealed: string };
 }
 
 /** My knock for `to` (a contact's Nest). Null when this device cannot sign silently. */
@@ -139,13 +144,23 @@ export async function buildKnock(to: string, knockKey: CryptoKey, now = Date.now
  */
 export async function checkNestKnock(
   msg: unknown, ownId: string, now = Date.now(),
-): Promise<{ ok: true; nest: ContactNest } | { ok: false; why: string }> {
+): Promise<{ ok: true; nest: ContactNest; door?: { author: string; space: string } } | { ok: false; why: string }> {
   const m = msg as Partial<NestLineKnock> | null;
   if (!m || m.type !== "nest_line_knock" || m.v !== 1) return { ok: false, why: "form" };
   if (typeof m.from !== "string" || !DEVICE_RE.test(m.from) || typeof m.to !== "string" || !sameDeviceId(m.to, ownId)) return { ok: false, why: "to" };
   if (typeof m.at !== "string" || !Number.isFinite(Date.parse(m.at)) || Math.abs(now - Date.parse(m.at)) > KNOCK_SKEW_MS) return { ok: false, why: "time" };
   if (typeof m.proof !== "string" || typeof m.sig !== "string" || !m.jwk) return { ok: false, why: "form" };
-  const nest = contactNests().map(([, n]) => n).find((n) => sameDeviceId(n.nestId, m.from as string) && n.line);
+  let nest: ContactNest | undefined = contactNests().map(([, n]) => n).find((n) => sameDeviceId(n.nestId, m.from as string) && n.line);
+  // 4896: no card of this Nest here — a door from a house member may open its line, for that member's house copy only.
+  let door: { author: string; space: string } | undefined;
+  if (!nest?.line && m.door) {
+    const me = loadIdentity();
+    const { openNestDoor } = await import("@/app/lib/nest/nest-carry-receive");
+    const opened = me && sameDeviceId(me.deviceId, ownId) ? await openNestDoor(m.door, { from: m.from, jwk: m.jwk }, me).catch(() => null) : null;
+    if (!opened) return { ok: false, why: "door" };
+    nest = { nestId: opened.nestId, jwk: opened.jwk, at: opened.line.at, line: opened.line };
+    door = { author: opened.author, space: opened.space };
+  }
   if (!nest?.line) return { ok: false, why: "no-card" };
   if (m.jwk.x !== nest.jwk.x || m.jwk.y !== nest.jwk.y) return { ok: false, why: "jwk" };
   const data = knockSignedData(m.to, m.from, m.at);
@@ -159,7 +174,7 @@ export async function checkNestKnock(
     return { ok: false, why: "jwk" };
   }
   if (!(await verifyEc(nest.jwk, m.sig, `${data}|${m.proof}`))) return { ok: false, why: "signature" };
-  return { ok: true, nest };
+  return door ? { ok: true, nest, door } : { ok: true, nest };
 }
 
 export async function sealFrame(sealKey: CryptoKey, sender: string, receiver: string, obj: unknown): Promise<string> {
@@ -433,6 +448,11 @@ function derivedFor(lineKey: string): Promise<LineDerived> {
 
 interface OpenLine {
   nest: ContactNest;
+  /**
+   * 4896: opened through doors, not a card — the authors whose house copy it
+   * may bring; `null` when a card of the Nest opened it (no such bound).
+   */
+  doors: Set<string> | null;
   mesh: DeviceSyncMesh;
   engine: LineTransfers;
   at: number;
@@ -450,7 +470,7 @@ const lines = new Map<string, OpenLine>(); // `${nestId}|${lineKey}`
  * rides back as the line receipt's `extra` (the Nest's carrier takes it as
  * from the inbox). Anything else is refused.
  */
-export async function takeFromNestLine(t: LineIncoming & { nestId: string }): Promise<LineVerdict> {
+export async function takeFromNestLine(t: LineIncoming & { nestId: string; door?: { authors: string[] } | null }): Promise<LineVerdict> {
   let frame: Record<string, unknown> | null = null;
   try { frame = JSON.parse(t.head) as Record<string, unknown>; } catch { frame = null; }
   if (!frame || frame.type !== "nest_carry") return { ok: false, why: "unknown" };
@@ -459,6 +479,7 @@ export async function takeFromNestLine(t: LineIncoming & { nestId: string }): Pr
   const outcome = await handleNestCarry(frame, {
     viaNest: t.nestId,
     body: t.size > 0 ? { blob: t.body.blob, sha: t.sha } : null,
+    door: t.door ?? null,
     send: (_carrier, f) => { ack = f; },
   });
   if (outcome !== "filed") return { ok: false, why: outcome };
@@ -467,7 +488,7 @@ export async function takeFromNestLine(t: LineIncoming & { nestId: string }): Pr
   return { ok: true, extra: ack };
 }
 
-let incomingHandler: ((t: LineIncoming & { nestId: string }) => Promise<LineVerdict>) = takeFromNestLine;
+let incomingHandler: ((t: LineIncoming & { nestId: string; door?: { authors: string[] } | null }) => Promise<LineVerdict>) = takeFromNestLine;
 
 /** For the test: another handler of what a Nest hands over the line. */
 export function setNestLineHandler(fn: typeof incomingHandler | null): void {
@@ -484,15 +505,20 @@ function armIdle(l: OpenLine, key: string): void {
   }, LINE_IDLE_MS);
 }
 
-async function lineFor(nest: ContactNest): Promise<OpenLine | null> {
+async function lineFor(nest: ContactNest, door?: { author: string }): Promise<OpenLine | null> {
   const me = loadIdentity()?.deviceId;
   if (!me || !nest.line) return null;
   const key = `${nest.nestId}|${nest.line.key}`;
+  const mark = (l: OpenLine): OpenLine => {
+    if (!door) l.doors = null;
+    else if (l.doors) l.doors.add(door.author);
+    return l;
+  };
   const had = lines.get(key);
-  if (had) { armIdle(had, key); return had; }
+  if (had) { armIdle(had, key); return mark(had); }
   const d = await derivedFor(nest.line.key);
   const again = lines.get(key);
-  if (again) return again;
+  if (again) return mark(again);
   let l: OpenLine | null = null;
   const mesh = new DeviceSyncMesh({
     onFrame: (raw, from) => { if (l && sameDeviceId(from, nest.nestId)) { armIdle(l, key); void l.engine.take(raw, from); } },
@@ -505,9 +531,9 @@ async function lineFor(nest: ContactNest): Promise<OpenLine | null> {
     sendRaw: async (peerId, raw) => mesh.hasDirectChannel(peerId) && await mesh.sendToPaced(peerId, raw),
     peerJwk: () => nest.jwk,
     bodies: createMemoryBodies(),
-    onTransfer: async (t) => incomingHandler({ ...t, nestId: nest.nestId }),
+    onTransfer: async (t) => incomingHandler({ ...t, nestId: nest.nestId, door: l?.doors ? { authors: [...l.doors] } : null }),
   });
-  l = { nest, mesh, engine, at: Date.now(), idle: null, waiters: [] };
+  l = { nest, doors: door ? new Set([door.author]) : null, mesh, engine, at: Date.now(), idle: null, waiters: [] };
   lines.set(key, l);
   mesh.start(d.channelId, me);
   await mesh.setPeers([nest.nestId]);
@@ -579,5 +605,5 @@ export async function answerNestLineKnock(msg: unknown): Promise<boolean> {
   if (!me) return false;
   const r = await checkNestKnock(msg, me);
   if (!r.ok) { logDiag("sync", "nest line knock dropped", r.why); return false; }
-  return !!(await lineFor(r.nest));
+  return !!(await lineFor(r.nest, r.door));
 }
