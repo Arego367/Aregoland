@@ -1,0 +1,188 @@
+//! Who is woken and how, part 1 — card 0's part `delivery` (4454f, start
+//! module; card 0 0.134.8): the rules of `wake-target-chat.ts` and
+//! `pair-knock.ts`.
+//!
+//! * `wakeKeys` — the keys a wake-up about one chat is tagged with: a group's
+//!   id and its room; a 1:1 chat's pair room and the pair rooms with every
+//!   device of the contact (the platform names those rooms once the core has
+//!   named the peer: `{"needs": peer}`);
+//! * `wakePick` — of the chats the tags hit, the one a tap opens: exactly one,
+//!   and not a hidden conversation's;
+//! * `knockRoom` — the pair room a server knock (`pair_knock`, card 4.12) is
+//!   about, or none (no device id, no own id, myself);
+//! * `knockKept` — whether this device keeps that room without the knock (a
+//!   chat in it, a sender it knows, a vouched group co-member);
+//! * `knockVerdict` — what one knock does: a blocked sender is ignored, a room
+//!   held for a knock is held again, an open or kept room is refreshed, more
+//!   than [`PAIR_KNOCK_MAX_OPEN`] knock-only rooms are refused, else the room is
+//!   opened for [`PAIR_KNOCK_HOLD_MS`];
+//! * `knockNames` — the two numbers, for the callers that name them.
+//!
+//! The tag hashing, the line, the timers and the readings of other cards
+//! (chats, contacts, blocks, groups, hidden identities) stay the platform's and
+//! come in as named inputs (card 0.134 „Rules of other cards"). Every answer is
+//! JSON text.
+
+use serde_json::Value;
+
+use crate::formats::account::is_device_id;
+use crate::js::js_str;
+use crate::viewmodel::CoreError;
+
+type O = serde_json::Map<String, Value>;
+
+pub const PAIR_KNOCK_HOLD_MS: i64 = 90_000;
+pub const PAIR_KNOCK_MAX_OPEN: i64 = 8;
+
+fn bad(why: &str) -> CoreError {
+    CoreError::Format(format!("delivery: {why}"))
+}
+
+fn only(o: &O, members: &[&str], what: &str) -> Result<(), CoreError> {
+    match o.keys().find(|k| !members.contains(&k.as_str())) {
+        Some(extra) => Err(bad(&format!("unknown member {extra} of {what}"))),
+        None => Ok(()),
+    }
+}
+
+fn text(o: &O, k: &str) -> Result<String, CoreError> {
+    o.get(k).and_then(Value::as_str).map(str::to_string).ok_or_else(|| bad(k))
+}
+
+fn flag(o: &O, k: &str) -> Result<bool, CoreError> {
+    o.get(k).and_then(Value::as_bool).ok_or_else(|| bad(k))
+}
+
+/// JavaScript's truthiness of a value the web holds.
+fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(_) => true,
+    }
+}
+
+/// `isGroupRoomId` (`room-id.ts`; card 4's `chats::is_group_room`, kept out of the start module): `group-…`, `fg-…`, `gb-…`.
+fn is_group_room(room: &str) -> bool {
+    room.starts_with("group-") || room.starts_with("fg-") || room.starts_with("gb-")
+}
+
+fn list(items: &[String]) -> String {
+    format!("[{}]", items.iter().map(|s| js_str(s)).collect::<Vec<_>>().join(","))
+}
+
+fn push(keys: &mut Vec<String>, k: &str) {
+    if !keys.iter().any(|x| x == k) {
+        keys.push(k.to_string());
+    }
+}
+
+/// `wakeKeysOfChat(row, id, me)`; `peer_rooms`: the rooms of `resolveCallTargets(me, peer)`.
+pub fn wake_keys(id: &str, row: Option<&O>, me: &str, peer_rooms: Option<&[String]>) -> Result<Vec<String>, String> {
+    let room = row.and_then(|r| r.get("roomId")).and_then(Value::as_str).filter(|r| !r.is_empty());
+    let mut keys = vec![];
+    if is_group_room(id) || truthy(row.and_then(|r| r.get("isGroup"))) {
+        push(&mut keys, id);
+        if let Some(r) = room {
+            push(&mut keys, r);
+        }
+        return Ok(keys);
+    }
+    if let Some(r) = room {
+        push(&mut keys, r);
+    }
+    let peer = match row.and_then(|r| r.get("peerId")) {
+        None | Some(Value::Null) => id.to_string(),
+        Some(Value::String(p)) => p.clone(),
+        Some(_) => String::new(),
+    };
+    if !me.is_empty() && !peer.is_empty() {
+        let Some(rooms) = peer_rooms else { return Err(peer) };
+        for r in rooms {
+            push(&mut keys, r);
+        }
+    }
+    Ok(keys)
+}
+
+/// The pair room `deriveRoomId(me, peer)` of a knock, when the knock counts.
+pub fn knock_room(me: &str, peer: &Value) -> Option<String> {
+    let Value::String(peer) = peer else { return None };
+    if !is_device_id(peer) || me.is_empty() || peer == me {
+        return None;
+    }
+    let (a, b) = if me <= peer.as_str() { (me, peer.as_str()) } else { (peer.as_str(), me) };
+    Some(format!("{a}:{b}"))
+}
+
+/// What one knock does, from what the platform holds of the room.
+pub fn knock_verdict(blocked: bool, held: bool, connected: bool, kept: bool, open: i64) -> &'static str {
+    if blocked {
+        "ignored"
+    } else if held {
+        "held"
+    } else if connected || kept {
+        "refreshed"
+    } else if open >= PAIR_KNOCK_MAX_OPEN {
+        "full"
+    } else {
+        "opened"
+    }
+}
+
+pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
+    Ok(Some(match what {
+        "wakeKeys" => {
+            only(o, &["q", "id", "row", "me", "peerRooms"], "wakeKeys")?;
+            let row = match o.get("row") {
+                None | Some(Value::Null) => None,
+                Some(Value::Object(r)) => Some(r),
+                _ => return Err(bad("row")),
+            };
+            let rooms: Option<Vec<String>> = match o.get("peerRooms") {
+                None | Some(Value::Null) => None,
+                Some(Value::Array(a)) => Some(a.iter().map(|r| r.as_str().map(str::to_string).ok_or_else(|| bad("peerRooms"))).collect::<Result<_, _>>()?),
+                _ => return Err(bad("peerRooms")),
+            };
+            match wake_keys(&text(o, "id")?, row, &text(o, "me")?, rooms.as_deref()) {
+                Ok(keys) => format!("{{\"keys\":{}}}", list(&keys)),
+                Err(peer) => format!("{{\"needs\":{}}}", js_str(&peer)),
+            }
+        }
+        "wakePick" => {
+            only(o, &["q", "hidden"], "wakePick")?;
+            let hidden = o.get("hidden").and_then(Value::as_array).ok_or_else(|| bad("hidden"))?;
+            let hidden: Vec<bool> = hidden.iter().map(|h| h.as_bool().ok_or_else(|| bad("hidden"))).collect::<Result<_, _>>()?;
+            match hidden.as_slice() {
+                [false] => "0".to_string(),
+                _ => "null".to_string(),
+            }
+        }
+        "knockRoom" => {
+            only(o, &["q", "me", "peer"], "knockRoom")?;
+            match knock_room(&text(o, "me")?, o.get("peer").unwrap_or(&Value::Null)) {
+                Some(r) => js_str(&r),
+                None => "null".to_string(),
+            }
+        }
+        "knockKept" => {
+            only(o, &["q", "chatRoom", "unknown", "vouched"], "knockKept")?;
+            // All three read first: a question missing one is refused, not decided early.
+            let (chat, unknown, vouched) = (flag(o, "chatRoom")?, flag(o, "unknown")?, flag(o, "vouched")?);
+            let kept = chat || !unknown || vouched;
+            kept.to_string()
+        }
+        "knockVerdict" => {
+            only(o, &["q", "blocked", "held", "connected", "kept", "open"], "knockVerdict")?;
+            let open = o.get("open").and_then(Value::as_i64).filter(|n| *n >= 0).ok_or_else(|| bad("open"))?;
+            js_str(knock_verdict(flag(o, "blocked")?, flag(o, "held")?, flag(o, "connected")?, flag(o, "kept")?, open))
+        }
+        "knockNames" => {
+            only(o, &["q"], "knockNames")?;
+            format!("{{\"holdMs\":{PAIR_KNOCK_HOLD_MS},\"maxOpen\":{PAIR_KNOCK_MAX_OPEN}}}")
+        }
+        _ => return Ok(None),
+    }))
+}

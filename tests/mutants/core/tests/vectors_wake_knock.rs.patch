@@ -1,0 +1,14 @@
+diff --git a/core/src/cards/app/delivery_wake.rs b/core/src/cards/app/delivery_wake.rs
+--- a/core/src/cards/app/delivery_wake.rs
++++ b/core/src/cards/app/delivery_wake.rs
+@@ -85,9 +85,7 @@
+     let mut keys = vec![];
+     if is_group_room(id) || truthy(row.and_then(|r| r.get("isGroup"))) {
+         push(&mut keys, id);
+-        if let Some(r) = room {
+-            push(&mut keys, r);
+-        }
++        let _ = room; // mutant 4454f: a group is keyed by its id alone
+         return Ok(keys);
+     }
+     if let Some(r) = room {

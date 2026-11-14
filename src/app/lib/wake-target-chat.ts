@@ -13,29 +13,28 @@
  * The keys are the ones `mutedWakeKeys` mirrors into the shells: a group's id
  * (and its room), a 1:1 chat's pair room and every pair room with the contact's
  * devices. Content-free: nothing leaves the device.
+ *
+ * 4454f: which keys a chat has and which hit a tap opens are the core's (card
+ * 0 part `delivery`, `wakeKeys` / `wakePick`, card 0 0.134.8). Here the chats,
+ * the contact's device rooms and the hidden mark are read and the tags made.
  */
 
 import { loadIdentity } from "@/app/auth/identity";
 import { loadPersistedChats } from "@/app/lib/chats";
 import { resolveCallTargets } from "@/app/lib/call-targets";
-import { isGroupId } from "@/app/lib/menschen-group-members";
 import { wakeChatTag } from "@/app/lib/signal/wake-chat-tag";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
+import { deliveryAsk } from "@/app/lib/core/delivery-core";
 
 type ChatRow = ReturnType<typeof loadPersistedChats>[number];
 
 /** The keys a wake-up about this chat is tagged with (sender side: message-fanout / App). */
 export function wakeKeysOfChat(row: ChatRow | undefined, id: string, me: string): string[] {
-  const keys = new Set<string>();
-  if (isGroupId(id) || row?.isGroup) {
-    keys.add(id);
-    if (row?.roomId) keys.add(row.roomId);
-    return [...keys];
-  }
-  if (row?.roomId) keys.add(row.roomId);
-  const peer = row?.peerId ?? id;
-  if (me && peer) for (const t of resolveCallTargets(me, peer)) keys.add(t.roomId);
-  return [...keys];
+  const q = { q: "wakeKeys", id, me, row: row ? { isGroup: row.isGroup, roomId: row.roomId, peerId: row.peerId } : null };
+  const first = deliveryAsk<{ keys?: string[]; needs?: string }>(q);
+  if (first.needs === undefined) return first.keys ?? [];
+  const peerRooms = resolveCallTargets(me, first.needs).map((t) => t.roomId);
+  return deliveryAsk<{ keys: string[] }>({ ...q, peerRooms }).keys;
 }
 
 /**
@@ -52,6 +51,6 @@ export async function chatForWakeTags(nonce: string, tags: readonly string[]): P
       if (wanted.has(await wakeChatTag(nonce, key))) { hits.push(row); break; }
     }
   }
-  if (hits.length !== 1) return null;
-  return isHiddenConversation(hits[0]) ? null : hits[0];
+  const pick = deliveryAsk<number | null>({ q: "wakePick", hidden: hits.map((row) => isHiddenConversation(row)) });
+  return pick === null ? null : hits[pick];
 }

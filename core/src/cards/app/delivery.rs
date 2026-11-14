@@ -359,6 +359,10 @@ impl Delivery {
                 only(o, &["q"], "names")?;
                 format!("{{\"throttleMs\":{RESEND_THROTTLE_MS},\"spacingMaxMs\":{RESEND_SPACING_MAX_MS}}}")
             }
+            "wakeKeys" | "wakePick" | "knockRoom" | "knockKept" | "knockVerdict" | "knockNames" => match super::delivery_wake::query(what.as_str(), o)? {
+                Some(t) => t,
+                None => return Err(bad("unknown question")),
+            },
             other if other.starts_with("stall") => match super::delivery_stall::query(other, o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown question")),

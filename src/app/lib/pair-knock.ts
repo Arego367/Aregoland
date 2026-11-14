@@ -17,20 +17,25 @@
  * Nothing is stored for the knock itself, and a room opened only for it is
  * left again after {@link PAIR_KNOCK_HOLD_MS} unless it became a room this
  * device keeps anyway (a chat, a contact, a group co-member).
+ *
+ * 4454f: which room a knock is about, whether the room is kept anyway and
+ * what one knock does are the core's (card 0 part `delivery`, `knockRoom` /
+ * `knockKept` / `knockVerdict`, card 0 0.134.8). Here the block, the chats,
+ * the sender and the group readings are taken, the line is driven and the
+ * hold's timers run.
  */
 
 import { isBlocked } from "@/app/auth/contacts";
-import { isDeviceId } from "@/app/auth/crypto";
-import { deriveRoomId } from "@/app/auth/share";
 import { loadPersistedChats } from "@/app/lib/chats";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { isProvenKinship } from "@/app/lib/group-actor-proof";
 import { isVouchedGroupCoMember } from "@/app/lib/menschen-group-members";
 import { isUnknownSender } from "@/app/lib/menschen-unknown";
+import { deliveryAsk } from "@/app/lib/core/delivery-core";
 
-/** How long a room opened only for a knock stays open after the last knock. */
+/** How long a room opened only for a knock stays open after the last knock — the core's number, named here for callers. */
 export const PAIR_KNOCK_HOLD_MS = 90_000;
-/** At most this many rooms open only for knocks at once — a flood opens no more. */
+/** At most this many rooms open only for knocks at once — a flood opens no more (the core's number). */
 export const PAIR_KNOCK_MAX_OPEN = 8;
 
 /** The part of the P2P manager a knock needs. */
@@ -45,48 +50,54 @@ const knockOpened = new Map<string, ReturnType<typeof setTimeout>>(); // room �
 
 /** Would this device keep the room open without the knock? */
 function keptAnyway(roomId: string, peer: string, me: string): boolean {
-  if (loadPersistedChats().some((c) => c.roomId === roomId)) return true;
-  if (!isUnknownSender(peer, me)) return true;
-  return isVouchedGroupCoMember(peer, {
-    isMine: (id) => isProvenKinship(id, me),
-    isKnown: (id) => !isUnknownSender(id, me),
+  return deliveryAsk<boolean>({
+    q: "knockKept",
+    chatRoom: loadPersistedChats().some((c) => c.roomId === roomId),
+    unknown: isUnknownSender(peer, me),
+    vouched: isVouchedGroupCoMember(peer, {
+      isMine: (id) => isProvenKinship(id, me),
+      isKnown: (id) => !isUnknownSender(id, me),
+    }),
   });
 }
+
+type KnockVerdict = "ignored" | "refreshed" | "opened" | "held" | "full";
 
 /**
  * Answer one knock. `me` is the identity the frame came for. Returns what was
  * done — for the probe and the smoke, never for the sender.
  */
-export function answerPairKnock(
-  line: PairKnockLine,
-  me: string,
-  peer: unknown,
-): "ignored" | "refreshed" | "opened" | "held" | "full" {
-  if (typeof peer !== "string" || !isDeviceId(peer) || !me || peer === me) return "ignored";
+export function answerPairKnock(line: PairKnockLine, me: string, peer: unknown): KnockVerdict {
+  const roomId = deliveryAsk<string | null>({ q: "knockRoom", me, peer: typeof peer === "string" ? peer : null });
+  if (roomId === null) return "ignored";
+  const sender = peer as string;
+  const timer = knockOpened.get(roomId);
   // An explicitly blocked sender stays unheard — exactly as his packets are
   // dropped before decrypting.
-  if (isBlocked(peer)) return "ignored";
-  const roomId = deriveRoomId(me, peer);
-  const timer = knockOpened.get(roomId);
-  if (timer !== undefined) {
-    clearTimeout(timer);
-    knockOpened.set(roomId, scheduleClose(line, roomId, peer, me));
-    line.ensureFreshConnection(roomId);
-    return "held";
+  const verdict = deliveryAsk<KnockVerdict>({
+    q: "knockVerdict",
+    blocked: isBlocked(sender),
+    held: timer !== undefined,
+    connected: line.hasConnection(roomId),
+    kept: keptAnyway(roomId, sender, me),
+    open: knockOpened.size,
+  });
+  switch (verdict) {
+    case "held":
+      clearTimeout(timer);
+      knockOpened.set(roomId, scheduleClose(line, roomId, sender, me));
+      line.ensureFreshConnection(roomId);
+      break;
+    case "refreshed":
+      line.ensureFreshConnection(roomId);
+      break;
+    case "opened":
+      knockOpened.set(roomId, scheduleClose(line, roomId, sender, me));
+      logDiag("connection", "pair knock — Raum kurz geöffnet", `peer=${shortId(sender)}`);
+      line.connect(roomId);
+      break;
   }
-  if (line.hasConnection(roomId)) {
-    line.ensureFreshConnection(roomId);
-    return "refreshed";
-  }
-  if (keptAnyway(roomId, peer, me)) {
-    line.ensureFreshConnection(roomId);
-    return "refreshed";
-  }
-  if (knockOpened.size >= PAIR_KNOCK_MAX_OPEN) return "full";
-  knockOpened.set(roomId, scheduleClose(line, roomId, peer, me));
-  logDiag("connection", "pair knock — Raum kurz geöffnet", `peer=${shortId(peer)}`);
-  line.connect(roomId);
-  return "opened";
+  return verdict;
 }
 
 function scheduleClose(line: PairKnockLine, roomId: string, peer: string, me: string) {

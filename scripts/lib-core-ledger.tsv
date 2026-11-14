@@ -241,7 +241,6 @@ src/app/lib/own-profile-sync.ts	MIXED	90	to move: profile apply: avatar/name cle
 src/app/lib/p2p-manager.ts	MIXED	1000	to move: receive dispatch/acceptance, acks/receipts, call dedupe, id-frame
 src/app/lib/page-report-net.ts	GLUE	0	platform: network
 src/app/lib/page-report.ts	MIXED	100	to move: report sanitising, canonical proof, node proof verify, handover
-src/app/lib/pair-knock.ts	LOGIC	50	to move: pair-knock answer: who gets room opened, hold, max open
 src/app/lib/palette-color.ts	VIEW	0	screens: hex to palette tone
 src/app/lib/parent-inbox.ts	LOGIC	1000	to move: guardian inbox: child request relay, caps, approvals, answer sync
 src/app/lib/passwords/base32.ts	GLUE	0	platform: codec
@@ -393,7 +392,6 @@ src/app/lib/vault/local-vault.ts	GLUE	0	platform: localStorage encryption vault
 src/app/lib/vault/providers.ts	GLUE	0	platform: platform providers
 src/app/lib/vault/sync-crypto.ts	GLUE	0	platform: crypto primitives
 src/app/lib/version-sync.ts	MIXED	80	to move: drift soft/hard state machine, auto-update policy
-src/app/lib/wake-target-chat.ts	LOGIC	20	to move: chat for wake tags resolution
 src/app/lib/web-push.ts	GLUE	0	platform: push subscription
 src/app/lib/week-plan.ts	LOGIC	60	to move: week start, handled weeks, impulse due, copy meals
 src/app/lib/wire-tags.ts	GLUE	0	platform: tag declarations (class unsure)
