@@ -113,7 +113,8 @@ const add = (from, relayId) => inbox.addPendingChildRequest({ childId: KIND, fro
 
 // ── 4) the pot takes answers only for own children ──────────────────────────
 {
-  const src = readFileSync(new URL("../src/app/lib/parent-inbox.ts", import.meta.url), "utf8");
+  // 4456i: the pot is wired in the adapter of the core's part `parentInbox`.
+  const src = readFileSync(new URL("../src/app/lib/parent-inbox-requests.ts", import.meta.url), "utf8");
   const start = src.indexOf("export function initChildRequestAnswerSync(");
   warnPoint(start > 0 && /accept:[^]*isMyChild\(a\.childId\)/.test(src.slice(start, start + 1200)), "the pot accepts only this account's own children");
 }

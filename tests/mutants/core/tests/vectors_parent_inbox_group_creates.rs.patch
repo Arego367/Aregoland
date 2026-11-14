@@ -1,0 +1,13 @@
+--- a/core/src/cards/account/parent_inbox.rs
++++ b/core/src/cards/account/parent_inbox.rs
+@@ -1023,9 +1023,7 @@
+         o.set("displayName", relay_cap(m.get("display_name"), MEMBER_NAME));
+         members.push(Jv::Obj(o));
+     }
+-    if members.len() != raw.len() {
+-        return none;
+-    }
++    // mutant 4456ad: a wish with members dropped is taken shortened
+     // The entry is built — its id drawn — before the inbox is read, as on the web.
+     let id = match req.get("id").filter(|v| !matches!(v, Jv::Null)) {
+         Some(v) => v.clone(),

@@ -9,7 +9,7 @@
 //
 // DIE ZUSICHERUNGEN:
 //
-//  1. **Jede Sorte ist beantwortet.** Die Sorten werden aus `parent-inbox.ts`
+//  1. **Jede Sorte ist beantwortet.** Die Sorten werden aus `parent-inbox.ts` und dem Kern (`parent_inbox.rs`)
 //     ABGELEITET, nicht abgeschrieben; jede muss in `relayObjectGone` vorkommen
 //     — als eigener Fall oder namentlich in der Begruendung, warum sie behalten
 //     wird. Eine neue Sorte, die niemand einordnet, macht diesen Lauf rot statt
@@ -70,8 +70,15 @@ const wuensche = await import("../src/app/lib/space-join-guardian.ts");
 
 // ── 1) Jede Sorte ist beantwortet — abgeleitet, nicht abgeschrieben ─────────
 {
+  // 4456aa–ad: the reports are built in the core now (`parent_inbox.rs`,
+  // `o.set("t", Jv::s("…"))`); what is still built on the web stays in
+  // `parent-inbox.ts` (`t: "…"`). Both are read, so no kind drops out unseen.
   const inbox = readFileSync(resolve(LIB, "parent-inbox.ts"), "utf8");
-  const sorten = new Set([...inbox.matchAll(/\bt:\s*"([a-z_]+)"/g)].map((m) => m[1]));
+  const kern = readFileSync(resolve(__dirname, "../core/src/cards/account/parent_inbox.rs"), "utf8");
+  const sorten = new Set([
+    ...[...inbox.matchAll(/\bt:\s*"([a-z_]+)"/g)].map((m) => m[1]),
+    ...[...kern.matchAll(/set\("t", Jv::s\("([a-z_]+)"\)\)/g)].map((m) => m[1]),
+  ]);
   warnPoint(sorten.size >= 6, `Vorbedingung: die Sorten sind gefunden (${[...sorten].sort().join(", ")})`);
   warnPoint(sorten.has("space_join_request"),
      "Anker: die Sorte mit echtem Ende ist darunter — sonst misst Teil 2 nichts");

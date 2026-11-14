@@ -36,16 +36,9 @@ import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 
 import { guardianRelayPayloadFits } from "@/app/lib/guardian-relay-crypto";
 import { writeLocal, localKey, readLocalList } from "@/app/lib/local-store";
-import {
-  heldDeliveryKeys,
-  spaceJoinDeliveryKey,
-  groupJoinDeliveryKey,
-  groupCreateDeliveryKey,
-  contactDeliveryKey,
-  calendarInviteDeliveryKey,
-} from "@/app/lib/guardian-delivery-outbox";
 
-const INBOX_KEY = localKey("aregoland_parent_inbox", {
+/** Declared at the door; the core reads and writes it (4456i). */
+export const INBOX_KEY = localKey("aregoland_parent_inbox", {
   travels: "sender",
   how: "Das Kind-Gerät schickt jede Anfrage an JEDES Verwalter-Gerät.",
 });
@@ -167,11 +160,6 @@ export {
   acceptPendingChildRequest, rejectPendingChildRequest, dropRequestsAnsweredElsewhere, initChildRequestAnswerSync,
 };
 
-/** The sweep's write of the contact inbox (`dropAnsweredChildRequests`, piece 4456ad moves it). */
-function saveInbox(list: PendingChildRequest[]): void {
-  writeLocal(INBOX_KEY, JSON.stringify(list));
-  window.dispatchEvent(new CustomEvent("aregoland-parent-inbox-updated"));
-}
 
 /**
  * 2943 D13: Caps for what a child's device relays into the guardian's inbox.
@@ -182,16 +170,9 @@ function saveInbox(list: PendingChildRequest[]): void {
 const INBOX_PER_CHILD_MAX = 50;
 const INBOX_TOTAL_MAX = 300;
 
-/**
- * 2943 D13: an answered card swallows a repeated frame only while its yes still
- * waits here — that yes answers the repeat too. Once the child took it in, the
- * card is stale (the sweep, {@link dropAnsweredChildRequests}, runs only with
- * the family view open), and a frame now is a NEW request: swallowed, it would
- * be acked and never come again.
- */
-function answerStillHeld(r: { childId: string; answeredAt?: number }, deliveryKey: string): boolean {
-  return !!r.answeredAt && heldDeliveryKeys([r.childId]).has(deliveryKey);
-}
+// 2943 D13: an answered card whose yes still waits here answers a repeat — the
+// core's (`held` in `parent_inbox.rs`), with the delivery queue read there.
+
 
 function capInbox<T extends { childId: string }>(list: T[]): T[] {
   const perChild = new Map<string, number>();
@@ -280,11 +261,6 @@ export {
   removePendingChildSpaceJoinRequest, requestSpaceJoinApproval,
 };
 
-/** The sweep's write of the house join inbox (`dropAnsweredChildRequests`, piece 4456ad moves it). */
-function saveSpaceJoinInbox(list: PendingChildSpaceJoinRequest[]): void {
-  writeLocal(SPACE_JOIN_INBOX_KEY, JSON.stringify(list));
-  window.dispatchEvent(new CustomEvent("aregoland-parent-space-join-inbox-updated"));
-}
 
 // ── 1730: A child under 12 is invited into a group ──────────────────────────
 //
@@ -300,9 +276,9 @@ export const GROUP_JOIN_INBOX_KEY = localKey("aregoland_parent_group_join_inbox"
   how: "Das Kind-Gerät schickt die Gruppen-Einladung an jedes Verwalter-Gerät.",
 });
 
-// 4456ac: how many members travel by name (16) and the names fall to fit the
-// envelope (2025) — the core's, `parent_inbox.rs`. The name bound stays for 1730o.
-const MAX_MEMBER_NAME_LEN = 40;
+// 4456ac/ad: how many members travel by name (16), their bounds (ids 64, names
+// 40) and the names that fall to fit the envelope (2025) — the core's,
+// `parent_inbox.rs`.
 
 export interface PendingChildGroupJoinMember {
   deviceId: string;
@@ -360,11 +336,6 @@ export {
   removePendingChildGroupJoinRequest, requestGroupJoinApproval,
 };
 
-/** The sweep's write of the group invitation inbox (`dropAnsweredChildRequests`, piece 4456ad moves it). */
-function saveGroupJoinInbox(list: PendingChildGroupJoinRequest[]): void {
-  writeLocal(GROUP_JOIN_INBOX_KEY, JSON.stringify(list));
-  window.dispatchEvent(new CustomEvent("aregoland-parent-group-join-inbox-updated"));
-}
 
 // ── 1730o: A child under 12 wants to CREATE a group ─────────────────────────
 //
@@ -373,7 +344,8 @@ function saveGroupJoinInbox(list: PendingChildGroupJoinRequest[]): void {
 // (`group-guardian-admission.ts`, `HeldGroupCreation`); what travels is what the
 // guardian decides about: the name and who would be in it.
 
-const GROUP_CREATE_INBOX_KEY = localKey("aregoland_parent_group_create_inbox", {
+/** Declared at the door; the core reads and writes it (4456ad). */
+export const GROUP_CREATE_INBOX_KEY = localKey("aregoland_parent_group_create_inbox", {
   travels: "sender",
   how: "Das Kind-Gerät schickt den Wunsch, eine Gruppe anzulegen, an jedes Verwalter-Gerät.",
 });
@@ -416,195 +388,19 @@ export interface PendingChildGroupCreateRequest {
   answeredAt?: number;
 }
 
-export function loadPendingChildGroupCreateRequests(): PendingChildGroupCreateRequest[] {
-  return readLocalList(GROUP_CREATE_INBOX_KEY);
-}
-
-function saveGroupCreateInbox(list: PendingChildGroupCreateRequest[]): void {
-  writeLocal(GROUP_CREATE_INBOX_KEY, JSON.stringify(list));
-  window.dispatchEvent(new CustomEvent("aregoland-parent-group-create-inbox-updated"));
-}
-
-/**
- * Adds a wish. One per child and wish. `null` when it carries more members than
- * a wish may — a yes to a list the guardian was shown only in part would be a
- * decision about people he never saw.
- */
-export function addPendingChildGroupCreateRequest(req: {
-  childId: string;
-  requestId: string;
-  groupName: string;
-  members: unknown;
-  id?: string;
-  requestedAt?: number;
-}): PendingChildGroupCreateRequest | null {
-  if (!Array.isArray(req.members) || req.members.length > MAX_GROUP_CREATE_MEMBERS) return null;
-  const members = req.members
-    .filter((m): m is { device_id: unknown; display_name?: unknown } => !!m && typeof m === "object")
-    .map((m) => ({ deviceId: cap(m.device_id, MAX_ID_LEN), displayName: wireName(cap(m.display_name, MAX_MEMBER_NAME_LEN)) }))
-    .filter((m) => !!m.deviceId);
-  if (members.length !== req.members.length) return null;
-  const entry: PendingChildGroupCreateRequest = {
-    id: req.id ?? `groupcreate_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
-    requestedAt: req.requestedAt ?? Date.now(),
-    childId: req.childId,
-    requestId: req.requestId,
-    groupName: req.groupName,
-    members,
-  };
-  const all = loadPendingChildGroupCreateRequests();
-  // 2943 D13: answered stays answered on a repeated frame.
-  const answered = all.find(
-    (r) => r.childId === req.childId && r.requestId === req.requestId && answerStillHeld(r, groupCreateDeliveryKey(r.requestId)),
-  );
-  if (answered) return answered;
-  const list = all.filter((r) => !(r.childId === req.childId && r.requestId === req.requestId));
-  list.push(entry);
-  saveGroupCreateInbox(capInbox(list));
-  return entry;
-}
-
-/**
- * 1979e (0.1.88): Der Verwalter hat diese Bitte (Gruppe anlegen) beantwortet — sein Ja
- * liegt in der Zustell-Warteschlange. Die Karte bleibt stehen und trägt statt
- * der zwei Knöpfe die Zustands-Zeile; weg ist sie erst mit der Quittung
- * ({@link dropAnsweredChildRequests}).
- */
-export function markPendingChildGroupCreateRequestAnswered(id: string, now: number = Date.now()): void {
-  const list = loadPendingChildGroupCreateRequests();
-  if (!list.some((r) => r.id === id && !r.answeredAt)) return;
-  saveGroupCreateInbox(list.map((r) => (r.id === id ? { ...r, answeredAt: now } : r)));
-}
-
-export function removePendingChildGroupCreateRequest(id: string): void {
-  saveGroupCreateInbox(loadPendingChildGroupCreateRequests().filter((r) => r.id !== id));
-}
-
-/**
- * 3382ao: the child withdrew its wish (`group_create_withdrawn`). Removes the
- * row bound to exactly this child and request id — the same pair
- * {@link addPendingChildGroupCreateRequest} files it under — whether or not it
- * was answered meanwhile: a withdrawn wish asks for nothing, and an answered
- * yes still waiting in the delivery queue finds no wish on the child device
- * (acknowledged there, so it ends by itself).
- */
-export function withdrawPendingChildGroupCreateRequest(childId: string, requestId: string): void {
-  const list = loadPendingChildGroupCreateRequests();
-  const rest = list.filter((r) => !(r.childId === childId && r.requestId === requestId));
-  if (rest.length !== list.length) saveGroupCreateInbox(rest);
-}
-
-/**
- * 1730o — Bridge (child side): a child under 12 with a guardian wants to create
- * a group. Waits locally until it can go out (Weg B, 812h) — the child's own
- * wish, lost without a network nobody would ever learn of it.
- */
-export function requestGroupCreateApproval(req: {
-  requestId: string;
-  groupName: string;
-  members: ReadonlyArray<{ deviceId: string; displayName: ShareableName }>;
-}): boolean {
-  // Hier wird NICHT gekürzt, anders als bei der Einladung nebenan: das Ja des
-  // Verwalters ist an genau diese Liste gebunden (`groupCreationDigest`), eine
-  // gekürzte wäre eine Entscheidung über Menschen, die er nie gesehen hat.
-  // Passt sie nicht in den Umschlag, sagt das der Aufrufer — {@link groupCreateWishFits}
-  // fragt dasselbe, bevor überhaupt ein Wunsch entsteht.
-  // Strict for the same reason as the invitation: the held wish is durable.
-  return sendGuardianRelay(buildGroupCreatePayload(req)) === "stored";
-}
-
-/**
- * 3382ao — Bridge (child side): the child took its wish to create a group back.
- * Dropping the queued request alone (`relayObjectGone`) only stops resending
- * it; a request the guardian already holds stayed in his inbox with working
- * buttons. This notice travels the same door as the wish and takes the row out
- * there. `false` = it did not reach the queue.
- */
-export function sendGroupCreateWithdrawal(requestId: string): boolean {
-  const sent = sendGuardianRelay({ t: "group_create_withdrawn", request_id: cap(requestId, MAX_ID_LEN) });
-  return sent === "stored" || sent === "shelved";
-}
-
-function buildGroupCreatePayload(req: {
-  requestId: string;
-  groupName: string;
-  members: ReadonlyArray<{ deviceId: string; displayName: ShareableName }>;
-}): Record<string, unknown> {
-  return {
-    t: "group_create_request",
-    request_id: cap(req.requestId, MAX_ID_LEN),
-    group_name: cap(req.groupName, MAX_GROUP_NAME_LEN),
-    members: req.members.map((m) => ({
-      device_id: cap(m.deviceId, MAX_ID_LEN),
-      display_name: cap(m.displayName, MAX_MEMBER_NAME_LEN),
-    })),
-  };
-}
-
-/**
- * 2025 — Passt dieser Anlege-Wunsch in einen Umschlag? Gefragt, BEVOR der Wunsch
- * entsteht: sonst stünde er auf dem Kind-Gerät und bäte um etwas, wovon der
- * Verwalter nie erführe.
- *
- * {@link MAX_GROUP_CREATE_MEMBERS} allein reichte dafür nicht — die Zahl stand
- * neben derselben falschen Grenze („8192") wie die Einladung und ließ dreißig
- * Mitglieder durch, von denen schon neunzehn den Umschlag sprengen.
- */
-export function groupCreateWishFits(req: {
-  requestId: string;
-  groupName: string;
-  members: ReadonlyArray<{ deviceId: string; displayName: ShareableName }>;
-}): boolean {
-  return guardianRelayPayloadFits(buildGroupCreatePayload(req));
-}
-
-/**
- * 1979e (0.1.88): Räumt jede beantwortete Bitte weg, deren Ja nicht mehr in der
- * Zustell-Warteschlange liegt — also angekommen und quittiert ist. „Zugestellt"
- * wird nicht angesagt: die Ankunft sagt das Verschwinden der Karte (0.1.68,
- * „Änderung ohne Bewegung").
- *
- * Gerufen wird das von der Familien-Sicht, sobald sich die Warteschlange ändert.
- * Es liest die gehaltenen Schlüssel OHNE Unterwegs-Spanne: eine gerade erst
- * beantwortete Bitte muss als „liegt hier" gelten, sonst flöge sie im selben
- * Atemzug weg, in dem sie beantwortet wurde.
- *
- * Kam das Ja gar nicht erst in die Warteschlange (der Server hat abgelehnt),
- * steht die Bitte NICHT auf `answeredAt` — die Annehmen-Griffe setzen den
- * Merker nur, wenn die Zustellung wirklich zustande kam, und die Karte behält
- * ihre Knöpfe samt Grund (**P14**).
- *
- * @returns wie viele Karten weggeräumt wurden.
- */
-export function dropAnsweredChildRequests(
-  childDeviceIds: readonly string[],
-): number {
-  // Ohne Geräte lässt sich gar nicht lesen, ob ein Ja noch hier liegt — und
-  // „nicht gelesen" darf nie wie „nicht mehr da" aussehen. Genau das wäre der
-  // erste Rendervorgang der Familien-Sicht, bevor die Kind-Liste geladen ist:
-  // eine leere Liste ergäbe eine leere Schlüssel-Menge und räumte JEDE
-  // beantwortete Karte weg. Im Zweifel bleibt der sichere Zustand stehen
-  // (**P16**).
-  if (!childDeviceIds.length) return 0;
-  const held = heldDeliveryKeys(childDeviceIds);
-  let weg = 0;
-  const sweep = <T extends { id: string; childId: string; answeredAt?: number }>(
-    list: T[],
-    key: (r: T) => string,
-    save: (rest: T[]) => void,
-  ) => {
-    const rest = list.filter((r) => !(r.answeredAt && !held.has(key(r))));
-    if (rest.length === list.length) return;
-    weg += list.length - rest.length;
-    save(rest);
-  };
-  sweep(loadPendingChildRequests(), (r) => contactDeliveryKey(r.fromDeviceId), saveInbox); // 2958lw
-  sweep(loadPendingChildSpaceJoinRequests(), (r) => spaceJoinDeliveryKey(r.spaceId), saveSpaceJoinInbox);
-  sweep(loadPendingChildGroupJoinRequests(), (r) => groupJoinDeliveryKey(r.groupId), saveGroupJoinInbox);
-  sweep(loadPendingChildGroupCreateRequests(), (r) => groupCreateDeliveryKey(r.requestId), saveGroupCreateInbox);
-  sweep(loadPendingChildCalendarInviteRequests(), (r) => calendarInviteDeliveryKey(r.eventId), saveCalendarInviteInbox); // 4175
-  return weg;
-}
+// 4456ad: the group creation inbox, the child's wish and its withdrawal, and
+// the sweep of the answered cards over all five inboxes are the core's (card
+// 2's part `parentInbox`), asked in `parent-inbox-group-creates.ts`.
+import {
+  loadPendingChildGroupCreateRequests, addPendingChildGroupCreateRequest, markPendingChildGroupCreateRequestAnswered,
+  removePendingChildGroupCreateRequest, withdrawPendingChildGroupCreateRequest, requestGroupCreateApproval,
+  sendGroupCreateWithdrawal, groupCreateWishFits, dropAnsweredChildRequests,
+} from "@/app/lib/parent-inbox-group-creates";
+export {
+  loadPendingChildGroupCreateRequests, addPendingChildGroupCreateRequest, markPendingChildGroupCreateRequestAnswered,
+  removePendingChildGroupCreateRequest, withdrawPendingChildGroupCreateRequest, requestGroupCreateApproval,
+  sendGroupCreateWithdrawal, groupCreateWishFits, dropAnsweredChildRequests,
+};
 
 // ── 4175: an appointment invitation for a child under 12 ────────────────────
 //

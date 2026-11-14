@@ -1,0 +1,13 @@
+--- a/core/src/cards/account/parent_inbox.rs
++++ b/core/src/cards/account/parent_inbox.rs
+@@ -1086,9 +1086,7 @@
+ /// whose yes no longer waits in the delivery queue goes; without devices
+ /// nothing is read, and nothing goes (**P16**).
+ fn sweep(cx: &Context, devices: &[String]) -> Result<Value, CoreError> {
+-    if devices.is_empty() {
+-        return Ok(json!({ "count": 0, "saved": [] }));
+-    }
++    // mutant 4456ad: a sweep without devices reads an empty queue
+     let held_keys = guardian_outbox::query(cx, guardian_outbox::Query::Held { devices: devices.to_vec(), prefix: String::new() })?;
+     let held: Vec<String> = held_keys.as_array().map(|a| a.iter().filter_map(|k| k.as_str().map(String::from)).collect()).unwrap_or_default();
+     let inboxes: [(&str, LocalKey, &str, &str); 5] = [
