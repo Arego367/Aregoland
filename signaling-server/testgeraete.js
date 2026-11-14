@@ -147,6 +147,31 @@ export function ensureTestgeraeteResultTable(db) {
   try { db.run(`ALTER TABLE testgeraete_ergebnisse ADD COLUMN sections TEXT NOT NULL DEFAULT '[]'`); } catch {}
   // 3653F: a figures row's numbers (JSON object, `readMetrics`), NULL on a scenario's result.
   try { db.run(`ALTER TABLE testgeraete_ergebnisse ADD COLUMN metrics TEXT`); } catch {}
+  // 4355o: which steps ran and why the others did not (JSON list, `readSteps`), NULL when the device did not say.
+  try { db.run(`ALTER TABLE testgeraete_ergebnisse ADD COLUMN steps TEXT`); } catch {}
+}
+
+/** 4355o: at most this many steps per result, each reason at most this long. */
+export const STEPS_MAX = 30;
+export const STEP_WHY_MAX = 120;
+
+/**
+ * 4355o: a result's `steps` — `[{step, ran, why?}]`, every step of the
+ * scenario's list, `why` only for one that did not run. A step id is the
+ * scenario's own (`[a-z0-9-]`); the reason is a short sentence from the test
+ * device (data, cut). Missing → `undefined` (older apps); anything else is refused.
+ */
+export function readSteps(v) {
+  if (v === undefined || v === null) return { value: undefined };
+  if (!Array.isArray(v) || v.length > STEPS_MAX) return { error: 'bad_steps' };
+  const out = [];
+  for (const x of v) {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return { error: 'bad_steps' };
+    if (typeof x.step !== 'string' || !/^[a-z0-9-]{1,40}$/.test(x.step) || typeof x.ran !== 'boolean') return { error: 'bad_steps' };
+    if (x.ran) out.push({ step: x.step, ran: true });
+    else out.push({ step: x.step, ran: false, why: cut(x.why, STEP_WHY_MAX) ?? 'not given' });
+  }
+  return { value: out };
 }
 
 /** 3653F: the figures a row may carry — at most this big as JSON. */
@@ -488,6 +513,8 @@ export function readResult(body) {
   }
   const metrics = readMetrics(body.metrics);
   if (metrics.error) return { error: metrics.error };
+  const steps = readSteps(body.steps);
+  if (steps.error) return { error: steps.error };
   return {
     value: {
       scenario,
@@ -501,6 +528,7 @@ export function readResult(body) {
       version: cut(body.version, 80) ?? '',
       sections,
       metrics: metrics.value,
+      steps: steps.value,
     },
   };
 }
@@ -513,9 +541,9 @@ export function roleOf(db, alId) {
 
 export function storeResult(db, holder, v, receivedAt) {
   db.run(
-    `INSERT INTO testgeraete_ergebnisse (role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at, sections, metrics)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [holder.role, holder.device, v.scenario, v.category, v.ok ? 1 : 0, v.failedStep, v.error, v.durationMs, v.at, v.platform, v.version, receivedAt, JSON.stringify(v.sections ?? []), v.metrics ? JSON.stringify(v.metrics) : null],
+    `INSERT INTO testgeraete_ergebnisse (role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at, sections, metrics, steps)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [holder.role, holder.device, v.scenario, v.category, v.ok ? 1 : 0, v.failedStep, v.error, v.durationMs, v.at, v.platform, v.version, receivedAt, JSON.stringify(v.sections ?? []), v.metrics ? JSON.stringify(v.metrics) : null, v.steps ? JSON.stringify(v.steps) : null],
   );
   db.run(`DELETE FROM testgeraete_ergebnisse WHERE id <= (SELECT MAX(id) FROM testgeraete_ergebnisse) - ?`, [RESULTS_KEPT]);
   dropOldResults(db, receivedAt);
@@ -530,16 +558,16 @@ export function dropOldResults(db, at) {
 
 /** The results after `nach`, oldest first, at most FETCH_MAX. */
 export function resultsAfter(db, nach) {
-  const cols = ['id', 'role', 'device', 'scenario', 'category', 'ok', 'failedStep', 'error', 'durationMs', 'at', 'platform', 'version', 'receivedAt', 'sections', 'metrics'];
+  const cols = ['id', 'role', 'device', 'scenario', 'category', 'ok', 'failedStep', 'error', 'durationMs', 'at', 'platform', 'version', 'receivedAt', 'sections', 'metrics', 'steps'];
   const value = (col, v) => {
     if (col === 'ok') return v === 1;
     if (col === 'sections') { try { const a = JSON.parse(v); return Array.isArray(a) ? a : []; } catch { return []; } }
-    if (col === 'metrics') { if (v === null || v === undefined) return undefined; try { return JSON.parse(v); } catch { return undefined; } }
+    if (col === 'metrics' || col === 'steps') { if (v === null || v === undefined) return undefined; try { return JSON.parse(v); } catch { return undefined; } }
     return v;
   };
   return rows(
     db,
-    `SELECT id, role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at, sections, metrics
+    `SELECT id, role, device_label, scenario, category, ok, failed_step, error, duration_ms, at, platform, version, received_at, sections, metrics, steps
      FROM testgeraete_ergebnisse WHERE id > ? ORDER BY id LIMIT ?`,
     [nach, FETCH_MAX],
   ).map((r) => Object.fromEntries(r.map((v, i) => [cols[i], value(cols[i], v)])));

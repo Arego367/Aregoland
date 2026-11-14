@@ -86,6 +86,17 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
     storeResult(db, holder, row('device.metrics', { up: 3 }), 1001 + RESULTS_KEPT_MS + 3_600_000);
     eq(kept(), ['call.ring', 'device.metrics'], 'older than 14 days: gone, result and figures alike');
   });
+  await check('4355o: a result keeps which steps ran and why the others did not', async () => {
+    ensureTestgeraeteResultTable(db);
+    const holder = { role: 'kind', device: 'Galaxy A17' };
+    const steps = [{ step: 'none', ran: true }, { step: 'seal', ran: false, why: 'no own Nest entered on this device' }];
+    const base = { scenario: 'connection.nest-carry', category: 'connection', ok: true, failedStep: null, error: null, durationMs: 0, at: 1, platform: 'android', version: '0.0.1', sections: [] };
+    storeResult(db, holder, { ...base, steps }, 5_000_000_000_000);
+    storeResult(db, holder, { ...base, scenario: 'chat.text' }, 5_000_000_000_000);
+    const got = resultsAfter(db, 0).filter((r) => r.receivedAt === 5_000_000_000_000);
+    eq(got.find((r) => r.scenario === 'connection.nest-carry').steps, steps, 'steps come back as stored');
+    eq(got.find((r) => r.scenario === 'chat.text').steps, undefined, 'no steps: none come back');
+  });
   await check('3964: an order starts a scenario for a role, ends once, and a new one replaces it', async () => {
     ensureTestgeraeteAuftragTable(db);
     eq(auftragOf(db, 'elternteil'), null, 'none yet');

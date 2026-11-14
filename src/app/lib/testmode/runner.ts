@@ -21,7 +21,25 @@ export interface ScenarioResult {
   at: number;
   /** 4433t: the figures the run gave (`ctx.figures`), sent as the row's `metrics`. */
   metrics?: Readonly<Record<string, number | null>>;
+  /**
+   * 4355o: every step of the scenario's list, in its order — `ran` when
+   * `ctx.step` ran it (also the one that failed), else why not: the reason the
+   * scenario gave (`ctx.skip`), or {@link NOT_REACHED}. Missing when the
+   * scenario names no steps.
+   */
+  steps?: readonly StepOutcome[];
 }
+
+export interface StepOutcome {
+  step: string;
+  ran: boolean;
+  /** Only when it did not run. */
+  why?: string;
+}
+
+/** 4355o: a step neither run nor skipped by name — the run ended before it. */
+export const NOT_REACHED = 'not reached';
+export const WHY_MAX = 120;
 
 export const DEFAULT_TIMEOUT_MS = 60_000;
 export const ERROR_MAX = 500;
@@ -51,13 +69,29 @@ export async function runScenario(
   let current: string | null = null;
   let blamed: string | null | undefined;
   let figures: Record<string, number | null> | null = null;
-  const withFigures = <R extends ScenarioResult>(r: R): R => (figures ? { ...r, metrics: figures } : r);
+  const ran = new Set<string>();
+  const skipped = new Map<string, string>();
+  const outcomes = (): StepOutcome[] | null => {
+    let list: readonly string[] | undefined;
+    try { list = s.steps; } catch { return null; } // no core row: nothing to name
+    if (!Array.isArray(list) || !list.length) return null;
+    return list.map((step) => (ran.has(step)
+      ? { step, ran: true }
+      : { step, ran: false, why: (skipped.get(step) ?? NOT_REACHED).slice(0, WHY_MAX) }));
+  };
+  const withFigures = <R extends ScenarioResult>(r: R): R => {
+    const steps = outcomes();
+    return { ...r, ...(figures ? { metrics: figures } : {}), ...(steps ? { steps } : {}) };
+  };
   const ctx: ScenarioContext = {
     role: opts.role,
     signal: ctrl.signal,
     figures(m) { figures = { ...(figures ?? {}), ...m }; },
+    skip(name, why) { if (!ran.has(name)) skipped.set(name, String(why || 'skipped')); },
     async step(name, fn) {
       current = name;
+      ran.add(name);
+      skipped.delete(name);
       opts.onStep?.(name);
       blamed = undefined; // a step the scenario caught earlier is not this run's verdict
       try {

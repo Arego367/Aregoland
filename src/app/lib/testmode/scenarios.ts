@@ -49,6 +49,13 @@ export interface ScenarioContext {
    * sent with its result as `metrics` — the result door keeps them per row.
    */
   figures?(m: Readonly<Record<string, number | null>>): void;
+  /**
+   * 4355o: a step this run leaves out on purpose, with the reason (one short
+   * English sentence, e.g. „no own Nest entered"). The result names every
+   * step as ran or skipped (`ScenarioResult.steps`), so a green row says what
+   * it proved — a green with only its first step run is not a full green.
+   */
+  skip(name: string, why: string): void;
 }
 
 export interface Scenario {

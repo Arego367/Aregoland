@@ -26,5 +26,12 @@ ok(JSON.stringify(r.value?.sections) === '["4.41","4.42"]', 'the card sections a
 const green = readResult(await resultBody({ ...red, ok: true, failedStep: null, error: null }));
 ok(!green.error && green.value.ok === true && green.value.failedStep === null && green.value.error === null, 'a green result arrives without step and error');
 
+// 4355o: which steps ran, and why the others did not, arrive as the app named them.
+const stepped = readResult(await resultBody({ ...red, ok: true, failedStep: null, error: null, steps: [{ step: 'none', ran: true }, { step: 'seal', ran: false, why: 'no own Nest entered on this device' }] }));
+ok(!stepped.error && JSON.stringify(stepped.value.steps) === '[{"step":"none","ran":true},{"step":"seal","ran":false,"why":"no own Nest entered on this device"}]', 'the steps arrive: ran, and skipped with its reason (4355o)');
+ok(readResult(await resultBody(red)).value?.steps === undefined, 'a result without steps (older app) still arrives');
+ok(readResult({ ...(await resultBody(red)), steps: [{ step: 'Bad Step', ran: true }] }).error === 'bad_steps', 'a step id that is no step id is refused');
+ok(readResult({ ...(await resultBody(red)), steps: [{ step: 'seal', ran: 'no' }] }).error === 'bad_steps', 'ran must be true or false');
+
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nall green');

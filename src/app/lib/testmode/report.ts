@@ -58,6 +58,8 @@ export async function resultBody(r: ScenarioResult): Promise<Record<string, unkn
     ...(await editionFields()),
     // 4433t: a scenario's figures (connection.load-times) travel in the door's `metrics`.
     ...(r.metrics ? { metrics: { ...r.metrics } } : {}),
+    // 4355o: which steps ran, and why the others did not (`readSteps` at the door).
+    ...(r.steps ? { steps: r.steps.map((x) => ({ ...x })) } : {}),
   };
 }
 

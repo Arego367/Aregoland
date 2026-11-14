@@ -670,7 +670,13 @@ const nestCarry = scenarioOf({
       const foreign = await buildCarry({ roomId: 'testlauf-a:testlauf-b', target: 'testlauf-b', tag: 'testlauf', payload: 'x', targetJwk: me.publicKeyJwk });
       if (foreign) throw new Error('ein Paket auf einer fremden Leitung wurde getragen');
     });
-    if (!getOwnNestCard() || requiresTouchToSign(me)) return;
+    // 4355o: say why seal/tamper did not run — a green with only `none` is no proof of the carry.
+    const notHere = !getOwnNestCard() ? 'no own Nest entered on this device' : requiresTouchToSign(me) ? 'the identity needs a touch to sign' : null;
+    if (notHere) {
+      ctx.skip('seal', notHere);
+      ctx.skip('tamper', notHere);
+      return;
+    }
     const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']) as CryptoKeyPair;
     const pub = await crypto.subtle.exportKey('jwk', pair.publicKey);
     const priv = await crypto.subtle.exportKey('jwk', pair.privateKey);
