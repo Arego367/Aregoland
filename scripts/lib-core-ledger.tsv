@@ -226,8 +226,7 @@ src/app/lib/notif-permission-ask.ts	GLUE	0	platform: permission dialog
 src/app/lib/notif-text-table.ts	MIXED	15	to move: pushed-text validation/merge
 src/app/lib/notif-texts.ts	VIEW	0	screens: texts to background
 src/app/lib/notification-outdated-notice.ts	GLUE	0	platform: outdated target notice
-src/app/lib/notification-start.ts	MIXED	50	to move: start screen/chat choice from notification target
-src/app/lib/notification-target.ts	MIXED	120	to move: target per wakeup kind, decode/validate, tap-claim rules
+src/app/lib/notification-target.ts	LOGIC	50	to move: what the service worker shares (coarse target per wake kind, reminder-id target, transport form) — 4454bd after ceo 4454bc; the page side is on the core since 4454ay (notification-tap.ts)
 src/app/lib/nudge-copy.ts	VIEW	0	screens: nudge texts
 src/app/lib/number-field-format.ts	VIEW	0	screens: number format
 src/app/lib/olm/one-to-one.ts	LOGIC	50	to move: choose Olm vs Signal per target

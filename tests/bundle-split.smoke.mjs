@@ -421,7 +421,7 @@ const setzeOnline = (wert) =>
 
   // The third way — the tapped notification — cannot be set from here: its
   // target sits in a module variable only the native shell fills
-  // (notification-target.ts, `pendingTarget`). So the real `landingScreen` is
+  // (notification-tap.ts, `pendingTarget`). So the real `landingScreen` is
   // cut out and driven with the app lock and the notification target under
   // the test's control; the spot is read by the real `readSpot` from the same
   // fake storage. It must come BEFORE the other two (App.tsx does the same),

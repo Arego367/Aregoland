@@ -231,7 +231,7 @@ import { wakeSpaceMembers, reassertSpaceWakePref } from "@/app/lib/space-wake";
 import { sendSpaceReport } from "@/app/lib/space-report-send";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification } from "@/app/lib/app-notification";
-import { targetForSpace } from "@/app/lib/notification-target";
+import { targetForSpace } from "@/app/lib/notification-tap";
 import { spaceEventAllowed, getRoomFloatingSettings } from "@/app/lib/menschen-rooms";
 import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels, noteChannelGap, channelHasGap } from "@/app/lib/space-chat-unread";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";

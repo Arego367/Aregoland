@@ -47,7 +47,7 @@ const { default: i18n } = await import("../src/i18n/i18n.ts");
 await i18n.changeLanguage("de");
 const news = await import("../src/app/lib/kreis-news.ts");
 const notice = await import("../src/app/lib/kreis-news-notice.ts");
-const target = await import("../src/app/lib/notification-target.ts");
+const target = { ...(await import("../src/app/lib/notification-target.ts")), ...(await import("../src/app/lib/notification-tap.ts")) };
 const groups = await import("../src/app/lib/menschen-group-members.ts");
 
 const FSK_KEY_NAME = "aregoland_fsk";

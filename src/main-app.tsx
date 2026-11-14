@@ -19,7 +19,8 @@
   import { initCallDiagnostics } from "./app/lib/call-diagnostics";
   import { initDiagnosticsProbes, logDiag } from "./app/lib/diagnostics";
   import { startDiagnosticsAutoSend } from "./app/lib/diagnostics-auto-send";
-  import { initNotificationTargetInbox, peekPendingNotificationTarget, NOTIFICATION_TAP_SETTLED_EVENT } from "./app/lib/notification-target";
+  import { NOTIFICATION_TAP_SETTLED_EVENT } from "./app/lib/notification-target";
+import { initNotificationTargetInbox, peekPendingNotificationTarget } from "./app/lib/notification-tap";
   import { initOutdatedNotificationTargetNotice } from "./app/lib/notification-outdated-notice";
   import { initTestNotificationInbox } from "./app/lib/test-notification";
   import { initTurnPrefetch } from "./app/lib/p2p-manager";

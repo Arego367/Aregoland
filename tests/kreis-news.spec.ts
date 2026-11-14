@@ -97,7 +97,7 @@ test('a notification target naming the group opens its window', async ({ page })
   await page.goto('/');
   await page.waitForSelector('[data-testid="dashboard-tile-kreis"]', { state: 'visible' });
   await page.evaluate(async (gid) => {
-    const { deliverNotificationTarget } = await import('/src/app/lib/notification-target.ts');
+    const { deliverNotificationTarget } = await import('/src/app/lib/notification-tap.ts');
     deliverNotificationTarget({ screen: 'kreis', groupId: gid });
   }, GROUP_ID);
   // The window's title is the group's name and the area carries „Neu".

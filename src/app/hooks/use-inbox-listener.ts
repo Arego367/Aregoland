@@ -179,7 +179,7 @@ import { claimContactAddedNotice, showContactAddedNotice } from "@/app/lib/conta
 import { answerContactRequest, postContactRequestNotice, requestActionsOn } from "@/app/lib/contact-request-notice";
 import { postAppNotification } from "@/app/lib/app-notification";
 import { applyIncomingSpaceReport, isSpaceReportMessage } from "@/app/lib/space-report-send";
-import { targetForSpace } from "@/app/lib/notification-target";
+import { targetForSpace } from "@/app/lib/notification-tap";
 import { spaceEventAllowed, type SpaceEventClass } from "@/app/lib/menschen-rooms";
 import { type P2PManager, FILE_REFUSED_EVENT, PAIR_PEER_PRESENT_EVENT, PAIR_REFUSED_EVENT } from "@/app/lib/p2p-manager";
 import { endTryingForRoom } from "@/app/lib/delivery-refusal";

@@ -14,6 +14,7 @@
 //! | [`stall`] | `outbox-stall-check.ts` (4454aj) | the stalled-outbox check: which peers wait, their clocks in `aregoland_outbox_stall`, whom to ask whether the account still exists, what the answer notes |
 //! | [`wake_back`] | `delivery-wake.ts` (4454aw) | the wake-back: one entry per peer, the block, the answer grace, retries and their spacing, giving up, the drain timer, the wake-up nonces |
 //! | [`resend_wake`] | `resend-wake.ts` (4454ax) | the resend wake: one look per target, twelve knocks per absence, one a minute, the counts kept across a restart |
+//! | [`tap`] | `notification-tap.ts`, `notification-start.ts` (4454ay) | where a tapped notification leads: a target from outside cleaned, the exact targets, the tap reservation and its windows, a shell's tap by its number, the first screen and chat |
 //!
 //! **The life of one entry**, as the machine runs it:
 //!
@@ -49,6 +50,7 @@ pub mod send_room;
 pub mod stall;
 pub mod wake_back;
 pub mod resend_wake;
+pub mod tap;
 pub mod start_sweep;
 pub mod transit;
 pub mod state;

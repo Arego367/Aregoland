@@ -17,7 +17,7 @@
  * and the person still where the tap put them.
  */
 
-import { claimNotificationTapFor, noteTapNotRedeemed } from "@/app/lib/notification-target";
+import { claimNotificationTapFor, noteTapNotRedeemed } from "@/app/lib/notification-tap";
 
 /** Where a tap may still be redeemed: 1:1 from the list or start page, a circle also from the Kreis. */
 const SCREENS_1TO1 = ["menschen", "dashboard"];

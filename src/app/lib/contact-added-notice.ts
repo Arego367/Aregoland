@@ -32,7 +32,7 @@ import { isOwnIdentityDevice, ownIdentityForDevice } from "@/app/lib/identities/
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification, appIsInForeground } from "@/app/lib/app-notification";
-import { targetForChat, deliverNotificationTarget } from "@/app/lib/notification-target";
+import { targetForChat, deliverNotificationTarget } from "@/app/lib/notification-tap";
 import type { AppToastInfo } from "@/app/lib/app-toast";
 
 /** Adds announced in this session, by `<furtherId>|<deviceId>`. */

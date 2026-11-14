@@ -41,7 +41,7 @@ const ok = (label, cond) => {
 };
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 
-const { decodeNotificationTarget } = await import("../src/app/lib/notification-target.ts");
+const { decodeNotificationTarget } = await import("../src/app/lib/notification-tap.ts");
 const { chatForWakeTags } = await import("../src/app/lib/wake-target-chat.ts");
 const { wakeChatTag } = await import("../src/app/lib/signal/wake-chat-tag.ts");
 const { savePersistedChat } = await import("../src/app/lib/chats.ts");

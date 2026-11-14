@@ -20,17 +20,20 @@
 
 import { loadPersistedChats } from "@/app/lib/chats";
 import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
-import { peekPendingNotificationTarget, NOTIFICATION_TARGET_RESOLVED_EVENT, type NotificationTarget } from "@/app/lib/notification-target";
+import { NOTIFICATION_TARGET_RESOLVED_EVENT, type NotificationTarget } from "@/app/lib/notification-target";
+import { peekPendingNotificationTarget } from "@/app/lib/notification-tap";
+import { deliveryAsk } from "@/app/lib/core/delivery-core";
 
 /**
- * So frisch muss die letzte Nachricht eines Chats sein, damit ein GROBES
+ * (4454ay: die Regeln dieser Datei sind die des Kerns — card 0 part `delivery`,
+ * `transport::delivery::tap`; hier werden nur die Chats gelesen und der
+ * Datensatz für `App` gebaut.) So frisch (zehn Minuten) muss die letzte Nachricht eines Chats sein, damit ein GROBES
  * Nachrichten-Ziel („irgendeine Nachricht") auf ihn zeigen darf. Deckt „Meldung
  * kam an, Nutzer tippt kurz darauf" großzügig ab und schließt alte, nie
  * geöffnete Chats aus. Liegt nichts Frisches vor, bleibt es bei der Liste — der
  * Chat geht dann von selbst auf, sobald die gemeldete Nachricht eintrifft
  * (`claimNotificationTapFor`).
  */
-const MESSAGE_TARGET_FRESH_MS = 10 * 60_000;
 
 /** Der Datensatz, den `App` braucht, um einen Chat zu öffnen. */
 export interface TargetChat {
@@ -50,6 +53,28 @@ export type StartScreen =
   | "spaces"
   | "kreis"
   | "settings";
+
+type Chat = ReturnType<typeof loadPersistedChats>[number];
+
+/** The rows as the core reads them. */
+function rowsOf(chats: Chat[]) {
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "number" ? String(v) : null);
+  return chats.map((c) => ({ id: c.id, group: c.isGroup === true, unread: n(c.unreadCount), sortKey: n(c.sortKey) }));
+}
+
+type Part = { chat: number | null; resolved: { fresh: number; to: string } | null };
+
+function ask<T>(part: string, chats: Chat[], target?: NotificationTarget): T {
+  return deliveryAsk<T>({ q: "ntStart", part, chats: rowsOf(chats), now: Date.now(), ...(target ? { target: JSON.stringify(target) } : {}) });
+}
+
+/** 3495bs: why a coarse tap went where it went — counts only, no chat. */
+function sayResolved(resolved: Part["resolved"]): void {
+  if (!resolved) return;
+  try {
+    window.dispatchEvent(new CustomEvent(NOTIFICATION_TARGET_RESOLVED_EVENT, { detail: resolved }));
+  } catch { /* Diagnose ist Beiwerk */ }
+}
 
 function toTargetChat(chat: ReturnType<typeof loadPersistedChats>[number]): TargetChat {
   return {
@@ -71,29 +96,10 @@ function toTargetChat(chat: ReturnType<typeof loadPersistedChats>[number]): Targ
  */
 export function resolveTargetChat(target: NotificationTarget): TargetChat | null {
   const chats = loadPersistedChats();
-  if (target.screen === "chat") {
-    const hit = chats.find((c) => c.id === target.chatId);
-    return hit ? toTargetChat(hit) : null;
-  }
-  if (target.screen === "messages") {
-    // `unreadCount` ist ein ALT-Bestand: Ein Chat, den der Nutzer vor Tagen
-    // liegen ließ, steht dort genauso auf „ungelesen" wie ein frischer. Ohne die
-    // Frist öffnete ein Tap auf „Neue Nachricht" womöglich den alten Chat — und
-    // räumte dabei dessen Ungelesen-Zeichen und Verpasst-Marker weg, obwohl ihn
-    // niemand lesen wollte. `sortKey` ist der Zeitpunkt der letzten Nachricht
-    // (updateChatLastMessage), taugt also als „das kann die gemeldete sein".
-    const now = Date.now();
-    const unread = chats.filter((c) => c.unreadCount > 0 && now - c.sortKey <= MESSAGE_TARGET_FRESH_MS);
-    // 3495bs: why a coarse tap went where it went — counts only, no chat. The
-    // probe writes it (and mirrors it into the shell's device log).
-    try {
-      window.dispatchEvent(new CustomEvent(NOTIFICATION_TARGET_RESOLVED_EVENT, {
-        detail: { fresh: unread.length, to: unread.length === 1 ? "chat" : "list" },
-      }));
-    } catch { /* Diagnose ist Beiwerk */ }
-    return unread.length === 1 ? toTargetChat(unread[0]) : null;
-  }
-  return null;
+  const r = ask<Part>("chat", chats, target);
+  // 3495bs: the probe writes it (and mirrors it into the shell's device log).
+  sayResolved(r.resolved);
+  return r.chat === null ? null : toTargetChat(chats[r.chat]);
 }
 
 /**
@@ -111,36 +117,15 @@ export function resolveTargetChat(target: NotificationTarget): TargetChat | null
  * lokal, wie die ganze Ziel-Auflösung.
  */
 export function messageFallbackScreen(): StartScreen {
-  const now = Date.now();
-  const fresh = loadPersistedChats().filter(
-    (c) => c.unreadCount > 0 && now - c.sortKey <= MESSAGE_TARGET_FRESH_MS,
-  );
-  return fresh.length > 0 && fresh.every((c) => c.isGroup) ? "kreis" : "menschen";
+  return ask<StartScreen>("fallback", loadPersistedChats());
 }
 
 /** Der Bildschirm, auf dem ein Ziel gröbstenfalls landet. */
 export function screenForTarget(target: NotificationTarget): StartScreen {
-  switch (target.screen) {
-    // Eine Nachricht kann aus einem 1:1-Chat ODER einer Kreis-Gruppe kommen —
-    // wohin, sagt der eigene Speicher (siehe messageFallbackScreen).
-    case "messages":
-      return messageFallbackScreen();
-    // Kontakt-Anfragen leben fest auf dem Menschen-Screen.
-    case "contacts":
-      return "menschen";
-    case "chat":
-      return "chatConversation";
-    case "calendar":
-      return "calendar";
-    case "family":
-      return "family";
-    case "spaces":
-      return "spaces";
-    case "kreis":
-      return "kreis";
-    case "notifications":
-      return "settings";
-  }
+  // Eine Nachricht kann aus einem 1:1-Chat ODER einer Kreis-Gruppe kommen —
+  // wohin, sagt der eigene Speicher (siehe messageFallbackScreen); Kontakt-
+  // Anfragen leben fest auf dem Menschen-Screen.
+  return ask<StartScreen | null>("screen", loadPersistedChats(), target) ?? (undefined as never);
 }
 
 /**
@@ -155,14 +140,11 @@ export function screenForTarget(target: NotificationTarget): StartScreen {
 export function notificationStartState(): { screen: StartScreen; chat: TargetChat | null } | null {
   const target = peekPendingNotificationTarget();
   if (!target) return null;
-  const chat = resolveTargetChat(target);
+  const chats = loadPersistedChats();
   // Ohne auflösbaren Chat wäre „chatConversation" ein leerer Bildschirm —
-  // dann auf die Liste, wo der ungelesene Chat sein Zeichen trägt. Welche Liste
-  // das ist, entscheidet screenForTarget: bei einer Gruppen-Nachricht der Kreis,
-  // sonst die Menschen.
-  if (!chat) {
-    const screen = screenForTarget(target);
-    return { screen: screen === "chatConversation" ? messageFallbackScreen() : screen, chat: null };
-  }
-  return { screen: "chatConversation", chat };
+  // dann auf die Liste, wo der ungelesene Chat sein Zeichen trägt (bei einer
+  // Gruppen-Nachricht der Kreis, sonst die Menschen; der Kern wählt).
+  const r = ask<Part & { screen: StartScreen | null }>("state", chats, target);
+  sayResolved(r.resolved);
+  return { screen: r.screen ?? (undefined as never), chat: r.chat === null ? null : toTargetChat(chats[r.chat]) };
 }

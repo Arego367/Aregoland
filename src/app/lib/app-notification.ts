@@ -18,11 +18,8 @@
  * selben Empfänger.
  */
 
-import {
-  deliverNotificationTarget,
-  noteNotificationTap,
-  type NotificationTarget,
-} from "@/app/lib/notification-target";
+import { type NotificationTarget } from "@/app/lib/notification-target";
+import { deliverNotificationTarget, noteNotificationTap } from "@/app/lib/notification-tap";
 
 /**
  * Ist die App gerade SICHTBAR? Das ist der Web-Zwilling von `isAppVisible` in

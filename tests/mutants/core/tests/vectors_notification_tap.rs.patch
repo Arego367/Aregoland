@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/tap.rs b/core/src/transport/delivery/tap.rs
+--- a/core/src/transport/delivery/tap.rs
++++ b/core/src/transport/delivery/tap.rs
+@@ -285,7 +285,7 @@
+ /// `messageFallbackScreen`: the Kreis when every fresh unread chat is a group, else the Menschen.
+ pub fn fallback_screen(chats: &[ChatRow], now: f64) -> &'static str {
+     let f = fresh(chats, now);
+-    if !f.is_empty() && f.iter().all(|&i| chats[i].group) {
++    if !f.is_empty() && f.iter().any(|&i| chats[i].group) /* mutant 4454ay: one group among the fresh chats leads into the Kreis */ {
+         "kreis"
+     } else {
+         "menschen"

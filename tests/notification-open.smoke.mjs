@@ -20,17 +20,19 @@
 // Nachreichung des gepufferten Ziels — beide dürfen keine fremde Nachricht
 // stummschalten.
 //
-// Gegenproben (rot ohne den Fix):
-//   • In notification-target.ts in `claimNotificationTapFor` das `openTap = null`
-//     vor dem `return true` streichen → „Vormerkung ist einmalig" wird rot.
-//   • In notification-target.ts in `noteNotificationTap` den `else`-Zweig
-//     (`openTap = null`) streichen → „Termin-Tap räumt ab" wird rot.
-//   • In notification-start.ts in `resolveTargetChat` die Frisch-Prüfung
-//     (`now - c.sortKey <= …`) entfernen → „alter ungelesener Chat" wird rot.
-//   • In notification-start.ts den Zweig `messages` auf `return null` setzen →
+// Gegenproben (rot ohne den Fix) — seit 4454ay im Kern
+// (core/src/transport/delivery/tap.rs, card 0 part `delivery`; nach dem
+// Eingriff `pnpm core:wasm`):
+//   • In `Taps::claim` das `self.open = None` vor dem Einlösen streichen →
+//     „Vormerkung ist einmalig" wird rot.
+//   • In `Taps::note` den letzten Zweig (`_ => None`) auf den alten Stand
+//     lassen statt abzuräumen → „Termin-Tap räumt ab" wird rot.
+//   • In `fresh` die Frisch-Prüfung (`now - sort_key <= …`) entfernen →
+//     „alter ungelesener Chat" wird rot.
+//   • In `target_chat` den Zweig `messages` auf `(None, …)` setzen →
 //     die Auflösungs-Tests werden rot.
-//   • In notification-target.ts `COARSE_TAP_TTL_MS` auf 30_000 setzen →
-//     „grober Tap löst nach 60 s noch ein" wird rot (3495be).
+//   • `COARSE_TAP_TTL_MS` auf 30_000 setzen → „grober Tap löst nach 60 s noch
+//     ein" wird rot (3495be; tests/mutants/tests/notification-open.smoke.mjs.patch).
 //
 // Lauf:  npx tsx tests/notification-open.smoke.mjs
 
@@ -65,7 +67,7 @@ const {
   claimNotificationTapFor,
   dropNotificationTap,
   peekPendingNotificationTarget,
-} = await import("../src/app/lib/notification-target.ts");
+} = await import("../src/app/lib/notification-tap.ts");
 const { resolveTargetChat, screenForTarget, notificationStartState, messageFallbackScreen } =
   await import("../src/app/lib/notification-start.ts");
 const { savePersistedChat, incrementChatUnread, updateChatLastMessage } =

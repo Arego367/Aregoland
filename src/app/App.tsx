@@ -266,7 +266,7 @@ import {
   setActiveHouseCall, callPeerName, forgetCallPeerNames, registerCallKeySender,
   registerHouseCallGuestInviter, subscribeHouseCallRoster, noteHouseCallLinePeers, type GuestInvite,
 } from "@/app/lib/house-call-guest";
-import { onNotificationTarget, dropNotificationTap, targetForChat } from "@/app/lib/notification-target";
+import { onNotificationTarget, dropNotificationTap, targetForChat } from "@/app/lib/notification-tap";
 import { kreisNewsKeys, KREIS_NEWS_KIDS } from "@/app/lib/kreis-news";
 import { CONTACT_REQUEST_ANSWER_EVENT, installContactRequestAnswerBridge, closeContactRequestNotice, replaceContactRequestNoticeAccepted, type ContactRequestAnswerDetail } from "@/app/lib/contact-request-notice";
 import { notificationStartState, resolveTargetChat, messageFallbackScreen } from "@/app/lib/notification-start";

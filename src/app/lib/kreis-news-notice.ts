@@ -16,9 +16,8 @@
 
 import i18n from "@/i18n/i18n";
 import { noteKreisNews, loadKreisNews, KREIS_NEWS_KIDS, KREIS_NEWS_AREA_LABEL, type KreisNewsArea } from "@/app/lib/kreis-news";
-import {
-  claimCircleTap, deliverNotificationTarget, encodeNotificationTarget, targetForKreis, type NotificationTarget,
-} from "@/app/lib/notification-target";
+import { encodeNotificationTarget, type NotificationTarget } from "@/app/lib/notification-target";
+import { claimCircleTap, deliverNotificationTarget, targetForKreis } from "@/app/lib/notification-tap";
 import { appIsVisible } from "@/app/lib/app-notification";
 import { nativeEnrichWakeup } from "@/app/lib/native/bridge";
 import { effectiveChatPreviewLevel } from "@/app/lib/notif-content";

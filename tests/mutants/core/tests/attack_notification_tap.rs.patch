@@ -1,0 +1,12 @@
+diff --git a/core/src/transport/delivery/tap.rs b/core/src/transport/delivery/tap.rs
+--- a/core/src/transport/delivery/tap.rs
++++ b/core/src/transport/delivery/tap.rs
+@@ -210,7 +210,7 @@
+         let Some((at, want)) = self.open.clone() else { return (false, None) };
+         let coarse = want.is_none();
+         let age = now - at;
+-        if age > if coarse { COARSE_TAP_TTL_MS } else { TAP_TTL_MS } {
++        if age >= if coarse { COARSE_TAP_TTL_MS } else { TAP_TTL_MS } /* mutant 4454ay: the window ends before its edge */ {
+             self.open = None;
+             return (false, Some(probe("expired".into(), age, coarse)));
+         }

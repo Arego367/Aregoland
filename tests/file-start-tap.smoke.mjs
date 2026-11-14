@@ -24,7 +24,7 @@ const ok = (label, cond) => {
   if (!cond) failed++;
 };
 
-const { noteNotificationTap, claimNotificationTapFor, dropNotificationTap } = await import("../src/app/lib/notification-target.ts");
+const { noteNotificationTap, claimNotificationTapFor, dropNotificationTap } = await import("../src/app/lib/notification-tap.ts");
 const { claimTapOnFileStart, fileStartCategory } = await import("../src/app/lib/file-start-tap.ts");
 
 const realNow = Date.now;

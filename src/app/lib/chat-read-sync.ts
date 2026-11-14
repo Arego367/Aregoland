@@ -39,7 +39,8 @@ import { definePot, potTravels, registerJsonArrayPot, syncUpsert } from "@/app/l
 import { localKey } from "@/app/lib/local-store";
 import { notifyChatsChanged, setChatReadListener } from "@/app/lib/chats";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
-import { encodeNotificationTarget, targetForChat } from "@/app/lib/notification-target";
+import { encodeNotificationTarget } from "@/app/lib/notification-target";
+import { targetForChat } from "@/app/lib/notification-tap";
 import { closeAppNotifications } from "@/app/lib/app-notification";
 import { nativeClearReadWakeup } from "@/app/lib/native/bridge";
 import { getDeviceSync } from "@/app/lib/device-sync";

@@ -2324,7 +2324,7 @@
       "reach": {
         "stays": "device"
       },
-      "declaredIn": "src/app/lib/notification-target.ts"
+      "declaredIn": "src/app/lib/notification-tap.ts"
     },
     {
       "name": "aregoland_last_spot",

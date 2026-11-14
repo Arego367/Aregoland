@@ -11,7 +11,7 @@
 import i18n from "@/i18n/i18n";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification } from "@/app/lib/app-notification";
-import { targetForWish } from "@/app/lib/notification-target";
+import { targetForWish } from "@/app/lib/notification-tap";
 import { spaceEventAllowed } from "@/app/lib/menschen-rooms";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import type { Space } from "@/app/lib/spaces-domain";
