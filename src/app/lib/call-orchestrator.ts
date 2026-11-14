@@ -120,6 +120,8 @@ export class CallOrchestrator {
   getLocalStream(): MediaStream | null { return this.primary()?.getLocalStream() ?? null; }
   getRemoteStream(): MediaStream | null { return this.primary()?.getRemoteStream() ?? null; }
   isCameraUnavailable(): boolean { return this.primary()?.isCameraUnavailable() ?? false; }
+  /** 4893 — the own camera on/off in the running call (the winner's line). */
+  setCamera(on: boolean): Promise<boolean> { return this.primary()?.setCamera(on) ?? Promise.resolve(false); }
 
   // ── Ausgehender Anruf (Fan-out) ──────────────────────────────────────────
 

@@ -45,6 +45,11 @@ interface CallOverlayProps {
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
   cameraUnavailable?: boolean;
+  /**
+   * 4893: die eigene Kamera im laufenden Anruf an/aus — aus dem Sprachanruf
+   * wird ein Videoanruf und zurück, ohne Auflegen. Antwortet, ob es geklappt hat.
+   */
+  onSetCamera?: (on: boolean) => Promise<boolean>;
   /** Teilnehmer zum Anruf hinzufügen (1:1 → Gruppen-Call via Space) */
   onAddParticipant?: () => void;
   /** Aufnahme-State und Actions */
@@ -99,6 +104,8 @@ interface CallControlsProps {
   cameraUnavailable?: boolean;
   isMuted: boolean;
   isCameraOff: boolean;
+  /** 4893: the camera switches in the running call — in a voice call too. */
+  cameraSwitch?: boolean;
   onToggleMute: () => void;
   onToggleCamera: () => void;
   onHangup: () => void;
@@ -111,7 +118,7 @@ interface CallControlsProps {
 }
 
 function CallControls({
-  callType, callState, cameraUnavailable, isMuted, isCameraOff,
+  callType, callState, cameraUnavailable, isMuted, isCameraOff, cameraSwitch,
   onToggleMute, onToggleCamera, onHangup, onAddParticipant,
   recording, onRecordToggle,
   audioRoutes, onSelectAudioRoute,
@@ -130,11 +137,14 @@ function CallControls({
         state={isMuted ? 'warn' : 'off'}
         label={isMuted ? t('call.micOn') : t('call.micOff')}
       />
-      {callType === 'video' && !cameraUnavailable && (
+      {(callType === 'video' || cameraSwitch) && !cameraUnavailable && (
         <CallControlButton
           icon={isCameraOff ? <VideoOff size={24} aria-hidden="true" /> : <Video size={24} aria-hidden="true" />}
           onClick={onToggleCamera}
-          state={isCameraOff ? 'warn' : 'off'}
+          // 4893: in a voice call the camera off is the normal state, „on“ the
+          // light one (a picture goes out) — like the loudspeaker; in a video
+          // call the camera off stays the warning it was.
+          state={callType === 'video' ? (isCameraOff ? 'warn' : 'off') : (isCameraOff ? 'off' : 'on')}
           label={isCameraOff ? t('call.cameraOn') : t('call.cameraOff')}
         />
       )}
@@ -231,7 +241,7 @@ function RecordingIndicator({ elapsed }: { elapsed: number }) {
 export default function CallOverlay({
   callState, callType, contactName, contactAvatar,
   onAccept, onReject, onHangup, localStream, remoteStream,
-  cameraUnavailable, onAddParticipant,
+  cameraUnavailable, onSetCamera, onAddParticipant,
   recording, recordingActions, soundEnabled = true,
   remoteAcceptPending = false,
   instant = false,
@@ -263,7 +273,7 @@ export default function CallOverlay({
   // 454cn: Keine Anruf-Sicherheits-Anzeige mehr (alle Konten). Die Leitung ist
   // per fail-closed (p2p-manager) ohnehin geprüft, bevor verbunden wird — es gibt
   // keinen unsicheren Zustand zum Anzeigen (Aras 454cm).
-  const localVideoRef = useRef<HTMLVideoElement>(null);
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
   // 504g: EIN einziges Remote-<video>-Element trägt Bild UND Ton. Es ist NICHT
   // stummgeschaltet und nie display:none — beides hatte auf der Android-System-
   // WebView den Ton verschluckt (siehe Effekt + Render unten).
@@ -272,12 +282,19 @@ export default function CallOverlay({
   // 3489fg: a test device's call starts with its microphone muted.
   const [isMuted, setIsMuted] = useState(() => testCallsSilent());
   const [isCameraOff, setIsCameraOff] = useState(false);
+  // 4893: a camera switch is running (camera prompt, renegotiation) — one at a time.
+  const [cameraBusy, setCameraBusy] = useState(false);
+  const [, setCameraTick] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   // 504o/4470 — die Ton-Ausgabe. Nur die Android-Hülle routet nativ
   // (set_call_audio_mode): Start auf der besten Route, die da ist (Kopfhörer vor
   // Hörer, nie von selbst Lautsprecher), der Knopf wählt um. Im Browser/Desktop
   // entscheidet das System; ein BT-Kopfhörer ist dort dessen Ein- und Ausgabe.
-  const audioRoute = useCallAudioRoute(callState === 'active');
+  // 4893 (Aras 4893a): ein Videoanruf — angenommen oder mitten im Gespräch die
+  // eigene Kamera an — läuft auf dem Lautsprecher, wo sonst der Hörer spielte.
+  const ownCameraLive = !cameraUnavailable && !isCameraOff
+    && (localStream?.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled) ?? false);
+  const audioRoute = useCallAudioRoute(callState === 'active', callType === 'video' || ownCameraLive);
   // 504m — Trägt das Remote-<video> wirklich ein Bild? Wird aus den echten
   // Frame-Maßen des Elements gespeist (videoWidth > 0 nach 'loadedmetadata'/
   // 'resize'), NICHT aus dem Track-readyState. Der Track meldet schon 'live',
@@ -285,6 +302,11 @@ export default function CallOverlay({
   // zu früh (oder bei einem Reaktivitäts-Aussetzer gar nicht) auf Vollbild
   // springen. videoWidth>0 ist der harte Beleg, dass ein Bild anliegt.
   const [remoteVideoLive, setRemoteVideoLive] = useState(false);
+  // 4893 — the video view: own camera on or the other side's picture there.
+  // Both off: the voice call's view, in a call that started as video too. A
+  // video call without a camera here keeps its view (and its hint).
+  const videoView = callState === 'active'
+    && (ownCameraLive || remoteVideoLive || (callType === 'video' && !!cameraUnavailable));
   const [controlsVisible, setControlsVisible] = useState(true);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -292,10 +314,10 @@ export default function CallOverlay({
   const resetHideTimer = useCallback(() => {
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     setControlsVisible(true);
-    if (callState === 'active' && callType === 'video') {
+    if (videoView) {
       hideTimerRef.current = setTimeout(() => setControlsVisible(false), 3000);
     }
-  }, [callState, callType]);
+  }, [videoView]);
 
   useEffect(() => {
     resetHideTimer();
@@ -305,9 +327,9 @@ export default function CallOverlay({
   }, [resetHideTimer]);
 
   const handleScreenTap = useCallback(() => {
-    if (callState !== 'active' || callType !== 'video') return;
+    if (!videoView) return;
     resetHideTimer();
-  }, [callState, callType, resetHideTimer]);
+  }, [videoView, resetHideTimer]);
 
   // Timer für aktiven Anruf
   useEffect(() => {
@@ -346,7 +368,13 @@ export default function CallOverlay({
     return () => { clearInterval(id); navigator.vibrate(0); };
   }, [callState]);
 
-  // Streams an Video-Elemente binden
+  // Streams an Video-Elemente binden. 4893: das eigene Bild kommt auch erst
+  // mitten im Anruf (Kamera an im Sprachanruf) — das Element wird dann neu
+  // eingehängt; darum bindet die Ref selbst, sobald es da ist.
+  const bindLocalVideo = useCallback((el: HTMLVideoElement | null) => {
+    localVideoRef.current = el;
+    if (el && localStream && el.srcObject !== localStream) el.srcObject = localStream;
+  }, [localStream]);
   useEffect(() => {
     if (localVideoRef.current && localStream) {
       localVideoRef.current.srcObject = localStream;
@@ -387,6 +415,21 @@ export default function CallOverlay({
     if (el) setRemoteVideoLive((el.videoWidth || 0) > 0);
   }, []);
 
+  // 4893 — the other side turns its camera off mid-call: its picture track goes
+  // mute (the renegotiation says „no picture"), while the element keeps the last
+  // frame's size. Mute takes the picture away, unmute brings it back.
+  useEffect(() => {
+    const tracks = remoteStream?.getVideoTracks() ?? [];
+    if (tracks.length === 0) return;
+    const onMute = () => { if (tracks.every((t) => t.muted)) setRemoteVideoLive(false); };
+    const onUnmute = () => {
+      const el = remoteVideoRef.current;
+      if (el && (el.videoWidth || 0) > 0) setRemoteVideoLive(true);
+    };
+    tracks.forEach((t) => { t.addEventListener('mute', onMute); t.addEventListener('unmute', onUnmute); });
+    return () => tracks.forEach((t) => { t.removeEventListener('mute', onMute); t.removeEventListener('unmute', onUnmute); });
+  }, [remoteStream]);
+
   const toggleMute = useCallback(() => {
     if (!localStream) return;
     const audio = localStream.getAudioTracks()[0];
@@ -395,9 +438,19 @@ export default function CallOverlay({
 
   const toggleCamera = useCallback(() => {
     if (!localStream) return;
+    // 4893: in the running call the camera really goes on or off (voice ↔ video).
+    if (onSetCamera && callState === 'active') {
+      if (cameraBusy) return;
+      const want = !(!isCameraOff && localStream.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled));
+      setCameraBusy(true);
+      void onSetCamera(want)
+        .then((ok) => { if (ok) setIsCameraOff(!want); })
+        .finally(() => { setCameraBusy(false); setCameraTick((n) => n + 1); });
+      return;
+    }
     const video = localStream.getVideoTracks()[0];
     if (video) { video.enabled = !video.enabled; setIsCameraOff(!video.enabled); }
-  }, [localStream]);
+  }, [localStream, onSetCamera, callState, cameraBusy, isCameraOff]);
 
   // 2943 — mute/camera-off is the user's intent, not a property of one stream.
   // The local stream can be swapped mid-call (multi-device fan-out: promote()
@@ -429,7 +482,7 @@ export default function CallOverlay({
   // aus dem Track-readyState: das <video> springt erst auf Vollbild, wenn wirklich
   // ein Bild dekodiert wird.
   const hasRemoteVideo = remoteVideoLive;
-  const isVideoCallActive = callType === 'video' && callState === 'active';
+  const isVideoCallActive = videoView;
   const showControls = controlsVisible || !isVideoCallActive;
 
   // 504m — Sichtbarer Diagnose-Hinweis zum ankommenden BILD (nur im aktiven
@@ -575,7 +628,7 @@ export default function CallOverlay({
           >
             {hasLocalVideo && !isCameraOff ? (
               <video
-                ref={localVideoRef}
+                ref={bindLocalVideo}
                 autoPlay
                 playsInline
                 muted
@@ -727,7 +780,8 @@ export default function CallOverlay({
                 callState={callState}
                 cameraUnavailable={cameraUnavailable}
                 isMuted={isMuted}
-                isCameraOff={isCameraOff}
+                isCameraOff={isCameraOff || !hasLocalVideo}
+                cameraSwitch={!!onSetCamera && callState === 'active'}
                 onToggleMute={toggleMute}
                 onToggleCamera={toggleCamera}
                 onHangup={onHangup}

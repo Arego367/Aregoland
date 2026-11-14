@@ -26063,6 +26063,12 @@
             "t": 900
           },
           {
+            "id": "calls.camera-switch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "family.child-calendar-invite",
             "s": "4.*",
             "st": "vorn",
@@ -26673,6 +26679,12 @@
             "t": 900
           },
           {
+            "id": "calls.camera-switch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "family.child-calendar-invite",
             "s": "4.*",
             "st": "vorn",
@@ -27306,6 +27318,12 @@
           },
           {
             "id": "calls.audio-route",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.camera-switch",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -27900,6 +27918,12 @@
             "t": 900
           },
           {
+            "id": "calls.camera-switch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.accept",
             "s": "4.*",
             "st": "vorn",
@@ -28496,6 +28520,12 @@
             "t": 900
           },
           {
+            "id": "calls.camera-switch",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "calls.accept",
             "s": "4.*",
             "st": "vorn",
@@ -29046,6 +29076,7 @@
           "house.booking",
           "calls.notif-permission",
           "calls.audio-route",
+          "calls.camera-switch",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -29167,6 +29198,7 @@
           "house.booking",
           "calls.notif-permission",
           "calls.audio-route",
+          "calls.camera-switch",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -29295,6 +29327,7 @@
           "house.booking",
           "calls.notif-permission",
           "calls.audio-route",
+          "calls.camera-switch",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -29428,6 +29461,7 @@
           "house.booking",
           "calls.notif-permission",
           "calls.audio-route",
+          "calls.camera-switch",
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
@@ -29570,6 +29604,7 @@
           "house.booking",
           "calls.notif-permission",
           "calls.audio-route",
+          "calls.camera-switch",
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
@@ -31781,6 +31816,22 @@
         "route",
         "pick",
         "release"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.camera-switch",
+      "needs": [],
+      "sections": [
+        "4.133",
+        "4.131"
+      ],
+      "steps": [
+        "free",
+        "voice",
+        "camera",
+        "on",
+        "off"
       ]
     },
     {

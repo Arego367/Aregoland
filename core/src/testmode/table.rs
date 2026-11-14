@@ -135,6 +135,9 @@ pub const SCENARIOS: &[Row] = &[
     // 4470 (card 4 4.131): the call's sound output — the call bar's rule, and in
     // the Android app outside a call the shell's route, a pick and the release.
     row("calls.audio-route", "calls", &[], &["4.131"], &["rule", "route", "pick", "release"], None),
+    // 4893 (card 4 4.133): the camera on and off in a running voice call —
+    // two calls of the page, the call's own renegotiation.
+    row("calls.camera-switch", "calls", &[], &["4.133", "4.131"], &["free", "voice", "camera", "on", "off"], None),
     row("connection.native-handover", "connection", &[], &["0.12", "0.13", "0.91", "0.132"], &["boot", "mirror", "seal", "files", "open"], None),
     row("location.gps-place-name", "location", &[], &["3.6"], &["lookup", "name"], None),
     row("connection.hardware-key", "connection", &[], &["0.130"], &["offered", "make", "sign"], None),

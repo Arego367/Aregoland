@@ -19,7 +19,7 @@ import { holdListenLatchWatch, isListening, listenLatchFailure, listenLatchReaso
 import { acceptedFolderProviders } from '@/app/lib/cloud-api';
 import { getRootFolder } from '@/app/lib/tauri-bridge';
 import { isDesktopShell } from '@/app/lib/desktop-updater';
-import { coMemberFramePasses, GROUP_AREA_FRAME_TYPES } from '@/app/lib/p2p-manager';
+import { coMemberFramePasses, GROUP_AREA_FRAME_TYPES, type CallSignal } from '@/app/lib/p2p-manager';
 import { loadGroupMembers } from '@/app/lib/menschen-group-members';
 import { safePinboardLink } from '@/app/lib/pinboard';
 import { isBringSenderMember } from '@/app/lib/bring-list';
@@ -40,7 +40,7 @@ import { checkSupportFiles } from '@/app/lib/support-message';
 import { loadSupportTickets, mergeAnswers, supportTicketStatus, supportWaitingSince, type SupportAnswer, type SupportTicket } from '@/app/lib/support-tickets';
 import { fetchOutsideChallenge, sendOutsideMessage } from '@/app/lib/support-outside-net';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
-import { callAudioControl, legacyCallAudioRoutes } from '@/app/lib/call-audio-route';
+import { callAudioControl, legacyCallAudioRoutes, videoCallWantsSpeaker } from '@/app/lib/call-audio-route';
 import { sendContactRequest } from '@/app/lib/contact-pairing';
 import { isAccountUnverified } from '@/app/lib/child-lock';
 import { loadContacts } from '@/app/auth/contacts';
@@ -2583,6 +2583,13 @@ const audioRoute = scenarioOf({
       if (kind({ active: true, current: 'bluetooth', routes: [{ id: 'bluetooth', name: 'X' }, { id: 'earpiece' }, { id: 'speaker' }] }) !== 'menu') throw new Error('mit Kopfhörer kein Menü');
       const read = readCallAudioRoutes({ active: true, current: 'radio', routes: [{ id: 'radio' }, { id: 'speaker' }, { id: 'speaker' }] });
       if (!read || read.current !== null || read.routes.length !== 1) throw new Error(`fremde Wege gelesen: ${JSON.stringify(read)}`);
+      // 4893: a video call goes to the loudspeaker only where the earpiece would play.
+      const ear = readCallAudioRoutes({ active: true, current: 'earpiece', routes: [{ id: 'earpiece' }, { id: 'speaker' }] });
+      const headset = readCallAudioRoutes({ active: true, current: 'bluetooth', routes: [{ id: 'bluetooth' }, { id: 'earpiece' }, { id: 'speaker' }] });
+      if (!videoCallWantsSpeaker(ear, true, false)) throw new Error('Videoanruf blieb auf dem Hörer');
+      if (videoCallWantsSpeaker(ear, false, false)) throw new Error('Sprachanruf ging von selbst auf Lautsprecher');
+      if (videoCallWantsSpeaker(headset, true, false)) throw new Error('Videoanruf nahm dem Kopfhörer den Ton');
+      if (videoCallWantsSpeaker(ear, true, true)) throw new Error('Videoanruf überging die eigene Wahl (Hörer)');
     });
     if (!hasTauriAndroidShell()) return;
     if (servingPartnerCall()) return; // a call runs here — its route is not ours to move
@@ -2607,6 +2614,93 @@ const audioRoute = scenarioOf({
       if (first) await ctx.step('release', async () => {
         if (end?.active !== false || end.routes.length !== 0) throw new Error(`Route nicht freigegeben: ${JSON.stringify(end)}`);
       });
+    }
+  },
+});
+
+/**
+ * 4893 (card 4 4.133): the camera switches in a running 1:1 call — a voice
+ * call becomes a video call and back, without hanging up. Two calls of this
+ * page talk to each other: the same `CallManager` as between two devices, its
+ * signals handed across in memory. A voice call is answered; side A turns its
+ * camera on, and B gets A's picture through the call's own renegotiation;
+ * A turns it off again, A's camera is free and B's picture track goes mute
+ * (its window goes back to the voice call). The call runs on through both. A
+ * device without a camera runs the voice call and stops there; the speaker
+ * rule of a video call is held in `calls.audio-route` („rule").
+ */
+const CAMERA_SWITCH_WAIT_MS = 15_000;
+
+const cameraSwitch = scenarioOf({
+  id: 'calls.camera-switch',
+  timeoutMs: 180_000,
+  async run(ctx) {
+    const { calls } = getTestBridge();
+    await ctx.step('free', async () => {
+      const giveUp = Date.now() + HOUSE_CALL_WAIT_MS;
+      while (servingPartnerCall() || calls.inCall() || pageHidden()) {
+        if (Date.now() >= giveUp || ctx.signal.aborted) {
+          throw new Error(`das Mikrofon wurde nicht frei (${Math.round(HOUSE_CALL_WAIT_MS / 1000)} s gewartet: ${pageHidden() ? 'App im Hintergrund' : 'ein Partner-Anruf läuft'})`);
+        }
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      setOwnCall('calling', null);
+    });
+    const { CallManager } = await import('@/app/lib/call-manager');
+    const a = new CallManager();
+    const b = new CallManager();
+    a.setDeviceIds('testlauf-a', 'testlauf-b');
+    b.setDeviceIds('testlauf-b', 'testlauf-a');
+    // Across as over a line: later, never in the sender's own breath.
+    const across = (to: typeof a, back: () => (s: CallSignal) => Promise<boolean>) => async (s: CallSignal) => {
+      const copy = JSON.parse(JSON.stringify(s)) as CallSignal;
+      setTimeout(() => { void to.handleSignal(copy, back()); }, 0);
+      return true;
+    };
+    const sendA: (s: CallSignal) => Promise<boolean> = across(b, () => sendB);
+    const sendB: (s: CallSignal) => Promise<boolean> = across(a, () => sendA);
+    const bothActive = () => a.getState() === 'active' && b.getState() === 'active';
+    const remoteVideo = () => b.getRemoteStream()?.getVideoTracks() ?? [];
+    try {
+      await ctx.step('voice', async () => {
+        void a.startCall('audio', sendA);
+        if (!await pollFor(async () => b.getState() === 'incoming', CAMERA_SWITCH_WAIT_MS, ctx.signal)) {
+          throw new Error(`der Sprachanruf klingelte nicht (A ${a.getState()}, B ${b.getState()})`);
+        }
+        await b.acceptCall();
+        if (!await pollFor(async () => bothActive(), CAMERA_SWITCH_WAIT_MS, ctx.signal)) {
+          throw new Error(`der Sprachanruf kam nicht zustande (A ${a.getState()}, B ${b.getState()})`);
+        }
+        if (a.getLocalStream()?.getVideoTracks().length) throw new Error('der Sprachanruf nahm die Kamera');
+      });
+      const camera = await ctx.step('camera', async () =>
+        (await navigator.mediaDevices.enumerateDevices()).some((d) => d.kind === 'videoinput'));
+      if (!camera) {
+        ctx.skip('on', 'no camera on this device');
+        ctx.skip('off', 'no camera on this device');
+        return;
+      }
+      await ctx.step('on', async () => {
+        if (!await a.setCamera(true)) throw new Error(`die Kamera ging im Sprachanruf nicht an${a.isCameraUnavailable() ? ' (Kamera nicht verfügbar)' : ''}`);
+        const live = await pollFor(async () => remoteVideo().some((t) => t.readyState === 'live' && !t.muted), CAMERA_SWITCH_WAIT_MS, ctx.signal);
+        if (!bothActive()) throw new Error(`der Anruf endete beim Einschalten (A ${a.getState()}, B ${b.getState()})`);
+        if (!live) throw new Error(`das Bild kam bei der Gegenseite nicht an (${remoteVideo().length} Bildspur(en))`);
+      });
+      await ctx.step('off', async () => {
+        if (!await a.setCamera(false)) throw new Error('die Kamera ging nicht aus');
+        if (a.getLocalStream()?.getVideoTracks().length) throw new Error('die Kamera blieb an');
+        const gone = await pollFor(async () => remoteVideo().every((t) => t.muted || t.readyState === 'ended'), CAMERA_SWITCH_WAIT_MS, ctx.signal);
+        if (!bothActive()) throw new Error(`der Anruf endete beim Ausschalten (A ${a.getState()}, B ${b.getState()})`);
+        if (!gone) throw new Error('bei der Gegenseite blieb das Bild stehen');
+        if (!a.getLocalStream()?.getAudioTracks().some((t) => t.readyState === 'live')) throw new Error('mit der Kamera ging das Mikrofon');
+      });
+    } finally {
+      try { a.hangup(); } catch { /* nothing runs */ }
+      try { b.hangup(); } catch { /* nothing runs */ }
+      await new Promise((r) => setTimeout(r, 300));
+      a.destroy();
+      b.destroy();
+      setOwnCall(null);
     }
   },
 });
@@ -7517,6 +7611,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   nestAtRest,
   notifPermission,
   audioRoute,
+  cameraSwitch,
   nativeHandover,
   gpsPlaceName,
   hardwareKey,

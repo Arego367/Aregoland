@@ -422,7 +422,8 @@ export default function SpaceCallOverlay({
   // has no such command yet (3375ab) — no switch that does nothing.
   // 504o/4470: the call's sound output (headset, earpiece, loudspeaker) — set,
   // followed and released in useCallAudioRoute; only the Android shell routes.
-  const audioRoute = useCallAudioRoute(callState === 'active');
+  // 4893: a house video call runs on the loudspeaker where the earpiece would play.
+  const audioRoute = useCallAudioRoute(callState === 'active', mediaType === 'video');
   const [controlsVisible, setControlsVisible] = useState(true);
   // 556: the questions sheet over the call.
   const [questionsOpen, setQuestionsOpen] = useState(false);

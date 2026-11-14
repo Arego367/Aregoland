@@ -165,6 +165,104 @@ export class CallManager {
   /** Caller: the callee's device confirmed it rings (or the fallback passed). */
   isPeerRinging(): boolean { return this.machine.read().peerRinging; }
 
+  // ── 4893: Kamera an/aus im laufenden Anruf ──────────────────────────────
+
+  /** 4893 — how often one camera switch is offered again after a crossing offer. */
+  private static readonly CAMERA_REOFFER_MAX = 3;
+  private cameraReoffers = 0;
+
+  /**
+   * 4893 (Aras 4893a) — the own camera on or off while the call runs, in a
+   * voice call as in a video call: a voice call becomes a video call and back,
+   * without hanging up. On: the camera is asked for and goes onto the call's
+   * video sender (a voice call gets its video line by a renegotiation). Off:
+   * the camera is stopped (its light goes out) and the sender stays empty;
+   * the renegotiation says „I send no picture", so the other side's picture
+   * track goes mute and its view goes back to the voice call.
+   *
+   * The renegotiation is the running call's own (454d): an offer marked as a
+   * restart — never a new call — that the other side answers in its
+   * renegotiation branch. Answers whether the camera is now as asked; a
+   * refused or missing camera marks `cameraUnavailable` (the button goes).
+   */
+  async setCamera(on: boolean): Promise<boolean> {
+    const pc = this.pc;
+    if (!pc || this.getState() !== 'active' || !this.media.getStream()) return false;
+    const tx = pc.getTransceivers().find((t) => t.receiver.track?.kind === 'video' && t.currentDirection !== 'stopped');
+    try {
+      if (on) {
+        const track = await this.media.cameraOn();
+        if (this.pc !== pc) return false;
+        const stream = this.media.getStream()!;
+        if (tx) {
+          await tx.sender.replaceTrack(track);
+          tx.sender.setStreams?.(stream);
+          if (tx.direction !== 'sendrecv') tx.direction = 'sendrecv';
+        } else {
+          pc.addTrack(track, stream);
+        }
+        logCallDiag('Kamera an im Anruf', tx ? 'Bildleitung steht' : 'neue Bildleitung');
+      } else {
+        this.media.cameraOff();
+        if (tx) {
+          await tx.sender.replaceTrack(null);
+          if (this.pc !== pc) return false;
+          if (tx.direction === 'sendrecv') tx.direction = 'recvonly';
+          else if (tx.direction === 'sendonly') tx.direction = 'inactive';
+        }
+        logCallDiag('Kamera aus im Anruf');
+      }
+    } catch (err) {
+      if ((err as Error)?.name !== 'MediaAcquireCancelledError') {
+        console.warn('[CallManager] Kamera umschalten fehlgeschlagen:', err);
+        logCallDiag('Kamera im Anruf nicht verfügbar', String(err));
+        if (on) this.cameraUnavailable = true;
+      }
+      this.emitStreams();
+      return false;
+    }
+    this.cameraReoffers = 0;
+    this.emitStreams();
+    await this.offerMediaChange(pc);
+    return true;
+  }
+
+  /** 4893 — a renegotiation offer for a change of our own media (camera on/off). */
+  private async offerMediaChange(pc: RTCPeerConnection): Promise<void> {
+    if (this.pc !== pc || pc.signalingState !== 'stable') return;
+    try {
+      const offer = await pc.createOffer();
+      if (this.pc !== pc || pc.signalingState !== 'stable') return;
+      await pc.setLocalDescription(offer);
+      console.log('[CallManager] Kamera-Wechsel — neuer Offer');
+      // Marked like an ICE restart: a device without this call never takes it for a new one.
+      this.act({ e: 'restartOfferMade', sdp: offer.sdp ?? '' });
+    } catch (err) {
+      console.warn('[CallManager] Kamera-Wechsel — Offer fehlgeschlagen:', err);
+    }
+  }
+
+  /**
+   * 4893 — after a renegotiation settled: does a camera switch of ours still
+   * miss in it (both sides offered at once, one offer was rolled back)? Then it
+   * is offered again, after a short random pause so two crossing offers do not
+   * cross again; at most `CAMERA_REOFFER_MAX` times per switch.
+   */
+  private checkMediaNegotiated(): void {
+    const pc = this.pc;
+    if (!pc || pc.signalingState !== 'stable') return;
+    // Open: our sender holds a camera the line does not send, or the line still
+    // sends what we took off. Never a far side that only receives — that is no switch of ours.
+    const open = pc.getTransceivers().some((t) => {
+      if (t.receiver.track?.kind !== 'video' || t.currentDirection === 'stopped') return false;
+      const sends = t.currentDirection === 'sendrecv' || t.currentDirection === 'sendonly';
+      return t.mid === null || !!t.sender.track !== sends;
+    });
+    if (!open || this.cameraReoffers >= CallManager.CAMERA_REOFFER_MAX) return;
+    this.cameraReoffers++;
+    setTimeout(() => { void this.offerMediaChange(pc); }, 200 + Math.floor(Math.random() * 600));
+  }
+
   // ── The machine's commands ────────────────────────────────────────────
 
   /**
@@ -498,6 +596,11 @@ export class CallManager {
   private async renegotiate(sdp: string): Promise<void> {
     if (!this.pc) return;
     try {
+      // 4893: both sides offered at once (a camera switch here, one there) —
+      // ours steps back, theirs is answered, ours is offered again after.
+      if (this.pc.signalingState === 'have-local-offer') {
+        await this.pc.setLocalDescription({ type: 'rollback' });
+      }
       await this.pc.setRemoteDescription({ type: 'offer', sdp });
       tallyRemoteSdp(this.iceTally, sdp);
       this.act({ e: 'renegotiated', sdp: sdp ?? null }); // 750 — Doppel dieses Offers künftig verwerfen
@@ -505,6 +608,7 @@ export class CallManager {
       await this.pc.setLocalDescription(answer);
       console.log('[CallManager] Renegotiation — Answer auf ICE-Neustart-Offer');
       this.act({ e: 'renegotiationAnswer', sdp: answer.sdp ?? '' });
+      this.checkMediaNegotiated();
     } catch (err) {
       console.warn('[CallManager] Renegotiation (Offer) fehlgeschlagen:', err);
     }
@@ -615,6 +719,7 @@ export class CallManager {
       await pc.setRemoteDescription({ type: 'answer', sdp });
       tallyRemoteSdp(this.iceTally, sdp);
       console.log('[CallManager] Renegotiation-Answer angewandt');
+      this.checkMediaNegotiated();
     } catch (err) {
       console.warn('[CallManager] Renegotiation (Answer) fehlgeschlagen:', err);
     }

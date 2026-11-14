@@ -7,7 +7,7 @@ import {
   type CallAudioRouteId,
   type CallAudioRoutes,
 } from '@/app/lib/native/bridge';
-import { legacyCallAudioRoutes } from '@/app/lib/call-audio-route';
+import { legacyCallAudioRoutes, videoCallWantsSpeaker } from '@/app/lib/call-audio-route';
 import { logCallDiag } from '@/app/lib/call-diagnostics';
 
 function note(state: CallAudioRoutes) {
@@ -26,11 +26,30 @@ function note(state: CallAudioRoutes) {
  * shell reports during the call (a headset comes or goes) replaces it. On
  * unmount the route is released — only by a view that set it (955: a view
  * that never became active must not take away a call running elsewhere).
+ *
+ * 4893 — `videoCall`: a video call is looked at, not held to the ear. Where
+ * the shell's own choice is the earpiece (no headset there) it goes to the
+ * loudspeaker — at the start, when the call turns into a video call, and when
+ * a headset leaves. A route the person picks in this call always holds
+ * (`videoCallWantsSpeaker`).
  */
-export function useCallAudioRoute(callActive: boolean) {
+export function useCallAudioRoute(callActive: boolean, videoCall = false) {
   const supported = hasTauriAndroidShell();
   const [state, setState] = useState<CallAudioRoutes | null>(null);
   const setRef = useRef(false);
+  /** 4893: the person picked a route in this call — it holds. */
+  const pickedRef = useRef(false);
+  const videoRef = useRef(videoCall);
+  videoRef.current = videoCall;
+
+  const toSpeaker = useCallback(() => {
+    logCallDiag('Ton-Route (nativ)', 'Videoanruf → Lautsprecher');
+    void nativeSetCallAudioMode(true, 'speaker').then((s) => {
+      const next = s ?? legacyCallAudioRoutes('speaker');
+      note(next);
+      setState(next);
+    });
+  }, []);
 
   useEffect(() => {
     if (!supported) return;
@@ -39,23 +58,35 @@ export function useCallAudioRoute(callActive: boolean) {
       if (!next || !next.active) return;
       note(next);
       setState(next);
+      // A headset left during a video call: the shell falls back to the earpiece.
+      if (videoCallWantsSpeaker(next, videoRef.current, pickedRef.current)) toSpeaker();
     };
     window.addEventListener(NATIVE_CALL_AUDIO_EVENT, onChange);
     return () => window.removeEventListener(NATIVE_CALL_AUDIO_EVENT, onChange);
-  }, [supported]);
+  }, [supported, toSpeaker]);
 
   useEffect(() => {
     if (!supported || !callActive) return;
     setRef.current = true;
+    pickedRef.current = false;
     let gone = false;
     void nativeSetCallAudioMode(true).then((s) => {
       if (gone) return;
       const next = s ?? legacyCallAudioRoutes('earpiece');
       note(next);
       setState(next);
+      if (videoCallWantsSpeaker(next, videoRef.current, pickedRef.current)) toSpeaker();
     });
     return () => { gone = true; };
-  }, [supported, callActive]);
+  }, [supported, callActive, toSpeaker]);
+
+  // 4893: the call turns into a video call (own camera on) while it runs.
+  useEffect(() => {
+    if (!supported || !callActive || !videoCall) return;
+    if (videoCallWantsSpeaker(state, true, pickedRef.current)) toSpeaker();
+    // Only the turn to video decides here; route reports go through the listener.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supported, callActive, videoCall, toSpeaker]);
 
   useEffect(() => {
     if (!supported) return;
@@ -63,6 +94,7 @@ export function useCallAudioRoute(callActive: boolean) {
   }, [supported]);
 
   const select = useCallback((route: CallAudioRouteId) => {
+    pickedRef.current = true;
     void nativeSetCallAudioMode(true, route).then((s) => {
       const next = s ?? legacyCallAudioRoutes(route);
       note(next);

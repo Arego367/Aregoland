@@ -246,6 +246,47 @@ export class MediaStreamManager {
     return this.stream?.getVideoTracks()[0]?.enabled ?? false;
   }
 
+  // ── 4893: Kamera mitten im Anruf an/aus ─────────────────────────────────
+
+  /**
+   * 4893 — the camera into a running call (a voice call becomes a video call,
+   * or the camera comes back after `cameraOff`). Asks for the camera only; the
+   * new track joins the call's stream. Throws when the camera is refused or
+   * missing; a cleanup() meanwhile (hang-up during the prompt) stops the late
+   * track and throws `MediaAcquireCancelledError`.
+   */
+  async cameraOn(): Promise<MediaStreamTrack> {
+    const stream = this.stream;
+    if (!stream) throw new MediaAcquireCancelledError();
+    const live = stream.getVideoTracks().find((t) => t.readyState === 'live');
+    if (live) { live.enabled = true; return live; }
+    const myGen = this.gen;
+    const got = await getUserMediaNoted({ video: { facingMode: this.currentFacingMode } });
+    const track = got.getVideoTracks()[0];
+    if (myGen !== this.gen || this.stream !== stream || !track) {
+      got.getTracks().forEach((t) => t.stop());
+      throw new MediaAcquireCancelledError();
+    }
+    stream.getVideoTracks().forEach((t) => stream.removeTrack(t));
+    stream.addTrack(track);
+    logDiag('sensors', 'camera on (call)', `facing=${this.currentFacingMode}`);
+    return track;
+  }
+
+  /**
+   * 4893 — the camera out of a running call: its track is stopped (the camera
+   * is free, its light goes out) and leaves the stream; the microphone runs on.
+   * Answers whether a camera was on.
+   */
+  cameraOff(): boolean {
+    const stream = this.stream;
+    const tracks = stream?.getVideoTracks() ?? [];
+    if (!stream || tracks.length === 0) return false;
+    tracks.forEach((t) => { t.stop(); stream.removeTrack(t); });
+    logDiag('sensors', 'camera off (call)');
+    return true;
+  }
+
   // ── Kamera-Wechsel (Front ↔ Back) ────────────────────────────────────────
 
   /**

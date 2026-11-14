@@ -37,3 +37,18 @@ export function legacyCallAudioRoutes(current: CallAudioRouteId): CallAudioRoute
     routes: [{ id: 'earpiece' }, { id: 'speaker' }],
   };
 }
+
+/**
+ * 4893 (Aras 4893a): a video call starts on the loudspeaker — it is looked at,
+ * not held to the ear. Only where the shell's own choice is the earpiece: a
+ * headset that is there keeps the sound, and a route the person picked in
+ * this call (`picked`) holds, the earpiece too.
+ */
+export function videoCallWantsSpeaker(
+  state: CallAudioRoutes | null,
+  videoCall: boolean,
+  picked: boolean,
+): boolean {
+  if (!videoCall || picked || !state || !state.active) return false;
+  return state.current === 'earpiece' && state.routes.some((r) => r.id === 'speaker');
+}

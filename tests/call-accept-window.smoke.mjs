@@ -181,7 +181,7 @@ console.log("\n— Das Aufbau-Fenster fasst fremden Anruf-Ton nicht an —");
 const audioRouteHook = read("src/app/hooks/use-call-audio-route.ts");
 ok(
   "nur wer die Route gesetzt hat, stellt sie zurück",
-  /useCallAudioRoute\(callState === 'active'\)/.test(overlay) &&
+  /useCallAudioRoute\(callState === 'active'[,)]/.test(overlay) &&
     /setRef\.current = true;/.test(audioRouteHook) &&
     /if \(setRef\.current\) void nativeSetCallAudioMode\(false\)/.test(audioRouteHook),
 );

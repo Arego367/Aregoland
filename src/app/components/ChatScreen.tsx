@@ -3734,6 +3734,7 @@ export default function ChatScreen({
             localStream={localStream}
             remoteStream={remoteStream}
             cameraUnavailable={cameraUnavailable}
+            onSetCamera={(on) => cm.setCamera(on)}
             recording={recordingState}
             recordingActions={recordingActions}
             soundEnabled={callSoundEnabled}
