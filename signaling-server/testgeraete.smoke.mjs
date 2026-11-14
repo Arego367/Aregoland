@@ -89,7 +89,7 @@ function truthy(cond, label) { if (!cond) throw new Error(label); }
   await check('4355o: a result keeps which steps ran and why the others did not', async () => {
     ensureTestgeraeteResultTable(db);
     const holder = { role: 'kind', device: 'Galaxy A17' };
-    const steps = [{ step: 'none', ran: true }, { step: 'seal', ran: false, why: 'no own Nest entered on this device' }];
+    const steps = [{ step: 'none', ran: true }, { step: 'parentIn', ran: true }, { step: 'seal', ran: false, why: 'no own Nest entered on this device' }];
     const base = { scenario: 'connection.nest-carry', category: 'connection', ok: true, failedStep: null, error: null, durationMs: 0, at: 1, platform: 'android', version: '0.0.1', sections: [] };
     storeResult(db, holder, { ...base, steps }, 5_000_000_000_000);
     storeResult(db, holder, { ...base, scenario: 'chat.text' }, 5_000_000_000_000);

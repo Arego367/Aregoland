@@ -30,8 +30,23 @@ ok(!green.error && green.value.ok === true && green.value.failedStep === null &&
 const stepped = readResult(await resultBody({ ...red, ok: true, failedStep: null, error: null, steps: [{ step: 'none', ran: true }, { step: 'seal', ran: false, why: 'no own Nest entered on this device' }] }));
 ok(!stepped.error && JSON.stringify(stepped.value.steps) === '[{"step":"none","ran":true},{"step":"seal","ran":false,"why":"no own Nest entered on this device"}]', 'the steps arrive: ran, and skipped with its reason (4355o)');
 ok(readResult(await resultBody(red)).value?.steps === undefined, 'a result without steps (older app) still arrives');
-ok(readResult({ ...(await resultBody(red)), steps: [{ step: 'Bad Step', ran: true }] }).error === 'bad_steps', 'a step id that is no step id is refused');
-ok(readResult({ ...(await resultBody(red)), steps: [{ step: 'seal', ran: 'no' }] }).error === 'bad_steps', 'ran must be true or false');
+const junk = readResult({ ...(await resultBody(red)), steps: [{ step: 'Bad Step', ran: true }] });
+ok(!junk.error && junk.value.steps === undefined && junk.value.scenario === 'chat.text', 'an unreadable step list is dropped, the result still arrives (4355s)');
+const notBool = readResult({ ...(await resultBody(red)), steps: [{ step: 'seal', ran: 'no' }] });
+ok(!notBool.error && notBool.value.steps === undefined, 'ran not true/false: steps dropped, result kept');
+// 4355s: real step ids are camelCase too (house.family parentIn …) — every id the core table names must pass.
+{
+  const { readFileSync } = await import('node:fs');
+  const table = readFileSync(new URL('../core/src/testmode/table.rs', import.meta.url), 'utf8');
+  const rowsRe = /row\("[^"]+",\s*"[^"]+",\s*&\[[^\]]*\],\s*&\[[^\]]*\],\s*&\[([^\]]*)\]/g;
+  const ids = [...table.matchAll(rowsRe)].flatMap((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]));
+  ok(ids.length > 100 && ids.includes('parentIn'), `the core table's step ids are read (${ids.length})`);
+  const baseBody = await resultBody(red);
+  const all = readResult({ ...baseBody, steps: ids.slice(0, 30).map((step) => ({ step, ran: true })) });
+  const each = ids.filter((step) => readResult({ ...baseBody, steps: [{ step, ran: false, why: 'x' }] }).value?.steps?.[0]?.step !== step);
+  ok(!all.error && all.value.steps?.length === 30, 'thirty real step ids arrive in one result');
+  ok(each.length === 0, `every step id of the core table arrives (${each.join(', ') || 'none refused'})`);
+}
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nall green');

@@ -158,16 +158,21 @@ export const STEP_WHY_MAX = 120;
 /**
  * 4355o: a result's `steps` — `[{step, ran, why?}]`, every step of the
  * scenario's list, `why` only for one that did not run. A step id is the
- * scenario's own (`[a-z0-9-]`); the reason is a short sentence from the test
- * device (data, cut). Missing → `undefined` (older apps); anything else is refused.
+ * scenario's own, as `core/src/testmode/table.rs` names it (camelCase too:
+ * `parentIn`, `budgetForm`), so `STEP_ID` takes letters of both cases, digits,
+ * `.`, `_` and `-`; the reason is a short sentence from the test device (data,
+ * cut). Missing → `undefined` (older apps). A list it cannot read is DROPPED
+ * (`dropped: true`), never the result: the steps only say what a row covers,
+ * the result itself must still reach the KZ (4355s).
  */
+export const STEP_ID = /^[A-Za-z0-9._-]{1,40}$/;
 export function readSteps(v) {
   if (v === undefined || v === null) return { value: undefined };
-  if (!Array.isArray(v) || v.length > STEPS_MAX) return { error: 'bad_steps' };
+  if (!Array.isArray(v) || v.length > STEPS_MAX) return { value: undefined, dropped: true };
   const out = [];
   for (const x of v) {
-    if (!x || typeof x !== 'object' || Array.isArray(x)) return { error: 'bad_steps' };
-    if (typeof x.step !== 'string' || !/^[a-z0-9-]{1,40}$/.test(x.step) || typeof x.ran !== 'boolean') return { error: 'bad_steps' };
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return { value: undefined, dropped: true };
+    if (typeof x.step !== 'string' || !STEP_ID.test(x.step) || typeof x.ran !== 'boolean') return { value: undefined, dropped: true };
     if (x.ran) out.push({ step: x.step, ran: true });
     else out.push({ step: x.step, ran: false, why: cut(x.why, STEP_WHY_MAX) ?? 'not given' });
   }
@@ -513,8 +518,7 @@ export function readResult(body) {
   }
   const metrics = readMetrics(body.metrics);
   if (metrics.error) return { error: metrics.error };
-  const steps = readSteps(body.steps);
-  if (steps.error) return { error: steps.error };
+  const steps = readSteps(body.steps); // never refuses the result (4355s)
   return {
     value: {
       scenario,
