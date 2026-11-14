@@ -233,6 +233,7 @@ src/app/lib/number-field-format.ts	VIEW	0	screens: number format
 src/app/lib/olm/one-to-one.ts	LOGIC	50	to move: choose Olm vs Signal per target
 src/app/lib/olm/sessions.ts	MIXED	100	to move: Olm trust decision, first-use, re-anchor, sessions kept
 src/app/lib/olm/store.ts	GLUE	0	platform: IndexedDB
+src/app/lib/olm/unreadable-log.ts	TEST	0	test mode: diagnostics, olm unreadable trail cadence
 src/app/lib/org-tree.ts	LOGIC	70	to move: org-chart visibility per viewer
 src/app/lib/own-house-mirror.ts	LOGIC	280	to move: house mirror across own devices: left/ended/rejoin rules, apply
 src/app/lib/own-name-gate.ts	LOGIC	170	to move: own name only to allowed recipients, blanking
