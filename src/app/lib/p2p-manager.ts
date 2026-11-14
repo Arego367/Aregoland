@@ -207,6 +207,7 @@ import {
 } from '@/app/lib/renegotiate-ladder';
 import { MOMENT_CHUNK_CHARS, MOMENT_SMALL_MAX_BYTES, momentHeadBytes } from '@/app/lib/moment-media-receive';
 import { DeclineEcho, isDeclineSignal } from '@/app/lib/call-decline';
+import { unreadableLogDue, type UnreadableLogState } from '@/app/lib/olm/unreadable-log';
 import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
 
 /** 2944e #2: so viele halbe Anhänge darf eine Leitung gleichzeitig offen haben. */
@@ -758,8 +759,9 @@ interface Conn {
   /** 4703s: when this line last said its id on Olm because the peer sent on a
    *  session we lack (the receiving half of `reintroduceOverOlmWedge`). */
   olmRestartAt?: number;
-  /** 4703s: Olm frames of the peer no session of ours opened (diagnostics count). */
-  olmUnreadable?: number;
+  /** 4703s: Olm frames of the peer no session of ours opened (diagnostics
+   *  count); 4887c: with when the trail last named them (`unreadableLogDue`). */
+  olmUnreadable?: UnreadableLogState;
   /** 3207: Die eigene Vorstellung ging über die ECDH-Schicht und darum ohne
    *  Namen hinaus. Bei der Konvergenz auf Signal geht sie einmal neu — mit dem
    *  Namen, soweit `idNameVisibleTo` ihn erlaubt (`flushAfterSignalConverged`). */
@@ -3130,7 +3132,7 @@ export class P2PManager {
       // 4703s: a frame of the peer that no session of ours opens, named with
       // what this side holds — the trail of 12.11.2026 said only „no session"
       // and could not tell a lost session from a peer on another line. The
-      // first three per line in full, then every twentieth.
+      // first three per line in full, then at most one line per 30 s (4887c).
       // 4703s: the receiving half. A normal message on a session we do not
       // have means the peer sends on one we lost (or on one we never got the
       // first message of — measured: our pre-key introduction went down with
@@ -3160,8 +3162,10 @@ export class P2PManager {
         }
       }
       if (err instanceof olm.OlmNoSessionError || err instanceof olm.OlmUntrustedError) {
-        const n = (c.olmUnreadable = (c.olmUnreadable ?? 0) + 1);
-        if (n <= 3 || n % 20 === 0) {
+        // 4887c: by time, not by count — see unreadable-log.ts.
+        const logSt = (c.olmUnreadable ??= {});
+        if (unreadableLogDue(logSt, Date.now())) {
+          const n = logSt.count;
           const line = c.signalSession ? 'olm' : c.sessionKey ? 'ecdh' : 'none';
           void olm.olmPeerState(peer, identityId).then((st) => logDiag('connection', 'olm frame unreadable',
             `room=${diagShortId(c.roomId)} why=${err instanceof olm.OlmNoSessionError ? 'no-session' : 'untrusted'} type=${type} line=${line} sessions=${st.sessions} bundle=${st.bundle ? 'olm' : 'none'} bound=${st.bound ? 'yes' : 'no'} ×${n}`)).catch(() => {});

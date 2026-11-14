@@ -1,0 +1,11 @@
+--- a/src/app/lib/olm/unreadable-log.ts
++++ b/src/app/lib/olm/unreadable-log.ts
+@@ -19,7 +19,7 @@
+ /** Counts one unreadable frame; true if this one is to be written. */
+ export function unreadableLogDue(st: UnreadableLogState, now: number): boolean {
+   const n = (st.count = (st.count ?? 0) + 1);
+-  if (n <= 3 || st.loggedAt === undefined || now - st.loggedAt >= UNREADABLE_LOG_EVERY_MS) {
++  if (n <= 3 || n % 20 === 0) {
+     st.loggedAt = now;
+     return true;
+   }
