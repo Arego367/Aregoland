@@ -42,7 +42,7 @@ import { PersonDueLine } from "./TaskCardParts";
 import AppMenu from "./AppMenu";
 import CollapsibleSection from "./CollapsibleSection";
 import type { Task } from "@/app/types";
-import type { ShareableName } from "@/app/lib/shareable-name";
+import { resolvePeerName } from "@/app/lib/app-helpers";
 import { PageCard, AlltagStagePills } from "./GroupTasksArea";
 import { houseTaskStage, setHouseTaskStage, TASK_PLACES_EVENT, type AlltagStage } from "@/app/lib/task-places";
 import type {
@@ -193,7 +193,7 @@ export default function RoomTaskManagerSection({
   const [editor, setEditor] = useState<{ roomTaskId: string | null; initial: Task | null } | null>(null);
   const otherMembers = useMemo(() => members.filter((m) => m.deviceId && m.deviceId !== myDeviceId), [members, myDeviceId]);
   const contacts: ContactPickerEntry[] = useMemo(
-    () => otherMembers.map((m) => ({ deviceId: m.deviceId, displayName: m.displayName as ShareableName, label: m.displayName })),
+    () => otherMembers.map((m) => ({ deviceId: m.deviceId, displayName: resolvePeerName(m.deviceId, m.displayName), label: m.displayName })),
     [otherMembers],
   );
   const asTask = (task: RoomTask): Task => ({
@@ -207,7 +207,7 @@ export default function RoomTaskManagerSection({
     invitedBy: myDeviceId,
     invitedMembers: task.assignedTo.map((id) => ({
       deviceId: id,
-      name: (memberMap.get(id) ?? id) as ShareableName,
+      name: resolvePeerName(id, memberMap.get(id)),
       status: "open" as const,
       updatedAt: task.updatedAt ?? task.createdAt,
     })),
