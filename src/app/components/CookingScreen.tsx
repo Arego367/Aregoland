@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Filter, Plus, Search, Settings } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import ColumnFrame from "./ColumnFrame";
+import { useReplaceConfirm } from "./ColumnReplaceConfirm";
 import AppMenu from "./AppMenu";
 import Button from "./Button";
 import TextField from "./TextField";
@@ -69,6 +71,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(initialRecipeId ?? null);
+  const replace = useReplaceConfirm();
   const [cookingId, setCookingId] = useState<string | null>(null);
   // The persons chosen on the recipe page travel into cooking mode and back (3968b); the stored recipe stays as it is.
   const [cookPersons, setCookPersons] = useState<{ id: string; n: number } | null>(null);
@@ -167,7 +170,12 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
   if (cooking) return <CookingMode recipe={cooking} persons={cookPersons?.id === cooking.id ? cookPersons.n : undefined} onDone={() => setCookingId(null)} {...headerProps} />;
 
   const item = (r: Recipe) => {
-    const props = { recipe: r, settings, t, onOpen: () => setOpenId(r.id), onToggleFavorite: () => toggleFavorite(r) };
+    // 4873o/aj: another recipe replaces the open one and its form — ask if the form holds unsaved input.
+    const open = () => {
+      if (editing && editing.recipe?.id !== r.id) replace.guard(["edit"], () => { setEditing(null); setOpenId(r.id); });
+      else setOpenId(r.id);
+    };
+    const props = { recipe: r, settings, t, onOpen: open, onToggleFavorite: () => toggleFavorite(r), current: openId === r.id };
     return settings.view.mode === "list" ? <RecipeRow key={r.id} {...props} /> : <RecipeTile key={r.id} {...props} />;
   };
   const block = (rs: Recipe[], label: string) => (
@@ -177,14 +185,17 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
   );
   const q = query.trim();
 
-  return (
-    <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
-      {opened ? (
+  // 4873o (0.1.120): Kochen on the column frame — level 1 the recipes (or the
+  // week), level 2 an opened recipe, level 3 its form („Rezept bearbeiten" —
+  // a window that stands as a column when there is room). A new recipe's form
+  // follows the list directly.
+  const recipeNode = opened ? (
         <CookingRecipePage
           key={opened.id}
           recipe={opened}
           settings={settings}
-          onBack={() => { setOpenId(null); setCookPersons(null); }}
+          // „Zurück" closes this level and its form to the right (0.1.120).
+          onBack={() => { setOpenId(null); setCookPersons(null); if (editing?.recipe) setEditing(null); }}
           onToggleFavorite={() => toggleFavorite(opened)}
           initialPersons={cookPersons?.id === opened.id ? cookPersons.n : undefined}
           onCook={(n) => { setCookPersons({ id: opened.id, n }); setCookingId(opened.id); }}
@@ -193,8 +204,9 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
           onDelete={() => deleteRecipe(opened)}
           {...headerProps}
         />
-      ) : (
-        <>
+  ) : null;
+  const listNode = (
+        <div className="flex flex-col h-full w-full min-h-0 bg-background text-fg font-sans overflow-hidden">
           <AppHeader title={t("cooking.title")} onBack={onBack} {...headerProps} />
 
           {/* The bar (0.1.106): view switch left; „+ Rezept", search, filter, gear right. */}
@@ -318,8 +330,31 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
               )}
             </div>
           </div>
-        </>
-      )}
+        </div>
+  );
+  const editNode = editing ? (
+        <CookingRecipeForm
+          key={editing.recipe?.id ?? "new"}
+          recipe={editing.recipe}
+          prefill={editing.prefill}
+          settings={settings}
+          onClose={() => setEditing(null)}
+          onSave={saveRecipe}
+        />
+  ) : null;
+
+  return (
+    <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
+      <ColumnFrame
+        module="cooking"
+        unsaved={replace.unsaved}
+        levels={[
+          { id: "list", title: t("cooking.title"), node: listNode },
+          ...(opened ? [{ id: "recipe", key: opened.id, title: opened.name, node: recipeNode }] : []),
+          ...(editNode ? [{ id: "edit", key: editing?.recipe?.id ?? "new", title: t(editing?.recipe ? "cooking.formEditTitle" : "cooking.formNewTitle"), node: editNode, headerless: true }] : []),
+        ]}
+      />
+      {replace.dialog}
 
       <CookingFilterSheet
         open={filterSheet}
@@ -363,16 +398,6 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
         <LinkImportSheet
           onClose={() => setLinkOpen(false)}
           onTake={(prefill) => { setLinkOpen(false); setEditing({ recipe: null, prefill }); }}
-        />
-      )}
-      {editing && (
-        <CookingRecipeForm
-          key={editing.recipe?.id ?? "new"}
-          recipe={editing.recipe}
-          prefill={editing.prefill}
-          settings={settings}
-          onClose={() => setEditing(null)}
-          onSave={saveRecipe}
         />
       )}
     </div>

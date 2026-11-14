@@ -7,7 +7,7 @@ import { houseCloudRights } from "@/app/lib/house-cloud-rights";
 import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { ownNameTo, ownNameToHaus } from "@/app/lib/own-name-gate";
 import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
-import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
+import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
 import { isMlsLineFull, subscribeMlsLineFull } from "@/app/lib/mls/line-refusal";
 import SelectField from "./SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
@@ -129,6 +129,8 @@ import QrCodeTile from "./QrCodeTile";
 import CodeReadout from "./CodeReadout";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import ColumnFrame from "./ColumnFrame";
+import { useReplaceConfirm } from "./ColumnReplaceConfirm";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { ROOM_QUEUE_STORAGE_KEYS, SPACES_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import Button from "./Button";
@@ -1019,6 +1021,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSelectedSpace(prev => prev ? (ordered.find(s => s.id === prev.id) ?? prev) : prev);
   }), [loadAdmittedSpaces]);
   const [view, setView] = useState<"list" | "newMenu" | "templates" | "features" | "create" | "detail" | "discover" | "scanInvite" | "library">("list");
+  // 4873aj: what replaces an open column with unsaved input asks first (0.1.120).
+  const houseReplace = useReplaceConfirm();
+  const fromList = (open: () => void) => houseReplace.guard(view !== "list" ? [view] : [], open);
   // 1154: Die Haus-Suche ist ab jetzt von ZWEI Stellen erreichbar — aus dem
   // Kopf-Menü der Liste und aus „Neues Haus". Der Zurück-Pfeil muss dorthin
   // führen, wo der Mensch hergekommen ist; ein fester Rücksprung auf „Neues
@@ -9075,12 +9080,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
            `bg-gradient-to-br blue` gab es diese Klasse gar nicht und die
            Kachel blieb farblos. `toPaletteTone` verträgt beides — Ton-Name
            bleibt stehen, ein Bestands-Verlauf wird auf seinen Ton abgebildet. */
-        className={`group relative overflow-hidden rounded-2xl border border-line text-start ${tilePaint.className}`}
+        className={`group relative overflow-hidden rounded-2xl border text-start ${tilePaint.className} ${view === "detail" && selectedSpace?.id === space.id ? "border-accent ring-2 ring-accent" : "border-line"}`}
         style={tilePaint.style}
       >
         {/* Card content — clickable, horizontal layout */}
         <button
-          onClick={() => { if (isDragging.current) return; setSelectedSpace(space); setActiveTab("overview"); setView("detail"); }}
+          onClick={() => { if (isDragging.current) return; fromList(() => { setSelectedSpace(space); setActiveTab("overview"); setView("detail"); }); }}
+          aria-current={view === "detail" && selectedSpace?.id === space.id ? "true" : undefined}
           className="w-full text-start min-w-0 flex items-center gap-3 p-3"
         >
           {/* Icon */}
@@ -9160,8 +9166,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   );
 
   // ── LIST VIEW ──
-  if (view === "list") {
-    return (
+  // 4873o (0.1.120): Haus on the column frame — level 1 the list of houses
+  // (always mounted here), level 2 what is opened from it: a house, „Neu“,
+  // Entdecken, an invitation scan, templates, the create form.
+  const listNode = (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         <AppHeader
           title={t('spaces.title')}
@@ -9175,7 +9183,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               id: "create",
               label: t('spaces.newSpace'),
               icon: Plus,
-              onClick: () => setView("newMenu"),
+              onClick: () => fromList(() => setView("newMenu")),
             },
             /* 1154: Die Haus-Suche steht hier selbst im Menü, nicht nur eine
                Ebene tiefer hinter „Neues Haus". Vorher war der einzige Eintrag
@@ -9193,7 +9201,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     id: "discover",
                     label: t('spaces.discoverLabel'),
                     icon: Search,
-                    onClick: () => { setDiscoverFrom("list"); setView("discover"); },
+                    onClick: () => fromList(() => { setDiscoverFrom("list"); setView("discover"); }),
                   },
                 ]
               : []),
@@ -9323,7 +9331,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 tone="indigo"
                 title={t('spaceLibrary.title')}
                 subtitle={t('spaceLibrary.entrySubtitle', { count: libraryCount })}
-                onClick={() => setView("library")}
+                onClick={() => fromList(() => setView("library"))}
                 ariaLabel={t('spaceLibrary.entryAria')}
               />
             </div>
@@ -9421,8 +9429,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         </div>
         {renderJoinConfirm()}
       </div>
-    );
-  }
+  );
+  const houseFrame = (node: ReactNode | null, id: string, title: string, key?: string) => (
+    <>
+      <ColumnFrame
+        module="spaces"
+        unsaved={houseReplace.unsaved}
+        levels={[
+          { id: "list", title: t('spaces.title'), node: listNode },
+          ...(node ? [{ id, key, title, node }] : []),
+        ]}
+      />
+      {houseReplace.dialog}
+    </>
+  );
+  if (view === "list") return houseFrame(null, "list", "");
 
   // ── NEW SPACE MENU (3 Optionen) ──
   if (view === "newMenu") {
@@ -9440,7 +9461,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // sie auf `serverFsk > 0`) — ein alter localStorage-Stand mit einer Zahl
     // ohne Deckung kommt so gar nicht erst bis zum Server-Riegel.
     const canCreateSpace = !!userFsk?.verified && hasFskFor('space:create');
-    return (
+    return houseFrame((
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {renderHeader(t('spaces.newSpace'), () => setView("list"))}
         <div className="flex-1 overflow-y-auto p-4">
@@ -9510,12 +9531,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         </div>
         {renderJoinConfirm()}
       </div>
-    );
+    ), "newMenu", t('spaces.title'));
   }
 
   // ── DISCOVER — Häuser, die in der Suche stehen ──
   if (view === "discover") {
-    return (
+    return houseFrame((
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {renderHeader(t('spaces.discoverLabel'), () => setView(discoverFrom))}
         <div className="flex-1 overflow-y-auto p-4">
@@ -9870,12 +9891,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         </div>
         {renderJoinConfirm()}
       </div>
-    );
+    ), "discover", t('spaces.title'));
   }
 
   // ── SCAN INVITE — Einladung annehmen (Kamera + Code-Eingabe) ──
   if (view === "scanInvite") {
-    return (
+    return houseFrame((
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {renderHeader("Einladung annehmen", () => { stopInviteScanner(); setView("newMenu"); })}
         <div className="flex-1 overflow-y-auto p-4">
@@ -9967,7 +9988,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         </div>
         {renderJoinConfirm()}
       </div>
-    );
+    ), "scanInvite", t('spaces.title'));
   }
 
   // ── TEMPLATE SELECTION ──
@@ -9975,17 +9996,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // alle Häuser hinweg. Eigene Ansicht statt eines Reiters am einzelnen Haus —
   // sie gehört dem KONTO, nicht einem Haus.
   if (view === "library") {
-    return (
+    return houseFrame((
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {renderHeader(t('spaceLibrary.title'), () => setView("list"))}
         <SpaceLibraryView />
         {renderJoinConfirm()}
       </div>
-    );
+    ), "library", t('spaces.title'));
   }
 
   if (view === "templates") {
-    return (
+    return houseFrame((
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {renderHeader(t('spaces.chooseTemplate'), () => { setExpandedTemplate(null); setView("newMenu"); })}
         <div className="flex-1 overflow-y-auto p-4">
@@ -10050,12 +10071,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         </div>
         {renderJoinConfirm()}
       </div>
-    );
+    ), "templates", t('spaces.title'));
   }
 
   // ── FEATURES (Häkchen-Sicht, 1170b) ──
   if (view === "features" && selectedTemplate) {
-    return (
+    return houseFrame((
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {renderHeader(t('spaces.featuresStep_title'), () => setView("templates"))}
         <div className="flex-1 overflow-y-auto p-4">
@@ -10144,7 +10165,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         </div>
         {renderJoinConfirm()}
       </div>
-    );
+    ), "features", t('spaces.title'));
   }
 
   // ── CREATE FORM ──
@@ -10154,7 +10175,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Verlauf aus der Zeit davor wird auf seinen Ton abgebildet.
     const bannerPaint = spaceSurfacePaint(spaceBanner?.type === "color" ? spaceBanner.value : tmpl.gradient, undefined);
     const bannerClass = bannerPaint.className;
-    return (
+    return houseFrame((
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {renderHeader(t('spaces.createSpace'), () => setView("templates"))}
         <div className="flex-1 overflow-y-auto p-4">
@@ -10401,7 +10422,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         </div>
         {renderJoinConfirm()}
       </div>
-    );
+    ), "create", t('spaces.title'));
   }
 
   // ── DETAIL VIEW ──
@@ -10415,7 +10436,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // die Todes-Anzeige mit dem Knopf, das Haus aus der eigenen Liste zu nehmen.
     const spaceDead = isSpaceDead(selectedSpace.id);
     const spaceContentBlocked = spaceContentBlockedFor(selectedSpace);
-    return (
+    return houseFrame((
       <>
       {/* 187k (Weg 2): „Mitglieder dieser Rolle" — öffnet zu einer Rolle die
           Mitglieder-Liste mit Hinzufügen/Entfernen. Trigger nur aus der (gegateten)
@@ -19084,7 +19105,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           );
         })()}
       </>
-    );
+    ), "detail", selectedSpace.name, selectedSpace.id);
   }
 
   return null;

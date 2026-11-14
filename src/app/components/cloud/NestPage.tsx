@@ -195,7 +195,7 @@ const nestIdOf = (endpoint: NestDeviceEndpoint, state: NestDeviceState) =>
 
 // ── The card on the Wolke root ────────────────────────────────────────────────
 
-export function NestRootCard({ endpoint, onOpen }: { endpoint: NestDeviceEndpoint; onOpen: () => void }) {
+export function NestRootCard({ endpoint, onOpen, current = false }: { endpoint: NestDeviceEndpoint; onOpen: () => void; current?: boolean }) {
   const { t } = useTranslation();
   const { state } = useNestDevice(endpoint.url, false);
   const seen = useNestSeen(nestIdOf(endpoint, state));
@@ -207,8 +207,9 @@ export function NestRootCard({ endpoint, onOpen }: { endpoint: NestDeviceEndpoin
     <button
       type="button"
       onClick={onOpen}
+      aria-current={current ? "true" : undefined}
       aria-label={t("cloud.nestPage.openAria", { name })}
-      className="w-full text-start bg-surface rounded-2xl border border-line p-4 space-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className={`w-full text-start rounded-2xl border p-4 space-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${current ? "bg-surface-2 border-accent" : "bg-surface border-line"}`}
     >
       <div className="flex items-center gap-3">
         <SectionTile icon={Server} tone="teal" />

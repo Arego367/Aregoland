@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Copy, Eye, EyeOff, ExternalLink, Fingerprint, Info, NotebookPen, Pencil, Search, Smartphone, Trash2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
+import ColumnFrame from "./ColumnFrame";
+import { useReplaceConfirm } from "./ColumnReplaceConfirm";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import StorageFailureNotice from "./StorageFailureNotice";
 import { ConfirmDialog, FullScreenDialog } from "./ui/AppDialog";
@@ -325,15 +327,16 @@ function EntryView({ entry, passkeys, onEdit, onClose }: { entry: PasswordEntry;
  * A running code sits in a second line under the name, so the name is never
  * cut off; a tap on the code copies it (Aras 597at, no extra button).
  */
-function EntryRow({ entry, showAccount, hasPasskey, onOpen }: { entry: PasswordEntry; showAccount: boolean; hasPasskey: boolean; onOpen: () => void }) {
+function EntryRow({ entry, showAccount, hasPasskey, onOpen, current = false }: { entry: PasswordEntry; showAccount: boolean; hasPasskey: boolean; onOpen: () => void; current?: boolean }) {
   const { t } = useTranslation();
   const otpRef = useCallback(() => getPasswordEntry(entry.id)?.otp, [entry.id]);
   const account = showAccount ? entry.username || entry.otp?.account || "" : "";
   return (
-    <li className="rounded-2xl border border-line bg-surface">
+    <li className={`rounded-2xl border ${current ? "bg-surface-2 border-accent" : "border-line bg-surface"}`}>
       <button
         type="button"
         onClick={onOpen}
+        aria-current={current ? "true" : undefined}
         className="w-full min-h-[56px] flex items-center gap-3 p-2 text-start rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <LetterTile name={entry.name} tone={entry.tone} />
@@ -353,14 +356,15 @@ function EntryRow({ entry, showAccount, hasPasskey, onOpen }: { entry: PasswordE
  * (0.1.103: „Sa 14.11.", on the day itself „Heute" in accent). A tap opens the
  * show view — there is no „Zeigen" button (Aras 597at).
  */
-function CardRow({ item, past, today, onOpen }: { item: VaultCardItem; past?: boolean; today: string; onOpen: () => void }) {
+function CardRow({ item, past, today, onOpen, current = false }: { item: VaultCardItem; past?: boolean; today: string; onOpen: () => void; current?: boolean }) {
   const { t, i18n } = useTranslation();
   const isToday = item.kind === "ticket" && item.date === today;
   return (
-    <li className={past ? "rounded-2xl border border-line bg-surface opacity-60" : "rounded-2xl border border-line bg-surface"}>
+    <li className={`rounded-2xl border ${current ? "bg-surface-2 border-accent" : "border-line bg-surface"} ${past ? "opacity-60" : ""}`}>
       <button
         type="button"
         onClick={onOpen}
+        aria-current={current ? "true" : undefined}
         className="w-full min-h-[56px] flex items-center gap-3 p-2 text-start rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <LetterTile name={item.name} tone={item.tone} />
@@ -400,6 +404,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
   const [cardScan, setCardScan] = useState(false);
   const [pastOpen, setPastOpen] = useState(false);
   const [viewingId, setViewingId] = useState<string | null>(null);
+  const replace = useReplaceConfirm();
   const [editing, setEditing] = useState<Editing>(null);
   const [adding, setAdding] = useState(false);
   const setSettingsOpen = (open: boolean) => setSettingsSection(open ? (autofillAvailable ? "autofill" : "filter") : null);
@@ -531,7 +536,80 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
     showAppToast({ type: "success", text: t("passwords.deleted", { name: target.name }) });
   };
 
-  return (
+  // 4873o (0.1.120): Tresor on the column frame — level 1 the list, level 2
+  // what is opened from it (an entry, its form, a card or ticket, their form),
+  // one at a time: a window that stands as a column when there is room.
+  const itemNode = (
+    <>
+      {viewing && !editing && (
+        <EntryView
+          entry={viewing}
+          passkeys={passkeys.filter((p) => p.entryId === viewing.id)}
+          onClose={() => setViewingId(null)}
+          onEdit={() => setEditing({ entry: viewing })}
+        />
+      )}
+      {editing && (
+        <PasswordForm
+          entry={editing.entry}
+          entries={entries}
+          onClose={() => setEditing(null)}
+          onSave={saveForm}
+          onDelete={editing.entry ? deleteEditing : undefined}
+        />
+      )}
+      {showing && !cardEditing && (
+        <ShowView
+          key={showing.id}
+          item={showing}
+          onClose={() => setShowingId(null)}
+          onEdit={() => setCardEditing(showing.kind === "card" ? { kind: "card", card: showing } : { kind: "ticket", ticket: showing })}
+        />
+      )}
+      {cardEditing?.kind === "card" && (
+        <CardForm
+          card={cardEditing.card}
+          prefill={cardEditing.prefill}
+          onClose={() => setCardEditing(null)}
+          onDelete={cardEditing.card ? () => deleteCard(cardEditing.card as VaultCard) : undefined}
+          onSave={(input) => {
+            const target = cardEditing.card;
+            return saveCard(
+              () => (target ? updateVaultCard(target.id, input) : addVaultCard(input)),
+              (saved) => t("passwords.cardSaved", { name: saved.name }),
+            );
+          }}
+        />
+      )}
+      {cardEditing?.kind === "ticket" && (
+        <TicketForm
+          ticket={cardEditing.ticket}
+          scanned={cardEditing.scanned}
+          wallet={cardEditing.wallet}
+          onClose={() => setCardEditing(null)}
+          onDelete={cardEditing.ticket ? () => deleteCard(cardEditing.ticket as VaultTicket) : undefined}
+          onSave={(input) => {
+            const target = cardEditing.ticket;
+            return saveCard(
+              () => (target ? updateVaultTicket(target.id, input) : addVaultTicket(input)),
+              () => t("passwords.ticketSaved"),
+            );
+          }}
+        />
+      )}
+    </>
+  );
+  const itemOpen = !!((viewing && !editing) || editing || (showing && !cardEditing) || cardEditing);
+  const itemKey = editing ? `edit:${editing.entry?.id ?? "new"}` : cardEditing ? `card:${cardEditing.kind}` : viewing ? `entry:${viewing.id}` : showing ? `show:${showing.id}` : undefined;
+  // Opening another row replaces what is open — asking first if it holds unsaved input (4873aj).
+  const openRow = (open: () => void) => replace.guard(itemOpen ? ["item"] : [], () => {
+    setEditing(null);
+    setCardEditing(null);
+    setViewingId(null);
+    setShowingId(null);
+    open();
+  });
+  const listNode = (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
       <AppHeader
         title={t("passwords.title")}
@@ -613,7 +691,8 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
                       entry={entry}
                       showAccount={duplicates.has(entry.name.trim().toLocaleLowerCase(i18n.language))}
                       hasPasskey={withPasskey.has(entry.id)}
-                      onOpen={() => setViewingId(entry.id)}
+                      onOpen={() => openRow(() => setViewingId(entry.id))}
+                      current={viewingId === entry.id}
                     />
                   ))}
                 </ul>
@@ -622,7 +701,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
                 <section className="space-y-2">
                   <h2 className="text-xs font-semibold text-fg-muted pt-2">{t("passwords.sectionTickets")}</h2>
                   <ul className="space-y-2" aria-label={t("passwords.sectionTickets")}>
-                    {tickets.map((item) => <CardRow key={item.id} item={item} today={today} onOpen={() => setShowingId(item.id)} />)}
+                    {tickets.map((item) => <CardRow key={item.id} item={item} today={today} onOpen={() => openRow(() => setShowingId(item.id))} current={showingId === item.id} />)}
                   </ul>
                 </section>
               )}
@@ -630,7 +709,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
                 <section className="space-y-2">
                   <h2 className="text-xs font-semibold text-fg-muted pt-2">{t("passwords.sectionCards")}</h2>
                   <ul className="space-y-2" aria-label={t("passwords.sectionCards")}>
-                    {cardList.map((item) => <CardRow key={item.id} item={item} today={today} onOpen={() => setShowingId(item.id)} />)}
+                    {cardList.map((item) => <CardRow key={item.id} item={item} today={today} onOpen={() => openRow(() => setShowingId(item.id))} current={showingId === item.id} />)}
                   </ul>
                 </section>
               )}
@@ -644,7 +723,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
                 >
                   <div className="space-y-2 pt-2">
                     <ul className="space-y-2" aria-label={t("passwords.pastTitle")}>
-                      {past.map((item) => <CardRow key={item.id} item={item} past today={today} onOpen={() => setShowingId(item.id)} />)}
+                      {past.map((item) => <CardRow key={item.id} item={item} past today={today} onOpen={() => openRow(() => setShowingId(item.id))} current={showingId === item.id} />)}
                     </ul>
                     <p className="text-xs text-fg-muted">{t("passwords.pastNothingDeleted")}</p>
                   </div>
@@ -656,62 +735,6 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
         </div>
       </div>
 
-      {viewing && !editing && (
-        <EntryView
-          entry={viewing}
-          passkeys={passkeys.filter((p) => p.entryId === viewing.id)}
-          onClose={() => setViewingId(null)}
-          onEdit={() => setEditing({ entry: viewing })}
-        />
-      )}
-      {editing && (
-        <PasswordForm
-          entry={editing.entry}
-          entries={entries}
-          onClose={() => setEditing(null)}
-          onSave={saveForm}
-          onDelete={editing.entry ? deleteEditing : undefined}
-        />
-      )}
-      {showing && !cardEditing && (
-        <ShowView
-          key={showing.id}
-          item={showing}
-          onClose={() => setShowingId(null)}
-          onEdit={() => setCardEditing(showing.kind === "card" ? { kind: "card", card: showing } : { kind: "ticket", ticket: showing })}
-        />
-      )}
-      {cardEditing?.kind === "card" && (
-        <CardForm
-          card={cardEditing.card}
-          prefill={cardEditing.prefill}
-          onClose={() => setCardEditing(null)}
-          onDelete={cardEditing.card ? () => deleteCard(cardEditing.card as VaultCard) : undefined}
-          onSave={(input) => {
-            const target = cardEditing.card;
-            return saveCard(
-              () => (target ? updateVaultCard(target.id, input) : addVaultCard(input)),
-              (saved) => t("passwords.cardSaved", { name: saved.name }),
-            );
-          }}
-        />
-      )}
-      {cardEditing?.kind === "ticket" && (
-        <TicketForm
-          ticket={cardEditing.ticket}
-          scanned={cardEditing.scanned}
-          wallet={cardEditing.wallet}
-          onClose={() => setCardEditing(null)}
-          onDelete={cardEditing.ticket ? () => deleteCard(cardEditing.ticket as VaultTicket) : undefined}
-          onSave={(input) => {
-            const target = cardEditing.ticket;
-            return saveCard(
-              () => (target ? updateVaultTicket(target.id, input) : addVaultTicket(input)),
-              () => t("passwords.ticketSaved"),
-            );
-          }}
-        />
-      )}
       {cardScan && (
         <CardScanPage
           onClose={() => setCardScan(false)}
@@ -786,5 +809,18 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
         />
       )}
     </div>
+  );
+  return (
+    <>
+      <ColumnFrame
+        module="passwords"
+        unsaved={replace.unsaved}
+        levels={[
+          { id: "list", title: t("passwords.title"), node: listNode },
+          ...(itemOpen ? [{ id: "item", key: itemKey, title: t("passwords.title"), node: itemNode, headerless: true }] : []),
+        ]}
+      />
+      {replace.dialog}
+    </>
   );
 }

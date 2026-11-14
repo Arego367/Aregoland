@@ -38,6 +38,7 @@ import FileTagsSheet from '@/app/components/FileTagsSheet';
 import FolderOffloadSheet from '@/app/components/FolderOffloadSheet';
 import { type OffloadFilter } from '@/app/lib/cloud-offload';
 import AppHeader, { FLUSH_EDGE, SCREEN_BODY_TOP, SCREEN_EDGE } from "@/app/components/AppHeader";
+import ColumnFrame, { type ColumnLevel } from "@/app/components/ColumnFrame";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import LiveRegion from "@/app/components/LiveRegion";
 import { CLOUD_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
@@ -1116,8 +1117,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   ), [fileMenuActions, t]);
 
   // 4317: Wolke › „Auf diesem Handy" as a sub-view (as „Geräte" is).
-  if (owner && phoneGalleryHere && phoneView) {
-    return (
+  const phoneNode = owner && phoneGalleryHere && phoneView ? (
       <>
         <PhoneGalleryView
           mode="browse"
@@ -1139,14 +1139,12 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           />
         )}
       </>
-    );
-  }
+  ) : null;
 
   // 598k: Nest-Verwaltung als Unteransicht der Wolke — rendert den vollen
   // „Geräte & Sicherung"-Screen (Geräte-Liste, Abgleich, Nest-Bereichs-
   // Verteilung). Zuvor nur unter Wolke → Einstellungen erreichbar.
-  if (owner && nestView === 'home') {
-    return (
+  const homeNode = owner && nestView === 'home' ? (
       <CloudDeviceBackupTab
         onBack={() => setNestView(null)}
         onOpenNest={(url) => { setNestView(null); setNestPageUrl(url); }}
@@ -1155,12 +1153,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
       />
-    );
-  }
+  ) : null;
 
   // 4225y: Konto-Rettung (designer 4225ae: one place, one name — its own page).
-  if (owner && nestRescueFrom) {
-    return (
+  const rescueNode = owner && nestRescueFrom ? (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         <AppHeader
           title={t('settings.nestRecoveryTitle')}
@@ -1183,12 +1179,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           </div>
         </div>
       </div>
-    );
-  }
+  ) : null;
 
   // 4225x: the page of one byte area (from the root rows or the Nest page).
-  if (owner && nestArea) {
-    return (
+  const areaNode = owner && nestArea ? (
       <NestAreaPage
         area={nestArea.area}
         nestName={nestArea.nestName}
@@ -1198,16 +1192,16 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
       />
-    );
-  }
+  ) : null;
 
   // 4225w: the Nest page (from the card on the root).
-  const nestPageEndpoint = nestPageUrl ? nestEndpoints.find((e) => e.url === nestPageUrl) ?? null : null;
-  if (owner && nestPageEndpoint) {
-    return (
+  // 4873o: the Nest page also stands as the column before its rescue or area page.
+  const nestPageShownUrl = nestPageUrl ?? nestRescueFrom ?? nestArea?.fromNest ?? null;
+  const nestPageEndpoint = nestPageShownUrl ? nestEndpoints.find((e) => e.url === nestPageShownUrl) ?? null : null;
+  const nestPageNode = owner && nestPageEndpoint ? (
       <NestPage
         endpoint={nestPageEndpoint}
-        onBack={() => { setNestPageUrl(null); reloadNestEndpoints(); }}
+        onBack={() => { setNestPageUrl(null); setNestRescueFrom(null); setNestArea(null); reloadNestEndpoints(); }}
         onRemoved={() => { setNestPageUrl(null); reloadNestEndpoints(); }}
         onOpenArea={(area, name) => { setNestArea({ area, nestName: name, fromNest: nestPageEndpoint.url }); setNestPageUrl(null); }}
         onOpenRescue={() => { setNestRescueFrom(nestPageEndpoint.url); setNestPageUrl(null); }}
@@ -1216,13 +1210,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
       />
-    );
-  }
+  ) : null;
 
   // 598k: Nest-Kopplung („Nest hinzufügen") als Unteransicht — der gegenseitige
   // 6-Zeichen-Code-Flow (AddNestCard). Erreichbar über das „+"-Menü.
-  if (owner && nestView === 'pair') {
-    return (
+  const pairNode = owner && nestView === 'pair' ? (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         <AppHeader
           title={t('settings.nestAddTitle')}
@@ -1260,10 +1252,30 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           </div>
         </div>
       </div>
-    );
-  }
+  ) : null;
 
-  return (
+  // 4873o (0.1.120): Wolke on the column frame — level 1 the folders, level 2
+  // the page opened from them (this phone, devices, a Nest, a byte area,
+  // adding a Nest), level 3 a Nest's rescue or byte area beside its Nest page.
+  // One page at a time next to the folders: opening one closes the one before.
+  const openSub = (open: () => void) => {
+    setPhoneView(false); setNestView(null); setNestPageUrl(null); setNestRescueFrom(null); setNestArea(null);
+    open();
+  };
+  const subOpen = phoneNode ? "phone" : homeNode ? "devices" : (rescueNode || areaNode || nestPageNode) ? "nest" : pairNode ? "pair" : null;
+  const subLevels: ColumnLevel[] = [];
+  if (phoneNode) subLevels.push({ id: "phone", title: t('cloud.title'), node: phoneNode });
+  else if (homeNode) subLevels.push({ id: "devices", title: t('cloud.title'), node: homeNode });
+  else if (rescueNode) {
+    if (nestPageNode) subLevels.push({ id: "nest", key: nestPageShownUrl ?? undefined, title: t('cloud.title'), node: nestPageNode });
+    subLevels.push({ id: "rescue", title: t('settings.nestRecoveryTitle'), node: rescueNode });
+  } else if (areaNode) {
+    if (nestPageNode && nestArea?.fromNest) subLevels.push({ id: "nest", key: nestPageShownUrl ?? undefined, title: t('cloud.title'), node: nestPageNode });
+    subLevels.push({ id: "area", title: t('cloud.title'), node: areaNode });
+  } else if (nestPageNode) subLevels.push({ id: "nest", key: nestPageShownUrl ?? undefined, title: t('cloud.title'), node: nestPageNode });
+  else if (pairNode) subLevels.push({ id: "pair", title: t('settings.nestAddTitle'), node: pairNode });
+
+  const mainNode = (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans overflow-hidden">
       {/* 1309: Wolke nutzt jetzt denselben AppHeader wie alle anderen Screens.
           Breadcrumb-Navigation sitzt im `leadingContent`-Slot statt eigenen
@@ -1302,7 +1314,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     ? { id: "addBookmark", label: t('cloud.addBookmark'), icon: Link2, disabled: !currentParentId, onClick: handleOpenBookmarkDialog }
                     : { id: "upload", label: t('cloud.uploadFile'), icon: Upload, disabled: !currentParentId, onClick: handleUploadClick },
                   // 598k: Nest-Kopplung — aus den Einstellungen ins „+"-Menü verlegt.
-                  { id: "addNest", label: t('cloud.nest.addEntry'), icon: Server, onClick: () => setNestView('pair') },
+                  { id: "addNest", label: t('cloud.nest.addEntry'), icon: Server, onClick: () => openSub(() => setNestView('pair')) },
                 ],
               }]
             : []),
@@ -1539,12 +1551,12 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         {owner && !showTrash && currentParentId === null && nestEndpoints.length > 0 && (
           <div className="space-y-2 mb-4">
             {nestEndpoints.map((ep) => (
-              <NestRootCard key={ep.url} endpoint={ep} onOpen={() => setNestPageUrl(ep.url)} />
+              <NestRootCard key={ep.url} endpoint={ep} current={nestPageShownUrl === ep.url} onOpen={() => openSub(() => setNestPageUrl(ep.url))} />
             ))}
             {/* 4225x: Fotos / Videos / Dokumente on the Nest, each its own page. */}
             <NestAreaRows
               endpoints={nestEndpoints}
-              onOpen={(area) => setNestArea({ area, nestName: null, fromNest: null })}
+              onOpen={(area) => openSub(() => setNestArea({ area, nestName: null, fromNest: null }))}
             />
           </div>
         )}
@@ -1561,9 +1573,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 {phoneGalleryHere && (
                   <button
                     type="button"
-                    onClick={() => setPhoneView(true)}
+                    onClick={() => openSub(() => setPhoneView(true))}
+                    aria-current={subOpen === "phone" ? "true" : undefined}
                     aria-label={t('cloud.phoneGallery.openAria')}
-                    className="flex items-center gap-2 px-3 py-2 text-sm text-fg-muted bg-surface hover:bg-surface-2 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
+                    className={`flex items-center gap-2 px-3 py-2 text-sm text-fg-muted hover:bg-surface-2 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] ${subOpen === "phone" ? "bg-surface-2" : "bg-surface"}`}
                   >
                     <Smartphone size={16} aria-hidden="true" />
                     <span>{t('cloud.phoneGallery.title')}</span>
@@ -1574,9 +1587,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     immer da, auch ohne Nest. */}
                 <button
                   type="button"
-                  onClick={() => setNestView('home')}
+                  onClick={() => openSub(() => setNestView('home'))}
+                  aria-current={subOpen === "devices" ? "true" : undefined}
                   aria-label={t('cloud.nest.openAria')}
-                  className="flex items-center gap-2 px-3 py-2 text-sm text-fg-muted bg-surface hover:bg-surface-2 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
+                  className={`flex items-center gap-2 px-3 py-2 text-sm text-fg-muted hover:bg-surface-2 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] ${subOpen === "devices" ? "bg-surface-2" : "bg-surface"}`}
                 >
                   <MonitorSmartphone size={16} aria-hidden="true" />
                   <span>{t('cloud.nest.title')}</span>
@@ -1690,10 +1704,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           >
             {/* 4317: „Auf diesem Handy" — the phone's own photos, above „Geräte"; Android app only. */}
             {currentParentId === null && phoneGalleryHere && (
-              <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
+              <li className={`flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface ${subOpen === "phone" ? "bg-surface-2" : ""}`}>
                 <button
                   type="button"
-                  onClick={() => setPhoneView(true)}
+                  onClick={() => openSub(() => setPhoneView(true))}
+                  aria-current={subOpen === "phone" ? "true" : undefined}
                   aria-label={t('cloud.phoneGallery.openAria')}
                   className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
                 >
@@ -1712,10 +1727,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 immer erreichbar, auch ohne Nest. Das Nest sitzt als eigene
                 Sektion („Dein Nest") auf demselben Screen darunter. */}
             {currentParentId === null && (
-              <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
+              <li className={`flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface ${subOpen === "devices" ? "bg-surface-2" : ""}`}>
                 <button
                   type="button"
-                  onClick={() => setNestView('home')}
+                  onClick={() => openSub(() => setNestView('home'))}
+                  aria-current={subOpen === "devices" ? "true" : undefined}
                   aria-label={t('cloud.nest.openAria')}
                   className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
                 >
@@ -2250,6 +2266,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
     </div>
   );
+
+  return <ColumnFrame module="cloud" levels={[{ id: "folders", title: t('cloud.title'), node: mainNode }, ...subLevels]} />;
 }
 
 // 1228a (Card 10.6): kleiner Toolbar-Pill-Button für den Modus-Picker.

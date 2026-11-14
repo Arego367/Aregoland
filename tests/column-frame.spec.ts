@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 
 const HOST = '#column-frame-host';
 const LIST_NEW = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8')).day.listNew as string;
+const COOK = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8')).cooking as { add: { self: string }; formNewTitle: string };
 const CREATE = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8')).day.taskCreate as string;
 
 /** The Jonas demo at `width`, on the tile `tile` (its frame `module`). */
@@ -296,4 +297,45 @@ test('Asks before replacing a column with unsaved input (4873aj)', async ({ page
   await page.getByRole('alertdialog').getByRole('button', { name: 'Verwerfen und öffnen' }).click();
   await expect(alltag.locator('[data-column="eventform"] [data-event-form-page]')).toBeVisible();
   await expect(alltag.locator('[data-column="task"]')).toHaveCount(0);
+});
+
+test('Kochen, Haus, Wolke: what is opened stands beside its list (4873o)', async ({ page }) => {
+  test.setTimeout(150_000);
+  // Kochen: „+ Rezept" → typing it in: the form stands as a column beside the recipes.
+  const kochen = await openDemoTile(page, 'Kochen', 'cooking');
+  await kochen.getByRole('button', { name: 'Rezept', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: new RegExp(COOK.add.self) }).click();
+  await expect(kochen).toHaveAttribute('data-columns', '2');
+  await expect(kochen.locator('[data-column="edit"] [data-column-window]')).toContainText(COOK.formNewTitle);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // Haus: „Neues Haus" (from the menu) stands beside the list of houses.
+  const haus = await openDemoTile(page, 'Haus', 'spaces');
+  await haus.locator('[data-app-menu="header"]').click();
+  await page.getByRole('menuitem', { name: 'Neues Haus' }).click();
+  await expect(haus).toHaveAttribute('data-columns', '2');
+  await expect(haus.locator('[data-column="list"]')).toHaveCount(1);
+  await expect(haus.locator('[data-app-menu="header"]')).toHaveCount(1);
+  await expect(haus.locator('[data-column="newMenu"] [data-app-menu="header"]')).toHaveCount(1);
+  if (process.env.COLUMN_SHOT) await page.screenshot({ path: process.env.COLUMN_SHOT.replace('.png', '-haus.png') });
+
+  // Wolke: the devices page beside the folders, its row marked.
+  const wolke = await openDemoTile(page, 'Wolke', 'cloud');
+  await wolke.getByRole('button', { name: 'Geräte öffnen' }).first().click();
+  await expect(wolke).toHaveAttribute('data-columns', '2');
+  await expect(wolke.locator('[data-column="folders"] [aria-current="true"]')).toHaveCount(1);
+  await expect(wolke.locator('[data-column="devices"] [data-app-menu="header"]')).toHaveCount(1);
+
+  // Phone width: one page as before.
+  await page.setViewportSize({ width: 400, height: 800 });
+  await expect(wolke).toHaveAttribute('data-columns', '1');
+  await expect(wolke.locator('[data-column="devices"]')).toHaveCount(1);
+
+  // Tresor: „Neu" → „Neues Passwort": the entry form stands as a column beside the list.
+  const tresor = await openDemoTile(page, 'Tresor', 'passwords');
+  await tresor.getByRole('button', { name: 'Neu', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Neues Passwort/ }).click();
+  await expect(tresor).toHaveAttribute('data-columns', '2');
+  await expect(tresor.locator('[data-column="item"] [data-column-window]')).toContainText('Neuer Eintrag');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

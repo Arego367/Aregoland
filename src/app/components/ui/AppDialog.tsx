@@ -611,6 +611,8 @@ export function FullScreenDialog(props: FullScreenDialogProps): JSX.Element {
       outsideClosable={dismissable}
       layer={layer}
       ariaLabel={title == null ? ariaLabel : undefined}
+      // 4873o: as a column it brings its own head and scrolling body.
+      columnPadClassName="flex flex-col overflow-hidden"
       contentClassName={cn(
         // 1043a: `inset-visible` statt `inset-0` — die Seite endet an der
         // Tastatur. Der rollende Rumpf darunter wird dadurch kürzer, statt unter

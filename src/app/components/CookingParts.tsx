@@ -64,12 +64,14 @@ interface RecipeItemProps {
   t: TFunction;
   onOpen: () => void;
   onToggleFavorite: () => void;
+  /** 4873o (0.1.120): this recipe stands open in the column to the right. */
+  current?: boolean;
 }
 
-export function RecipeTile({ recipe, settings, t, onOpen, onToggleFavorite }: RecipeItemProps) {
+export function RecipeTile({ recipe, settings, t, onOpen, onToggleFavorite, current = false }: RecipeItemProps) {
   return (
-    <li className="relative rounded-2xl border border-line bg-surface overflow-hidden">
-      <button type="button" onClick={onOpen} className="block w-full text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-2xl">
+    <li className={`relative rounded-2xl border overflow-hidden ${current ? "bg-surface-2 border-accent" : "bg-surface border-line"}`}>
+      <button type="button" onClick={onOpen} aria-current={current ? "true" : undefined} className="block w-full text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-2xl">
         <RecipePicture recipe={recipe} className="w-full aspect-[4/3]" />
         <span className="block px-2.5 py-2 pe-10">
           <span className="block text-sm font-semibold text-fg truncate">{recipe.name}</span>
@@ -81,10 +83,10 @@ export function RecipeTile({ recipe, settings, t, onOpen, onToggleFavorite }: Re
   );
 }
 
-export function RecipeRow({ recipe, settings, t, onOpen, onToggleFavorite }: RecipeItemProps) {
+export function RecipeRow({ recipe, settings, t, onOpen, onToggleFavorite, current = false }: RecipeItemProps) {
   return (
-    <li className="flex items-center gap-1 rounded-2xl border border-line bg-surface ps-2">
-      <button type="button" onClick={onOpen} className="flex-1 min-w-0 flex items-center gap-3 py-2 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-xl">
+    <li className={`flex items-center gap-1 rounded-2xl border ps-2 ${current ? "bg-surface-2 border-accent" : "bg-surface border-line"}`}>
+      <button type="button" onClick={onOpen} aria-current={current ? "true" : undefined} className="flex-1 min-w-0 flex items-center gap-3 py-2 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-xl">
         <RecipePicture recipe={recipe} className="w-11 h-11 rounded-lg shrink-0" iconSize={16} />
         <span className="flex-1 min-w-0">
           <span className="block text-sm font-semibold text-fg truncate">{recipe.name}</span>
