@@ -850,7 +850,6 @@
     "openContactDetail": "Open contact details",
     "mediaLoading": "Loading …",
     "delivery": {
-      "delivered": "delivered",
       "notDelivered": "not delivered",
       "announceNotDelivered": "A message was not delivered.",
       "fileGone": "The file is no longer on this device. If you still have it, you can send it again."

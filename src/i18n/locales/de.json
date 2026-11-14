@@ -2010,8 +2010,8 @@
       "unmark": "Markierung entfernen"
     },
     "delivery": {
-      "delivered": "zugestellt",
       "notDelivered": "nicht zugestellt",
+      "offline": "nicht gesendet, kein Netz",
       "announceNotDelivered": "Eine Nachricht wurde nicht zugestellt.",
       "fileGone": "Die Datei ist auf diesem Gerät nicht mehr da. Wenn du sie noch hast, kannst du sie neu schicken."
     },

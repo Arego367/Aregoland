@@ -1,50 +1,57 @@
 /**
- * The sign of a sending's state behind the time of an own message (0.1.68,
- * mechanics 0.89).
+ * The sign behind the time of an own message (0.1.68, mechanics 0.89).
  *
- * ONE check, and only once the other side holds it (4892, Aras 4892c). The
- * check stands when the receiving device — or the receiver's own Nest, the box
- * that hands it on to their devices (4220ap B) — has confirmed it filed the
- * message: that receipt is sent after the message is stored, never for the
- * wake-up push (whose arrival nobody learns). Before it, nothing: no clock, no
- * „sent", no extra state — the time stands alone. The clock „in Zustellung"
- * that stood here irritated more than it told (4892a), and is gone.
+ * BY DEFAULT NOTHING (Aras 4892i). No clock, no „sent", no „delivered": the
+ * time stands alone on every own message, in 1:1 and in groups. A tick says
+ * little in a group, a clock says „wait for the tick", and both invite the
+ * read-receipt reading of other messengers (4892f). Unsure one is anyway.
  *
- * Besides the check only the X for „nicht zugestellt": the order ended without
- * any receipt, and the message opens its „Erneut senden" — that is a thing to
- * do, not a state to watch. Check and X differ in their FORM. The sign takes
- * the colour of the time it stands behind (the bubble's text, never red: the
- * danger role on the accent bubble computes to 1.0 : 1). Read aloud it carries
- * its word invisibly; the sign itself is `aria-hidden`.
+ * A sign only where sending FAILED, so nobody waits in vain:
+ *  - **no network** — the message still waits on this device and this device
+ *    is offline (`navigator.onLine === false`): nothing can go out. The sign
+ *    goes by itself as soon as the network is back and the queue sends.
+ *  - **nicht zugestellt** — the order ended without any receipt (0.89); the
+ *    message opens its „Erneut senden".
+ * Both take the colour of the time they stand behind (never red: the danger
+ * role on the accent bubble computes to 1.0 : 1). Read aloud each carries its
+ * word invisibly; the sign itself is `aria-hidden`.
  *
- * In a group the check stands once EVERY member holds it (the fold, card 0.89):
- * „angekommen" is a promise about the group, and a check after the first one
- * would say it for people who have nothing yet.
+ * The receipts behind the fold stay — they clear the queue and drive the
+ * background fetch (4.132) — they are just never shown.
  */
 
-import { Check, X } from "lucide-react";
+import { useSyncExternalStore } from "react";
+import { WifiOff, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import type { SendingState } from "@/app/lib/sending-state";
 
-/**
- * One entry per state, and the compiler holds it: a fourth state does not
- * build until it is answered here — a sign, or `null` with no sign at all — and
- * then it is a decision that has to go through 0.1.68, not a line in a file.
- * 4892: „in delivery" is answered with `null` — the time stands alone.
- */
-const SIGN: Record<SendingState, { Icon: typeof Check; word: string } | null> = {
-  "in-delivery": null,
-  delivered: { Icon: Check, word: "chat.delivery.delivered" },
-  "not-delivered": { Icon: X, word: "chat.delivery.notDelivered" },
-};
+/** 4892j: is this device offline right now? One subscription per bubble to the browser's online/offline events. */
+function subscribeOnline(onChange: () => void): () => void {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+}
+const readOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+function useDeviceOffline(): boolean {
+  return useSyncExternalStore(subscribeOnline, readOffline, () => false);
+}
 
 export default function SendingSign({ state, size = 13 }: { state: SendingState | null | undefined; size?: number }) {
   const { t } = useTranslation();
-  const sign = state ? SIGN[state] : null;
-  if (!state || !sign) return null;
-  const { Icon, word } = sign;
+  const offline = useDeviceOffline();
+  // 4892j: only failure gets a sign — waiting while offline, or not delivered in the end.
+  const sign = state === "not-delivered"
+    ? { Icon: X, word: "chat.delivery.notDelivered", mark: "not-delivered" }
+    : state === "in-delivery" && offline
+      ? { Icon: WifiOff, word: "chat.delivery.offline", mark: "offline" }
+      : null;
+  if (!sign) return null;
+  const { Icon, word, mark } = sign;
   return (
-    <span className="inline-flex items-center shrink-0" data-sending-state={state}>
+    <span className="inline-flex items-center shrink-0" data-sending-state={mark}>
       <Icon size={size} strokeWidth={2.25} aria-hidden="true" className="shrink-0" />
       <span className="sr-only">{t(word)}</span>
     </span>
