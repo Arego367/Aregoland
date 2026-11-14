@@ -9468,6 +9468,14 @@
             "names": "Alte und fremde Namen führen nicht in die Irre"
           }
         },
+        "start-after-restart": {
+          "title": "Neustart: Startseite statt letzter Stelle",
+          "steps": {
+            "mark": "Letzte Stelle trägt das Zeichen dieses Laufs",
+            "reload": "Neu laden im selben Lauf bringt die Stelle zurück",
+            "restart": "Nach einem Neustart gilt die Einstellung"
+          }
+        },
         "server-version": {
           "title": "Testserver erreichen",
           "steps": {

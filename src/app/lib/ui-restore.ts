@@ -34,7 +34,7 @@
  */
 
 import { writeLocal, localKey, dropLocal } from "@/app/lib/local-store";
-const STORAGE_KEY = localKey("aregoland_last_spot", {
+export const SPOT_KEY = localKey("aregoland_last_spot", {
   stays: "device",
   why: "„Wo war ich?“ nach einem Neuladen der Oberfläche im selben Lauf auf diesem Gerät (4872: kein Neustart).",
 });
@@ -47,7 +47,7 @@ const STORAGE_KEY = localKey("aregoland_last_spot", {
  * `sessionStorage` gibt es kein Zeichen, und die Stelle kommt nie zurück: im
  * Zweifel gilt die Einstellung.
  */
-const RUN_MARK_KEY = "aregoland_run_mark";
+export const RUN_MARK_KEY = "aregoland_run_mark";
 let cachedRunMark: string | null | undefined;
 
 function runMark(): string | null {
@@ -169,9 +169,9 @@ function persist(): void {
   // Ohne Lauf-Zeichen kommt die Stelle ohnehin nie zurück — dann auch nichts
   // ablegen, was nur später weggeräumt würde.
   const run = runMark();
-  if (!run) { dropLocal(STORAGE_KEY); return; }
+  if (!run) { dropLocal(SPOT_KEY); return; }
   current = { ...current, run };
-  writeLocal(STORAGE_KEY, JSON.stringify(current));
+  writeLocal(SPOT_KEY, JSON.stringify(current));
 }
 
 /**
@@ -218,7 +218,7 @@ export function rememberSpacePlace(place: SpaceSpot | null): void {
 /** Merker verwerfen. */
 export function forgetSpot(): void {
   current = null;
-  dropLocal(STORAGE_KEY);
+  dropLocal(SPOT_KEY);
 }
 
 /**
@@ -230,7 +230,7 @@ export function forgetSpot(): void {
 export function readSpot(): UiSpot | null {
   let spot: UiSpot;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(SPOT_KEY);
     if (!raw) return null;
     spot = JSON.parse(raw) as UiSpot;
   } catch {

@@ -97,6 +97,8 @@ pub const SCENARIOS: &[Row] = &[
     // tester's order (the web's body is `onOrder`): it moves the app's own screens.
     row("connection.load-times", "connection", &[], &["0.136", "0.1.118", "0.130"], &["start", "round1", "round2"], None),
     row("connection.dashboard", "connection", &[], &["3", "3.3", "3.*"], &["tiles", "columns", "start", "names"], None),
+    // 4872: a restart opens the setting „Startseite", the remembered place only on a reload in the same run.
+    row("connection.start-after-restart", "connection", &[], &["0.17", "2.4.35"], &["mark", "reload", "restart"], None),
     row("connection.diary", "connection", &[], &["12", "12.2", "12.5", "12.6", "12.7", "12.9", "12.*"], &["write", "read", "lookback", "mood", "questions", "delete"], None),
     row("connection.vault", "connection", &[], &["13", "13.1", "13.2", "13.3", "13.4", "13.5", "13.10", "13.12", "13.13", "13.*", "0.134"], &["write", "read", "code", "link", "generate", "edit", "card", "delete"], None),
     row("connection.pairing-guards", "connection", &[], &["2", "2.7.2", "2.7.19", "2.6.4a", "2.*"], &["code", "ack", "device-code", "inbox", "fingerprint"], None),

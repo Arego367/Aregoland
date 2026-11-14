@@ -26179,6 +26179,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.start-after-restart",
+            "st": "reihe"
+          },
+          {
             "id": "connection.diary",
             "st": "reihe"
           },
@@ -26785,6 +26789,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.start-after-restart",
+            "st": "reihe"
+          },
+          {
             "id": "connection.diary",
             "st": "reihe"
           },
@@ -27416,6 +27424,10 @@
           },
           {
             "id": "connection.dashboard",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.start-after-restart",
             "st": "reihe"
           },
           {
@@ -28022,6 +28034,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.start-after-restart",
+            "st": "reihe"
+          },
+          {
             "id": "connection.diary",
             "st": "reihe"
           },
@@ -28614,6 +28630,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.start-after-restart",
+            "st": "reihe"
+          },
+          {
             "id": "connection.diary",
             "st": "reihe"
           },
@@ -28957,6 +28977,7 @@
           "connection.reading-list",
           "connection.load-times",
           "connection.dashboard",
+          "connection.start-after-restart",
           "connection.diary",
           "connection.vault",
           "connection.pairing-guards",
@@ -29076,6 +29097,7 @@
           "connection.reading-list",
           "connection.load-times",
           "connection.dashboard",
+          "connection.start-after-restart",
           "connection.diary",
           "connection.vault",
           "connection.pairing-guards",
@@ -29195,6 +29217,7 @@
           "connection.reading-list",
           "connection.load-times",
           "connection.dashboard",
+          "connection.start-after-restart",
           "connection.diary",
           "connection.vault",
           "connection.pairing-guards",
@@ -29325,6 +29348,7 @@
           "connection.reading-list",
           "connection.load-times",
           "connection.dashboard",
+          "connection.start-after-restart",
           "connection.diary",
           "connection.vault",
           "connection.pairing-guards",
@@ -29466,6 +29490,7 @@
           "connection.reading-list",
           "connection.load-times",
           "connection.dashboard",
+          "connection.start-after-restart",
           "connection.diary",
           "connection.vault",
           "connection.pairing-guards",
@@ -31427,6 +31452,20 @@
         "columns",
         "start",
         "names"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.start-after-restart",
+      "needs": [],
+      "sections": [
+        "0.17",
+        "2.4.35"
+      ],
+      "steps": [
+        "mark",
+        "reload",
+        "restart"
       ]
     },
     {
