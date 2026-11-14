@@ -2709,7 +2709,9 @@ const cameraSwitch = scenarioOf({
         }
         await b.acceptCall();
         if (!await pollFor(async () => bothActive(), CAMERA_SWITCH_WAIT_MS, ctx.signal)) {
-          throw new Error(`der Sprachanruf kam nicht zustande (A ${a.getState()}, B ${b.getState()})`);
+          // 4910: safari-mac stayed at „connecting" on both sides — the text
+          // carries each side's network path (candidates, pairs) to say why.
+          throw new Error(`der Sprachanruf kam nicht zustande (A ${a.getState()}, B ${b.getState()}; A: ${await a.iceReport()}; B: ${await b.iceReport()})`);
         }
         if (a.getLocalStream()?.getVideoTracks().length) throw new Error('der Sprachanruf nahm die Kamera');
       });

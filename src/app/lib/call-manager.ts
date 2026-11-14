@@ -162,6 +162,23 @@ export class CallManager {
   getLocalStream(): MediaStream | null { return this.media.getStream(); }
   getRemoteStream(): MediaStream | null { return this.remoteStream; }
   isCameraUnavailable(): boolean { return this.cameraUnavailable; }
+  /**
+   * 4910 — the network path of the running call in one line: the candidate
+   * tally (TURN, local/remote types, gathering) and the candidate pairs by
+   * state, for an error text when a call stays at „connecting".
+   */
+  async iceReport(): Promise<string> {
+    const pc = this.pc;
+    if (!pc) return 'keine Verbindung';
+    const pairs: Record<string, number> = {};
+    try {
+      (await pc.getStats()).forEach((r: { type?: string; state?: string }) => {
+        if (r.type === 'candidate-pair') pairs[r.state ?? '?'] = (pairs[r.state ?? '?'] ?? 0) + 1;
+      });
+    } catch { /* an engine without getStats */ }
+    const pairText = Object.entries(pairs).map(([s, n]) => `${s} ${n}`).join(' ') || 'keine';
+    return `${iceTallyText(this.iceTally, pc.iceConnectionState, pc.iceGatheringState)}, Paare ${pairText}`;
+  }
   /** Caller: the callee's device confirmed it rings (or the fallback passed). */
   isPeerRinging(): boolean { return this.machine.read().peerRinging; }
 
