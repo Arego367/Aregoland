@@ -239,6 +239,8 @@ export function task(
     completedDaysAgo?: number;
     listId?: string;
     description?: string;
+    /** 4698 (0.1.119): the group it belongs to — a group task carries it, never derived from its people. */
+    groupId?: string | null;
   } = {},
 ): Record<string, unknown> | null {
   if (!members) return null;
@@ -253,6 +255,7 @@ export function task(
     ...(opts.done ? { completedAt: daysAgo(opts.completedDaysAgo ?? 0) } : {}),
     ...(opts.listId ? { listId: opts.listId } : {}),
     ...(opts.description ? { description: opts.description } : {}),
+    ...(opts.groupId ? { groupId: opts.groupId } : {}),
     ...(members.length
       ? {
           invitedMembers: members.map((m) => ({
@@ -402,11 +405,13 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   // Familien-Runde. Das ist die Sprache der App (Card 11.13: „die Empfänger sind
   // die Eingeladenen"), nicht eine Auslassung.
   const tasks = [
-    task("Zimmer aufräumen", ausMeinerSicht([emma]), { createdDaysAgo: 4 }),
-    task("Spülmaschine ausräumen", ausMeinerSicht([mia]), { done: true, createdDaysAgo: 1, completedDaysAgo: 0 }),
+    // 4698: the family's tasks are group tasks of „Familie Wilkat" (their
+    // group id); Aras' own one stays an own task in Alltag.
+    task("Zimmer aufräumen", ausMeinerSicht([emma]), { createdDaysAgo: 4, groupId: familyId }),
+    task("Spülmaschine ausräumen", ausMeinerSicht([mia]), { done: true, createdDaysAgo: 1, completedDaysAgo: 0, groupId: familyId }),
     task("Emmas Schwimmsachen suchen", ausMeinerSicht([]), { createdDaysAgo: 2 }),
-    task("Geschenk für Schulfest besorgen", ausMeinerSicht([karin]), { createdDaysAgo: 6 }),
-    task("Müll rausbringen", ausMeinerSicht([emma]), { done: true, createdDaysAgo: 3, completedDaysAgo: 1 }),
+    task("Geschenk für Schulfest besorgen", ausMeinerSicht([karin]), { createdDaysAgo: 6, groupId: familyId }),
+    task("Müll rausbringen", ausMeinerSicht([emma]), { done: true, createdDaysAgo: 3, completedDaysAgo: 1, groupId: familyId }),
   ];
 
   // ── Listen ────────────────────────────────────────────────────────────────

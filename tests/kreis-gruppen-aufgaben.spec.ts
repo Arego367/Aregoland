@@ -102,7 +102,8 @@ test('group tasks: one without the group mark is no group task, „Für alle" na
 test('the gear opens „Gruppen-Aufgaben": done ones there, the stage brings them into Alltag', async ({ page }) => {
   await seed(page, ['Küche aufräumen', 'Nur wir zwei']);
   await page.getByRole('button', { name: `Gruppen-Aufgaben in ${GRUPPE} einstellen` }).click();
-  await expect(page.getByRole('heading', { name: 'Gruppen-Aufgaben' })).toBeVisible();
+  // The page title stands in the app bar and in the column frame's head (4873).
+  await expect(page.getByRole('heading', { name: 'Gruppen-Aufgaben' }).first()).toBeVisible();
   // 4871: small heads with the number, one card „Einstellungen".
   await expect(page.getByRole('heading', { name: 'Offen · 1' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Erledigt · 1' })).toBeVisible();
@@ -113,8 +114,9 @@ test('the gear opens „Gruppen-Aufgaben": done ones there, the stage brings the
   await expect(page.getByText('Erledigte auf der Karte zeigen')).toHaveCount(0);
   await settings.getByRole('radiogroup', { name: 'Im Alltag anzeigen' }).getByRole('radio', { name: 'Alle' }).click();
   await expect(settings.getByRole('radiogroup', { name: 'Im Alltag anzeigen' }).getByRole('radio', { name: 'Alle' })).toHaveAttribute('aria-checked', 'true');
-  // The card in the group still shows open ones only.
-  await page.getByRole('button', { name: 'Zurück' }).first().click();
+  // The card in the group still shows open ones only. The page's own „Zurück“
+  // is the last one (the column frame's leads out of Kreis, 4873).
+  await page.getByRole('button', { name: 'Zurück' }).last().click();
   await expect(card(page, 'Küche aufräumen')).toHaveCount(0);
   await expect(card(page, 'Nur wir zwei')).toBeVisible();
 });
