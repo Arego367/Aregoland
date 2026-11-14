@@ -53,6 +53,8 @@ import { houseRoles, houseRolesAct, houseRolesAsync, houseRolesInOrder, houseTex
 import { noteOwnHouseLeft } from '@/app/lib/own-house-mirror';
 import { isFounderDevice } from "@/app/lib/founder-acting";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
+import { loadSpaces } from '@/app/lib/spaces-domain';
+import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
 
 // 4011d: the message shapes, the parked requests, the send run's plan and its
 // end, the answer's check and the applier's decision run in the core
@@ -317,6 +319,7 @@ export function sendPendingLeaves(now: number = Date.now()): Promise<number> {
     // The core plans from the list as it stands: ended (deadline, cap of days),
     // closed here, or the posts to make.
     const plan = await houseRolesInOrder<LeavePlan[]>('planPendingLeaves', { now: T(now) }, roleRules);
+    let carriable: Map<string, PendingLeave> | undefined;
     for (const p of plan) {
       if (p.drop) {
         leaveDiag('house leave dropped', p.spaceId, '-', p.drop);
@@ -329,6 +332,10 @@ export function sendPendingLeaves(now: number = Date.now()): Promise<number> {
       for (const target of p.targets) {
         if (await postBounded(from, target, p.message)) { any = true; leaveDiag('house leave sent', p.spaceId, target); }
       }
+      // 4895: a request that has no carried copy yet (laid on a sister device
+      // without a Nest card at the time, or a key learned since) gets one now.
+      const parked = (carriable ??= await carriableLeaves()).get(p.spaceId);
+      if (parked) await carryLeaveForOwnNest(parked, loadSpaces().find((s) => s.id === p.spaceId) ?? null).catch(() => 0);
       if (!any) continue;
       posted++;
       // 4086: only a new day changes the list — the freund PC rewrote ~107k
@@ -338,6 +345,8 @@ export function sendPendingLeaves(now: number = Date.now()): Promise<number> {
     // The core reads the list again (an answer or a new leave may have come
     // during the posts) and writes it only when this changed it.
     if (drop.length || postedToday.length) { houseRolesAct('finishPendingLeaves', { now: T(now), drop: T(drop), postedToday: T(postedToday) }); mirrorPendingLeaves(); }
+    // 4895: an ended request's carried copies leave my Nest too.
+    for (const id of drop) void dropLeaveCarries(id);
     return posted;
   })().finally(() => {
     sending = null;
@@ -372,7 +381,127 @@ export async function endLeaveByDeath(msg: SpaceDeathMessage, envelopeSpaceId: s
   if (!(await verifySpaceDeath(msg.death, { spaceId: envelopeSpaceId, founderId: p.leave.founder_id }))) return false;
   const dropped = houseRolesAct<boolean>('dropPendingLeave', { spaceId: T(envelopeSpaceId) });
   mirrorPendingLeaves();
+  void dropLeaveCarries(envelopeSpaceId);
   return dropped;
+}
+
+// ── 4895: my Nest carries the leave ─────────────────────────────────────────
+/**
+ * 4895 — my Nest carries the parked leave (card 10 „The Nest sends for its
+ * owner", card 6 6.99, ceo 4355d: every kind but calls waits in the send box,
+ * and the Nest is just another device).
+ *
+ * The request is signed before it is parked, so it can travel as an opaque
+ * body: per target (founder, admins) ONE order in the travelling pot
+ * `delivery_order`, family `relay`, receipt `leave:<house>:<left_at>`, whose
+ * carry is the leave message sealed to that target device and signed by this
+ * device (`buildCarry`). My Nest hands it as `nest_carry` into
+ * `inbox:<target>` — by device id, no contact needed, and not over
+ * `/space-sync` (the house's own node of cover 4724 changes nothing here).
+ *
+ *  - The target's key comes from the house roster (the self-certifying key of
+ *    the founder's or admin's row or device), else a contact or learned key —
+ *    founder and admins are often no contact of mine.
+ *  - The applier takes it in `handleNestCarry` (`nest-carry-receive.ts`): the
+ *    carry's author, proven by its key and signature, stands where the
+ *    `/space-sync` envelope's sender stood, and `applyIncomingSpaceLeave` holds
+ *    it against the roster row of the leaving member as before.
+ *  - The target's receipt removes its order; the `space-leave-done` answer
+ *    goes as today and removes the parked request (and with it every order a
+ *    target no longer waits on) on every own device.
+ *  - NOT carried: a leave signed as a further identity (a Haus profile). Its
+ *    key lives on that device only and its entries do not travel (3301); my
+ *    Nest belongs to my main identity, and my main identity signing for it
+ *    would tell the house which person stands behind the profile.
+ */
+export const LEAVE_CARRY_TAG = 'space_leave';
+const LEAVE_ORDER_POT = 'delivery_order';
+
+/** The receipt of the orders that carry this leave (one per target). */
+export function leaveCarryReceipt(spaceId: string, leftAt: number): string {
+  return `leave:${spaceId}:${Number(leftAt) || 0}`;
+}
+const leaveCarryPrefix = (spaceId: string) => `leave:${spaceId}:`;
+
+/** A target device's identity key as the house roster holds it (self-certifying), or null. */
+export async function rosterDeviceKey(space: Pick<Space, 'members'> | null | undefined, deviceId: string): Promise<JsonWebKey | null> {
+  for (const m of space?.members ?? []) {
+    if (!memberHasDevice(m, deviceId)) continue;
+    const own = m.deviceId === deviceId;
+    const candidates = [
+      own ? m.signalBundle?.publicKeyJwk : undefined,
+      own ? m.memberDevices?.identityPublicKeyJwk : undefined,
+      m.deviceBundles?.[deviceId]?.publicKeyJwk,
+      m.memberDevices?.devices?.find((d) => d?.deviceId === deviceId)?.publicKeyJwk,
+    ];
+    for (const jwk of candidates) {
+      if (jwk && await isKeySelfCertifying(deviceId, jwk)) return jwk;
+    }
+  }
+  return null;
+}
+
+/**
+ * Lays the carried orders of a parked leave — one per target that has none
+ * yet and was not carried already (its order left with a receipt). Answers
+ * how many were laid. Nothing for a further identity's leave, without a Nest,
+ * or without a key for the target.
+ */
+export async function carryLeaveForOwnNest(p: PendingLeave, space: Pick<Space, 'members'> | null): Promise<number> {
+  if (!leaveTravels(p)) return 0;
+  const me = loadIdentity();
+  if (!me?.deviceId) return 0;
+  // The applier takes it only from a device its roster names for the member.
+  if (p.leave.device_id !== me.deviceId && !(p.memberDevices ?? []).includes(me.deviceId)) return 0;
+  const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
+  if (!getOwnNestCard()) return 0;
+  const queue = await import('@/app/lib/delivery-queue');
+  const { buildCarry, deviceKeyOf } = await import('@/app/lib/nest/nest-carry-send');
+  const { deriveRoomId } = await import('@/app/auth/share');
+  const { tombstonedAt } = await import('@/app/lib/device-sync-tombstones');
+  const receipt = leaveCarryReceipt(p.spaceId, p.leave.left_at);
+  const message: SpaceLeaveMessage = { kind: 'space-leave', space_id: p.spaceId, leave: p.leave };
+  let laid = 0;
+  for (const target of p.targets) {
+    if (!target || target === me.deviceId) continue;
+    if (queue.loadOrders(target).some((o) => o.receipt === receipt && o.carry)) continue;
+    if (tombstonedAt(LEAVE_ORDER_POT, queue.orderId(target, receipt)) > 0) continue; // my Nest delivered it already
+    const jwk = (await rosterDeviceKey(space, target)) ?? deviceKeyOf(target);
+    if (!jwk) { leaveDiag('house leave not carried', p.spaceId, target, 'no-key'); continue; }
+    if (!queue.enqueueOrder('relay', null, target, receipt, { source: 'space-leave', spaceId: p.spaceId })) continue;
+    if (Number.isFinite(p.triesUntil)) queue.setOrderDeadlines(target, p.triesUntil as number, receipt);
+    const carry = await buildCarry({ roomId: deriveRoomId(me.deviceId, target), target, tag: LEAVE_CARRY_TAG, payload: JSON.stringify(message), targetJwk: jwk });
+    if (carry && queue.attachCarry(target, [receipt], carry)) { laid++; leaveDiag('house leave carried', p.spaceId, target); }
+    else { queue.removeOrders(target, [receipt]); leaveDiag('house leave not carried', p.spaceId, target, 'no-carry'); }
+  }
+  return laid;
+}
+
+/** 4895: the parked requests my Nest could carry — none without a Nest card (the list is then not read). */
+async function carriableLeaves(): Promise<Map<string, PendingLeave>> {
+  const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
+  if (!getOwnNestCard()) return new Map();
+  return new Map(readPending().filter(leaveTravels).map((p) => [p.spaceId, p]));
+}
+
+/**
+ * The carried orders of a house that no target waits on any more: all of
+ * them once the request is gone here, else those of a target the request no
+ * longer names (an admin answered, 4012cm).
+ */
+export async function dropLeaveCarries(spaceId: string): Promise<void> {
+  try {
+    const queue = await import('@/app/lib/delivery-queue');
+    const p = pendingLeaveOf(spaceId);
+    const wanted = p ? new Set(p.targets) : new Set<string>();
+    const keep = p ? leaveCarryReceipt(p.spaceId, p.leave.left_at) : null;
+    for (const target of queue.targetsWithOrders()) {
+      const gone = queue.loadOrders(target)
+        .filter((o) => o.receipt.startsWith(leaveCarryPrefix(spaceId)) && !(o.receipt === keep && wanted.has(target)))
+        .map((o) => o.receipt);
+      if (gone.length) queue.removeOrders(target, gone);
+    }
+  } catch { /* the next answer or run drops them */ }
 }
 
 export type StartLeaveResult =
@@ -400,6 +529,10 @@ export async function startSpaceLeave(spaceId: string, opts?: { allowTouch?: boo
   // 3505: the own devices clear the house too, over the device sync and the
   // Nest — not only once the founder applied it and sent the removal notice.
   noteOwnHouseLeft(spaceId, leave, now);
+  // 4895: my Nest carries it while all my devices are off — built now, while
+  // the house (and with it the targets' keys in its roster) is still here.
+  const parked = pendingLeaveOf(spaceId);
+  if (parked) await carryLeaveForOwnNest(parked, loadSpaces().find((s) => s.id === spaceId) ?? null).catch(() => 0);
   void sendPendingLeaves(now).catch(() => 0);
   return 'parked';
 }
@@ -455,7 +588,10 @@ export function stopSpaceLeaveResends(): void {
 export function applyIncomingSpaceLeaveDone(msg: SpaceLeaveDoneMessage, envelopeSpaceId: string, senderDeviceId: string): boolean {
   const taken = houseRolesAct<boolean>('applyIncomingSpaceLeaveDone', { msg: T(msg), envelopeSpaceId: T(envelopeSpaceId), senderDeviceId: T(senderDeviceId) });
   leaveDiag('house leave answer', envelopeSpaceId, senderDeviceId, taken ? 'taken' : 'not-taken');
-  if (taken) mirrorPendingLeaves(); // 4350f: the answered request off the own devices too
+  if (taken) {
+    mirrorPendingLeaves(); // 4350f: the answered request off the own devices too
+    void dropLeaveCarries(envelopeSpaceId); // 4895: and off my Nest — for every target no longer waited on
+  }
   return taken;
 }
 

@@ -1792,6 +1792,11 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
     // signing device's — and the applier takes it from any device its roster
     // names for that member (`leave.rs` verify). The first answer ends it on
     // every own device. A request signed as a further identity stays on its device.
+    // 4895: and my Nest carries it while all my devices are off — per target one
+    // order of family `relay` in `delivery_order` whose carry is the signed
+    // request sealed to that target (its key from the house roster), handed into
+    // `inbox:<target>`, not over `/space-sync`; the applier takes the carry's
+    // proven author as the sender (`nest-carry-receive.ts`).
     // (`mirror`: the core's row, `transport::delivery::rule`)
     ask: {
       why: "The applier keeps no receipt memory to ask; it answers every repeated request with the same `space-leave-done`, which is the receipt.",

@@ -1644,7 +1644,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         // 4220cl: a contact's Nest brings what that contact's own device sealed
         // and signed for me while all their devices are off — checked, filed
         // through the line's own handlers, receipt to the Nest (nest-carry-receive.ts).
-        // Only for this device's own identity, not a further one on the line.
+        // 4895: a further identity's instance takes only a carried house leave.
         // 4353c: a contact's Nest knocks for the direct line (it has something
         // for me). The room opens only for a Nest whose card I hold, under
         // that card's line key (nest-contact-line.ts).
@@ -1657,7 +1657,8 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         if (msg.type === 'nest_carry') {
           if (identity?.deviceId && (!msg.room || msg.room === `inbox:${identity.deviceId}`)) {
-            void import('@/app/lib/nest/nest-carry-receive').then((m) => m.handleNestCarry(msg)).catch(() => { /* next carry */ });
+            // 4895: as the identity whose inbox it is — a further one takes only a carried house leave.
+            void import('@/app/lib/nest/nest-carry-receive').then((m) => m.handleNestCarry(msg, { identity })).catch(() => { /* next carry */ });
           }
           return;
         }

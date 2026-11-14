@@ -34,7 +34,7 @@
  * are held against the form the contact's device sealed and signed.
  */
 
-import { loadIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
+import { loadIdentity, getSigningKey, requiresTouchToSign, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { deriveDeviceIdFromJwk } from "@/app/auth/device-id";
 import { deriveRoomId } from "@/app/auth/share";
@@ -45,6 +45,9 @@ import { sameDeviceId } from "@/app/lib/nest/nest-card";
 import { getNestMailSink, getNestBodySink } from "@/app/lib/nest/nest-mail-sink";
 import { NEST_MAIL_MAX_SEALED_CHARS, NEST_BODY_TAG } from "@/app/lib/nest/nest-mail-send";
 import { logDiag } from "@/app/lib/diagnostics";
+
+/** 4895: the tag of a carried house leave (`space-leave-sync.ts` LEAVE_CARRY_TAG — not imported: that module pulls the house). */
+const LEAVE_CARRY_TAG = "space_leave";
 
 const idHex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
 const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
@@ -97,6 +100,11 @@ export async function handleNestCarry(
     viaNest?: string;
     /** 4353f: the body that came with it over the line (its hash checked by the line). */
     body?: { blob: Blob; sha: string } | null;
+    /**
+     * 4895: the own identity whose inbox it came into — a further identity (a
+     * Haus profile) takes only a carried house leave; default the page's.
+     */
+    identity?: UserIdentity | null;
   } = {},
 ): Promise<NestCarryOutcome> {
   if (msg?.type !== "nest_carry" || msg.v !== 1) return "refused";
@@ -107,8 +115,10 @@ export async function handleNestCarry(
   if (deps.viaNest !== undefined && !sameDeviceId(deps.viaNest, carrier)) return "refused";
   if (typeof sealed !== "string" || !sealed || sealed.length > NEST_MAIL_MAX_SEALED_CHARS) return "refused";
   if (!jwk || jwk.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.x !== "string" || typeof jwk.y !== "string") return "refused";
-  const me = loadIdentity();
+  const page = loadIdentity();
+  const me = deps.identity ?? page;
   if (!me || sameDeviceId(from, me.deviceId)) return "refused";
+  const further = !page || !sameDeviceId(me.deviceId, page.deviceId);
   try {
     if (!sameDeviceId(await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }), from)) return "refused";
   } catch {
@@ -133,7 +143,23 @@ export async function handleNestCarry(
   try { packet = JSON.parse(inner); } catch { return "refused"; }
   if (typeof packet.tag !== "string" || typeof packet.payload !== "string") return "refused";
   let filed = false;
-  if (packet.tag === NEST_BODY_TAG || deps.body) {
+  if (packet.tag === LEAVE_CARRY_TAG) {
+    // 4895: a member's leave, carried by the member's Nest. No pair room and no
+    // contact: the carry's author — proven above by its key and signature —
+    // stands where the `/space-sync` envelope's sender stood, and the applier
+    // holds it against the roster row of the leaving member.
+    if (deps.body) return "refused";
+    let leaveMsg: unknown;
+    try { leaveMsg = JSON.parse(packet.payload); } catch { return "refused"; }
+    const leaves = await import("@/app/lib/space-leave-sync");
+    if (!leaves.isSpaceLeaveMessage(leaveMsg)) return "refused";
+    try {
+      filed = (await leaves.applyIncomingSpaceLeave(leaveMsg, leaveMsg.space_id, from)) !== "ignored";
+    } catch { filed = false; }
+  } else if (further) {
+    // A further identity has no pair rooms of its own here (3301).
+    return "refused";
+  } else if (packet.tag === NEST_BODY_TAG || deps.body) {
     // 4353f: a body only with a body packet, and exactly the body its signed form names.
     if (packet.tag !== NEST_BODY_TAG || !deps.body) return "refused";
     let form: Parameters<NonNullable<ReturnType<typeof getNestBodySink>>>[1] & { body?: { size?: unknown; sha?: unknown }; rest?: unknown };
