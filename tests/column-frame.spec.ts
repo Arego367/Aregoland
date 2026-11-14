@@ -367,3 +367,36 @@ test('Menschen: list, chat and contact details side by side (4873m)', async ({ p
   await expect(frame).toHaveAttribute('data-columns', '1');
   await expect(frame.locator('[data-column="chat"]')).toHaveCount(1);
 });
+
+test('Haus: a channel opened in a house stands beside it (4873am)', async ({ page }) => {
+  test.setTimeout(150_000);
+  const haus = await openDemoTile(page, 'Haus', 'spaces');
+  // The Jonas demo has no house — make one (it stays on this device).
+  await haus.locator('[data-app-menu="header"]').click();
+  await page.getByRole('menuitem', { name: 'Neues Haus' }).click();
+  await page.getByRole('button', { name: /^Haus erstellen/ }).click();
+  await haus.getByRole('button', { name: /^Leer erstellen/ }).click();
+  await page.getByRole('button', { name: 'Weiter', exact: true }).click();
+  await haus.locator('[data-column="create"] input').first().fill('Spalten-Haus');
+  await haus.locator('[data-column="create"] button').last().click();
+  await expect(haus.locator('[data-column="detail"]')).toBeVisible();
+  // The house's „Chats" → its channel: the channel stands as the third column.
+  await haus.locator('[data-column="detail"]').getByRole('button', { name: /^Chats \d/ }).click();
+  await haus.locator('[data-column="detail"] button').filter({ hasText: /^Global/ }).first().click();
+  await expect(haus).toHaveAttribute('data-columns', '3');
+  await expect(haus.locator('[data-column="channel"]')).toBeVisible();
+  await expect(haus.locator('[data-column="detail"] [aria-current="true"]')).toHaveCount(1);
+  await expect(haus.locator('[data-app-menu="header"]')).toHaveCount(1);
+  await expect(haus.locator('[data-column="channel"] [data-app-menu="header"]')).toHaveCount(1);
+  if (process.env.COLUMN_SHOT) await page.screenshot({ path: process.env.COLUMN_SHOT.replace('.png', '-hauskanal.png') });
+  // The channel's „Zurück" closes it; the house stands.
+  await haus.locator('[data-column="channel"] [data-device-back]').first().click();
+  await expect(haus.locator('[data-column="channel"]')).toHaveCount(0);
+  await expect(haus.locator('[data-column="detail"]')).toBeVisible();
+  // Phone width: the channel stands in place of the house, as before.
+  await page.setViewportSize({ width: 400, height: 800 });
+  await haus.locator('[data-column="detail"] button').filter({ hasText: /^Global/ }).first().click();
+  await expect(haus).toHaveAttribute('data-columns', '1');
+  await expect(haus.locator('[data-column="channel"]')).toHaveCount(0);
+  await expect(haus.locator('[data-column="detail"]')).toContainText('Global');
+});

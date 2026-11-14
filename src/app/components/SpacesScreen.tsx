@@ -129,8 +129,9 @@ import QrCodeTile from "./QrCodeTile";
 import CodeReadout from "./CodeReadout";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
-import ColumnFrame from "./ColumnFrame";
+import ColumnFrame, { type ColumnLevel } from "./ColumnFrame";
 import { useReplaceConfirm } from "./ColumnReplaceConfirm";
+import { isWideWindow } from "@/app/lib/column-frame";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { ROOM_QUEUE_STORAGE_KEYS, SPACES_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import Button from "./Button";
@@ -1023,6 +1024,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [view, setView] = useState<"list" | "newMenu" | "templates" | "features" | "create" | "detail" | "discover" | "scanInvite" | "library">("list");
   // 4873aj: what replaces an open column with unsaved input asks first (0.1.120).
   const houseReplace = useReplaceConfirm();
+  // 4873am: from 800 px a channel or room stands beside the house (0.1.120).
+  const [houseWide, setHouseWide] = useState(() => typeof window !== "undefined" && isWideWindow(window.innerWidth));
+  useEffect(() => {
+    const on = () => setHouseWide(isWideWindow(window.innerWidth));
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
   const fromList = (open: () => void) => houseReplace.guard(view !== "list" ? [view] : [], open);
   // 1154: Die Haus-Suche ist ab jetzt von ZWEI Stellen erreichbar — aus dem
   // Kopf-Menü der Liste und aus „Neues Haus". Der Zurück-Pfeil muss dorthin
@@ -9430,7 +9438,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         {renderJoinConfirm()}
       </div>
   );
-  const houseFrame = (node: ReactNode | null, id: string, title: string, key?: string) => (
+  const houseFrame = (node: ReactNode | null, id: string, title: string, key?: string, deeper: ColumnLevel[] = []) => (
     <>
       <ColumnFrame
         module="spaces"
@@ -9438,6 +9446,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         levels={[
           { id: "list", title: t('spaces.title'), node: listNode },
           ...(node ? [{ id, key, title, node }] : []),
+          ...deeper,
         ]}
       />
       {houseReplace.dialog}
@@ -10436,350 +10445,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // die Todes-Anzeige mit dem Knopf, das Haus aus der eigenen Liste zu nehmen.
     const spaceDead = isSpaceDead(selectedSpace.id);
     const spaceContentBlocked = spaceContentBlockedFor(selectedSpace);
-    return houseFrame((
-      <>
-      {/* 187k (Weg 2): „Mitglieder dieser Rolle" — öffnet zu einer Rolle die
-          Mitglieder-Liste mit Hinzufügen/Entfernen. Trigger nur aus der (gegateten)
-          Settings-Sektion „Rollen & Rechte". */}
-      {manageRoleTarget && selectedSpace && (() => {
-        const roleId = manageRoleTarget;
-        const isAdmin = roleId === "admin";
-        const customRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === roleId);
-        const roleLabel = isAdmin ? t('spaces.role_admin') : (customRole?.name ?? roleId);
-        const withRole = selectedSpace.members.filter(m => memberHasRole(m, roleId));
-        const withoutRole = selectedSpace.members.filter(m =>
-          !memberHasRole(m, roleId) && !(isAdmin && memberHasRole(m, "founder"))
-        );
-        return (
-          <AdaptiveSheet open onClose={() => setManageRoleTarget(null)} layer="stacked" size="md" className="space-y-4">
-            <DialogTitle className="flex items-center gap-2 text-sm font-bold">
-              <span className={`w-3 h-3 rounded-full shrink-0 ${roleDotPaint(roleId, selectedSpace.customRoles).className}`} style={roleDotPaint(roleId, selectedSpace.customRoles).style} aria-hidden="true" />
-              {t('spaces.manageRoleMembersTitle', { role: roleLabel })}
-            </DialogTitle>
-            <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.manageRoleMembersHint')}</p>
-
-            {/* Mitglieder mit dieser Rolle — entfernen */}
-            <div className="space-y-2">
-              <p className="text-xs font-semibold text-fg-muted">{t('spaces.roleMembersCurrent', { count: withRole.length })}</p>
-              {withRole.length === 0 ? (
-                <p className="text-[11px] text-fg-muted">{t('spaces.roleMembersNone')}</p>
-              ) : (
-                <ul className="space-y-1.5 max-h-48 overflow-y-auto">
-                  {withRole.map(m => {
-                    const name = memberDisplayName(m);
-                    return (
-                      <li key={m.deviceId} className="flex items-center gap-2 bg-surface rounded-lg p-2">
-                        <div className="w-8 h-8 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">
-                          {(name[0] ?? "?").toUpperCase()}
-                        </div>
-                        <span className="text-sm flex-1 truncate">{name}</span>
-                        {/* 3005d: not offered when the result needs the founder. */}
-                        {!delegateRolesBlocked(selectedSpace, memberRoleList(removeMemberRole(m, roleId))) && <Button
-                          variant="danger"
-                          size="sm"
-                          className="text-xs shrink-0"
-                          onClick={() => handleRemoveMemberFromRole(m.deviceId, roleId)}
-                          aria-label={t('spaces.removeFromRoleAria', { name, role: roleLabel })}
-                        >
-                          <X size={13} aria-hidden="true" />
-                          {t('spaces.removeFromRole')}
-                        </Button>}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-
-            {/* Mitglieder ohne diese Rolle — hinzufügen */}
-            <div className="space-y-2">
-              <p className="text-xs font-semibold text-fg-muted">{t('spaces.roleMembersAdd')}</p>
-              {withoutRole.length === 0 ? (
-                <p className="text-[11px] text-fg-muted">{t('spaces.roleMembersAllAssigned')}</p>
-              ) : (
-                <ul className="space-y-1.5 max-h-48 overflow-y-auto">
-                  {withoutRole.map(m => {
-                    const name = memberDisplayName(m);
-                    return (
-                      <li key={m.deviceId} className="flex items-center gap-2 bg-surface rounded-lg p-2">
-                        <div className="w-8 h-8 rounded-full bg-surface-2 text-fg flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">
-                          {(name[0] ?? "?").toUpperCase()}
-                        </div>
-                        <span className="text-sm flex-1 truncate">{name}</span>
-                        {!delegateRolesBlocked(selectedSpace, memberRoleList(addMemberRole(m, roleId))) && <Button
-                          variant="secondary"
-                          size="sm"
-                          className="text-xs shrink-0"
-                          onClick={() => handleAddMemberToRole(m.deviceId, roleId)}
-                          aria-label={t('spaces.addToRoleAria', { name, role: roleLabel })}
-                        >
-                          <UserPlus size={13} aria-hidden="true" />
-                          {t('spaces.addToRole')}
-                        </Button>}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          </AdaptiveSheet>
-        );
-      })()}
-      {/* 903: Inaktive aufräumen. Der Zeitraum filtert nur die ANSICHT — es gibt
-          keine Frist, die von selbst zuschlägt. Gründer und Erbfolge stehen gar
-          nicht erst in der Liste (`collectCleanupCandidates`), und `applyMemberCleanup`
-          prüft das beim Übernehmen noch einmal. */}
-      {cleanupOpen && selectedSpace && identity && (() => {
-        const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId));
-        const canManage = myMember?.role === "founder" || myMember?.role === "admin";
-        const canRemove = memberGrantsPerm(myMember, selectedSpace.customRoles, "removeMembers");
-        const { inactive, unknown, protectedCount } = collectCleanupCandidates({
-          members: selectedSpace.members,
-          thresholdDays: cleanupThreshold,
-          founderId: selectedSpace.founderId,
-            selfDeviceId: identity.deviceId,
-        });
-        const visibleIds = [...inactive, ...unknown].map(m => m.deviceId);
-        const chosenCount = visibleIds.filter(id => (cleanupDecisions[id] ?? "keep") !== "keep").length;
-        // Angeboten wird nur, was der Handelnde auch einzeln dürfte.
-        const actionOptions: { value: CleanupAction; label: string }[] = [
-          { value: "keep", label: t('spaces.cleanupKeep') },
-          ...(canManage ? [{ value: "guest" as CleanupAction, label: t('spaces.cleanupToGuest') }] : []),
-          ...(canRemove ? [{ value: "remove" as CleanupAction, label: t('spaces.cleanupRemove') }] : []),
-        ];
-
-        const renderCleanupRow = (m: SpaceMember) => {
-          const name = memberDisplayName(m);
-          return (
-            <li key={m.deviceId} className="rounded-xl border border-line bg-surface p-2.5 space-y-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-surface-2 text-fg flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">
-                  {(name[0] ?? "?").toUpperCase()}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm truncate">{name}</div>
-                  <div className="text-[11px] text-fg-muted truncate">
-                    {t('spaces.lastSeen')}: {formatLastSeen(m)}
-                  </div>
-                </div>
-              </div>
-              <ChoicePills<CleanupAction>
-                ariaLabel={t('spaces.cleanupActionAria', { name })}
-                value={cleanupDecisions[m.deviceId] ?? "keep"}
-                onChange={(next) => setCleanupDecisions(prev => ({ ...prev, [m.deviceId]: next }))}
-                options={actionOptions}
-              />
-            </li>
-          );
-        };
-
-        return (
-          <AdaptiveSheet open onClose={() => setCleanupOpen(false)} layer="stacked" size="md" className="space-y-4">
-            <DialogTitle className="text-sm font-bold">{t('spaces.cleanupTitle')}</DialogTitle>
-            <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.cleanupHint')}</p>
-
-            <ChoicePills<string>
-              ariaLabel={t('spaces.cleanupPeriodAria')}
-              value={String(cleanupThreshold)}
-              onChange={(next) => setCleanupThreshold(Number(next) as CleanupThresholdDays)}
-              options={CLEANUP_THRESHOLD_DAYS.map(d => ({ value: String(d), label: t(`spaces.cleanupPeriod_${d}`) }))}
-            />
-
-            {inactive.length === 0 ? (
-              <p className="text-[11px] text-fg-muted">{t('spaces.cleanupNone')}</p>
-            ) : (
-              <ul className="space-y-2 max-h-64 overflow-y-auto">{inactive.map(renderCleanupRow)}</ul>
-            )}
-
-            {/* „Kein Lebenszeichen" ist NICHT „inaktiv" — eigener Abschnitt mit
-                eigener Erklärung, damit ein Gründer am Tag der Einführung nicht
-                sein halbes Haus für verwaist hält. */}
-            {unknown.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-fg-muted">{t('spaces.cleanupUnknownSection')}</p>
-                <NoticeBox tone="info">{t('spaces.cleanupUnknownHint')}</NoticeBox>
-                <ul className="space-y-2 max-h-64 overflow-y-auto">{unknown.map(renderCleanupRow)}</ul>
-              </div>
-            )}
-
-            {protectedCount > 0 && (
-              <p className="text-[11px] text-fg-muted">{t('spaces.cleanupProtectedNote', { count: protectedCount })}</p>
-            )}
-
-            {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
-                Meldung beim Erscheinen stumm. */}
-            <LiveRegion tone="polite">
-              {cleanupResult && (
-                <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-                  <p>{cleanupResult}</p>
-                </NoticeBox>
-              )}
-            </LiveRegion>
-            {cleanupResult ? (
-              <Button block onClick={() => { setCleanupResult(null); setCleanupOpen(false); }}>
-                {t('common.close')}
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                block
-                disabled={chosenCount === 0 || cleanupBusy}
-                onClick={() => { handleCleanupInactive(visibleIds); }}
-              >
-                {chosenCount === 0 ? t('spaces.cleanupApplyNone') : t('spaces.cleanupApply', { count: chosenCount })}
-              </Button>
-            )}
-          </AdaptiveSheet>
-        );
-      })()}
-
-      {/* 526b: Picker „Mitglied zuweisen" — Tastatur-Alternative zum Member→Raum-Drag im Organigramm. */}
-      {orgAddMemberRoomId && selectedSpace && (() => {
-        const room = (selectedSpace.rooms ?? []).find(r => r.id === orgAddMemberRoomId);
-        if (!room) return null;
-        const candidates = selectedSpace.members.filter(m => !room.memberIds.includes(m.deviceId));
-        return (
-          <AdaptiveSheet open onClose={() => setOrgAddMemberRoomId(null)} layer="stacked" size="md" className="space-y-4">
-            <DialogTitle className="text-sm font-bold">{t('spaces.organigram.editMode.assignMemberTitle', { room: room.name })}</DialogTitle>
-            <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.organigram.editMode.assignMemberHint')}</p>
-            {candidates.length === 0 ? (
-              <p className="text-[11px] text-fg-muted">{t('spaces.organigram.editMode.assignMemberAllIn')}</p>
-            ) : (
-              <ul className="space-y-1.5 max-h-72 overflow-y-auto">
-                {candidates.map(m => {
-                  const name = memberDisplayName(m);
-                  return (
-                    <li key={m.deviceId}>
-                      <button
-                        type="button"
-                        onClick={() => { addMemberToRoom(m.deviceId, room.id); setOrgAddMemberRoomId(null); }}
-                        className="w-full flex items-center gap-2 bg-surface hover:bg-surface rounded-lg p-2 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent transition-colors"
-                        aria-label={t('spaces.organigram.editMode.assignMemberAria', { name, room: room.name })}
-                      >
-                        <div className="w-8 h-8 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">{(name[0] ?? '?').toUpperCase()}</div>
-                        <span className="text-sm flex-1 truncate">{name}</span>
-                        <UserPlus size={15} className="text-fg-muted shrink-0" aria-hidden="true" />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </AdaptiveSheet>
-        );
-      })()}
-      {/* 526b: Picker „Rolle ändern" — Tastatur-Alternative zum Rolle→Mitglied-Drag im Organigramm. */}
-      {orgChangeRoleMember && selectedSpace && (() => {
-        const member = selectedSpace.members.find(m => m.deviceId === orgChangeRoleMember.deviceId);
-        if (!member) return null;
-        const name = orgChangeRoleMember.name;
-        // Wie die Rollen-Palette: „founder" bleibt draußen (eigener Hand-Over), Rest auswählbar.
-        const roleNames: string[] = ["admin", "guest", ...((selectedSpace.customRoles ?? []).map(cr => cr.name))]
-          .filter(r => offerableRole(selectedSpace, r, member.role)); // 3005d
-        return (
-          <AdaptiveSheet open onClose={() => setOrgChangeRoleMember(null)} layer="stacked" size="md" className="space-y-4">
-            <DialogTitle className="text-sm font-bold">{t('spaces.organigram.editMode.changeRoleTitle', { name })}</DialogTitle>
-            <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.organigram.editMode.changeRoleHint')}</p>
-            <ul className="space-y-1.5 max-h-72 overflow-y-auto">
-              {roleNames.map(r => {
-                const customRole =(selectedSpace.customRoles ?? []).find(cr => cr.name === r);
-                const isCurrent = member.role === r;
-                const label = t(`spaces.role_${r}`, r);
-                return (
-                  <li key={r}>
-                    <button
-                      type="button"
-                      onClick={() => { if (!isCurrent) handleChangeRole(member.deviceId, r as SpaceRole); setOrgChangeRoleMember(null); }}
-                      aria-current={isCurrent ? 'true' : undefined}
-                      className={`w-full flex items-center gap-2 rounded-lg p-2 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent transition-colors ${isCurrent ? 'bg-accent-soft ring-1 ring-accent/50' : 'bg-surface hover:bg-surface'}`}
-                      aria-label={t('spaces.organigram.editMode.changeRoleAria', { name, role: label })}
-                    >
-                      <Badge tone={roleBadgeTone(String(r), selectedSpace.customRoles)} className="shrink-0" ariaLabel="">
-                        {label}
-                      </Badge>
-                      <span className="flex-1" />
-                      {isCurrent && <span className="text-[10px] text-accent shrink-0">{t('spaces.organigram.editMode.currentRoleBadge')}</span>}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </AdaptiveSheet>
-        );
-      })()}
-      {spaceCallState !== "idle" && identity && (
-        <SpaceCallOverlay
-          callState={spaceCallState}
-          mediaType={spaceCallMediaType}
-          spaceName={selectedSpace.name}
-          participants={spaceCallParticipants}
-          localStream={spaceCallLocalStream}
-          localScreenStream={spaceCallLocalScreenStream}
-          isScreenSharing={spaceCallIsScreenSharing}
-          reconnecting={spaceCallReconnecting}
-          sfuStranded={spaceCallSfuStranded}
-          onRejoin={handleRejoinSpaceCall}
-          moderatorIds={spaceCallModeratorIds}
-          myDeviceId={identity.deviceId}
-          getDisplayName={getSpaceCallDisplayName}
-          onLeave={handleLeaveSpaceCall}
-          onToggleMic={() => spaceCallManagerRef.current?.toggleMic() ?? false}
-          onToggleCamera={() => spaceCallManagerRef.current?.toggleCamera() ?? false}
-          onSwitchCamera={() => { spaceCallManagerRef.current?.switchCamera(); }}
-          onToggleScreenShare={() => {
-            const mgr = spaceCallManagerRef.current;
-            if (!mgr) return;
-            if (mgr.isScreenSharing()) mgr.stopScreenShare();
-            else void mgr.startScreenShare();
-          }}
-          onMuteRemote={(id) => spaceCallManagerRef.current?.muteRemote(id)}
-          onKick={(id) => spaceCallManagerRef.current?.kick(id)}
-          questions={{
-            view: spaceCallQuestions,
-            votesBlocked: childCallVotesBlocked,
-            onAsk: async (text, anon) => (await spaceCallManagerRef.current?.getQuestions()?.ask(text, anon)) ?? false,
-            onVote: (id, on) => {
-              // 556: the guard sits in the handler too, not only on the button.
-              if (areChildCallVotesBlocked()) return;
-              spaceCallManagerRef.current?.getQuestions()?.vote(id, on);
-            },
-            onModerate: (id, action) => spaceCallManagerRef.current?.getQuestions()?.moderate(id, action),
-            onSetApproval: (on) => spaceCallManagerRef.current?.getQuestions()?.setApproval(on),
-          }}
-          guestIds={spaceCallGuestIds}
-          // 2956 (0.1.93): invite a contact into THIS call only — a guest seat
-          // on the running call, never the roster (2945: the old button wrote
-          // a guest into the house). Only who may invite into the house
-          // (`inviteMembers`) may bring someone outside into its call.
-          onAddParticipant={memberGrantsPerm(
-            selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId)),
-            selectedSpace.customRoles,
-            "inviteMembers",
-          ) ? () => setShowAddParticipant(true) : undefined}
-        />
-      )}
-      {spaceCallState === "active" && identity && (
-        <AddParticipantSheet
-          open={showAddParticipant}
-          onClose={() => setShowAddParticipant(false)}
-          excludeIds={[
-            ...spaceCallParticipants.map(p => p.deviceId),
-            ...(selectedSpace?.members.flatMap(m => [m.deviceId, ...(m.memberDevices?.devices ?? []).flatMap(d => d?.deviceId ? [d.deviceId] : [])]) ?? []),
-          ]}
-          onInvite={(contact) => {
-            const callSpaceId = spaceCallSpaceIdRef.current;
-            const mgr = spaceCallManagerRef.current;
-            if (!callSpaceId || !mgr || !selectedSpace) return Promise.resolve(t("spaceCall.errorGeneric"));
-            return inviteHouseCallGuest({
-              spaceId: callSpaceId,
-              spaceName: selectedSpace.name,
-              anchorDeviceId: contact.deviceId,
-              mediaType: spaceCallMediaType,
-              admit: (deviceIds) => mgr.admitGuest(deviceIds),
-            }).then((reason) => (reason === "" ? t("spaceCall.errorGeneric") : reason));
-          }}
-        />
-      )}
+    // 4873am (0.1.120): the house's main area as a function of what it shows —
+    // on a wide window it stands up to three times side by side: the house
+    // (no channel, no room), the room opened in it, the channel opened there.
+    // On the phone it is the one area of today („all").
+    const houseMain = (chOpen: SpaceChannel | null, rmOpen: Room | null, tab: typeof activeTab, mode: "all" | "house" | "room" | "channel") => (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {/* Aufgabe 1304/1307/1360: Haus-Detail-Header über AppHeader — gleiche
             Linie wie Haus-Liste, Menschen, Settings. Pfeil-zurück links,
@@ -10795,14 +10465,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // 0.1.1 Ausnahme 4), kein selbstgebauter zweiter Kopf mehr. EIN Kopf:
           // Zurück führt in die Kanal-Liste, Kanal-Name in der Mitte, Haus-Anruf-
           // Knöpfe sichtbar wie im Menschen-Chat, alles Übrige im Drei-Punkte-Menü.
-          if (openChannel) {
+          if (chOpen) {
             // Reaktiv über `senderKeysVersion` (wie im Nachrichten-Bereich unten):
             // Schloss/MLS im Titel spiegeln den Sender-Key-Stand.
             void senderKeysVersion;
             const channelHasOtherMembers = !!identity
               && selectedSpace.members.some(m => !memberHasDevice(m, identity.deviceId));
             const channelE2eReady = !!identity && isChannelEncryptedReady(
-              openChannel.id,
+              chOpen.id,
               identity.deviceId,
               selectedSpace.members.map(m => m.deviceId),
             );
@@ -10821,7 +10491,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <div className="flex items-center gap-2 min-w-0 flex-1">
                     <Hash size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
                     <h1 className="flex flex-1 min-w-0 items-center gap-1.5 text-lg font-bold text-fg">
-                      <span className="truncate min-w-0">{openChannel.name}</span>
+                      <span className="truncate min-w-0">{chOpen.name}</span>
                       {channelHasOtherMembers && (channelE2eReady ? (
                         <span title={t('spaces.channelEncrypted')} className="shrink-0">
                           <Lock size={14} className="text-accent" aria-label={t('spaces.channelEncrypted')} />
@@ -10881,10 +10551,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             );
           }
           const canCreateRoom = myDetailRole === "founder" || myDetailRole === "admin";
-          const onBackDetail = () => activeTab === "overview" ? setView("list") : setActiveTab("overview");
+          // 4873am (0.1.120): the room column's „Zurück" closes the room (and a
+          // channel opened in it); the house column's „Zurück" to the list
+          // closes everything to its right.
+          const onBackDetail = mode === "room"
+            ? () => { if (openChannel) handleCloseChannel(); setOpenRoom(null); }
+            : () => {
+                if (tab !== "overview") { setActiveTab("overview"); return; }
+                if (openChannel) handleCloseChannel();
+                setOpenRoom(null);
+                setView("list");
+              };
           return (
             <AppHeader
-              title={selectedSpace.name}
+              title={mode === "room" && rmOpen ? rmOpen.name : selectedSpace.name}
               onBack={onBackDetail}
               onOpenProfile={onOpenProfile}
               onOpenQRCode={onOpenQRCode}
@@ -10900,7 +10580,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               inkClass={spaceSurfacePaint(selectedSpace.color, loadSpaceTextColor(selectedSpace.id)).inkClass}
               actions={[
                 // 1293: Laufenden Space-Call verlassen — nur in overview bei aktivem Call.
-                ...(activeTab === "overview" && spaceCallState === "active"
+                ...(tab === "overview" && spaceCallState === "active"
                   ? [{
                       id: "leaveCall",
                       label: t("spaceCall.activeParticipants", { count: spaceCallParticipants.length + 1 }),
@@ -10910,7 +10590,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   : []),
                 // 1097: In einem toten Haus entsteht kein Raum mehr.
                 // 2956am: nor with the „Räume" feature off — its content is hidden.
-                ...(activeTab === "overview" && !spaceDead && (selectedSpace.features ?? ALL_FEATURES_ON).rooms
+                ...(tab === "overview" && !spaceDead && (selectedSpace.features ?? ALL_FEATURES_ON).rooms
                   ? [{
                       id: "createRoom",
                       label: t('spaces.createRoomInHouse'),
@@ -10958,7 +10638,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 vorhin sein, und das ist die Folge, die er ansagt (0.1.59). */}
             {/* 1684f (**P13**): …aber NICHT, solange der Kanal-Kasten steht.
                 Gemessen: dieser Ansage-Bereich ist ein Geschwister JEDES
-                `activeTab`-Blocks, steht also auch auf dem Kanal-Schirm — und
+                `tab`-Blocks, steht also auch auf dem Kanal-Schirm — und
                 dort über dem Verlauf. Fällt das Netz, fallen beide Leitungen des
                 Hauses zugleich, und dann stünden zwei Kästen übereinander, die
                 dasselbe Netz meinen und dasselbe versprechen („wird von selbst
@@ -10982,7 +10662,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               )}
               {/* 2107b: in an open channel the channel box says it — one box
                   per screen, the rule at the meta box above. */}
-              {mlsLineFull && !openChannel && (
+              {mlsLineFull && !chOpen && (
                 <NoticeBox tone="warning" icon={<Unlock size={16} aria-hidden="true" />}>
                   {t('spaces.mlsLineFull')}
                 </NoticeBox>
@@ -11038,7 +10718,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <Button
                         variant="warn"
                         size="sm"
-                        onClick={() => setActiveTab("settings" as typeof activeTab)}
+                        onClick={() => setActiveTab("settings" as typeof tab)}
                         className="shrink-0 text-xs"
                       >
                         {t('spaces.roomSubBannerOpenSettings')}
@@ -11062,7 +10742,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                       <Button
                         variant="warn"
-                        onClick={() => setActiveTab("settings" as typeof activeTab)}
+                        onClick={() => setActiveTab("settings" as typeof tab)}
                         block
                         className="text-sm"
                       >
@@ -11191,7 +10871,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return null;
             })()}
 
-            {activeTab === "overview" && !spaceContentBlocked && (() => {
+            {tab === "overview" && !spaceContentBlocked && (() => {
               // Kachel-Grid Daten — 195b: pro Raum frisch laden (enthält immer
               // alle Default-Kacheln, auch die hier weggefilterten).
               const allTiles = loadTileOrder(selectedSpace.id);
@@ -11617,7 +11297,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── NEWS TAB ── */}
-            {activeTab === "news" && !spaceContentBlocked && (() => {
+            {tab === "news" && !spaceContentBlocked && (() => {
               const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
               const myRoles = memberRoleList(myMember ?? { role: "guest" });
               // 187j: postNews aus JEDER Rolle (multi-role).
@@ -11950,7 +11630,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               );
             })()}
 
-            {activeTab === "chats" && !spaceContentBlocked && (() => {
+            {tab === "chats" && !spaceContentBlocked && (() => {
               const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
               const myRole = myMember?.role ?? "guest";
               const myRoles = memberRoleList(myMember ?? { role: "guest" });
@@ -11964,14 +11644,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // ── Open Channel View (Gruppen-Chat) ──
               // 2134: only a channel of THIS house — `canWrite` below is judged
               // by this house's roles.
-              if (openChannel && channelOnScreen) {
+              if (chOpen && channelOnScreen) {
                 // 187j: Schreibrecht aus JEDER Rolle (multi-role) — spiegelt canWriteChannel.
-                const canWrite = canWriteChannel(myRoles, openChannel);
+                const canWrite = canWriteChannel(myRoles, chOpen);
                 // 1175c/819: Sender-Keys-Status fuer den Schluessel-Hinweis
                 // (NoticeBox unten). Das Schloss selbst sitzt jetzt im Kanal-Kopf
                 // (AppHeader). Reaktiv ueber `senderKeysVersion`.
                 const e2eReady = !!identity && isChannelEncryptedReady(
-                  openChannel.id,
+                  chOpen.id,
                   identity.deviceId,
                   selectedSpace.members.map(m => m.deviceId),
                 );
@@ -12003,14 +11683,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="space-y-1">
                               <span className="text-[10px] font-medium text-fg-muted uppercase tracking-wider">{t('spaces.readAccess')}</span>
                               <div className="flex flex-wrap gap-1">
-                                {openChannel.readRoles.map(r => {
+                                {chOpen.readRoles.map(r => {
                                   return (
                                     <Badge key={String(r)} tone={roleBadgeTone(String(r), selectedSpace.customRoles)}>
                                       {String(r)}
                                     </Badge>
                                   );
                                 })}
-                                {openChannel.readRoles.length === 0 && (
+                                {chOpen.readRoles.length === 0 && (
                                   <span className="text-[10px] text-fg-muted italic">{t('spaces.noRolesAssigned')}</span>
                                 )}
                               </div>
@@ -12019,23 +11699,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="space-y-1">
                               <span className="text-[10px] font-medium text-fg-muted uppercase tracking-wider">{t('spaces.writeAccess')}</span>
                               <div className="flex flex-wrap gap-1">
-                                {openChannel.writeRoles.map(r => {
+                                {chOpen.writeRoles.map(r => {
                                   return (
                                     <Badge key={String(r)} tone={roleBadgeTone(String(r), selectedSpace.customRoles)}>
                                       {String(r)}
                                     </Badge>
                                   );
                                 })}
-                                {openChannel.writeRoles.length === 0 && (
+                                {chOpen.writeRoles.length === 0 && (
                                   <span className="text-[10px] text-fg-muted italic">{t('spaces.noRolesAssigned')}</span>
                                 )}
                               </div>
                             </div>
                             {/* Excluded members count */}
-                            {(openChannel.excludedMemberIds?.length ?? 0) > 0 && (
+                            {(chOpen.excludedMemberIds?.length ?? 0) > 0 && (
                               <div className="text-[10px] text-fg-muted flex items-center gap-1.5 pt-1 border-t border-line">
                                 <EyeOff size={10}  aria-hidden="true" />
-                                <span>{t('spaces.excludedMembersCount', { count: openChannel.excludedMemberIds!.length })}</span>
+                                <span>{t('spaces.excludedMembersCount', { count: chOpen.excludedMemberIds!.length })}</span>
                               </div>
                             )}
                           </div>
@@ -12255,10 +11935,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           );
                         }
 
-                        const canReportMsg = !isMe && openChannel != null;
+                        const canReportMsg = !isMe && chOpen != null;
                         const openReportForMsg = () => {
-                          if (!canReportMsg || !openChannel) return;
-                          openReportMessage(msg, openChannel.id);
+                          if (!canReportMsg || !chOpen) return;
+                          openReportMessage(msg, chOpen.id);
                         };
                         return (
                           <div
@@ -12314,14 +11994,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 {isChunkedFileMessage(msg) && !hasMedia(msg) && (
                                   <SpacePendingFileBubble
                                     msg={msg}
-                                    channelId={openChannel?.id ?? ""}
+                                    channelId={chOpen?.id ?? ""}
                                     progress={fileProgress[msg.id]}
                                     tooBig={fileTooBig[msg.id]}
                                     onLoad={() => {
                                       // Das Ja überlebt den App-Neustart —
                                       // sonst wird beim nächsten Öffnen wieder
                                       // gefragt, als wäre nie etwas geladen.
-                                      if (openChannel) rememberFileConsent(openChannel.id, msg.id);
+                                      if (chOpen) rememberFileConsent(chOpen.id, msg.id);
                                       void fileTransportRef.current?.request(msg);
                                     }}
                                   />
@@ -12553,7 +12233,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <div className="px-4 py-3 border-t border-line shrink-0">
                         <div className="flex items-center gap-2 text-fg-muted text-xs justify-center">
                           <Lock size={14}  aria-hidden="true" />
-                          <span>{openChannel.isGlobal ? t('spaces.globalChatHint') : t('spaces.readOnlyChat')}</span>
+                          <span>{chOpen.isGlobal ? t('spaces.globalChatHint') : t('spaces.readOnlyChat')}</span>
                         </div>
                       </div>
                     )}
@@ -12562,14 +12242,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               }
 
               // ── Open Room View ──
-              if (openRoom) {
+              if (rmOpen) {
                 // 1173b: `isRoomCreator` steuert nur noch UI-Aktionen
                 // (Self-Exclude, Re-Include). Der frühere Sicht-Bypass
                 // („Creator sieht alle Raum-Kanäle automatisch") ist raus —
                 // jetzt strikt über `canSeeChannel` (readRoles + isGlobal/public).
-                const isRoomCreator = !!identity?.deviceId && (openRoom.creatorId === identity.deviceId || openRoom.moderatorId === identity.deviceId);
+                const isRoomCreator = !!identity?.deviceId && (rmOpen.creatorId === identity.deviceId || rmOpen.moderatorId === identity.deviceId);
                 const myDeviceId = identity?.deviceId ?? '';
-                const roomChannels = (openRoom.channels ?? []).filter(ch => {
+                const roomChannels = (rmOpen.channels ?? []).filter(ch => {
                   if (ch.excludedMemberIds?.includes(myDeviceId)) return false;
                   return canSeeChannel(myRoles, ch);
                 });
@@ -12578,13 +12258,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // (canAccessRoom). Creator/Moderator des Raums sehen ihren
                 // Raum immer, unabhängig von der Maske.
                 const allRooms = selectedSpace.rooms ?? [];
-                const visibleChildRooms = getRoomChildren(allRooms, openRoom.id).filter(sr =>
+                const visibleChildRooms = getRoomChildren(allRooms, rmOpen.id).filter(sr =>
                   // 187j: selectedSpace.members durchreichen → auch Rollen-Sicht (visibleRoles) zählt.
                   canAccessRoom(allRooms, sr, myDeviceId, selectedSpace.members)
                 );
                 // 1195c: Breadcrumb-Pfad vom Haus zum aktuellen Raum. `getRoomAncestors`
                 // liefert direkter-Elter-zuerst, also umdrehen für Haus-zuerst-Anzeige.
-                const ancestors = getRoomAncestors(allRooms, openRoom.id).slice().reverse();
+                const ancestors = getRoomAncestors(allRooms, rmOpen.id).slice().reverse();
                 return (
                   <div className="space-y-3 -mt-1">
                     {/* 1195c: Breadcrumb-Navigation */}
@@ -12612,7 +12292,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         );
                       })}
                       <ChevronRight size={11} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
-                      <span className="text-fg-muted font-medium">{openRoom.name}</span>
+                      <span className="text-fg-muted font-medium">{rmOpen.name}</span>
                     </div>
                     <div className="flex items-center gap-3 mb-2">
                       <button onClick={() => {
@@ -12622,15 +12302,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         // (getRoomAncestors liefert direkter-Elter-zuerst), damit
                         // der Rück-Knopf keinen Raum öffnet, aus dessen Maske der
                         // Nutzer ausgeschlossen ist; sonst zur Wurzel.
-                        const parent = getRoomAncestors(allRooms, openRoom.id)
+                        const parent = getRoomAncestors(allRooms, rmOpen.id)
                           .find(a => canAccessRoom(allRooms, a, myDeviceId, selectedSpace.members)) ?? null;
                         setOpenRoom(parent);
                       }} aria-label={t('common.back')} data-device-back className="p-1.5 text-fg-muted hover:text-fg rounded-full hover:bg-fg/10 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                         <ArrowLeft className="rtl-mirror" size={18} aria-hidden="true" />
                       </button>
                       <Layers size={16} className="text-icon-violet" aria-hidden="true" />
-                      <h3 className="text-sm font-bold">{openRoom.name}</h3>
-                      <span className="text-xs text-fg-muted ms-auto">{t('spaces.organigram.memberCount', { count: getRoomEffectiveMembers(allRooms, openRoom.id, selectedSpace.members).length })}</span>
+                      <h3 className="text-sm font-bold">{rmOpen.name}</h3>
+                      <span className="text-xs text-fg-muted ms-auto">{t('spaces.organigram.memberCount', { count: getRoomEffectiveMembers(allRooms, rmOpen.id, selectedSpace.members).length })}</span>
                     </div>
                     {/* 1222d: Sub-Tab-Umschalter „Chats" / „Dateien" — die
                        Haus-Wolke lebt parallel zu den Kanälen, beides im
@@ -12652,7 +12332,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {roomSubTab === "downloads" && identity && (
                       <SpaceDownloadsTab
                         spaceId={selectedSpace.id}
-                        roomId={openRoom.id}
+                        roomId={rmOpen.id}
                         actorDeviceId={identity.deviceId}
                         spaceMembers={(selectedSpace.members ?? []).map((m) => ({
                           deviceId: m.deviceId,
@@ -12689,8 +12369,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {roomSubTab === "chats" && roomChannels.map(ch => (
                       <div key={ch.id} className="flex items-center gap-2">
                         <button
-                          onClick={() => handleOpenChannel(ch)}
-                          className="flex-1 flex items-center gap-3 p-3 bg-surface rounded-xl border border-line hover:border-line transition-all text-start"
+                          onClick={() => houseReplace.guard(openChannel && openChannel.id !== ch.id ? ["channel"] : [], () => handleOpenChannel(ch))}
+                          aria-current={openChannel?.id === ch.id ? "true" : undefined}
+                          className={`flex-1 flex items-center gap-3 p-3 rounded-xl border hover:border-line transition-all text-start ${openChannel?.id === ch.id ? "bg-surface-2 border-accent" : "bg-surface border-line"}`}
                         >
                           <Hash size={16} className="text-fg-muted shrink-0"  aria-hidden="true" />
                           <div className="flex-1 min-w-0">
@@ -12716,15 +12397,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             onClick={() => {
                               const excluded = ch.excludedMemberIds ?? [];
                               const isExcluded = excluded.includes(myDeviceId);
-                              const updatedChannels = (openRoom.channels ?? []).map(c =>
+                              const updatedChannels = (rmOpen.channels ?? []).map(c =>
                                 c.id !== ch.id ? c : { ...c, excludedMemberIds: isExcluded ? excluded.filter(id => id !== myDeviceId) : [...excluded, myDeviceId] }
                               );
                               const updatedRooms = (selectedSpace.rooms ?? []).map(sr =>
-                                sr.id !== openRoom.id ? sr : { ...sr, channels: updatedChannels }
+                                sr.id !== rmOpen.id ? sr : { ...sr, channels: updatedChannels }
                               );
                               const updated = { ...selectedSpace, rooms: updatedRooms };
                               updateSpace(updated);
-                              setOpenRoom({ ...openRoom, channels: updatedChannels });
+                              setOpenRoom({ ...rmOpen, channels: updatedChannels });
                             }} className="p-2 text-fg-muted hover:text-warning rounded-lg hover:bg-warning-soft transition-all shrink-0"
                             title={t('spaces.selfExcludeChannel')}
                           >
@@ -12740,7 +12421,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                        gilt sobald die eigene deviceId in irgendeinem
                        `excludedMemberIds` des Raums steht. */}
                     {roomSubTab === "chats" && (() => {
-                      const excludedChannels = (openRoom.channels ?? []).filter(ch => ch.excludedMemberIds?.includes(myDeviceId));
+                      const excludedChannels = (rmOpen.channels ?? []).filter(ch => ch.excludedMemberIds?.includes(myDeviceId));
                       return excludedChannels.length > 0 && (
                         <div className="mt-3 space-y-2">
                           <h4 className="text-[10px] font-bold text-fg-muted uppercase tracking-wider flex items-center gap-1.5 px-1">
@@ -12754,15 +12435,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
                               <button
                                 onClick={() => {
-                                  const updatedChannels = (openRoom.channels ?? []).map(c =>
+                                  const updatedChannels = (rmOpen.channels ?? []).map(c =>
                                     c.id !== ch.id ? c : { ...c, excludedMemberIds: (c.excludedMemberIds ?? []).filter(id => id !== myDeviceId) }
                                   );
                                   const updatedRooms = (selectedSpace.rooms ?? []).map(sr =>
-                                    sr.id !== openRoom.id ? sr : { ...sr, channels: updatedChannels }
+                                    sr.id !== rmOpen.id ? sr : { ...sr, channels: updatedChannels }
                                   );
                                   const updated = { ...selectedSpace, rooms: updatedRooms };
                                   updateSpace(updated);
-                                  setOpenRoom({ ...openRoom, channels: updatedChannels });
+                                  setOpenRoom({ ...rmOpen, channels: updatedChannels });
                                 }}
                                 className="p-2 text-fg-muted hover:text-accent rounded-lg hover:bg-accent-soft transition-all shrink-0"
                                 title={t('spaces.reIncludeChannel')}
@@ -12783,8 +12464,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         {visibleChildRooms.map(sr => (
                           <button
                             key={sr.id}
-                            onClick={() => setOpenRoom(sr)}
-                            className="w-full flex items-center gap-3 p-3 bg-surface rounded-xl border border-icon-violet/30 hover:border-icon-violet/30 transition-all text-start"
+                            onClick={() => houseReplace.guard(openRoom && openRoom.id !== sr.id ? ["room", "channel"] : [], () => { if (openChannel) handleCloseChannel(); setOpenRoom(sr); })}
+                            aria-current={openRoom?.id === sr.id ? "true" : undefined}
+                            className={`w-full flex items-center gap-3 p-3 rounded-xl border hover:border-icon-violet/30 transition-all text-start ${openRoom?.id === sr.id ? "bg-surface-2 border-accent" : "bg-surface border-icon-violet/30"}`}
                           >
                             <div className="w-10 h-10 rounded-xl bg-icon-violet-soft text-icon-violet flex items-center justify-center shrink-0">
                               <Layers size={18}  aria-hidden="true" />
@@ -12801,11 +12483,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {canManage && (selectedSpace.features ?? ALL_FEATURES_ON).rooms && (
                       <AddEntryButton
                         className="mt-2"
-                        label={t('spaces.createRoomInParent', { parent: openRoom.name })}
+                        label={t('spaces.createRoomInParent', { parent: rmOpen.name })}
                         onClick={() => {
                           setRoomName("");
                           setRoomMemberIds(new Set());
-                          setPendingParentRoomId(openRoom.id);
+                          setPendingParentRoomId(rmOpen.id);
                           setShowCreateRoom(true);
                         }}
                       />
@@ -12816,7 +12498,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                        (buildOrgTree) übernimmt die Auswertung live. */}
                     {(canManage || isRoomCreator) && (() => {
                       // 1210: Legacy-Wert 'all' defensiv auf 'house_members' mappen, damit der Picker auch bei Alt-Räumen einen gültigen Selected-State zeigt.
-                      const currentVisibility: OrgVisibility = effectiveOrgVisibility(openRoom.orgVisibility);
+                      const currentVisibility: OrgVisibility = effectiveOrgVisibility(rmOpen.orgVisibility);
                       const options: { id: OrgVisibility; icon: React.ReactNode }[] = [
                         { id: 'house_members', icon: <Home size={14}  aria-hidden="true" /> },
                         { id: 'room_members', icon: <Users size={14}  aria-hidden="true" /> },
@@ -12824,9 +12506,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       ];
                       const persistVisibility = (next: OrgVisibility) => {
                         if (next === currentVisibility) return;
-                        const updatedRoom = { ...openRoom, orgVisibility: next };
+                        const updatedRoom = { ...rmOpen, orgVisibility: next };
                         const updatedRooms = (selectedSpace.rooms ?? []).map(sr =>
-                          sr.id !== openRoom.id ? sr : updatedRoom
+                          sr.id !== rmOpen.id ? sr : updatedRoom
                         );
                         const updated = { ...selectedSpace, rooms: updatedRooms };
                         updateSpace(updated);
@@ -12867,7 +12549,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       );
                     })()}
                     {canManage && (
-                      <Button variant="soft" tone="danger" size="sm" block onClick={() => requestDeleteRoom(openRoom.id)} className="text-xs mt-2">
+                      <Button variant="soft" tone="danger" size="sm" block onClick={() => requestDeleteRoom(rmOpen.id)} className="text-xs mt-2">
                         <Trash2 size={14}  aria-hidden="true" /> {t('spaces.deleteSubroom')}
                       </Button>
                     )}
@@ -12889,8 +12571,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {channels.map(ch => (
                     <button
                       key={ch.id}
-                      onClick={() => handleOpenChannel(ch)}
-                      className="w-full flex items-center gap-3 p-3 bg-surface rounded-xl border border-line hover:border-line transition-all text-start"
+                      onClick={() => houseReplace.guard(openChannel && openChannel.id !== ch.id ? ["channel"] : [], () => handleOpenChannel(ch))}
+                      aria-current={openChannel?.id === ch.id ? "true" : undefined}
+                      className={`w-full flex items-center gap-3 p-3 rounded-xl border hover:border-line transition-all text-start ${openChannel?.id === ch.id ? "bg-surface-2 border-accent" : "bg-surface border-line"}`}
                     >
                       <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${ch.isGlobal ? "bg-warning-soft text-warning" : "bg-accent-soft text-accent"}`}>
                         {ch.isGlobal ? <Megaphone size={18} /> : <Hash size={18}  aria-hidden="true" />}
@@ -12936,7 +12619,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   ))}
 
                   {/* Unterräume — 1195c: nur Wurzel-Räume (parentRoomId == null);
-                     verschachtelte Räume sind über Drill-down im openRoom-View
+                     verschachtelte Räume sind über Drill-down im rmOpen-View
                      erreichbar. „+ Raum"-Button ist der einzige Wurzel-Eintritt
                      zur zentralen CreateRoomSheet. */}
                   {(() => {
@@ -12962,8 +12645,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         {visibleRootRooms.map(sr => (
                           <button
                             key={sr.id}
-                            onClick={() => setOpenRoom(sr)}
-                            className="w-full flex items-center gap-3 p-3 bg-surface rounded-xl border border-icon-violet/30 hover:border-icon-violet/30 transition-all text-start"
+                            onClick={() => houseReplace.guard(openRoom && openRoom.id !== sr.id ? ["room", "channel"] : [], () => { if (openChannel) handleCloseChannel(); setOpenRoom(sr); })}
+                            aria-current={openRoom?.id === sr.id ? "true" : undefined}
+                            className={`w-full flex items-center gap-3 p-3 rounded-xl border hover:border-icon-violet/30 transition-all text-start ${openRoom?.id === sr.id ? "bg-surface-2 border-accent" : "bg-surface border-icon-violet/30"}`}
                           >
                             <div className="w-10 h-10 rounded-xl bg-icon-violet-soft text-icon-violet flex items-center justify-center shrink-0">
                               <Layers size={18}  aria-hidden="true" />
@@ -12994,7 +12678,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── TASKS TAB (1158b) ── */}
-            {activeTab === "tasks" && !spaceContentBlocked && (() => {
+            {tab === "tasks" && !spaceContentBlocked && (() => {
               if (!identity) return null;
               const canCreate = createAllowed(selectedSpace.id, identity.deviceId);
               // Aufgabe 1177: `members` trägt jetzt auch die Rolle, damit der
@@ -13022,7 +12706,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── EVENTS TAB (1159b) ── */}
-            {activeTab === "events" && !spaceContentBlocked && (() => {
+            {tab === "events" && !spaceContentBlocked && (() => {
               if (!identity) return null;
               const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId));
               const myRole = myMember?.role ?? "guest";
@@ -13046,7 +12730,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               );
             })()}
 
-            {activeTab === "members" && !spaceContentBlocked && (() => {
+            {tab === "members" && !spaceContentBlocked && (() => {
               const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
               const myRole = myMember?.role;
               const canManage = myRole === "founder" || myRole === "admin";
@@ -13660,7 +13344,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               );
             })()}
 
-            {activeTab === "myRooms" && !spaceContentBlocked && (
+            {tab === "myRooms" && !spaceContentBlocked && (
               <MyRoomsTab
                 selectedSpace={selectedSpace}
                 myDeviceId={identity?.deviceId ?? ''}
@@ -13671,7 +13355,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             )}
 
             {/* ── 1196c + 1196d: ORGANIGRAMM TAB — rekursive Tree-View + Drag-and-Drop ── */}
-            {activeTab === "organigram" && !spaceContentBlocked && (() => {
+            {tab === "organigram" && !spaceContentBlocked && (() => {
               const orgRooms = selectedSpace.rooms ?? [];
               const viewerDeviceId = identity?.deviceId ?? '';
               const myRoleHere = selectedSpace.members.find(m => memberHasDevice(m, viewerDeviceId))?.role ?? "guest";
@@ -13968,7 +13652,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 weder Rollen noch Kanäle noch Erbfolge. Der einzige Knopf, der
                 noch Sinn ergibt (aus meiner Liste nehmen), steht in der
                 Todes-Anzeige oben. */}
-            {activeTab === "settings" && !spaceDead && (() => {
+            {tab === "settings" && !spaceDead && (() => {
               const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
               const myRole = myMember?.role ?? "guest";
               // 187j: alle Custom-Rollen des Mitglieds (multi-role).
@@ -16543,7 +16227,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── WÜNSCHE TAB (2702) ── */}
-            {activeTab === "wishes" && !spaceContentBlocked && (selectedSpace.features?.wishes === true) && hasFskFor("space-feature:wishes") && (
+            {tab === "wishes" && !spaceContentBlocked && (selectedSpace.features?.wishes === true) && hasFskFor("space-feature:wishes") && (
               <WishesTab
                 space={selectedSpace}
                 identity={identity}
@@ -16553,7 +16237,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             )}
 
             {/* ── STATUS TAB ── */}
-            {activeTab === "status" && !spaceContentBlocked && (
+            {tab === "status" && !spaceContentBlocked && (
               <StatusTab
                 selectedSpace={selectedSpace}
                 identity={identity}
@@ -16565,7 +16249,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             )}
 
             {/* ── TIMETABLE TAB ── */}
-            {activeTab === "timetable" && !spaceContentBlocked && (() => {
+            {tab === "timetable" && !spaceContentBlocked && (() => {
               const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
               // 187j: manageSchedule aus JEDER Rolle (multi-role).
               const canManage = memberGrantsPerm(myMember, selectedSpace.customRoles, "manageSchedule");
@@ -17451,13 +17135,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── WORLD TAB ── */}
-            {activeTab === "world" && !spaceContentBlocked && <WorldTab />}
+            {tab === "world" && !spaceContentBlocked && <WorldTab />}
 
             {/* ── 1487g: SHOP TAB — placeholder with example offers ── */}
-            {activeTab === "shop" && !spaceContentBlocked && <ShopTab />}
+            {tab === "shop" && !spaceContentBlocked && <ShopTab />}
 
             {/* ── 1171b: REPORTS TAB — Meldungen-Inbox für die eigene Rolle ── */}
-            {activeTab === "reports" && !spaceContentBlocked && (
+            {tab === "reports" && !spaceContentBlocked && (
               <ReportsTab
                 selectedSpace={selectedSpace}
                 identity={identity}
@@ -17479,6 +17163,352 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           </div>
         </div>
       </div>
+    );
+    return houseFrame((
+      <>
+      {/* 187k (Weg 2): „Mitglieder dieser Rolle" — öffnet zu einer Rolle die
+          Mitglieder-Liste mit Hinzufügen/Entfernen. Trigger nur aus der (gegateten)
+          Settings-Sektion „Rollen & Rechte". */}
+      {manageRoleTarget && selectedSpace && (() => {
+        const roleId = manageRoleTarget;
+        const isAdmin = roleId === "admin";
+        const customRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === roleId);
+        const roleLabel = isAdmin ? t('spaces.role_admin') : (customRole?.name ?? roleId);
+        const withRole = selectedSpace.members.filter(m => memberHasRole(m, roleId));
+        const withoutRole = selectedSpace.members.filter(m =>
+          !memberHasRole(m, roleId) && !(isAdmin && memberHasRole(m, "founder"))
+        );
+        return (
+          <AdaptiveSheet open onClose={() => setManageRoleTarget(null)} layer="stacked" size="md" className="space-y-4">
+            <DialogTitle className="flex items-center gap-2 text-sm font-bold">
+              <span className={`w-3 h-3 rounded-full shrink-0 ${roleDotPaint(roleId, selectedSpace.customRoles).className}`} style={roleDotPaint(roleId, selectedSpace.customRoles).style} aria-hidden="true" />
+              {t('spaces.manageRoleMembersTitle', { role: roleLabel })}
+            </DialogTitle>
+            <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.manageRoleMembersHint')}</p>
+
+            {/* Mitglieder mit dieser Rolle — entfernen */}
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-fg-muted">{t('spaces.roleMembersCurrent', { count: withRole.length })}</p>
+              {withRole.length === 0 ? (
+                <p className="text-[11px] text-fg-muted">{t('spaces.roleMembersNone')}</p>
+              ) : (
+                <ul className="space-y-1.5 max-h-48 overflow-y-auto">
+                  {withRole.map(m => {
+                    const name = memberDisplayName(m);
+                    return (
+                      <li key={m.deviceId} className="flex items-center gap-2 bg-surface rounded-lg p-2">
+                        <div className="w-8 h-8 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">
+                          {(name[0] ?? "?").toUpperCase()}
+                        </div>
+                        <span className="text-sm flex-1 truncate">{name}</span>
+                        {/* 3005d: not offered when the result needs the founder. */}
+                        {!delegateRolesBlocked(selectedSpace, memberRoleList(removeMemberRole(m, roleId))) && <Button
+                          variant="danger"
+                          size="sm"
+                          className="text-xs shrink-0"
+                          onClick={() => handleRemoveMemberFromRole(m.deviceId, roleId)}
+                          aria-label={t('spaces.removeFromRoleAria', { name, role: roleLabel })}
+                        >
+                          <X size={13} aria-hidden="true" />
+                          {t('spaces.removeFromRole')}
+                        </Button>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
+            {/* Mitglieder ohne diese Rolle — hinzufügen */}
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-fg-muted">{t('spaces.roleMembersAdd')}</p>
+              {withoutRole.length === 0 ? (
+                <p className="text-[11px] text-fg-muted">{t('spaces.roleMembersAllAssigned')}</p>
+              ) : (
+                <ul className="space-y-1.5 max-h-48 overflow-y-auto">
+                  {withoutRole.map(m => {
+                    const name = memberDisplayName(m);
+                    return (
+                      <li key={m.deviceId} className="flex items-center gap-2 bg-surface rounded-lg p-2">
+                        <div className="w-8 h-8 rounded-full bg-surface-2 text-fg flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">
+                          {(name[0] ?? "?").toUpperCase()}
+                        </div>
+                        <span className="text-sm flex-1 truncate">{name}</span>
+                        {!delegateRolesBlocked(selectedSpace, memberRoleList(addMemberRole(m, roleId))) && <Button
+                          variant="secondary"
+                          size="sm"
+                          className="text-xs shrink-0"
+                          onClick={() => handleAddMemberToRole(m.deviceId, roleId)}
+                          aria-label={t('spaces.addToRoleAria', { name, role: roleLabel })}
+                        >
+                          <UserPlus size={13} aria-hidden="true" />
+                          {t('spaces.addToRole')}
+                        </Button>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </AdaptiveSheet>
+        );
+      })()}
+      {/* 903: Inaktive aufräumen. Der Zeitraum filtert nur die ANSICHT — es gibt
+          keine Frist, die von selbst zuschlägt. Gründer und Erbfolge stehen gar
+          nicht erst in der Liste (`collectCleanupCandidates`), und `applyMemberCleanup`
+          prüft das beim Übernehmen noch einmal. */}
+      {cleanupOpen && selectedSpace && identity && (() => {
+        const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId));
+        const canManage = myMember?.role === "founder" || myMember?.role === "admin";
+        const canRemove = memberGrantsPerm(myMember, selectedSpace.customRoles, "removeMembers");
+        const { inactive, unknown, protectedCount } = collectCleanupCandidates({
+          members: selectedSpace.members,
+          thresholdDays: cleanupThreshold,
+          founderId: selectedSpace.founderId,
+            selfDeviceId: identity.deviceId,
+        });
+        const visibleIds = [...inactive, ...unknown].map(m => m.deviceId);
+        const chosenCount = visibleIds.filter(id => (cleanupDecisions[id] ?? "keep") !== "keep").length;
+        // Angeboten wird nur, was der Handelnde auch einzeln dürfte.
+        const actionOptions: { value: CleanupAction; label: string }[] = [
+          { value: "keep", label: t('spaces.cleanupKeep') },
+          ...(canManage ? [{ value: "guest" as CleanupAction, label: t('spaces.cleanupToGuest') }] : []),
+          ...(canRemove ? [{ value: "remove" as CleanupAction, label: t('spaces.cleanupRemove') }] : []),
+        ];
+
+        const renderCleanupRow = (m: SpaceMember) => {
+          const name = memberDisplayName(m);
+          return (
+            <li key={m.deviceId} className="rounded-xl border border-line bg-surface p-2.5 space-y-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 rounded-full bg-surface-2 text-fg flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">
+                  {(name[0] ?? "?").toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm truncate">{name}</div>
+                  <div className="text-[11px] text-fg-muted truncate">
+                    {t('spaces.lastSeen')}: {formatLastSeen(m)}
+                  </div>
+                </div>
+              </div>
+              <ChoicePills<CleanupAction>
+                ariaLabel={t('spaces.cleanupActionAria', { name })}
+                value={cleanupDecisions[m.deviceId] ?? "keep"}
+                onChange={(next) => setCleanupDecisions(prev => ({ ...prev, [m.deviceId]: next }))}
+                options={actionOptions}
+              />
+            </li>
+          );
+        };
+
+        return (
+          <AdaptiveSheet open onClose={() => setCleanupOpen(false)} layer="stacked" size="md" className="space-y-4">
+            <DialogTitle className="text-sm font-bold">{t('spaces.cleanupTitle')}</DialogTitle>
+            <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.cleanupHint')}</p>
+
+            <ChoicePills<string>
+              ariaLabel={t('spaces.cleanupPeriodAria')}
+              value={String(cleanupThreshold)}
+              onChange={(next) => setCleanupThreshold(Number(next) as CleanupThresholdDays)}
+              options={CLEANUP_THRESHOLD_DAYS.map(d => ({ value: String(d), label: t(`spaces.cleanupPeriod_${d}`) }))}
+            />
+
+            {inactive.length === 0 ? (
+              <p className="text-[11px] text-fg-muted">{t('spaces.cleanupNone')}</p>
+            ) : (
+              <ul className="space-y-2 max-h-64 overflow-y-auto">{inactive.map(renderCleanupRow)}</ul>
+            )}
+
+            {/* „Kein Lebenszeichen" ist NICHT „inaktiv" — eigener Abschnitt mit
+                eigener Erklärung, damit ein Gründer am Tag der Einführung nicht
+                sein halbes Haus für verwaist hält. */}
+            {unknown.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-fg-muted">{t('spaces.cleanupUnknownSection')}</p>
+                <NoticeBox tone="info">{t('spaces.cleanupUnknownHint')}</NoticeBox>
+                <ul className="space-y-2 max-h-64 overflow-y-auto">{unknown.map(renderCleanupRow)}</ul>
+              </div>
+            )}
+
+            {protectedCount > 0 && (
+              <p className="text-[11px] text-fg-muted">{t('spaces.cleanupProtectedNote', { count: protectedCount })}</p>
+            )}
+
+            {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
+                Meldung beim Erscheinen stumm. */}
+            <LiveRegion tone="polite">
+              {cleanupResult && (
+                <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                  <p>{cleanupResult}</p>
+                </NoticeBox>
+              )}
+            </LiveRegion>
+            {cleanupResult ? (
+              <Button block onClick={() => { setCleanupResult(null); setCleanupOpen(false); }}>
+                {t('common.close')}
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                block
+                disabled={chosenCount === 0 || cleanupBusy}
+                onClick={() => { handleCleanupInactive(visibleIds); }}
+              >
+                {chosenCount === 0 ? t('spaces.cleanupApplyNone') : t('spaces.cleanupApply', { count: chosenCount })}
+              </Button>
+            )}
+          </AdaptiveSheet>
+        );
+      })()}
+
+      {/* 526b: Picker „Mitglied zuweisen" — Tastatur-Alternative zum Member→Raum-Drag im Organigramm. */}
+      {orgAddMemberRoomId && selectedSpace && (() => {
+        const room = (selectedSpace.rooms ?? []).find(r => r.id === orgAddMemberRoomId);
+        if (!room) return null;
+        const candidates = selectedSpace.members.filter(m => !room.memberIds.includes(m.deviceId));
+        return (
+          <AdaptiveSheet open onClose={() => setOrgAddMemberRoomId(null)} layer="stacked" size="md" className="space-y-4">
+            <DialogTitle className="text-sm font-bold">{t('spaces.organigram.editMode.assignMemberTitle', { room: room.name })}</DialogTitle>
+            <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.organigram.editMode.assignMemberHint')}</p>
+            {candidates.length === 0 ? (
+              <p className="text-[11px] text-fg-muted">{t('spaces.organigram.editMode.assignMemberAllIn')}</p>
+            ) : (
+              <ul className="space-y-1.5 max-h-72 overflow-y-auto">
+                {candidates.map(m => {
+                  const name = memberDisplayName(m);
+                  return (
+                    <li key={m.deviceId}>
+                      <button
+                        type="button"
+                        onClick={() => { addMemberToRoom(m.deviceId, room.id); setOrgAddMemberRoomId(null); }}
+                        className="w-full flex items-center gap-2 bg-surface hover:bg-surface rounded-lg p-2 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent transition-colors"
+                        aria-label={t('spaces.organigram.editMode.assignMemberAria', { name, room: room.name })}
+                      >
+                        <div className="w-8 h-8 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">{(name[0] ?? '?').toUpperCase()}</div>
+                        <span className="text-sm flex-1 truncate">{name}</span>
+                        <UserPlus size={15} className="text-fg-muted shrink-0" aria-hidden="true" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </AdaptiveSheet>
+        );
+      })()}
+      {/* 526b: Picker „Rolle ändern" — Tastatur-Alternative zum Rolle→Mitglied-Drag im Organigramm. */}
+      {orgChangeRoleMember && selectedSpace && (() => {
+        const member = selectedSpace.members.find(m => m.deviceId === orgChangeRoleMember.deviceId);
+        if (!member) return null;
+        const name = orgChangeRoleMember.name;
+        // Wie die Rollen-Palette: „founder" bleibt draußen (eigener Hand-Over), Rest auswählbar.
+        const roleNames: string[] = ["admin", "guest", ...((selectedSpace.customRoles ?? []).map(cr => cr.name))]
+          .filter(r => offerableRole(selectedSpace, r, member.role)); // 3005d
+        return (
+          <AdaptiveSheet open onClose={() => setOrgChangeRoleMember(null)} layer="stacked" size="md" className="space-y-4">
+            <DialogTitle className="text-sm font-bold">{t('spaces.organigram.editMode.changeRoleTitle', { name })}</DialogTitle>
+            <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.organigram.editMode.changeRoleHint')}</p>
+            <ul className="space-y-1.5 max-h-72 overflow-y-auto">
+              {roleNames.map(r => {
+                const customRole =(selectedSpace.customRoles ?? []).find(cr => cr.name === r);
+                const isCurrent = member.role === r;
+                const label = t(`spaces.role_${r}`, r);
+                return (
+                  <li key={r}>
+                    <button
+                      type="button"
+                      onClick={() => { if (!isCurrent) handleChangeRole(member.deviceId, r as SpaceRole); setOrgChangeRoleMember(null); }}
+                      aria-current={isCurrent ? 'true' : undefined}
+                      className={`w-full flex items-center gap-2 rounded-lg p-2 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent transition-colors ${isCurrent ? 'bg-accent-soft ring-1 ring-accent/50' : 'bg-surface hover:bg-surface'}`}
+                      aria-label={t('spaces.organigram.editMode.changeRoleAria', { name, role: label })}
+                    >
+                      <Badge tone={roleBadgeTone(String(r), selectedSpace.customRoles)} className="shrink-0" ariaLabel="">
+                        {label}
+                      </Badge>
+                      <span className="flex-1" />
+                      {isCurrent && <span className="text-[10px] text-accent shrink-0">{t('spaces.organigram.editMode.currentRoleBadge')}</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </AdaptiveSheet>
+        );
+      })()}
+      {spaceCallState !== "idle" && identity && (
+        <SpaceCallOverlay
+          callState={spaceCallState}
+          mediaType={spaceCallMediaType}
+          spaceName={selectedSpace.name}
+          participants={spaceCallParticipants}
+          localStream={spaceCallLocalStream}
+          localScreenStream={spaceCallLocalScreenStream}
+          isScreenSharing={spaceCallIsScreenSharing}
+          reconnecting={spaceCallReconnecting}
+          sfuStranded={spaceCallSfuStranded}
+          onRejoin={handleRejoinSpaceCall}
+          moderatorIds={spaceCallModeratorIds}
+          myDeviceId={identity.deviceId}
+          getDisplayName={getSpaceCallDisplayName}
+          onLeave={handleLeaveSpaceCall}
+          onToggleMic={() => spaceCallManagerRef.current?.toggleMic() ?? false}
+          onToggleCamera={() => spaceCallManagerRef.current?.toggleCamera() ?? false}
+          onSwitchCamera={() => { spaceCallManagerRef.current?.switchCamera(); }}
+          onToggleScreenShare={() => {
+            const mgr = spaceCallManagerRef.current;
+            if (!mgr) return;
+            if (mgr.isScreenSharing()) mgr.stopScreenShare();
+            else void mgr.startScreenShare();
+          }}
+          onMuteRemote={(id) => spaceCallManagerRef.current?.muteRemote(id)}
+          onKick={(id) => spaceCallManagerRef.current?.kick(id)}
+          questions={{
+            view: spaceCallQuestions,
+            votesBlocked: childCallVotesBlocked,
+            onAsk: async (text, anon) => (await spaceCallManagerRef.current?.getQuestions()?.ask(text, anon)) ?? false,
+            onVote: (id, on) => {
+              // 556: the guard sits in the handler too, not only on the button.
+              if (areChildCallVotesBlocked()) return;
+              spaceCallManagerRef.current?.getQuestions()?.vote(id, on);
+            },
+            onModerate: (id, action) => spaceCallManagerRef.current?.getQuestions()?.moderate(id, action),
+            onSetApproval: (on) => spaceCallManagerRef.current?.getQuestions()?.setApproval(on),
+          }}
+          guestIds={spaceCallGuestIds}
+          // 2956 (0.1.93): invite a contact into THIS call only — a guest seat
+          // on the running call, never the roster (2945: the old button wrote
+          // a guest into the house). Only who may invite into the house
+          // (`inviteMembers`) may bring someone outside into its call.
+          onAddParticipant={memberGrantsPerm(
+            selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId)),
+            selectedSpace.customRoles,
+            "inviteMembers",
+          ) ? () => setShowAddParticipant(true) : undefined}
+        />
+      )}
+      {spaceCallState === "active" && identity && (
+        <AddParticipantSheet
+          open={showAddParticipant}
+          onClose={() => setShowAddParticipant(false)}
+          excludeIds={[
+            ...spaceCallParticipants.map(p => p.deviceId),
+            ...(selectedSpace?.members.flatMap(m => [m.deviceId, ...(m.memberDevices?.devices ?? []).flatMap(d => d?.deviceId ? [d.deviceId] : [])]) ?? []),
+          ]}
+          onInvite={(contact) => {
+            const callSpaceId = spaceCallSpaceIdRef.current;
+            const mgr = spaceCallManagerRef.current;
+            if (!callSpaceId || !mgr || !selectedSpace) return Promise.resolve(t("spaceCall.errorGeneric"));
+            return inviteHouseCallGuest({
+              spaceId: callSpaceId,
+              spaceName: selectedSpace.name,
+              anchorDeviceId: contact.deviceId,
+              mediaType: spaceCallMediaType,
+              admit: (deviceIds) => mgr.admitGuest(deviceIds),
+            }).then((reason) => (reason === "" ? t("spaceCall.errorGeneric") : reason));
+          }}
+        />
+      )}
+      {houseMain(houseWide ? null : openChannel, houseWide ? null : openRoom, activeTab, houseWide ? "house" : "all")}
 
       {/* 3400 (card 0.1.104 ④/⑦): „Melden" aus „Häuser entdecken". */}
       <PageReportSheet open={!!discoverReport} onClose={() => setDiscoverReport(null)} start={discoverReport} />
@@ -19105,7 +19135,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           );
         })()}
       </>
-    ), "detail", selectedSpace.name, selectedSpace.id);
+    ), "detail", selectedSpace.name, selectedSpace.id, [
+      ...(houseWide && openRoom ? [{ id: "room", key: openRoom.id, title: openRoom.name, node: houseMain(null, openRoom, "chats", "room") }] : []),
+      ...(houseWide && openChannel && channelOnScreen ? [{ id: "channel", key: openChannel.id, title: openChannel.name, node: houseMain(openChannel, openRoom, "chats", "channel") }] : []),
+    ]);
   }
 
   return null;
