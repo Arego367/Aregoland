@@ -4169,8 +4169,6 @@
     "editorCancel": "Annuler",
     "editorDelete": "Supprimer",
     "editorColorNone": "Aucune couleur",
-    "editorReminderEnable": "Rappeler le jour de l'échéance",
-    "editorReminderTime": "Heure du rappel",
     "editorReminderNeedsDueDate": "Le rappel a besoin d'une date d'échéance.",
     "editorRecurNeedsDueDate": "La répétition a besoin d'une date d'échéance comme ancre.",
     "taskRecurring": "Récurrent",

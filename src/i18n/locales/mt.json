@@ -4169,8 +4169,6 @@
     "editorCancel": "Ikkanċella",
     "editorDelete": "Ħassar",
     "editorColorNone": "L-ebda kulur",
-    "editorReminderEnable": "Fakkarni fil-jum tal-iskadenza",
-    "editorReminderTime": "Ħin tat-tfakkira",
     "editorReminderNeedsDueDate": "It-tfakkira teħtieġ data tal-iskadenza.",
     "editorRecurNeedsDueDate": "Ir-ripetizzjoni teħtieġ data tal-iskadenza bħala ankra.",
     "taskRecurring": "Rikorrenti",

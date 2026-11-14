@@ -4163,8 +4163,6 @@
     "editorCancel": "Avbryt",
     "editorDelete": "Slett",
     "editorColorNone": "Ingen farge",
-    "editorReminderEnable": "Minn meg på forfallsdagen",
-    "editorReminderTime": "Klokkeslett for påminnelsen",
     "editorReminderNeedsDueDate": "Påminnelse krever en forfallsdato.",
     "editorRecurNeedsDueDate": "Gjentakelse krever en forfallsdato som anker.",
     "taskRecurring": "Gjentakende",

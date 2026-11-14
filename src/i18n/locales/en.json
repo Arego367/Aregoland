@@ -4304,8 +4304,6 @@
     "editorCancel": "Cancel",
     "editorDelete": "Delete",
     "editorColorNone": "No colour",
-    "editorReminderEnable": "Remind me on the due date",
-    "editorReminderTime": "Reminder time",
     "editorReminderNeedsDueDate": "A reminder needs a due date.",
     "editorRecurNeedsDueDate": "Repeating needs a due date to anchor to.",
     "taskRecurring": "Recurring",

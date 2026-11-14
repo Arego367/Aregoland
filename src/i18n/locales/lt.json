@@ -4167,8 +4167,6 @@
     "editorCancel": "Atšaukti",
     "editorDelete": "Pašalinti",
     "editorColorNone": "Nėra spalvos",
-    "editorReminderEnable": "Priminti atlikimo dieną",
-    "editorReminderTime": "Priminimo laikas",
     "editorReminderNeedsDueDate": "Priminimui reikia atlikimo datos.",
     "editorRecurNeedsDueDate": "Pasikartojimui reikia atlikimo datos kaip atskaitos taško.",
     "taskRecurring": "Pasikartojanti",

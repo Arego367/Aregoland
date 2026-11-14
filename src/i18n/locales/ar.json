@@ -4169,8 +4169,6 @@
     "editorCancel": "إلغاء",
     "editorDelete": "حذف",
     "editorColorNone": "بدون لون",
-    "editorReminderEnable": "التذكير في يوم الاستحقاق",
-    "editorReminderTime": "وقت التذكير",
     "editorReminderNeedsDueDate": "التذكير يحتاج إلى تاريخ استحقاق.",
     "editorRecurNeedsDueDate": "التكرار يحتاج إلى تاريخ استحقاق كمرجع.",
     "taskRecurring": "متكررة",

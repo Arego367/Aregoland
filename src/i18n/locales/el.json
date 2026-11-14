@@ -4169,8 +4169,6 @@
     "editorCancel": "Ακύρωση",
     "editorDelete": "Διαγραφή",
     "editorColorNone": "Χωρίς χρώμα",
-    "editorReminderEnable": "Υπενθύμιση την ημέρα της προθεσμίας",
-    "editorReminderTime": "Ώρα υπενθύμισης",
     "editorReminderNeedsDueDate": "Η υπενθύμιση χρειάζεται ημερομηνία προθεσμίας.",
     "editorRecurNeedsDueDate": "Η επανάληψη χρειάζεται ημερομηνία προθεσμίας ως σημείο αναφοράς.",
     "taskRecurring": "Επαναλαμβανόμενη",

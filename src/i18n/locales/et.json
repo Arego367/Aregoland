@@ -4168,8 +4168,6 @@
     "editorCancel": "Tühista",
     "editorDelete": "Kustuta",
     "editorColorNone": "Värvi pole",
-    "editorReminderEnable": "Tuleta meelde tähtpäeval",
-    "editorReminderTime": "Meeldetuletuse kellaaeg",
     "editorReminderNeedsDueDate": "Meeldetuletus vajab tähtaega.",
     "editorRecurNeedsDueDate": "Kordumine vajab tähtaega ankruna.",
     "taskRecurring": "Korduv",

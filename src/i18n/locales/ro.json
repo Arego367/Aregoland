@@ -4776,8 +4776,6 @@
     "editorCancel": "Anulează",
     "editorDelete": "Șterge",
     "editorColorNone": "Fără culoare",
-    "editorReminderEnable": "Reamintește în ziua-limită",
-    "editorReminderTime": "Ora reamintirii",
     "editorReminderNeedsDueDate": "Reamintirea are nevoie de o dată-limită.",
     "editorRecurNeedsDueDate": "Repetarea are nevoie de o dată-limită drept ancoră.",
     "taskRecurring": "Recurentă",
