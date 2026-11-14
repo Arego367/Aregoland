@@ -2630,10 +2630,23 @@ const audioRoute = scenarioOf({
  * rule of a video call is held in `calls.audio-route` („rule").
  */
 const CAMERA_SWITCH_WAIT_MS = 15_000;
+/** 4911 — how long the camera may be busy with another role's run on the same computer. */
+const CAMERA_BUSY_WAIT_MS = 60_000;
+
+/** 4911 — why the camera refuses, by the browser's own error name. */
+async function cameraRefusal(): Promise<string> {
+  try {
+    const got = await navigator.mediaDevices.getUserMedia({ video: true });
+    got.getTracks().forEach((t) => t.stop());
+    return 'jetzt frei';
+  } catch (err) {
+    return (err as Error)?.name || String(err);
+  }
+}
 
 const cameraSwitch = scenarioOf({
   id: 'calls.camera-switch',
-  timeoutMs: 180_000,
+  timeoutMs: 240_000,
   async run(ctx) {
     const { calls } = getTestBridge();
     await ctx.step('free', async () => {
@@ -2681,7 +2694,19 @@ const cameraSwitch = scenarioOf({
         return;
       }
       await ctx.step('on', async () => {
-        if (!await a.setCamera(true)) throw new Error(`die Kamera ging im Sprachanruf nicht an${a.isCameraUnavailable() ? ' (Kamera nicht verfügbar)' : ''}`);
+        // 4911: a computer carrying several roles (the Windows PC: chrome, edge,
+        // firefox, freund) runs this at once on each after a build — its camera
+        // serves one of them at a time. A camera that is not there yet is asked
+        // again until the other role's run gave it back.
+        const giveUp = Date.now() + CAMERA_BUSY_WAIT_MS;
+        let on = await a.setCamera(true);
+        while (!on && a.isCameraUnavailable() && bothActive() && Date.now() < giveUp && !ctx.signal.aborted) {
+          await new Promise((r) => setTimeout(r, 3000));
+          on = await a.setCamera(true);
+        }
+        if (!on) {
+          throw new Error(`die Kamera ging im Sprachanruf nicht an${a.isCameraUnavailable() ? ` (Kamera nicht verfügbar: ${await cameraRefusal()}, ${Math.round(CAMERA_BUSY_WAIT_MS / 1000)} s gewartet)` : ''}`);
+        }
         const live = await pollFor(async () => remoteVideo().some((t) => t.readyState === 'live' && !t.muted), CAMERA_SWITCH_WAIT_MS, ctx.signal);
         if (!bothActive()) throw new Error(`der Anruf endete beim Einschalten (A ${a.getState()}, B ${b.getState()})`);
         if (!live) throw new Error(`das Bild kam bei der Gegenseite nicht an (${remoteVideo().length} Bildspur(en))`);
