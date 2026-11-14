@@ -2644,6 +2644,33 @@ async function cameraRefusal(): Promise<string> {
   }
 }
 
+/** 4912 — how long the device list may take before the camera itself is asked. */
+const CAMERA_LIST_WAIT_MS = 5_000;
+
+/**
+ * 4912 — is there a camera? Firefox answers `enumerateDevices` only once its
+ * window has the focus (the spec's „device enumeration can proceed"); on the
+ * Windows PC four roles share one desktop and only one of them has it, so the
+ * list never came and the run hung until its time limit. Without an answer in
+ * time the camera itself is asked: only „none there" (NotFoundError /
+ * OverconstrainedError) means no camera — busy or refused is a camera.
+ */
+async function hasCamera(): Promise<boolean> {
+  const listed = await Promise.race([
+    navigator.mediaDevices.enumerateDevices().then((l) => l.some((d) => d.kind === 'videoinput')),
+    new Promise<null>((r) => setTimeout(() => r(null), CAMERA_LIST_WAIT_MS)),
+  ]);
+  if (listed !== null) return listed;
+  try {
+    const got = await navigator.mediaDevices.getUserMedia({ video: true });
+    got.getTracks().forEach((t) => t.stop());
+    return true;
+  } catch (err) {
+    const name = (err as Error)?.name;
+    return name !== 'NotFoundError' && name !== 'OverconstrainedError';
+  }
+}
+
 const cameraSwitch = scenarioOf({
   id: 'calls.camera-switch',
   timeoutMs: 240_000,
@@ -2686,8 +2713,7 @@ const cameraSwitch = scenarioOf({
         }
         if (a.getLocalStream()?.getVideoTracks().length) throw new Error('der Sprachanruf nahm die Kamera');
       });
-      const camera = await ctx.step('camera', async () =>
-        (await navigator.mediaDevices.enumerateDevices()).some((d) => d.kind === 'videoinput'));
+      const camera = await ctx.step('camera', hasCamera);
       if (!camera) {
         ctx.skip('on', 'no camera on this device');
         ctx.skip('off', 'no camera on this device');
